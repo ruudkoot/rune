@@ -52,14 +52,17 @@ struct
   datatype format_entry =
       Entry of node_id * Tok.raw_attr list
     | Marker
+    | Bookmark
 
   type tree_builder = {
     cfg : HtmlConfig.config,
     arena : arena_entry DynArray.t,
+    parentArr : int DynArray.t,
     docId : node_id,
     mode : insertion_mode ref,
     origMode : insertion_mode ref,
     openStack : node_id list ref,
+    openStackDepth : int ref,
     activeFormatting : format_entry list ref,
     templateModes : insertion_mode list ref,
     headId : node_id option ref,
@@ -70,6 +73,7 @@ struct
     skipNextNewline : bool ref,
     fragmentRoot : (node_id * node_id) option ref,
     errors : HtmlPos.error list ref,
+    errorCount : int ref,
     pendingSwitch : Tok.initial_state option ref,
     encTentative : bool ref,
     curEncoding : Encoding.scheme ref,
@@ -105,6 +109,7 @@ struct
           | NONE => ()
     in
       DynArray.push (arena, entry);
+      DynArray.push (#parentArr tb, ~1);
       id
     end
 
@@ -130,24 +135,22 @@ struct
       if HtmlConfig.strictErrorsOf (#cfg tb) then
         raise HtmlPos.HtmlError err
       else if HtmlConfig.collectErrorsOf (#cfg tb) then
-        let
-          val curErrs = !(#errors tb)
-        in
-          case #maxErrors (HtmlConfig.limitsOf (#cfg tb)) of
-              SOME m =>
-                if List.length curErrs >= m then
-                  raise HtmlPos.HtmlError {
-                    category = HtmlPos.Limit,
-                    code = "max-errors-exceeded",
-                    message = "maximum parse errors exceeded",
-                    span = sp,
-                    context = NONE
-                  }
-                else
-                  #errors tb := err :: curErrs
-            | NONE =>
-                #errors tb := err :: curErrs
-        end
+        case #maxErrors (HtmlConfig.limitsOf (#cfg tb)) of
+            SOME m =>
+              if !(#errorCount tb) >= m then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Limit,
+                  code = "max-errors-exceeded",
+                  message = "maximum parse errors exceeded",
+                  span = sp,
+                  context = NONE
+                }
+              else
+                (#errors tb := err :: !(#errors tb);
+                 #errorCount tb := !(#errorCount tb) + 1)
+          | NONE =>
+              (#errors tb := err :: !(#errors tb);
+               #errorCount tb := !(#errorCount tb) + 1)
       else ()
     end
 
@@ -184,53 +187,56 @@ struct
              | NONE => children)
       | _ => ref []
 
+  fun effectiveParentId (tb : tree_builder, parentId : node_id) : node_id =
+    case !(#fragmentRoot tb) of
+        SOME (rid, cid) => if parentId = cid then rid else parentId
+      | NONE => parentId
+
+  (* Children in `AE_Doc` and `AE_Element` are stored in reverse document order
+     so appending and coalescing trailing text run in O(1) time. *)
   fun appendChild (tb : tree_builder, parentId : node_id, childId : node_id) =
     let
-      val effectiveParent =
-        case !(#fragmentRoot tb) of
-            SOME (rid, cid) => if parentId = cid then rid else parentId
-          | NONE => parentId
-      val chRef = getChildrenRef (tb, effectiveParent)
+      val effParent = effectiveParentId (tb, parentId)
+      val chRef = getChildrenRef (tb, effParent)
     in
-      chRef := !chRef @ [childId]
+      chRef := childId :: (!chRef);
+      DynArray.update (#parentArr tb, childId, effParent)
     end
 
   fun insertBefore (tb : tree_builder, parentId : node_id, childId : node_id, siblingId : node_id) =
     let
-      val effectiveParent =
-        case !(#fragmentRoot tb) of
-            SOME (rid, cid) => if parentId = cid then rid else parentId
-          | NONE => parentId
-      val chRef = getChildrenRef (tb, effectiveParent)
-      fun splice [] = [childId]
-        | splice (x :: xs) =
-            if x = siblingId then childId :: x :: xs
-            else x :: splice xs
+      val effParent = effectiveParentId (tb, parentId)
+      val chRef = getChildrenRef (tb, effParent)
+      (* In reverse order, inserting before `siblingId` places `childId` right after it. *)
+      fun splice ([], _) = childId :: (!chRef)
+        | splice (x :: xs, accRev) =
+            if x = siblingId then List.revAppend (accRev, x :: childId :: xs)
+            else splice (xs, x :: accRev)
     in
-      chRef := splice (!chRef)
+      chRef := splice (!chRef, []);
+      DynArray.update (#parentArr tb, childId, effParent)
     end
 
   fun removeChild (tb : tree_builder, parentId : node_id, childId : node_id) =
     let
-      val chRef = getChildrenRef (tb, parentId)
+      val effParent = effectiveParentId (tb, parentId)
+      val chRef = getChildrenRef (tb, effParent)
+      fun loop ([], accRev) = List.rev accRev
+        | loop (x :: xs, accRev) =
+            if x = childId then List.revAppend (accRev, xs)
+            else loop (xs, x :: accRev)
     in
-      chRef := List.filter (fn x => x <> childId) (!chRef)
+      chRef := loop (!chRef, []);
+      if DynArray.sub (#parentArr tb, childId) = effParent then
+        DynArray.update (#parentArr tb, childId, ~1)
+      else ()
     end
 
   fun findParent (tb : tree_builder, childId : node_id) : node_id option =
     let
-      val count = DynArray.length (#arena tb)
-      fun loop i =
-        if i >= count then NONE
-        else
-          let
-            val chRef = getChildrenRef (tb, i)
-          in
-            if List.exists (fn x => x = childId) (!chRef) then SOME i
-            else loop (i + 1)
-          end
+      val p = DynArray.sub (#parentArr tb, childId)
     in
-      loop 0
+      if p < 0 then NONE else SOME p
     end
 
   fun elementTag (tb : tree_builder, id : node_id) : string =
@@ -243,26 +249,6 @@ struct
         AE_Element {ns, ...} => ns
       | _ => HtmlNs
 
-  fun currentNamespace (tb : tree_builder) : namespace =
-    let
-      val cur = currentElement tb
-      val pns = elementNs (tb, cur)
-      val ptag = elementTag (tb, cur)
-    in
-      if pns = SvgNs then
-        if ptag = "foreignObject" orelse ptag = "desc" orelse ptag = "title" then
-          HtmlNs
-        else
-          SvgNs
-      else if pns = MathMlNs then
-        if ptag = "annotation-xml" then
-          HtmlNs
-        else
-          MathMlNs
-      else
-        HtmlNs
-    end
-
   fun isFragment (tb : tree_builder) : bool =
     case !(#fragmentRoot tb) of SOME _ => true | NONE => false
 
@@ -271,29 +257,6 @@ struct
      not on the stack of open elements: scope checks stop at it. *)
   fun isContextNode (tb : tree_builder, id : node_id) : bool =
     case !(#fragmentRoot tb) of SOME (_, cid) => id = cid | NONE => false
-
-  fun isTableElement (tag : string) : bool =
-    tag = "table" orelse tag = "tbody" orelse tag = "thead" orelse tag = "tfoot"
-    orelse tag = "tr" orelse tag = "td" orelse tag = "th" orelse tag = "colgroup"
-    orelse tag = "caption"
-
-  fun isDescendant (tb : tree_builder, ancestor : node_id, node : node_id) : bool =
-    case findParent (tb, node) of
-        NONE => false
-      | SOME p => if p = ancestor then true else isDescendant (tb, ancestor, p)
-
-  fun isBreakoutTag (name : string) : bool =
-    case name of
-        "b" => true | "big" => true | "blockquote" => true | "body" => true | "br" => true
-      | "center" => true | "code" => true | "dd" => true | "div" => true | "dl" => true
-      | "dt" => true | "em" => true | "embed" => true | "h1" => true | "h2" => true
-      | "h3" => true | "h4" => true | "h5" => true | "h6" => true | "head" => true
-      | "hr" => true | "i" => true | "img" => true | "li" => true | "listing" => true
-      | "main" => true | "meta" => true | "nobr" => true | "ol" => true | "p" => true
-      | "pre" => true | "ruby" => true | "s" => true | "small" => true | "span" => true
-      | "strong" => true | "strike" => true | "sub" => true | "sup" => true | "table" => true
-      | "tt" => true | "u" => true | "ul" => true | "var" => true
-      | _ => false
 
   (* Foster-parent `childId` relative to the last table on the stack. *)
   fun fosterPlace (tb : tree_builder, childId : node_id) =
@@ -342,21 +305,25 @@ struct
     end
 
   fun insertComment (tb : tree_builder, s : string) =
-    let
-      val cid = allocNode (tb, AE_Comment s)
-    in
-      if !(#fosterParenting tb) then
-        fosterInsertNode (tb, cid)
-      else
-        appendChild (tb, currentElement tb, cid)
-    end
+    if not (HtmlConfig.preserveCommentsOf (#cfg tb)) then ()
+    else
+      let
+        val cid = allocNode (tb, AE_Comment s)
+      in
+        if !(#fosterParenting tb) then
+          fosterInsertNode (tb, cid)
+        else
+          appendChild (tb, currentElement tb, cid)
+      end
 
   fun insertCommentToDoc (tb : tree_builder, s : string) =
-    let
-      val cid = allocNode (tb, AE_Comment s)
-    in
-      appendChild (tb, #docId tb, cid)
-    end
+    if not (HtmlConfig.preserveCommentsOf (#cfg tb)) then ()
+    else
+      let
+        val cid = allocNode (tb, AE_Comment s)
+      in
+        appendChild (tb, #docId tb, cid)
+      end
 
   (* "Insert a processing instruction" (WHATWG 13.2.6.1) at the adjusted
      insertion location, as a comment is. *)
@@ -387,14 +354,10 @@ struct
       end
     else
       let
-        val rawCur = currentElement tb
-        val cur =
-          case !(#fragmentRoot tb) of
-              SOME (rid, cid) => if rawCur = cid then rid else rawCur
-            | NONE => rawCur
+        val cur = effectiveParentId (tb, currentElement tb)
         val chRef = getChildrenRef (tb, cur)
       in
-        case List.rev (!chRef) of
+        case !chRef of
             lastId :: _ =>
               (case getNode (tb, lastId) of
                    AE_Text buf => CharBuf.pushString (buf, s)
@@ -402,13 +365,15 @@ struct
                      let
                        val tid = allocNode (tb, AE_Text (newTextBuf s))
                      in
-                       chRef := !chRef @ [tid]
+                       chRef := tid :: (!chRef);
+                       DynArray.update (#parentArr tb, tid, cur)
                      end)
           | [] =>
               let
                 val tid = allocNode (tb, AE_Text (newTextBuf s))
               in
-                chRef := [tid]
+                chRef := [tid];
+                DynArray.update (#parentArr tb, tid, cur)
               end
       end
 
@@ -447,7 +412,7 @@ struct
       val () =
         case #maxElementDepth (HtmlConfig.limitsOf (#cfg tb)) of
             SOME maxD =>
-              if List.length (!(#openStack tb)) >= maxD then
+              if !(#openStackDepth tb) >= maxD then
                 raise HtmlPos.HtmlError {
                   category = HtmlPos.Limit,
                   code = "max-element-depth-exceeded",
@@ -458,7 +423,8 @@ struct
               else ()
           | NONE => ()
     in
-      #openStack tb := id :: !(#openStack tb)
+      #openStack tb := id :: !(#openStack tb);
+      #openStackDepth tb := !(#openStackDepth tb) + 1
     end
 
   fun insertElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : Tok.raw_attr list) : node_id =
@@ -476,7 +442,10 @@ struct
   fun popElement (tb : tree_builder) : node_id option =
     case !(#openStack tb) of
         [_] => NONE
-      | x :: xs => (#openStack tb := xs; SOME x)
+      | x :: xs =>
+          (#openStack tb := xs;
+           #openStackDepth tb := !(#openStackDepth tb) - 1;
+           SOME x)
       | [] => NONE
 
   fun popUntilHtmlContext (tb : tree_builder) =
@@ -639,9 +608,9 @@ struct
           | [_] => ()
           | id :: _ =>
               if isContextNode (tb, id) then () else
-              let val t = elementTag (tb, id)
+              let val t = elementTag (tb, id); val ns = elementNs (tb, id)
               in
-                if t = "table" orelse t = "template" orelse t = "html" then ()
+                if ns = HtmlNs andalso (t = "table" orelse t = "template" orelse t = "html") then ()
                 else (ignore (popElement tb); loop ())
               end
     in
@@ -656,46 +625,10 @@ struct
           | [_] => ()
           | id :: _ =>
               if isContextNode (tb, id) then () else
-              let val t = elementTag (tb, id)
+              let val t = elementTag (tb, id); val ns = elementNs (tb, id)
               in
-                if t = "tbody" orelse t = "thead" orelse t = "tfoot" orelse t = "template" orelse t = "html" then ()
+                if ns = HtmlNs andalso (t = "tbody" orelse t = "thead" orelse t = "tfoot" orelse t = "template" orelse t = "html") then ()
                 else (ignore (popElement tb); loop ())
-              end
-    in
-      loop ()
-    end
-
-  fun popUntilTableBody (tb : tree_builder) =
-    let
-      fun loop () =
-        case !(#openStack tb) of
-            [] => ()
-          | [_] => ()
-          | id :: _ =>
-              if isContextNode (tb, id) then () else
-              let val t = elementTag (tb, id)
-              in
-                ignore (popElement tb);
-                if t = "tbody" orelse t = "thead" orelse t = "tfoot" orelse t = "table" then ()
-                else loop ()
-              end
-    in
-      loop ()
-    end
-
-  fun popUntilTableRow (tb : tree_builder) =
-    let
-      fun loop () =
-        case !(#openStack tb) of
-            [] => ()
-          | [_] => ()
-          | id :: _ =>
-              if isContextNode (tb, id) then () else
-              let val t = elementTag (tb, id)
-              in
-                ignore (popElement tb);
-                if t = "tr" orelse t = "tbody" orelse t = "thead" orelse t = "tfoot" orelse t = "table" then ()
-                else loop ()
               end
     in
       loop ()
@@ -745,44 +678,6 @@ struct
       | "tt" => true | "u" => true
       | _ => false
 
-  fun closeLiElement (tb : tree_builder) =
-    let
-      fun loop [] = ()
-        | loop (id :: rest) =
-            let
-              val tag = elementTag (tb, id)
-              val ns = elementNs (tb, id)
-            in
-              if tag = "li" andalso ns = HtmlNs then
-                popUntil (tb, "li", HtmlNs)
-              else if isSpecialElement (tag, ns) andalso tag <> "address" andalso tag <> "div" andalso tag <> "p" then
-                ()
-              else
-                loop rest
-            end
-    in
-      loop (!(#openStack tb))
-    end
-
-  fun closeDdOrDtElement (tb : tree_builder) =
-    let
-      fun loop [] = ()
-        | loop (id :: rest) =
-            let
-              val tag = elementTag (tb, id)
-              val ns = elementNs (tb, id)
-            in
-              if (tag = "dd" orelse tag = "dt") andalso ns = HtmlNs then
-                popUntil (tb, tag, HtmlNs)
-              else if isSpecialElement (tag, ns) andalso tag <> "address" andalso tag <> "div" andalso tag <> "p" then
-                ()
-              else
-                loop rest
-            end
-    in
-      loop (!(#openStack tb))
-    end
-
   (* ---- WHATWG section 13.2.6 stack helpers used by the "in body" rules ---- *)
 
   fun docQuirks (tb : tree_builder) : quirks_mode =
@@ -813,11 +708,15 @@ struct
     end
 
   fun removeFromStack (tb : tree_builder, target : node_id) =
-    #openStack tb := List.filter (fn id => id <> target) (!(#openStack tb))
+    let
+      val filtered = List.filter (fn id => id <> target) (!(#openStack tb))
+    in
+      #openStack tb := filtered;
+      #openStackDepth tb := List.length filtered
+    end
 
   fun hasNodeInScope (tb : tree_builder, target : node_id) : bool =
     let
-      val scopeTags = ["applet", "caption", "html", "table", "td", "th", "marquee", "object", "template"]
       fun check [] = false
         | check (id :: rest) =
             if isContextNode (tb, id) then false
@@ -830,7 +729,6 @@ struct
 
   fun hasElementInListItemScope (tb : tree_builder, targetTag : string) : bool =
     let
-      val scopeTags = ["applet", "caption", "html", "table", "td", "th", "marquee", "object", "template", "ol", "ul"]
       fun check [] = false
         | check (id :: rest) =
             let
@@ -904,15 +802,20 @@ struct
         List.foldl insertSorted [] (List.map (fn {name, value} => (name, value)) xs)
       val key = (elementTag (tb, eid), elementNs (tb, eid), norm attrs)
       fun same (id, a) = (elementTag (tb, id), elementNs (tb, id), norm a) = key
-      fun matches (Marker :: _) = []
-        | matches (Entry (id, a) :: rest) = (if same (id, a) then [id] else []) @ matches rest
-        | matches [] = []
-      val ms = matches (!(#activeFormatting tb))
+      fun matches (Marker :: _, acc) = acc
+        | matches (Bookmark :: rest, acc) = matches (rest, acc)
+        | matches (Entry (id, a) :: rest, acc) =
+            matches (rest, if same (id, a) then id :: acc else acc)
+        | matches ([], acc) = acc
+      (* `ms` has oldest match at head (reversed by tail-recursive walk) *)
+      val ms = matches (!(#activeFormatting tb), [])
       val afe =
-        if List.length ms >= 3 then
-          let val oldest = List.last ms
-          in List.filter (fn Entry (id, _) => id <> oldest | Marker => true) (!(#activeFormatting tb)) end
-        else !(#activeFormatting tb)
+        case ms of
+            oldest :: _ =>
+              if List.length ms >= 3 then
+                List.filter (fn Entry (id, _) => id <> oldest | Marker => true | Bookmark => true) (!(#activeFormatting tb))
+              else !(#activeFormatting tb)
+          | [] => !(#activeFormatting tb)
     in
       #activeFormatting tb := Entry (eid, attrs) :: afe
     end
@@ -929,21 +832,17 @@ struct
       #activeFormatting tb := loop (!(#activeFormatting tb))
     end
 
-  fun removeChild (tb : tree_builder, parentId : node_id, childId : node_id) =
-    let
-      val chRef = getChildrenRef (tb, parentId)
-      fun filter [] = []
-        | filter (x :: xs) = if x = childId then xs else x :: filter xs
-    in
-      chRef := filter (!chRef)
-    end
-
   fun reparentChildren (tb : tree_builder, fromId : node_id, toId : node_id) =
     let
-      val fromRef = getChildrenRef (tb, fromId)
-      val toRef = getChildrenRef (tb, toId)
+      val effFrom = effectiveParentId (tb, fromId)
+      val effTo = effectiveParentId (tb, toId)
+      val fromRef = getChildrenRef (tb, effFrom)
+      val toRef = getChildrenRef (tb, effTo)
+      val moved = !fromRef
     in
-      toRef := !toRef @ !fromRef;
+      List.app (fn c => DynArray.update (#parentArr tb, c, effTo)) moved;
+      (* Reversed lists: rev(T @ F) = rev(F) @ rev(T) *)
+      toRef := moved @ (!toRef);
       fromRef := []
     end
 
@@ -954,6 +853,7 @@ struct
     let
       fun search [] = NONE
         | search (Marker :: _) = NONE
+        | search (Bookmark :: rest) = search rest
         | search (Entry (id, attrs) :: rest) =
             if elementTag (tb, id) = targetTag andalso elementNs (tb, id) = HtmlNs then
               SOME (id, attrs)
@@ -969,6 +869,7 @@ struct
             if id = targetId then rest
             else Entry (id, attrs) :: filter rest
         | filter (Marker :: rest) = Marker :: filter rest
+        | filter (Bookmark :: rest) = Bookmark :: filter rest
     in
       #activeFormatting tb := filter (!(#activeFormatting tb))
     end
@@ -976,8 +877,50 @@ struct
   fun isNodeInOpenStack (tb : tree_builder, targetId : node_id) : bool =
     List.exists (fn id => id = targetId) (!(#openStack tb))
 
+  fun findInAfe (tb : tree_builder, targetId : node_id) : Tok.raw_attr list option =
+    let
+      fun search [] = NONE
+        | search (Entry (id, a) :: rest) = if id = targetId then SOME a else search rest
+        | search (_ :: rest) = search rest
+    in
+      search (!(#activeFormatting tb))
+    end
+
+  (* WHATWG section 13.2.6.4.7 Adoption Agency Algorithm:
+     outer loop strictly bounded at <= 8, inner loop strictly bounded at <= 3,
+     with exact bookmark tracking in the active formatting elements list. *)
   fun adoptionAgency (tb : tree_builder, targetTag : string) =
     let
+      fun insertBookmarkBefore (targetId : node_id, xs : format_entry list) : format_entry list =
+        case xs of
+            [] => [Bookmark]
+          | (e as Entry (id, _)) :: rest =>
+              if id = targetId then Bookmark :: e :: rest
+              else e :: insertBookmarkBefore (targetId, rest)
+          | Bookmark :: rest => insertBookmarkBefore (targetId, rest)
+          | Marker :: rest => Marker :: insertBookmarkBefore (targetId, rest)
+
+      fun moveBookmarkAfterSpec (targetId : node_id) : unit =
+        let
+          (* In our reversed AFE list, "immediately after targetId in spec order"
+             is "immediately before targetId" in the list. *)
+          val stripped = List.filter (fn Bookmark => false | _ => true) (!(#activeFormatting tb))
+        in
+          #activeFormatting tb := insertBookmarkBefore (targetId, stripped)
+        end
+
+      fun finalizeAfe (fmtId : node_id, newEntry : format_entry) : unit =
+        let
+          fun go [] = []
+            | go (Entry (id, a) :: rest) =
+                if id = fmtId then go rest
+                else Entry (id, a) :: go rest
+            | go (Bookmark :: rest) = newEntry :: go rest
+            | go (Marker :: rest) = Marker :: go rest
+        in
+          #activeFormatting tb := go (!(#activeFormatting tb))
+        end
+
       fun outerLoop count =
         if count >= 8 then ()
         else
@@ -987,10 +930,14 @@ struct
                 if not (isNodeInOpenStack (tb, fmtId)) then
                   (addError (tb, "adoption-agency-1.2", "formatting element not in open stack");
                    removeFormattingElement (tb, fmtId))
-                else if not (hasElementInScope (tb, targetTag, HtmlNs)) then
+                else if not (hasNodeInScope (tb, fmtId)) then
                   addError (tb, "adoption-agency-4.4", "formatting element not in scope")
                 else
                   let
+                    val () =
+                      if fmtId <> currentElement tb then
+                        addError (tb, "adoption-agency-1.3", "formatting element is not current node")
+                      else ()
                     val stack = !(#openStack tb)
                     fun splitBefore [] acc = (acc, NONE, [])
                       | splitBefore (x :: xs) acc =
@@ -1017,6 +964,8 @@ struct
                               case parentOpt of
                                   SOME p => p
                                 | NONE => List.last stack
+                            (* Step 11: set bookmark to position of fmtId in AFE. *)
+                            val () = moveBookmarkAfterSpec fmtId
                             fun getBetween [] = []
                               | getBetween (x :: xs) =
                                   if x = furthestBlock then
@@ -1031,33 +980,43 @@ struct
                                   else getBetween xs
                             val betweenNodes = getBetween stack
 
-                            fun innerWalk ([], lastNode) = lastNode
-                              | innerWalk (node :: rest, lastNode) =
+                            (* Step 13: inner loop with exact > 3 eviction bound. *)
+                            fun innerWalk ([], _, lastNode) = lastNode
+                              | innerWalk (node :: rest, innerCount, lastNode) =
                                   if node = fmtId then lastNode
                                   else
                                     let
-                                      val isFormat =
-                                        List.exists (fn Entry (id, _) => id = node | Marker => false) (!(#activeFormatting tb))
+                                      val innerCount' = innerCount + 1
+                                      val () =
+                                        if innerCount' > 3 andalso Option.isSome (findInAfe (tb, node)) then
+                                          removeFormattingElement (tb, node)
+                                        else ()
                                     in
-                                      if not isFormat then
-                                        (#openStack tb := List.filter (fn id => id <> node) (!(#openStack tb));
-                                         innerWalk (rest, lastNode))
-                                      else
-                                        let
-                                          val rawAttrs =
-                                            case List.foldl (fn (Entry (id, a), acc) => if id = node then SOME a else acc | (Marker, acc) => acc) NONE (!(#activeFormatting tb)) of
-                                                SOME a => a | NONE => []
-                                          val clone = cloneFormattingElement (tb, node, rawAttrs)
-                                          val () = #activeFormatting tb := List.map (fn Entry (id, a) => if id = node then Entry (clone, a) else Entry (id, a) | Marker => Marker) (!(#activeFormatting tb))
-                                          val () = #openStack tb := List.map (fn id => if id = node then clone else id) (!(#openStack tb))
-                                          val () = case findParent (tb, lastNode) of SOME p => removeChild (tb, p, lastNode) | NONE => ()
-                                          val () = appendChild (tb, clone, lastNode)
-                                        in
-                                          innerWalk (rest, clone)
-                                        end
+                                      case findInAfe (tb, node) of
+                                          NONE =>
+                                            (removeFromStack (tb, node);
+                                             innerWalk (rest, innerCount', lastNode))
+                                        | SOME rawAttrs =>
+                                            let
+                                              val clone = cloneFormattingElement (tb, node, rawAttrs)
+                                              val () = #activeFormatting tb :=
+                                                List.map (fn Entry (id, a) => if id = node then Entry (clone, a) else Entry (id, a)
+                                                           | Marker => Marker
+                                                           | Bookmark => Bookmark) (!(#activeFormatting tb))
+                                              val () = #openStack tb :=
+                                                List.map (fn id => if id = node then clone else id) (!(#openStack tb))
+                                              val () =
+                                                if lastNode = furthestBlock then
+                                                  moveBookmarkAfterSpec clone
+                                                else ()
+                                              val () = case findParent (tb, lastNode) of SOME p => removeChild (tb, p, lastNode) | NONE => ()
+                                              val () = appendChild (tb, clone, lastNode)
+                                            in
+                                              innerWalk (rest, innerCount', clone)
+                                            end
                                     end
 
-                            val lastNode = innerWalk (betweenNodes, furthestBlock)
+                            val lastNode = innerWalk (betweenNodes, 0, furthestBlock)
                             val () = case findParent (tb, lastNode) of SOME p => removeChild (tb, p, lastNode) | NONE => ()
                             val () =
                               if isFosterTarget (tb, commonAncestor) then
@@ -1069,19 +1028,15 @@ struct
                             val () = reparentChildren (tb, furthestBlock, clone)
                             val () = appendChild (tb, furthestBlock, clone)
 
-                            fun replaceAfe [] = [Entry (clone, fmtAttrs)]
-                              | replaceAfe (Entry (id, a) :: rest) =
-                                  if id = fmtId then Entry (clone, a) :: rest
-                                  else Entry (id, a) :: replaceAfe rest
-                              | replaceAfe (Marker :: rest) = Marker :: replaceAfe rest
-                            val () = #activeFormatting tb := replaceAfe (!(#activeFormatting tb))
+                            val () = finalizeAfe (fmtId, Entry (clone, fmtAttrs))
 
                             val stackWithoutFmt = List.filter (fn id => id <> fmtId) (!(#openStack tb))
                             fun insertClone [] = [clone]
                               | insertClone (x :: xs) =
                                   if x = furthestBlock then clone :: x :: xs
                                   else x :: insertClone xs
-                            val () = #openStack tb := insertClone stackWithoutFmt
+                            val newStack = insertClone stackWithoutFmt
+                            val () = (#openStack tb := newStack; #openStackDepth tb := List.length newStack)
                           in
                             outerLoop (count + 1)
                           end
@@ -1091,35 +1046,43 @@ struct
     end
 
   fun reconstructActiveFormattingElements (tb : tree_builder) =
-    case !(#activeFormatting tb) of
-        [] => ()
-      | Marker :: _ => ()
-      | Entry (topId, _) :: _ =>
-          if isNodeInOpenStack (tb, topId) then ()
-          else
-            let
-              fun collectUnopened [] acc = acc
-                | collectUnopened (Marker :: _) acc = acc
-                | collectUnopened (Entry (id, attrs) :: rest) acc =
-                    if isNodeInOpenStack (tb, id) then acc
-                    else collectUnopened rest ((id, attrs) :: acc)
-              val toReconstruct = collectUnopened (!(#activeFormatting tb)) []
-              fun rebuild [] = ()
-                | rebuild ((oldId, attrs) :: rest) =
-                    let
-                      val ns = elementNs (tb, oldId)
-                      val tag = elementTag (tb, oldId)
-                      val newId = insertElement (tb, ns, tag, attrs)
-                      val () =
-                        #activeFormatting tb :=
-                          List.map (fn Entry (id, a) => if id = oldId then Entry (newId, a) else Entry (id, a)
-                                     | Marker => Marker) (!(#activeFormatting tb))
-                    in
-                      rebuild rest
-                    end
-            in
-              rebuild toReconstruct
-            end
+    let
+      fun topEntry [] = NONE
+        | topEntry (Marker :: _) = NONE
+        | topEntry (Bookmark :: rest) = topEntry rest
+        | topEntry (Entry (id, _) :: _) = SOME id
+    in
+      case topEntry (!(#activeFormatting tb)) of
+          NONE => ()
+        | SOME topId =>
+            if isNodeInOpenStack (tb, topId) then ()
+            else
+              let
+                fun collectUnopened [] acc = acc
+                  | collectUnopened (Marker :: _) acc = acc
+                  | collectUnopened (Bookmark :: rest) acc = collectUnopened rest acc
+                  | collectUnopened (Entry (id, attrs) :: rest) acc =
+                      if isNodeInOpenStack (tb, id) then acc
+                      else collectUnopened rest ((id, attrs) :: acc)
+                val toReconstruct = collectUnopened (!(#activeFormatting tb)) []
+                fun rebuild [] = ()
+                  | rebuild ((oldId, attrs) :: rest) =
+                      let
+                        val ns = elementNs (tb, oldId)
+                        val tag = elementTag (tb, oldId)
+                        val newId = insertElement (tb, ns, tag, attrs)
+                        val () =
+                          #activeFormatting tb :=
+                            List.map (fn Entry (id, a) => if id = oldId then Entry (newId, a) else Entry (id, a)
+                                       | Marker => Marker
+                                       | Bookmark => Bookmark) (!(#activeFormatting tb))
+                      in
+                        rebuild rest
+                      end
+              in
+                rebuild toReconstruct
+              end
+    end
 
 
 
@@ -1129,32 +1092,36 @@ struct
         | walk (id :: rest) =
             let
               val tag = elementTag (tb, id)
+              val ns = elementNs (tb, id)
               (* In the fragment case the context element stands in for the
                  bottommost node of the stack (WHATWG section 13.2.4.1). *)
               val isLast = List.null rest orelse isContextNode (tb, id)
             in
-              case tag of
-                  "td" => if not isLast then #mode tb := InCell else #mode tb := InBody
-                | "th" => if not isLast then #mode tb := InCell else #mode tb := InBody
-                | "tr" => #mode tb := InRow
-                | "tbody" => #mode tb := InTableBody
-                | "thead" => #mode tb := InTableBody
-                | "tfoot" => #mode tb := InTableBody
-                | "caption" => #mode tb := InCaption
-                | "colgroup" => #mode tb := InColumnGroup
-                | "table" => #mode tb := InTable
-                | "template" =>
-                    (case !(#templateModes tb) of
-                         m :: _ => #mode tb := m
-                       | [] => #mode tb := InTemplate)
-                | "head" => if not isLast then #mode tb := InHead else #mode tb := InBody
-                | "body" => #mode tb := InBody
-                | "frameset" => #mode tb := InFrameset
-                | "html" =>
-                    (case !(#headId tb) of
-                         NONE => #mode tb := BeforeHead
-                       | SOME _ => #mode tb := AfterHead)
-                | _ => if isLast then #mode tb := InBody else walk rest
+              if ns <> HtmlNs then
+                if isLast then #mode tb := InBody else walk rest
+              else
+                case tag of
+                    "td" => if not isLast then #mode tb := InCell else #mode tb := InBody
+                  | "th" => if not isLast then #mode tb := InCell else #mode tb := InBody
+                  | "tr" => #mode tb := InRow
+                  | "tbody" => #mode tb := InTableBody
+                  | "thead" => #mode tb := InTableBody
+                  | "tfoot" => #mode tb := InTableBody
+                  | "caption" => #mode tb := InCaption
+                  | "colgroup" => #mode tb := InColumnGroup
+                  | "table" => #mode tb := InTable
+                  | "template" =>
+                      (case !(#templateModes tb) of
+                           m :: _ => #mode tb := m
+                         | [] => #mode tb := InTemplate)
+                  | "head" => if not isLast then #mode tb := InHead else #mode tb := InBody
+                  | "body" => #mode tb := InBody
+                  | "frameset" => #mode tb := InFrameset
+                  | "html" =>
+                      (case !(#headId tb) of
+                           NONE => #mode tb := BeforeHead
+                         | SOME _ => #mode tb := AfterHead)
+                  | _ => if isLast then #mode tb := InBody else walk rest
             end
     in
       walk (!(#openStack tb))
@@ -1170,22 +1137,6 @@ struct
           in (c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012") andalso check (i + 1) end
     in
       check 0
-    end
-
-  fun dropLeadingWhitespace (s : string) : string =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then ""
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012" then
-              loop (i + 1)
-            else String.extract (s, i, NONE)
-          end
-    in
-      loop 0
     end
 
   (* ==== WHATWG section 13.2.6 tree construction ==== *)
@@ -1335,19 +1286,25 @@ struct
   fun metaEncoding (tb : tree_builder, attrs : Tok.raw_attr list) =
     if not (!(#encTentative tb)) then ()
     else
-      case attrValue (attrs, "charset") of
-          SOME label =>
-            (case Encoding.fromWhatwgLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
-        | NONE =>
-            (case (attrValue (attrs, "http-equiv"), attrValue (attrs, "content")) of
-                 (SOME he, SOME content) =>
-                   if HtmlTables.lowerStr he = "content-type" then
-                     (case HtmlEncoding.extractCharsetFromContent content of
-                          SOME label =>
-                            (case Encoding.fromWhatwgLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
-                        | NONE => ())
-                   else ()
-               | _ => ())
+      let
+        fun tryHttpEquiv () =
+          case (attrValue (attrs, "http-equiv"), attrValue (attrs, "content")) of
+              (SOME he, SOME content) =>
+                if HtmlTables.lowerStr he = "content-type" then
+                  (case HtmlEncoding.extractCharsetFromContent content of
+                       SOME label =>
+                         (case Encoding.fromWhatwgLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
+                     | NONE => ())
+                else ()
+            | _ => ()
+      in
+        case attrValue (attrs, "charset") of
+            SOME label =>
+              (case Encoding.fromWhatwgLabel label of
+                   SOME e => changeEncoding (tb, e)
+                 | NONE => tryHttpEquiv ())
+          | NONE => tryHttpEquiv ()
+      end
 
   (* section 13.2.6.4.1 quirks mode from the DOCTYPE token. *)
   fun doctypeQuirks (name : string option, publicId : string option, systemId : string option, forceQuirks : bool) : quirks_mode =
@@ -2260,10 +2217,11 @@ struct
         case !(#openStack tb) of
             id :: _ =>
               if isContextNode (tb, id) then ()
-              else
-                (case elementTag (tb, id) of
-                     "tr" => () | "template" => () | "html" => ()
-                   | _ => (case popElement tb of NONE => () | SOME _ => clearToRow ()))
+              else if elementNs (tb, id) = HtmlNs andalso
+                      (case elementTag (tb, id) of
+                           "tr" => true | "template" => true | "html" => true
+                         | _ => false) then ()
+              else (case popElement tb of NONE => () | SOME _ => clearToRow ())
           | [] => ()
       fun closeRow () =
         (clearToRow ();
@@ -2375,12 +2333,14 @@ struct
                if rest = "" then () else anythingElse (Tok.Characters rest)
             end
         | Tok.Comment s =>
-            let
-              val cid = allocNode (tb, AE_Comment s)
-              val root = List.last (!(#openStack tb)) handle List.Empty => #docId tb
-            in
-              appendChild (tb, root, cid)
-            end
+            if not (HtmlConfig.preserveCommentsOf (#cfg tb)) then ()
+            else
+              let
+                val cid = allocNode (tb, AE_Comment s)
+                val root = List.last (!(#openStack tb)) handle List.Empty => #docId tb
+              in
+                appendChild (tb, root, cid)
+              end
         | Tok.ProcessingInstruction pi =>
             let
               val cid = allocNode (tb, AE_ProcessingInstruction pi)
@@ -2475,8 +2435,8 @@ struct
 
   fun plainChildren (tb : tree_builder, id : node_id) : node_id list =
     case getNode (tb, id) of
-        AE_Element {children, ...} => !children
-      | AE_Doc {children, ...} => !children
+        AE_Element {children, ...} => List.rev (!children)
+      | AE_Doc {children, ...} => List.rev (!children)
       | _ => []
 
   fun isExcludedFromSelectedcontent (tb : tree_builder, id : node_id) : bool =
@@ -2486,76 +2446,149 @@ struct
       | AE_Element {ns = SvgNs, tag = "script", ...} => true
       | _ => false
 
-  (* A deep copy that leaves out the excluded elements and their subtrees. *)
-  fun cloneForSelectedcontent (tb : tree_builder, id : node_id) : node_id =
-    case getNode (tb, id) of
-        AE_Element {ns, tag, attributes, children, templateContent} =>
-          let
-            fun cloneList ids =
-              List.map (fn c => cloneForSelectedcontent (tb, c))
-                       (List.filter (fn c => not (isExcludedFromSelectedcontent (tb, c))) ids)
-          in
-            allocNode (tb, AE_Element {
-              ns = ns, tag = tag, attributes = ref (!attributes),
-              children = ref (cloneList (!children)),
-              templateContent = Option.map (fn r => ref (cloneList (!r))) templateContent
-            })
-          end
-      | AE_Text buf => allocNode (tb, AE_Text (newTextBuf (CharBuf.toString buf)))
-      | AE_Comment s => allocNode (tb, AE_Comment s)
-      | AE_ProcessingInstruction pi => allocNode (tb, AE_ProcessingInstruction pi)
-      | other => allocNode (tb, other)
+  datatype clone_frame =
+      CloneElem of {
+        ns : namespace,
+        tag : string,
+        attributes : attribute list,
+        hasTemplate : bool,
+        inTemplate : bool,
+        doneChildren : node_id list,
+        tplPending : node_id list,
+        pending : node_id list,
+        doneRev : node_id list
+      }
+
+  (* Iterative deep copy that leaves out excluded elements and their subtrees.
+     Preserves reversed child order in arena lists. *)
+  fun cloneForSelectedcontent (tb : tree_builder, rootId : node_id) : node_id =
+    let
+      fun filterKeep ids =
+        List.rev (List.filter (fn c => not (isExcludedFromSelectedcontent (tb, c))) ids)
+
+      fun attach (newId : node_id, []) = newId
+        | attach (newId, CloneElem f :: rest) =
+            step (CloneElem {
+              ns = #ns f, tag = #tag f, attributes = #attributes f,
+              hasTemplate = #hasTemplate f, inTemplate = #inTemplate f,
+              doneChildren = #doneChildren f, tplPending = #tplPending f,
+              pending = #pending f, doneRev = newId :: #doneRev f
+            } :: rest)
+
+      and enter (id : node_id, frames : clone_frame list) : node_id =
+        case getNode (tb, id) of
+            AE_Element {ns, tag, attributes, children, templateContent} =>
+              let
+                val (hasTpl, tplKids) =
+                  case templateContent of
+                      SOME r => (true, filterKeep (!r))
+                    | NONE => (false, [])
+              in
+                step (CloneElem {
+                  ns = ns, tag = tag, attributes = !attributes,
+                  hasTemplate = hasTpl, inTemplate = false,
+                  doneChildren = [], tplPending = tplKids,
+                  pending = filterKeep (!children), doneRev = []
+                } :: frames)
+              end
+          | AE_Text buf => attach (allocNode (tb, AE_Text (newTextBuf (CharBuf.toString buf))), frames)
+          | AE_Comment s => attach (allocNode (tb, AE_Comment s), frames)
+          | AE_ProcessingInstruction pi => attach (allocNode (tb, AE_ProcessingInstruction pi), frames)
+          | other => attach (allocNode (tb, other), frames)
+
+      and step [] = rootId
+        | step (CloneElem f :: rest) =
+            case #pending f of
+                [] =>
+                  if #hasTemplate f andalso not (#inTemplate f) then
+                    step (CloneElem {
+                      ns = #ns f, tag = #tag f, attributes = #attributes f,
+                      hasTemplate = true, inTemplate = true,
+                      doneChildren = #doneRev f, tplPending = [],
+                      pending = #tplPending f, doneRev = []
+                    } :: rest)
+                  else
+                    let
+                      val finalChildren = if #inTemplate f then #doneChildren f else #doneRev f
+                      val finalTpl = if #hasTemplate f then SOME (ref (#doneRev f)) else NONE
+                      val newId = allocNode (tb, AE_Element {
+                        ns = #ns f, tag = #tag f, attributes = ref (#attributes f),
+                        children = ref finalChildren, templateContent = finalTpl
+                      })
+                    in
+                      attach (newId, rest)
+                    end
+              | cid :: more =>
+                  enter (cid, CloneElem {
+                    ns = #ns f, tag = #tag f, attributes = #attributes f,
+                    hasTemplate = #hasTemplate f, inTemplate = #inTemplate f,
+                    doneChildren = #doneChildren f, tplPending = #tplPending f,
+                    pending = more, doneRev = #doneRev f
+                  } :: rest)
+    in
+      enter (rootId, [])
+    end
 
   (* The selectedcontent elements (WHATWG 4.10.17, as of 11 December 2026),
-     as they stand when the parser has finished. The standard updates them as
-     options and selectedcontent elements are inserted and as an option's
-     children are parsed; the clones end up those of the options' final
-     children, so one pass over the finished tree gives the same result.
-
-     A selectedcontent is enabled when it has exactly one select ancestor and
-     no option or selectedcontent ancestor ("recalculate a selectedcontent
-     element's disabledness"). Template contents are not connected, so
-     nothing in them is updated. An enabled one reflects its select:
-     - with `multiple`, a clone of every option of the select's list of
-       options ("clone multiple options into a selectedcontent");
-     - otherwise the children of the first option whose selectedness is true
-       ("update a selectedcontent"): the last option with a `selected`
-       attribute, or else, when the display size is 1, the first option that
-       is not disabled ("selectedness setting algorithm"); with none, it is
-       emptied.
-     Clones leave out what "is excluded from a selectedcontent". *)
+     as they stand when the parser has finished. *)
   fun applySelectedcontent (tb : tree_builder, root : node_id) =
     let
       fun isHtml (id, t) =
         case getNode (tb, id) of
             AE_Element {ns = HtmlNs, tag, ...} => tag = t
           | _ => false
+      fun parseNonNegSize (s : string) : int option =
+        let
+          val n = String.size s
+          fun skip i = if i < n andalso isWsChar (String.sub (s, i)) then skip (i + 1) else i
+          val i0 = skip 0
+          val i1 = if i0 < n andalso String.sub (s, i0) = #"+" then i0 + 1 else i0
+          fun digits (i, acc, saw) =
+            if i >= n then (if saw then SOME acc else NONE)
+            else
+              let val c = String.sub (s, i) in
+                if c >= #"0" andalso c <= #"9" then
+                  let val acc' = if acc > 1000000 then acc else acc * 10 + (ord c - ord #"0")
+                  in digits (i + 1, acc', true) end
+                else if saw then SOME acc else NONE
+              end
+        in
+          digits (i1, 0, false)
+        end
       (* "list of options", paired with whether each option is disabled
          (its own attribute, or a disabled optgroup parent) *)
       fun listOfOptions sel =
         let
-          fun walk (id, parentDisabledOptgroup, inOptgroup) =
-            List.concat (List.map (fn c =>
-              if isHtml (c, "option") then
-                [(c, parentDisabledOptgroup orelse hasPlainAttr (tb, c, "disabled"))]
-              else if isHtml (c, "select") orelse isHtml (c, "hr") orelse isHtml (c, "datalist")
-                      orelse isHtml (c, "selectedcontent") then []
-              else if isHtml (c, "optgroup") then
-                if inOptgroup then [] else walk (c, hasPlainAttr (tb, c, "disabled"), true)
-              else walk (c, false, inOptgroup)) (plainChildren (tb, id)))
+          fun walk ([], accRev) = List.rev accRev
+            | walk (([], _, _) :: rest, accRev) = walk (rest, accRev)
+            | walk ((c :: more, parentDisabledOptgroup, inOptgroup) :: rest, accRev) =
+                let
+                  val rest' = if List.null more then rest else (more, parentDisabledOptgroup, inOptgroup) :: rest
+                in
+                  if isHtml (c, "option") then
+                    walk (rest', (c, parentDisabledOptgroup orelse hasPlainAttr (tb, c, "disabled")) :: accRev)
+                  else if isHtml (c, "select") orelse isHtml (c, "hr") orelse isHtml (c, "datalist")
+                          orelse isHtml (c, "selectedcontent") then
+                    walk (rest', accRev)
+                  else if isHtml (c, "optgroup") then
+                    if inOptgroup then walk (rest', accRev)
+                    else walk ((plainChildren (tb, c), hasPlainAttr (tb, c, "disabled"), true) :: rest', accRev)
+                  else
+                    walk ((plainChildren (tb, c), false, inOptgroup) :: rest', accRev)
+                end
         in
-          walk (sel, false, false)
+          walk ([(plainChildren (tb, sel), false, false)], [])
         end
       fun replaceChildren (sc, ids) =
         case getNode (tb, sc) of
-            AE_Element {children, ...} => children := ids
+            AE_Element {children, ...} => children := List.rev ids
           | _ => ()
       fun cloneChildren opt =
         List.map (fn c => cloneForSelectedcontent (tb, c))
                  (List.filter (fn c => not (isExcludedFromSelectedcontent (tb, c))) (plainChildren (tb, opt)))
       fun displaySizeOne sel =
         case List.find (fn (a : attribute) => #ns a = NoNs andalso #localName a = "size") (elementAttrs (tb, sel)) of
-            SOME a => (case Int.fromString (#value a) of SOME n => n <= 1 | NONE => true)
+            SOME a => (case parseNonNegSize (#value a) of SOME n => n <= 1 | NONE => true)
           | NONE => true
       fun update (sel, sc) =
         let
@@ -2576,79 +2609,122 @@ struct
               replaceChildren (sc, case chosen of SOME opt => cloneChildren opt | NONE => [])
             end
         end
-      (* `selects`: the select ancestors, innermost first; `blocked`: an option
-         ancestor was seen *)
-      fun visit (id, selects, blocked) =
-        List.app (fn c =>
-          if isHtml (c, "selectedcontent") then
-            (* nothing below has an enabled selectedcontent *)
-            (case (selects, blocked) of
-                 ([sel], false) => update (sel, c)
-               | _ => ())
-          else
-            visit (c, if isHtml (c, "select") then c :: selects else selects,
-                   blocked orelse isHtml (c, "option")))
-          (plainChildren (tb, id))
+      (* Iterative traversal over the tree to locate and update enabled selectedcontent elements. *)
+      fun visitStack [] = ()
+        | visitStack ((id, selects, blocked) :: stack) =
+            let
+              fun step ([], st) = st
+                | step (c :: rest, st) =
+                    if isHtml (c, "selectedcontent") then
+                      ((case (selects, blocked) of
+                            ([sel], false) => update (sel, c)
+                          | _ => ());
+                       step (rest, st))
+                    else
+                      let
+                        val nextSel = if isHtml (c, "select") then c :: selects else selects
+                        val nextBlk = blocked orelse isHtml (c, "option")
+                      in
+                        step (rest, (c, nextSel, nextBlk) :: st)
+                      end
+            in
+              visitStack (step (plainChildren (tb, id), stack))
+            end
     in
-      visit (root, [], false)
+      visitStack [(root, [], false)]
     end
 
   (* The parser never leaves adjacent text siblings (WHATWG section 13.2.6.1 inserts a
      character into a preceding Text node); foster parenting and adoption can
      place text runs side by side in the arena, so they are merged on freezing. *)
   fun coalesceTexts (ns : node list) : node list =
-    case ns of
-        Text a :: Text b :: rest => coalesceTexts (Text (a ^ b) :: rest)
-      | x :: rest => x :: coalesceTexts rest
-      | [] => []
+    let
+      fun flush ([], acc) = acc
+        | flush ([s], acc) = Text s :: acc
+        | flush (ssRev, acc) = Text (String.concat (List.rev ssRev)) :: acc
+      fun loop ([], txtRev, acc) = List.rev (flush (txtRev, acc))
+        | loop (Text s :: rest, txtRev, acc) = loop (rest, s :: txtRev, acc)
+        | loop (n :: rest, txtRev, acc) = loop (rest, [], n :: flush (txtRev, acc))
+    in
+      loop (ns, [], [])
+    end
 
-  fun freezeNode (tb : tree_builder, id : node_id) : node option =
-    case getNode (tb, id) of
-        AE_Doc _ => NONE
-      | AE_Doctype _ => NONE
-      | AE_Comment s => SOME (Comment s)
-      | AE_ProcessingInstruction pi => SOME (ProcessingInstruction pi)
-      | AE_Text buf => SOME (Text (CharBuf.toString buf))
-      | AE_Element {ns, tag, attributes, children, templateContent} =>
-          let
-            val frozenChildren = coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!children))
-            val frozenTemplate =
-              case templateContent of
-                  SOME tref => SOME (coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!tref)))
-                | NONE => NONE
-            val el : element = {
-              ns = ns,
-              tag = tag,
-              attributes = !attributes,
-              children = frozenChildren,
-              templateContent = frozenTemplate
-            }
-          in
-            SOME (Element el)
-          end
+  datatype freeze_frame =
+      FreezeElem of {
+        ns : namespace,
+        tag : string,
+        attributes : attribute list,
+        isTemplate : bool,
+        pending : node_id list,
+        doneRev : node list
+      }
+
+  (* Iterative tree freeze: O(N) time and O(1) call stack even on deeply nested DOMs. *)
+  fun freezeNode (tb : tree_builder, rootId : node_id) : node option =
+    let
+      fun attach (n : node, []) = SOME n
+        | attach (n, FreezeElem f :: rest) =
+            step (FreezeElem {
+              ns = #ns f, tag = #tag f, attributes = #attributes f,
+              isTemplate = #isTemplate f, pending = #pending f,
+              doneRev = n :: #doneRev f
+            } :: rest)
+
+      and enter (id : node_id, frames : freeze_frame list) : node option =
+        case getNode (tb, id) of
+            AE_Doc _ => step frames
+          | AE_Doctype _ => step frames
+          | AE_Comment s => attach (Comment s, frames)
+          | AE_ProcessingInstruction pi => attach (ProcessingInstruction pi, frames)
+          | AE_Text buf => attach (Text (CharBuf.toString buf), frames)
+          | AE_Element {ns, tag, attributes, children, templateContent} =>
+              let
+                val (isTpl, kidIds) =
+                  case templateContent of
+                      SOME tref => (true, List.rev (!tref))
+                    | NONE => (false, List.rev (!children))
+              in
+                step (FreezeElem {
+                  ns = ns, tag = tag, attributes = !attributes,
+                  isTemplate = isTpl, pending = kidIds, doneRev = []
+                } :: frames)
+              end
+
+      and step [] = NONE
+        | step (FreezeElem f :: rest) =
+            case #pending f of
+                [] =>
+                  let
+                    val kids = coalesceTexts (List.rev (#doneRev f))
+                    val el : element = {
+                      ns = #ns f,
+                      tag = #tag f,
+                      attributes = #attributes f,
+                      children = if #isTemplate f then [] else kids,
+                      templateContent = if #isTemplate f then SOME kids else NONE
+                    }
+                  in
+                    attach (Element el, rest)
+                  end
+              | cid :: more =>
+                  enter (cid, FreezeElem {
+                    ns = #ns f, tag = #tag f, attributes = #attributes f,
+                    isTemplate = #isTemplate f, pending = more,
+                    doneRev = #doneRev f
+                  } :: rest)
+    in
+      enter (rootId, [])
+    end
 
   fun freezeDocNode (tb : tree_builder, id : node_id) : doc_node option =
     case getNode (tb, id) of
         AE_Doctype dt => SOME (DocDoctype dt)
       | AE_Comment s => SOME (DocComment s)
       | AE_ProcessingInstruction pi => SOME (DocProcessingInstruction pi)
-      | AE_Element {ns, tag, attributes, children, templateContent} =>
-          let
-            val frozenChildren = coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!children))
-            val frozenTemplate =
-              case templateContent of
-                  SOME tref => SOME (coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!tref)))
-                | NONE => NONE
-            val el : element = {
-              ns = ns,
-              tag = tag,
-              attributes = !attributes,
-              children = frozenChildren,
-              templateContent = frozenTemplate
-            }
-          in
-            SOME (DocElement el)
-          end
+      | AE_Element _ =>
+          (case freezeNode (tb, id) of
+               SOME (Element el) => SOME (DocElement el)
+             | _ => NONE)
       | _ => NONE
 
   fun freezeDocument (tb : tree_builder, encoding : Encoding.scheme) : document =
@@ -2656,14 +2732,14 @@ struct
       val () = applySelectedcontent (tb, #docId tb)
       val (q, ch) =
         case getNode (tb, #docId tb) of
-            AE_Doc {quirks, children} => (!quirks, !children)
+            AE_Doc {quirks, children} => (!quirks, List.rev (!children))
           | _ => (NoQuirks, [])
       val docNodes = List.mapPartial (fn id => freezeDocNode (tb, id)) ch
     in
       {
         quirks = q,
         encoding = encoding,
-        baseUri = NONE,
+        baseUri = HtmlConfig.baseUriOf (#cfg tb),
         nodes = docNodes
       }
     end
@@ -2673,10 +2749,12 @@ struct
       val tb : tree_builder = {
         cfg = cfg,
         arena = DynArray.new (64, AE_Comment ""),
+        parentArr = DynArray.new (64, ~1),
         docId = 0,
         mode = ref Initial,
         origMode = ref Initial,
         openStack = ref [],
+        openStackDepth = ref 0,
         activeFormatting = ref [],
         templateModes = ref [],
         headId = ref NONE,
@@ -2687,6 +2765,7 @@ struct
         skipNextNewline = ref false,
         fragmentRoot = ref NONE,
         errors = ref [],
+        errorCount = ref 0,
         pendingSwitch = ref NONE,
         encTentative = ref false,
         curEncoding = ref Encoding.Utf8,
@@ -2713,11 +2792,13 @@ struct
 
   (* String input is already decoded: its encoding confidence is irrelevant,
      so a <meta> does not change anything (section 13.2.3.4). The reported encoding
-     is what sniffing the bytes would give, as before. *)
+     is what sniffing the leading bytes would give, as before. *)
   fun parseWithErrors (cfg : HtmlConfig.config) (s : string) : parse_result =
     let
       val tb = createBuilder cfg
-      val enc = #encoding (HtmlEncoding.sniff (cfg, Byte.stringToBytes s))
+      val prefixLen = Int.min (String.size s, 1024)
+      val prefixBytes = Byte.stringToBytes (String.substring (s, 0, prefixLen))
+      val enc = #encoding (HtmlEncoding.sniff (cfg, prefixBytes))
       val tokErrors = runDriven (tb, Tok.DataState, Tok.DriveString s)
     in
       {document = freezeDocument (tb, enc), errors = List.revAppend (!(#errors tb), tokErrors)}
@@ -2793,6 +2874,7 @@ struct
       val rootId = insertElement (tb, HtmlNs, "html", [])
       val contextId = createElement (tb, contextNs, contextTag, [])
       val () = #openStack tb := [contextId, rootId]
+      val () = #openStackDepth tb := 2
       val () = #fragmentRoot tb := SOME (rootId, contextId)
       val () = if contextNs = HtmlNs andalso contextTag = "template" then #templateModes tb := [InTemplate] else ()
       val () = resetInsertionMode tb
@@ -2813,7 +2895,7 @@ struct
             | _ => Tok.DataState
       val tokErrors = runDriven (tb, initial, Tok.DriveString s)
       val () = applySelectedcontent (tb, rootId)
-      val rootChildren = !(getChildrenRef (tb, rootId))
+      val rootChildren = List.rev (!(getChildrenRef (tb, rootId)))
       val fragmentNodes = coalesceTexts (List.mapPartial (fn id => freezeNode (tb, id)) rootChildren)
     in
       {nodes = fragmentNodes, errors = List.revAppend (!(#errors tb), tokErrors)}

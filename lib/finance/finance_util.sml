@@ -200,7 +200,7 @@ struct
       let
         val z = a * u
       in
-        if z < 1.0e~3 then
+        if Real.abs z < 1.0e~3 then
           u * (1.0 - z * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0)))))
         else
           ~(Special.expm1 (~z)) / a
@@ -212,7 +212,7 @@ struct
       let
         val z = a * u
       in
-        if z < 1.0e~3 then
+        if Real.abs z < 1.0e~3 then
           u * u * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0))))
         else
           (u - hw1fB (a, u)) / a
@@ -225,7 +225,7 @@ struct
         val z = a * u
         val s2 = sigma * sigma
       in
-        if z < 1.0e~3 then
+        if Real.abs z < 1.0e~3 then
           s2 * u * u * u * (1.0 / 3.0 - z * (0.25 - z * (7.0 / 60.0 - z * (1.0 / 24.0 - z * (31.0 / 2520.0)))))
         else
           let
@@ -243,7 +243,7 @@ struct
         val z = a * dt
         val s2 = sigma * sigma
       in
-        if 2.0 * z < 1.0e~3 then
+        if 2.0 * Real.abs z < 1.0e~3 then
           s2 * dt * (1.0 - z * (1.0 - z * (2.0 / 3.0 - z * (1.0 / 3.0 - z * (2.0 / 15.0)))))
         else
           Real.max (0.0, (s2 / (2.0 * a)) * (~(Special.expm1 (~2.0 * z))))
@@ -292,7 +292,9 @@ struct
       maxIter : int,
       fallbackResidualTol : real
     ) : real =
-    if Real.== (fa0, 0.0) then a0
+    if not (Real.isFinite fa0) orelse not (Real.isFinite fb0) then
+      (ignore (failFn (whereName ^ ": non-finite bracket endpoint evaluation")); a0)
+    else if Real.== (fa0, 0.0) then a0
     else if Real.== (fb0, 0.0) then b0
     else if (fa0 > 0.0 andalso fb0 > 0.0) orelse (fa0 < 0.0 andalso fb0 < 0.0) then
       (ignore (failFn (whereName ^ ": root is not bracketed")); a0)

@@ -63,7 +63,16 @@ struct
     case exn of
       BioError.BioError _ => raise exn
     | GraphError.GraphError {code, message} =>
-        failBio (BioError.Format, "GRAPH_" ^ GraphError.codeToString code, message)
+        let
+          val bioKind =
+            case code of
+              GraphError.LimitExceeded => BioError.LimitExceeded
+            | GraphError.BudgetExceeded => BioError.LimitExceeded
+            | GraphError.InvalidArgument => BioError.InvalidArgument
+            | _ => BioError.Format
+        in
+          failBio (bioKind, "GRAPH_" ^ GraphError.codeToString code, message)
+        end
     | Overflow => failBio (BioError.Coordinate, "OVERFLOW", "integer overflow in de Bruijn graph")
     | Subscript => failBio (BioError.Format, "SUBSCRIPT", "index out of bounds in de Bruijn graph")
     | Size => failBio (BioError.LimitExceeded, "SIZE_EXCEEDED", "allocation size exceeded in de Bruijn graph")
@@ -574,16 +583,19 @@ struct
         | NONE => ()
 
       val maxSeqOpt = #maxSequenceBytes (#limits cfg)
+      val totalSeqBytes = ref (IntInf.fromInt 0)
       val rawCounts = ref (W64Map.empty : int W64Map.map)
       val () = List.app (fn sq =>
         let
+          val slen = IntInf.fromInt (BioSeq.length sq)
+          val () = totalSeqBytes := IntInf.+ (!totalSeqBytes, slen)
           val () =
             case maxSeqOpt of
               NONE => ()
             | SOME cap =>
-                if IntInf.> (IntInf.fromInt (BioSeq.length sq), cap) then
+                if IntInf.> (slen, cap) orelse IntInf.> (!totalSeqBytes, cap) then
                   failBio (BioError.LimitExceeded, "SEQUENCE_LIMIT_EXCEEDED",
-                           "input sequence exceeds maxSequenceBytes")
+                           "input sequences exceed maxSequenceBytes")
                 else ()
           val hits = BioSeq.kmers {k = k, canonical = true} sq
         in

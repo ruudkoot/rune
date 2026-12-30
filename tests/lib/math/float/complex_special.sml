@@ -291,6 +291,125 @@ struct
         andalso Real.isNan (Special.hypot (1.0, 0.0 / 0.0)))
     end
 
+  fun auditRegressions () =
+    let
+      (* 1. Complex Hull-Fairgrieve-Tang asin/acos/acosh cancellation & underflow *)
+      val asSmallIm = Complex.asin (Complex.rect (0.5, 1.0e~10))
+      val asTinyIm = Complex.asin (Complex.rect (0.5, 1.0e~200))
+      val acNear1 = Complex.acos (Complex.rect (1.5, 1.0e~10))
+      val asLarge = Complex.asin (Complex.rect (1000.0, 1.0))
+
+      (* 2. Complex atanh underflow near x = 1, tiny y *)
+      val athTiny = Complex.atanh (Complex.rect (1.0, 1.0e~200))
+
+      (* 3. Complex trig/hyp/pow edge cases without 0*inf = NaN *)
+      val sin0BigI = Complex.sin (Complex.rect (0.0, 1000.0))
+      val cos0BigI = Complex.cos (Complex.rect (0.0, 1000.0))
+      val sinhInf0 = Complex.sinh (Complex.rect (Real.posInf, 0.0))
+      val coshInf0 = Complex.cosh (Complex.rect (Real.posInf, 0.0))
+      val tanInfInf = Complex.tan (Complex.rect (Real.posInf, Real.posInf))
+      val tanhInfInf = Complex.tanh (Complex.rect (Real.posInf, Real.posInf))
+      val pow0Neg1 = Complex.pow (Complex.zero, Complex.fromReal ~1.0)
+      val powR2Inf = Complex.powReal (Complex.fromReal 2.0, Real.posInf)
+      val powRHalfInf = Complex.powReal (Complex.fromReal 0.5, Real.posInf)
+
+      (* 4. Complex gamma/zeta log-domain reflection, spurious pole avoidance, huge Im *)
+      val gNeg200 = Complex.gamma (Complex.fromReal ~200.5)
+      val gNeg200C = Complex.gamma (Complex.rect (~200.5, 0.5))
+      val tPole = 2.0 * Math.pi / Math.ln 2.0
+      val zAtEtaZero = Complex.zeta (Complex.rect (1.0, tPole))
+      val zNeg200 = Complex.zeta (Complex.fromReal ~200.5)
+      val zPosInf = Complex.zeta (Complex.fromReal Real.posInf)
+      val zHugeIm = Complex.zeta (Complex.rect (2.0, 1.0e30))
+
+      (* 5. Special gamma negative normal/subnormal, erfc subnormal, Temme regGammaP, regBetaI *)
+      val spGamNeg171 = Special.gamma ~171.000001
+      val spGamNeg171Exact = Special.gamma (~171.0 - 1.0 / 1048576.0)
+      val spErfcSub = Special.erfc 26.8
+      val p1e6 = Special.regGammaP (1.0e6, 1.0e6)
+      val p1e7 = Special.regGammaP (1.0e7, 1.0e7)
+      val p1e8 = Special.regGammaP (1.0e8, 99900000.0)
+      val bLargeSym = Special.regBetaI (1.0e7, 1.0e7, 0.5)
+      val bTinySym = Special.regBetaI (1.0e~320, 1.0e~320, 0.5)
+
+      (* 6. Special Bessel overflow / Debye / subnormal regressions *)
+      val i0_710 = Special.besselI0 710.0
+      val k0Sub = Special.besselK (0.0, 1.0e~315)
+      val k0SubPow2 = Special.besselK (0.0, Real.fromManExp {man = 1.0, exp = ~1046})
+      val ke1000 = Special.besselKe (1000.0, 1000.0)
+      val ie1000 = Special.besselIe (1000.0, 1000.0)
+      val ieHugeNu = Special.besselIe (1.0e20, 10.0)
+      val jHugeN = Special.besselJn (1000000, 1.0)
+      val jMinInt =
+        case Int.minInt of
+          SOME m => Special.besselJn (m, 1.0)
+        | NONE => 0.0
+    in
+      check ("Complex.asin(0.5 + 1e-10i) HFT accuracy",
+        approxRel (1.0e~13, 0.0, #re asSmallIm, 0.5235987755982989)
+        andalso approxRel (1.0e~13, 0.0, #im asSmallIm, 1.1547005383792515e~10));
+      check ("Complex.asin(0.5 + 1e-200i) underflow-free imag",
+        approxRel (1.0e~13, 0.0, #im asTinyIm, 1.1547005383792515e~200));
+      check ("Complex.acos(1.5 + 1e-10i) HFT accuracy",
+        approxRel (1.0e~13, 0.0, #re acNear1, 8.944271909999159e~11)
+        andalso approxRel (1.0e~13, 0.0, #im acNear1, ~0.9624236501192069));
+      check ("Complex.asin(1000 + 1i) HFT accuracy & roundtrip",
+        approxRel (1.0e~13, 0.0, #re asLarge, 1.5697963266282304)
+        andalso approxRel (1.0e~13, 0.0, #im asLarge, 7.600902709542488)
+        andalso approxCRel (1.0e~11, 1.0e~11, Complex.sin asLarge, Complex.rect (1000.0, 1.0)));
+      check ("Complex.atanh(1 + 1e-200i) no y^2 underflow to +inf",
+        approxRel (1.0e~12, 0.0, #re athTiny, 230.60508288968455)
+        andalso approxRel (1.0e~13, 0.0, #im athTiny, 0.7853981633974483));
+      check ("Complex sin/cos at x=0, y=1000 no 0*inf NaN",
+        Real.== (#re sin0BigI, 0.0) andalso not (Real.isFinite (#im sin0BigI)) andalso #im sin0BigI > 0.0
+        andalso not (Real.isFinite (#re cos0BigI)) andalso #re cos0BigI > 0.0 andalso Real.== (#im cos0BigI, 0.0));
+      check ("Complex sinh/cosh at (+inf, 0) no inf*0 NaN",
+        not (Real.isFinite (#re sinhInf0)) andalso #re sinhInf0 > 0.0 andalso Real.== (#im sinhInf0, 0.0)
+        andalso not (Real.isFinite (#re coshInf0)) andalso #re coshInf0 > 0.0 andalso Real.== (#im coshInf0, 0.0));
+      check ("Complex tan/tanh at (+inf, +inf) finite",
+        approxC (1.0e~14, tanInfInf, Complex.i)
+        andalso approxC (1.0e~14, tanhInfInf, Complex.one));
+      check ("Complex pow/powReal special infinities",
+        not (Real.isFinite (#re pow0Neg1)) andalso #re pow0Neg1 > 0.0 andalso Real.== (#im pow0Neg1, 0.0)
+        andalso not (Real.isFinite (#re powR2Inf)) andalso #re powR2Inf > 0.0 andalso Real.== (#im powR2Inf, 0.0)
+        andalso approxC (0.0, powRHalfInf, Complex.zero));
+      check ("Complex.gamma(-200.5) and (-200.5+0.5i) smooth underflow not NaN",
+        Complex.isFinite gNeg200 andalso Real.== (#re gNeg200, 0.0) andalso Real.== (#im gNeg200, 0.0)
+        andalso Complex.isFinite gNeg200C andalso Complex.abs gNeg200C < 1.0e~300);
+      check ("Complex.zeta at spurious eta zero 1 + i*2pi/ln2",
+        approxC (1.0e~12, zAtEtaZero, Complex.rect (1.3465795428363172, 0.1098831367962695)));
+      check ("Complex.zeta(-200.5) log-domain functional eq",
+        approxRel (1.0e~11, 0.0, #re zNeg200, ~2.320000663352899e215)
+        andalso Real.== (#im zNeg200, 0.0));
+      check ("Complex.zeta(+inf)=1 and huge Im does not raise Overflow",
+        approxC (0.0, zPosInf, Complex.one) andalso Complex.isFinite zHugeIm);
+      check ("Special.gamma(-171.000001) log-domain avoids premature 0",
+        approxRel (1.0e~11, 0.0, spGamNeg171, 8.057858962356251e~304)
+        andalso approxRel (1.0e~11, 0.0, spGamNeg171Exact, 8.449279511664620e~304));
+      check ("Special.erfc(26.8) preserves IEEE subnormal tail",
+        spErfcSub > 0.0 andalso approxRel (1.0e~8, 0.0, spErfcSub, 2.484962157e~314));
+      check ("Special.regGammaP Temme large a=1e6, 1e7, 1e8",
+        approxRel (1.0e~12, 0.0, p1e6, 0.5001329807608725)
+        andalso approxRel (1.0e~12, 0.0, p1e7, 0.5000420522087237)
+        andalso approxRel (1.0e~9, 0.0, p1e8, 7.369931065195494e~24));
+      check ("Special.regBetaI large symmetric, tiny symmetric, and inf bounds",
+        approx (1.0e~12, bLargeSym, 0.5)
+        andalso approx (1.0e~12, bTinySym, 0.5)
+        andalso Real.== (Special.regBetaI (Real.posInf, 2.0, 0.5), 0.0)
+        andalso Real.== (Special.regBetaI (2.0, Real.posInf, 0.5), 1.0));
+      check ("Special.besselI0(710) finite without premature exp overflow",
+        Real.isFinite i0_710 andalso approxRel (1.0e~11, 0.0, i0_710, 3.345334558619656e306));
+      check ("Special.besselK(0, 1e-315) avoids 2/x overflow",
+        approxRel (1.0e~12, 0.0, k0Sub, 725.4302358103012)
+        andalso approxRel (1.0e~12, 0.0, k0SubPow2, 725.1478823813612));
+      check ("Special.besselIe/Ke Debye uniform asymptotic at nu=1000 and nu=1e20",
+        approxRel (1.0e~11, 0.0, ke1000, 2.5575074142019335e201)
+        andalso approxRel (1.0e~11, 0.0, ie1000, 1.3824138771100608e~205)
+        andalso Real.isFinite ieHugeNu andalso Real.== (ieHugeNu, 0.0));
+      check ("Special.besselJn huge n and Int.minInt no Overflow",
+        Real.== (jHugeN, 0.0) andalso Real.== (jMinInt, 0.0))
+    end
+
   val tests =
     Test.describe "math/float/complex_special"
       [Test.it "complex-basics" complexBasics,
@@ -298,7 +417,8 @@ struct
        Test.it "complex-transcendental" complexTranscendental,
        Test.it "complex-gamma-zeta" complexGammaZeta,
        Test.it "special-erf-gamma" specialErfAndGamma,
-       Test.it "special-incomplete-bessel-sinc" specialIncompleteBesselSinc]
+       Test.it "special-incomplete-bessel-sinc" specialIncompleteBesselSinc,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure MathComplexSpecialTestsMain =

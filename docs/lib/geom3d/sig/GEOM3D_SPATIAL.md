@@ -221,7 +221,7 @@ val queryPeriodicPairs : periodic_grid * real -> {
 Each pair satisfies `dist = ||(pos[j] + sx*a + sy*b + sz*c) - pos[i]|| <= cutoff` and preserves self-images
 when `cutoff` reaches across a periodic cell boundary without double-counting.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `cutoff < 0.0` or is non-finite.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `cutoff < 0.0`, `cutoff` is non-finite, or the required periodic cell shift exceeds integer bounds.
 
 **Example** `let val box : cell_box = {a = Geom3d.vec3 (3.0, 0.0, 0.0), b = Geom3d.vec3 (0.0, 10.0, 0.0), c = Geom3d.vec3 (0.0, 0.0, 10.0), periodic = (true, false, false)} val g = buildPeriodicGrid (box, 1.5) (Vector.fromList [(1, Geom3d.origin3)]) in case queryPeriodicPairs (g, 3.2) of [{i = 1, j = 1, shift = (1, 0, 0), dist}] => Real.abs (dist - 3.0) < 1.0e~12 | _ => false end`
 

@@ -132,27 +132,35 @@ struct
 
   fun materializeCuboid spec (st : store) : store =
     let
-      val c =
-        CubeMolap.materializeCuboid spec
+      val normId =
+        CubeMolap.normalizeId (#id spec)
         handle CubeMolap.MolapError msg => raise StoreError msg
-             | Rel.ColumnNotFound msg => raise StoreError msg
-             | Rel.SchemaError msg => raise StoreError msg
-             | RelCol.TypeMismatch msg => raise StoreError msg
-      val key = (lowerAscii (#measureGroup spec), #id c)
+      val key = (lowerAscii (#measureGroup spec), normId)
       val oldBytes =
         case StoreMap.find (#cuboids st, key) of
           NONE => 0
         | SOME oldC => #memoryBytes oldC
-      val newTotal = #totalBytes st - oldBytes + #memoryBytes c
+      val baseBytesInf = IntInf.- (IntInf.fromInt (#totalBytes st), IntInf.fromInt oldBytes)
+      val maxAllowedInf = IntInf.- (IntInf.fromInt (#budgetBytes st), baseBytesInf)
+      val maxAllowed =
+        if IntInf.<= (maxAllowedInf, IntInf.fromInt 0) then 0
+        else (IntInf.toInt maxAllowedInf handle General.Overflow => #budgetBytes st)
+      val c =
+        CubeMolap.materializeCuboidWithBudget (SOME maxAllowed) spec
+        handle CubeMolap.MolapError msg => raise StoreError msg
+             | Rel.ColumnNotFound msg => raise StoreError msg
+             | Rel.SchemaError msg => raise StoreError msg
+             | RelCol.TypeMismatch msg => raise StoreError msg
+      val newTotalInf = IntInf.+ (baseBytesInf, IntInf.fromInt (#memoryBytes c))
     in
-      if newTotal > #budgetBytes st then
+      if IntInf.> (newTotalInf, IntInf.fromInt (#budgetBytes st)) then
         raise StoreError ("materializeCuboid: adding cuboid " ^ CubeMolap.idToString (#id c)
                           ^ " (" ^ Int.toString (#memoryBytes c) ^ " bytes) exceeds budgetBytes "
                           ^ Int.toString (#budgetBytes st))
       else
         {
           budgetBytes = #budgetBytes st,
-          totalBytes = newTotal,
+          totalBytes = IntInf.toInt newTotalInf,
           cuboids = StoreMap.insert (#cuboids st, key, c)
         }
     end
@@ -183,6 +191,7 @@ struct
   fun rollupFrom (c : cuboid, targetCoords : (int * int list) list, measureName : string) : CubeVal.cell_val =
     CubeMolap.rollupFrom (c, targetCoords, measureName)
     handle CubeMolap.MolapError msg => raise StoreError msg
+         | General.Overflow => raise StoreError "Numeric overflow during cuboid rollup"
 
   fun applyDelta {
     measureGroup : string,
@@ -197,7 +206,7 @@ struct
       val items = StoreMap.toList (#cuboids st)
       fun step ((key, c), (mpAcc, bytesAcc)) =
         if lowerAscii (#measureGroup c) <> mgLow then
-          (StoreMap.insert (mpAcc, key, c), bytesAcc + #memoryBytes c)
+          (StoreMap.insert (mpAcc, key, c), IntInf.+ (bytesAcc, IntInf.fromInt (#memoryBytes c)))
         else
           let
             val updatedOpt =
@@ -208,23 +217,24 @@ struct
                 deletions = deletions
               }
               handle CubeMolap.MolapError msg => raise StoreError msg
+                   | General.Overflow => raise StoreError "Numeric overflow during applyDelta"
                    | Rel.ColumnNotFound msg => raise StoreError msg
                    | Rel.SchemaError msg => raise StoreError msg
                    | RelCol.TypeMismatch msg => raise StoreError msg
           in
             case updatedOpt of
               NONE => (mpAcc, bytesAcc)
-            | SOME c' => (StoreMap.insert (mpAcc, key, c'), bytesAcc + #memoryBytes c')
+            | SOME c' => (StoreMap.insert (mpAcc, key, c'), IntInf.+ (bytesAcc, IntInf.fromInt (#memoryBytes c')))
           end
-      val (newMap, newTotal) = List.foldl step (StoreMap.empty, 0) items
+      val (newMap, newTotalInf) = List.foldl step (StoreMap.empty, IntInf.fromInt 0) items
     in
-      if newTotal > #budgetBytes st then
-        raise StoreError ("applyDelta: updated cuboids (" ^ Int.toString newTotal
+      if IntInf.> (newTotalInf, IntInf.fromInt (#budgetBytes st)) then
+        raise StoreError ("applyDelta: updated cuboids (" ^ IntInf.toString newTotalInf
                           ^ " bytes) exceed budgetBytes " ^ Int.toString (#budgetBytes st))
       else
         {
           budgetBytes = #budgetBytes st,
-          totalBytes = newTotal,
+          totalBytes = IntInf.toInt newTotalInf,
           cuboids = newMap
         }
     end

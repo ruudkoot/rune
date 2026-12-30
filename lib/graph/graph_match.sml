@@ -576,7 +576,7 @@ struct
       val matches = Array.array (m, 0)
       val maxCostAbs =
         let
-          val mx = ref 1.0
+          val mx = ref 0.0
           fun r i =
             if i >= n then ()
             else
@@ -586,7 +586,7 @@ struct
                in c 0 end;
                r (i + 1))
         in r 0; !mx end
-      val eps = 1.0e~12 * maxCostAbs
+      val eps = if maxCostAbs <= 0.0 then 0.0 else 1.0e~12 * maxCostAbs
       val freeRows = DynArray.new (n, 0)
     in
       if n = m then
@@ -629,7 +629,7 @@ struct
                   let val cnt = Array.sub (matches, i)
                   in
                     if cnt = 0 then DynArray.push (freeRows, i)
-                    else if cnt = 1 then
+                    else if cnt = 1 andalso n > 1 then
                       let
                         val j1 = Array.sub (rowSol, i)
                         val min2 =
@@ -1093,6 +1093,7 @@ struct
                 let
                   val m = Array.sub (mate, x)
                   val pm = Array.sub (parent, m)
+                  val nextX = findBase pm
                 in
                   if Array.sub (state, m) <> 1 then
                     (Array.update (state, m, 1);
@@ -1100,9 +1101,9 @@ struct
                      Array.update (q, !qTail, m);
                      qTail := !qTail + 1)
                   else ();
-                  unionInto (x, m, b);
-                  unionInto (m, pm, b);
-                  loop pm
+                  unionInto (x, b, b);
+                  unionInto (m, b, b);
+                  loop nextX
                 end
             end
         in
@@ -1256,7 +1257,6 @@ struct
       val activeNodes = activeNodesList uvw
 
       (* Validate all visible edge weights are finite and collect deduplicated positive edges *)
-      val pairMap = ref ([] : (int * int * real * edge_id) list)
       val edgeListDyn = DynArray.new (Int.max (16, m), (0, 0, 0.0, 0))
       val adjPairs = Array.array (n, ([] : (int * real * edge_id) list))
       val maxWRef = ref 0.0
@@ -1324,7 +1324,6 @@ struct
                in emit 0 end;
                dedup (u + 1))
         in dedup 0 end
-      val _ = pairMap
       val numEdges = DynArray.length edgeListDyn
       val maxW = !maxWRef
     in
@@ -1382,7 +1381,8 @@ struct
           val bestEdge = Array.array (nMax, ~1)
           val blossomBestEdges = Array.array (nMax, ([] : int list))
           val unusedBlossoms = ref (List.tabulate (n, fn i => n + i))
-          val dualVar = Array.tabulate (nMax, fn i => if i < n then maxW else 0.0)
+          val dualVar = Array.tabulate (nMax, fn i =>
+            if i < n andalso GraphCsr.viewHasNode (uvw, i) then maxW else 0.0)
           val allowEdge = Array.array (numEdges, false)
           val queue = DynArray.new (n, 0)
 
@@ -2120,52 +2120,65 @@ struct
       val nextPref = Array.tabulate (nP, fn p => Vector.sub (proposerPrefs, p))
       val propOfRec = Array.array (nR, ~1)
       val recOfProp = Array.array (nP, ~1)
-      val q = DynArray.new (nP, 0)
+      val qCap = nP + 1
+      val qBuf = Array.array (qCap, 0)
+      val qHead = ref 0
+      val qTail = ref 0
+      fun qPush p =
+        let val t = !qTail
+        in Array.update (qBuf, t, p); qTail := (t + 1) mod qCap end
+      fun qPop () =
+        if !qHead = !qTail then NONE
+        else
+          let
+            val h = !qHead
+            val p = Array.sub (qBuf, h)
+          in
+            qHead := (h + 1) mod qCap;
+            SOME p
+          end
       val () =
         let
           fun initQ p =
             if p >= nP then ()
-            else (DynArray.push (q, p); initQ (p + 1))
+            else (qPush p; initQ (p + 1))
         in initQ 0 end
 
-      fun loop i =
-        if i >= DynArray.length q then ()
-        else
-          let val p = DynArray.sub (q, i)
-          in
-            case Array.sub (nextPref, p) of
-              [] => loop (i + 1)
-            | r :: rest =>
-                let
-                  val () = Array.update (nextPref, p, rest)
-                  val rnkNew = Array.sub (Array.sub (rank, r), p)
-                in
-                  if rnkNew < 0 then
-                    (DynArray.push (q, p); loop (i + 1))
-                  else
-                    let val curP = Array.sub (propOfRec, r)
-                    in
-                      if curP < 0 then
-                        (Array.update (propOfRec, r, p);
-                         Array.update (recOfProp, p, r);
-                         loop (i + 1))
-                      else
-                        let val rnkCur = Array.sub (Array.sub (rank, r), curP)
-                        in
-                          if rnkNew < rnkCur then
-                            (Array.update (recOfProp, curP, ~1);
-                             Array.update (propOfRec, r, p);
-                             Array.update (recOfProp, p, r);
-                             DynArray.push (q, curP);
-                             loop (i + 1))
-                          else
-                            (DynArray.push (q, p);
-                             loop (i + 1))
-                        end
-                    end
-                end
-          end
-      val () = loop 0
+      fun loop () =
+        case qPop () of
+          NONE => ()
+        | SOME p =>
+            (case Array.sub (nextPref, p) of
+               [] => loop ()
+             | r :: rest =>
+                 let
+                   val () = Array.update (nextPref, p, rest)
+                   val rnkNew = Array.sub (Array.sub (rank, r), p)
+                 in
+                   if rnkNew < 0 then
+                     (qPush p; loop ())
+                   else
+                     let val curP = Array.sub (propOfRec, r)
+                     in
+                       if curP < 0 then
+                         (Array.update (propOfRec, r, p);
+                          Array.update (recOfProp, p, r);
+                          loop ())
+                       else
+                         let val rnkCur = Array.sub (Array.sub (rank, r), curP)
+                         in
+                           if rnkNew < rnkCur then
+                             (Array.update (recOfProp, curP, ~1);
+                              Array.update (propOfRec, r, p);
+                              Array.update (recOfProp, p, r);
+                              qPush curP;
+                              loop ())
+                           else
+                             (qPush p; loop ())
+                         end
+                     end
+                 end)
+      val () = loop ()
 
       val pairsRev = ref []
       val () =

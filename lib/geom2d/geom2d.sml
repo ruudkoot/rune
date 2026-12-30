@@ -72,18 +72,30 @@ struct
     let
       val ax = Real.abs x
       val ay = Real.abs y
-      val hi = Real.max (ax, ay)
-      val lo = Real.min (ax, ay)
     in
-      if Real.== (hi, 0.0) then 0.0
-      else if not (Real.isFinite hi) then hi
+      if Real.== (ax, Real.posInf) orelse Real.== (ay, Real.posInf) then Real.posInf
+      else if Real.isNan ax orelse Real.isNan ay then ax + ay
       else
-        let val r = lo / hi
-        in hi * Math.sqrt (1.0 + r * r) end
+        let
+          val hi = Real.max (ax, ay)
+          val lo = Real.min (ax, ay)
+        in
+          if Real.== (hi, 0.0) then 0.0
+          else
+            let val r = lo / hi
+            in hi * Math.sqrt (1.0 + r * r) end
+        end
     end
 
   fun samePoint ({x = x1, y = y1} : point, {x = x2, y = y2} : point) =
     Real.== (x1, x2) andalso Real.== (y1, y2)
+
+  fun isFinitePt ({x, y} : point) : bool =
+    Real.isFinite x andalso Real.isFinite y
+
+  fun isFiniteMat ({a, b, c, d, e, f} : matrix) : bool =
+    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
+    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
 
   (* ---- Points and vectors ---- *)
 
@@ -125,12 +137,24 @@ struct
 
   fun norm ({dx, dy} : vec) : real = hypot (dx, dy)
 
-  fun normalize (v : vec) : vec =
-    let val n = norm v
-    in
-      if Real.== (n, 0.0) orelse not (Real.isFinite n) then zeroVec
-      else {dx = #dx v / n, dy = #dy v / n}
-    end
+  fun normalize ({dx, dy} : vec) : vec =
+    if not (Real.isFinite dx andalso Real.isFinite dy) then zeroVec
+    else
+      let
+        val ax = Real.abs dx
+        val ay = Real.abs dy
+        val hi = Real.max (ax, ay)
+      in
+        if Real.== (hi, 0.0) then zeroVec
+        else
+          let
+            val sx = dx / hi
+            val sy = dy / hi
+            val n = Math.sqrt (sx * sx + sy * sy)
+          in
+            {dx = sx / n, dy = sy / n}
+          end
+      end
 
   fun dist (p1, p2) : real = norm (subPt (p1, p2))
 
@@ -189,26 +213,33 @@ struct
     | unionBBox (Box a, Box b) = Box (unionBox (a, b))
 
   fun intersectBox (a : box, b : box) : box option =
-    let
-      val minX = Real.max (#minX a, #minX b)
-      val minY = Real.max (#minY a, #minY b)
-      val maxX = Real.min (#maxX a, #maxX b)
-      val maxY = Real.min (#maxY a, #maxY b)
-    in
-      if minX <= maxX andalso minY <= maxY then
-        SOME {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
-      else
-        NONE
-    end
+    if Real.isNan (#minX a) orelse Real.isNan (#minY a)
+       orelse Real.isNan (#maxX a) orelse Real.isNan (#maxY a)
+       orelse Real.isNan (#minX b) orelse Real.isNan (#minY b)
+       orelse Real.isNan (#maxX b) orelse Real.isNan (#maxY b) then
+      NONE
+    else
+      let
+        val minX = Real.max (#minX a, #minX b)
+        val minY = Real.max (#minY a, #minY b)
+        val maxX = Real.min (#maxX a, #maxX b)
+        val maxY = Real.min (#maxY a, #maxY b)
+      in
+        if minX <= maxX andalso minY <= maxY then
+          SOME {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        else
+          NONE
+      end
 
   fun padAxis (lo, hi, d) =
     let
       val lo' = lo - d
       val hi' = hi + d
     in
-      if lo' <= hi' then (lo', hi')
+      if Real.isNan d orelse Real.isNan lo orelse Real.isNan hi then (lo', hi')
+      else if lo' <= hi' then (lo', hi')
       else
-        let val mid = 0.5 * (lo + hi)
+        let val mid = 0.5 * lo + 0.5 * hi
         in (mid, mid) end
     end
 
@@ -230,7 +261,7 @@ struct
     {width = maxX - minX, height = maxY - minY}
 
   fun boxCenter ({minX, minY, maxX, maxY} : box) : point =
-    {x = 0.5 * (minX + maxX), y = 0.5 * (minY + maxY)}
+    {x = 0.5 * minX + 0.5 * maxX, y = 0.5 * minY + 0.5 * maxY}
 
   (* ---- 2D affine transforms ---- *)
 
@@ -274,20 +305,25 @@ struct
     a * d - b * c
 
   fun inverse (m as {a, b, c, d, e, f} : matrix) : matrix option =
-    let val dt = det m
-    in
-      if not (Real.isFinite dt) orelse Real.abs dt < detEps then NONE
-      else
-        let val inv = 1.0 / dt
-        in
-          SOME {a = d * inv,
-                b = ~b * inv,
-                c = ~c * inv,
-                d = a * inv,
-                e = (c * f - d * e) * inv,
-                f = (b * e - a * f) * inv}
-        end
-    end
+    if not (isFiniteMat m) then NONE
+    else
+      let val dt = det m
+      in
+        if not (Real.isFinite dt) orelse Real.abs dt < detEps then NONE
+        else
+          let
+            val inv = 1.0 / dt
+            val a' = d * inv
+            val b' = ~b * inv
+            val c' = ~c * inv
+            val d' = a * inv
+            val e' = ~(a' * e + c' * f)
+            val f' = ~(b' * e + d' * f)
+            val res = {a = a', b = b', c = c', d = d', e = e', f = f'}
+          in
+            if isFiniteMat res then SOME res else NONE
+          end
+      end
 
   fun applyPoint ({a, b, c, d, e, f} : matrix, {x, y} : point) : point =
     {x = a * x + c * y + e, y = b * x + d * y + f}
@@ -313,25 +349,32 @@ struct
 
   (* QR decomposition: M = translate(tx, ty) * rotate(angleRad) * skewX(skewXRad) * scale(scaleX, scaleY) *)
   fun decompose (m as {a, b, c, d, e, f} : matrix) : decomposed option =
-    let
-      val dt = det m
-      val sx = hypot (a, b)
-    in
-      if not (Real.isFinite dt) orelse Real.abs dt < detEps orelse sx < detEps then NONE
-      else
-        let
-          val sy = dt / sx
-          val angleRad = Math.atan2 (b, a)
-          val skewXRad = Math.atan ((a * c + b * d) / dt)
-        in
-          SOME {tx = e,
-                ty = f,
-                angleRad = angleRad,
-                scaleX = sx,
-                scaleY = sy,
-                skewXRad = skewXRad}
-        end
-    end
+    if not (isFiniteMat m) then NONE
+    else
+      let
+        val dt = det m
+        val sx = hypot (a, b)
+      in
+        if not (Real.isFinite dt) orelse Real.abs dt < detEps
+           orelse not (Real.isFinite sx) orelse sx < detEps then NONE
+        else
+          let
+            val sy = dt / sx
+            val cosA = a / sx
+            val sinA = b / sx
+            val angleRad = Math.atan2 (b, a)
+            val skewXRad = Math.atan ((cosA * c + sinA * d) / sy)
+          in
+            if Real.isFinite sy andalso Real.isFinite angleRad andalso Real.isFinite skewXRad then
+              SOME {tx = e,
+                    ty = f,
+                    angleRad = angleRad,
+                    scaleX = sx,
+                    scaleY = sy,
+                    skewXRad = skewXRad}
+            else NONE
+          end
+      end
 
   (* ---- SVG viewBox + preserveAspectRatio ---- *)
 
@@ -357,7 +400,11 @@ struct
       val ew = #maxX viewport - ex
       val eh = #maxY viewport - ey
     in
-      if not (vw > 0.0) orelse not (vh > 0.0) then identity
+      if not (Real.isFinite vx andalso Real.isFinite vy
+              andalso Real.isFinite vw andalso Real.isFinite vh
+              andalso Real.isFinite ex andalso Real.isFinite ey
+              andalso Real.isFinite ew andalso Real.isFinite eh)
+         orelse not (vw > 0.0) orelse not (vh > 0.0) then identity
       else
         let
           val sx0 = ew / vw
@@ -377,21 +424,13 @@ struct
           val (ax, ay) = alignFactors align
           val tx = ex + ax * (ew - vw * sx) - vx * sx
           val ty = ey + ay * (eh - vh * sy) - vy * sy
+          val res = {a = sx, b = 0.0, c = 0.0, d = sy, e = tx, f = ty}
         in
-          {a = sx, b = 0.0, c = 0.0, d = sy, e = tx, f = ty}
+          if isFiniteMat res then res else identity
         end
     end
 
   (* ---- Elliptical arcs (W3C SVG 1.1 Appendix F.6) ---- *)
-
-  fun vecAngle (ux, uy, vx, vy) =
-    let
-      val crossVal = ux * vy - uy * vx
-      val dotVal = ux * vx + uy * vy
-    in
-      if Real.== (crossVal, 0.0) andalso Real.== (dotVal, 0.0) then 0.0
-      else Math.atan2 (crossVal, dotVal)
-    end
 
   fun arcToCenter ({from, rx = rx0, ry = ry0, xAxisRotationDeg, largeArc, sweep, to} : arc_endpoint) : arc_center option =
     let
@@ -414,51 +453,61 @@ struct
           val phi = degToRad xAxisRotationDeg
           val cphi = Math.cos phi
           val sphi = Math.sin phi
-          val dx2 = 0.5 * (x1 - x2)
-          val dy2 = 0.5 * (y1 - y2)
+          val dx2 = 0.5 * x1 - 0.5 * x2
+          val dy2 = 0.5 * y1 - 0.5 * y2
           val x1p = cphi * dx2 + sphi * dy2
           val y1p = ~sphi * dx2 + cphi * dy2
-          val x1pSq = x1p * x1p
-          val y1pSq = y1p * y1p
-          val lambda = x1pSq / (rxAbs * rxAbs) + y1pSq / (ryAbs * ryAbs)
-          val (rx, ry, scaledUp) =
-            if lambda >= 1.0 then
-              let val s = Math.sqrt lambda
-              in (s * rxAbs, s * ryAbs, true) end
-            else
-              (rxAbs, ryAbs, false)
-          val rxSq = rx * rx
-          val rySq = ry * ry
-          val num = rxSq * rySq - rxSq * y1pSq - rySq * x1pSq
-          val den = rxSq * y1pSq + rySq * x1pSq
-          val coefMag =
-            if scaledUp orelse den <= 0.0 orelse num <= 1.0e~14 * den then 0.0
-            else Math.sqrt (num / den)
-          val coef = if largeArc = sweep then ~coefMag else coefMag
-          val cxp = coef * (rx * y1p / ry)
-          val cyp = coef * (~(ry * x1p / rx))
-          val mx = 0.5 * (x1 + x2)
-          val my = 0.5 * (y1 + y2)
-          val cx = cphi * cxp - sphi * cyp + mx
-          val cy = sphi * cxp + cphi * cyp + my
-          val ux = (x1p - cxp) / rx
-          val uy = (y1p - cyp) / ry
-          val vx = (~x1p - cxp) / rx
-          val vy = (~y1p - cyp) / ry
-          val theta1 = vecAngle (1.0, 0.0, ux, uy)
-          val dtheta0 = vecAngle (ux, uy, vx, vy)
-          val dtheta =
-            if not sweep andalso dtheta0 > 0.0 then dtheta0 - twoPi
-            else if sweep andalso dtheta0 < 0.0 then dtheta0 + twoPi
-            else dtheta0
+          val qx0 = x1p / rxAbs
+          val qy0 = y1p / ryAbs
+          val sqrtLam = hypot (qx0, qy0)
         in
-          SOME {cx = cx,
-                cy = cy,
-                rx = rx,
-                ry = ry,
-                phiRad = phi,
-                theta1Rad = theta1,
-                deltaThetaRad = dtheta}
+          if not (Real.isFinite sqrtLam) orelse Real.== (sqrtLam, 0.0) then NONE
+          else
+            let
+              val nx = qx0 / sqrtLam
+              val ny = qy0 / sqrtLam
+              val (rx, ry, qx, qy, sqrtOneMinus, halfAngle) =
+                if sqrtLam >= 1.0 then
+                  (sqrtLam * rxAbs, sqrtLam * ryAbs, nx, ny, 0.0, 0.5 * Math.pi)
+                else
+                  let
+                    val oneMinusLam = (1.0 - sqrtLam) * (1.0 + sqrtLam)
+                  in
+                    if oneMinusLam <= 1.0e~14 * (sqrtLam * sqrtLam) then
+                      (rxAbs, ryAbs, qx0, qy0, 0.0, 0.5 * Math.pi)
+                    else
+                      let val som = Math.sqrt oneMinusLam
+                      in (rxAbs, ryAbs, qx0, qy0, som, Math.atan2 (sqrtLam, som)) end
+                  end
+              val sign = if largeArc = sweep then ~1.0 else 1.0
+              val sSom = sign * sqrtOneMinus
+              val cxp = sSom * rx * ny
+              val cyp = ~(sSom * ry * nx)
+              val mx = 0.5 * x1 + 0.5 * x2
+              val my = 0.5 * y1 + 0.5 * y2
+              val cx = cphi * cxp - sphi * cyp + mx
+              val cy = sphi * cxp + cphi * cyp + my
+              val ux = qx - sSom * ny
+              val uy = qy + sSom * nx
+              val theta1 =
+                if Real.== (ux, 0.0) andalso Real.== (uy, 0.0) then 0.0
+                else Math.atan2 (uy, ux)
+              val absSmall = 2.0 * halfAngle
+              val absD = if largeArc then twoPi - absSmall else absSmall
+              val dtheta = if sweep then absD else ~absD
+            in
+              if Real.isFinite cx andalso Real.isFinite cy
+                 andalso Real.isFinite rx andalso Real.isFinite ry
+                 andalso Real.isFinite theta1 andalso Real.isFinite dtheta then
+                SOME {cx = cx,
+                      cy = cy,
+                      rx = rx,
+                      ry = ry,
+                      phiRad = phi,
+                      theta1Rad = theta1,
+                      deltaThetaRad = dtheta}
+              else NONE
+            end
         end
     end
 
@@ -491,7 +540,8 @@ struct
   fun arcToCubics (arc : arc_endpoint) : (point * point * point * point) list =
     case arcToCenter arc of
       NONE =>
-        if samePoint (#from arc, #to arc) then []
+        if not (isFinitePt (#from arc) andalso isFinitePt (#to arc))
+           orelse samePoint (#from arc, #to arc) then []
         else [lineCubic (#from arc, #to arc)]
     | SOME c =>
         let
@@ -623,8 +673,11 @@ struct
              end)
 
   fun vecToAngle v =
-    if norm v <= tanEps then NONE
-    else SOME (Math.atan2 (#dy v, #dx v))
+    let val n = norm v
+    in
+      if not (Real.isFinite n) orelse n <= tanEps then NONE
+      else SOME (Math.atan2 (#dy v, #dx v))
+    end
 
   fun startAngleRad seg = vecToAngle (tangentAt (seg, 0.0))
 
@@ -700,10 +753,12 @@ struct
     let
       val lo = Real.min (a0, a2)
       val hi = Real.max (a0, a2)
-      val denom = a0 - 2.0 * a1 + a2
+      val d0 = a0 - a1
+      val d2 = a2 - a1
+      val denom = d0 + d2
     in
       if Real.abs denom > 0.0 then
-        let val t = (a0 - a1) / denom
+        let val t = d0 / denom
         in
           if t > 0.0 andalso t < 1.0 then
             let
@@ -722,9 +777,12 @@ struct
       val lo0 = Real.min (a0, a3)
       val hi0 = Real.max (a0, a3)
       (* B'(t) = 3 * (a * t^2 + 2 * b * t + c) = 0 *)
-      val a00 = ~a0 + 3.0 * a1 - 3.0 * a2 + a3
-      val b00 = a0 - 2.0 * a1 + a2
-      val c00 = a1 - a0
+      val d0 = a1 - a0
+      val d1 = a2 - a1
+      val d2 = a3 - a2
+      val b00 = d1 - d0
+      val a00 = (d2 - d1) - b00
+      val c00 = d0
       val sc = Real.max (Real.abs a00, Real.max (Real.abs b00, Real.abs c00))
       val roots =
         if not (sc > 0.0) then []
@@ -857,7 +915,8 @@ struct
       val right = gl5 (f, mid, b)
       val sum = left + right
     in
-      if depth <= 0 orelse Real.abs (sum - whole) <= 1.0e~10 * Real.max (1.0, sum) then
+      if depth <= 0 orelse not (Real.isFinite sum)
+         orelse Real.abs (sum - whole) <= 1.0e~10 * sum + 1.0e~300 then
         sum
       else
         adaptiveGl5 (f, a, mid, left, depth - 1)
@@ -910,7 +969,7 @@ struct
     let
       val err = 0.25 * hypot (2.0 * #x p1 - #x p0 - #x p2, 2.0 * #y p1 - #y p0 - #y p2)
     in
-      if depth <= 0 orelse err <= eps then p2 :: acc
+      if not (Real.isFinite err) orelse depth <= 0 orelse err <= eps then p2 :: acc
       else
         let
           val q0 = lerpPt 0.5 (p0, p1)
@@ -928,7 +987,7 @@ struct
       val d2 = hypot (3.0 * #x p2 - #x p0 - 2.0 * #x p3, 3.0 * #y p2 - #y p0 - 2.0 * #y p3)
       val err = 0.25 * Real.max (d1, d2)
     in
-      if depth <= 0 orelse err <= eps then p3 :: acc
+      if not (Real.isFinite d1 andalso Real.isFinite d2) orelse depth <= 0 orelse err <= eps then p3 :: acc
       else
         let
           val q0 = lerpPt 0.5 (p0, p1)
@@ -967,7 +1026,14 @@ struct
                        val maxStep = 4.0 * Math.asin (Math.sqrt ratio)
                      in
                        if maxStep <= 0.0 then maxArcFlatSteps
-                       else Real.ceil (absDt / maxStep)
+                       else
+                         let val stepsF = absDt / maxStep
+                         in
+                           if not (Real.isFinite stepsF)
+                              orelse stepsF >= Real.fromInt maxArcFlatSteps then
+                             maxArcFlatSteps
+                           else Real.ceil stepsF
+                         end
                      end
                  val n = Int.max (1, Int.min (maxArcFlatSteps, nRaw))
                  val dt = #deltaThetaRad c / Real.fromInt n
@@ -998,7 +1064,12 @@ struct
               SegArc {from = from', rx = 0.0, ry = 0.0, xAxisRotationDeg = 0.0,
                       largeArc = #largeArc arc, sweep = #sweep arc, to = to'}
           | SOME c =>
-              if not (Real.isFinite dt) orelse Real.abs dt < detEps then
+              let
+                val linNormSq = #a m * #a m + #b m * #b m + #c m * #c m + #d m * #d m
+              in
+              if not (isFiniteMat m) orelse not (Real.isFinite dt)
+                 orelse not (Real.isFinite linNormSq)
+                 orelse Real.abs dt <= 1.0e~14 * linNormSq then
                 SegArc {from = from', rx = 0.0, ry = 0.0, xAxisRotationDeg = 0.0,
                         largeArc = #largeArc arc, sweep = #sweep arc, to = to'}
               else
@@ -1040,27 +1111,34 @@ struct
                       let
                         val c2 = Math.cos phi'
                         val s2 = Math.sin phi'
-                        val dx2 = 0.5 * (#x from' - #x to')
-                        val dy2 = 0.5 * (#y from' - #y to')
+                        val dx2 = 0.5 * #x from' - 0.5 * #x to'
+                        val dy2 = 0.5 * #y from' - 0.5 * #y to'
                         val xp = c2 * dx2 + s2 * dy2
                         val yp = ~s2 * dx2 + c2 * dy2
-                        val lam' = (xp * xp) / (rx' * rx') + (yp * yp) / (ry' * ry')
+                        val qx = xp / rx'
+                        val qy = yp / ry'
+                        val sl = hypot (qx, qy)
                       in
-                        if lam' > 0.0 andalso lam' < 1.0 then
-                          let val f = Math.sqrt lam' * (1.0 - 1.0e~14)
+                        if sl > 0.0 andalso sl < 1.0 then
+                          let val f = sl * (1.0 - 1.0e~14)
                           in (rx' * f, ry' * f) end
                         else (rx', ry')
                       end
                     else (rx', ry')
                 in
-                  SegArc {from = from',
-                          rx = rxOut,
-                          ry = ryOut,
-                          xAxisRotationDeg = radToDeg phi',
-                          largeArc = #largeArc arc,
-                          sweep = sweep',
-                          to = to'}
+                  if Real.isFinite rxOut andalso Real.isFinite ryOut andalso Real.isFinite phi' then
+                    SegArc {from = from',
+                            rx = rxOut,
+                            ry = ryOut,
+                            xAxisRotationDeg = radToDeg phi',
+                            largeArc = #largeArc arc,
+                            sweep = sweep',
+                            to = to'}
+                  else
+                    SegArc {from = from', rx = 0.0, ry = 0.0, xAxisRotationDeg = 0.0,
+                            largeArc = #largeArc arc, sweep = sweep', to = to'}
                 end
+              end
         end
 
   (* ---- Distance, winding, and contour flattening ---- *)
@@ -1075,9 +1153,9 @@ struct
       val dy = #y b - y0
       val lenSq = dx * dx + dy * dy
     in
-      if lenSq <= 1.0e~18 then
+      if Real.== (dx, 0.0) andalso Real.== (dy, 0.0) then
         let val ex = px - x0; val ey = py - y0 in ex * ex + ey * ey end
-      else
+      else if Real.isFinite lenSq andalso lenSq > 0.0 then
         let
           val tRaw = ((px - x0) * dx + (py - y0) * dy) / lenSq
           val t = if tRaw <= 0.0 then 0.0 else if tRaw >= 1.0 then 1.0 else tRaw
@@ -1086,32 +1164,104 @@ struct
         in
           ex * ex + ey * ey
         end
+      else
+        let
+          val hi = Real.max (Real.abs dx, Real.abs dy)
+        in
+          if not (Real.isFinite hi) orelse Real.== (hi, 0.0) then
+            let val ex = px - x0; val ey = py - y0 in ex * ex + ey * ey end
+          else
+            let
+              val sdx = dx / hi
+              val sdy = dy / hi
+              val sLenSq = sdx * sdx + sdy * sdy
+              val tRaw = (((px - x0) / hi) * sdx + ((py - y0) / hi) * sdy) / sLenSq
+              val t = if tRaw <= 0.0 then 0.0 else if tRaw >= 1.0 then 1.0 else tRaw
+              val ex = px - (x0 + t * dx)
+              val ey = py - (y0 + t * dy)
+            in
+              ex * ex + ey * ey
+            end
+        end
     end
+
+  val zeroInf = IntInf.fromInt 0
+
+  fun realToDyadic (x : real) : IntInf.int * int =
+    if Real.== (x, 0.0) then (zeroInf, 0)
+    else
+      let
+        val {man, exp} = Real.toManExp x
+        val scaled = Real.fromManExp {man = man, exp = 53}
+        val m = IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST scaled)
+      in
+        (m, exp - 53)
+      end
+
+  fun dyadicAdd ((m1, e1), (m2, e2)) =
+    if m1 = zeroInf then (m2, e2)
+    else if m2 = zeroInf then (m1, e1)
+    else if e1 >= e2 then (IntInf.+ (IntInf.<< (m1, Word.fromInt (e1 - e2)), m2), e2)
+    else (IntInf.+ (m1, IntInf.<< (m2, Word.fromInt (e2 - e1))), e1)
+
+  fun dyadicSub (a, (m2, e2)) = dyadicAdd (a, (IntInf.~ m2, e2))
+
+  fun dyadicMul ((m1, e1), (m2, e2)) =
+    if m1 = zeroInf orelse m2 = zeroInf then (zeroInf, 0)
+    else (IntInf.* (m1, m2), e1 + e2)
+
+  fun isLeftSign (x0, y0, x1, y1, px, py) : int =
+    if not (Real.isFinite x0 andalso Real.isFinite y0
+            andalso Real.isFinite x1 andalso Real.isFinite y1
+            andalso Real.isFinite px andalso Real.isFinite py) then 0
+    else
+      let
+        val lhs = (x1 - x0) * (py - y0)
+        val rhs = (px - x0) * (y1 - y0)
+        val dt = lhs - rhs
+        val sum = Real.abs lhs + Real.abs rhs
+        val err = 5.0e~16 * sum + 1.0e~300
+      in
+        if Real.isFinite sum andalso Real.abs dt > err then
+          if dt > 0.0 then 1 else ~1
+        else
+          let
+            val dx0 = realToDyadic x0
+            val dy0 = realToDyadic y0
+            val dx1 = realToDyadic x1
+            val dy1 = realToDyadic y1
+            val dpx = realToDyadic px
+            val dpy = realToDyadic py
+            val (m, _) = dyadicSub (dyadicMul (dyadicSub (dx1, dx0), dyadicSub (dpy, dy0)),
+                                    dyadicMul (dyadicSub (dpx, dx0), dyadicSub (dy1, dy0)))
+          in
+            if m > zeroInf then 1 else if m < zeroInf then ~1 else 0
+          end
+      end
 
   fun windingNumber (p : point, edges : (point * point) list) : int =
-    let
-      val px = #x p
-      val py = #y p
-      fun step ((p0 : point, p1 : point), w) =
-        let
-          val x0 = #x p0
-          val y0 = #y p0
-          val x1 = #x p1
-          val y1 = #y p1
-        in
-          if y0 <= py then
-            if y1 > py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0.0 then w + 1
-            else w
-          else
-            if y1 <= py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0.0 then w - 1
-            else w
-        end
-    in
-      List.foldl step 0 edges
-    end
-
-  fun isFinitePt ({x, y} : point) : bool =
-    Real.isFinite x andalso Real.isFinite y
+    if not (isFinitePt p) then 0
+    else
+      let
+        val px = #x p
+        val py = #y p
+        fun step ((p0 : point, p1 : point), w) =
+          let
+            val x0 = #x p0
+            val y0 = #y p0
+            val x1 = #x p1
+            val y1 = #y p1
+          in
+            if y0 <= py then
+              if y1 > py andalso isLeftSign (x0, y0, x1, y1, px, py) > 0 then w + 1
+              else w
+            else
+              if y1 <= py andalso isLeftSign (x0, y0, x1, y1, px, py) < 0 then w - 1
+              else w
+          end
+      in
+        List.foldl step 0 edges
+      end
 
   val isFinitePoint = isFinitePt
 
@@ -1127,9 +1277,7 @@ struct
 
   val isFiniteSegment = isFiniteSeg
 
-  fun isFiniteMatrix ({a, b, c, d, e, f} : matrix) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
-    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
+  val isFiniteMatrix = isFiniteMat
 
   fun isIdentityMatrix ({a, b, c, d, e, f} : matrix) : bool =
     Real.abs (a - 1.0) <= 1.0e~12 andalso Real.abs b <= 1.0e~12
@@ -1202,7 +1350,7 @@ struct
                 val acc1 = toPairs (pts, acc)
                 val last = lastOf (first, pts)
               in
-                if dist (first, last) > 1.0e~9 then (last, first) :: acc1
+                if not (samePoint (first, last)) then (last, first) :: acc1
                 else acc1
               end
         end

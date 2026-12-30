@@ -15,6 +15,7 @@ struct
   val zero : IntInf.int = IntInf.fromInt 0
   val one : IntInf.int = IntInf.fromInt 1
   val chunkSize : int = 65536
+  val chunkSizeInf : IntInf.int = IntInf.fromInt chunkSize
 
   val atomicSeq : IntInf.int ref = ref zero
 
@@ -41,7 +42,11 @@ struct
           | xs => Word8Vector.concat (List.rev xs)
         fun loop (total : IntInf.int, acc : Word8Vector.vector list) : Word8Vector.vector =
           let
-            val chunk = BinIO.inputN (ins, chunkSize)
+            val rem = IntInf.- (maxBytes, total)
+            val want =
+              if IntInf.< (rem, chunkSizeInf) then IntInf.toInt rem + 1
+              else chunkSize
+            val chunk = BinIO.inputN (ins, want)
             val n = Word8Vector.length chunk
           in
             if n = 0 then concatRev acc
@@ -106,7 +111,11 @@ struct
           | xs => String.concat (List.rev xs)
         fun loop (total : IntInf.int, acc : string list) : string =
           let
-            val chunk = TextIO.inputN (ins, chunkSize)
+            val rem = IntInf.- (maxBytes, total)
+            val want =
+              if IntInf.< (rem, chunkSizeInf) then IntInf.toInt rem + 1
+              else chunkSize
+            val chunk = TextIO.inputN (ins, want)
             val n = String.size chunk
           in
             if n = 0 then concatRev acc
@@ -145,31 +154,187 @@ struct
       handle e => ((TextIO.closeOut outs handle _ => ()); raise e)
     end
 
-  fun nextTmpPath (dir : string, file : string) : string =
+  val createMode = Posix.FileSys.S.flags [
+    Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
+    Posix.FileSys.S.irgrp, Posix.FileSys.S.iwgrp,
+    Posix.FileSys.S.iroth, Posix.FileSys.S.iwoth
+  ]
+
+  fun isSysErr (ex : exn, target : Posix.Error.syserror) : bool =
+    case ex of
+      OS.SysErr (_, SOME e) => e = target
+    | _ => false
+
+  fun writeVecRetry (fd : Posix.IO.file_desc, sl : Word8VectorSlice.slice) : int =
+    Posix.IO.writeVec (fd, sl)
+    handle ex =>
+      if isSysErr (ex, Posix.Error.intr) then writeVecRetry (fd, sl)
+      else raise ex
+
+  fun writeArrRetry (fd : Posix.IO.file_desc, sl : Word8ArraySlice.slice) : int =
+    Posix.IO.writeArr (fd, sl)
+    handle ex =>
+      if isSysErr (ex, Posix.Error.intr) then writeArrRetry (fd, sl)
+      else raise ex
+
+  fun pidString () : string =
+    SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+    handle _ => "0"
+
+  fun createAtomicTemp (dir : string, file : string) : string * Posix.IO.file_desc =
     let
-      val base = if file = "" then "file" else file
-      fun tryLoop (attempt : int) : string =
+      val rawBase = if file = "" then "file" else file
+      val base =
+        if String.size rawBase > 120 then String.substring (rawBase, 0, 120)
+        else rawBase
+      val pidStr = pidString ()
+      val exclFlags = Posix.FileSys.O.flags [Posix.FileSys.O.excl]
+      fun tryLoop (attempt : int) : string * Posix.IO.file_desc =
         let
           val seq = !atomicSeq
           val () = atomicSeq := IntInf.+ (seq, one)
           val stamp = LargeInt.toString (Time.toMicroseconds (Time.now ()))
-          val name = "." ^ base ^ ".tmp." ^ stamp ^ "." ^ IntInf.toString seq
+          val name = "." ^ base ^ ".tmp." ^ pidStr ^ "." ^ stamp ^ "." ^ IntInf.toString seq
           val candidate =
             if dir = "" then name else OS.Path.joinDirFile {dir = dir, file = name}
         in
-          if attempt < 64 andalso (OS.FileSys.access (candidate, []) handle _ => false) then
-            tryLoop (attempt + 1)
-          else candidate
+          (candidate,
+           Posix.FileSys.createf (candidate, Posix.FileSys.O_RDWR, exclFlags, createMode))
+          handle ex =>
+            if attempt < 255 andalso isSysErr (ex, Posix.Error.exist) then
+              tryLoop (attempt + 1)
+            else
+              ioErr (candidate, "FileIo.withAtomicFile", ex)
         end
     in
       tryLoop 0
     end
 
+  fun mkFdSink (tmpPath : string, fd : Posix.IO.file_desc) : ByteSink.sink =
+    let
+      val bufCap = chunkSize
+      val buf = Word8Array.array (bufCap, 0w0)
+      val bufLen = ref 0
+      val totalLen = ref zero
+      val fdClosed = ref false
+
+      fun writeAllVec (sl : Word8VectorSlice.slice) : unit =
+        let
+          val n = Word8VectorSlice.length sl
+          fun go off =
+            if off >= n then ()
+            else
+              let
+                val k =
+                  writeVecRetry (fd, Word8VectorSlice.subslice (sl, off, NONE))
+                  handle ex as OS.SysErr _ => ioErr (tmpPath, "FileIo.withAtomicFile", ex)
+              in
+                if k <= 0 then ioErr (tmpPath, "FileIo.withAtomicFile", Fail "short write")
+                else go (off + Int.min (k, n - off))
+              end
+        in
+          go 0
+        end
+
+      fun writeAllArr (n : int) : unit =
+        let
+          fun go off =
+            if off >= n then ()
+            else
+              let
+                val k =
+                  writeArrRetry (fd, Word8ArraySlice.slice (buf, off, SOME (n - off)))
+                  handle ex as OS.SysErr _ => ioErr (tmpPath, "FileIo.withAtomicFile", ex)
+              in
+                if k <= 0 then ioErr (tmpPath, "FileIo.withAtomicFile", Fail "short write")
+                else go (off + Int.min (k, n - off))
+              end
+        in
+          go 0
+        end
+
+      fun flushBuf () : unit =
+        let
+          val n = !bufLen
+        in
+          if n > 0 then (bufLen := 0; writeAllArr n)
+          else ()
+        end
+
+      fun writeFn (sl : Word8VectorSlice.slice) : unit =
+        let
+          val n = Word8VectorSlice.length sl
+        in
+          if n = 0 then ()
+          else
+            let
+              val cur = !bufLen
+            in
+              if n <= bufCap - cur then
+                (Word8ArraySlice.copyVec {src = sl, dst = buf, di = cur};
+                 bufLen := cur + n;
+                 totalLen := IntInf.+ (!totalLen, IntInf.fromInt n))
+              else
+                (flushBuf ();
+                 if n < bufCap then
+                   (Word8ArraySlice.copyVec {src = sl, dst = buf, di = 0};
+                    bufLen := n;
+                    totalLen := IntInf.+ (!totalLen, IntInf.fromInt n))
+                 else
+                   (writeAllVec sl;
+                    totalLen := IntInf.+ (!totalLen, IntInf.fromInt n)))
+            end
+        end
+
+      fun seekAndWrite (off : IntInf.int, sl : Word8VectorSlice.slice) : unit =
+        let
+          val n = Word8VectorSlice.length sl
+          val curTotal = !totalLen
+        in
+          if IntInf.< (off, zero) orelse IntInf.> (IntInf.+ (off, IntInf.fromInt n), curTotal) then
+            raise Subscript
+          else if n = 0 then ()
+          else
+            (flushBuf ();
+             let
+               val restorePos = Position.fromLarge (IntInf.toLarge curTotal)
+             in
+               (ignore (Posix.IO.lseek (fd, Position.fromLarge (IntInf.toLarge off), Posix.IO.SEEK_SET));
+                writeAllVec sl;
+                ignore (Posix.IO.lseek (fd, restorePos, Posix.IO.SEEK_SET)))
+               handle ex =>
+                 ((ignore (Posix.IO.lseek (fd, restorePos, Posix.IO.SEEK_SET)) handle _ => ());
+                  case ex of
+                    OS.SysErr _ => ioErr (tmpPath, "FileIo.withAtomicFile", ex)
+                  | _ => raise ex)
+             end)
+        end
+
+      fun closeFd () : unit =
+        if !fdClosed then ()
+        else
+          (fdClosed := true;
+           Posix.IO.close fd
+           handle ex as OS.SysErr _ => ioErr (tmpPath, "FileIo.withAtomicFile", ex))
+    in
+      ByteSink.toWriter {
+        write = writeFn,
+        seekAndWrite = SOME seekAndWrite,
+        flush = flushBuf,
+        close = closeFd
+      }
+    end
+
   fun withAtomicFile (path : string) (f : ByteSink.sink -> 'a) : 'a =
     let
       val {dir, file} = OS.Path.splitDirFile path
-      val tmpPath = nextTmpPath (dir, file)
-      val sink = ByteSink.toFile tmpPath
+      val (tmpPath, fd) = createAtomicTemp (dir, file)
+      val sink =
+        mkFdSink (tmpPath, fd)
+        handle ex =>
+          ((Posix.IO.close fd handle _ => ());
+           (OS.FileSys.remove tmpPath handle _ => ());
+           raise ex)
     in
       (let
          val result = f sink
@@ -238,10 +403,10 @@ struct
               if off >= n then ()
               else
                 let
-                  val k = Posix.IO.writeVec (fd, Word8VectorSlice.subslice (sl, off, NONE))
+                  val k = writeVecRetry (fd, Word8VectorSlice.subslice (sl, off, NONE))
                 in
                   if k <= 0 then ioErr (#path pf, "FileIo.patchWriteAt", Fail "short write")
-                  else writeAll (off + k)
+                  else writeAll (off + Int.min (k, n - off))
                 end
           in
             writeAll 0
@@ -289,32 +454,62 @@ struct
         step ([], arcs)
       end
 
-  fun removeTree (path : string) : unit =
-    if path = "" then ()
-    else if isLinkPath path then
-      (OS.FileSys.remove path
-       handle ex as OS.SysErr _ =>
-         if existsPath path then raise ex else ())
-    else if isDirPath path then
-      let
-        val ds = OS.FileSys.openDir path
-        fun loop () =
-          case OS.FileSys.readDir ds of
-            NONE => ()
-          | SOME name =>
-              (if name <> "." andalso name <> ".." then
-                 removeTree (OS.Path.joinDirFile {dir = path, file = name})
-               else ();
-               loop ())
-      in
-        (loop () before OS.FileSys.closeDir ds)
-        handle ex => ((OS.FileSys.closeDir ds handle _ => ()); raise ex);
-        OS.FileSys.rmDir path
-        handle ex as OS.SysErr _ =>
-          if existsPath path then raise ex else ()
-      end
+  fun stripTrailingSep (p : string) : string =
+    let
+      val {isAbs, vol, arcs} = OS.Path.fromString p
+      fun dropLeadingEmpty ("" :: rest) = dropLeadingEmpty rest
+        | dropLeadingEmpty xs = xs
+      val trimmed = List.rev (dropLeadingEmpty (List.rev arcs))
+    in
+      case trimmed of
+        [] =>
+          if isAbs then OS.Path.toString {isAbs = true, vol = vol, arcs = [""]}
+          else if vol <> "" then OS.Path.toString {isAbs = false, vol = vol, arcs = []}
+          else ""
+      | _ => OS.Path.toString {isAbs = isAbs, vol = vol, arcs = trimmed}
+    end
+
+  fun removeTree (rawPath : string) : unit =
+    if rawPath = "" then ()
     else
-      (OS.FileSys.remove path
-       handle ex as OS.SysErr _ =>
-         if existsPath path then raise ex else ())
+      let
+        val path = stripTrailingSep rawPath
+      in
+        if path = "" then ()
+        else if isLinkPath path then
+          (OS.FileSys.remove path
+           handle ex as OS.SysErr _ =>
+             if existsPath path then raise ex else ())
+        else if isDirPath path then
+          let
+            val entriesOpt =
+              (let
+                 val ds = OS.FileSys.openDir path
+                 fun collect acc =
+                   case OS.FileSys.readDir ds of
+                     NONE => List.rev acc
+                   | SOME name =>
+                       if name = "." orelse name = ".." then collect acc
+                       else collect (name :: acc)
+               in
+                 SOME ((collect [] before OS.FileSys.closeDir ds)
+                       handle ex => ((OS.FileSys.closeDir ds handle _ => ()); raise ex))
+               end)
+              handle ex as OS.SysErr _ =>
+                if existsPath path then raise ex else NONE
+          in
+            case entriesOpt of
+              NONE => ()
+            | SOME entries =>
+                (List.app (fn name =>
+                   removeTree (OS.Path.joinDirFile {dir = path, file = name})) entries;
+                 OS.FileSys.rmDir path
+                 handle ex as OS.SysErr _ =>
+                   if existsPath path then raise ex else ())
+          end
+        else
+          (OS.FileSys.remove path
+           handle ex as OS.SysErr _ =>
+             if existsPath path then raise ex else ())
+      end
 end

@@ -217,7 +217,7 @@ struct
     let val n = validateHash h
     in
       if n <= 1 then failCell "length-1 geohash has no parent"
-      else String.substring (h, 0, n - 1)
+      else String.map Char.toLower (String.substring (h, 0, n - 1))
     end
 
   fun children h =

@@ -7,7 +7,9 @@ sig
   (* `block {key, counter, nonce12}` generates one raw 64-byte ChaCha20 keystream block (also used for QUIC RFC 9001 header protection). *)
   val block : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vector.vector} -> Word8Vector.vector
 
-  (* `crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`. *)
+  (* `crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`.
+
+     Raises: `CryptoError.CryptoError` (`"CHACHA-CTR"`) if the 32-bit block counter would wrap around. *)
   val crypt : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
   (* `hchacha20 {key, nonce16}` derives a 32-byte subkey per draft-irtf-cfrg-xchacha. *)

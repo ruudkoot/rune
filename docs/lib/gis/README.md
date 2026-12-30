@@ -23,7 +23,7 @@ indexing, discrete global grid systems, and wire codecs.
 | [`GEOHASH`](sig/GEOHASH.md) | Base32 and 64-bit integer Geohash spatial encoding, neighbors, hierarchy, and polygon covering for `lib/gis`. |
 | [`GEO_BUFFER`](sig/GEO_BUFFER.md) | Planar offset-curve buffering and erosion engine supporting round, flat, and square end caps, round, mitre, and bevel joins, and single-sided buffers. |
 | [`GEO_GEOM`](sig/GEO_GEOM.md) | Immutable OGC Simple Features 1.2.1 geometry model, bounding boxes, and curve linearization helpers for `lib/gis`. |
-| [`GEO_INDEX`](sig/GEO_INDEX.md) | Polymorphic planar R-tree spatial index (with exact filter-and-refine queries, kNN, within-distance, and dual-tree spatial joins), 2D Hilbert and Morton Z-order encoders, and S2-cell-backed spherical spatial index for `lib/gis`. |
+| [`GEO_INDEX`](sig/GEO_INDEX.md) | Polymorphic planar R-tree spatial index, 2D Hilbert and Morton Z-order encoders, and S2-cell spherical spatial index for `lib/gis`. |
 | [`GEO_OVERLAY`](sig/GEO_OVERLAY.md) | Snap-rounded planar boolean overlays, noding, polygonization, line merging, splitting, snapping, and RFC 7946 antimeridian operations for `lib/gis`. |
 | [`GEO_PREPARED`](sig/GEO_PREPARED.md) | Indexed prepared geometry for fast O(log n) 1-to-many topological predicates and distance queries over [`GeoGeom.t`](sig/GEO_GEOM.md#type-t), matching [`GeoTopo`](str/GeoTopo.md) on all inputs. |
 | [`GEO_SPHERE`](sig/GEO_SPHERE.md) | Unit-sphere S^2 spherical geometry, exact predicates, regions, and boolean algebra engine for `lib/gis`. |
@@ -31,10 +31,10 @@ indexing, discrete global grid systems, and wire codecs.
 | [`GEO_VALID`](sig/GEO_VALID.md) | OGC validity checking with witness diagnostics, geometry repair, polyline/polygon simplification, and segmentization for `lib/gis`. |
 | [`GIS_ERROR`](sig/GIS_ERROR.md) | Structured error codes and exceptions for `lib/gis`. |
 | [`GIS_LIMITS`](sig/GIS_LIMITS.md) | Resource limits and adversarial DoS bounds for `lib/gis`. |
-| [`GIS_REPL`](sig/GIS_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`GeoGeom.geom`](sig/GEO_GEOM.md#type-geom), [`Crs.t`](sig/CRS.md#type-t), [`Proj.t`](sig/PROJ.md#type-t), [`Proj.shift_grid`](sig/PROJ.md#type-shift_grid), [`GeoPrepared.t`](sig/GEO_PREPARED.md#type-t), [`S2Cell.t`](sig/S2_CELL.md#type-t), [`H3.t`](sig/H3.md#type-t), `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`. |
-| [`H3`](sig/H3.md) | Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15, 122 base cells, 12 pentagons, grid traversal, compaction, polyfill, directed edges, and vertices) for `lib/gis`. |
+| [`GIS_REPL`](sig/GIS_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `lib/gis` geometries, CRSs, projections, grids, cells, and spatial indices. |
+| [`H3`](sig/H3.md) | Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15, 122 base cells, 12 pentagons) for `lib/gis`. |
 | [`POLYLINE`](sig/POLYLINE.md) | Google Encoded Polyline (precision 5) and Valhalla/OSRM Polyline6 (precision 6) coordinate sequence codec for `lib/gis`. |
-| [`PROJ`](sig/PROJ.md) | Composable PROJ transformation pipelines, 3/7/14-parameter Helmert and Molodensky datum shifts, NTv2 shift-grid evaluation, 40 map projections, and Tissot distortion metrics for `lib/gis`. |
+| [`PROJ`](sig/PROJ.md) | Composable PROJ pipelines, Helmert/Molodensky datum shifts, NTv2 shift grids, 40 map projections, and Tissot distortion metrics for `lib/gis`. |
 | [`S2_CELL`](sig/S2_CELL.md) | Bit-exact Google S2 64-bit Hilbert cell hierarchy and S2RegionCoverer for `lib/gis`. |
 | [`TILE_GRID`](sig/TILE_GRID.md) | Web Mercator Slippy Map (XYZ/TMS/Quadkey), Open Location Code (Plus Codes), and Military Grid Reference System (MGRS/UTM/UPS) for `lib/gis`. |
 | [`WKB`](sig/WKB.md) | ISO WKB, PostGIS EWKB, and OGC GeoPackage StandardBinary WKB codec for `lib/gis`. |

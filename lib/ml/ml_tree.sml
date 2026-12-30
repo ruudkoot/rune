@@ -604,10 +604,12 @@ struct
       val valRv = Tensor.toRealVector (Tensor.contiguous (#value t))
       val oldToNew = Array.array (nOld, ~1)
       val orderRev = ref ([] : int list)
+      val nextId = ref 0
       fun visit u =
         let
-          val newId = List.length (!orderRev)
+          val newId = !nextId
         in
+          nextId := newId + 1;
           Array.update (oldToNew, u, newId);
           orderRev := u :: !orderRev;
           if Array.sub (isLeaf, u) orelse Vector.sub (leftV, u) = leafSentinel then ()
@@ -720,7 +722,6 @@ struct
         if Array.sub (isLeaf, 0) then ()
         else
           let
-            val () = computeStats ()
             fun findMin (u, bestA) =
               if u >= nNodes then bestA
               else if Array.sub (isDead, u) orelse Array.sub (isLeaf, u) then findMin (u + 1, bestA)
@@ -738,11 +739,13 @@ struct
             val () =
               case (ccpAlphaOpt, !prunedSnapshot) of
                 (SOME targetA, NONE) =>
-                  if minA > targetA then
+                  if effA > targetA then
                     prunedSnapshot := SOME (Array.tabulate (nNodes, fn i => Array.sub (isLeaf, i)))
                   else ()
               | _ => ()
-            val tol = minA + 1.0e~12 * (1.0 + Real.abs minA)
+            val tol =
+              if minA > 0.0 then minA * (1.0 + 1.0e~12)
+              else 1.0e~15 * RealVector.sub (risk, 0)
             fun collapseTopDown u =
               if Array.sub (isDead, u) orelse Array.sub (isLeaf, u) then ()
               else
@@ -793,6 +796,14 @@ struct
     end
 
   (* ---- Shared Feature Column Extraction & Sampling Helpers ---- *)
+
+  fun safeMidpoint (a : real, b : real) : real =
+    let val m = 0.5 * a + 0.5 * b
+    in if not (Real.isFinite m) orelse m >= b orelse m < a then a else m end
+
+  fun safeInterp (lo : real, hi : real, u : real) : real =
+    let val raw = lo * (1.0 - u) + hi * u
+    in if not (Real.isFinite raw) orelse raw >= hi orelse raw < lo then lo else raw end
 
   fun extractColumns (xv : RealVector.vector, n : int, p : int) : RealVector.vector vector =
     Vector.tabulate (p, fn f =>
@@ -925,14 +936,25 @@ struct
                 accum (i + 1, wSum + w)
               end
           val nodeW = accum (0, 0.0)
-          val nodeImp = classImpurity (criterion, cw, nodeW, nClasses)
+          val nPosClasses =
+            let
+              fun cnt (c, acc) =
+                if c >= nClasses then acc
+                else if RealArray.sub (cw, c) > 0.0 then cnt (c + 1, acc + 1)
+                else cnt (c + 1, acc)
+            in
+              cnt (0, 0)
+            end
+          val nodeImp = if nPosClasses <= 1 then 0.0 else classImpurity (criterion, cw, nodeW, nClasses)
           val u = allocNode (buf, nodeImp, m, nodeW, cw)
           val canSplit =
             depth < effMaxDepth
             andalso m >= minSplit
             andalso m >= 2 * minLeaf
+            andalso nodeW > 0.0
             andalso nodeW >= 2.0 * minWeightLeaf
-            andalso nodeImp > 1.0e~12
+            andalso nPosClasses >= 2
+            andalso nodeImp > 0.0
         in
           if not canSplit then (u, g0)
           else
@@ -961,7 +983,7 @@ struct
                   val vMin = RealVector.sub (colF, Array.sub (work, 0))
                   val vMax = RealVector.sub (colF, Array.sub (work, m - 1))
                 in
-                  if vMax <= vMin + 1.0e~12 * (1.0 + Real.abs vMin) then
+                  if vMax <= vMin then
                     false
                   else
                     let
@@ -972,7 +994,7 @@ struct
                            RealArray.update (rightCW, c, RealArray.sub (cw, c));
                            initCW (c + 1))
                       val () = initCW 0
-                      fun scan (j, cL, cR, wL, wR) =
+                      fun scan (j, cL, cR, wL) =
                         if j >= m - 1 then ()
                         else
                           let
@@ -980,16 +1002,18 @@ struct
                             val c = Vector.sub (yIdx, idx)
                             val w = RealVector.sub (weights, idx)
                             val wL' = wL + w
-                            val wR' = wR - w
+                            val wR' = Real.max (0.0, nodeW - wL')
                             val cL' = cL + 1
                             val cR' = cR - 1
-                            val () = RealArray.update (leftCW, c, RealArray.sub (leftCW, c) + w)
-                            val () = RealArray.update (rightCW, c, RealArray.sub (rightCW, c) - w)
+                            val newLc = RealArray.sub (leftCW, c) + w
+                            val () = RealArray.update (leftCW, c, newLc)
+                            val () = RealArray.update (rightCW, c, Real.max (0.0, RealArray.sub (cw, c) - newLc))
                             val vCur = RealVector.sub (colF, idx)
                             val vNext = RealVector.sub (colF, Array.sub (work, j + 1))
                           in
-                            if vNext > vCur + 1.0e~12 * (1.0 + Real.abs vCur)
+                            if vNext > vCur
                                andalso cL' >= minLeaf andalso cR' >= minLeaf
+                               andalso wL' > 0.0 andalso wR' > 0.0
                                andalso wL' >= minWeightLeaf andalso wR' >= minWeightLeaf then
                               let
                                 val impL = classImpurity (criterion, leftCW, wL', nClasses)
@@ -998,8 +1022,7 @@ struct
                               in
                                 if gain > !bestGain then
                                   let
-                                    val mid = 0.5 * (vCur + vNext)
-                                    val thr = if mid >= vNext then vCur else mid
+                                    val thr = safeMidpoint (vCur, vNext)
                                   in
                                     bestFeat := f;
                                     bestThr := thr;
@@ -1008,10 +1031,10 @@ struct
                                 else ()
                               end
                             else ();
-                            scan (j + 1, cL', cR', wL', wR')
+                            scan (j + 1, cL', cR', wL')
                           end
                     in
-                      scan (0, 0, m, 0.0, nodeW);
+                      scan (0, 0, m, 0.0);
                       true
                     end
                 end
@@ -1027,13 +1050,12 @@ struct
                   val firstV = RealVector.sub (colF, Array.sub (samples, 0))
                   val (vMin, vMax) = minMax (1, firstV, firstV)
                 in
-                  if vMax <= vMin + 1.0e~12 * (1.0 + Real.abs vMin) then
+                  if vMax <= vMin then
                     (false, g)
                   else
                     let
                       val (uRand, g') = Random.real g
-                      val rawThr = vMin + uRand * (vMax - vMin)
-                      val thr = if rawThr >= vMax then vMin else rawThr
+                      val thr = safeInterp (vMin, vMax, uRand)
                       fun initCW c =
                         if c >= nClasses then ()
                         else
@@ -1059,6 +1081,7 @@ struct
                       val (cL, cR, wL, wR) = part (0, 0, 0, 0.0, 0.0)
                     in
                       if cL >= minLeaf andalso cR >= minLeaf
+                         andalso wL > 0.0 andalso wR > 0.0
                          andalso wL >= minWeightLeaf andalso wR >= minWeightLeaf then
                         let
                           val impL = classImpurity (criterion, leftCW, wL, nClasses)
@@ -1088,7 +1111,7 @@ struct
                   end
 
               val g2 = tryFeatures (0, 0, g1)
-              val gainThreshold = 1.0e~15 * (1.0 + nodeW * nodeImp)
+              val gainThreshold = 1.0e~15 * nodeW * nodeImp
               val validImpDec =
                 !bestFeat >= 0
                 andalso !bestGain > gainThreshold
@@ -1156,16 +1179,28 @@ struct
       val () = sortIntArray (fn (a, b) =>
         Real.compare (RealVector.sub (yv, a), RealVector.sub (yv, b))) sorted
       val halfW = 0.5 * nodeW
+      fun nextPosWeight k =
+        if k >= m then NONE
+        else
+          let val idx = Array.sub (sorted, k)
+          in
+            if RealVector.sub (weights, idx) > 0.0 then SOME (RealVector.sub (yv, idx))
+            else nextPosWeight (k + 1)
+          end
       fun findMed (i, accW) =
         if i >= m - 1 then RealVector.sub (yv, Array.sub (sorted, m - 1))
         else
           let
             val idx = Array.sub (sorted, i)
-            val accW' = accW + RealVector.sub (weights, idx)
+            val wi = RealVector.sub (weights, idx)
+            val accW' = accW + wi
           in
-            if accW' > halfW then RealVector.sub (yv, idx)
+            if wi <= 0.0 then findMed (i + 1, accW)
+            else if accW' > halfW then RealVector.sub (yv, idx)
             else if accW' >= halfW - 1.0e~15 * halfW then
-              0.5 * (RealVector.sub (yv, idx) + RealVector.sub (yv, Array.sub (sorted, i + 1)))
+              (case nextPosWeight (i + 1) of
+                 SOME yNext => 0.5 * RealVector.sub (yv, idx) + 0.5 * yNext
+               | NONE => RealVector.sub (yv, idx))
             else
               findMed (i + 1, accW')
           end
@@ -1216,29 +1251,41 @@ struct
           AbsoluteError => Array.array (nTotal, 0)
         | _ => Array.array (0, 0)
 
-      fun nodeStats (samples : int array) : real * real * real * real =
+      fun nodeStats (samples : int array) : real * real * real * real * bool * int =
         let
           val m = Array.length samples
-          fun sumWY (i, wSum, wySum) =
-            if i >= m then (wSum, wySum)
+          fun sumWY (i, wSum, wySum, hasY, yMin, yMax, posY) =
+            if i >= m then (wSum, wySum, hasY andalso yMax > yMin, posY)
             else
               let
                 val idx = Array.sub (samples, i)
                 val w = RealVector.sub (weights, idx)
+                val y = RealVector.sub (yv, idx)
               in
-                sumWY (i + 1, wSum + w, wySum + w * RealVector.sub (yv, idx))
+                if w > 0.0 then
+                  let
+                    val (lo, hi) =
+                      if hasY then (Real.min (yMin, y), Real.max (yMax, y))
+                      else (y, y)
+                    val posY' = if y > 0.0 then posY + 1 else posY
+                  in
+                    sumWY (i + 1, wSum + w, wySum + w * y, true, lo, hi, posY')
+                  end
+                else
+                  sumWY (i + 1, wSum, wySum, hasY, yMin, yMax, posY)
               end
-          val (nodeW, sumWYVal) = sumWY (0, 0.0, 0.0)
+          val (nodeW, sumWYVal, hasVaryingY, nodePosY) = sumWY (0, 0.0, 0.0, false, 0.0, 0.0, 0)
         in
           case criterion of
             AbsoluteError =>
               let val (med, maeImp) = weightedMedianAndMae (samples, yv, weights, nodeW)
-              in (nodeW, med, maeImp, sumWYVal) end
+              in (nodeW, med, maeImp, sumWYVal, hasVaryingY, nodePosY) end
           | PoissonCrit =>
               let
-                val yBar = sumWYVal / Real.max (1.0e~300, nodeW)
+                val yBar = if nodeW > 0.0 then sumWYVal / nodeW else 0.0
                 fun sumDev (i, acc) =
-                  if i >= m then Real.max (0.0, acc / Real.max (1.0e~300, nodeW))
+                  if i >= m then
+                    if nodeW > 0.0 then Real.max (0.0, acc / nodeW) else 0.0
                   else
                     let
                       val idx = Array.sub (samples, i)
@@ -1252,13 +1299,14 @@ struct
                       sumDev (i + 1, acc + w * term)
                     end
               in
-                (nodeW, yBar, sumDev (0, 0.0), sumWYVal)
+                (nodeW, yBar, sumDev (0, 0.0), sumWYVal, hasVaryingY, nodePosY)
               end
           | _ =>
               let
-                val yBar = sumWYVal / Real.max (1.0e~300, nodeW)
+                val yBar = if nodeW > 0.0 then sumWYVal / nodeW else 0.0
                 fun sumSq (i, acc) =
-                  if i >= m then Real.max (0.0, acc / Real.max (1.0e~300, nodeW))
+                  if i >= m then
+                    if nodeW > 0.0 then Real.max (0.0, acc / nodeW) else 0.0
                   else
                     let
                       val idx = Array.sub (samples, i)
@@ -1268,22 +1316,24 @@ struct
                       sumSq (i + 1, acc + w * d * d)
                     end
               in
-                (nodeW, yBar, sumSq (0, 0.0), sumWYVal)
+                (nodeW, yBar, sumSq (0, 0.0), sumWYVal, hasVaryingY, nodePosY)
               end
         end
 
       fun buildNode (samples : int array, depth : int, g0 : Random.gen) : int * Random.gen =
         let
           val m = Array.length samples
-          val (nodeW, nodeVal, nodeImp, nodeSumWY) = nodeStats samples
+          val (nodeW, nodeVal, nodeImp, nodeSumWY, hasVaryingY, nodePosY) = nodeStats samples
           val valArr = RealArray.array (1, nodeVal)
           val u = allocNode (buf, nodeImp, m, nodeW, valArr)
           val canSplit =
             depth < effMaxDepth
             andalso m >= minSplit
             andalso m >= 2 * minLeaf
+            andalso nodeW > 0.0
             andalso nodeW >= 2.0 * minWeightLeaf
-            andalso nodeImp > 1.0e~12
+            andalso hasVaryingY
+            andalso nodeImp > 0.0
         in
           if not canSplit then (u, g0)
           else
@@ -1311,7 +1361,7 @@ struct
                             val idx = Array.sub (ySorted, i)
                             val yi = RealVector.sub (yv, idx)
                           in
-                            if yi > prevY + 1.0e~15 * (1.0 + Real.abs prevY) then
+                            if yi > prevY then
                               (uniqListRev := yi :: !uniqListRev;
                                Array.update (globalYRank, idx, curR + 1);
                                compress (i + 1, curR + 1, yi))
@@ -1358,7 +1408,7 @@ struct
                   val vMin = RealVector.sub (colF, Array.sub (work, 0))
                   val vMax = RealVector.sub (colF, Array.sub (work, m - 1))
                 in
-                  if vMax <= vMin + 1.0e~12 * (1.0 + Real.abs vMin) then
+                  if vMax <= vMin then
                     false
                   else
                     case criterion of
@@ -1401,7 +1451,7 @@ struct
                               Real.max (0.0,
                                 (med * prefW - prefWY) + ((wySide - prefWY) - med * (wSide - prefW)))
                             end
-                          fun scan (j, cL, cR, wL, wR, wyL) =
+                          fun scan (j, cL, cR, wL, wyL) =
                             if j >= m - 1 then ()
                             else
                               let
@@ -1412,15 +1462,16 @@ struct
                                 val () = bitAdd (leftBitW, nUniq, r, w)
                                 val () = bitAdd (leftBitWY, nUniq, r, wy)
                                 val wL' = wL + w
-                                val wR' = wR - w
+                                val wR' = Real.max (0.0, nodeW - wL')
                                 val wyL' = wyL + wy
                                 val cL' = cL + 1
                                 val cR' = cR - 1
                                 val vCur = RealVector.sub (colF, idx)
                                 val vNext = RealVector.sub (colF, Array.sub (work, j + 1))
                               in
-                                if vNext > vCur + 1.0e~12 * (1.0 + Real.abs vCur)
+                                if vNext > vCur
                                    andalso cL' >= minLeaf andalso cR' >= minLeaf
+                                   andalso wL' > 0.0 andalso wR' > 0.0
                                    andalso wL' >= minWeightLeaf andalso wR' >= minWeightLeaf then
                                   let
                                     val maeL = sideMae (true, wL', wyL')
@@ -1429,8 +1480,7 @@ struct
                                   in
                                     if gain > !bestGain then
                                       let
-                                        val mid = 0.5 * (vCur + vNext)
-                                        val thr = if mid >= vNext then vCur else mid
+                                        val thr = safeMidpoint (vCur, vNext)
                                       in
                                         bestFeat := f;
                                         bestThr := thr;
@@ -1439,35 +1489,40 @@ struct
                                     else ()
                                   end
                                 else ();
-                                scan (j + 1, cL', cR', wL', wR', wyL')
+                                scan (j + 1, cL', cR', wL', wyL')
                               end
                         in
-                          scan (0, 0, m, 0.0, nodeW, 0.0);
+                          scan (0, 0, m, 0.0, 0.0);
                           true
                         end
                     | PoissonCrit =>
                         let
                           val nodeLogMean = if nodeVal > 0.0 then Math.ln nodeVal else 0.0
-                          fun scan (j, cL, cR, wL, wR, wyL) =
+                          fun scan (j, cL, cR, wL, wyL, posL) =
                             if j >= m - 1 then ()
                             else
                               let
                                 val idx = Array.sub (work, j)
                                 val w = RealVector.sub (weights, idx)
-                                val wy = w * RealVector.sub (yv, idx)
+                                val y = RealVector.sub (yv, idx)
+                                val wy = w * y
                                 val wL' = wL + w
-                                val wR' = wR - w
+                                val wR' = Real.max (0.0, nodeW - wL')
                                 val wyL' = wyL + wy
-                                val wyR' = nodeSumWY - wyL'
+                                val wyR' = Real.max (0.0, nodeSumWY - wyL')
+                                val posL' = if w > 0.0 andalso y > 0.0 then posL + 1 else posL
+                                val posR' = nodePosY - posL'
                                 val cL' = cL + 1
                                 val cR' = cR - 1
                                 val vCur = RealVector.sub (colF, idx)
                                 val vNext = RealVector.sub (colF, Array.sub (work, j + 1))
                               in
-                                if vNext > vCur + 1.0e~12 * (1.0 + Real.abs vCur)
+                                if vNext > vCur
                                    andalso cL' >= minLeaf andalso cR' >= minLeaf
+                                   andalso wL' > 0.0 andalso wR' > 0.0
                                    andalso wL' >= minWeightLeaf andalso wR' >= minWeightLeaf
-                                   andalso wyL' > 0.0 andalso wyR' > 0.0 then
+                                   andalso posL' > 0 andalso posR' > 0
+                                   andalso wyL' > 0.0 andalso wyR' > 0.0 andalso nodeVal > 0.0 then
                                   let
                                     val gain =
                                       wyL' * Math.ln (wyL' / wL')
@@ -1476,8 +1531,7 @@ struct
                                   in
                                     if gain > !bestGain then
                                       let
-                                        val mid = 0.5 * (vCur + vNext)
-                                        val thr = if mid >= vNext then vCur else mid
+                                        val thr = safeMidpoint (vCur, vNext)
                                       in
                                         bestFeat := f;
                                         bestThr := thr;
@@ -1486,15 +1540,15 @@ struct
                                     else ()
                                   end
                                 else ();
-                                scan (j + 1, cL', cR', wL', wR', wyL')
+                                scan (j + 1, cL', cR', wL', wyL', posL')
                               end
                         in
-                          scan (0, 0, m, 0.0, nodeW, 0.0);
+                          scan (0, 0, m, 0.0, 0.0, 0);
                           true
                         end
                     | _ =>
                         let
-                          fun scan (j, cL, cR, wL, wR, sL) =
+                          fun scan (j, cL, cR, wL, sL) =
                             if j >= m - 1 then ()
                             else
                               let
@@ -1502,22 +1556,22 @@ struct
                                 val w = RealVector.sub (weights, idx)
                                 val sL' = sL + w * (RealVector.sub (yv, idx) - nodeVal)
                                 val wL' = wL + w
-                                val wR' = wR - w
+                                val wR' = Real.max (0.0, nodeW - wL')
                                 val cL' = cL + 1
                                 val cR' = cR - 1
                                 val vCur = RealVector.sub (colF, idx)
                                 val vNext = RealVector.sub (colF, Array.sub (work, j + 1))
                               in
-                                if vNext > vCur + 1.0e~12 * (1.0 + Real.abs vCur)
+                                if vNext > vCur
                                    andalso cL' >= minLeaf andalso cR' >= minLeaf
+                                   andalso wL' > 0.0 andalso wR' > 0.0
                                    andalso wL' >= minWeightLeaf andalso wR' >= minWeightLeaf then
                                   let
                                     val gain = (sL' * sL' * nodeW) / (wL' * wR')
                                   in
                                     if gain > !bestGain then
                                       let
-                                        val mid = 0.5 * (vCur + vNext)
-                                        val thr = if mid >= vNext then vCur else mid
+                                        val thr = safeMidpoint (vCur, vNext)
                                       in
                                         bestFeat := f;
                                         bestThr := thr;
@@ -1526,10 +1580,10 @@ struct
                                     else ()
                                   end
                                 else ();
-                                scan (j + 1, cL', cR', wL', wR', sL')
+                                scan (j + 1, cL', cR', wL', sL')
                               end
                         in
-                          scan (0, 0, m, 0.0, nodeW, 0.0);
+                          scan (0, 0, m, 0.0, 0.0);
                           true
                         end
                 end
@@ -1545,29 +1599,32 @@ struct
                   val firstV = RealVector.sub (colF, Array.sub (samples, 0))
                   val (vMin, vMax) = minMax (1, firstV, firstV)
                 in
-                  if vMax <= vMin + 1.0e~12 * (1.0 + Real.abs vMin) then
+                  if vMax <= vMin then
                     (false, g)
                   else
                     let
                       val (uRand, g') = Random.real g
-                      val rawThr = vMin + uRand * (vMax - vMin)
-                      val thr = if rawThr >= vMax then vMin else rawThr
-                      fun partStats (i, cL, cR, wL, wR, wyL, wyR) =
-                        if i >= m then (cL, cR, wL, wR, wyL, wyR)
+                      val thr = safeInterp (vMin, vMax, uRand)
+                      fun partStats (i, cL, cR, wL, wR, wyL, wyR, posL, posR) =
+                        if i >= m then (cL, cR, wL, wR, wyL, wyR, posL, posR)
                         else
                           let
                             val idx = Array.sub (samples, i)
                             val w = RealVector.sub (weights, idx)
-                            val wy = w * RealVector.sub (yv, idx)
+                            val y = RealVector.sub (yv, idx)
+                            val wy = w * y
+                            val isPos = if w > 0.0 andalso y > 0.0 then 1 else 0
                           in
                             if RealVector.sub (colF, idx) <= thr then
-                              partStats (i + 1, cL + 1, cR, wL + w, wR, wyL + wy, wyR)
+                              partStats (i + 1, cL + 1, cR, wL + w, wR, wyL + wy, wyR, posL + isPos, posR)
                             else
-                              partStats (i + 1, cL, cR + 1, wL, wR + w, wyL, wyR + wy)
+                              partStats (i + 1, cL, cR + 1, wL, wR + w, wyL, wyR + wy, posL, posR + isPos)
                           end
-                      val (cL, cR, wL, wR, wyL, wyR) = partStats (0, 0, 0, 0.0, 0.0, 0.0, 0.0)
+                      val (cL, cR, wL, wR, wyL, wyR, posL, posR) =
+                        partStats (0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0)
                     in
                       if cL >= minLeaf andalso cR >= minLeaf
+                         andalso wL > 0.0 andalso wR > 0.0
                          andalso wL >= minWeightLeaf andalso wR >= minWeightLeaf then
                         let
                           val gain =
@@ -1581,7 +1638,7 @@ struct
                                   nodeW * nodeImp - (wL * maeL + wR * maeR)
                                 end
                             | PoissonCrit =>
-                                if wyL > 0.0 andalso wyR > 0.0 andalso nodeVal > 0.0 then
+                                if posL > 0 andalso posR > 0 andalso wyL > 0.0 andalso wyR > 0.0 andalso nodeVal > 0.0 then
                                   wyL * Math.ln (wyL / wL) + wyR * Math.ln (wyR / wR)
                                   - nodeSumWY * Math.ln nodeVal
                                 else 0.0
@@ -1615,7 +1672,7 @@ struct
                   end
 
               val g2 = tryFeatures (0, 0, g1)
-              val gainThreshold = 1.0e~15 * (1.0 + nodeW * nodeImp)
+              val gainThreshold = 1.0e~15 * nodeW * nodeImp
               val validImpDec =
                 !bestFeat >= 0
                 andalso !bestGain > gainThreshold
@@ -1746,7 +1803,6 @@ struct
   fun treeImportancesRaw (t : cart_tree, nFeatures : int) : RealArray.array =
     let
       val impAcc = RealArray.array (nFeatures, 0.0)
-      val nNodes = Vector.length (#feature t)
       val featV = #feature t
       val leftV = #leftChild t
       val rightV = #rightChild t
@@ -1757,27 +1813,26 @@ struct
       if rootW <= 0.0 then impAcc
       else
         let
-          fun lp u =
-            if u >= nNodes then ()
-            else
-              let val lc = Vector.sub (leftV, u)
-              in
-                if lc <> leafSentinel then
-                  let
-                    val rc = Vector.sub (rightV, u)
-                    val f = Vector.sub (featV, u)
-                    val dec =
-                      RealVector.sub (wsV, u) * RealVector.sub (impV, u)
-                      - RealVector.sub (wsV, lc) * RealVector.sub (impV, lc)
-                      - RealVector.sub (wsV, rc) * RealVector.sub (impV, rc)
-                    val contrib = Real.max (0.0, dec / rootW)
-                  in
-                    RealArray.update (impAcc, f, RealArray.sub (impAcc, f) + contrib)
-                  end
-                else ();
-                lp (u + 1)
-              end
-          val () = lp 0
+          fun dfs u =
+            let val lc = Vector.sub (leftV, u)
+            in
+              if lc <> leafSentinel then
+                let
+                  val rc = Vector.sub (rightV, u)
+                  val f = Vector.sub (featV, u)
+                  val dec =
+                    RealVector.sub (wsV, u) * RealVector.sub (impV, u)
+                    - RealVector.sub (wsV, lc) * RealVector.sub (impV, lc)
+                    - RealVector.sub (wsV, rc) * RealVector.sub (impV, rc)
+                  val contrib = Real.max (0.0, dec / rootW)
+                in
+                  RealArray.update (impAcc, f, RealArray.sub (impAcc, f) + contrib);
+                  dfs lc;
+                  dfs rc
+                end
+              else ()
+            end
+          val () = dfs 0
           fun sumArr (f, acc) =
             if f >= nFeatures then acc else sumArr (f + 1, acc + RealArray.sub (impAcc, f))
           val s = sumArr (0, 0.0)
@@ -2001,7 +2056,8 @@ struct
 
   (* ---- Bootstrap Helper for Forests ---- *)
 
-  fun makeBootstrapSample (n : int, maxSamplesOpt : real option, g0 : Random.gen)
+  fun makeBootstrapSample (n : int, maxSamplesOpt : real option,
+                           baseWeights : RealVector.vector option, g0 : Random.gen)
       : int array * RealVector.vector * bool array * Random.gen =
     let
       val nSub =
@@ -2037,7 +2093,10 @@ struct
           collect 0
         end
       val inBag = Array.fromList (List.rev (!inBagRev))
-      val weights = RealVector.tabulate (n, fn i => Real.fromInt (Array.sub (counts, i)))
+      val weights =
+        case baseWeights of
+          NONE => RealVector.tabulate (n, fn i => Real.fromInt (Array.sub (counts, i)))
+        | SOME bw => RealVector.tabulate (n, fn i => Real.fromInt (Array.sub (counts, i)) * RealVector.sub (bw, i))
     in
       (inBag, weights, isInBag, g1)
     end
@@ -2057,12 +2116,13 @@ struct
   (* ---- Random Forest & Extra-Trees Classifiers ---- *)
 
   fun fitForestClassifier (criterion : class_criterion, cfg : forest_config, extraTrees : bool)
-                          (x : Tensor.f64, y : Tensor.i64)
+                          (x : Tensor.f64, y : Tensor.i64, wOpt : Tensor.f64 option)
       : Tensor.i64 * int * cart_tree vector * real option =
     let
       val nEst = validateForestConfig cfg
-      val (n, p, classes, nClasses, cols, yIdx, unitWeights, allSamples) =
-        prepareClassInputs (x, y, NONE)
+      val (n, p, classes, nClasses, cols, yIdx, baseWeights, allSamples) =
+        prepareClassInputs (x, y, wOpt)
+      val bootBaseW = Option.map (fn _ => baseWeights) wOpt
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val treeCfgBase = #tree cfg
       val trackOob = #oobScore cfg andalso #bootstrap cfg
@@ -2078,10 +2138,10 @@ struct
             val tCfg = treeWithSeed (treeCfgBase, tSeedW)
             val (samples, wVec, isInBagOpt) =
               if #bootstrap cfg then
-                let val (sb, wv, inB, _) = makeBootstrapSample (n, #maxSamples cfg, Random.fromSeed bootSeedW)
+                let val (sb, wv, inB, _) = makeBootstrapSample (n, #maxSamples cfg, bootBaseW, Random.fromSeed bootSeedW)
                 in (sb, wv, SOME inB) end
               else
-                (Array.tabulate (n, fn i => Array.sub (allSamples, i)), unitWeights, NONE)
+                (Array.tabulate (n, fn i => Array.sub (allSamples, i)), baseWeights, NONE)
             val rawTree = buildClassTree (criterion, tCfg, extraTrees, cols, yIdx, wVec, samples, nClasses, NONE)
             val finalTree =
               if #ccpAlpha tCfg > 0.0 then
@@ -2218,11 +2278,12 @@ struct
     end
 
   fun fitForestRegressor (criterion : reg_criterion, cfg : forest_config, extraTrees : bool)
-                         (x : Tensor.f64, y : Tensor.f64)
+                         (x : Tensor.f64, y : Tensor.f64, wOpt : Tensor.f64 option)
       : int * cart_tree vector * real option =
     let
       val nEst = validateForestConfig cfg
-      val (n, p, cols, yv, unitWeights, allSamples) = prepareRegInputs (criterion, x, y, NONE)
+      val (n, p, cols, yv, baseWeights, allSamples) = prepareRegInputs (criterion, x, y, wOpt)
+      val bootBaseW = Option.map (fn _ => baseWeights) wOpt
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val treeCfgBase = #tree cfg
       val trackOob = #oobScore cfg andalso #bootstrap cfg
@@ -2238,10 +2299,10 @@ struct
             val tCfg = treeWithSeed (treeCfgBase, tSeedW)
             val (samples, wVec, isInBagOpt) =
               if #bootstrap cfg then
-                let val (sb, wv, inB, _) = makeBootstrapSample (n, #maxSamples cfg, Random.fromSeed bootSeedW)
+                let val (sb, wv, inB, _) = makeBootstrapSample (n, #maxSamples cfg, bootBaseW, Random.fromSeed bootSeedW)
                 in (sb, wv, SOME inB) end
               else
-                (Array.tabulate (n, fn i => Array.sub (allSamples, i)), unitWeights, NONE)
+                (Array.tabulate (n, fn i => Array.sub (allSamples, i)), baseWeights, NONE)
             val rawTree = buildRegTree (criterion, tCfg, extraTrees, cols, yv, wVec, samples, NONE)
             val finalTree =
               if #ccpAlpha tCfg > 0.0 then
@@ -2363,8 +2424,8 @@ struct
       chk 0
     end
 
-  fun fitRfClassifier {criterion, config} xy : rf_classifier =
-    let val (classes, p, trees, oob) = fitForestClassifier (criterion, config, false) xy
+  fun fitRfClassifier {criterion, config} (x, y) : rf_classifier =
+    let val (classes, p, trees, oob) = fitForestClassifier (criterion, config, false) (x, y, NONE)
     in {classes = classes, nFeatures = p, trees = trees, oobScore = oob} end
 
   fun predictProbaRf (model : rf_classifier) (x : Tensor.f64) : Tensor.f64 =
@@ -2403,8 +2464,8 @@ struct
       {classes = Tensor.contiguous classes, nFeatures = nFeatures, trees = trees, oobScore = oobScore}
     end
 
-  fun fitRfRegressor {criterion, config} xy : rf_regressor =
-    let val (p, trees, oob) = fitForestRegressor (criterion, config, false) xy
+  fun fitRfRegressor {criterion, config} (x, y) : rf_regressor =
+    let val (p, trees, oob) = fitForestRegressor (criterion, config, false) (x, y, NONE)
     in {nFeatures = p, trees = trees, oobScore = oob} end
 
   fun predictRfRegressor (model : rf_regressor) (x : Tensor.f64) : Tensor.f64 =
@@ -2428,8 +2489,8 @@ struct
       {nFeatures = nFeatures, trees = trees, oobScore = oobScore}
     end
 
-  fun fitEtClassifier {criterion, config} xy : et_classifier =
-    let val (classes, p, trees, _) = fitForestClassifier (criterion, config, true) xy
+  fun fitEtClassifier {criterion, config} (x, y) : et_classifier =
+    let val (classes, p, trees, _) = fitForestClassifier (criterion, config, true) (x, y, NONE)
     in {classes = classes, nFeatures = p, trees = trees} end
 
   fun predictProbaEt (model : et_classifier) (x : Tensor.f64) : Tensor.f64 =
@@ -2460,8 +2521,8 @@ struct
       {classes = Tensor.contiguous classes, nFeatures = nFeatures, trees = trees}
     end
 
-  fun fitEtRegressor {criterion, config} xy : et_regressor =
-    let val (p, trees, _) = fitForestRegressor (criterion, config, true) xy
+  fun fitEtRegressor {criterion, config} (x, y) : et_regressor =
+    let val (p, trees, _) = fitForestRegressor (criterion, config, true) (x, y, NONE)
     in {nFeatures = p, trees = trees} end
 
   fun predictEtRegressor (model : et_regressor) (x : Tensor.f64) : Tensor.f64 =
@@ -2476,12 +2537,13 @@ struct
 
   (* ---- AdaBoost Classifier (SAMME) & Regressor (AdaBoost.R2) ---- *)
 
-  fun fitAdaBoostClassifier (cfg : adaboost_config) (x : Tensor.f64, y : Tensor.i64)
+  fun fitAdaBoostClassifierWeighted (cfg : adaboost_config)
+                                    (x : Tensor.f64, y : Tensor.i64, wOpt : Tensor.f64 option)
       : adaboost_classifier =
     let
       val () = validateAdaConfig (#nEstimators cfg, #learningRate cfg, #maxDepth cfg)
-      val (n, p, classes, nClasses, cols, yIdx, _, allSamples) =
-        prepareClassInputs (x, y, NONE)
+      val (n, p, classes, nClasses, cols, yIdx, initW, allSamples) =
+        prepareClassInputs (x, y, wOpt)
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val nEst = #nEstimators cfg
       val lr = #learningRate cfg
@@ -2496,7 +2558,10 @@ struct
         ccpAlpha = 0.0,
         seed = #seed cfg
       }
-      val wArr = RealArray.array (n, 1.0 / Real.fromInt n)
+      val wArr =
+        case wOpt of
+          NONE => RealArray.array (n, 1.0 / Real.fromInt n)
+        | SOME _ => RealArray.tabulate (n, fn i => RealVector.sub (initW, i))
 
       fun normWeights () =
         let
@@ -2589,6 +2654,10 @@ struct
         estimatorWeights = RealVector.fromList (List.rev alphasRev)
       }
     end
+
+  fun fitAdaBoostClassifier (cfg : adaboost_config) (x : Tensor.f64, y : Tensor.i64)
+      : adaboost_classifier =
+    fitAdaBoostClassifierWeighted cfg (x, y, NONE)
 
   fun evalAdaBoostScores (model : adaboost_classifier, x : Tensor.f64) : int * int * RealArray.array =
     let
@@ -2734,8 +2803,9 @@ struct
       }
     end
 
-  fun fitAdaBoostRegressor {nEstimators, learningRate, maxDepth, loss, seed}
-                           (x : Tensor.f64, y : Tensor.f64) : adaboost_regressor =
+  fun fitAdaBoostRegressorWeighted {nEstimators, learningRate, maxDepth, loss, seed}
+                                   (x : Tensor.f64, y : Tensor.f64, wOpt : Tensor.f64 option)
+      : adaboost_regressor =
     let
       val () = validateAdaConfig (nEstimators, learningRate, maxDepth)
       val () =
@@ -2743,7 +2813,7 @@ struct
           MlError.fail (MlError.InvalidConfig,
             "AdaBoostRegressor loss must be \"linear\", \"square\", or \"exponential\"")
         else ()
-      val (n, p, cols, yv, _, allSamples) = prepareRegInputs (SquaredError, x, y, NONE)
+      val (n, p, cols, yv, initW, allSamples) = prepareRegInputs (SquaredError, x, y, wOpt)
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val baseCfg = {
         maxDepth = SOME maxDepth,
@@ -2755,7 +2825,10 @@ struct
         ccpAlpha = 0.0,
         seed = seed
       }
-      val wArr = RealArray.array (n, 1.0 / Real.fromInt n)
+      val wArr =
+        case wOpt of
+          NONE => RealArray.array (n, 1.0 / Real.fromInt n)
+        | SOME _ => RealArray.tabulate (n, fn i => RealVector.sub (initW, i))
       val errArr = RealArray.array (n, 0.0)
 
       fun normWeights () =
@@ -2821,14 +2894,15 @@ struct
                 else
                   let
                     val beta = Real.max (1.0e~15, lBar / (1.0 - lBar))
-                    val alpha = learningRate * Math.ln (1.0 / beta)
+                    val lnBeta = Math.ln beta
+                    val alpha = learningRate * (~lnBeta)
                     fun updW i =
                       if i >= n then ()
                       else
                         let
                           val li = RealArray.sub (errArr, i)
                           val powExp = learningRate * (1.0 - li)
-                          val mult = Math.pow (beta, powExp)
+                          val mult = Math.exp (Real.max (~50.0, powExp * lnBeta))
                         in
                           RealArray.update (wArr, i, RealArray.sub (wArr, i) * mult);
                           updW (i + 1)
@@ -2849,6 +2923,9 @@ struct
       }
     end
 
+  fun fitAdaBoostRegressor spec (x : Tensor.f64, y : Tensor.f64) : adaboost_regressor =
+    fitAdaBoostRegressorWeighted spec (x, y, NONE)
+
   fun predictAdaBoostRegressor (model : adaboost_regressor) (x : Tensor.f64) : Tensor.f64 =
     let
       val (m, p) = MlMatrix.validateDense2d {allowNaN = false} x
@@ -2862,6 +2939,8 @@ struct
       val trees = #trees model
       val ws = #estimatorWeights model
       val nT = Vector.length trees
+      val treeVals = Vector.tabulate (nT, fn t =>
+        Tensor.toRealVector (Tensor.contiguous (#value (Vector.sub (trees, t)))))
       val preds = RealArray.array (nT, 0.0)
       val idxArr = Array.tabulate (nT, fn i => i)
       val wSum =
@@ -2881,7 +2960,7 @@ struct
               else
                 let
                   val tr = Vector.sub (trees, t)
-                  val valRv = Tensor.toRealVector (Tensor.contiguous (#value tr))
+                  val valRv = Vector.sub (treeVals, t)
                   val leaf = traverseLeaf (tr, xv, r * p)
                 in
                   RealArray.update (preds, t, RealVector.sub (valRv, leaf));
@@ -2970,13 +3049,12 @@ struct
       } end
   }
 
-  fun asRfClassifier spec : MlPipe.classifier_spec = {
+  fun asRfClassifier {criterion, config} : MlPipe.classifier_spec = {
     name = "RandomForestClassifier",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitRfClassifier spec (x, y)
+        val (classes, p, trees, oob) = fitForestClassifier (criterion, config, false) (x, y, wOpt)
+        val m : rf_classifier = {classes = classes, nFeatures = p, trees = trees, oobScore = oob}
       in {
         name = "RandomForestClassifier",
         classes = #classes m,
@@ -2986,26 +3064,24 @@ struct
       } end
   }
 
-  fun asRfRegressor spec : MlPipe.regressor_spec = {
+  fun asRfRegressor {criterion, config} : MlPipe.regressor_spec = {
     name = "RandomForestRegressor",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitRfRegressor spec (x, y)
+        val (p, trees, oob) = fitForestRegressor (criterion, config, false) (x, y, wOpt)
+        val m : rf_regressor = {nFeatures = p, trees = trees, oobScore = oob}
       in {
         name = "RandomForestRegressor",
         predict = predictRfRegressor m
       } end
   }
 
-  fun asEtClassifier spec : MlPipe.classifier_spec = {
+  fun asEtClassifier {criterion, config} : MlPipe.classifier_spec = {
     name = "ExtraTreesClassifier",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitEtClassifier spec (x, y)
+        val (classes, p, trees, _) = fitForestClassifier (criterion, config, true) (x, y, wOpt)
+        val m : et_classifier = {classes = classes, nFeatures = p, trees = trees}
       in {
         name = "ExtraTreesClassifier",
         classes = #classes m,
@@ -3015,13 +3091,12 @@ struct
       } end
   }
 
-  fun asEtRegressor spec : MlPipe.regressor_spec = {
+  fun asEtRegressor {criterion, config} : MlPipe.regressor_spec = {
     name = "ExtraTreesRegressor",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitEtRegressor spec (x, y)
+        val (p, trees, _) = fitForestRegressor (criterion, config, true) (x, y, wOpt)
+        val m : et_regressor = {nFeatures = p, trees = trees}
       in {
         name = "ExtraTreesRegressor",
         predict = predictEtRegressor m
@@ -3032,9 +3107,7 @@ struct
     name = "AdaBoostClassifier",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitAdaBoostClassifier cfg (x, y)
+        val m = fitAdaBoostClassifierWeighted cfg (x, y, wOpt)
       in {
         name = "AdaBoostClassifier",
         classes = #classes m,
@@ -3048,9 +3121,7 @@ struct
     name = "AdaBoostRegressor",
     fit = fn (x, y, wOpt) =>
       let
-        val (n, _) = MlMatrix.validateDense2d {allowNaN = false} x
-        val _ = Option.map (fn w => MlMatrix.validateWeights (n, SOME w)) wOpt
-        val m = fitAdaBoostRegressor spec (x, y)
+        val m = fitAdaBoostRegressorWeighted spec (x, y, wOpt)
       in {
         name = "AdaBoostRegressor",
         predict = predictAdaBoostRegressor m

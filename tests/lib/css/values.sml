@@ -110,6 +110,16 @@ struct
       checkLenPx ("clamp upper bound", env, "clamp(10px, 50vw, 100px)", 100.0, 1e~9);
       checkLenPx ("clamp min > max picks min", env, "clamp(60px, 30px, 20px)", 60.0, 1e~9);
       checkLenPx ("nested min inside calc", env, "calc(10px + min(20px, 50%))", 30.0, 1e~9);
+      checkLenPx ("calc with comment splitting whitespace before + and -",
+                  env, "calc(10px /*c*/ + 20px /*c*/ - 5px)", 25.0, 1e~9);
+      check ("deeply nested calc returns NONE safely",
+             let
+               val opens = String.concat (List.tabulate (160, fn _ => "("))
+               val closes = String.concat (List.tabulate (160, fn _ => ")"))
+               val expr = "calc(" ^ opens ^ "10px" ^ closes ^ ")"
+             in
+               not (Option.isSome (CssValue.parseLength (CssSyntax.parseComponentValues expr)))
+             end);
 
       (* Strict CSS calc rejections *)
       check ("calc requires spaces around +",
@@ -246,6 +256,13 @@ struct
                 ("border-bottom-style", "solid", false), ("border-left-style", "dashed", false)]);
       check ("border expands to 12 longhands",
              List.length (expand "border: 2px solid #333") = 12);
+      check ("border rejects percentage and negative width",
+             List.length (expand "border: 50% solid red") = 1
+             andalso List.length (expand "border: -2px solid red") = 1);
+      check ("font shorthand rejects excessive prefix slots and negative sizes",
+             List.length (expand "font: bold italic small-caps normal 12px sans-serif") = 1
+             andalso List.length (expand "font: -12px sans-serif") = 1
+             andalso List.length (expand "font: 12px/-1 sans-serif") = 1);
       check ("font shorthand full",
              expand "font: italic small-caps bold 14px/1.5 \"Helvetica Neue\", sans-serif"
              = [("font-style", "italic", false),

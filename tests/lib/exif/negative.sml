@@ -117,7 +117,14 @@ struct
          entryLE (0x8769, 4, 0w1, 0w38) @
          entryLE (0x8825, 4, 0w1, 0w38) @
          u32LE 0w0 @
-         u16LE 0 @ u32LE 0w0))))
+         u16LE 0 @ u32LE 0w0)));
+     (* 7. 2-hop cycle on ExifIFD nextIfdOffset: IFD0 (8) -> ExifIFD (26) -> Extra (32) -> Extra (32) *)
+     Expect.raises ("ExifIFD nextIfd 2-hop self-loop -> CyclicIfd", hasCode Exif.CyclicIfd,
+       fn () => Exif.parse (toVec (
+         hdrLE 8 @
+         u16LE 1 @ entryLE (0x8769, 4, 0w1, 0w26) @ u32LE 0w0 @
+         u16LE 0 @ u32LE 0w32 @
+         u16LE 0 @ u32LE 0w32))))
 
   fun makeNEntryIfdPayload (n0, n1) =
     let
@@ -174,7 +181,48 @@ struct
      end;
      (* Exceeding across two IFDs: 2049 + 2048 = 4097 fails with LimitExceeded *)
      Expect.raises ("4097 total entries (2049 + 2048) -> LimitExceeded", hasCode Exif.LimitExceeded,
-       fn () => Exif.parse (makeNEntryIfdPayload (2049, 2048))))
+       fn () => Exif.parse (makeNEntryIfdPayload (2049, 2048)));
+     (* Overlapping-offset amplification bomb: 100 entries each reading the same 2000-byte slice *)
+     let
+       val nEntries = 100
+       val dataOff = 8 + 2 + nEntries * 12 + 4
+       val payloadBytes = 2000
+       val bombEntries = List.concat (List.tabulate (nEntries, fn i =>
+         entryLE (0x1000 + i, 1, Word32.fromInt payloadBytes, Word32.fromInt dataOff)))
+       val bomb = toVec (hdrLE 8 @ u16LE nEntries @ bombEntries @ u32LE 0w0 @ List.tabulate (payloadBytes, fn _ => 0))
+     in
+       Expect.raises ("overlapping-offset amplification bomb -> LimitExceeded", hasCode Exif.LimitExceeded,
+         fn () => Exif.parse bomb)
+     end;
+     (* Empty-IFD chain DoS: 1025 zero-entry IFDs linked via nextIfdOffset *)
+     let
+       val nIfds = 1025
+       val total = 8 + nIfds * 6
+       val arr = Word8Array.array (total, 0w0)
+       fun putU32 (off, v) =
+         (Word8Array.update (arr, off, Word8.fromInt (v mod 256));
+          Word8Array.update (arr, off + 1, Word8.fromInt ((v div 256) mod 256));
+          Word8Array.update (arr, off + 2, Word8.fromInt ((v div 65536) mod 256));
+          Word8Array.update (arr, off + 3, Word8.fromInt ((v div 16777216) mod 256)))
+       fun fill i =
+         if i >= nIfds then ()
+         else
+           let
+             val base = 8 + i * 6
+             val nextOff = if i + 1 < nIfds then base + 6 else 0
+           in
+             putU32 (base + 2, nextOff);
+             fill (i + 1)
+           end
+     in
+       Word8Array.update (arr, 0, 0wx49);
+       Word8Array.update (arr, 1, 0wx49);
+       Word8Array.update (arr, 2, 0wx2A);
+       putU32 (4, 8);
+       fill 0;
+       Expect.raises ("1025 empty-IFD chain -> LimitExceeded", hasCode Exif.LimitExceeded,
+         fn () => Exif.parse (Word8Array.vector arr))
+     end)
 
   fun testApp1PrefixAndSetValidation () =
     (Expect.raises ("empty APP1 -> InvalidApp1Prefix", hasCode Exif.InvalidApp1Prefix,
@@ -211,7 +259,22 @@ struct
      Expect.raises ("SShorts < ~32768 -> InvalidHeader", hasCode Exif.InvalidHeader,
        fn () => Exif.set (Exif.empty, {ifd = Exif.Ifd0, tag = 1, value = Exif.SShorts (Vector.fromList [~32769])}));
      Expect.raises ("SShorts > 32767 -> InvalidHeader", hasCode Exif.InvalidHeader,
-       fn () => Exif.set (Exif.empty, {ifd = Exif.Ifd0, tag = 1, value = Exif.SShorts (Vector.fromList [32768])})))
+       fn () => Exif.set (Exif.empty, {ifd = Exif.Ifd0, tag = 1, value = Exif.SShorts (Vector.fromList [32768])}));
+     (* Public decodeField/encodeField bounds & value validation *)
+     Expect.raises ("decodeField negative count -> TruncatedData", hasCode Exif.TruncatedData,
+       fn () => Exif.decodeField Exif.LittleEndian {fieldType = 1, count = ~1, bytes = toVec [1, 2, 3, 4], offset = 0});
+     Expect.raises ("decodeField negative offset -> TruncatedData", hasCode Exif.TruncatedData,
+       fn () => Exif.decodeField Exif.LittleEndian {fieldType = 1, count = 1, bytes = toVec [1, 2, 3, 4], offset = ~1});
+     Expect.raises ("decodeField truncated span -> TruncatedData", hasCode Exif.TruncatedData,
+       fn () => Exif.decodeField Exif.LittleEndian {fieldType = 3, count = 3, bytes = toVec [1, 2, 3, 4], offset = 0});
+     check ("decodeField unknown fieldType returns NONE",
+       Exif.decodeField Exif.LittleEndian {fieldType = 99, count = 1, bytes = toVec [1, 2], offset = 0} = NONE);
+     Expect.raises ("encodeField Shorts out of range -> InvalidHeader", hasCode Exif.InvalidHeader,
+       fn () => Exif.encodeField Exif.LittleEndian (Exif.Shorts (Vector.fromList [70000])));
+     Expect.raises ("encodeField SBytes out of range -> InvalidHeader", hasCode Exif.InvalidHeader,
+       fn () => Exif.encodeField Exif.LittleEndian (Exif.SBytes (Vector.fromList [~200])));
+     Expect.raises ("encodeField SShorts out of range -> InvalidHeader", hasCode Exif.InvalidHeader,
+       fn () => Exif.encodeField Exif.BigEndian (Exif.SShorts (Vector.fromList [40000]))))
 
   val tests =
     Test.describe "exif/negative"

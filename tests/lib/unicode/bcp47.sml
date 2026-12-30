@@ -12,6 +12,12 @@ struct
             andalso Bcp47.canonicalize "en-US-u-ca-gregory-x-foo" = SOME "en-US-u-ca-gregory-x-foo"
             andalso Bcp47.canonicalize "x-default" = SOME "x-default"
             andalso Bcp47.isValid "i-klingon");
+     check ("grandfathered RFC 5646 section 2.1.1 canonical casing",
+            Bcp47.canonicalize "en-gb-oed" = SOME "en-GB-oed"
+            andalso Bcp47.canonicalize "sgn-be-fr" = SOME "sgn-BE-FR"
+            andalso Bcp47.canonicalize "sgn-be-nl" = SOME "sgn-BE-NL"
+            andalso Bcp47.canonicalize "sgn-ch-de" = SOME "sgn-CH-DE"
+            andalso Bcp47.canonicalize "I-KLINGON" = SOME "i-klingon");
      check ("parse components",
             case Bcp47.parse "zh-Hans-CN" of
               SOME t => #language t = "zh" andalso #script t = SOME "Hans" andalso #region t = SOME "CN"
@@ -31,9 +37,14 @@ struct
     check ("RFC 4647 Basic & Extended matching",
            Bcp47.matchBasic {tag = "en-US", range = "en"}
            andalso Bcp47.matchBasic {tag = "fr-CA", range = "*"}
+           andalso not (Bcp47.matchBasic {tag = "", range = "*"})
            andalso not (Bcp47.matchBasic {tag = "en-US", range = "en-GB"})
+           andalso Bcp47.matchExtended {tag = "de-DE", range = "de-*-DE"}
+           andalso Bcp47.matchExtended {tag = "de-Latn-DE", range = "de-*-DE"}
            andalso Bcp47.matchExtended {tag = "de-Latn-DE-1996", range = "de-*-DE"}
            andalso Bcp47.matchExtended {tag = "zh-Hant-TW", range = "*-Hant"}
+           andalso not (Bcp47.matchExtended {tag = "de", range = "de-*-DE"})
+           andalso not (Bcp47.matchExtended {tag = "de-Deva", range = "de-*-DE"})
            andalso not (Bcp47.matchExtended {tag = "de-x-DE", range = "de-DE"}))
 
   val tests =

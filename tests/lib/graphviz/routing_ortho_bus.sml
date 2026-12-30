@@ -127,11 +127,58 @@ struct
         andalso Vector.length (#edges lay) = 2)
     end
 
+  fun testLargeGridCapAndCoincident () =
+    let
+      (* 50 nodes -> raw Hanan grid would exceed 150x150; axis cap bounds memory and runtime. *)
+      val g50 = Graph.fromEdges Graph.Directed {
+        nodes = List.tabulate (50, fn i => i),
+        edges = List.tabulate (12, fn k => (k, 49 - k, ()))
+      }
+      val lay50 = GG.makeLayout {
+        nodes = Vector.tabulate (50, fn i =>
+          mkNode (i, 30.0 + Real.fromInt (i mod 10) * 50.0,
+                  30.0 + Real.fromInt (i div 10) * 50.0, 24.0, 20.0, GraphShape.Box)),
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val routed50 = GR.routeEdges (GR.withMode GR.RouteOrthoChannel GR.defaultOptions) (g50, lay50)
+
+      val gCoinc = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1],
+        edges = [(0, 1, ())]
+      }
+      val layCoinc = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 40.0, 40.0, 0.0, 0.0, GraphShape.Box),
+          mkNode (1, 40.0, 40.0, 0.0, 0.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      fun allEdgesFinite (lay : GG.layout) : bool =
+        Vector.all (fn eg : GG.edge_geom =>
+          not (List.null (#segments eg))
+          andalso List.all (fn s =>
+            G.isFinitePoint (G.segmentStart s) andalso G.isFinitePoint (G.segmentEnd s)) (#segments eg)) (#edges lay)
+      val coincModesOk = List.all (fn m =>
+        let val l = GR.routeEdges (GR.withMode m GR.defaultOptions) (gCoinc, layCoinc)
+        in Vector.length (#edges l) = 1 andalso allEdgesFinite l end)
+        [GR.RouteOrthoChannel, GR.RouteOrthoBus, GR.RouteOctilinear]
+    in
+      check ("50-node ortho channel routing stays bounded, finite, and strictly orthogonal",
+        Vector.length (#edges routed50) = 12
+        andalso allEdgesFinite routed50
+        andalso GO.isStrictlyOrthogonal routed50);
+      check ("coincident zero-size endpoints route cleanly in ortho channel, bus, and octilinear modes",
+        coincModesOk)
+    end
+
   val tests =
     Test.describe "graphviz/routing-ortho-bus"
       [Test.it "ortho-channel-obstacle-avoidance-and-ports" testOrthoChannelObstacleAvoidanceAndPorts,
        Test.it "ortho-bus-shared-trunk-and-junctions" testOrthoBusSharedTrunkAndJunctions,
-       Test.it "octilinear-router" testOctilinearRouter]
+       Test.it "octilinear-router" testOctilinearRouter,
+       Test.it "large-grid-cap-and-coincident" testLargeGridCapAndCoincident]
 end
 
 structure GraphRouteOrthoBusTestsMain =

@@ -200,7 +200,14 @@ struct
             fun lp (k, acc) =
               if k = 8 then acc
               else lp (k + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 256), IntInf.fromInt (b (i + k))))
-          in SOME (lp (0, IntInf.fromInt 0), i + 8) end
+            val raw = lp (0, IntInf.fromInt 0)
+            val signBit = IntInf.<< (IntInf.fromInt 1, 0w63)
+            val full64 = IntInf.<< (IntInf.fromInt 1, 0w64)
+            val signed = if IntInf.>= (raw, signBit) then IntInf.- (raw, full64) else raw
+          in SOME (signed, i + 8) end
+      fun w32ToIntClamped (w : Word32.word, hi : int) : int =
+        let val hiW = Word32.fromInt hi
+        in if Word32.> (w, hiW) then hi else Word32.toInt w end
       fun rdVec16 i =
         case rdU16 i of
           NONE => NONE
@@ -247,9 +254,9 @@ struct
                                                             cipherSuite = suite,
                                                             secret = secret,
                                                             issuedEpochSecs = issuedEpochSecs,
-                                                            lifetimeSecs = Word32.toInt lifeW,
+                                                            lifetimeSecs = w32ToIntClamped (lifeW, 604800),
                                                             ageAdd = ageAdd,
-                                                            maxEarlyData = Word32.toInt earlyW,
+                                                            maxEarlyData = w32ToIntClamped (earlyW, 1073741824),
                                                             alpnProtocol = Option.map Byte.bytesToString alpnOpt,
                                                             serverName = Option.map Byte.bytesToString sniOpt,
                                                             extendedMasterSecret = ems,

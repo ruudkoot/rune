@@ -196,6 +196,7 @@ struct
 
   fun parsePem (cfg, text) : doc =
     let
+      val () = Asn1Util.checkPemPreLimits (cfg, text)
       val n = size text
       val strict = Asn1Config.pemModeOf cfg = Asn1Config.PemStrict
       val eol = detectLineEnding text
@@ -383,13 +384,13 @@ struct
              | CstPrim _ => cstFail (Asn1Pos.Path, "E_PATH_PRIM", "cannot delete from primitive TLV", 0))
       | s :: rest => updateCstAt ([s], nd, fn ch => deleteCstAt (rest, ch))
 
-  fun reencodeNodeDer (src, nd) =
+  fun reencodeNodeDer (_, nd) =
     let
       val tlv = cstToTlv nd
-      val derBytes = Asn1.encodeTlvDer tlv
-      val parsed = parseBinary (Asn1Config.der, derBytes)
-      val _ = src
+      val derTlv =
+        (Asn1.toTlv Asn1Config.der (Asn1.fromTlv Asn1Config.ber tlv))
+        handle Asn1Pos.Asn1Error _ => tlv
     in
-      cstFromTlv (cstToTlv (#root parsed))
+      cstFromTlv derTlv
     end
 end

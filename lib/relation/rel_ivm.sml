@@ -1020,6 +1020,11 @@ struct
       probe (s0, ~1)
     end
 
+  fun csShouldPrune (oc : int, os : real, nc : int, ns : real) : bool =
+    nc = 0 andalso
+    (Real.== (ns, 0.0)
+     orelse (oc > 0 andalso (Real.isNan ns orelse Real.abs ns <= 1.0e~12 * Real.abs os)))
+
   fun csAddNoUndo (tbl : cs_tbl, k : int, dc : int, ds : real) : unit =
     let
       val (slot, found) = csFindOrInsertSlot (tbl, k)
@@ -1029,10 +1034,12 @@ struct
     in
       if found then
         let
-          val nc = Array.sub (cArr, slot) + dc
-          val ns = RealArray.sub (sArr, slot) + ds
+          val oc = Array.sub (cArr, slot)
+          val os = RealArray.sub (sArr, slot)
+          val nc = oc + dc
+          val ns = os + ds
         in
-          if nc = 0 andalso Real.== (ns, 0.0) then
+          if csShouldPrune (oc, os, nc, ns) then
             (Array.update (stArr, slot, 2);
              #live tbl := !(#live tbl) - 1)
           else
@@ -1359,19 +1366,25 @@ struct
     | UndoRight (k, oldOpt) => UndoRight (k, rtSetBucket (#rightTbl st, k, oldOpt))
     | UndoGroup (g, oldOpt) => UndoGroup (g, csSet (#groupTbl st, g, oldOpt))
 
-  fun reroot (v as View r : int_join_sum_view) : join_sum_state =
-    case !r of
-      Current st => st
-    | Diff (ops, nextView) =>
-        let
-          val st = reroot nextView
-          val View nextRef = nextView
-          val revOps = List.foldl (fn (op1, acc) => applyUndoOp (st, op1) :: acc) [] ops
-        in
-          nextRef := Diff (revOps, v);
-          r := Current st;
-          st
-        end
+  fun reroot (v : int_join_sum_view) : join_sum_state =
+    let
+      fun walk (cur as View r, trail) =
+        case !r of
+          Current st => (st, trail)
+        | Diff (ops, nextView) => walk (nextView, (cur, ops, nextView) :: trail)
+      val (st, trail) = walk (v, [])
+      fun unwind [] = st
+        | unwind ((cur as View curRef, ops, View nextRef) :: rest) =
+            let
+              val revOps = List.foldl (fn (op1, acc) => applyUndoOp (st, op1) :: acc) [] ops
+            in
+              nextRef := Diff (revOps, cur);
+              curRef := Current st;
+              unwind rest
+            end
+    in
+      unwind trail
+    end
 
   fun csAddUndo (tbl : cs_tbl, k : int, dc : int, ds : real,
                  mkUndo : int * (int * real) option -> undo_op,
@@ -1390,7 +1403,7 @@ struct
           val ns = os + ds
         in
           undoRef := mkUndo (k, SOME (oc, os)) :: !undoRef;
-          if nc = 0 andalso Real.== (ns, 0.0) then
+          if csShouldPrune (oc, os, nc, ns) then
             (Array.update (stArr, slot, 2);
              #live tbl := !(#live tbl) - 1)
           else

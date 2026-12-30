@@ -21,9 +21,11 @@ structure NlpRepl :> NLP_REPL
 | --- | --- | --- |
 | [`NlpRepl`](../str/NlpRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report). | [lib/nlp/nlp\_repl.sml](../../../../lib/nlp/nlp_repl.sml) |
 
-Display-only REPL configuration and [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
-[`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for
-[`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report), activated upon `rune-repl --library nlp`.
+Display-only REPL configuration and pretty-printing hooks for NLP values.
+
+Installs [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree),
+plus Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report), activated
+upon `rune-repl --library nlp`.
 
 **Equivalents** spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML
 `PolyML.addPrettyPrinter`; [`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md).

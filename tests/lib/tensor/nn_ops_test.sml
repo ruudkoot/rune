@@ -340,7 +340,15 @@ struct
       Expect.raises ("col2im1d C*k not divisible by k", isErr E.ShapeMismatch,
         fn () => T.col2im1d {outputLen = 5, kernel = 4, stride = 2, padding = 1, dilation = 1} colExact);
       Expect.raises ("col2im1d L mismatch", isErr E.ShapeMismatch,
-        fn () => T.col2im1d {outputLen = 9, kernel = 3, stride = 2, padding = 1, dilation = 1} colExact)
+        fn () => T.col2im1d {outputLen = 9, kernel = 3, stride = 2, padding = 1, dilation = 1} colExact);
+      let
+        val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
+      in
+        Expect.raises ("im2col1d huge dilation avoids Int overflow", isErr E.InvalidShape,
+          fn () => T.im2col1d {kernel = 3, stride = 1, padding = 0, dilation = maxI} xExact);
+        Expect.raises ("im2col1d huge padding raises LimitExceeded", isErr E.LimitExceeded,
+          fn () => T.im2col1d {kernel = 3, stride = 1, padding = maxI, dilation = 1} xExact)
+      end
     end
 
   fun testIm2Col3dAdjointDtype (tag : string, dt : 'a D.dtype,

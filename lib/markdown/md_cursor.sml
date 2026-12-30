@@ -282,7 +282,55 @@ struct
           delDelta = #delDelta c
         }
     | OnBlock {leftRev = [], ...} => NONE
-    | OnContainer _ => NONE
+    | OnContainer body =>
+        (case #frames c of
+           [] => NONE
+         | f :: outer =>
+             let
+               fun scanBack ([], _, bestOpt) = bestOpt
+                 | scanBack (cb :: restRev, accBody, bestOpt) =
+                     let
+                       val best' =
+                         case #astBlock cb of
+                           MdAst.Heading {level, ...} =>
+                             (case bestOpt of
+                                NONE => SOME (cb, accBody, restRev, level)
+                              | SOME (_, _, _, bestLvl) =>
+                                  if level < bestLvl then SOME (cb, accBody, restRev, level)
+                                  else bestOpt)
+                         | _ => bestOpt
+                     in
+                       scanBack (restRev, cb :: accBody, best')
+                     end
+             in
+               case scanBack (#leftRev f, [], NONE) of
+                 NONE => NONE
+               | SOME (prvH, prvBody, prvLeftRev, _) =>
+                   let
+                     val sibName =
+                       case #astBlock prvH of
+                         MdAst.Heading {id = SOME explicit, ...} => explicit
+                       | MdAst.Heading {children, ...} => MdAst.plainText children
+                       | _ => ""
+                     val right' = #headingCb f :: (body @ #right f)
+                     val hIdx' = #headingIdx f - 1 - List.length prvBody
+                     val f' : section_frame = {
+                       name = sibName,
+                       headingIdx = hIdx',
+                       headingCb = prvH,
+                       leftRev = prvLeftRev,
+                       right = right'
+                     }
+                   in
+                     SOME {
+                       baseDoc = #baseDoc c,
+                       frames = f' :: outer,
+                       focus = OnContainer prvBody,
+                       insDelta = #insDelta c,
+                       delDelta = #delDelta c
+                     }
+                   end
+             end)
 
   fun children (c : cursor) : cursor list =
     case #focus c of

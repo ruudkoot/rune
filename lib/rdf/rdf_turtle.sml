@@ -41,6 +41,7 @@ struct
   }
 
   structure StrMap = StringMap
+  structure StrSet = StringSet
 
   (* ---- Mutable Scanner State ---- *)
   type state = {
@@ -52,6 +53,9 @@ struct
     base : string option ref,
     prefixes : string StrMap.map ref,
     bnodeCtr : int ref,
+    usedBlanks : StrSet.set ref,
+    genBlanks : StrSet.set ref,
+    userBlankMap : string StrMap.map ref,
     quadCount : int ref,
     quadsRev : T.quad list ref,
     profile : T.profile ref,
@@ -102,13 +106,45 @@ struct
         else ()
       end
 
-  fun freshBlank (st : state) : T.term =
-    let val k = !(#bnodeCtr st)
-        val () = #bnodeCtr st := k + 1
+  fun allocFreshBlankId (st : state, pfx : string) : string =
+    let
+      val maxB = #maxBlankNodes (#limits st)
+      fun next () =
+        let val k = !(#bnodeCtr st)
+            val () = #bnodeCtr st := k + 1
+            val cand = pfx ^ Int.toString k
+        in
+          if StrSet.member (!(#usedBlanks st), cand) then next ()
+          else cand
+        end
     in
-      if k > #maxBlankNodes (#limits st) then fail (st, RdfError.LimitExceeded, "RDF-TTL-BN", "blank node limit exceeded")
-      else T.Blank ("b" ^ Int.toString k)
+      if StrSet.size (!(#usedBlanks st)) >= maxB then
+        fail (st, RdfError.LimitExceeded, "RDF-TTL-BN", "blank node limit exceeded")
+      else
+        let val id = next ()
+        in #usedBlanks st := StrSet.add (!(#usedBlanks st), id); id end
     end
+
+  fun freshBlank (st : state) : T.term =
+    let val id = allocFreshBlankId (st, "b")
+    in
+      #genBlanks st := StrSet.add (!(#genBlanks st), id);
+      T.Blank id
+    end
+
+  fun internExplicitBlank (st : state, raw : string) : string =
+    case StrMap.find (!(#userBlankMap st), raw) of
+      SOME mapped => mapped
+    | NONE =>
+        if StrSet.member (!(#genBlanks st), raw) then
+          let val fresh = allocFreshBlankId (st, "u")
+          in #userBlankMap st := StrMap.insert (!(#userBlankMap st), raw, fresh); fresh end
+        else if StrSet.size (!(#usedBlanks st)) >= #maxBlankNodes (#limits st) then
+          fail (st, RdfError.LimitExceeded, "RDF-TTL-BN", "blank node limit exceeded")
+        else
+          (#usedBlanks st := StrSet.add (!(#usedBlanks st), raw);
+           #userBlankMap st := StrMap.insert (!(#userBlankMap st), raw, raw);
+           raw)
 
   fun emitQuad (st : state, q : T.quad) : unit =
     let
@@ -172,13 +208,14 @@ struct
                     else fail (st, RdfError.SyntaxError, "RDF-TTL-IRI", "invalid escape in IRIREF")
                   val enc = Utf8.encode cp
                 in
-                  if cp <= 0x20 orelse cp = 0x3C orelse cp = 0x3E orelse cp = 0x22
+                  if cp <= 0x20 orelse (cp >= 0x7F andalso cp <= 0x9F)
+                     orelse cp = 0x3C orelse cp = 0x3E orelse cp = 0x22
                      orelse cp = 0x7B orelse cp = 0x7D orelse cp = 0x7C orelse cp = 0x5E
                      orelse cp = 0x60 orelse cp = 0x5C then
                     fail (st, RdfError.IriError, "RDF-TTL-IRICHAR", "disallowed character in IRIREF")
                   else lp (enc :: acc, n + String.size enc)
                 end
-            else if b <= 0x20 orelse c = #"<" orelse c = #"\"" orelse c = #"{" orelse c = #"}"
+            else if b <= 0x20 orelse b = 0x7F orelse c = #"<" orelse c = #"\"" orelse c = #"{" orelse c = #"}"
                     orelse c = #"|" orelse c = #"^" orelse c = #"`" then
               fail (st, RdfError.IriError, "RDF-TTL-IRICHAR", "disallowed character in IRIREF")
             else lp (String.str c :: acc, n + 1)
@@ -316,7 +353,9 @@ struct
       val lbl = lp (true, [])
     in
       if lbl = "" then fail (st, RdfError.SyntaxError, "RDF-TTL-BN", "empty blank node label")
-      else lbl
+      else if String.size lbl > #maxIriBytes (#limits st) then fail (st, RdfError.LimitExceeded, "RDF-TTL-BNLEN", "blank node label exceeds maxIriBytes")
+      else if String.sub (lbl, String.size lbl - 1) = #"." then fail (st, RdfError.SyntaxError, "RDF-TTL-BN", "blank node label cannot end with '.'")
+      else internExplicitBlank (st, lbl)
     end
 
   fun parseString (st : state) : string =
@@ -328,35 +367,52 @@ struct
       val delim = if isLong then String.implode [qChar, qChar, qChar] else String.str qChar
       val () = advanceN (st, String.size delim)
       val maxLit = #maxLiteralBytes (#limits st)
+      fun countQuotes k =
+        if k >= 6 then 6
+        else case peekAt (st, k) of SOME c => if c = qChar then countQuotes (k + 1) else k | NONE => k
       fun lp (acc, n) =
         if n > maxLit then fail (st, RdfError.LimitExceeded, "RDF-TTL-LITLEN", "literal exceeds maxLiteralBytes")
         else if eof st then fail (st, RdfError.SyntaxError, "RDF-TTL-STR", "unterminated string literal")
-        else if startsWith (st, delim) then (advanceN (st, String.size delim); String.concat (List.rev acc))
+        else if isLong andalso startsWith (st, delim) then
+          let val qc = countQuotes 0
+          in
+            if qc = 4 then (advanceN (st, 4); String.concat (List.rev (String.str qChar :: acc)))
+            else if qc = 5 then (advanceN (st, 5); String.concat (List.rev (String.implode [qChar, qChar] :: acc)))
+            else (advanceN (st, 3); String.concat (List.rev acc))
+          end
+        else if not isLong andalso peek st = qChar then (ignore (advance st); String.concat (List.rev acc))
         else
-          let val c = advance st
+          let val c = peek st
           in
             if not isLong andalso (c = #"\n" orelse c = #"\r") then
               fail (st, RdfError.SyntaxError, "RDF-TTL-STR", "unescaped newline in short string")
             else if c = #"\\" then
-              if eof st then fail (st, RdfError.SyntaxError, "RDF-TTL-ESC", "unterminated escape")
-              else
-                case advance st of
-                  #"t" => lp ("\t" :: acc, n + 1)
-                | #"b" => lp ("\008" :: acc, n + 1)
-                | #"n" => lp ("\n" :: acc, n + 1)
-                | #"r" => lp ("\r" :: acc, n + 1)
-                | #"f" => lp ("\012" :: acc, n + 1)
-                | #"\"" => lp ("\"" :: acc, n + 1)
-                | #"'" => lp ("'" :: acc, n + 1)
-                | #"\\" => lp ("\\" :: acc, n + 1)
-                | #"u" =>
-                    let val enc = Utf8.encode (readHexU (st, 4))
-                    in lp (enc :: acc, n + String.size enc) end
-                | #"U" =>
-                    let val enc = Utf8.encode (readHexU (st, 8))
-                    in lp (enc :: acc, n + String.size enc) end
-                | _ => fail (st, RdfError.SyntaxError, "RDF-TTL-ESC", "invalid escape in string")
-            else lp (String.str c :: acc, n + 1)
+              (ignore (advance st);
+               if eof st then fail (st, RdfError.SyntaxError, "RDF-TTL-ESC", "unterminated escape")
+               else
+                 case advance st of
+                   #"t" => lp ("\t" :: acc, n + 1)
+                 | #"b" => lp ("\008" :: acc, n + 1)
+                 | #"n" => lp ("\n" :: acc, n + 1)
+                 | #"r" => lp ("\r" :: acc, n + 1)
+                 | #"f" => lp ("\012" :: acc, n + 1)
+                 | #"\"" => lp ("\"" :: acc, n + 1)
+                 | #"'" => lp ("'" :: acc, n + 1)
+                 | #"\\" => lp ("\\" :: acc, n + 1)
+                 | #"u" =>
+                     let val enc = Utf8.encode (readHexU (st, 4))
+                     in lp (enc :: acc, n + String.size enc) end
+                 | #"U" =>
+                     let val enc = Utf8.encode (readHexU (st, 8))
+                     in lp (enc :: acc, n + String.size enc) end
+                 | _ => fail (st, RdfError.SyntaxError, "RDF-TTL-ESC", "invalid escape in string"))
+            else if Char.ord c >= 0x80 then
+              (case decodePeekUtf8 st of
+                 NONE => fail (st, RdfError.SyntaxError, "RDF-TTL-UTF8", "invalid UTF-8 in string literal")
+               | SOME (_, sz) =>
+                   let val chunk = String.substring (#src st, !(#pos st), sz)
+                   in advanceN (st, sz); lp (chunk :: acc, n + sz) end)
+            else (ignore (advance st); lp (String.str c :: acc, n + 1))
           end
     in lp ([], 0) end
 
@@ -369,7 +425,14 @@ struct
         val loc = parsePnLocal st
       in
         case StrMap.find (!(#prefixes st), pfx) of
-          SOME ns => ns ^ loc
+          SOME ns =>
+            let val full = ns ^ loc
+            in
+              if String.size full > #maxIriBytes (#limits st) then
+                fail (st, RdfError.LimitExceeded, "RDF-TTL-IRILEN", "expanded prefixed IRI exceeds maxIriBytes")
+              else if T.isValidIri full then full
+              else fail (st, RdfError.IriError, "RDF-TTL-IRI", "invalid expanded prefixed IRI: " ^ full)
+            end
         | NONE => fail (st, RdfError.SyntaxError, "RDF-TTL-UNDEF", "undeclared prefix '" ^ pfx ^ ":'")
       end
 
@@ -397,7 +460,9 @@ struct
         else false
       val lex = String.substring (#src st, start, !(#pos st) - start)
     in
-      if d1 = 0 andalso d2 = 0 then fail (st, RdfError.SyntaxError, "RDF-TTL-NUM", "invalid numeric literal")
+      if String.size lex > #maxLiteralBytes (#limits st) then
+        fail (st, RdfError.LimitExceeded, "RDF-TTL-LITLEN", "numeric literal exceeds maxLiteralBytes")
+      else if d1 = 0 andalso d2 = 0 then fail (st, RdfError.SyntaxError, "RDF-TTL-NUM", "invalid numeric literal")
       else if hasExp then T.Literal {lex = lex, datatypeIri = RdfVocab.xsdDouble, lang = NONE, dir = NONE}
       else if hasDot then T.Literal {lex = lex, datatypeIri = RdfVocab.xsdDecimal, lang = NONE, dir = NONE}
       else T.Literal {lex = lex, datatypeIri = RdfVocab.xsdInteger, lang = NONE, dir = NONE}
@@ -415,7 +480,7 @@ struct
             if p + n >= #len st then true
             else
               let val c = String.sub (#src st, p + n)
-              in isWs c orelse c = #"<" orelse c = #"#" orelse c = #"{" orelse c = #"\"" orelse c = #"'" orelse c = #":" end
+              in isWs c orelse c = #"<" orelse c = #"#" orelse c = #"{" orelse c = #"\"" orelse c = #"'" end
         in
           if nextOk then (advanceN (st, n); true) else false
         end
@@ -525,12 +590,14 @@ struct
             else if c = #"(" then
               let
                 val _ = advance st
-                fun readItems acc =
+                val maxItems = Int.min (#maxTriples (#limits st), #maxBlankNodes (#limits st))
+                fun readItems (cnt, acc) =
                   (skipWsAndComments st;
                    if eof st then fail (st, RdfError.SyntaxError, "RDF-TTL-LIST", "unterminated collection '('")
                    else if peek st = #")" then (ignore (advance st); List.rev acc)
-                   else readItems (parseObject (st, depth + 1, curG) :: acc))
-                val items = readItems []
+                   else if cnt >= maxItems then fail (st, RdfError.LimitExceeded, "RDF-TTL-LISTMAX", "collection exceeds triple/blank-node limit")
+                   else readItems (cnt + 1, parseObject (st, depth + 1, curG) :: acc))
+                val items = readItems (0, [])
                 val (head, ts) = G.buildList {freshBlank = fn () => case freshBlank st of T.Blank id => id | _ => "b"} items
                 val () = List.app (fn {s, p, obj} => emitQuad (st, {s = s, p = p, obj = obj, g = curG})) ts
               in head end
@@ -567,7 +634,7 @@ struct
         val () = emitQuad (st, {s = reifier, p = T.Iri RdfVocab.rdfReifies, obj = T.TripleTerm (ts, tp, to_), g = curG})
       in reifier end
 
-  and parseSubject (st : state, depth : int, curG : T.graph_name) : T.term =
+  and parseSubjectWithFlag (st : state, depth : int, curG : T.graph_name) : T.term * bool =
     if depth > #maxNestingDepth (#limits st) then
       fail (st, RdfError.LimitExceeded, "RDF-TTL-DEPTH", "Turtle nesting depth exceeded")
     else
@@ -575,17 +642,33 @@ struct
       in
         if eof st then fail (st, RdfError.SyntaxError, "RDF-TTL-EOF", "expected subject")
         else if startsWith (st, "<<") andalso not (startsWith (st, "<<(")) then
-          parseReifiedTriple (st, depth + 1, curG)
+          (parseReifiedTriple (st, depth + 1, curG), true)
         else
           let val c = peek st
           in
-            if c = #"<" then T.Iri (parseIriRef st)
-            else if startsWith (st, "_:") then T.Blank (parseBlankLabel st)
-            else if c = #"[" orelse c = #"(" then parseObject (st, depth + 1, curG)
-            else if #generalized st then parseObject (st, depth + 1, curG)
-            else T.Iri (parseIriOrPrefixed st)
+            if c = #"<" then (T.Iri (parseIriRef st), false)
+            else if startsWith (st, "_:") then (T.Blank (parseBlankLabel st), false)
+            else if c = #"[" then
+              let
+                val _ = advance st
+                val () = skipWsAndComments st
+                val bn = freshBlank st
+              in
+                if not (eof st) andalso peek st = #"]" then (ignore (advance st); (bn, false))
+                else
+                  (parsePredObjList (st, depth + 1, curG, bn);
+                   skipWsAndComments st;
+                   if not (eof st) andalso peek st = #"]" then (ignore (advance st); (bn, true))
+                   else fail (st, RdfError.SyntaxError, "RDF-TTL-BRACK", "expected ']'"))
+              end
+            else if c = #"(" then (parseObject (st, depth + 1, curG), false)
+            else if #generalized st then (parseObject (st, depth + 1, curG), false)
+            else (T.Iri (parseIriOrPrefixed st), false)
           end
       end
+
+  and parseSubject (st : state, depth : int, curG : T.graph_name) : T.term =
+    #1 (parseSubjectWithFlag (st, depth, curG))
 
   and parseVerb (st : state, _ : T.graph_name) : T.term =
     let val () = skipWsAndComments st
@@ -598,36 +681,39 @@ struct
     end
 
   and parseAnnotations (st : state, depth : int, curG : T.graph_name, s : T.term, p : T.term, obj : T.term) : unit =
-    let
-      val () = skipWsAndComments st
-    in
-      if not (eof st) andalso (peek st = #"~" orelse startsWith (st, "{|")) then
-        if !(#profile st) = T.Rdf1_1 then
-          fail (st, RdfError.SyntaxError, "RDF-TTL-12ANN", "annotations require RDF 1.2")
-        else
-          let
-            val reifier =
-              if peek st = #"~" then
-                (ignore (advance st);
-                 skipWsAndComments st;
-                 if startsWith (st, "{|") orelse (not (eof st) andalso (peek st = #"," orelse peek st = #";" orelse peek st = #"." orelse peek st = #"]" orelse peek st = #"}" orelse peek st = #"~")) then
-                   freshBlank st
-                 else if startsWith (st, "_:") then T.Blank (parseBlankLabel st)
-                 else T.Iri (parseIriOrPrefixed st))
-              else freshBlank st
-            val () = emitQuad (st, {s = reifier, p = T.Iri RdfVocab.rdfReifies, obj = T.TripleTerm (s, p, obj), g = curG})
-            val () = skipWsAndComments st
-            val () =
-              if startsWith (st, "{|") then
-                (advanceN (st, 2);
-                 parsePredObjList (st, depth + 1, curG, reifier);
-                 skipWsAndComments st;
-                 if startsWith (st, "|}") then advanceN (st, 2)
-                 else fail (st, RdfError.SyntaxError, "RDF-TTL-ANN", "expected '|}'"))
-              else ()
-          in parseAnnotations (st, depth, curG, s, p, obj) end
-      else ()
-    end
+    if depth > #maxNestingDepth (#limits st) then
+      fail (st, RdfError.LimitExceeded, "RDF-TTL-DEPTH", "Turtle annotation nesting depth exceeded")
+    else
+      let
+        val () = skipWsAndComments st
+      in
+        if not (eof st) andalso (peek st = #"~" orelse startsWith (st, "{|")) then
+          if !(#profile st) = T.Rdf1_1 then
+            fail (st, RdfError.SyntaxError, "RDF-TTL-12ANN", "annotations require RDF 1.2")
+          else
+            let
+              val reifier =
+                if peek st = #"~" then
+                  (ignore (advance st);
+                   skipWsAndComments st;
+                   if startsWith (st, "{|") orelse (not (eof st) andalso (peek st = #"," orelse peek st = #";" orelse peek st = #"." orelse peek st = #"]" orelse peek st = #"}" orelse peek st = #"~")) then
+                     freshBlank st
+                   else if startsWith (st, "_:") then T.Blank (parseBlankLabel st)
+                   else T.Iri (parseIriOrPrefixed st))
+                else freshBlank st
+              val () = emitQuad (st, {s = reifier, p = T.Iri RdfVocab.rdfReifies, obj = T.TripleTerm (s, p, obj), g = curG})
+              val () = skipWsAndComments st
+              val () =
+                if startsWith (st, "{|") then
+                  (advanceN (st, 2);
+                   parsePredObjList (st, depth + 1, curG, reifier);
+                   skipWsAndComments st;
+                   if startsWith (st, "|}") then advanceN (st, 2)
+                   else fail (st, RdfError.SyntaxError, "RDF-TTL-ANN", "expected '|}'"))
+                else ()
+            in parseAnnotations (st, depth, curG, s, p, obj) end
+        else ()
+      end
 
   and parsePredObjList (st : state, depth : int, curG : T.graph_name, subj : T.term) : unit =
     let
@@ -645,12 +731,12 @@ struct
         let
           val pred = parseVerb (st, curG)
           val () = eatObjects pred
-          fun eatSemis () =
+          fun eatSemis seen =
             (skipWsAndComments st;
-             if not (eof st) andalso peek st = #";" then (ignore (advance st); eatSemis (); true)
-             else false)
+             if not (eof st) andalso peek st = #";" then (ignore (advance st); eatSemis true)
+             else seen)
         in
-          if eatSemis () then
+          if eatSemis false then
             (skipWsAndComments st;
              if eof st orelse peek st = #"." orelse peek st = #"]" orelse peek st = #"}" orelse startsWith (st, "|}") then ()
              else loop ())
@@ -720,10 +806,10 @@ struct
          else if peek st = #"}" then ignore (advance st)
          else
            let
-             val subj = parseSubject (st, 0, gName)
+             val (subj, canOmitPo) = parseSubjectWithFlag (st, 0, gName)
              val () = skipWsAndComments st
              val () =
-               if not (eof st) andalso (peek st = #"." orelse peek st = #"}") then ()
+               if canOmitPo andalso not (eof st) andalso (peek st = #"." orelse peek st = #"}") then ()
                else parsePredObjList (st, 0, gName, subj)
              val () = skipWsAndComments st
            in
@@ -744,6 +830,9 @@ struct
           base = ref (#baseIri opts),
           prefixes = ref StrMap.empty,
           bnodeCtr = ref 0,
+          usedBlanks = ref StrSet.empty,
+          genBlanks = ref StrSet.empty,
+          userBlankMap = ref StrMap.empty,
           quadCount = ref 0,
           quadsRev = ref [],
           profile = ref (#profile opts),
@@ -770,13 +859,12 @@ struct
              in parseGraphBlock (st, T.NamedGraph gTerm); loop () end
            else
              let
-               val isBlankBracket = (peek st = #"[")
-               val subj = parseSubject (st, 0, T.DefaultGraph)
+               val (subj, canOmitPo) = parseSubjectWithFlag (st, 0, T.DefaultGraph)
                val () = skipWsAndComments st
              in
                if allowTriG andalso not (eof st) andalso peek st = #"{" then
                  (parseGraphBlock (st, T.NamedGraph subj); loop ())
-               else if isBlankBracket andalso not (eof st) andalso peek st = #"." then
+               else if canOmitPo andalso not (eof st) andalso peek st = #"." then
                  (ignore (advance st); loop ())
                else
                  (parsePredObjList (st, 0, T.DefaultGraph, subj);
@@ -829,17 +917,23 @@ struct
               (case baseOpt of
                  SOME b =>
                    ((let val rel = Uri.relativize {base = b, target = Uri.parse (Uri.Rfc3987, u)}
-                     in "<" ^ Uri.toString rel ^ ">" end) handle _ => "<" ^ u ^ ">")
-               | NONE => "<" ^ u ^ ">")
+                     in RdfCanon.formatCanonicalTerm (T.Iri (Uri.toString rel)) end) handle _ => RdfCanon.formatCanonicalTerm (T.Iri u))
+               | NONE => RdfCanon.formatCanonicalTerm (T.Iri u))
         end
+
+      fun isTurtleIntLex (lex : string) : bool =
+        let
+          val n = String.size lex
+          val start = if n > 0 andalso (String.sub (lex, 0) = #"-" orelse String.sub (lex, 0) = #"+") then 1 else 0
+          fun allDig i = if i >= n then true else Ascii.isDigit (String.sub (lex, i)) andalso allDig (i + 1)
+        in n > start andalso allDig start end
 
       fun fmtTerm (t : T.term) : string =
         case t of
           T.Iri u => abbreviateIri u
         | T.Blank id => "_:" ^ id
         | T.Literal {lex, datatypeIri, lang, dir} =>
-            if datatypeIri = RdfVocab.xsdInteger andalso String.size lex > 0
-               andalso CharVector.all (fn c => Ascii.isDigit c orelse c = #"-") lex then lex
+            if datatypeIri = RdfVocab.xsdInteger andalso isTurtleIntLex lex then lex
             else if datatypeIri = RdfVocab.xsdBoolean andalso (lex = "true" orelse lex = "false") then lex
             else if Option.isSome lang orelse Option.isSome dir orelse datatypeIri = RdfVocab.xsdString then
               RdfCanon.formatCanonicalTerm t
@@ -853,13 +947,16 @@ struct
       fun emitSubject (s : T.term) : unit Pretty.doc =
         let
           val ts = G.match g {s = SOME s, p = NONE, obj = NONE}
-          (* Group by predicate *)
-          fun groupPred [] = []
-            | groupPred (x :: xs) =
-                let
-                  val (same, rest) = List.partition (fn y => T.sameTerm (#p y, #p x)) xs
-                in (#p x, #obj x :: List.map #obj same) :: groupPred rest end
-          val groups = groupPred ts
+          (* G.match yields triples in sorted (s, p, obj) order, so equal predicates are adjacent *)
+          fun groupPred ([], curOpt, acc) =
+                (case curOpt of
+                   NONE => List.rev acc
+                 | SOME (p, objsRev) => List.rev ((p, List.rev objsRev) :: acc))
+            | groupPred (x :: xs, NONE, acc) = groupPred (xs, SOME (#p x, [#obj x]), acc)
+            | groupPred (x :: xs, SOME (p, objsRev), acc) =
+                if T.sameTerm (#p x, p) then groupPred (xs, SOME (p, #obj x :: objsRev), acc)
+                else groupPred (xs, SOME (#p x, [#obj x]), (p, List.rev objsRev) :: acc)
+          val groups = groupPred (ts, NONE, [])
           fun joinComma [] = Pretty.empty
             | joinComma [d] = d
             | joinComma (d :: ds) = Pretty.concat [d, P ",", Pretty.line, joinComma ds]
@@ -885,9 +982,9 @@ struct
 
   fun renderHeader (opts : write_options, usedPfx : (string * string) list) : string =
     let
-      val baseLine = case #baseIri opts of SOME b => "@base <" ^ b ^ "> .\n" | NONE => ""
+      val baseLine = case #baseIri opts of SOME b => "@base " ^ RdfCanon.formatCanonicalTerm (T.Iri b) ^ " .\n" | NONE => ""
       val sortedPfx = ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) usedPfx
-      val pfxLines = String.concat (List.map (fn (p, ns) => "@prefix " ^ p ^ ": <" ^ ns ^ "> .\n") sortedPfx)
+      val pfxLines = String.concat (List.map (fn (p, ns) => "@prefix " ^ p ^ ": " ^ RdfCanon.formatCanonicalTerm (T.Iri ns) ^ " .\n") sortedPfx)
       val hdr = baseLine ^ pfxLines
     in if hdr = "" then "" else hdr ^ "\n" end
 

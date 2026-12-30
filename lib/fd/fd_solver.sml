@@ -419,7 +419,8 @@ struct
                 in
                   if not (Array.sub (!(#propActive st), p)) then loop ()
                   else if !limitRef <= 0 then
-                    raise BudgetExceeded "FdSolver: propagation step budget exceeded"
+                    (enqueueProp (st, p);
+                     raise BudgetExceeded "FdSolver: propagation step budget exceeded")
                   else
                     let
                       val () = limitRef := !limitRef - 1
@@ -791,21 +792,24 @@ struct
         end
 
   fun linear (st : store, terms : (IntInf.int * var) list, r : rel, rhs : IntInf.int) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn (_, v) => checkVar (st, v)) terms
-        val norm = normalizeTerms terms
-        fun negTerms ts = List.map (fn (c, v) => (IntInf.~ c, v)) ts
-      in
-        case r of
-          Eq => postLinearEq (st, norm, rhs)
-        | Neq => postLinearNeq (st, norm, rhs)
-        | Le => postLinearLe (st, norm, rhs)
-        | Lt => postLinearLe (st, norm, IntInf.- (rhs, one))
-        | Ge => postLinearLe (st, negTerms norm, IntInf.~ rhs)
-        | Gt => postLinearLe (st, negTerms norm, IntInf.- (IntInf.~ rhs, one))
-      end
+    let
+      val () = List.app (fn (_, v) => checkVar (st, v)) terms
+    in
+      if !(#failed st) then false
+      else
+        let
+          val norm = normalizeTerms terms
+          fun negTerms ts = List.map (fn (c, v) => (IntInf.~ c, v)) ts
+        in
+          case r of
+            Eq => postLinearEq (st, norm, rhs)
+          | Neq => postLinearNeq (st, norm, rhs)
+          | Le => postLinearLe (st, norm, rhs)
+          | Lt => postLinearLe (st, norm, IntInf.- (rhs, one))
+          | Ge => postLinearLe (st, negTerms norm, IntInf.~ rhs)
+          | Gt => postLinearLe (st, negTerms norm, IntInf.- (IntInf.~ rhs, one))
+        end
+    end
 
   (* ---- Non-linear arithmetic: mul, divMod, quotRem, absVal ---- *)
 
@@ -858,11 +862,13 @@ struct
       end
 
   fun mul (st : store, x : var, y : var, z : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, x); checkVar (st, y); checkVar (st, z))
-        fun step st =
+    let
+      val () = (checkVar (st, x); checkVar (st, y); checkVar (st, z))
+    in
+      if !(#failed st) then false
+      else
+        let
+          fun step st =
           let
             val dx = Array.sub (!(#doms st), x)
             val dy = Array.sub (!(#doms st), y)
@@ -959,17 +965,17 @@ struct
         addPropagator (st, false, [x, y, z], step);
         propagate st
       end
+    end
 
   fun divMod (st : store, x : var, y : var, q : var, r : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, x); checkVar (st, y); checkVar (st, q); checkVar (st, r))
-      in
-        if not (narrowNeq (st, y, zero)) then false
-        else
-          let
-            fun step st =
+    let
+      val () = (checkVar (st, x); checkVar (st, y); checkVar (st, q); checkVar (st, r))
+    in
+      if !(#failed st) then false
+      else if not (narrowNeq (st, y, zero)) then false
+      else
+        let
+          fun step st =
               if not (narrowNeq (st, y, zero)) then Failed
               else
                 let
@@ -1031,21 +1037,20 @@ struct
                     end
                 end
           in
-            addPropagator (st, false, [x, y, q, r], step);
-            propagate st
-          end
-      end
+          addPropagator (st, false, [x, y, q, r], step);
+          propagate st
+        end
+    end
 
   fun quotRem (st : store, x : var, y : var, q : var, r : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, x); checkVar (st, y); checkVar (st, q); checkVar (st, r))
-      in
-        if not (narrowNeq (st, y, zero)) then false
-        else
-          let
-            fun step st =
+    let
+      val () = (checkVar (st, x); checkVar (st, y); checkVar (st, q); checkVar (st, r))
+    in
+      if !(#failed st) then false
+      else if not (narrowNeq (st, y, zero)) then false
+      else
+        let
+          fun step st =
               if not (narrowNeq (st, y, zero)) then Failed
               else
                 let
@@ -1116,17 +1121,19 @@ struct
                     end
                 end
           in
-            addPropagator (st, false, [x, y, q, r], step);
-            propagate st
-          end
-      end
+          addPropagator (st, false, [x, y, q, r], step);
+          propagate st
+        end
+    end
 
   fun absVal (st : store, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, x); checkVar (st, y))
-        fun step st =
+    let
+      val () = (checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else
+        let
+          fun step st =
           let val dx = Array.sub (!(#doms st), x)
           in
             if not (narrowOk (st, y, D.abs dx)) then Failed
@@ -1146,6 +1153,7 @@ struct
         addPropagator (st, false, [x, y], step);
         propagate st
       end
+    end
 
   (* ---- Reification & Boolean connectives ---- *)
 
@@ -1162,6 +1170,7 @@ struct
     let
       val savedInProp = !(#inPropagate st)
       val savedPropRem = !(#propStepsRemaining st)
+      val savedEpoch = !(#epoch st)
       val savedFast = qDrainToList (#fastQ st)
       val savedSlow = qDrainToList (#slowQ st)
       val inQ = !(#propInQueue st)
@@ -1175,6 +1184,7 @@ struct
       fun restoreOuter () =
         let
           val () = restore (st, cp)
+          val () = #epoch st := savedEpoch
           val () = #inPropagate st := savedInProp
           val () = #propStepsRemaining st := savedPropRem
           val inQ' = !(#propInQueue st)
@@ -1223,463 +1233,498 @@ struct
     end
 
   fun reify (st : store, b : var, postPos : store -> bool, postNeg : store -> bool) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = checkVar (st, b)
-      in
-        if not (narrowOk (st, b, boolDom)) then false
-        else
-          case D.isSingleton (Array.sub (!(#doms st), b)) of
-            SOME v => if v = one then postPos st else postNeg st
-          | NONE =>
-              let
-                val (okPos, varsPos) = probe (st, postPos)
-                val (okNeg, varsNeg) = probe (st, postNeg)
-              in
-                case (okPos, okNeg) of
-                  (false, false) => (failStore st; false)
-                | (true, false) =>
-                    if narrowEq (st, b, one) then postPos st else false
-                | (false, true) =>
-                    if narrowEq (st, b, zero) then postNeg st else false
-                | (true, true) =>
-                    let
-                      val watchVars = uniqInts (b :: (varsPos @ varsNeg))
-                      fun step st =
-                        case D.isSingleton (Array.sub (!(#doms st), b)) of
-                          SOME v =>
-                            if v = one then
-                              if postPos st then Entailed else Failed
-                            else
-                              if postNeg st then Entailed else Failed
-                        | NONE =>
-                            let
-                              val (pOk, _) = probe (st, postPos)
-                              val (nOk, _) = probe (st, postNeg)
-                            in
-                              case (pOk, nOk) of
-                                (false, false) => Failed
-                              | (true, false) =>
-                                  if narrowEq (st, b, one) andalso postPos st then Entailed else Failed
-                              | (false, true) =>
-                                  if narrowEq (st, b, zero) andalso postNeg st then Entailed else Failed
-                              | (true, true) => Keep
-                            end
-                    in
-                      addPropagator (st, true, watchVars, step);
-                      propagate st
-                    end
-              end
-      end
+    let
+      val () = checkVar (st, b)
+      fun runBranch f =
+        if f st andalso propagate st then true
+        else (failStore st; false)
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, b, boolDom)) then false
+      else
+        case D.isSingleton (Array.sub (!(#doms st), b)) of
+          SOME v => if v = one then runBranch postPos else runBranch postNeg
+        | NONE =>
+            let
+              val (okPos, varsPos) = probe (st, postPos)
+              val (okNeg, varsNeg) = probe (st, postNeg)
+            in
+              case (okPos, okNeg) of
+                (false, false) => (failStore st; false)
+              | (true, false) =>
+                  if narrowEq (st, b, one) then runBranch postPos else false
+              | (false, true) =>
+                  if narrowEq (st, b, zero) then runBranch postNeg else false
+              | (true, true) =>
+                  let
+                    val watchVars = uniqInts (b :: (varsPos @ varsNeg))
+                    fun step st =
+                      case D.isSingleton (Array.sub (!(#doms st), b)) of
+                        SOME v =>
+                          if v = one then
+                            if postPos st then Entailed else Failed
+                          else
+                            if postNeg st then Entailed else Failed
+                      | NONE =>
+                          let
+                            val (pOk, _) = probe (st, postPos)
+                            val (nOk, _) = probe (st, postNeg)
+                          in
+                            case (pOk, nOk) of
+                              (false, false) => Failed
+                            | (true, false) =>
+                                if narrowEq (st, b, one) andalso postPos st then Entailed else Failed
+                            | (false, true) =>
+                                if narrowEq (st, b, zero) andalso postNeg st then Entailed else Failed
+                            | (true, true) => Keep
+                          end
+                  in
+                    addPropagator (st, true, watchVars, step);
+                    propagate st
+                  end
+            end
+    end
 
   fun reifyLinear (st : store, b : var, terms : (IntInf.int * var) list, r : rel, rhs : IntInf.int) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = checkVar (st, b)
-        val () = List.app (fn (_, v) => checkVar (st, v)) terms
-        val norm = normalizeTerms terms
-      in
-        if not (narrowOk (st, b, boolDom)) then false
-        else if List.null norm then
-          let val truth = if evalConstRel (r, rhs) then one else zero
-          in if narrowEq (st, b, truth) then propagate st else false end
-        else
-          let
-            val vec = Vector.fromList norm
-            val n = Vector.length vec
-            val vars = b :: List.map #2 norm
+    let
+      val () = checkVar (st, b)
+      val () = List.app (fn (_, v) => checkVar (st, v)) terms
+    in
+      if !(#failed st) then false
+      else
+        let
+          val norm = normalizeTerms terms
+        in
+          if not (narrowOk (st, b, boolDom)) then false
+          else if List.null norm then
+            let val truth = if evalConstRel (r, rhs) then one else zero
+            in if narrowEq (st, b, truth) then propagate st else false end
+          else
+            let
+              val g = List.foldl (fn ((c, _), acc) => gcd (c, acc)) zero norm
+            in
+              if (r = Eq orelse r = Neq) andalso IntInf.mod (rhs, g) <> zero then
+                let val truth = if r = Neq then one else zero
+                in if narrowEq (st, b, truth) then propagate st else false end
+              else
+                let
+                  val vec = Vector.fromList norm
+                  val n = Vector.length vec
+                  val vars = b :: List.map #2 norm
 
-            (* Check entailment / disentailment of norm r rhs from current bounds.
-               Returns SOME true (entailed), SOME false (disentailed), or NONE. *)
-            fun checkStatus st =
-              let
-                fun gather (i, negInf, loSum, posInf, hiSum) =
-                  if i >= n then (negInf, loSum, posInf, hiSum)
-                  else
+                  (* Check entailment / disentailment of norm r rhs from current bounds.
+                     Returns SOME true (entailed), SOME false (disentailed), or NONE. *)
+                  fun checkStatus st =
                     let
-                      val (c, v) = Vector.sub (vec, i)
-                      val (negInf', loSum') =
-                        case termMin (st, c, v) of
-                          D.Finite x => (negInf, IntInf.+ (loSum, x))
-                        | _ => (true, loSum)
-                      val (posInf', hiSum') =
-                        case termMax (st, c, v) of
-                          D.Finite x => (posInf, IntInf.+ (hiSum, x))
-                        | _ => (true, hiSum)
+                      fun gather (i, negInf, loSum, posInf, hiSum) =
+                        if i >= n then (negInf, loSum, posInf, hiSum)
+                        else
+                          let
+                            val (c, v) = Vector.sub (vec, i)
+                            val (negInf', loSum') =
+                              case termMin (st, c, v) of
+                                D.Finite x => (negInf, IntInf.+ (loSum, x))
+                              | _ => (true, loSum)
+                            val (posInf', hiSum') =
+                              case termMax (st, c, v) of
+                                D.Finite x => (posInf, IntInf.+ (hiSum, x))
+                              | _ => (true, hiSum)
+                          in
+                            gather (i + 1, negInf', loSum', posInf', hiSum')
+                          end
+                      val (hasNeg, lo, hasPos, hi) = gather (0, false, zero, false, zero)
+                      val exact = not hasNeg andalso not hasPos andalso lo = hi
                     in
-                      gather (i + 1, negInf', loSum', posInf', hiSum')
+                      case r of
+                        Eq =>
+                          if exact then SOME (lo = rhs)
+                          else if (not hasNeg andalso IntInf.> (lo, rhs))
+                                  orelse (not hasPos andalso IntInf.< (hi, rhs)) then SOME false
+                          else if n = 1 then
+                            let
+                              val (c, v) = Vector.sub (vec, 0)
+                            in
+                              if IntInf.mod (rhs, c) <> zero
+                                 orelse not (D.member (Array.sub (!(#doms st), v), IntInf.div (rhs, c)))
+                              then SOME false
+                              else NONE
+                            end
+                          else NONE
+                      | Neq =>
+                          if exact then SOME (lo <> rhs)
+                          else if (not hasNeg andalso IntInf.> (lo, rhs))
+                                  orelse (not hasPos andalso IntInf.< (hi, rhs)) then SOME true
+                          else if n = 1 then
+                            let
+                              val (c, v) = Vector.sub (vec, 0)
+                            in
+                              if IntInf.mod (rhs, c) <> zero
+                                 orelse not (D.member (Array.sub (!(#doms st), v), IntInf.div (rhs, c)))
+                              then SOME true
+                              else NONE
+                            end
+                          else NONE
+                      | Le =>
+                          if not hasPos andalso IntInf.<= (hi, rhs) then SOME true
+                          else if not hasNeg andalso IntInf.> (lo, rhs) then SOME false
+                          else NONE
+                      | Lt =>
+                          if not hasPos andalso IntInf.< (hi, rhs) then SOME true
+                          else if not hasNeg andalso IntInf.>= (lo, rhs) then SOME false
+                          else NONE
+                      | Ge =>
+                          if not hasNeg andalso IntInf.>= (lo, rhs) then SOME true
+                          else if not hasPos andalso IntInf.< (hi, rhs) then SOME false
+                          else NONE
+                      | Gt =>
+                          if not hasNeg andalso IntInf.> (lo, rhs) then SOME true
+                          else if not hasPos andalso IntInf.<= (hi, rhs) then SOME false
+                          else NONE
                     end
-                val (hasNeg, lo, hasPos, hi) = gather (0, false, zero, false, zero)
-                val exact = not hasNeg andalso not hasPos andalso lo = hi
-              in
-                case r of
-                  Eq =>
-                    if exact then SOME (lo = rhs)
-                    else if (not hasNeg andalso IntInf.> (lo, rhs))
-                            orelse (not hasPos andalso IntInf.< (hi, rhs)) then SOME false
-                    else NONE
-                | Neq =>
-                    if exact then SOME (lo <> rhs)
-                    else if (not hasNeg andalso IntInf.> (lo, rhs))
-                            orelse (not hasPos andalso IntInf.< (hi, rhs)) then SOME true
-                    else NONE
-                | Le =>
-                    if not hasPos andalso IntInf.<= (hi, rhs) then SOME true
-                    else if not hasNeg andalso IntInf.> (lo, rhs) then SOME false
-                    else NONE
-                | Lt =>
-                    if not hasPos andalso IntInf.< (hi, rhs) then SOME true
-                    else if not hasNeg andalso IntInf.>= (lo, rhs) then SOME false
-                    else NONE
-                | Ge =>
-                    if not hasNeg andalso IntInf.>= (lo, rhs) then SOME true
-                    else if not hasPos andalso IntInf.< (hi, rhs) then SOME false
-                    else NONE
-                | Gt =>
-                    if not hasNeg andalso IntInf.> (lo, rhs) then SOME true
-                    else if not hasPos andalso IntInf.<= (hi, rhs) then SOME false
-                    else NONE
-              end
 
-            fun step st =
-              case D.isSingleton (Array.sub (!(#doms st), b)) of
-                SOME bv =>
-                  let val r' = if bv = one then r else negateRel r
-                  in if linear (st, norm, r', rhs) then Entailed else Failed end
-              | NONE =>
-                  (case checkStatus st of
-                     SOME true => if narrowEq (st, b, one) then Entailed else Failed
-                   | SOME false => if narrowEq (st, b, zero) then Entailed else Failed
-                   | NONE => Keep)
-          in
-            addPropagator (st, false, vars, step);
-            propagate st
-          end
-      end
+                  fun step st =
+                    case D.isSingleton (Array.sub (!(#doms st), b)) of
+                      SOME bv =>
+                        let val r' = if bv = one then r else negateRel r
+                        in if linear (st, norm, r', rhs) then Entailed else Failed end
+                    | NONE =>
+                        (case checkStatus st of
+                           SOME true => if narrowEq (st, b, one) then Entailed else Failed
+                         | SOME false => if narrowEq (st, b, zero) then Entailed else Failed
+                         | NONE => Keep)
+                in
+                  addPropagator (st, false, vars, step);
+                  propagate st
+                end
+            end
+        end
+    end
 
   fun reifyDomain (st : store, b : var, x : var, target : D.t) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, b); checkVar (st, x))
-      in
-        if not (narrowOk (st, b, boolDom)) then false
-        else
-          let
-            fun step st =
-              let val dx = Array.sub (!(#doms st), x)
-              in
-                case D.isSingleton (Array.sub (!(#doms st), b)) of
-                  SOME bv =>
-                    let val mask = if bv = one then target else D.complement target
-                    in if narrowOk (st, x, mask) then Entailed else Failed end
-                | NONE =>
-                    if D.subset (dx, target) then
-                      if narrowEq (st, b, one) then Entailed else Failed
-                    else if D.disjoint (dx, target) then
-                      if narrowEq (st, b, zero) then Entailed else Failed
-                    else Keep
-              end
-          in
-            addPropagator (st, false, [b, x], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, b); checkVar (st, x))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, b, boolDom)) then false
+      else
+        let
+          fun step st =
+            let val dx = Array.sub (!(#doms st), x)
+            in
+              case D.isSingleton (Array.sub (!(#doms st), b)) of
+                SOME bv =>
+                  let val mask = if bv = one then target else D.complement target
+                  in if narrowOk (st, x, mask) then Entailed else Failed end
+              | NONE =>
+                  if D.subset (dx, target) then
+                    if narrowEq (st, b, one) then Entailed else Failed
+                  else if D.disjoint (dx, target) then
+                    if narrowEq (st, b, zero) then Entailed else Failed
+                  else Keep
+            end
+        in
+          addPropagator (st, false, [b, x], step);
+          propagate st
+        end
+    end
 
   fun boolNot (st : store, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      (checkVar (st, x); checkVar (st, y);
-       if narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom) then
-         linear (st, [(one, x), (one, y)], Eq, one)
-       else false)
+    (checkVar (st, x); checkVar (st, y);
+     if !(#failed st) then false
+     else if narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom) then
+       linear (st, [(one, x), (one, y)], Eq, one)
+     else false)
 
   fun boolAnd (st : store, r : var, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
-      in
-        if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
-          false
-        else if x = y then
-          linear (st, [(one, r), (negOne, x)], Eq, zero)
-        else
-          let
-            fun step st =
-              let
-                val dr = D.isSingleton (Array.sub (!(#doms st), r))
-                val dx = D.isSingleton (Array.sub (!(#doms st), x))
-                val dy = D.isSingleton (Array.sub (!(#doms st), y))
-              in
-                case (dr, dx, dy) of
-                  (SOME rv, _, _) =>
-                    if rv = one then
-                      if narrowEq (st, x, one) andalso narrowEq (st, y, one) then Entailed else Failed
-                    else
-                      (case (dx, dy) of
-                         (SOME xv, _) =>
-                           if xv = zero then Entailed
-                           else if narrowEq (st, y, zero) then Entailed else Failed
-                       | (_, SOME yv) =>
-                           if yv = zero then Entailed
-                           else if narrowEq (st, x, zero) then Entailed else Failed
-                       | (NONE, NONE) => Keep)
-                | (NONE, SOME xv, _) =>
-                    if xv = zero then
-                      if narrowEq (st, r, zero) then Entailed else Failed
-                    else
-                      (case dy of
-                         SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
-                       | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
-                | (NONE, NONE, SOME yv) =>
-                    if yv = zero then
-                      if narrowEq (st, r, zero) then Entailed else Failed
-                    else
-                      if linear (st, [(one, r), (negOne, x)], Eq, zero) then Entailed else Failed
-                | (NONE, NONE, NONE) => Keep
-              end
-          in
-            addPropagator (st, false, [r, x, y], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
+        false
+      else if x = y then
+        linear (st, [(one, r), (negOne, x)], Eq, zero)
+      else
+        let
+          fun step st =
+            let
+              val dr = D.isSingleton (Array.sub (!(#doms st), r))
+              val dx = D.isSingleton (Array.sub (!(#doms st), x))
+              val dy = D.isSingleton (Array.sub (!(#doms st), y))
+            in
+              case (dr, dx, dy) of
+                (SOME rv, _, _) =>
+                  if rv = one then
+                    if narrowEq (st, x, one) andalso narrowEq (st, y, one) then Entailed else Failed
+                  else
+                    (case (dx, dy) of
+                       (SOME xv, _) =>
+                         if xv = zero then Entailed
+                         else if narrowEq (st, y, zero) then Entailed else Failed
+                     | (_, SOME yv) =>
+                         if yv = zero then Entailed
+                         else if narrowEq (st, x, zero) then Entailed else Failed
+                     | (NONE, NONE) => Keep)
+              | (NONE, SOME xv, _) =>
+                  if xv = zero then
+                    if narrowEq (st, r, zero) then Entailed else Failed
+                  else
+                    (case dy of
+                       SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
+                     | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
+              | (NONE, NONE, SOME yv) =>
+                  if yv = zero then
+                    if narrowEq (st, r, zero) then Entailed else Failed
+                  else
+                    if linear (st, [(one, r), (negOne, x)], Eq, zero) then Entailed else Failed
+              | (NONE, NONE, NONE) => Keep
+            end
+        in
+          addPropagator (st, false, [r, x, y], step);
+          propagate st
+        end
+    end
 
   fun boolOr (st : store, r : var, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
-      in
-        if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
-          false
-        else if x = y then
-          linear (st, [(one, r), (negOne, x)], Eq, zero)
-        else
-          let
-            fun step st =
-              let
-                val dr = D.isSingleton (Array.sub (!(#doms st), r))
-                val dx = D.isSingleton (Array.sub (!(#doms st), x))
-                val dy = D.isSingleton (Array.sub (!(#doms st), y))
-              in
-                case (dr, dx, dy) of
-                  (SOME rv, _, _) =>
-                    if rv = zero then
-                      if narrowEq (st, x, zero) andalso narrowEq (st, y, zero) then Entailed else Failed
-                    else
-                      (case (dx, dy) of
-                         (SOME xv, _) =>
-                           if xv = one then Entailed
-                           else if narrowEq (st, y, one) then Entailed else Failed
-                       | (_, SOME yv) =>
-                           if yv = one then Entailed
-                           else if narrowEq (st, x, one) then Entailed else Failed
-                       | (NONE, NONE) => Keep)
-                | (NONE, SOME xv, _) =>
-                    if xv = one then
-                      if narrowEq (st, r, one) then Entailed else Failed
-                    else
-                      (case dy of
-                         SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
-                       | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
-                | (NONE, NONE, SOME yv) =>
-                    if yv = one then
-                      if narrowEq (st, r, one) then Entailed else Failed
-                    else
-                      if linear (st, [(one, r), (negOne, x)], Eq, zero) then Entailed else Failed
-                | (NONE, NONE, NONE) => Keep
-              end
-          in
-            addPropagator (st, false, [r, x, y], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
+        false
+      else if x = y then
+        linear (st, [(one, r), (negOne, x)], Eq, zero)
+      else
+        let
+          fun step st =
+            let
+              val dr = D.isSingleton (Array.sub (!(#doms st), r))
+              val dx = D.isSingleton (Array.sub (!(#doms st), x))
+              val dy = D.isSingleton (Array.sub (!(#doms st), y))
+            in
+              case (dr, dx, dy) of
+                (SOME rv, _, _) =>
+                  if rv = zero then
+                    if narrowEq (st, x, zero) andalso narrowEq (st, y, zero) then Entailed else Failed
+                  else
+                    (case (dx, dy) of
+                       (SOME xv, _) =>
+                         if xv = one then Entailed
+                         else if narrowEq (st, y, one) then Entailed else Failed
+                     | (_, SOME yv) =>
+                         if yv = one then Entailed
+                         else if narrowEq (st, x, one) then Entailed else Failed
+                     | (NONE, NONE) => Keep)
+              | (NONE, SOME xv, _) =>
+                  if xv = one then
+                    if narrowEq (st, r, one) then Entailed else Failed
+                  else
+                    (case dy of
+                       SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
+                     | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
+              | (NONE, NONE, SOME yv) =>
+                  if yv = one then
+                    if narrowEq (st, r, one) then Entailed else Failed
+                  else
+                    if linear (st, [(one, r), (negOne, x)], Eq, zero) then Entailed else Failed
+              | (NONE, NONE, NONE) => Keep
+            end
+        in
+          addPropagator (st, false, [r, x, y], step);
+          propagate st
+        end
+    end
 
   fun boolXor (st : store, r : var, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
-      in
-        if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
-          false
-        else if x = y then
-          if narrowEq (st, r, zero) then propagate st else false
-        else
-          let
-            fun xorVal (a : IntInf.int, b : IntInf.int) =
-              if IntInf.compare (a, b) = EQUAL then zero else one
-            fun step st =
-              let
-                val dr = D.isSingleton (Array.sub (!(#doms st), r))
-                val dx = D.isSingleton (Array.sub (!(#doms st), x))
-                val dy = D.isSingleton (Array.sub (!(#doms st), y))
-              in
-                case (dr, dx, dy) of
-                  (SOME rv, SOME xv, SOME yv) => if xorVal (xv, yv) = rv then Entailed else Failed
-                | (NONE, SOME xv, SOME yv) => if narrowEq (st, r, xorVal (xv, yv)) then Entailed else Failed
-                | (SOME rv, NONE, SOME yv) => if narrowEq (st, x, xorVal (rv, yv)) then Entailed else Failed
-                | (SOME rv, SOME xv, NONE) => if narrowEq (st, y, xorVal (rv, xv)) then Entailed else Failed
-                | (SOME rv, NONE, NONE) =>
-                    if rv = zero then
-                      if linear (st, [(one, x), (negOne, y)], Eq, zero) then Entailed else Failed
-                    else
-                      if linear (st, [(one, x), (one, y)], Eq, one) then Entailed else Failed
-                | _ => Keep
-              end
-          in
-            addPropagator (st, false, [r, x, y], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
+        false
+      else if x = y then
+        if narrowEq (st, r, zero) then propagate st else false
+      else if r = x then
+        if narrowEq (st, y, zero) then propagate st else false
+      else if r = y then
+        if narrowEq (st, x, zero) then propagate st else false
+      else
+        let
+          fun xorVal (a : IntInf.int, b : IntInf.int) =
+            if IntInf.compare (a, b) = EQUAL then zero else one
+          fun step st =
+            let
+              val dr = D.isSingleton (Array.sub (!(#doms st), r))
+              val dx = D.isSingleton (Array.sub (!(#doms st), x))
+              val dy = D.isSingleton (Array.sub (!(#doms st), y))
+            in
+              case (dr, dx, dy) of
+                (SOME rv, SOME xv, SOME yv) => if xorVal (xv, yv) = rv then Entailed else Failed
+              | (NONE, SOME xv, SOME yv) => if narrowEq (st, r, xorVal (xv, yv)) then Entailed else Failed
+              | (SOME rv, NONE, SOME yv) => if narrowEq (st, x, xorVal (rv, yv)) then Entailed else Failed
+              | (SOME rv, SOME xv, NONE) => if narrowEq (st, y, xorVal (rv, xv)) then Entailed else Failed
+              | (SOME rv, NONE, NONE) =>
+                  if rv = zero then
+                    if linear (st, [(one, x), (negOne, y)], Eq, zero) then Entailed else Failed
+                  else
+                    if linear (st, [(one, x), (one, y)], Eq, one) then Entailed else Failed
+              | _ => Keep
+            end
+        in
+          addPropagator (st, false, [r, x, y], step);
+          propagate st
+        end
+    end
 
   fun boolImp (st : store, r : var, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
-      in
-        if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
-          false
-        else if x = y then
-          if narrowEq (st, r, one) then propagate st else false
-        else
-          let
-            fun step st =
-              let
-                val dr = D.isSingleton (Array.sub (!(#doms st), r))
-                val dx = D.isSingleton (Array.sub (!(#doms st), x))
-                val dy = D.isSingleton (Array.sub (!(#doms st), y))
-              in
-                case (dr, dx, dy) of
-                  (SOME rv, _, _) =>
-                    if rv = zero then
-                      if narrowEq (st, x, one) andalso narrowEq (st, y, zero) then Entailed else Failed
-                    else
-                      (case (dx, dy) of
-                         (SOME xv, _) =>
-                           if xv = zero then Entailed
-                           else if narrowEq (st, y, one) then Entailed else Failed
-                       | (_, SOME yv) =>
-                           if yv = one then Entailed
-                           else if narrowEq (st, x, zero) then Entailed else Failed
-                       | (NONE, NONE) => Keep)
-                | (NONE, SOME xv, _) =>
-                    if xv = zero then
-                      if narrowEq (st, r, one) then Entailed else Failed
-                    else
-                      (case dy of
-                         SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
-                       | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
-                | (NONE, NONE, SOME yv) =>
-                    if yv = one then
-                      if narrowEq (st, r, one) then Entailed else Failed
-                    else
-                      if linear (st, [(one, r), (one, x)], Eq, one) then Entailed else Failed
-                | (NONE, NONE, NONE) => Keep
-              end
-          in
-            addPropagator (st, false, [r, x, y], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
+        false
+      else if x = y then
+        if narrowEq (st, r, one) then propagate st else false
+      else if r = x then
+        if narrowEq (st, x, one) andalso narrowEq (st, y, one) then propagate st else false
+      else if r = y then
+        linear (st, [(one, x), (one, y)], Ge, one)
+      else
+        let
+          fun step st =
+            let
+              val dr = D.isSingleton (Array.sub (!(#doms st), r))
+              val dx = D.isSingleton (Array.sub (!(#doms st), x))
+              val dy = D.isSingleton (Array.sub (!(#doms st), y))
+            in
+              case (dr, dx, dy) of
+                (SOME rv, _, _) =>
+                  if rv = zero then
+                    if narrowEq (st, x, one) andalso narrowEq (st, y, zero) then Entailed else Failed
+                  else
+                    (case (dx, dy) of
+                       (SOME xv, _) =>
+                         if xv = zero then Entailed
+                         else if narrowEq (st, y, one) then Entailed else Failed
+                     | (_, SOME yv) =>
+                         if yv = one then Entailed
+                         else if narrowEq (st, x, zero) then Entailed else Failed
+                     | (NONE, NONE) => Keep)
+              | (NONE, SOME xv, _) =>
+                  if xv = zero then
+                    if narrowEq (st, r, one) then Entailed else Failed
+                  else
+                    (case dy of
+                       SOME yv => if narrowEq (st, r, yv) then Entailed else Failed
+                     | NONE => if linear (st, [(one, r), (negOne, y)], Eq, zero) then Entailed else Failed)
+              | (NONE, NONE, SOME yv) =>
+                  if yv = one then
+                    if narrowEq (st, r, one) then Entailed else Failed
+                  else
+                    if linear (st, [(one, r), (one, x)], Eq, one) then Entailed else Failed
+              | (NONE, NONE, NONE) => Keep
+            end
+        in
+          addPropagator (st, false, [r, x, y], step);
+          propagate st
+        end
+    end
 
   fun boolEquiv (st : store, r : var, x : var, y : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
-      in
-        if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
-          false
-        else if x = y then
-          if narrowEq (st, r, one) then propagate st else false
-        else
-          let
-            fun eqVal (a : IntInf.int, b : IntInf.int) =
-              if IntInf.compare (a, b) = EQUAL then one else zero
-            fun step st =
-              let
-                val dr = D.isSingleton (Array.sub (!(#doms st), r))
-                val dx = D.isSingleton (Array.sub (!(#doms st), x))
-                val dy = D.isSingleton (Array.sub (!(#doms st), y))
-              in
-                case (dr, dx, dy) of
-                  (SOME rv, SOME xv, SOME yv) => if eqVal (xv, yv) = rv then Entailed else Failed
-                | (NONE, SOME xv, SOME yv) => if narrowEq (st, r, eqVal (xv, yv)) then Entailed else Failed
-                | (SOME rv, NONE, SOME yv) => if narrowEq (st, x, eqVal (rv, yv)) then Entailed else Failed
-                | (SOME rv, SOME xv, NONE) => if narrowEq (st, y, eqVal (rv, xv)) then Entailed else Failed
-                | (SOME rv, NONE, NONE) =>
-                    if rv = one then
-                      if linear (st, [(one, x), (negOne, y)], Eq, zero) then Entailed else Failed
-                    else
-                      if linear (st, [(one, x), (one, y)], Eq, one) then Entailed else Failed
-                | _ => Keep
-              end
-          in
-            addPropagator (st, false, [r, x, y], step);
-            propagate st
-          end
-      end
+    let
+      val () = (checkVar (st, r); checkVar (st, x); checkVar (st, y))
+    in
+      if !(#failed st) then false
+      else if not (narrowOk (st, r, boolDom) andalso narrowOk (st, x, boolDom) andalso narrowOk (st, y, boolDom)) then
+        false
+      else if x = y then
+        if narrowEq (st, r, one) then propagate st else false
+      else if r = x then
+        if narrowEq (st, y, one) then propagate st else false
+      else if r = y then
+        if narrowEq (st, x, one) then propagate st else false
+      else
+        let
+          fun eqVal (a : IntInf.int, b : IntInf.int) =
+            if IntInf.compare (a, b) = EQUAL then one else zero
+          fun step st =
+            let
+              val dr = D.isSingleton (Array.sub (!(#doms st), r))
+              val dx = D.isSingleton (Array.sub (!(#doms st), x))
+              val dy = D.isSingleton (Array.sub (!(#doms st), y))
+            in
+              case (dr, dx, dy) of
+                (SOME rv, SOME xv, SOME yv) => if eqVal (xv, yv) = rv then Entailed else Failed
+              | (NONE, SOME xv, SOME yv) => if narrowEq (st, r, eqVal (xv, yv)) then Entailed else Failed
+              | (SOME rv, NONE, SOME yv) => if narrowEq (st, x, eqVal (rv, yv)) then Entailed else Failed
+              | (SOME rv, SOME xv, NONE) => if narrowEq (st, y, eqVal (rv, xv)) then Entailed else Failed
+              | (SOME rv, NONE, NONE) =>
+                  if rv = one then
+                    if linear (st, [(one, x), (negOne, y)], Eq, zero) then Entailed else Failed
+                  else
+                    if linear (st, [(one, x), (one, y)], Eq, one) then Entailed else Failed
+              | _ => Keep
+            end
+        in
+          addPropagator (st, false, [r, x, y], step);
+          propagate st
+        end
+    end
 
   (* ---- Global constraint: allDifferent ---- *)
 
   fun allDifferent (st : store, vars : var list) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn v => checkVar (st, v)) vars
-      in
-        if hasDupInts vars then (failStore st; false)
-        else if List.length vars <= 1 then true
-        else
-          let
-            val vec = Vector.fromList vars
-            val n = Vector.length vec
-            fun step st =
-              let
-                fun collect (i, fixed) =
-                  if i >= n then fixed
-                  else
-                    case D.isSingleton (Array.sub (!(#doms st), Vector.sub (vec, i))) of
-                      SOME x => collect (i + 1, x :: fixed)
-                    | NONE => collect (i + 1, fixed)
-                val fixed = collect (0, [])
-                val sortedFixed = ListSort.sort IntInf.compare fixed
-                fun hasDupInf (a :: (rest as b :: _)) = IntInf.compare (a, b) = EQUAL orelse hasDupInf rest
-                  | hasDupInf _ = false
-              in
-                if hasDupInf sortedFixed then Failed
-                else if List.length fixed = n then Entailed
-                else if List.null fixed then Keep
+    let
+      val () = List.app (fn v => checkVar (st, v)) vars
+    in
+      if !(#failed st) then false
+      else if hasDupInts vars then (failStore st; false)
+      else if List.length vars <= 1 then true
+      else
+        let
+          val vec = Vector.fromList vars
+          val n = Vector.length vec
+          fun step st =
+            let
+              fun collect (i, fixed) =
+                if i >= n then fixed
                 else
-                  let
-                    val fixedDom = D.fromList sortedFixed
-                    fun prune i =
-                      if i >= n then Keep
-                      else
-                        let
-                          val v = Vector.sub (vec, i)
-                          val d = Array.sub (!(#doms st), v)
-                        in
-                          case D.isSingleton d of
-                            SOME _ => prune (i + 1)
-                          | NONE =>
-                              if narrowOk (st, v, D.diff (d, fixedDom)) then prune (i + 1)
-                              else Failed
-                        end
-                  in
-                    prune 0
-                  end
-              end
-          in
-            addPropagator (st, false, vars, step);
-            propagate st
-          end
-      end
+                  case D.isSingleton (Array.sub (!(#doms st), Vector.sub (vec, i))) of
+                    SOME x => collect (i + 1, x :: fixed)
+                  | NONE => collect (i + 1, fixed)
+              val fixed = collect (0, [])
+              val sortedFixed = ListSort.sort IntInf.compare fixed
+              fun hasDupInf (a :: (rest as b :: _)) = IntInf.compare (a, b) = EQUAL orelse hasDupInf rest
+                | hasDupInf _ = false
+            in
+              if hasDupInf sortedFixed then Failed
+              else if List.length fixed = n then Entailed
+              else if List.null fixed then Keep
+              else
+                let
+                  val fixedDom = D.fromList sortedFixed
+                  fun prune i =
+                    if i >= n then Keep
+                    else
+                      let
+                        val v = Vector.sub (vec, i)
+                        val d = Array.sub (!(#doms st), v)
+                      in
+                        case D.isSingleton d of
+                          SOME _ => prune (i + 1)
+                        | NONE =>
+                            if narrowOk (st, v, D.diff (d, fixedDom)) then prune (i + 1)
+                            else Failed
+                      end
+                in
+                  prune 0
+                end
+            end
+        in
+          addPropagator (st, false, vars, step);
+          propagate st
+        end
+    end
 
   (* ---- Global constraint: allDistinct (Regin 1994 + Hall-interval fallback) ---- *)
 
@@ -1695,7 +1740,7 @@ struct
             val d = Array.sub (!(#doms st), v)
           in
             case (D.min d, D.max d) of
-              (D.Finite lo, D.Finite hi) => gather (i + 1, (v, lo, hi) :: acc)
+              (D.Finite lo, D.Finite hi) => gather (i + 1, (i, lo, hi) :: acc)
             | _ => gather (i + 1, acc)
           end
       val bounded = gather (0, [])
@@ -1707,17 +1752,18 @@ struct
             let
               (* Walk all vars with v_lo >= lo in ascending order of v_hi. *)
               val elig = List.filter (fn (_, l, _) => IntInf.>= (l, lo)) byHi
-              fun scan ([], _, _) = true
-                | scan ((v, _, hi) :: rest, cnt, inHall) =
+              val inHallArr = Array.array (n, false)
+              fun scan ([], _) = true
+                | scan ((idx, _, hi) :: rest, cnt) =
                     let
                       val cnt' = cnt + 1
-                      val inHall' = v :: inHall
+                      val () = Array.update (inHallArr, idx, true)
                       val atGroupEnd =
                         case rest of
                           (_, _, nextHi) :: _ => nextHi <> hi
                         | [] => true
                     in
-                      if not atGroupEnd then scan (rest, cnt', inHall')
+                      if not atGroupEnd then scan (rest, cnt')
                       else
                         let val span = IntInf.+ (IntInf.- (hi, lo), one)
                         in
@@ -1725,35 +1771,27 @@ struct
                           else if span = IntInf.fromInt cnt' then
                             let
                               val hallSet = D.interval (D.Finite lo, D.Finite hi)
-                              val hallSorted = ListSort.sort Int.compare inHall'
-                              fun inList (x, []) = false
-                                | inList (x, y :: ys) =
-                                    if x = y then true
-                                    else if x < y then false
-                                    else inList (x, ys)
                               fun pruneOthers i =
                                 if i >= n then true
+                                else if Array.sub (inHallArr, i) then pruneOthers (i + 1)
                                 else
-                                  let val w = Vector.sub (vec, i)
+                                  let
+                                    val w = Vector.sub (vec, i)
+                                    val dw = Array.sub (!(#doms st), w)
                                   in
-                                    if inList (w, hallSorted) then pruneOthers (i + 1)
-                                    else
-                                      let val dw = Array.sub (!(#doms st), w)
-                                      in
-                                        if D.disjoint (dw, hallSet) then pruneOthers (i + 1)
-                                        else if narrowOk (st, w, D.diff (dw, hallSet)) then pruneOthers (i + 1)
-                                        else false
-                                      end
+                                    if D.disjoint (dw, hallSet) then pruneOthers (i + 1)
+                                    else if narrowOk (st, w, D.diff (dw, hallSet)) then pruneOthers (i + 1)
+                                    else false
                                   end
                             in
-                              if pruneOthers 0 then scan (rest, cnt', inHall') else false
+                              if pruneOthers 0 then scan (rest, cnt') else false
                             end
                           else
-                            scan (rest, cnt', inHall')
+                            scan (rest, cnt')
                         end
                     end
             in
-              if scan (elig, 0, []) then checkLo restLos else false
+              if scan (elig, 0) then checkLo restLos else false
             end
     in
       checkLo distinctLos
@@ -2002,17 +2040,16 @@ struct
     end
 
   fun allDistinct (st : store, vars : var list) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn v => checkVar (st, v)) vars
-      in
-        if hasDupInts vars then (failStore st; false)
-        else if List.length vars <= 1 then true
-        else
-          let
-            val vec = Vector.fromList vars
-            val n = Vector.length vec
+    let
+      val () = List.app (fn v => checkVar (st, v)) vars
+    in
+      if !(#failed st) then false
+      else if hasDupInts vars then (failStore st; false)
+      else if List.length vars <= 1 then true
+      else
+        let
+          val vec = Vector.fromList vars
+          val n = Vector.length vec
             fun step st =
               let
                 (* First remove singletons across all vars (handles unbounded too). *)
@@ -2088,21 +2125,23 @@ struct
                       end
                   end
               end
-          in
-            addPropagator (st, true, vars, step);
-            propagate st
-          end
-      end
+        in
+          addPropagator (st, true, vars, step);
+          propagate st
+        end
+    end
 
   (* ---- Global constraint: globalCardinality (counting + Dinic flow + SCC) ---- *)
 
   fun globalCardinality (st : store, vars : var list, counts : (IntInf.int * var) list, closed : bool) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn v => checkVar (st, v)) vars
-        val () = List.app (fn (_, c) => checkVar (st, c)) counts
-        val n = List.length vars
+    let
+      val () = List.app (fn v => checkVar (st, v)) vars
+      val () = List.app (fn (_, c) => checkVar (st, c)) counts
+    in
+      if !(#failed st) then false
+      else
+        let
+          val n = List.length vars
         val nInf = IntInf.fromInt n
 
         (* Sort counts by key and equate duplicate keys *)
@@ -2512,73 +2551,77 @@ struct
                   propagate st
                 end
             end
-      end
+        end
+    end
 
   (* ---- Global constraint: element (1-based indexing) ---- *)
 
   fun element (st : store, idx : var, arr : var vector, valVar : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = checkVar (st, idx)
-        val () = checkVar (st, valVar)
-        val () = Vector.app (fn v => checkVar (st, v)) arr
-        val n = Vector.length arr
-      in
-        if n = 0 then (failStore st; false)
-        else if not (narrowOk (st, idx, D.interval (D.Finite one, D.Finite (IntInf.fromInt n)))) then false
-        else
-          let
-            val watchVars = idx :: valVar :: Vector.foldr op:: [] arr
-            fun step st =
-              let
-                val dIdx = Array.sub (!(#doms st), idx)
-                val dVal = Array.sub (!(#doms st), valVar)
-                val idxVals =
-                  case D.toList dIdx of
-                    SOME xs => xs
-                  | NONE => []
-                fun scan ([], suppIdx, suppVal) = (suppIdx, suppVal)
-                  | scan (kInf :: rest, suppIdx, suppVal) =
-                      let
-                        val k = IntInf.toInt kInf
-                        val dElem = Array.sub (!(#doms st), Vector.sub (arr, k - 1))
-                      in
-                        if D.disjoint (dElem, dVal) then
-                          scan (rest, suppIdx, suppVal)
-                        else
-                          scan (rest, kInf :: suppIdx, D.union (suppVal, dElem))
-                      end
-                val (suppIdx, suppVal) = scan (idxVals, [], D.empty)
-              in
-                if List.null suppIdx then Failed
-                else if not (narrowOk (st, idx, D.fromList suppIdx)) then Failed
-                else if not (narrowOk (st, valVar, suppVal)) then Failed
-                else
-                  case D.isSingleton (Array.sub (!(#doms st), idx)) of
-                    NONE => Keep
-                  | SOME kInf =>
-                      let
-                        val elemVar = Vector.sub (arr, IntInf.toInt kInf - 1)
-                        val dElem = Array.sub (!(#doms st), elemVar)
-                        val dVal' = Array.sub (!(#doms st), valVar)
-                        val both = D.inter (dElem, dVal')
-                      in
-                        if not (narrowOk (st, elemVar, both)) then Failed
-                        else if not (narrowOk (st, valVar, both)) then Failed
-                        else if elemVar = valVar then Entailed
-                        else
-                          case (D.isSingleton (Array.sub (!(#doms st), elemVar)),
-                                D.isSingleton (Array.sub (!(#doms st), valVar))) of
-                            (SOME a, SOME b) => if a = b then Entailed else Failed
-                          | _ => Keep
-                      end
-              end
-          in
-            addPropagator (st, false, watchVars, step);
-            propagate st
-          end
-      end
+    let
+      val () = checkVar (st, idx)
+      val () = checkVar (st, valVar)
+      val () = Vector.app (fn v => checkVar (st, v)) arr
+      val n = Vector.length arr
+    in
+      if !(#failed st) then false
+      else if n = 0 then (failStore st; false)
+      else if not (narrowOk (st, idx, D.interval (D.Finite one, D.Finite (IntInf.fromInt n)))) then false
+      else
+        let
+          val watchVars = idx :: valVar :: Vector.foldr op:: [] arr
+          fun step st =
+            let
+              val dIdx = Array.sub (!(#doms st), idx)
+              val dVal = Array.sub (!(#doms st), valVar)
+              val idxVals =
+                case D.toList dIdx of
+                  SOME xs => xs
+                | NONE => []
+              fun scan ([], suppIdx, suppIvs) = (suppIdx, D.fromIntervals suppIvs)
+                | scan (kInf :: rest, suppIdx, suppIvs) =
+                    let
+                      val k = IntInf.toInt kInf
+                      val elemVar = Vector.sub (arr, k - 1)
+                      val kDom = D.singleton kInf
+                      val effElem = if elemVar = idx then kDom else Array.sub (!(#doms st), elemVar)
+                      val effVal = if valVar = idx then kDom else dVal
+                    in
+                      if D.disjoint (effElem, effVal) then
+                        scan (rest, suppIdx, suppIvs)
+                      else
+                        let val contrib = if valVar = idx then D.inter (effElem, kDom) else effElem
+                        in scan (rest, kInf :: suppIdx, D.intervals contrib @ suppIvs) end
+                    end
+              val (suppIdx, suppVal) = scan (idxVals, [], [])
+            in
+              if List.null suppIdx then Failed
+              else if not (narrowOk (st, idx, D.fromList suppIdx)) then Failed
+              else if not (narrowOk (st, valVar, suppVal)) then Failed
+              else
+                case D.isSingleton (Array.sub (!(#doms st), idx)) of
+                  NONE => Keep
+                | SOME kInf =>
+                    let
+                      val elemVar = Vector.sub (arr, IntInf.toInt kInf - 1)
+                      val dElem = Array.sub (!(#doms st), elemVar)
+                      val dVal' = Array.sub (!(#doms st), valVar)
+                      val both = D.inter (dElem, dVal')
+                    in
+                      if not (narrowOk (st, elemVar, both)) then Failed
+                      else if not (narrowOk (st, valVar, both)) then Failed
+                      else if elemVar = valVar then Entailed
+                      else
+                        case (D.isSingleton (Array.sub (!(#doms st), elemVar)),
+                              D.isSingleton (Array.sub (!(#doms st), valVar))) of
+                          (SOME a, SOME b) => if a = b then Entailed else Failed
+                        | _ => Keep
+                    end
+            end
+        in
+          addPropagator (st, false, watchVars, step);
+          propagate st
+        end
+    end
 
   (* ---- Global constraint: tuplesIn (trail-reversible STR2) ---- *)
 
@@ -2591,15 +2634,14 @@ struct
         | ord => ord
 
   fun tuplesIn (st : store, rows : var list list, tuples : IntInf.int list list) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn row => List.app (fn v => checkVar (st, v)) row) rows
-      in
-        if List.null rows then true
-        else
-          let
-            val uniqTuples = ListSort.sortUnique compareIntInfList tuples
+    let
+      val () = List.app (fn row => List.app (fn v => checkVar (st, v)) row) rows
+    in
+      if !(#failed st) then false
+      else if List.null rows then true
+      else
+        let
+          val uniqTuples = ListSort.sortUnique compareIntInfList tuples
 
             fun postRow (row : var list) : bool =
               let
@@ -2649,6 +2691,9 @@ struct
                         val oldLimit = !limit
                         val supp = Array.array (k, [])
                         val doms = !(#doms st)
+                        val fixedCols =
+                          Array.tabulate (k, fn i =>
+                            Option.isSome (D.isSingleton (Array.sub (doms, Vector.sub (rowVec, i)))))
 
                         fun tupValid (tVec : IntInf.int vector) : bool =
                           let
@@ -2665,7 +2710,9 @@ struct
                             fun col i =
                               if i >= k then ()
                               else
-                                (Array.update (supp, i, Vector.sub (tVec, i) :: Array.sub (supp, i));
+                                (if not (Array.sub (fixedCols, i)) then
+                                   Array.update (supp, i, Vector.sub (tVec, i) :: Array.sub (supp, i))
+                                 else ();
                                  col (i + 1))
                           in
                             col 0
@@ -2702,6 +2749,8 @@ struct
                             fun pruneCols (i, allFixed) =
                               if i >= k then
                                 if allFixed then Entailed else Keep
+                              else if Array.sub (fixedCols, i) then
+                                pruneCols (i + 1, allFixed)
                               else
                                 let
                                   val v = Vector.sub (rowVec, i)
@@ -2727,26 +2776,25 @@ struct
           in
             postAll rows
           end
-      end
+    end
 
   (* ---- Global constraint: cumulative (time-table + energetic check) ---- *)
 
   fun cumulative (st : store, tasks : {start : var, dur : var, end_ : var, height : var} list, limit : var) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = checkVar (st, limit)
-        val () =
-          List.app
-            (fn {start, dur, end_, height} =>
-               (checkVar (st, start); checkVar (st, dur); checkVar (st, end_); checkVar (st, height)))
-            tasks
-      in
-        if not (narrowBelow (st, limit, zero)) then false
-        else if List.null tasks then propagate st
-        else
-          let
-            fun initTasks [] = true
+    let
+      val () = checkVar (st, limit)
+      val () =
+        List.app
+          (fn {start, dur, end_, height} =>
+             (checkVar (st, start); checkVar (st, dur); checkVar (st, end_); checkVar (st, height)))
+          tasks
+    in
+      if !(#failed st) then false
+      else if not (narrowBelow (st, limit, zero)) then false
+      else if List.null tasks then propagate st
+      else
+        let
+          fun initTasks [] = true
               | initTasks ({start, dur, end_, height} :: rest) =
                   narrowBelow (st, dur, zero)
                   andalso narrowBelow (st, height, zero)
@@ -2982,23 +3030,22 @@ struct
                 propagate st
               end
           end
-      end
+    end
 
   (* ---- Global constraint: circuit (1-based Hamiltonian cycle) ---- *)
 
   fun circuit (st : store, succs : var vector) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = Vector.app (fn v => checkVar (st, v)) succs
-        val n = Vector.length succs
-      in
-        if n = 0 then true
-        else if n = 1 then
-          constrainDomain (st, Vector.sub (succs, 0), D.singleton one)
-        else
-          let
-            val nInf = IntInf.fromInt n
+    let
+      val () = Vector.app (fn v => checkVar (st, v)) succs
+      val n = Vector.length succs
+    in
+      if !(#failed st) then false
+      else if n = 0 then true
+      else if n = 1 then
+        constrainDomain (st, Vector.sub (succs, 0), D.singleton one)
+      else
+        let
+          val nInf = IntInf.fromInt n
             val fullRange = D.interval (D.Finite one, D.Finite nInf)
             fun initLoop i =
               if i >= n then true
@@ -3116,25 +3163,24 @@ struct
                 propagate st
               end
           end
-      end
+    end
 
   (* ---- Global constraint: automaton (layered DFA/NFA GAC) ---- *)
 
   fun automaton (st : store, vars : var list, startState : int, acceptStates : int list,
                  transitions : (int * IntInf.int * int) list) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn v => checkVar (st, v)) vars
-        val n = List.length vars
-      in
-        if n = 0 then
-          if List.exists (fn s => s = startState) acceptStates then true
-          else (failStore st; false)
-        else if List.null transitions then (failStore st; false)
-        else
-          let
-            val allStates =
+    let
+      val () = List.app (fn v => checkVar (st, v)) vars
+      val n = List.length vars
+    in
+      if !(#failed st) then false
+      else if n = 0 then
+        if List.exists (fn s => s = startState) acceptStates then true
+        else (failStore st; false)
+      else if List.null transitions then (failStore st; false)
+      else
+        let
+          val allStates =
               uniqInts
                 (startState :: acceptStates
                  @ List.foldr (fn ((q1, _, q2), acc) => q1 :: q2 :: acc) [] transitions)
@@ -3250,7 +3296,7 @@ struct
             addPropagator (st, true, vars, step);
             propagate st
           end
-      end
+    end
 
   (* ---- Global constraint: lexChain (Frisch GAC pairwise lex <=) ---- *)
 
@@ -3373,16 +3419,19 @@ struct
     end
 
   fun lexChain (st : store, rows : var list list) : bool =
-    if !(#failed st) then false
-    else
-      let
-        val () = List.app (fn r => List.app (fn v => checkVar (st, v)) r) rows
-        fun postPairs (r1 :: (rest as r2 :: _)) =
-              postLexLe (st, r1, r2) andalso postPairs rest
-          | postPairs _ = true
-      in
-        if postPairs rows then propagate st else false
-      end
+    let
+      val () = List.app (fn r => List.app (fn v => checkVar (st, v)) r) rows
+    in
+      if !(#failed st) then false
+      else
+        let
+          fun postPairs (r1 :: (rest as r2 :: _)) =
+                postLexLe (st, r1, r2) andalso postPairs rest
+            | postPairs _ = true
+        in
+          if postPairs rows then propagate st else false
+        end
+    end
 
   (* ---- Backtracking Search and Branch-and-Bound ---- *)
 
@@ -3513,6 +3562,7 @@ struct
           Up =>
             let
               val cpOuter = checkpoint st
+              val outerEpoch = !(#epoch st)
               fun loop () =
                 if not (applyIncumbent ()) then true
                 else
@@ -3529,6 +3579,7 @@ struct
                                  if constrainDomain (st, v, D.singleton lo) then cont ()
                                  else (tickNode (); true)
                                val () = restore (st, cp1)
+                               val () = #epoch st := outerEpoch
                              in
                                if not keep then false
                                else if not (applyIncumbent ()) then true
@@ -3539,14 +3590,16 @@ struct
                          | _ => raise Domain)
                   end
               val keep = loop ()
-                handle e => (restore (st, cpOuter); raise e)
+                handle e => (restore (st, cpOuter); #epoch st := outerEpoch + 1; raise e)
             in
               restore (st, cpOuter);
+              #epoch st := outerEpoch + 1;
               keep
             end
         | Down =>
             let
               val cpOuter = checkpoint st
+              val outerEpoch = !(#epoch st)
               fun loop () =
                 if not (applyIncumbent ()) then true
                 else
@@ -3563,6 +3616,7 @@ struct
                                  if constrainDomain (st, v, D.singleton hi) then cont ()
                                  else (tickNode (); true)
                                val () = restore (st, cp1)
+                               val () = #epoch st := outerEpoch
                              in
                                if not keep then false
                                else if not (applyIncumbent ()) then true
@@ -3573,9 +3627,10 @@ struct
                          | _ => raise Domain)
                   end
               val keep = loop ()
-                handle e => (restore (st, cpOuter); raise e)
+                handle e => (restore (st, cpOuter); #epoch st := outerEpoch + 1; raise e)
             in
               restore (st, cpOuter);
+              #epoch st := outerEpoch + 1;
               keep
             end
         | Bisect =>

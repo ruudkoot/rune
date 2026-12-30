@@ -138,11 +138,25 @@ struct
           fun mustFail tag f =
             let val ok = (ignore (f ()); false) handle Deflate.CompressError _ => true
             in check (tag, ok) end
+          fun checkLatch (tag, firstInput) =
+            let
+              val inf = Gzip.newInflater {maxOutput = SOME (IntInf.fromInt 128)}
+              val f1 = (ignore (Gzip.inflateChunk (inf, Word8VectorSlice.full firstInput)); false)
+                handle Deflate.CompressError _ => true
+              val f2 = (ignore (Gzip.inflateChunk (inf, Word8VectorSlice.full (Byte.stringToBytes "0123456789ABCDEF"))); false)
+                handle Deflate.CompressError _ => true
+              val f3 = (Gzip.finishInflate inf; false)
+                handle Deflate.CompressError _ => true
+            in
+              check (tag ^ " error latches across repeated inflateChunk/finishInflate", f1 andalso f2 andalso f3)
+            end
         in
           mustFail "badCrc" (fn () => inflateByStep 3 NONE badCrc);
           mustFail "badIsize" (fn () => inflateByStep 3 NONE badIsize);
           mustFail "trunc" (fn () => inflateByStep 3 NONE trunc);
-          mustFail "bomb" (fn () => inflateByStep 7 (SOME (IntInf.fromInt 128)) gz)
+          mustFail "bomb" (fn () => inflateByStep 7 (SOME (IntInf.fromInt 128)) gz);
+          checkLatch ("badMagic", Byte.stringToBytes "NOT_GZIP_HEADER!");
+          checkLatch ("bomb", gz)
         end)
     ]
 end

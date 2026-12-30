@@ -108,8 +108,21 @@ struct
           val hi = case rate of M.Fps24 => 256 - 24 | M.Fps25 => 256 - 25 | M.Fps29_97Drop => 256 - 29 | M.Fps30 => 256 - 30
         in hi * 256 + Int.max (1, Int.min (255, ticksPerFrame)) end
 
-  fun decodeMeta (encOpt : Encoding.scheme option, tag : int, data : Word8Vector.vector) : M.meta_event =
-    let val n = Word8Vector.length data
+  val maxIntVal : int = Option.getOpt (Int.maxInt, 1073741823)
+  val maxIntInf : IntInf.int = IntInf.fromInt maxIntVal
+
+  fun validateLimits (lim : MidiLimits.limits) : unit =
+    if #maxFileBytes lim < 0 orelse #maxTracks lim < 0 orelse #maxEventsPerTrack lim < 0
+       orelse #maxTotalEvents lim < 0 orelse #maxSysExBytes lim < 0 orelse #maxMetaBytes lim < 0
+       orelse #maxChunkBytes lim < 0 orelse #maxUnknownChunks lim < 0 orelse #maxUmpPackets lim < 0
+       orelse #maxRiffDepth lim < 0 then
+      MidiError.fail (MidiError.LimitExceeded, "MIDI-LIM", "MIDI limits must be non-negative")
+    else ()
+
+  fun decodeMeta (strict : bool, encOpt : Encoding.scheme option, trkIdx : int option, off : int, tag : int, data : Word8Vector.vector) : M.meta_event =
+    let
+      val n = Word8Vector.length data
+      fun badMeta msg = MidiError.failAt (MidiError.InvalidChunk, "MIDI-SMF-META", SOME off, trkIdx, msg)
     in
       case M.textKindFromTag tag of
         SOME tk => M.MetaText {kind = tk, raw = data, text = decodeTextBytes (encOpt, data)}
@@ -117,15 +130,32 @@ struct
           case tag of
             0x00 =>
               if n = 2 then M.MetaSequenceNumber (SOME (Binary.getU16BE (data, 0)))
+              else if n = 0 then M.MetaSequenceNumber NONE
+              else if strict then badMeta "Sequence Number meta event must be 0 or 2 bytes"
               else M.MetaSequenceNumber NONE
-          | 0x20 => M.MetaChannelPrefix (if n >= 1 then bAt (data, 0) mod 16 else 0)
-          | 0x21 => M.MetaPort (if n >= 1 then bAt (data, 0) mod 128 else 0)
-          | 0x2F => M.MetaEndOfTrack
+          | 0x20 =>
+              if strict andalso (n <> 1 orelse bAt (data, 0) > 15) then
+                badMeta "Channel Prefix meta event must be 1 byte in 0..15"
+              else M.MetaChannelPrefix (if n >= 1 then bAt (data, 0) mod 16 else 0)
+          | 0x21 =>
+              if strict andalso (n <> 1 orelse bAt (data, 0) > 127) then
+                badMeta "MIDI Port meta event must be 1 byte in 0..127"
+              else M.MetaPort (if n >= 1 then bAt (data, 0) mod 128 else 0)
+          | 0x2F =>
+              if strict andalso n <> 0 then badMeta "End of Track meta event must have length 0"
+              else M.MetaEndOfTrack
           | 0x51 =>
-              if n >= 3 then M.MetaTempo (Binary.getU24BE (data, 0))
+              if strict andalso n <> 3 then badMeta "Set Tempo meta event must be 3 bytes"
+              else if n >= 3 then
+                let val us = Binary.getU24BE (data, 0)
+                in
+                  if strict andalso us = 0 then badMeta "Set Tempo microseconds cannot be 0"
+                  else M.MetaTempo (Int.max (1, us))
+                end
               else M.MetaTempo 500000
           | 0x54 =>
-              if n >= 5 then
+              if strict andalso n <> 5 then badMeta "SMPTE Offset meta event must be 5 bytes"
+              else if n >= 5 then
                 let
                   val hrB = bAt (data, 0)
                   val rate = case (hrB div 32) mod 4 of 0 => M.Fps24 | 1 => M.Fps25 | 2 => M.Fps29_97Drop | _ => M.Fps30
@@ -137,14 +167,18 @@ struct
                 end
               else M.MetaUnknown {tag = tag, data = data}
           | 0x58 =>
-              if n >= 4 then
+              if strict andalso (n <> 4 orelse bAt (data, 0) = 0) then
+                badMeta "Time Signature meta event must be 4 bytes with numerator >= 1"
+              else if n >= 4 then
                 M.MetaTimeSignature {
                   numerator = bAt (data, 0), denomExp = bAt (data, 1),
                   clocksPerClick = bAt (data, 2), thirtySecondsPerQuarter = bAt (data, 3)
                 }
               else M.MetaUnknown {tag = tag, data = data}
           | 0x59 =>
-              if n >= 2 then
+              if strict andalso (n <> 2 orelse Binary.getI8 (data, 0) < ~7 orelse Binary.getI8 (data, 0) > 7 orelse bAt (data, 1) > 1) then
+                badMeta "Key Signature meta event invalid"
+              else if n >= 2 then
                 let val sf = Binary.getI8 (data, 0)
                 in M.MetaKeySignature {sharpsFlats = sf, isMinor = bAt (data, 1) <> 0} end
               else M.MetaUnknown {tag = tag, data = data}
@@ -152,8 +186,9 @@ struct
           | _ => M.MetaUnknown {tag = tag, data = data}
     end
 
-  fun streamTrackCore (opts : parse_options, trkIdx : int option, payload : Word8Vector.vector, emit : track_event -> unit) : unit =
+  fun streamTrackCore (opts : parse_options, trkIdx : int option, payload : Word8Vector.vector, emit : track_event -> unit) : bool =
     let
+      val () = validateLimits (#limits opts)
       val n = Word8Vector.length payload
       val strict = (#mode opts = Strict)
       val lim = #limits opts
@@ -173,11 +208,11 @@ struct
         else if strict then failT (MidiError.InvalidDataByte, "MIDI-SMF-DATA", off, "MIDI data byte >= 0x80")
         else b mod 128
 
-      fun lp (off : int, curTick : IntInf.int, runSt : int option, evCount : int, sawEot : bool) : unit =
+      fun lp (off : int, curTick : IntInf.int, runSt : int option, evCount : int) : bool =
         if off >= n then
-          if strict andalso not sawEot then
+          if strict then
             failT (MidiError.TruncatedInput, "MIDI-SMF-EOT", off, "missing End of Track meta event (FF 2F 00)")
-          else ()
+          else false
         else
           let
             val () =
@@ -189,14 +224,14 @@ struct
           in
             if off1 >= n then
               if strict then failT (MidiError.TruncatedInput, "MIDI-SMF-EOF", off1, "truncated event after delta-time")
-              else ()
+              else false
             else
               let val b0 = bAt (payload, off1)
               in
                 if b0 = 0xFF then
                   (* Meta event: clears Running Status per SMF 1.0 *)
                   if off1 + 2 > n then
-                    if strict then failT (MidiError.TruncatedInput, "MIDI-SMF-META", off1, "truncated meta event") else ()
+                    if strict then failT (MidiError.TruncatedInput, "MIDI-SMF-META", off1, "truncated meta event") else false
                   else
                     let
                       val tag = bAt (payload, off1 + 1)
@@ -205,16 +240,16 @@ struct
                         if mlen > maxMeta then failT (MidiError.LimitExceeded, "MIDI-SMF-METALEN", off2, "meta event exceeds maxMetaBytes") else ()
                       val avail = Int.min (mlen, Int.max (0, n - off2))
                       val () =
-                        if strict andalso off2 + mlen > n then
+                        if strict andalso mlen > n - off2 then
                           failT (MidiError.TruncatedInput, "MIDI-SMF-METALEN", off2, "truncated meta event payload")
                         else ()
                       val mdata = subVec (payload, off2, avail)
-                      val meta = decodeMeta (#textEncoding opts, tag, mdata)
+                      val meta = decodeMeta (strict, #textEncoding opts, trkIdx, off1, tag, mdata)
                       val isEot = (tag = 0x2F)
                       val () = emit {delta = delta, tick = tick', event = M.SmfMeta meta}
                     in
-                      if isEot then ()
-                      else lp (off2 + avail, tick', NONE, evCount + 1, sawEot)
+                      if isEot then true
+                      else lp (off2 + avail, tick', NONE, evCount + 1)
                     end
                 else if b0 = 0xF0 orelse b0 = 0xF7 then
                   (* SysEx or Escape: clears Running Status per SMF 1.0 *)
@@ -224,7 +259,7 @@ struct
                       if slen > maxSysEx then failT (MidiError.LimitExceeded, "MIDI-SMF-SYSEX", off2, "SysEx exceeds maxSysExBytes") else ()
                     val avail = Int.min (slen, Int.max (0, n - off2))
                     val () =
-                      if strict andalso off2 + slen > n then
+                      if strict andalso slen > n - off2 then
                         failT (MidiError.TruncatedInput, "MIDI-SMF-SYSEX", off2, "truncated SysEx payload")
                       else ()
                     val raw = subVec (payload, off2, avail)
@@ -236,7 +271,7 @@ struct
                         in M.SmfSysEx stripped end
                       else M.SmfEscape raw
                     val () = emit {delta = delta, tick = tick', event = ev}
-                  in lp (off2 + avail, tick', NONE, evCount + 1, sawEot) end
+                  in lp (off2 + avail, tick', NONE, evCount + 1) end
                 else
                   (* Channel Voice (explicit status or Running Status) *)
                   let
@@ -251,8 +286,8 @@ struct
                     val ch = st mod 16
                     val need = if kind = 0xC orelse kind = 0xD then 1 else 2
                   in
-                    if dataOff + need > n then
-                      if strict then failT (MidiError.TruncatedInput, "MIDI-SMF-DATA", dataOff, "truncated channel voice event") else ()
+                    if need > n - dataOff then
+                      if strict then failT (MidiError.TruncatedInput, "MIDI-SMF-DATA", dataOff, "truncated channel voice event") else false
                     else
                       let
                         val d1 = checkDataByte (dataOff, bAt (payload, dataOff))
@@ -267,18 +302,19 @@ struct
                           | 0xD => M.ChannelPressure {channel = ch, pressure = d1}
                           | _   => M.PitchBend {channel = ch, value = M.pack14 {lsb = d1, msb = d2}}
                         val () = emit {delta = delta, tick = tick', event = M.SmfChannel cmsg}
-                      in lp (dataOff + need, tick', SOME st, evCount + 1, sawEot) end
+                      in lp (dataOff + need, tick', SOME st, evCount + 1) end
                   end
               end
           end
-    in lp (0, IntInf.fromInt 0, NONE, 0, false) end
+    in lp (0, IntInf.fromInt 0, NONE, 0) end
 
-  fun streamTrackEvents opts payload emit = streamTrackCore (opts, NONE, payload, emit)
+  fun streamTrackEvents opts payload emit = ignore (streamTrackCore (opts, NONE, payload, emit))
 
   fun parseBytes (opts : parse_options) (bytes : Word8Vector.vector) : smf =
     let
-      val n = Word8Vector.length bytes
       val lim = #limits opts
+      val () = validateLimits lim
+      val n = Word8Vector.length bytes
       val strict = (#mode opts = Strict)
       val () =
         if n > #maxFileBytes lim then
@@ -295,7 +331,7 @@ struct
           SOME k => k
         | NONE => MidiError.failAt (MidiError.InvalidChunk, "MIDI-SMF-HDRLEN", SOME 4, NONE, "MThd length overflow")
       val () =
-        if hdrLen < 6 orelse 8 + hdrLen > n then
+        if hdrLen < 6 orelse hdrLen > n - 8 then
           MidiError.failAt (MidiError.InvalidChunk, "MIDI-SMF-HDRLEN", SOME 4, NONE, "invalid MThd header length")
         else ()
       val fmtRaw = Binary.getU16BE (bytes, 8)
@@ -339,7 +375,7 @@ struct
             val bodyOff = off + 8
             val avail = Int.min (clen, Int.max (0, n - bodyOff))
             val () =
-              if strict andalso bodyOff + clen > n then
+              if strict andalso clen > n - bodyOff then
                 MidiError.failAt (MidiError.TruncatedInput, "MIDI-SMF-CEOF", SOME bodyOff, NONE, "truncated chunk " ^ tag)
               else ()
             val body = subVec (bytes, bodyOff, avail)
@@ -347,17 +383,19 @@ struct
             if tag = "MTrk" then
               if trkCount >= #maxTracks lim then
                 MidiError.failAt (MidiError.LimitExceeded, "MIDI-SMF-MAXTRK", SOME off, NONE, "MTrk count exceeds maxTracks")
+              else if strict andalso fmt = Format0 andalso trkCount >= 1 then
+                MidiError.failAt (MidiError.InvalidChunk, "MIDI-SMF-FMT0", SOME off, NONE, "Format 0 SMF cannot contain multiple MTrk chunks")
               else
                 let
                   val evsRev = ref ([] : track_event list)
-                  val () = streamTrackCore (opts, SOME trkCount, body, fn ev =>
+                  val sawEot = streamTrackCore (opts, SOME trkCount, body, fn ev =>
                     let val tc = !totalEvRef + 1
                     in
                       totalEvRef := tc;
                       if tc > maxTotal then MidiError.fail (MidiError.LimitExceeded, "MIDI-SMF-TOTEV", "total event limit exceeded")
                       else evsRev := ev :: !evsRev
                     end)
-                  val trk : track = {events = List.rev (!evsRev), rawBytes = SOME body}
+                  val trk : track = {events = List.rev (!evsRev), rawBytes = if sawEot then SOME body else NONE}
                 in readChunks (bodyOff + avail, trk :: trksRev, extrasRev, trkCount + 1, unkCount) end
             else
               if unkCount >= maxUnk then
@@ -390,7 +428,7 @@ struct
       | M.MetaChannelPrefix ch => (0x20, (p ch; ByteBuf.toVector b))
       | M.MetaPort pt => (0x21, (p pt; ByteBuf.toVector b))
       | M.MetaEndOfTrack => (0x2F, Word8Vector.fromList [])
-      | M.MetaTempo us => (0x51, (ByteBuf.pushU24BE (b, us); ByteBuf.toVector b))
+      | M.MetaTempo us => (0x51, (ByteBuf.pushU24BE (b, Int.max (1, Int.min (16777215, us))); ByteBuf.toVector b))
       | M.MetaSmpteOffset t =>
           let val rBits = case #rate t of M.Fps24 => 0 | M.Fps25 => 1 | M.Fps29_97Drop => 2 | M.Fps30 => 3
           in (0x54, (p (rBits * 32 + (#hours t mod 32)); p (#minutes t); p (#seconds t); p (#frames t); p (#subframes t); ByteBuf.toVector b)) end
@@ -412,8 +450,17 @@ struct
           val runRef = ref (NONE : Word8.word option)
           val sawEot = ref false
 
+          fun pushData7 x = ByteBuf.pushIntByte (buf, Int.max (0, Int.min (127, x)))
+
           fun emitEv ({delta, event, ...} : track_event) =
-            (ByteBuf.pushVlqBE (buf, IntInf.fromInt (Int.max (0, delta)));
+            let
+              val d = Int.max (0, delta)
+              val () =
+                if d > 0x0FFFFFFF then
+                  MidiError.fail (MidiError.InvalidVlq, "MIDI-SMF-VLQ", "SMF delta-time exceeds 28-bit VLQ max 0x0FFFFFFF")
+                else ()
+            in
+             ByteBuf.pushVlqBE (buf, IntInf.fromInt d);
              case event of
                M.SmfChannel cm =>
                  let val st = M.statusByte cm
@@ -421,15 +468,15 @@ struct
                    if #runningStatus opts andalso !runRef = SOME st then ()
                    else (ByteBuf.pushByte (buf, st); runRef := SOME st);
                    case cm of
-                     M.NoteOff {key, velocity, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, velocity))
-                   | M.NoteOn {key, velocity, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, velocity))
-                   | M.PolyPressure {key, pressure, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, pressure))
-                   | M.ControlChange {controller, value, ...} => (ByteBuf.pushIntByte (buf, controller); ByteBuf.pushIntByte (buf, value))
-                   | M.ProgramChange {program, ...} => ByteBuf.pushIntByte (buf, program)
-                   | M.ChannelPressure {pressure, ...} => ByteBuf.pushIntByte (buf, pressure)
+                     M.NoteOff {key, velocity, ...} => (pushData7 key; pushData7 velocity)
+                   | M.NoteOn {key, velocity, ...} => (pushData7 key; pushData7 velocity)
+                   | M.PolyPressure {key, pressure, ...} => (pushData7 key; pushData7 pressure)
+                   | M.ControlChange {controller, value, ...} => (pushData7 controller; pushData7 value)
+                   | M.ProgramChange {program, ...} => pushData7 program
+                   | M.ChannelPressure {pressure, ...} => pushData7 pressure
                    | M.PitchBend {value, ...} =>
                        let val {msb, lsb} = M.unpack14 value
-                       in ByteBuf.pushIntByte (buf, lsb); ByteBuf.pushIntByte (buf, msb) end
+                       in pushData7 lsb; pushData7 msb end
                  end
              | M.SmfSysEx payload =>
                  (runRef := NONE;
@@ -451,7 +498,8 @@ struct
                    ByteBuf.pushIntByte (buf, tag);
                    ByteBuf.pushVlqBE (buf, IntInf.fromInt (Word8Vector.length data));
                    ByteBuf.pushBytes (buf, data)
-                 end)
+                 end
+            end
           val () = List.app emitEv (#events trk)
           val () =
             if #ensureEndOfTrack opts andalso not (!sawEot) then
@@ -463,11 +511,16 @@ struct
     let
       val buf = ByteBuf.new 256
       val fmtInt = case #format doc of Format0 => 0 | Format1 => 1 | Format2 => 2
+      val nTrks = length (#tracks doc)
+      val () =
+        if nTrks > 65535 then
+          MidiError.fail (MidiError.LimitExceeded, "MIDI-SMF-NTRKS", "SMF track count exceeds 16-bit max 65535")
+        else ()
       val () = (
         ByteBuf.pushString (buf, "MThd");
         ByteBuf.pushU32BE (buf, 0w6);
         ByteBuf.pushU16BE (buf, fmtInt);
-        ByteBuf.pushU16BE (buf, length (#tracks doc));
+        ByteBuf.pushU16BE (buf, nTrks);
         ByteBuf.pushU16BE (buf, encodeDivision (#division doc))
       )
       val () = List.app (fn trk =>
@@ -478,7 +531,10 @@ struct
           ByteBuf.pushBytes (buf, body)
         end) (#tracks doc)
       val () = List.app (fn {fourcc, data} =>
-        (ByteBuf.pushString (buf, fourcc);
+        (if String.size fourcc <> 4 then
+           MidiError.fail (MidiError.InvalidChunk, "MIDI-SMF-FOURCC", "SMF extra chunk FourCC must be 4 bytes")
+         else ();
+         ByteBuf.pushString (buf, fourcc);
          ByteBuf.pushU32BE (buf, Word32.fromInt (Word8Vector.length data));
          ByteBuf.pushBytes (buf, data))) (#extraChunks doc)
     in ByteBuf.toVector buf end
@@ -497,11 +553,15 @@ struct
         case IntInf.compare (#tick e1, #tick e2) of
           EQUAL => Int.compare (i1, i2)
         | ord => ord) indexed
+      val zero = IntInf.fromInt 0
       fun lp (_, [], acc) = List.rev acc
         | lp (prevTick, (_, {tick, event, ...}) :: rest, acc) =
-            let val d = IntInf.toInt (IntInf.- (tick, prevTick))
-            in lp (tick, rest, {delta = Int.max (0, d), tick = tick, event = event} :: acc) end
-    in lp (IntInf.fromInt 0, sorted, []) end
+            let
+              val tClamped = if IntInf.< (tick, prevTick) then prevTick else tick
+              val dInf = IntInf.- (tClamped, prevTick)
+              val d = IntInf.toInt (IntInf.min (maxIntInf, IntInf.max (zero, dInf)))
+            in lp (tClamped, rest, {delta = d, tick = tClamped, event = event} :: acc) end
+    in lp (zero, sorted, []) end
 
   fun recomputeTicks (evs : track_event list) : track_event list =
     let

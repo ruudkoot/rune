@@ -286,8 +286,8 @@ val line : reader * int -> string option
 `line (r, max)` is the next line, without its LF or CRLF, or [`NONE`](../sig/NET_DEADLINE.md#val-never) at
 the end; the last line need not end with LF.
 
-**Raises** [`NetError.Error`](../sig/NET_ERROR.md#exn-error) with `LimitExceeded` where no LF comes in
-`max` bytes.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) when `max` is negative, and [`NetError.Error`](../sig/NET_ERROR.md#exn-error) with
+`LimitExceeded` where no LF comes in `max` bytes.
 
 **Example** `let val (s, _) = scripted [Byte.stringToBytes "a\r\nb"] val r = new (s, 8) in line (r, 80) = SOME "a" andalso line (r, 80) = SOME "b" andalso line (r, 80) = NONE end = true`
 
@@ -300,9 +300,9 @@ val until : reader * Word8Vector.vector * int -> Word8Vector.vector option
 `until (r, delimiter, max)` is what comes before the next `delimiter`,
 which is read and dropped, or [`NONE`](../sig/NET_DEADLINE.md#val-never) at the end.
 
-**Raises** [`NetError.Error`](../sig/NET_ERROR.md#exn-error) with `LimitExceeded` where it does not come
-in `max` bytes, and `UnexpectedEnd` where the stream ends after some
-bytes and before it.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) when `max` is negative, [`NetError.Error`](../sig/NET_ERROR.md#exn-error) with
+`LimitExceeded` where it does not come in `max` bytes, and
+`UnexpectedEnd` where the stream ends after some bytes and before it.
 
 #### <a name="val-reader.exactly"></a>`exactly`
 

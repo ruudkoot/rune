@@ -223,7 +223,9 @@ sig
   exception Generated
 
   (* `wordBits n` draws a word of `n` bits (at most 64), as `word` draws a
-     word. *)
+     word.
+
+     Raises: `Domain` if `n < 0`. *)
   val wordBits : int -> Word64.word gen
 
   (* `primitive f` is the generator that runs `f` with the source and the position it is given.

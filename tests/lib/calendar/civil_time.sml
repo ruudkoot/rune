@@ -610,11 +610,37 @@ struct
           IntInf.+ (DateTime.elapsedSiNanos tbl (y1970, y1972Start), DateTime.elapsedSiNanos tbl (y1972Start, y2000)),
           IntInf.+ (DateTime.elapsedSiNanos tbl (y2000, atLeapEnd), DateTime.elapsedSiNanos tbl (atLeapEnd, y2026)))
           = DateTime.elapsedSiNanos tbl (y1970, y2026));
-      check ("parseLeapSecondsList rejects invalid inputs",
+      check ("parseLeapSecondsList rejects invalid inputs and DoS-length tokens",
         raisesCalendarError (fn () => DateTime.parseLeapSecondsList "# comments only\n")
         andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "2272060801 10\n")
         andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "2287785600 11\n2272060800 10\n")
-        andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "notanumber 10\n"))
+        andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "notanumber 10\n")
+        andalso raisesCalendarError (fn () =>
+          DateTime.parseLeapSecondsList (CharVector.tabulate (200, fn _ => #"9") ^ " 10\n"))
+        andalso raisesCalendarError (fn () =>
+          DateTime.parseLeapSecondsList ("2272060800 " ^ CharVector.tabulate (200, fn _ => #"9") ^ "\n")));
+      let
+        val minI = Option.valOf Int.minInt
+        val maxI = Option.valOf Int.maxInt
+        val minIStr = "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt minI))
+        val maxIStr = IntInf.toString (IntInf.fromInt maxI)
+        val extremeTbl = DateTime.parseLeapSecondsList (
+          "2272060800 " ^ minIStr ^ "\n2287785600 " ^ maxIStr ^ "\n")
+        val tBefore = utcInstant (1972, 6, 30, 23, 59, 59, 999999999)
+        val tExact = utcInstant (1972, 7, 1, 0, 0, 0, 0)
+        val tAfter = utcInstant (1972, 7, 1, 0, 0, 1, 0)
+        val expectedExtremeDelta =
+          IntInf.+ (
+            IntInf.fromInt 1,
+            IntInf.* (IntInf.- (IntInf.fromInt maxI, IntInf.fromInt minI), IntInf.fromInt 1000000000))
+      in
+        check ("elapsedSiNanos exact O(log n) boundaries and IntInf delta without Overflow",
+          DateTime.elapsedSiNanos tbl (utcInstant (1970, 1, 1, 0, 0, 0, 0), utcInstant (1971, 1, 1, 0, 0, 0, 0))
+            = DateTime.durationToTotalNanos (DateTime.instantDiff (utcInstant (1970, 1, 1, 0, 0, 0, 0), utcInstant (1971, 1, 1, 0, 0, 0, 0)))
+          andalso DateTime.elapsedSiNanos tbl (tBefore, tExact) = IntInf.fromInt 1000000001
+          andalso DateTime.elapsedSiNanos tbl (tExact, tAfter) = IntInf.fromInt 1000000000
+          andalso DateTime.elapsedSiNanos extremeTbl (tBefore, tExact) = expectedExtremeDelta)
+      end
     end
 
   fun calAstroTests () =
@@ -650,7 +676,22 @@ struct
         andalso approx (1.0, nm0, CalAstro.newMoonEpochJde)
         andalso approx (1.0e~9, CalAstro.newMoonAtOrAfter (nm0 - 1.0), nm0)
         andalso approx (1.0e~9, CalAstro.newMoonBefore (nm0 + 1.0), nm0)
-        andalso CalAstro.newMoonBefore nm0 < nm0)
+        andalso CalAstro.newMoonBefore nm0 < nm0);
+      let
+        val mTiny = CalAstro.modPos (~1.0e~20, 360.0)
+        val m360Tiny = CalAstro.mod360 (~1.0e~20)
+        val mNegZero = CalAstro.modPos (~0.0, 360.0)
+        val mNan = CalAstro.modPos (0.0 / 0.0, 360.0)
+      in
+        check ("CalAstro.modPos / mod360 IEEE-754 strict [0, m) and canonical +0.0",
+          Real.== (mTiny, 0.0)
+          andalso not (Real.signBit mTiny)
+          andalso mTiny < 360.0
+          andalso Real.== (m360Tiny, 0.0)
+          andalso Real.== (mNegZero, 0.0)
+          andalso not (Real.signBit mNegZero)
+          andalso Real.isNan mNan)
+      end
     end
 
   val tests =

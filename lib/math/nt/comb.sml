@@ -143,26 +143,25 @@ struct
 
   fun fibonacci (n : int) : IntInf.int =
     if n = 0 then zeroI
-    else if n < 0 then
-      let
-        val m = ~n
-        val f = fibonacci m
-      in
-        if m mod 2 = 0 then IntInf.~ f else f
-      end
     else
       let
-        fun fibPair 0 = (zeroI, oneI)
-          | fibPair k =
-              let
-                val (a, b) = fibPair (k div 2)
-                val c = IntInf.* (a, IntInf.- (IntInf.* (twoI, b), a))
-                val d = IntInf.+ (IntInf.* (a, a), IntInf.* (b, b))
-              in
-                if k mod 2 = 0 then (c, d) else (d, IntInf.+ (c, d))
-              end
+        val nI = IntInf.fromInt n
+        val neg = IntInf.< (nI, zeroI)
+        val m = if neg then IntInf.~ nI else nI
+        fun fibPair (k : IntInf.int) : IntInf.int * IntInf.int =
+          if k = zeroI then (zeroI, oneI)
+          else
+            let
+              val (a, b) = fibPair (IntInf.~>> (k, 0w1))
+              val c = IntInf.* (a, IntInf.- (IntInf.* (twoI, b), a))
+              val d = IntInf.+ (IntInf.* (a, a), IntInf.* (b, b))
+            in
+              if IntInf.andb (k, oneI) = zeroI then (c, d)
+              else (d, IntInf.+ (c, d))
+            end
+        val f = #1 (fibPair m)
       in
-        #1 (fibPair n)
+        if neg andalso IntInf.andb (m, oneI) = zeroI then IntInf.~ f else f
       end
 
   local
@@ -342,24 +341,24 @@ struct
           Array.vector out
         end
 
-    fun eulerBallEvenAbs (prec : int, m : int) : RealBall.t =
+    fun estEulerBits (n : int) : int =
+      let
+        val nR = Real.fromInt n
+      in
+        Real.ceil (nR * Math.ln (Real.max (2.0, nR) / 4.2) / Math.ln 2.0) + 16
+      end
+
+    fun eulerBallEvenAbs (wp : int, m : int, targetBits : int) : RealBall.t =
       let
         (* |E_{2m}| = 2^(2m+2) * (2m)! / pi^(2m+1) * sum_{k>=0} (-1)^k / (2k+1)^(2m+1) *)
         val n = 2 * m
-        val wp = Int.max (64, prec + 48)
         val exp2m1 = IntInf.fromInt (n + 1)
         val piVal = RealConst.pi wp
         val piPow = RealBall.powInt wp (piVal, exp2m1)
         val fac = RealBall.fromIntInf (factorial n)
         val scale2 = RealBall.mul2Exp (fac, IntInf.fromInt (n + 2))
         val prefactor = RealBall.divide wp (scale2, piPow)
-        (* Number of terms K so prefactor / (2K+3)^(2m+1) < 2^(-prec) *)
-        val prefMag = BigFloat.magUpper (RealBall.upper wp prefactor)
-        val log2Pref =
-          case Mag.toManExp prefMag of
-            NONE => 0
-          | SOME {exp, ...} => IntInf.toInt exp
-        val targetBits = log2Pref + prec + 8
+        (* Number of terms K so 1 / (2K+3)^(2m+1) < 2^(-targetBits) *)
         val kFloat =
           let
             val denom = Real.fromInt (n + 1)
@@ -405,18 +404,18 @@ struct
             end
           else
             let
-              val nR = Real.fromInt n
-              val estBits = Real.ceil (nR * Math.ln (Real.max (2.0, nR) / 4.2) / Math.ln 2.0) + 64
-              fun tryPrec wp =
+              val estBits = estEulerBits n
+              fun tryPrec extra =
                 let
-                  val b = eulerBallEvenAbs (wp, m)
+                  val wp = Int.max (96, estBits + 64 + extra)
+                  val b = eulerBallEvenAbs (wp, m, estBits + 16 + extra)
                 in
                   case RealBall.roundInt b of
                     SOME absE => if sign < 0 then IntInf.~ absE else absE
-                  | NONE => tryPrec (wp + 128)
+                  | NONE => tryPrec (extra + 128)
                 end
             in
-              tryPrec (Int.max (96, estBits))
+              tryPrec 0
             end
         end
 
@@ -430,10 +429,11 @@ struct
         let
           val m = n div 2
         in
-          if m <= 100 then RealBall.fromIntInf (eulerFrac n)
+          if m <= 120 orelse prec >= estEulerBits n then
+            RealBall.fromIntInf (eulerFrac n)
           else
             let
-              val b = eulerBallEvenAbs (prec, m)
+              val b = eulerBallEvenAbs (Int.max (64, prec + 48), m, prec + 12)
             in
               if m mod 2 = 1 then RealBall.neg b else b
             end
@@ -504,7 +504,7 @@ struct
         val ratio = RealBall.sqrt p (RealBall.fromRational p (Rational.make (IntInf.fromInt capN, IntInf.fromInt (n - 1))))
         val arg =
           RealBall.divide p
-            (RealBall.mul p (pi, RealBall.sqrt p (RealBall.fromRational p (Rational.make (IntInf.fromInt (2 * n), threeI)))),
+            (RealBall.mul p (pi, RealBall.sqrt p (RealBall.fromRational p (Rational.make (IntInf.* (twoI, IntInf.fromInt n), threeI)))),
              RealBall.fromInt capN)
         val term2 = RealBall.mul p (RealBall.mul p (c2, ratio), RealElem.sinh p arg)
         val total = RealBall.add p (term1, term2)
@@ -517,7 +517,7 @@ struct
       else if n = 0 orelse n = 1 then oneI
       else
         let
-          val m24 = IntInf.fromInt (24 * n - 1)
+          val m24 = IntInf.- (IntInf.* (IntInf.fromInt 24, IntInf.fromInt n), oneI)
           val nReal = Real.fromInt n
           val muApprox = 2.565099660323728 * Math.sqrt nReal
           val estBits = Real.ceil (muApprox / Math.ln 2.0) + 64
@@ -623,7 +623,7 @@ struct
                   emit (Vector.fromList (List.rev revParts), acc)
                 else acc
               else if len >= maxL orelse rem < minNext then acc
-              else if len + 1 + (rem - minNext) div maxP > maxL then acc
+              else if len + 1 + (rem - 1) div maxP > maxL orelse len + rem div minNext < minL then acc
               else
                 let
                   val hi = Int.min (rem, maxP)

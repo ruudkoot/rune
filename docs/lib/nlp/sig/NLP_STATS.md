@@ -493,7 +493,8 @@ val collocationScore : collocation_metric -> {c12 : int, c1 : int, c2 : int, n :
 
 `collocationScore metric counts` computes statistical association score `metric` from 2x2 counts.
 
-**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if `n <= 0` or counts violate `0 <= c12 <= c1, c2 <= n`.
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if `n <= 0` or counts violate
+`0 <= c12 <= c1, c2 <= n` or `c1 + c2 - c12 > n`.
 
 **Example** `NlpStats.collocationScore NlpStats.Pmi {c12 = 10, c1 = 10, c2 = 10, n = 100} > 3.0`
 

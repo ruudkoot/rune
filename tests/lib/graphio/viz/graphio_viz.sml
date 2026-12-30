@@ -354,12 +354,379 @@ struct
         andalso Vector.length (#edges (#layout extOut)) = 1)
     end
 
+  fun raisesIoCode (expected : GraphIoError.error_code, f : unit -> 'a) : bool =
+    (ignore (f ()); false)
+    handle GraphIoError.GraphIoError info => #code info = expected
+         | _ => false
+
+  fun raisesGraphCode (expected : GraphError.error_code, f : unit -> 'a) : bool =
+    (ignore (f ()); false)
+    handle GraphError.GraphError {code, ...} => code = expected
+         | _ => false
+
+  fun testYfilesHardeningAndMetadata () =
+    let
+      (* 1. Strict numeric parsing: 1.e5 and 2. parse accurately (not truncated to 1.0!) *)
+      val sciXml =
+        "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\" xmlns:y=\"http://www.yworks.com/xml/graphml\">"
+        ^ "<key id=\"d0\" for=\"node\" yfiles.type=\"nodegraphics\"/>"
+        ^ "<graph edgedefault=\"directed\">"
+        ^ "<node id=\"a\"><data key=\"d0\"><y:ShapeNode>"
+        ^ "<y:Geometry x=\"1.e5\" y=\"2.\" width=\"40.\" height=\"20.\"/>"
+        ^ "</y:ShapeNode></data></node>"
+        ^ "</graph></graphml>"
+      val sciExt = GIV.extractYfiles (GraphMl.decode sciXml)
+      val sciNode = valOf (GraphGeom.findNode (#layout sciExt, 0))
+
+      (* 2. Malformed, negative, SML ~, trailing-garbage, huge 1e308, overflowing int rejected *)
+      fun wrapNodeGfx inner =
+        "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\" xmlns:y=\"http://www.yworks.com/xml/graphml\">"
+        ^ "<key id=\"d0\" for=\"node\" yfiles.type=\"nodegraphics\"/>"
+        ^ "<graph edgedefault=\"directed\"><node id=\"a\"><data key=\"d0\">" ^ inner ^ "</data></node></graph></graphml>"
+      val badYfilesCases = [
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"~10.0\" y=\"0\" width=\"40\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"10px\" y=\"0\" width=\"40\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"NaN\" y=\"0\" width=\"40\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"1e308\" y=\"0\" width=\"40\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"0\" y=\"0\" width=\"-5\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"0\" y=\"0\" width=\"1e308\" height=\"20\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"0\" y=\"0\" width=\"40\" height=\"20\"/><y:BorderStyle width=\"-1.0\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ShapeNode><y:Geometry x=\"0\" y=\"0\" width=\"40\" height=\"20\"/><y:BorderStyle width=\"1e308\"/></y:ShapeNode>",
+        wrapNodeGfx "<y:ProxyAutoBoundsNode><y:Realizers active=\"99999999999999999999999999\"><y:GroupNode/></y:Realizers></y:ProxyAutoBoundsNode>",
+        "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\" xmlns:y=\"http://www.yworks.com/xml/graphml\">"
+        ^ "<key id=\"d1\" for=\"edge\" yfiles.type=\"edgegraphics\"/>"
+        ^ "<graph edgedefault=\"directed\"><node id=\"a\"/><node id=\"b\"/>"
+        ^ "<edge source=\"a\" target=\"b\"><data key=\"d1\"><y:PolyLineEdge>"
+        ^ "<y:Path sx=\"0\" sy=\"0\" tx=\"0\" ty=\"0\"><y:Point x=\"bad\" y=\"0\"/></y:Path>"
+        ^ "</y:PolyLineEdge></data></edge></graph></graphml>"
+      ]
+      val allBadYfilesRejected = List.all (fn xml =>
+        raisesIoCode (GraphIoError.ValidationError, fn () => GIV.extractYfiles (GraphMl.decode xml))) badYfilesCases
+
+      (* 3. injectYfiles validates references, preserves styling/labels/transparency, handles forward refs and undirected arrows *)
+      val invalidDoc = GraphMl.decode "<graphml><graph edgedefault=\"directed\"><node id=\"a\"/><edge source=\"a\" target=\"missing\"/></graph></graphml>"
+      val injRejectsBadRef = raisesIoCode (GraphIoError.ValidationError, fn () =>
+        GIV.injectYfiles (invalidDoc, GraphGeom.emptyLayout))
+
+      val undirXml =
+        "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\" xmlns:y=\"http://www.yworks.com/xml/graphml\">"
+        ^ "<key id=\"d6\" for=\"node\" yfiles.type=\"nodegraphics\"/>"
+        ^ "<key id=\"d7\" for=\"edge\" yfiles.type=\"edgegraphics\"/>"
+        ^ "<graph edgedefault=\"undirected\">"
+        ^ "<node id=\"g\"><graph id=\"sg\" edgedefault=\"undirected\">"
+        ^ "<node id=\"a\"><data key=\"d6\"><y:ShapeNode><y:Geometry x=\"0\" y=\"0\" width=\"40\" height=\"20\"/>"
+        ^ "<y:Fill color=\"#112233\" transparent=\"false\"/><y:BorderStyle color=\"#445566\" width=\"2.5\"/>"
+        ^ "<y:NodeLabel>KeepA</y:NodeLabel></y:ShapeNode></data></node>"
+        ^ "<edge source=\"a\" target=\"b\"><data key=\"d7\"><y:PolyLineEdge>"
+        ^ "<y:Path sx=\"0\" sy=\"0\" tx=\"0\" ty=\"0\"/><y:LineStyle color=\"#778899\" width=\"3.0\"/>"
+        ^ "<y:EdgeLabel>KeepE</y:EdgeLabel></y:PolyLineEdge></data></edge>"
+        ^ "</graph></node>"
+        ^ "<node id=\"b\"/>"
+        ^ "</graph></graphml>"
+      val undirDoc = GraphMl.decode undirXml
+      val lay2 = GraphGeom.makeLayout {
+        nodes = Vector.fromList [
+          {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0}, center = G.pt (50.0, 50.0), shape = GraphShape.RoundedBox},
+          {node = 1, box = {minX = 10.0, minY = 10.0, maxX = 50.0, maxY = 30.0}, center = G.pt (30.0, 20.0), shape = GraphShape.Box},
+          {node = 2, box = {minX = 160.0, minY = 10.0, maxX = 200.0, maxY = 30.0}, center = G.pt (180.0, 20.0), shape = GraphShape.Box}
+        ],
+        ports = Vector.fromList [],
+        clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (50.0, 20.0), G.pt (160.0, 20.0))],
+           bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList []
+      }
+      val undirInj = GIV.injectYfiles (undirDoc, lay2)
+      val undirInjXml = GraphMl.encode undirInj
+      val undirExt = GIV.extractYfiles (GraphMl.decode undirInjXml)
+      val node1Style = #2 (List.nth (#nodeStyles undirExt, 1))
+      val edge0Style = #2 (hd (#edgeStyles undirExt))
+      val e0Segs = #segments (valOf (GraphGeom.findEdge (#layout undirExt, 0)))
+      val e0End = G.segmentEnd (List.last e0Segs)
+
+      (* 4. Non-finite layout coords sanitized on injectYfiles (no ~ / nan / inf) *)
+      val nanVal = 0.0 / 0.0
+      val nanLay = GraphGeom.makeLayout {
+        nodes = Vector.fromList [
+          {node = 0, box = {minX = nanVal, minY = Real.posInf, maxX = 40.0, maxY = 20.0},
+           center = G.pt (nanVal, Real.negInf), shape = GraphShape.Box}
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val simpleDoc = GraphMl.decode "<graphml><graph edgedefault=\"directed\"><node id=\"a\"/></graph></graphml>"
+      val nanXml = GraphMl.encode (GIV.injectYfiles (simpleDoc, nanLay))
+    in
+      check ("extractYfiles parses 1.e5 as 100000.0 (center x = 100020.0) and 2. as 2.0",
+        approx (1.0e~6, #x (#center sciNode), 100020.0)
+        andalso approx (1.0e~6, #y (#center sciNode), 12.0));
+      check ("extractYfiles rejects malformed, negative, ~, trailing-garbage, 1e308, and int-overflow attrs",
+        allBadYfilesRejected);
+      check ("injectYfiles rejects invalid GraphML edge references", injRejectsBadRef);
+      check ("injectYfiles preserves existing node/edge colors, widths, labels, undirected arrows, and 2-pass forward edge targets",
+        #label node1Style = SOME "KeepA"
+        andalso #label edge0Style = SOME "KeepE"
+        andalso (case #strokeWidthPt node1Style of SOME w => approx (1.0e~6, w, 2.5) | NONE => false)
+        andalso (case #widthPt edge0Style of SOME w => approx (1.0e~6, w, 3.0) | NONE => false)
+        andalso String.isSubstring "target=\"none\"" undirInjXml
+        andalso approx (1.0e~6, #x e0End, 160.0));
+      check ("injectYfiles sanitizes NaN/Inf without emitting nan/inf/~",
+        not (String.isSubstring "nan" nanXml)
+        andalso not (String.isSubstring "inf" nanXml)
+        andalso not (String.isSubstring "~" nanXml))
+    end
+
+  fun testGexfHardeningAndDynamicEdgeCases () =
+    let
+      (* 1. Strict numeric parsing: 1.e2 and 2. parse accurately *)
+      val sciXml =
+        "<gexf xmlns=\"http://gexf.net/1.3\" xmlns:viz=\"http://gexf.net/1.3/viz\" version=\"1.3\">"
+        ^ "<graph><nodes><node id=\"a\"><viz:position x=\"1.e2\" y=\"2.\"/><viz:size value=\"10.\"/>"
+        ^ "<viz:color hex=\"#336699\" a=\"0.5\"/></node></nodes><edges/></graph></gexf>"
+      val sciExt = GIV.extractGexfViz (Gexf.decode sciXml)
+      val sciNode = valOf (GraphGeom.findNode (#layout sciExt, 0))
+      val sciFill = #fill (#2 (hd (#nodeStyles sciExt)))
+
+      (* 2. Malformed / out-of-range / overflowing viz:* attributes rejected *)
+      fun wrapViz inner =
+        "<gexf xmlns=\"http://gexf.net/1.3\" xmlns:viz=\"http://gexf.net/1.3/viz\" version=\"1.3\">"
+        ^ "<graph><nodes><node id=\"a\">" ^ inner ^ "</node><node id=\"b\"/></nodes><edges/></graph></gexf>"
+      val badGexfCases = [
+        wrapViz "<viz:position x=\"~5\" y=\"0\"/>",
+        wrapViz "<viz:position x=\"10px\" y=\"0\"/>",
+        wrapViz "<viz:position x=\"1e308\" y=\"0\"/>",
+        wrapViz "<viz:position x=\"0\"/>",
+        wrapViz "<viz:size value=\"-5\"/>",
+        wrapViz "<viz:size value=\"0\"/>",
+        wrapViz "<viz:size value=\"1e308\"/>",
+        wrapViz "<viz:size value=\"abc\"/>",
+        wrapViz "<viz:color r=\"99999999999999999999999\" g=\"0\" b=\"0\"/>",
+        wrapViz "<viz:color r=\"256\" g=\"0\" b=\"0\"/>",
+        wrapViz "<viz:color r=\"-1\" g=\"0\" b=\"0\"/>",
+        wrapViz "<viz:color r=\"10\"/>",
+        wrapViz "<viz:color r=\"10\" g=\"20\" b=\"30\" a=\"1.5\"/>",
+        wrapViz "<viz:color hex=\"notacolor\"/>",
+        "<gexf xmlns=\"http://gexf.net/1.3\" xmlns:viz=\"http://gexf.net/1.3/viz\" version=\"1.3\">"
+        ^ "<graph><nodes><node id=\"a\"/><node id=\"b\"/></nodes>"
+        ^ "<edges><edge source=\"a\" target=\"b\"><viz:thickness value=\"-1.0\"/></edge></edges></graph></gexf>"
+      ]
+      val allBadGexfRejected = List.all (fn xml =>
+        raisesIoCode (GraphIoError.ValidationError, fn () => GIV.extractGexfViz (Gexf.decode xml))) badGexfCases
+
+      (* 3. injectGexfViz validates GEXF refs and preserves existing color + z when nodeFill = NONE *)
+      val badRefGexf = Gexf.decode "<gexf version=\"1.3\"><graph><nodes><node id=\"a\"/></nodes><edges><edge source=\"a\" target=\"missing\"/></edges></graph></gexf>"
+      val injRejectsBadGexf = raisesIoCode (GraphIoError.ValidationError, fn () =>
+        GIV.injectGexfViz (badRefGexf, GraphGeom.emptyLayout, {nodeFill = fn _ => NONE}))
+
+      val colZXml =
+        "<gexf xmlns=\"http://gexf.net/1.3\" xmlns:viz=\"http://gexf.net/1.3/viz\" version=\"1.3\">"
+        ^ "<graph><nodes><node id=\"a\"><viz:position x=\"1.0\" y=\"2.0\" z=\"7.5\"/>"
+        ^ "<viz:color r=\"111\" g=\"222\" b=\"33\" a=\"1.0\"/></node></nodes><edges/></graph></gexf>"
+      val layA = GraphGeom.makeLayout {
+        nodes = Vector.fromList [{node = 0, box = {minX = 10.0, minY = 20.0, maxX = 30.0, maxY = 40.0},
+                                  center = G.pt (20.0, 30.0), shape = GraphShape.Circle}],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val preservedDoc = GIV.injectGexfViz (Gexf.decode colZXml, layA, {nodeFill = fn _ => NONE})
+      val preservedXml = Gexf.encode preservedDoc
+      val preservedExt = GIV.extractGexfViz (Gexf.decode preservedXml)
+      val preservedColorOk =
+        case #fill (#2 (hd (#nodeStyles preservedExt))) of
+          SOME c => #r (Color.toSrgb8 c) = 0w111 andalso #g (Color.toSrgb8 c) = 0w222
+        | NONE => false
+
+      (* 4. gexfDynamicFrames rejects huge sizePt and handles extreme timestamps without overflow *)
+      val extremeDynDoc = Gexf.decode
+        ("<gexf version=\"1.3\"><graph mode=\"dynamic\" timeformat=\"double\">"
+         ^ "<nodes><node id=\"a\" start=\"-1e100\" end=\"1e100\"/><node id=\"b\" start=\"0.0\" end=\"1e100\"/></nodes>"
+         ^ "<edges><edge source=\"a\" target=\"b\" start=\"0.0\" end=\"1e100\"/></edges></graph></gexf>")
+      val hugeSizeRejected = raisesGraphCode (GraphError.InvalidArgument, fn () =>
+        GIV.gexfDynamicFrames {
+          book = FontBook.default (), theme = GraphTheme.gephi, frames = 2,
+          morph = GraphAnim.defaultMorph, sizePt = SOME (1.0e308, 100.0), engine = GV.LayoutAuto
+        } extremeDynDoc)
+      val extremeFrames = GIV.gexfDynamicFrames {
+        book = FontBook.default (), theme = GraphTheme.gephi, frames = 3,
+        morph = GraphAnim.defaultMorph, sizePt = SOME (160.0, 120.0), engine = GV.LayoutAuto
+      } extremeDynDoc
+    in
+      check ("extractGexfViz parses 1.e2 as 100.0, 2. as 2.0, and hex+a",
+        approx (1.0e~6, #x (#center sciNode), 100.0)
+        andalso approx (1.0e~6, #y (#center sciNode), 2.0)
+        andalso (case sciFill of SOME c => approx (1.0e~6, Color.alpha c, 0.5) | NONE => false));
+      check ("extractGexfViz rejects all malformed/out-of-range/overflowing viz:* attrs", allBadGexfRejected);
+      check ("injectGexfViz rejects invalid GEXF references", injRejectsBadGexf);
+      check ("injectGexfViz preserves existing viz:color and z when nodeFill returns NONE",
+        preservedColorOk andalso String.isSubstring "z=\"7.5\"" preservedXml);
+      check ("gexfDynamicFrames rejects huge sizePt and renders extreme timestamp span cleanly",
+        hugeSizeRejected andalso Vector.length extremeFrames = 3)
+    end
+
+  fun testGmlHardeningAndNegativeIds () =
+    let
+      (* 1. Negative GML node IDs format with ASCII '-' (not SML '~') *)
+      val negGml = Gml.decode "graph [ directed 1 node [ id -5 graphics [ x 10.0 y 20.0 w 30.0 h 20.0 ] ] node [ id -10 graphics [ x 80.0 y 20.0 w 30.0 h 20.0 ] ] edge [ source -5 target -10 ] ]"
+      val negCg = GV.compile (FontBook.default ()) (GIV.gmlToDiagram negGml)
+      val negLabels = Vector.foldr (fn (lg : GraphGeom.label_geom, acc) => #text lg :: acc) [] (#labels (#layout negCg))
+
+      (* 2. Malformed/negative/huge GML graphics attributes rejected *)
+      val big400 = String.concat (List.tabulate (400, fn _ => "9"))
+      val badGmlCases = [
+        "graph [ node [ id 1 graphics [ x \"bad\" y 0.0 ] ] ]",
+        "graph [ node [ id 1 graphics [ x 0.0 y 0.0 w -10.0 h 20.0 ] ] ]",
+        "graph [ node [ id 1 graphics [ x 1e308 y 0.0 ] ] ]",
+        "graph [ node [ id 1 graphics [ x " ^ big400 ^ " y 0.0 ] ] ]",
+        "graph [ node [ id 1 ] node [ id 2 ] edge [ source 1 target 2 graphics [ width -2.0 ] ] ]",
+        "graph [ node [ id 1 ] node [ id 2 ] edge [ source 1 target 2 graphics [ Line [ point [ x \"bad\" y 0.0 ] ] ] ] ]"
+      ]
+      val allBadGmlRejected = List.all (fn src =>
+        raisesIoCode (GraphIoError.ValidationError, fn () => GIV.extractGmlGraphics (Gml.decode src))) badGmlCases
+
+      (* 3. injectGmlGraphics validates structure, preserves header order, and sanitizes NaN/Inf *)
+      val badRefGml = Gml.decode "graph [ node [ id 1 ] edge [ source 1 target 99 ] ]"
+      val injRejectsBadGml = raisesIoCode (GraphIoError.ValidationError, fn () =>
+        GIV.injectGmlGraphics (badRefGml, GraphGeom.emptyLayout))
+
+      val hdrDoc = Gml.decode "creator \"test\"\ngraph [ directed 1 node [ id 1 ] ]"
+      val nanVal = 0.0 / 0.0
+      val nanLay = GraphGeom.makeLayout {
+        nodes = Vector.fromList [{node = 0, box = {minX = nanVal, minY = Real.posInf, maxX = 20.0, maxY = 20.0},
+                                  center = G.pt (nanVal, Real.negInf), shape = GraphShape.Box}],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val injHdrDoc = GIV.injectGmlGraphics (hdrDoc, nanLay)
+      val injHdrStr = Gml.encode injHdrDoc
+      val creatorFirst =
+        case injHdrDoc of ("creator", _) :: _ => true | _ => false
+    in
+      check ("gmlToDiagram formats negative GML node IDs with ASCII '-' (no SML '~')",
+        List.exists (fn s => s = "-5") negLabels
+        andalso List.exists (fn s => s = "-10") negLabels
+        andalso not (List.exists (fn s => String.isSubstring "~" s) negLabels));
+      check ("extractGmlGraphics rejects non-numeric, negative, 1e308, and overflowing-IntInf graphics attrs",
+        allBadGmlRejected);
+      check ("injectGmlGraphics rejects invalid GML edge references", injRejectsBadGml);
+      check ("injectGmlGraphics preserves header order and sanitizes NaN/Inf for clean GML encoding",
+        creatorFirst
+        andalso not (String.isSubstring "~" injHdrStr)
+        andalso not (String.isSubstring "nan" injHdrStr)
+        andalso not (String.isSubstring "inf" injHdrStr))
+    end
+
+  fun testElkHardeningPortsAndClusters () =
+    let
+      (* 1. extractElkLayout extracts srcPort/dstPort and synthesizes fallback segments when sections=[] *)
+      val noSecJson =
+        "{\"id\":\"root\",\"children\":["
+        ^ "{\"id\":\"a\",\"x\":10,\"y\":10,\"width\":40,\"height\":20,\"ports\":[{\"id\":\"pa\",\"x\":40,\"y\":10}]},"
+        ^ "{\"id\":\"b\",\"x\":110,\"y\":10,\"width\":40,\"height\":20,\"ports\":[{\"id\":\"pb\",\"x\":0,\"y\":10}]}"
+        ^ "],\"edges\":[{\"id\":\"e0\",\"sources\":[\"pa\"],\"targets\":[\"pb\"]}]}"
+      val noSecExt = GIV.extractElkLayout (ElkIo.decodeJson noSecJson)
+      val noSecEdge = valOf (GraphGeom.findEdge (#layout noSecExt, 0))
+
+      (* 2. Rejects NaN / Inf / 1e308 / negative widths/heights in ELK AST *)
+      val badElkNodes = [
+        ElkIo.ElkNode {id = "root", x = NONE, y = NONE, width = NONE, height = NONE,
+          labels = [], ports = [], edges = [], layoutOptions = [], properties = [],
+          children = [ElkIo.ElkNode {id = "a", x = SOME 1.0e308, y = SOME 0.0, width = SOME 40.0, height = SOME 20.0,
+            labels = [], ports = [], children = [], edges = [], layoutOptions = [], properties = []}]},
+        ElkIo.ElkNode {id = "root", x = NONE, y = NONE, width = NONE, height = NONE,
+          labels = [], ports = [], edges = [], layoutOptions = [], properties = [],
+          children = [ElkIo.ElkNode {id = "a", x = SOME 0.0, y = SOME 0.0, width = SOME (~10.0), height = SOME 20.0,
+            labels = [], ports = [], children = [], edges = [], layoutOptions = [], properties = []}]},
+        ElkIo.ElkNode {id = "root", x = NONE, y = NONE, width = NONE, height = NONE,
+          labels = [], ports = [], edges = [], layoutOptions = [], properties = [],
+          children = [ElkIo.ElkNode {id = "a", x = SOME (0.0 / 0.0), y = SOME 0.0, width = SOME 40.0, height = SOME 20.0,
+            labels = [], ports = [], children = [], edges = [], layoutOptions = [], properties = []}]}
+      ]
+      val allBadElkRejected = List.all (fn root =>
+        raisesIoCode (GraphIoError.ValidationError, fn () => GIV.extractElkLayout root)) badElkNodes
+
+      (* 3. injectElkLayout validates references and sanitizes NaN/Inf *)
+      val badRefElk = ElkIo.decodeJson "{\"id\":\"root\",\"children\":[{\"id\":\"a\"}],\"edges\":[{\"id\":\"e0\",\"sources\":[\"a\"],\"targets\":[\"missing\"]}]}"
+      val injRejectsBadElk = raisesIoCode (GraphIoError.ValidationError, fn () =>
+        GIV.injectElkLayout (badRefElk, GraphGeom.emptyLayout))
+
+      val okElk = ElkIo.decodeJson "{\"id\":\"root\",\"children\":[{\"id\":\"a\"}]}"
+      val nanVal = 0.0 / 0.0
+      val nanLay = GraphGeom.makeLayout {
+        nodes = Vector.fromList [{node = 0, box = {minX = nanVal, minY = Real.posInf, maxX = 40.0, maxY = 20.0},
+                                  center = G.pt (nanVal, Real.negInf), shape = GraphShape.Box}],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val injNanJson = ElkIo.encodeJson (GIV.injectElkLayout (okElk, nanLay))
+
+      (* 4. toElkWithLayout preserves compound global coordinates & disambiguates shared port ids *)
+      val g = Graph.fromEdges Graph.Directed {nodes = ["A", "B"], edges = [(0, 1, ())]}
+      val h = GraphHierarchy.fromTree {
+        root = 0, children = fn 0 => [1] | _ => [],
+        nodeCluster = fn 0 => 1 | _ => 0,
+        clusterCount = 2, nodeCount = 2
+      }
+      val sharedPortLay = GraphGeom.makeLayout {
+        nodes = Vector.fromList [
+          {node = 0, box = {minX = 30.0, minY = 40.0, maxX = 70.0, maxY = 60.0}, center = G.pt (50.0, 50.0), shape = GraphShape.Box},
+          {node = 1, box = {minX = 150.0, minY = 40.0, maxX = 190.0, maxY = 60.0}, center = G.pt (170.0, 50.0), shape = GraphShape.Box}
+        ],
+        ports = Vector.fromList [
+          {node = 0, port = "p", side = GraphPort.PortEast, pos = G.pt (70.0, 50.0)},
+          {node = 1, port = "p", side = GraphPort.PortWest, pos = G.pt (150.0, 50.0)}
+        ],
+        clusters = Vector.fromList [
+          {cluster = 1, box = {minX = 20.0, minY = 25.0, maxX = 85.0, maxY = 75.0}, labelPos = NONE}
+        ],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (70.0, 50.0), G.pt (150.0, 50.0))],
+           bendPoints = [], junctionPoints = [], srcPort = SOME "p", dstPort = SOME "p"}
+        ],
+        labels = Vector.fromList []
+      }
+      val baseCg = GV.compile (FontBook.default ()) (GV.withLayout (GV.LayoutFixed sharedPortLay) (GV.diagram g))
+      val synthCg : GV.compiled_graph = {
+        scene = #scene baseCg, layout = sharedPortLay, metrics = #metrics baseCg,
+        view = #view baseCg, hits = #hits baseCg, spatialIndex = #spatialIndex baseCg
+      }
+      val elkHier = GIV.toElkWithLayout {
+        rootId = "root", graph = g, hierarchy = SOME h,
+        nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE
+      } synthCg
+      val rtHier = GIV.extractElkLayout (ElkIo.decodeJson (ElkIo.encodeJson elkHier))
+      (* In rtHier, n0 is inside cluster_1: check n0's global minX=30, minY=40 survived round-trip *)
+      val n0Found = Vector.find (fn ng : GraphGeom.node_geom =>
+        approx (1.0e~6, #minX (#box ng), 30.0) andalso approx (1.0e~6, #minY (#box ng), 40.0)) (#nodes (#layout rtHier))
+      val rtEdge0 = valOf (GraphGeom.findEdge (#layout rtHier, 0))
+    in
+      check ("extractElkLayout populates srcPort/dstPort and synthesizes fallback segment when sections=[]",
+        #srcPort noSecEdge = SOME "pa"
+        andalso #dstPort noSecEdge = SOME "pb"
+        andalso List.length (#segments noSecEdge) = 1);
+      check ("extractElkLayout rejects 1e308, negative size, and NaN in ELK AST", allBadElkRejected);
+      check ("injectElkLayout rejects invalid ELK references", injRejectsBadElk);
+      check ("injectElkLayout sanitizes NaN/Inf for valid JSON encoding",
+        not (String.isSubstring "nan" injNanJson)
+        andalso not (String.isSubstring "inf" injNanJson)
+        andalso not (String.isSubstring "~" injNanJson));
+      check ("toElkWithLayout preserves exact compound child global coords and disambiguates shared port ids",
+        Option.isSome n0Found
+        andalso #srcPort rtEdge0 = SOME "p"
+        andalso #dstPort rtEdge0 = SOME "p")
+    end
+
   val tests =
     Test.describe "graphio/viz"
       [Test.it "yfiles-graphml-roundtrip" testYfilesRoundTrip,
        Test.it "gexf-viz-and-dynamic" testGexfVizAndDynamic,
        Test.it "gml-graphics-roundtrip" testGmlGraphicsRoundTrip,
-       Test.it "elk-layout-roundtrip" testElkLayoutRoundTrip]
+       Test.it "elk-layout-roundtrip" testElkLayoutRoundTrip,
+       Test.it "yfiles-hardening-and-metadata" testYfilesHardeningAndMetadata,
+       Test.it "gexf-hardening-and-dynamic-edge-cases" testGexfHardeningAndDynamicEdgeCases,
+       Test.it "gml-hardening-and-negative-ids" testGmlHardeningAndNegativeIds,
+       Test.it "elk-hardening-ports-and-clusters" testElkHardeningPortsAndClusters]
 end
 
 structure GraphIoVizTestsMain =

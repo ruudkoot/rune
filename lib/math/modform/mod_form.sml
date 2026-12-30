@@ -82,12 +82,30 @@ struct
 
   fun isIntegralWeight (w : Rational.t) : bool = Rational.den w = i1
 
+  fun safeToInt (oper : string, x : IntInf.int) : int =
+    IntInf.toInt x
+    handle Overflow =>
+      MathError.raiseError (MathError.Budget, oper, "integer value exceeds machine int range")
+
+  fun clampInfToInt (lo : int, hi : int, x : IntInf.int) : int =
+    let
+      val loInf = IntInf.fromInt lo
+      val hiInf = IntInf.fromInt hi
+    in
+      if IntInf.<= (x, loInf) then lo
+      else if IntInf.>= (x, hiInf) then hi
+      else IntInf.toInt x
+    end
+
+  fun gcdInfInt (x : IntInf.int, n : int) : int =
+    IntInf.toInt (FactorInt.gcd (IntInf.abs x, IntInf.fromInt n))
+
   fun twoWeight (w : Rational.t) : int =
-    IntInf.toInt (Rational.num (Rational.* (w, Rational.fromInt 2)))
+    safeToInt ("ModForm.twoWeight", Rational.num (Rational.* (w, Rational.fromInt 2)))
 
   fun ceilWeight (w : Rational.t) : int =
-    if Rational.den w = i1 then IntInf.toInt (Rational.num w)
-    else (IntInf.toInt (Rational.num w) + 1) div 2
+    if Rational.den w = i1 then safeToInt ("ModForm.ceilWeight", Rational.num w)
+    else safeToInt ("ModForm.ceilWeight", IntInf.div (IntInf.+ (Rational.num w, i1), i2))
 
   (* ---- Public types ---- *)
 
@@ -317,17 +335,72 @@ struct
           val r = ZnStar.charEvalRat (g, chi, x)
         in
           if #isRat cf then
-            if Rational.isZero r then RatPoly.one
-            else RatPoly.const (Rational.fromInt ~1)
+            let
+              val num2 = Rational.* (r, Rational.fromInt 2)
+            in
+              if Rational.den num2 <> i1 then
+                MathError.raiseError (MathError.Domain, "ModForm.evalChiField",
+                  "character value does not lie in rational field")
+              else if Rational.isZero r then RatPoly.one
+              else RatPoly.const (Rational.fromInt ~1)
+            end
           else
             let
-              val e = IntInf.toInt (Rational.num (Rational.* (r, Rational.fromInt (#order cf))))
-              val p = RatPoly.pow (RatPoly.x, e)
+              val ord = #order cf
+              val ordInf = IntInf.fromInt ord
+              val prod = Rational.* (r, Rational.fromInt ord)
+              val denP = Rational.den prod
             in
-              #2 (RatPoly.divRem (p, #rpoly cf))
+              if denP = i1 then
+                let
+                  val eRaw = IntInf.toInt (IntInf.mod (Rational.num prod, ordInf))
+                  val p = RatPoly.pow (RatPoly.x, eRaw)
+                in
+                  #2 (RatPoly.divRem (p, #rpoly cf))
+                end
+              else if denP = i2 andalso ord mod 2 = 1 then
+                let
+                  val eShift = IntInf.div (IntInf.- (Rational.num prod, ordInf), i2)
+                  val eRaw = IntInf.toInt (IntInf.mod (eShift, ordInf))
+                  val p = RatPoly.neg (RatPoly.pow (RatPoly.x, eRaw))
+                in
+                  #2 (RatPoly.divRem (p, #rpoly cf))
+                end
+              else
+                MathError.raiseError (MathError.Domain, "ModForm.evalChiField",
+                  "character value does not lie in target cyclotomic field")
             end
         end
     end
+
+  fun embedCycloOpt (cfSrc : char_field, cfDst : char_field) : (RatPoly.t -> RatPoly.t) option =
+    if #isRat cfSrc then
+      SOME (fn rp => RatPoly.const (RatPoly.coeff (rp, 0)))
+    else if #poly cfSrc = #poly cfDst then
+      SOME (fn rp => rp)
+    else if #isRat cfDst then NONE
+    else
+      let
+        val oSrc = #order cfSrc
+        val oDst = #order cfDst
+      in
+        if oDst mod oSrc = 0 then
+          let
+            val kPow = oDst div oSrc
+            val img = #2 (RatPoly.divRem (RatPoly.pow (RatPoly.x, kPow), #rpoly cfDst))
+          in
+            SOME (fn rp => #2 (RatPoly.divRem (RatPoly.subst (rp, img), #rpoly cfDst)))
+          end
+        else if oSrc mod 2 = 0 andalso oDst mod 2 = 1 andalso oDst mod (oSrc div 2) = 0 then
+          let
+            val h = oSrc div 2
+            val kPow = ((oDst div h) * ((h + 1) div 2)) mod oDst
+            val img = #2 (RatPoly.divRem (RatPoly.neg (RatPoly.pow (RatPoly.x, kPow)), #rpoly cfDst))
+          in
+            SOME (fn rp => #2 (RatPoly.divRem (RatPoly.subst (rp, img), #rpoly cfDst)))
+          end
+        else NONE
+      end
 
   fun trivialChar (n : int) : ZnStar.group * ZnStar.dchar =
     let
@@ -384,12 +457,17 @@ struct
         MathError.raiseError (MathError.Domain, oper, "level must be >= 1")
       else if not (isHalfInt w) then
         MathError.raiseError (MathError.Domain, oper, "weight must be an integer or half-integer")
-      else if gMod = nInf then
-        p
-      else if IntInf.mod (nInf, gMod) = i0 then
-        {level = n, weight = w, nebentypus = ZnStar.charInduce (g, chi, nInf)}
       else
-        MathError.raiseError (MathError.Domain, oper, "character modulus does not divide level")
+        let
+          val _ = safeToInt (oper, Rational.num (Rational.* (w, Rational.fromInt 2)))
+        in
+          if gMod = nInf then
+            p
+          else if IntInf.mod (nInf, gMod) = i0 then
+            {level = n, weight = w, nebentypus = ZnStar.charInduce (g, chi, nInf)}
+          else
+            MathError.raiseError (MathError.Domain, oper, "character modulus does not divide level")
+        end
     end
 
   fun checkParity (p : params) : bool =
@@ -609,23 +687,31 @@ struct
       val w = #weight p'
       val (g, chi) = #nebentypus p'
       val f = IntInf.toInt (ZnStar.charConductor (g, chi))
-      val dRaw = case cusp of NONE => n | SOME r => IntInf.toInt (Rational.den r)
-      val d0 = gcdInt (dRaw, n)
+      val d0 = case cusp of NONE => n | SOME r => gcdInfInt (Rational.den r, n)
       val nDivD = n div d0
       val lcmD = lcmInt (d0, nDivD)
-      val regOdd = (lcmD mod f = 0)
     in
-      if not regOdd then false
-      else if isIntegralWeight w then true
+      if isIntegralWeight w then
+        (lcmD mod f = 0)
       else if n mod 4 <> 0 then false
       else
         let
           val r2 = valuationInt (n, 2)
+          val s2 = valuationInt (f, 2)
           val j2 = valuationInt (d0, 2)
+          val p2N = IntInf.toInt (powInf (i2, r2))
+          val p2F = IntInf.toInt (powInf (i2, s2))
+          val p2D = IntInf.toInt (powInf (i2, j2))
+          val nOdd = n div p2N
+          val fOdd = f div p2F
+          val dOdd = d0 div p2D
+          val regOdd = (lcmInt (dOdd, nOdd div dOdd) mod fOdd = 0)
+          val reg2 =
+            if r2 = 2 then j2 <> 1
+            else if r2 = 3 then (if s2 = 3 then j2 <> 2 else j2 <> 1)
+            else Int.max (j2, r2 - j2) >= s2
         in
-          if r2 = 2 then j2 <> 1
-          else if r2 = 3 then j2 <> 1
-          else true
+          regOdd andalso reg2
         end
     end
 
@@ -961,32 +1047,15 @@ struct
             let
               val tInf = Vector.sub (divsM, idx)
               val t = IntInf.toInt tInf
-              val rem = m div t
-              val remDivs = FactorInt.divisors (IntInf.fromInt rem)
-              fun checkR (j, cur) =
-                if j >= Vector.length remDivs then cur
-                else
-                  let
-                    val r = IntInf.toInt (Vector.sub (remDivs, j))
-                  in
-                    if rem mod (r * r) = 0 then
-                      let
-                        val prims = allPrimitiveChars r
-                        val xt = kroneckerChar (tInf, n)
-                        val cnt = List.length (List.filter (fn (gr, cr) =>
-                          let
-                            val indR = ZnStar.charInduce (gr, cr, IntInf.fromInt n)
-                            val prodC = mulChars (n, indR, xt)
-                          in
-                            charsEqual (prodC, (g, chi))
-                          end) prims)
-                      in
-                        checkR (j + 1, cur + cnt)
-                      end
-                    else checkR (j + 1, cur)
-                  end
+              val remInf = IntInf.fromInt (m div t)
+              val xt = kroneckerChar (tInf, n)
+              val prodC = mulChars (n, (g, chi), xt)
+              val rInf = ZnStar.charConductor prodC
+              val r2Inf = IntInf.* (rInf, rInf)
             in
-              countForT (idx + 1, checkR (0, acc))
+              if IntInf.mod (remInf, r2Inf) = i0 then
+                countForT (idx + 1, acc + 1)
+              else countForT (idx + 1, acc)
             end
       in
         countForT (0, 0)
@@ -1258,6 +1327,35 @@ struct
         makeForm (p, IntPoly.x, "E_" ^ Int.toString k, NONE, gen)
       end
 
+  fun genBernoulliKron (k : int, dFund : IntInf.int) : Rational.t =
+    let
+      val fInf = IntInf.abs dFund
+      val f = IntInf.toInt fInf
+    in
+      if f = 1 then Comb.bernFrac k
+      else
+        let
+          val fPow = powRat (Rational.fromInt f, k - 1)
+          fun sumLoop (a, acc) =
+            if a >= f then acc
+            else
+              let
+                val kr = ArithFn.kronecker (dFund, IntInf.fromInt a)
+              in
+                if kr = 0 then sumLoop (a + 1, acc)
+                else
+                  let
+                    val bk = polyBernoulli (k, Rational.make (IntInf.fromInt a, fInf))
+                    val term = if kr > 0 then bk else Rational.~ bk
+                  in
+                    sumLoop (a + 1, Rational.+ (acc, term))
+                  end
+              end
+        in
+          Rational.* (fPow, sumLoop (1, Rational.zero))
+        end
+    end
+
   fun eh (kRat : Rational.t) : form =
     let
       val k2 = twoWeight kRat
@@ -1281,13 +1379,8 @@ struct
                 else
                   let
                     val (dFund, f) = ArithFn.coreDisc ns
-                    val dAbs = IntInf.toInt (IntInf.abs dFund)
-                    val gD = ZnStar.init (IntInf.fromInt dAbs)
-                    val (gD', chiD) = kroneckerChar (dFund, dAbs)
-                    val cfD = charFieldOf (gD', chiD)
-                    val bRD = RatPoly.coeff (genBernoulli (r, cfD, gD', chiD), 0)
+                    val bRD = genBernoulliKron (r, dFund)
                     val lVal = Rational./ (Rational.~ bRD, Rational.fromInt r)
-                    val _ = gD
                     val divsF = FactorInt.divisors f
                     fun sumD (idx, acc) =
                       if idx >= Vector.length divsF then acc
@@ -1352,11 +1445,11 @@ struct
             MathError.raiseError (MathError.Domain, "ModForm.theta", "character psi must be primitive")
           else
             let
-              val fInt = IntInf.toInt f
+              val fInt = safeToInt ("ModForm.theta", f)
               val isOdd = ZnStar.charIsOdd (g, psi)
               val nu = if isOdd then 1 else 0
               val w = Rational.make (IntInf.fromInt (1 + 2 * nu), i2)
-              val lvl = 4 * fInt * fInt
+              val lvl = safeToInt ("ModForm.theta", IntInf.* (i4, IntInf.* (f, f)))
               val neb =
                 if not isOdd then
                   ZnStar.charInduce (g, psi, IntInf.fromInt lvl)
@@ -1406,9 +1499,11 @@ struct
       let
         val (g1, c1) = gc1
         val (g2, c2) = gc2
-        val m1 = IntInf.toInt (ZnStar.modulus g1)
-        val m2 = IntInf.toInt (ZnStar.modulus g2)
-        val lvl = m1 * m2
+        val m1Inf = ZnStar.modulus g1
+        val m2Inf = ZnStar.modulus g2
+        val m1 = safeToInt ("ModForm.eisenstein", m1Inf)
+        val m2 = safeToInt ("ModForm.eisenstein", m2Inf)
+        val lvl = safeToInt ("ModForm.eisenstein", IntInf.* (m1Inf, m2Inf))
         val neb = mulChars (lvl, gc1, gc2)
         val p = {level = lvl, weight = Rational.fromInt k, nebentypus = neb}
         val cf = charFieldOf neb
@@ -1532,19 +1627,20 @@ struct
                 else if d < d' then (d, r) :: acc
                 else (d', r') :: insertPair ((d, r), rest)
         val merged = List.foldl insertPair [] pairs
-        val sumR = List.foldl (fn ((_, r), s) => s + r) 0 merged
-        val sumDR = List.foldl (fn ((d, r), s) => s + d * r) 0 merged
+        val sumRInf = List.foldl (fn ((_, r), s) => IntInf.+ (s, IntInf.fromInt r)) i0 merged
+        val sumDRInf = List.foldl (fn ((d, r), s) => IntInf.+ (s, IntInf.* (IntInf.fromInt d, IntInf.fromInt r))) i0 merged
       in
-        if sumDR mod 24 <> 0 orelse sumDR < 0 then
+        if IntInf.mod (sumDRInf, i24) <> i0 orelse IntInf.< (sumDRInf, i0) then
           MathError.raiseError (MathError.Domain, "ModForm.fromEtaQuo",
             "sum(d_i * r_i) must be a non-negative multiple of 24")
-        else if sumR < 0 then
+        else if IntInf.< (sumRInf, i0) then
           MathError.raiseError (MathError.Domain, "ModForm.fromEtaQuo", "weight must be >= 0")
         else
           let
-            val valN = sumDR div 24
-            val w = Rational.make (IntInf.fromInt sumR, i2)
-            val l0 = List.foldl (fn ((d, _), acc) => lcmInt (acc, d)) 1 merged
+            val valN = safeToInt ("ModForm.fromEtaQuo", IntInf.div (sumDRInf, i24))
+            val sumR = safeToInt ("ModForm.fromEtaQuo", sumRInf)
+            val w = Rational.make (sumRInf, i2)
+            val l0Inf = List.foldl (fn ((d, _), acc) => FactorInt.lcm (acc, IntInf.fromInt d)) i1 merged
             fun prodD ([], acc) = acc
               | prodD ((d, r) :: rest, acc) =
                   if r mod 2 = 0 then prodD (rest, acc)
@@ -1560,16 +1656,13 @@ struct
                 end
               else IntInf.* (i2, dOdd)
             val nebCond = IntInf.abs (kroneckerFundDisc nebDisc)
-            fun findLevel m =
-              let
-                val cand = m * l0
-                val okSum = List.foldl (fn ((d, r), s) => s + (cand div d) * r) 0 merged
-              in
-                if okSum mod 24 = 0 andalso (sumR mod 2 = 0 orelse cand mod 4 = 0) andalso
-                   IntInf.mod (IntInf.fromInt cand, nebCond) = i0 then cand
-                else findLevel (m + 1)
-              end
-            val lvl = findLevel 1
+            val okSum0 = List.foldl (fn ((d, r), s) =>
+              IntInf.+ (s, IntInf.* (IntInf.div (l0Inf, IntInf.fromInt d), IntInf.fromInt r))) i0 merged
+            val m24 = IntInf.div (i24, FactorInt.gcd (i24, IntInf.abs okSum0))
+            val m4 = if sumR mod 2 = 0 then i1 else IntInf.div (i4, FactorInt.gcd (i4, l0Inf))
+            val mNeb = IntInf.div (nebCond, FactorInt.gcd (nebCond, l0Inf))
+            val mMult = FactorInt.lcm (m24, FactorInt.lcm (m4, mNeb))
+            val lvl = safeToInt ("ModForm.fromEtaQuo", IntInf.* (mMult, l0Inf))
             (* Ligozat cusp holomorphicity check *)
             val lvlDivs = FactorInt.divisors (IntInf.fromInt lvl)
             fun checkCusp idx =
@@ -1578,8 +1671,8 @@ struct
                 let
                   val c = IntInf.toInt (Vector.sub (lvlDivs, idx))
                   val s = List.foldl (fn ((d, r), acc) =>
-                    let val g = gcdInt (c, d)
-                    in Rational.+ (acc, Rational.make (IntInf.fromInt (g * g * r), IntInf.fromInt d)) end)
+                    let val gInf = IntInf.fromInt (gcdInt (c, d))
+                    in Rational.+ (acc, Rational.make (IntInf.* (IntInf.* (gInf, gInf), IntInf.fromInt r), IntInf.fromInt d)) end)
                     Rational.zero merged
                 in
                   Rational.sign s >= 0 andalso checkCusp (idx + 1)
@@ -1595,51 +1688,49 @@ struct
               else
                 let
                   val deg = maxN - valN
+                  val cArr = Array.array (deg + 1, i0)
+                  val () = List.app (fn (d, r) =>
+                    let
+                      val rd = IntInf.* (IntInf.fromInt r, IntInf.fromInt d)
+                      fun loopK k =
+                        let val dk = d * k
+                        in
+                          if dk > deg then ()
+                          else
+                            let
+                              val term = IntInf.* (rd, IntInf.fromInt k)
+                              fun loopMult idx =
+                                if idx > deg then ()
+                                else (Array.update (cArr, idx, IntInf.+ (Array.sub (cArr, idx), term));
+                                      loopMult (idx + dk))
+                            in
+                              loopMult dk;
+                              loopK (k + 1)
+                            end
+                        end
+                    in
+                      loopK 1
+                    end) merged
                   val arr = Array.array (deg + 1, i0)
                   val () = Array.update (arr, 0, i1)
-                  (* Multiply by (1 - q^{d*m})^r = exp(-r * ...) or direct sparse step *)
-                  fun mulByTerm (step : int, mult : int) =
-                    if mult > 0 then
-                      let
-                        fun rep 0 = ()
-                          | rep k =
-                              let
-                                fun down i =
-                                  if i < step then ()
-                                  else (Array.update (arr, i, IntInf.- (Array.sub (arr, i), Array.sub (arr, i - step)));
-                                        down (i - 1))
-                              in
-                                down deg;
-                                rep (k - 1)
-                              end
-                      in
-                        rep mult
-                      end
+                  fun fill nIdx =
+                    if nIdx > deg then ()
                     else
                       let
-                        fun rep 0 = ()
-                          | rep k =
-                              let
-                                fun up i =
-                                  if i > deg then ()
-                                  else (Array.update (arr, i, IntInf.+ (Array.sub (arr, i), Array.sub (arr, i - step)));
-                                        up (i + 1))
-                              in
-                                up step;
-                                rep (k - 1)
-                              end
+                        fun sumJ (j, acc) =
+                          if j > nIdx then acc
+                          else
+                            let val cj = Array.sub (cArr, j)
+                            in
+                              if cj = i0 then sumJ (j + 1, acc)
+                              else sumJ (j + 1, IntInf.+ (acc, IntInf.* (cj, Array.sub (arr, nIdx - j))))
+                            end
+                        val num = IntInf.~ (sumJ (1, i0))
                       in
-                        rep (~mult)
+                        Array.update (arr, nIdx, IntInf.quot (num, IntInf.fromInt nIdx));
+                        fill (nIdx + 1)
                       end
-                  fun applyPair (d, r) =
-                    let
-                      fun loopM m =
-                        if d * m > deg then ()
-                        else (mulByTerm (d * m, r); loopM (m + 1))
-                    in
-                      loopM 1
-                    end
-                  val () = List.app applyPair merged
+                  val () = fill 1
                 in
                   Vector.tabulate (maxN + 1, fn i =>
                     if i < valN then RatPoly.zero
@@ -2202,8 +2293,8 @@ struct
                                   case (n <= 10000, chiExpTabOpt) of
                                     (true, SOME tab) =>
                                       let
-                                        val stepInt = (d2 - d1) div gCInt
-                                        val tInt = ((stepInt * uPosInt) mod nRedInt + nRedInt) mod nRedInt
+                                        val stepMod = ((d2 - d1) div gCInt) mod nRedInt
+                                        val tInt = ((stepMod * uPosInt) mod nRedInt + nRedInt) mod nRedInt
                                         val yInt = ((d1 + cInt * tInt) mod n + n) mod n
                                       in
                                         Vector.sub (tab, yInt)
@@ -2365,29 +2456,6 @@ struct
       else (processIdx 0; Array.sub (tracesArr, numDivs - 1))
     end
 
-  fun traceForm (p0 : params) : form =
-    let
-      val p = normalizeParams ("ModForm.traceForm", p0)
-      val n = #level p
-      val w = #weight p
-      val (g, chi) = #nebentypus p
-      val cf = charFieldOf (g, chi)
-    in
-      if not (isIntegralWeight w) orelse not (checkParity p) then
-        makeForm (p, #poly cf, "0", NONE, fn maxN => Vector.tabulate (maxN + 1, fn _ => RatPoly.zero))
-      else
-        let
-          val k = IntInf.toInt (Rational.num w)
-        in
-          if k < 2 then
-            makeForm (p, #poly cf, "TraceForm(" ^ Int.toString n ^ ", " ^ Int.toString k ^ ")", NONE,
-              fn maxN => Vector.tabulate (maxN + 1, fn _ => RatPoly.zero))
-          else
-            makeForm (p, #poly cf, "TraceForm(" ^ Int.toString n ^ ", " ^ Int.toString k ^ ")", NONE,
-              fn maxN => newTracesVec (n, k, g, chi, cf, maxN))
-        end
-    end
-
   (* ---- Forward declarations / mutual space & dimension engine ---- *)
 
   fun sturmBoundRaw (n : int, w : Rational.t) : int =
@@ -2397,7 +2465,7 @@ struct
         val mu = muGamma0 n
         val kCeil = IntInf.fromInt (ceilWeight w)
       in
-        IntInf.toInt (IntInf.div (IntInf.* (mu, kCeil), i12))
+        safeToInt ("ModForm.sturm", IntInf.div (IntInf.* (mu, kCeil), i12))
       end
 
   (* Apply T_m to a q-series vector [a_0, ..., a_{m*maxN}] producing [b_0, ..., b_maxN] *)
@@ -2420,8 +2488,8 @@ struct
               in
                 if FactorInt.gcd (d, nInf) = i1 then
                   let
-                    val term = RatPoly.scale (Rational.fromIntInf (powInf (d, k - 1)),
-                                              evalChiField (cf, g, chi, d))
+                    val dPow = powRat (Rational.fromIntInf d, k - 1)
+                    val term = RatPoly.scale (dPow, evalChiField (cf, g, chi, d))
                   in
                     sumD (i + 1, addF (acc, term))
                   end
@@ -2445,10 +2513,10 @@ struct
                   if FactorInt.gcd (d, nInf) = i1 then
                     let
                       val dInt = IntInf.toInt d
-                      val idx = (r * m) div (dInt * dInt)
+                      val idx = (r div dInt) * (m div dInt)
                       val chD = evalChiField (cf, g, chi, d)
-                      val dPow = powInf (d, k - 1)
-                      val term = mulF (RatPoly.scale (Rational.fromIntInf dPow, chD),
+                      val dPow = powRat (Rational.fromIntInf d, k - 1)
+                      val term = mulF (RatPoly.scale (dPow, chD),
                                        Vector.sub (aVec, idx))
                     in
                       sumD (i + 1, addF (acc, term))
@@ -2460,32 +2528,33 @@ struct
           end)
     end
 
-  (* Apply T_{p^2} (or T_{m^2}) in half-integral weight *)
-  fun applyHeckeHalfPrimeSq (n : int, r : int, g : ZnStar.group, chi : ZnStar.dchar,
-                             cf : char_field, aVec : RatPoly.t vector, p : int, maxOut : int)
+  (* Apply T_{p^2} (or T_{m^2}) in half-integral weight over arbitrary coefficient field ctx *)
+  fun applyHeckeHalfPrimeSqCtx (n : int, r : int, ctx : RatPoly.t RingCtx.field_ctx,
+                                evalChi : IntInf.int -> RatPoly.t,
+                                aVec : RatPoly.t vector, p : int, maxOut : int)
         : RatPoly.t vector =
     let
       val pInf = IntInf.fromInt p
-      val p2 = p * p
+      val p2 = safeToInt ("ModForm.hecke", IntInf.* (pInf, pInf))
     in
       if n mod p = 0 then
         Vector.tabulate (maxOut + 1, fn m => Vector.sub (aVec, p2 * m))
       else
         let
-          val ctx = cfFieldCtx cf
           val addF = #add (#ring ctx)
           val mulF = #mul (#ring ctx)
-          val chiP = evalChiField (cf, g, chi, pInf)
+          val chiP = evalChi pInf
           val chiP2 = mulF (chiP, chiP)
           val sgnR = if r mod 2 = 0 then i1 else IntInf.~ i1
-          val pPow1 = powInf (pInf, r - 1)
-          val pPow2 = powInf (pInf, 2 * r - 1)
+          val pRat = Rational.fromIntInf pInf
+          val pPow1 = powRat (pRat, r - 1)
+          val pPow2 = powRat (pRat, 2 * r - 1)
         in
           Vector.tabulate (maxOut + 1, fn m =>
             if m = 0 then
               let
                 val a0 = Vector.sub (aVec, 0)
-                val factor = addF (RatPoly.one, RatPoly.scale (Rational.fromIntInf pPow2, chiP2))
+                val factor = addF (RatPoly.one, RatPoly.scale (pPow2, chiP2))
               in
                 mulF (factor, a0)
               end
@@ -2496,11 +2565,11 @@ struct
                 val t2 =
                   if kron = 0 then RatPoly.zero
                   else
-                    mulF (RatPoly.scale (Rational.fromIntInf (IntInf.* (IntInf.fromInt kron, pPow1)), chiP),
+                    mulF (RatPoly.scale (Rational.* (Rational.fromInt kron, pPow1), chiP),
                           Vector.sub (aVec, m))
                 val t3 =
                   if m mod p2 = 0 then
-                    mulF (RatPoly.scale (Rational.fromIntInf pPow2, chiP2),
+                    mulF (RatPoly.scale (pPow2, chiP2),
                           Vector.sub (aVec, m div p2))
                   else RatPoly.zero
               in
@@ -2509,63 +2578,84 @@ struct
         end
     end
 
-  fun applyHeckeHalfToVec (n : int, r : int, g : ZnStar.group, chi : ZnStar.dchar,
-                           cf : char_field, genSrc : int -> RatPoly.t vector, m : int, maxOut : int)
+  fun applyHeckeHalfToVecCtx (n : int, r : int, ctx : RatPoly.t RingCtx.field_ctx,
+                              evalChi : IntInf.int -> RatPoly.t,
+                              genSrc : int -> RatPoly.t vector, m : int, maxOut : int)
         : RatPoly.t vector =
     let
       val isq =
-        let
-          val mInf = IntInf.fromInt m
-          val r0 = IntInf.toInt (IntInf.fromInt m)
-          fun search (lo, hi) =
-            if lo > hi then ~1
-            else
-              let val mid = (lo + hi) div 2
-              in
-                if mid * mid = m then mid
-                else if mid * mid < m then search (mid + 1, hi)
-                else search (lo, mid - 1)
-              end
-          val _ = (mInf, r0)
-        in
-          if m < 1 then ~1 else search (1, m)
-        end
+        if m < 1 then ~1
+        else
+          let
+            val mInf = IntInf.fromInt m
+            fun search (lo, hi) =
+              if IntInf.> (lo, hi) then ~1
+              else
+                let
+                  val mid = IntInf.div (IntInf.+ (lo, hi), i2)
+                  val sq = IntInf.* (mid, mid)
+                in
+                  if sq = mInf then IntInf.toInt mid
+                  else if IntInf.< (sq, mInf) then search (IntInf.+ (mid, i1), hi)
+                  else search (lo, IntInf.- (mid, i1))
+                end
+          in
+            search (i1, mInf)
+          end
     in
       if isq < 0 then Vector.tabulate (maxOut + 1, fn _ => RatPoly.zero)
       else if isq = 1 then genSrc maxOut
       else
         let
           val {factors, ...} = FactorInt.factorInt (IntInf.fromInt isq)
-          val ctx = cfFieldCtx cf
           val subF = #sub (#ring ctx)
           val mulF = #mul (#ring ctx)
           fun applyPP (p : int, e : int, need : int, src : int -> RatPoly.t vector) : RatPoly.t vector =
             if e = 0 then src need
             else if e = 1 then
-              let val big = src (p * p * need)
-              in applyHeckeHalfPrimeSq (n, r, g, chi, cf, big, p, need) end
+              let
+                val pInf = IntInf.fromInt p
+                val maxIn = safeToInt ("ModForm.hecke", IntInf.* (IntInf.* (pInf, pInf), IntInf.fromInt need))
+                val big = src maxIn
+              in
+                applyHeckeHalfPrimeSqCtx (n, r, ctx, evalChi, big, p, need)
+              end
             else if n mod p = 0 then
               let
                 val p2e = powInf (IntInf.fromInt p, 2 * e)
-                val p2eInt = IntInf.toInt p2e
-                val big = src (p2eInt * need)
+                val p2eInt = safeToInt ("ModForm.hecke", p2e)
+                val maxIn = safeToInt ("ModForm.hecke", IntInf.* (p2e, IntInf.fromInt need))
+                val big = src maxIn
               in
                 Vector.tabulate (need + 1, fn j => Vector.sub (big, p2eInt * j))
               end
             else
-              (* T_{p^{2e}} = T_{p^2} T_{p^{2(e-1)}} - chi(p^2) p^{2r-1} T_{p^{2(e-2)}} *)
+              (* Iterative O(e) recurrence: T_{p^{2j}} = T_{p^2} T_{p^{2(j-1)}} - chi(p^2) p^{2r-1} T_{p^{2(j-2)}} *)
               let
                 val pInf = IntInf.fromInt p
-                val chiP = evalChiField (cf, g, chi, pInf)
+                val p2Inf = IntInf.* (pInf, pInf)
+                val p2 = safeToInt ("ModForm.hecke", p2Inf)
+                val chiP = evalChi pInf
                 val chiP2 = mulF (chiP, chiP)
-                val pPow2 = powInf (pInf, 2 * r - 1)
-                val coeff = RatPoly.scale (Rational.fromIntInf pPow2, chiP2)
-                val vPrev2 = applyPP (p, e - 2, need, src)
-                val vPrev1 = applyPP (p, e - 1, p * p * need, src)
-                val vTp2Prev1 = applyHeckeHalfPrimeSq (n, r, g, chi, cf, vPrev1, p, need)
+                val pPow2 = powRat (Rational.fromIntInf pInf, 2 * r - 1)
+                val coeff = RatPoly.scale (pPow2, chiP2)
+                val maxIn = safeToInt ("ModForm.hecke", IntInf.* (powInf (pInf, 2 * e), IntInf.fromInt need))
+                val need1 = safeToInt ("ModForm.hecke", IntInf.* (powInf (pInf, 2 * (e - 1)), IntInf.fromInt need))
+                val v0 = src maxIn
+                val v1 = applyHeckeHalfPrimeSqCtx (n, r, ctx, evalChi, v0, p, need1)
+                fun step (j, vPrev2, vPrev1, curNeed) =
+                  if j > e then vPrev1
+                  else
+                    let
+                      val nextNeed = curNeed div p2
+                      val vTp2 = applyHeckeHalfPrimeSqCtx (n, r, ctx, evalChi, vPrev1, p, nextNeed)
+                      val vCur = Vector.tabulate (nextNeed + 1, fn idx =>
+                        subF (Vector.sub (vTp2, idx), mulF (coeff, Vector.sub (vPrev2, idx))))
+                    in
+                      step (j + 1, vPrev1, vCur, nextNeed)
+                    end
               in
-                Vector.tabulate (need + 1, fn j =>
-                  subF (Vector.sub (vTp2Prev1, j), mulF (coeff, Vector.sub (vPrev2, j))))
+                step (2, v0, v1, need1)
               end
           fun foldPrimes ([], need, src) = src need
             | foldPrimes ((pInf, e) :: rest, need, src) =
@@ -2577,6 +2667,11 @@ struct
           foldPrimes (factors, maxOut, genSrc)
         end
     end
+
+  fun applyHeckeHalfToVec (n : int, r : int, g : ZnStar.group, chi : ZnStar.dchar,
+                           cf : char_field, genSrc : int -> RatPoly.t vector, m : int, maxOut : int)
+        : RatPoly.t vector =
+    applyHeckeHalfToVecCtx (n, r, cfFieldCtx cf, fn x => evalChiField (cf, g, chi, x), genSrc, m, maxOut)
 
   (* ---- Field-aware basic form operations ---- *)
 
@@ -2609,7 +2704,7 @@ struct
         val n0 = #level p0
         val w0 = #weight p0
         val (g0, c0) = #nebentypus p0
-        val nNew = n0 * d
+        val nNew = safeToInt ("ModForm.bd", IntInf.* (IntInf.fromInt n0, IntInf.fromInt d))
         val nebNew =
           if isIntegralWeight w0 then
             ZnStar.charInduce (g0, c0, IntInf.fromInt nNew)
@@ -3069,36 +3164,44 @@ struct
     end
 
   fun twist (f : form, disc : IntInf.int) : form =
-    let
-      val (p0, fp) = params f
-      val n0 = #level p0
-      val (dFund, _) = ArithFn.coreDisc disc
-      val mD = IntInf.toInt (IntInf.abs dFund)
-    in
-      if mD = 1 then f
-      else
-        let
-          val condChi = IntInf.toInt (ZnStar.charConductor (#nebentypus p0))
-          val nNew = lcmInt (n0, lcmInt (mD * mD, condChi * mD))
-          val nebNew = ZnStar.charInduce (#1 (#nebentypus p0), #2 (#nebentypus p0), IntInf.fromInt nNew)
-          val pNew = {level = nNew, weight = #weight p0, nebentypus = nebNew}
-          fun gen (maxN : int) : RatPoly.t vector =
-            let val v = ensureCoefs (f, maxN)
-            in
-              Vector.tabulate (maxN + 1, fn n =>
-                if n = 0 then RatPoly.zero
-                else
-                  let val k = ArithFn.kronecker (disc, IntInf.fromInt n)
-                  in
-                    if k = 0 then RatPoly.zero
-                    else if k = 1 then Vector.sub (v, n)
-                    else RatPoly.neg (Vector.sub (v, n))
-                  end)
-            end
-        in
-          makeForm (pNew, fp, "Twist(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, gen)
-        end
-    end
+    if disc = i0 then
+      MathError.raiseError (MathError.Domain, "ModForm.twist", "twist discriminant must be non-zero")
+    else if disc = i1 then f
+    else
+      let
+        val (p0, fp) = params f
+        val n0 = #level p0
+        val dFund = kroneckerFundDisc disc
+        val condD = IntInf.abs dFund
+        val radDisc =
+          let
+            val {factors, ...} = FactorInt.factorInt (IntInf.abs disc)
+          in
+            List.foldl (fn ((p, _), acc) => IntInf.* (acc, p)) i1 factors
+          end
+        val mEff = FactorInt.lcm (condD, radDisc)
+        val condChi = ZnStar.charConductor (#nebentypus p0)
+        val nNewInf = FactorInt.lcm (IntInf.fromInt n0,
+                        FactorInt.lcm (IntInf.* (mEff, mEff), IntInf.* (condChi, mEff)))
+        val nNew = safeToInt ("ModForm.twist", nNewInf)
+        val nebNew = ZnStar.charInduce (#1 (#nebentypus p0), #2 (#nebentypus p0), nNewInf)
+        val pNew = {level = nNew, weight = #weight p0, nebentypus = nebNew}
+        fun gen (maxN : int) : RatPoly.t vector =
+          let val v = ensureCoefs (f, maxN)
+          in
+            Vector.tabulate (maxN + 1, fn n =>
+              if n = 0 then RatPoly.zero
+              else
+                let val k = ArithFn.kronecker (disc, IntInf.fromInt n)
+                in
+                  if k = 0 then RatPoly.zero
+                  else if k = 1 then Vector.sub (v, n)
+                  else RatPoly.neg (Vector.sub (v, n))
+                end)
+          end
+      in
+        makeForm (pNew, fp, "Twist(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, gen)
+      end
 
   (* ---- Space representation & recursive basis construction ---- *)
 
@@ -3121,15 +3224,152 @@ struct
       val (g, chi) = #nebentypus p
       val k = IntInf.toInt (Rational.num w)
       val cond = IntInf.toInt (ZnStar.charConductor (g, chi))
+      val cf = charFieldOf (g, chi)
+      val ctx = cfFieldCtx cf
+      val divsN = FactorInt.divisors (IntInf.fromInt n)
+      (* Project a form over Q(zeta_{ordAll}) down to K_chi = Q(zeta_{#order cf}) *)
+      fun projectToCF (bf : form, ordAll : int) : form list * bool =
+        let
+          val (bp, _) = params bf
+          val bp' = {level = n, weight = #weight bp, nebentypus = (g, chi)}
+          val cfAll : char_field =
+            if ordAll <= 2 then {order = ordAll, poly = IntPoly.x, rpoly = RatPoly.x, isRat = true}
+            else
+              let val cp = cycloPoly ordAll
+              in {order = ordAll, poly = cp, rpoly = RatPoly.fromIntPoly cp, isRat = false} end
+        in
+          case embedCycloOpt (cfAll, cf) of
+            SOME emb =>
+              ([makeForm (bp', #poly cf, describe bf, NONE, fn mx => Vector.map emb (ensureCoefs (bf, mx)))], false)
+          | NONE =>
+              if #isRat cf then
+                let
+                  val phiAll = IntPoly.degree (#poly cfAll)
+                  val forms = List.tabulate (phiAll, fn j =>
+                    makeForm (bp', #poly cf, describe bf ^ "[" ^ Int.toString j ^ "]", NONE,
+                      fn mx =>
+                        let val v = ensureCoefs (bf, mx)
+                        in Vector.map (fn rp => RatPoly.const (RatPoly.coeff (rp, j))) v end))
+                in
+                  (forms, true)
+                end
+              else
+                let
+                  val ordChi = #order cf
+                  val ordBig = lcmInt (ordChi, ordAll)
+                  val cpBig = cycloPoly ordBig
+                  val cfBig : char_field = {order = ordBig, poly = cpBig, rpoly = RatPoly.fromIntPoly cpBig, isRat = false}
+                  val phiChi = IntPoly.degree (#poly cf)
+                  val phiBig = IntPoly.degree cpBig
+                  val embAllBig = Option.valOf (embedCycloOpt (cfAll, cfBig))
+                  val embChiBig = Option.valOf (embedCycloOpt (cf, cfBig))
+                  val eMat = ratMatFromColVecs (List.tabulate (phiChi, fn j =>
+                    let val pj = embChiBig (RatPoly.pow (RatPoly.x, j))
+                    in Vector.tabulate (phiBig, fn a => RatPoly.coeff (pj, a)) end), phiBig)
+                  val eT = RatMat.transpose eMat
+                  val eTe = RatMat.mul (eT, eMat)
+                  val eTeInv = Option.valOf (RatMat.inverseImage (eTe, RatMat.identity phiChi))
+                  val leftInv = RatMat.mul (eTeInv, eT)
+                  val hElems = List.filter (fn u => gcdInt (u, ordBig) = 1 andalso (u - 1) mod ordChi = 0)
+                                 (List.tabulate (ordBig, fn u => u))
+                  val trOfMon = Vector.tabulate (2 * phiBig, fn m =>
+                    let
+                      val sPoly = List.foldl (fn (u, acc) =>
+                        let
+                          val e = (m * u) mod ordBig
+                          val mon = #2 (RatPoly.divRem (RatPoly.pow (RatPoly.x, e), #rpoly cfBig))
+                        in
+                          RatPoly.add (acc, mon)
+                        end) RatPoly.zero hElems
+                    in
+                      RatPoly.fromCoeffs (Vector.tabulate (phiChi, fn r =>
+                        List.foldl (fn (a, acc) =>
+                          Rational.+ (acc, Rational.* (RatMat.sub (leftInv, r, a), RatPoly.coeff (sPoly, a))))
+                          Rational.zero (List.tabulate (phiBig, fn a => a))))
+                    end)
+                  val forms = List.tabulate (phiBig, fn j =>
+                    makeForm (bp', #poly cf, describe bf ^ "[" ^ Int.toString j ^ "]", NONE,
+                      fn mx =>
+                        let val vBig = Vector.map embAllBig (ensureCoefs (bf, mx))
+                        in
+                          Vector.map (fn rp =>
+                            List.foldl (fn (a, acc) =>
+                              let val ca = RatPoly.coeff (rp, a)
+                              in
+                                if Rational.isZero ca then acc
+                                else RatPoly.add (acc, RatPoly.scale (ca, Vector.sub (trOfMon, j + a)))
+                              end) RatPoly.zero (List.tabulate (phiBig, fn a => a))) vBig
+                        end))
+                in
+                  (forms, true)
+                end
+        end
+      fun collectCharPairs (skipTrivPair : bool) : form list * bool =
+        let
+          val anyProj = ref false
+          val primPairs =
+            List.concat (List.tabulate (Vector.length divsN, fn i =>
+              let
+                val f1 = IntInf.toInt (Vector.sub (divsN, i))
+                val rem1 = n div f1
+                val divsR = FactorInt.divisors (IntInf.fromInt rem1)
+                val ps1 = if skipTrivPair andalso f1 = 1 then [] else allPrimitiveChars f1
+              in
+                if List.null ps1 then []
+                else
+                  List.concat (List.tabulate (Vector.length divsR, fn j =>
+                    let
+                      val f2 = IntInf.toInt (Vector.sub (divsR, j))
+                    in
+                      if (k = 1 andalso f2 < f1) orelse (skipTrivPair andalso f2 = 1) then []
+                      else
+                        let val ps2 = allPrimitiveChars f2
+                        in
+                          List.concat (List.map (fn gc1 =>
+                            List.concat (List.mapPartial (fn gc2 =>
+                              let
+                                val keepOrder =
+                                  if k = 1 andalso f1 = f2 then
+                                    ZnStar.conreyExp gc1 <= ZnStar.conreyExp gc2
+                                  else true
+                              in
+                                if not keepOrder then NONE
+                                else
+                                  let
+                                    val prod = mulChars (n, gc1, gc2)
+                                  in
+                                    if charsEqual (prod, (g, chi)) then
+                                      let
+                                        val ord1 = IntInf.toInt (ZnStar.charOrder gc1)
+                                        val ord2 = IntInf.toInt (ZnStar.charOrder gc2)
+                                        val ordAll = lcmInt (ord1, ord2)
+                                        val eForm = eisenstein (k, gc1, gc2)
+                                        val rem2 = rem1 div f2
+                                        val divsT = FactorInt.divisors (IntInf.fromInt rem2)
+                                      in
+                                        SOME (List.concat (List.tabulate (Vector.length divsT, fn ti =>
+                                          let
+                                            val t = IntInf.toInt (Vector.sub (divsT, ti))
+                                            val bf = bd (eForm, t)
+                                            val (fs, didProj) = projectToCF (bf, ordAll)
+                                          in
+                                            if didProj then anyProj := true else ();
+                                            fs
+                                          end)))
+                                      end
+                                    else NONE
+                                  end
+                              end) ps2)) ps1)
+                        end
+                    end))
+              end))
+        in
+          (primPairs, !anyProj)
+        end
     in
       if not (isIntegralWeight w) orelse not (checkParity p) orelse k < 1 then []
       else if k = 2 andalso cond = 1 then
-        (* E_2^*(t) = - (1/24) * (E_2(z) - t * E_2(t z)) normalized with a_1 = 1?
-           Actually E_2(z) - t * E_2(t z) normalized to a_1 = 1 (when t > 1):
-           E_2(z) = 1 - 24 sum sigma_1(n) q^n, so (E_2(t z) - (1/t) E_2(z)) * (t / 24)
-           gives a_0 = (t - 1) / 24, a_1 = 1, a_n = sigma_1(n) - t * sigma_1(n/t)! *)
         let
-          val divs = FactorInt.divisors (IntInf.fromInt n)
           val e2 = ek 2
           fun mkE2Star t =
             let
@@ -3151,77 +3391,31 @@ struct
               makeForm (pT, IntPoly.x, "E2*(" ^ Int.toString t ^ ")", NONE, gen)
             end
           fun collect (i, acc) =
-            if i >= Vector.length divs then List.rev acc
+            if i >= Vector.length divsN then List.rev acc
             else
-              let val t = IntInf.toInt (Vector.sub (divs, i))
+              let val t = IntInf.toInt (Vector.sub (divsN, i))
               in if t > 1 then collect (i + 1, mkE2Star t :: acc) else collect (i + 1, acc) end
+          val e2Stars = collect (0, [])
+          val (extraCands, _) = collectCharPairs true
         in
-          collect (0, [])
+          if List.null extraCands then e2Stars
+          else
+            let
+              val allCands = e2Stars @ extraCands
+              val bSturm = Int.max (List.length allCands + 4, sturmBoundRaw (n, w) + 2)
+              val vecs = List.map (fn frm => (frm, ensureCoefs (frm, bSturm))) allCands
+              val kept = incrementalPivotFilter (ctx, vecs, List.length allCands)
+            in
+              List.map #1 kept
+            end
         end
       else
         let
-          val cf = charFieldOf (g, chi)
-          val divsN = FactorInt.divisors (IntInf.fromInt n)
-          (* Cache primitive characters by modulus *)
-          fun primsFor f = allPrimitiveChars f
-          val primPairs =
-            List.concat (List.tabulate (Vector.length divsN, fn i =>
-              let
-                val f1 = IntInf.toInt (Vector.sub (divsN, i))
-                val ps1 = primsFor f1
-                val rem1 = n div f1
-                val divsR = FactorInt.divisors (IntInf.fromInt rem1)
-              in
-                List.concat (List.tabulate (Vector.length divsR, fn j =>
-                  let
-                    val f2 = IntInf.toInt (Vector.sub (divsR, j))
-                  in
-                    if k = 1 andalso f2 < f1 then []
-                    else
-                      let val ps2 = primsFor f2
-                      in
-                        List.concat (List.map (fn gc1 =>
-                          List.mapPartial (fn gc2 =>
-                            let
-                              val keepOrder =
-                                if k = 1 andalso f1 = f2 then
-                                  ZnStar.conreyExp gc1 <= ZnStar.conreyExp gc2
-                                else true
-                            in
-                              if not keepOrder then NONE
-                              else
-                                let
-                                  val prod = mulChars (n, gc1, gc2)
-                                in
-                                  if charsEqual (prod, (g, chi)) then
-                                    let
-                                      val eForm = eisenstein (k, gc1, gc2)
-                                      val rem2 = rem1 div f2
-                                      val divsT = FactorInt.divisors (IntInf.fromInt rem2)
-                                    in
-                                      SOME (List.tabulate (Vector.length divsT, fn ti =>
-                                        let
-                                          val t = IntInf.toInt (Vector.sub (divsT, ti))
-                                          val bf = bd (eForm, t)
-                                          val (bp, bfp) = params bf
-                                          val bp' = {level = n, weight = #weight bp, nebentypus = (g, chi)}
-                                        in
-                                          makeForm (bp', bfp, describe bf, NONE, fn mx => ensureCoefs (bf, mx))
-                                        end))
-                                    end
-                                  else NONE
-                                end
-                            end) ps2) ps1)
-                      end
-                  end))
-              end))
-          val allCands = List.concat primPairs
-          (* Ensure linear independence & exact order via pivot filter if needed *)
-          val bSturm = Int.max (List.length allCands + 4, sturmBoundRaw (n, w) + 2)
-          val ctx = cfFieldCtx cf
+          val (allCands, anyProj) = collectCharPairs false
         in
-          if #isRat cf andalso k <> 1 then
+          if anyProj then
             let
+              val bSturm = Int.max (List.length allCands + 4, sturmBoundRaw (n, w) + 2)
               val vecs = List.map (fn frm => (frm, ensureCoefs (frm, bSturm))) allCands
               val kept = incrementalPivotFilter (ctx, vecs, List.length allCands)
             in
@@ -5526,7 +5720,7 @@ struct
   fun toBasis (Space s, f : form) : Rational.t vector option =
     let
       val p = #params s
-      val (pf, _) = params f
+      val (pf, fpF) = params f
       val n = #level p
       val w = #weight p
     in
@@ -5564,16 +5758,40 @@ struct
                   chk 0 andalso basisAllRat rest
                 end
         in
-          if not (allRat 0) orelse not (basisAllRat bs) then NONE
-          else
+          if allRat 0 andalso basisAllRat bs then
             let
-              val rhs = ratMatFromColVecs ([Vector.map (fn p => RatPoly.coeff (p, 0)) vf], b + 1)
+              val rhs = ratMatFromColVecs ([Vector.map (fn rp => RatPoly.coeff (rp, 0)) vf], b + 1)
               val mat = ratMatFromColVecs (List.map (fn bi =>
-                Vector.map (fn p => RatPoly.coeff (p, 0)) (ensureCoefs (bi, b))) bs, b + 1)
+                Vector.map (fn rp => RatPoly.coeff (rp, 0)) (ensureCoefs (bi, b))) bs, b + 1)
             in
               case RatMat.inverseImage (mat, rhs) of
                 NONE => NONE
               | SOME sol => SOME (Vector.tabulate (#dimVal s, fn r => RatMat.sub (sol, r, 0)))
+            end
+          else
+            let
+              val cf = charFieldOf (#nebentypus p)
+            in
+              if #isRat cf then NONE
+              else if fpF <> #poly cf andalso IntPoly.degree fpF > 1 then NONE
+              else
+                let
+                  val phiChi = IntPoly.degree (#poly cf)
+                  val nRows = (b + 1) * phiChi
+                  fun flattenVec (v : RatPoly.t vector) : Rational.t vector =
+                    Vector.tabulate (nRows, fn idx =>
+                      RatPoly.coeff (Vector.sub (v, idx div phiChi), idx mod phiChi))
+                  val vfFlat =
+                    if IntPoly.degree fpF <= 1 then
+                      flattenVec (Vector.map (fn rp => RatPoly.const (RatPoly.coeff (rp, 0))) vf)
+                    else flattenVec vf
+                  val rhs = ratMatFromColVecs ([vfFlat], nRows)
+                  val mat = ratMatFromColVecs (List.map (fn bi => flattenVec (ensureCoefs (bi, b))) bs, nRows)
+                in
+                  case RatMat.inverseImage (mat, rhs) of
+                    NONE => NONE
+                  | SOME sol => SOME (Vector.tabulate (#dimVal s, fn r => RatMat.sub (sol, r, 0)))
+                end
             end
         end
     end
@@ -5599,7 +5817,9 @@ struct
             if fp = #poly cf then
               let
                 fun gen (maxOut : int) : RatPoly.t vector =
-                  let val big = ensureCoefs (f, maxOut * m)
+                  let
+                    val maxIn = safeToInt ("ModForm.hecke", IntInf.* (IntInf.fromInt maxOut, IntInf.fromInt m))
+                    val big = ensureCoefs (f, maxIn)
                   in applyHeckeIntegralToVec (n, k, g, chi, cf, big, m, maxOut) end
               in
                 makeForm (p, fp, "T_" ^ Int.toString m ^ "(" ^ describe f ^ ")", NONE, gen)
@@ -5616,7 +5836,8 @@ struct
                 val divsM = FactorInt.divisors mInf
                 fun gen (maxOut : int) : RatPoly.t vector =
                   let
-                    val big = ensureCoefs (f, maxOut * m)
+                    val maxIn = safeToInt ("ModForm.hecke", IntInf.* (IntInf.fromInt maxOut, mInf))
+                    val big = ensureCoefs (f, maxIn)
                     val b0 =
                       let
                         fun sumD (i, acc) =
@@ -5627,7 +5848,8 @@ struct
                               if FactorInt.gcd (d, nInf) = i1 then
                                 let
                                   val chD = embChi (evalChiField (cf, g, chi, d))
-                                  val term = RatPoly.scale (Rational.fromIntInf (powInf (d, k - 1)), chD)
+                                  val dPow = powRat (Rational.fromIntInf d, k - 1)
+                                  val term = RatPoly.scale (dPow, chD)
                                 in
                                   sumD (i + 1, addU (acc, term))
                                 end
@@ -5651,10 +5873,10 @@ struct
                                 if FactorInt.gcd (d, nInf) = i1 then
                                   let
                                     val dInt = IntInf.toInt d
-                                    val idx = (r * m) div (dInt * dInt)
+                                    val idx = (r div dInt) * (m div dInt)
                                     val chD = embChi (evalChiField (cf, g, chi, d))
-                                    val dPow = powInf (d, k - 1)
-                                    val term = mulU (RatPoly.scale (Rational.fromIntInf dPow, chD),
+                                    val dPow = powRat (Rational.fromIntInf d, k - 1)
+                                    val term = mulU (RatPoly.scale (dPow, chD),
                                                      embF (Vector.sub (big, idx)))
                                   in
                                     sumD (i + 1, addU (acc, term))
@@ -5672,13 +5894,22 @@ struct
         else
           let
             val r = (twoWeight w - 1) div 2
-            val cfUse : char_field =
-              if #isRat cf andalso IntPoly.degree fp > 1 then
-                {order = #order cf, poly = fp, rpoly = RatPoly.fromIntPoly fp, isRat = false}
-              else cf
           in
-            makeForm (p, fp, "T_" ^ Int.toString m ^ "(" ^ describe f ^ ")", NONE,
-              fn maxOut => applyHeckeHalfToVec (n, r, g, chi, cfUse, fn req => ensureCoefs (f, req), m, maxOut))
+            if fp = #poly cf then
+              makeForm (p, fp, "T_" ^ Int.toString m ^ "(" ^ describe f ^ ")", NONE,
+                fn maxOut => applyHeckeHalfToVec (n, r, g, chi, cf, fn req => ensureCoefs (f, req), m, maxOut))
+            else
+              let
+                val (fpU, embF, embChi) = unifyFields (fp, #poly cf)
+                val ctxU = ratPolyFieldCtx (RatPoly.fromIntPoly fpU)
+              in
+                makeForm (p, fpU, "T_" ^ Int.toString m ^ "(" ^ describe f ^ ")", NONE,
+                  fn maxOut =>
+                    applyHeckeHalfToVecCtx (n, r, ctxU,
+                      fn x => embChi (evalChiField (cf, g, chi, x)),
+                      fn req => Vector.map embF (ensureCoefs (f, req)),
+                      m, maxOut))
+              end
           end
       end
 
@@ -6285,16 +6516,7 @@ struct
             val pCand = List.find (fn q => n mod q <> 0) [2, 5, 11, 17, 23, 29, 41, 47, 53, 59, 71, 83, 89, 101]
             val chi3 = mulChars (n, (g, chi), kroneckerChar (IntInf.~ i3, n))
             val cf3 = charFieldOf chi3
-            val emb3Opt : (RatPoly.t -> RatPoly.t) option =
-              if #isRat cf3 then SOME (fn rp => RatPoly.const (RatPoly.coeff (rp, 0)))
-              else if #poly cf3 = #poly cf then SOME (fn rp => rp)
-              else if #order cf = 2 * (#order cf3) andalso (#order cf3) mod 2 = 1 then
-                let val y2 = RatPoly.fromCoeffs (Vector.fromList [Rational.zero, Rational.zero, Rational.one])
-                in SOME (fn rp => #2 (RatPoly.divRem (RatPoly.subst (rp, y2), #rpoly cf))) end
-              else if #order cf3 = 2 * (#order cf) andalso (#order cf) mod 2 = 1 then
-                let val negY = RatPoly.neg RatPoly.x
-                in SOME (fn rp => #2 (RatPoly.divRem (RatPoly.subst (rp, negY), #rpoly cf))) end
-              else NONE
+            val emb3Opt : (RatPoly.t -> RatPoly.t) option = embedCycloOpt (cf3, cf)
           in
             case (pCand, emb3Opt) of
               (SOME pHecke, SOME emb3) =>
@@ -7908,41 +8130,33 @@ struct
           (* k = 1/2: Serre-Stark *)
           let
             val m4 = n div 4
-            val divsM = FactorInt.divisors (IntInf.fromInt m4)
+            val m4Inf = IntInf.fromInt m4
+            val divsM = FactorInt.divisors m4Inf
             val th0 = theta NONE
             val forms =
-              List.concat (List.tabulate (Vector.length divsM, fn i =>
+              List.mapPartial (fn tInf =>
                 let
-                  val t = IntInf.toInt (Vector.sub (divsM, i))
-                  val rem = m4 div t
-                  val remDivs = FactorInt.divisors (IntInf.fromInt rem)
-                  val xt = kroneckerChar (IntInf.fromInt t, n)
+                  val t = IntInf.toInt tInf
+                  val remInf = IntInf.quot (m4Inf, tInf)
+                  val xt = kroneckerChar (tInf, n)
+                  val prodC = mulChars (n, (g, chi), xt)
+                  val (gPsi, cPsi) = ZnStar.charToPrimitive prodC
+                  val rInf = ZnStar.modulus gPsi
+                  val rSq = IntInf.* (rInf, rInf)
                 in
-                  List.concat (List.tabulate (Vector.length remDivs, fn j =>
-                    let val r = IntInf.toInt (Vector.sub (remDivs, j))
+                  if IntInf.mod (remInf, rSq) = i0 then
+                    let
+                      val thForm = if rInf = i1 then th0 else theta (SOME (gPsi, cPsi))
+                      val bForm = bd (thForm, t)
+                      val (bp, _) = params bForm
+                      val cfB = charFieldOf (#nebentypus bp)
+                      val emb = case embedCycloOpt (cfB, cf) of SOME e => e | NONE => (fn rp => rp)
                     in
-                      if rem mod (r * r) = 0 then
-                        let val prims = allPrimitiveChars r
-                        in
-                          List.mapPartial (fn (gr, cr) =>
-                            let
-                              val indR = ZnStar.charInduce (gr, cr, IntInf.fromInt n)
-                              val prodC = mulChars (n, indR, xt)
-                            in
-                              if charsEqual (prodC, (g, chi)) then
-                                let
-                                  val thForm = if r = 1 then th0 else theta (SOME (gr, cr))
-                                  val bForm = bd (thForm, t)
-                                  val (_, bfp) = params bForm
-                                in
-                                  SOME (makeForm (p, bfp, describe bForm, NONE, fn mx => ensureCoefs (bForm, mx)))
-                                end
-                              else NONE
-                            end) prims
-                        end
-                      else []
-                    end))
-                end))
+                      SOME (makeForm (p, #poly cf, describe bForm, NONE,
+                            fn mx => Vector.map emb (ensureCoefs (bForm, mx))))
+                    end
+                  else NONE
+                end) (List.tabulate (Vector.length divsM, fn i => Vector.sub (divsM, i)))
             val outForms = if kind = Cuspidal then [] else forms
           in
             Space {params = p, kind = kind, dimVal = List.length outForms, basisForms = outForms,
@@ -7969,20 +8183,30 @@ struct
                       val chD = kroneckerChar (IntInf.fromInt d, n)
                       val chNeed0 = mulChars (n, (g, chi), invChar chD)
                       val chNeed = if m mod 2 = 1 then mulChars (n, chNeed0, m4Char) else chNeed0
+                      val cfNeed = charFieldOf chNeed
+                      val embNeed = case embedCycloOpt (cfNeed, cf) of SOME e => e | NONE => (fn rp => rp)
                       val Space spM = buildSpace ({level = n, weight = Rational.fromInt m, nebentypus = chNeed}, FullSpace)
                     in
-                      List.map (fn fm => mul (thD, fm)) (#basisForms spM)
+                      List.map (fn fm =>
+                        let val pr = mul (thD, fm)
+                        in
+                          makeForm (p, #poly cf, describe pr, NONE,
+                            fn mx => Vector.map embNeed (ensureCoefs (pr, mx)))
+                        end) (#basisForms spM)
                     end))
                 val fromEh =
-                  if m >= 2 andalso ZnStar.charConductor (g, chi) = i1 then
+                  if m >= 2 then
                     let val hK = eh w
                     in
                       List.mapPartial (fn dInf =>
                         let val d = IntInf.toInt dInf
                         in
-                          if IntInf.mod (IntInf.fromInt m4, IntInf.* (dInf, dInf)) = i0 andalso
-                             charsEqual (kroneckerChar (dInf, n), (g, chi)) then
-                            SOME (bd (hK, d))
+                          if charsEqual (kroneckerChar (dInf, n), (g, chi)) then
+                            let val bForm = bd (hK, d)
+                            in
+                              SOME (makeForm (p, #poly cf, describe bForm, NONE,
+                                fn mx => ensureCoefs (bForm, mx)))
+                            end
                           else NONE
                         end) (List.tabulate (Vector.length divsM4, fn i => Vector.sub (divsM4, i)))
                     end
@@ -8016,38 +8240,63 @@ struct
               Space {params = p, kind = FullSpace, dimVal = List.length fullForms, basisForms = fullForms,
                      newForms = [], oldParts = [], eisForms = []}
             else
-              (* Extract Cuspidal via f * theta in S_{m+1} (and f * theta(4z) in S_{m+1} when 16 | N) *)
+              (* Extract Cuspidal via f * theta in S_{m+1} (plus f * theta(4z) when 16 | N,
+                 and f * theta(2z) when N = 8 mod 16 and 8 | cond(chi), where cusp 1/2 is regular) *)
               let
                 val chiProd = if (m + 1) mod 2 = 0 then (g, chi) else mulChars (n, (g, chi), m4Char)
+                val cfProd = charFieldOf chiProd
+                val embProd = case embedCycloOpt (cfProd, cf) of SOME e => e | NONE => (fn rp => rp)
                 val Space spCusp = buildIntegralSpaceGE2 ({level = n, weight = Rational.fromInt (m + 1), nebentypus = chiProd}, m + 1, Cuspidal)
                 val Space spEis = buildIntegralSpaceGE2 ({level = n, weight = Rational.fromInt (m + 1), nebentypus = chiProd}, m + 1, Eisenstein)
                 val bNext = sturmBoundRaw (n, Rational.fromInt (m + 1)) + 2
-                val cuspCols = List.map (fn f => ensureCoefs (f, bNext)) (#basisForms spCusp)
-                val eisCols = List.map (fn f => ensureCoefs (f, bNext)) (#basisForms spEis)
+                val cuspCols = List.map (fn f => Vector.map embProd (ensureCoefs (f, bNext))) (#basisForms spCusp)
+                val eisCols = List.map (fn f => Vector.map embProd (ensureCoefs (f, bNext))) (#basisForms spEis)
                 val allCols = cuspCols @ eisCols
                 val dCNext = List.length cuspCols
                 val dENext = List.length eisCols
                 val mMat = matFromColPolys (allCols, bNext + 1)
-                fun eisCoordsOf gForm =
+                fun eisCoordsWith (mat, dC, dE, gForm) =
                   let
                     val rhs = matFromColPolys ([ensureCoefs (gForm, bNext)], bNext + 1)
                   in
-                    case MatCtx.inverseImage ctx (mMat, rhs) of
-                      NONE => Vector.tabulate (dENext, fn _ => RatPoly.zero)
-                    | SOME sol => Vector.tabulate (dENext, fn r => Vector.sub (Vector.sub (sol, dCNext + r), 0))
+                    case MatCtx.inverseImage ctx (mat, rhs) of
+                      NONE => Vector.tabulate (dE, fn _ => RatPoly.zero)
+                    | SOME sol => Vector.tabulate (dE, fn r => Vector.sub (Vector.sub (sol, dC + r), 0))
                   end
-                val th4 = bd (th0, 4)
+                fun eisCoordsOf gForm = eisCoordsWith (mMat, dCNext, dENext, gForm)
                 val needTh4 = (n mod 16 = 0)
-                val eqCols = List.map (fn f =>
-                  let
-                    val c1 = eisCoordsOf (mul (f, th0))
-                  in
-                    if not needTh4 then c1
-                    else
-                      let val c2 = eisCoordsOf (mul (f, th4))
-                      in Vector.concat [c1, c2] end
-                  end) fullForms
-                val nEqRows = if needTh4 then 2 * dENext else dENext
+                val needTh2 = (n mod 16 = 8) andalso
+                              (IntInf.mod (ZnStar.charConductor (g, chi), IntInf.fromInt 8) = i0)
+                val (eqCols, nEqRows) =
+                  if needTh4 then
+                    let
+                      val th4 = bd (th0, 4)
+                      val cols = List.map (fn f =>
+                        Vector.concat [eisCoordsOf (mul (f, th0)), eisCoordsOf (mul (f, th4))]) fullForms
+                    in
+                      (cols, 2 * dENext)
+                    end
+                  else if needTh2 then
+                    let
+                      val th2 = bd (th0, 2)
+                      val chiProd2 = mulChars (n, chiProd, kroneckerChar (i2, n))
+                      val cfProd2 = charFieldOf chiProd2
+                      val embProd2 = case embedCycloOpt (cfProd2, cf) of SOME e => e | NONE => (fn rp => rp)
+                      val Space spCusp2 = buildIntegralSpaceGE2 ({level = n, weight = Rational.fromInt (m + 1), nebentypus = chiProd2}, m + 1, Cuspidal)
+                      val Space spEis2 = buildIntegralSpaceGE2 ({level = n, weight = Rational.fromInt (m + 1), nebentypus = chiProd2}, m + 1, Eisenstein)
+                      val cuspCols2 = List.map (fn f => Vector.map embProd2 (ensureCoefs (f, bNext))) (#basisForms spCusp2)
+                      val eisCols2 = List.map (fn f => Vector.map embProd2 (ensureCoefs (f, bNext))) (#basisForms spEis2)
+                      val dCNext2 = List.length cuspCols2
+                      val dENext2 = List.length eisCols2
+                      val mMat2 = matFromColPolys (cuspCols2 @ eisCols2, bNext + 1)
+                      val cols = List.map (fn f =>
+                        Vector.concat [eisCoordsOf (mul (f, th0)),
+                                       eisCoordsWith (mMat2, dCNext2, dENext2, mul (f, th2))]) fullForms
+                    in
+                      (cols, dENext + dENext2)
+                    end
+                  else
+                    (List.map (fn f => eisCoordsOf (mul (f, th0))) fullForms, dENext)
                 val eqMat = matFromColPolys (eqCols, nEqRows)
                 val kerMat = MatCtx.ker ctx eqMat
                 val dKer = if Vector.length kerMat = 0 then 0 else Vector.length (Vector.sub (kerMat, 0))
@@ -8080,12 +8329,8 @@ struct
                 else
                   (* Eisenstein complement *)
                   let
-                    val fullMat = matFromColPolys (List.map (fn f => ensureCoefs (f, bSturm)) fullForms, bSturm + 1)
-                    val cuspMat = matFromColPolys (List.map (fn f => ensureCoefs (f, bSturm)) cuspForms, bSturm + 1)
                     val cuspCands = List.map (fn f => (f, ensureCoefs (f, bSturm))) cuspForms
                     val fullCands = List.map (fn f => (f, ensureCoefs (f, bSturm))) fullForms
-                    (* Filter fullForms that extend cuspForms *)
-                    val _ = (fullMat, cuspMat)
                     val extended = incrementalPivotFilter (ctx, cuspCands @ fullCands, List.length fullForms)
                     val eisList = List.drop (List.map #1 extended, List.length cuspForms)
                   in
@@ -8874,6 +9119,175 @@ struct
   fun spaceOf (p : params, kind : subspace_kind) : space = buildSpace (p, kind)
   fun basis (Space s) : form list = #basisForms s
 
+  fun traceForm (p0 : params) : form =
+    let
+      val p = normalizeParams ("ModForm.traceForm", p0)
+      val n = #level p
+      val w = #weight p
+      val (g, chi) = #nebentypus p
+      val cf = charFieldOf (g, chi)
+    in
+      if not (isIntegralWeight w) orelse not (checkParity p) then
+        makeForm (p, #poly cf, "0", NONE, fn maxN => Vector.tabulate (maxN + 1, fn _ => RatPoly.zero))
+      else
+        let
+          val k = IntInf.toInt (Rational.num w)
+        in
+          if k = 0 then
+            makeForm (p, #poly cf, "0", NONE, fn maxN => Vector.tabulate (maxN + 1, fn _ => RatPoly.zero))
+          else if k >= 2 then
+            makeForm (p, #poly cf, "TraceForm(" ^ Int.toString n ^ ", " ^ Int.toString k ^ ")", NONE,
+              fn maxN => newTracesVec (n, k, g, chi, cf, maxN))
+          else
+            (* Weight k = 1: exact trace of T_r on S_1^{new}(N, chi) via dual basis *)
+            let
+              val stateRef : (form vector * int vector * RatPoly.t vector vector) option option ref = ref NONE
+              val ctx = cfFieldCtx cf
+              val addF = #add (#ring ctx)
+              val subF = #sub (#ring ctx)
+              val mulF = #mul (#ring ctx)
+              val invF = #inv ctx
+              val isZeroF = #isZero (#ring ctx)
+              fun getState () =
+                case !stateRef of
+                  SOME st => st
+                | NONE =>
+                    let
+                      val Space sp = buildWeight1Space (p, NewCuspidal)
+                      val bs = #newForms sp
+                      val d = List.length bs
+                      val res =
+                        if d = 0 then NONE
+                        else
+                          let
+                            val bsVec = Vector.fromList bs
+                            val bSturm = Int.max (d + 4, sturmBoundRaw (n, w) + 2)
+                            val bInit = Vector.tabulate (d, fn j => ensureCoefs (Vector.sub (bsVec, j), bSturm))
+                            fun findPivots (r, pivs : (int * RatPoly.t array) list, sel : int list) =
+                              if List.length sel = d orelse r > bSturm then List.rev sel
+                              else
+                                let
+                                  val rowArr = Array.tabulate (d, fn j => Vector.sub (Vector.sub (bInit, j), r))
+                                  val () = List.app (fn (pCol, pRow) =>
+                                    let val fac = Array.sub (rowArr, pCol)
+                                    in
+                                      if isZeroF fac then ()
+                                      else
+                                        let
+                                          fun subCol c =
+                                            if c >= d then ()
+                                            else (Array.update (rowArr, c,
+                                                    subF (Array.sub (rowArr, c), mulF (fac, Array.sub (pRow, c))));
+                                                  subCol (c + 1))
+                                        in subCol 0 end
+                                    end) pivs
+                                  fun firstNZ c =
+                                    if c >= d then NONE
+                                    else if not (isZeroF (Array.sub (rowArr, c))) then SOME c
+                                    else firstNZ (c + 1)
+                                in
+                                  case firstNZ 0 of
+                                    NONE => findPivots (r + 1, pivs, sel)
+                                  | SOME pc =>
+                                      let
+                                        val invP = invF (Array.sub (rowArr, pc))
+                                        fun normCol c =
+                                          if c >= d then ()
+                                          else (Array.update (rowArr, c, mulF (invP, Array.sub (rowArr, c)));
+                                                normCol (c + 1))
+                                        val () = normCol 0
+                                      in
+                                        findPivots (r + 1, pivs @ [(pc, rowArr)], r :: sel)
+                                      end
+                                end
+                            val selRows = findPivots (1, [], [])
+                          in
+                            if List.length selRows <> d then NONE
+                            else
+                              let
+                                val mVec = Vector.fromList selRows
+                                val aMat = Vector.tabulate (d, fn i =>
+                                  let val mi = Vector.sub (mVec, i)
+                                  in Vector.tabulate (d, fn j => Vector.sub (Vector.sub (bInit, j), mi)) end)
+                              in
+                                case MatCtx.invOpt ctx aMat of
+                                  NONE => NONE
+                                | SOME aInv => SOME (bsVec, mVec, aInv)
+                              end
+                          end
+                    in
+                      stateRef := SOME res;
+                      res
+                    end
+              fun gen (maxN : int) : RatPoly.t vector =
+                if maxN < 1 then Vector.tabulate (Int.max (1, maxN + 1), fn _ => RatPoly.zero)
+                else
+                  case getState () of
+                    NONE => Vector.tabulate (maxN + 1, fn _ => RatPoly.zero)
+                  | SOME (bsVec, mVec, aInv) =>
+                      let
+                        val d = Vector.length bsVec
+                        val maxM = Vector.foldl Int.max 1 mVec
+                        val needMax = safeToInt ("ModForm.traceForm", IntInf.* (IntInf.fromInt maxM, IntInf.fromInt maxN))
+                        val bFull = Vector.tabulate (d, fn s => ensureCoefs (Vector.sub (bsVec, s), needMax))
+                        val eFull = Vector.tabulate (d, fn j =>
+                          Vector.tabulate (needMax + 1, fn idx =>
+                            let
+                              fun sumS (s, acc) =
+                                if s >= d then acc
+                                else
+                                  let val c = Vector.sub (Vector.sub (aInv, s), j)
+                                  in
+                                    if isZeroF c then sumS (s + 1, acc)
+                                    else
+                                      let val v = Vector.sub (Vector.sub (bFull, s), idx)
+                                      in
+                                        if isZeroF v then sumS (s + 1, acc)
+                                        else sumS (s + 1, addF (acc, mulF (c, v)))
+                                      end
+                                  end
+                            in sumS (0, RatPoly.zero) end))
+                      in
+                        Vector.tabulate (maxN + 1, fn r =>
+                          if r = 0 then RatPoly.zero
+                          else
+                            let
+                              fun sumJ (j, accJ) =
+                                if j >= d then accJ
+                                else
+                                  let
+                                    val mj = Vector.sub (mVec, j)
+                                    val ej = Vector.sub (eFull, j)
+                                    val gmr = gcdInt (mj, r)
+                                    val divs = FactorInt.divisors (IntInf.fromInt gmr)
+                                    fun sumU (ui, accU) =
+                                      if ui >= Vector.length divs then accU
+                                      else
+                                        let
+                                          val uInf = Vector.sub (divs, ui)
+                                          val u = IntInf.toInt uInf
+                                        in
+                                          if gcdInt (u, n) <> 1 then sumU (ui + 1, accU)
+                                          else
+                                            let
+                                              val idx = (mj div u) * (r div u)
+                                              val aVal = Vector.sub (ej, idx)
+                                            in
+                                              if isZeroF aVal then sumU (ui + 1, accU)
+                                              else sumU (ui + 1, addF (accU, mulF (evalChiField (cf, g, chi, uInf), aVal)))
+                                            end
+                                        end
+                                  in
+                                    sumJ (j + 1, addF (accJ, sumU (0, RatPoly.zero)))
+                                  end
+                            in sumJ (0, RatPoly.zero) end)
+                      end
+            in
+              makeForm (p, #poly cf, "TraceForm(" ^ Int.toString n ^ ", 1)", NONE, gen)
+            end
+        end
+    end
+
   fun eigenBasis (s : space) : form list =
     #forms (splitSpaceInternal (s, NONE))
 
@@ -8885,6 +9299,9 @@ struct
     #fields (splitSpaceInternal (s, NONE))
 
   fun embed (prec : int) (f : form, embeddingIdxOpt : int option) : ComplexBall.t vector =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.embed", "precision must be >= 1")
+    else
     let
       val (_, fp) = params f
       val deg = IntPoly.degree fp
@@ -9108,7 +9525,7 @@ struct
           val logQ = RealBall.mul prec (twoPi, minIm)
           val nTerms =
             case RealBall.ceil (RealBall.divide prec (RealBall.fromInt cutoff, logQ)) of
-              SOME tv => Int.min (700, Int.max (64, IntInf.toInt tv))
+              SOME tv => clampInfToInt (64, 700, tv)
             | NONE => 220
         in
           (tau, wTau, wDen, nTerms)
@@ -9344,11 +9761,23 @@ struct
         Atkin {space = Space s, targetSpace = Space s, q = q, matQ = SOME (RatMat.identity 0), matPoly = NONE, scaleInv = NONE}
       else if q = 1 then
         Atkin {space = Space s, targetSpace = Space s, q = 1, matQ = SOME (RatMat.identity (#dimVal s)), matPoly = NONE, scaleInv = NONE}
+      else if w = Rational.zero then
+        Atkin {space = Space s, targetSpace = Space s, q = q, matQ = SOME (RatMat.identity (#dimVal s)), matPoly = NONE, scaleInv = NONE}
       else if not (isIntegralWeight w) andalso n mod 4 = 0 andalso q mod 4 <> 0 then
         MathError.raiseError (MathError.Unsupported, "ModForm.atkinInit",
           "Atkin-Lehner operator W_q requires 4 | q in half-integral weight")
-      else if isIntegralWeight w andalso IntInf.toInt (Rational.num w) mod 2 = 0 andalso
-              ZnStar.charConductor (g, chi) = i1 then
+      else if isIntegralWeight w andalso IntInf.>= (Rational.num w, i2) andalso
+              IntInf.toInt (Rational.num w) mod 2 = 0 andalso
+              ZnStar.charConductor (g, chi) = i1 andalso
+              (#kind s = NewCuspidal orelse #kind s = OldCuspidal orelse #kind s = Cuspidal orelse
+               let
+                 val kChk = IntInf.toInt (Rational.num w)
+                 val (_, dEChk) = dimIntegralGE2 (n, kChk, g, chi)
+                 val nDivsChk = Vector.length (FactorInt.divisors (IntInf.fromInt n))
+                 val numTrivEis = if kChk = 2 then nDivsChk - 1 else nDivsChk
+               in
+                 dEChk = numTrivEis
+               end) then
         (* Exact algebraic W_q matrix over Q via decomposition into Eisenstein + New + Old *)
         let
           val k = IntInf.toInt (Rational.num w)
@@ -9357,16 +9786,30 @@ struct
           val bSturm = Int.max (d + 4, sturmBoundRaw (n, w) + 2)
           val bMat = ratMatFromColVecs (List.map (fn f =>
             Vector.map (fn c => RatPoly.coeff (c, 0)) (ensureCoefs (f, bSturm))) bs, bSturm + 1)
-          val Space spFull =
-            if #kind s = FullSpace then Space s
-            else buildIntegralSpaceGE2 (p, k, FullSpace)
-          val fullEis = #eisForms spFull
-          val fullNew = #newForms spFull
-          val fullOld = #oldParts spFull
+          val isCuspidalKind = (#kind s = NewCuspidal orelse #kind s = OldCuspidal orelse #kind s = Cuspidal)
+          val (fullEis, fullNew, fullOld) =
+            if #kind s = NewCuspidal then ([], #newForms s, [])
+            else if isCuspidalKind then
+              let
+                val Space spC =
+                  if #kind s = Cuspidal then Space s
+                  else buildIntegralSpaceGE2 (p, k, Cuspidal)
+              in
+                ([], #newForms spC, #oldParts spC)
+              end
+            else
+              let
+                val Space spFull =
+                  if #kind s = FullSpace then Space s
+                  else buildIntegralSpaceGE2 (p, k, FullSpace)
+              in
+                (#eisForms spFull, #newForms spFull, #oldParts spFull)
+              end
           val fullCols : (form * form) list =
             let
               val eisImgs =
-                if k = 2 then
+                if List.null fullEis then []
+                else if k = 2 then
                   let
                     val divs = FactorInt.divisors (IntInf.fromInt n)
                     val tList = List.mapPartial (fn dInf =>
@@ -10003,20 +10446,15 @@ struct
                     end
                   else if #isRat cfCheck then
                     let
-                      fun allRat idx =
-                        idx > bN orelse (RatPoly.degree (Vector.sub (vfCheck, idx)) <= 0 andalso allRat (idx + 1))
+                      val degF = Int.max (1, IntPoly.degree fpCheck)
+                      val rhs = ratMatFromColVecs (List.tabulate (degF, fn j =>
+                        Vector.tabulate (bN + 1, fn r => RatPoly.coeff (Vector.sub (vfCheck, r), j))), bN + 1)
+                      val matM = ratMatFromColVecs (List.map (fn bi =>
+                        Vector.map (fn q => RatPoly.coeff (q, 0)) (ensureCoefs (bi, bN))) bsM, bN + 1)
                     in
-                      if not (allRat 0) then false
-                      else
-                        let
-                          val rhs = ratMatFromColVecs ([Vector.map (fn q => RatPoly.coeff (q, 0)) vfCheck], bN + 1)
-                          val matM = ratMatFromColVecs (List.map (fn bi =>
-                            Vector.map (fn q => RatPoly.coeff (q, 0)) (ensureCoefs (bi, bN))) bsM, bN + 1)
-                        in
-                          Option.isSome (RatMat.inverseImage (matM, rhs))
-                        end
+                      Option.isSome (RatMat.inverseImage (matM, rhs))
                     end
-                  else
+                  else if fpCheck = #poly cfCheck orelse IntPoly.degree fpCheck <= 1 then
                     let
                       val ctx = cfFieldCtx cfCheck
                       val matCF = matFromColPolys (List.map (fn bi => ensureCoefs (bi, bN)) bsM, bN + 1)
@@ -10024,6 +10462,15 @@ struct
                       val rhsCF = matFromColPolys ([vfCF], bN + 1)
                     in
                       Option.isSome (MatCtx.inverseImage ctx (matCF, rhsCF))
+                    end
+                  else
+                    let
+                      val (fpU, embF, embChi) = unifyFields (fpCheck, #poly cfCheck)
+                      val ctxU = ratPolyFieldCtx (RatPoly.fromIntPoly fpU)
+                      val matU = matFromColPolys (List.map (fn bi => Vector.map embChi (ensureCoefs (bi, bN))) bsM, bN + 1)
+                      val rhsU = matFromColPolys ([Vector.map embF vfCheck], bN + 1)
+                    in
+                      Option.isSome (MatCtx.inverseImage ctxU (matU, rhsU))
                     end
               in
                 if inM then m else tryDiv (i + 1)
@@ -10062,7 +10509,7 @@ struct
               if av <> RatPoly.one then NONE
               else
                 let
-                  val gSeries = shift (f, ~v)
+                  val gSeries = shift (f, v)
                   val maxD = n
                   val gVec = ensureCoefs (gSeries, maxD)
                   (* Check all rational coefficients *)
@@ -10116,7 +10563,8 @@ struct
                             val rem = subPrev (0, Array.sub (cArr, d))
                             val rd = Rational./ (rem, Rational.fromInt d)
                           in
-                            if Rational.isInt rd then
+                            if Rational.isInt rd andalso
+                               IntInf.<= (IntInf.abs (Rational.num rd), IntInf.fromInt 1000000) then
                               (Array.update (rMap, d, IntInf.toInt (Rational.num rd));
                                solveDivs (idx + 1))
                             else false
@@ -10136,23 +10584,25 @@ struct
                           if List.null pairs then NONE
                           else
                             let
-                              val sumR = List.foldl (fn ((_, r), s) => s + r) 0 pairs
-                              val sumDR = List.foldl (fn ((d, r), s) => s + d * r) 0 pairs
+                              val sumR = List.foldl (fn ((_, r), s) => IntInf.+ (s, IntInf.fromInt r)) i0 pairs
+                              val sumDR = List.foldl (fn ((d, r), s) =>
+                                IntInf.+ (s, IntInf.* (IntInf.fromInt d, IntInf.fromInt r))) i0 pairs
                             in
-                              if Rational.make (IntInf.fromInt sumR, i2) <> w orelse sumDR <> 24 * v then NONE
+                              if Rational.make (sumR, i2) <> w orelse
+                                 sumDR <> IntInf.* (i24, IntInf.fromInt v) then NONE
                               else
-                                let
-                                  val etaF = fromEtaQuo pairs
-                                  val (pE, _) = params etaF
-                                  val bCmp = Int.max (bSturm, sturmBoundRaw (lcmInt (n, #level pE), w) + 2)
-                                  val vF = ensureCoefs (f, bCmp)
-                                  val vE = ensureCoefs (etaF, bCmp)
-                                  fun eqLoop i =
-                                    if i > bCmp then true
-                                    else Vector.sub (vF, i) = Vector.sub (vE, i) andalso eqLoop (i + 1)
-                                in
-                                  if eqLoop 0 then SOME pairs else NONE
-                                end
+                                (let
+                                   val etaF = fromEtaQuo pairs
+                                   val (pE, _) = params etaF
+                                   val bCmp = Int.max (bSturm, sturmBoundRaw (lcmInt (n, #level pE), w) + 2)
+                                   val vF = ensureCoefs (f, bCmp)
+                                   val vE = ensureCoefs (etaF, bCmp)
+                                   fun eqLoop i =
+                                     if i > bCmp then true
+                                     else Vector.sub (vF, i) = Vector.sub (vE, i) andalso eqLoop (i + 1)
+                                 in
+                                   if eqLoop 0 then SOME pairs else NONE
+                                 end handle MathError.Error _ => NONE)
                             end
                         end
                     end
@@ -10208,11 +10658,21 @@ struct
                   if IntInf.<= (dNeg, IntInf.~ i3) andalso ArithFn.isFundamental dNeg then SOME dNeg
                   else NONE
                 end) (List.tabulate (Vector.length divsN, fn i => Vector.sub (divsN, i)))
+              val condChi = ZnStar.charConductor (#nebentypus p)
+              fun muGamma0Inf (mInf : IntInf.int) : IntInf.int =
+                let val {factors, ...} = FactorInt.factorInt mInf
+                in
+                  List.foldl (fn ((pr, _), acc) =>
+                    IntInf.* (IntInf.quot (acc, pr), IntInf.+ (pr, i1))) mInf factors
+                end
               fun testD dNeg =
                 let
-                  val dAbs = IntInf.toInt (IntInf.abs dNeg)
-                  val lvl = lcmInt (n, dAbs * dAbs)
-                  val b = Int.min (200, sturmBoundRaw (lvl, w) + 4)
+                  val dAbsInf = IntInf.abs dNeg
+                  val lvlInf = FactorInt.lcm (IntInf.fromInt n,
+                    FactorInt.lcm (IntInf.* (dAbsInf, dAbsInf), IntInf.* (condChi, dAbsInf)))
+                  val sturmInf = IntInf.+ (IntInf.div (IntInf.* (Rational.num w, muGamma0Inf lvlInf),
+                                                       IntInf.* (i12, Rational.den w)), i1)
+                  val b = clampInfToInt (32, 2000, IntInf.+ (sturmInf, i4))
                   val vs = ensureCoefs (f, b)
                   fun chk i =
                     if i > b then true
@@ -10243,12 +10703,11 @@ struct
           case isEtaQuo f of
             SOME pairs =>
               let
-                val cDen = IntInf.toInt (Rational.den cRat)
-                val c0 = gcdInt (cDen, n)
+                val c0 = gcdInfInt (Rational.den cRat, n)
                 val factor = Rational.make (i1, i24)
                 val sumTerm = List.foldl (fn ((d, r), acc) =>
-                  let val g = gcdInt (c0, d)
-                  in Rational.+ (acc, Rational.make (IntInf.fromInt (g * g * r), IntInf.fromInt d)) end)
+                  let val gInf = IntInf.fromInt (gcdInt (c0, d))
+                  in Rational.+ (acc, Rational.make (IntInf.* (IntInf.* (gInf, gInf), IntInf.fromInt r), IntInf.fromInt d)) end)
                   Rational.zero pairs
               in
                 Rational.* (factor, sumTerm)
@@ -10262,7 +10721,7 @@ struct
                   let
                     val aIn = Rational.num cRat
                     val dIn = Rational.den cRat
-                    val d0 = gcdInt (IntInf.toInt dIn, n)
+                    val d0 = gcdInfInt (dIn, n)
                   in
                     if d0 = n then Rational.fromInt ordInf
                     else
@@ -10372,7 +10831,7 @@ struct
                                 val logQ = RealBall.mul wpH (twoPiH, ComplexBall.im mTau)
                                 val nt =
                                   case RealBall.ceil (RealBall.divide wpH (RealBall.fromInt 56, logQ)) of
-                                    SOME tv => Int.min (3000, Int.max (60, IntInf.toInt tv))
+                                    SOME tv => clampInfToInt (60, 3000, tv)
                                   | NONE => 400
                                 val fVal = evalFormUpperHalf (wpH, f, rootH, mTau, nt)
                                 val jPow = ComplexElem.powReal wpH (den, wRatH)
@@ -10413,7 +10872,7 @@ struct
                                 val logQ = RealBall.mul prec (twoPi, ComplexBall.im mTau)
                                 val nt =
                                   case RealBall.ceil (RealBall.divide prec (RealBall.fromInt 100, logQ)) of
-                                    SOME tv => Int.min (1000, Int.max (60, IntInf.toInt tv))
+                                    SOME tv => clampInfToInt (60, 1000, tv)
                                   | NONE => 250
                                 val fVal = evalFormUpperHalf (prec, f, root, mTau, nt)
                                 val jPow = ComplexElem.powReal prec (den, wRat)
@@ -10585,7 +11044,6 @@ struct
         else chiD
       else
         let
-          val mHalf = (twoWeight w - 1) div 2
           val twoK = twoWeight w
         in
           if cG = i0 then
@@ -10597,32 +11055,53 @@ struct
           else
             let
               val dAbs = IntInf.abs dG
+              val cEff = if dG < i0 then IntInf.~ cG else cG
               val dMod4 = IntInf.toInt (IntInf.mod (dAbs, i4))
               val epsD = if dMod4 = 1 then ComplexBall.one else ComplexBall.i
               val epsPow = ComplexBall.powInt prec (epsD, IntInf.fromInt (~twoK))
-              val kr = ArithFn.kronecker (cG, dAbs)
+              val kr = ArithFn.kronecker (cEff, dAbs)
               val krB = ComplexBall.fromInt kr
+              (* When d < 0, (-gamma) has bottom row (-c, |d|). Under principal sqrt,
+                 (-z)^{1/2}/z^{1/2} = -i if Im(z) > 0 (c > 0), and +i if Im(z) < 0 (c < 0). *)
               val dSignFlip =
                 if dG < i0 then
-                  (* Extra factor for negative d when Im(c*tau + d) has sign flip: test numerically via c*I+d *)
-                  let
-                    val z = ComplexBall.rect (RealBall.fromIntInf dG, RealBall.fromIntInf cG)
-                    val zAbs = ComplexBall.rect (RealBall.fromIntInf dAbs, RealBall.fromIntInf (if dG < i0 then IntInf.~ cG else cG))
-                    val s1 = ComplexElem.powReal prec (z, RealBall.fromRational prec w)
-                    val s2 = ComplexElem.powReal prec (zAbs, RealBall.fromRational prec w)
-                  in
-                    ComplexBall.divide prec (s2, s1)
-                  end
+                  let val base = if cG > i0 then ComplexBall.neg ComplexBall.i else ComplexBall.i
+                  in ComplexBall.powInt prec (base, IntInf.fromInt twoK) end
                 else ComplexBall.one
-              val extraNeg4 =
-                if mHalf mod 2 = 0 then ComplexBall.one
-                else ComplexBall.fromInt (ArithFn.kronecker (IntInf.~ i4, dAbs))
             in
               ComplexBall.mul prec (chiD,
                 ComplexBall.mul prec (epsPow,
-                  ComplexBall.mul prec (krB,
-                    ComplexBall.mul prec (dSignFlip, extraNeg4))))
+                  ComplexBall.mul prec (krB, dSignFlip)))
             end
+        end
+    end
+
+  fun cuspWidthFromC (cInf : IntInf.int, n : int) : int =
+    let
+      val nInf = IntInf.fromInt n
+      val g = FactorInt.gcd (cInf, nInf)
+    in
+      IntInf.toInt (IntInf.div (nInf, FactorInt.gcd (nInf, IntInf.* (g, g))))
+    end
+
+  fun termsForDecay (prec : int, w : Rational.t, extraOrd : int, decay : RealBall.t, lo : int, hi : int) : int =
+    let
+      val alpha = Real.fromInt (Int.max (1, ceilWeight w + extraOrd + 1))
+      val baseB = Real.fromInt (prec + 28) * 0.6931471805599453
+      val decR = RealBall.toReal decay
+      val hiR = Real.fromInt hi
+    in
+      if not (Real.isFinite decR) orelse decR <= 0.0 then hi
+      else
+        let
+          fun nextEst rhs =
+            if rhs >= decR * hiR then hi
+            else Int.max (lo, Int.min (hi, Real.ceil (rhs / decR) + 1))
+          fun iter (k, nCur) =
+            if k <= 0 orelse nCur >= hi then nCur
+            else iter (k - 1, nextEst (baseB + alpha * Math.ln (Real.fromInt (Int.max (2, nCur)))))
+        in
+          iter (3, nextEst baseB)
         end
     end
 
@@ -10655,7 +11134,7 @@ struct
         (m, sl2IdMat, 0, 1, Rational.zero, NONE)
       else
         let
-          val d0 = gcdInt (IntInf.toInt (IntInf.abs u10), n)
+          val d0 = gcdInfInt (u10, n)
           val {u = eIn, ...} = FactorInt.gcdExt (u00, u10)
           val modEq = IntInf.fromInt (d0 * gcdInt (d0, n div d0))
           val cs = cusps n
@@ -10798,7 +11277,7 @@ struct
           end
         else
           let
-            val d0 = gcdInt (IntInf.toInt (IntInf.abs u10), n)
+            val d0 = gcdInfInt (u10, n)
             val qHall = n div d0
           in
             if gcdInt (d0, qHall) = 1 andalso (isIntegralWeight w orelse qHall mod 4 = 0) then
@@ -10901,7 +11380,7 @@ struct
                     val logQ = RealBall.mul wp (twoPi, ComplexBall.im mTau)
                     val nT =
                       case RealBall.ceil (RealBall.divide wp (RealBall.fromInt 96, logQ)) of
-                        SOME tv => Int.min (1200, Int.max (60, IntInf.toInt tv))
+                        SOME tv => clampInfToInt (60, 1200, tv)
                       | NONE => 300
                     val fVal = evalFormUpperHalf (wp, f, root, mTau, nT)
                     val jPow = ComplexElem.powReal wp (den, wRat)
@@ -10974,18 +11453,21 @@ struct
   (* Reduce tau in H via M in SL_2(Z) so tau' = M^{-1}.tau lies near SL_2(Z) fundamental domain *)
   fun reduceToFundDomain (prec : int, tau : ComplexBall.t) : Qfb.sl2 * ComplexBall.t =
     let
+      val halfB = RealBall.fromRational prec (Rational.make (i1, i2))
       fun step (m : Qfb.sl2, z : ComplexBall.t, iter : int) =
         if iter >= 200 then (m, z)
         else
           let
-            val reMid = RealBall.toReal (ComplexBall.re z)
-            val tInt = Real.round reMid
+            val tInf =
+              case RealBall.floor (RealBall.add prec (ComplexBall.re z, halfB)) of
+                SOME v => v
+              | NONE => i0
             val z1 =
-              if tInt = 0 then z
-              else ComplexBall.sub prec (z, ComplexBall.fromInt tInt)
+              if tInf = i0 then z
+              else ComplexBall.sub prec (z, ComplexBall.fromIntInf tInf)
             val m1 =
-              if tInt = 0 then m
-              else sl2Mul (m, {u00 = i1, u01 = IntInf.fromInt tInt, u10 = i0, u11 = i1})
+              if tInf = i0 then m
+              else sl2Mul (m, {u00 = i1, u01 = tInf, u10 = i0, u11 = i1})
             val xR = RealBall.toReal (ComplexBall.re z1)
             val yR = RealBall.toReal (ComplexBall.im z1)
             val n2 = xR * xR + yR * yR
@@ -11004,54 +11486,46 @@ struct
     end
 
   fun eval (prec : int) (Space s, f : form, tau : ComplexBall.t) : ComplexBall.t =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.eval", "precision must be >= 1")
+    else
     let
       val p = #params s
       val w = #weight p
       val imTau = ComplexBall.im tau
     in
-      if RealBall.toReal imTau <= 0.0 then
+      if not (ComplexBall.isFinite tau) orelse not (RealBall.provablyGt (imTau, RealBall.zero)) then
         MathError.raiseError (MathError.Domain, "ModForm.eval", "tau must lie in the upper half-plane")
       else
         let
           val imR = RealBall.toReal imTau
           val twoPi = RealConst.tau prec
-          val twoPiI = ComplexBall.mulI (ComplexBall.fromRealBall twoPi)
         in
           if imR >= 0.35 then
             let
               val root = canonicalFormRoot (prec, f)
               val logQ = RealBall.mul prec (twoPi, imTau)
-              val bitsNeeded = Real.fromInt (prec + 24) * 0.6931471805599453
-              val nTerms =
-                case RealBall.ceil (RealBall.divide prec (RealBall.fromInt (Real.ceil bitsNeeded), logQ)) of
-                  SOME tv => Int.min (2000, Int.max (30, IntInf.toInt tv))
-                | NONE => 160
+              val nTerms = termsForDecay (prec, w, 0, logQ, 30, 2000)
             in
               evalFormUpperHalf (prec, f, root, tau, nTerms)
             end
           else
             let
               val wp = prec + 32
+              val twoPiW = RealConst.tau wp
+              val twoPiIW = ComplexBall.mulI (ComplexBall.fromRealBall twoPiW)
               val (m, tauP) = reduceToFundDomain (wp, tau)
               val imP = ComplexBall.im tauP
               val nLvl = #level p
-              val wGuess =
-                if IntInf.mod (#u10 m, IntInf.fromInt nLvl) = i0 then 1
-                else
-                  let val d0 = gcdInt (IntInf.toInt (IntInf.abs (#u10 m)), nLvl)
-                  in nLvl div gcdInt (nLvl, d0 * d0) end
-              val logQw = RealBall.divide wp (RealBall.mul wp (twoPi, imP), RealBall.fromInt wGuess)
-              val bitsNeeded = Real.fromInt (prec + 24) * 0.6931471805599453
-              val nTerms =
-                case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (Real.ceil bitsNeeded), logQw)) of
-                  SOME tv => Int.min (1200, Int.max (24, IntInf.toInt tv))
-                | NONE => 80
+              val wGuess = cuspWidthFromC (#u10 m, nLvl)
+              val logQw = RealBall.divide wp (RealBall.mul wp (twoPiW, imP), RealBall.fromInt wGuess)
+              val nTerms = termsForDecay (wp, w, 0, logQw, 24, 1200)
               val (vExp, alpha, wC) = slashExpansionInternal (wp, Space s, f, m, nTerms)
-              val qw = ComplexElem.exp wp (ComplexBall.divide wp (ComplexBall.mul wp (twoPiI, tauP),
+              val qw = ComplexElem.exp wp (ComplexBall.divide wp (ComplexBall.mul wp (twoPiIW, tauP),
                                                                 ComplexBall.fromInt wC))
               val qAlpha =
                 if Rational.isZero alpha then ComplexBall.one
-                else ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.mul wp (twoPiI, ComplexBall.fromRational wp alpha), tauP))
+                else ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.mul wp (twoPiIW, ComplexBall.fromRational wp alpha), tauP))
               fun horner (i, acc) =
                 if i < 0 then acc
                 else horner (i - 1, ComplexBall.add wp (ComplexBall.mul wp (acc, qw), Vector.sub (vExp, i)))
@@ -11066,9 +11540,11 @@ struct
     end
 
   fun taylor (prec : int) (f : form, tau0 : ComplexBall.t, order : int) : ComplexBall.t vector =
-    if order < 0 then
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.taylor", "precision must be >= 1")
+    else if order < 0 then
       MathError.raiseError (MathError.Domain, "ModForm.taylor", "order must be >= 0")
-    else if RealBall.toReal (ComplexBall.im tau0) <= 0.0 then
+    else if not (ComplexBall.isFinite tau0) orelse not (RealBall.provablyGt (ComplexBall.im tau0, RealBall.zero)) then
       MathError.raiseError (MathError.Domain, "ModForm.taylor", "tau0 must lie in the upper half-plane")
     else
       let
@@ -11082,11 +11558,7 @@ struct
             val root = canonicalFormRoot (prec, f)
             val q0 = ComplexElem.exp prec (ComplexBall.mul prec (twoPiI, tau0))
             val logQ = RealBall.mul prec (twoPi, ComplexBall.im tau0)
-            val bitsNeeded = Real.fromInt (prec + 32 + 4 * order) * 0.6931471805599453
-            val nTerms =
-              case RealBall.ceil (RealBall.divide prec (RealBall.fromInt (Real.ceil bitsNeeded), logQ)) of
-                SOME tv => Int.min (2000, Int.max (40, IntInf.toInt tv))
-              | NONE => 200
+            val nTerms = termsForDecay (prec, #weight p, order, logQ, 40, 2000)
             val cs = ensureCoefs (f, nTerms)
             val cVals = Vector.tabulate (nTerms + 1, fn m =>
               evalPolyAtComplex (prec, Vector.sub (cs, m), root))
@@ -11146,14 +11618,9 @@ struct
             val dzJet = BallSeries.complexSub wp (zJet, BallSeries.complexConst tauP)
             val twoPiI_w = ComplexBall.mulI (ComplexBall.fromRealBall (RealConst.tau wp))
             val nLvl = #level p
-            val wGuess =
-              if IntInf.mod (#u10 m, IntInf.fromInt nLvl) = i0 then 1
-              else let val d0 = gcdInt (IntInf.toInt (IntInf.abs (#u10 m)), nLvl) in nLvl div gcdInt (nLvl, d0 * d0) end
+            val wGuess = cuspWidthFromC (#u10 m, nLvl)
             val logQw = RealBall.divide wp (RealBall.mul wp (RealConst.tau wp, ComplexBall.im tauP), RealBall.fromInt wGuess)
-            val nTerms =
-              case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (wp + 24), logQw)) of
-                SOME tv => Int.min (1000, Int.max (30, IntInf.toInt tv))
-              | NONE => 80
+            val nTerms = termsForDecay (wp, #weight p, order, logQw, 30, 1000)
             val (vExp, alpha, wC) = slashExpansionInternal (wp, sp, f, m, nTerms)
             val qw0 = ComplexElem.exp wp (ComplexBall.divide wp (ComplexBall.mul wp (twoPiI_w, tauP), ComplexBall.fromInt wC))
             val qwArg = BallSeries.complexScale wp (ComplexBall.divide wp (twoPiI_w, ComplexBall.fromInt wC), dzJet)
@@ -11292,7 +11759,7 @@ struct
       val bitsTarget = Real.fromInt (prec + 24) * 0.6931471805599453
       val nTerms =
         case RealBall.ceil (RealBall.divide prec (RealBall.fromInt (Real.ceil bitsTarget), localDecay)) of
-          SOME tv => Int.min (nExpLen, Int.max (12, IntInf.toInt tv))
+          SOME tv => clampInfToInt (12, nExpLen, tv)
         | NONE => nExpLen
       val baseRate = ComplexBall.divide prec (twoPiI, wCBall)
       val negBaseInv = ComplexBall.divide prec (ComplexBall.neg ComplexBall.one, baseRate)
@@ -11393,20 +11860,17 @@ struct
           val k = IntInf.toInt (Rational.num w)
           val mS = sl2Mul (mMat, {u00 = i0, u01 = IntInf.~ i1, u10 = i1, u11 = i0})
           val n = #level p
-          val nInf = IntInf.fromInt n
-          val d0M = if IntInf.mod (#u10 mMat, nInf) = i0 then n else gcdInt (IntInf.toInt (IntInf.abs (#u10 mMat)), n)
-          val d0S = if IntInf.mod (#u10 mS, nInf) = i0 then n else gcdInt (IntInf.toInt (IntInf.abs (#u10 mS)), n)
-          val wM = n div gcdInt (n, d0M * d0M)
-          val wS = n div gcdInt (n, d0S * d0S)
+          val wM = cuspWidthFromC (#u10 mMat, n)
+          val wS = cuspWidthFromC (#u10 mS, n)
           (* Balance at y0 = sqrt(wM / wS) so decay rate on both sides is 2*pi / sqrt(wM*wS) *)
           val y0 = RealBall.sqrt prec (RealBall.fromRational prec (Rational.make (IntInf.fromInt wM, IntInf.fromInt wS)))
           val y0Inv = RealBall.divide prec (RealBall.one, y0)
           val twoPi = RealConst.tau prec
-          val decay = RealBall.divide prec (twoPi, RealBall.sqrt prec (RealBall.fromInt (wM * wS)))
+          val decay = RealBall.divide prec (twoPi, RealBall.sqrt prec (RealBall.fromIntInf (IntInf.* (IntInf.fromInt wM, IntInf.fromInt wS))))
           val bitsNeed = Real.fromInt (prec + 32) * 0.6931471805599453
           val nTerms =
             case RealBall.ceil (RealBall.divide prec (RealBall.fromInt (Real.ceil bitsNeed), decay)) of
-              SOME tv => Int.min (1200, Int.max (36, IntInf.toInt tv))
+              SOME tv => clampInfToInt (36, 1200, tv)
             | NONE => 160
           val (vM, alphaM, wCM) = slashExpansionInternal (prec, sp, f, mMat, nTerms)
           val (vS, alphaS, wCS) = slashExpansionInternal (prec, sp, f, mS, nTerms)
@@ -11419,6 +11883,9 @@ struct
     end
 
   fun periodPol (prec : int) (MfSym {space, form}, parityOpt : int option) : ComplexBall.t PolyCtx.poly =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.periodPol", "precision must be >= 1")
+    else
     let
       val Space s = space
       val p = #params s
@@ -11572,6 +12039,9 @@ struct
     end
 
   fun symbolEval (prec : int) (MfSym {space, form}, c1 : Rational.t option, c2 : Rational.t option) : ComplexBall.t =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.symbolEval", "precision must be >= 1")
+    else
     let
       val Space s = space
       val w = #weight (#params s)
@@ -11767,6 +12237,9 @@ struct
     end
 
   fun petersson (prec : int) (MfSym {space = sp1, form = f1}, MfSym {space = sp2, form = f2}) : ComplexBall.t =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.petersson", "precision must be >= 1")
+    else
     let
       val Space s1 = sp1
       val Space s2 = sp2
@@ -11811,7 +12284,7 @@ struct
               val bitsNeed = Real.fromInt (wp + 24) * 0.6931471805599453
               val nTerms =
                 case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (Real.ceil bitsNeed), decayMin)) of
-                  SOME tv => Int.min (900, Int.max (32, IntInf.toInt tv))
+                  SOME tv => clampInfToInt (32, 900, tv)
                 | NONE => 200
               val sameForm = isEqual (f1, f2)
               val cData1 = precomputeCuspData (wp, sp1, f1, nTerms)
@@ -11893,7 +12366,7 @@ struct
                   val localDecay = RealBall.divide wp (RealBall.mul wp (twoPi, yVal), RealBall.fromInt wC)
                 in
                   case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (Real.ceil bitsTarget), localDecay)) of
-                    SOME tv => Int.min (nLen, Int.max (12, IntInf.toInt tv))
+                    SOME tv => clampInfToInt (12, nLen, tv)
                   | NONE => nLen
                 end
               fun buildCuspAux cData =
@@ -12247,7 +12720,7 @@ struct
               val bitsNeed = Real.fromInt (wp + 14) * 0.6931471805599453
               val nTerms =
                 case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (Real.ceil bitsNeed), decayMin)) of
-                  SOME tv => Int.min (420, Int.max (24, IntInf.toInt tv))
+                  SOME tv => clampInfToInt (24, 420, tv)
                 | NONE => 120
               val cData1 = precomputeCuspData (wp, sp1, f1, nTerms)
               val cData2 =
@@ -12576,6 +13049,9 @@ struct
     end
 
   fun manin (prec : int) (MfSym {space, form}) : ComplexBall.t * ComplexBall.t =
+    if prec < 1 then
+      MathError.raiseError (MathError.Precision, "ModForm.manin", "precision must be >= 1")
+    else
     let
       val Space s = space
       val p = #params s
@@ -12596,7 +13072,7 @@ struct
           val bitsNeed = Real.fromInt (wp + 32) * 0.6931471805599453
           val nTermsMax =
             case RealBall.ceil (RealBall.divide wp (RealBall.fromInt (Real.ceil bitsNeed), decayMin)) of
-              SOME tv => Int.min (1200, Int.max (36, IntInf.toInt tv))
+              SOME tv => clampInfToInt (36, 1200, tv)
             | NONE => 160
           val cData = precomputeCuspData (wp, space, form, nTermsMax)
           val rMats = cosets n
@@ -12709,9 +13185,19 @@ struct
                 in
                   loopIdx 0
                 end
-          val nTarget = if isKohnen then n div 4 else n div 2
-          val (gBase, chiBase) =
+          val useKohnenLevel =
             case (isKohnen, kohnenSgnOpt) of
+              (true, SOME chiSgn) =>
+                let
+                  val mSgn = if m mod 2 = 0 then 1 else ~1
+                  val dMod4 = IntInf.toInt (IntInf.mod (disc, i4))
+                in
+                  ((chiSgn * mSgn * dMod4) mod 4 + 4) mod 4 = 1
+                end
+            | _ => false
+          val nTarget = if useKohnenLevel then n div 4 else n div 2
+          val (gBase, chiBase) =
+            case (useKohnenLevel, kohnenSgnOpt) of
               (true, SOME ~1) => restrictChar (#1 chiNeg4, #2 chiNeg4, nTarget)
             | (true, _) => restrictChar (g, chi, nTarget)
             | (false, _) => (g, chi)
@@ -12725,10 +13211,36 @@ struct
           val d2 = #dimVal s2
           val bSturm = Int.max (d2 + 6, sturmBoundRaw (nTarget, Rational.fromInt k2) + 4)
           val sgnM = if m mod 2 = 0 then i1 else IntInf.~ i1
-          val dShim = IntInf.* (sgnM, disc)
+          val chiSgnUse =
+            case (useKohnenLevel, kohnenSgnOpt) of
+              (true, SOME cs) => cs
+            | _ => 1
+          val dShim = IntInf.* (IntInf.fromInt chiSgnUse, IntInf.* (sgnM, disc))
+          val cf = charFieldOf (g, chi)
+          val cfBase = charFieldOf (gBase, chiBase)
+          val cf2 = charFieldOf (g2, chi2)
+          val (fpU, embF, embBase) =
+            if fpF = #poly cf then
+              let val eb = case embedCycloOpt (cfBase, cf) of SOME e => e | NONE => (fn rp => rp)
+              in (#poly cf, fn rp => rp, eb) end
+            else if IntPoly.degree fpF <= 1 then
+              let
+                val rF =
+                  if IntPoly.degree fpF = 1 then
+                    Rational./ (Rational.~ (Rational.fromIntInf (IntPoly.coeff (fpF, 0))),
+                                Rational.fromIntInf (IntPoly.lead fpF))
+                  else Rational.zero
+              in
+                (#poly cfBase, fn rp => RatPoly.const (RatPoly.eval (rp, rF)), fn rp => rp)
+              end
+            else unifyFields (fpF, #poly cfBase)
+          val ctxU = ratPolyFieldCtx (RatPoly.fromIntPoly fpU)
+          val addU = #add (#ring ctxU)
+          val mulU = #mul (#ring ctxU)
           fun shimCoefs (maxOut : int) : RatPoly.t vector =
             let
-              val maxA = IntInf.toInt disc * maxOut * maxOut
+              val maxOutInf = IntInf.fromInt maxOut
+              val maxA = safeToInt ("ModForm.shimura", IntInf.* (disc, IntInf.* (maxOutInf, maxOutInf)))
               val aVec = ensureCoefs (f, maxA)
             in
               Vector.tabulate (maxOut + 1, fn nn =>
@@ -12742,54 +13254,114 @@ struct
                         let
                           val d = Vector.sub (ds, idx)
                           val qD = nn div IntInf.toInt d
-                          val aIdx = IntInf.toInt disc * qD * qD
+                          val qDInf = IntInf.fromInt qD
+                          val aIdx = safeToInt ("ModForm.shimura", IntInf.* (disc, IntInf.* (qDInf, qDInf)))
                           val kr = ArithFn.kronecker (dShim, d)
                         in
                           if kr = 0 orelse FactorInt.gcd (d, IntInf.fromInt nTarget) <> i1 then sumD (idx + 1, acc)
                           else
                             let
-                              val cRat = ZnStar.charEvalRat (gBase, chiBase, d)
-                              val chiR = if Rational.isZero cRat then Rational.one else Rational.fromInt ~1
+                              val chiU = embBase (evalChiField (cfBase, gBase, chiBase, d))
                               val dPow = powInf (d, m - 1)
-                              val multR = Rational.* (chiR, Rational.* (Rational.fromInt kr, Rational.fromIntInf dPow))
-                              val term = RatPoly.scale (multR, Vector.sub (aVec, aIdx))
+                              val multR = Rational.fromIntInf (IntInf.* (IntInf.fromInt kr, dPow))
+                              val aVal = embF (Vector.sub (aVec, aIdx))
+                              val term = mulU (RatPoly.scale (multR, chiU), aVal)
                             in
-                              sumD (idx + 1, RatPoly.add (acc, term))
+                              sumD (idx + 1, addU (acc, term))
                             end
                         end
                   in
                     sumD (0, RatPoly.zero)
                   end)
             end
-          val targetB = shimCoefs bSturm
-          val bMat = ratMatFromColVecs (List.map (fn bf =>
-            Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (ensureCoefs (bf, bSturm), i + 1), 0))) bs2, bSturm)
-          val degF = Int.max (1, IntPoly.degree fpF)
-          val rhsCols = List.tabulate (degF, fn j =>
-            Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (targetB, i + 1), j)))
-          val rhsMat = ratMatFromColVecs (rhsCols, bSturm)
           val lForm =
-            case RatMat.inverseImage (bMat, rhsMat) of
-              SOME sol =>
-                if degF = 1 then
-                  linear (bs2, List.tabulate (d2, fn r => RatMat.sub (sol, r, 0)))
+            if d2 = 0 then
+              makeForm (p2, fpU, "0", NONE, fn maxOut => Vector.tabulate (maxOut + 1, fn _ => RatPoly.zero))
+            else
+              let
+                val targetB = shimCoefs bSturm
+              in
+                if #isRat cf2 then
+                  let
+                    val bMat = ratMatFromColVecs (List.map (fn bf =>
+                      Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (ensureCoefs (bf, bSturm), i + 1), 0))) bs2, bSturm)
+                    val degU = Int.max (1, IntPoly.degree fpU)
+                    val rhsCols = List.tabulate (degU, fn j =>
+                      Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (targetB, i + 1), j)))
+                    val rhsMat = ratMatFromColVecs (rhsCols, bSturm)
+                  in
+                    case RatMat.inverseImage (bMat, rhsMat) of
+                      SOME sol =>
+                        if degU = 1 then
+                          linear (bs2, List.tabulate (d2, fn r => RatMat.sub (sol, r, 0)))
+                        else
+                          let
+                            fun gen (maxOut : int) : RatPoly.t vector =
+                              let val bsCoefs = List.map (fn bf => ensureCoefs (bf, maxOut)) bs2
+                              in
+                                Vector.tabulate (maxOut + 1, fn idx =>
+                                  RatPoly.fromCoeffs (Vector.tabulate (degU, fn j =>
+                                    List.foldl (fn ((bfC, r), acc) =>
+                                      Rational.+ (acc, Rational.* (RatMat.sub (sol, r, j),
+                                                                   RatPoly.coeff (Vector.sub (bfC, idx), 0))))
+                                      Rational.zero (ListPair.zip (bsCoefs, List.tabulate (d2, fn r => r))))))
+                              end
+                          in
+                            makeForm (p2, fpU, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, gen)
+                          end
+                    | NONE =>
+                        makeForm (p2, fpU, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, shimCoefs)
+                  end
                 else
                   let
-                    fun gen (maxOut : int) : RatPoly.t vector =
-                      let val bsCoefs = List.map (fn bf => ensureCoefs (bf, maxOut)) bs2
-                      in
-                        Vector.tabulate (maxOut + 1, fn idx =>
-                          RatPoly.fromCoeffs (Vector.tabulate (degF, fn j =>
-                            List.foldl (fn ((bfC, r), acc) =>
-                              Rational.+ (acc, Rational.* (RatMat.sub (sol, r, j),
-                                                           RatPoly.coeff (Vector.sub (bfC, idx), 0))))
-                              Rational.zero (ListPair.zip (bsCoefs, List.tabulate (d2, fn r => r))))))
-                      end
+                    val (fpAll, embUAll, emb2All) =
+                      if fpU = #poly cf then
+                        let val e2 = case embedCycloOpt (cf2, cf) of SOME e => e | NONE => (fn rp => rp)
+                        in (#poly cf, fn rp => rp, e2) end
+                      else if fpU = #poly cf2 then
+                        (#poly cf2, fn rp => rp, fn rp => rp)
+                      else unifyFields (fpU, #poly cf2)
+                    val ctxAll = ratPolyFieldCtx (RatPoly.fromIntPoly fpAll)
+                    val addAll = #add (#ring ctxAll)
+                    val mulAll = #mul (#ring ctxAll)
+                    val isZeroAll = #isZero (#ring ctxAll)
+                    val bCols = List.map (fn bf =>
+                      let val v = ensureCoefs (bf, bSturm)
+                      in Vector.tabulate (bSturm, fn i => emb2All (Vector.sub (v, i + 1))) end) bs2
+                    val bMatCF = matFromColPolys (bCols, bSturm)
+                    val rhsCol = Vector.tabulate (bSturm, fn i => embUAll (Vector.sub (targetB, i + 1)))
+                    val rhsCF = matFromColPolys ([rhsCol], bSturm)
                   in
-                    makeForm (p2, fpF, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, gen)
+                    case MatCtx.inverseImage ctxAll (bMatCF, rhsCF) of
+                      SOME sol =>
+                        let
+                          val coords = Vector.tabulate (d2, fn r => Vector.sub (Vector.sub (sol, r), 0))
+                          val bs2Vec = Vector.fromList bs2
+                          fun gen (maxOut : int) : RatPoly.t vector =
+                            let
+                              val bsCoefs = Vector.tabulate (d2, fn r =>
+                                if isZeroAll (Vector.sub (coords, r)) then Vector.fromList []
+                                else Vector.map emb2All (ensureCoefs (Vector.sub (bs2Vec, r), maxOut)))
+                            in
+                              Vector.tabulate (maxOut + 1, fn idx =>
+                                let
+                                  fun sumR (r, acc) =
+                                    if r >= d2 then acc
+                                    else
+                                      let val cr = Vector.sub (coords, r)
+                                      in
+                                        if isZeroAll cr then sumR (r + 1, acc)
+                                        else sumR (r + 1, addAll (acc, mulAll (cr, Vector.sub (Vector.sub (bsCoefs, r), idx))))
+                                      end
+                                in sumR (0, RatPoly.zero) end)
+                            end
+                        in
+                          makeForm (p2, fpAll, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, gen)
+                        end
+                    | NONE =>
+                        makeForm (p2, fpU, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, shimCoefs)
                   end
-            | NONE =>
-                makeForm (p2, fpF, "Shimura(" ^ describe f ^ ", " ^ IntInf.toString disc ^ ")", NONE, shimCoefs)
+              end
         in
           (sp2, lForm)
         end
@@ -12835,24 +13407,49 @@ struct
           if d = 0 then []
           else
             let
+              val cf = charFieldOf (g, chi)
               val bSturm = Int.max (d + 8, sturmBoundRaw (n, w) + 4)
               val bsCoefs = List.map (fn f => ensureCoefs (f, bSturm)) bs
-              val badRows = List.mapPartial (fn idx =>
-                let val rem = ((signTot * idx) mod 4 + 4) mod 4
-                in
-                  if rem = 2 orelse rem = 3 then
-                    SOME (Vector.tabulate (d, fn c => RatPoly.coeff (Vector.sub (List.nth (bsCoefs, c), idx), 0)))
-                  else NONE
-                end) (List.tabulate (bSturm + 1, fn i => i))
             in
-              if List.null badRows then bs
+              if #isRat cf then
+                let
+                  val badRows = List.mapPartial (fn idx =>
+                    let val rem = ((signTot * idx) mod 4 + 4) mod 4
+                    in
+                      if rem = 2 orelse rem = 3 then
+                        SOME (Vector.tabulate (d, fn c => RatPoly.coeff (Vector.sub (List.nth (bsCoefs, c), idx), 0)))
+                      else NONE
+                    end) (List.tabulate (bSturm + 1, fn i => i))
+                in
+                  if List.null badRows then bs
+                  else
+                    let
+                      val ker = RatMat.ker (RatMat.fromRows (Vector.fromList badRows))
+                      val nCols = RatMat.cols ker
+                    in
+                      List.tabulate (nCols, fn c =>
+                        linear (bs, List.tabulate (d, fn r => RatMat.sub (ker, r, c))))
+                    end
+                end
               else
                 let
-                  val ker = RatMat.ker (RatMat.fromRows (Vector.fromList badRows))
-                  val nCols = RatMat.cols ker
+                  val badRows = List.mapPartial (fn idx =>
+                    let val rem = ((signTot * idx) mod 4 + 4) mod 4
+                    in
+                      if rem = 2 orelse rem = 3 then
+                        SOME (Vector.tabulate (d, fn c => Vector.sub (List.nth (bsCoefs, c), idx)))
+                      else NONE
+                    end) (List.tabulate (bSturm + 1, fn i => i))
                 in
-                  List.tabulate (nCols, fn c =>
-                    linear (bs, List.tabulate (d, fn r => RatMat.sub (ker, r, c))))
+                  if List.null badRows then bs
+                  else
+                    let
+                      val ker = fastKerCF (cf, Vector.fromList badRows)
+                      val nCols = if Vector.length ker = 0 then 0 else Vector.length (Vector.sub (ker, 0))
+                    in
+                      List.tabulate (nCols, fn c =>
+                        linearCF (cf, p, bs, List.tabulate (d, fn r => Vector.sub (Vector.sub (ker, r), c))))
+                    end
                 end
             end
         end
@@ -12903,14 +13500,17 @@ struct
                   val bSturm = Int.max (d2 + 6, sturmBoundRaw (mDiv4, Rational.fromInt k2) + 4)
                   val bs2Mat = ratMatFromColVecs (List.map (fn bf =>
                     Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (ensureCoefs (bf, bSturm), i + 1), 0))) bs2, bSturm)
-                  val sgnM = if m mod 2 = 0 then i1 else IntInf.~ i1
                   val sgnMInt = if m mod 2 = 0 then 1 else ~1
+                  val signTot = chiSgn * sgnMInt
+                  val signTotInf = IntInf.fromInt signTot
                   fun shimMatForT (t : int) : RatMat.t option =
                     let
-                      val dShim = IntInf.* (sgnM, IntInf.fromInt t)
+                      val tInf = IntInf.fromInt t
+                      val dShim = IntInf.* (signTotInf, tInf)
                       val cols = List.map (fn kf =>
                         let
-                          val maxA = t * bSturm * bSturm
+                          val bStInf = IntInf.fromInt bSturm
+                          val maxA = safeToInt ("ModForm.kohnenBijection", IntInf.* (tInf, IntInf.* (bStInf, bStInf)))
                           val aVec = ensureCoefs (kf, maxA)
                         in
                           Vector.tabulate (bSturm, fn i =>
@@ -12921,6 +13521,7 @@ struct
                               Vector.foldl (fn (d, acc) =>
                                 let
                                   val qD = nn div IntInf.toInt d
+                                  val qDInf = IntInf.fromInt qD
                                   val kr = ArithFn.kronecker (dShim, d)
                                 in
                                   if kr = 0 orelse FactorInt.gcd (d, IntInf.fromInt mDiv4) <> i1 then acc
@@ -12928,7 +13529,8 @@ struct
                                     let
                                       val cRat = ZnStar.charEvalRat (gM, chiM, d)
                                       val chiR = if Rational.isZero cRat then Rational.one else Rational.fromInt ~1
-                                      val cK = RatPoly.coeff (Vector.sub (aVec, t * qD * qD), 0)
+                                      val aIdx = safeToInt ("ModForm.kohnenBijection", IntInf.* (tInf, IntInf.* (qDInf, qDInf)))
+                                      val cK = RatPoly.coeff (Vector.sub (aVec, aIdx), 0)
                                       val mult = Rational.* (chiR, Rational.fromIntInf (IntInf.* (IntInf.fromInt kr, powInf (d, m - 1))))
                                     in
                                       Rational.+ (acc, Rational.* (mult, cK))
@@ -12945,7 +13547,7 @@ struct
                       MathError.raiseError (MathError.Domain, "ModForm.kohnenBijection",
                         "failed to find invertible Shimura combination")
                     else if ArithFn.moebius (IntInf.fromInt t) = 0 orelse
-                            ((sgnMInt * t) mod 4 + 4) mod 4 > 1 then
+                            ((signTot * t) mod 4 + 4) mod 4 <> 1 then
                       findInvertible (t + 1, accMatOpt, wIdx)
                     else
                       case shimMatForT t of
@@ -14180,7 +14782,7 @@ struct
               val polys = NfTables.nfList {
                 groupName = "A5",
                 discMin = i1,
-                discMax = IntInf.fromInt (n * n * n * n),
+                discMax = powInf (IntInf.fromInt n, 4),
                 onlyReal = NONE,
                 dataHook = NONE
               } handle MathError.Error _ => []
@@ -14258,8 +14860,7 @@ struct
         let
           val k = IntInf.toInt (Rational.num w)
           val condLvl = conductor (Space s, f)
-          val cf = charFieldOf (g, chi)
-          val isSelfDual = #isRat cf
+          val isSelfDual = (ZnStar.charConductor (g, chi) = i1)
           fun makeAn conjFlag prec maxN =
             let
               val root = canonicalFormRoot (prec, f)

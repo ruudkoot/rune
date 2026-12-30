@@ -404,6 +404,82 @@ struct
       ()
     end
 
+  fun testVfsRegressions () =
+    let
+      (* 1. Failed LockNone -> LockExclusive must NOT leak LockPending across all 3 backends *)
+      fun checkNoPendingLeak (label : string, v : SqliteVfs.vfs, path : string) =
+        let
+          val a = SqliteVfs.openFile (v, path, [SqliteVfs.ReadWrite, SqliteVfs.Create, SqliteVfs.MainDb])
+          val b = SqliteVfs.openFile (v, path, [SqliteVfs.ReadWrite, SqliteVfs.MainDb])
+          val c = SqliteVfs.openFile (v, path, [SqliteVfs.ReadWrite, SqliteVfs.MainDb])
+          val () = check (label ^ " a LockShared", SqliteVfs.lock (a, SqliteVfs.LockShared))
+          val () = check (label ^ " b LockNone->LockExclusive blocked",
+            not (SqliteVfs.lock (b, SqliteVfs.LockExclusive)))
+          val () = check (label ^ " c LockShared still succeeds (no leaked LockPending)",
+            SqliteVfs.lock (c, SqliteVfs.LockShared))
+          val () = SqliteVfs.closeFile c
+          val () = SqliteVfs.closeFile b
+          val () = SqliteVfs.closeFile a
+        in
+          ()
+        end
+
+      val mv = SqliteVfs.memVfs ()
+      val () = checkNoPendingLeak ("mem", mv, "/mem/nopend.db")
+      val (_, sv) = SqliteVfs.simVfs (SqliteVfs.defaultSimConfig 0w888)
+      val () = checkNoPendingLeak ("sim", sv, "/sim/nopend.db")
+      val dv = SqliteVfs.diskVfs ()
+      val base = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove base handle OS.SysErr _ => ()
+      val dPath = base ^ "_reg.db"
+      val () = checkNoPendingLeak ("disk", dv, dPath)
+
+      (* 2. DiskVfs LockPending -> LockReserved downgrade and read-only enforcement *)
+      val d1 = SqliteVfs.openFile (dv, dPath, [SqliteVfs.ReadWrite, SqliteVfs.MainDb])
+      val d2 = SqliteVfs.openFile (dv, dPath, [SqliteVfs.ReadOnly, SqliteVfs.MainDb])
+      val () = check ("disk d1 LockPending", SqliteVfs.lock (d1, SqliteVfs.LockPending))
+      val () = check ("disk d2 LockShared blocked by Pending", not (SqliteVfs.lock (d2, SqliteVfs.LockShared)))
+      val () = SqliteVfs.unlock (d1, SqliteVfs.LockReserved)
+      val () = check ("disk d2 LockShared succeeds after Pending->Reserved", SqliteVfs.lock (d2, SqliteVfs.LockShared))
+      val () = check ("disk checkReservedLock true after Pending->Reserved", SqliteVfs.checkReservedLock d2)
+      val () = expectVfsErr ("disk readOnly writeAt raises IoAcces",
+        fn SqliteVfs.IoAcces => true | _ => false,
+        fn () => SqliteVfs.writeAt (d2, Position.fromInt 0, mkBytes (4, 0w1)))
+      val () = expectVfsErr ("disk readOnly LockReserved raises IoAcces",
+        fn SqliteVfs.IoAcces => true | _ => false,
+        fn () => ignore (SqliteVfs.lock (d2, SqliteVfs.LockReserved)))
+      val () = SqliteVfs.closeFile d2
+      val () = SqliteVfs.closeFile d1
+      val () = SqliteVfs.deleteFile (dv, dPath, true)
+
+      (* 3. MemVfs anonymous :memory: SHM isolation and shmMap overflow/failure safety *)
+      val m1 = SqliteVfs.openFile (mv, ":memory:", [SqliteVfs.ReadWrite, SqliteVfs.Create])
+      val m2 = SqliteVfs.openFile (mv, ":memory:", [SqliteVfs.ReadWrite, SqliteVfs.Create])
+      val sr1 = SqliteVfs.shmMap (m1, 0, 32768, true)
+      val sr2 = SqliteVfs.shmMap (m2, 0, 32768, true)
+      val () = SqliteVfs.shmStore32 (sr1, 0, 0wx11223344)
+      val () = check ("mem :memory: shm regions isolated", SqliteVfs.shmLoad32 (sr2, 0) = (0w0 : Word32.word))
+      val () = expectVfsErr ("mem shmMap overflow raises IoShmMap",
+        fn SqliteVfs.IoShmMap => true | _ => false,
+        fn () => SqliteVfs.shmMap (m1, Option.valOf Int.maxInt, 32768, true))
+      val () = SqliteVfs.closeFile m1
+      val () = SqliteVfs.closeFile m2
+
+      (* 4. SimVfs sparse 1 GiB truncate is fast and zeroes properly *)
+      val sf = SqliteVfs.openFile (sv, "/sim/sparse.db", [SqliteVfs.ReadWrite, SqliteVfs.Create])
+      val () = SqliteVfs.writeAt (sf, Position.fromInt 1073741824, mkBytes (512, 0wx5A))
+      val () = SqliteVfs.sync (sf, SqliteVfs.SyncFull)
+      val () = SqliteVfs.truncate (sf, Position.fromInt 0)
+      val () = check ("sim sparse truncate to 0", SqliteVfs.fileSize sf = Position.fromInt 0)
+      val () = SqliteVfs.truncate (sf, Position.fromInt 1073742336)
+      val rdZ = SqliteVfs.readAt (sf, Position.fromInt 1073741824, 512)
+      val () = check ("sim sparse re-extend reads zeros not stale durable bytes",
+        Word8Vector.sub (rdZ, 0) = 0w0 andalso Word8Vector.sub (rdZ, 511) = 0w0)
+      val () = SqliteVfs.closeFile sf
+    in
+      ()
+    end
+
   val tests =
     Test.describe "sqlite-vfs"
       [Test.it "disk-basic-and-close-hazard" testDiskBasicAndCloseHazard,
@@ -411,7 +487,8 @@ struct
        Test.it "mem-vfs" testMemVfs,
        Test.it "sim-power-cut-and-torn-sectors" testSimPowerCutAndTornSectors,
        Test.it "sim-determinism-and-faults" testSimDeterminismAndFaults,
-       Test.it "sim-locks-and-shm" testSimLocksAndShm]
+       Test.it "sim-locks-and-shm" testSimLocksAndShm,
+       Test.it "vfs-regressions" testVfsRegressions]
 end
 
 structure SqliteVfsMain = Main (struct val name = "sqlite-vfs" val tests = SqliteVfsTest.tests end)

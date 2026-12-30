@@ -56,7 +56,24 @@ struct
       check ("three-valued Kleene unknown feature logic",
              not (evalS lightScreen "(nonexistent-feature: 1)")
              andalso not (evalS lightScreen "not (nonexistent-feature: 1)")
-             andalso evalS lightScreen "(nonexistent-feature: 1) or (min-width: 600px)")
+             andalso evalS lightScreen "(nonexistent-feature: 1) or (min-width: 600px)");
+      check ("invalid/unrecognized feature values evaluate to unknown under not()",
+             not (evalS lightScreen "not (prefers-color-scheme: neon)")
+             andalso not (evalS lightScreen "not (prefers-reduced-motion: maybe)")
+             andalso not (evalS lightScreen "not (orientation: diagonal)")
+             andalso not (evalS lightScreen "not (width: bogus)")
+             andalso not (evalS lightScreen "not (400px <= width <= bogus)"));
+      check ("percentage lengths rejected as unknown in width/height media features",
+             not (evalS lightScreen "(min-width: 50%)")
+             andalso not (evalS lightScreen "not (min-width: 50%)")
+             andalso not (evalS lightScreen "(width >= calc(50% + 10px))"));
+      check ("deeply nested media parens handled safely without stack overflow",
+             let
+               val opens = String.concat (List.tabulate (160, fn _ => "("))
+               val closes = String.concat (List.tabulate (160, fn _ => ")"))
+             in
+               not (evalS lightScreen (opens ^ "min-width: 600px" ^ closes))
+             end)
     end
 
   fun testMediaFeaturesAndRanges () =

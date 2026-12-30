@@ -51,7 +51,10 @@ struct
     buf : ByteBuf.t,
     pos : int ref,
     uniKind : uni_kind ref,
+    isHead : bool ref,
     headersSeen : bool ref,
+    trailersSeen : bool ref,
+    expectedContentLen : IntInf.int option ref,
     finSeen : bool ref,
     finEmitted : bool ref,
     bodyBytes : IntInf.int ref,
@@ -68,11 +71,16 @@ struct
     localCtrlSid : QuicTypes.stream_id option ref,
     localQpackEncSid : QuicTypes.stream_id option ref,
     localQpackDecSid : QuicTypes.stream_id option ref,
+    peerCtrlSid : QuicTypes.stream_id option ref,
+    peerQpackEncSid : QuicTypes.stream_id option ref,
+    peerQpackDecSid : QuicTypes.stream_id option ref,
     peerSettingsSeen : bool ref,
+    lastPeerGoAway : QuicTypes.stream_id option ref,
     streams : stream_buf list ref
   }
 
   val i0 = IntInf.fromInt 0
+  val i256 = IntInf.fromInt 256
   val ftData        = IntInf.fromInt 0x00
   val ftHeaders     = IntInf.fromInt 0x01
   val ftCancelPush  = IntInf.fromInt 0x03
@@ -80,6 +88,34 @@ struct
   val ftPushPromise = IntInf.fromInt 0x05
   val ftGoAway      = IntInf.fromInt 0x07
   val ftMaxPushId   = IntInf.fromInt 0x0d
+
+  (* RFC 9114 section 7.2.8: reserved HTTP/2 frame types MUST NOT be used in HTTP/3 *)
+  fun isReservedH2FrameType (ft : IntInf.int) : bool =
+    ft = IntInf.fromInt 0x02 orelse ft = IntInf.fromInt 0x06
+    orelse ft = IntInf.fromInt 0x08 orelse ft = IntInf.fromInt 0x09
+
+  fun bufSubVector (buf : ByteBuf.t, off : int, len : int) : Word8Vector.vector =
+    Word8Vector.tabulate (len, fn i => ByteBuf.sub (buf, off + i))
+
+  fun tryReadVarIntBuf (buf : ByteBuf.t, off : int) : (IntInf.int * int) option =
+    let val total = ByteBuf.length buf
+    in
+      if off >= total then NONE
+      else
+        let
+          val b0 = Word8.toInt (ByteBuf.sub (buf, off))
+          val tag = b0 div 64
+          val len = if tag = 0 then 1 else if tag = 1 then 2 else if tag = 2 then 4 else 8
+        in
+          if off + len > total then NONE
+          else
+            let
+              fun acc (i, v) =
+                if i = len then v
+                else acc (i + 1, IntInf.+ (IntInf.* (v, i256), IntInf.fromInt (Word8.toInt (ByteBuf.sub (buf, off + i)))))
+            in SOME (acc (1, IntInf.fromInt (b0 mod 64)), off + len) end
+        end
+    end
 
   fun makeSession (isClient, qconn, limits : HttpLimits.limits) : session = {
     isClient = isClient,
@@ -95,7 +131,11 @@ struct
     localCtrlSid = ref NONE,
     localQpackEncSid = ref NONE,
     localQpackDecSid = ref NONE,
+    peerCtrlSid = ref NONE,
+    peerQpackEncSid = ref NONE,
+    peerQpackDecSid = ref NONE,
     peerSettingsSeen = ref false,
+    lastPeerGoAway = ref NONE,
     streams = ref []
   }
 
@@ -163,17 +203,22 @@ struct
         let
           val s : stream_buf = {
             sid = sid, buf = ByteBuf.new 512, pos = ref 0,
-            uniKind = ref UniUnknown, headersSeen = ref false,
+            uniKind = ref UniUnknown, isHead = ref false,
+            headersSeen = ref false, trailersSeen = ref false,
+            expectedContentLen = ref NONE,
             finSeen = ref false, finEmitted = ref false,
             bodyBytes = ref i0, blockedBlock = ref NONE
           }
         in #streams sess := s :: !(#streams sess); s end
 
+  fun removeStream (sess : session, sid : QuicTypes.stream_id) : unit =
+    #streams sess := List.filter (fn s => #sid s <> sid) (!(#streams sess))
+
   fun dispatchDecodedHeaders (sess : session, sb : stream_buf, pairs : (string * string) list, endStream : bool,
                               emit : event -> unit) =
     let
       val isTrailer = !(#headersSeen sb)
-      val {methodOpt, schemeOpt, authOpt, pathOpt, statusOpt, headers = hdrs, ...} =
+      val {methodOpt, schemeOpt, authOpt, pathOpt, statusOpt, headers = hdrs, contentLen, ...} =
         HttpHeaders.decodeBlock {
           isClient = #isClient sess,
           isTrailer = isTrailer,
@@ -183,58 +228,137 @@ struct
         }
     in
       if isTrailer then
-        emit (Trailers {streamId = #sid sb, headers = hdrs})
+        let
+          val () = #trailersSeen sb := true
+          val () =
+            case !(#expectedContentLen sb) of
+              SOME exp =>
+                if !(#bodyBytes sb) <> exp then
+                  failConn (sess, errMessageError, "HTTP/3 body length disagrees with Content-Length before trailers")
+                else ()
+            | NONE => ()
+        in emit (Trailers {streamId = #sid sb, headers = hdrs}) end
+      else if #isClient sess then
+        case statusOpt of
+          SOME stS =>
+            (case HttpHeaders.parseStrictStatus stS of
+               NONE => failConn (sess, errMessageError, "invalid HTTP/3 :status")
+             | SOME st =>
+                 if st = 101 then
+                   failConn (sess, errMessageError, "HTTP 101 Switching Protocols forbidden in HTTP/3")
+                 else if st >= 100 andalso st < 200 then
+                   if endStream then
+                     failConn (sess, errMessageError, "1xx informational response cannot terminate HTTP/3 stream")
+                   else
+                     emit (ResponseHead {streamId = #sid sb, status = st, headers = hdrs, endStream = false})
+                 else
+                   let
+                     val () = #headersSeen sb := true
+                     val () = case contentLen of SOME n => #expectedContentLen sb := SOME n | NONE => ()
+                     val () =
+                       if endStream then
+                         case contentLen of
+                           SOME n =>
+                             if n <> i0 andalso not (!(#isHead sb)) andalso st <> 204 andalso st <> 304 then
+                               failConn (sess, errMessageError, "HTTP/3 response Content-Length non-zero with FIN")
+                             else ()
+                         | NONE => ()
+                       else ()
+                   in emit (ResponseHead {streamId = #sid sb, status = st, headers = hdrs, endStream = endStream}) end)
+        | NONE => failConn (sess, errMessageError, "HTTP/3 response missing :status")
       else
-        let val () = #headersSeen sb := true
+        let
+          val () = #headersSeen sb := true
+          val () = case contentLen of SOME n => #expectedContentLen sb := SOME n | NONE => ()
+          val () =
+            if endStream then
+              case contentLen of
+                SOME n =>
+                  if n <> i0 then failConn (sess, errMessageError, "HTTP/3 request Content-Length non-zero with FIN")
+                  else ()
+              | NONE => ()
+            else ()
         in
-          if #isClient sess then
-            case statusOpt of
-              SOME stS =>
-                (case Int.fromString stS of
-                   SOME st =>
-                     if st >= 100 andalso st <= 599 then
-                       emit (ResponseHead {streamId = #sid sb, status = st, headers = hdrs, endStream = endStream})
-                     else failConn (sess, errMessageError, "HTTP/3 :status out of range")
-                 | NONE => failConn (sess, errMessageError, "invalid HTTP/3 :status"))
-            | NONE => failConn (sess, errMessageError, "HTTP/3 response missing :status")
-          else
-            case (methodOpt, schemeOpt, pathOpt) of
-              (SOME ms, SOME sch, SOME path) =>
-                if path = "" then failConn (sess, errMessageError, "HTTP/3 empty :path pseudo-header")
+          case (methodOpt, schemeOpt, pathOpt) of
+            (SOME "CONNECT", NONE, NONE) =>
+              let val auth = Option.getOpt (authOpt, "")
+              in
+                if auth = "" then failConn (sess, errMessageError, "HTTP/3 CONNECT missing :authority")
                 else
-                  let
-                    val m = HttpTypes.methodFromString ms
-                    val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
-                  in
-                    emit (RequestHead {
-                      streamId = #sid sb, method = m, scheme = sch, authority = auth,
-                      target = path, headers = hdrs, endStream = endStream
-                    })
-                  end
-            | _ => failConn (sess, errMessageError, "HTTP/3 request missing required pseudo-headers")
+                  emit (RequestHead {
+                    streamId = #sid sb, method = HttpTypes.Connect, scheme = "", authority = auth,
+                    target = auth, headers = hdrs, endStream = endStream
+                  })
+              end
+          | (SOME ms, SOME sch, SOME path) =>
+              if ms = "CONNECT" then
+                failConn (sess, errMessageError, "HTTP/3 CONNECT must omit :scheme and :path")
+              else if not (HttpTypes.isValidFieldName ms) then
+                failConn (sess, errMessageError, "HTTP/3 invalid :method token")
+              else if not (HttpHeaders.isValidScheme sch) then
+                failConn (sess, errMessageError, "HTTP/3 invalid :scheme pseudo-header")
+              else if not (HttpHeaders.isValidRequestPath (sch, ms, path)) then
+                failConn (sess, errMessageError, "HTTP/3 invalid :path pseudo-header")
+              else
+                let
+                  val m = HttpTypes.methodFromString ms
+                  val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
+                  val lsch = Ascii.toLower sch
+                  val () =
+                    if (lsch = "http" orelse lsch = "https") andalso auth = "" then
+                      failConn (sess, errMessageError, "HTTP/3 http(s) request missing :authority and Host")
+                    else ()
+                in
+                  emit (RequestHead {
+                    streamId = #sid sb, method = m, scheme = sch, authority = auth,
+                    target = path, headers = hdrs, endStream = endStream
+                  })
+                end
+          | _ => failConn (sess, errMessageError, "HTTP/3 request missing required pseudo-headers")
         end
     end
 
-  fun tryReadH3Frame (sb : stream_buf) : (IntInf.int * Word8Vector.vector) option =
+  fun tryReadH3Frame (sess : session, sb : stream_buf, isControl : bool) : (IntInf.int * Word8Vector.vector) option =
     let
-      val v = ByteBuf.toVector (#buf sb)
-      val total = Word8Vector.length v
+      val total = ByteBuf.length (#buf sb)
       val off = !(#pos sb)
     in
-      if off >= total then NONE
-      else
-        (let
-           val (ft, p1) = QuicTypes.decodeVarInt (v, off)
-           val (flenInf, p2) = QuicTypes.decodeVarInt (v, p1)
-         in
-           if IntInf.> (flenInf, IntInf.fromInt (total - p2)) then NONE
-           else
-             let
-               val flen = IntInf.toInt flenInf
-               val pay = Word8VectorSlice.vector (Word8VectorSlice.slice (v, p2, SOME flen))
-               val () = #pos sb := p2 + flen
-             in SOME (ft, pay) end
-         end handle QuicTypes.QuicError _ => NONE)
+      case tryReadVarIntBuf (#buf sb, off) of
+        NONE => NONE
+      | SOME (ft, p1) =>
+          (case tryReadVarIntBuf (#buf sb, p1) of
+             NONE => NONE
+           | SOME (flenInf, p2) =>
+               let
+                 val lim = #limits sess
+                 val () =
+                   if isReservedH2FrameType ft then
+                     failConn (sess, errFrameUnexpected, "reserved HTTP/2 frame type forbidden in HTTP/3")
+                   else if isControl then
+                     if ft = ftData orelse ft = ftHeaders orelse ft = ftPushPromise then
+                       failConn (sess, errFrameUnexpected, "illegal frame on HTTP/3 control stream")
+                     else if IntInf.> (flenInf, IntInf.fromInt (#maxHeaderBytes lim)) then
+                       failConn (sess, errExcessiveLoad, "HTTP/3 control frame exceeds limit")
+                     else ()
+                   else
+                     if ft = ftSettings orelse ft = ftGoAway orelse ft = ftCancelPush orelse ft = ftMaxPushId orelse ft = ftPushPromise then
+                       failConn (sess, errFrameUnexpected, "control or push frame on HTTP/3 request stream")
+                     else if ft = ftHeaders andalso IntInf.> (flenInf, IntInf.fromInt (#maxHeaderBytes lim)) then
+                       failConn (sess, errExcessiveLoad, "HTTP/3 HEADERS frame exceeds maxHeaderBytes")
+                     else if ft = ftData andalso IntInf.> (IntInf.+ (!(#bodyBytes sb), flenInf), IntInf.fromInt (#maxBodyBytes lim)) then
+                       failConn (sess, errExcessiveLoad, "HTTP/3 DATA frame exceeds maxBodyBytes")
+                     else if ft <> ftData andalso ft <> ftHeaders andalso IntInf.> (flenInf, IntInf.fromInt (#maxHeaderBytes lim)) then
+                       failConn (sess, errExcessiveLoad, "HTTP/3 extension frame exceeds limit")
+                     else ()
+               in
+                 if IntInf.> (flenInf, IntInf.fromInt (total - p2)) then NONE
+                 else
+                   let
+                     val flen = IntInf.toInt flenInf
+                     val pay = bufSubVector (#buf sb, p2, flen)
+                     val () = #pos sb := p2 + flen
+                   in SOME (ft, pay) end
+               end)
     end
 
   fun compactStreamBuf (sb : stream_buf) =
@@ -242,15 +366,15 @@ struct
     in
       if off >= total then (ByteBuf.clear (#buf sb); #pos sb := 0)
       else if off >= 4096 then
-        let val v = ByteBuf.toVector (#buf sb)
-        in ByteBuf.clear (#buf sb); ByteBuf.pushSlice (#buf sb, Word8VectorSlice.slice (v, off, NONE)); #pos sb := 0 end
+        let val rem = bufSubVector (#buf sb, off, total - off)
+        in ByteBuf.clear (#buf sb); ByteBuf.pushBytes (#buf sb, rem); #pos sb := 0 end
       else ()
     end
 
   fun processControlStream (sess : session, sb : stream_buf, emit : event -> unit) =
     let
       fun lp () =
-        case tryReadH3Frame sb of
+        case tryReadH3Frame (sess, sb, true) of
           NONE => ()
         | SOME (ft, pay) =>
             (if ft = ftSettings then
@@ -259,102 +383,176 @@ struct
                  let
                    val () = #peerSettingsSeen sess := true
                    val total = Word8Vector.length pay
-                   fun parseSet off =
+                   fun parseSet (off, seenIds : IntInf.int list) =
                      if off >= total then ()
                      else
                        let
-                         val (id, p1) = QuicTypes.decodeVarInt (pay, off)
-                         val (valInf, p2) = QuicTypes.decodeVarInt (pay, p1)
+                         val (id, p1) =
+                           QuicTypes.decodeVarInt (pay, off)
+                           handle QuicTypes.QuicError _ => failConn (sess, errFrameError, "malformed HTTP/3 SETTINGS identifier")
+                         val (valInf, p2) =
+                           QuicTypes.decodeVarInt (pay, p1)
+                           handle QuicTypes.QuicError _ => failConn (sess, errFrameError, "malformed HTTP/3 SETTINGS value")
+                         val () =
+                           if List.exists (fn x => x = id) seenIds then
+                             failConn (sess, errSettingsError, "duplicate HTTP/3 SETTINGS identifier")
+                           else ()
                        in
-                         (* RFC 9114 s.7.2.4.1: HTTP/2-only setting IDs 0x02..0x05 are forbidden! *)
-                         if id = IntInf.fromInt 0x02 orelse id = IntInf.fromInt 0x03
+                         (* RFC 9114 s.7.2.4.1: HTTP/2-only setting IDs 0x00, 0x02..0x05 are forbidden! *)
+                         if id = i0 orelse id = IntInf.fromInt 0x02 orelse id = IntInf.fromInt 0x03
                             orelse id = IntInf.fromInt 0x04 orelse id = IntInf.fromInt 0x05 then
                            failConn (sess, errSettingsError, "forbidden HTTP/2 setting ID in HTTP/3 SETTINGS")
                          else if id = IntInf.fromInt 0x01 then
                            let val cap = Int.min (#maxQpackTableSize (#limits sess), IntInf.toInt (IntInf.min (valInf, IntInf.fromInt 65536)))
                            in if cap > 0 then HttpQpack.setEncoderCapacity (#qpackEnc sess, cap) else () end
                          else ();
-                         parseSet p2
+                         parseSet (p2, id :: seenIds)
                        end
-                   val () = parseSet 0
+                   val () = parseSet (0, [])
                  in () end
              else if not (!(#peerSettingsSeen sess)) then
                failConn (sess, errMissingSettings, "first frame on HTTP/3 control stream must be SETTINGS")
              else if ft = ftGoAway then
-               let val (sid, _) = QuicTypes.decodeVarInt (pay, 0)
+               let
+                 val (sid, nextOff) =
+                   QuicTypes.decodeVarInt (pay, 0)
+                   handle QuicTypes.QuicError _ => failConn (sess, errFrameError, "malformed HTTP/3 GOAWAY frame")
+                 val () =
+                   if nextOff <> Word8Vector.length pay then
+                     failConn (sess, errFrameError, "trailing bytes in HTTP/3 GOAWAY frame")
+                   else if #isClient sess andalso IntInf.mod (sid, IntInf.fromInt 4) <> i0 then
+                     failConn (sess, errIdError, "HTTP/3 server GOAWAY ID is not a client bidi stream ID")
+                   else
+                     case !(#lastPeerGoAway sess) of
+                       SOME prev =>
+                         if IntInf.> (sid, prev) then
+                           failConn (sess, errIdError, "HTTP/3 GOAWAY ID increased")
+                         else ()
+                     | NONE => ()
+                 val () = #lastPeerGoAway sess := SOME sid
                in emit (GoAway {streamId = sid}) end
-             else if ft = ftData orelse ft = ftHeaders orelse ft = ftPushPromise then
-               failConn (sess, errFrameUnexpected, "illegal frame on HTTP/3 control stream")
+             else if ft = ftMaxPushId andalso #isClient sess then
+               failConn (sess, errFrameUnexpected, "MAX_PUSH_ID received by HTTP/3 client")
              else
-               (* Ignore unknown/GREASE frames per RFC 9114 s.7.2.8 *)
+               (* Ignore unknown/GREASE frames and server-bound CANCEL_PUSH / MAX_PUSH_ID per RFC 9114 s.7.2.8 *)
                ();
              lp ())
       val () = lp ()
       val () = if !(#finSeen sb) then failConn (sess, errClosedCriticalStream, "peer closed HTTP/3 control stream") else ()
     in () end
 
-  fun unblockStreams (sess : session, emit : event -> unit) =
-    List.app (fn sb =>
-      case !(#blockedBlock sb) of
-        NONE => ()
-      | SOME (blk, endS) =>
-          (case HttpQpack.decodeFieldSection (#qpackDec sess, {streamId = #sid sb, block = blk}) of
-             HttpQpack.Decoded pairs =>
-               (#blockedBlock sb := NONE;
-                dispatchDecodedHeaders (sess, sb, pairs, endS, emit))
-           | HttpQpack.Blocked _ => ())) (!(#streams sess))
-
   fun processBidiStream (sess : session, sb : stream_buf, emit : event -> unit) =
     let
+      val () =
+        if #isClient sess andalso QuicTypes.isServerInitiated (#sid sb) then
+          failConn (sess, errStreamCreationError, "server must not initiate bidirectional HTTP/3 stream")
+        else ()
       fun lp () =
         case !(#blockedBlock sb) of
           SOME _ => ()
         | NONE =>
-            (case tryReadH3Frame sb of
+            (case tryReadH3Frame (sess, sb, false) of
                NONE =>
-                 if !(#finSeen sb) andalso not (!(#finEmitted sb)) andalso !(#headersSeen sb) then
-                   (#finEmitted sb := true; emit (DataChunk {streamId = #sid sb, data = Word8Vector.fromList [], endStream = true}))
+                 if !(#finSeen sb) then
+                   if !(#pos sb) < ByteBuf.length (#buf sb) then
+                     failConn (sess, errFrameError, "truncated HTTP/3 frame at stream FIN")
+                   else if not (!(#finEmitted sb)) andalso !(#headersSeen sb) then
+                     let
+                       val () =
+                         case !(#expectedContentLen sb) of
+                           SOME exp =>
+                             if !(#bodyBytes sb) <> exp andalso not (!(#isHead sb)) then
+                               failConn (sess, errMessageError, "HTTP/3 stream FIN before Content-Length satisfied")
+                             else ()
+                         | NONE => ()
+                     in
+                       #finEmitted sb := true;
+                       emit (DataChunk {streamId = #sid sb, data = Word8Vector.fromList [], endStream = true});
+                       removeStream (sess, #sid sb)
+                     end
+                   else removeStream (sess, #sid sb)
                  else ()
              | SOME (ft, pay) =>
                  let
                    val atEnd = !(#finSeen sb) andalso !(#pos sb) >= ByteBuf.length (#buf sb)
                  in
                    if ft = ftHeaders then
-                     (case HttpQpack.decodeFieldSection (#qpackDec sess, {streamId = #sid sb, block = pay}) of
-                        HttpQpack.Decoded pairs =>
-                          (if atEnd then #finEmitted sb := true else ();
-                           dispatchDecodedHeaders (sess, sb, pairs, atEnd, emit);
-                           lp ())
-                      | HttpQpack.Blocked _ =>
-                          let
-                            val nBlocked = length (List.filter (fn s => isSome (!(#blockedBlock s))) (!(#streams sess)))
-                          in
-                            if nBlocked >= #maxQpackBlockedStreams (#limits sess) then
-                              failConn (sess, errQpackDecompressionFailed, "exceeded SETTINGS_QPACK_BLOCKED_STREAMS")
-                            else #blockedBlock sb := SOME (pay, atEnd)
-                          end)
+                     let
+                       val () =
+                         if !(#trailersSeen sb) then
+                           failConn (sess, errFrameUnexpected, "HTTP/3 HEADERS frame after trailers")
+                         else ()
+                       val res =
+                         HttpQpack.decodeFieldSection (#qpackDec sess, {streamId = #sid sb, block = pay})
+                         handle HttpError.Error {kind = HttpError.LimitExceeded, message, ...} =>
+                           failConn (sess, errExcessiveLoad, message)
+                         | HttpError.Error {message, ...} =>
+                           failConn (sess, errQpackDecompressionFailed, message)
+                     in
+                       case res of
+                         HttpQpack.Decoded pairs =>
+                           (if atEnd then #finEmitted sb := true else ();
+                            dispatchDecodedHeaders (sess, sb, pairs, atEnd, emit);
+                            if atEnd then removeStream (sess, #sid sb) else lp ())
+                       | HttpQpack.Blocked _ =>
+                           let
+                             val nBlocked = length (List.filter (fn s => isSome (!(#blockedBlock s))) (!(#streams sess)))
+                           in
+                             if nBlocked >= #maxQpackBlockedStreams (#limits sess) then
+                               failConn (sess, errQpackDecompressionFailed, "exceeded SETTINGS_QPACK_BLOCKED_STREAMS")
+                             else #blockedBlock sb := SOME (pay, atEnd)
+                           end
+                     end
                    else if ft = ftData then
                      let
                        val () =
                          if not (!(#headersSeen sb)) then failConn (sess, errFrameUnexpected, "HTTP/3 DATA before HEADERS")
+                         else if !(#trailersSeen sb) then failConn (sess, errFrameUnexpected, "HTTP/3 DATA after trailers")
                          else ()
                        val newB = IntInf.+ (!(#bodyBytes sb), IntInf.fromInt (Word8Vector.length pay))
                        val () =
                          if IntInf.> (newB, IntInf.fromInt (#maxBodyBytes (#limits sess))) then
                            failConn (sess, errExcessiveLoad, "HTTP/3 body exceeds maxBodyBytes")
                          else #bodyBytes sb := newB
+                       val () =
+                         case !(#expectedContentLen sb) of
+                           SOME exp =>
+                             if IntInf.> (newB, exp) orelse (atEnd andalso newB <> exp) then
+                               failConn (sess, errMessageError, "HTTP/3 DATA length disagrees with Content-Length")
+                             else ()
+                         | NONE => ()
                        val () = if atEnd then #finEmitted sb := true else ()
                      in
                        emit (DataChunk {streamId = #sid sb, data = pay, endStream = atEnd});
-                       lp ()
+                       if atEnd then removeStream (sess, #sid sb) else lp ()
                      end
-                   else if ft = ftSettings orelse ft = ftGoAway orelse ft = ftCancelPush orelse ft = ftMaxPushId then
-                     failConn (sess, errFrameUnexpected, "control frame on HTTP/3 request stream")
                    else
                      (* Ignore unknown/GREASE frames *)
                      lp ()
                  end)
     in lp () end
+
+  fun unblockStreams (sess : session, emit : event -> unit) =
+    List.app (fn sb =>
+      case !(#blockedBlock sb) of
+        NONE => ()
+      | SOME (blk, endS) =>
+          let
+            val res =
+              HttpQpack.decodeFieldSection (#qpackDec sess, {streamId = #sid sb, block = blk})
+              handle HttpError.Error {kind = HttpError.LimitExceeded, message, ...} =>
+                failConn (sess, errExcessiveLoad, message)
+              | HttpError.Error {message, ...} =>
+                failConn (sess, errQpackDecompressionFailed, message)
+          in
+            case res of
+              HttpQpack.Decoded pairs =>
+                (#blockedBlock sb := NONE;
+                 if endS then #finEmitted sb := true else ();
+                 dispatchDecodedHeaders (sess, sb, pairs, endS, emit);
+                 if endS then removeStream (sess, #sid sb) else processBidiStream (sess, sb, emit))
+            | HttpQpack.Blocked _ => ()
+          end) (!(#streams sess))
 
   fun drainStream (sess : session, sid : QuicTypes.stream_id, emit : event -> unit) =
     let
@@ -373,48 +571,64 @@ struct
           val () =
             case !(#uniKind sb) of
               UniUnknown =>
-                let val v = ByteBuf.toVector (#buf sb) val off = !(#pos sb)
-                in
-                  if off < Word8Vector.length v then
-                    (let val (stype, nxt) = QuicTypes.decodeVarInt (v, off)
-                     in
-                       #pos sb := nxt;
-                       if stype = IntInf.fromInt 0x00 then #uniKind sb := UniControl
-                       else if stype = IntInf.fromInt 0x02 then #uniKind sb := UniQpackEnc
-                       else if stype = IntInf.fromInt 0x03 then #uniKind sb := UniQpackDec
-                       else if stype = IntInf.fromInt 0x01 then #uniKind sb := UniPush
-                       else #uniKind sb := UniIgnored
-                     end handle QuicTypes.QuicError _ => ())
-                  else ()
-                end
+                (case tryReadVarIntBuf (#buf sb, !(#pos sb)) of
+                   NONE => ()
+                 | SOME (stype, nxt) =>
+                     (#pos sb := nxt;
+                      if stype = IntInf.fromInt 0x00 then
+                        (case !(#peerCtrlSid sess) of
+                           SOME _ => failConn (sess, errStreamCreationError, "duplicate HTTP/3 peer control stream")
+                         | NONE => (#peerCtrlSid sess := SOME sid; #uniKind sb := UniControl))
+                      else if stype = IntInf.fromInt 0x02 then
+                        (case !(#peerQpackEncSid sess) of
+                           SOME _ => failConn (sess, errStreamCreationError, "duplicate HTTP/3 QPACK encoder stream")
+                         | NONE => (#peerQpackEncSid sess := SOME sid; #uniKind sb := UniQpackEnc))
+                      else if stype = IntInf.fromInt 0x03 then
+                        (case !(#peerQpackDecSid sess) of
+                           SOME _ => failConn (sess, errStreamCreationError, "duplicate HTTP/3 QPACK decoder stream")
+                         | NONE => (#peerQpackDecSid sess := SOME sid; #uniKind sb := UniQpackDec))
+                      else if stype = IntInf.fromInt 0x01 then #uniKind sb := UniPush
+                      else #uniKind sb := UniIgnored))
             | _ => ()
         in
           case !(#uniKind sb) of
             UniControl => processControlStream (sess, sb, emit)
           | UniQpackEnc =>
               let
-                val v = ByteBuf.toVector (#buf sb)
                 val off = !(#pos sb)
-                val rem = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, NONE))
+                val total = ByteBuf.length (#buf sb)
+                val rem = if off < total then bufSubVector (#buf sb, off, total - off) else Word8Vector.fromList []
               in
-                #pos sb := Word8Vector.length v;
+                #pos sb := total;
                 if Word8Vector.length rem > 0 then
-                  (HttpQpack.feedEncoderStream (#qpackDec sess, rem);
+                  ((HttpQpack.feedEncoderStream (#qpackDec sess, rem)
+                    handle HttpError.Error {kind = HttpError.LimitExceeded, message, ...} =>
+                      failConn (sess, errExcessiveLoad, message)
+                    | HttpError.Error {message, ...} =>
+                      failConn (sess, errQpackDecompressionFailed, message));
                    unblockStreams (sess, emit))
                 else ();
                 if !(#finSeen sb) then failConn (sess, errClosedCriticalStream, "peer closed QPACK encoder stream") else ()
               end
           | UniQpackDec =>
               let
-                val v = ByteBuf.toVector (#buf sb)
                 val off = !(#pos sb)
-                val rem = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, NONE))
+                val total = ByteBuf.length (#buf sb)
+                val rem = if off < total then bufSubVector (#buf sb, off, total - off) else Word8Vector.fromList []
               in
-                #pos sb := Word8Vector.length v;
-                if Word8Vector.length rem > 0 then HttpQpack.feedDecoderStream (#qpackEnc sess, rem) else ();
+                #pos sb := total;
+                if Word8Vector.length rem > 0 then
+                  (HttpQpack.feedDecoderStream (#qpackEnc sess, rem)
+                   handle HttpError.Error {kind = HttpError.LimitExceeded, message, ...} =>
+                     failConn (sess, errExcessiveLoad, message)
+                   | HttpError.Error {message, ...} =>
+                     failConn (sess, errQpackDecompressionFailed, message))
+                else ();
                 if !(#finSeen sb) then failConn (sess, errClosedCriticalStream, "peer closed QPACK decoder stream") else ()
               end
-          | UniPush => failConn (sess, errIdError, "unexpected server push stream")
+          | UniPush =>
+              if #isClient sess then failConn (sess, errIdError, "unexpected server push stream")
+              else failConn (sess, errStreamCreationError, "client must not open push stream")
           | UniIgnored => (#pos sb := ByteBuf.length (#buf sb))
           | UniUnknown => ()
         end
@@ -423,6 +637,11 @@ struct
       compactStreamBuf sb;
       flushQpackStreams sess
     end
+
+  fun isPeerCriticalUni (sess : session, sid : QuicTypes.stream_id) : bool =
+    !(#peerCtrlSid sess) = SOME sid
+    orelse !(#peerQpackEncSid sess) = SOME sid
+    orelse !(#peerQpackDecSid sess) = SOME sid
 
   fun onQuicEvent (sess : session, ev : QuicConn.event) : event list =
     let
@@ -433,7 +652,10 @@ struct
           QuicConn.HandshakeComplete _ => ensureControlStreams sess
         | QuicConn.StreamReadable sid => (ensureControlStreams sess; drainStream (sess, sid, emit))
         | QuicConn.StreamFinished sid => (ensureControlStreams sess; drainStream (sess, sid, emit))
-        | QuicConn.StreamReset (sid, code) => emit (StreamReset {streamId = sid, errorCode = code})
+        | QuicConn.StreamReset (sid, code) =>
+            if isPeerCriticalUni (sess, sid) then
+              failConn (sess, errClosedCriticalStream, "peer reset critical HTTP/3 unidirectional stream")
+            else (removeStream (sess, sid); emit (StreamReset {streamId = sid, errorCode = code}))
         | _ => ()
     in List.rev (!evsRev) end
 
@@ -442,10 +664,22 @@ struct
 
   fun openRequest (sess : session, req : HttpTypes.request, {endStream}) : QuicTypes.stream_id =
     let
+      val mStr = HttpTypes.methodToString (#method req)
+      val () =
+        if not (HttpTypes.isValidFieldName mStr) then
+          HttpError.fail (HttpError.InvalidHeader, "H3-METHOD", "invalid HTTP/3 method token")
+        else if not (HttpHeaders.isValidH2FieldValue (#target req)) orelse not (HttpHeaders.isValidH2FieldValue (#authority req)) then
+          HttpError.fail (HttpError.InvalidHeader, "H3-PSEUDO", "invalid HTTP/3 request pseudo-header")
+        else ()
       val () = ensureControlStreams sess
       val sid = QuicConn.openBidiStream (#qconn sess)
+      val () =
+        if #method req = HttpTypes.Head then
+          let val sb = getOrCreateBuf (sess, sid)
+          in #isHead sb := true end
+        else ()
       val fields =
-        [ {name = ":method", value = HttpTypes.methodToString (#method req), sensitive = false},
+        [ {name = ":method", value = mStr, sensitive = false},
           {name = ":scheme", value = #scheme req, sensitive = false},
           {name = ":authority", value = #authority req, sensitive = false},
           {name = ":path", value = #target req, sensitive = false} ]

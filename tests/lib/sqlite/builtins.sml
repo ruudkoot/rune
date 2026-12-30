@@ -336,13 +336,94 @@ struct
         ()
       end)
 
+  fun testAuditBuiltinsDatetimeJson1 () =
+    Sqlite.withMemory (fn db =>
+      let
+        fun raisesTooBig (sql : string) : bool =
+          (ignore (scalarQuery (db, sql)); false)
+          handle Sqlite.SqliteError {code = Sqlite.ErrTooBig, ...} => true
+        fun raisesSqliteErr (sql : string) : bool =
+          (ignore (scalarQuery (db, sql)); false)
+          handle Sqlite.SqliteError _ => true
+        fun repeatStr (s : string, n : int) : string =
+          let
+            fun go (0, acc) = String.concat acc
+              | go (k, acc) = go (k - 1, s :: acc)
+          in
+            go (n, [])
+          end
+
+        (* 1. printf %Q on numbers & -0.0 formatting *)
+        val () = check ("printf %Q and -0.0 semantics",
+          valEq (scalarQuery (db, "SELECT printf('%Q', 123)"), SqliteValue.Text "'123'") andalso
+          valEq (scalarQuery (db, "SELECT printf('%Q', 1.5)"), SqliteValue.Text "'1.5'") andalso
+          valEq (scalarQuery (db, "SELECT printf('%.2f', -0.0)"), SqliteValue.Text "0.00") andalso
+          valEq (scalarQuery (db, "SELECT printf('%g', -0.0)"), SqliteValue.Text "0"))
+
+        (* 2. Arity checks for coalesce & string_agg *)
+        val () = Sqlite.exec (db, "CREATE TABLE t_sa (x TEXT); INSERT INTO t_sa VALUES ('a'), ('b')")
+        val () = check ("coalesce(1 arg) and string_agg(1 arg) raise SqliteError",
+          raisesSqliteErr "SELECT coalesce(5)" andalso
+          raisesSqliteErr "SELECT string_agg(x) FROM t_sa")
+
+        (* 3. Linear-time KMP replace & instr on repetitive input *)
+        val hay = repeatStr ("a", 1500) ^ "b"
+        val pat = repeatStr ("a", 400) ^ "b"
+        val () = check ("KMP instr & replace on repetitive pattern",
+          valEq (scalarQuery (db, "SELECT instr('" ^ hay ^ "', '" ^ pat ^ "')"), SqliteValue.Int 1101) andalso
+          valEq (scalarQuery (db, "SELECT length(replace('" ^ hay ^ "', '" ^ pat ^ "', 'X'))"), SqliteValue.Int 1101))
+
+        (* 4. Datetime overflow, trailing spaces, 24:00, subsec rounding, non-text strftime fmt *)
+        val () = check ("datetime overflow/24:00/subsec/strftime edge cases",
+          valEq (scalarQuery (db, "SELECT date('999999999999999999999999999')"), SqliteValue.Null) andalso
+          valEq (scalarQuery (db, "SELECT date('2024-01-01', 'weekday 1e30')"), SqliteValue.Null) andalso
+          valEq (scalarQuery (db, "SELECT date('2024-01-01 ')"), SqliteValue.Text "2024-01-01") andalso
+          valEq (scalarQuery (db, "SELECT date('2024-01-01 24:00:00')"), SqliteValue.Text "2024-01-01") andalso
+          valEq (scalarQuery (db, "SELECT strftime(123, '2024-01-01')"), SqliteValue.Text "123") andalso
+          valEq (scalarQuery (db, "SELECT strftime('%f', '2024-01-01 00:00:00.9999')"), SqliteValue.Text "01.000") andalso
+          valEq (scalarQuery (db, "SELECT strftime('%s', '1969-12-31 23:59:59.500', 'subsec')"), SqliteValue.Text "-0.500") andalso
+          valEq (scalarQuery (db, "SELECT unixepoch('1969-12-31 23:59:59.9999')"), SqliteValue.Int 0))
+
+        (* 5. JSON1 JSON5 normalization, huge ints, duplicate-key remove, path overflow/depth *)
+        val deepPath = "$" ^ repeatStr (".a", 1005)
+        val () = check ("JSON1 JSON5 normalization, huge ints, duplicate remove, overflow path",
+          valEq (scalarQuery (db, "SELECT json_type('99999999999999999999999999999')"), SqliteValue.Text "integer") andalso
+          valEq (scalarQuery (db, "SELECT json('0x10')"), SqliteValue.Text "16") andalso
+          valEq (scalarQuery (db, "SELECT json('-0x10')"), SqliteValue.Text "-16") andalso
+          valEq (scalarQuery (db, "SELECT json('+5')"), SqliteValue.Text "5") andalso
+          valEq (scalarQuery (db, "SELECT json('.5')"), SqliteValue.Text "0.5") andalso
+          valEq (scalarQuery (db, "SELECT json('5.')"), SqliteValue.Text "5.0") andalso
+          valEq (scalarQuery (db, "SELECT json('Infinity')"), SqliteValue.Text "9e999") andalso
+          valEq (scalarQuery (db, "SELECT json('-Infinity')"), SqliteValue.Text "-9e999") andalso
+          valEq (scalarQuery (db, "SELECT json('NaN')"), SqliteValue.Text "null") andalso
+          valEq (scalarQuery (db, "SELECT json_remove('{\"a\":1,\"a\":2}', '$.a')"), SqliteValue.Text "{\"a\":2}") andalso
+          valEq (scalarQuery (db, "SELECT json_extract('[1]', '$[99999999999999999999999999]')"), SqliteValue.Null))
+        val () = check ("JSON1 path deeper than 1000 steps rejected",
+          raisesSqliteErr ("SELECT json_extract('{}', '" ^ deepPath ^ "')"))
+
+        (* 6. LimitLength OOM amplification bombs rejected with ErrTooBig *)
+        val prevLim = Sqlite.setLimit (db, Sqlite.LimitLength, 16)
+        val () = check ("LimitLength blocks printf/hex/replace/json OOM bombs",
+          raisesTooBig "SELECT printf('%.100000000d', 1)" andalso
+          raisesTooBig "SELECT printf('%.*c', 100000000, 'a')" andalso
+          raisesTooBig "SELECT printf('%*s', -9223372036854775808, 'a')" andalso
+          raisesTooBig "SELECT hex('0123456789')" andalso
+          raisesTooBig "SELECT replace('aaaaaaaaaa', 'a', 'bb')" andalso
+          raisesTooBig "SELECT json_array('0123456789', '0123456789')" andalso
+          raisesTooBig "SELECT json_extract('{\"a\":\"01234567890123456789\"}', '$.a')")
+        val _ = Sqlite.setLimit (db, Sqlite.LimitLength, prevLim)
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-builtins"
       [Test.it "core-scalars" testCoreScalarsSql,
        Test.it "aggregates" testAggregatesSql,
        Test.it "datetime" testDateTimeSql,
        Test.it "math" testMathSql,
-       Test.it "json1" testJson1Sql]
+       Test.it "json1" testJson1Sql,
+       Test.it "audit-builtins-datetime-json1" testAuditBuiltinsDatetimeJson1]
 end
 
 structure SqliteBuiltinsMain = Main (struct val name = "sqlite-builtins" val tests = SqliteBuiltinsTest.tests end)

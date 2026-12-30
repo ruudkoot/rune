@@ -300,6 +300,144 @@ struct
         ()
       end)
 
+  fun testAuditPlannerRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        fun raisesSqliteErr (sql : string) : bool =
+          (ignore (Sqlite.query (db, sql, [])); false)
+          handle Sqlite.SqliteError _ => true
+
+        val () = Sqlite.exec (db,
+          "CREATE TABLE pa (id INT, x TEXT); " ^
+          "CREATE TABLE pb (id INT, y TEXT); " ^
+          "INSERT INTO pa VALUES (1, 'z'), (2, 'm'), (3, 'a'); " ^
+          "INSERT INTO pb VALUES (2, 'b2'), (3, 'b3'), (4, 'b4');")
+
+        (* 1. ORDER BY ordinals, duplicate names, alias precedence, GROUP BY ordinals/aliases *)
+        val () = check ("ORDER BY 1 and ORDER BY 2 work without crash",
+          queryStrings (db, "SELECT id, x FROM pa ORDER BY 2") = ["3|'a'", "2|'m'", "1|'z'"] andalso
+          queryStrings (db, "SELECT id, x FROM pa ORDER BY 1 DESC") = ["3|'a'", "2|'m'", "1|'z'"])
+        val () = check ("ORDER BY ordinal on duplicate column names",
+          queryStrings (db, "SELECT pa.id, pb.id FROM pa JOIN pb ON pa.id < pb.id ORDER BY 2 DESC, 1 ASC") =
+          ["1|4", "2|4", "3|4", "1|3", "2|3", "1|2"])
+        val () = check ("duplicate anonymous output names preserved across hidden-order trim",
+          queryStrings (db, "SELECT 1 AS a, 2 AS a FROM pa ORDER BY x DESC LIMIT 1") = ["1|2"])
+        val () = check ("ORDER BY bare alias beats fromCol; compound expr checks fromCol first then alias",
+          queryStrings (db, "SELECT id AS y, x AS id FROM pa ORDER BY id") = ["3|'a'", "2|'m'", "1|'z'"] andalso
+          queryStrings (db, "SELECT id AS y, x AS id FROM pa ORDER BY id || ''") = ["1|'z'", "2|'m'", "3|'a'"] andalso
+          queryStrings (db, "SELECT id AS z FROM pa ORDER BY z + 1 DESC") = ["3", "2", "1"])
+        val () = check ("GROUP BY ordinal and GROUP BY output alias",
+          queryStrings (db, "SELECT id, count(*) FROM pa GROUP BY 1 ORDER BY 1 DESC") = ["3|1", "2|1", "1|1"] andalso
+          queryStrings (db, "SELECT id + 1 AS k, count(*) FROM pa GROUP BY k ORDER BY k DESC") = ["4|1", "3|1", "2|1"])
+        val () = check ("ORDER BY Int64.maxInt raises SqliteError without Overflow",
+          raisesSqliteErr "SELECT id FROM pa ORDER BY 9223372036854775807")
+
+        (* 2. SELECT DISTINCT ... ORDER BY non-selected column with LIMIT *)
+        val () = check ("SELECT DISTINCT with ORDER BY non-selected column and LIMIT",
+          queryStrings (db,
+            "SELECT DISTINCT x FROM (SELECT 'b' AS x, 2 AS y UNION ALL SELECT 'a', 1 UNION ALL SELECT 'b', 3) ORDER BY y") =
+          ["'a'", "'b'"] andalso
+          queryStrings (db,
+            "SELECT DISTINCT x FROM (SELECT 'b' AS x, 2 AS y UNION ALL SELECT 'a', 1 UNION ALL SELECT 'b', 3) ORDER BY y LIMIT 1") =
+          ["'a'"])
+
+        (* 3. Zero-local-ref WHERE predicates on multi-table INNER JOIN *)
+        val () = check ("WHERE 1 = 0 on multi-table INNER JOIN returns empty",
+          queryStrings (db, "SELECT * FROM pa JOIN pb ON pa.id = pb.id WHERE 1 = 0") = [])
+
+        (* 4. USING / NATURAL JOIN SELECT * deduplication & COALESCE, LEFT JOIN soundness *)
+        val usingCols =
+          Sqlite.withStmt (db, "SELECT * FROM pa JOIN pb USING (id)") (fn st =>
+            List.tabulate (Sqlite.columnCount st, fn i => Sqlite.columnName (st, i)))
+        val qualStarCols =
+          Sqlite.withStmt (db, "SELECT pa.*, pb.* FROM pa JOIN pb USING (id)") (fn st =>
+            List.tabulate (Sqlite.columnCount st, fn i => Sqlite.columnName (st, i)))
+        val () = check ("USING & NATURAL JOIN SELECT * deduplicates join column; pa.*, pb.* keeps all",
+          usingCols = ["id", "x", "y"] andalso
+          qualStarCols = ["id", "x", "id", "y"] andalso
+          queryStrings (db, "SELECT * FROM pa NATURAL JOIN pb ORDER BY id") = ["2|'m'|'b2'", "3|'a'|'b3'"] andalso
+          queryStrings (db, "SELECT * FROM pa FULL OUTER JOIN pb USING (id) ORDER BY id") =
+          ["1|'z'|NULL", "2|'m'|'b2'", "3|'a'|'b3'", "4|NULL|'b4'"])
+        val () = check ("LEFT JOIN USING WHERE id = 1 and WHERE (pb.y AND 0) IS NOT NULL preserve unmatched left row",
+          queryStrings (db, "SELECT * FROM pa LEFT JOIN pb USING (id) WHERE id = 1") = ["1|'z'|NULL"] andalso
+          List.length (queryStrings (db, "SELECT * FROM pa LEFT JOIN pb ON pa.id = pb.id WHERE (pb.y AND 0) IS NOT NULL")) = 3)
+
+        (* 5. HashJoin COLLATE precedence and row-value tuple join *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE hj_l (k TEXT COLLATE NOCASE, v INT); " ^
+          "CREATE TABLE hj_r (k TEXT COLLATE BINARY, w INT); " ^
+          "INSERT INTO hj_l VALUES ('a', 1), ('A', 2); " ^
+          "INSERT INTO hj_r VALUES ('a', 10);")
+        val () = check ("HashJoin respects explicit RHS COLLATE BINARY over LHS column NOCASE",
+          queryStrings (db, "SELECT hj_l.v, hj_r.w FROM hj_l JOIN hj_r ON hj_l.k = hj_r.k COLLATE BINARY") = ["1|10"])
+        val () = check ("tuple equality join does not crash HashJoin",
+          queryStrings (db, "SELECT pa.id, pb.id FROM pa JOIN pb ON (pa.id, pa.x) = (pb.id, 'm')") = ["2|2"])
+
+        (* 6. Expression index literal storage class distinction (Int 2 vs Real 2.0) *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE t_ex (id INT, a INT); " ^
+          "CREATE INDEX idx_div2 ON t_ex((a / 2)); " ^
+          "INSERT INTO t_ex VALUES (1, 3), (2, 4);")
+        val () = check ("expression index (a / 2) is not mis-used for a / 2.0 = 1.5",
+          queryStrings (db, "SELECT id FROM t_ex WHERE a / 2.0 = 1.5") = ["1"])
+
+        (* 7. Covering index tracks window frame bounds & correlated subquery ORDER BY/LIMIT *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE t_cov (id INTEGER PRIMARY KEY, a INT, c INT); " ^
+          "CREATE INDEX idx_cov_a ON t_cov(a); " ^
+          "INSERT INTO t_cov VALUES (1, 10, 0), (2, 20, 1), (3, 30, 0);")
+        val () = check ("covering index tracks window frame PRECEDING column c",
+          queryStrings (db,
+            "SELECT a, sum(a) OVER (ORDER BY a ROWS BETWEEN c PRECEDING AND CURRENT ROW) FROM t_cov ORDER BY a") =
+          ["10|10", "20|30", "30|30"])
+        val covLimSql =
+          "SELECT a, (SELECT 100 UNION ALL SELECT 200 LIMIT 1 OFFSET c) FROM t_cov ORDER BY a"
+        val covLimEqp =
+          String.concatWith "; " (List.map #detail (Sqlite.explainQueryPlan (db, covLimSql)))
+        val () = check ("covering index tracks correlated subquery OFFSET column c",
+          not (String.isSubstring "COVERING INDEX" covLimEqp) andalso
+          queryStrings (db, covLimSql) = ["10|100", "20|200", "30|100"])
+
+        (* 8. RowidRangeSeek with non-numeric bound *)
+        val () = check ("RowidRangeSeek with id < 'abc' returns all integer rows",
+          queryStrings (db, "SELECT id FROM t_cov WHERE id < 'abc' ORDER BY id") = ["1", "2", "3"])
+
+        (* 9. Linear-time chained CTE compilation (25 CTEs) & CTE column count validation *)
+        val cteChainSql =
+          let
+            fun mkDefs (i, acc) =
+              if i > 24 then String.concatWith ", " (List.rev acc)
+              else
+                let
+                  val def =
+                    if i = 0 then "c0 AS (SELECT 1 AS v)"
+                    else "c" ^ Int.toString i ^ " AS (SELECT v + 1 AS v FROM c" ^ Int.toString (i - 1) ^ ")"
+                in
+                  mkDefs (i + 1, def :: acc)
+                end
+          in
+            "WITH " ^ mkDefs (0, []) ^ " SELECT v FROM c24"
+          end
+        val () = check ("25 chained CTEs compile quickly and return 25",
+          queryStrings (db, cteChainSql) = ["25"])
+        val () = check ("CTE explicit column count mismatch raises SqliteError",
+          raisesSqliteErr "WITH bad(a, b) AS (SELECT 1) SELECT * FROM bad")
+
+        (* 10. Subquery, inline CTE, and view table-alias / column-rename qualification *)
+        val () = Sqlite.exec (db, "CREATE VIEW v_pa(vid, vx) AS SELECT id, x FROM pa")
+        val () = check ("qualified column access on FromSubquery, joined subquery, CteInline, and View",
+          queryStrings (db, "SELECT s.k FROM (SELECT 'alpha' AS k UNION ALL SELECT 'ALPHA') s") =
+          ["'alpha'", "'ALPHA'"] andalso
+          queryStrings (db, "SELECT pa.id, s.k FROM pa JOIN (SELECT 'a' AS k UNION ALL SELECT 'z') s ON pa.x = s.k ORDER BY pa.id") =
+          ["1|'z'", "3|'a'"] andalso
+          queryStrings (db, "WITH ci(ck) AS NOT MATERIALIZED (SELECT x FROM pa) SELECT ci.ck FROM ci ORDER BY ci.ck") =
+          ["'a'", "'m'", "'z'"] andalso
+          queryStrings (db, "SELECT v.vid, v.vx FROM v_pa v WHERE v.vid = 2") =
+          ["2|'m'"])
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-planner-public"
       [Test.it "vtab-protocol" testVtabProtocol,
@@ -307,7 +445,8 @@ struct
        Test.it "analyze-and-index-plans" testAnalyzeAndIndexPlans,
        Test.it "covering-join-and-join-order-star" testCoveringJoinAndJoinReorderingStar,
        Test.it "non-equi-right-and-full-outer-join" testNonEquiOuterJoins,
-       Test.it "hash-aggregate-collation-and-streaming" testHashAggregateCollationAndStreaming]
+       Test.it "hash-aggregate-collation-and-streaming" testHashAggregateCollationAndStreaming,
+       Test.it "audit-planner-regressions" testAuditPlannerRegressions]
 end
 
 structure SqlitePlannerPublicMain =

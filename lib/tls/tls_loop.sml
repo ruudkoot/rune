@@ -101,8 +101,10 @@ struct
               let
                 val () = #readWaiters c := rest
                 val res =
-                  if TlsEngine.peerSentCloseNotify (#engine c) orelse not (#requireCloseNotify c) then Done 0
-                  else TlsFailed {kind = TlsError.UnexpectedEof, code = "TLS-EOF", message = "transport EOF without TLS close_notify"}
+                  if TlsEngine.peerSentCloseNotify (#engine c) then Done 0
+                  else if #requireCloseNotify c orelse TlsEngine.hasPartialData (#engine c) then
+                    TlsFailed {kind = TlsError.UnexpectedEof, code = "TLS-EOF", message = "transport EOF without TLS close_notify"}
+                  else Done 0
               in completeRead (w, res); lp () end
             else ()
     in lp () end
@@ -132,8 +134,15 @@ struct
                   pumpRead c)
                  handle TlsError.Error err =>
                    (#fatalTls c := SOME err;
-                    pumpWrite c;
-                    failAll (c, TlsFailed err, TlsFailed err))
+                    let
+                      val rs = Queue.toList (!(#readWaiters c))
+                      val ws = Queue.toList (!(#writeWaiters c))
+                      val () = (#readWaiters c := Queue.empty; #writeWaiters c := Queue.empty)
+                      val () = cancelOpt (#wireReadTicket c)
+                      val () = pumpWrite c
+                      val () = List.app (fn w => completeRead (w, TlsFailed err)) rs
+                      val () = List.app (fn w => completeWrite (w, TlsFailed err)) ws
+                    in () end)
                end))
       in #wireReadTicket c := SOME t end
 
@@ -263,7 +272,8 @@ struct
     let
       val () = TlsConfig.validateServer cfg
       val cancelled = ref false
-      val inflight = ref ([] : NetLoop.ticket list)
+      val nextId = ref 0
+      val inflight = ref (IntMap.empty : NetLoop.ticket IntMap.map)
       val acceptTicket = NetLoop.acceptEach (loop, listener, fn out =>
         if !cancelled then ()
         else
@@ -271,18 +281,23 @@ struct
             NetError.Failed err => cb (NetFailed err)
           | NetError.Done tcp =>
               let
+                val id = !nextId
+                val () = nextId := id + 1
+                val finished = ref false
                 val () = (NetConn.set (tcp, SockOpt.noDelay, true) handle NetError.Error _ => ())
                 val dl = if handshakeTimeout = Time.zeroTime then NetDeadline.never else NetDeadline.after handshakeTimeout
                 val ht = upgradeServer (loop, cfg, {conn = tcp, deadline = dl}, fn res =>
-                  if !cancelled then
-                    (case res of Done c => (NetConn.close (#tcp c) handle _ => ()) | _ => ())
-                  else cb res)
-              in inflight := ht :: !inflight end)
+                  (finished := true;
+                   inflight := IntMap.remove (!inflight, id);
+                   if !cancelled then
+                     (case res of Done c => (NetConn.close (#tcp c) handle _ => ()) | _ => ())
+                   else cb res))
+              in if not (!finished) then inflight := IntMap.insert (!inflight, id, ht) else () end)
     in
       NetLoop.ticket (fn () =>
         if !cancelled then ()
         else (cancelled := true; NetLoop.cancel acceptTicket;
-              List.app NetLoop.cancel (!inflight); inflight := []))
+              List.app NetLoop.cancel (IntMap.values (!inflight)); inflight := IntMap.empty))
     end
 
   fun connect (loop, cfg, {host, remote, deadline, settings}, cb) =
@@ -367,7 +382,7 @@ struct
             val ok =
               (List.app (fn sl => if Word8VectorSlice.length sl > 0 then ignore (TlsEngine.writeApp (#engine c, sl)) else ()) slices; true)
               handle TlsError.Error err =>
-                (#fatalTls c := SOME err;
+                ((case #kind err of TlsError.Closed => () | _ => #fatalTls c := SOME err);
                  NetLoop.defer (loop, fn () => cb (TlsFailed err));
                  false)
           in

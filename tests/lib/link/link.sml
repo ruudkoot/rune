@@ -556,6 +556,107 @@ struct
                [("a.o", object' ("_start", most)), ("b.o", object' ("b", most)), ("c.o", object' ("c", most))])
     end
 
+  fun testEdgeCases () =
+    let
+      fun plus s = object ([s], [], [])
+      val startOnly = object ([sec (".text", exec, 16, bytes [0xC3])], [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+      (* non-GNU note with matching property bytes before a real GNU property note, and alone *)
+      val fooNote = bytes [4, 0, 0, 0, 16, 0, 0, 0, 5, 0, 0, 0, 0x46, 0x4F, 0x4F, 0, 2, 0, 0, 0xC0, 4, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]
+      val gnuNote = bytes [4, 0, 0, 0, 16, 0, 0, 0, 5, 0, 0, 0, 0x47, 0x4E, 0x55, 0, 2, 0, 0, 0xC0, 4, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]
+      val badNote = sec (".note.gnu.property", E.shfAlloc, 8, fooNote)
+      val twoNotes = sec (".note.gnu.property", E.shfAlloc, 8, Word8Vector.concat [fooNote, gnuNote])
+      (* truncated FDE (size = 4, only CIE_pointer, no pc_begin) *)
+      val shortFde = sec (".eh_frame", E.shfAlloc, 8,
+                          bytes [20, 0, 0, 0, 0, 0, 0, 0, 1, 0x7A, 0x52, 0, 1, 0x78, 16, 1, 0x1B, 12, 7, 8, 0x90, 1, 0, 0,
+                                 4, 0, 0, 0, 28, 0, 0, 0])
+      (* CIE version 4 (unsupported) *)
+      val cieV4 = sec (".eh_frame", E.shfAlloc, 8,
+                       bytes [20, 0, 0, 0, 0, 0, 0, 0, 4, 0x7A, 0x52, 0, 8, 0, 1, 0x78, 16, 1, 0x1B, 0, 0, 0, 0, 0])
+      (* relocation past section end *)
+      val oobRel = object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0])],
+                           [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)],
+                           [(0, [rel (2, R_PC32, 0, ~4)])])
+      (* unsupported debug relocation with rawType >= 1100 *)
+      val badDbg = object ([sec (".text", exec, 16, bytes [0xC3]), sec (".debug_info", I 0, 1, bytes [0, 0, 0, 0, 0, 0, 0, 0])],
+                           [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)],
+                           [(1, [rel (0, 2000, 0, 0)])])
+      (* PLT32 to data import *)
+      val callData = object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3])],
+                             [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "stderr"],
+                             [(0, [rel (1, R_PLT32, 1, ~4)])])
+      (* TPOFF32 to non-TLS symbol *)
+      val badTls = object ([sec (".text", exec, 16, bytes [0, 0, 0, 0, 0xC3]),
+                            {name = ".tbss", shType = E.shtNobits, flags = IntInf.+ (data, E.shfTls), addrAlign = I 4, entSize = I 0, contents = E.NoBits (I 4)}],
+                           [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)],
+                           [(0, [rel (0, R_TPOFF32, 0, 0)])])
+      (* AArch64 GOT relocation with non-zero addend *)
+      val badA64Got =
+        objectA64 (a64 ([A.Adrp (0, nothing A.AtGot)], []),
+                   [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "stderr"],
+                   [(0, [relA64 (0, A.ADR_GOT_PAGE, 1, 8)])])
+      (* big-endian AArch64 object *)
+      val beA64 =
+        E.encodeRelocatable
+          {target = {format = BinfmtArch.Elf, arch = BinfmtArch.AArch64, width = BinfmtArch.Bits64, endian = Binary.BigEndian, os = BinfmtArch.Linux},
+           sections = [sec (".text", exec, 4, bytes [0, 0, 0, 0])],
+           symbols = [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], relocations = []}
+      (* over-page alignment (8192) on x86-64 including .tdata + .tbss *)
+      val hiAlign =
+        object ([sec (".text", exec, 8192, bytes [0, 0, 0, 0, 0xC3]),
+                 sec (".tdata", IntInf.+ (data, E.shfTls), 4, bytes [1, 2, 3, 4]),
+                 {name = ".tbss", shType = E.shtNobits, flags = IntInf.+ (data, E.shfTls), addrAlign = I 8192, entSize = I 0, contents = E.NoBits (I 8)}],
+                [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
+                 sym ("bigtls", E.StbGlobal, E.SttTls, E.InSection 2, 0)],
+                [(0, [rel (0, R_TPOFF32, 1, 0)])])
+    in
+      refused (".ctors.100 refused", "a section .ctors.100",
+               [("s.o", startOnly), ("c.o", plus (sec (".ctors.100", data, 8, bytes [0, 0, 0, 0, 0, 0, 0, 0])))]);
+      refused ("non-power-of-two alignment refused", "not a power of two",
+               [("s.o", startOnly), ("b.o", plus (sec (".rodata", E.shfAlloc, 3, bytes [1, 2, 3])))]);
+      refused ("truncated FDE refused", ".eh_frame", [("s.o", startOnly), ("f.o", plus shortFde)]);
+      refused ("CIE v4 refused", ".eh_frame", [("s.o", startOnly), ("f.o", plus cieV4)]);
+      refused ("out-of-bounds relocation offset refused", "past its section's end", [("o.o", oobRel)]);
+      refused ("high-numbered unsupported debug relocation refused", "not supported", [("d.o", badDbg)]);
+      refused ("PLT32 to data import refused", "shared library's data", [("c.o", callData)]);
+      refused ("TPOFF32 to non-TLS symbol refused", "non-TLS", [("t.o", badTls)]);
+      refused ("AArch64 GOT reloc with non-zero addend refused", "non-zero addend", [("g.o", badA64Got)]);
+      refused ("big-endian object refused", "not a 64-bit little-endian object", [("be.o", beA64)]);
+      let
+        val (_, p1, _) = linked [("s.o", object ([sec (".text", exec, 16, bytes [0xC3]), badNote],
+                                                 [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], []))]
+        val (_, p2, _) = linked [("s.o", object ([sec (".text", exec, 16, bytes [0xC3]), twoNotes],
+                                                 [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], []))]
+      in
+        Expect.that ("non-GNU property note ignored", missing (".note.gnu.property", p1));
+        Expect.that ("GNU property note after non-GNU note parsed",
+                     le32 (#data (section (".note.gnu.property", p2)), 24) = I 3)
+      end;
+      let
+        val (_, p, _) = linked [("hi.o", hiAlign)]
+        val textLoad = List.nth (segments (p, E.ptLoad), 1)
+        val rwLoad = List.last (segments (p, E.ptLoad))
+        val tlsSeg = segment (p, E.ptTls)
+        val tpoff = le32 (#data (section (".text", p)), 0)
+      in
+        Expect.that ("over-page .text alignment reflected in PT_LOAD",
+                     #align textLoad = I 8192 andalso IntInf.mod (#vaddr textLoad, I 8192) = I 0);
+        Expect.that ("over-page .tbss aligns PT_TLS and RW PT_LOAD to 8192",
+                     #align rwLoad = I 8192 andalso #align tlsSeg = I 8192
+                     andalso IntInf.mod (#vaddr tlsSeg, I 8192) = I 0
+                     andalso tpoff = I ~8192)
+      end;
+      let
+        val dupTable = ElfLink.table ("interp /lib64/ld-linux-x86-64.so.2\nneeded libc.so.6\nneeded libc.so.6\nfunc exit libc.so.6 GLIBC_2.2.5\n")
+        val o1 = object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3])],
+                         [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "exit"],
+                         [(0, [rel (1, R_PLT32, 1, ~4)])])
+        val (exe, _) = ElfLink.link {inputs = [input ("m.o", o1)], table = dupTable, entry = "_start", debug = false}
+        val p = E.parse BinfmtLimits.strict exe
+      in
+        Expect.that ("duplicate needed deduplicated", E.neededLibs p = ["libc.so.6"] andalso dynamic (p, E.dtVerneednum) = SOME (I 1))
+      end
+    end
+
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "frames twice" testFramesTwice,
@@ -563,7 +664,7 @@ struct
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive, Test.it "archives" testArchives,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64,
-       Test.it "loader" testLoadersData, Test.it "sizes" testSizes]
+       Test.it "loader" testLoadersData, Test.it "sizes" testSizes, Test.it "edge cases" testEdgeCases]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)

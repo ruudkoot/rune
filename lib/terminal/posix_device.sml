@@ -12,7 +12,9 @@ struct
     Posix.ProcEnv.isatty Posix.FileSys.stdin andalso Posix.ProcEnv.isatty Posix.FileSys.stdout
     andalso env "TERM" <> "dumb"
 
-  fun number name = case Int.fromString (env name) of SOME n => if n > 0 then SOME n else NONE | NONE => NONE
+  fun number name =
+    (case Int.fromString (env name) of SOME n => if n > 0 then SOME n else NONE | NONE => NONE)
+    handle Overflow => NONE
 
   fun size () =
     {columns = getOpt (number "COLUMNS", 80), rows = getOpt (number "LINES", 24)}
@@ -64,12 +66,20 @@ struct
   fun leave () =
     case !saved of
       NONE => ()
-    | SOME t => (write (!undoText); undoText := ""; T.TC.setattr (Posix.FileSys.stdin, T.TC.sadrain, t))
+    | SOME t =>
+        let val undo = !undoText
+        in
+          undoText := "";
+          saved := NONE;
+          if undo <> "" then write undo else ();
+          T.TC.setattr (Posix.FileSys.stdin, T.TC.sadrain, t)
+        end
 
   fun read wait =
     let
       val desc = valOf (OS.IO.pollDesc (Posix.FileSys.fdToIOD Posix.FileSys.stdin))
-      val ready = OS.IO.poll ([OS.IO.pollIn desc], wait)
+      val wait' = Option.map (fn t => if Time.< (t, Time.zeroTime) then Time.zeroTime else t) wait
+      val ready = OS.IO.poll ([OS.IO.pollIn desc], wait')
     in
       if null ready then SOME ""
       else
@@ -77,7 +87,7 @@ struct
           "" => NONE
         | s => SOME s
     end
-    handle OS.SysErr (_, SOME e) => if e = Posix.Error.intr then SOME "" else raise OS.SysErr ("read", SOME e)
+    handle e as OS.SysErr (_, SOME err) => if err = Posix.Error.intr then SOME "" else raise e
 
   fun policy () = Grapheme.ByCluster
 end

@@ -127,21 +127,8 @@ struct
             mode = SparseEigen.ModeRegular, seed = seed
           } {a = lap, b = NONE}
           val vecs = #vectors eig
+          val evals = Tensor.toRealVector (#values eig)
           val dCols = case Tensor.shape vecs of [_, c] => c | _ => 0
-          val fiedler =
-            if dCols >= 2 then
-              Tensor.toVector (Tensor.contiguous (Tensor.slice (vecs, [Tensor.All, Tensor.Idx 1])))
-            else
-              Tensor.toVector (Tensor.contiguous (Tensor.slice (vecs, [Tensor.All, Tensor.Idx 0])))
-          val sorted = Array.tabulate (n0, fn i => i)
-          val () = ArraySort.sort (fn (a, b) =>
-            case Real.compare (Vector.sub (fiedler, a), Vector.sub (fiedler, b)) of
-              EQUAL => Int.compare (a, b)
-            | ord => ord) sorted
-          val posOf = Array.array (n0, 0)
-          val () =
-            let fun set i = if i >= n0 then () else (Array.update (posOf, Array.sub (sorted, i), i); set (i + 1))
-            in set 0 end
           val adjDeg = Vector.tabulate (n0, fn u =>
             GraphCsr.viewFoldOut (fn (v, e, acc) =>
               if v <> u then
@@ -150,40 +137,105 @@ struct
               else acc) 0.0 (denseVw, u))
           val totalVol = Vector.foldl op+ 0.0 adjDeg
 
-          val cutVal = ref 0.0
-          val volA = ref 0.0
-          val bestSplit = ref 1
-          val bestScore = ref Real.posInf
-          fun sweep idx =
-            if idx >= n0 - 1 then ()
-            else
+          fun isBetterCut (scA : real, balA : real, szA : int,
+                           scB : real, balB : real, szB : int) : bool =
+            if not (Real.isFinite scB) then true
+            else if scA < scB - 1.0e~14 then true
+            else if scB < scA - 1.0e~14 then false
+            else if balA > balB then true
+            else if balB > balA then false
+            else szA > szB
+
+          fun sweepColumn (colIdx : int) : real * real * int * int array * int =
+            let
+              val rawVec =
+                Tensor.toVector (Tensor.contiguous (Tensor.slice (vecs, [Tensor.All, Tensor.Idx colIdx])))
+              (* For normalized Laplacian L_sym = I - D^(-1/2) A D^(-1/2), the generalized
+                 Fiedler vector for conductance sweep is u = D^(-1/2) v (keep isolated entries). *)
+              val sweepVec =
+                if normalized then
+                  Vector.tabulate (n0, fn i =>
+                    let val d = Vector.sub (adjDeg, i)
+                    in
+                      if d > 0.0 then Vector.sub (rawVec, i) / Math.sqrt d
+                      else Vector.sub (rawVec, i)
+                    end)
+                else rawVec
+              val sorted = Array.tabulate (n0, fn i => i)
+              val () = ArraySort.sort (fn (a, b) =>
+                case Real.compare (Vector.sub (sweepVec, a), Vector.sub (sweepVec, b)) of
+                  EQUAL => Int.compare (a, b)
+                | ord => ord) sorted
+              val posOf = Array.array (n0, 0)
+              val () =
+                let fun set i = if i >= n0 then () else (Array.update (posOf, Array.sub (sorted, i), i); set (i + 1))
+                in set 0 end
+              val cutVal = ref 0.0
+              val volA = ref 0.0
+              val bestSplit = ref 1
+              val bestScore = ref Real.posInf
+              val bestBal = ref ~1.0
+              val bestMinSz = ref 0
+              fun sweep idx =
+                if idx >= n0 - 1 then ()
+                else
+                  let
+                    val u = Array.sub (sorted, idx)
+                    val () = volA := !volA + Vector.sub (adjDeg, u)
+                    val () =
+                      GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                        if v <> u then
+                          let val w = if weighted then GraphCsr.viewEdgeWeight (denseVw, e) else 1.0
+                          in
+                            if Array.sub (posOf, v) <= idx then cutVal := !cutVal - w
+                            else cutVal := !cutVal + w
+                          end
+                        else ()) () (denseVw, u)
+                    val cut = Real.max (0.0, !cutVal)
+                    val va = !volA
+                    val vb = Real.max (0.0, totalVol - va)
+                    val minSz = Int.min (idx + 1, n0 - idx - 1)
+                    val (score, bal) =
+                      if normalized then
+                        let val denom = Real.min (va, vb)
+                        in
+                          if denom > 0.0 then (cut / denom, denom)
+                          else (cut, 0.0)
+                        end
+                      else
+                        let val sz = Real.fromInt minSz
+                        in (cut / sz, sz) end
+                  in
+                    if idx = 0 orelse isBetterCut (score, bal, minSz, !bestScore, !bestBal, !bestMinSz) then
+                      (bestScore := score; bestBal := bal; bestMinSz := minSz; bestSplit := idx + 1)
+                    else ();
+                    sweep (idx + 1)
+                  end
+              val () = sweep 0
+            in
+              (!bestScore, !bestBal, !bestMinSz, sorted, !bestSplit)
+            end
+
+          val (sorted, split) =
+            if dCols >= 2 then
               let
-                val u = Array.sub (sorted, idx)
-                val () = volA := !volA + Vector.sub (adjDeg, u)
-                val () =
-                  GraphCsr.viewFoldOut (fn (v, e, ()) =>
-                    if v <> u then
-                      let val w = if weighted then GraphCsr.viewEdgeWeight (denseVw, e) else 1.0
-                      in
-                        if Array.sub (posOf, v) <= idx then cutVal := !cutVal - w
-                        else cutVal := !cutVal + w
-                      end
-                    else ()) () (denseVw, u)
-                val va = !volA
-                val vb = totalVol - va
-                val score =
-                  if normalized then
-                    let val denom = Real.min (va, vb)
-                    in if denom > 0.0 then !cutVal / denom else !cutVal end
-                  else
-                    let val sz = Real.fromInt (Int.min (idx + 1, n0 - idx - 1))
-                    in !cutVal / sz end
+                val (s1, b1, z1, arr1, sp1) = sweepColumn 1
+                val degNullspace =
+                  RealVector.length evals >= 2 andalso RealVector.sub (evals, 1) <= 1.0e~8
               in
-                if score < !bestScore then (bestScore := score; bestSplit := idx + 1) else ();
-                sweep (idx + 1)
+                if degNullspace then
+                  let val (s0, b0, z0, arr0, sp0) = sweepColumn 0
+                  in
+                    if isBetterCut (s0, b0, z0, s1, b1, z1) then (arr0, sp0)
+                    else (arr1, sp1)
+                  end
+                else
+                  (arr1, sp1)
               end
-          val () = sweep 0
-          val split = !bestSplit
+            else
+              let val (_, _, _, arr0, sp0) = sweepColumn 0
+              in (arr0, sp0) end
+
           val commArr = Array.array (nOrig, ~1)
           fun assign idx =
             if idx >= n0 then ()
@@ -270,111 +322,162 @@ struct
                 else let val diff = Array.sub (a, j) - Array.sub (b, j) in lp (j + 1, acc + diff * diff) end
             in lp (0, 0.0) end
           val rng = ref (Random.fromSeed seed)
-          val centers = Array.tabulate (k, fn _ => Array.array (d, 0.0))
-          val () =
-            let
-              val (c0, g') = Random.int (0, n0 - 1) (!rng)
-              val () = rng := g'
-              val p0 = Array.sub (pts, c0)
-              fun cp j = if j >= d then () else (Array.update (Array.sub (centers, 0), j, Array.sub (p0, j)); cp (j + 1))
-            in cp 0 end
-          val minD2 = Array.tabulate (n0, fn i => sqDist (Array.sub (pts, i), Array.sub (centers, 0)))
-          fun initKMeans c =
-            if c >= k then ()
-            else
-              let
-                val sumD = Array.foldl op+ 0.0 minD2
-                val chosen =
-                  if sumD <= 1.0e~30 then c mod n0
-                  else
-                    let
-                      val (u, g') = Random.real (!rng)
-                      val () = rng := g'
-                      val target = u * sumD
-                      fun scan (i, acc) =
-                        if i >= n0 - 1 then i
-                        else
-                          let val acc' = acc + Array.sub (minD2, i)
-                          in if acc' >= target then i else scan (i + 1, acc') end
-                    in scan (0, 0.0) end
-                val pc = Array.sub (pts, chosen)
-                val cc = Array.sub (centers, c)
-                fun cp j = if j >= d then () else (Array.update (cc, j, Array.sub (pc, j)); cp (j + 1))
-                val () = cp 0
-                fun upd i =
-                  if i >= n0 then ()
-                  else
-                    let val ds = sqDist (Array.sub (pts, i), cc)
-                    in if ds < Array.sub (minD2, i) then Array.update (minD2, i, ds) else (); upd (i + 1) end
-              in
-                upd 0;
-                initKMeans (c + 1)
-              end
-          val () = initKMeans 1
 
-          val assign = Array.array (n0, 0)
-          val counts = Array.array (k, 0)
-          val sums = Array.tabulate (k, fn _ => Array.array (d, 0.0))
-          fun lloyd iter =
-            if iter >= 100 then ()
+          fun runKMeansOnce () : int array * real =
+            let
+              val centers = Array.tabulate (k, fn _ => Array.array (d, 0.0))
+              val () =
+                let
+                  val (c0, g') = Random.int (0, n0 - 1) (!rng)
+                  val () = rng := g'
+                  val p0 = Array.sub (pts, c0)
+                  fun cp j = if j >= d then () else (Array.update (Array.sub (centers, 0), j, Array.sub (p0, j)); cp (j + 1))
+                in cp 0 end
+              val minD2 = Array.tabulate (n0, fn i => sqDist (Array.sub (pts, i), Array.sub (centers, 0)))
+              fun initKMeans c =
+                if c >= k then ()
+                else
+                  let
+                    val sumD = Array.foldl op+ 0.0 minD2
+                    val chosen =
+                      if sumD <= 1.0e~30 then c mod n0
+                      else
+                        let
+                          val (u, g') = Random.real (!rng)
+                          val () = rng := g'
+                          val target = u * sumD
+                          fun scan (i, acc) =
+                            if i >= n0 - 1 then i
+                            else
+                              let val acc' = acc + Array.sub (minD2, i)
+                              in if acc' >= target then i else scan (i + 1, acc') end
+                        in scan (0, 0.0) end
+                    val pc = Array.sub (pts, chosen)
+                    val cc = Array.sub (centers, c)
+                    fun cp j = if j >= d then () else (Array.update (cc, j, Array.sub (pc, j)); cp (j + 1))
+                    val () = cp 0
+                    fun upd i =
+                      if i >= n0 then ()
+                      else
+                        let val ds = sqDist (Array.sub (pts, i), cc)
+                        in if ds < Array.sub (minD2, i) then Array.update (minD2, i, ds) else (); upd (i + 1) end
+                  in
+                    upd 0;
+                    initKMeans (c + 1)
+                  end
+              val () = initKMeans 1
+
+              val assign = Array.array (n0, 0)
+              val ptD2 = Array.array (n0, 0.0)
+              val counts = Array.array (k, 0)
+              val sums = Array.tabulate (k, fn _ => Array.array (d, 0.0))
+              fun lloyd iter =
+                if iter >= 100 then ()
+                else
+                  let
+                    val changed = ref false
+                    fun clr c =
+                      if c >= k then ()
+                      else
+                        (Array.update (counts, c, 0);
+                         let val sc = Array.sub (sums, c)
+                             fun z j = if j >= d then () else (Array.update (sc, j, 0.0); z (j + 1))
+                         in z 0 end;
+                         clr (c + 1))
+                    val () = clr 0
+                    fun assignPts i =
+                      if i >= n0 then ()
+                      else
+                        let
+                          val pi = Array.sub (pts, i)
+                          fun best (c, bc, bd) =
+                            if c >= k then (bc, bd)
+                            else
+                              let val ds = sqDist (pi, Array.sub (centers, c))
+                              in if ds < bd then best (c + 1, c, ds) else best (c + 1, bc, bd) end
+                          val (cNew, dNew) = best (1, 0, sqDist (pi, Array.sub (centers, 0)))
+                          val sc = Array.sub (sums, cNew)
+                          fun add j = if j >= d then () else (Array.update (sc, j, Array.sub (sc, j) + Array.sub (pi, j)); add (j + 1))
+                        in
+                          if cNew <> Array.sub (assign, i) then
+                            (Array.update (assign, i, cNew); changed := true)
+                          else ();
+                          Array.update (ptD2, i, dNew);
+                          Array.update (counts, cNew, Array.sub (counts, cNew) + 1);
+                          add 0;
+                          assignPts (i + 1)
+                        end
+                    val () = assignPts 0
+                    fun findFarthest () =
+                      let
+                        fun lp (i, bestI, bestD) =
+                          if i >= n0 then (bestI, bestD)
+                          else
+                            let val di = Array.sub (ptD2, i)
+                            in if di > bestD then lp (i + 1, i, di) else lp (i + 1, bestI, bestD) end
+                      in lp (0, 0, ~1.0) end
+                    fun updCenters c =
+                      if c >= k then ()
+                      else
+                        let val cnt = Array.sub (counts, c)
+                        in
+                          if cnt > 0 then
+                            let
+                              val rCnt = Real.fromInt cnt
+                              val cc = Array.sub (centers, c)
+                              val sc = Array.sub (sums, c)
+                              fun dv j = if j >= d then () else (Array.update (cc, j, Array.sub (sc, j) / rCnt); dv (j + 1))
+                            in dv 0 end
+                          else
+                            let
+                              val (farI, farD) = findFarthest ()
+                            in
+                              if farD > 0.0 then
+                                let
+                                  val pf = Array.sub (pts, farI)
+                                  val cc = Array.sub (centers, c)
+                                  fun cp j = if j >= d then () else (Array.update (cc, j, Array.sub (pf, j)); cp (j + 1))
+                                in
+                                  cp 0;
+                                  Array.update (ptD2, farI, 0.0);
+                                  changed := true
+                                end
+                              else ()
+                            end;
+                          updCenters (c + 1)
+                        end
+                    val () = updCenters 0
+                  in
+                    if !changed then lloyd (iter + 1) else ()
+                  end
+              val () = lloyd 0
+              val sse =
+                let
+                  fun sumSse (i, acc) =
+                    if i >= n0 then acc
+                    else sumSse (i + 1, acc + sqDist (Array.sub (pts, i), Array.sub (centers, Array.sub (assign, i))))
+                in sumSse (0, 0.0) end
+            in
+              (assign, sse)
+            end
+
+          val bestAssign =
+            if d = 0 then Array.tabulate (n0, fn i => i mod k)
             else
               let
-                val changed = ref false
-                fun clr c =
-                  if c >= k then ()
+                val (a0, s0) = runKMeansOnce ()
+                fun trials (t, bestA, bestS) =
+                  if t >= 5 then bestA
                   else
-                    (Array.update (counts, c, 0);
-                     let val sc = Array.sub (sums, c)
-                         fun z j = if j >= d then () else (Array.update (sc, j, 0.0); z (j + 1))
-                     in z 0 end;
-                     clr (c + 1))
-                val () = clr 0
-                fun assignPts i =
-                  if i >= n0 then ()
-                  else
-                    let
-                      val pi = Array.sub (pts, i)
-                      fun best (c, bc, bd) =
-                        if c >= k then bc
-                        else
-                          let val ds = sqDist (pi, Array.sub (centers, c))
-                          in if ds < bd then best (c + 1, c, ds) else best (c + 1, bc, bd) end
-                      val cNew = best (1, 0, sqDist (pi, Array.sub (centers, 0)))
-                      val sc = Array.sub (sums, cNew)
-                      fun add j = if j >= d then () else (Array.update (sc, j, Array.sub (sc, j) + Array.sub (pi, j)); add (j + 1))
-                    in
-                      if cNew <> Array.sub (assign, i) then
-                        (Array.update (assign, i, cNew); changed := true)
-                      else ();
-                      Array.update (counts, cNew, Array.sub (counts, cNew) + 1);
-                      add 0;
-                      assignPts (i + 1)
-                    end
-                val () = assignPts 0
-                fun updCenters c =
-                  if c >= k then ()
-                  else
-                    let val cnt = Array.sub (counts, c)
-                    in
-                      if cnt > 0 then
-                        let
-                          val rCnt = Real.fromInt cnt
-                          val cc = Array.sub (centers, c)
-                          val sc = Array.sub (sums, c)
-                          fun dv j = if j >= d then () else (Array.update (cc, j, Array.sub (sc, j) / rCnt); dv (j + 1))
-                        in dv 0 end
-                      else ();
-                      updCenters (c + 1)
-                    end
-                val () = updCenters 0
+                    let val (a, s) = runKMeansOnce ()
+                    in if s < bestS then trials (t + 1, a, s) else trials (t + 1, bestA, bestS) end
               in
-                if !changed then lloyd (iter + 1) else ()
+                trials (1, a0, s0)
               end
-          val () = lloyd 0
 
           val commArr = Array.array (nOrig, ~1)
           val () =
-            let fun wr i = if i >= n0 then () else (Array.update (commArr, Array.sub (denseToOrig, i), Array.sub (assign, i)); wr (i + 1))
+            let fun wr i = if i >= n0 then () else (Array.update (commArr, Array.sub (denseToOrig, i), Array.sub (bestAssign, i)); wr (i + 1))
             in wr 0 end
         in
           buildPartitionResult (vw, weighted, commArr, GraphHierarchy.flat n0)

@@ -428,12 +428,162 @@ struct
       checkWithinUnc ("mu_N = e*hbar/(2*m_p)", diffMuN, 2.0)
     end
 
+  (* ---- Audit Regression Tests ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* Quantity & ExactQuantity log-scale guards & exact division *)
+      val pDbm = Quantity.make (30.0, SiUnits.dBm)
+      val pZeroDbm = Quantity.make (0.0, SiUnits.dBm)
+      val pZeroW = Quantity.make (0.0, SiUnits.watt)
+      val ph7 = Quantity.make (7.0, SiUnits.pH)
+      val u49in = Unit.derived {
+        name = "49in", symbol = "49in",
+        factor = Unit.factorMul (Unit.factor SiUnits.inch, Unit.factorFromInt 49),
+        dim = Dimension.length
+      }
+      val q49To1 = Quantity.to (Quantity.make (49.0, SiUnits.inch), u49in)
+      val exDbm = ExactQuantity.make (Rational.fromInt 30, SiUnits.dBm)
+      val hugeIntRat = Rational.fromIntInf (IntInf.pow (10, 30))
+
+      (* UncertainQuantity small-scale covariance, spectroscopy FD, extreme scales, formatParen *)
+      val corrSmall = UncertainQuantity.fromCorrelated {
+        means = Vector.fromList [1.0e~6, 2.0e~6],
+        covMatrix = Vector.fromList [
+          Vector.fromList [1.0e~16, 5.0e~17],
+          Vector.fromList [5.0e~17, 1.0e~16]
+        ],
+        units = Vector.fromList [SiUnits.meter, SiUnits.meter],
+        tags = Vector.fromList [SOME "a", SOME "b"]
+      }
+      val ca = Vector.sub (corrSmall, 0)
+      val cb = Vector.sub (corrSmall, 1)
+      val lam = UncertainQuantity.fromValUnc {
+        value = 500.0e~9, stdUnc = 1.0e~9, unit = SiUnits.meter, tag = SOME "lambda"
+      }
+      val nu = UncertainQuantity.toWith
+        (UnitConvert.withContext (UnitRegistry.spectroscopy ()))
+        (lam, SiUnits.hertz)
+      val tinyU = UncertainQuantity.fromValUnc {
+        value = 1.0e~198, stdUnc = 1.0e~200, unit = SiUnits.meter, tag = SOME "tiny"
+      }
+      val hugeU = UncertainQuantity.fromValUnc {
+        value = 1.0e202, stdUnc = 1.0e200, unit = SiUnits.meter, tag = SOME "huge"
+      }
+      val exactTiny = UncertainQuantity.exact (1.0e~200, SiUnits.meter)
+      val invExactTiny = UncertainQuantity.inv exactTiny
+      val divExactTiny = UncertainQuantity.divOp (UncertainQuantity.exact (2.0, SiUnits.meter), exactTiny)
+      val qWideUnc = UncertainQuantity.fromValUnc {
+        value = 1.0, stdUnc = 560.0, unit = SiUnits.meter, tag = NONE
+      }
+      val qNegExp = UncertainQuantity.fromValUnc {
+        value = 1.234e~6, stdUnc = 5.6e~8, unit = SiUnits.meter, tag = NONE
+      }
+      val qSubnorm = UncertainQuantity.fromValUnc {
+        value = 1.5e~314, stdUnc = 2.0e~315, unit = SiUnits.meter, tag = NONE
+      }
+      val subnormStr = UncertainQuantity.formatParen {uncDigits = 2} qSubnorm
+
+      (* QuantityVec overflow-safe slice, toCompact, mean *)
+      val vSmall = QuantityVec.fromList ([1.0, 2.0, 3.0], SiUnits.meter)
+      val vBig = QuantityVec.fromList ([1.0e308, 1.0e308], SiUnits.meter)
+      val vBigCompact = QuantityVec.toCompact {binary = false} vBig
+      val vBigMean = QuantityVec.mean vBig
+    in
+      (* Quantity log-scale guards *)
+      Expect.raises ("Quantity.add rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.add (pDbm, pDbm)));
+      Expect.raises ("Quantity.sub rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.sub (pDbm, pDbm)));
+      Expect.raises ("Quantity.scale rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.scale (2.0, pDbm)));
+      Expect.raises ("Quantity.neg rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.neg pDbm));
+      Expect.raises ("Quantity.abs rejects pH", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.abs ph7));
+      Expect.raises ("Quantity.atan2 rejects pH", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.atan2 (ph7, ph7)));
+      Expect.raises ("Quantity.decompose rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.decompose (pDbm, [SiUnits.dBm])));
+      Expect.raises ("Quantity.compose rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (Quantity.compose ([pDbm], SiUnits.dBm)));
+      check ("Quantity.equal 0 dBm vs 0 W is false without raising",
+        not (Quantity.equal (pZeroDbm, pZeroW)));
+      check ("Quantity.to exact division 49 in -> 49in = 1.0",
+        Real.== (Quantity.value q49To1, 1.0));
+
+      (* ExactQuantity *)
+      Expect.raises ("ExactQuantity.add rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (ExactQuantity.add (exDbm, exDbm)));
+      Expect.raises ("ExactQuantity.sub rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (ExactQuantity.sub (exDbm, exDbm)));
+      Expect.raises ("ExactQuantity.powRat huge int raises LimitExceeded",
+        isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (ExactQuantity.powRat (ExactQuantity.make (Rational.fromInt 2, SiUnits.meter), hugeIntRat)));
+
+      (* UncertainQuantity *)
+      check ("fromCorrelated small variance preserved",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.stdUnc ca, 1.0e~8)
+        andalso approxRel (1.0e~12, 0.0, UncertainQuantity.stdUnc cb, 1.0e~8)
+        andalso (case UncertainQuantity.correlation (ca, cb) of
+                   SOME r => approxRel (1.0e~12, 0.0, r, 0.5)
+                 | NONE => false));
+      Expect.raises ("fromCorrelated rejects small-scale asymmetric covariance",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UncertainQuantity.fromCorrelated {
+          means = Vector.fromList [0.0, 0.0],
+          covMatrix = Vector.fromList [
+            Vector.fromList [1.0e~16, 2.0e~17],
+            Vector.fromList [3.0e~17, 1.0e~16]
+          ],
+          units = Vector.fromList [SiUnits.meter, SiUnits.meter],
+          tags = Vector.fromList [NONE, NONE]
+        }));
+      check ("toWith spectroscopy optical wavelength uncertainty",
+        approxRel (1.0e~9, 0.0, UncertainQuantity.value nu, 5.99584916e14)
+        andalso approxRel (1.0e~5, 0.0, UncertainQuantity.stdUnc nu, 1.199169832e12));
+      check ("correlation tiny stdUnc = 1.0",
+        case UncertainQuantity.correlation (tinyU, UncertainQuantity.scale (3.0, tinyU)) of
+          SOME r => approxRel (1.0e~12, 0.0, r, 1.0)
+        | NONE => false);
+      check ("correlation huge stdUnc = 1.0",
+        case UncertainQuantity.correlation (hugeU, UncertainQuantity.scale (2.0, hugeU)) of
+          SOME r => approxRel (1.0e~12, 0.0, r, 1.0)
+        | NONE => false);
+      Expect.raises ("UncertainQuantity.powRat huge int raises LimitExceeded",
+        isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (UncertainQuantity.powRat (UncertainQuantity.exact (2.0, SiUnits.meter), hugeIntRat)));
+      check ("inv exact 1e-200 no overflow",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.value invExactTiny, 1.0e200)
+        andalso Real.== (UncertainQuantity.stdUnc invExactTiny, 0.0));
+      check ("divOp exact 2 / 1e-200 no overflow",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.value divExactTiny, 2.0e200)
+        andalso Real.== (UncertainQuantity.stdUnc divExactTiny, 0.0));
+      check ("formatParen wide unc uses scaleExp = max(expV, expU)",
+        UncertainQuantity.formatParen {uncDigits = 2} qWideUnc = "0.0(56)e2 m");
+      check ("formatParen negative exp uses ASCII minus",
+        UncertainQuantity.formatParen {uncDigits = 2} qNegExp = "1.234(56)e-6 m");
+      check ("formatParen subnormal finite string",
+        String.isSubstring "e-314" subnormStr);
+
+      (* QuantityVec *)
+      Expect.raises ("QuantityVec.slice start+len overflow raises InvalidArgument",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (QuantityVec.slice (vSmall, Option.getOpt (Int.maxInt, 1073741823), 1)));
+      check ("QuantityVec.toCompact 1e308 finite",
+        Real.isFinite (Quantity.value (QuantityVec.sub (vBigCompact, 0)))
+        andalso approxRel (1.0e~12, 0.0, Quantity.value (QuantityVec.sub (vBigCompact, 0)), 1.0e278));
+      check ("QuantityVec.mean 1e308 no overflow",
+        approxRel (1.0e~12, 0.0, Quantity.value vBigMean, 1.0e308))
+    end
+
   val suite = Test.describe "units/quantity" [
     Test.it "Quantity & ExactQuantity" testQuantity,
     Test.it "UncertainQuantity" testUncertain,
     Test.it "QuantityVec" testQuantityVec,
     Test.it "SiUnits & Calendar" testSiUnits,
-    Test.it "PhysConst & CODATA 2022" testPhysConst
+    Test.it "PhysConst & CODATA 2022" testPhysConst,
+    Test.it "Audit regressions" testAuditRegressions
   ]
 end
 

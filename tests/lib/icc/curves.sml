@@ -174,10 +174,43 @@ struct
                [0.05, 0.15, 0.25, 0.5, 0.8])
     end
 
+  fun testCurveEdgeCases () =
+    let
+      (* Descending table y = 1 - x: inverse must map y -> 1 - y cleanly *)
+      val descEntries = List.tabulate (17, fn i => Real.round ((1.0 - Real.fromInt i / 16.0) * 65535.0))
+      val pDesc = makeGrayProfile (encCurvTable descEntries)
+      (* Non-monotonic untrusted table: must NOT raise Subscript on inverse *)
+      val nonMono = makeGrayProfile (encCurvTable [6554, 58982, 6554, 32768, 52429])
+      val invNonMono = invGray nonMono 0.5
+      (* Positive infinity must clamp to 1.0 (white), not 0.0 (black)! *)
+      val pId = makeGrayProfile (encCurvIdentity ())
+      val yPosInf = evalGray pId Real.posInf
+      val yNegInf = evalGray pId Real.negInf
+      val yNan = evalGray pId (0.0 / 0.0)
+      (* Para0 with negative gamma overflowing Math.pow to posInf clamps to 1.0 *)
+      val pNegG = makeGrayProfile (encPara (0, [~1000.0]))
+      val yOverflow = evalGray pNegG 0.25
+    in
+      check ("descending curv table inverse",
+             near 1e~4 (invGray pDesc 0.25, 0.75)
+             andalso near 1e~4 (invGray pDesc 0.75, 0.25)
+             andalso near 1e~6 (invGray pDesc 0.0, 1.0)
+             andalso near 1e~6 (invGray pDesc 1.0, 0.0));
+      check ("non-monotonic curv table inverse stays in [0, 1]",
+             Real.isFinite invNonMono andalso invNonMono >= 0.0 andalso invNonMono <= 1.0);
+      check ("IEEE 754 posInf clamps to 1.0, negInf and NaN to 0.0",
+             near 1e~9 (yPosInf, 1.0)
+             andalso near 1e~9 (yNegInf, 0.0)
+             andalso near 1e~9 (yNan, 0.0));
+      check ("Para0 overflow to posInf clamps to 1.0",
+             near 1e~9 (yOverflow, 1.0))
+    end
+
   val tests =
     Test.describe "icc/curves"
       [Test.it "curv-variants" testCurvVariants,
-       Test.it "para-types-0-to-4" testParaAllTypes]
+       Test.it "para-types-0-to-4" testParaAllTypes,
+       Test.it "curve-edge-cases" testCurveEdgeCases]
 end
 
 structure IccCurvesTestsMain =

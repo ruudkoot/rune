@@ -45,9 +45,10 @@ sig
   (* `parameters p` is the style that the SGR parameters `p` set from
      plain.
 
-     They are written as in an escape or a `GCC_COLORS` value ("1;31",
-     "38;5;203", "38;2;255;95;95"); parameters it does not know are left
-     out, and so is everything after a part that is not a number.
+     Accepts `;`-separated parameters and ITU T.416 `:` subparameters
+     ("1;31", "38;5;203", "38;2;255;95;95", "38:2::255:95:95", "4:3");
+     omitted parameters default to 0, unknown ones are ignored, and
+     parsing stops at a non-numeric part.
 
      Example: `#bold (parameters "1;31") andalso #fg (parameters "1;31") = Ansi 1` *)
   val parameters : string -> style

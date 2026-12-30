@@ -1152,13 +1152,144 @@ struct
         fn () => NfTables.subcycloPClGp (z 6, z 23, sub23Full))
     end
 
+  (* ======================================================================== *)
+  (* 6. Audit regression tests (GChar + Galois correctness/precision/DoS)     *)
+  (* ======================================================================== *)
+
+  fun testAuditRegressions () =
+    let
+      val prec = 128
+
+      (* GChar 1: Q(sqrt(-23)) (h = 3) mod 1, weight (2, 0) - regression for M0 class-relation sign bug *)
+      val bnf23 = Bnf.certify (Bnf.init {poly = intPoly [6, ~1, 1], prec = prec, tech = NONE})
+      val nf23 = Bnf.nf bnf23
+      val gc23 = GChar.init prec (bnf23, (Ideal.fromInt (nf23, z 1), boolVec []))
+      val chi23 = GChar.algebraic (gc23, Vector.fromList [2, 0], [z 0])
+      val pr23_2 = List.hd (Ideal.primeDec (nf23, z 2, NONE))
+      val idl23_2 = Ideal.fromPrime (nf23, pr23_2)
+      val idl23_8 = Ideal.pow (nf23, idl23_2, z 3)
+      val v23_1 = GChar.eval prec (gc23, chi23, idl23_2)
+      val v23_3 = GChar.eval prec (gc23, chi23, idl23_8)
+      val v23_1Cubed = CB.mul prec (CB.mul prec (v23_1, v23_1), v23_1)
+      (* pr2^3 = ((3 +- sqrt(-23))/2), so alpha^2 = -7/2 +- (3/2)*sqrt(-23) *)
+      val expRe23 = RB.fromRational prec (R.make (z ~7, z 2))
+      val expImAbs23 = RB.mul prec (RB.fromRational prec (R.make (z 3, z 2)),
+                                    RB.sqrt prec (RB.fromInt 23))
+
+      (* GChar 2: Mixed-signature cubic Q(2^(1/3)) (r1=1, r2=1) algebraic weight w=1 *)
+      val bnfCub = Bnf.certify (Bnf.init {poly = intPoly [~2, 0, 0, 1], prec = prec, tech = NONE})
+      val nfCub = Bnf.nf bnfCub
+      val gcCub = GChar.init prec (bnfCub, (Ideal.fromInt (nfCub, z 1), boolVec [false]))
+      val chiCubShort = GChar.algebraic (gcCub, Vector.fromList [1, 1], [])
+      val chiCubFull = GChar.algebraic (gcCub, Vector.fromList [1, 0, 1, 1], [])
+
+      (* GChar 3: Ramified localComponent at pr2 of Q(i) mod 4, and higher-prec eval on 128-bit gc *)
+      val bnfQi = Bnf.certify (Bnf.init {poly = intPoly [1, 0, 1], prec = prec, tech = NONE})
+      val nfQi = Bnf.nf bnfQi
+      val gcQi4 = GChar.init prec (bnfQi, (Ideal.fromInt (nfQi, z 4), boolVec []))
+      val chiQi4 = GChar.algebraic (gcQi4, Vector.fromList [1, 0], [z 1])
+      val prQi2 = List.hd (Ideal.primeDec (nfQi, z 2, NONE))
+      val elt1pI = Nf.algToBasis (nfQi, ratPoly [R.fromInt 1, R.fromInt 1])
+      val elt3 = Nf.algToBasis (nfQi, ratPoly [R.fromInt 3])
+      val locRamUnif = GChar.localComponent prec (gcQi4, chiQi4, prQi2, elt1pI)
+      val locRamUnit = GChar.localComponent prec (gcQi4, chiQi4, prQi2, elt3)
+      val prQi5 = List.hd (Ideal.primeDec (nfQi, z 5, NONE))
+      val idlQi5 = Ideal.fromPrime (nfQi, prQi5)
+      val vQi5_128 = GChar.eval prec (gcQi4, chiQi4, idlQi5)
+      val vQi5_256 = GChar.eval 256 (gcQi4, chiQi4, idlQi5)
+
+      (* Galois 1: Q8 relative orders in subgroups + fixedField degree consistency *)
+      val polQ8 = Galois.getPol (fallbackHook, 8, 4, NONE)
+      val gQ8 = Option.valOf (Galois.init (polQ8, NONE))
+      val subsQ8 = Galois.subgroups gQ8
+      val q8SubsOk = List.all (fn s =>
+        let
+          val ordS = subOrder s
+          val (ffPol, _) = Galois.fixedField (gQ8, s)
+        in
+          8 mod ordS = 0 andalso IntPoly.degree ffPol = 8 div ordS
+        end) subsQ8
+
+      (* Galois 2: identifyPerms fixes (Q8, D4, D6, F20, C2^3) & charTable on C2^3 *)
+      val gD4 = Galois.splittingInit (intPolyDesc [1, 0, 0, 0, ~2], NONE)
+      val gD6 = Galois.splittingInit (intPolyDesc [1, 0, 0, 0, 0, 0, 2], NONE)
+      val gF20 = Galois.splittingInit (intPolyDesc [1, 0, 0, 0, 0, ~2], NONE)
+      val polC2x3 = Galois.getPol (fallbackHook, 8, 5, NONE)
+      val gC2x3 = Option.valOf (Galois.init (polC2x3, NONE))
+      val ctC2x3 = Galois.charTable prec gC2x3
+
+      (* Galois 3: polGalois large-coefficient logarithmic precision (no O(R) OOM) *)
+      val gidLarge = Galois.polGalois (fallbackHook, intPolyDesc [1, 0, 0, ~1000000, 1])
+
+      (* Galois 4: nfResolvent on D5 (square disc -> deg 2 subfield) and A3 (spec 2 -> IntPoly.x) *)
+      val resD5 = Galois.nfResolvent (intPolyDesc [1, 0, 0, 0, ~5, 12], 0)
+      val resA3Quad = Galois.nfResolvent (intPolyDesc [1, 0, ~3, 1], 2)
+      val pC5 = intPolyDesc [1, 1, ~4, ~3, 3, 1]
+    in
+      Expect.that ("gchar-Q-23-isAlg",
+        case GChar.isAlgebraic (gc23, chi23) of
+          SOME v => vecToList v = [2, 0]
+        | NONE => false);
+      Expect.that ("gchar-Q-23-mult-pr2^3",
+        cbClose (prec, 48) (v23_1Cubed, v23_3));
+      Expect.that ("gchar-Q-23-re-exact",
+        rbClose (prec, 48) (expRe23, CB.re v23_3));
+      Expect.that ("gchar-Q-23-im-exact",
+        rbClose (prec, 48) (expImAbs23, RB.abs (CB.im v23_3)));
+
+      Expect.that ("gchar-cubic-mixed-short-isAlg",
+        case GChar.isAlgebraic (gcCub, chiCubShort) of
+          SOME v => vecToList v = [1, 0, 1, 1]
+        | NONE => false);
+      Expect.that ("gchar-cubic-mixed-full-isAlg",
+        case GChar.isAlgebraic (gcCub, chiCubFull) of
+          SOME v => vecToList v = [1, 0, 1, 1]
+        | NONE => false);
+
+      Expect.that ("gchar-Qi4-ramified-unif-finite-nonzero",
+        CB.isFinite locRamUnif andalso CB.provablyNe (locRamUnif, CB.zero));
+      Expect.that ("gchar-Qi4-ramified-unit-abs1",
+        rbClose (prec, 40) (RB.one, CB.abs prec locRamUnit));
+      Expect.that ("gchar-eval-higher-prec-refresh",
+        cbClose (prec, 60) (vQi5_128, vQi5_256));
+
+      Expect.that ("galois-Q8-identify-(8,4)", Galois.identify gQ8 = (8, 4));
+      Expect.eq Int.toString ("galois-Q8-subgroup-count", 6, fn () => List.length subsQ8);
+      Expect.that ("galois-Q8-subgroups-rel-orders-and-fixedFields", q8SubsOk);
+      Expect.that ("galois-D4-identify-(8,3)", Galois.identify gD4 = (8, 3));
+      Expect.that ("galois-D6-identify-(12,4)", Galois.identify gD6 = (12, 4));
+      Expect.that ("galois-F20-identify-(20,3)", Galois.identify gF20 = (20, 3));
+      Expect.that ("galois-C2x3-identify-(8,5)", Galois.identify gC2x3 = (8, 5));
+      Expect.eq Int.toString ("galois-C2x3-charTable-8-classes", 8,
+        fn () => List.length (#conjClasses ctC2x3));
+
+      Expect.eq Int.toString ("galois-polGalois-large-coeff-S4", 24, fn () => #order gidLarge);
+      Expect.eq Int.toString ("galois-nfResolvent-D5-deg2", 2, fn () => IntPoly.degree resD5);
+      Expect.that ("galois-nfResolvent-D5-irred", PolyFactor.isIrreducibleInt resD5);
+      Expect.that ("galois-nfResolvent-A3-spec2-trivial", resA3Quad = IntPoly.x);
+
+      expectMathError ("err-gchar-init-prec0", MathError.Precision,
+        fn () => GChar.init 0 (bnfQi, (Ideal.fromInt (nfQi, z 1), boolVec [])));
+      expectMathError ("err-gchar-eval-prec0", MathError.Precision,
+        fn () => GChar.eval 0 (gcQi4, chiQi4, idlQi5));
+      expectMathError ("err-gchar-eval-zero-idl", MathError.Domain,
+        fn () => GChar.eval 128 (gcQi4, chiQi4, Ideal.fromInt (nfQi, z 0)));
+      expectMathError ("err-galois-init-nonprime-hint", MathError.NotPrime,
+        fn () => Galois.init (pC5, SOME (z 4)));
+      expectMathError ("err-galois-init-bad-hint", MathError.Domain,
+        fn () => Galois.init (pC5, SOME (z 1)));
+      expectMathError ("err-galois-charTable-prec0", MathError.Precision,
+        fn () => Galois.charTable 0 gC2x3)
+    end
+
   val tests =
     Test.describe "math/nf/galois_gchar_tables"
       [Test.it "galois-structure-subgroups-fixedfields" testGaloisStructureAndSubfields,
        Test.it "galois-chars-polgalois-galpol-resolvent" testCharsPolGaloisGalpolResolvent,
        Test.it "gchar-hecke-grossencharacters" testGChar,
        Test.it "nftables-nflist-subcyclo-iwasawa" testNfTables,
-       Test.it "errors-and-boundaries" testErrors]
+       Test.it "errors-and-boundaries" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GaloisGCharTablesTestMain =

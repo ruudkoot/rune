@@ -16,7 +16,8 @@ struct
     "0", "010", "0o10", "0x1F", "-42", "+42", "1_000", "1.5", ".inf", "-.inf", ".nan",
     "---", "...", "a: b", "a:b", "#comment", "x #y", "- item", "? key",
     "[1, 2]", "{a: 1}", "'single'", "\"double\"", "line1\nline2", "line1\nline2\n",
-    "line1\nline2\n\n", "tab\there", "cr\rhere", "nul\000char",
+    "line1\nline2\n\n", "\n", "\n\n", "\n  indented\n", "  lead\nline2\n",
+    "tab\there", "cr\rhere", "nul\000char",
     "caf\195\169", "2026-12-11", "<<"
   ]
 

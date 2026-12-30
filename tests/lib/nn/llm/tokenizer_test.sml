@@ -463,12 +463,134 @@ struct
         andalso cTrunc = "" andalso cFlush = "\239\191\189")
     end
 
+  fun testAuditHardeningRegressions () =
+    let
+      val nan32 = Real32.fromLarge IEEEReal.TO_NEAREST (0.0 / 0.0)
+      val r32 = Real32.fromLarge IEEEReal.TO_NEAREST
+
+      (* 1. NaN scores in GGUF SpmBpe & Unigram do not crash with IEEEReal.Unordered *)
+      val spmNanBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "llama"),
+          ("tokenizer.ggml.tokens", G.KvArray {
+            elemType = G.KvTypeString,
+            items = List.map G.KvString ["<unk>", "<s>", "</s>", "a", "b", "ab"]
+          }),
+          ("tokenizer.ggml.scores", G.KvArray {
+            elemType = G.KvTypeFloat32,
+            items = [G.KvFloat32 (r32 ~10.0), G.KvFloat32 (r32 ~10.0), G.KvFloat32 (r32 ~10.0),
+                     G.KvFloat32 (r32 ~1.0), G.KvFloat32 (r32 ~1.0), G.KvFloat32 nan32]
+          }),
+          ("tokenizer.ggml.token_type", G.KvArray {
+            elemType = G.KvTypeInt32,
+            items = List.map (G.KvInt32 o Int32.fromInt) [2, 3, 3, 1, 1, 1]
+          }),
+          ("tokenizer.ggml.bos_token_id", G.KvUInt32 0w1),
+          ("tokenizer.ggml.eos_token_id", G.KvUInt32 0w2),
+          ("tokenizer.ggml.unknown_token_id", G.KvUInt32 0w0),
+          ("tokenizer.ggml.add_space_prefix", G.KvBool false)
+        ],
+        tensors = []
+      }
+      val tokSpmNan = Tok.fromGguf L.defaultLimits (G.inspectSource L.defaultLimits (ByteSource.fromBytes spmNanBytes))
+      val spmNanIds = Tok.encode {addBos = false, addEos = false} tokSpmNan "ab"
+
+      val uniNanBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "unigram"),
+          ("tokenizer.ggml.tokens", G.KvArray {
+            elemType = G.KvTypeString,
+            items = List.map G.KvString ["<unk>", "a", "b", "ab"]
+          }),
+          ("tokenizer.ggml.scores", G.KvArray {
+            elemType = G.KvTypeFloat32,
+            items = [G.KvFloat32 (r32 ~100.0), G.KvFloat32 (r32 ~1.0), G.KvFloat32 (r32 ~1.0), G.KvFloat32 nan32]
+          }),
+          ("tokenizer.ggml.unknown_token_id", G.KvUInt32 0w0),
+          ("tokenizer.ggml.add_space_prefix", G.KvBool false)
+        ],
+        tensors = []
+      }
+      val tokUniNan = Tok.fromGguf L.defaultLimits (G.inspectSource L.defaultLimits (ByteSource.fromBytes uniNanBytes))
+      val uniNanIds = Tok.encode {addBos = false, addEos = false} tokUniNan "ab"
+
+      (* 2. Empty merge token in GGUF BPE raises FormatError *)
+      val badMergeBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "gpt2"),
+          ("tokenizer.ggml.tokens", G.KvArray {elemType = G.KvTypeString, items = [G.KvString "a", G.KvString "b"]}),
+          ("tokenizer.ggml.merges", G.KvArray {elemType = G.KvTypeString, items = [G.KvString "a "]})
+        ],
+        tensors = []
+      }
+      val badMergeHdr = G.inspectSource L.defaultLimits (ByteSource.fromBytes badMergeBytes)
+
+      (* 3. GGUF WordPiece missing [UNK] keeps vocabSize/unkId/idToToken consistent *)
+      val wpNoUnkBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "wordpiece"),
+          ("tokenizer.ggml.tokens", G.KvArray {elemType = G.KvTypeString, items = [G.KvString "hello", G.KvString "##s"]})
+        ],
+        tensors = []
+      }
+      val tokWpNoUnk = Tok.fromGguf L.defaultLimits (G.inspectSource L.defaultLimits (ByteSource.fromBytes wpNoUnkBytes))
+      val wpUnkIds = Tok.encode {addBos = false, addEos = false} tokWpNoUnk "zzz"
+
+      (* 4. HF BPE tokenizer.json with out-of-bounds unk_id becomes NONE; negative added_token raises FormatError *)
+      val oobUnkHf = Json.Object [
+        ("model", Json.Object [
+          ("type", Json.String "BPE"),
+          ("unk_id", jInt 999999),
+          ("vocab", Json.Object [("a", jInt 0), ("b", jInt 1)]),
+          ("merges", Json.Array [])
+        ])
+      ]
+      val tokOobUnk = Tok.fromHfJson L.defaultLimits (Json.encode oobUnkHf)
+      val negAddedHf = Json.Object [
+        ("added_tokens", Json.Array [
+          Json.Object [("id", jInt ~5), ("content", Json.String "<neg>"), ("special", Json.Bool true)]
+        ]),
+        ("model", Json.Object [
+          ("type", Json.String "BPE"),
+          ("vocab", Json.Object [("a", jInt 0), ("b", jInt 1)]),
+          ("merges", Json.Array [])
+        ])
+      ]
+
+      (* 5. Empty input encoding/decoding and BOS/EOS boundaries *)
+      val emptyNoSpec = Tok.encode {addBos = false, addEos = false} tokSpmNan ""
+      val emptyWithSpec = Tok.encode {addBos = true, addEos = true} tokSpmNan ""
+      val decEmpty = Tok.decode {skipSpecial = true} tokSpmNan []
+      val decOob = Tok.decode {skipSpecial = true} tokSpmNan [~1, 99999]
+    in
+      check ("NaN scores in SpmBpe & Unigram encode cleanly",
+        not (null spmNanIds) andalso uniNanIds = [1, 2]);
+      check ("WordPiece without [UNK] keeps vocabSize/unkId/idToToken consistent",
+        Tok.vocabSize tokWpNoUnk = 3
+        andalso Tok.unkId tokWpNoUnk = SOME 2
+        andalso Tok.idToToken tokWpNoUnk 2 = SOME "[UNK]"
+        andalso wpUnkIds = [2]);
+      check ("HF OOB unk_id becomes NONE",
+        not (Option.isSome (Tok.unkId tokOobUnk))
+        andalso not (Tok.isSpecialToken tokOobUnk 999999));
+      check ("empty input encode/decode and OOB decode IDs",
+        emptyNoSpec = []
+        andalso emptyWithSpec = [1, 2]
+        andalso decEmpty = ""
+        andalso decOob = "");
+      Expect.raises ("negative added_token id raises FormatError", isErr E.FormatError,
+        fn () => ignore (Tok.fromHfJson L.defaultLimits (Json.encode negAddedHf)));
+      Expect.raises ("empty merge token raises FormatError", isErr E.FormatError,
+        fn () => ignore (Tok.fromGguf L.defaultLimits badMergeHdr))
+    end
+
   val tests =
     Test.describe "llm/tokenizer"
       [Test.it "byte-bpe-gguf-hf-and-stream" testByteBpeGgufAndHfJson,
        Test.it "spm-bpe-unigram-and-wordpiece" testSpmBpeUnigramAndWordPiece,
        Test.it "chat-templates-and-bombs" testChatTemplatesAndBombs,
-       Test.it "b20-b21-and-stream-regressions" testB20B21AndStreamRegressions]
+       Test.it "b20-b21-and-stream-regressions" testB20B21AndStreamRegressions,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure LlmTokenizerTestsMain =

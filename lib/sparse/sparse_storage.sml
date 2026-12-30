@@ -433,9 +433,24 @@ struct
             SBoxed (Vector.tabulate (k, fn j => Vector.sub (v, lo + j)))
     end
 
+  fun checkedIntMul (label : string, a : int, b : int) : int =
+    let
+      val prod = IntInf.* (IntInf.fromInt a, IntInf.fromInt b)
+    in
+      if IntInf.> (prod, maxIntInf) then
+        E.fail (E.LimitExceeded, (label ^ " allocation size exceeds int range"))
+      else IntInf.toInt prod
+    end
+
   fun concat (dt : 'a D.dtype) (sts : 'a storage list) : 'a storage =
     let
-      val total = List.foldl (fn (s, acc) => acc + length dt s) 0 sts
+      val totalInf =
+        List.foldl (fn (s, acc) => IntInf.+ (acc, IntInf.fromInt (length dt s)))
+          (IntInf.fromInt 0) sts
+      val total =
+        if IntInf.> (totalInf, maxIntInf) then
+          E.fail (E.LimitExceeded, "concat storage length exceeds int range")
+        else IntInf.toInt totalInf
     in
       if total = 0 then empty dt
       else
@@ -461,7 +476,8 @@ struct
             end
         | D.C128 =>
             let
-              val arr = RealArray.array (2 * total, 0.0)
+              val total2 = checkedIntMul ("concat C128", total, 2)
+              val arr = RealArray.array (total2, 0.0)
               fun loop ([], _) = ()
                 | loop (SC128 rv :: rest, pos) =
                     let
@@ -482,7 +498,8 @@ struct
             if D.isUnboxed id then
               let
                 val sz = itemBytes dt
-                val arr = Word8Array.array (total * sz, 0w0)
+                val totalBytes = checkedIntMul ("concat bytes", total, sz)
+                val arr = Word8Array.array (totalBytes, 0w0)
                 fun loop ([], _) = ()
                   | loop (SBytes bv :: rest, pos) =
                       let
@@ -498,7 +515,11 @@ struct
               end
             else
               let
-                val vecs = List.map (fn SBoxed v => v | _ => Vector.fromList []) sts
+                val vecs =
+                  List.map
+                    (fn SBoxed v => v
+                      | _ => E.fail (E.InvalidDtype, "storage mismatch in concat"))
+                    sts
               in
                 SBoxed (Vector.concat vecs)
               end
@@ -517,9 +538,10 @@ struct
         end
     | D.C128 =>
         let
+          val n2 = checkedIntMul ("mutAlloc C128", n, 2)
           val t = T.fromVector dt ([1], Vector.fromList [fill])
           val {re, im} = case DT.pack t of DT.C128 tc => T.item tc | _ => {re = 0.0, im = 0.0}
-          val arr = RealArray.array (2 * n, 0.0)
+          val arr = RealArray.array (n2, 0.0)
           fun loop i =
             if i >= n then ()
             else (RealArray.update (arr, 2 * i, re);
@@ -533,8 +555,9 @@ struct
         if D.isUnboxed id then
           let
             val sz = itemBytes dt
+            val nBytes = checkedIntMul ("mutAlloc bytes", n, sz)
             val oneBytes = T.toCompactBytes (T.fromVector dt ([1], Vector.fromList [fill]))
-            val arr = Word8Array.array (n * sz, 0w0)
+            val arr = Word8Array.array (nBytes, 0w0)
             fun isAllZero j =
               if j >= sz then true
               else Word8Vector.sub (oneBytes, j) = 0w0 andalso isAllZero (j + 1)
@@ -556,10 +579,10 @@ struct
   fun mutZero (dt : 'a D.dtype) (n : int) : 'a mut_storage =
     case D.id dt of
       D.F64 => MReal64 (RealArray.array (n, 0.0))
-    | D.C128 => MC128 (RealArray.array (2 * n, 0.0))
+    | D.C128 => MC128 (RealArray.array (checkedIntMul ("mutZero C128", n, 2), 0.0))
     | id =>
         if D.isUnboxed id then
-          MBytes (Word8Array.array (n * itemBytes dt, 0w0))
+          MBytes (Word8Array.array (checkedIntMul ("mutZero bytes", n, itemBytes dt), 0w0))
         else
           MBoxed (Array.array (n, D.zeroOf dt))
 
@@ -789,73 +812,110 @@ struct
             }
           end
 
+  fun makeIsZeroAt (dt : 'a D.dtype) : 'a storage * int -> bool =
+    case D.id dt of
+      D.F64 =>
+        (fn (SReal64 rv, i) => Real.== (RealVector.sub (rv, i), 0.0)
+          | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt"))
+    | D.C128 =>
+        (fn (SC128 rv, i) =>
+            Real.== (RealVector.sub (rv, 2 * i), 0.0)
+            andalso Real.== (RealVector.sub (rv, 2 * i + 1), 0.0)
+          | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt"))
+    | id =>
+        if D.isUnboxed id then
+          (fn (SBytes bv, i) =>
+              (case id of
+                 D.F32 => Real.== (BinaryFloat.getF32LE (bv, i * 4), 0.0)
+               | D.F16 =>
+                   let val f = D.Float16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))
+                   in Real.== (D.Float16.toReal f, 0.0) end
+               | D.BF16 =>
+                   let val f = D.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))
+                   in Real.== (D.BFloat16.toReal f, 0.0) end
+               | D.C64 =>
+                   Real.== (BinaryFloat.getF32LE (bv, i * 8), 0.0)
+                   andalso Real.== (BinaryFloat.getF32LE (bv, i * 8 + 4), 0.0)
+               | D.I64 => Binary.getI64LE (bv, i * 8) = IntInf.fromInt 0
+               | D.I32 => Binary.getI32LE (bv, i * 4) = Int32.fromInt 0
+               | D.I16 => Binary.getI16LE (bv, i * 2) = 0
+               | D.I8 => Binary.getI8 (bv, i) = 0
+               | D.U64 => Binary.getU64LE (bv, i * 8) = IntInf.fromInt 0
+               | D.U32 => Binary.getU32LE (bv, i * 4) = Word32.fromInt 0
+               | D.U16 => Binary.getU16LE (bv, i * 2) = 0
+               | D.U8 => Binary.getU8 (bv, i) = 0
+               | D.Bool => Word8Vector.sub (bv, i) = 0w0
+               | _ => false)
+            | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt"))
+        else
+          let
+            val isZ = #isZero (algOps dt)
+          in
+            fn (SBoxed v, i) => isZ (Vector.sub (v, i))
+             | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt")
+          end
+
   fun isZeroAt (dt : 'a D.dtype) (st : 'a storage, i : int) : bool =
-    case (D.id dt, st) of
-      (D.F64, SReal64 rv) => Real.== (RealVector.sub (rv, i), 0.0)
-    | (D.C128, SC128 rv) =>
-        Real.== (RealVector.sub (rv, 2 * i), 0.0)
-        andalso Real.== (RealVector.sub (rv, 2 * i + 1), 0.0)
-    | (id, SBytes bv) =>
-        (case id of
-           D.F32 => Real.== (BinaryFloat.getF32LE (bv, i * 4), 0.0)
-         | D.F16 =>
-             let val f = D.Float16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))
-             in Real.== (D.Float16.toReal f, 0.0) end
-         | D.BF16 =>
-             let val f = D.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))
-             in Real.== (D.BFloat16.toReal f, 0.0) end
-         | D.C64 =>
-             Real.== (BinaryFloat.getF32LE (bv, i * 8), 0.0)
-             andalso Real.== (BinaryFloat.getF32LE (bv, i * 8 + 4), 0.0)
-         | D.I64 => Binary.getI64LE (bv, i * 8) = IntInf.fromInt 0
-         | D.I32 => Binary.getI32LE (bv, i * 4) = Int32.fromInt 0
-         | D.I16 => Binary.getI16LE (bv, i * 2) = 0
-         | D.I8 => Binary.getI8 (bv, i) = 0
-         | D.U64 => Binary.getU64LE (bv, i * 8) = IntInf.fromInt 0
-         | D.U32 => Binary.getU32LE (bv, i * 4) = Word32.fromInt 0
-         | D.U16 => Binary.getU16LE (bv, i * 2) = 0
-         | D.U8 => Binary.getU8 (bv, i) = 0
-         | D.Bool => Word8Vector.sub (bv, i) = 0w0
-         | _ => false)
-    | (_, SBoxed v) =>
-        let
-          val ops = algOps dt
-        in
-          #isZero ops (Vector.sub (v, i))
-        end
-    | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt")
+    makeIsZeroAt dt (st, i)
+
+  fun makeAbsRealAt (dt : 'a D.dtype) : 'a storage * int -> real =
+    case D.id dt of
+      D.F64 =>
+        (fn (SReal64 rv, i) => Real.abs (RealVector.sub (rv, i))
+          | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt"))
+    | D.C128 =>
+        (fn (SC128 rv, i) =>
+            hypot (RealVector.sub (rv, 2 * i), RealVector.sub (rv, 2 * i + 1))
+          | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt"))
+    | id =>
+        if D.isUnboxed id then
+          (fn (SBytes bv, i) =>
+              (case id of
+                 D.F32 => Real.abs (BinaryFloat.getF32LE (bv, i * 4))
+               | D.F16 =>
+                   Real.abs (D.Float16.toReal (D.Float16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))))
+               | D.BF16 =>
+                   Real.abs (D.BFloat16.toReal (D.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))))
+               | D.C64 =>
+                   hypot (BinaryFloat.getF32LE (bv, i * 8), BinaryFloat.getF32LE (bv, i * 8 + 4))
+               | D.I64 => Real.fromLargeInt (IntInf.abs (Binary.getI64LE (bv, i * 8)))
+               | D.I32 => Real.fromLargeInt (IntInf.abs (Int32.toLarge (Binary.getI32LE (bv, i * 4))))
+               | D.I16 => Real.fromInt (Int.abs (Binary.getI16LE (bv, i * 2)))
+               | D.I8 => Real.fromInt (Int.abs (Binary.getI8 (bv, i)))
+               | D.U64 => Real.fromLargeInt (Binary.getU64LE (bv, i * 8))
+               | D.U32 => Real.fromLargeInt (Word32.toLargeInt (Binary.getU32LE (bv, i * 4)))
+               | D.U16 => Real.fromInt (Binary.getU16LE (bv, i * 2))
+               | D.U8 => Real.fromInt (Binary.getU8 (bv, i))
+               | D.Bool => if Word8Vector.sub (bv, i) = 0w0 then 0.0 else 1.0
+               | _ => 0.0)
+            | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt"))
+        else
+          let
+            val absR = #absReal (algOps dt)
+          in
+            fn (SBoxed v, i) => absR (Vector.sub (v, i))
+             | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt")
+          end
 
   fun absRealAt (dt : 'a D.dtype) (st : 'a storage, i : int) : real =
-    case (D.id dt, st) of
-      (D.F64, SReal64 rv) => Real.abs (RealVector.sub (rv, i))
-    | (D.C128, SC128 rv) =>
-        hypot (RealVector.sub (rv, 2 * i), RealVector.sub (rv, 2 * i + 1))
-    | (id, SBytes bv) =>
-        (case id of
-           D.F32 => Real.abs (BinaryFloat.getF32LE (bv, i * 4))
-         | D.F16 =>
-             Real.abs (D.Float16.toReal (D.Float16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))))
-         | D.BF16 =>
-             Real.abs (D.BFloat16.toReal (D.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (bv, i * 2)))))
-         | D.C64 =>
-             hypot (BinaryFloat.getF32LE (bv, i * 8), BinaryFloat.getF32LE (bv, i * 8 + 4))
-         | D.I64 => Real.fromLargeInt (IntInf.abs (Binary.getI64LE (bv, i * 8)))
-         | D.I32 => Real.fromLargeInt (IntInf.abs (Int32.toLarge (Binary.getI32LE (bv, i * 4))))
-         | D.I16 => Real.fromInt (Int.abs (Binary.getI16LE (bv, i * 2)))
-         | D.I8 => Real.fromInt (Int.abs (Binary.getI8 (bv, i)))
-         | D.U64 => Real.fromLargeInt (Binary.getU64LE (bv, i * 8))
-         | D.U32 => Real.fromLargeInt (Word32.toLargeInt (Binary.getU32LE (bv, i * 4)))
-         | D.U16 => Real.fromInt (Binary.getU16LE (bv, i * 2))
-         | D.U8 => Real.fromInt (Binary.getU8 (bv, i))
-         | D.Bool => if Word8Vector.sub (bv, i) = 0w0 then 0.0 else 1.0
-         | _ => 0.0)
-    | (_, SBoxed v) =>
-        let
-          val ops = algOps dt
-        in
-          #absReal ops (Vector.sub (v, i))
-        end
-    | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt")
+    makeAbsRealAt dt (st, i)
+
+  fun makeIntInfAtOpt (dt : 'a D.dtype) : ('a storage * int -> IntInf.int) option =
+    case D.id dt of
+      D.I64 => SOME (fn (SBytes bv, i) => Binary.getI64LE (bv, i * 8) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.I32 => SOME (fn (SBytes bv, i) => Int32.toLarge (Binary.getI32LE (bv, i * 4)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.I16 => SOME (fn (SBytes bv, i) => IntInf.fromInt (Binary.getI16LE (bv, i * 2)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.I8 => SOME (fn (SBytes bv, i) => IntInf.fromInt (Binary.getI8 (bv, i)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.U64 => SOME (fn (SBytes bv, i) => Binary.getU64LE (bv, i * 8) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.U32 => SOME (fn (SBytes bv, i) => Word32.toLargeInt (Binary.getU32LE (bv, i * 4)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.U16 => SOME (fn (SBytes bv, i) => IntInf.fromInt (Binary.getU16LE (bv, i * 2)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.U8 => SOME (fn (SBytes bv, i) => IntInf.fromInt (Binary.getU8 (bv, i)) | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | D.IntInf =>
+        SOME (fn (st, i) =>
+          case DT.pack (T.fromVector dt ([1], Vector.fromList [sub dt (st, i)])) of
+            DT.IntInf ti => T.item ti
+          | _ => E.fail (E.InvalidDtype, "storage mismatch"))
+    | _ => NONE
 
   fun isFiniteAt (dt : 'a D.dtype) (st : 'a storage, i : int) : bool =
     case (D.id dt, st) of
@@ -951,6 +1011,8 @@ struct
               val t = toTensor1D dt st
             in
               fromTensorFlat (T.neg t)
+              handle TensorError.TensorError {message, ...} =>
+                E.fail (E.InvalidDtype, message)
             end
     end
 
@@ -970,12 +1032,46 @@ struct
             in
               SReal64 (RealVector.map (fn x => a * x) rv)
             end
+        | (D.C128, SC128 rv) =>
+            let
+              val {re = ar, im = ai} =
+                case DT.pack (T.fromVector dt ([1], Vector.fromList [alpha])) of
+                  DT.C128 tc => T.item tc
+                | _ => {re = 0.0, im = 0.0}
+              val out = RealArray.array (RealVector.length rv, 0.0)
+              fun loop i =
+                if i >= n then ()
+                else
+                  let
+                    val br = RealVector.sub (rv, 2 * i)
+                    val bi = RealVector.sub (rv, 2 * i + 1)
+                  in
+                    RealArray.update (out, 2 * i, ar * br - ai * bi);
+                    RealArray.update (out, 2 * i + 1, ar * bi + ai * br);
+                    loop (i + 1)
+                  end
+              val () = loop 0
+            in
+              SC128 (RealArray.vector out)
+            end
+        | (D.Bool, SBytes _) =>
+            let
+              val b =
+                case DT.pack (T.fromVector dt ([1], Vector.fromList [alpha])) of
+                  DT.Bool tb => T.item tb
+                | _ => false
+            in
+              if b then st
+              else SBytes (Word8Vector.tabulate (n, fn _ => 0w0))
+            end
         | _ =>
             let
               val t = toTensor1D dt st
               val s = T.scalar dt alpha
             in
               fromTensorFlat (T.mul (s, t))
+              handle TensorError.TensorError {message, ...} =>
+                E.fail (E.InvalidDtype, message)
             end
     end
 
@@ -985,14 +1081,20 @@ struct
         val n = length srcDt st
       in
         if n = 0 then empty dstDt
-        else fromTensorFlat (DT.unpackExn dstDt (DT.pack (toTensor1D srcDt st)))
+        else
+          fromTensorFlat (DT.unpackExn dstDt (DT.pack (toTensor1D srcDt st)))
+          handle TensorError.TensorError {message, ...} =>
+            E.fail (E.InvalidDtype, message)
       end
     else
       let
         val n = length srcDt st
       in
         if n = 0 then empty dstDt
-        else fromTensorFlat (T.cast dstDt (toTensor1D srcDt st))
+        else
+          fromTensorFlat (T.cast dstDt (toTensor1D srcDt st))
+          handle TensorError.TensorError {message, ...} =>
+            E.fail (E.InvalidDtype, message)
       end
 
   fun storageAdd (dt : 'a D.dtype) (stA : 'a storage, iA : int, stB : 'a storage, iB : int) : 'a =
@@ -1027,4 +1129,142 @@ struct
     case (D.id dt, st) of
       (D.C128, SC128 rv) => rv
     | _ => E.fail (E.InvalidDtype, ("expected complex128 storage, got " ^ D.name dt))
+
+  (* ---- Strict Scientific Text Scalar Parsers & Range Validators ---- *)
+
+  val minI64Inf : IntInf.int = IntInf.~ (IntInf.<< (IntInf.fromInt 1, 0w63))
+  val maxI64Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w63), IntInf.fromInt 1)
+  val maxI64W64 : Word64.word = Word64.fromLargeInt maxI64Inf
+  val minI32Inf : IntInf.int = IntInf.~ (IntInf.<< (IntInf.fromInt 1, 0w31))
+  val maxI32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w31), IntInf.fromInt 1)
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+  val maxU64Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w64), IntInf.fromInt 1)
+
+  fun isNonFiniteRealToken (tok : string) : bool =
+    let
+      val lower = String.map Char.toLower tok
+    in
+      lower = "nan" orelse lower = "+nan" orelse lower = "-nan"
+      orelse lower = "inf" orelse lower = "+inf" orelse lower = "-inf"
+      orelse lower = "infinity" orelse lower = "+infinity" orelse lower = "-infinity"
+    end
+
+  (* Strict scientific float parser working around Basis Real.scan rejecting
+     trailing-dot forms ("1.e5", "1.") and ignoring trailing garbage ("1.5abc"). *)
+  fun parseStrictReal (label : string) (allowD : bool) (allowFortranMissingE : bool) (tok : string) : real =
+    let
+      val n = String.size tok
+      val () = if n = 0 then E.fail (E.InvalidFormat, ("empty " ^ label ^ " real token")) else ()
+      val () =
+        if isNonFiniteRealToken tok then
+          E.fail (E.NonFiniteInput, ("non-finite value in " ^ label ^ " input: '" ^ tok ^ "'"))
+        else ()
+      fun failBad () =
+        E.fail (E.InvalidFormat, ("invalid real token in " ^ label ^ " input: '" ^ tok ^ "'"))
+      fun scanDigits (i : int) : int =
+        if i < n andalso Char.isDigit (String.sub (tok, i)) then scanDigits (i + 1)
+        else i
+      val (isNeg, p0) =
+        case String.sub (tok, 0) of
+          #"-" => (true, 1)
+        | #"+" => (false, 1)
+        | _ => (false, 0)
+      val intEnd = scanDigits p0
+      val (fracStart, fracEnd, pAfterMant) =
+        if intEnd < n andalso String.sub (tok, intEnd) = #"." then
+          let val fe = scanDigits (intEnd + 1)
+          in (intEnd + 1, fe, fe) end
+        else (intEnd, intEnd, intEnd)
+      val hasMantDigits = (intEnd > p0) orelse (fracEnd > fracStart)
+      val () = if not hasMantDigits then failBad () else ()
+      val (expSignOpt, expStart, expEnd) =
+        if pAfterMant >= n then (NONE, n, n)
+        else
+          let
+            val c = String.sub (tok, pAfterMant)
+          in
+            if c = #"e" orelse c = #"E" orelse (allowD andalso (c = #"d" orelse c = #"D")) then
+              let
+                val p1 = pAfterMant + 1
+                val (eNeg, p2) =
+                  if p1 < n andalso String.sub (tok, p1) = #"-" then (true, p1 + 1)
+                  else if p1 < n andalso String.sub (tok, p1) = #"+" then (false, p1 + 1)
+                  else (false, p1)
+                val ee = scanDigits p2
+              in
+                if ee <= p2 then failBad ()
+                else (SOME eNeg, p2, ee)
+              end
+            else if allowFortranMissingE andalso (c = #"+" orelse c = #"-") then
+              let
+                val eNeg = (c = #"-")
+                val p2 = pAfterMant + 1
+                val ee = scanDigits p2
+              in
+                if ee <= p2 then failBad ()
+                else (SOME eNeg, p2, ee)
+              end
+            else failBad ()
+          end
+      val () = if expEnd <> n then failBad () else ()
+      val signStr = if isNeg then "-" else ""
+      val intStr = if intEnd > p0 then String.substring (tok, p0, intEnd - p0) else "0"
+      val fracStr = if fracEnd > fracStart then String.substring (tok, fracStart, fracEnd - fracStart) else "0"
+      val expStr =
+        case expSignOpt of
+          NONE => ""
+        | SOME eNeg =>
+            "e" ^ (if eNeg then "-" else "") ^ String.substring (tok, expStart, expEnd - expStart)
+      val norm = signStr ^ intStr ^ "." ^ fracStr ^ expStr
+    in
+      case Real.scan Substring.getc (Substring.full norm) of
+        SOME (r, rem) =>
+          if not (Substring.isEmpty rem) then failBad ()
+          else if Real.isFinite r then r
+          else E.fail (E.NonFiniteInput, ("non-finite value in " ^ label ^ " input: '" ^ tok ^ "'"))
+      | NONE => failBad ()
+    end
+
+  fun parseStrictSignedIntInf (label : string) (tok : string) : IntInf.int =
+    let
+      val n = String.size tok
+      val () = if n = 0 then E.fail (E.InvalidFormat, ("empty " ^ label ^ " integer token")) else ()
+      val (isNeg, start) =
+        case String.sub (tok, 0) of
+          #"-" => (true, 1)
+        | #"+" => (false, 1)
+        | _ => (false, 0)
+      val () =
+        if start >= n then
+          E.fail (E.InvalidFormat, ("invalid integer token in " ^ label ^ " input: '" ^ tok ^ "'"))
+        else ()
+      fun chk i =
+        if i >= n then ()
+        else if Char.isDigit (String.sub (tok, i)) then chk (i + 1)
+        else E.fail (E.InvalidFormat, ("invalid integer token in " ^ label ^ " input: '" ^ tok ^ "'"))
+      val () = chk start
+    in
+      case IntInf.fromString (String.extract (tok, start, NONE)) of
+        SOME v => if isNeg then IntInf.~ v else v
+      | NONE => E.fail (E.InvalidFormat, ("invalid integer token in " ^ label ^ " input: '" ^ tok ^ "'"))
+    end
+
+  fun checkIntRangeForDtype (dt : 'a D.dtype) (tok : string) (z : IntInf.int) : unit =
+    let
+      val (lo, hi) =
+        case D.id dt of
+          D.I8 => (IntInf.fromInt ~128, IntInf.fromInt 127)
+        | D.I16 => (IntInf.fromInt ~32768, IntInf.fromInt 32767)
+        | D.I32 => (minI32Inf, maxI32Inf)
+        | D.I64 => (minI64Inf, maxI64Inf)
+        | D.U8 => (IntInf.fromInt 0, IntInf.fromInt 255)
+        | D.U16 => (IntInf.fromInt 0, IntInf.fromInt 65535)
+        | D.U32 => (IntInf.fromInt 0, maxU32Inf)
+        | D.U64 => (IntInf.fromInt 0, maxU64Inf)
+        | _ => (z, z)
+    in
+      if IntInf.< (z, lo) orelse IntInf.> (z, hi) then
+        E.fail (E.InvalidFormat, ("integer out of range for " ^ D.name dt ^ ": '" ^ tok ^ "'"))
+      else ()
+    end
 end

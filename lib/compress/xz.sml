@@ -323,10 +323,14 @@ struct
       val bodyEnd = hLen - 4
       val (expComp, pos1) =
         if hasComp then
-          let val (v, p) = readVliSlice (hdrVec, 2, bodyEnd, off)
+          let
+            val (v, p) = readVliSlice (hdrVec, 2, bodyEnd, off)
+            val cSz = checkSize (!(#streamCheck inf))
+            val pad4 = IntInf.mod (IntInf.- (IntInf.fromInt 4, IntInf.mod (v, IntInf.fromInt 4)), IntInf.fromInt 4)
+            val blockTotal = IntInf.+ (IntInf.+ (IntInf.+ (IntInf.fromInt hLen, v), pad4), IntInf.fromInt cSz)
           in
-            if IntInf.<= (v, IntInf.fromInt 0) then
-              fail ("XZ-HEADER", "invalid zero compressed size in XZ Block Header", off + 2)
+            if IntInf.<= (v, IntInf.fromInt 0) orelse IntInf.> (blockTotal, maxVli) then
+              fail ("XZ-HEADER", "invalid compressed size in XZ Block Header", off + 2)
             else (SOME v, p)
           end
         else (NONE, 2)
@@ -382,6 +386,13 @@ struct
         case #maxOutput (#opts inf) of
           NONE => NONE
         | SOME m => SOME (IntInf.- (m, !(#totalOut inf)))
+      val () =
+        case (expUncomp, remLimit) of
+          (SOME u, SOME rem) =>
+            if IntInf.> (u, rem) then
+              fail ("OUTPUT-LIMIT", "XZ Block declared uncompressed size exceeds maxOutput limit", off)
+            else ()
+        | _ => ()
       val lzma2Inf =
         Lzma2.newInflater {
           dictProp = dictProp,
@@ -455,9 +466,17 @@ struct
                       fail ("OUTPUT-LIMIT", "XZ output exceeds maxOutput limit", infOffset inf)
                     else ()
                 | NONE => ()
+              val nextBlkOut = IntInf.+ (!(#uncompBytes blk), IntInf.fromInt n)
+              val () =
+                case #expectedUncompSize blk of
+                  SOME exp =>
+                    if IntInf.> (nextBlkOut, exp) then
+                      fail ("XZ-BLOCK", "XZ Block output exceeds declared uncompressed size", infOffset inf)
+                    else ()
+                | NONE => ()
             in
               #totalOut inf := nextOut;
-              #uncompBytes blk := IntInf.+ (!(#uncompBytes blk), IntInf.fromInt n);
+              #uncompBytes blk := nextBlkOut;
               updateCheckState (#checkState blk, outSl);
               emit outSl
             end
@@ -598,7 +617,16 @@ struct
               end
           | BlockData blk =>
               let
-                val remSl = Word8VectorSlice.slice (vec, i, SOME (stop - i))
+                val feedLen =
+                  case #expectedCompSize blk of
+                    NONE => stop - i
+                  | SOME exp =>
+                      let val remC = IntInf.- (exp, !(#compBytes blk))
+                      in
+                        if IntInf.< (remC, 0) then 0
+                        else IntInf.toInt (IntInf.min (IntInf.fromInt (stop - i), IntInf.+ (remC, IntInf.fromInt 1)))
+                      end
+                val remSl = Word8VectorSlice.slice (vec, i, SOME feedLen)
                 val {consumed, finished} =
                   Lzma2.inflateInto (#lzma2 blk, remSl, fn rawSl =>
                     if null (#decFilters blk) then
@@ -612,6 +640,13 @@ struct
                       end)
                 val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed)
                 val () = #compBytes blk := IntInf.+ (!(#compBytes blk), IntInf.fromInt consumed)
+                val () =
+                  case #expectedCompSize blk of
+                    SOME exp =>
+                      if IntInf.> (!(#compBytes blk), exp) then
+                        fail ("XZ-BLOCK", "XZ Block compressed size exceeded", infOffset inf)
+                      else ()
+                  | NONE => ()
               in
                 if finished then
                   let
@@ -958,6 +993,12 @@ struct
         case #blockSize opts of
           NONE => ()
         | SOME bs => if bs <= 0 then fail ("XZ-PARAM", "XZ blockSize must be positive", 0) else ()
+      val p = #props (#lzma2 opts)
+      val _ = LzmaCore.validateEncodeProps p
+      val () =
+        if #lc p + #lp p > 4 then
+          fail ("LZMA-PARAM", "XZ LZMA2 filter requires lc + lp <= 4", 0)
+        else ()
     in
       ()
     end

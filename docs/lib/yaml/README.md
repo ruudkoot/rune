@@ -20,8 +20,8 @@ span-preserving CST minimal-diff document editor, and pure Huet zipper cursor.
 | [`YAML_PATCH`](sig/YAML_PATCH.md) | Structural patch and minimal diff (RFC 6902 and RFC 7396 semantics) over [`Yaml.value`](sig/YAML.md#type-value) and [`YamlPath.path`](sig/YAML_PATH.md#type-path). |
 | [`YAML_PATH`](sig/YAML_PATH.md) | Typed YAML path expressions supporting RFC 6901 JSON Pointer and dot/yq navigation syntax for querying and surgically updating YAML documents. |
 | [`YAML_POS`](sig/YAML_POS.md) | Source positions, spans, and structured diagnostics for YAML lexing, parsing, schema resolution, path lookup, lossless editing, and emission. |
-| [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) | YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 type repository resolution, scalar/collection presentation styles, and safe plain-scalar quoting checks. |
-| [`YAML_STREAM`](sig/YAML_STREAM.md) | Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push decoder, symmetric streaming writer, and official `yaml-test-suite` `.event` format codec. |
+| [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) | YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 types, presentation styles, and safe plain-scalar quoting checks. |
+| [`YAML_STREAM`](sig/YAML_STREAM.md) | Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push decoder, streaming writer, and `yaml-test-suite` `.event` codec. |
 
 ---
 

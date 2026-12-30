@@ -5,6 +5,17 @@ structure CompressLzhTests =
 struct
   val check = Expect.that
 
+  fun hexVal c =
+    if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0"
+    else if c >= #"a" andalso c <= #"f" then Char.ord c - Char.ord #"a" + 10
+    else if c >= #"A" andalso c <= #"F" then Char.ord c - Char.ord #"A" + 10
+    else raise Fail ("bad hex: " ^ Char.toString c)
+
+  fun fromHex s =
+    let val n = String.size s div 2
+    in Word8Vector.tabulate (n, fn i =>
+      Word8.fromInt (hexVal (String.sub (s, 2 * i)) * 16 + hexVal (String.sub (s, 2 * i + 1)))) end
+
   fun mkRepeat (s : string, n : int) : Word8Vector.vector =
     Byte.stringToBytes (String.concat (List.tabulate (n, fn _ => s)))
 
@@ -114,6 +125,18 @@ struct
       val badPm2 = Word8Vector.fromList [0wx7C, 0wx80, 0wx00, 0wx00]
       (* Oversubscribed -lh5- Huffman T-tree: blocksize=1, T count=3, lens=[1,1,1] (3*0.5 = 1.5 > 1.0) *)
       val badTree = Word8Vector.fromList [0wx00, 0wx01, 0wx19, 0wx24, 0wx00, 0wx00]
+      (* Crafted -lk7- with P single sym 62 (eb = 30): must raise LZH-BAD-STREAM, NOT uncaught Subscript *)
+      val badLk7Dist62 = fromHex "0001000010003e"
+      (* Valid incomplete -lh5- P-table [14, 16, ..., 16] needing 34 overflow nodes (> old maxNodes=32) *)
+      val validIncompleteP14 = fromHex "00010000041effdffefff7ffbffdffefff7ffbffdffefff7ffbffdffe0"
+      (* -lh5- zero block size rejected *)
+      val badLh5Bs0 = fromHex "00000000041000"
+      (* -pm2- numCodes=0 with minLen=1 and all-zero lengths rejected *)
+      val badPm2Num0 = fromHex "0080"
+      val badPm2All0 = fromHex "0890"
+      (* Finished InfPm2 must return consumed=0 *)
+      val pm2Done = Lzh.newInflater (Lzh.defaultDecodeOptions (Lzh.Pm2, IntInf.fromInt 0))
+      val pm2DoneRes = Lzh.inflateChunk (pm2Done, Word8VectorSlice.full (Byte.stringToBytes "EXTRA"))
     in
       check ("-lh5- output cap", expectErr ("OUTPUT-LIMIT", fn () =>
         Lzh.decompressWith {method = Lzh.Lh5, expectedSize = IntInf.fromInt 65536, maxOutput = SOME (IntInf.fromInt 512)} c5));
@@ -126,14 +149,58 @@ struct
       check ("-lh5- bad table rejected", expectErr ("LZH-BAD-TABLE", fn () =>
         Lzh.decompress (Lzh.Lh5, IntInf.fromInt 16) badTree));
       check ("encode -pm2- rejected", expectErr ("LZH-UNSUPPORTED", fn () =>
-        Lzh.compress Lzh.Pm2 (Byte.stringToBytes "hi")))
+        Lzh.compress Lzh.Pm2 (Byte.stringToBytes "hi")));
+      check ("-lk7- distance sym 62 rejected cleanly without Subscript",
+        expectErr ("LZH-BAD-STREAM", fn () => Lzh.decompress (Lzh.Lk7, IntInf.fromInt 10) badLk7Dist62));
+      check ("-lh5- valid incomplete P-table [14,16,...,16] decodes cleanly",
+        Lzh.decompress (Lzh.Lh5, IntInf.fromInt 1) validIncompleteP14 = Byte.stringToBytes "A");
+      check ("-lh5- zero blocksize rejected",
+        expectErr ("LZH-BAD-TABLE", fn () => Lzh.decompress (Lzh.Lh5, IntInf.fromInt 1) badLh5Bs0));
+      check ("-pm2- numCodes=0 rejected",
+        expectErr ("LZH-BAD-TABLE", fn () => Lzh.decompress (Lzh.Pm2, IntInf.fromInt 4) badPm2Num0));
+      check ("-pm2- all-zero lengths rejected",
+        expectErr ("LZH-BAD-TABLE", fn () => Lzh.decompress (Lzh.Pm2, IntInf.fromInt 4) badPm2All0));
+      check ("finished -pm2- inflater consumes 0 bytes",
+        #consumed pm2DoneRes = 0 andalso #finished pm2DoneRes)
+    end
+
+  fun testClassicStaleRingWraparound () =
+    let
+      (* Adversarial wraparound payloads that previously triggered silent data corruption
+         in -lh1- (4096B ring), -lzs- (2048B ring), and -lz5- (4096B ring) on dist=1/dist=2. *)
+      fun mkWrap (ringSz : int) : Word8Vector.vector =
+        Word8Vector.tabulate (ringSz + 64, fn i =>
+          if i = 0 then 0wx58 (* 'X' *)
+          else if i = 1 then 0wx59 (* 'Y' *)
+          else if i = ringSz - 2 then 0wx42 (* 'B' *)
+          else if i = ringSz - 1 then 0wx41 (* 'A' *)
+          else if i = ringSz then 0wx41     (* 'A' *)
+          else if i = ringSz + 1 then 0wx58 (* 'X' *)
+          else if i = ringSz + 2 then 0wx59 (* 'Y' *)
+          else if i = ringSz + 3 then 0wx41 (* 'A' *)
+          else if i = ringSz + 4 then 0wx58 (* 'X' *)
+          else if i = ringSz + 5 then 0wx58 (* 'X' *)
+          else Word8.fromInt (33 + (i * 17) mod 90))
+      val w4096 = mkWrap 4096
+      val w2048 = mkWrap 2048
+      fun rt (lbl, m, payload) =
+        let
+          val c = Lzh.compress m payload
+          val d = Lzh.decompress (m, IntInf.fromInt (Word8Vector.length payload)) c
+        in check (lbl ^ " stale-ring wraparound roundtrip", d = payload) end
+    in
+      rt ("-lh1- 4096", Lzh.Lh1, w4096);
+      rt ("-lz5- 4096", Lzh.Lz5, w4096);
+      rt ("-lzs- 2048", Lzh.Lzs, w2048);
+      rt ("-lzs- 4096", Lzh.Lzs, w4096)
     end
 
   val tests =
     Test.describe "compress/lzh" [
       Test.it "all-methods-roundtrip" testAllMethodsRoundTrip,
       Test.it "chunk-invariance-and-lh1-tree-reorder" testChunkInvarianceAndTreeReorder,
-      Test.it "bomb-and-error-guards" testBombAndErrorGuards
+      Test.it "bomb-and-error-guards" testBombAndErrorGuards,
+      Test.it "classic-stale-ring-wraparound" testClassicStaleRingWraparound
     ]
 end
 

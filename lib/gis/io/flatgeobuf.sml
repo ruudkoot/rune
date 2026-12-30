@@ -253,25 +253,36 @@ struct
     tableSize : int
   }
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampBytesInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
   fun openFbTable (buf : Word8Vector.vector, tablePos : int) : fb_table =
     let
       val len = Word8Vector.length buf
       val _ =
-        if tablePos < 0 orelse tablePos + 4 > len then
+        if tablePos < 0 orelse tablePos > len - 4 then
           failFmt "FlatBuffers table offset out of bounds"
         else ()
-      val soff = Int32.toInt (Binary.getI32LE (buf, tablePos))
-      val vtablePos = tablePos - soff
+      val soffInf = Int32.toLarge (Binary.getI32LE (buf, tablePos))
+      val vtablePosInf = IntInf.fromInt tablePos - soffInf
       val _ =
-        if vtablePos < 0 orelse vtablePos + 4 > len then
+        if vtablePosInf < IntInf.fromInt 0 orelse vtablePosInf > IntInf.fromInt (len - 4) then
           failFmt "FlatBuffers vtable offset out of bounds"
         else ()
+      val vtablePos = IntInf.toInt vtablePosInf
       val vtableSize = Binary.getU16LE (buf, vtablePos)
       val tableSize = Binary.getU16LE (buf, vtablePos + 2)
       val _ =
-        if vtableSize < 4 orelse vtableSize mod 2 <> 0 orelse vtablePos + vtableSize > len then
+        if vtableSize < 4 orelse vtableSize mod 2 <> 0 orelse vtableSize > len - vtablePos then
           failFmt "FlatBuffers invalid vtable size"
-        else if tableSize < 4 orelse tablePos + tableSize > len then
+        else if tableSize < 4 orelse tableSize > len - tablePos then
           failFmt "FlatBuffers invalid table size"
         else ()
     in
@@ -291,7 +302,7 @@ struct
       openFbTable (buf, rootOff)
     end
 
-  fun fbFieldOffset (t : fb_table, slot : int) : int option =
+  fun fbFieldOffsetSized (t : fb_table, slot : int, width : int) : int option =
     let
       val vOff = 4 + 2 * slot
     in
@@ -299,100 +310,80 @@ struct
       else
         let val fOff = Binary.getU16LE (#buf t, #vtablePos t + vOff) in
           if fOff = 0 then NONE
-          else if fOff >= #tableSize t then failFmt "FlatBuffers field offset past table end"
+          else if fOff + width > #tableSize t then failFmt "FlatBuffers field extends past table end"
           else SOME (#tablePos t + fOff)
         end
     end
 
   fun fbU8 (t : fb_table, slot : int, def : int) : int =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 1) of
       NONE => def
-    | SOME p =>
-        if p + 1 > #len t then failFmt "FlatBuffers uint8 out of bounds"
-        else Binary.getU8 (#buf t, p)
+    | SOME p => Binary.getU8 (#buf t, p)
 
   fun fbBool (t : fb_table, slot : int, def : bool) : bool =
     fbU8 (t, slot, if def then 1 else 0) <> 0
 
   fun fbU16 (t : fb_table, slot : int, def : int) : int =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 2) of
       NONE => def
-    | SOME p =>
-        if p + 2 > #len t then failFmt "FlatBuffers uint16 out of bounds"
-        else Binary.getU16LE (#buf t, p)
+    | SOME p => Binary.getU16LE (#buf t, p)
 
   fun fbI32 (t : fb_table, slot : int, def : int) : int =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 4) of
       NONE => def
     | SOME p =>
-        if p + 4 > #len t then failFmt "FlatBuffers int32 out of bounds"
-        else
-          (Int32.toInt (Binary.getI32LE (#buf t, p))
-           handle Overflow => failFmt "FlatBuffers int32 overflow")
+        (Int32.toInt (Binary.getI32LE (#buf t, p))
+         handle Overflow => failFmt "FlatBuffers int32 overflow")
 
   fun fbU64 (t : fb_table, slot : int, def : IntInf.int) : IntInf.int =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 8) of
       NONE => def
-    | SOME p =>
-        if p + 8 > #len t then failFmt "FlatBuffers uint64 out of bounds"
-        else Binary.getU64LE (#buf t, p)
+    | SOME p => Binary.getU64LE (#buf t, p)
 
   fun fbTarget (t : fb_table, p : int) : int =
-    if p + 4 > #len t then failFmt "FlatBuffers offset out of bounds"
+    if p < 0 orelse p > #len t - 4 then failFmt "FlatBuffers offset out of bounds"
     else
       let
-        val rel =
-          case Binary.u32ToInt (Binary.getU32LE (#buf t, p)) of
-            SOME n => n
-          | NONE => failFmt "FlatBuffers offset overflow"
-        val target = p + rel
+        val relInf = Word32.toLargeInt (Binary.getU32LE (#buf t, p))
+        val targetInf = IntInf.fromInt p + relInf
       in
-        if rel <= 0 orelse target > #len t then failFmt "FlatBuffers invalid relative offset"
-        else target
+        if relInf <= IntInf.fromInt 0 orelse targetInf > IntInf.fromInt (#len t) then
+          failFmt "FlatBuffers invalid relative offset"
+        else IntInf.toInt targetInf
       end
 
-  val maxPlatIntInf : IntInf.int =
-    case Int.maxInt of
-      SOME m => IntInf.fromInt m
-    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
-
-  fun clampBytesInt (x : IntInf.int) : int =
-    if IntInf.<= (x, IntInf.fromInt 0) then 0
-    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
-    else IntInf.toInt x
-
   fun fbString (lim : L.limits, t : fb_table, slot : int) : string option =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 4) of
       NONE => NONE
     | SOME p =>
         let
           val target = fbTarget (t, p)
-          val _ = if target + 4 > #len t then failFmt "FlatBuffers string header truncated" else ()
+          val _ = if target > #len t - 4 then failFmt "FlatBuffers string header truncated" else ()
           val slen =
             case Binary.u32ToInt (Binary.getU32LE (#buf t, target)) of
               SOME n => n
             | NONE => failLim "FlatBuffers string length overflow"
           val _ =
-            if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatBuffers string exceeds maxInputBytes"
-            else if target + 4 + slen > #len t then failFmt "FlatBuffers string payload truncated"
+            if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf string exceeds maxInputBytes"
+            else if slen > #len t - (target + 4) then failFmt "FlatBuffers string payload truncated"
             else ()
         in
           SOME (Byte.unpackStringVec (Word8VectorSlice.slice (#buf t, target + 4, SOME slen)))
         end
 
   fun fbTableOpt (t : fb_table, slot : int) : fb_table option =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 4) of
       NONE => NONE
     | SOME p => SOME (openFbTable (#buf t, fbTarget (t, p)))
 
   fun fbVectorHeader (lim : L.limits, t : fb_table, slot : int, elemSize : int, maxCount : int) :
       (int * int) option =
-    case fbFieldOffset (t, slot) of
+    case fbFieldOffsetSized (t, slot, 4) of
       NONE => NONE
     | SOME p =>
         let
           val target = fbTarget (t, p)
-          val _ = if target + 4 > #len t then failFmt "FlatBuffers vector header truncated" else ()
+          val _ = if target > #len t - 4 then failFmt "FlatBuffers vector header truncated" else ()
           val cnt =
             case Binary.u32ToInt (Binary.getU32LE (#buf t, target)) of
               SOME n => n
@@ -435,14 +426,9 @@ struct
         SOME (Vector.tabulate (cnt, fn i =>
           let
             val elemPos = base + i * 4
-            val rel =
-              case Binary.u32ToInt (Binary.getU32LE (#buf t, elemPos)) of
-                SOME n => n
-              | NONE => failFmt "FlatBuffers table vector element overflow"
-            val target = elemPos + rel
+            val target = fbTarget (t, elemPos)
           in
-            if rel <= 0 orelse target > #len t then failFmt "FlatBuffers table vector invalid offset"
-            else openFbTable (#buf t, target)
+            openFbTable (#buf t, target)
           end))
 
   (* ---- FlatBuffers Backward Builder ---- *)
@@ -717,15 +703,24 @@ struct
           NONE => NONE
         | SOME v =>
             if Vector.length v >= 4 then
-              SOME {minX = Vector.sub (v, 0), minY = Vector.sub (v, 1),
-                    maxX = Vector.sub (v, 2), maxY = Vector.sub (v, 3)}
+              let
+                val minX = Vector.sub (v, 0)
+                val minY = Vector.sub (v, 1)
+                val maxX = Vector.sub (v, 2)
+                val maxY = Vector.sub (v, 3)
+              in
+                if Real.isFinite minX andalso Real.isFinite minY
+                   andalso Real.isFinite maxX andalso Real.isFinite maxY
+                then SOME {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+                else failFmt "FlatGeobuf header envelope contains non-finite values"
+              end
             else NONE
       val gt = geomTypeFromCode (fbU8 (t, 2, 0))
       val hasZ = fbBool (t, 3, false)
       val hasM = fbBool (t, 4, false)
       val hasT = fbBool (t, 5, false)
       val hasTm = fbBool (t, 6, false)
-      val maxCols = Int.max (#maxParts lim, 4096)
+      val maxCols = Int.min (65535, Int.max (#maxParts lim, 256))
       val cols =
         case fbVectorTables (lim, t, 7, maxCols) of
           NONE => Vector.fromList []
@@ -733,8 +728,8 @@ struct
       val fcnt = fbU64 (t, 8, IntInf.fromInt 0)
       val nodeSz = fbU16 (t, 9, 16)
       val _ =
-        if nodeSz < 0 orelse nodeSz > 4096 then
-          failLim ("FlatGeobuf index_node_size out of bounds: " ^ Int.toString nodeSz)
+        if nodeSz < 0 orelse nodeSz = 1 orelse nodeSz > 4096 then
+          failFmt ("FlatGeobuf index_node_size must be 0 or in 2..4096, got " ^ Int.toString nodeSz)
         else ()
       val crsOpt = Option.map (fn ct => decodeCrs (lim, ct)) (fbTableOpt (t, 10))
       val title = fbString (lim, t, 11)
@@ -747,7 +742,13 @@ struct
        crs = crsOpt, title = title, description = desc, metadata = meta}
     end
 
-  fun decodeGeometry (lim : L.limits, hdr : header, depth : int, t : fb_table) : G.t =
+  type geom_acc = {
+    coords : int ref,
+    rings : int ref,
+    parts : int ref
+  }
+
+  fun decodeGeometryAcc (lim : L.limits, acc : geom_acc, hdr : header, depth : int, t : fb_table) : G.t =
     let
       val _ = L.checkDepth (lim, depth)
       val sridOpt =
@@ -755,41 +756,66 @@ struct
           SOME {code, ...} => if code > 0 then SOME code else NONE
         | NONE => NONE
       val maxC = #maxCoords lim
-      val xy = Option.getOpt (fbVectorDoubles (lim, t, 1, maxC * 2), Vector.fromList [])
+      val maxXy = clampBytesInt (IntInf.fromInt maxC * IntInf.fromInt 2)
+      val xy = Option.getOpt (fbVectorDoubles (lim, t, 1, maxXy), Vector.fromList [])
       val _ = if Vector.length xy mod 2 <> 0 then failFmt "FlatGeobuf Geometry.xy length must be even" else ()
       val nPts = Vector.length xy div 2
-      val _ = L.checkCoords (lim, nPts)
+      val _ = (#coords acc := !(#coords acc) + nPts; L.checkCoords (lim, !(#coords acc)))
       val zOpt = fbVectorDoubles (lim, t, 2, maxC)
       val mOpt = fbVectorDoubles (lim, t, 3, maxC)
-      val endsOpt = fbVectorU32s (lim, t, 0, #maxRings lim)
+      val _ =
+        case zOpt of
+          SOME zv =>
+            if Vector.length zv > 0 andalso Vector.length zv <> nPts then
+              failFmt "FlatGeobuf Geometry.z length mismatches xy point count"
+            else ()
+        | NONE => ()
+      val _ =
+        case mOpt of
+          SOME mv =>
+            if Vector.length mv > 0 andalso Vector.length mv <> nPts then
+              failFmt "FlatGeobuf Geometry.m length mismatches xy point count"
+            else ()
+        | NONE => ()
+      val endsOpt = fbVectorU32s (lim, t, 0, Int.max (#maxRings lim, #maxParts lim))
       val gtField = geomTypeFromCode (fbU8 (t, 6, geomTypeToCode (#geometryType hdr)))
       val gt = case gtField of Unknown => #geometryType hdr | other => other
-      val hasZ = #hasZ hdr orelse isSome zOpt
-      val hasM = #hasM hdr orelse isSome mOpt
+      val hasZ = #hasZ hdr orelse (case zOpt of SOME zv => Vector.length zv > 0 | NONE => false)
+      val hasM = #hasM hdr orelse (case mOpt of SOME mv => Vector.length mv > 0 | NONE => false)
       val dim =
         case (hasZ, hasM) of
           (false, false) => G.XY
         | (true, false) => G.XYZ
         | (false, true) => G.XYM
         | (true, true) => G.XYZM
+      fun checkFin (v, label) =
+        if Real.isFinite v then v else failFmt ("FlatGeobuf non-finite " ^ label ^ " coordinate")
       fun coordAt i : G.coord = {
-        x = Vector.sub (xy, i * 2),
-        y = Vector.sub (xy, i * 2 + 1),
-        z = (case zOpt of SOME zv => if i < Vector.length zv then SOME (Vector.sub (zv, i)) else NONE | NONE => NONE),
-        m = (case mOpt of SOME mv => if i < Vector.length mv then SOME (Vector.sub (mv, i)) else NONE | NONE => NONE)
+        x = checkFin (Vector.sub (xy, i * 2), "x"),
+        y = checkFin (Vector.sub (xy, i * 2 + 1), "y"),
+        z = (case zOpt of SOME zv => if i < Vector.length zv then SOME (checkFin (Vector.sub (zv, i), "z")) else NONE | NONE => NONE),
+        m = (case mOpt of SOME mv => if i < Vector.length mv then SOME (checkFin (Vector.sub (mv, i), "m")) else NONE | NONE => NONE)
       }
       fun sliceCoords (s, e) : G.coord vector =
         if s < 0 orelse e < s orelse e > nPts then
           failFmt "FlatGeobuf Geometry ends index out of bounds"
         else Vector.tabulate (e - s, fn i => coordAt (s + i))
-      fun splitByEnds (ends : int vector) : G.coord vector list =
+      fun splitByEnds (isRings : bool) (ends : int vector) : G.coord vector list =
         let
           val m = Vector.length ends
-          fun loop (i, prev, acc) =
-            if i >= m then List.rev acc
+          val _ =
+            if isRings then
+              (#rings acc := !(#rings acc) + Int.max (1, m); L.checkRings (lim, !(#rings acc)))
+            else
+              (#parts acc := !(#parts acc) + Int.max (1, m); L.checkParts (lim, !(#parts acc)))
+          fun loop (i, prev, out) =
+            if i >= m then
+              if prev <> nPts then
+                failFmt "FlatGeobuf Geometry ends last entry does not equal point count"
+              else List.rev out
             else
               let val e = Vector.sub (ends, i)
-              in loop (i + 1, e, sliceCoords (prev, e) :: acc) end
+              in loop (i + 1, e, sliceCoords (prev, e) :: out) end
         in
           if m = 0 then (if nPts = 0 then [] else [sliceCoords (0, nPts)])
           else loop (0, 0, [])
@@ -804,10 +830,10 @@ struct
         | LineString =>
             G.LineString (sliceCoords (0, nPts))
         | MultiLineString =>
-            let val ls = splitByEnds (Option.getOpt (endsOpt, Vector.fromList []))
+            let val ls = splitByEnds false (Option.getOpt (endsOpt, Vector.fromList []))
             in G.MultiLineString (Vector.fromList ls) end
         | Polygon =>
-            let val rings = splitByEnds (Option.getOpt (endsOpt, Vector.fromList [])) in
+            let val rings = splitByEnds true (Option.getOpt (endsOpt, Vector.fromList [])) in
               case rings of
                 [] => G.Polygon NONE
               | ext :: holes => G.Polygon (SOME {exterior = ext, holes = Vector.fromList holes})
@@ -816,17 +842,18 @@ struct
             (case fbVectorTables (lim, t, 7, #maxParts lim) of
                SOME parts =>
                  let
-                   val polys = Vector.foldr (fn (pt, acc) =>
-                     let val pg = decodeGeometry (lim, hdr, depth + 1, pt) in
+                   val _ = (#parts acc := !(#parts acc) + Vector.length parts; L.checkParts (lim, !(#parts acc)))
+                   val polys = Vector.foldr (fn (pt, out) =>
+                     let val pg = decodeGeometryAcc (lim, acc, hdr, depth + 1, pt) in
                        case #geom pg of
-                         G.Polygon (SOME p) => p :: acc
-                       | _ => acc
+                         G.Polygon (SOME p) => p :: out
+                       | _ => out
                      end) [] parts
                  in
                    G.MultiPolygon (Vector.fromList polys)
                  end
              | NONE =>
-                 let val rings = splitByEnds (Option.getOpt (endsOpt, Vector.fromList [])) in
+                 let val rings = splitByEnds true (Option.getOpt (endsOpt, Vector.fromList [])) in
                    case rings of
                      [] => G.MultiPolygon (Vector.fromList [])
                    | ext :: holes =>
@@ -835,8 +862,12 @@ struct
         | GeometryCollection =>
             (case fbVectorTables (lim, t, 7, #maxParts lim) of
                SOME parts =>
-                 G.GeometryCollection (Vector.map (fn pt =>
-                   #geom (decodeGeometry (lim, hdr, depth + 1, pt))) parts)
+                 let
+                   val _ = (#parts acc := !(#parts acc) + Vector.length parts; L.checkParts (lim, !(#parts acc)))
+                 in
+                   G.GeometryCollection (Vector.map (fn pt =>
+                     #geom (decodeGeometryAcc (lim, acc, hdr, depth + 1, pt))) parts)
+                 end
              | NONE => G.GeometryCollection (Vector.fromList []))
         | _ => failFmt "unsupported FlatGeobuf curved/surface geometry type"
     in
@@ -861,7 +892,23 @@ struct
             val col = Vector.sub (cols, colIdx)
             val p = pos + 2
             fun need k =
-              if p + k > len then failFmt "truncated FlatGeobuf property value" else ()
+              if k > len - p then failFmt "truncated FlatGeobuf property value" else ()
+            fun readVarLen (label : string) : int =
+              (need 4;
+               let
+                 val slen =
+                   case Binary.u32ToInt (Binary.getU32LE (raw, p)) of
+                     SOME n => n
+                   | NONE => failLim ("FlatGeobuf " ^ label ^ " property length overflow")
+                 val _ =
+                   if IntInf.fromInt slen > #maxInputBytes lim then
+                     failLim ("FlatGeobuf property " ^ label ^ " exceeds limit")
+                   else if slen > len - (p + 4) then
+                     failFmt ("truncated FlatGeobuf " ^ label ^ " property")
+                   else ()
+               in
+                 slen
+               end)
             val (pv, nextPos) =
               case #colType col of
                 Byte => (need 1; (PropByte (Binary.getI8 (raw, p)), p + 1))
@@ -876,65 +923,25 @@ struct
               | Float => (need 4; (PropFloat (BinaryFloat.getF32LE (raw, p)), p + 4))
               | Double => (need 8; (PropDouble (BinaryFloat.getF64LE (raw, p)), p + 8))
               | String =>
-                  (need 4;
-                   let
-                     val slen =
-                       case Binary.u32ToInt (Binary.getU32LE (raw, p)) of
-                         SOME n => n
-                       | NONE => failLim "FlatGeobuf string property length overflow"
-                     val _ =
-                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property string exceeds limit"
-                       else if p + 4 + slen > len then failFmt "truncated FlatGeobuf string property"
-                       else ()
-                     val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
-                   in
-                     (PropString s, p + 4 + slen)
-                   end)
+                  let
+                    val slen = readVarLen "string"
+                    val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
+                  in (PropString s, p + 4 + slen) end
               | Json =>
-                  (need 4;
-                   let
-                     val slen =
-                       case Binary.u32ToInt (Binary.getU32LE (raw, p)) of
-                         SOME n => n
-                       | NONE => failLim "FlatGeobuf json property length overflow"
-                     val _ =
-                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property json exceeds limit"
-                       else if p + 4 + slen > len then failFmt "truncated FlatGeobuf json property"
-                       else ()
-                     val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
-                   in
-                     (PropJson s, p + 4 + slen)
-                   end)
+                  let
+                    val slen = readVarLen "json"
+                    val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
+                  in (PropJson s, p + 4 + slen) end
               | DateTime =>
-                  (need 4;
-                   let
-                     val slen =
-                       case Binary.u32ToInt (Binary.getU32LE (raw, p)) of
-                         SOME n => n
-                       | NONE => failLim "FlatGeobuf datetime property length overflow"
-                     val _ =
-                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property datetime exceeds limit"
-                       else if p + 4 + slen > len then failFmt "truncated FlatGeobuf datetime property"
-                       else ()
-                     val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
-                   in
-                     (PropDateTime s, p + 4 + slen)
-                   end)
+                  let
+                    val slen = readVarLen "datetime"
+                    val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
+                  in (PropDateTime s, p + 4 + slen) end
               | Binary =>
-                  (need 4;
-                   let
-                     val blen =
-                       case Binary.u32ToInt (Binary.getU32LE (raw, p)) of
-                         SOME n => n
-                       | NONE => failLim "FlatGeobuf binary property length overflow"
-                     val _ =
-                       if IntInf.fromInt blen > #maxInputBytes lim then failLim "FlatGeobuf property binary exceeds limit"
-                       else if p + 4 + blen > len then failFmt "truncated FlatGeobuf binary property"
-                       else ()
-                     val v = Word8VectorSlice.vector (Word8VectorSlice.slice (raw, p + 4, SOME blen))
-                   in
-                     (PropBinary v, p + 4 + blen)
-                   end)
+                  let
+                    val blen = readVarLen "binary"
+                    val v = Word8VectorSlice.vector (Word8VectorSlice.slice (raw, p + 4, SOME blen))
+                  in (PropBinary v, p + 4 + blen) end
           in
             loop (nextPos, (#name col, pv) :: acc)
           end
@@ -945,8 +952,9 @@ struct
   fun decodeFeature (lim : L.limits, hdr : header, buf : Word8Vector.vector) : feature =
     let
       val t = openFbRoot buf
-      val geomOpt = Option.map (fn gt => decodeGeometry (lim, hdr, 1, gt)) (fbTableOpt (t, 0))
-      val maxCols = Int.max (#maxParts lim, 4096)
+      val acc : geom_acc = {coords = ref 0, rings = ref 0, parts = ref 0}
+      val geomOpt = Option.map (fn gt => decodeGeometryAcc (lim, acc, hdr, 1, gt)) (fbTableOpt (t, 0))
+      val maxCols = Int.min (65535, Int.max (#maxParts lim, 256))
       val featCols =
         case fbVectorTables (lim, t, 2, maxCols) of
           SOME ts => Vector.map (fn ct => decodeColumn (lim, ct)) ts
@@ -1106,26 +1114,6 @@ struct
       fbEndTable tb
     end
 
-  fun encodeCrsFromCrs (b : fb_builder, crs : Crs.t) : int =
-    let
-      val (orgOpt, code, codeStrOpt) =
-        case Crs.authority crs of
-          SOME {authority, code} => (SOME authority, code, SOME (Int.toString code))
-        | NONE => (NONE, 0, NONE)
-      val orgOff = Option.map (fn s => fbCreateString (b, s)) orgOpt
-      val nameOff = SOME (fbCreateString (b, Crs.name crs))
-      val wktOff = SOME (fbCreateString (b, Crs.toWkt2 crs))
-      val csOff = Option.map (fn s => fbCreateString (b, s)) codeStrOpt
-      val tb = fbStartTable (b, 6)
-    in
-      fbAddOffset (tb, 0, orgOff);
-      fbAddI32 (tb, 1, code, 0);
-      fbAddOffset (tb, 2, nameOff);
-      fbAddOffset (tb, 4, wktOff);
-      fbAddOffset (tb, 5, csOff);
-      fbEndTable tb
-    end
-
   fun encodeHeader (hdr : header) : Word8Vector.vector =
     let
       val b = fbNewBuilder 512
@@ -1259,8 +1247,16 @@ struct
       encPayload (#geom g)
     end
 
+  val minI64Inf : IntInf.int = IntInf.~ (IntInf.<< (IntInf.fromInt 1, 0w63))
+  val maxI64Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w63), IntInf.fromInt 1)
+  val maxU64Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w64), IntInf.fromInt 1)
+
   fun encodeProperties (cols : column vector, props : (string * prop_value) list) : Word8Vector.vector =
     let
+      val _ =
+        if Vector.length cols > 65535 then
+          failFmt "FlatGeobuf schema exceeds maximum 65535 columns"
+        else ()
       val colMap =
         Vector.foldli (fn (i, c, m) => StringMap.insert (m, #name c, (i, #colType c)))
           StringMap.empty cols
@@ -1276,17 +1272,24 @@ struct
             let
               val _ = ByteBuf.pushU16LE (buf, colIdx)
               fun mismatch () = failFmt ("FlatGeobuf property type mismatch for column: " ^ k)
+              fun rangeErr () = failFmt ("FlatGeobuf integer property out of range for column: " ^ k)
             in
               case (expectedCt, v) of
-                (Byte, PropByte x) => ByteBuf.pushIntByte (buf, x)
-              | (UByte, PropUByte x) => ByteBuf.pushIntByte (buf, x)
+                (Byte, PropByte x) =>
+                  if x < ~128 orelse x > 127 then rangeErr () else ByteBuf.pushIntByte (buf, x)
+              | (UByte, PropUByte x) =>
+                  if x < 0 orelse x > 255 then rangeErr () else ByteBuf.pushIntByte (buf, x)
               | (Bool, PropBool bv) => ByteBuf.pushIntByte (buf, if bv then 1 else 0)
-              | (Short, PropShort x) => ByteBuf.pushU16LE (buf, x)
-              | (UShort, PropUShort x) => ByteBuf.pushU16LE (buf, x)
+              | (Short, PropShort x) =>
+                  if x < ~32768 orelse x > 32767 then rangeErr () else ByteBuf.pushU16LE (buf, x)
+              | (UShort, PropUShort x) =>
+                  if x < 0 orelse x > 65535 then rangeErr () else ByteBuf.pushU16LE (buf, x)
               | (Int, PropInt x) => ByteBuf.pushU32LE (buf, Binary.int32ToWord32 x)
               | (UInt, PropUInt x) => ByteBuf.pushU32LE (buf, x)
-              | (Long, PropLong x) => ByteBuf.pushU64LE (buf, x)
-              | (ULong, PropULong x) => ByteBuf.pushU64LE (buf, x)
+              | (Long, PropLong x) =>
+                  if x < minI64Inf orelse x > maxI64Inf then rangeErr () else ByteBuf.pushU64LE (buf, x)
+              | (ULong, PropULong x) =>
+                  if x < IntInf.fromInt 0 orelse x > maxU64Inf then rangeErr () else ByteBuf.pushU64LE (buf, x)
               | (Float, PropFloat x) =>
                   if Real.isFinite x then ByteBuf.pushF32LE (buf, x)
                   else failFmt "FlatGeobuf Float property must be finite"
@@ -1489,27 +1492,30 @@ struct
           SOME n => n
         | NONE => failLim "FlatGeobuf header size overflow"
       val _ =
-        if hdrSize < 4 orelse IntInf.fromInt hdrSize > #maxInputBytes lim then
+        if hdrSize < 4 then
+          failFmt ("FlatGeobuf header size too small: " ^ Int.toString hdrSize)
+        else if IntInf.fromInt hdrSize > #maxInputBytes lim then
           failLim ("FlatGeobuf header size out of bounds: " ^ Int.toString hdrSize)
-        else if IntInf.fromInt (12 + hdrSize) > total then
+        else if IntInf.fromInt 12 + IntInf.fromInt hdrSize > total then
           failFmt "truncated FlatGeobuf header payload"
         else ()
       val hdrBuf = ByteSource.readExact (src, IntInf.fromInt 12, hdrSize)
       val hdr = decodeHeader (lim, hdrBuf)
-      val indexOffset = IntInf.fromInt (12 + hdrSize)
+      val indexOffset = IntInf.fromInt 12 + IntInf.fromInt hdrSize
       val featuresOffset =
         if #indexNodeSize hdr = 0 orelse #featuresCount hdr <= IntInf.fromInt 0 then
           indexOffset
         else
           let
+            val maxFeatInf = IntInf.fromInt (Int.max (#maxCoords lim, #maxParts lim)) * IntInf.fromInt 4
+            val _ =
+              if #featuresCount hdr > maxFeatInf then
+                failLim "FlatGeobuf featuresCount exceeds limit"
+              else ()
             val fcntInt =
               IntInf.toInt (#featuresCount hdr)
               handle Overflow => failLim "FlatGeobuf featuresCount exceeds int range"
-            val _ =
-              if fcntInt > Int.max (#maxCoords lim, #maxParts lim) * 4 then
-                failLim "FlatGeobuf featuresCount exceeds limit"
-              else ()
-            val bounds = computeLevelBounds (fcntInt, Int.max (2, #indexNodeSize hdr))
+            val bounds = computeLevelBounds (fcntInt, #indexNodeSize hdr)
             val treeBytes = IntInf.fromInt (treeTotalNodes bounds) * IntInf.fromInt nodeItemBytes
           in
             if indexOffset + treeBytes > total then
@@ -1550,7 +1556,9 @@ struct
             SOME n => n
           | NONE => failLim "FlatGeobuf feature size overflow"
         val _ =
-          if sz < 4 orelse IntInf.fromInt sz > #maxInputBytes lim then
+          if sz < 4 then
+            failFmt ("FlatGeobuf feature size too small: " ^ Int.toString sz)
+          else if IntInf.fromInt sz > #maxInputBytes lim then
             failLim ("FlatGeobuf feature size out of bounds: " ^ Int.toString sz)
           else if absOff + IntInf.fromInt 4 + IntInf.fromInt sz > total then
             failFmt "truncated FlatGeobuf feature payload"
@@ -1558,7 +1566,7 @@ struct
         val buf = ByteSource.readExact (src, absOff + IntInf.fromInt 4, sz)
         val feat = decodeFeature (lim, hdr, buf)
       in
-        (feat, absOff + IntInf.fromInt (4 + sz))
+        (feat, absOff + IntInf.fromInt 4 + IntInf.fromInt sz)
       end
 
   fun nextFeature (Reader {lim, src, total, hdr, cursorOffset, closed, ...}) : feature option =
@@ -1570,14 +1578,25 @@ struct
         SOME feat
       end
 
-  fun readAllFeatures (r as Reader {closed, ...}) : feature list =
+  fun readAllFeatures (r as Reader {lim, closed, ...}) : feature list =
     if !closed then failFmt "FlatGeobuf reader is closed"
     else
       let
+        val totalFeats = ref 0
+        val totalCoords = ref 0
         fun loop acc =
           case nextFeature r of
             NONE => List.rev acc
-          | SOME f => loop (f :: acc)
+          | SOME f =>
+              let
+                val _ = totalFeats := !totalFeats + 1
+                val _ = L.checkParts (lim, !totalFeats)
+                val fc = case #geometry f of SOME g => G.coordCount g | NONE => 0
+                val _ = totalCoords := !totalCoords + fc
+                val _ = L.checkCoords (lim, !totalCoords)
+              in
+                loop (f :: acc)
+              end
       in
         loop []
       end
@@ -1615,10 +1634,21 @@ struct
         end
       else
         let
-          val nodeSz = Int.max (2, #indexNodeSize hdr)
+          val nodeSz = #indexNodeSize hdr
           val fcntInt = IntInf.toInt (#featuresCount hdr)
           val bounds = computeLevelBounds (fcntInt, nodeSz)
           val numLevels = Vector.length bounds
+          val totalNodes = treeTotalNodes bounds
+          val visitedRef : unit IntMap.map ref = ref IntMap.empty
+          val visitedCount = ref 0
+          fun markNode (idx : int) =
+            case IntMap.find (!visitedRef, idx) of
+              SOME () => failFmt "FlatGeobuf R-tree contains cyclic or aliased node reference"
+            | NONE =>
+                let val nextV = !visitedCount + 1 in
+                  if nextV > totalNodes then failFmt "FlatGeobuf R-tree traversal exceeded node count"
+                  else (visitedCount := nextV; visitedRef := IntMap.insert (!visitedRef, idx, ()))
+                end
           fun search (lvl : int, startIdx : int, count : int, acc : IntInf.int list) : IntInf.int list =
             let
               val (_, lvlEnd) = Vector.sub (bounds, lvl)
@@ -1634,6 +1664,7 @@ struct
                     if i >= nRead then a
                     else
                       let
+                        val () = markNode (startIdx + i)
                         val (itemBox, itemOff) = decodeNodeItem (bytes, i * nodeItemBytes)
                       in
                         if G.bboxIntersects (itemBox, queryBox) then
@@ -1658,7 +1689,11 @@ struct
                 end
             end
           val offsets = search (0, 0, 1, [])
-          val sortedOffs = ListSort.sort IntInf.compare offsets
+          fun dedupSorted [] = []
+            | dedupSorted [x] = [x]
+            | dedupSorted (x :: (rest as y :: _)) =
+                if x = y then dedupSorted rest else x :: dedupSorted rest
+          val sortedOffs = dedupSorted (ListSort.sort IntInf.compare offsets)
         in
           List.foldl (fn (relOff, acc) =>
             let
@@ -1681,11 +1716,15 @@ struct
     let
       val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
       val r = openReader opts (ByteSource.fromBytes bytes)
-      val hdr = readerHeader r
-      val fs = readAllFeatures r
-      val () = closeReader r
     in
-      (hdr, fs)
+      (let
+         val hdr = readerHeader r
+         val fs = readAllFeatures r
+       in
+         closeReader r;
+         (hdr, fs)
+       end
+       handle ex => (closeReader r; raise ex))
     end
 
   fun decode bytes = decodeWith defaultReadOptions bytes

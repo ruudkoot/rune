@@ -6,6 +6,8 @@ struct
   structure M = XsdModel
   structure A = XdmAtomic
 
+  val maxValidationDepth = 512
+
   (* ---- Balanced AVL map keyed by Xdm.compareOrder ---- *)
 
   structure NodeMap = OrdMapFn (struct
@@ -25,8 +27,13 @@ struct
   fun elemNsBindings (elem : Xdm.node) : (string * string) list =
     List.map (fn (pOpt, u) => (case pOpt of NONE => "" | SOME p => p, u)) (Xdm.namespaces elem)
 
-  fun isXsiAttr (q : XmlName.qname) : bool =
-    M.normUri (#uri q) = SOME M.xsiNs
+  fun isKnownXsiAttr (q : XmlName.qname) : bool =
+    M.normUri (#uri q) = SOME M.xsiNs andalso
+    let val loc = #localName q
+    in
+      loc = "type" orelse loc = "nil" orelse
+      loc = "schemaLocation" orelse loc = "noNamespaceSchemaLocation"
+    end
 
   fun findAttrByQName (attrs : Xdm.node list, target : XmlName.qname) : Xdm.node option =
     List.find (fn a =>
@@ -80,11 +87,13 @@ struct
           val builtExtraAttrs =
             List.map (fn (aq, av, _) => Xdm.makeAttribute {name = aq, value = av}) extraAttrs
           val origChildren = Xdm.children n
+          val builtOrigChildren = List.map buildChild origChildren
           val builtChildren =
-            case (origChildren, defOpt) of
-              ([], SOME {defaultText = SOME dt, ...}) =>
-                if size dt > 0 then [Xdm.makeText dt] else []
-            | _ => List.map buildChild origChildren
+            case defOpt of
+              SOME {defaultText = SOME dt, ...} =>
+                if size dt > 0 then builtOrigChildren @ [Xdm.makeText dt]
+                else builtOrigChildren
+            | _ => builtOrigChildren
         in
           Xdm.makeElement {
             name = qn,
@@ -159,18 +168,40 @@ struct
       Xdm.withPsvi annotate rawTree
     end
 
-  (* ---- Key tuple equality for identity constraints ---- *)
+  (* ---- Key tuple ordered set for O(N log N) identity constraints ---- *)
 
   type key_tuple = A.atomic list list
 
-  fun tupleEqual (t1 : key_tuple, t2 : key_tuple) : bool =
+  fun compareKeyTuple (t1 : key_tuple, t2 : key_tuple) : order =
     case (t1, t2) of
-      ([], []) => true
-    | (x :: xs, y :: ys) => XsdSimple.xsdValueListEqual (x, y) andalso tupleEqual (xs, ys)
-    | _ => false
+      ([], []) => EQUAL
+    | ([], _ :: _) => LESS
+    | (_ :: _, []) => GREATER
+    | (x :: xs, y :: ys) =>
+        (case XsdSimple.xsdValueListCompareTotal (x, y) of
+           EQUAL => compareKeyTuple (xs, ys)
+         | ord => ord)
 
-  fun tupleMember (t : key_tuple, ts : key_tuple list) : bool =
-    List.exists (fn u => tupleEqual (t, u)) ts
+  structure KeyTupleSet = OrdSetFn (struct
+    type ord_key = key_tuple
+    val compare = compareKeyTuple
+  end)
+
+  type ic_entry = {
+    valid : KeyTupleSet.set,
+    conflicted : KeyTupleSet.set
+  }
+
+  fun mergeIcEntries (a : ic_entry, b : ic_entry) : ic_entry =
+    let
+      val bothValid = KeyTupleSet.intersection (#valid a, #valid b)
+      val conflicted =
+        KeyTupleSet.union (KeyTupleSet.union (#conflicted a, #conflicted b), bothValid)
+      val valid =
+        KeyTupleSet.difference (KeyTupleSet.union (#valid a, #valid b), conflicted)
+    in
+      {valid = valid, conflicted = conflicted}
+    end
 
   (* ---- Core validation engine ---- *)
 
@@ -183,7 +214,7 @@ struct
       val errorsRev = ref ([] : M.validation_error list)
       val psviMap = ref (nEmpty : Xdm.psvi_annotation nmap)
       val defaultsMap = ref (nEmpty : default_additions nmap)
-      val idSet = ref ([] : string list)
+      val idSet = ref StringSet.empty
       val idRefsRev = ref ([] : (string * XmlPos.span option * string) list)
 
       fun addErr (code : string, msg : string, sp : XmlPos.span option, path : string) : unit =
@@ -202,38 +233,46 @@ struct
       fun isGlobalDefined (q : XmlName.qname) : bool =
         M.qMember (#elements schema, q)
 
+      fun hasIdAtomic (tyQ : XmlName.qname, atomics : A.atomic list) : bool =
+        M.isIdType (schema, tyQ) orelse List.exists (fn a => #builtin a = A.Id) atomics
+
+      fun hasIdrefAtomic (tyQ : XmlName.qname, atomics : A.atomic list) : bool =
+        M.isIdrefType (schema, tyQ) orelse List.exists (fn a => #builtin a = A.IdRef) atomics
+
       fun recordIds (tyQ : XmlName.qname, atomics : A.atomic list,
                      sp : XmlPos.span option, path : string) : unit =
         let
           val isId = M.isIdType (schema, tyQ)
           val isIdref = M.isIdrefType (schema, tyQ)
         in
-          if isId then
-            List.app (fn a =>
-              let val tok = A.canonicalString a
-              in
-                if List.exists (fn prev => prev = tok) (!idSet) then
+          List.app (fn a =>
+            let
+              val tok = A.canonicalString a
+              val itemIsId = isId orelse #builtin a = A.Id
+              val itemIsIdref = isIdref orelse #builtin a = A.IdRef
+            in
+              if itemIsId then
+                if StringSet.member (!idSet, tok) then
                   addErr ("cvc-id.2", "Duplicate xs:ID value '" ^ tok ^ "'", sp, path)
-                else idSet := tok :: !idSet
-              end) atomics
-          else ();
-          if isIdref then
-            List.app (fn a =>
-              idRefsRev := (A.canonicalString a, sp, path) :: !idRefsRev) atomics
-          else ()
+                else idSet := StringSet.add (!idSet, tok)
+              else ();
+              if itemIsIdref then
+                idRefsRev := (tok, sp, path) :: !idRefsRev
+              else ()
+            end) atomics
         end
 
       fun makeTypeCheckHook (ns : (string * string) list, sp : XmlPos.span option, path : string)
           : XmlName.qname * A.atomic -> bool =
         fn (targetQ, a) =>
-          case XsdSimple.validateSimpleWithContext (schema, targetQ, A.canonicalString a, ns, sp, path) of
+          case XsdSimple.validateSimpleWithDepth (schema, targetQ, A.canonicalString a, ns, sp, path, 0, []) of
             M.Ok _ => true
           | M.Err _ => false
 
       fun checkFixedSimple (tyQ : XmlName.qname, actual : A.atomic list, fixedLex : string,
-                            ns : (string * string) list, code : string,
+                            fixedNs : (string * string) list, code : string,
                             sp : XmlPos.span option, path : string) : unit =
-        case XsdSimple.validateSimpleWithContext (schema, tyQ, fixedLex, ns, sp, path) of
+        case XsdSimple.validateSimpleWithContext (schema, tyQ, fixedLex, fixedNs, sp, path) of
           M.Ok expected =>
             if XsdSimple.xsdValueListEqual (actual, expected) then ()
             else addErr (code, "Value does not match fixed value '" ^ fixedLex ^ "'", sp, path)
@@ -269,8 +308,9 @@ struct
               baseUri = Xdm.baseUri elem
             }
             val baseDc =
-              XPath.withTypeCheckHook (makeTypeCheckHook (ns, sp, path))
-                (XPath.withContextItem (Xdm.Node stub) XPath.defaultDynamic)
+              XPath.withLimits M.defaultXPathLimits
+                (XPath.withTypeCheckHook (makeTypeCheckHook (ns, sp, path))
+                  (XPath.withContextItem (Xdm.Node stub) XPath.defaultDynamic))
             fun pick [] = #typeName decl
               | pick (alt :: rest) =
                   (case #test alt of
@@ -393,13 +433,22 @@ struct
                  false)
             end
 
-      type ic_table_map = key_tuple list M.qmap
+      type ic_table_map = ic_entry M.qmap
 
       fun mergeIcTables (a : ic_table_map, b : ic_table_map) : ic_table_map =
-        M.qFold (fn (k, ts, acc) =>
-          case M.qFind (acc, k) of
-            NONE => M.qInsert (acc, k, ts)
-          | SOME prev => M.qInsert (acc, k, prev @ ts)) a b
+        M.qUnionWith mergeIcEntries (a, b)
+
+      fun checkKnownXsiAttr (a : Xdm.node, aq : XmlName.qname, path : string) : unit =
+        if #localName aq = "schemaLocation" then
+          let val toks = M.splitTokens (M.wsCollapse (Xdm.stringValue a))
+          in
+            if List.length toks mod 2 <> 0 then
+              addErr ("cvc-attribute.3",
+                "xsi:schemaLocation must contain an even number of URI tokens",
+                Xdm.sourceSpan a, attrPath (path, aq))
+            else ()
+          end
+        else ()
 
       fun validateAttributes
           (elem : Xdm.node,
@@ -427,16 +476,16 @@ struct
                   let
                     val () =
                       case aVc of
-                        M.VCFixed fv =>
-                          checkFixedSimple (aType, atoms, fv, ns, "cvc-attribute.4", asp, ap)
+                        M.VCFixed (fv, fns) =>
+                          checkFixedSimple (aType, atoms, fv, fns, "cvc-attribute.4", asp, ap)
                       | _ => ()
                     val () = recordIds (aType, atoms, asp, ap)
                     val ann : Xdm.psvi_annotation = {
                       typeName = aType,
                       typedValue = atoms,
                       nilled = false,
-                      isId = M.isIdType (schema, aType),
-                      isIdrefs = M.isIdrefType (schema, aType)
+                      isId = hasIdAtomic (aType, atoms),
+                      isIdrefs = hasIdrefAtomic (aType, atoms)
                     }
                   in
                     setPsvi (aNode, ann)
@@ -449,7 +498,7 @@ struct
               (List.app (fn a =>
                 let val aq = valOf (Xdm.nodeName a)
                 in
-                  if isXsiAttr aq then ()
+                  if isKnownXsiAttr aq then checkKnownXsiAttr (a, aq, path)
                   else addErr ("cvc-type.3.1.1",
                          "Element with simple type cannot carry attribute @" ^ M.formatQName aq,
                          Xdm.sourceSpan a, attrPath (path, aq))
@@ -466,7 +515,7 @@ struct
                     val ap = attrPath (path, aq)
                     val asp = Xdm.sourceSpan a
                   in
-                    if isXsiAttr aq then ()
+                    if isKnownXsiAttr aq then checkKnownXsiAttr (a, aq, path)
                     else
                       case findUse aq of
                         SOME u =>
@@ -519,13 +568,13 @@ struct
                       | M.UseOptional =>
                           (case #valueConstraint u of
                              M.VCNone => ()
-                           | M.VCDefault dv =>
+                           | M.VCDefault (dv, dns) =>
                                let
                                  val aType = #typeName (#decl u)
                                  val ap = attrPath (path, aq)
                                in
                                  (if #inheritable u then newInhRev := (aq, dv) :: !newInhRev else ());
-                                 case XsdSimple.validateSimpleWithContext (schema, aType, dv, ns, sp, ap) of
+                                 case XsdSimple.validateSimpleWithContext (schema, aType, dv, dns, sp, ap) of
                                    M.Ok atoms =>
                                      let
                                        val () = recordIds (aType, atoms, sp, ap)
@@ -533,21 +582,21 @@ struct
                                          typeName = aType,
                                          typedValue = atoms,
                                          nilled = false,
-                                         isId = M.isIdType (schema, aType),
-                                         isIdrefs = M.isIdrefType (schema, aType)
+                                         isId = hasIdAtomic (aType, atoms),
+                                         isIdrefs = hasIdrefAtomic (aType, atoms)
                                        }
                                      in
                                        extraAttrsRev := (aq, dv, ann) :: !extraAttrsRev
                                      end
                                  | M.Err es => addErrs es
                                end
-                           | M.VCFixed fv =>
+                           | M.VCFixed (fv, fns) =>
                                let
                                  val aType = #typeName (#decl u)
                                  val ap = attrPath (path, aq)
                                in
                                  (if #inheritable u then newInhRev := (aq, fv) :: !newInhRev else ());
-                                 case XsdSimple.validateSimpleWithContext (schema, aType, fv, ns, sp, ap) of
+                                 case XsdSimple.validateSimpleWithContext (schema, aType, fv, fns, sp, ap) of
                                    M.Ok atoms =>
                                      let
                                        val () = recordIds (aType, atoms, sp, ap)
@@ -555,8 +604,8 @@ struct
                                          typeName = aType,
                                          typedValue = atoms,
                                          nilled = false,
-                                         isId = M.isIdType (schema, aType),
-                                         isIdrefs = M.isIdrefType (schema, aType)
+                                         isId = hasIdAtomic (aType, atoms),
+                                         isIdrefs = hasIdrefAtomic (aType, atoms)
                                        }
                                      in
                                        extraAttrsRev := (aq, fv, ann) :: !extraAttrsRev
@@ -578,8 +627,9 @@ struct
            path : string) : unit =
         let
           val baseDc =
-            XPath.withTypeCheckHook (makeTypeCheckHook (ns, sp, path))
-              (XPath.withContextItem (Xdm.Node isolatedRoot) XPath.defaultDynamic)
+            XPath.withLimits M.defaultXPathLimits
+              (XPath.withTypeCheckHook (makeTypeCheckHook (ns, sp, path))
+                (XPath.withContextItem (Xdm.Node isolatedRoot) XPath.defaultDynamic))
           fun evalOne (spec : M.xpath_spec) =
             let
               val dc =
@@ -612,8 +662,9 @@ struct
           fun evalXPathNodes (ctxNode : Xdm.node, spec : M.xpath_spec) : Xdm.node list =
             let
               val dc0 =
-                XPath.withTypeCheckHook hook
-                  (XPath.withContextItem (Xdm.Node ctxNode) XPath.defaultDynamic)
+                XPath.withLimits M.defaultXPathLimits
+                  (XPath.withTypeCheckHook hook
+                    (XPath.withContextItem (Xdm.Node ctxNode) XPath.defaultDynamic))
               val dc =
                 case #baseUri spec of
                   SOME u => XPath.withStaticBaseUri u dc0
@@ -623,6 +674,19 @@ struct
             in
               List.mapPartial (fn Xdm.Node n => SOME n | _ => NONE) items
             end
+
+          fun isSimpleValuedNode (n : Xdm.node) : bool =
+            case Xdm.nodeKind n of
+              Xdm.AttributeNode => true
+            | Xdm.ElementNode =>
+                (case M.lookupType (schema, Xdm.typeName n) of
+                   SOME (M.SimpleType _) => true
+                 | SOME (M.ComplexType ct) =>
+                     (case #content ct of
+                        M.SimpleContent _ => true
+                      | _ => false)
+                 | NONE => false)
+            | _ => false
 
           fun extractTuple (ic : M.identity_constraint, target : Xdm.node) : key_tuple option =
             let
@@ -646,16 +710,13 @@ struct
                                  "Key '" ^ M.formatQName (#name ic) ^ "' field is nilled", sp, path);
                                NONE)
                             else NONE
+                          else if not (isSimpleValuedNode fNode) then
+                            (addErr ("cvc-identity-constraint.3",
+                               "Identity constraint '" ^ M.formatQName (#name ic) ^
+                               "' field '" ^ #exprText fSpec ^ "' has non-simple content", sp, path);
+                             NONE)
                           else
-                            let val tv = Xdm.typedValue fNode
-                            in
-                              if null tv then
-                                (addErr ("cvc-identity-constraint.3",
-                                   "Identity constraint '" ^ M.formatQName (#name ic) ^
-                                   "' field '" ^ #exprText fSpec ^ "' has non-simple content", sp, path);
-                                 NONE)
-                              else evalFields (rest, tv :: acc)
-                            end
+                            evalFields (rest, Xdm.typedValue fNode :: acc)
                       | _ =>
                           (addErr ("cvc-identity-constraint.3",
                              "Identity constraint '" ^ M.formatQName (#name ic) ^
@@ -670,7 +731,7 @@ struct
           fun evalUniqueOrKey (ic : M.identity_constraint) =
             let
               val targets = evalXPathNodes (isolatedRoot, #selector ic)
-              val seen = ref ([] : key_tuple list)
+              val seen = ref KeyTupleSet.empty
               val dupCode =
                 case #kind ic of
                   M.ICKey => "cvc-identity-constraint.4.2.2"
@@ -679,26 +740,33 @@ struct
                 case extractTuple (ic, target) of
                   NONE => ()
                 | SOME tup =>
-                    if tupleMember (tup, !seen) then
+                    if KeyTupleSet.member (!seen, tup) then
                       addErr (dupCode,
                         "Duplicate identity constraint value for '" ^ M.formatQName (#name ic) ^ "'",
                         sp, path)
-                    else seen := tup :: !seen
+                    else seen := KeyTupleSet.add (!seen, tup)
               val () = List.app step targets
-              val existing = Option.getOpt (M.qFind (!tablesRef, #name ic), [])
+              val ownEntry : ic_entry = {valid = !seen, conflicted = KeyTupleSet.empty}
+              val merged =
+                case M.qFind (!tablesRef, #name ic) of
+                  NONE => ownEntry
+                | SOME existing => mergeIcEntries (existing, ownEntry)
             in
-              tablesRef := M.qInsert (!tablesRef, #name ic, List.rev (!seen) @ existing)
+              tablesRef := M.qInsert (!tablesRef, #name ic, merged)
             end
 
           fun evalKeyRef (ic : M.identity_constraint, referQ : XmlName.qname) =
             let
-              val refTuples = Option.getOpt (M.qFind (!tablesRef, referQ), [])
+              val refValid =
+                case M.qFind (!tablesRef, referQ) of
+                  SOME entry => #valid entry
+                | NONE => KeyTupleSet.empty
               val targets = evalXPathNodes (isolatedRoot, #selector ic)
               fun step target =
                 case extractTuple (ic, target) of
                   NONE => ()
                 | SOME tup =>
-                    if tupleMember (tup, refTuples) then ()
+                    if KeyTupleSet.member (refValid, tup) then ()
                     else
                       addErr ("cvc-identity-constraint.4.3",
                         "Keyref '" ^ M.formatQName (#name ic) ^
@@ -724,11 +792,18 @@ struct
         end
 
       fun validateElement
-          (elem : Xdm.node,
+          (depth : int,
+           elem : Xdm.node,
            declOpt : M.elem_decl option,
            forcedTypeOpt : XmlName.qname option,
            inheritedAttrs : (XmlName.qname * string) list,
            path : string) : ic_table_map =
+        if depth > maxValidationDepth then
+          (addErr ("cvc-depth-limit",
+             "Maximum element validation nesting depth (" ^ Int.toString maxValidationDepth ^ ") exceeded",
+             Xdm.sourceSpan elem, path);
+           M.qEmpty)
+        else
         let
           val sp = Xdm.sourceSpan elem
           val ns = elemNsBindings elem
@@ -792,15 +867,15 @@ struct
                 else ()
               val rawText = Xdm.stringValue elem
               val vc = case declOpt of SOME d => #valueConstraint d | NONE => M.VCNone
-              val (effText, usedDefault) =
+              val (effText, effNs, usedDefault) =
                 if size rawText = 0 andalso not hasChildElem then
                   case vc of
-                    M.VCDefault dv => (defaultTextRef := SOME dv; (dv, true))
-                  | M.VCFixed fv => (defaultTextRef := SOME fv; (fv, true))
-                  | M.VCNone => ("", false)
-                else (rawText, false)
+                    M.VCDefault (dv, dns) => (defaultTextRef := SOME dv; (dv, dns, true))
+                  | M.VCFixed (fv, fns) => (defaultTextRef := SOME fv; (fv, fns, true))
+                  | M.VCNone => ("", ns, false)
+                else (rawText, ns, false)
             in
-              case XsdSimple.validateSimpleWithContext (schema, sTypeQ, effText, ns, sp, path) of
+              case XsdSimple.validateSimpleWithContext (schema, sTypeQ, effText, effNs, sp, path) of
                 M.Err es =>
                   (addErrs es;
                    elemPsviRef := SOME {
@@ -815,8 +890,8 @@ struct
                     val () =
                       if not usedDefault then
                         case vc of
-                          M.VCFixed fv =>
-                            checkFixedSimple (sTypeQ, atoms, fv, ns, "cvc-elt.5.2.2.2.2", sp, path)
+                          M.VCFixed (fv, fns) =>
+                            checkFixedSimple (sTypeQ, atoms, fv, fns, "cvc-elt.5.2.2.2.2", sp, path)
                         | _ => ()
                       else ()
                     val () = recordIds (sTypeQ, atoms, sp, path)
@@ -825,8 +900,8 @@ struct
                       typeName = psviTypeQ,
                       typedValue = atoms,
                       nilled = false,
-                      isId = M.isIdType (schema, sTypeQ),
-                      isIdrefs = M.isIdrefType (schema, sTypeQ)
+                      isId = hasIdAtomic (sTypeQ, atoms),
+                      isIdrefs = hasIdrefAtomic (sTypeQ, atoms)
                     }
                   end
             end
@@ -857,7 +932,7 @@ struct
                         XsdAutomaton.StepElem (matchedDecl, nextSt) =>
                           let
                             val () = stateRef := nextSt
-                            val subT = validateElement (ch, SOME matchedDecl, NONE, nextInh, cpath)
+                            val subT = validateElement (depth + 1, ch, SOME matchedDecl, NONE, nextInh, cpath)
                           in
                             childTablesRef := mergeIcTables (!childTablesRef, subT)
                           end
@@ -870,11 +945,11 @@ struct
                             | M.PCStrict =>
                                 (case M.lookupGlobalElem (schema, cq) of
                                    SOME gd =>
-                                     let val subT = validateElement (ch, SOME gd, NONE, nextInh, cpath)
+                                     let val subT = validateElement (depth + 1, ch, SOME gd, NONE, nextInh, cpath)
                                      in childTablesRef := mergeIcTables (!childTablesRef, subT) end
                                  | NONE =>
                                      if isSome (findAttrByQName (Xdm.attributes ch, xsiTypeQ)) then
-                                       let val subT = validateElement (ch, NONE, NONE, nextInh, cpath)
+                                       let val subT = validateElement (depth + 1, ch, NONE, NONE, nextInh, cpath)
                                        in childTablesRef := mergeIcTables (!childTablesRef, subT) end
                                      else
                                        addErr ("cvc-complex-type.2.4.c",
@@ -883,14 +958,14 @@ struct
                             | M.PCLax =>
                                 (case M.lookupGlobalElem (schema, cq) of
                                    SOME gd =>
-                                     let val subT = validateElement (ch, SOME gd, NONE, nextInh, cpath)
+                                     let val subT = validateElement (depth + 1, ch, SOME gd, NONE, nextInh, cpath)
                                      in childTablesRef := mergeIcTables (!childTablesRef, subT) end
                                  | NONE =>
                                      if isSome (findAttrByQName (Xdm.attributes ch, xsiTypeQ)) then
-                                       let val subT = validateElement (ch, NONE, NONE, nextInh, cpath)
+                                       let val subT = validateElement (depth + 1, ch, NONE, NONE, nextInh, cpath)
                                        in childTablesRef := mergeIcTables (!childTablesRef, subT) end
                                      else
-                                       let val subT = validateLaxSubtree (ch, nextInh, cpath)
+                                       let val subT = validateLaxSubtree (depth + 1, ch, nextInh, cpath)
                                        in childTablesRef := mergeIcTables (!childTablesRef, subT) end)
                           end
                       | XsdAutomaton.StepError msg =>
@@ -908,22 +983,26 @@ struct
               val vc = case declOpt of SOME d => #valueConstraint d | NONE => M.VCNone
               val rawText = Xdm.stringValue elem
               val effMixedText =
-                if mixed andalso not (!hadElemRef) andalso size rawText = 0 then
-                  case vc of
-                    M.VCDefault dv => (defaultTextRef := SOME dv; dv)
-                  | M.VCFixed fv => (defaultTextRef := SOME fv; fv)
-                  | M.VCNone => rawText
+                if not mixed then rawText
                 else
-                  (if mixed andalso not (!hadElemRef) then
-                     case vc of
-                       M.VCFixed fv =>
-                         if rawText <> fv then
-                           addErr ("cvc-elt.5.2.2.2.1",
-                             "Mixed content does not match fixed value '" ^ fv ^ "'", sp, path)
-                         else ()
-                     | _ => ()
-                   else ();
-                   rawText)
+                  case vc of
+                    M.VCNone => rawText
+                  | M.VCDefault (dv, _) =>
+                      if not (!hadElemRef) andalso size rawText = 0 then
+                        (defaultTextRef := SOME dv; dv)
+                      else rawText
+                  | M.VCFixed (fv, _) =>
+                      if !hadElemRef then
+                        (addErr ("cvc-elt.5.2.2.1",
+                           "Mixed element with @fixed cannot have element children", sp, path);
+                         rawText)
+                      else if size rawText = 0 then
+                        (defaultTextRef := SOME fv; fv)
+                      else if rawText <> fv then
+                        (addErr ("cvc-elt.5.2.2.2.1",
+                           "Mixed content does not match fixed value '" ^ fv ^ "'", sp, path);
+                         rawText)
+                      else rawText
               val tv =
                 if mixed then [A.mkAtomic (A.UntypedAtomic, A.AUntyped effMixedText)]
                 else []
@@ -939,13 +1018,21 @@ struct
 
           val () =
             if nilled then
-              elemPsviRef := SOME {
-                typeName = effTypeQ,
-                typedValue = [],
-                nilled = true,
-                isId = false,
-                isIdrefs = false
-              }
+              (if M.qnameEq (effTypeQ, M.errorTypeQName) then
+                 addErr ("cvc-datatype-valid.1.2.1",
+                   "Element with governing type xs:error is invalid even when xsi:nil=\"true\"",
+                   sp, path)
+               else if M.qnameEq (effTypeQ, M.anyAtomicTypeQName) then
+                 addErr ("cvc-type.2",
+                   "Abstract type xs:anyAtomicType cannot be instantiated", sp, path)
+               else ();
+               elemPsviRef := SOME {
+                 typeName = effTypeQ,
+                 typedValue = [],
+                 nilled = true,
+                 isId = false,
+                 isIdrefs = false
+               })
             else
               case typeDefOpt of
                 NONE => ()
@@ -1020,35 +1107,42 @@ struct
           outTables
         end
 
-      and validateLaxSubtree (elem : Xdm.node, inheritedAttrs : (XmlName.qname * string) list,
+      and validateLaxSubtree (depth : int, elem : Xdm.node,
+                              inheritedAttrs : (XmlName.qname * string) list,
                               path : string) : ic_table_map =
-        let
-          val idxRef = ref 0
-          val tablesRef = ref (M.qEmpty : ic_table_map)
-          fun stepChild ch =
-            if Xdm.nodeKind ch <> Xdm.ElementNode then ()
-            else
-              let
-                val () = idxRef := !idxRef + 1
-                val cq = valOf (Xdm.nodeName ch)
-                val cpath = pathStep (path, cq, !idxRef)
-              in
-                case M.lookupGlobalElem (schema, cq) of
-                  SOME gd =>
-                    tablesRef := mergeIcTables (!tablesRef,
-                      validateElement (ch, SOME gd, NONE, inheritedAttrs, cpath))
-                | NONE =>
-                    if isSome (findAttrByQName (Xdm.attributes ch, xsiTypeQ)) then
+        if depth > maxValidationDepth then
+          (addErr ("cvc-depth-limit",
+             "Maximum element validation nesting depth (" ^ Int.toString maxValidationDepth ^ ") exceeded",
+             Xdm.sourceSpan elem, path);
+           M.qEmpty)
+        else
+          let
+            val idxRef = ref 0
+            val tablesRef = ref (M.qEmpty : ic_table_map)
+            fun stepChild ch =
+              if Xdm.nodeKind ch <> Xdm.ElementNode then ()
+              else
+                let
+                  val () = idxRef := !idxRef + 1
+                  val cq = valOf (Xdm.nodeName ch)
+                  val cpath = pathStep (path, cq, !idxRef)
+                in
+                  case M.lookupGlobalElem (schema, cq) of
+                    SOME gd =>
                       tablesRef := mergeIcTables (!tablesRef,
-                        validateElement (ch, NONE, NONE, inheritedAttrs, cpath))
-                    else
-                      tablesRef := mergeIcTables (!tablesRef,
-                        validateLaxSubtree (ch, inheritedAttrs, cpath))
-              end
-          val () = List.app stepChild (Xdm.children elem)
-        in
-          !tablesRef
-        end
+                        validateElement (depth + 1, ch, SOME gd, NONE, inheritedAttrs, cpath))
+                  | NONE =>
+                      if isSome (findAttrByQName (Xdm.attributes ch, xsiTypeQ)) then
+                        tablesRef := mergeIcTables (!tablesRef,
+                          validateElement (depth + 1, ch, NONE, NONE, inheritedAttrs, cpath))
+                      else
+                        tablesRef := mergeIcTables (!tablesRef,
+                          validateLaxSubtree (depth + 1, ch, inheritedAttrs, cpath))
+                end
+            val () = List.app stepChild (Xdm.children elem)
+          in
+            !tablesRef
+          end
 
       (* Locate the target element node to validate. *)
       val targetElemOpt =
@@ -1072,16 +1166,16 @@ struct
               case explicitRootType of
                 SOME tyQ =>
                   (rootAssessed := true;
-                   ignore (validateElement (rootElem, NONE, SOME tyQ, [], rpath)))
+                   ignore (validateElement (0, rootElem, NONE, SOME tyQ, [], rpath)))
               | NONE =>
                   (case M.lookupGlobalElem (schema, rq) of
                      SOME gd =>
                        (rootAssessed := true;
-                        ignore (validateElement (rootElem, SOME gd, NONE, [], rpath)))
+                        ignore (validateElement (0, rootElem, SOME gd, NONE, [], rpath)))
                    | NONE =>
                        if isSome (findAttrByQName (Xdm.attributes rootElem, xsiTypeQ)) then
                          (rootAssessed := true;
-                          ignore (validateElement (rootElem, NONE, NONE, [], rpath)))
+                          ignore (validateElement (0, rootElem, NONE, NONE, [], rpath)))
                        else
                          (case mode of
                             M.Strict =>
@@ -1089,13 +1183,13 @@ struct
                                 "Cannot find global element declaration for " ^ M.formatQName rq,
                                 Xdm.sourceSpan rootElem, rpath)
                           | M.Lax =>
-                              ignore (validateLaxSubtree (rootElem, [], rpath))))
+                              ignore (validateLaxSubtree (0, rootElem, [], rpath))))
             end
 
       (* Check document-wide IDREF resolution against collected IDs. *)
       val () =
         List.app (fn (tok, sp, path) =>
-          if List.exists (fn idv => idv = tok) (!idSet) then ()
+          if StringSet.member (!idSet, tok) then ()
           else addErr ("cvc-id.1", "Unresolved xs:IDREF value '" ^ tok ^ "'", sp, path))
           (List.rev (!idRefsRev))
 

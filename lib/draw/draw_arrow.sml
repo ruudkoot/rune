@@ -525,14 +525,25 @@ struct
     | Draw.Group ns => Draw.Group (List.map (fn c => transformNode (m, c)) ns)
     | other => Draw.Transform (m, other)
 
+  fun takeMax (0, _) = []
+    | takeMax (_, []) = []
+    | takeMax (k, x :: xs) = x :: takeMax (k - 1, xs)
+
   fun placeArrow {spec, tip, tangentAngleRad, sizePt, strokeWidthPt, color} =
     if not (G.isFinitePoint tip) orelse not (Real.isFinite tangentAngleRad)
        orelse List.null spec then
       {node = Draw.Empty, trimDistPt = 0.0}
     else
       let
-        val sz = if Real.isFinite sizePt andalso sizePt > 0.0 then sizePt else 10.0
-        val sw = if Real.isFinite strokeWidthPt andalso strokeWidthPt > 0.0 then strokeWidthPt else 1.0
+        val sz =
+          if Real.isFinite sizePt andalso sizePt > 0.0 andalso Real.isFinite (2.0 * sizePt) then
+            sizePt
+          else 10.0
+        val sw =
+          if Real.isFinite strokeWidthPt andalso strokeWidthPt > 0.0
+             andalso Real.isFinite (2.0 * strokeWidthPt) then
+            strokeWidthPt
+          else 1.0
         fun step ([], cx, accNodes) = (List.rev accNodes, Real.max (0.0, ~cx))
           | step (part :: rest, cx, accNodes) =
               let
@@ -541,7 +552,7 @@ struct
               in
                 step (rest, cx - adv, acc')
               end
-        val (localNodes, trimDist) = step (List.take (spec, Int.min (4, List.length spec)), 0.0, [])
+        val (localNodes, trimDist) = step (takeMax (4, spec), 0.0, [])
         val m = G.mul (G.translate (#x tip, #y tip), G.rotateRad tangentAngleRad)
         val combined =
           case localNodes of

@@ -21,9 +21,8 @@ structure SgmlCatalog :> SGML_CATALOG
 | --- | --- | --- |
 | [`SgmlCatalog`](../str/SgmlCatalog.md) | OASIS TR 9401:1997 (SGML Open Catalog) parser &amp; resolver, ISO 8879 Clause 10.2.2 Formal Public Identifier validator, and offline ISO entity bridge over lib/entities and lib/uri. | [lib/sgml/sgml\_catalog.sml](../../../../lib/sgml/sgml_catalog.sml) |
 
-OASIS TR 9401:1997 (SGML Open Catalog) parser and resolver, ISO 8879
-Clause 10.2.2 Formal Public Identifier (FPI) parser/validator, and offline
-ISO 8879 entity-set bridge over `lib/entities`.
+OASIS TR 9401:1997 SGML Open Catalog parser and resolver, plus ISO 8879
+Formal Public Identifier (FPI) and offline entity-set support.
 
 ## Interface
 

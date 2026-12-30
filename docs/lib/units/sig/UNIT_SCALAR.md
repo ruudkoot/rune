@@ -16,9 +16,10 @@
 signature UNIT_SCALAR
 ```
 
-Scalar numeric domain contract for functorized physical quantities
-([`QuantityFn`](../fun/QuantityFn.md)) supporting IEEE-754 [`real`](../../basis/sig/REAL.md#val-fromint), exact [`Rational.t`](../../rational/sig/RATIONAL.md#type-t), and
-caller-defined numeric rings or fields.
+Scalar numeric domain contract for functorized physical quantities.
+
+Supports IEEE-754 [`real`](../../basis/sig/REAL.md#val-fromint), exact [`Rational.t`](../../rational/sig/RATIONAL.md#type-t), and caller-defined numeric
+rings or fields via [`QuantityFn`](../fun/QuantityFn.md).
 
 ## Interface
 

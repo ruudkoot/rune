@@ -104,11 +104,81 @@ struct
                    andalso #2 (Vector.sub (opsRi, 3)) = LineBreak.BreakMandatory)
     end
 
+  fun testUax14Rules () =
+    let
+      fun kindAt (s, idx) = #2 (Vector.sub (LineBreak.opportunities s, idx))
+      val saThai = Utf8.implode [0x0061, 0x002D, 0x0E34, 0x0062]
+      val lb10Zwj = Utf8.implode [0x0020, 0x200D, 0x0301, 0x0031]
+      val guillemets = "a \194\171 foo \194\187 b"
+      val lb21aCm = Utf8.implode [0x05D0, 0x2010, 0x0301, 0x0061]
+      val aksara1 = Utf8.implode [0x11003, 0x1B05, 0x1B44, 0x1B13]
+      val aksara2 = Utf8.implode [0x1BC0, 0x1BC0, 0x1BF2]
+      val riCm = Utf8.implode [0x1F1FA, 0x0301, 0x1F1F8, 0x1F1FA]
+      val cnEpEm = Utf8.implode [0x1F02C, 0x1F3FB]
+      val manySpaces = CharVector.tabulate (5000, fn _ => #" ")
+      val opsSpaces = LineBreak.opportunities manySpaces
+      val manyRi = Utf8.implode (List.tabulate (2000, fn _ => 0x1F1FA))
+      val opsManyRi = LineBreak.opportunities manyRi
+    in
+      Expect.that ("LB1 SA Mn resolves to CM (no break after HY before Thai Mn)",
+                   kindAt (saThai, 1) = LineBreak.BreakProhibited
+                   andalso kindAt (saThai, 2) = LineBreak.BreakAllowed);
+      Expect.that ("LB10 remaining ZWJ treated as AL (attaches to NU after CM)",
+                   kindAt (lb10Zwj, 0) = LineBreak.BreakAllowed
+                   andalso kindAt (lb10Zwj, 1) = LineBreak.BreakProhibited
+                   andalso kindAt (lb10Zwj, 2) = LineBreak.BreakProhibited);
+      Expect.that ("LB15a/LB15b French guillemets keep inner space, allow outer",
+                   kindAt (guillemets, 1) = LineBreak.BreakAllowed
+                   andalso kindAt (guillemets, 3) = LineBreak.BreakProhibited
+                   andalso kindAt (guillemets, 7) = LineBreak.BreakProhibited
+                   andalso kindAt (guillemets, 9) = LineBreak.BreakAllowed);
+      Expect.that ("non-Pi ASCII quote allows break before (",
+                   kindAt ("\"hi\" (world)", 4) = LineBreak.BreakAllowed);
+      Expect.that ("LB15c/LB15d SP / IS NU vs x IS",
+                   kindAt ("a .5", 1) = LineBreak.BreakAllowed
+                   andalso kindAt ("a .5", 2) = LineBreak.BreakProhibited
+                   andalso kindAt ("a . b", 1) = LineBreak.BreakProhibited);
+      Expect.that ("LB20a word-initial hyphen does not break before letter",
+                   kindAt ("-foo", 0) = LineBreak.BreakProhibited
+                   andalso kindAt ("a -foo", 1) = LineBreak.BreakAllowed
+                   andalso kindAt ("a -foo", 2) = LineBreak.BreakProhibited);
+      Expect.that ("LB21a HL HH CM x AL across combining mark",
+                   kindAt (lb21aCm, 2) = LineBreak.BreakProhibited);
+      Expect.that ("LB25 exact numeric sequences vs non-numeric punctuation",
+                   kindAt ("(100)%", 4) = LineBreak.BreakProhibited
+                   andalso kindAt ("(foo)%", 4) = LineBreak.BreakAllowed
+                   andalso kindAt ("$(100)", 0) = LineBreak.BreakProhibited
+                   andalso kindAt ("$(.5)", 0) = LineBreak.BreakProhibited
+                   andalso kindAt ("$(foo)", 0) = LineBreak.BreakAllowed
+                   andalso kindAt ("1/2", 1) = LineBreak.BreakProhibited
+                   andalso kindAt ("a/2", 1) = LineBreak.BreakAllowed);
+      Expect.that ("LB28a Aksara orthographic syllables",
+                   kindAt (aksara1, 0) = LineBreak.BreakProhibited
+                   andalso kindAt (aksara1, 1) = LineBreak.BreakProhibited
+                   andalso kindAt (aksara1, 2) = LineBreak.BreakProhibited
+                   andalso kindAt (aksara2, 0) = LineBreak.BreakProhibited
+                   andalso kindAt (aksara2, 1) = LineBreak.BreakProhibited);
+      Expect.that ("LB30a Regional_Indicator pair across combining mark",
+                   kindAt (riCm, 0) = LineBreak.BreakProhibited
+                   andalso kindAt (riCm, 1) = LineBreak.BreakProhibited
+                   andalso kindAt (riCm, 2) = LineBreak.BreakAllowed);
+      Expect.that ("LB30b unassigned Extended_Pictographic x EM",
+                   kindAt (cnEpEm, 0) = LineBreak.BreakProhibited);
+      Expect.that ("O(n) stress on 5000 spaces and 2000 RIs",
+                   Vector.length opsSpaces = 5000
+                   andalso #2 (Vector.sub (opsSpaces, 0)) = LineBreak.BreakProhibited
+                   andalso #2 (Vector.sub (opsSpaces, 4999)) = LineBreak.BreakMandatory
+                   andalso Vector.length opsManyRi = 2000
+                   andalso #2 (Vector.sub (opsManyRi, 0)) = LineBreak.BreakProhibited
+                   andalso #2 (Vector.sub (opsManyRi, 1)) = LineBreak.BreakAllowed)
+    end
+
   val tests =
     Test.describe "unicode/line-break"
       [Test.it "version" (fn () => Expect.that ("18.0.0", LineBreak.version = "18.0.0")),
        Test.it "lineBreakClass-all" testLineBreakClassAll,
-       Test.it "opportunities" testOpportunities]
+       Test.it "opportunities" testOpportunities,
+       Test.it "uax14-rules" testUax14Rules]
 end
 
 structure LineBreakMain = Main (struct val name = "unicode/line-break" val tests = LineBreakTest.tests end)

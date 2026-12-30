@@ -482,10 +482,54 @@ struct
              in
                if Uri.hasScheme bUri then
                  Uri.resolve {base = bUri, reference = refUri}
-               else refUri
+               else
+                 Uri.resolveSchemeless {base = bUri, reference = refUri}
              end
              handle Uri.InvalidUri _ => refUri)
     end
+
+  fun parseAsciiIntInf (raw : string) : IntInf.int option =
+    let
+      val s = trim raw
+      val n = size s
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, start) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun lp (i, acc) =
+            if i >= n then SOME (if neg then IntInf.~ acc else acc)
+            else
+              let val c = String.sub (s, i)
+              in
+                if Char.isDigit c then
+                  lp (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
+                else NONE
+              end
+        in
+          if start >= n then NONE else lp (start, IntInf.fromInt 0)
+        end
+    end
+
+  fun parseStrictInt (errLabel : string, raw : string) : int =
+    case parseAsciiIntInf raw of
+      NONE => fail ("XD0036", errLabel ^ " expects integer, got '" ^ raw ^ "'")
+    | SOME v =>
+        let
+          val minOk = case Int.minInt of SOME lo => IntInf.>= (v, IntInf.fromInt lo) | NONE => true
+          val maxOk = case Int.maxInt of SOME hi => IntInf.<= (v, IntInf.fromInt hi) | NONE => true
+        in
+          if minOk andalso maxOk then IntInf.toInt v
+          else fail ("XD0036", errLabel ^ " integer out of range: '" ^ raw ^ "'")
+        end
+
+  fun safeToXmlDocument (errCode : string, msg : string, n : Xdm.node) : Xml.document =
+    Xdm.toXmlDocument (ensureDocNode n)
+    handle Domain => fail (errCode, msg)
 
   (* ---- XPath context and evaluation helpers ---- *)
 
@@ -554,56 +598,57 @@ struct
           [docS, propS] =>
             let
               val m = lookupDocProps docS
-              val keyStr =
-                case Xdm.head propS of
-                  SOME (Xdm.Atomic a) =>
-                    (case #value a of
-                       XdmAtomic.AQName q =>
-                         (case getPropQName (m, q) of SOME v => "" | NONE => #localName q)
-                     | _ => XdmAtomic.canonicalString a)
-                | SOME it => XPathEval.stringValueOfItem it
-                | NONE => ""
             in
               case Xdm.head propS of
                 SOME (Xdm.Atomic a) =>
                   (case #value a of
                      XdmAtomic.AQName q => Option.getOpt (getPropQName (m, q), Xdm.empty)
                    | _ =>
-                       let val q = parseQNameNoDefault (nsCtx, keyStr) handle _ => plainQName keyStr
+                       let
+                         val keyStr = XdmAtomic.canonicalString a
+                         val q = parseQNameNoDefault (nsCtx, keyStr) handle _ => plainQName keyStr
                        in Option.getOpt (getPropQName (m, q), Xdm.empty) end)
-              | _ => Option.getOpt (getProp (m, keyStr), Xdm.empty)
+              | SOME it =>
+                  let val keyStr = XPathEval.stringValueOfItem it
+                  in Option.getOpt (getProp (m, keyStr), Xdm.empty) end
+              | NONE => Xdm.empty
             end
         | _ => Xdm.empty
 
       fun fnSysProp (_, args) =
         let
-          val raw =
+          val qOpt : XmlName.qname option =
             case args of
               [s] =>
                 (case Xdm.head s of
                    SOME (Xdm.Atomic a) =>
                      (case #value a of
-                        XdmAtomic.AQName q => #localName q
-                      | _ => XdmAtomic.canonicalString a)
-                 | SOME it => XPathEval.stringValueOfItem it
-                 | NONE => "")
-            | _ => ""
-          val loc =
-            let
-              val q = parseQNameNoDefault (nsCtx, raw) handle _ => plainQName raw
-            in #localName q end
+                        XdmAtomic.AQName q => SOME q
+                      | _ =>
+                          let val raw = XdmAtomic.canonicalString a
+                          in SOME (parseQNameNoDefault (nsCtx, raw) handle _ => plainQName raw) end)
+                 | SOME it =>
+                     let val raw = XPathEval.stringValueOfItem it
+                     in SOME (parseQNameNoDefault (nsCtx, raw) handle _ => plainQName raw) end
+                 | NONE => NONE)
+            | _ => NONE
         in
-          case loc of
-            "version" => seqString "3.0"
-          | "product-name" => seqString "Rune XProc"
-          | "product-version" => seqString "1.0"
-          | "vendor" => seqString "Rune"
-          | "vendor-uri" => seqString "https://rune.example/"
-          | "xpath-version" => seqString "3.1"
-          | "psvi-supported" => seqString "true"
-          | "episode" => seqString "rune-xproc-episode-1"
-          | "locale" => seqString "en"
-          | _ => seqString ""
+          case qOpt of
+            NONE => seqString ""
+          | SOME q =>
+              if #uri q <> SOME pNs andalso #uri q <> NONE then seqString ""
+              else
+                case #localName q of
+                  "version" => seqString "3.0"
+                | "product-name" => seqString "Rune XProc"
+                | "product-version" => seqString "1.0"
+                | "vendor" => seqString "Rune"
+                | "vendor-uri" => seqString "https://rune.example/"
+                | "xpath-version" => seqString "3.1"
+                | "psvi-supported" => seqString "true"
+                | "episode" => seqString "rune-xproc-episode-1"
+                | "locale" => seqString "en"
+                | _ => seqString ""
         end
 
       fun fnStepAvail (_, args) =
@@ -690,6 +735,14 @@ struct
         raise XProcError {code = code, message = "Pattern eval error in '" ^ pattern ^ "': " ^ message, span = span}
     end
 
+  type node_set = Xdm.node vector
+
+  fun makeNodeSet (nodes : Xdm.node list) : node_set =
+    Vector.fromList (XPathEval.sortDocumentOrder nodes)
+
+  fun inNodeSet (n : Xdm.node, set : node_set) : bool =
+    Option.isSome (BinarySearch.find Xdm.compareOrder (set, n))
+
   fun nodeInSet (n : Xdm.node, set : Xdm.node list) : bool =
     List.exists (fn x => Xdm.sameNode (x, n)) set
 
@@ -748,10 +801,7 @@ struct
         let val str = trim (seqToSimpleString s)
         in
           if str = "" then defaultVal
-          else
-            case Int.fromString str of
-              SOME n => n
-            | NONE => fail ("XD0036", "Option '" ^ loc ^ "' expects integer, got '" ^ str ^ "'")
+          else parseStrictInt ("Option '" ^ loc ^ "'", str)
         end
 
   fun optQName (nsCtx : (string * string) list, opts : (XmlName.qname * Xdm.seq) list, loc : string) : XmlName.qname option =

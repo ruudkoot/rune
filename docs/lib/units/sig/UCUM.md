@@ -19,11 +19,13 @@ structure Ucum :> UCUM
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Ucum`](../str/Ucum.md) | Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO 11240\) parser, validator, formatter, canonicalizer, and non-linear special unit evaluator over the demand-loaded `UcumData` table. | [lib/units/ucum.sml](../../../../lib/units/ucum.sml) |
+| [`Ucum`](../str/Ucum.md) | Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter, canonicalizer, and non-linear special unit evaluator. | [lib/units/ucum.sml](../../../../lib/units/ucum.sml) |
 
-Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO
-11240\) parser, validator, formatter, canonicalizer, and non-linear special
-unit evaluator over the demand-loaded `ucum-essence.xml` table.
+Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter,
+canonicalizer, and non-linear special unit evaluator.
+
+Implements Regenstrief Institute / ISO 11240 UCUM v2.1 over the
+demand-loaded `ucum-essence.xml` table.
 
 ## Interface
 

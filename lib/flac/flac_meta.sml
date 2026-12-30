@@ -220,25 +220,33 @@ struct
   fun encodeCueSheet (cs : cuesheet) : Word8Vector.vector =
     let
       val b = ByteBuf.new 512
+      val tracks =
+        if length (#tracks cs) > 255 then List.take (#tracks cs, 255)
+        else #tracks cs
       val () = (
         pushFixedAscii (b, #mediaCatalogNumber cs, 128);
         ByteBuf.pushU64BE (b, #leadInSamples cs);
         ByteBuf.pushIntByte (b, if #isCompactDisc cs then 0x80 else 0x00);
         ByteBuf.pushZeros (b, 258);
-        ByteBuf.pushIntByte (b, Int.min (255, length (#tracks cs)));
-        List.app (fn t => (
-          ByteBuf.pushU64BE (b, #offset t);
-          ByteBuf.pushIntByte (b, #number t);
-          pushFixedAscii (b, #isrc t, 12);
-          ByteBuf.pushIntByte (b, (if #isAudio t then 0 else 0x80) + (if #preEmphasis t then 0x40 else 0));
-          ByteBuf.pushZeros (b, 13);
-          ByteBuf.pushIntByte (b, Int.min (255, length (#indices t)));
-          List.app (fn idx => (
-            ByteBuf.pushU64BE (b, #offset idx);
-            ByteBuf.pushIntByte (b, #number idx);
-            ByteBuf.pushZeros (b, 3)
-          )) (#indices t)
-        )) (#tracks cs)
+        ByteBuf.pushIntByte (b, length tracks);
+        List.app (fn t =>
+          let
+            val idxs =
+              if length (#indices t) > 255 then List.take (#indices t, 255)
+              else #indices t
+          in
+            ByteBuf.pushU64BE (b, #offset t);
+            ByteBuf.pushIntByte (b, #number t);
+            pushFixedAscii (b, #isrc t, 12);
+            ByteBuf.pushIntByte (b, (if #isAudio t then 0 else 0x80) + (if #preEmphasis t then 0x40 else 0));
+            ByteBuf.pushZeros (b, 13);
+            ByteBuf.pushIntByte (b, length idxs);
+            List.app (fn idx => (
+              ByteBuf.pushU64BE (b, #offset idx);
+              ByteBuf.pushIntByte (b, #number idx);
+              ByteBuf.pushZeros (b, 3)
+            )) idxs
+          end) tracks
       )
     in ByteBuf.toVector b end
 
@@ -253,7 +261,7 @@ struct
       else
         case (u32 0, u32 4) of
           (SOME pt, SOME mLen) =>
-            if 8 + mLen + 4 > n then NONE
+            if mLen > n - 12 then NONE
             else
               let val mime = Byte.bytesToString (subVec (v, 8, mLen))
                   val dOff = 8 + mLen
@@ -261,7 +269,7 @@ struct
                 case u32 dOff of
                   NONE => NONE
                 | SOME dLen =>
-                    if dOff + 4 + dLen + 20 > n then NONE
+                    if dLen > n - dOff - 24 then NONE
                     else
                       let
                         val desc = Byte.bytesToString (subVec (v, dOff + 4, dLen))
@@ -269,7 +277,7 @@ struct
                       in
                         case (u32 fOff, u32 (fOff + 4), u32 (fOff + 8), u32 (fOff + 12), u32 (fOff + 16)) of
                           (SOME w, SOME h, SOME cd, SOME ic, SOME datLen) =>
-                            if fOff + 20 + datLen > n then NONE
+                            if datLen > n - fOff - 20 then NONE
                             else SOME {
                               pictureType = pt, mimeType = mime, description = desc,
                               width = w, height = h, colorDepth = cd, indexedColors = ic,

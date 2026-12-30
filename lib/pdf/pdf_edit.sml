@@ -8,55 +8,75 @@ struct
 
   (* ---- Cycle-safe deep object graph remapper across COS stores ---- *)
 
-  fun isPageOrPagesDict (ob : PdfCos.obj) : bool =
+  fun isPageOrPagesDict (srcSt : PdfCos.store, ob : PdfCos.obj) : bool =
     case ob of
       PdfCos.Dict d =>
         (case PdfCos.dictGet (d, "Type") of
-           SOME (PdfCos.Name "Page") => true
-         | SOME (PdfCos.Name "Pages") => true
-         | _ => false)
+           SOME tObj =>
+             (case (PdfCos.resolve (srcSt, tObj) handle PdfCos.PdfError _ => PdfCos.Null) of
+                PdfCos.Name "Page" => true
+              | PdfCos.Name "Pages" => true
+              | _ => false)
+         | NONE => false)
     | _ => false
 
   fun copyObj (srcSt : PdfCos.store,
                dstStRef : PdfCos.store ref,
                refMapRef : PdfCos.obj_ref IntMap.map ref,
-               ob : PdfCos.obj) : PdfCos.obj =
-    case ob of
-      PdfCos.Null => PdfCos.Null
-    | PdfCos.Bool b => PdfCos.Bool b
-    | PdfCos.Int n => PdfCos.Int n
-    | PdfCos.Real r => PdfCos.Real r
-    | PdfCos.Str v => PdfCos.Str v
-    | PdfCos.Name s => PdfCos.Name s
-    | PdfCos.Array arr =>
-        PdfCos.Array (Vector.map (fn el => copyObj (srcSt, dstStRef, refMapRef, el)) arr)
-    | PdfCos.Dict entries =>
-        PdfCos.Dict (List.map (fn (k, v) => (k, copyObj (srcSt, dstStRef, refMapRef, v))) entries)
-    | PdfCos.Stream {dict, rawData} =>
-        let
-          val d' = List.map (fn (k, v) => (k, copyObj (srcSt, dstStRef, refMapRef, v))) dict
-        in
-          PdfCos.Stream {dict = d', rawData = rawData}
-        end
-    | PdfCos.Ref r =>
-        (case IntMap.find (!refMapRef, #objNum r) of
-           SOME dstR => PdfCos.Ref dstR
-         | NONE =>
-             (case PdfCos.lookup (srcSt, r) of
-                NONE => PdfCos.Null
-              | SOME target =>
-                  (* Never pull in un-selected /Page or /Pages trees via back-pointers *)
-                  if isPageOrPagesDict target then PdfCos.Null
-                  else
-                    let
-                      val (st1, dstR) = PdfCos.alloc (!dstStRef, PdfCos.Null)
-                      val () = dstStRef := st1
-                      val () = refMapRef := IntMap.insert (!refMapRef, #objNum r, dstR)
-                      val copiedTarget = copyObj (srcSt, dstStRef, refMapRef, target)
-                      val () = dstStRef := PdfCos.update (!dstStRef, dstR, copiedTarget)
-                    in
-                      PdfCos.Ref dstR
-                    end))
+               rootOb : PdfCos.obj) : PdfCos.obj =
+    let
+      val worklistRef : (PdfCos.obj_ref * PdfCos.obj) list ref = ref []
+
+      fun rewrite (ob : PdfCos.obj) : PdfCos.obj =
+        case ob of
+          PdfCos.Null => PdfCos.Null
+        | PdfCos.Bool b => PdfCos.Bool b
+        | PdfCos.Int n => PdfCos.Int n
+        | PdfCos.Real r => PdfCos.Real r
+        | PdfCos.Str v => PdfCos.Str v
+        | PdfCos.Name s => PdfCos.Name s
+        | PdfCos.Array arr => PdfCos.Array (Vector.map rewrite arr)
+        | PdfCos.Dict entries =>
+            PdfCos.Dict (List.map (fn (k, v) => (k, rewrite v)) entries)
+        | PdfCos.Stream {dict, rawData} =>
+            PdfCos.Stream {
+              dict = List.map (fn (k, v) => (k, rewrite v)) dict,
+              rawData = rawData
+            }
+        | PdfCos.Ref r =>
+            (case PdfCos.lookup (srcSt, r) of
+               NONE => PdfCos.Null
+             | SOME target =>
+                 (case IntMap.find (!refMapRef, #objNum r) of
+                    SOME dstR => PdfCos.Ref dstR
+                  | NONE =>
+                      (* Never pull in un-selected /Page or /Pages trees via back-pointers *)
+                      if isPageOrPagesDict (srcSt, target) then PdfCos.Null
+                      else
+                        let
+                          val (st1, dstR) = PdfCos.alloc (!dstStRef, PdfCos.Null)
+                        in
+                          dstStRef := st1;
+                          refMapRef := IntMap.insert (!refMapRef, #objNum r, dstR);
+                          worklistRef := (dstR, target) :: !worklistRef;
+                          PdfCos.Ref dstR
+                        end))
+
+      fun drain () =
+        case !worklistRef of
+          [] => ()
+        | (dstR, target) :: rest => (
+            worklistRef := rest;
+            let val copied = rewrite target
+            in dstStRef := PdfCos.update (!dstStRef, dstR, copied) end;
+            drain ()
+          )
+
+      val res = rewrite rootOb
+      val () = drain ()
+    in
+      res
+    end
 
   fun copyPageInto (srcSt : PdfCos.store,
                     dstStRef : PdfCos.store ref,
@@ -277,13 +297,23 @@ struct
                       SOME _ => pd1
                     | NONE => PdfCos.dictSet (pd1, "MediaBox", PdfPageInternal.boxToObj (PdfPage.mediaBox pg))
                   val pd3 =
-                    case (PdfCos.dictGet (pd2, "Resources"), PdfPageInternal.inheritedResources pg) of
-                      (NONE, SOME _) =>
-                        PdfCos.dictSet (pd2, "Resources",
-                          PdfCos.Dict (PdfDocInternal.effectivePageResources (stAcc, pg)))
+                    case (PdfCos.dictGet (pd2, "CropBox"), PdfPage.cropBox pg) of
+                      (NONE, SOME cb) => PdfCos.dictSet (pd2, "CropBox", PdfPageInternal.boxToObj cb)
                     | _ => pd2
+                  val pd4 =
+                    case PdfCos.dictGet (pd3, "Rotate") of
+                      SOME _ => pd3
+                    | NONE =>
+                        let val rot = PdfPage.rotation pg
+                        in if rot <> 0 then PdfCos.dictSet (pd3, "Rotate", PdfCos.Int rot) else pd3 end
+                  val pd5 =
+                    case PdfPageInternal.inheritedResources pg of
+                      SOME _ =>
+                        PdfCos.dictSet (pd4, "Resources",
+                          PdfCos.Dict (PdfDocInternal.effectivePageResources (stAcc, pg)))
+                    | NONE => pd4
                 in
-                  PdfCos.update (stAcc, pRef, PdfCos.Dict pd3)
+                  PdfCos.update (stAcc, pRef, PdfCos.Dict pd5)
                 end
             | _ => stAcc
           end) st0 orderedPages
@@ -441,29 +471,41 @@ struct
     let
       val st0 = PdfDocInternal.finalize doc
       val markedRef : IntSet.set ref = ref IntSet.empty
+      val worklistRef : PdfCos.obj list ref = ref []
 
-      fun markObj (ob : PdfCos.obj) : unit =
+      fun enqueueRef (r : PdfCos.obj_ref) : unit =
+        case PdfCos.lookup (st0, r) of
+          NONE => ()
+        | SOME ob =>
+            if IntSet.member (!markedRef, #objNum r) then ()
+            else (
+              markedRef := IntSet.add (!markedRef, #objNum r);
+              worklistRef := ob :: !worklistRef
+            )
+
+      fun scanDirect (ob : PdfCos.obj) : unit =
         case ob of
-          PdfCos.Ref r => markRef r
-        | PdfCos.Array arr => Vector.app markObj arr
-        | PdfCos.Dict entries => List.app (fn (_, v) => markObj v) entries
-        | PdfCos.Stream {dict, ...} => List.app (fn (_, v) => markObj v) dict
+          PdfCos.Ref r => enqueueRef r
+        | PdfCos.Array arr => Vector.app scanDirect arr
+        | PdfCos.Dict entries => List.app (fn (_, v) => scanDirect v) entries
+        | PdfCos.Stream {dict, ...} => List.app (fn (_, v) => scanDirect v) dict
         | _ => ()
 
-      and markRef (r : PdfCos.obj_ref) : unit =
-        if IntSet.member (!markedRef, #objNum r) then ()
-        else (
-          markedRef := IntSet.add (!markedRef, #objNum r);
-          case PdfCos.lookup (st0, r) of
-            SOME ob => markObj ob
-          | NONE => ()
-        )
+      fun drain () =
+        case !worklistRef of
+          [] => ()
+        | ob :: rest => (
+            worklistRef := rest;
+            scanDirect ob;
+            drain ()
+          )
 
-      val () = markRef (Pdf.catalogRef doc)
+      val () = enqueueRef (Pdf.catalogRef doc)
       val () =
         case PdfDocInternal.trailerInfo doc of
-          SOME infoR => markRef infoR
+          SOME infoR => enqueueRef infoR
         | NONE => ()
+      val () = drain ()
 
       val stClean =
         PdfCosInternal.filterEntries

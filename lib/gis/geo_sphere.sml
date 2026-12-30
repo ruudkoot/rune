@@ -5,6 +5,7 @@
 structure GeoSphere :> GEO_SPHERE =
 struct
   structure E = GisError
+  structure L = GisLimits
   structure G = GeoGeom
 
   (* ---- Constants and low-level helpers ---- *)
@@ -54,13 +55,15 @@ struct
   fun cleanZero x = if Real.== (x, 0.0) then 0.0 else x
 
   fun wrapLonRad (lon : real) : real =
-    let
-      val r = Real.rem (lon + pi, twoPi)
-      val r' = if r < 0.0 then r + twoPi else r
-      val w = r' - pi
-    in
-      if Real.== (w, ~pi) andalso lon > 0.0 then pi else cleanZero w
-    end
+    if lon >= ~pi andalso lon <= pi then cleanZero lon
+    else
+      let
+        val r = Real.rem (lon + pi, twoPi)
+        val r' = if r < 0.0 then r + twoPi else r
+        val w = r' - pi
+      in
+        if Real.== (w, ~pi) andalso lon > 0.0 then pi else cleanZero w
+      end
 
   fun fromLonLatRad (lonRad : real, latRad : real) : s2_point =
     if not (Real.isFinite lonRad andalso Real.isFinite latRad) then
@@ -287,7 +290,6 @@ struct
 
   fun robustCrossProd (a : s2_point, b : s2_point) : s2_point =
     let
-      val c = cross (b, a)
       val diff = {x = #x b - #x a, y = #y b - #y a, z = #z b - #z a}
       val sum = {x = #x b + #x a, y = #y b + #y a, z = #z b + #z a}
       (* (b - a) x (b + a) = 2 * (b x a), wait: we want a x b = 0.5 * (b + a) x (b - a) *)
@@ -730,12 +732,16 @@ struct
     else if lonIntervalContains ((aLo, aHi), (bLo, bHi)) then (aLo, aHi)
     else if lonIntervalContains ((bLo, bHi), (aLo, aHi)) then (bLo, bHi)
     else if lonIntervalIntersects ((aLo, aHi), (bLo, bHi)) then
-      let
-        val lo = if lonContains (aLo, aHi, bLo) then aLo else bLo
-        val hi = if lonContains (aLo, aHi, bHi) then aHi else bHi
-      in
-        if Real.== (lo, hi) then (~pi, pi) else (lo, hi)
-      end
+      if (lonContains (aLo, aHi, bLo) andalso lonContains (aLo, aHi, bHi))
+         orelse (lonContains (bLo, bHi, aLo) andalso lonContains (bLo, bHi, aHi)) then
+        (~pi, pi)
+      else
+        let
+          val lo = if lonContains (aLo, aHi, bLo) then aLo else bLo
+          val hi = if lonContains (aLo, aHi, bHi) then aHi else bHi
+        in
+          if Real.== (lo, hi) then (~pi, pi) else (lo, hi)
+        end
     else
       (* Disjoint intervals: pick shorter connecting gap *)
       let
@@ -922,18 +928,38 @@ struct
     else if rectIsFull r then fullCap
     else
       let
+        (* Candidate 1: cap centered at the closer pole. *)
+        val poleCap =
+          if #loLat r + #hiLat r < 0.0 then
+            capFromAxisAngle ({x = 0.0, y = 0.0, z = ~1.0}, halfPi + #hiLat r)
+          else
+            capFromAxisAngle ({x = 0.0, y = 0.0, z = 1.0}, halfPi - #loLat r)
+        (* Candidate 2: cap centered at rectCenter, including analytical interior
+           latitude extremum on the boundary meridians when lonSpan > pi. *)
         val center = rectCenter r
-        val corners = [
-          fromLonLatRad (#loLon r, #loLat r),
-          fromLonLatRad (#hiLon r, #loLat r),
-          fromLonLatRad (#loLon r, #hiLat r),
-          fromLonLatRad (#hiLon r, #hiLat r),
-          fromLonLatRad (#loLon r, 0.5 * (#loLat r + #hiLat r)),
-          fromLonLatRad (#hiLon r, 0.5 * (#loLat r + #hiLat r))
-        ]
-        val c0 = {axis = center, height = 0.0}
+        val midLat = 0.5 * (#loLat r + #hiLat r)
+        val span = lonSpan (#loLon r, #hiLon r)
+        val halfSpan = Real.min (pi, 0.5 * span)
+        val midLon =
+          if rectIsFullLon r then 0.0
+          else if #loLon r <= #hiLon r then 0.5 * (#loLon r + #hiLon r)
+          else wrapLonRad (0.5 * (#loLon r + #hiLon r) + pi)
+        val aCoeff = Math.sin midLat
+        val bCoeff = Math.cos midLat * Math.cos halfSpan
+        val latMin = Math.atan2 (~aCoeff, ~bCoeff)
+        val candLats =
+          if latMin >= #loLat r andalso latMin <= #hiLat r then
+            [#loLat r, #hiLat r, latMin]
+          else [#loLat r, #hiLat r]
+        val cands =
+          List.foldl (fn (lat, acc) =>
+            fromLonLatRad (midLon - halfSpan, lat)
+            :: fromLonLatRad (midLon + halfSpan, lat)
+            :: acc) [] candLats
+        val centerCap =
+          List.foldl (fn (pt, acc) => capAddPoint (acc, pt)) {axis = center, height = 0.0} cands
       in
-        List.foldl (fn (pt, acc) => capAddPoint (acc, pt)) c0 corners
+        if #height poleCap < #height centerCap then poleCap else centerCap
       end
 
   (* ---- Spherical loops ---- *)
@@ -1044,28 +1070,40 @@ struct
   fun computeLoopArea (verts : s2_point vector) : real =
     let
       val n = Vector.length verts
-      val p0 = Vector.sub (verts, 0)
-      fun sumFan (i, acc) =
-        if i >= n - 1 then acc
-        else
-          let
-            val v1 = Vector.sub (verts, i)
-            val v2 = Vector.sub (verts, i + 1)
-          in
-            sumFan (i + 1, acc + erikssonSignedTriangleArea (p0, v1, v2))
-          end
-      val fan = sumFan (1, 0.0)
       val gArea = girardArea verts
     in
-      if fan < 0.0 then
-        if Real.abs fan < 1.0e~9 andalso gArea < 0.5 then 0.0
-        else Real.min (fourPi, fan + fourPi)
-      else if fan > fourPi then
-        Real.max (0.0, fan - fourPi)
-      else if fan < 1.0e~9 andalso gArea > 3.5 * pi then
-        fourPi
-      else
-        fan
+      (* Gauss-Bonnet (girardArea) is exact even when opposite vertices are antipodal or
+         the loop is non-convex; fall back to Eriksson triangle fan only for tiny loops
+         (or tiny holes near 4*pi) lying strictly inside one open hemisphere around v0,
+         where 2*pi - sumTurns suffers cancellation. *)
+      if gArea < 0.01 orelse gArea > fourPi - 0.01 then
+        let
+          val p0 = Vector.sub (verts, 0)
+        in
+          if Vector.all (fn v => dot (p0, v) > 0.0) verts then
+            let
+              fun sumFan (i, acc) =
+                if i >= n - 1 then acc
+                else
+                  let
+                    val v1 = Vector.sub (verts, i)
+                    val v2 = Vector.sub (verts, i + 1)
+                  in
+                    sumFan (i + 1, acc + erikssonSignedTriangleArea (p0, v1, v2))
+                  end
+              val fan = sumFan (1, 0.0)
+              val fanMod =
+                if fan < 0.0 then Real.min (fourPi, fan + fourPi)
+                else if fan > fourPi then Real.max (0.0, fan - fourPi)
+                else fan
+              val rawDiff = Real.abs (fanMod - gArea)
+              val circDiff = Real.min (rawDiff, fourPi - rawDiff)
+            in
+              if circDiff < 1.0e~3 then fanMod else gArea
+            end
+          else gArea
+        end
+      else gArea
     end
 
   fun loopContainsPointRaw (verts : s2_point vector, orig : s2_point, origInside : bool, p : s2_point) : bool =
@@ -1136,20 +1174,22 @@ struct
   fun computeLoopRectBound (verts : s2_point vector, orig : s2_point, origInside : bool) : s2_lat_lng_rect =
     let
       val n = Vector.length verts
-      fun edgeBound (a : s2_point, b : s2_point, acc : s2_lat_lng_rect) : s2_lat_lng_rect =
+      (* Compute each geodesic edge's own minimal bounding rect first, then union
+         into the accumulator so wide > 180 deg loops never invert across the gap. *)
+      fun edgeRect (a : s2_point, b : s2_point) : s2_lat_lng_rect =
         let
-          val acc1 = rectExpand (rectExpand (acc, a), b)
+          val r0 = rectExpand (rectExpand (emptyRect, a), b)
           val nVec = cross (a, b)
           val nLen = norm nVec
         in
-          if nLen <= 1.0e~15 then acc1
+          if nLen <= 1.0e~15 then r0
           else
             let
               val nu = {x = #x nVec / nLen, y = #y nVec / nLen, z = #z nVec / nLen}
               (* Poleward extremum along great circle nu . p = 0 has z = +-sqrt(nx^2 + ny^2) *)
               val xy = Math.sqrt (#x nu * #x nu + #y nu * #y nu)
             in
-              if xy <= 1.0e~15 then acc1
+              if xy <= 1.0e~15 then r0
               else
                 let
                   val pMax = {
@@ -1161,10 +1201,10 @@ struct
                   val na = cross (nu, a)
                   val bn = cross (b, nu)
                   fun onArc q = dot (q, na) >= ~1.0e~14 andalso dot (q, bn) >= ~1.0e~14
-                  val acc2 = if onArc pMax then rectExpand (acc1, pMax) else acc1
-                  val acc3 = if onArc pMin then rectExpand (acc2, pMin) else acc2
+                  val r1 = if onArc pMax then rectExpand (r0, pMax) else r0
+                  val r2 = if onArc pMin then rectExpand (r1, pMin) else r1
                 in
-                  acc3
+                  r2
                 end
             end
         end
@@ -1175,7 +1215,7 @@ struct
             val a = Vector.sub (verts, i)
             val b = Vector.sub (verts, if i + 1 = n then 0 else i + 1)
           in
-            loop (i + 1, edgeBound (a, b, acc))
+            loop (i + 1, rectUnion (acc, edgeRect (a, b)))
           end
       val r0 = loop (0, emptyRect)
       val hasNorth = loopContainsPointRaw (verts, orig, origInside, {x = 0.0, y = 0.0, z = 1.0})
@@ -1189,7 +1229,19 @@ struct
           {loLat = ~halfPi, hiLat = #hiLat r1, loLon = ~pi, hiLon = pi, empty = false}
         else r1
     in
-      r2
+      if rectIsFullLon r2 then r2
+      else
+        let
+          val midLat = 0.5 * (#loLat r2 + #hiLat r2)
+          val midLon =
+            if #loLon r2 <= #hiLon r2 then 0.5 * (#loLon r2 + #hiLon r2)
+            else wrapLonRad (0.5 * (#loLon r2 + #hiLon r2) + pi)
+          val outPt = fromLonLatRad (wrapLonRad (midLon + pi), midLat)
+        in
+          if loopContainsPointRaw (verts, orig, origInside, outPt) then
+            {loLat = #loLat r2, hiLat = #hiLat r2, loLon = ~pi, hiLon = pi, empty = false}
+          else r2
+        end
     end
 
   fun cleanCycle (pts : s2_point list) : s2_point list =
@@ -1688,6 +1740,9 @@ struct
     else if #full poly orelse Vector.length (#items poly) = 0 then poly
     else
       let
+        val maxCoords = #maxCoords L.defaults
+        val maxCoordsR = Real.fromInt maxCoords
+        val totalPts = ref 0
         fun densifyLoop (l : s2_loop) : s2_loop =
           let
             val vs = #verts l
@@ -1699,7 +1754,17 @@ struct
                   val a = Vector.sub (vs, i)
                   val b = Vector.sub (vs, if i + 1 = n then 0 else i + 1)
                   val ang = angleRad (a, b)
-                  val steps = Real.ceil (ang / maxEdgeRad)
+                  val ratio = ang / maxEdgeRad
+                  val steps =
+                    if not (Real.isFinite ratio) orelse ratio > maxCoordsR then
+                      E.failDetail (E.LimitExceeded, "GeoSphere.densify: maxCoords exceeded",
+                        "edge subdivision exceeds maxCoords")
+                    else Int.max (1, Real.ceil ratio)
+                  val () =
+                    if !totalPts > maxCoords - steps then
+                      E.failDetail (E.LimitExceeded, "GeoSphere.densify: maxCoords exceeded",
+                        "total densified coordinates exceed " ^ Int.toString maxCoords)
+                    else totalPts := !totalPts + steps
                   fun addSteps (s, accS) =
                     if s >= steps then accS
                     else
@@ -2249,7 +2314,7 @@ struct
           end
       val pts = capA (1, leftSide (0, capB (1, rightSide (0, []))))
     in
-      loopNormalize (loopFromPoints (Vector.fromList (List.rev pts)))
+      loopFromPoints (Vector.fromList (List.rev pts))
     end
 
   fun bufferRad (radiusRad : real) (poly : s2_polygon) : s2_polygon =
@@ -2263,6 +2328,8 @@ struct
       complement (bufferRad (Real.abs radiusRad) (complement poly))
     else if #full poly orelse radiusRad >= pi then
       fullPolygon
+    else if radiusRad > 1.2 then
+      bufferRad (0.5 * radiusRad) (bufferRad (0.5 * radiusRad) poly)
     else
       let
         val capsules = ref [poly]

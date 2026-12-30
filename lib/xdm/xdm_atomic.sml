@@ -418,6 +418,8 @@ struct
     in
       if len < 4 then NONE
       else if len > 4 andalso String.sub (s, start) = #"0" then NONE
+      else if len > 20 then
+        fail ("FODT0001", "year value exceeds supported precision")
       else
         case IntInf.fromString (String.substring (s, start, len)) of
           NONE => NONE
@@ -466,8 +468,15 @@ struct
                   in
                     if stop = p0 + 1 then (NONE, stop)
                     else
-                      let val fracStr = String.substring (s, p0, stop - p0)
-                      in (XdmDecimal.fromString (Int.toString ssInt ^ fracStr), stop) end
+                      let
+                        val fracStr = String.substring (s, p0, stop - p0)
+                        val parsedSec =
+                          XdmDecimal.fromString (Int.toString ssInt ^ fracStr)
+                          handle XdmDecimal.DecimalOverflow =>
+                            fail ("FODT0001", "fractional seconds precision overflow")
+                      in
+                        (parsedSec, stop)
+                      end
                   end
                 else (SOME (XdmDecimal.fromInt ssInt), p0)
             in
@@ -670,18 +679,31 @@ struct
               fun go j =
                 if j < n andalso isAsciiDigit (String.sub (s, j)) then go (j + 1) else j
               val stop = go i
+              fun skipZ k =
+                if k < stop andalso String.sub (s, k) = #"0" then skipZ (k + 1) else k
             in
               if stop = i then NONE
               else
-                case IntInf.fromString (String.substring (s, i, stop - i)) of
-                  NONE => NONE
-                | SOME v => SOME (v, stop)
+                let val nz = skipZ i
+                in
+                  if stop - nz > 30 then
+                    fail ("FODT0002", "duration integer component overflow")
+                  else if nz = stop then SOME (iZero, stop)
+                  else
+                    case IntInf.fromString (String.substring (s, nz, stop - nz)) of
+                      NONE => NONE
+                    | SOME v => SOME (v, stop)
+                end
             end
           fun scanDec i =
             let
               fun go j =
                 if j < n andalso isAsciiDigit (String.sub (s, j)) then go (j + 1) else j
               val p1 = go i
+              fun parseD sub =
+                XdmDecimal.fromString sub
+                handle XdmDecimal.DecimalOverflow =>
+                  fail ("FODT0002", "duration seconds precision overflow")
             in
               if p1 = i then NONE
               else if p1 < n andalso String.sub (s, p1) = #"." then
@@ -689,12 +711,12 @@ struct
                 in
                   if p2 = p1 + 1 then NONE
                   else
-                    case XdmDecimal.fromString (String.substring (s, i, p2 - i)) of
+                    case parseD (String.substring (s, i, p2 - i)) of
                       NONE => NONE
                     | SOME d => SOME (d, p2)
                 end
               else
-                case XdmDecimal.fromString (String.substring (s, i, p1 - i)) of
+                case parseD (String.substring (s, i, p1 - i)) of
                   NONE => NONE
                 | SOME d => SOME (d, p1)
             end
@@ -801,6 +823,29 @@ struct
       else false
     end
 
+  (* SML Real.scan stops before '.' if no fractional digit follows (e.g. "1.e2"),
+     so insert '0' after a trailing dot before end-of-string or 'e'/'E'. *)
+  fun normalizeXsdFloatForScan (s : string) : string =
+    let
+      val n = size s
+      fun findDot i =
+        if i >= n then NONE
+        else if String.sub (s, i) = #"." then SOME i
+        else findDot (i + 1)
+    in
+      case findDot 0 of
+        NONE => s
+      | SOME dot =>
+          if dot + 1 >= n then s ^ "0"
+          else
+            let val nxt = String.sub (s, dot + 1)
+            in
+              if nxt = #"e" orelse nxt = #"E" then
+                String.substring (s, 0, dot + 1) ^ "0" ^ String.extract (s, dot + 1, NONE)
+              else s
+            end
+    end
+
   fun parseDoubleLex (raw : string) : real =
     let val s = wsCollapse raw
     in
@@ -810,7 +855,7 @@ struct
       else if not (isValidXsdFloatLex s) then
         fail ("FORG0001", "invalid xs:double: " ^ raw)
       else
-        case Real.fromString s of
+        case Real.fromString (normalizeXsdFloatForScan s) of
           NONE => fail ("FORG0001", "invalid xs:double: " ^ raw)
         | SOME r =>
             if Real.== (r, 0.0) andalso size s > 0 andalso String.sub (s, 0) = #"-" then
@@ -827,7 +872,7 @@ struct
       else if not (isValidXsdFloatLex s) then
         fail ("FORG0001", "invalid xs:float: " ^ raw)
       else
-        case Real32.fromString s of
+        case Real32.fromString (normalizeXsdFloatForScan s) of
           NONE => fail ("FORG0001", "invalid xs:float: " ^ raw)
         | SOME r =>
             if Real32.== (r, Real32.fromInt 0) andalso size s > 0 andalso String.sub (s, 0) = #"-" then
@@ -945,18 +990,66 @@ struct
           fun allDigits i =
             if i >= n then true
             else isAsciiDigit (String.sub (s, i)) andalso allDigits (i + 1)
+          fun skipZeros i =
+            if i < n andalso String.sub (s, i) = #"0" then skipZeros (i + 1) else i
+          fun isBoundedIntType ty =
+            case ty of
+              Long => true | Int => true | Short => true | Byte => true
+            | UnsignedLong => true | UnsignedInt => true | UnsignedShort => true | UnsignedByte => true
+            | _ => false
         in
           if p0 >= n orelse not (allDigits p0) then bad ()
           else
-            case IntInf.fromString (String.extract (s, p0, NONE)) of
-              NONE => bad ()
-            | SOME vMag =>
-                let val v = if neg then IntInf.~ vMag else vMag
-                in checkIntegerBounds ("FORG0001", t, v); v end
+            let
+              val nz = skipZeros p0
+              val sigLen = n - nz
+            in
+              if sigLen = 0 then (checkIntegerBounds ("FORG0001", t, iZero); iZero)
+              else if isBoundedIntType t andalso sigLen > 20 then
+                fail ("FORG0001", "integer value out of range for xs:" ^ builtinName t)
+              else if sigLen > 100000 then
+                fail ("FOCA0003", "integer lexical representation exceeds precision limit")
+              else
+                case IntInf.fromString (String.extract (s, nz, NONE)) of
+                  NONE => bad ()
+                | SOME vMag =>
+                    let val v = if neg then IntInf.~ vMag else vMag
+                    in checkIntegerBounds ("FORG0001", t, v); v end
+            end
         end
     end
 
   (* ---- mkAtomic & parseLexical ---- *)
+
+  fun isValidTzOpt (tz : int option) : bool =
+    case tz of
+      NONE => true
+    | SOME m => m >= ~840 andalso m <= 840
+
+  fun isValidTimeParts (hh : int, mm : int, sec : XdmDecimal.decimal) : bool =
+    hh >= 0 andalso hh <= 23 andalso mm >= 0 andalso mm <= 59 andalso
+    XdmDecimal.compare (sec, XdmDecimal.zero) <> LESS andalso
+    XdmDecimal.compare (sec, XdmDecimal.fromInt 60) = LESS
+
+  fun checkStringSubtypeExact (t : builtin_type, s : string) : unit =
+    let
+      val ok =
+        case t of
+          String => true
+        | NormalizedString => s = wsReplace s
+        | Token => s = wsCollapse s
+        | Language => s = wsCollapse s andalso isValidLanguage s
+        | Nmtoken => s = wsCollapse s andalso XmlName.isNmtoken s
+        | Name => s = wsCollapse s andalso XmlName.isName s
+        | NCName => s = wsCollapse s andalso XmlName.isNCName s
+        | Id => s = wsCollapse s andalso XmlName.isNCName s
+        | IdRef => s = wsCollapse s andalso XmlName.isNCName s
+        | Entity => s = wsCollapse s andalso XmlName.isNCName s
+        | _ => false
+    in
+      if ok then ()
+      else fail ("FORG0001", "invalid value for xs:" ^ builtinName t ^ ": " ^ s)
+    end
 
   fun mkAtomic (t : builtin_type, v : primitive_val) : atomic =
     let
@@ -967,25 +1060,53 @@ struct
         | (Decimal, ADecimal _) => true
         | (Float, AFloat _) => true
         | (Double, ADouble _) => true
-        | (Duration, ADuration _) => true
+        | (Duration, ADuration {months, seconds}) =>
+            let
+              val ms = IntInf.sign months
+              val ss =
+                case XdmDecimal.compare (seconds, XdmDecimal.zero) of
+                  LESS => ~1 | EQUAL => 0 | GREATER => 1
+            in
+              if (ms > 0 andalso ss < 0) orelse (ms < 0 andalso ss > 0) then
+                fail ("FORG0001", "xs:duration cannot mix positive and negative components")
+              else true
+            end
         | (YearMonthDuration, ADuration {seconds, ...}) =>
             XdmDecimal.compare (seconds, XdmDecimal.zero) = EQUAL
         | (DayTimeDuration, ADuration {months, ...}) => IntInf.sign months = 0
-        | (DateTime, ADateTime _) => true
-        | (DateTimeStamp, ADateTime {tzMinutes = SOME _, ...}) => true
-        | (Date, ADate _) => true
-        | (Time, ATime _) => true
-        | (GYearMonth, AGYearMonth _) => true
-        | (GYear, AGYear _) => true
-        | (GMonthDay, AGMonthDay _) => true
-        | (GDay, AGDay _) => true
-        | (GMonth, AGMonth _) => true
+        | (DateTime, ADateTime {year = SOME y, month = SOME mo, day = SOME da,
+                                hour = SOME hh, minute = SOME mm, second = SOME sec, tzMinutes}) =>
+            mo >= 1 andalso mo <= 12 andalso da >= 1 andalso da <= daysInMonth (y, mo) andalso
+            isValidTimeParts (hh, mm, sec) andalso isValidTzOpt tzMinutes
+        | (DateTimeStamp, ADateTime {year = SOME y, month = SOME mo, day = SOME da,
+                                     hour = SOME hh, minute = SOME mm, second = SOME sec,
+                                     tzMinutes = SOME tz}) =>
+            mo >= 1 andalso mo <= 12 andalso da >= 1 andalso da <= daysInMonth (y, mo) andalso
+            isValidTimeParts (hh, mm, sec) andalso tz >= ~840 andalso tz <= 840
+        | (Date, ADate {year = SOME y, month = SOME mo, day = SOME da, tzMinutes, ...}) =>
+            mo >= 1 andalso mo <= 12 andalso da >= 1 andalso da <= daysInMonth (y, mo) andalso
+            isValidTzOpt tzMinutes
+        | (Time, ATime {hour = SOME hh, minute = SOME mm, second = SOME sec, tzMinutes, ...}) =>
+            isValidTimeParts (hh, mm, sec) andalso isValidTzOpt tzMinutes
+        | (GYearMonth, AGYearMonth {year = SOME _, month = SOME mo, tzMinutes, ...}) =>
+            mo >= 1 andalso mo <= 12 andalso isValidTzOpt tzMinutes
+        | (GYear, AGYear {year = SOME _, tzMinutes, ...}) =>
+            isValidTzOpt tzMinutes
+        | (GMonthDay, AGMonthDay {month = SOME mo, day = SOME da, tzMinutes, ...}) =>
+            mo >= 1 andalso mo <= 12 andalso da >= 1 andalso da <= daysInMonth (IntInf.fromInt 2000, mo) andalso
+            isValidTzOpt tzMinutes
+        | (GDay, AGDay {day = SOME da, tzMinutes, ...}) =>
+            da >= 1 andalso da <= 31 andalso isValidTzOpt tzMinutes
+        | (GMonth, AGMonth {month = SOME mo, tzMinutes, ...}) =>
+            mo >= 1 andalso mo <= 12 andalso isValidTzOpt tzMinutes
         | (HexBinary, AHexBinary _) => true
         | (Base64Binary, ABase64Binary _) => true
         | (AnyURI, AAnyURI _) => true
         | (QName, AQName _) => true
         | (Notation, ANotation _) => true
-        | (_, AString _) => isStringType t
+        | (_, AString s) =>
+            if isStringType t then (checkStringSubtypeExact (t, s); true)
+            else false
         | (_, AInteger n) =>
             if isIntegerType t then (checkIntegerBounds ("FORG0001", t, n); true)
             else false
@@ -1194,7 +1315,10 @@ struct
     else if isStringType target then
       {builtin = target, typeName = NONE, value = AString (validateStringSubtype (target, canonicalString a))}
     else if src = UntypedAtomic orelse isStringType src then
-      parseLexical (target, canonicalString a)
+      if src = UntypedAtomic andalso target = QName then
+        fail ("XPTY0004", "cannot cast xs:untypedAtomic to xs:QName")
+      else
+        parseLexical (target, canonicalString a)
     else if target = Boolean then
       (case v of
          ABool b => {builtin = Boolean, typeName = NONE, value = ABool b}
@@ -1539,6 +1663,64 @@ struct
   fun negDuration ({months, seconds} : duration) : duration =
     {months = IntInf.~ months, seconds = XdmDecimal.neg seconds}
 
+  (* Extract (sign: ~1|0|1, normalized unsigned decimal digits, scale >= 0) directly
+     from XdmDecimal.toString without round-tripping through IntInf.fromString. *)
+  fun decimalToDigits (d : XdmDecimal.decimal) : int * string * int =
+    let
+      val s = XdmDecimal.toString d
+      val n = size s
+    in
+      if s = "0" then (0, "0", 0)
+      else
+        let
+          val (sgn, start) =
+            if n > 0 andalso String.sub (s, 0) = #"-" then (~1, 1) else (1, 0)
+          fun findDot i =
+            if i >= n then NONE
+            else if String.sub (s, i) = #"." then SOME i
+            else findDot (i + 1)
+          fun skipZeros (str, i, len) =
+            if i < len andalso String.sub (str, i) = #"0" then skipZeros (str, i + 1, len)
+            else i
+        in
+          case findDot start of
+            NONE => (sgn, String.extract (s, start, NONE), 0)
+          | SOME dot =>
+              let
+                val intPart = String.substring (s, start, dot - start)
+                val fracPart = String.extract (s, dot + 1, NONE)
+                val scale = size fracPart
+              in
+                if intPart = "0" then
+                  let val nz = skipZeros (fracPart, 0, scale)
+                  in (sgn, String.extract (fracPart, nz, NONE), scale) end
+                else
+                  (sgn, intPart ^ fracPart, scale)
+              end
+        end
+    end
+
+  (* Exact single-step XPath round(num / den) with ties toward +infinity (den > 0). *)
+  fun xpathRoundFrac (num : IntInf.int, den : IntInf.int) : IntInf.int =
+    let
+      val sgn = IntInf.sign num
+    in
+      if sgn = 0 then iZero
+      else
+        let
+          val (qMag, r) = IntInf.quotRem (IntInf.abs num, den)
+          val twoR = IntInf.* (IntInf.fromInt 2, r)
+        in
+          if sgn > 0 then
+            if IntInf.compare (twoR, den) <> LESS then IntInf.+ (qMag, iOne) else qMag
+          else
+            let val qNeg = IntInf.~ qMag
+            in
+              if IntInf.compare (twoR, den) = GREATER then IntInf.- (qNeg, iOne) else qNeg
+            end
+        end
+    end
+
   fun mulDuration ({months, seconds} : duration, factor : real) : duration =
     if Real.isNan factor then
       fail ("FOCA0005", "cannot multiply duration by NaN")
@@ -1548,13 +1730,15 @@ struct
       case XdmDecimal.fromReal factor of
         NONE => fail ("FODT0002", "invalid duration multiplier")
       | SOME df =>
-          let
-            val mProd = XdmDecimal.mul (XdmDecimal.fromIntInf months, df)
-            val mRes = XdmDecimal.toIntInfTrunc (XdmDecimal.round (mProd, 0))
-            val sRes = XdmDecimal.mul (seconds, df)
-          in
-            {months = mRes, seconds = sRes}
-          end
+          (let
+             val mProd = XdmDecimal.mul (XdmDecimal.fromIntInf months, df)
+             val mRes = XdmDecimal.toIntInfTrunc (XdmDecimal.round (mProd, 0))
+             val sRes = XdmDecimal.mul (seconds, df)
+           in
+             {months = mRes, seconds = sRes}
+           end
+           handle XdmDecimal.DecimalOverflow =>
+             fail ("FODT0002", "duration multiplication overflow"))
 
   fun divDuration ({months, seconds} : duration, divisor : real) : duration =
     if Real.isNan divisor then
@@ -1567,75 +1751,87 @@ struct
       case XdmDecimal.fromReal divisor of
         NONE => fail ("FODT0002", "invalid duration divisor")
       | SOME df =>
-          let
-            val mQuot = XdmDecimal.divWithPrecision 18 (XdmDecimal.fromIntInf months, df)
-            val mRes = XdmDecimal.toIntInfTrunc (XdmDecimal.round (mQuot, 0))
-            val sRes = XdmDecimal.divWithPrecision 18 (seconds, df)
-          in
-            {months = mRes, seconds = sRes}
-          end
+          (let
+             val (dfSgn, dfDigits, dfScale) = decimalToDigits df
+             val uDf = valOf (IntInf.fromString dfDigits)
+             val scaledM = IntInf.* (months, IntInf.pow (iTen, dfScale))
+             val signedNum = if dfSgn < 0 then IntInf.~ scaledM else scaledM
+             val mRes = xpathRoundFrac (signedNum, uDf)
+             val sRes = XdmDecimal.divWithPrecision 18 (seconds, df)
+           in
+             {months = mRes, seconds = sRes}
+           end
+           handle XdmDecimal.DecimalOverflow =>
+             fail ("FODT0002", "duration division overflow"))
 
   (* ---- Exact numeric comparison & op:same-key ---- *)
-
-  fun decimalToParts (d : XdmDecimal.decimal) : IntInf.int * int =
-    let
-      val s = XdmDecimal.toString d
-      val n = size s
-      val (neg, start) =
-        if n > 0 andalso String.sub (s, 0) = #"-" then (true, 1) else (false, 0)
-      fun findDot i =
-        if i >= n then NONE
-        else if String.sub (s, i) = #"." then SOME i
-        else findDot (i + 1)
-    in
-      case findDot start of
-        NONE =>
-          let val uMag = valOf (IntInf.fromString (String.extract (s, start, NONE)))
-          in (if neg then IntInf.~ uMag else uMag, 0) end
-      | SOME dot =>
-          let
-            val intPart = String.substring (s, start, dot - start)
-            val fracPart = String.extract (s, dot + 1, NONE)
-            val scale = size fracPart
-            val uMag = valOf (IntInf.fromString (intPart ^ fracPart))
-          in
-            (if neg then IntInf.~ uMag else uMag, scale)
-          end
-    end
 
   fun flipOrder LESS = GREATER
     | flipOrder EQUAL = EQUAL
     | flipOrder GREATER = LESS
 
-  fun compareFiniteRealParts (r : real, u : IntInf.int, s : int) : order =
+  (* Compare rInt * 10^(-rScale) vs unsigned decimal uStr * 10^(-uScale) where
+     rInt > 0, uStr has no leading zeros, rScale >= 0, uScale >= 0.
+     O(max(size rStr, size uStr)) with zero giant pow(10, uScale) allocations. *)
+  fun compareScaledPos (rInt : IntInf.int, rScale : int, uStr : string, uScale : int) : order =
     let
-      val uSign = IntInf.sign u
+      val rStr = IntInf.toString rInt
+      val lr = size rStr
+      val lu = size uStr
+      val rLen = IntInf.+ (IntInf.fromInt lr, IntInf.fromInt uScale)
+      val uLen = IntInf.+ (IntInf.fromInt lu, IntInf.fromInt rScale)
     in
-      if Real.== (r, 0.0) then
-        if uSign = 0 then EQUAL else if uSign > 0 then LESS else GREATER
-      else if uSign = 0 then
-        if Real.signBit r then LESS else GREATER
-      else if Real.signBit r andalso uSign > 0 then LESS
-      else if not (Real.signBit r) andalso uSign < 0 then GREATER
-      else
-        let
-          val isNeg = Real.signBit r
-          val absR = Real.abs r
-          val {man, exp} = Real.toManExp absR
-          val m = Real.toLargeInt IEEEReal.TO_ZERO (Real.fromManExp {man = man, exp = 53})
-          val e = exp - 53
-          val absU = IntInf.abs u
-          val lhsBase = IntInf.* (m, IntInf.pow (iFive, s))
-          val shift = e + s
-          val magCmp =
-            if shift >= 0 then
-              IntInf.compare (IntInf.<< (lhsBase, Word.fromInt shift), absU)
-            else
-              IntInf.compare (lhsBase, IntInf.<< (absU, Word.fromInt (~shift)))
-        in
-          if isNeg then flipOrder magCmp else magCmp
-        end
+      case IntInf.compare (rLen, uLen) of
+        LESS => LESS
+      | GREATER => GREATER
+      | EQUAL =>
+          let
+            val maxL = Int.max (lr, lu)
+            fun loop i =
+              if i >= maxL then EQUAL
+              else
+                let
+                  val cr = if i < lr then String.sub (rStr, i) else #"0"
+                  val cu = if i < lu then String.sub (uStr, i) else #"0"
+                in
+                  case Char.compare (cr, cu) of
+                    EQUAL => loop (i + 1)
+                  | ord => ord
+                end
+          in
+            loop 0
+          end
     end
+
+  fun compareFiniteRealDigits (r : real, uSign : int, uStr : string, uScale : int) : order =
+    if Real.== (r, 0.0) then
+      if uSign = 0 then EQUAL else if uSign > 0 then LESS else GREATER
+    else if uSign = 0 then
+      if Real.signBit r then LESS else GREATER
+    else if Real.signBit r andalso uSign > 0 then LESS
+    else if not (Real.signBit r) andalso uSign < 0 then GREATER
+    else
+      let
+        val isNeg = Real.signBit r
+        val absR = Real.abs r
+        val {man, exp} = Real.toManExp absR
+        val m0 = Real.toLargeInt IEEEReal.TO_ZERO (Real.fromManExp {man = man, exp = 53})
+        val e0 = exp - 53
+        val iTwo = IntInf.fromInt 2
+        fun stripPow2 (m, e) =
+          if IntInf.sign (IntInf.rem (m, iTwo)) = 0 then
+            stripPow2 (IntInf.quot (m, iTwo), e + 1)
+          else (m, e)
+        val (m, e) = stripPow2 (m0, e0)
+        val magCmp =
+          if e >= 0 then
+            compareScaledPos (IntInf.<< (m, Word.fromInt e), 0, uStr, uScale)
+          else
+            let val rScale = ~e
+            in compareScaledPos (IntInf.* (m, IntInf.pow (iFive, rScale)), rScale, uStr, uScale) end
+      in
+        if isNeg then flipOrder magCmp else magCmp
+      end
 
   datatype num_rep =
       NInt of IntInf.int
@@ -1662,15 +1858,21 @@ struct
     | (NReal r, NInt n) =>
         if Real.isNan r then NONE
         else if not (Real.isFinite r) then SOME (if Real.signBit r then LESS else GREATER)
-        else SOME (compareFiniteRealParts (r, n, 0))
+        else
+          let
+            val sgn = IntInf.sign n
+            val uStr = if sgn = 0 then "0" else IntInf.toString (IntInf.abs n)
+          in
+            SOME (compareFiniteRealDigits (r, sgn, uStr, 0))
+          end
     | (NInt n, NReal r) =>
         Option.map flipOrder (compareNumRep (NReal r, NInt n))
     | (NReal r, NDec d) =>
         if Real.isNan r then NONE
         else if not (Real.isFinite r) then SOME (if Real.signBit r then LESS else GREATER)
         else
-          let val (u, s) = decimalToParts d
-          in SOME (compareFiniteRealParts (r, u, s)) end
+          let val (sgn, uStr, s) = decimalToDigits d
+          in SOME (compareFiniteRealDigits (r, sgn, uStr, s)) end
     | (NDec d, NReal r) =>
         Option.map flipOrder (compareNumRep (NReal r, NDec d))
 

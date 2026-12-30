@@ -163,6 +163,22 @@ struct
       {width = w, height = h}
     end
 
+  fun safeRound (x : real) : int =
+    if not (Real.isFinite x) then 0
+    else if x >= 1.0e8 then 100000000
+    else if x <= ~1.0e8 then ~100000000
+    else Real.round x
+
+  fun mod4 (x : int) : int =
+    let val r = x mod 4
+    in if r < 0 then r + 4 else r end
+
+  fun maxDimVec (defaultSz : G.size, sizes : G.size vector) : real =
+    Vector.foldl (fn (sz : G.size, acc) =>
+      Real.max (acc, Real.max (#width sz, #height sz)))
+      (Real.max (#width defaultSz, #height defaultSz))
+      sizes
+
   fun boxFromCenter (c : G.point, sz : G.size) : G.box = {
     minX = #x c - 0.5 * #width sz,
     minY = #y c - 0.5 * #height sz,
@@ -502,7 +518,7 @@ struct
               List.app (fn ng => nodesAcc := translateNodeGeom (dx, dy, ng) :: !nodesAcc) (#nodes cr);
               List.app (fn pg => portsAcc := translatePortGeom (dx, dy, pg) :: !portsAcc) (#ports cr);
               List.app (fn eg => edgesAcc := translateEdgeGeom (dx, dy, eg) :: !edgesAcc) (#edges cr);
-              dummiesAcc := !dummiesAcc @ (#crossingDummyNodes cr);
+              List.app (fn d => dummiesAcc := d :: !dummiesAcc) (#crossingDummyNodes cr);
               List.app (fn p => cPtsAcc := G.pt (#x p + dx, #y p + dy) :: !cPtsAcc) (#crossingPoints cr);
               cCount := !cCount + #crossingCount cr;
               bCount := !bCount + #bendCount cr;
@@ -515,7 +531,7 @@ struct
             nodes = List.rev (!nodesAcc),
             ports = List.rev (!portsAcc),
             edges = List.rev (!edgesAcc),
-            crossingDummyNodes = !dummiesAcc,
+            crossingDummyNodes = List.rev (!dummiesAcc),
             crossingPoints = List.rev (!cPtsAcc),
             crossingCount = !cCount,
             bendCount = !bCount,
@@ -541,8 +557,11 @@ struct
         val outAdj = Array.array (nVars, ([] : (int * real) list))
         val () = List.app (fn {u, v, gap, ...} =>
           if u <> v andalso u >= 0 andalso u < nVars andalso v >= 0 andalso v < nVars then
-            (Array.update (inDeg, v, Array.sub (inDeg, v) + 1);
-             Array.update (outAdj, u, (v, Real.max (0.0, gap)) :: Array.sub (outAdj, u)))
+            let val g = if Real.isFinite gap then Real.max (0.0, gap) else 0.0
+            in
+              Array.update (inDeg, v, Array.sub (inDeg, v) + 1);
+              Array.update (outAdj, u, (v, g) :: Array.sub (outAdj, u))
+            end
           else ()) constraints
         val q = DynArray.new (nVars, 0)
         val () =
@@ -591,12 +610,17 @@ struct
                 val vars = Vector.tabulate (nVars, fn i => {desired = Vector.sub (desVec, i), weight = 1.0})
                 val seps = List.mapPartial (fn {u, v, gap, ...} =>
                   if u = v orelse u < 0 orelse u >= nVars orelse v < 0 orelse v >= nVars then NONE
-                  else SOME {left = u, right = v, gap = Real.max (0.0, gap)}) constraints
+                  else SOME {left = u, right = v, gap = if Real.isFinite gap then Real.max (0.0, gap) else 0.0}) constraints
                 val xs = Geom2dMesh.vpscSolve {vars = vars, sepConstraints = seps}
-                val minX = Vector.foldl Real.min Real.posInf xs
-                val shift = if Real.isFinite minX then ~minX else 0.0
               in
-                Vector.map (fn x => x + shift) xs
+                if Vector.all Real.isFinite xs then
+                  let
+                    val minX = Vector.foldl Real.min Real.posInf xs
+                    val shift = if Real.isFinite minX then ~minX else 0.0
+                  in
+                    Vector.map (fn x => x + shift) xs
+                  end
+                else Array.vector longest
               end
           | CompactFlow =>
               let
@@ -612,8 +636,8 @@ struct
                   if u = v orelse u < 0 orelse u >= nVars orelse v < 0 orelse v >= nVars then ()
                   else
                     let
-                      val w = Real.max (1.0e~4, weight)
-                      val g = Real.max (0.0, gap)
+                      val w = if Real.isFinite weight then Real.max (1.0e~4, weight) else 1.0e~4
+                      val g = if Real.isFinite gap then Real.max (0.0, gap) else 0.0
                     in
                       Array.update (sup, v, Array.sub (sup, v) + w);
                       Array.update (sup, u, Array.sub (sup, u) - w);
@@ -643,10 +667,15 @@ struct
                       GraphFlow.McfOptimal =>
                         let
                           val pots = #potentials res
-                          val minP = Vector.foldl Real.min Real.posInf pots
-                          val shift = if Real.isFinite minP then ~minP else 0.0
                         in
-                          Vector.map (fn x => x + shift) pots
+                          if Vector.all Real.isFinite pots then
+                            let
+                              val minP = Vector.foldl Real.min Real.posInf pots
+                              val shift = if Real.isFinite minP then ~minP else 0.0
+                            in
+                              Vector.map (fn x => x + shift) pots
+                            end
+                          else Array.vector longest
                         end
                     | _ => Array.vector longest
                   end
@@ -674,8 +703,8 @@ struct
           val box = {minX = 0.0, minY = 0.0, maxX = #width sz, maxY = #height sz}
           val center = G.boxCenter box
           val ng = {node = Vector.sub (toOrig, 0), box = box, center = center, shape = shp}
-          val loopEdges = List.map (fn (idx, lp) =>
-            routeSelfLoop (#origEdge lp, box, idx, step)) (List.tabulate (List.length (#selfLoops comp), fn i => (i, List.nth (#selfLoops comp, i))))
+          val loopEdges = listMapi (fn (idx, lp) =>
+            routeSelfLoop (#origEdge lp, box, idx, step)) (#selfLoops comp)
         in
           {
             nodes = [ng], ports = [], edges = loopEdges,
@@ -866,12 +895,16 @@ struct
                     val ba = Array.sub (bendArcIdx, d)
                     val za = Array.sub (zeroBendArcIdx, d)
                     val tw = GraphEmbed.twin (workEmb, d)
-                    val extra = if ca >= 0 then Real.round (Vector.sub (edgeFlows, ca)) else 0
-                    val zeroUsed = if za >= 0 then Real.round (Vector.sub (edgeFlows, za)) else 0
-                    val b = if ba >= 0 then Real.round (Vector.sub (edgeFlows, ba)) else 0
+                    val extra = if ca >= 0 then safeRound (Vector.sub (edgeFlows, ca)) else 0
+                    val zeroUsed =
+                      if za >= 0 then Int.min (1, Int.max (0, safeRound (Vector.sub (edgeFlows, za))))
+                      else 0
+                    val b =
+                      if ba >= 0 then Int.min (1024, Int.max (0, safeRound (Vector.sub (edgeFlows, ba))))
+                      else 0
                   in
-                    Array.update (alphaArr, d, Int.max (0, 1 + extra - zeroUsed));
-                    Array.update (bendsArr, d, Array.sub (bendsArr, d) + Int.max (0, b));
+                    Array.update (alphaArr, d, Int.min (4, Int.max (0, 1 + extra - zeroUsed)));
+                    Array.update (bendsArr, d, Array.sub (bendsArr, d) + b);
                     if zeroUsed > 0 then
                       Array.update (bendsArr, tw, Array.sub (bendsArr, tw) + zeroUsed)
                     else ();
@@ -906,9 +939,9 @@ struct
                                     val nx = GraphEmbed.next (workEmb, cur)
                                     val bL = Array.sub (bendsArr, cur)
                                     val bR = Array.sub (bendsArr, tw)
-                                    val arrDir = (curDir + bL - bR + 400) mod 4
-                                    val twDir = (arrDir + 2) mod 4
-                                    val nxDir = (arrDir + 2 - Array.sub (alphaArr, nx) + 400) mod 4
+                                    val arrDir = mod4 (curDir + bL - bR)
+                                    val twDir = mod4 (arrDir + 2)
+                                    val nxDir = mod4 (arrDir + 2 - Array.sub (alphaArr, nx))
                                   in
                                     if Array.sub (dartDir, tw) < 0 then
                                       (Array.update (dartDir, tw, twDir); DynArray.push (bfsQ, tw))
@@ -1033,10 +1066,23 @@ struct
                             val dVec = Vector.fromList rawDs
                             val k = Vector.length dVec
                             fun findBreak i =
-                              if i >= k then 0
+                              if i >= k then ~1
                               else if dirOf (Vector.sub (dVec, i)) <> dirOf (Vector.sub (dVec, (i + k - 1) mod k)) then i
                               else findBreak (i + 1)
-                            val bIdx = findBreak 0
+                            val bIdx =
+                              case findBreak 0 of
+                                ~1 =>
+                                  let
+                                    fun findCornerGap i =
+                                      if i >= k then 0
+                                      else
+                                        let val prevD = Vector.sub (dVec, (i + k - 1) mod k)
+                                        in
+                                          if Array.sub (alphaArr, Vector.sub (dartMapToWork, prevD)) > 0 then i
+                                          else findCornerGap (i + 1)
+                                        end
+                                  in findCornerGap 0 end
+                              | idx => idx
                           in
                             List.tabulate (k, fn i => Vector.sub (dVec, (bIdx + i) mod k))
                           end
@@ -1153,11 +1199,12 @@ struct
                     val bR = Array.sub (bendsArr, wd1)
                     val initDir = Array.sub (dartDir, wd0)
 
-                    (* Build sequence of (turnStep, dirAfter) along d0 *)
+                    (* Build sequence of (turnStep, dirAfter) along d0.
+                       When both bR > 0 and bL > 0 (Kandinsky 0-angle arcs at both
+                       endpoints), emit the right (-1) turns near u0 followed by
+                       the left (+1) turns near v0 so net turn = bL - bR matches dartDir. *)
                     val bendSteps =
-                      if bL > 0 then List.tabulate (bL, fn _ => 1)
-                      else if bR > 0 then List.tabulate (bR, fn _ => ~1)
-                      else []
+                      List.tabulate (bR, fn _ => ~1) @ List.tabulate (bL, fn _ => 1)
 
                     fun trace (curV, curDir, [], accVs) =
                           let
@@ -1290,6 +1337,7 @@ struct
           val finalTx = ref (fn (_ : int) => 0)
           val finalTy = ref (fn (_ : int) => 0)
 
+          val maxRepairIter = Int.min (12, #maxIterations (#limits opts))
           val () =
             let
               fun solveIter iter =
@@ -1299,7 +1347,7 @@ struct
                   val ys = solve1dCompact (#compactor opts, nyT, yCons, NONE)
                   val () = (finalXs := xs; finalYs := ys; finalTx := tx; finalTy := ty)
                 in
-                  if iter >= 12 then ()
+                  if iter >= maxRepairIter then ()
                   else
                     let
                       val xAdj = Array.array (nxT, ([] : int list))
@@ -1340,114 +1388,200 @@ struct
                              true)
                         end
 
+                      (* Precompute node boxes; use exact encounter order for small/medium components
+                         (n <= 128) to keep greedy DAG repair deterministic/stable, and X-sorted
+                         sweep-line pruning for large graphs to avoid quadratic blowup. *)
+                      val nodeBoxes = Vector.tabulate (n, fn u =>
+                        (coordX (Array.sub (nodeSW, u)),
+                         coordX (Array.sub (nodeSE, u)),
+                         coordY (Array.sub (nodeSW, u)),
+                         coordY (Array.sub (nodeNW, u))))
+                      val halfNsep = 0.5 * nsep
+
+                      fun resolveNodePair (u : int, v : int) : unit =
+                        let
+                          val (uL, uR, uB, uT) = Vector.sub (nodeBoxes, u)
+                          val (vL, vR, vB, vT) = Vector.sub (nodeBoxes, v)
+                          val ox = Real.min (uR, vR) - Real.max (uL, vL)
+                          val oy = Real.min (uT, vT) - Real.max (uB, vB)
+                        in
+                          if ox > ~halfNsep andalso oy > ~halfNsep then
+                            let
+                              val uCx = 0.5 * (uL + uR)
+                              val vCx = 0.5 * (vL + vR)
+                              val uCy = 0.5 * (uB + uT)
+                              val vCy = 0.5 * (vB + vT)
+                              val ok =
+                                if Real.abs (uCx - vCx) >= Real.abs (uCy - vCy) then
+                                  if uCx <= vCx then
+                                    tryAddX (Array.sub (nodeSE, u), Array.sub (nodeSW, v), nsep)
+                                    orelse tryAddX (Array.sub (nodeSE, v), Array.sub (nodeSW, u), nsep)
+                                  else
+                                    tryAddX (Array.sub (nodeSE, v), Array.sub (nodeSW, u), nsep)
+                                    orelse tryAddX (Array.sub (nodeSE, u), Array.sub (nodeSW, v), nsep)
+                                else if uCy <= vCy then
+                                  tryAddY (Array.sub (nodeNW, u), Array.sub (nodeSW, v), nsep)
+                                  orelse tryAddY (Array.sub (nodeNW, v), Array.sub (nodeSW, u), nsep)
+                                else
+                                  tryAddY (Array.sub (nodeNW, v), Array.sub (nodeSW, u), nsep)
+                                  orelse tryAddY (Array.sub (nodeNW, u), Array.sub (nodeSW, v), nsep)
+                              val _ = ok
+                            in () end
+                          else ()
+                        end
+
+                      val useNodeSweep = n > 128
+                      val maxNodeBoxW =
+                        if useNodeSweep then
+                          Vector.foldl (fn ((l, r, _, _), a) => Real.max (a, r - l)) 0.0 nodeBoxes
+                        else 0.0
+                      val nodeXOrd =
+                        if useNodeSweep then
+                          Vector.fromList (ListSort.sort (fn (a, b) =>
+                            let
+                              val la = #1 (Vector.sub (nodeBoxes, a))
+                              val lb = #1 (Vector.sub (nodeBoxes, b))
+                            in
+                              case Real.compare (la, lb) of
+                                EQUAL => Int.compare (a, b)
+                              | ord => ord
+                            end) (List.tabulate (n, fn i => i)))
+                        else Vector.fromList []
+
                       (* 1. Check node-node box overlaps *)
                       val () =
-                        let
-                          fun chkU u =
-                            if u >= n then ()
-                            else
-                              let
-                                val uL = coordX (Array.sub (nodeSW, u))
-                                val uR = coordX (Array.sub (nodeSE, u))
-                                val uB = coordY (Array.sub (nodeSW, u))
-                                val uT = coordY (Array.sub (nodeNW, u))
-                                fun chkV v =
-                                  if v >= n then ()
-                                  else
-                                    let
-                                      val vL = coordX (Array.sub (nodeSW, v))
-                                      val vR = coordX (Array.sub (nodeSE, v))
-                                      val vB = coordY (Array.sub (nodeSW, v))
-                                      val vT = coordY (Array.sub (nodeNW, v))
-                                      val ox = Real.min (uR, vR) - Real.max (uL, vL)
-                                      val oy = Real.min (uT, vT) - Real.max (uB, vB)
-                                    in
-                                      if ox > ~0.5 * nsep andalso oy > ~0.5 * nsep then
-                                        let
-                                          val uCx = 0.5 * (uL + uR)
-                                          val vCx = 0.5 * (vL + vR)
-                                          val uCy = 0.5 * (uB + uT)
-                                          val vCy = 0.5 * (vB + vT)
-                                          val ok =
-                                            if Real.abs (uCx - vCx) >= Real.abs (uCy - vCy) then
-                                              if uCx <= vCx then
-                                                tryAddX (Array.sub (nodeSE, u), Array.sub (nodeSW, v), nsep)
-                                                orelse tryAddX (Array.sub (nodeSE, v), Array.sub (nodeSW, u), nsep)
-                                              else
-                                                tryAddX (Array.sub (nodeSE, v), Array.sub (nodeSW, u), nsep)
-                                                orelse tryAddX (Array.sub (nodeSE, u), Array.sub (nodeSW, v), nsep)
-                                            else if uCy <= vCy then
-                                              tryAddY (Array.sub (nodeNW, u), Array.sub (nodeSW, v), nsep)
-                                              orelse tryAddY (Array.sub (nodeNW, v), Array.sub (nodeSW, u), nsep)
-                                            else
-                                              tryAddY (Array.sub (nodeNW, v), Array.sub (nodeSW, u), nsep)
-                                              orelse tryAddY (Array.sub (nodeNW, u), Array.sub (nodeSW, v), nsep)
-                                          val _ = ok
-                                        in () end
-                                      else ();
-                                      chkV (v + 1)
-                                    end
-                              in
-                                chkV (u + 1);
-                                chkU (u + 1)
-                              end
-                        in chkU 0 end
+                        if not useNodeSweep then
+                          let
+                            fun chkU u =
+                              if u >= n then ()
+                              else
+                                let
+                                  fun chkV v =
+                                    if v >= n then ()
+                                    else (resolveNodePair (u, v); chkV (v + 1))
+                                in
+                                  chkV (u + 1);
+                                  chkU (u + 1)
+                                end
+                          in chkU 0 end
+                        else
+                          let
+                            fun chkIdx idx =
+                              if idx >= n then ()
+                              else
+                                let
+                                  val u = Vector.sub (nodeXOrd, idx)
+                                  val (_, uR, _, _) = Vector.sub (nodeBoxes, u)
+                                  val xLimit = uR + halfNsep
+                                  fun chkJdx jdx =
+                                    if jdx >= n then ()
+                                    else
+                                      let
+                                        val v = Vector.sub (nodeXOrd, jdx)
+                                        val (vL, _, _, _) = Vector.sub (nodeBoxes, v)
+                                      in
+                                        if vL >= xLimit then ()
+                                        else (resolveNodePair (u, v); chkJdx (jdx + 1))
+                                      end
+                                in
+                                  chkJdx (idx + 1);
+                                  chkIdx (idx + 1)
+                                end
+                          in chkIdx 0 end
 
                       (* 2. Check segment vs non-incident node box interior collisions *)
+                      val nSeg = DynArray.length orthoSegs
+                      val segInfos = Vector.tabulate (nSeg, fn i =>
+                        let
+                          val s = DynArray.sub (orthoSegs, i)
+                          val su = #u s
+                          val sv = #v s
+                          val x0 = Real.min (coordX su, coordX sv)
+                          val x1 = Real.max (coordX su, coordX sv)
+                          val y0 = Real.min (coordY su, coordY sv)
+                          val y1 = Real.max (coordY su, coordY sv)
+                          val isH = (#dir s = 0 orelse #dir s = 2)
+                        in
+                          (i, s, isH, x0, x1, y0, y1)
+                        end)
+
+                      fun resolveSegNode (su : int, isHoriz : bool, sx0 : real, sx1 : real,
+                                          sy0 : real, sy1 : real, u : int) : unit =
+                        let
+                          val (uL, uR, uB, uT) = Vector.sub (nodeBoxes, u)
+                          val hitX = sx1 > uL + 1.0e~4 andalso sx0 < uR - 1.0e~4
+                          val hitY = sy1 > uB + 1.0e~4 andalso sy0 < uT - 1.0e~4
+                        in
+                          if hitX andalso hitY then
+                            if isHoriz then
+                              let
+                                val uMidY = 0.5 * (uB + uT)
+                                val _ =
+                                  if sy0 >= uMidY then
+                                    tryAddY (Array.sub (nodeNW, u), su, 0.5 * nsep)
+                                    orelse tryAddY (su, Array.sub (nodeSW, u), 0.5 * nsep)
+                                  else
+                                    tryAddY (su, Array.sub (nodeSW, u), 0.5 * nsep)
+                                    orelse tryAddY (Array.sub (nodeNW, u), su, 0.5 * nsep)
+                              in () end
+                            else
+                              let
+                                val uMidX = 0.5 * (uL + uR)
+                                val _ =
+                                  if sx0 >= uMidX then
+                                    tryAddX (Array.sub (nodeSE, u), su, 0.5 * nsep)
+                                    orelse tryAddX (su, Array.sub (nodeSW, u), 0.5 * nsep)
+                                  else
+                                    tryAddX (su, Array.sub (nodeSW, u), 0.5 * nsep)
+                                    orelse tryAddX (Array.sub (nodeSE, u), su, 0.5 * nsep)
+                              in () end
+                          else ()
+                        end
+
+                      fun lowerBoundNodeX (target : real) : int =
+                        let
+                          fun bs (lo, hi) =
+                            if lo >= hi then lo
+                            else
+                              let
+                                val mid = lo + (hi - lo) div 2
+                                val u = Vector.sub (nodeXOrd, mid)
+                              in
+                                if #1 (Vector.sub (nodeBoxes, u)) < target then bs (mid + 1, hi)
+                                else bs (lo, mid)
+                              end
+                        in bs (0, n) end
+
                       val () =
                         let
-                          val nSeg = DynArray.length orthoSegs
                           fun chkSeg i =
                             if i >= nSeg then ()
                             else
                               let
-                                val s = DynArray.sub (orthoSegs, i)
+                                val (_, s, isHoriz, sx0, sx1, sy0, sy1) = Vector.sub (segInfos, i)
                                 val su = #u s
-                                val sv = #v s
-                                val sx0 = Real.min (coordX su, coordX sv)
-                                val sx1 = Real.max (coordX su, coordX sv)
-                                val sy0 = Real.min (coordY su, coordY sv)
-                                val sy1 = Real.max (coordY su, coordY sv)
-                                val isHoriz = (#dir s = 0 orelse #dir s = 2)
-                                fun chkNode u =
-                                  if u >= n then ()
-                                  else
-                                    let
-                                      val uL = coordX (Array.sub (nodeSW, u))
-                                      val uR = coordX (Array.sub (nodeSE, u))
-                                      val uB = coordY (Array.sub (nodeSW, u))
-                                      val uT = coordY (Array.sub (nodeNW, u))
-                                      val hitX = sx1 > uL + 1.0e~4 andalso sx0 < uR - 1.0e~4
-                                      val hitY = sy1 > uB + 1.0e~4 andalso sy0 < uT - 1.0e~4
-                                    in
-                                      if hitX andalso hitY then
-                                        if isHoriz then
-                                          let
-                                            val uMidY = 0.5 * (uB + uT)
-                                            val _ =
-                                              if sy0 >= uMidY then
-                                                tryAddY (Array.sub (nodeNW, u), su, 0.5 * nsep)
-                                                orelse tryAddY (su, Array.sub (nodeSW, u), 0.5 * nsep)
-                                              else
-                                                tryAddY (su, Array.sub (nodeSW, u), 0.5 * nsep)
-                                                orelse tryAddY (Array.sub (nodeNW, u), su, 0.5 * nsep)
-                                          in () end
-                                        else
-                                          let
-                                            val uMidX = 0.5 * (uL + uR)
-                                            val _ =
-                                              if sx0 >= uMidX then
-                                                tryAddX (Array.sub (nodeSE, u), su, 0.5 * nsep)
-                                                orelse tryAddX (su, Array.sub (nodeSW, u), 0.5 * nsep)
-                                              else
-                                                tryAddX (su, Array.sub (nodeSW, u), 0.5 * nsep)
-                                                orelse tryAddX (Array.sub (nodeSE, u), su, 0.5 * nsep)
-                                          in () end
-                                      else ();
-                                      chkNode (u + 1)
-                                    end
                               in
-                                chkNode 0;
+                                if not useNodeSweep then
+                                  let
+                                    fun chkNode u =
+                                      if u >= n then ()
+                                      else (resolveSegNode (su, isHoriz, sx0, sx1, sy0, sy1, u); chkNode (u + 1))
+                                  in chkNode 0 end
+                                else
+                                  let
+                                    val startIdx = lowerBoundNodeX (sx0 + 1.0e~4 - maxNodeBoxW)
+                                    val xStop = sx1 - 1.0e~4
+                                    fun chkNodeIdx idx =
+                                      if idx >= n then ()
+                                      else
+                                        let
+                                          val u = Vector.sub (nodeXOrd, idx)
+                                          val (uL, _, _, _) = Vector.sub (nodeBoxes, u)
+                                        in
+                                          if uL >= xStop then ()
+                                          else (resolveSegNode (su, isHoriz, sx0, sx1, sy0, sy1, u); chkNodeIdx (idx + 1))
+                                        end
+                                  in chkNodeIdx startIdx end;
                                 chkSeg (i + 1)
                               end
                         in chkSeg 0 end
@@ -1455,96 +1589,119 @@ struct
                       (* 3. Check collinear/near-parallel segments and unintended H-vs-V crossings *)
                       val () =
                         let
-                          val nSeg = DynArray.length orthoSegs
-                          fun chkPair i =
-                            if i >= nSeg then ()
-                            else
-                              let
-                                val si = DynArray.sub (orthoSegs, i)
-                                val iH = (#dir si = 0 orelse #dir si = 2)
-                                val iX0 = Real.min (coordX (#u si), coordX (#v si))
-                                val iX1 = Real.max (coordX (#u si), coordX (#v si))
-                                val iY0 = Real.min (coordY (#u si), coordY (#v si))
-                                val iY1 = Real.max (coordY (#u si), coordY (#v si))
-                                fun chkJ j =
-                                  if j >= nSeg then ()
-                                  else
-                                    let
-                                      val sj = DynArray.sub (orthoSegs, j)
-                                      val jH = (#dir sj = 0 orelse #dir sj = 2)
-                                      val shared =
-                                        #u si = #u sj orelse #u si = #v sj
-                                        orelse #v si = #u sj orelse #v si = #v sj
-                                    in
-                                      if not shared then
-                                        let
-                                          val jX0 = Real.min (coordX (#u sj), coordX (#v sj))
-                                          val jX1 = Real.max (coordX (#u sj), coordX (#v sj))
-                                          val jY0 = Real.min (coordY (#u sj), coordY (#v sj))
-                                          val jY1 = Real.max (coordY (#u sj), coordY (#v sj))
+                          val segMargin = 0.45 * nsep
+                          fun resolveSegPair (infoI : int * oseg * bool * real * real * real * real,
+                                              infoJ : int * oseg * bool * real * real * real * real) : unit =
+                            let
+                              val (_, si, iH, iX0, iX1, iY0, iY1) = infoI
+                              val (_, sj, jH, jX0, jX1, jY0, jY1) = infoJ
+                              val shared =
+                                #u si = #u sj orelse #u si = #v sj
+                                orelse #v si = #u sj orelse #v si = #v sj
+                            in
+                              if not shared then
+                                if iH = jH then
+                                  let
+                                    val ovPar =
+                                      if iH then Real.min (iX1, jX1) - Real.max (iX0, jX0)
+                                      else Real.min (iY1, jY1) - Real.max (iY0, jY0)
+                                    val distPerp =
+                                      if iH then Real.abs (iY0 - jY0)
+                                      else Real.abs (iX0 - jX0)
+                                  in
+                                    if ovPar > 1.0e~4 andalso distPerp < segMargin then
+                                      if iH then
+                                        if iY0 <= jY0 then
+                                          ignore (tryAddY (#u si, #u sj, 0.5 * nsep) orelse tryAddY (#u sj, #u si, 0.5 * nsep))
+                                        else
+                                          ignore (tryAddY (#u sj, #u si, 0.5 * nsep) orelse tryAddY (#u si, #u sj, 0.5 * nsep))
+                                      else
+                                        if iX0 <= jX0 then
+                                          ignore (tryAddX (#u si, #u sj, 0.5 * nsep) orelse tryAddX (#u sj, #u si, 0.5 * nsep))
+                                        else
+                                          ignore (tryAddX (#u sj, #u si, 0.5 * nsep) orelse tryAddX (#u si, #u sj, 0.5 * nsep))
+                                    else ()
+                                  end
+                                else
+                                  (* H vs V crossing outside crossing dummy vertices *)
+                                  let
+                                    val (hS, vS, hx0, hx1, hy, vx, vy0, vy1) =
+                                      if iH then (si, sj, iX0, iX1, iY0, jX0, jY0, jY1)
+                                      else (sj, si, jX0, jX1, jY0, iX0, iY0, iY1)
+                                  in
+                                    if hx0 + 1.0e~4 < vx andalso vx < hx1 - 1.0e~4
+                                       andalso vy0 + 1.0e~4 < hy andalso hy < vy1 - 1.0e~4
+                                    then
+                                      let
+                                        val (hLeft, hRight) =
+                                          if coordX (#u hS) <= coordX (#v hS) then (#u hS, #v hS) else (#v hS, #u hS)
+                                        val (vBot, vTop) =
+                                          if coordY (#u vS) <= coordY (#v vS) then (#u vS, #v vS) else (#v vS, #u vS)
+                                      in
+                                        ignore (
+                                          (if vx - hx0 <= hx1 - vx then
+                                             tryAddX (#u vS, hLeft, 0.5 * nsep)
+                                           else tryAddX (hRight, #u vS, 0.5 * nsep))
+                                          orelse
+                                          (if hy - vy0 <= vy1 - hy then
+                                             tryAddY (#u hS, vBot, 0.5 * nsep)
+                                           else tryAddY (vTop, #u hS, 0.5 * nsep))
+                                          orelse tryAddY (vTop, #u hS, 0.5 * nsep)
+                                          orelse tryAddY (#u hS, vBot, 0.5 * nsep)
+                                          orelse tryAddX (#u vS, hLeft, 0.5 * nsep)
+                                          orelse tryAddX (hRight, #u vS, 0.5 * nsep))
+                                      end
+                                    else ()
+                                  end
+                              else ()
+                            end
+                        in
+                          if nSeg <= 256 then
+                            let
+                              fun chkPair i =
+                                if i >= nSeg then ()
+                                else
+                                  let
+                                    val infoI = Vector.sub (segInfos, i)
+                                    fun chkJ j =
+                                      if j >= nSeg then ()
+                                      else (resolveSegPair (infoI, Vector.sub (segInfos, j)); chkJ (j + 1))
+                                  in
+                                    chkJ (i + 1);
+                                    chkPair (i + 1)
+                                  end
+                            in chkPair 0 end
+                          else
+                            let
+                              val segXOrd = Vector.fromList (ListSort.sort (fn (a, b) =>
+                                let
+                                  val xa = #4 (Vector.sub (segInfos, a))
+                                  val xb = #4 (Vector.sub (segInfos, b))
+                                in
+                                  case Real.compare (xa, xb) of
+                                    EQUAL => Int.compare (a, b)
+                                  | ord => ord
+                                end) (List.tabulate (nSeg, fn i => i)))
+                              fun chkPair idx =
+                                if idx >= nSeg then ()
+                                else
+                                  let
+                                    val infoI = Vector.sub (segInfos, Vector.sub (segXOrd, idx))
+                                    val xStop = #5 infoI + segMargin
+                                    fun chkJ jdx =
+                                      if jdx >= nSeg then ()
+                                      else
+                                        let val infoJ = Vector.sub (segInfos, Vector.sub (segXOrd, jdx))
                                         in
-                                          if iH = jH then
-                                            let
-                                              val ovPar =
-                                                if iH then Real.min (iX1, jX1) - Real.max (iX0, jX0)
-                                                else Real.min (iY1, jY1) - Real.max (iY0, jY0)
-                                              val distPerp =
-                                                if iH then Real.abs (iY0 - jY0)
-                                                else Real.abs (iX0 - jX0)
-                                            in
-                                              if ovPar > 1.0e~4 andalso distPerp < 0.45 * nsep then
-                                                if iH then
-                                                  if iY0 <= jY0 then
-                                                    ignore (tryAddY (#u si, #u sj, 0.5 * nsep) orelse tryAddY (#u sj, #u si, 0.5 * nsep))
-                                                  else
-                                                    ignore (tryAddY (#u sj, #u si, 0.5 * nsep) orelse tryAddY (#u si, #u sj, 0.5 * nsep))
-                                                else
-                                                  if iX0 <= jX0 then
-                                                    ignore (tryAddX (#u si, #u sj, 0.5 * nsep) orelse tryAddX (#u sj, #u si, 0.5 * nsep))
-                                                  else
-                                                    ignore (tryAddX (#u sj, #u si, 0.5 * nsep) orelse tryAddX (#u si, #u sj, 0.5 * nsep))
-                                              else ()
-                                            end
-                                          else
-                                            (* H vs V crossing outside crossing dummy vertices *)
-                                            let
-                                              val (hS, vS, hx0, hx1, hy, vx, vy0, vy1) =
-                                                if iH then (si, sj, iX0, iX1, iY0, jX0, jY0, jY1)
-                                                else (sj, si, jX0, jX1, jY0, iX0, iY0, iY1)
-                                            in
-                                              if hx0 + 1.0e~4 < vx andalso vx < hx1 - 1.0e~4
-                                                 andalso vy0 + 1.0e~4 < hy andalso hy < vy1 - 1.0e~4
-                                              then
-                                                let
-                                                  val (hLeft, hRight) =
-                                                    if coordX (#u hS) <= coordX (#v hS) then (#u hS, #v hS) else (#v hS, #u hS)
-                                                  val (vBot, vTop) =
-                                                    if coordY (#u vS) <= coordY (#v vS) then (#u vS, #v vS) else (#v vS, #u vS)
-                                                in
-                                                  ignore (
-                                                    (if vx - hx0 <= hx1 - vx then
-                                                       tryAddX (#u vS, hLeft, 0.5 * nsep)
-                                                     else tryAddX (hRight, #u vS, 0.5 * nsep))
-                                                    orelse
-                                                    (if hy - vy0 <= vy1 - hy then
-                                                       tryAddY (#u hS, vBot, 0.5 * nsep)
-                                                     else tryAddY (vTop, #u hS, 0.5 * nsep))
-                                                    orelse tryAddY (vTop, #u hS, 0.5 * nsep)
-                                                    orelse tryAddY (#u hS, vBot, 0.5 * nsep)
-                                                    orelse tryAddX (#u vS, hLeft, 0.5 * nsep)
-                                                    orelse tryAddX (hRight, #u vS, 0.5 * nsep))
-                                                end
-                                              else ()
-                                            end
+                                          if #4 infoJ >= xStop then ()
+                                          else (resolveSegPair (infoI, infoJ); chkJ (jdx + 1))
                                         end
-                                      else ();
-                                      chkJ (j + 1)
-                                    end
-                              in
-                                chkJ (i + 1);
-                                chkPair (i + 1)
-                              end
-                        in chkPair 0 end
+                                  in
+                                    chkJ (idx + 1);
+                                    chkPair (idx + 1)
+                                  end
+                            in chkPair 0 end
+                        end
                     in
                       if !added then solveIter (iter + 1) else ()
                     end
@@ -1654,7 +1811,7 @@ struct
           val nodeVec = Vector.fromList nodeGeoms
           val loopEdges = listMapi (fn (idx, lp) =>
             routeSelfLoop (#origEdge lp, #box (Vector.sub (nodeVec, #localU lp)), idx, step))
-            (List.map (fn x => x) (#selfLoops comp))
+            (#selfLoops comp)
           val allEdges = edgeGeoms @ loopEdges
 
           val cDummyIds = List.map (fn (cn : GraphPlanar.crossing_node) => #node cn) crossList
@@ -2045,32 +2202,69 @@ struct
         let
           val boxes = Vector.tabulate (n, fn u =>
             boxFromCenter (Vector.sub (cs, u), Vector.sub (#localSizes comp, u)))
-          fun chkBoxOverlap u =
-            if u >= n then false
+          val maxBoxW = Vector.foldl (fn (b : G.box, a) => Real.max (a, #maxX b - #minX b)) 0.0 boxes
+          val xOrd = Vector.fromList (ListSort.sort (fn (a, b) =>
+            case Real.compare (#minX (Vector.sub (boxes, a)), #minX (Vector.sub (boxes, b))) of
+              EQUAL => Int.compare (a, b)
+            | ord => ord) (List.tabulate (n, fn i => i)))
+          fun chkBoxOverlap idx =
+            if idx >= n then false
             else
               let
+                val u = Vector.sub (xOrd, idx)
                 val bu = Vector.sub (boxes, u)
-                fun chkV v =
-                  if v >= n then false
+                val xStop = #maxX bu - 1.0e~6
+                fun chkV jdx =
+                  if jdx >= n then false
                   else
-                    (case G.intersectBox (bu, Vector.sub (boxes, v)) of
-                       SOME ov => (#maxX ov - #minX ov > 1.0e~6 andalso #maxY ov - #minY ov > 1.0e~6)
-                                  orelse chkV (v + 1)
-                     | NONE => chkV (v + 1))
+                    let
+                      val v = Vector.sub (xOrd, jdx)
+                      val bv = Vector.sub (boxes, v)
+                    in
+                      if #minX bv >= xStop then false
+                      else
+                        (case G.intersectBox (bu, bv) of
+                           SOME ov => (#maxX ov - #minX ov > 1.0e~6 andalso #maxY ov - #minY ov > 1.0e~6)
+                                      orelse chkV (jdx + 1)
+                         | NONE => chkV (jdx + 1))
+                    end
               in
-                chkV (u + 1) orelse chkBoxOverlap (u + 1)
+                chkV (idx + 1) orelse chkBoxOverlap (idx + 1)
               end
+          fun lowerBoundX (target : real) : int =
+            let
+              fun bs (lo, hi) =
+                if lo >= hi then lo
+                else
+                  let
+                    val mid = lo + (hi - lo) div 2
+                    val w = Vector.sub (xOrd, mid)
+                  in
+                    if #minX (Vector.sub (boxes, w)) < target then bs (mid + 1, hi)
+                    else bs (lo, mid)
+                  end
+            in bs (0, n) end
           fun chkEdgeHits [] = false
             | chkEdgeHits ({localSrc, localDst, ...} :: rest) =
                 let
                   val p0 = Vector.sub (cs, localSrc)
                   val p1 = Vector.sub (cs, localDst)
-                  fun chkN w =
-                    if w >= n then false
-                    else if w = localSrc orelse w = localDst then chkN (w + 1)
-                    else segIntersectsBox (Vector.sub (boxes, w), p0, p1) orelse chkN (w + 1)
+                  val ex0 = Real.min (#x p0, #x p1)
+                  val ex1 = Real.max (#x p0, #x p1)
+                  val startIdx = lowerBoundX (ex0 - maxBoxW)
+                  fun chkN idx =
+                    if idx >= n then false
+                    else
+                      let
+                        val w = Vector.sub (xOrd, idx)
+                        val bw = Vector.sub (boxes, w)
+                      in
+                        if #minX bw > ex1 then false
+                        else if w = localSrc orelse w = localDst then chkN (idx + 1)
+                        else segIntersectsBox (bw, p0, p1) orelse chkN (idx + 1)
+                      end
                 in
-                  chkN 0 orelse chkEdgeHits rest
+                  chkN startIdx orelse chkEdgeHits rest
                 end
         in
           chkBoxOverlap 0 orelse chkEdgeHits (#edges comp)
@@ -2164,7 +2358,7 @@ struct
     let
       val n = #localN comp
       val step = Real.max (#gridStepPt opts,
-        Real.max (#width (#defaultNodeSize opts), #height (#defaultNodeSize opts)) + #nodesepPt opts)
+        maxDimVec (#defaultNodeSize opts, #localSizes comp) + #nodesepPt opts)
     in
       if n <= 2 then
         let
@@ -2327,7 +2521,7 @@ struct
     let
       val n = #localN comp
       val step = Real.max (#gridStepPt opts,
-        Real.max (#width (#defaultNodeSize opts), #height (#defaultNodeSize opts)) + #nodesepPt opts)
+        maxDimVec (#defaultNodeSize opts, #localSizes comp) + #nodesepPt opts)
     in
       if n <= 2 then
         let val cs = Vector.tabulate (n, fn i => G.pt (Real.fromInt i * step, 0.0))
@@ -2428,7 +2622,7 @@ struct
     let
       val n = #localN comp
       val step = Real.max (#gridStepPt opts,
-        Real.max (#width (#defaultNodeSize opts), #height (#defaultNodeSize opts)) + #nodesepPt opts)
+        maxDimVec (#defaultNodeSize opts, #localSizes comp) + #nodesepPt opts)
     in
       if n <= 2 then
         let val cs = Vector.tabulate (n, fn i => G.pt (Real.fromInt i * step, 0.0))
@@ -2448,9 +2642,15 @@ struct
 
           (* Pick largest simple face (most distinct vertices) as convex outer polygon *)
           val fCnt = GraphEmbed.faceCount emb
-          fun uniquePrefix [] = []
-            | uniquePrefix (x :: xs) =
-                if List.exists (fn y => y = x) xs then uniquePrefix xs else x :: uniquePrefix xs
+          fun uniquePrefix (xs : int list) : int list =
+            let
+              fun go ([], _, acc) = List.rev acc
+                | go (x :: rest, seen, acc) =
+                    if IntSet.member (seen, x) then go (rest, seen, acc)
+                    else go (rest, IntSet.add (seen, x), x :: acc)
+            in
+              go (xs, IntSet.empty, [])
+            end
           val outerVerts =
             let
               fun pick (f, best) =
@@ -2548,8 +2748,9 @@ struct
                   entries = !triplets
                 }
                 val dOpts = SparseKrylov.defaultOptions
+                val maxCgIter = Int.min (Int.max (200, 4 * nFree), Int.max (200, #maxIterations (#limits opts)))
                 val cgOpts : SparseKrylov.options = {
-                  rtol = 1.0e~10, atol = 0.0, maxIter = Int.max (200, 4 * nFree),
+                  rtol = 1.0e~10, atol = 0.0, maxIter = maxCgIter,
                   restart = #restart dOpts, outerK = #outerK dOpts,
                   s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
                   btol = #btol dOpts, conlim = #conlim dOpts,
@@ -2568,10 +2769,13 @@ struct
                 fun writeSol i =
                   if i >= nFree then ()
                   else
-                    let val u = DynArray.sub (freeVerts, i)
+                    let
+                      val u = DynArray.sub (freeVerts, i)
+                      val vx = Vector.sub (solX, i)
+                      val vy = Vector.sub (solY, i)
                     in
-                      Array.update (posX, u, Vector.sub (solX, i));
-                      Array.update (posY, u, Vector.sub (solY, i));
+                      Array.update (posX, u, if Real.isFinite vx then vx else 0.0);
+                      Array.update (posY, u, if Real.isFinite vy then vy else 0.0);
                       writeSol (i + 1)
                     end
               in
@@ -2654,18 +2858,39 @@ struct
               val () = List.app (fn {srcD, dstD} =>
                 Array.update (predAdj, dstD, srcD :: Array.sub (predAdj, dstD))) origEdgesDir
 
-              (* Initial X based on planar embedding order *)
+              (* Initial X based on planar embedding order (handles crossing dummies >= n iteratively) *)
               val () =
                 let
-                  val seen = Array.array (n, false)
+                  val nEmb = GraphEmbed.nodeCount emb
+                  val seen = Array.array (nEmb, false)
                   val bfsOrd = DynArray.new (n, 0)
-                  fun visit u =
-                    if Array.sub (seen, u) then ()
+                  val stk = DynArray.new (nEmb, 0)
+                  fun visitFrom start =
+                    if start < 0 orelse start >= nEmb orelse Array.sub (seen, start) then ()
                     else
-                      (Array.update (seen, u, true);
-                       DynArray.push (bfsOrd, u);
-                       List.app (fn d => visit (GraphEmbed.target (emb, d))) (GraphEmbed.vertexDarts (emb, u)))
-                  val () = List.app visit topoOrd
+                      let
+                        val () = DynArray.push (stk, start)
+                        fun dfs () =
+                          if DynArray.length stk = 0 then ()
+                          else
+                            let val u = DynArray.sub (stk, DynArray.length stk - 1)
+                            in
+                              DynArray.pop stk;
+                              if not (Array.sub (seen, u)) then
+                                (Array.update (seen, u, true);
+                                 if u < n then DynArray.push (bfsOrd, u) else ();
+                                 List.app (fn d =>
+                                   let val w = GraphEmbed.target (emb, d)
+                                   in
+                                     if w >= 0 andalso w < nEmb andalso not (Array.sub (seen, w)) then
+                                       DynArray.push (stk, w)
+                                     else ()
+                                   end) (List.rev (GraphEmbed.vertexDarts (emb, u))))
+                              else ();
+                              dfs ()
+                            end
+                      in dfs () end
+                  val () = List.app visitFrom topoOrd
                   val posInPlanar = Array.array (n, 0)
                   val () =
                     let
@@ -2729,7 +2954,9 @@ struct
                                 end)
                               val xs = Geom2dMesh.vpscSolve {vars = vars, sepConstraints = seps}
                             in
-                              Vector.appi (fn (i, x) => Array.update (xInit, Vector.sub (ov, i), x)) xs
+                              if Vector.all Real.isFinite xs then
+                                Vector.appi (fn (i, x) => Array.update (xInit, Vector.sub (ov, i), x)) xs
+                              else ()
                             end
                           else ();
                           doRank (r + 1)
@@ -3026,7 +3253,7 @@ struct
           val tNode = GraphEmbed.target (biEmb, stDart)
 
           (* Compute bipolar st-numbering on biEmb using Even-Tarjan DFS *)
-          val stNum = Array.array (nP, 0)
+          val stNum = Array.array (nP, ~1)
           val () =
             let
               val adjBi = Vector.tabulate (nP, fn u =>
@@ -3148,7 +3375,7 @@ struct
                         val p = Array.sub (par, v)
                         val lw = Array.sub (preToV, Array.sub (low, v))
                       in
-                        if Array.sub (signArr, lw) < 0 then
+                        if p = tNode orelse Array.sub (signArr, lw) < 0 then
                           (insertBefore (v, p); Array.update (signArr, p, 1))
                         else
                           (insertAfterL (v, p); Array.update (signArr, p, ~1));
@@ -3159,9 +3386,18 @@ struct
               val () =
                 let
                   fun assign (cur, idx) =
-                    if cur < 0 then ()
+                    if cur < 0 orelse idx >= nP then idx
+                    else if Array.sub (stNum, cur) >= 0 then idx
                     else (Array.update (stNum, cur, idx); assign (Array.sub (nextL, cur), idx + 1))
-                in assign (!headL, 0) end
+                  val nextIdx = ref (assign (!headL, 0))
+                  fun fillUnvisited u =
+                    if u >= nP then ()
+                    else
+                      (if Array.sub (stNum, u) < 0 then
+                         (Array.update (stNum, u, !nextIdx); nextIdx := !nextIdx + 1)
+                       else ();
+                       fillUnvisited (u + 1))
+                in fillUnvisited 0 end
             in () end
 
           (* Orient every edge in biEmb from lower stNum to higher stNum.
@@ -3379,34 +3615,74 @@ struct
             end)
           val nodeVec = Vector.fromList nodeGeoms
 
-          (* Route every original edge as vertical segment(s) through its crossing chain *)
+          (* Route every original edge as vertical segment(s) through its crossing chain.
+             On planar graphs (single segment), emits a single vertical segment; on non-planar
+             crossing chains, inserts orthogonal horizontal jogs at crossing dummies when X shifts. *)
           val edgeSegChains = #edgeSegments pRes
           val edgeGeoms = List.tabulate (mComp, fn oe =>
             let
               val origInfo = Vector.sub (origEdgeVec, oe)
               val segIds = Vector.sub (edgeSegChains, oe)
-              val segs = List.mapPartial (fn pe =>
-                let
-                  val u = GraphEmbed.origin (biEmb, 2 * pe)
-                  val v = GraphEmbed.target (biEmb, 2 * pe)
-                  val xe = Real.fromInt (Array.sub (xDual, Array.sub (edgeLeftFace, pe))) * colStep
-                  val (uLow, vHigh) =
-                    if Array.sub (yRank, u) <= Array.sub (yRank, v) then (u, v) else (v, u)
-                  val yTop =
-                    if uLow < n then #maxY (#box (Vector.sub (nodeVec, uLow)))
-                    else Array.sub (rankCenterY, Array.sub (yRank, uLow))
-                  val yBot =
-                    if vHigh < n then #minY (#box (Vector.sub (nodeVec, vHigh)))
-                    else Array.sub (rankCenterY, Array.sub (yRank, vHigh))
-                in
-                  if Real.abs (yBot - yTop) <= 1.0e~7 then NONE
-                  else SOME (G.SegLine (G.pt (xe, yTop), G.pt (xe, yBot)))
-                end) segIds
+              val (segs, bends) =
+                case segIds of
+                  [pe] =>
+                    let
+                      val u = GraphEmbed.origin (biEmb, 2 * pe)
+                      val v = GraphEmbed.target (biEmb, 2 * pe)
+                      val xe = Real.fromInt (Array.sub (xDual, Array.sub (edgeLeftFace, pe))) * colStep
+                      val (uLow, vHigh) =
+                        if Array.sub (yRank, u) <= Array.sub (yRank, v) then (u, v) else (v, u)
+                      val yTop =
+                        if uLow < n then #maxY (#box (Vector.sub (nodeVec, uLow)))
+                        else Array.sub (rankCenterY, Array.sub (yRank, uLow))
+                      val yBot =
+                        if vHigh < n then #minY (#box (Vector.sub (nodeVec, vHigh)))
+                        else Array.sub (rankCenterY, Array.sub (yRank, vHigh))
+                    in
+                      if Real.abs (yBot - yTop) <= 1.0e~7 then ([], [])
+                      else ([G.SegLine (G.pt (xe, yTop), G.pt (xe, yBot))], [])
+                    end
+                | _ =>
+                    let
+                      fun collect ([], _, acc) = List.rev acc
+                        | collect (pe :: rest, curNode, acc) =
+                            let
+                              val u = GraphEmbed.origin (biEmb, 2 * pe)
+                              val v = GraphEmbed.target (biEmb, 2 * pe)
+                              val (fromN, toN) = if u = curNode then (u, v) else (v, u)
+                              val xe = Real.fromInt (Array.sub (xDual, Array.sub (edgeLeftFace, pe))) * colStep
+                              val goingDown = Array.sub (yRank, fromN) <= Array.sub (yRank, toN)
+                              val yFrom =
+                                if fromN < n then
+                                  (if goingDown then #maxY (#box (Vector.sub (nodeVec, fromN)))
+                                   else #minY (#box (Vector.sub (nodeVec, fromN))))
+                                else Array.sub (rankCenterY, Array.sub (yRank, fromN))
+                              val yTo =
+                                if toN < n then
+                                  (if goingDown then #minY (#box (Vector.sub (nodeVec, toN)))
+                                   else #maxY (#box (Vector.sub (nodeVec, toN))))
+                                else Array.sub (rankCenterY, Array.sub (yRank, toN))
+                              val pFrom = G.pt (xe, yFrom)
+                              val pTo = G.pt (xe, yTo)
+                              val acc1 =
+                                case acc of
+                                  [] => [pTo, pFrom]
+                                | prev :: _ =>
+                                    if ptsClose (prev, pFrom, 1.0e~6) then pTo :: acc
+                                    else pTo :: pFrom :: acc
+                            in
+                              collect (rest, toN, acc1)
+                            end
+                      val rawPts = collect (segIds, #localSrc origInfo, [])
+                      val pts = simplifyCollinearPoints rawPts
+                    in
+                      (segsFromPoints pts, bendsFromPoints pts)
+                    end
             in
               {
                 edge = #origEdge origInfo,
                 segments = segs,
-                bendPoints = [],
+                bendPoints = bends,
                 junctionPoints = [],
                 srcPort = NONE,
                 dstPort = NONE
@@ -3806,7 +4082,7 @@ struct
     let
       val n = #localN comp
       val step = Real.max (#gridStepPt opts,
-        Real.max (#width (#defaultNodeSize opts), #height (#defaultNodeSize opts)) + #nodesepPt opts)
+        maxDimVec (#defaultNodeSize opts, #localSizes comp) + #nodesepPt opts)
       val toOrig = #localToOrigNode comp
       val origEdges = #edges comp
       val mComp = List.length origEdges
@@ -3819,7 +4095,12 @@ struct
           (* Step 1: Obtain initial continuous positions from initialPos or Tutte/FPP/Ortho *)
           val initCenters : G.point vector =
             case #initialPos opts of
-              SOME f => Vector.tabulate (n, fn u => f (Vector.sub (toOrig, u)))
+              SOME f => Vector.tabulate (n, fn u =>
+                let
+                  val p = f (Vector.sub (toOrig, u))
+                  val px = if Real.isFinite (#x p) then #x p else 0.0
+                  val py = if Real.isFinite (#y p) then #y p else 0.0
+                in G.pt (px, py) end)
             | NONE =>
                 let
                   val seedComp = layoutTutteComp (opts, comp)
@@ -3851,16 +4132,19 @@ struct
                       if dx > r then NONE
                       else
                         let
+                          val onSide = (Int.abs dx = r)
                           fun scanDy dy =
                             if dy > r then NONE
-                            else if Int.abs dx = r orelse Int.abs dy = r then
-                              let val cx = ix0 + dx val cy = iy0 + dy
+                            else
+                              let
+                                val cx = ix0 + dx
+                                val cy = iy0 + dy
+                                val nextDy = if onSide then dy + 1 else if dy < r then r else r + 1
                               in
                                 case IntPairMap.find (!occ, (cx, cy)) of
                                   NONE => SOME (cx, cy)
-                                | SOME _ => scanDy (dy + 1)
+                                | SOME _ => scanDy nextDy
                               end
-                            else scanDy (dy + 1)
                         in
                           case scanDy (~r) of
                             SOME p => SOME p
@@ -3882,8 +4166,8 @@ struct
                 else
                   let
                     val p = Vector.sub (initCenters, u)
-                    val ix0 = Real.round (#x p / step)
-                    val iy0 = Real.round (#y p / step)
+                    val ix0 = safeRound (#x p / step)
+                    val iy0 = safeRound (#y p / step)
                     val (ix, iy) = occupySpiral (ix0, iy0)
                   in
                     Array.update (gx, u, ix);
@@ -3915,8 +4199,9 @@ struct
           val () =
             let
               val shifts = [(~1, 0), (1, 0), (0, ~1), (0, 1), (~1, ~1), (~1, 1), (1, ~1), (1, 1)]
+              val maxRefinePasses = Int.min (4, #maxIterations (#limits opts))
               fun refine pass =
-                if pass >= 4 then ()
+                if pass >= maxRefinePasses then ()
                 else
                   let
                     val changed = ref false
@@ -3971,15 +4256,45 @@ struct
               }
             end)
           val nodeVec = Vector.fromList nodeGeoms
+          val maxMetroBoxW = Vector.foldl (fn (ng : GraphGeom.node_geom, a) =>
+            Real.max (a, #maxX (#box ng) - #minX (#box ng))) 0.0 nodeVec
+          val metroXOrd = Vector.fromList (ListSort.sort (fn (a, b) =>
+            case Real.compare (#minX (#box (Vector.sub (nodeVec, a))),
+                               #minX (#box (Vector.sub (nodeVec, b)))) of
+              EQUAL => Int.compare (a, b)
+            | ord => ord) (List.tabulate (n, fn i => i)))
+          fun lowerBoundMetroX (target : real) : int =
+            let
+              fun bs (lo, hi) =
+                if lo >= hi then lo
+                else
+                  let
+                    val mid = lo + (hi - lo) div 2
+                    val w = Vector.sub (metroXOrd, mid)
+                  in
+                    if #minX (#box (Vector.sub (nodeVec, w))) < target then bs (mid + 1, hi)
+                    else bs (lo, mid)
+                  end
+            in bs (0, n) end
 
           (* Check if segment (a, b) avoids all node boxes other than localSrc / localDst *)
           fun hitsOtherNode (uSrc : int, uDst : int, a : G.point, b : G.point) : bool =
             let
-              fun chk i =
-                if i >= n then false
-                else if i = uSrc orelse i = uDst then chk (i + 1)
-                else segIntersectsBox (#box (Vector.sub (nodeVec, i)), a, b) orelse chk (i + 1)
-            in chk 0 end
+              val ex0 = Real.min (#x a, #x b)
+              val ex1 = Real.max (#x a, #x b)
+              val startIdx = lowerBoundMetroX (ex0 - maxMetroBoxW)
+              fun chk idx =
+                if idx >= n then false
+                else
+                  let
+                    val i = Vector.sub (metroXOrd, idx)
+                    val bi = #box (Vector.sub (nodeVec, i))
+                  in
+                    if #minX bi > ex1 then false
+                    else if i = uSrc orelse i = uDst then chk (idx + 1)
+                    else segIntersectsBox (bi, a, b) orelse chk (idx + 1)
+                  end
+            in chk startIdx end
 
           (* Route every edge as exact 0-bend or 1-bend (or 2-bend obstacle-avoiding) octilinear path *)
           val pairCounts = ref IntPairMap.empty

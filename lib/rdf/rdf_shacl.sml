@@ -24,6 +24,14 @@ struct
     results : validation_result list
   }
 
+  structure TermKey =
+  struct
+    type ord_key = T.term
+    val compare = T.compareTerm
+  end
+
+  structure TermSet = OrdSetFn (TermKey)
+
   fun sh s = T.Iri (V.sh s)
   val tType = T.Iri V.rdfType
   val tSubClass = T.Iri V.rdfsSubClassOf
@@ -35,9 +43,11 @@ struct
 
   fun dedupTerms (ts : T.term list) : T.term list =
     let
-      fun lp ([], acc) = List.rev acc
-        | lp (x :: xs, acc) = if List.exists (fn y => T.sameTerm (x, y)) acc then lp (xs, acc) else lp (xs, x :: acc)
-    in lp (ts, []) end
+      fun lp ([], _, acc) = List.rev acc
+        | lp (x :: xs, seen, acc) =
+            if TermSet.member (seen, x) then lp (xs, seen, acc)
+            else lp (xs, TermSet.add (seen, x), x :: acc)
+    in lp (ts, TermSet.empty, []) end
 
   (* Transitive subclass check in data graph *)
   fun isSubClassOf (data : G.graph, c : T.term, target : T.term) : bool =
@@ -45,9 +55,9 @@ struct
       fun dfs ([], _) = false
         | dfs (cur :: rest, vis) =
             if T.sameTerm (cur, target) then true
-            else if List.exists (fn v => T.sameTerm (v, cur)) vis then dfs (rest, vis)
-            else dfs (G.objectsOf (data, cur, tSubClass) @ rest, cur :: vis)
-    in dfs ([c], []) end
+            else if TermSet.member (vis, cur) then dfs (rest, vis)
+            else dfs (G.objectsOf (data, cur, tSubClass) @ rest, TermSet.add (vis, cur))
+    in dfs ([c], TermSet.empty) end
 
   fun isInstanceOf (data : G.graph, node : T.term, cls : T.term) : bool =
     List.exists (fn c => isSubClassOf (data, c, cls)) (G.objectsOf (data, node, tType))
@@ -56,53 +66,89 @@ struct
     dedupTerms (List.mapPartial (fn {s, obj, ...} =>
       if isSubClassOf (data, obj, cls) then SOME s else NONE) (G.match data {s = NONE, p = SOME tType, obj = NONE}))
 
-  (* Evaluate SHACL Property Path from focus node *)
-  fun evalPath (shapes : G.graph, data : G.graph, focus : T.term, pathNode : T.term) : T.term list =
-    case pathNode of
-      T.Iri _ => dedupTerms (G.objectsOf (data, focus, pathNode))
-    | T.Blank _ =>
-        (case G.objectOf (shapes, pathNode, sh "inversePath") of
-           SOME p => dedupTerms (List.map #s (G.match data {s = NONE, p = SOME p, obj = SOME focus}))
-         | NONE =>
-             (case G.objectOf (shapes, pathNode, sh "alternativePath") of
-                SOME altHead =>
-                  (case G.readList (shapes, altHead) of
-                     SOME alts => dedupTerms (List.concat (List.map (fn p => evalPath (shapes, data, focus, p)) alts))
-                   | NONE => [])
-              | NONE =>
-                  (case G.objectOf (shapes, pathNode, sh "zeroOrMorePath") of
-                     SOME p =>
-                       let
-                         fun bfs ([], vis) = vis
-                           | bfs (u :: qs, vis) =
-                               let val nxts = List.filter (fn v => not (List.exists (fn x => T.sameTerm (x, v)) vis)) (evalPath (shapes, data, u, p))
-                               in bfs (qs @ nxts, vis @ nxts) end
-                       in bfs ([focus], [focus]) end
-                   | NONE =>
-                       (case G.objectOf (shapes, pathNode, sh "oneOrMorePath") of
-                          SOME p =>
-                            let
-                              val firsts = evalPath (shapes, data, focus, p)
-                              fun bfs ([], vis) = vis
-                                | bfs (u :: qs, vis) =
-                                    let val nxts = List.filter (fn v => not (List.exists (fn x => T.sameTerm (x, v)) vis)) (evalPath (shapes, data, u, p))
-                                    in bfs (qs @ nxts, vis @ nxts) end
-                            in bfs (firsts, firsts) end
-                        | NONE =>
-                            (case G.objectOf (shapes, pathNode, sh "zeroOrOnePath") of
-                               SOME p => dedupTerms (focus :: evalPath (shapes, data, focus, p))
-                             | NONE =>
-                                 (* Sequence path: RDF list of path elements *)
-                                 (case G.readList (shapes, pathNode) of
-                                    SOME seq =>
-                                      let
-                                        fun step (nodes, []) = dedupTerms nodes
-                                          | step (nodes, p :: ps) = step (List.concat (List.map (fn u => evalPath (shapes, data, u, p)) nodes), ps)
-                                      in step ([focus], seq) end
-                                  | NONE => []))))))
-    | _ => []
+  (* Cycle-safe, step-budgeted SHACL Property Path evaluator with full compound sh:inversePath support *)
+  fun evalPath (maxDepth : int, tick : unit -> unit, shapes : G.graph, data : G.graph, focus : T.term, pathNode : T.term) : T.term list =
+    let
+      fun go (depth : int, revDir : bool, seenPaths : TermSet.set, curFocus : T.term, pNode : T.term) : T.term list =
+        let val () = tick ()
+        in
+          if depth > maxDepth then
+            RdfError.fail (RdfError.LimitExceeded, "RDF-SHACL-PATHDEPTH", "SHACL property path nesting depth exceeded")
+          else
+            case pNode of
+              T.Iri _ =>
+                if revDir then
+                  dedupTerms (List.map #s (G.match data {s = NONE, p = SOME pNode, obj = SOME curFocus}))
+                else
+                  dedupTerms (G.objectsOf (data, curFocus, pNode))
+            | T.Blank _ =>
+                if TermSet.member (seenPaths, pNode) then
+                  RdfError.fail (RdfError.ShaclError, "RDF-SHACL-PATHCYCLE", "cyclic SHACL property path")
+                else
+                  let val sp' = TermSet.add (seenPaths, pNode)
+                  in
+                    case G.objectOf (shapes, pNode, sh "inversePath") of
+                      SOME p => go (depth + 1, not revDir, sp', curFocus, p)
+                    | NONE =>
+                        (case G.objectOf (shapes, pNode, sh "alternativePath") of
+                           SOME altHead =>
+                             (case G.readList (shapes, altHead) of
+                                SOME alts => dedupTerms (List.concat (List.map (fn p => go (depth + 1, revDir, sp', curFocus, p)) alts))
+                              | NONE => [])
+                         | NONE =>
+                             (case G.objectOf (shapes, pNode, sh "zeroOrMorePath") of
+                                SOME p =>
+                                  let
+                                    fun bfs ([], [], vis, outRev) = (ignore vis; List.rev outRev)
+                                      | bfs ([], back, vis, outRev) = bfs (List.rev back, [], vis, outRev)
+                                      | bfs (u :: front, back, vis, outRev) =
+                                          let
+                                            val () = tick ()
+                                            val nexts = go (depth + 1, revDir, sp', u, p)
+                                            val (back', vis', outRev') =
+                                              List.foldl (fn (v, (bk, vs, orv)) =>
+                                                if TermSet.member (vs, v) then (bk, vs, orv)
+                                                else (v :: bk, TermSet.add (vs, v), v :: orv)) (back, vis, outRev) nexts
+                                          in bfs (front, back', vis', outRev') end
+                                  in bfs ([curFocus], [], TermSet.singleton curFocus, [curFocus]) end
+                              | NONE =>
+                                  (case G.objectOf (shapes, pNode, sh "oneOrMorePath") of
+                                     SOME p =>
+                                       let
+                                         val firsts = dedupTerms (go (depth + 1, revDir, sp', curFocus, p))
+                                         val vis0 = List.foldl (fn (v, s) => TermSet.add (s, v)) TermSet.empty firsts
+                                         fun bfs ([], [], vis, outRev) = (ignore vis; List.rev outRev)
+                                           | bfs ([], back, vis, outRev) = bfs (List.rev back, [], vis, outRev)
+                                           | bfs (u :: front, back, vis, outRev) =
+                                               let
+                                                 val () = tick ()
+                                                 val nexts = go (depth + 1, revDir, sp', u, p)
+                                                 val (back', vis', outRev') =
+                                                   List.foldl (fn (v, (bk, vs, orv)) =>
+                                                     if TermSet.member (vs, v) then (bk, vs, orv)
+                                                     else (v :: bk, TermSet.add (vs, v), v :: orv)) (back, vis, outRev) nexts
+                                               in bfs (front, back', vis', outRev') end
+                                       in bfs (firsts, [], vis0, List.rev firsts) end
+                                   | NONE =>
+                                       (case G.objectOf (shapes, pNode, sh "zeroOrOnePath") of
+                                          SOME p => dedupTerms (curFocus :: go (depth + 1, revDir, sp', curFocus, p))
+                                        | NONE =>
+                                            (* Sequence path: RDF list of path elements (reversed under inversePath) *)
+                                            (case G.readList (shapes, pNode) of
+                                               SOME seq =>
+                                                 let
+                                                   val steps = if revDir then List.rev seq else seq
+                                                   fun step (nodes, []) = dedupTerms nodes
+                                                     | step (nodes, p :: ps) =
+                                                         step (dedupTerms (List.concat (List.map (fn u => go (depth + 1, revDir, sp', u, p)) nodes)), ps)
+                                                 in step ([curFocus], steps) end
+                                             | NONE => [])))))
+                  end
+            | _ => []
+        end
+    in go (0, false, TermSet.empty, focus, pathNode) end
 
-  (* Exact value comparison via XdmAtomic *)
+  (* Exact value comparison via XdmAtomic (never compares ill-typed literals lexically) *)
   fun compareValues (t1 : T.term, t2 : T.term) : order option =
     case (t1, t2) of
       (T.Literal l1, T.Literal l2) =>
@@ -116,8 +162,10 @@ struct
                    | (XdmAtomic.ADate d1, XdmAtomic.ADate d2) => XdmAtomic.compareDates (d1, d2, NONE)
                    | (XdmAtomic.ATime d1, XdmAtomic.ATime d2) => XdmAtomic.compareDates (d1, d2, NONE)
                    | (XdmAtomic.AString s1, XdmAtomic.AString s2) => SOME (String.compare (s1, s2))
-                   | _ => if #datatypeIri l1 = #datatypeIri l2 then SOME (String.compare (#lex l1, #lex l2)) else NONE))
-         | _ => if #datatypeIri l1 = #datatypeIri l2 then SOME (String.compare (#lex l1, #lex l2)) else NONE)
+                   | (XdmAtomic.ABool b1, XdmAtomic.ABool b2) =>
+                       SOME (if b1 = b2 then EQUAL else if b1 then GREATER else LESS)
+                   | _ => NONE))
+         | _ => NONE)
     | _ => NONE
 
   fun utf8Length (s : string) : int =
@@ -128,14 +176,35 @@ struct
         else case Utf8.decode (s, i) of SOME (_, sz) => lp (i + sz, k + 1) | NONE => lp (i + 1, k + 1)
     in lp (0, 0) end
 
-  fun termInt (t : T.term) : int option =
+  fun termIntInf (t : T.term) : IntInf.int option =
     case t of
-      T.Literal {lex, ...} => Int.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim lex))
+      T.Literal {lex, ...} =>
+        let val s = Ascii.trim lex
+            val norm =
+              if String.size s > 0 andalso String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
+              else if String.size s > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
+              else s
+        in IntInf.fromString norm end
     | _ => NONE
+
+  fun isTrueBoolTerm (t : T.term) : bool =
+    case t of
+      T.Literal {lex, datatypeIri, ...} => datatypeIri = V.xsdBoolean andalso (lex = "true" orelse lex = "1")
+    | _ => false
 
   fun validate {shapes : G.graph, data : G.graph, limits : RdfLimits.limits} : validation_report =
     let
       val maxDepth = #maxShaclDepth limits
+      val maxSteps = #maxSparqlSteps limits
+      val steps = ref 0
+      fun tick () =
+        let val s = !steps + 1
+        in
+          steps := s;
+          if s > maxSteps then
+            RdfError.fail (RdfError.LimitExceeded, "RDF-SHACL-STEPS", "SHACL validation step budget exceeded")
+          else ()
+        end
       val resultsRev = ref ([] : validation_result list)
 
       fun shapeSeverity (shapeNode : T.term) : severity =
@@ -153,28 +222,30 @@ struct
 
       fun isDeactivated (shapeNode : T.term) : bool =
         case G.objectOf (shapes, shapeNode, sh "deactivated") of
-          SOME (T.Literal {lex = "true", datatypeIri, ...}) => datatypeIri = V.xsdBoolean
+          SOME t => isTrueBoolTerm t
         | _ => false
 
       fun checkShapeConforms (depth : int, seen : (T.term * T.term) list, shapeNode : T.term, node : T.term) : bool =
         let
           val localAcc = ref ([] : validation_result list)
-          val () = validateShapeInto (depth, seen, shapeNode, node, localAcc)
+          val () = validateShapeInto (depth, seen, NONE, shapeNode, node, localAcc)
         in null (!localAcc) end
 
-      and validateShapeInto (depth : int, seen : (T.term * T.term) list, shapeNode : T.term, focusNode : T.term, outRef : validation_result list ref) : unit =
-        if depth > maxDepth then
-          RdfError.fail (RdfError.LimitExceeded, "RDF-SHACL-DEPTH", "SHACL shape recursion depth exceeded")
-        else if isDeactivated shapeNode then ()
-        else if List.exists (fn (f, s) => T.sameTerm (f, focusNode) andalso T.sameTerm (s, shapeNode)) seen then ()
-        else
-          let
-            val seen' = (focusNode, shapeNode) :: seen
-            val pathOpt = G.objectOf (shapes, shapeNode, sh "path")
-            val valueNodes =
-              case pathOpt of
-                SOME p => evalPath (shapes, data, focusNode, p)
-              | NONE => [focusNode]
+      and validateShapeInto (depth : int, seen : (T.term * T.term) list, parentShapeOpt : T.term option, shapeNode : T.term, focusNode : T.term, outRef : validation_result list ref) : unit =
+        let val () = tick ()
+        in
+          if depth > maxDepth then
+            RdfError.fail (RdfError.LimitExceeded, "RDF-SHACL-DEPTH", "SHACL shape recursion depth exceeded")
+          else if isDeactivated shapeNode then ()
+          else if List.exists (fn (f, s) => T.sameTerm (f, focusNode) andalso T.sameTerm (s, shapeNode)) seen then ()
+          else
+            let
+              val seen' = (focusNode, shapeNode) :: seen
+              val pathOpt = G.objectOf (shapes, shapeNode, sh "path")
+              val valueNodes =
+                case pathOpt of
+                  SOME p => evalPath (maxDepth, tick, shapes, data, focusNode, p)
+                | NONE => [focusNode]
             val sev = shapeSeverity shapeNode
             fun failC (comp : string, vOpt : T.term option, msg : string) =
               outRef := {
@@ -221,13 +292,14 @@ struct
               | _ => ()) (G.objectsOf (shapes, shapeNode, sh "nodeKind"))
 
             (* 4 & 5. sh:minCount / sh:maxCount *)
+            val valCountInf = IntInf.fromInt (length valueNodes)
             val () = List.app (fn mc =>
-              case termInt mc of
-                SOME n => if length valueNodes < n then failC ("MinCountConstraintComponent", NONE, "fewer than " ^ Int.toString n ^ " values") else ()
+              case termIntInf mc of
+                SOME n => if IntInf.< (valCountInf, n) then failC ("MinCountConstraintComponent", NONE, "fewer than " ^ IntInf.toString n ^ " values") else ()
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "minCount"))
             val () = List.app (fn mc =>
-              case termInt mc of
-                SOME n => if length valueNodes > n then failC ("MaxCountConstraintComponent", NONE, "more than " ^ Int.toString n ^ " values") else ()
+              case termIntInf mc of
+                SOME n => if IntInf.> (valCountInf, n) then failC ("MaxCountConstraintComponent", NONE, "more than " ^ IntInf.toString n ^ " values") else ()
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "maxCount"))
 
             (* 6-9. Value ranges: minExclusive, minInclusive, maxExclusive, maxInclusive *)
@@ -245,16 +317,16 @@ struct
 
             (* 10 & 11. sh:minLength / sh:maxLength *)
             val () = List.app (fn ml =>
-              case termInt ml of
+              case termIntInf ml of
                 SOME n => List.app (fn v =>
-                  if T.isBlank v orelse utf8Length (T.lexicalForm v) < n then
+                  if T.isBlank v orelse IntInf.< (IntInf.fromInt (utf8Length (T.lexicalForm v)), n) then
                     failC ("MinLengthConstraintComponent", SOME v, "value shorter than sh:minLength")
                   else ()) valueNodes
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "minLength"))
             val () = List.app (fn ml =>
-              case termInt ml of
+              case termIntInf ml of
                 SOME n => List.app (fn v =>
-                  if T.isBlank v orelse utf8Length (T.lexicalForm v) > n then
+                  if T.isBlank v orelse IntInf.> (IntInf.fromInt (utf8Length (T.lexicalForm v)), n) then
                     failC ("MaxLengthConstraintComponent", SOME v, "value longer than sh:maxLength")
                   else ()) valueNodes
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "maxLength"))
@@ -272,15 +344,25 @@ struct
               case patTerm of
                 T.Literal {lex = pat, ...} =>
                   let
-                    val rxOpt = SOME (Regex.compile {dialect = Regex.XPath3_1, flags = mkFlags flagsStr, maxSteps = SOME 100000} pat) handle _ => NONE
+                    val rxOpt = SOME (Regex.compile {dialect = Regex.XPath3_1, flags = mkFlags flagsStr, maxSteps = SOME 100000} pat) handle Regex.RegexError _ => NONE
                   in
                     case rxOpt of
                       NONE => ()
                     | SOME rx =>
                         List.app (fn v =>
-                          if T.isBlank v orelse not (Regex.isMatch (rx, T.lexicalForm v)) then
-                            failC ("PatternConstraintComponent", SOME v, "value does not match sh:pattern")
-                          else ()) valueNodes
+                          if T.isBlank v then
+                            failC ("PatternConstraintComponent", SOME v, "blank node does not match sh:pattern")
+                          else
+                            let
+                              val matched =
+                                Regex.isMatch (rx, T.lexicalForm v)
+                                handle Regex.RegexError {code, message, ...} =>
+                                  if code = "PCRE-STEPS" orelse String.isSubstring "step" (Ascii.toLower message) then
+                                    RdfError.fail (RdfError.LimitExceeded, "RDF-SHACL-REGEX", message)
+                                  else false
+                            in
+                              if not matched then failC ("PatternConstraintComponent", SOME v, "value does not match sh:pattern") else ()
+                            end) valueNodes
                   end
               | _ => ()) (G.objectsOf (shapes, shapeNode, sh "pattern"))
 
@@ -299,18 +381,22 @@ struct
                   end
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "languageIn"))
 
-            (* 14. sh:uniqueLang *)
+            (* 14. sh:uniqueLang (one result per duplicated non-empty language tag) *)
             val () =
               case G.objectOf (shapes, shapeNode, sh "uniqueLang") of
-                SOME (T.Literal {lex = "true", ...}) =>
-                  let
-                    val langs = List.mapPartial (fn T.Literal {lang = SOME lg, ...} => SOME (Bcp47.toLower lg) | _ => NONE) valueNodes
-                    fun findDup [] = ()
-                      | findDup (x :: xs) =
-                          if List.exists (fn y => y = x) xs then
-                            failC ("UniqueLangConstraintComponent", NONE, "duplicate language tag @" ^ x)
-                          else findDup xs
-                  in findDup langs end
+                SOME ul =>
+                  if isTrueBoolTerm ul then
+                    let
+                      val langs = List.mapPartial (fn T.Literal {lang = SOME lg, ...} => SOME (Bcp47.toLower lg) | _ => NONE) valueNodes
+                      fun findDups ([], _, _) = ()
+                        | findDups (x :: xs, seenL, reported) =
+                            if StringSet.member (seenL, x) then
+                              if StringSet.member (reported, x) then findDups (xs, seenL, reported)
+                              else (failC ("UniqueLangConstraintComponent", NONE, "duplicate language tag @" ^ x);
+                                    findDups (xs, seenL, StringSet.add (reported, x)))
+                            else findDups (xs, StringSet.add (seenL, x), reported)
+                    in findDups (langs, StringSet.empty, StringSet.empty) end
+                  else ()
               | _ => ()
 
             (* 15-18. Property pair constraints: sh:equals, sh:disjoint, sh:lessThan, sh:lessThanOrEquals *)
@@ -375,45 +461,67 @@ struct
                   failC ("NodeConstraintComponent", SOME v, "value fails sh:node shape")
                 else ()) valueNodes) (G.objectsOf (shapes, shapeNode, sh "node"))
             val () = List.app (fn propS =>
-              List.app (fn v => validateShapeInto (depth + 1, seen', propS, v, outRef)) valueNodes)
+              List.app (fn v => validateShapeInto (depth + 1, seen', SOME shapeNode, propS, v, outRef)) valueNodes)
               (G.objectsOf (shapes, shapeNode, sh "property"))
 
-            (* 25-27. Qualified value shapes *)
+            (* 25-27. Qualified value shapes (+ sh:qualifiedValueShapesDisjoint) *)
+            val isDisjointQ =
+              case G.objectOf (shapes, shapeNode, sh "qualifiedValueShapesDisjoint") of
+                SOME t => isTrueBoolTerm t
+              | NONE => false
+            val siblingQShapes =
+              if not isDisjointQ then []
+              else
+                let
+                  val parents =
+                    case parentShapeOpt of
+                      SOME p => [p]
+                    | NONE => List.map #s (G.match shapes {s = NONE, p = SOME (sh "property"), obj = SOME shapeNode})
+                  val sibProps = List.concat (List.map (fn p => G.objectsOf (shapes, p, sh "property")) parents)
+                  val otherSibs = List.filter (fn s => not (T.sameTerm (s, shapeNode))) sibProps
+                in dedupTerms (List.concat (List.map (fn s => G.objectsOf (shapes, s, sh "qualifiedValueShape")) otherSibs)) end
             val () = List.app (fn qShape =>
               let
-                val matching = List.filter (fn v => checkShapeConforms (depth + 1, seen', qShape, v)) valueNodes
-                val cnt = length matching
+                val otherQs = List.filter (fn qs => not (T.sameTerm (qs, qShape))) siblingQShapes
+                val matching =
+                  List.filter (fn v =>
+                    checkShapeConforms (depth + 1, seen', qShape, v)
+                    andalso not (List.exists (fn oq => checkShapeConforms (depth + 1, seen', oq, v)) otherQs)) valueNodes
+                val cntInf = IntInf.fromInt (length matching)
               in
-                (case Option.mapPartial termInt (G.objectOf (shapes, shapeNode, sh "qualifiedMinCount")) of
-                   SOME mn => if cnt < mn then failC ("QualifiedMinCountConstraintComponent", NONE, "fewer qualified values than sh:qualifiedMinCount") else ()
+                (case Option.mapPartial termIntInf (G.objectOf (shapes, shapeNode, sh "qualifiedMinCount")) of
+                   SOME mn => if IntInf.< (cntInf, mn) then failC ("QualifiedMinCountConstraintComponent", NONE, "fewer qualified values than sh:qualifiedMinCount") else ()
                  | NONE => ());
-                (case Option.mapPartial termInt (G.objectOf (shapes, shapeNode, sh "qualifiedMaxCount")) of
-                   SOME mx => if cnt > mx then failC ("QualifiedMaxCountConstraintComponent", NONE, "more qualified values than sh:qualifiedMaxCount") else ()
+                (case Option.mapPartial termIntInf (G.objectOf (shapes, shapeNode, sh "qualifiedMaxCount")) of
+                   SOME mx => if IntInf.> (cntInf, mx) then failC ("QualifiedMaxCountConstraintComponent", NONE, "more qualified values than sh:qualifiedMaxCount") else ()
                  | NONE => ())
               end) (G.objectsOf (shapes, shapeNode, sh "qualifiedValueShape"))
 
             (* 28. sh:closed + sh:ignoredProperties *)
             val () =
               case G.objectOf (shapes, shapeNode, sh "closed") of
-                SOME (T.Literal {lex = "true", ...}) =>
-                  let
-                    val allowedFromProps =
-                      List.mapPartial (fn ps => G.objectOf (shapes, ps, sh "path")) (G.objectsOf (shapes, shapeNode, sh "property"))
-                    val ignored =
-                      case G.objectOf (shapes, shapeNode, sh "ignoredProperties") of
-                        SOME h => Option.getOpt (G.readList (shapes, h), [])
-                      | NONE => []
-                    val allowed = allowedFromProps @ ignored
-                  in
-                    List.app (fn v =>
-                      List.app (fn {p, obj, ...} =>
-                        if List.exists (fn a => T.sameTerm (a, p)) allowed then ()
-                        else outRef := {
-                          focusNode = v, resultPath = SOME p, value = SOME obj,
-                          sourceShape = shapeNode, sourceConstraintComponent = V.sh "ClosedConstraintComponent",
-                          severity = sev, message = shapeMsg (shapeNode, "unexpected predicate on sh:closed shape")
-                        } :: !outRef) (G.match data {s = SOME v, p = NONE, obj = NONE})) valueNodes
-                  end
+                SOME clTerm =>
+                  if isTrueBoolTerm clTerm then
+                    let
+                      val allowedFromProps =
+                        List.mapPartial (fn ps =>
+                          case G.objectOf (shapes, ps, sh "path") of
+                            SOME (p as T.Iri _) => SOME p
+                          | _ => NONE) (G.objectsOf (shapes, shapeNode, sh "property"))
+                      val ignored =
+                        List.concat (List.mapPartial (fn h => G.readList (shapes, h)) (G.objectsOf (shapes, shapeNode, sh "ignoredProperties")))
+                      val allowed = allowedFromProps @ ignored
+                    in
+                      List.app (fn v =>
+                        List.app (fn {p, obj, ...} =>
+                          if List.exists (fn a => T.sameTerm (a, p)) allowed then ()
+                          else outRef := {
+                            focusNode = v, resultPath = SOME p, value = SOME obj,
+                            sourceShape = shapeNode, sourceConstraintComponent = V.sh "ClosedConstraintComponent",
+                            severity = sev, message = shapeMsg (shapeNode, "unexpected predicate on sh:closed shape")
+                          } :: !outRef) (G.match data {s = SOME v, p = NONE, obj = NONE})) valueNodes
+                    end
+                  else ()
               | _ => ()
 
             (* 29. sh:hasValue *)
@@ -432,6 +540,7 @@ struct
                     else ()) valueNodes
               | NONE => ()) (G.objectsOf (shapes, shapeNode, sh "in"))
           in () end
+        end
 
       (* Discover all shapes with targets *)
       val shapeCandidates = dedupTerms (
@@ -456,7 +565,7 @@ struct
             val fromObjOf = List.concat (List.map (fn p => List.map #obj (G.match data {s = NONE, p = SOME p, obj = NONE})) (G.objectsOf (shapes, shapeNode, sh "targetObjectsOf")))
             val targets = dedupTerms (tNodes @ fromClasses @ fromSubjOf @ fromObjOf)
           in
-            List.app (fn fnNode => validateShapeInto (0, [], shapeNode, fnNode, resultsRev)) targets
+            List.app (fn fnNode => validateShapeInto (0, [], NONE, shapeNode, fnNode, resultsRev)) targets
           end) shapeCandidates
 
       val results = List.rev (!resultsRev)
@@ -487,6 +596,8 @@ struct
           @ (case #resultPath r of SOME p => [{s = rn, p = sh "resultPath", obj = p}] | NONE => [])
           @ (case #value r of SOME v => [{s = rn, p = sh "value", obj = v}] | NONE => [])
         end
-      val resTs = List.concat (List.tabulate (length results, fn i => mkRes (i + 1, List.nth (results, i))))
+      fun buildRes (_, [], acc) = List.concat (List.rev acc)
+        | buildRes (idx, r :: rs, acc) = buildRes (idx + 1, rs, mkRes (idx, r) :: acc)
+      val resTs = buildRes (1, results, [])
     in G.fromTriples (baseTs @ resTs) end
 end

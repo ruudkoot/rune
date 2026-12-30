@@ -467,6 +467,127 @@ struct
         SV.detect SV.defaultOptions badRate)
     end
 
+  fun testEdgeCasesAndRegressions () =
+    let
+      val nanVal = 0.0 / 0.0
+      val infVal = 1.0 / 0.0
+      val tiny = makeToneAudio (16000, 1024, 440.0, 0.5)
+
+      (* Empty 44.1 kHz audio for whisperLogMel *)
+      val empty44k = Audio.silence {
+        frames = 0, sampleRate = 44100, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      }
+      val mEmpty = SF.whisperLogMel {nMels = 80} empty44k
+      val mEmptyFin = Real32.isFinite (Tensor.get (mEmpty, [0, 0]))
+
+      (* Audio containing a NaN sample *)
+      val nanAudio =
+        Audio.tabulate {
+          frames = 2048, sampleRate = 16000, format = Audio.F32,
+          layout = Audio.Mono, packing = Audio.Interleaved
+        } (fn (i, _) => if i = 100 then nanVal else 0.3 * Math.sin (twoPi * 220.0 * Real.fromInt i / 16000.0))
+      val mNan = SF.whisperLogMel {nMels = 80} nanAudio
+      val mNanFin = Real32.isFinite (Tensor.get (mNan, [0, 0])) andalso Real32.isFinite (Tensor.get (mNan, [10, 5]))
+
+      (* Constant DC offset audio (both 0.5 and large 1e5) -> pitchYin must report unvoiced *)
+      val dcAudio =
+        Audio.tabulate {
+          frames = 2048, sampleRate = 16000, format = Audio.F32,
+          layout = Audio.Mono, packing = Audio.Interleaved
+        } (fn _ => 0.5)
+      val {voiced = dcVoiced, ...} = SF.pitchYin {
+        frameLength = 512, hopLength = 256, fmin = 60.0, fmax = 600.0, threshold = 0.15
+      } dcAudio
+      val dcAllUnvoiced = Vector.foldl (fn (v, acc) => acc andalso not v) true dcVoiced
+
+      val {f0Hz = nanF0, voiced = nanVoiced} = SF.pitchYin {
+        frameLength = 512, hopLength = 256, fmin = 60.0, fmax = 600.0, threshold = 0.15
+      } nanAudio
+      val nanYinSafe =
+        not (Vector.sub (nanVoiced, 0))
+        andalso Vector.foldl (fn (x, acc) => acc andalso Real.isFinite x) true nanF0
+
+      (* Tiny fmin (1e-20) must not raise uncaught Overflow in Real.ceil *)
+      val {f0Hz = tinyFminF0, ...} = SF.pitchYin {
+        frameLength = 512, hopLength = 256, fmin = 1.0e~20, fmax = 600.0, threshold = 0.15
+      } tiny
+
+      (* Large-amplitude LPC frame (1e150) must not overflow r0 = sum(s^2) *)
+      val sr = 10000.0
+      val rPole = Math.exp (~Math.pi * 60.0 / sr)
+      val wPole = twoPi * 800.0 / sr
+      val a1 = ~2.0 * rPole * Math.cos wPole
+      val a2 = rPole * rPole
+      val arArr = Array.array (300, 0.0)
+      val () =
+        let
+          fun fill i =
+            if i >= 300 then ()
+            else
+              let
+                val x = if i = 0 then 1.0 else 0.0
+                val y1 = if i >= 1 then Array.sub (arArr, i - 1) else 0.0
+                val y2 = if i >= 2 then Array.sub (arArr, i - 2) else 0.0
+              in
+                Array.update (arArr, i, x - a1 * y1 - a2 * y2);
+                fill (i + 1)
+              end
+        in fill 0 end
+      val bigFrame = Vector.tabulate (250, fn i => Array.sub (arArr, i) * 1.0e150)
+      val {coeffs = bigCoeffs, gain = bigGain} = SF.lpc {order = 2} bigFrame
+      val bigLpcOk =
+        Real.isFinite bigGain
+        andalso Vector.foldl (fn (c, acc) => acc andalso Real.isFinite c) true bigCoeffs
+      (* Pure noiseless AR(2) frame (order=4) should still yield the 800 Hz formant even with near-0 residual *)
+      val arFrame = Vector.tabulate (250, fn i => Array.sub (arArr, i))
+      val arFmts = SF.formants {sampleRate = 10000, order = 2} arFrame
+      val arFmtOk =
+        case arFmts of
+          f :: _ => Real.abs (#freqHz f - 800.0) < 30.0
+        | [] => false
+
+      (* VAD handles NaN audio cleanly without crashing or producing NaN energy *)
+      val {frameEnergyDb = vadNanE, ...} = SV.frameMask SV.defaultOptions nanAudio
+      val vadNanFin = Vector.foldl (fn (x, acc) => acc andalso Real.isFinite x) true vadNanE
+
+      val badVadNanOpts : SV.options = {
+        frameMs = 30, hopMs = 10, energyThresholdDb = nanVal,
+        flatnessMax = 0.42, zcrMin = 0.0, zcrMax = 0.45,
+        onsetFrames = 3, hangoverFrames = 10, minSpeechMs = 80, minSilenceMs = 120
+      }
+      val badVadFlatOpts : SV.options = {
+        frameMs = 30, hopMs = 10, energyThresholdDb = 10.0,
+        flatnessMax = nanVal, zcrMin = 0.0, zcrMax = 0.45,
+        onsetFrames = 3, hangoverFrames = 10, minSpeechMs = 80, minSilenceMs = 120
+      }
+    in
+      raises ("melFilterbank rejects NaN fmax", isCat SE.AudioFormat, fn () =>
+        SF.melFilterbank {nFft = 256, nMels = 20, sampleRate = 16000, fmin = 0.0, fmax = nanVal, scale = SF.Slaney});
+      raises ("melFilterbank rejects NaN fmin", isCat SE.AudioFormat, fn () =>
+        SF.melFilterbank {nFft = 256, nMels = 20, sampleRate = 16000, fmin = nanVal, fmax = 8000.0, scale = SF.Htk});
+      raises ("mfcc rejects +inf lifter", isCat SE.AudioFormat, fn () =>
+        SF.mfcc {nMels = 20, nMfcc = 13, nFft = 256, hopLength = 128, scale = SF.Slaney, lifter = infVal, deltas = false, cmvn = false} tiny);
+      raises ("pitchYin rejects NaN fmin", isCat SE.AudioFormat, fn () =>
+        SF.pitchYin {frameLength = 512, hopLength = 256, fmin = nanVal, fmax = 600.0, threshold = 0.15} tiny);
+      raises ("pitchYin rejects NaN threshold", isCat SE.AudioFormat, fn () =>
+        SF.pitchYin {frameLength = 512, hopLength = 256, fmin = 60.0, fmax = 600.0, threshold = nanVal} tiny);
+      raises ("lpc rejects NaN sample", isCat SE.AudioFormat, fn () =>
+        SF.lpc {order = 2} (Vector.fromList [0.1, nanVal, 0.2, 0.3, 0.4]));
+      raises ("vad rejects NaN energyThresholdDb", isCat SE.AudioFormat, fn () =>
+        SV.detect badVadNanOpts tiny);
+      raises ("vad rejects NaN flatnessMax", isCat SE.AudioFormat, fn () =>
+        SV.detect badVadFlatOpts tiny);
+      check ("whisperLogMel handles 0-frame 44.1kHz clip", Tensor.shape mEmpty = [80, 3000] andalso mEmptyFin);
+      check ("whisperLogMel sanitizes NaN audio", mNanFin);
+      check ("pitchYin constant DC frame is unvoiced", dcAllUnvoiced);
+      check ("pitchYin NaN frame is unvoiced and finite", nanYinSafe);
+      check ("pitchYin tiny fmin does not overflow", Vector.length tinyFminF0 > 0);
+      check ("lpc handles 1e150 amplitude without overflow", bigLpcOk);
+      check ("formants recovers pure AR(2) 800Hz resonance", arFmtOk);
+      check ("vad sanitizes NaN samples to finite dB", vadNanFin)
+    end
+
   val tests =
     Test.describe "nlp/speech/features_vad"
       [Test.it "error" testError,
@@ -477,7 +598,8 @@ struct
        Test.it "pitch-yin" testPitchYin,
        Test.it "lpc-formants" testLpcAndFormants,
        Test.it "vad" testVad,
-       Test.it "limits-bombs" testLimitsBombs]
+       Test.it "limits-bombs" testLimitsBombs,
+       Test.it "edge-cases-and-regressions" testEdgeCasesAndRegressions]
 end
 
 structure SpeechFeaturesVadMain = Main (struct val name = "nlp/speech/features_vad" val tests = SpeechFeaturesVadTests.tests end)

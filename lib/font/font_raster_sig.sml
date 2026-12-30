@@ -1,6 +1,8 @@
-(* FreeType-style stem and blue-zone auto-hinter, exact analytical
-   signed-trapezoid glyph rasterizer (linear-light GrayscaleAA, 5-tap FIR
-   SubpixelLcdRgb, and Sdf), and bounded LRU glyph cache.
+(* FreeType-style auto-hinter, analytical signed-trapezoid glyph rasterizer,
+   and bounded LRU glyph cache.
+
+   Supports linear-light `GrayscaleAA`, 5-tap FIR `SubpixelLcdRgb`, and
+   exact Euclidean `Sdf` masks.
 
    Area: Graphics *)
 signature FONT_RASTER =

@@ -81,17 +81,22 @@ struct
         let val c = String.sub (s, i)
         in
           if c = #"Z" andalso i + 1 = n then Utc
-          else if (c = #"+" orelse c = #"-") andalso i + 5 = n then
+          else if (c = #"+" orelse c = #"-") andalso (i + 5 = n orelse (allowLocal andalso i + 3 = n)) then
             if isDer then
               fail (Asn1Pos.Canonical, "E_TIME_DER_ZONE", "DER/CER time must use UTC 'Z', not numeric offset")
             else
-              (case (parseDigits (s, i + 1, 2), parseDigits (s, i + 3, 2)) of
-                   (SOME oh, SOME om) =>
-                     if oh <= 23 andalso om <= 59 then
-                       let val mins = oh * 60 + om
-                       in OffsetMinutes (if c = #"-" then ~mins else mins) end
-                     else fail (Asn1Pos.Content, "E_TIME_ZONE", "invalid timezone offset in ASN.1 time")
-                 | _ => fail (Asn1Pos.Content, "E_TIME_ZONE", "malformed timezone offset in ASN.1 time"))
+              let
+                val ohOpt = parseDigits (s, i + 1, 2)
+                val omOpt = if i + 5 = n then parseDigits (s, i + 3, 2) else SOME 0
+              in
+                case (ohOpt, omOpt) of
+                    (SOME oh, SOME om) =>
+                      if oh <= 23 andalso om <= 59 then
+                        let val mins = oh * 60 + om
+                        in OffsetMinutes (if c = #"-" then ~mins else mins) end
+                      else fail (Asn1Pos.Content, "E_TIME_ZONE", "invalid timezone offset in ASN.1 time")
+                  | _ => fail (Asn1Pos.Content, "E_TIME_ZONE", "malformed timezone offset in ASN.1 time")
+              end
           else fail (Asn1Pos.Content, "E_TIME_ZONE", "invalid trailing timezone in ASN.1 time '" ^ s ^ "'")
         end
     end
@@ -176,8 +181,9 @@ struct
       val {year, month, day} = CivilDate.toYmd date
       val {hour, minute, second, ...} = TimeOfDay.toHmsNano time
       val secStr = if hasSeconds then pad2 second else ""
+      val yy = ((year mod 100) + 100) mod 100
     in
-      pad2 (year mod 100) ^ pad2 month ^ pad2 day ^ pad2 hour ^ pad2 minute ^ secStr ^ formatZone zone
+      pad2 yy ^ pad2 month ^ pad2 day ^ pad2 hour ^ pad2 minute ^ secStr ^ formatZone zone
     end
 
   fun fracToNanos frac =
@@ -192,6 +198,29 @@ struct
       loop 0 0
     end
 
+  fun pow10Inf k =
+    let
+      val ten = IntInf.fromInt 10
+      fun lp 0 acc = acc
+        | lp i acc = lp (i - 1) (IntInf.* (acc, ten))
+    in lp k (IntInf.fromInt 1) end
+
+  (* Exact nanosecond value of fractional decimal string `frac` multiplied by `unitSecs`. *)
+  fun fracUnitNanos (frac : string, unitSecs : int) : IntInf.int =
+    let
+      val n = size frac
+      val nsPerSec = IntInf.fromInt 1000000000
+      val ten = IntInf.fromInt 10
+      val useLen = Int.min (n, 18)
+      fun parseF i acc =
+        if i >= useLen then acc
+        else parseF (i + 1) (IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (ord (String.sub (frac, i)) - ord #"0")))
+      val numer = IntInf.* (parseF 0 (IntInf.fromInt 0), IntInf.* (IntInf.fromInt unitSecs, nsPerSec))
+      val denom = pow10Inf useLen
+    in
+      IntInf.quot (numer, denom)
+    end
+
   fun trimTrailingZeros s =
     let
       fun loop i =
@@ -202,6 +231,17 @@ struct
       loop (size s)
     end
 
+  fun nanosToFrac ns =
+    if ns = 0 then NONE
+    else
+      let
+        val raw = Int.toString ns
+        val padded = CharVector.tabulate (9 - size raw, fn _ => #"0") ^ raw
+        val trimmed = trimTrailingZeros padded
+      in
+        if trimmed = "" then NONE else SOME trimmed
+      end
+
   fun parseGeneralizedTime cfg s =
     let
       val n = size s
@@ -211,7 +251,7 @@ struct
         case (parseDigits (s, 0, 4), parseDigits (s, 4, 2), parseDigits (s, 6, 2), parseDigits (s, 8, 2)) of
             (SOME a, SOME b, SOME c, SOME d) => (a, b, c, d)
           | _ => fail (Asn1Pos.Content, "E_GENTIME", "non-digit field in GeneralizedTime '" ^ s ^ "'")
-      val (mm, ss, fracIdx) =
+      val (mm0, ss0, fracIdx) =
         if n >= 12 andalso Ascii.isDigit (String.sub (s, 10)) then
           let
             val m = case parseDigits (s, 10, 2) of
@@ -231,7 +271,7 @@ struct
         else if isDer then
           fail (Asn1Pos.Canonical, "E_GENTIME_NOMIN", "DER/CER GeneralizedTime requires minutes and seconds")
         else (0, 0, 10)
-      val (fracOpt, zIdx) =
+      val (fracOpt0, zIdx) =
         if fracIdx < n andalso (String.sub (s, fracIdx) = #"." orelse String.sub (s, fracIdx) = #",") then
           let
             val sep = String.sub (s, fracIdx)
@@ -263,7 +303,29 @@ struct
         case CivilDate.fromYmdOpt {year = yyyy, month = mo, day = dd} of
             SOME d => d
           | NONE => fail (Asn1Pos.Content, "E_GENTIME_DATE", "invalid calendar date in GeneralizedTime '" ^ s ^ "'")
-      val ns = case fracOpt of SOME f => fracToNanos f | NONE => 0
+      (* X.680 s46.3: fractional part applies to the least-significant time unit present
+         (hours if fracIdx = 10, minutes if fracIdx = 12, seconds if fracIdx = 14). *)
+      val (mm, ss, ns, fracOpt) =
+        case fracOpt0 of
+            NONE => (mm0, ss0, 0, NONE)
+          | SOME f =>
+              if fracIdx = 14 then (mm0, ss0, fracToNanos f, SOME f)
+              else if fracIdx = 12 then
+                let
+                  val totalNs = fracUnitNanos (f, 60)
+                  val nsPerSec = IntInf.fromInt 1000000000
+                  val (addSec, remNs) = IntInf.quotRem (totalNs, nsPerSec)
+                  val sVal = IntInf.toInt addSec
+                  val nVal = IntInf.toInt remNs
+                in (mm0, sVal, nVal, nanosToFrac nVal) end
+              else
+                let
+                  val totalNs = fracUnitNanos (f, 3600)
+                  val nsPerSec = IntInf.fromInt 1000000000
+                  val (totalSec, remNs) = IntInf.quotRem (totalNs, nsPerSec)
+                  val ts = IntInf.toInt totalSec
+                  val nVal = IntInf.toInt remNs
+                in (ts div 60, ts mod 60, nVal, nanosToFrac nVal) end
       val time =
         case TimeOfDay.fromHmsNanoOpt {hour = hh, minute = mm, second = ss, nanosecond = ns} of
             SOME t => t
@@ -283,17 +345,6 @@ struct
         | OffsetMinutes m => SOME (DateTime.instantFromOffsetPlain (plain, m * 60))
         | Local => NONE
     end
-
-  fun nanosToFrac ns =
-    if ns = 0 then NONE
-    else
-      let
-        val raw = Int.toString ns
-        val padded = CharVector.tabulate (9 - size raw, fn _ => #"0") ^ raw
-        val trimmed = trimTrailingZeros padded
-      in
-        if trimmed = "" then NONE else SOME trimmed
-      end
 
   fun generalizedTimeFromInstant inst : generalized_time =
     let
@@ -379,9 +430,11 @@ struct
           scan i (IntInf.fromInt 0)
         end
       val nsPerSec = IntInf.fromInt 1000000000
-      fun loop i inTime totalNs seenAny =
+      fun loop i inTime seenAfterT seenFrac lastRank totalNs seenAny =
         if i >= n then
           if not seenAny then fail (Asn1Pos.Content, "E_ASN1_DURATION", "DURATION has no components")
+          else if inTime andalso not seenAfterT then
+            fail (Asn1Pos.Content, "E_ASN1_DURATION", "trailing 'T' with no time components in DURATION")
           else
             let val signed = if neg then IntInf.~ totalNs else totalNs
             in
@@ -390,34 +443,54 @@ struct
             end
         else if String.sub (s, i) = #"T" then
           if inTime then fail (Asn1Pos.Content, "E_ASN1_DURATION", "duplicate 'T' in DURATION")
-          else loop (i + 1) true totalNs seenAny
+          else if seenFrac then fail (Asn1Pos.Content, "E_ASN1_DURATION", "fractional unit must be the final component in DURATION")
+          else if lastRank = 0 then fail (Asn1Pos.Content, "E_ASN1_DURATION", "cannot combine 'W' with time components in DURATION")
+          else loop (i + 1) true false false lastRank totalNs seenAny
         else
           let
+            val () =
+              if seenFrac then
+                fail (Asn1Pos.Content, "E_ASN1_DURATION", "fractional unit must be the final component in DURATION")
+              else ()
             val (v, j) = parseNum i
             val () = if j = i orelse j >= n then fail (Asn1Pos.Content, "E_ASN1_DURATION", "malformed DURATION") else ()
-            val (fracNs, k) =
+            val (fracStrOpt, k) =
               if String.sub (s, j) = #"." orelse String.sub (s, j) = #"," then
                 let
                   fun scanF p = if p < n andalso Ascii.isDigit (String.sub (s, p)) then scanF (p + 1) else p
                   val p = scanF (j + 1)
-                  val f = String.substring (s, j + 1, p - (j + 1))
-                in (IntInf.fromInt (fracToNanos f), p) end
-              else (IntInf.fromInt 0, j)
+                in
+                  if p = j + 1 then
+                    fail (Asn1Pos.Content, "E_ASN1_DURATION", "dangling decimal point in DURATION")
+                  else (SOME (String.substring (s, j + 1, p - (j + 1))), p)
+                end
+              else (NONE, j)
             val () = if k >= n then fail (Asn1Pos.Content, "E_ASN1_DURATION", "missing unit in DURATION") else ()
             val unitC = String.sub (s, k)
-            val delta =
+            val (unitRank, unitSecs) =
               case (inTime, unitC) of
-                  (false, #"W") => IntInf.* (v, IntInf.* (IntInf.fromInt 604800, nsPerSec))
-                | (false, #"D") => IntInf.* (v, IntInf.* (IntInf.fromInt 86400, nsPerSec))
-                | (true, #"H") => IntInf.* (v, IntInf.* (IntInf.fromInt 3600, nsPerSec))
-                | (true, #"M") => IntInf.* (v, IntInf.* (IntInf.fromInt 60, nsPerSec))
-                | (true, #"S") => IntInf.+ (IntInf.* (v, nsPerSec), fracNs)
+                  (false, #"W") =>
+                    if seenAny then fail (Asn1Pos.Content, "E_ASN1_DURATION", "'W' cannot follow other units in DURATION")
+                    else (0, 604800)
+                | (false, #"D") => (1, 86400)
+                | (true, #"H") => (2, 3600)
+                | (true, #"M") => (3, 60)
+                | (true, #"S") => (4, 1)
                 | _ => fail (Asn1Pos.Content, "E_ASN1_DURATION", "unsupported DURATION unit '" ^ str unitC ^ "'")
+            val () =
+              if lastRank >= 0 andalso (lastRank = 0 orelse unitRank <= lastRank) then
+                fail (Asn1Pos.Content, "E_ASN1_DURATION", "out-of-order or duplicate unit in DURATION")
+              else ()
+            val fNs =
+              case fracStrOpt of
+                  SOME f => fracUnitNanos (f, unitSecs)
+                | NONE => IntInf.fromInt 0
+            val delta = IntInf.+ (IntInf.* (v, IntInf.* (IntInf.fromInt unitSecs, nsPerSec)), fNs)
           in
-            loop (k + 1) inTime (IntInf.+ (totalNs, delta)) true
+            loop (k + 1) inTime (seenAfterT orelse inTime) (isSome fracStrOpt) unitRank (IntInf.+ (totalNs, delta)) true
           end
     in
-      loop (idx0 + 1) false (IntInf.fromInt 0) false
+      loop (idx0 + 1) false false false ~1 (IntInf.fromInt 0) false
     end
 
   fun formatDuration d =
@@ -469,9 +542,11 @@ struct
           (case DateTime.compareInstant (ia, ib) of
                EQUAL =>
                  let
-                   val fa = getOpt (#fracDigits a, "")
-                   val fb = getOpt (#fracDigits b, "")
-                 in String.compare (trimTrailingZeros fa, trimTrailingZeros fb) end
+                   fun effFrac (g : generalized_time) =
+                     case #fracDigits g of
+                         SOME f => trimTrailingZeros f
+                       | NONE => getOpt (nanosToFrac (TimeOfDay.nanosecond (#time g)), "")
+                 in String.compare (effFrac a, effFrac b) end
              | ord => ord)
       | (SOME _, NONE) => LESS
       | (NONE, SOME _) => GREATER

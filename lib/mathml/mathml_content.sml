@@ -74,53 +74,152 @@ struct
 
   (* ---- Cycle-Safe <share> Expansion (Billion-Laughs DAG Bomb Defense!) ---- *)
 
+  fun indexDocIds (maxD : int, doc : T.document) : T.node StringMap.map =
+    let
+      fun addNode (d : int, n : T.node, m : T.node StringMap.map) : T.node StringMap.map =
+        if d > maxD then m
+        else
+          let
+            val m1 =
+              case #id (T.attrsOf n) of
+                SOME id => StringMap.insertIfAbsent (m, id, n)
+              | NONE => m
+            fun foldNodes (xs, acc) = List.foldl (fn (x, a) => addNode (d + 1, x, a)) acc xs
+            fun addBvar (T.Bvar {var, degree, ...}, acc) =
+              let val a1 = addNode (d + 1, var, acc)
+              in case degree of SOME dg => addNode (d + 1, dg, a1) | NONE => a1 end
+            fun addQual (q, acc) =
+              case q of
+                T.QualBvar bv => addBvar (bv, acc)
+              | T.QualLowlimit x => addNode (d + 1, x, acc)
+              | T.QualUplimit x => addNode (d + 1, x, acc)
+              | T.QualDegree x => addNode (d + 1, x, acc)
+              | T.QualLogbase x => addNode (d + 1, x, acc)
+              | T.QualCondition x => addNode (d + 1, x, acc)
+              | T.QualDomainOfApp x => addNode (d + 1, x, acc)
+              | T.QualMomentAbout x => addNode (d + 1, x, acc)
+              | T.QualInterval (a, b) => addNode (d + 1, b, addNode (d + 1, a, acc))
+          in
+            case n of
+              T.Mrow {children, ...} => foldNodes (children, m1)
+            | T.Mfrac {num, den, ...} => foldNodes ([num, den], m1)
+            | T.Msqrt {children, ...} => foldNodes (children, m1)
+            | T.Mroot {base, index, ...} => foldNodes ([base, index], m1)
+            | T.Mstyle {children, ...} => foldNodes (children, m1)
+            | T.Merror {children, ...} => foldNodes (children, m1)
+            | T.Mpadded {children, ...} => foldNodes (children, m1)
+            | T.Mphantom {children, ...} => foldNodes (children, m1)
+            | T.Mfenced {children, ...} => foldNodes (children, m1)
+            | T.Menclose {children, ...} => foldNodes (children, m1)
+            | T.Msub {base, sub, ...} => foldNodes ([base, sub], m1)
+            | T.Msup {base, sup, ...} => foldNodes ([base, sup], m1)
+            | T.Msubsup {base, sub, sup, ...} => foldNodes ([base, sub, sup], m1)
+            | T.Munder {base, under, ...} => foldNodes ([base, under], m1)
+            | T.Mover {base, over, ...} => foldNodes ([base, over], m1)
+            | T.Munderover {base, under, over, ...} => foldNodes ([base, under, over], m1)
+            | T.Mmultiscripts {base, postScripts, preScripts, ...} =>
+                let
+                  fun foldPairs (ps, acc) =
+                    List.foldl (fn ((a, b), acc0) =>
+                      let val acc1 = case a of SOME x => addNode (d + 1, x, acc0) | NONE => acc0
+                      in case b of SOME y => addNode (d + 1, y, acc1) | NONE => acc1 end) acc ps
+                in foldPairs (preScripts, foldPairs (postScripts, addNode (d + 1, base, m1))) end
+            | T.Mtable {rows, ...} =>
+                List.foldl (fn (r, acc) =>
+                  let
+                    fun addCell (T.Mtd {children, ...}, a) = foldNodes (children, a)
+                  in
+                    case r of
+                      T.Mtr {cells, ...} => List.foldl addCell acc cells
+                    | T.Mlabeledtr {label, cells, ...} => List.foldl addCell (addCell (label, acc)) cells
+                  end) m1 rows
+            | T.Mstack {children, ...} => foldNodes (children, m1)
+            | T.Mlongdiv {divisor, result, stackRows, ...} => foldNodes (divisor :: result :: stackRows, m1)
+            | T.Msgroup {children, ...} => foldNodes (children, m1)
+            | T.Msrow {children, ...} => foldNodes (children, m1)
+            | T.Mscarries {children, ...} => foldNodes (children, m1)
+            | T.Mscarry {children, ...} => foldNodes (children, m1)
+            | T.Maction {children, ...} => foldNodes (children, m1)
+            | T.Capply {operator = f, qualifiers, args, ...} =>
+                foldNodes (args, List.foldl addQual (addNode (d + 1, f, m1)) qualifiers)
+            | T.Cbind {operator = f, bvars, qualifiers, body, ...} =>
+                addNode (d + 1, body, List.foldl addQual (List.foldl addBvar (addNode (d + 1, f, m1)) bvars) qualifiers)
+            | T.Cerror {operator = f, args, ...} => foldNodes (f :: args, m1)
+            | T.Ccontainer {qualifiers, items, ...} =>
+                foldNodes (items, List.foldl addQual m1 qualifiers)
+            | T.Semantics {body, ...} => addNode (d + 1, body, m1)
+            | _ => m1
+          end
+    in List.foldl (fn (n, m) => addNode (0, n, m)) StringMap.empty (#body doc) end
+
   fun expandShares (lim : MathmlLimits.limits) (doc : T.document) : T.document =
     let
+      val idIndex = indexDocIds (#maxDepth lim, doc)
       val expansions = ref 0
+      val nodesVisited = ref 0
+      fun tickNode () =
+        (nodesVisited := !nodesVisited + 1;
+         if !nodesVisited > #maxNodes lim then
+           MathmlError.fail (MathmlError.LimitExceeded, "MML-SHARE-NODES", "<share> expansion exceeds maxNodes")
+         else ())
       fun expandNode (depth : int, activeIds : string list, n : T.node) : T.node =
         if depth > #maxDepth lim then
           MathmlError.fail (MathmlError.LimitExceeded, "MML-SHARE-DEPTH", "depth exceeded while expanding <share>")
         else
-          case n of
-            T.Cshare {href, ...} =>
-              let
-                val id = if String.isPrefix "#" href then String.extract (href, 1, NONE) else href
-              in
-                if List.exists (fn a => a = id) activeIds then
-                  MathmlError.fail (MathmlError.ShareCycle, "MML-SHARE-CYCLE", "cyclic <share> reference to #" ^ id)
-                else if !expansions >= #maxShareExpansions lim then
-                  MathmlError.fail (MathmlError.LimitExceeded, "MML-SHARE-LIMIT", "<share> expansions exceed maxShareExpansions")
-                else
-                  case MathmlXml.findById (doc, id) of
-                    NONE => MathmlError.fail (MathmlError.ContentError, "MML-SHARE-MISSING", "unresolved <share> target #" ^ id)
-                  | SOME target =>
-                      (expansions := !expansions + 1;
-                       expandNode (depth + 1, id :: activeIds, target))
-              end
-          | T.Capply {attrs, operator = f, qualifiers, args} =>
-              T.Capply {
-                attrs = attrs,
-                operator = expandNode (depth + 1, activeIds, f),
-                qualifiers = List.map (expandQual (depth + 1, activeIds)) qualifiers,
-                args = List.map (fn a => expandNode (depth + 1, activeIds, a)) args
-              }
-          | T.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
-              T.Cbind {
-                attrs = attrs,
-                operator = expandNode (depth + 1, activeIds, f),
-                bvars = List.map (expandBvar (depth + 1, activeIds)) bvars,
-                qualifiers = List.map (expandQual (depth + 1, activeIds)) qualifiers,
-                body = expandNode (depth + 1, activeIds, body)
-              }
-          | T.Ccontainer {attrs, kind, qualifiers, items} =>
-              T.Ccontainer {
-                attrs = attrs, kind = kind,
-                qualifiers = List.map (expandQual (depth + 1, activeIds)) qualifiers,
-                items = List.map (fn a => expandNode (depth + 1, activeIds, a)) items
-              }
-          | T.Semantics {attrs, body, annotations} =>
-              T.Semantics {attrs = attrs, body = expandNode (depth + 1, activeIds, body), annotations = annotations}
-          | other => other
+          let
+            val () = tickNode ()
+            val ids' =
+              case #id (T.attrsOf n) of
+                SOME nid => if List.exists (fn a => a = nid) activeIds then activeIds else nid :: activeIds
+              | NONE => activeIds
+          in
+            case n of
+              T.Cshare {href, ...} =>
+                let
+                  val id = if String.isPrefix "#" href then String.extract (href, 1, NONE) else href
+                in
+                  if List.exists (fn a => a = id) ids' then
+                    MathmlError.fail (MathmlError.ShareCycle, "MML-SHARE-CYCLE", "cyclic <share> reference to #" ^ id)
+                  else if !expansions >= #maxShareExpansions lim then
+                    MathmlError.fail (MathmlError.LimitExceeded, "MML-SHARE-LIMIT", "<share> expansions exceed maxShareExpansions")
+                  else
+                    case StringMap.find (idIndex, id) of
+                      NONE => MathmlError.fail (MathmlError.ContentError, "MML-SHARE-MISSING", "unresolved <share> target #" ^ id)
+                    | SOME target =>
+                        (expansions := !expansions + 1;
+                         expandNode (depth + 1, id :: ids', target))
+                end
+            | T.Capply {attrs, operator = f, qualifiers, args} =>
+                T.Capply {
+                  attrs = attrs,
+                  operator = expandNode (depth + 1, ids', f),
+                  qualifiers = List.map (expandQual (depth + 1, ids')) qualifiers,
+                  args = List.map (fn a => expandNode (depth + 1, ids', a)) args
+                }
+            | T.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
+                T.Cbind {
+                  attrs = attrs,
+                  operator = expandNode (depth + 1, ids', f),
+                  bvars = List.map (expandBvar (depth + 1, ids')) bvars,
+                  qualifiers = List.map (expandQual (depth + 1, ids')) qualifiers,
+                  body = expandNode (depth + 1, ids', body)
+                }
+            | T.Cerror {attrs, operator = f, args} =>
+                T.Cerror {
+                  attrs = attrs,
+                  operator = expandNode (depth + 1, ids', f),
+                  args = List.map (fn a => expandNode (depth + 1, ids', a)) args
+                }
+            | T.Ccontainer {attrs, kind, qualifiers, items} =>
+                T.Ccontainer {
+                  attrs = attrs, kind = kind,
+                  qualifiers = List.map (expandQual (depth + 1, ids')) qualifiers,
+                  items = List.map (fn a => expandNode (depth + 1, ids', a)) items
+                }
+            | T.Semantics {attrs, body, annotations} =>
+                T.Semantics {attrs = attrs, body = expandNode (depth + 1, ids', body), annotations = annotations}
+            | other => other
+          end
       and expandBvar (d, ids) (T.Bvar {attrs, var, degree}) =
             T.Bvar {attrs = attrs, var = expandNode (d, ids, var), degree = Option.map (fn x => expandNode (d, ids, x)) degree}
       and expandQual (d, ids) q =
@@ -180,6 +279,11 @@ struct
               if c = "\207\128" orelse c = "&pi;" then csym ("nums1", "pi")
               else if c = "\226\133\135" orelse c = "e" then csym ("nums1", "e")
               else if c = "\226\133\136" orelse c = "i" then csym ("nums1", "i")
+              else if c = "\226\136\158" orelse c = "&infin;" then csym ("nums1", "infinity")
+              else if c = "\206\179" orelse c = "&gamma;" then csym ("nums1", "gamma")
+              else if c = "true" then csym ("logic1", "true")
+              else if c = "false" then csym ("logic1", "false")
+              else if c = "NaN" then csym ("nums1", "NaN")
               else T.Cn {attrs = attrs, cnType = T.CnConstant, base = NONE, parts = [c]}
           | T.Capply {attrs, operator = opNode, qualifiers, args} =>
               let
@@ -260,15 +364,34 @@ struct
                     T.Capply {attrs = attrs, operator = rw (d + 1, opNode), qualifiers = [], args = sArgs}
               end
           | T.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
-              T.Cbind {
-                attrs = attrs, operator = rw (d + 1, f),
-                bvars = List.map (fn T.Bvar {attrs = ba, var, degree} =>
-                          T.Bvar {attrs = ba, var = rw (d + 1, var), degree = Option.map (fn x => rw (d + 1, x)) degree}) bvars,
-                qualifiers = qualifiers, body = rw (d + 1, body)
-              }
+              let
+                fun rwBvar (T.Bvar {attrs = ba, var, degree}) =
+                  T.Bvar {attrs = ba, var = rw (d + 1, var), degree = Option.map (fn x => rw (d + 1, x)) degree}
+                fun rwQual q =
+                  case q of
+                    T.QualBvar bv => T.QualBvar (rwBvar bv)
+                  | T.QualLowlimit x => T.QualLowlimit (rw (d + 1, x))
+                  | T.QualUplimit x => T.QualUplimit (rw (d + 1, x))
+                  | T.QualDegree x => T.QualDegree (rw (d + 1, x))
+                  | T.QualLogbase x => T.QualLogbase (rw (d + 1, x))
+                  | T.QualCondition x => T.QualCondition (rw (d + 1, x))
+                  | T.QualDomainOfApp x => T.QualDomainOfApp (rw (d + 1, x))
+                  | T.QualMomentAbout x => T.QualMomentAbout (rw (d + 1, x))
+                  | T.QualInterval (a, b) => T.QualInterval (rw (d + 1, a), rw (d + 1, b))
+              in
+                T.Cbind {
+                  attrs = attrs, operator = rw (d + 1, f),
+                  bvars = List.map rwBvar bvars,
+                  qualifiers = List.map rwQual qualifiers, body = rw (d + 1, body)
+                }
+              end
+          | T.Cerror {attrs, operator = f, args} =>
+              T.Cerror {attrs = attrs, operator = rw (d + 1, f), args = List.map (fn a => rw (d + 1, a)) args}
           | T.Ccontainer {attrs, kind, qualifiers, items} =>
               let val sItems = List.map (fn x => rw (d + 1, x)) items
-                  val bvs = List.mapPartial (fn T.QualBvar bv => SOME bv | _ => NONE) qualifiers
+                  val bvs = List.mapPartial (fn T.QualBvar (T.Bvar {attrs = ba, var, degree}) =>
+                                               SOME (T.Bvar {attrs = ba, var = rw (d + 1, var), degree = Option.map (fn x => rw (d + 1, x)) degree})
+                                             | _ => NONE) qualifiers
               in
                 case kind of
                   "lambda" =>
@@ -300,31 +423,78 @@ struct
       }
     end
 
-  fun fromStrict (n : T.node) : T.node =
-    case n of
-      T.Csymbol {attrs, cd = SOME cd, name} =>
-        (case pragmaticName (cd, name) of
-           SOME pn => T.Cbuiltin {attrs = attrs, name = pn}
-         | NONE => n)
-    | T.Capply {attrs, operator = T.Csymbol {cd = SOME "arith1", name = "unary_minus", ...}, args = [x], ...} =>
-        T.Capply {attrs = attrs, operator = B.cbuiltin "minus", qualifiers = [], args = [fromStrict x]}
-    | T.Capply {attrs, operator = T.Csymbol {cd = SOME "nums1", name = "rational", ...},
-                args = [T.Cn {parts = [p], ...}, T.Cn {parts = [q], ...}], ...} =>
-        T.Cn {attrs = attrs, cnType = T.CnRational, base = NONE, parts = [p, q]}
-    | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "vector", ...}, args, ...} =>
-        T.Ccontainer {attrs = attrs, kind = "vector", qualifiers = [], items = List.map fromStrict args}
-    | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "matrix", ...}, args, ...} =>
-        T.Ccontainer {attrs = attrs, kind = "matrix", qualifiers = [], items = List.map fromStrict args}
-    | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "matrixrow", ...}, args, ...} =>
-        T.Ccontainer {attrs = attrs, kind = "matrixrow", qualifiers = [], items = List.map fromStrict args}
-    | T.Capply {attrs, operator = f, qualifiers, args} =>
-        T.Capply {attrs = attrs, operator = fromStrict f, qualifiers = qualifiers, args = List.map fromStrict args}
-    | T.Cbind {attrs, operator = T.Csymbol {cd = SOME "fns1", name = "lambda", ...}, bvars, qualifiers, body} =>
-        T.Ccontainer {attrs = attrs, kind = "lambda", qualifiers = List.map T.QualBvar bvars @ qualifiers, items = [fromStrict body]}
-    | T.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
-        T.Cbind {attrs = attrs, operator = fromStrict f, bvars = bvars, qualifiers = qualifiers, body = fromStrict body}
-    | T.Semantics {attrs, body, annotations} => T.Semantics {attrs = attrs, body = fromStrict body, annotations = annotations}
-    | other => other
+  fun fromStrict (root : T.node) : T.node =
+    let
+      val maxD = #maxDepth MathmlLimits.defaults
+      fun fsBvar d (T.Bvar {attrs, var, degree}) =
+        T.Bvar {attrs = attrs, var = fs (d + 1) var, degree = Option.map (fs (d + 1)) degree}
+      and fsQual d q =
+        case q of
+          T.QualBvar bv => T.QualBvar (fsBvar d bv)
+        | T.QualLowlimit x => T.QualLowlimit (fs (d + 1) x)
+        | T.QualUplimit x => T.QualUplimit (fs (d + 1) x)
+        | T.QualDegree x => T.QualDegree (fs (d + 1) x)
+        | T.QualLogbase x => T.QualLogbase (fs (d + 1) x)
+        | T.QualCondition x => T.QualCondition (fs (d + 1) x)
+        | T.QualDomainOfApp x => T.QualDomainOfApp (fs (d + 1) x)
+        | T.QualMomentAbout x => T.QualMomentAbout (fs (d + 1) x)
+        | T.QualInterval (a, b) => T.QualInterval (fs (d + 1) a, fs (d + 1) b)
+      and fs (d : int) (n : T.node) : T.node =
+        if d > maxD then n
+        else
+          let val sub = fs (d + 1)
+          in
+            case n of
+              T.Csymbol {attrs, cd = SOME cd, name} =>
+                (case pragmaticName (cd, name) of
+                   SOME pn => T.Cbuiltin {attrs = attrs, name = pn}
+                 | NONE => n)
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "arith1", name = "unary_minus", ...}, args = [x], ...} =>
+                T.Capply {attrs = attrs, operator = B.cbuiltin "minus", qualifiers = [], args = [sub x]}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "nums1", name = "rational", ...},
+                        args = [T.Cn {parts = [p], ...}, T.Cn {parts = [q], ...}], ...} =>
+                T.Cn {attrs = attrs, cnType = T.CnRational, base = NONE, parts = [p, q]}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "complex1", name = "complex_cartesian", ...},
+                        args = [T.Cn {parts = [a], ...}, T.Cn {parts = [b], ...}], ...} =>
+                T.Cn {attrs = attrs, cnType = T.CnComplexCartesian, base = NONE, parts = [a, b]}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "complex1", name = "complex_polar", ...},
+                        args = [T.Cn {parts = [r], ...}, T.Cn {parts = [th], ...}], ...} =>
+                T.Cn {attrs = attrs, cnType = T.CnComplexPolar, base = NONE, parts = [r, th]}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "vector", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "vector", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "matrix", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "matrix", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "linalg2", name = "matrixrow", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "matrixrow", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "set1", name = "set", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "set", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "list1", name = "list", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "list", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "interval1", name = "interval", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "interval", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "piece1", name = "piecewise", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "piecewise", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "piece1", name = "piece", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "piece", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = T.Csymbol {cd = SOME "piece1", name = "otherwise", ...}, args, ...} =>
+                T.Ccontainer {attrs = attrs, kind = "otherwise", qualifiers = [], items = List.map sub args}
+            | T.Capply {attrs, operator = f, qualifiers, args} =>
+                T.Capply {attrs = attrs, operator = sub f, qualifiers = List.map (fsQual (d + 1)) qualifiers, args = List.map sub args}
+            | T.Cbind {attrs, operator = T.Csymbol {cd = SOME "fns1", name = "lambda", ...}, bvars, qualifiers, body} =>
+                T.Ccontainer {attrs = attrs, kind = "lambda",
+                              qualifiers = List.map (fn bv => T.QualBvar (fsBvar (d + 1) bv)) bvars @ List.map (fsQual (d + 1)) qualifiers,
+                              items = [sub body]}
+            | T.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
+                T.Cbind {attrs = attrs, operator = sub f, bvars = List.map (fsBvar (d + 1)) bvars,
+                         qualifiers = List.map (fsQual (d + 1)) qualifiers, body = sub body}
+            | T.Cerror {attrs, operator = f, args} =>
+                T.Cerror {attrs = attrs, operator = sub f, args = List.map sub args}
+            | T.Ccontainer {attrs, kind, qualifiers, items} =>
+                T.Ccontainer {attrs = attrs, kind = kind, qualifiers = List.map (fsQual (d + 1)) qualifiers, items = List.map sub items}
+            | T.Semantics {attrs, body, annotations} => T.Semantics {attrs = attrs, body = sub body, annotations = annotations}
+            | other => other
+          end
+    in fs 0 root end
 
   (* ---- W3C ctop Content MathML -> Presentation MathML Compiler ---- *)
 
@@ -353,6 +523,8 @@ struct
               T.Cn {cnType = T.CnRational, parts = [p, q], ...} => B.mfrac (B.mn p, B.mn q)
             | T.Cn {cnType = T.CnComplexCartesian, parts = [a, b], ...} =>
                 wrap (30, B.mrow [B.mn a, B.mo "+", B.mn b, B.mo "\226\129\162", B.mi "i"])
+            | T.Cn {cnType = T.CnComplexPolar, parts = [r, th], ...} =>
+                B.mrow [B.mi "Polar", B.mo "\226\129\161", B.mo "(", B.mn r, B.mo ",", B.mn th, B.mo ")"]
             | T.Cn {cnType = T.CnENotation, parts = [m, e], ...} =>
                 wrap (40, B.mrow [B.mn m, B.mo "\195\151", B.msup (B.mn "10", B.mn e)])
             | T.Cn {parts = p :: _, ...} => B.mn p
@@ -397,7 +569,7 @@ struct
                   | ("times", xs) => joinInfix ("\226\129\162", 40, xs)
                   | ("divide", [a, b]) => B.mfrac (ctop (d + 1, 0, a), ctop (d + 1, 0, b))
                   | ("rational", [a, b]) => B.mfrac (ctop (d + 1, 0, a), ctop (d + 1, 0, b))
-                  | ("power", [a, b]) => B.msup (ctop (d + 1, 50, a), ctop (d + 1, 0, b))
+                  | ("power", [a, b]) => wrap (50, B.msup (ctop (d + 1, 51, a), ctop (d + 1, 0, b)))
                   | ("root", [x]) =>
                       (case degOpt of
                          SOME (T.QualDegree dg) => B.mroot (ctop (d + 1, 0, x), ctop (d + 1, 0, dg))
@@ -471,6 +643,9 @@ struct
                           | (SOME l, NONE) => B.munder (B.mo "\226\136\143", l)
                           | _ => B.mo "\226\136\143"
                       in B.mrow [prodOp, ctop (d + 1, 30, body)] end
+                  | ("product", [T.Capply {args = [lo, hi], ...}, T.Cbind {bvars = T.Bvar {var, ...} :: _, body, ...}]) =>
+                      B.mrow [B.munderover (B.mo "\226\136\143", B.mrow [ctop (d + 1, 0, var), B.mo "=", ctop (d + 1, 0, lo)], ctop (d + 1, 0, hi)),
+                              ctop (d + 1, 30, body)]
                   | ("diff", [body]) =>
                       (case bvs of
                          v :: _ => B.mrow [B.mfrac (B.mo "\226\133\134", B.mrow [B.mo "\226\133\134", ctop (d + 1, 0, v)]), ctop (d + 1, 40, body)]
@@ -486,6 +661,23 @@ struct
                   | ("set", xs) =>
                       let fun commas [] = [] | commas [x] = [x] | commas (x :: r) = x :: B.mo "," :: commas r
                       in B.mrow ([B.mo "{"] @ commas (List.map (fn x => ctop (d + 1, 0, x)) xs) @ [B.mo "}"]) end
+                  | ("list", xs) =>
+                      let fun commas [] = [] | commas [x] = [x] | commas (x :: r) = x :: B.mo "," :: commas r
+                      in B.mrow ([B.mo "["] @ commas (List.map (fn x => ctop (d + 1, 0, x)) xs) @ [B.mo "]"]) end
+                  | ("interval", [a, b]) =>
+                      B.mrow [B.mo "[", ctop (d + 1, 0, a), B.mo ",", ctop (d + 1, 0, b), B.mo "]"]
+                  | ("piecewise", xs) =>
+                      let
+                        fun mkRow (T.Capply {operator = opP, args = [v, c], ...}) =
+                              if opKeyOf opP = "piece" then [ctop (d + 1, 0, v), B.mtext "if ", ctop (d + 1, 0, c)]
+                              else [ctop (d + 1, 0, T.Capply {attrs = T.emptyAttrs, operator = opP, qualifiers = [], args = [v, c]})]
+                          | mkRow (T.Capply {operator = opO, args = [v], ...}) =
+                              if opKeyOf opO = "otherwise" then [ctop (d + 1, 0, v), B.mtext "otherwise"]
+                              else [ctop (d + 1, 0, T.Capply {attrs = T.emptyAttrs, operator = opO, qualifiers = [], args = [v]})]
+                          | mkRow (T.Ccontainer {kind = "piece", items = [v, c], ...}) = [ctop (d + 1, 0, v), B.mtext "if ", ctop (d + 1, 0, c)]
+                          | mkRow (T.Ccontainer {kind = "otherwise", items = [v], ...}) = [ctop (d + 1, 0, v), B.mtext "otherwise"]
+                          | mkRow x = [ctop (d + 1, 0, x)]
+                      in B.mrow [B.mo "{", B.mtable (List.map mkRow xs)] end
                   | _ =>
                       let
                         val fnHead = ctop (d + 1, 60, f)
@@ -538,51 +730,72 @@ struct
 
   (* ---- Presentation -> Content Algebraic Lifter ---- *)
 
-  fun liftFromPresentation (n : T.node) : T.node option =
-    case n of
-      T.Mn {parts, ...} =>
-        let val s = T.tokenText parts
-        in
-          if CharVector.all (fn c => Char.isDigit c) s andalso s <> "" then
-            SOME (T.Cn {attrs = T.emptyAttrs, cnType = T.CnInteger, base = NONE, parts = [s]})
-          else SOME (T.Cn {attrs = T.emptyAttrs, cnType = T.CnReal, base = NONE, parts = [s]})
-        end
-    | T.Mi {parts, ...} =>
-        let val s = T.tokenText parts
-        in
-          if s = "\207\128" then SOME (B.cbuiltin "pi")
-          else if s = "\226\136\158" then SOME (B.cbuiltin "infinity")
-          else SOME (B.ci s)
-        end
-    | T.Mfrac {num, den, ...} =>
-        (case (liftFromPresentation num, liftFromPresentation den) of
-           (SOME a, SOME b) => SOME (B.capply (B.cbuiltin "divide", [a, b]))
-         | _ => NONE)
-    | T.Msup {base, sup, ...} =>
-        (case (liftFromPresentation base, liftFromPresentation sup) of
-           (SOME a, SOME b) => SOME (B.capply (B.cbuiltin "power", [a, b]))
-         | _ => NONE)
-    | T.Msqrt {children = [x], ...} =>
-        Option.map (fn a => B.capply (B.cbuiltin "root", [a])) (liftFromPresentation x)
-    | T.Mroot {base, index, ...} =>
-        (case (liftFromPresentation base, liftFromPresentation index) of
-           (SOME a, SOME deg) => SOME (T.Capply {attrs = T.emptyAttrs, operator = B.cbuiltin "root", qualifiers = [T.QualDegree deg], args = [a]})
-         | _ => NONE)
-    | T.Mrow {children = [single], ...} => liftFromPresentation single
-    | T.Mrow {children = [a, T.Mo {parts, ...}, b], ...} =>
-        let
-          val opS = T.tokenText parts
-          val bName =
-            case opS of
-              "+" => SOME "plus" | "-" => SOME "minus" | "\226\136\146" => SOME "minus"
-            | "*" => SOME "times" | "\195\151" => SOME "times" | "\226\129\162" => SOME "times"
-            | "/" => SOME "divide" | "=" => SOME "eq" | "<" => SOME "lt" | ">" => SOME "gt"
+  fun liftFromPresentation (root : T.node) : T.node option =
+    let
+      val maxD = #maxDepth MathmlLimits.defaults
+      fun lift (d : int) (n : T.node) : T.node option =
+        if d > maxD then NONE
+        else
+          let val sub = lift (d + 1)
+          in
+            case n of
+              T.Mn {parts, ...} =>
+                let val s = T.tokenText parts
+                in
+                  if CharVector.all (fn c => Char.isDigit c) s andalso s <> "" then
+                    SOME (T.Cn {attrs = T.emptyAttrs, cnType = T.CnInteger, base = NONE, parts = [s]})
+                  else SOME (T.Cn {attrs = T.emptyAttrs, cnType = T.CnReal, base = NONE, parts = [s]})
+                end
+            | T.Mi {parts, ...} =>
+                let val s = T.tokenText parts
+                in
+                  if s = "\207\128" then SOME (B.cbuiltin "pi")
+                  else if s = "\226\136\158" then SOME (B.cbuiltin "infinity")
+                  else SOME (B.ci s)
+                end
+            | T.Mfrac {num, den, ...} =>
+                (case (sub num, sub den) of
+                   (SOME a, SOME b) => SOME (B.capply (B.cbuiltin "divide", [a, b]))
+                 | _ => NONE)
+            | T.Msup {base, sup, ...} =>
+                (case (sub base, sub sup) of
+                   (SOME a, SOME b) => SOME (B.capply (B.cbuiltin "power", [a, b]))
+                 | _ => NONE)
+            | T.Msqrt {children = [x], ...} =>
+                Option.map (fn a => B.capply (B.cbuiltin "root", [a])) (sub x)
+            | T.Msqrt {children = cs as (_ :: _ :: _), ...} =>
+                Option.map (fn a => B.capply (B.cbuiltin "root", [a])) (sub (B.mrow cs))
+            | T.Mroot {base, index, ...} =>
+                (case (sub base, sub index) of
+                   (SOME a, SOME deg) => SOME (T.Capply {attrs = T.emptyAttrs, operator = B.cbuiltin "root", qualifiers = [T.QualDegree deg], args = [a]})
+                 | _ => NONE)
+            | T.Mrow {children = [single], ...} => sub single
+            | T.Mrow {children = [T.Mo {parts, ...}, x], ...} =>
+                let val opS = T.tokenText parts
+                in
+                  if opS = "-" orelse opS = "\226\136\146" then
+                    Option.map (fn lx => B.capply (B.cbuiltin "minus", [lx])) (sub x)
+                  else NONE
+                end
+            | T.Mrow {children = [T.Mo {parts = lp, ...}, inner, T.Mo {parts = rp, ...}], ...} =>
+                if T.tokenText lp = "(" andalso T.tokenText rp = ")" then sub inner
+                else NONE
+            | T.Mrow {children = [a, T.Mo {parts, ...}, b], ...} =>
+                let
+                  val opS = T.tokenText parts
+                  val bName =
+                    case opS of
+                      "+" => SOME "plus" | "-" => SOME "minus" | "\226\136\146" => SOME "minus"
+                    | "*" => SOME "times" | "\195\151" => SOME "times" | "\226\129\162" => SOME "times"
+                    | "/" => SOME "divide" | "=" => SOME "eq" | "<" => SOME "lt" | ">" => SOME "gt"
+                    | _ => NONE
+                in
+                  case (bName, sub a, sub b) of
+                    (SOME nm, SOME la, SOME lb) => SOME (B.capply (B.cbuiltin nm, [la, lb]))
+                  | _ => NONE
+                end
+            | T.Semantics {body, ...} => sub body
             | _ => NONE
-        in
-          case (bName, liftFromPresentation a, liftFromPresentation b) of
-            (SOME nm, SOME la, SOME lb) => SOME (B.capply (B.cbuiltin nm, [la, lb]))
-          | _ => NONE
-        end
-    | T.Semantics {body, ...} => liftFromPresentation body
-    | _ => NONE
+          end
+    in lift 0 root end
 end

@@ -45,6 +45,14 @@ struct
   fun seqInt (i : IntInf.int) : Xdm.seq = seqAtomic (mkInt i)
   fun seqDouble (r : real) : Xdm.seq = seqAtomic (mkDouble r)
 
+  fun concatSeqs (seqs : Xdm.seq list) : Xdm.seq =
+    let
+      fun lp ([], acc) = Xdm.fromList (List.rev acc)
+        | lp (s :: ss, acc) = lp (ss, List.revAppend (Xdm.toList s, acc))
+    in
+      lp (seqs, [])
+    end
+
   (* ---- Document order sorting & deduplication ---- *)
 
   fun sortDocumentOrder (ns : Xdm.node list) : Xdm.node list =
@@ -289,6 +297,67 @@ struct
       | _ => XPathAst.fail ("FOCH0002", "Unsupported UCA collation strength '" ^ strength ^ "'", NONE)
     end
 
+  fun ucaKeyBytes (query : string, s : string) : Word8Vector.vector =
+    let
+      val {strength, caseFirst, alternate} = parseUcaParams query
+      val shifted = (alternate = "shifted")
+      val upperFirst = (caseFirst = "upper")
+      val nfd = Normalize.nfdList (Utf8.explode s)
+      val base = foldLowerCps (stripMarks nfd)
+      val primary = if shifted then List.filter (fn cp => not (isIgnorablePunct cp)) base else base
+      val folded = foldLowerCps nfd
+      val secondary = if shifted then List.filter (fn cp => not (isIgnorablePunct cp)) folded else folded
+      val tertiary = List.map (fn cp => ucaCaseRank (upperFirst, cp)) nfd
+      fun pushInt32 (v : int, acc : Word8.word list) : Word8.word list =
+        let
+          val w = Word.fromInt v
+          val b0 = Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w24), 0wxFF)))
+          val b1 = Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF)))
+          val b2 = Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF)))
+          val b3 = Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF)))
+        in
+          b3 :: b2 :: b1 :: b0 :: acc
+        end
+      fun pushCps (cps, acc) =
+        let val acc1 = List.foldl (fn (cp, a) => pushInt32 (cp + 1, a)) acc cps
+        in 0w0 :: 0w0 :: 0w0 :: 0w0 :: acc1 end
+      fun pushRanks (ranks, acc) =
+        let val acc1 = List.foldl (fn (rk, a) => Word8.fromInt (rk + 1) :: a) acc ranks
+        in 0w0 :: acc1 end
+      fun pushRawBytes (strVal, acc) =
+        let
+          val bv = Byte.stringToBytes strVal
+          val len = Word8Vector.length bv
+          fun lp (i, a) = if i >= len then a else lp (i + 1, Word8Vector.sub (bv, i) :: a)
+        in lp (0, acc) end
+      val acc1 = pushCps (primary, [])
+      val accFinal =
+        case strength of
+          "primary" => acc1
+        | "1" => acc1
+        | "secondary" => pushCps (secondary, acc1)
+        | "2" => pushCps (secondary, acc1)
+        | "tertiary" => pushRanks (tertiary, pushCps (secondary, acc1))
+        | "3" => pushRanks (tertiary, pushCps (secondary, acc1))
+        | "quaternary" => pushRawBytes (s, pushRanks (tertiary, pushCps (secondary, acc1)))
+        | "identical" => pushRawBytes (s, pushRanks (tertiary, pushCps (secondary, acc1)))
+        | _ => XPathAst.fail ("FOCH0002", "Unsupported UCA collation strength '" ^ strength ^ "'", NONE)
+    in
+      Word8Vector.fromList (List.rev accFinal)
+    end
+
+  fun collationKeyBytes (uri : string, s : string) : Word8Vector.vector =
+    if uri = XPathAst.collationCodepoint then
+      Byte.stringToBytes s
+    else if uri = XPathAst.collationHtmlAscii then
+      Byte.stringToBytes (asciiLower s)
+    else if uri = XPathAst.collationUcaPrefix then
+      ucaKeyBytes ("", s)
+    else if String.isPrefix (XPathAst.collationUcaPrefix ^ "?") uri then
+      ucaKeyBytes (String.extract (uri, size XPathAst.collationUcaPrefix + 1, NONE), s)
+    else
+      Byte.stringToBytes s
+
   fun compareWithCollation (uri : string) : string * string -> order =
     if uri = XPathAst.collationCodepoint then
       String.compare
@@ -334,6 +403,17 @@ struct
       loop (0, [])
     end
 
+  fun matchBytesAt (haystack : string, offset : int, needle : string) : bool =
+    let
+      val nLen = size needle
+      fun lp k =
+        if k >= nLen then true
+        else if String.sub (haystack, offset + k) = String.sub (needle, k) then lp (k + 1)
+        else false
+    in
+      lp 0
+    end
+
   fun collationFind (cmp : string * string -> order, uri : string, haystack : string, needle : string) : (int * int) option =
     (* Returns SOME (byteStart, byteEnd) of first match in haystack *)
     if needle = "" then SOME (0, 0)
@@ -343,7 +423,7 @@ struct
         val nLen = size needle
         fun loop i =
           if i + nLen > hLen then NONE
-          else if String.substring (haystack, i, nLen) = needle then SOME (i, i + nLen)
+          else if matchBytesAt (haystack, i, needle) then SOME (i, i + nLen)
           else loop (i + 1)
       in loop 0 end
     else if uri = XPathAst.collationHtmlAscii then
@@ -354,7 +434,7 @@ struct
         val nLen = size nLow
         fun loop i =
           if i + nLen > hLen then NONE
-          else if String.substring (hLow, i, nLen) = nLow then SOME (i, i + nLen)
+          else if matchBytesAt (hLow, i, nLow) then SOME (i, i + nLen)
           else loop (i + 1)
       in loop 0 end
     else
@@ -642,11 +722,42 @@ struct
          | Xdm.Map _ => true
          | Xdm.Array _ => true
          | _ => false)
-    | XPathAst.ItemFunction {params, ret = _} =>
+    | XPathAst.ItemFunction {params, ret} =>
         (case item of
            Xdm.Func f => Xdm.funcArity f = List.length params
-         | Xdm.Map _ => List.length params = 1
-         | Xdm.Array _ => List.length params = 1
+         | Xdm.Map m =>
+             (case params of
+                [(pIt, pOcc)] =>
+                  let
+                    val pOk =
+                      case (pIt, pOcc) of
+                        (_, XPathAst.OccZero) => true
+                      | (XPathAst.ItemAtomic _, XPathAst.OccOne) => true
+                      | _ => false
+                  in
+                    pOk andalso
+                    matchSequenceTypeWith hookOpt (ret, Xdm.empty) andalso
+                    List.all (fn (_, v) => matchSequenceTypeWith hookOpt (ret, v)) (Xdm.mapEntries m)
+                  end
+              | _ => false)
+         | Xdm.Array arr =>
+             (case params of
+                [(pIt, pOcc)] =>
+                  let
+                    val pOk =
+                      case (pIt, pOcc) of
+                        (_, XPathAst.OccZero) => true
+                      | (XPathAst.ItemAtomic q, XPathAst.OccOne) =>
+                          #uri q = SOME XPathAst.xsNs andalso
+                          (case XdmAtomic.builtinFromName (#localName q) of
+                             SOME bt => XdmAtomic.isSubtypeOf (bt, XdmAtomic.Integer)
+                           | NONE => false)
+                      | _ => false
+                  in
+                    pOk andalso
+                    List.all (fn v => matchSequenceTypeWith hookOpt (ret, v)) (Xdm.arrayToList arr)
+                  end
+              | _ => false)
          | _ => false)
     | XPathAst.ItemMapAny =>
         (case item of Xdm.Map _ => true | _ => false)
@@ -690,7 +801,12 @@ struct
       let val loc = #localName targetQ
       in
         if #builtin a = XdmAtomic.UntypedAtomic then
-          castAtomicWith ([], NONE, hookOpt, a, targetQ)
+          if loc = "numeric" then
+            mkDouble (atomicToDouble a)
+          else if loc = "QName" orelse loc = "NOTATION" then
+            XPathAst.fail ("XPTY0117", "Cannot convert xs:untypedAtomic to namespace-sensitive type xs:" ^ loc, NONE)
+          else
+            castAtomicWith ([], NONE, hookOpt, a, targetQ)
         else if loc = "string" andalso #builtin a = XdmAtomic.AnyURI then
           (XdmAtomic.castBuiltin (a, XdmAtomic.String)
            handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
@@ -944,6 +1060,44 @@ struct
               " with xs:" ^ XdmAtomic.builtinName (#builtin b), NONE)
     end
 
+  fun compareAtomicOrder (cmp : string * string -> order, implicitTz : int) (a0 : XdmAtomic.atomic, b0 : XdmAtomic.atomic) : order option =
+    let
+      val a = if #builtin a0 = XdmAtomic.UntypedAtomic then mkString (XdmAtomic.canonicalString a0) else a0
+      val b = if #builtin b0 = XdmAtomic.UntypedAtomic then mkString (XdmAtomic.canonicalString b0) else b0
+    in
+      if isNumericAtomic a andalso isNumericAtomic b then
+        compareNumericsXPath (a, b)
+      else
+        case (#value a, #value b) of
+          (XdmAtomic.AString s1, XdmAtomic.AString s2) => SOME (cmp (s1, s2))
+        | (XdmAtomic.AString s1, XdmAtomic.AAnyURI s2) => SOME (cmp (s1, s2))
+        | (XdmAtomic.AAnyURI s1, XdmAtomic.AString s2) => SOME (cmp (s1, s2))
+        | (XdmAtomic.AAnyURI s1, XdmAtomic.AAnyURI s2) => SOME (cmp (s1, s2))
+        | (XdmAtomic.ABool b1, XdmAtomic.ABool b2) =>
+            SOME (if b1 = b2 then EQUAL else if not b1 then LESS else GREATER)
+        | (XdmAtomic.ADateTime d1, XdmAtomic.ADateTime d2) =>
+            XdmAtomic.compareDates (d1, d2, SOME implicitTz)
+        | (XdmAtomic.ADate d1, XdmAtomic.ADate d2) =>
+            XdmAtomic.compareDates (d1, d2, SOME implicitTz)
+        | (XdmAtomic.ATime t1, XdmAtomic.ATime t2) =>
+            XdmAtomic.compareDates (t1, t2, SOME implicitTz)
+        | (XdmAtomic.ADuration d1, XdmAtomic.ADuration d2) =>
+            if #builtin a = XdmAtomic.YearMonthDuration andalso #builtin b = XdmAtomic.YearMonthDuration then
+              SOME (IntInf.compare (#months d1, #months d2))
+            else if #builtin a = XdmAtomic.DayTimeDuration andalso #builtin b = XdmAtomic.DayTimeDuration then
+              SOME (XdmDecimal.compare (#seconds d1, #seconds d2))
+            else
+              XPathAst.fail ("XPTY0004", "Ordered comparison not supported on general xs:duration", NONE)
+        | (XdmAtomic.AHexBinary v1, XdmAtomic.AHexBinary v2) =>
+            SOME (compareBytes (v1, v2))
+        | (XdmAtomic.ABase64Binary v1, XdmAtomic.ABase64Binary v2) =>
+            SOME (compareBytes (v1, v2))
+        | _ =>
+            XPathAst.fail ("XPTY0004",
+              "Ordered comparison not supported between xs:" ^ XdmAtomic.builtinName (#builtin a) ^
+              " and xs:" ^ XdmAtomic.builtinName (#builtin b), NONE)
+    end
+
   fun valueCompare (cmp : string * string -> order) (opStr : string, a : XdmAtomic.atomic, b : XdmAtomic.atomic) : bool =
     valueCompareAtom (cmp, 0) (opStr, a, b)
 
@@ -969,13 +1123,14 @@ struct
       (XdmAtomic.castBuiltin (u, #builtin other)
        handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
 
-  fun generalCompareWith (cmp : string * string -> order, implicitTz : int) (opStr : string, s1 : Xdm.seq, s2 : Xdm.seq) : bool =
+  fun generalCompareWithTick (cmp : string * string -> order, implicitTz : int, tick : unit -> unit) (opStr : string, s1 : Xdm.seq, s2 : Xdm.seq) : bool =
     let
       val vop = genOpToValOp opStr
       val a1 = atomize s1
       val a2 = atomize s2
       fun cmpPair (x, y) =
         let
+          val () = tick ()
           val (x', y') =
             case (#builtin x = XdmAtomic.UntypedAtomic, #builtin y = XdmAtomic.UntypedAtomic) of
               (true, true) => (mkString (XdmAtomic.canonicalString x), mkString (XdmAtomic.canonicalString y))
@@ -988,6 +1143,9 @@ struct
     in
       List.exists (fn x => List.exists (fn y => cmpPair (x, y)) a2) a1
     end
+
+  fun generalCompareWith (cmp : string * string -> order, implicitTz : int) (opStr : string, s1 : Xdm.seq, s2 : Xdm.seq) : bool =
+    generalCompareWithTick (cmp, implicitTz, fn () => ()) (opStr, s1, s2)
 
   fun generalCompare (cmp : string * string -> order) (opStr : string, s1 : Xdm.seq, s2 : Xdm.seq) : bool =
     generalCompareWith (cmp, 0) (opStr, s1, s2)
@@ -1033,6 +1191,13 @@ struct
             NONE => false
           | SOME a2 => eqAtomLists (Xdm.typedValue a1, Xdm.typedValue a2)) attrs1
 
+      fun hasSimpleAtomicType (n : Xdm.node) : bool =
+        let val tn = Xdm.typeName n
+        in
+          #uri tn = SOME XPathAst.xsNs andalso
+          isSome (XdmAtomic.builtinFromName (#localName tn))
+        end
+
       fun eqNode (n1, n2) =
         if Xdm.nodeKind n1 <> Xdm.nodeKind n2 then false
         else
@@ -1041,8 +1206,13 @@ struct
               eqNodeLists (significantChildren n1, significantChildren n2)
           | Xdm.ElementNode =>
               optQNameEq (Xdm.nodeName n1, Xdm.nodeName n2) andalso
+              Xdm.isNilled n1 = Xdm.isNilled n2 andalso
               eqAttrs (Xdm.attributes n1, Xdm.attributes n2) andalso
-              eqNodeLists (significantChildren n1, significantChildren n2)
+              (if Xdm.isNilled n1 then true
+               else if hasSimpleAtomicType n1 andalso hasSimpleAtomicType n2 then
+                 eqAtomLists (Xdm.typedValue n1, Xdm.typedValue n2)
+               else
+                 eqNodeLists (significantChildren n1, significantChildren n2))
           | Xdm.AttributeNode =>
               optQNameEq (Xdm.nodeName n1, Xdm.nodeName n2) andalso
               eqAtomLists (Xdm.typedValue n1, Xdm.typedValue n2)
@@ -1094,14 +1264,7 @@ struct
       Real.toLargeInt IEEEReal.TO_ZERO r
 
   fun floatMod (a : real, b : real) : real =
-    if Real.isNan a orelse Real.isNan b orelse not (Real.isFinite a) orelse Real.== (b, 0.0) then
-      Real.posInf - Real.posInf (* NaN *)
-    else if not (Real.isFinite b) then a
-    else if Real.== (a, 0.0) then a
-    else
-      let val q = Real.realTrunc (a / b)
-          val r = a - q * b
-      in if Real.== (r, 0.0) then Real.copySign (0.0, a) else r end
+    Real.rem (a, b)
 
   fun evalNumericArith (opKind : XPathAst.arith_op, a : XdmAtomic.atomic, b : XdmAtomic.atomic) : XdmAtomic.atomic =
     case (#value a, #value b) of
@@ -1222,23 +1385,35 @@ struct
                     seqAtomic {builtin = XdmAtomic.DayTimeDuration, typeName = NONE,
                                value = XdmAtomic.ADuration (XdmAtomic.subDateTimes (t1, t2, SOME implicitTz))}
                 | (XPathAst.OpAdd, XdmAtomic.ADateTime dt, XdmAtomic.ADuration dur) =>
-                    seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
-                               value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    if #builtin y = XdmAtomic.YearMonthDuration orelse #builtin y = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
+                                 value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only add xs:yearMonthDuration or xs:dayTimeDuration to xs:dateTime", NONE)
                 | (XPathAst.OpAdd, XdmAtomic.ADuration dur, XdmAtomic.ADateTime dt) =>
-                    seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
-                               value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    if #builtin x = XdmAtomic.YearMonthDuration orelse #builtin x = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
+                                 value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only add xs:yearMonthDuration or xs:dayTimeDuration to xs:dateTime", NONE)
                 | (XPathAst.OpSub, XdmAtomic.ADateTime dt, XdmAtomic.ADuration dur) =>
-                    seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
-                               value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))}
+                    if #builtin y = XdmAtomic.YearMonthDuration orelse #builtin y = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE,
+                                 value = XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only subtract xs:yearMonthDuration or xs:dayTimeDuration from xs:dateTime", NONE)
                 | (XPathAst.OpAdd, XdmAtomic.ADate dt, XdmAtomic.ADuration dur) =>
-                    seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
-                               value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    if #builtin y = XdmAtomic.YearMonthDuration orelse #builtin y = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
+                                 value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only add xs:yearMonthDuration or xs:dayTimeDuration to xs:date", NONE)
                 | (XPathAst.OpAdd, XdmAtomic.ADuration dur, XdmAtomic.ADate dt) =>
-                    seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
-                               value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    if #builtin x = XdmAtomic.YearMonthDuration orelse #builtin x = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
+                                 value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only add xs:yearMonthDuration or xs:dayTimeDuration to xs:date", NONE)
                 | (XPathAst.OpSub, XdmAtomic.ADate dt, XdmAtomic.ADuration dur) =>
-                    seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
-                               value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))}
+                    if #builtin y = XdmAtomic.YearMonthDuration orelse #builtin y = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.Date, typeName = NONE,
+                                 value = XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only subtract xs:yearMonthDuration or xs:dayTimeDuration from xs:date", NONE)
                 | (XPathAst.OpAdd, XdmAtomic.ATime dt, XdmAtomic.ADuration dur) =>
                     if #builtin y = XdmAtomic.DayTimeDuration then
                       seqAtomic {builtin = XdmAtomic.Time, typeName = NONE,
@@ -1340,32 +1515,32 @@ struct
     let
       val n1 = sortDocumentOrder (extractNodes s1)
       val n2 = sortDocumentOrder (extractNodes s2)
-      fun doUnion (xs, []) = xs
-        | doUnion ([], ys) = ys
-        | doUnion (x :: xs, y :: ys) =
+      fun doUnion (xs, [], acc) = List.revAppend (acc, xs)
+        | doUnion ([], ys, acc) = List.revAppend (acc, ys)
+        | doUnion (x :: xs, y :: ys, acc) =
             (case Xdm.compareOrder (x, y) of
-               LESS => x :: doUnion (xs, y :: ys)
-             | GREATER => y :: doUnion (x :: xs, ys)
-             | EQUAL => x :: doUnion (xs, ys))
-      fun doIntersect ([], _) = []
-        | doIntersect (_, []) = []
-        | doIntersect (x :: xs, y :: ys) =
+               LESS => doUnion (xs, y :: ys, x :: acc)
+             | GREATER => doUnion (x :: xs, ys, y :: acc)
+             | EQUAL => doUnion (xs, ys, x :: acc))
+      fun doIntersect ([], _, acc) = List.rev acc
+        | doIntersect (_, [], acc) = List.rev acc
+        | doIntersect (x :: xs, y :: ys, acc) =
             (case Xdm.compareOrder (x, y) of
-               LESS => doIntersect (xs, y :: ys)
-             | GREATER => doIntersect (x :: xs, ys)
-             | EQUAL => x :: doIntersect (xs, ys))
-      fun doExcept (xs, []) = xs
-        | doExcept ([], _) = []
-        | doExcept (x :: xs, y :: ys) =
+               LESS => doIntersect (xs, y :: ys, acc)
+             | GREATER => doIntersect (x :: xs, ys, acc)
+             | EQUAL => doIntersect (xs, ys, x :: acc))
+      fun doExcept (xs, [], acc) = List.revAppend (acc, xs)
+        | doExcept ([], _, acc) = List.rev acc
+        | doExcept (x :: xs, y :: ys, acc) =
             (case Xdm.compareOrder (x, y) of
-               LESS => x :: doExcept (xs, y :: ys)
-             | GREATER => doExcept (x :: xs, ys)
-             | EQUAL => doExcept (xs, ys))
+               LESS => doExcept (xs, y :: ys, x :: acc)
+             | GREATER => doExcept (x :: xs, ys, acc)
+             | EQUAL => doExcept (xs, ys, acc))
       val res =
         case opKind of
-          XPathAst.CombUnion => doUnion (n1, n2)
-        | XPathAst.CombIntersect => doIntersect (n1, n2)
-        | XPathAst.CombExcept => doExcept (n1, n2)
+          XPathAst.CombUnion => doUnion (n1, n2, [])
+        | XPathAst.CombIntersect => doIntersect (n1, n2, [])
+        | XPathAst.CombExcept => doExcept (n1, n2, [])
     in
       Xdm.fromList (List.map Xdm.Node res)
     end

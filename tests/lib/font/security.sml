@@ -174,11 +174,156 @@ struct
       check ("cache bytes never exceed maxBytes = 512", #bytes st <= 512)
     end
 
+  fun testExponentialDagLookupsAndEdgeSafety () =
+    let
+      val base = OpenTypeOutline.createTrueType {
+        familyName = "DagBombFont", styleName = "Regular", postScriptName = "DagBombFont-Regular",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [{name = "a", codepoints = [97], advanceWidth = 500, lsb = 0, contours = [
+          [Geom2d.SegCubic (Geom2d.pt (0.0, 0.0), Geom2d.pt (0.0, 500.0),
+                            Geom2d.pt (500.0, 500.0), Geom2d.pt (500.0, 0.0)),
+           Geom2d.SegLine (Geom2d.pt (500.0, 0.0), Geom2d.pt (0.0, 0.0))]
+        ]}]
+      }
+
+      (* Build a 26-level exponential DAG (2^25 = 33M calls if uncapped by nestedBudget):
+         Lookup k (0..24): Context Fmt 3 on [GID 1] invoking Lookup (k+1) TWICE at seqIdx 0.
+         Lookup 25: SingleSubst / SinglePos no-op on GID 1. *)
+      fun buildDagTable (feat : string, ctxType : int, leafType : int, leafSub : Word8.word list) =
+        let
+          val depth = 25
+          val nL = depth + 1
+          val sl = putU16 1 @ putTag "DFLT" @ putU16 8 @ putU16 4 @ putU16 0
+                   @ putU16 0 @ putU16 0xFFFF @ putU16 1 @ putU16 0
+          val fl = putU16 1 @ putTag feat @ putU16 8 @ putU16 0 @ putU16 1 @ putU16 0
+          fun mkLk k =
+            if k < depth then
+              (* Context Fmt 3: fmt(2) gCnt=1(2) substCnt=2(2) covOff=16(2) rec0(4) rec1(4) cov1[1](6) *)
+              let val sub = putU16 3 @ putU16 1 @ putU16 2 @ putU16 16
+                            @ putU16 0 @ putU16 (k + 1)
+                            @ putU16 0 @ putU16 (k + 1)
+                            @ cov1 [1]
+              in putU16 ctxType @ putU16 0 @ putU16 1 @ putU16 8 @ sub end
+            else
+              putU16 leafType @ putU16 0 @ putU16 1 @ putU16 8 @ leafSub
+          val lkBlobs = List.tabulate (nL, mkLk)
+          fun calcOffs ([], _, acc) = List.rev acc
+            | calcOffs (b :: br, cur, acc) = calcOffs (br, cur + List.length b, cur :: acc)
+          val lOffs = calcOffs (lkBlobs, 2 + nL * 2, [])
+          val ll = putU16 nL @ List.concat (List.map putU16 lOffs) @ List.concat lkBlobs
+          val slOff = 10
+          val flOff = slOff + List.length sl
+          val llOff = flOff + List.length fl
+        in
+          Word8Vector.fromList (
+            putU32 0x00010000 @ putU16 slOff @ putU16 flOff @ putU16 llOff @ sl @ fl @ ll)
+        end
+
+      val dagGsub = buildDagTable ("liga", 5, 1, putU16 1 @ putU16 6 @ putU16 0 @ cov1 [1])
+      val dagGpos = buildDagTable ("kern", 7, 1, putU16 1 @ putU16 6 @ putU16 0 @ cov1 [1])
+      val fDag = OpenType.withRawTable (OpenType.withRawTable (base, "GSUB", dagGsub), "GPOS", dagGpos)
+      val bDag = FontBook.addFont (FontBook.default (), fDag)
+      val q : FontBook.query = {
+        families = ["DagBombFont"], weight = 400, slant = FontBook.Upright,
+        stretch = FontBook.NormalStretch, monospace = false
+      }
+      val gsDag = FontShape.shapeRun (bDag, q, FontShape.defaultOptions 12.0, "aaa")
+      val gsZero = FontShape.shapeRun (bDag, q, FontShape.defaultOptions 0.0, "aaa")
+      val gsNan = FontShape.shapeRun (bDag, q, FontShape.defaultOptions (0.0 / 0.0), "aaa")
+
+      (* Pre-flattening bbox scale-bomb check on curved cubic glyph + huge subpixelX + bad SDF spread *)
+      val cache = FontRaster.createCache {maxEntries = 16, maxBytes = 4096}
+      val bmCurveHuge = FontRaster.rasterizeGlyph cache {
+        font = base, glyphId = 1, sizePx = 1.0e20, subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintAutoGrid, kind = FontRaster.GrayscaleAA
+      }
+      val bmHugeSub = FontRaster.rasterizeGlyph cache {
+        font = base, glyphId = 1, sizePx = 16.0, subpixelX = 1.0e20, subpixelY = ~1.0e20,
+        hint = FontRaster.HintNone, kind = FontRaster.GrayscaleAA
+      }
+      val bmNanSdf = FontRaster.rasterizeGlyph cache {
+        font = base, glyphId = 1, sizePx = 16.0, subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintNone, kind = FontRaster.Sdf {spreadPx = 0.0 / 0.0}
+      }
+      val bmInfSdf = FontRaster.rasterizeGlyph cache {
+        font = base, glyphId = 1, sizePx = 16.0, subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintNone, kind = FontRaster.Sdf {spreadPx = Real.posInf}
+      }
+
+      (* compositeParagraph & compositeMathBox with bad dpi / huge coords *)
+      val book = FontBook.default ()
+      val canvas = Image.tabulate {
+        width = 16, height = 16, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated
+      } (fn _ => (1.0, 1.0, 1.0, 1.0))
+      val para = FontLayout.layoutParagraph {
+        book = book, typeface = FontBook.latinModernPair, sizePt = 12.0,
+        maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirLtr,
+        wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true
+      } "A"
+      val mBox = FontMath.typeset (book, {
+        typeface = FontBook.latinModernPair, sizePt = 12.0, style = FontMath.DisplayStyle
+      }) "\\frac{1}{2}"
+      val cBadDpi = FontRaster.compositeParagraph cache {
+        dst = canvas, xPx = 1.0e15, yPx = ~1.0e15, color = Color.black, dpi = 0.0,
+        hint = FontRaster.HintNone, lcd = false
+      } para
+      val cNanDpi = FontRaster.compositeMathBox cache {
+        dst = canvas, xPx = 1.0e15, yPx = 0.0 / 0.0, color = Color.black, dpi = 0.0 / 0.0
+      } mBox
+
+      (* Programmatically constructed 200-deep math AST + non-positive / NaN sizePt *)
+      fun deepFrac 0 = FontMath.MOrd "x"
+        | deepFrac k = FontMath.MFrac {num = FontMath.MOrd "1", den = deepFrac (k - 1), barThickness = NONE}
+      val deepBox = FontMath.layoutAst (book, {
+        typeface = FontBook.latinModernPair, sizePt = 12.0, style = FontMath.DisplayStyle
+      }) (deepFrac 200)
+      val zeroMath = FontMath.layoutAst (book, {
+        typeface = FontBook.latinModernPair, sizePt = 0.0, style = FontMath.TextStyle
+      }) (FontMath.MOrd "x")
+      val nanMath = FontMath.layoutAst (book, {
+        typeface = FontBook.latinModernPair, sizePt = 0.0 / 0.0, style = FontMath.TextStyle
+      }) (FontMath.MOrd "x")
+
+      (* FontBook huge numeric style name + NaN sizePt + Int.minInt weight *)
+      val hugeStyleFont = OpenTypeOutline.createTrueType {
+        familyName = "HugeOpt", styleName = "999999999999999999999999", postScriptName = "HugeOpt-999",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [{name = "a", codepoints = [97], advanceWidth = 500, lsb = 0, contours = []}]
+      }
+      val bookHuge = FontBook.addFont (book, hugeStyleFont)
+      val qMinW : FontBook.query = {
+        families = ["HugeOpt"],
+        weight = (case Int.minInt of SOME v => v | NONE => ~1000000),
+        slant = FontBook.Upright, stretch = FontBook.NormalStretch, monospace = false
+      }
+      val resolvedEdge = FontBook.resolveOptical (bookHuge, qMinW, 0.0 / 0.0)
+    in
+      check ("26-level exponential DAG GSUB/GPOS terminates quickly under nested budget",
+             List.length gsDag = 3);
+      check ("FontShape.shapeRun with 0.0 or NaN sizePt returns empty safely",
+             List.null gsZero andalso List.null gsNan);
+      check ("1e20 sizePx curved glyph rejected before flattening without Overflow",
+             #width bmCurveHuge = 0);
+      check ("extreme subpixelX and NaN/Inf SDF spreadPx do not overflow",
+             #width bmHugeSub = 0 andalso #width bmNanSdf = 0
+             andalso #width bmInfSdf > 0 andalso #width bmInfSdf <= 200);
+      check ("compositeParagraph and compositeMathBox tolerate dpi=0/NaN and huge coords",
+             Image.width cBadDpi = 16 andalso Image.width cNanDpi = 16);
+      check ("200-deep programmatic math AST and 0/NaN sizePt never overflow stack or produce NaN",
+             Real.isFinite (#widthPt deepBox) andalso #widthPt deepBox > 0.0
+             andalso #widthPt zeroMath <= 0.0 andalso List.null (#prims zeroMath)
+             andalso #widthPt nanMath <= 0.0 andalso List.null (#prims nanMath));
+      check ("FontBook tolerates huge numeric style name, Int.minInt weight, and NaN sizePt",
+             OpenType.familyName resolvedEdge = SOME "HugeOpt")
+    end
+
   val tests =
     Test.describe "font/security"
       [Test.it "bidi-depth-and-malformed-utf8" testBidiDepthAndMalformedUtf8,
        Test.it "cyclic-gsub-gpos-and-expansion-bomb" testCyclicGsubGposAndExpansionBomb,
-       Test.it "latex-nesting-bombs-and-raster-caps" testLatexNestingBombsAndRasterCaps]
+       Test.it "latex-nesting-bombs-and-raster-caps" testLatexNestingBombsAndRasterCaps,
+       Test.it "exponential-dag-lookups-and-edge-safety" testExponentialDagLookupsAndEdgeSafety]
 end
 
 structure FontSecurityTestsMain =

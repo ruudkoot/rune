@@ -163,11 +163,80 @@ struct
       check ("B7: MidiSmf.parseFile enforces maxFileBytes bounded file read", midBoundedRej)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Strict mode rejects MetaTempo 0 and non-zero-length EndOfTrack *)
+      val zeroTempoSmf = Word8Vector.fromList [
+        0wx4D, 0wx54, 0wx68, 0wx64, 0w0, 0w0, 0w0, 0w6, 0w0, 0w0, 0w0, 0w1, 0wx01, 0wxE0,
+        0wx4D, 0wx54, 0wx72, 0wx6B, 0w0, 0w0, 0w0, 0w11,
+        0w0, 0wxFF, 0wx51, 0w3, 0w0, 0w0, 0w0,
+        0w0, 0wxFF, 0wx2F, 0w0
+      ]
+      val zeroTempoStrictRej =
+        (ignore (S.parseBytes S.strictParseOptions zeroTempoSmf); false)
+        handle MidiError.Error {kind = MidiError.InvalidChunk, ...} => true | _ => false
+      val zeroTempoLenientClamped =
+        case #events (hd (#tracks (S.parseBytes S.defaultParseOptions zeroTempoSmf))) of
+          {event = M.SmfMeta (M.MetaTempo us), ...} :: _ => us = 1
+        | _ => false
+
+      (* 2. Lenient track missing EOT re-encodes WITH EOT when ensureEndOfTrack = true *)
+      val noEot = S.encodeBytes {runningStatus = true, ensureEndOfTrack = false} {
+        format = S.Format0, division = S.Ppqn 480,
+        tracks = [S.makeTrack [{delta = 0, tick = IntInf.fromInt 0, event = M.SmfChannel (M.NoteOn {channel = 0, key = 60, velocity = 90})}]],
+        extraChunks = []
+      }
+      val lenientParsed = S.parseBytes S.defaultParseOptions noEot
+      val reEncoded = S.encodeBytes S.defaultWriteOptions lenientParsed
+      val reEncodedStrictOk =
+        length (#events (hd (#tracks (S.parseBytes S.strictParseOptions reEncoded)))) = 2
+
+      (* 3. Oversized delta > 0x0FFFFFFF rejected on encode *)
+      val hugeDeltaRej =
+        (ignore (S.encodeBytes S.defaultWriteOptions {
+          format = S.Format0, division = S.Ppqn 480,
+          tracks = [S.makeTrack [{delta = 0x10000000, tick = IntInf.fromInt 0x10000000, event = M.SmfMeta M.MetaEndOfTrack}]],
+          extraChunks = []
+        }); false)
+        handle MidiError.Error {kind = MidiError.InvalidVlq, ...} => true | _ => false
+
+      (* 4. MidiTimeline binary search & zero drift across 900 tempo changes with ppqn = 3 *)
+      val tempoEvs =
+        List.tabulate (900, fn i => {
+          delta = if i = 0 then 0 else 1,
+          tick = IntInf.fromInt i,
+          event = M.SmfMeta (M.MetaTempo 500000)
+        }) @ [{delta = 0, tick = IntInf.fromInt 900, event = M.SmfMeta M.MetaEndOfTrack}]
+      val driftDoc : S.smf = {format = S.Format0, division = S.Ppqn 3, tracks = [S.makeTrack tempoEvs], extraChunks = []}
+      val driftTl = MidiTimeline.fromSmf driftDoc
+      (* 900 ticks at ppqn = 3 is 300 quarter notes * 500000 us = exact 150,000,000 us = 150.0s *)
+      val exactUs = MidiTimeline.tickToMicros (driftTl, IntInf.fromInt 900)
+      val invTick = MidiTimeline.secondsToTick (driftTl, 150.0)
+
+      (* 5. Programmatic Ppqn 0 / Smpte tpf 0 / NaN seconds do not raise Div or Domain *)
+      val badDivTl = MidiTimeline.fromSmf {format = S.Format0, division = S.Ppqn 0, tracks = [], extraChunks = []}
+      val badSmpteTl = MidiTimeline.fromSmf {format = S.Format0, division = S.Smpte {rate = M.Fps25, ticksPerFrame = 0}, tracks = [], extraChunks = []}
+      val divZeroSafe =
+        IntInf.>= (MidiTimeline.tickToMicros (badDivTl, IntInf.fromInt 10), IntInf.fromInt 0)
+        andalso IntInf.>= (MidiTimeline.tickToMicros (badSmpteTl, IntInf.fromInt 10), IntInf.fromInt 0)
+        andalso MidiTimeline.secondsToTick (driftTl, 0.0 / 0.0) = IntInf.fromInt 0
+        andalso MidiTimeline.secondsToTick (driftTl, Real.posInf) = IntInf.fromInt 0
+    in
+      check ("Strict SMF rejects MetaTempo 0 while Lenient clamps to 1",
+             zeroTempoStrictRej andalso zeroTempoLenientClamped);
+      check ("Lenient missing-EOT track re-encodes with EOT and rejects >28-bit delta on encode",
+             reEncodedStrictOk andalso hugeDeltaRej);
+      check ("MidiTimeline binary search has zero cumulative rounding drift over 900 tempo segments",
+             exactUs = IntInf.fromInt 150000000 andalso invTick = IntInf.fromInt 900);
+      check ("MidiTimeline guards programmatic zero division and NaN/Inf seconds", divZeroSafe)
+    end
+
   val tests =
     Test.describe "midi/smf_riff_timeline"
       [Test.it "smf-riff-and-multi-tempo-timeline" testSmfRiffAndMultiTempoTimeline,
        Test.it "shiftjis-meta-and-strict-vs-lenient" testShiftJisMetaAndStrictVsLenient,
-       Test.it "large-track-and-riff-error-wrap" testLargeTrackOnAndRiffErrorWrap]
+       Test.it "large-track-and-riff-error-wrap" testLargeTrackOnAndRiffErrorWrap,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MidiSmfRiffTimelineMain = Main (struct val name = "midi/smf_riff_timeline" val tests = MidiSmfRiffTimelineTests.tests end)

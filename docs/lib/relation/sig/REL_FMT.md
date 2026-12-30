@@ -212,7 +212,7 @@ val asciiBox : box_chars
 val sanitizeCell : string -> string
 ```
 
-`sanitizeCell s` escapes `\n`, `\r`, `\t` and replaces other ASCII control characters in `s` with spaces for single-line tabular display.
+`sanitizeCell s` escapes `\n`, `\r`, `\t` and replaces other C0/C1 control characters in `s` with spaces for single-line tabular display.
 
 **Example** `RelFmt.sanitizeCell "a\tb\nc" = "a\\tb\\nc"`
 

@@ -176,8 +176,31 @@ struct
         else
           let
             val c = sub i
+            fun scanHtmlComment (j, l, cl) =
+              if j >= n then
+                DotError.failAt (DotError.LexError, "unterminated HTML comment", mkSpan (startPos, mkPos (j, l, cl)))
+              else if j + 2 < n andalso sub j = #"-" andalso sub (j + 1) = #"-" andalso sub (j + 2) = #">" then
+                (CharBuf.pushString (buf, "-->");
+                 if CharBuf.length buf > #maxAttrBytes lim then
+                   DotError.failAt (DotError.LimitExceeded, "HTML string exceeds maxAttrBytes", mkSpan (startPos, mkPos (j + 3, l, cl + 3)))
+                 else lexHtml (startByte, startPos, j + 3, l, cl + 3, depth, buf))
+              else
+                let
+                  val (j', l', cl') = stepPos (j, l, cl)
+                  val () = CharBuf.pushSubstring (buf, Substring.substring (src, j, j' - j))
+                in
+                  if CharBuf.length buf > #maxAttrBytes lim then
+                    DotError.failAt (DotError.LimitExceeded, "HTML string exceeds maxAttrBytes", mkSpan (startPos, mkPos (j', l', cl')))
+                  else scanHtmlComment (j', l', cl')
+                end
           in
-            if c = #"<" then
+            if c = #"<" andalso i + 3 < n andalso sub (i + 1) = #"!"
+               andalso sub (i + 2) = #"-" andalso sub (i + 3) = #"-" then
+              (CharBuf.pushString (buf, "<!--");
+               if CharBuf.length buf > #maxAttrBytes lim then
+                 DotError.failAt (DotError.LimitExceeded, "HTML string exceeds maxAttrBytes", mkSpan (startPos, mkPos (i + 4, line, col + 4)))
+               else scanHtmlComment (i + 4, line, col + 4))
+            else if c = #"<" then
               let
                 val d' = depth + 1
                 val () = DotLimits.checkHtmlDepth (lim, d')

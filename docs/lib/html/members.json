@@ -1,7 +1,7 @@
 {
  "signatures": {
   "HTML": {
-   "doc": "Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,\nsection 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,\nand XML interop.\n\n",
+   "doc": "Pure immutable HTML Living Standard DOM tree ADT, parser, serializer,\npretty printer, and XML interop.\n\nImplements WHATWG sections 13.2, 13.3, and 13.4 tree construction,\nfragment parsing, serialization, Wadler-Lindig pretty printing, html5lib\ntree dumps, and strict or coercing XML conversion.\n\n",
    "page": "sig/HTML.md",
    "members": [
     {
@@ -833,7 +833,7 @@
      "kind": "val",
      "name": "comment",
      "spec": "val comment : string -> Html.node",
-     "doc": "`comment text` constructs an HTML comment node.\n\nRaises `HtmlPos.HtmlError` if `text` contains `-->` or `--!>`.\n\n",
+     "doc": "`comment text` constructs an HTML comment node.\n\nRaises `HtmlPos.HtmlError` if `text` starts with `>` or `->`, contains\n`<!--`, `-->`, or `--!>`, or ends with `<!-`.\n\n",
      "page": "sig/HTML_BUILD.md#val-comment"
     },
     {
@@ -2124,7 +2124,7 @@
    ]
   },
   "HTML_POS": {
-   "doc": "Source positions, byte offsets, spans, and structured WHATWG parse/build\ndiagnostics for HTML5 tokenization, tree building, and serialization\n(delegating to `SourcePos`).\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts. Line and column numbers are 1-based, with columns counted in\nUnicode scalar values.\n\n",
+   "doc": "Source positions, spans, and structured WHATWG HTML5 diagnostics\n(delegating to `SourcePos`).\n\nUsed across HTML5 tokenization, tree building, validation, and\nserialization. Byte offsets use `IntInf.int` for large-stream safety on\nboth 31-bit and 63-bit hosts. Line and column numbers are 1-based, with\ncolumns counted in Unicode scalar values.\n\n",
    "page": "sig/HTML_POS.md",
    "members": [
     {
@@ -2214,7 +2214,7 @@
    ]
   },
   "HTML_SANITIZE": {
-   "doc": "Allowlist-based HTML sanitizer implementing safe rich-text filtering,\nDOM-based subtree dropping vs tag unwrapping, control-character URL stripping,\nand mXSS re-serialization protection.\n\n",
+   "doc": "Allowlist-based HTML XSS sanitizer with composable policies.\n\nOperates directly on parsed DOM trees with dangerous subtree dropping,\nbenign tag unwrapping, URL scheme and `srcset` validation, and mXSS-safe\nserialization.\n\n",
    "page": "sig/HTML_SANITIZE.md",
    "members": [
     {
@@ -2381,7 +2381,7 @@
    ]
   },
   "HTML_STREAM": {
-   "doc": "Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer\n(pull reader, pure incremental push decoder) and symmetric bounded-memory\nstreaming writer.\n\n",
+   "doc": "Streaming WHATWG HTML5 section 13.2.5 tokenizer and streaming writer.\n\nProvides the full 80-state tokenizer as a pull reader and pure incremental\npush decoder, paired with a symmetric bounded-memory streaming HTML writer.\n\n",
    "page": "sig/HTML_STREAM.md",
    "members": [
     {
@@ -2597,7 +2597,7 @@
    ]
   },
   "HTML_VALIDATE": {
-   "doc": "Static HTML Living Standard conformance validator covering document structure,\ncontent models, transparent models, forbidden descendants, attribute types,\nduplicate IDs, obsolete features, and microsyntaxes.\n\n",
+   "doc": "Static HTML Living Standard conformance validator.\n\nChecks document structure, content models, transparent models, forbidden\ndescendants, attribute types, duplicate IDs, obsolete features, and\nmicrosyntaxes.\n\n",
    "page": "sig/HTML_VALIDATE.md",
    "members": [
     {

@@ -129,22 +129,26 @@ struct
           NnError.limitError (opName,
             "tensor rank " ^ Int.toString rk ^ " exceeds maxRank " ^ Int.toString (#maxRank lim))
         else ()
-      fun prodElems ([], acc) = acc
-        | prodElems (d :: ds, acc) =
+      fun checkDims ([], hasZero) = hasZero
+        | checkDims (d :: ds, hasZero) =
             if d < 0 then
               NnError.shapeError (opName, "negative tensor dimension " ^ Int.toString d)
             else
-              let
-                val next = IntInf.* (acc, IntInf.fromInt d)
-              in
-                if IntInf.> (next, #maxElements lim) then
-                  NnError.limitError (opName,
-                    "tensor element count exceeds maxElements "
-                    ^ IntInf.toString (#maxElements lim))
-                else
-                  prodElems (ds, next)
-              end
-      val elems = prodElems (shape, IntInf.fromInt 1)
+              checkDims (ds, hasZero orelse d = 0)
+      val hasZero = checkDims (shape, false)
+      fun prodElems ([], acc) = acc
+        | prodElems (d :: ds, acc) =
+            let
+              val next = IntInf.* (acc, IntInf.fromInt d)
+            in
+              if IntInf.> (next, #maxElements lim) then
+                NnError.limitError (opName,
+                  "tensor element count exceeds maxElements "
+                  ^ IntInf.toString (#maxElements lim))
+              else
+                prodElems (ds, next)
+            end
+      val elems = if hasZero then IntInf.fromInt 0 else prodElems (shape, IntInf.fromInt 1)
       val totalBytes = IntInf.* (elems, IntInf.fromInt elemBytes)
     in
       if IntInf.> (totalBytes, #maxTensorBytes lim) then

@@ -270,6 +270,22 @@ struct
     | (RankRL, GraphPort.PortNorth) => GraphPort.PortWest
     | (RankRL, GraphPort.PortSouth) => GraphPort.PortEast
 
+  fun canonSideToUser (dir : rankdir, side : GraphPort.port_side) : GraphPort.port_side =
+    case (dir, side) of
+      (_, GraphPort.PortFree) => GraphPort.PortFree
+    | (RankTB, s) => s
+    | (RankBT, GraphPort.PortNorth) => GraphPort.PortSouth
+    | (RankBT, GraphPort.PortSouth) => GraphPort.PortNorth
+    | (RankBT, s) => s
+    | (RankLR, GraphPort.PortNorth) => GraphPort.PortWest
+    | (RankLR, GraphPort.PortSouth) => GraphPort.PortEast
+    | (RankLR, GraphPort.PortWest) => GraphPort.PortNorth
+    | (RankLR, GraphPort.PortEast) => GraphPort.PortSouth
+    | (RankRL, GraphPort.PortNorth) => GraphPort.PortEast
+    | (RankRL, GraphPort.PortSouth) => GraphPort.PortWest
+    | (RankRL, GraphPort.PortWest) => GraphPort.PortNorth
+    | (RankRL, GraphPort.PortEast) => GraphPort.PortSouth
+
   fun worldBoxFromCanon (dir : rankdir, maxY : real, cb : G.box) : G.box =
     case dir of
       RankTB => cb
@@ -378,9 +394,9 @@ struct
                       else ()
                   | _ => ()) allEdges
 
-          val effDirected = List.mapPartial (fn (u, v, e : topo_edge) =>
+          (* Keep original (u, v) orientation in allDirected so dfsBreak never double-flips laneForced edges. *)
+          val allDirected = List.mapPartial (fn (u, v, e : topo_edge) =>
             if not (#directed e) then NONE
-            else if IntSet.member (!laneForced, #edge e) then SOME (v, u, e)
             else SOME (u, v, e)) allEdges
 
           (* Iterative DFS cycle breaker on directed edges *)
@@ -444,14 +460,15 @@ struct
                 let
                   val s0 = List.foldl (fn (eid, s) => IntSet.add (s, eid)) (!reversedSet) revIds
                 in
-                  dfsBreak (s0, effDirected)
+                  dfsBreak (s0, allDirected)
                 end
-            | CycleDfs => dfsBreak (!reversedSet, effDirected)
+            | CycleDfs => dfsBreak (!reversedSet, allDirected)
             | CycleGreedyFas =>
-                if List.null effDirected then !reversedSet
+                if List.null allDirected then !reversedSet
                 else
                   let
-                    val csrEdges = List.map (fn (u, v, _) => (u, v)) effDirected
+                    val csrEdges = List.map (fn (u, v, e : topo_edge) =>
+                      if IntSet.member (!reversedSet, #edge e) then (v, u) else (u, v)) allDirected
                     val csr = GraphCsr.fromEdgesUnweighted {
                       direction = GraphCsr.Directed,
                       nodeCount = n,
@@ -468,10 +485,10 @@ struct
                           else s
                       in
                         (idx + 1, s')
-                      end) (0, !reversedSet) effDirected
+                      end) (0, !reversedSet) allDirected
                   in
                     (* Verify acyclicity (handles parallel edge edge-cases) *)
-                    dfsBreak (s1, effDirected)
+                    dfsBreak (s1, allDirected)
                   end
 
           (* Compute topological order of directed DAG to orient undirected edges *)
@@ -630,36 +647,82 @@ struct
               end
             else ()
 
-          (* Filter out any constraint edge that creates a cycle with RankSame merges *)
-          val adjCheck = Array.array (numVarsBase, [] : int list)
-          fun canReach (src, dst) =
-            if src = dst then true
-            else
-              let
-                val vis = Array.array (numVarsBase, false)
-                val q = ref [src]
-                val () = Array.update (vis, src, true)
-                fun bfs () =
-                  case !q of
-                    [] => false
-                  | x :: xs =>
-                      (q := xs;
-                       if x = dst then true
-                       else
-                         (List.app (fn y =>
-                            if not (Array.sub (vis, y)) then
-                              (Array.update (vis, y, true); q := y :: !q)
-                            else ()) (Array.sub (adjCheck, x));
-                          bfs ()))
-              in
-                bfs ()
-              end
+          (* O(V + E) iterative DFS back-edge filter ensuring acyclicity; lane bounds
+             are placed first in adjacency lists so they take priority over conflicting edges. *)
+          fun filterAcyclicIneqs (nV : int, iqs : {u : int, v : int, minLen : int, weight : real} list)
+              : {u : int, v : int, minLen : int, weight : real} list =
+            let
+              val adj = Array.array (nV, [] : (int * int) list)
+              val iqVec = Vector.fromList iqs
+              val mIq = Vector.length iqVec
+              val () =
+                let
+                  fun fill i =
+                    if i < 0 then ()
+                    else
+                      let val iq = Vector.sub (iqVec, i)
+                      in
+                        if #u iq <> #v iq then
+                          Array.update (adj, #u iq, (#v iq, i) :: Array.sub (adj, #u iq))
+                        else ();
+                        fill (i - 1)
+                      end
+                in fill (mIq - 1) end
+              val keep = Array.array (mIq, true)
+              val () =
+                let
+                  fun dropSelf i =
+                    if i >= mIq then ()
+                    else
+                      let val iq = Vector.sub (iqVec, i)
+                      in if #u iq = #v iq then Array.update (keep, i, false) else (); dropSelf (i + 1) end
+                in dropSelf 0 end
+              val state = Array.array (nV, 0)
+              fun dfsFrom root =
+                let
+                  val stk = ref [(root, Array.sub (adj, root))]
+                  val () = Array.update (state, root, 1)
+                  fun loop () =
+                    case !stk of
+                      [] => ()
+                    | (u, []) :: rest => (Array.update (state, u, 2); stk := rest; loop ())
+                    | (u, (v, idx) :: es) :: rest =>
+                        (stk := (u, es) :: rest;
+                         case Array.sub (state, v) of
+                           0 => (Array.update (state, v, 1); stk := (v, Array.sub (adj, v)) :: !stk; loop ())
+                         | 1 => (Array.update (keep, idx, false); loop ())
+                         | _ => loop ())
+                in
+                  loop ()
+                end
+              val () =
+                let
+                  fun scan u =
+                    if u >= nV then ()
+                    else (if Array.sub (state, u) = 0 then dfsFrom u else (); scan (u + 1))
+                in scan 0 end
+              fun collect (i, acc) =
+                if i < 0 then acc
+                else if Array.sub (keep, i) then collect (i - 1, Vector.sub (iqVec, i) :: acc)
+                else collect (i - 1, acc)
+            in
+              collect (mIq - 1, [])
+            end
 
-          val acyclicIneqs = List.rev (List.foldl (fn (iq : {u : int, v : int, minLen : int, weight : real}, acc) =>
-            if canReach (#v iq, #u iq) then acc
-            else
-              (Array.update (adjCheck, #u iq, #v iq :: Array.sub (adjCheck, #u iq));
-               iq :: acc)) [] (List.rev (!rawIneqs)))
+          (* Prioritize lane-bound inequalities ahead of graph edges when RankSame/lanes interact *)
+          val orderedRaw =
+            if laneBoundCount > 0 then
+              let
+                val (laneIqs, graphIqs) = List.partition (fn iq => #u iq >= cCount orelse #v iq >= cCount) (List.rev (!rawIneqs))
+              in
+                laneIqs @ graphIqs
+              end
+            else List.rev (!rawIneqs)
+
+          val acyclicIneqs = filterAcyclicIneqs (numVarsBase, orderedRaw)
+          val adjCheck = Array.array (numVarsBase, [] : int list)
+          val () = List.app (fn iq =>
+            Array.update (adjCheck, #u iq, #v iq :: Array.sub (adjCheck, #u iq))) acyclicIneqs
 
           (* Add RankSource / RankMin / RankSink / RankMax constraints safely *)
           val minAnchor = numVarsBase
@@ -671,7 +734,7 @@ struct
           val hasMaxOrSink = List.exists (fn c =>
             case c of RankMax (_ :: _) => true | RankSink (_ :: _) => true | _ => false) constraints
 
-          (* Compute reachability on acyclicIneqs so RankSource/RankSink don't create cycles *)
+          (* Compute reachability on acyclicIneqs so RankSource/RankMin/RankSink/RankMax don't create cycles *)
           val revReach = Array.array (numVarsBase, [] : int list)
           val () = List.app (fn iq =>
             Array.update (revReach, #v iq, #u iq :: Array.sub (revReach, #v iq))) acyclicIneqs
@@ -699,7 +762,7 @@ struct
               vis
             end
 
-          val allIneqs = ref acyclicIneqs
+          val anchorIneqs = ref ([] : {u : int, v : int, minLen : int, weight : real} list)
           val () =
             if hasMinOrSource then
               let
@@ -707,16 +770,16 @@ struct
                   case c of RankSource ns => SOME (List.mapPartial compOf ns) | _ => NONE) constraints)
                 val minComps = List.concat (List.mapPartial (fn c =>
                   case c of RankMin ns => SOME (List.mapPartial compOf ns) | _ => NONE) constraints)
-                val ancReachSource = collectReach (revReach, sourceComps)
+                val ancReachMin = collectReach (revReach, sourceComps @ minComps)
                 val minSet = List.foldl (fn (c, s) => IntSet.add (s, c)) IntSet.empty (sourceComps @ minComps)
                 fun addMin (i) =
                   if i >= numVarsBase then ()
                   else
                     (if IntSet.member (minSet, i) then
-                       allIneqs := {u = i, v = minAnchor, minLen = 0, weight = 0.001} :: !allIneqs
-                     else if not (Array.sub (ancReachSource, i)) then
+                       anchorIneqs := {u = i, v = minAnchor, minLen = 0, weight = 0.001} :: !anchorIneqs
+                     else if not (Array.sub (ancReachMin, i)) then
                        let val ml = if List.null sourceComps then 0 else 1
-                       in allIneqs := {u = minAnchor, v = i, minLen = ml, weight = 0.001} :: !allIneqs end
+                       in anchorIneqs := {u = minAnchor, v = i, minLen = ml, weight = 0.001} :: !anchorIneqs end
                      else ();
                      addMin (i + 1))
               in
@@ -731,16 +794,16 @@ struct
                   case c of RankSink ns => SOME (List.mapPartial compOf ns) | _ => NONE) constraints)
                 val maxComps = List.concat (List.mapPartial (fn c =>
                   case c of RankMax ns => SOME (List.mapPartial compOf ns) | _ => NONE) constraints)
-                val descReachSink = collectReach (adjCheck, sinkComps)
+                val descReachMax = collectReach (adjCheck, sinkComps @ maxComps)
                 val maxSet = List.foldl (fn (c, s) => IntSet.add (s, c)) IntSet.empty (sinkComps @ maxComps)
                 fun addMax (i) =
                   if i >= numVarsBase then ()
                   else
                     (if IntSet.member (maxSet, i) then
-                       allIneqs := {u = maxAnchor, v = i, minLen = 0, weight = 0.001} :: !allIneqs
-                     else if not (Array.sub (descReachSink, i)) then
+                       anchorIneqs := {u = maxAnchor, v = i, minLen = 0, weight = 0.001} :: !anchorIneqs
+                     else if not (Array.sub (descReachMax, i)) then
                        let val ml = if List.null sinkComps then 0 else 1
-                       in allIneqs := {u = i, v = maxAnchor, minLen = ml, weight = 0.001} :: !allIneqs end
+                       in anchorIneqs := {u = i, v = maxAnchor, minLen = ml, weight = 0.001} :: !anchorIneqs end
                      else ();
                      addMax (i + 1))
               in
@@ -748,7 +811,14 @@ struct
               end
             else ()
 
-          val finalIneqs = !allIneqs
+          val finalIneqs =
+            if List.null (!anchorIneqs) then acyclicIneqs
+            else filterAcyclicIneqs (numVars, acyclicIneqs @ List.rev (!anchorIneqs))
+
+          val maxSafeRank = 1000000000
+          fun satAddRank (r : int, ml : int) : int =
+            let val m = Int.max (0, Int.min (maxSafeRank, ml))
+            in if r >= maxSafeRank - m then maxSafeRank else r + m end
 
           (* Helper: longest-path ranking + feasibility repair *)
           fun longestPathSolve () : int array =
@@ -776,9 +846,8 @@ struct
                     in
                       orderRev := u :: !orderRev;
                       List.app (fn (v, ml) =>
-                        (if ru + ml > Array.sub (rank, v) then
-                           Array.update (rank, v, ru + ml)
-                         else ();
+                        (let val cand = satAddRank (ru, ml)
+                         in if cand > Array.sub (rank, v) then Array.update (rank, v, cand) else () end;
                          let val nd = Array.sub (inDeg, v) - 1
                          in
                            Array.update (inDeg, v, nd);
@@ -858,8 +927,19 @@ struct
                   end
                 else ()
 
-              (* Phase 1: topological labeling *)
+              (* Phase 1: topological labeling using ready-set tracking *)
               val label = Array.array (numVarsBase, ~1)
+              val unlabeledPreds = Array.tabulate (numVarsBase, fn i => List.length (Array.sub (preds, i)))
+              val readyLabel = ref ([] : int list)
+              val () =
+                let
+                  fun initReady i =
+                    if i < 0 then ()
+                    else
+                      (if Array.sub (unlabeledPreds, i) = 0 then readyLabel := i :: !readyLabel else ();
+                       initReady (i - 1))
+                in initReady (numVarsBase - 1) end
+
               fun cmpLexDesc ([], []) = EQUAL
                 | cmpLexDesc ([], _ :: _) = LESS
                 | cmpLexDesc (_ :: _, []) = GREATER
@@ -872,35 +952,51 @@ struct
                 if nextLbl > numVarsBase then ()
                 else
                   let
-                    fun findBest (i, bestU, bestKey) =
-                      if i >= numVarsBase then bestU
-                      else if Array.sub (label, i) >= 0 then findBest (i + 1, bestU, bestKey)
-                      else
-                        let
-                          val ps = Array.sub (preds, i)
-                          val ready = List.all (fn u => Array.sub (label, u) >= 0) ps
-                        in
-                          if not ready then findBest (i + 1, bestU, bestKey)
+                    fun findBest ([], bestU, _) = bestU
+                      | findBest (i :: rest, bestU, bestKey) =
+                          if Array.sub (label, i) >= 0 then findBest (rest, bestU, bestKey)
                           else
                             let
+                              val ps = Array.sub (preds, i)
                               val key = ListSort.sort (fn (a, b) => Int.compare (b, a))
                                 (List.map (fn u => Array.sub (label, u)) ps)
                             in
-                              if bestU < 0 orelse cmpLexDesc (key, bestKey) = LESS then
-                                findBest (i + 1, i, key)
-                              else findBest (i + 1, bestU, bestKey)
+                              if bestU < 0 orelse cmpLexDesc (key, bestKey) = LESS
+                                 orelse (cmpLexDesc (key, bestKey) = EQUAL andalso i < bestU)
+                              then findBest (rest, i, key)
+                              else findBest (rest, bestU, bestKey)
                             end
-                        end
-                    val chosen = findBest (0, ~1, [])
+                    val chosen = findBest (!readyLabel, ~1, [])
                   in
                     if chosen < 0 then ()
-                    else (Array.update (label, chosen, nextLbl); labelStep (nextLbl + 1))
+                    else
+                      (Array.update (label, chosen, nextLbl);
+                       readyLabel := List.filter (fn x => x <> chosen) (!readyLabel);
+                       List.app (fn v =>
+                         let val rem = Array.sub (unlabeledPreds, v) - 1
+                         in
+                           Array.update (unlabeledPreds, v, rem);
+                           if rem = 0 andalso Array.sub (label, v) < 0 then
+                             readyLabel := v :: !readyLabel
+                           else ()
+                         end) (Array.sub (succs, chosen));
+                       labelStep (nextLbl + 1))
                   end
               val () = labelStep 1
 
               (* Phase 2: greedy bottom-up layer packing respecting W and minLen *)
               val revLayer = Array.array (numVarsBase, ~1)
               val placed = Array.array (numVarsBase, false)
+              val unplacedSuccs = Array.tabulate (numVarsBase, fn i => List.length (Array.sub (succs, i)))
+              val readyPack = ref ([] : int list)
+              val () =
+                let
+                  fun initPack i =
+                    if i < 0 then ()
+                    else
+                      (if Array.sub (unplacedSuccs, i) = 0 then readyPack := i :: !readyPack else ();
+                       initPack (i - 1))
+                in initPack (numVarsBase - 1) end
               val layerFill = Array.array (numVarsBase + 2, 0)
               val maxRev = ref 0
               fun packRemaining rem =
@@ -908,19 +1004,17 @@ struct
                 else
                   let
                     (* Pick placed-succ-ready unplaced node with largest Coffman-Graham label *)
-                    fun findBest (i, bestU, bestLbl) =
-                      if i >= numVarsBase then bestU
-                      else if Array.sub (placed, i) then findBest (i + 1, bestU, bestLbl)
-                      else
-                        let
-                          val ready = List.all (fn v => Array.sub (placed, v)) (Array.sub (succs, i))
-                          val li = Array.sub (label, i)
-                        in
-                          if ready andalso (bestU < 0 orelse li > bestLbl) then
-                            findBest (i + 1, i, li)
-                          else findBest (i + 1, bestU, bestLbl)
-                        end
-                    val u = findBest (0, ~1, ~1)
+                    fun findBest ([], bestU, _) = bestU
+                      | findBest (i :: rest, bestU, bestLbl) =
+                          if Array.sub (placed, i) then findBest (rest, bestU, bestLbl)
+                          else
+                            let val li = Array.sub (label, i)
+                            in
+                              if bestU < 0 orelse li > bestLbl orelse (li = bestLbl andalso i < bestU) then
+                                findBest (rest, i, li)
+                              else findBest (rest, bestU, bestLbl)
+                            end
+                    val u = findBest (!readyPack, ~1, ~1)
                   in
                     if u < 0 then ()
                     else
@@ -936,6 +1030,15 @@ struct
                         Array.update (revLayer, u, lChosen);
                         Array.update (layerFill, lChosen, Array.sub (layerFill, lChosen) + 1);
                         if lChosen > !maxRev then maxRev := lChosen else ();
+                        readyPack := List.filter (fn x => x <> u) (!readyPack);
+                        List.app (fn p =>
+                          let val remS = Array.sub (unplacedSuccs, p) - 1
+                          in
+                            Array.update (unplacedSuccs, p, remS);
+                            if remS = 0 andalso not (Array.sub (placed, p)) then
+                              readyPack := p :: !readyPack
+                            else ()
+                          end) (Array.sub (preds, u));
                         packRemaining (rem - 1)
                       end
                   end
@@ -986,9 +1089,11 @@ struct
                   GraphFlow.McfOptimal =>
                     let
                       val pots = #potentials res
-                      val rank = Array.tabulate (numVars, fn i => Real.round (Vector.sub (pots, i)))
+                      val allSafe = Vector.all (fn p => Real.isFinite p andalso Real.abs p < 1.0e9) pots
                     in
-                      rank
+                      if allSafe then
+                        Array.tabulate (numVars, fn i => Real.round (Vector.sub (pots, i)))
+                      else longestPathSolve ()
                     end
                 | _ => longestPathSolve ()
               end
@@ -1017,9 +1122,8 @@ struct
                     val ru = Array.sub (rawRanks, u)
                 in
                   List.app (fn (v, ml) =>
-                    (if Array.sub (rawRanks, v) < ru + ml then
-                       Array.update (rawRanks, v, ru + ml)
-                     else ();
+                    (let val cand = satAddRank (ru, ml)
+                     in if Array.sub (rawRanks, v) < cand then Array.update (rawRanks, v, cand) else () end;
                      let val nd = Array.sub (inDegRep, v) - 1
                      in Array.update (inDegRep, v, nd); if nd = 0 then qRep := Queue.enqueue (!qRep, v) else () end))
                     (Array.sub (outAdjRep, u));
@@ -1060,23 +1164,24 @@ struct
 
   (* ---- Phase 3: Crossing minimization ---- *)
 
-  datatype item_kind =
-      ItemReal of int (* dense node index 0 .. n-1 *)
-    | ItemDummy of int (* dummy index 0 .. d-1 *)
-
   fun itemKey (it : layer_item) : int =
     case it of
       RealNode u => u
     | DummyNode d => ~1 - d
 
-  fun countInversions (arr : int array) : int =
+  fun cmpIntPair ((a1, b1), (a2, b2)) =
+    case Int.compare (a1, a2) of
+      EQUAL => Int.compare (b1, b2)
+    | ord => ord
+
+  fun countInversionsPair (arr : (int * int) array) : int =
     let
       val len = Array.length arr
     in
       if len < 2 then 0
       else
         let
-          val tmp = Array.array (len, 0)
+          val tmp = Array.array (len, (0, 0))
           fun mergeSort (lo, hi) =
             if hi - lo <= 1 then 0
             else
@@ -1090,10 +1195,11 @@ struct
                       val ai = Array.sub (arr, i)
                       val aj = Array.sub (arr, j)
                     in
-                      if ai <= aj then
-                        (Array.update (tmp, k, ai); merge (i + 1, j, k + 1, inv))
-                      else
-                        (Array.update (tmp, k, aj); merge (i, j + 1, k + 1, inv + (mid - i)))
+                      case cmpIntPair (ai, aj) of
+                        GREATER =>
+                          (Array.update (tmp, k, aj); merge (i, j + 1, k + 1, inv + (mid - i)))
+                      | _ =>
+                          (Array.update (tmp, k, ai); merge (i + 1, j, k + 1, inv))
                     end
                   else if i < mid then
                     (Array.update (tmp, k, Array.sub (arr, i)); merge (i + 1, j, k + 1, inv))
@@ -1112,6 +1218,10 @@ struct
           mergeSort (0, len)
         end
     end
+
+  fun clampPortOff (x : real) : real =
+    if not (Real.isFinite x) then 0.0
+    else Real.max (~0.5, Real.min (0.5, x))
 
   type seg_edge = {
     edgeId : Graph.edge_id,
@@ -1140,13 +1250,32 @@ struct
         {layers = Vector.fromList [], dummies = Vector.fromList [], crossings = 0}
       else
         let
+          val maxLayersAllowed = Int.max (1, #maxNodes lim) + #maxDummyNodes lim + 1
+          val () =
+            if numLayers > maxLayersAllowed then
+              GraphError.fail (GraphError.LimitExceeded,
+                "layer count " ^ Int.toString numLayers ^ " exceeds node/dummy limit")
+            else ()
           val rankMap = List.foldl (fn ((u, r), m) => IntMap.insert (m, u, r)) IntMap.empty (#ranks rr)
-          fun rankOf u = getOpt (IntMap.find (rankMap, u), 0)
+          fun rankOf u = Int.max (0, Int.min (numLayers - 1, getOpt (IntMap.find (rankMap, u), 0)))
 
-          (* Count total dummy nodes needed and validate against maxDummyNodes *)
+          (* Count total dummy nodes needed without integer overflow and validate against maxDummyNodes *)
+          val maxD = #maxDummyNodes lim
           val totalDummies = List.foldl (fn (e : topo_edge, acc) =>
-            let val span = rankOf (#dst e) - rankOf (#src e)
-            in if span > 1 then acc + (span - 1) else acc end) 0 (#dagEdges cyc)
+            let
+              val rS = rankOf (#src e)
+              val rD = rankOf (#dst e)
+            in
+              if rD > rS + 1 then
+                let val add = rD - rS - 1
+                in
+                  if add > maxD - acc then
+                    GraphError.fail (GraphError.LimitExceeded,
+                      "dummy node count exceeds maxDummyNodes " ^ Int.toString maxD)
+                  else acc + add
+                end
+              else acc
+            end) 0 (#dagEdges cyc)
           val () = GraphVizLimits.checkDummyNodes (lim, totalDummies)
 
           (* Build dummy nodes and single-rank segment edges *)
@@ -1154,7 +1283,7 @@ struct
             {dummyId = 0, edge = 0, rank = 0, widthPt = 0.0, heightPt = 0.0})
           val layerBuckets = Array.array (numLayers, [] : layer_item list)
           val () = List.app (fn u =>
-            let val r = Int.max (0, Int.min (numLayers - 1, rankOf u))
+            let val r = rankOf u
             in Array.update (layerBuckets, r, RealNode u :: Array.sub (layerBuckets, r)) end)
             (ListSort.sort Int.compare (#nodes tg))
 
@@ -1180,8 +1309,9 @@ struct
             let
               val rSrc = rankOf (#src e)
               val rDst = rankOf (#dst e)
-              val pSrc = portOffsetFn (#edge e, #src e, true)
-              val pDst = portOffsetFn (#edge e, #dst e, false)
+              val pSrc = clampPortOff (portOffsetFn (#edge e, #src e, true))
+              val pDst = clampPortOff (portOffsetFn (#edge e, #dst e, false))
+              val wEff = if Real.isFinite (#weight e) andalso #weight e > 0.0 then #weight e else 1.0
               val clusLca =
                 case hierarchy of
                   NONE => ~1
@@ -1198,7 +1328,7 @@ struct
               else if rDst - rSrc = 1 then
                 Array.update (segEdgesByUpper, rSrc,
                   {edgeId = #edge e, uKey = #src e, vKey = #dst e,
-                   uPortOff = pSrc, vPortOff = pDst, weight = #weight e}
+                   uPortOff = pSrc, vPortOff = pDst, weight = wEff}
                   :: Array.sub (segEdgesByUpper, rSrc))
               else
                 let
@@ -1206,7 +1336,7 @@ struct
                     if r = rDst then
                       Array.update (segEdgesByUpper, r - 1,
                         {edgeId = #edge e, uKey = prevKey, vKey = #dst e,
-                         uPortOff = prevPort, vPortOff = pDst, weight = #weight e}
+                         uPortOff = prevPort, vPortOff = pDst, weight = wEff}
                         :: Array.sub (segEdgesByUpper, r - 1))
                     else
                       let
@@ -1226,7 +1356,7 @@ struct
                         Array.update (layerBuckets, r, DummyNode dId :: Array.sub (layerBuckets, r));
                         Array.update (segEdgesByUpper, r - 1,
                           {edgeId = #edge e, uKey = prevKey, vKey = dKey,
-                           uPortOff = prevPort, vPortOff = 0.0, weight = #weight e}
+                           uPortOff = prevPort, vPortOff = 0.0, weight = wEff}
                           :: Array.sub (segEdgesByUpper, r - 1));
                         buildChain (r + 1, dKey, 0.0)
                       end
@@ -1277,21 +1407,18 @@ struct
           val layersArr = Array.tabulate (numLayers, fn r =>
             let
               val items = Array.sub (layerBuckets, r)
-              val sorted = ListSort.sort (fn (a, b) =>
-                case Int.compare (itemLane a, itemLane b) of
+              val keyed = List.map (fn it => (it, itemLane it, clusterPath (itemCluster it), itemKey it)) items
+              val sorted = ListSort.sort (fn ((_, l1, cp1, k1), (_, l2, cp2, k2)) =>
+                case Int.compare (l1, l2) of
                   EQUAL =>
-                    (case cmpIntList (clusterPath (itemCluster a), clusterPath (itemCluster b)) of
-                       EQUAL => Int.compare (itemKey a, itemKey b)
+                    (case cmpIntList (cp1, cp2) of
+                       EQUAL => Int.compare (k1, k2)
                      | ord => ord)
-                | ord => ord) items
+                | ord => ord) keyed
             in
-              ignore (List.foldl (fn (it, p) => (setPos (itemKey it, p); p + 1)) 0 sorted);
-              Array.fromList sorted
+              ignore (List.foldl (fn ((it, _, _, k), p) => (setPos (k, p); p + 1)) 0 sorted);
+              Array.fromList (List.map #1 sorted)
             end)
-
-          fun refreshLayerPos r =
-            let val arr = Array.sub (layersArr, r)
-            in Array.appi (fn (i, it) => setPos (itemKey it, i)) arr end
 
           (* Build adjacent-layer edge lists for fast barycenter / crossing queries *)
           val downAdj = Array.tabulate (numLayers, fn r =>
@@ -1315,6 +1442,9 @@ struct
                 tbl
               end)
 
+          fun portScaled (off : real) : int =
+            Real.round (clampPortOff off * 350.0)
+
           fun bilayerCrossings (r : int) : int =
             if r < 0 orelse r >= numLayers - 1 then 0
             else
@@ -1324,26 +1454,16 @@ struct
                 if List.length edges < 2 then 0
                 else
                   let
-                    val sorted = ListSort.sort (fn (a : seg_edge, b : seg_edge) =>
-                      let
-                        val ua = Real.fromInt (getPos (#uKey a)) + 0.35 * #uPortOff a
-                        val ub = Real.fromInt (getPos (#uKey b)) + 0.35 * #uPortOff b
-                      in
-                        case Real.compare (ua, ub) of
-                          EQUAL =>
-                            let
-                              val va = Real.fromInt (getPos (#vKey a)) + 0.35 * #vPortOff a
-                              val vb = Real.fromInt (getPos (#vKey b)) + 0.35 * #vPortOff b
-                            in
-                              Real.compare (va, vb)
-                            end
-                        | ord => ord
-                      end) edges
-                    (* Map lower endpoints to integer rank order preserving port ties *)
-                    val lowerPosArr = Array.fromList (List.map (fn (se : seg_edge) =>
-                      getPos (#vKey se) * 1000 + Real.round (#vPortOff se * 350.0)) sorted)
+                    val keyed = List.map (fn (se : seg_edge) =>
+                      ((getPos (#uKey se), portScaled (#uPortOff se)),
+                       (getPos (#vKey se), portScaled (#vPortOff se)))) edges
+                    val sorted = ListSort.sort (fn ((ua, va), (ub, vb)) =>
+                      case cmpIntPair (ua, ub) of
+                        EQUAL => cmpIntPair (va, vb)
+                      | ord => ord) keyed
+                    val lowerPosArr = Array.fromList (List.map #2 sorted)
                   in
-                    countInversions lowerPosArr
+                    countInversionsPair lowerPosArr
                   end
               end
 
@@ -1354,6 +1474,79 @@ struct
                 else sum (r + 1, acc + bilayerCrossings r)
             in
               sum (0, 0)
+            end
+
+          (* Exact O(deg(a) + deg(b)) crossing delta (new - old) when swapping adjacent
+             items a (left) and b (right) in layer r. *)
+          fun sortedNbrCoords (tbl : (int * real * real * real) list IntTable.table, k : int)
+              : (int * int) list * int =
+            case IntTable.find (tbl, k) of
+              NONE => ([], 0)
+            | SOME [] => ([], 0)
+            | SOME nbrs =>
+                let
+                  val coords = ListSort.sort cmpIntPair
+                    (List.map (fn (nbrK, _, nbrOff, _) => (getPos nbrK, portScaled nbrOff)) nbrs)
+                in
+                  (coords, List.length coords)
+                end
+
+          fun countPairDelta (xs : (int * int) list, nX : int,
+                              ys : (int * int) list, nY : int) : int =
+            let
+              fun takeRun (v, [], c) = (c, [])
+                | takeRun (v, z :: zs, c) =
+                    case cmpIntPair (v, z) of
+                      EQUAL => takeRun (v, zs, c + 1)
+                    | _ => (c, z :: zs)
+              fun go ([], _, _, _, gt, lt) = lt - gt
+                | go (_, _, [], _, gt, lt) = lt - gt
+                | go (xs' as (x :: _), remX, ys' as (y :: _), remY, gt, lt) =
+                    case cmpIntPair (x, y) of
+                      LESS =>
+                        let val (cx, xr) = takeRun (x, xs', 0)
+                        in go (xr, remX - cx, ys', remY, gt, lt + cx * remY) end
+                    | GREATER =>
+                        let val (cy, yr) = takeRun (y, ys', 0)
+                        in go (xs', remX, yr, remY - cy, gt + remX * cy, lt) end
+                    | EQUAL =>
+                        let
+                          val (cx, xr) = takeRun (x, xs', 0)
+                          val (cy, yr) = takeRun (y, ys', 0)
+                        in
+                          go (xr, remX - cx, yr, remY - cy,
+                              gt + (remX - cx) * cy, lt + cx * (remY - cy))
+                        end
+            in
+              go (xs, nX, ys, nY, 0, 0)
+            end
+
+          fun adjacentSwapDelta (r : int, a : layer_item, b : layer_item) : int =
+            let
+              val ka = itemKey a
+              val kb = itemKey b
+              val dUp =
+                if r > 0 then
+                  let
+                    val uTbl = Array.sub (upAdj, r)
+                    val (xa, nxa) = sortedNbrCoords (uTbl, ka)
+                    val (xb, nxb) = sortedNbrCoords (uTbl, kb)
+                  in
+                    countPairDelta (xa, nxa, xb, nxb)
+                  end
+                else 0
+              val dDown =
+                if r + 1 < numLayers then
+                  let
+                    val dTbl = Array.sub (downAdj, r)
+                    val (xa, nxa) = sortedNbrCoords (dTbl, ka)
+                    val (xb, nxb) = sortedNbrCoords (dTbl, kb)
+                  in
+                    countPairDelta (xa, nxa, xb, nxb)
+                  end
+                else 0
+            in
+              dUp + dDown
             end
 
           (* Enforce swimlane & hierarchical cluster contiguity when sorting layer r by key `scoreFn` *)
@@ -1423,17 +1616,20 @@ struct
                                   case Real.compare (m1, m2) of
                                     EQUAL => Int.compare (c1, c2)
                                   | ord => ord
-                        in
-                          ListSort.sort (fn ((a, sa, oa), (b, sb, ob)) =>
-                            case Int.compare (itemLane a, itemLane b) of
+                          val withKeys = List.map (fn (it, sc, origP) =>
+                            (it, itemLane it, clusKey (itemCluster it), sc, origP)) scores
+                          val sortedWithKeys = ListSort.sort (fn ((_, la, ka, sa, oa), (_, lb, kb, sb, ob)) =>
+                            case Int.compare (la, lb) of
                               EQUAL =>
-                                (case cmpClusKey (clusKey (itemCluster a), clusKey (itemCluster b)) of
+                                (case cmpClusKey (ka, kb) of
                                    EQUAL =>
                                      (case Real.compare (sa, sb) of
                                         EQUAL => Int.compare (oa, ob)
                                       | ord => ord)
                                  | ord => ord)
-                            | ord => ord) scores
+                            | ord => ord) withKeys
+                        in
+                          List.map (fn (it, _, _, sc, origP) => (it, sc, origP)) sortedWithKeys
                         end
                 in
                   ignore (List.foldl (fn ((it, _, _), i) =>
@@ -1458,27 +1654,12 @@ struct
                         val a = Array.sub (arr, i)
                         val b = Array.sub (arr, i + 1)
                       in
-                        if canSwap (a, b) then
-                          let
-                            val curC =
-                              (if r > 0 then bilayerCrossings (r - 1) else 0)
-                              + (if r + 1 < numLayers then bilayerCrossings r else 0)
-                            val () =
-                              (Array.update (arr, i, b);
-                               Array.update (arr, i + 1, a);
-                               setPos (itemKey b, i);
-                               setPos (itemKey a, i + 1))
-                            val newC =
-                              (if r > 0 then bilayerCrossings (r - 1) else 0)
-                              + (if r + 1 < numLayers then bilayerCrossings r else 0)
-                          in
-                            if newC < curC then improved := true
-                            else
-                              (Array.update (arr, i, a);
-                               Array.update (arr, i + 1, b);
-                               setPos (itemKey a, i);
-                               setPos (itemKey b, i + 1))
-                          end
+                        if canSwap (a, b) andalso adjacentSwapDelta (r, a, b) < 0 then
+                          (Array.update (arr, i, b);
+                           Array.update (arr, i + 1, a);
+                           setPos (itemKey b, i);
+                           setPos (itemKey a, i + 1);
+                           improved := true)
                         else ();
                         step (i + 1)
                       end
@@ -1538,14 +1719,14 @@ struct
                 let
                   val arr = Array.sub (layersArr, r)
                   val len = Array.length arr
-                  fun layerCross () =
-                    (if r > 0 then bilayerCrossings (r - 1) else 0)
-                    + (if r + 1 < numLayers then bilayerCrossings r else 0)
+                  val uTbl = Array.sub (upAdj, r)
+                  val dTbl = Array.sub (downAdj, r)
                   val origOrder = List.tabulate (len, fn i => Array.sub (arr, i))
                 in
                   List.app (fn targetIt =>
                     let
-                      val curIdx = getPos (itemKey targetIt)
+                      val tk = itemKey targetIt
+                      val curIdx = getPos tk
                       (* Find contiguous [lo, hi] allowed by lane & cluster *)
                       fun findLo i =
                         if i <= 0 then 0
@@ -1561,6 +1742,8 @@ struct
                       if lo >= hi then ()
                       else
                         let
+                          val (tUp, ntUp) = if r > 0 then sortedNbrCoords (uTbl, tk) else ([], 0)
+                          val (tDown, ntDown) = if r + 1 < numLayers then sortedNbrCoords (dTbl, tk) else ([], 0)
                           (* Move targetIt to lo *)
                           fun moveLeft i =
                             if i <= lo then ()
@@ -1572,20 +1755,34 @@ struct
                                 moveLeft (i - 1)
                               end
                           val () = moveLeft curIdx
-                          val () = (Array.update (arr, lo, targetIt); setPos (itemKey targetIt, lo))
+                          val () = (Array.update (arr, lo, targetIt); setPos (tk, lo))
                           val bestPos = ref lo
-                          val bestC = ref (layerCross ())
+                          val bestDelta = ref 0
+                          val curDelta = ref 0
                           fun sweepRight i =
                             if i >= hi then ()
                             else
-                              let val nxt = Array.sub (arr, i + 1)
+                              let
+                                val nxt = Array.sub (arr, i + 1)
+                                val nk = itemKey nxt
+                                val dUp =
+                                  if r > 0 then
+                                    let val (nUp, nnUp) = sortedNbrCoords (uTbl, nk)
+                                    in countPairDelta (tUp, ntUp, nUp, nnUp) end
+                                  else 0
+                                val dDown =
+                                  if r + 1 < numLayers then
+                                    let val (nDown, nnDown) = sortedNbrCoords (dTbl, nk)
+                                    in countPairDelta (tDown, ntDown, nDown, nnDown) end
+                                  else 0
+                                val nd = !curDelta + dUp + dDown
                               in
                                 Array.update (arr, i, nxt);
                                 Array.update (arr, i + 1, targetIt);
-                                setPos (itemKey nxt, i);
-                                setPos (itemKey targetIt, i + 1);
-                                let val c = layerCross ()
-                                in if c < !bestC then (bestC := c; bestPos := i + 1) else () end;
+                                setPos (nk, i);
+                                setPos (tk, i + 1);
+                                curDelta := nd;
+                                if nd < !bestDelta then (bestDelta := nd; bestPos := i + 1) else ();
                                 sweepRight (i + 1)
                               end
                           val () = sweepRight lo
@@ -1602,7 +1799,7 @@ struct
                         in
                           moveBack hi;
                           Array.update (arr, !bestPos, targetIt);
-                          setPos (itemKey targetIt, !bestPos)
+                          setPos (tk, !bestPos)
                         end
                     end) origOrder
                 end
@@ -1702,7 +1899,7 @@ struct
   fun resolveNodePortsCanon (opts : options,
                              canonPos : G.point IntMap.map,
                              canonSize : (real * real) IntMap.map,
-                             dagEdges : topo_edge list,
+                             incEdges : topo_edge list,
                              u : Graph.node_id,
                              uPos : G.point) : GraphPort.port_spec list * (string * G.point * GraphPort.port_side) list =
     case (#nodePorts opts) u of
@@ -1748,7 +1945,7 @@ struct
                     end
                 | _ => ()
               end
-            else ()) dagEdges
+            else ()) incEdges
 
           fun avgCoord pid =
             case (StringMap.find (!portNbrSum, pid), StringMap.find (!portNbrCnt, pid)) of
@@ -1817,31 +2014,32 @@ struct
                         | (NONE, SOME _) => GREATER
                         | (NONE, NONE) => Int.compare (#order a, #order b)) sps
                 val m = List.length sorted
+                fun mapSorted (_, [], acc) = List.rev acc
+                  | mapSorted (i, (sp : GraphPort.port_spec) :: rest, acc) =
+                      let
+                        val ratioVal =
+                          case constraint of
+                            GraphPort.PortsFixedRatio => getOpt (#ratio sp, Real.fromInt (i + 1) / Real.fromInt (m + 1))
+                          | GraphPort.PortsFixedPos => getOpt (#ratio sp, Real.fromInt (i + 1) / Real.fromInt (m + 1))
+                          | _ =>
+                              (case #ratio sp of
+                                 SOME r => r
+                               | NONE => Real.fromInt (i + 1) / Real.fromInt (m + 1))
+                        val sp' : GraphPort.port_spec = {
+                          id = #id sp,
+                          side = side,
+                          order = #order sp,
+                          ratio = SOME ratioVal,
+                          borderOffsetPt = #borderOffsetPt sp,
+                          localOffset = #localOffset sp,
+                          size = #size sp
+                        }
+                        val pCanon = GraphPort.resolvePortBox (cBox, sp')
+                      in
+                        mapSorted (i + 1, rest, (#id sp, pCanon, side) :: acc)
+                      end
               in
-                List.tabulate (m, fn i =>
-                  let
-                    val sp = List.nth (sorted, i)
-                    val ratioVal =
-                      case constraint of
-                        GraphPort.PortsFixedRatio => getOpt (#ratio sp, Real.fromInt (i + 1) / Real.fromInt (m + 1))
-                      | GraphPort.PortsFixedPos => getOpt (#ratio sp, Real.fromInt (i + 1) / Real.fromInt (m + 1))
-                      | _ =>
-                          (case #ratio sp of
-                             SOME r => r
-                           | NONE => Real.fromInt (i + 1) / Real.fromInt (m + 1))
-                    val sp' : GraphPort.port_spec = {
-                      id = #id sp,
-                      side = side,
-                      order = #order sp,
-                      ratio = SOME ratioVal,
-                      borderOffsetPt = #borderOffsetPt sp,
-                      localOffset = #localOffset sp,
-                      size = #size sp
-                    }
-                    val pCanon = GraphPort.resolvePortBox (cBox, sp')
-                  in
-                    (#id sp, pCanon, side)
-                  end)
+                mapSorted (0, sorted, [])
               end
 
           val resolved = List.concat (List.map (fn s => resolveSide (s, groupSide s)) sides)
@@ -1919,7 +2117,11 @@ struct
           fun layerOf idx = DynArray.sub (itemLayer, idx)
           fun posOf idx = DynArray.sub (itemPos, idx)
 
-          fun laneOfItemIdx idx =
+          (* Pre-index dagEdges by edgeId and precompute O(1) item lane / cluster arrays *)
+          val dagEdgeTbl : topo_edge IntTable.table = IntTable.new (Int.max (16, List.length (#dagEdges cyc)))
+          val () = List.app (fn (e : topo_edge) => IntTable.insert (dagEdgeTbl, #edge e, e)) (#dagEdges cyc)
+
+          val itemLaneArr = Array.tabulate (totalItems, fn idx =>
             case laneOfNode of
               NONE => ~1
             | SOME lm =>
@@ -1928,15 +2130,15 @@ struct
                  | DummyNode d =>
                      let val recD = Vector.sub (dummiesVec, d)
                      in
-                       case List.find (fn (e : topo_edge) => #edge e = #edge recD) (#dagEdges cyc) of
+                       case IntTable.find (dagEdgeTbl, #edge recD) of
                          SOME e =>
                            let val ls = getOpt (IntMap.find (lm, #src e), 1000000000)
                                val ld = getOpt (IntMap.find (lm, #dst e), 1000000000)
                            in Int.min (ls, ld) end
                        | NONE => 1000000000
-                     end)
+                     end))
 
-          fun clusterOfItemIdx idx =
+          val itemClusterArr = Array.tabulate (totalItems, fn idx =>
             case #hierarchy opts of
               NONE => ~1
             | SOME h =>
@@ -1946,14 +2148,17 @@ struct
                  | DummyNode d =>
                      let val recD = Vector.sub (dummiesVec, d)
                      in
-                       case List.find (fn (e : topo_edge) => #edge e = #edge recD) (#dagEdges cyc) of
+                       case IntTable.find (dagEdgeTbl, #edge recD) of
                          SOME e =>
                            if #src e >= 0 andalso #src e < GraphHierarchy.nodeCount h
                               andalso #dst e >= 0 andalso #dst e < GraphHierarchy.nodeCount h then
                              GraphHierarchy.nodeLca (h, #src e, #dst e)
                            else ~1
                        | NONE => ~1
-                     end)
+                     end))
+
+          fun laneOfItemIdx idx = Array.sub (itemLaneArr, idx)
+          fun clusterOfItemIdx idx = Array.sub (itemClusterArr, idx)
 
           (* Cluster border padding between adjacent items a and b in the same layer *)
           fun clusterGap (ia : int, ib : int) : real =
@@ -2038,38 +2243,76 @@ struct
           (* Brandes-Kopf coordinate assignment *)
           fun brandesKopfSolve () : real array =
             let
-              (* Type-1 conflicts: non-inner segment crossing an inner (dummy-dummy) segment *)
+              (* Type-1 conflicts: non-inner segment crossing an inner (dummy-dummy) segment.
+                 O(V + E) exact detection via per-layer bucketization + prefix-max / suffix-min. *)
               val conflictPairs = Array.array (totalItems, [] : int list)
               fun markConflict (u, v) =
                 Array.update (conflictPairs, v, u :: Array.sub (conflictPairs, v))
               fun isConflicted (u, v) =
                 List.exists (fn x => x = u) (Array.sub (conflictPairs, v))
 
+              val segsByLayer = Array.array (numLayers, [] : (int * int) list)
+              val () = List.app (fn (u, v, _) =>
+                let val ru = layerOf u
+                in
+                  if ru >= 0 andalso ru + 1 < numLayers andalso layerOf v = ru + 1 then
+                    Array.update (segsByLayer, ru, (u, v) :: Array.sub (segsByLayer, ru))
+                  else ()
+                end) (!segPairs)
+
               val () =
                 let
+                  val infPos = totalItems + 1
                   fun scanLayer r =
                     if r >= numLayers - 1 then ()
                     else
                       let
-                        val innerPairs = List.filter (fn (u, v) =>
-                          layerOf u = r andalso layerOf v = r + 1
-                          andalso isDummyIdx u andalso isDummyIdx v)
-                          (List.map (fn (u, v, _) => (u, v)) (!segPairs))
+                        val layerSegs = Array.sub (segsByLayer, r)
+                        val nNext = Array.length (Array.sub (layerItemIdxs, r + 1))
+                        val hasInner = ref false
+                        val innerMaxAt = Array.array (nNext, ~1)
+                        val innerMinAt = Array.array (nNext, infPos)
+                        val () = List.app (fn (u, v) =>
+                          if isDummyIdx u andalso isDummyIdx v then
+                            let
+                              val pu = posOf u
+                              val pv = posOf v
+                            in
+                              hasInner := true;
+                              if pu > Array.sub (innerMaxAt, pv) then Array.update (innerMaxAt, pv, pu) else ();
+                              if pu < Array.sub (innerMinAt, pv) then Array.update (innerMinAt, pv, pu) else ()
+                            end
+                          else ()) layerSegs
                       in
-                        if not (List.null innerPairs) then
-                          List.app (fn (u, v, _) =>
-                            if layerOf u = r andalso layerOf v = r + 1
-                               andalso not (isDummyIdx u andalso isDummyIdx v) then
-                              let
-                                val pu = posOf u
-                                val pv = posOf v
-                                val crosses = List.exists (fn (a, b) =>
-                                  let val pa = posOf a val pb = posOf b
-                                  in (pa < pu andalso pb > pv) orelse (pa > pu andalso pb < pv) end) innerPairs
-                              in
-                                if crosses then markConflict (u, v) else ()
-                              end
-                            else ()) (!segPairs)
+                        if !hasInner then
+                          let
+                            val prefMax = Array.array (nNext, ~1)
+                            val suffMin = Array.array (nNext, infPos)
+                            fun buildPref (i, cur) =
+                              if i >= nNext then ()
+                              else
+                                (Array.update (prefMax, i, cur);
+                                 buildPref (i + 1, Int.max (cur, Array.sub (innerMaxAt, i))))
+                            fun buildSuff (i, cur) =
+                              if i < 0 then ()
+                              else
+                                (Array.update (suffMin, i, cur);
+                                 buildSuff (i - 1, Int.min (cur, Array.sub (innerMinAt, i))))
+                          in
+                            buildPref (0, ~1);
+                            buildSuff (nNext - 1, infPos);
+                            List.app (fn (u, v) =>
+                              if not (isDummyIdx u andalso isDummyIdx v) then
+                                let
+                                  val pu = posOf u
+                                  val pv = posOf v
+                                in
+                                  if Array.sub (prefMax, pv) > pu orelse Array.sub (suffMin, pv) < pu then
+                                    markConflict (u, v)
+                                  else ()
+                                end
+                              else ()) layerSegs
+                          end
                         else ();
                         scanLayer (r + 1)
                       end
@@ -2089,7 +2332,9 @@ struct
                       let
                         val arr = Array.sub (layerItemIdxs, r)
                         val len = Array.length arr
-                        val bound = ref (if leftToRight then ~1 else len)
+                        val adjLayer = if down then r - 1 else r + 1
+                        val adjLen = Array.length (Array.sub (layerItemIdxs, adjLayer))
+                        val bound = ref (if leftToRight then ~1 else adjLen)
                         val iStart = if leftToRight then 0 else len - 1
                         val iStep = if leftToRight then 1 else ~1
                         fun step i =
@@ -2139,68 +2384,90 @@ struct
                       end
                   val () = alignLayer rStart
 
-                  (* Horizontal compaction on block roots *)
+                  (* Iterative horizontal compaction on block roots (stack-safe on wide layers) *)
                   val sink = Array.tabulate (totalItems, fn i => i)
                   val shift = Array.array (totalItems, if leftToRight then Real.posInf else Real.negInf)
                   val xCoord = Array.array (totalItems, 0.0)
-                  val placed = Array.array (totalItems, false)
+                  val bState = Array.array (totalItems, 0) (* 0 = unvisited, 1 = active, 2 = done *)
 
-                  fun placeBlock v =
-                    if Array.sub (placed, v) then ()
+                  fun placeBlock startV =
+                    if Array.sub (bState, startV) <> 0 then ()
                     else
                       let
-                        val () = Array.update (placed, v, true)
-                        val () = Array.update (xCoord, v, 0.0)
-                        val isFirst = ref true
-                        fun walkBlock w =
-                          let
-                            val rw = layerOf w
-                            val pw = posOf w
-                            val arr = Array.sub (layerItemIdxs, rw)
-                            val hasPred = if leftToRight then pw > 0 else pw + 1 < Array.length arr
-                            val () =
-                              if hasPred then
-                                let
-                                  val predIdx = Array.sub (arr, if leftToRight then pw - 1 else pw + 1)
-                                  val u = Array.sub (root, predIdx)
-                                  val () = placeBlock u
-                                  val () =
-                                    if Array.sub (sink, v) = v then
-                                      Array.update (sink, v, Array.sub (sink, u))
-                                    else ()
-                                  val sep = if leftToRight then sepBetween (predIdx, w) else sepBetween (w, predIdx)
-                                  val sv = Array.sub (sink, v)
-                                  val su = Array.sub (sink, u)
-                                in
-                                  if sv <> su then
-                                    if leftToRight then
-                                      let val gap = Array.sub (xCoord, v) - Array.sub (xCoord, u) - sep
-                                      in if gap < Array.sub (shift, su) then Array.update (shift, su, gap) else () end
+                        val () = Array.update (bState, startV, 1)
+                        val () = Array.update (xCoord, startV, 0.0)
+                        val stk = ref [(startV, startV, ref true, false)]
+                        fun loop () =
+                          case !stk of
+                            [] => ()
+                          | (v, w, isFirst, resumed) :: rest =>
+                              let
+                                val rw = layerOf w
+                                val pw = posOf w
+                                val arr = Array.sub (layerItemIdxs, rw)
+                                val hasPred = if leftToRight then pw > 0 else pw + 1 < Array.length arr
+                                fun advance () =
+                                  let val nxt = Array.sub (align, w)
+                                  in
+                                    if nxt <> v then
+                                      (stk := (v, nxt, isFirst, false) :: rest; loop ())
                                     else
-                                      let val gap = Array.sub (xCoord, v) - Array.sub (xCoord, u) + sep
-                                      in if gap > Array.sub (shift, su) then Array.update (shift, su, gap) else () end
-                                  else
-                                    let
-                                      val candX =
-                                        if leftToRight then Array.sub (xCoord, u) + sep
-                                        else Array.sub (xCoord, u) - sep
-                                      val better =
-                                        if !isFirst then true
-                                        else if leftToRight then candX > Array.sub (xCoord, v)
-                                        else candX < Array.sub (xCoord, v)
-                                    in
-                                      if better then
-                                        (Array.update (xCoord, v, candX); isFirst := false)
-                                      else ()
-                                    end
-                                end
-                              else ()
-                            val nxt = Array.sub (align, w)
-                          in
-                            if nxt <> v then walkBlock nxt else ()
-                          end
+                                      (Array.update (bState, v, 2);
+                                       stk := rest;
+                                       loop ())
+                                  end
+                              in
+                                if hasPred then
+                                  let
+                                    val predIdx = Array.sub (arr, if leftToRight then pw - 1 else pw + 1)
+                                    val u = Array.sub (root, predIdx)
+                                    val stU = Array.sub (bState, u)
+                                  in
+                                    if not resumed andalso stU = 0 then
+                                      (Array.update (bState, u, 1);
+                                       Array.update (xCoord, u, 0.0);
+                                       stk := (u, u, ref true, false) :: (v, w, isFirst, true) :: rest;
+                                       loop ())
+                                    else
+                                      (if stU = 2 then
+                                         let
+                                           val () =
+                                             if Array.sub (sink, v) = v then
+                                               Array.update (sink, v, Array.sub (sink, u))
+                                             else ()
+                                           val sep = if leftToRight then sepBetween (predIdx, w) else sepBetween (w, predIdx)
+                                           val sv = Array.sub (sink, v)
+                                           val su = Array.sub (sink, u)
+                                         in
+                                           if sv <> su then
+                                             if leftToRight then
+                                               let val gap = Array.sub (xCoord, v) - Array.sub (xCoord, u) - sep
+                                               in if gap < Array.sub (shift, su) then Array.update (shift, su, gap) else () end
+                                             else
+                                               let val gap = Array.sub (xCoord, v) - Array.sub (xCoord, u) + sep
+                                               in if gap > Array.sub (shift, su) then Array.update (shift, su, gap) else () end
+                                           else
+                                             let
+                                               val candX =
+                                                 if leftToRight then Array.sub (xCoord, u) + sep
+                                                 else Array.sub (xCoord, u) - sep
+                                               val better =
+                                                 if !isFirst then true
+                                                 else if leftToRight then candX > Array.sub (xCoord, v)
+                                                 else candX < Array.sub (xCoord, v)
+                                             in
+                                               if better then
+                                                 (Array.update (xCoord, v, candX); isFirst := false)
+                                               else ()
+                                             end
+                                         end
+                                       else ();
+                                       advance ())
+                                  end
+                                else advance ()
+                              end
                       in
-                        walkBlock v
+                        loop ()
                       end
 
                   val () =
@@ -2346,7 +2613,11 @@ struct
                   case #status res of
                     GraphFlow.McfOptimal =>
                       let val pots = #potentials res
-                      in Array.tabulate (totalItems, fn i => Vector.sub (pots, i)) end
+                      in
+                        if Vector.all Real.isFinite pots then
+                          Array.tabulate (totalItems, fn i => Vector.sub (pots, i))
+                        else brandesKopfSolve ()
+                      end
                   | _ => brandesKopfSolve ()
                 end
             end
@@ -2516,42 +2787,40 @@ struct
                         end
                   in scan 0 end
 
-                fun enforceLane (k, prevRight, acc) =
-                  if k >= numL then List.rev acc
-                  else
-                    let
-                      val sp : swimlane_spec = List.nth (sortedLanes, k)
-                      val minW = if Real.isFinite (#minSizePt sp) andalso #minSizePt sp > 0.0 then #minSizePt sp else 0.0
-                      val items = Array.sub (laneItems, k)
-                    in
-                      case items of
-                        [] =>
-                          let
-                            val lLeft = prevRight
-                            val lRight = lLeft + Real.max (minW, nodesep)
-                          in
-                            enforceLane (k + 1, lRight, (#id sp, lLeft, lRight) :: acc)
-                          end
-                      | _ =>
-                          let
-                            val (minX, maxX) = List.foldl (fn (idx, (lo, hi)) =>
-                              let val x = Array.sub (xCoords, idx)
-                                  val hw = 0.5 * widthOf idx
-                              in (Real.min (lo, x - hw), Real.max (hi, x + hw)) end)
-                              (Real.posInf, Real.negInf) items
-                            val pad = 0.5 * nodesep
-                            val desiredLeft = prevRight
-                            val shift = (desiredLeft + pad) - minX
-                            val () =
-                              if Real.abs shift > 1.0e~9 then
-                                List.app (fn idx => Array.update (xCoords, idx, Array.sub (xCoords, idx) + shift)) items
-                              else ()
-                            val shiftedRight = maxX + shift + pad
-                            val laneRight = Real.max (shiftedRight, desiredLeft + minW)
-                          in
-                            enforceLane (k + 1, laneRight, (#id sp, desiredLeft, laneRight) :: acc)
-                          end
-                    end
+                fun enforceLane (_, [], _, acc) = List.rev acc
+                  | enforceLane (k, (sp : swimlane_spec) :: restLanes, prevRight, acc) =
+                      let
+                        val minW = if Real.isFinite (#minSizePt sp) andalso #minSizePt sp > 0.0 then #minSizePt sp else 0.0
+                        val items = Array.sub (laneItems, k)
+                      in
+                        case items of
+                          [] =>
+                            let
+                              val lLeft = prevRight
+                              val lRight = lLeft + Real.max (minW, nodesep)
+                            in
+                              enforceLane (k + 1, restLanes, lRight, (#id sp, lLeft, lRight) :: acc)
+                            end
+                        | _ =>
+                            let
+                              val (minX, maxX) = List.foldl (fn (idx, (lo, hi)) =>
+                                let val x = Array.sub (xCoords, idx)
+                                    val hw = 0.5 * widthOf idx
+                                in (Real.min (lo, x - hw), Real.max (hi, x + hw)) end)
+                                (Real.posInf, Real.negInf) items
+                              val pad = 0.5 * nodesep
+                              val desiredLeft = prevRight
+                              val shift = (desiredLeft + pad) - minX
+                              val () =
+                                if Real.abs shift > 1.0e~9 then
+                                  List.app (fn idx => Array.update (xCoords, idx, Array.sub (xCoords, idx) + shift)) items
+                                else ()
+                              val shiftedRight = maxX + shift + pad
+                              val laneRight = Real.max (shiftedRight, desiredLeft + minW)
+                            in
+                              enforceLane (k + 1, restLanes, laneRight, (#id sp, desiredLeft, laneRight) :: acc)
+                            end
+                      end
                 val minStart =
                   let
                     fun scan (i, lo) =
@@ -2559,7 +2828,7 @@ struct
                       else scan (i + 1, Real.min (lo, Array.sub (xCoords, i) - 0.5 * widthOf i))
                   in scan (0, 0.0) end
               in
-                transverseLaneBoxes := enforceLane (0, minStart, [])
+                transverseLaneBoxes := enforceLane (0, sortedLanes, minStart, [])
               end
             else ()
 
@@ -2660,40 +2929,38 @@ struct
                              if r > Array.sub (laneMaxR, k) then Array.update (laneMaxR, k, r) else ()
                            end
                        | NONE => ())) nodesList
-                fun checkLane (k, prevBot, acc) =
-                  if k >= numL then List.rev acc
-                  else
-                    let
-                      val sp = List.nth (sortedLanes, k)
-                      val minH = if Real.isFinite (#minSizePt sp) andalso #minSizePt sp > 0.0 then #minSizePt sp else 0.0
-                      val rLo = Array.sub (laneMinR, k)
-                      val rHi = Array.sub (laneMaxR, k)
-                    in
-                      if rHi < rLo then
-                        let
-                          val topY = prevBot
-                          val botY = topY + Real.max (minH, ranksep)
-                        in
-                          checkLane (k + 1, botY, (#id sp, topY, botY) :: acc)
-                        end
-                      else
-                        let
-                          val topY = Array.sub (layerCenterY, rLo) - 0.5 * Array.sub (layerHeight, rLo) - 0.5 * ranksep
-                          val topShift = if prevBot > topY then prevBot - topY else 0.0
-                          val () =
-                            if topShift > 0.0 then
-                              let fun sh r = if r >= numLayers then () else (Array.update (layerCenterY, r, Array.sub (layerCenterY, r) + topShift); sh (r + 1))
-                              in sh rLo end
-                            else ()
-                          val adjTop = Array.sub (layerCenterY, rLo) - 0.5 * Array.sub (layerHeight, rLo) - 0.5 * ranksep
-                          val rawBot = Array.sub (layerCenterY, rHi) + 0.5 * Array.sub (layerHeight, rHi) + 0.5 * ranksep
-                          val adjBot = Real.max (rawBot, adjTop + minH)
-                        in
-                          checkLane (k + 1, adjBot, (#id sp, adjTop, adjBot) :: acc)
-                        end
-                    end
+                fun checkLane (_, [], _, acc) = List.rev acc
+                  | checkLane (k, (sp : swimlane_spec) :: restLanes, prevBot, acc) =
+                      let
+                        val minH = if Real.isFinite (#minSizePt sp) andalso #minSizePt sp > 0.0 then #minSizePt sp else 0.0
+                        val rLo = Array.sub (laneMinR, k)
+                        val rHi = Array.sub (laneMaxR, k)
+                      in
+                        if rHi < rLo then
+                          let
+                            val topY = prevBot
+                            val botY = topY + Real.max (minH, ranksep)
+                          in
+                            checkLane (k + 1, restLanes, botY, (#id sp, topY, botY) :: acc)
+                          end
+                        else
+                          let
+                            val topY = Array.sub (layerCenterY, rLo) - 0.5 * Array.sub (layerHeight, rLo) - 0.5 * ranksep
+                            val topShift = if prevBot > topY then prevBot - topY else 0.0
+                            val () =
+                              if topShift > 0.0 then
+                                let fun sh r = if r >= numLayers then () else (Array.update (layerCenterY, r, Array.sub (layerCenterY, r) + topShift); sh (r + 1))
+                                in sh rLo end
+                              else ()
+                            val adjTop = Array.sub (layerCenterY, rLo) - 0.5 * Array.sub (layerHeight, rLo) - 0.5 * ranksep
+                            val rawBot = Array.sub (layerCenterY, rHi) + 0.5 * Array.sub (layerHeight, rHi) + 0.5 * ranksep
+                            val adjBot = Real.max (rawBot, adjTop + minH)
+                          in
+                            checkLane (k + 1, restLanes, adjBot, (#id sp, adjTop, adjBot) :: acc)
+                          end
+                      end
               in
-                rankLaneBoxes := checkLane (0, ~0.5 * ranksep, [])
+                rankLaneBoxes := checkLane (0, sortedLanes, ~0.5 * ranksep, [])
               end
             else ()
 
@@ -2772,11 +3039,25 @@ struct
                 end
             | NONE => (d, G.origin))
 
+          (* Pre-index incident dagEdges per node for O(N + E) port resolution *)
+          val incEdgesTbl : topo_edge list IntTable.table = IntTable.new (Int.max (16, nReal))
+          val () = List.app (fn (e : topo_edge) =>
+            let
+              val s = #src e
+              val d = #dst e
+            in
+              IntTable.insert (incEdgesTbl, s, e :: getOpt (IntTable.find (incEdgesTbl, s), []));
+              if d <> s then
+                IntTable.insert (incEdgesTbl, d, e :: getOpt (IntTable.find (incEdgesTbl, d), []))
+              else ()
+            end) (#dagEdges cyc)
+
           (* Build ports in world coordinates *)
           val portList = List.concat (List.map (fn u =>
             let
               val cp = getOpt (IntMap.find (!canonPosMap, u), G.origin)
-              val (_, resolvedCanon) = resolveNodePortsCanon (opts, !canonPosMap, !canonSizeMap, #dagEdges cyc, u, cp)
+              val uInc = getOpt (IntTable.find (incEdgesTbl, u), [])
+              val (_, resolvedCanon) = resolveNodePortsCanon (opts, !canonPosMap, !canonSizeMap, uInc, u, cp)
               val (cw, ch) = getOpt (IntMap.find (!canonSizeMap, u), (10.0, 10.0))
               val cb = {minX = #x cp - 0.5 * cw, minY = #y cp - 0.5 * ch,
                         maxX = #x cp + 0.5 * cw, maxY = #y cp + 0.5 * ch}
@@ -2791,11 +3072,13 @@ struct
                       val spOpt = List.find (fn (sp : GraphPort.port_spec) => #id sp = pid) (#ports cfg)
                       val pWorldRaw = worldPtFromCanon (dir, canonMaxY, pCanon)
                       val wSide =
-                        case spOpt of
-                          SOME sp =>
-                            if #side sp <> GraphPort.PortFree then #side sp
-                            else userSideToCanon (dir, cSide)
-                        | NONE => userSideToCanon (dir, cSide)
+                        if #constraint cfg = GraphPort.PortsFree then canonSideToUser (dir, cSide)
+                        else
+                          case spOpt of
+                            SOME sp =>
+                              if #side sp <> GraphPort.PortFree then #side sp
+                              else canonSideToUser (dir, cSide)
+                          | NONE => canonSideToUser (dir, cSide)
                       val pWorld =
                         case spOpt of
                           SOME sp =>
@@ -2922,24 +3205,36 @@ struct
 
       val revSet = List.foldl (fn (eid, s) => IntSet.add (s, eid)) IntSet.empty (#reversedEdges cyc)
 
-      (* Count parallel edges between identical endpoints for slight fan separation *)
+      (* Count parallel edges between identical endpoints in O(E) using nested IntTables *)
       fun pairKey (u, v) = if u <= v then (u, v) else (v, u)
-      val pairTotals = ref ([] : ((int * int) * int) list)
-      fun incPair pk =
+      val pairTotals : int IntTable.table IntTable.table = IntTable.new (Int.max (16, List.length (#edges tg)))
+      fun incPair (a, b) =
         let
-          fun loop [] = [(pk, 1)]
-            | loop ((k, c) :: xs) = if k = pk then (k, c + 1) :: xs else (k, c) :: loop xs
-        in pairTotals := loop (!pairTotals) end
+          val inner =
+            case IntTable.find (pairTotals, a) of
+              SOME t => t
+            | NONE => let val t = IntTable.new 4 in IntTable.insert (pairTotals, a, t); t end
+          val prev = getOpt (IntTable.find (inner, b), 0)
+        in
+          IntTable.insert (inner, b, prev + 1)
+        end
       val () = List.app (fn (e : topo_edge) => incPair (pairKey (#src e, #dst e))) (#edges tg)
-      fun totalFor pk = getOpt (Option.map #2 (List.find (fn (k, _) => k = pk) (!pairTotals)), 1)
-      val pairUsed = ref ([] : ((int * int) * int) list)
-      fun nextIndexFor pk =
+      fun totalFor (a, b) =
+        case IntTable.find (pairTotals, a) of
+          NONE => 1
+        | SOME inner => getOpt (IntTable.find (inner, b), 1)
+      val pairUsed : int IntTable.table IntTable.table = IntTable.new (Int.max (16, List.length (#edges tg)))
+      fun nextIndexFor (a, b) =
         let
-          fun loop [] = (0, [(pk, 1)])
-            | loop ((k, c) :: xs) = if k = pk then (c, (k, c + 1) :: xs) else
-                let val (r, xs') = loop xs in (r, (k, c) :: xs') end
-          val (idx, nxt) = loop (!pairUsed)
-        in pairUsed := nxt; idx end
+          val inner =
+            case IntTable.find (pairUsed, a) of
+              SOME t => t
+            | NONE => let val t = IntTable.new 4 in IntTable.insert (pairUsed, a, t); t end
+          val cur = getOpt (IntTable.find (inner, b), 0)
+        in
+          IntTable.insert (inner, b, cur + 1);
+          cur
+        end
 
       fun clipEndpoint (u : Graph.node_id, targetPt : G.point, portPosOpt : G.point option) : G.point =
         case portPosOpt of
@@ -3170,11 +3465,18 @@ struct
           val maxRealNodeId = List.foldl Int.max 0 realNodes
           val realNodeSet = List.foldl (fn (u, s) => IntSet.add (s, u)) IntSet.empty realNodes
 
-          (* Synthesize hyperedge junction nodes for joint ranking/ordering *)
+          (* Synthesize hyperedge junction nodes for joint ranking/ordering,
+             using a monotonic edge ID counter and enforcing GraphVizLimits. *)
           val hyperSpecs = #hyperedges opts
+          val lim = #limits opts
+          val baseN = Graph.nodeCount g
+          val baseM = Graph.edgeCount g
           val (hyperNodeIds, hyperTopoEdges, hyperMeta) =
             let
               val maxRealEdgeId = List.foldl (fn (e : topo_edge, m) => Int.max (#edge e, m)) 0 (#edges baseTg)
+              val nextEdgeId = ref (maxRealEdgeId + 1)
+              val synNodes = ref 0
+              val synEdges = ref 0
               fun build (idx, [], hNodes, hEdges, meta) = (List.rev hNodes, List.rev hEdges, List.rev meta)
                 | build (idx, (hs : hyperedge_spec) :: rest, hNodes, hEdges, meta) =
                     let
@@ -3184,8 +3486,9 @@ struct
                       if List.null srcs andalso List.null dsts then build (idx, rest, hNodes, hEdges, meta)
                       else
                         let
+                          val () = synNodes := !synNodes + 1
+                          val () = GraphVizLimits.checkNodes (lim, baseN + !synNodes)
                           val jNode = maxRealNodeId + 1 + idx
-                          val eBase = maxRealEdgeId + 1 + idx * 1000
                           val (effSrcs, effDsts) =
                             if not (List.null srcs) andalso not (List.null dsts) then (srcs, dsts)
                             else if List.null dsts then
@@ -3198,12 +3501,22 @@ struct
                                 [t] => ([], [t])
                               | hdT :: tl => ([hdT], tl)
                               | [] => ([], [])
-                          val (_, seList) = List.foldl (fn (s, (k, acc)) =>
-                            (k + 1, {edge = eBase + k, src = s, dst = jNode, directed = true, minLen = 1, weight = 1.0} :: acc))
-                            (0, []) effSrcs
-                          val (_, teList) = List.foldl (fn (t, (k, acc)) =>
-                            (k + 1, {edge = eBase + 500 + k, src = jNode, dst = t, directed = true, minLen = 1, weight = 1.0} :: acc))
-                            (0, []) effDsts
+                          val addE = List.length effSrcs + List.length effDsts
+                          val () =
+                            if addE > #maxEdges lim - (baseM + !synEdges) then
+                              GraphError.fail (GraphError.LimitExceeded,
+                                "hyperedge expansion exceeds maxEdges " ^ Int.toString (#maxEdges lim))
+                            else synEdges := !synEdges + addE
+                          val seList = List.foldl (fn (s, acc) =>
+                            let val eid = !nextEdgeId
+                            in nextEdgeId := eid + 1;
+                               {edge = eid, src = s, dst = jNode, directed = true, minLen = 1, weight = 1.0} :: acc
+                            end) [] effSrcs
+                          val teList = List.foldl (fn (t, acc) =>
+                            let val eid = !nextEdgeId
+                            in nextEdgeId := eid + 1;
+                               {edge = eid, src = jNode, dst = t, directed = true, minLen = 1, weight = 1.0} :: acc
+                            end) [] effDsts
                         in
                           build (idx + 1, rest, jNode :: hNodes, seList @ teList @ hEdges,
                                  (#id hs, jNode, effSrcs, effDsts) :: meta)
@@ -3309,7 +3622,9 @@ struct
                          NONE => 0.0
                        | SOME sp =>
                            (case #ratio sp of
-                              SOME r => r - 0.5
+                              SOME r =>
+                                if Real.isFinite r then Real.max (0.0, Real.min (1.0, r)) - 0.5
+                                else 0.0
                             | NONE => 0.0))
                 end
             | _ => 0.0
@@ -3421,11 +3736,11 @@ struct
             edges = finalEdges,
             labels = Vector.fromList []
           }
+          val baseEdgeSet = List.foldl (fn (e : topo_edge, s) => IntSet.add (s, #edge e)) IntSet.empty (#edges baseTg)
         in
           {
             layout = finalLayout,
-            reversedEdges = List.filter (fn eid =>
-              List.exists (fn (e : topo_edge) => #edge e = eid) (#edges baseTg)) (#reversedEdges cyc),
+            reversedEdges = List.filter (fn eid => IntSet.member (baseEdgeSet, eid)) (#reversedEdges cyc),
             nodeRanks = finalRanks,
             layerOrder = finalLayers,
             dummyCount = Vector.length (#dummies ord),

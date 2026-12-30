@@ -82,10 +82,35 @@ struct
           Gml.toGraph (Gml.decode "graph [ node [ id 1 ] edge [ source 1 target 99 ] ]")))
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesCode (expected : GraphIoError.error_code) f =
+        (ignore (f ()); false)
+        handle GraphIoError.GraphIoError {code, ...} => code = expected
+             | _ => false
+      val entDoc = Gml.decode "a \"&#9999999999999999999999; &#xFFFFFFFFFFFFFFFF; &#65abc; &#65;\""
+      val crDoc = Gml.decode "# comment with CR\rgraph [ directed 0 node [ id 1 ] ]"
+    in
+      check ("rejects malformed numbers 1-2, 1.2.3, 1e",
+        raisesCode GraphIoError.SyntaxError (fn () => Gml.decode "graph [ x 1-2 ]")
+        andalso raisesCode GraphIoError.SyntaxError (fn () => Gml.decode "graph [ x 1.2.3 ]")
+        andalso raisesCode GraphIoError.SyntaxError (fn () => Gml.decode "graph [ x 1e ]"));
+      check ("oversized/malformed entities do not overflow and valid &#65; decodes",
+        Gml.findString ("a", entDoc) = SOME "&#9999999999999999999999; &#xFFFFFFFFFFFFFFFF; &#65abc; A");
+      check ("bare CR ends # comments",
+        Graph.nodeCount (#graph (Gml.toGraph crDoc)) = 1);
+      check ("encode rejects invalid GML key injection",
+        raisesCode GraphIoError.ValidationError (fn () =>
+          Gml.encode [("bad key", Gml.GmlInt (IntInf.fromInt 1))])
+        andalso raisesCode GraphIoError.ValidationError (fn () =>
+          Gml.encode [("k\nnode [ id 9 ]", Gml.GmlInt (IntInf.fromInt 1))]))
+    end
+
   val tests =
     Test.describe "graphio/gml"
       [Test.it "parse-print-and-graph" testParsePrintAndGraph,
-       Test.it "undirected-and-errors" testUndirectedAndErrors]
+       Test.it "undirected-and-errors" testUndirectedAndErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GmlTestsMain =

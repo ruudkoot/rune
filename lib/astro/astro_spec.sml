@@ -177,6 +177,9 @@ struct
 
   (* ---- Blackbody Radiation ---- *)
 
+  val hOverK = AstroConst.hPlanck / AstroConst.kBoltzmann
+  val hcOverK = (AstroConst.hPlanck * AstroConst.c) / AstroConst.kBoltzmann
+
   fun planckBnu {tempK, freqHz} =
     let
       val ctx = "AstroSpec.planckBnu"
@@ -187,24 +190,38 @@ struct
       else
         let
           val pre = (2.0 * AstroConst.hPlanck) / (AstroConst.c * AstroConst.c)
-          val x = (AstroConst.hPlanck * freqHz) / (AstroConst.kBoltzmann * tempK)
+          val lnX = Math.ln hOverK + Math.ln freqHz - Math.ln tempK
         in
-          if not (Real.isFinite x) then
+          if lnX > 10.0 then
             0.0
-          else if x > 700.0 then
+          else if lnX > 6.55 then
             let
+              val x = Math.exp lnX
               val logVal = Math.ln pre + 3.0 * Math.ln freqHz - x
             in
               if logVal < ~745.0 then 0.0 else Math.exp logVal
             end
-          else if freqHz > 1.0e90 orelse freqHz < 1.0e~90 then
+          else if lnX < ~37.0 then
             let
-              val denom = Special.expm1 x
+              val logVal =
+                Math.ln (2.0 * AstroConst.kBoltzmann) + Math.ln tempK
+                + 2.0 * Math.ln freqHz - 2.0 * Math.ln AstroConst.c
             in
-              Math.exp (Math.ln pre + 3.0 * Math.ln freqHz - Math.ln denom)
+              if logVal < ~745.0 then 0.0 else Math.exp logVal
             end
           else
-            (pre * freqHz * freqHz * freqHz) / Special.expm1 x
+            let
+              val x = Math.exp lnX
+            in
+              if freqHz > 1.0e90 orelse freqHz < 1.0e~90 then
+                let
+                  val logVal = Math.ln pre + 3.0 * Math.ln freqHz - Math.ln (Special.expm1 x)
+                in
+                  if logVal < ~745.0 then 0.0 else Math.exp logVal
+                end
+              else
+                (pre * freqHz * freqHz * freqHz) / Special.expm1 x
+            end
         end
     end
 
@@ -214,28 +231,42 @@ struct
       val _ = checkPos (ctx, "tempK", tempK)
       val _ = checkPos (ctx, "wavelengthM", wavelengthM)
       val pre = 2.0 * AstroConst.hPlanck * AstroConst.c * AstroConst.c
-      val x = (AstroConst.hPlanck * AstroConst.c) / (wavelengthM * AstroConst.kBoltzmann * tempK)
+      val lnX = Math.ln hcOverK - Math.ln wavelengthM - Math.ln tempK
     in
-      if not (Real.isFinite x) then
+      if lnX > 10.0 then
         0.0
-      else if x > 700.0 then
+      else if lnX > 6.55 then
         let
+          val x = Math.exp lnX
           val logVal = Math.ln pre - 5.0 * Math.ln wavelengthM - x
         in
           if logVal < ~745.0 then 0.0 else Math.exp logVal
         end
-      else if wavelengthM < 1.0e~50 orelse wavelengthM > 1.0e50 then
+      else if lnX < ~37.0 then
         let
-          val denom = Special.expm1 x
+          val logVal =
+            Math.ln (2.0 * AstroConst.c * AstroConst.kBoltzmann) + Math.ln tempK
+            - 4.0 * Math.ln wavelengthM
         in
-          Math.exp (Math.ln pre - 5.0 * Math.ln wavelengthM - Math.ln denom)
+          if logVal < ~745.0 then 0.0 else Math.exp logVal
         end
       else
         let
-          val l2 = wavelengthM * wavelengthM
-          val l5 = l2 * l2 * wavelengthM
+          val x = Math.exp lnX
         in
-          pre / (l5 * Special.expm1 x)
+          if wavelengthM < 1.0e~50 orelse wavelengthM > 1.0e50 then
+            let
+              val logVal = Math.ln pre - 5.0 * Math.ln wavelengthM - Math.ln (Special.expm1 x)
+            in
+              if logVal < ~745.0 then 0.0 else Math.exp logVal
+            end
+          else
+            let
+              val l2 = wavelengthM * wavelengthM
+              val l5 = l2 * l2 * wavelengthM
+            in
+              pre / (l5 * Special.expm1 x)
+            end
         end
     end
 
@@ -398,8 +429,14 @@ struct
       (unitVec, #distancePc icrsCoord)
     end
 
-  fun observerPosVelFromEarthState (obsCtx : AstroFrame.obs_context, posKm : AstroConst.vec3, velKmS : AstroConst.vec3) =
+  fun checkVec3Finite (ctx, name, v : AstroConst.vec3) =
+    if Real.isFinite (#x v) andalso Real.isFinite (#y v) andalso Real.isFinite (#z v) then ()
+    else invalidArg (ctx, name ^ " must have finite components")
+
+  fun observerPosVelFromEarthState (ctx, obsCtx : AstroFrame.obs_context, posKm : AstroConst.vec3, velKmS : AstroConst.vec3) =
     let
+      val _ = checkVec3Finite (ctx, "posKm", posKm)
+      val _ = checkVec3Finite (ctx, "velKmS", velKmS)
       val earthPosM = AstroConst.vecScale (1000.0, posKm)
       val earthVelMS = AstroConst.vecScale (1000.0, velKmS)
     in
@@ -425,7 +462,7 @@ struct
     let
       val ctx = "AstroSpec.barycentricVelCorrFromState"
       val (nHat, _) = targetIcrsUnit (ctx, obsCtx, target)
-      val (_, vObsMS) = observerPosVelFromEarthState (obsCtx, posKm, velKmS)
+      val (_, vObsMS) = observerPosVelFromEarthState (ctx, obsCtx, posKm, velKmS)
       val beta = AstroConst.vecScale (1.0 / AstroConst.c, vObsMS)
       val betaSq = AstroConst.vecDot (beta, beta)
       val betaProj = AstroConst.vecDot (beta, nHat)
@@ -441,7 +478,7 @@ struct
     let
       val ctx = "AstroSpec.heliocentricVelCorrFromState"
       val (nHat, _) = targetIcrsUnit (ctx, obsCtx, target)
-      val (_, vObsMS) = observerPosVelFromEarthState (obsCtx, posKm, velKmS)
+      val (_, vObsMS) = observerPosVelFromEarthState (ctx, obsCtx, posKm, velKmS)
     in
       AstroConst.vecDot (vObsMS, nHat)
     end
@@ -449,8 +486,9 @@ struct
   fun barycentricTimeCorrFromState {earthBaryPosKm, sunBaryPosKm} obsCtx target =
     let
       val ctx = "AstroSpec.barycentricTimeCorrFromState"
+      val _ = checkVec3Finite (ctx, "sunBaryPosKm", sunBaryPosKm)
       val (nHat, distOpt) = targetIcrsUnit (ctx, obsCtx, target)
-      val (rObsM, _) = observerPosVelFromEarthState (obsCtx, earthBaryPosKm, AstroConst.vec3 (0.0, 0.0, 0.0))
+      val (rObsM, _) = observerPosVelFromEarthState (ctx, obsCtx, earthBaryPosKm, AstroConst.vec3 (0.0, 0.0, 0.0))
       val rSunM = AstroConst.vecScale (1000.0, sunBaryPosKm)
       val roemerSec =
         case distOpt of
@@ -744,8 +782,9 @@ struct
       val _ = checkFinite (ctx, "flux", flux)
       val aLam = extinctionAv (law, rv * ebv, wavelengthAngstrom)
       val factor = Math.pow (10.0, 0.4 * aLam)
+      val result = flux * factor
     in
-      if Real.isFinite factor then flux * factor
-      else outOfRange (ctx, "dereddening factor overflows")
+      if Real.isFinite factor andalso Real.isFinite result then result
+      else outOfRange (ctx, "dereddened flux overflows")
     end
 end

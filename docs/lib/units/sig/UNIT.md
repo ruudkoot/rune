@@ -19,11 +19,13 @@ structure Unit :> UNIT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Unit`](../str/Unit.md) | Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical conversion factors, SI/IEC prefixes, compound unit terms, affine offset scales, logarithmic scales, and UCUM special non-linear scale transforms. | [lib/units/unit.sml](../../../../lib/units/unit.sml) |
+| [`Unit`](../str/Unit.md) | Physical unit values with exact symbolic and empirical conversion factors. | [lib/units/unit.sml](../../../../lib/units/unit.sml) |
 
-Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical
-conversion factors, SI/IEC prefixes, compound unit terms, affine offset
-scales, logarithmic scales, and UCUM special non-linear scale transforms.
+Physical unit values with exact symbolic and empirical conversion factors.
+
+Supports `(Rational.t * pi^p)` and measured conversion factors, SI/IEC
+prefixes, compound unit terms, affine offset scales, logarithmic scales,
+and UCUM special non-linear scale transforms.
 
 ## Contents
 
@@ -376,7 +378,7 @@ All 24 official 2022 SI decimal prefixes (`quecto` `10^-30` through `quetta` `10
 val iecPrefixes : prefix list
 ```
 
-All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `quebi` `2^80`).
+All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `yobi` `2^80`).
 
 ### <a name="val-prefixfactor"></a>`prefixFactor`
 

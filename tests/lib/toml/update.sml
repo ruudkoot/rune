@@ -198,6 +198,120 @@ struct
           andalso String.isSubstring "# global comment" out);
         check ("TomlCursor batch inserted first and last keys",
           String.isSubstring "k1 = 1" out andalso String.isSubstring "k400 = 400" out)
+      end),
+
+    Test.it "regression: TomlDoc dotted-table extension, section replace, AoT negative idx & inline comments" (fn () =>
+      let
+        fun raisesCat cat f =
+          (ignore (f ()); false)
+          handle TomlPos.TomlError e => #category e = cat
+
+        (* 1. Tight maxInputBytes equal to exact file size *)
+        val exactSrc = "a = \"hello\"\n"
+        val tightCfg = TomlConfig.withLimits {
+          maxDepth = SOME 32, maxKeySegments = SOME 32, maxKeys = SOME 100,
+          maxTables = SOME 100, maxArrayItems = SOME 100, maxStringBytes = SOME 100,
+          maxNumberDigits = SOME 64, maxInputBytes = SOME (String.size exactSrc)
+        } TomlConfig.v1_1
+        val dTight = TomlDoc.parseWith tightCfg exactSrc
+
+        (* 2. Extending a dotted-key table extends with dotted key (never illegal [a.b]) *)
+        val dDot = TomlDoc.set (TomlDoc.parse "[a]\nb.x = 1\n", TomlPath.parse "a.b.y", Toml.Int (IntInf.fromInt 2))
+
+        (* 3. Replacing an existing [a] section with a new Table or scalar *)
+        val dRepTbl = TomlDoc.set (TomlDoc.parse "[a]\nx = 1\n", TomlPath.parse "a", Toml.Table [("y", Toml.Int (IntInf.fromInt 2))])
+        val dRepSc = TomlDoc.set (TomlDoc.parse "[a]\nx = 1\n[a.b]\ny = 2\n", TomlPath.parse "a.b", Toml.Int (IntInf.fromInt 5))
+
+        (* 4. Setting a Table inside an AoT element & negative AoT index *)
+        val aotSrc = "[[bin]]\nname = \"a\"\n\n[[bin]]\nname = \"b\"\n"
+        val dAotTbl = TomlDoc.set (TomlDoc.parse aotSrc, TomlPath.parse "bin[0].env", Toml.Table [("K", Toml.String "V")])
+        val dAotNeg = TomlDoc.set (dAotTbl, TomlPath.parse "bin[-1].name", Toml.String "last")
+        val dAotDelNeg = TomlDoc.deleteTableAt (dAotNeg, TomlPath.parse "bin", ~1)
+
+        (* 5. Dotted keys inside inline table: replace and delete *)
+        val dInlDot = TomlDoc.parse "t = { a.b = 1, a.c = 2 }\n"
+        val dInlRep = TomlDoc.set (dInlDot, TomlPath.parse "t.a", Toml.Int (IntInf.fromInt 99))
+        val dInlDel = TomlDoc.delete (dInlDot, TomlPath.parse "t.a")
+
+        (* 6. Multiline array & inline table with comment before comma + standalone comments *)
+        val cmtArrSrc = "xs = [\n  # core\n  1 # before comma\n  ,\n  # extra\n  2,\n]\n"
+        val dCmtArr = TomlDoc.appendArray (TomlDoc.parse cmtArrSrc, TomlPath.parse "xs", Toml.Int (IntInf.fromInt 3))
+        val cmtArrOut = TomlDoc.toString dCmtArr
+        val cmtTblSrc = "t = {\n  # first\n  a = 1 # before comma\n  ,\n  b = 2,\n}\n"
+        val dCmtTbl = TomlDoc.set (TomlDoc.parse cmtTblSrc, TomlPath.parse "t.b", Toml.Int (IntInf.fromInt 20))
+        val cmtTblOut = TomlDoc.toString dCmtTbl
+
+        (* 7. ensureTable & setTableForm on subtable [a.b] under [a] *)
+        val dEnsInl = TomlDoc.ensureTable (TomlDoc.parse "[a]\nx = 1\n", TomlPath.parse "a.sub", TomlDoc.InlineTable)
+        val subTblSrc = "[a]\nx = 1\n\n[a.b]\ny = 2\n"
+        val dFormInl = TomlDoc.setTableForm (TomlDoc.parse subTblSrc, TomlPath.parse "a.b", TomlDoc.InlineTable)
+        val dFormMl = TomlDoc.setTableForm (TomlDoc.parse subTblSrc, TomlPath.parse "a.b", TomlDoc.MultilineInlineTable)
+        val dFormDot = TomlDoc.setTableForm (TomlDoc.parse subTblSrc, TomlPath.parse "a.b", TomlDoc.DottedKeys)
+
+        (* 8. Root headerComment + setArrayLayout preserves indent & comments *)
+        val dRootHdr = TomlDoc.setHeaderComment (TomlDoc.parse "a = 1\n", TomlPath.root, SOME "top banner")
+        val dArrLay = TomlDoc.setArrayLayout (TomlDoc.parse "[s]\n  items = [1, 2]\n", TomlPath.parse "s.items", TomlDoc.MultiLine)
+
+        (* 9. Large 250-key TomlPatch.diff & merge patch (O(n log n)) + strict key array idx *)
+        val bigA = Toml.Table (List.tabulate (250, fn i => ("k" ^ Int.toString i, Toml.Int (IntInf.fromInt i))))
+        val bigB = Toml.Table (List.tabulate (250, fn i => ("k" ^ Int.toString i, Toml.Int (IntInf.fromInt (if i = 125 then 999 else i)))) @ [("extra", Toml.Bool true)])
+        val bigDiff = TomlPatch.diff (bigA, bigB)
+        val bigMerged = TomlPatch.applyMergePatch (TomlPatch.diffMergePatch (bigA, bigB), bigA)
+      in
+        check ("tight maxInputBytes parses cleanly", someEq (TomlDoc.get (dTight, TomlPath.parse "a"), Toml.String "hello"));
+        check ("dotted table extended legally",
+          someEq (TomlDoc.get (dDot, TomlPath.parse "a.b.x"), Toml.Int (IntInf.fromInt 1))
+          andalso someEq (TomlDoc.get (dDot, TomlPath.parse "a.b.y"), Toml.Int (IntInf.fromInt 2)));
+        check ("replace [a] section with Table",
+          someEq (TomlDoc.get (dRepTbl, TomlPath.parse "a.y"), Toml.Int (IntInf.fromInt 2))
+          andalso not (TomlDoc.exists (dRepTbl, TomlPath.parse "a.x")));
+        check ("replace [a.b] section with scalar",
+          someEq (TomlDoc.get (dRepSc, TomlPath.parse "a.b"), Toml.Int (IntInf.fromInt 5)));
+        check ("AoT Table insert & negative index",
+          someEq (TomlDoc.get (dAotNeg, TomlPath.parse "bin[0].env.K"), Toml.String "V")
+          andalso someEq (TomlDoc.get (dAotNeg, TomlPath.parse "bin[1].name"), Toml.String "last")
+          andalso not (TomlDoc.exists (dAotDelNeg, TomlPath.parse "bin[1]")));
+        check ("inline table dotted replace & delete",
+          someEq (TomlDoc.get (dInlRep, TomlPath.parse "t.a"), Toml.Int (IntInf.fromInt 99))
+          andalso not (TomlDoc.exists (dInlDel, TomlPath.parse "t.a")));
+        check ("multiline array comment-before-comma & standalone comments preserved",
+          someEq (TomlDoc.get (dCmtArr, TomlPath.parse "xs[2]"), Toml.Int (IntInf.fromInt 3))
+          andalso String.isSubstring "# core" cmtArrOut
+          andalso String.isSubstring "# extra" cmtArrOut);
+        check ("multiline inline table comment-before-comma & standalone comments preserved",
+          someEq (TomlDoc.get (dCmtTbl, TomlPath.parse "t.b"), Toml.Int (IntInf.fromInt 20))
+          andalso String.isSubstring "# first" cmtTblOut);
+        check ("ensureTable InlineTable writes {}",
+          String.isSubstring "sub = {}" (TomlDoc.toString dEnsInl)
+          andalso TomlDoc.exists (dEnsInl, TomlPath.parse "a.sub"));
+        check ("ensureTable MultilineInlineTable rejected on V1_0",
+          raisesCat TomlPos.VersionError (fn () =>
+            TomlDoc.ensureTable (TomlDoc.parseWith TomlConfig.v1_0 "x = 1\n", TomlPath.parse "sub", TomlDoc.MultilineInlineTable)));
+        check ("setTableForm on subtable [a.b] stays valid TOML",
+          someEq (TomlDoc.get (dFormInl, TomlPath.parse "a.b.y"), Toml.Int (IntInf.fromInt 2))
+          andalso someEq (TomlDoc.get (dFormMl, TomlPath.parse "a.b.y"), Toml.Int (IntInf.fromInt 2))
+          andalso someEq (TomlDoc.get (dFormDot, TomlPath.parse "a.b.y"), Toml.Int (IntInf.fromInt 2)));
+        check ("setTableForm DottedKeys rejects empty table",
+          raisesCat TomlPos.Patch (fn () =>
+            TomlDoc.setTableForm (TomlDoc.parse "[empty]\n", TomlPath.parse "empty", TomlDoc.DottedKeys)));
+        check ("root setHeaderComment works", TomlDoc.headerComment (dRootHdr, TomlPath.root) = SOME "top banner");
+        check ("setArrayLayout preserves indentation", String.isSubstring "  items = [\n    1,\n    2,\n  ]" (TomlDoc.toString dArrLay));
+        check ("comment validation rejects newline in inline & bare CR in header",
+          raisesCat TomlPos.ControlChar (fn () => TomlDoc.setInlineComment (TomlDoc.parse "a = 1\n", TomlPath.parse "a", SOME "x\ny"))
+          andalso raisesCat TomlPos.ControlChar (fn () => TomlDoc.setHeaderComment (TomlDoc.parse "a = 1\n", TomlPath.parse "a", SOME "x\ry")));
+        check ("duplicate key rejected by insertAfter & renameKey",
+          raisesCat TomlPos.DuplicateKey (fn () => TomlDoc.insertAfter (TomlDoc.parse "a = 1\nb = 2\n", TomlPath.root, "a", "b", Toml.Int (IntInf.fromInt 3)))
+          andalso raisesCat TomlPos.DuplicateKey (fn () => TomlDoc.renameKey (TomlDoc.parse "a = 1\nb = 2\n", TomlPath.root, "a", "b")));
+        check ("appendTable rejects existing static array",
+          raisesCat TomlPos.TableRedefinition (fn () => TomlDoc.appendTable (TomlDoc.parse "bin = []\n", TomlPath.parse "bin", [("name", Toml.String "x")])));
+        check ("TomlPatch O(n log n) diff & merge on 250 keys",
+          List.length bigDiff = 2
+          andalso Toml.equal (TomlPatch.apply (bigDiff, bigA), bigB)
+          andalso Toml.equal (bigMerged, bigB));
+        check ("TomlPatch rejects lax Key array index '0abc'",
+          raisesCat TomlPos.Patch (fn () =>
+            TomlPatch.apply ([TomlPatch.Replace {path = TomlPath.fromSegments [TomlPath.Key "arr", TomlPath.Key "0abc"], value = Toml.Int (IntInf.fromInt 9)}],
+              Toml.Table [("arr", Toml.Array [Toml.Int (IntInf.fromInt 1)])])))
       end)
   ]
 

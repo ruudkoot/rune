@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARCHIVE_PATH`](../sig/ARCHIVE_PATH.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/archive/archive\_path.sml](../../../../lib/archive/archive_path.sml) |
 
@@ -26,7 +26,8 @@ What each means is on [`ARCHIVE_PATH`](../sig/ARCHIVE_PATH.md); the types are th
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`path_check`](../sig/ARCHIVE_PATH.md#type-path_check) | `SafePath` &#124; `UnsafePath` |
-| datatype | [`path_issue`](../sig/ARCHIVE_PATH.md#type-path_issue) | `EmptyPath` &#124; `NulByte` &#124; `AbsolutePath` &#124; `DrivePrefix` &#124; `ParentTraversal` &#124; `ControlCharacter` |
+| datatype | [`path_issue`](../sig/ARCHIVE_PATH.md#type-path_issue) | `EmptyPath` &#124; `NulByte` &#124; `AbsolutePath` &#124; `DrivePrefix` &#124; `ParentTraversal` &#124; `ControlCharacter` &#124; `TrailingDotOrSpace` |
+| val | [`collisionKey`](../sig/ARCHIVE_PATH.md#val-collisionkey) | `string -> string` |
 | val | [`filespecPosition`](../sig/ARCHIVE_PATH.md#val-filespecposition) | `string -> int` |
 | val | [`isSafeRelativeSymlinkTarget`](../sig/ARCHIVE_PATH.md#val-issaferelativesymlinktarget) | `{entryPath : string, linkTarget : string} -> bool` |
 | val | [`normalizeSeparators`](../sig/ARCHIVE_PATH.md#val-normalizeseparators) | `string -> string` |

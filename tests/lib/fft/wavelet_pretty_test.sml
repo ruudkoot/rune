@@ -329,11 +329,64 @@ struct
         andalso List.all nonEmptyPretty [pDepth1, pRfft1, pWp1, pPc1, pAna1, pSyn1, pNu1, pNu2, pNu3, pCzt1])
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Wavelet.cwt Dog(1) and Dog(3) sign parity vs exact time-domain impulse response *)
+      val n = 256
+      val t0 = 128
+      val s = 8.0
+      val impulse = T.tabulate D.f64 ([n], fn [i] => if i = t0 then 1.0 else 0.0 | _ => 0.0)
+      val scales = T.fromList D.f64 ([1], [s])
+      val {coeffs = cDog1, ...} = Wv.cwt {wavelet = Wv.Dog 1, scales = scales, dt = 1.0, limits = E.defaultLimits} impulse
+      val {coeffs = cDog3, ...} = Wv.cwt {wavelet = Wv.Dog 3, scales = scales, dt = 1.0, limits = E.defaultLimits} impulse
+      val sqrtS = Math.sqrt s
+      val norm1 = Math.sqrt (0.5 * Math.sqrt Math.pi) * sqrtS
+      val norm3 = Math.sqrt (1.875 * Math.sqrt Math.pi) * sqrtS
+      val dog1Err =
+        List.foldl Real.max 0.0
+          (List.tabulate (n, fn i =>
+            let
+              val eta = Real.fromInt (t0 - i) / s
+              val expected = (~eta * Math.exp (~0.5 * eta * eta)) / norm1
+              val got = #re (T.get (cDog1, [0, i]))
+            in
+              Real.abs (got - expected)
+            end))
+      val dog3Err =
+        List.foldl Real.max 0.0
+          (List.tabulate (n, fn i =>
+            let
+              val eta = Real.fromInt (t0 - i) / s
+              val expected = ((3.0 * eta - eta * eta * eta) * Math.exp (~0.5 * eta * eta)) / norm3
+              val got = #re (T.get (cDog3, [0, i]))
+            in
+              Real.abs (got - expected)
+            end))
+
+      (* 2. FftPretty.extractPeaks dbFromMag avoids premature squaring underflow at 1e-200 *)
+      val tinyFreqs = T.fromList D.f64 ([3], [10.0, 20.0, 30.0])
+      val tinySpec = T.fromList D.f64 ([3], [1.0e~210, 1.0e~200, 1.0e~210])
+      val tinyPeaks = Fp.extractPeaks {
+        freqs = tinyFreqs, spectrum = tinySpec, isPower = false, maxPeaks = 3, minDb = NONE
+      }
+      val tinyDbOk =
+        List.length tinyPeaks = 1
+        andalso #bin (List.hd tinyPeaks) = 1
+        andalso approx (1.0e~9, #powerDb (List.hd tinyPeaks), ~4000.0)
+    in
+      check ("Wavelet.cwt Dog(1) impulse response matches exact time-domain sign", dog1Err < 1.0e~12);
+      check ("Wavelet.cwt Dog(3) impulse response matches exact time-domain sign", dog3Err < 1.0e~12);
+      expectFftErr ("Wavelet.coi enforces defaultLimits on huge n", E.LimitExceeded,
+        fn () => Wv.coi {wavelet = Wv.Morlet 6.0, n = 200000000, dt = 0.01});
+      check ("FftPretty.extractPeaks dbFromMag exact at 1e-200 (-4000 dB)", tinyDbOk)
+    end
+
   val tests =
     Test.describe "fft/wavelet-pretty"
       [Test.it "wavelet-families-modes-1d-2d-swt-packets" (wrapDiag testWaveletDwtSwtAndPackets),
        Test.it "wavelet-denoise-and-cwt-coi" (wrapDiag testWaveletDenoiseAndCwt),
-       Test.it "fft-pretty-and-repl-hooks" (wrapDiag testPrettyAndRepl)]
+       Test.it "fft-pretty-and-repl-hooks" (wrapDiag testPrettyAndRepl),
+       Test.it "audit-regressions" (wrapDiag testAuditRegressions)]
 end
 
 structure FftWaveletPrettyTestsMain =

@@ -157,7 +157,7 @@ struct
       (* x^3 - x - 1 (disc = -23) and Q(sqrt(229)) *)
       val p3 = intPoly [~1, ~1, 0, 1]
       val k3 = Nf.init {poly = p3, prec = prec, partialMaxOrder = false}
-      val (redP, _) = Nf.polRedAbs (intPoly [~1, ~2, 0, 1])
+      val (redP, _) = Nf.polRedAbs (intPoly [~2, ~2, 0, 1])
       val bQuad = Bnf.certify (Bnf.init {poly = intPoly [~229, 0, 1], prec = prec, tech = NONE})
       val {group = cl, ...} = Bnf.classGroup bQuad
       val reg = Bnf.regulator bQuad

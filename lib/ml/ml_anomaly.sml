@@ -99,12 +99,30 @@ struct
 
   val eulerMascheroni : real = 0.57721566490153286061
 
+  fun harmonicNumber (k : int) : real =
+    if k <= 0 then 0.0
+    else if k <= 1024 then
+      let
+        fun lp (i, acc) =
+          if i > k then acc
+          else lp (i + 1, acc + 1.0 / Real.fromInt i)
+      in
+        lp (1, 0.0)
+      end
+    else
+      let
+        val fk = Real.fromInt k
+        val inv = 1.0 / fk
+        val inv2 = inv * inv
+      in
+        Math.ln fk + eulerMascheroni + 0.5 * inv - (inv2 / 12.0) + (inv2 * inv2 / 120.0)
+      end
+
   fun avgPathLength (n : int) : real =
     if n <= 1 then 0.0
     else if n = 2 then 1.0
     else
-      let val fn1 = Real.fromInt (n - 1)
-      in 2.0 * (Math.ln fn1 + eulerMascheroni) - 2.0 * fn1 / Real.fromInt n end
+      2.0 * harmonicNumber (n - 1) - 2.0 * Real.fromInt (n - 1) / Real.fromInt n
 
   fun checkFinite (what : string, v : real) : unit =
     if not (Real.isFinite v) then
@@ -163,10 +181,19 @@ struct
                   gen0 : Random.gen) : itree * Random.gen =
     let
       val nFeatPool = Vector.length featPool
-      val nodesRev = ref ([] : itree_node list)
+      val mInit = Vector.length rowIdxs
+      val leafStub : itree_node = {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = 0}
+      val nodeBuf = Array.array (Int.max (1, 2 * mInit), leafStub)
+      val nNodes = ref 0
       val genRef = ref gen0
 
-      fun nextIdx () = List.length (!nodesRev)
+      fun allocNode (nd : itree_node) : int =
+        let val id = !nNodes
+        in
+          Array.update (nodeBuf, id, nd);
+          nNodes := id + 1;
+          id
+        end
 
       fun shuffleFeats () : int array =
         let
@@ -190,73 +217,63 @@ struct
         end
 
       fun buildNode (pts : int list, sz : int, depth : int) : int =
-        let
-          val nodeId = nextIdx ()
-        in
-          if depth >= maxDepth orelse sz <= 1 then
-            (nodesRev := {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz} :: !nodesRev;
-             nodeId)
-          else
-            let
-              val candFeats = shuffleFeats ()
-              fun findSplit fPos =
-                if fPos >= nFeatPool then NONE
-                else
-                  let
-                    val feat = Array.sub (candFeats, fPos)
-                    val firstV = RealVector.sub (xv, hd pts * p + feat)
-                    fun minMax ([], mn, mx) = (mn, mx)
-                      | minMax (r :: rs, mn, mx) =
-                          let val v = RealVector.sub (xv, r * p + feat)
-                          in minMax (rs, Real.min (mn, v), Real.max (mx, v)) end
-                    val (mn, mx) = minMax (tl pts, firstV, firstV)
-                  in
-                    if mn < mx then SOME (feat, mn, mx)
-                    else findSplit (fPos + 1)
-                  end
-            in
-              case findSplit 0 of
-                NONE =>
-                  (nodesRev := {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz} :: !nodesRev;
-                   nodeId)
-              | SOME (feat, mn, mx) =>
-                  let
-                    val (u, g') = Random.real (!genRef)
-                    val () = genRef := g'
-                    val splitV = mn + u * (mx - mn)
-                    val (lPts, lSz, rPts, rSz) =
-                      List.foldl (fn (r, (lp, ls, rp, rs)) =>
-                        if RealVector.sub (xv, r * p + feat) < splitV then (r :: lp, ls + 1, rp, rs)
-                        else (lp, ls, r :: rp, rs + 1)) ([], 0, [], 0) pts
-                  in
-                    if lSz = 0 orelse rSz = 0 then
-                      (nodesRev := {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz} :: !nodesRev;
-                       nodeId)
-                    else
-                      let
-                        (* Reserve slot then fill after children *)
-                        val placeholder = {feature = feat, splitVal = splitV, leftChild = ~1, rightChild = ~1, size = sz}
-                        val () = nodesRev := placeholder :: !nodesRev
-                        val lId = buildNode (lPts, lSz, depth + 1)
-                        val rId = buildNode (rPts, rSz, depth + 1)
-                        val built = {feature = feat, splitVal = splitV, leftChild = lId, rightChild = rId, size = sz}
-                        val curLen = List.length (!nodesRev)
-                        val posFromFront = curLen - 1 - nodeId
-                        fun replaceAt (0, _ :: xs) = built :: xs
-                          | replaceAt (k, x :: xs) = x :: replaceAt (k - 1, xs)
-                          | replaceAt (_, []) = []
-                      in
-                        nodesRev := replaceAt (posFromFront, !nodesRev);
-                        nodeId
-                      end
-                  end
-            end
-        end
+        if depth >= maxDepth orelse sz <= 1 then
+          allocNode {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz}
+        else
+          let
+            val candFeats = shuffleFeats ()
+            fun findSplit fPos =
+              if fPos >= nFeatPool then NONE
+              else
+                let
+                  val feat = Array.sub (candFeats, fPos)
+                  val firstV = RealVector.sub (xv, hd pts * p + feat)
+                  fun minMax ([], mn, mx) = (mn, mx)
+                    | minMax (r :: rs, mn, mx) =
+                        let val v = RealVector.sub (xv, r * p + feat)
+                        in minMax (rs, Real.min (mn, v), Real.max (mx, v)) end
+                  val (mn, mx) = minMax (tl pts, firstV, firstV)
+                in
+                  if mn < mx then SOME (feat, mn, mx)
+                  else findSplit (fPos + 1)
+                end
+          in
+            case findSplit 0 of
+              NONE =>
+                allocNode {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz}
+            | SOME (feat, mn, mx) =>
+                let
+                  val (u, g') = Random.real (!genRef)
+                  val () = genRef := g'
+                  val splitV0 = (1.0 - u) * mn + u * mx
+                  val splitV =
+                    if splitV0 <= mn orelse not (Real.isFinite splitV0) then mx
+                    else splitV0
+                  val (lPts, lSz, rPts, rSz) =
+                    List.foldl (fn (r, (lp, ls, rp, rs)) =>
+                      if RealVector.sub (xv, r * p + feat) < splitV then (r :: lp, ls + 1, rp, rs)
+                      else (lp, ls, r :: rp, rs + 1)) ([], 0, [], 0) pts
+                in
+                  if lSz = 0 orelse rSz = 0 then
+                    allocNode {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = sz}
+                  else
+                    let
+                      val nodeId = allocNode {feature = feat, splitVal = splitV, leftChild = ~1, rightChild = ~1, size = sz}
+                      val lId = buildNode (lPts, lSz, depth + 1)
+                      val rId = buildNode (rPts, rSz, depth + 1)
+                    in
+                      Array.update (nodeBuf, nodeId,
+                        {feature = feat, splitVal = splitV, leftChild = lId, rightChild = rId, size = sz});
+                      nodeId
+                    end
+                end
+          end
 
-      val ptsList = List.tabulate (Vector.length rowIdxs, fn i => Vector.sub (rowIdxs, i))
-      val _ = buildNode (ptsList, Vector.length rowIdxs, 0)
+      val ptsList = List.tabulate (mInit, fn i => Vector.sub (rowIdxs, i))
+      val _ = buildNode (ptsList, mInit, 0)
+      val nodesVec = Vector.tabulate (!nNodes, fn i => Array.sub (nodeBuf, i))
     in
-      ({maxSamples = maxSamples, nodes = Vector.fromList (List.rev (!nodesRev))}, !genRef)
+      ({maxSamples = maxSamples, nodes = nodesVec}, !genRef)
     end
 
   fun pathLengthTree (tree : itree, xv : RealVector.vector, xOff : int) : real =
@@ -280,15 +297,21 @@ struct
     let
       val nTrees = Real.fromInt (Vector.length trees)
       val cPsi = avgPathLength maxSamples
-      val invDen = if cPsi <= 0.0 then 1.0 else 1.0 / (nTrees * cPsi)
     in
-      RealVector.tabulate (n, fn i =>
+      if cPsi <= 0.0 then
+        RealVector.tabulate (n, fn _ => ~0.5)
+      else
         let
-          val xOff = i * p
-          val sumDepth = Vector.foldl (fn (t, acc) => acc + pathLengthTree (t, xv, xOff)) 0.0 trees
+          val invDen = 1.0 / (nTrees * cPsi)
         in
-          ~ (Math.pow (2.0, ~ (sumDepth * invDen)))
-        end)
+          RealVector.tabulate (n, fn i =>
+            let
+              val xOff = i * p
+              val sumDepth = Vector.foldl (fn (t, acc) => acc + pathLengthTree (t, xv, xOff)) 0.0 trees
+            in
+              ~ (Math.pow (2.0, ~ (sumDepth * invDen)))
+            end)
+        end
     end
 
   fun fitIForest (cfg : iforest_config) (x : Tensor.f64) : iforest_model =
@@ -542,8 +565,15 @@ struct
               fun sumRatio (t, acc) =
                 if t >= kEff then acc
                 else
-                  let val nb = Array.sub (nbrIdx, off + t)
-                  in sumRatio (t + 1, acc + RealVector.sub (lrdVec, nb) / lrdI) end
+                  let
+                    val nb = Array.sub (nbrIdx, off + t)
+                    val lrdNb = RealVector.sub (lrdVec, nb)
+                    val ratio =
+                      if lrdI <= 0.0 then (if lrdNb <= 0.0 then 1.0 else 1.0e12)
+                      else
+                        let val r = lrdNb / lrdI
+                        in if Real.isFinite r then r else 1.0e12 end
+                  in sumRatio (t + 1, acc + ratio) end
             in
               ~ (sumRatio (0, 0.0) / fk)
             end)
@@ -612,11 +642,19 @@ struct
                     sumReach (t + 1, acc + Real.max (RealVector.sub (kDistVec, nb), d))
                   end
               val lrdQ = 1.0 / Real.max (sumReach (0, 0.0) / fk, 1.0e~12)
-              fun sumLrd (t, acc) =
+              fun sumRatio (t, acc) =
                 if t >= kEff then acc
-                else sumLrd (t + 1, acc + RealVector.sub (lrdTrain, Vector.sub (iv, off + t)))
+                else
+                  let
+                    val lrdNb = RealVector.sub (lrdTrain, Vector.sub (iv, off + t))
+                    val ratio =
+                      if lrdQ <= 0.0 then (if lrdNb <= 0.0 then 1.0 else 1.0e12)
+                      else
+                        let val r = lrdNb / lrdQ
+                        in if Real.isFinite r then r else 1.0e12 end
+                  in sumRatio (t + 1, acc + ratio) end
             in
-              ~ ((sumLrd (0, 0.0) / lrdQ) / fk)
+              ~ (sumRatio (0, 0.0) / fk)
             end)
         in
           Tensor.fromRealVector ([nq], scores)
@@ -705,16 +743,22 @@ struct
         if i >= p then SOME acc
         else
           let val d = RealVector.sub (lv, i * p + i)
-          in if d <= 1.0e~15 then NONE else sumLog (i + 1, acc + Math.ln d) end
+          in if not (Real.isFinite d) orelse d <= 0.0 then NONE else sumLog (i + 1, acc + Math.ln d) end
     in
       case sumLog (0, 0.0) of
         NONE => NONE
       | SOME s =>
           let
             val eyeP = Tensor.identity TensorDtype.f64 p
-            val invL = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (cholL, eyeP)
+            val invL = Tensor.contiguous (Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (cholL, eyeP))
+            val iv = Tensor.toRealVector invL
+            val len = RealVector.length iv
+            fun allFin i =
+              if i >= len then true
+              else Real.isFinite (RealVector.sub (iv, i)) andalso allFin (i + 1)
           in
-            SOME (2.0 * s, Tensor.contiguous invL)
+            if Real.isFinite s andalso allFin 0 then SOME (2.0 * s, invL)
+            else NONE
           end
     end
     handle TensorError.TensorError _ => NONE
@@ -890,13 +934,13 @@ struct
             topH
           end
 
-      val (muFinal, covFinal0) = subsetMeanAndCov (xv, p, rewIdxs, #assumeCentered cfg)
-      val (covFinal, invLFinal) =
+      val (muFinal0, covFinal0) = subsetMeanAndCov (xv, p, rewIdxs, #assumeCentered cfg)
+      val (muFinal, covFinal, invLFinal) =
         case cholLogDetAndInvL (covFinal0, p) of
-          SOME (_, il) => (covFinal0, il)
+          SOME (_, il) => (muFinal0, covFinal0, il)
         | NONE =>
             case cholLogDetAndInvL (covCons, p) of
-              SOME (_, il) => (covCons, il)
+              SOME (_, il) => (muRaw, covCons, il)
             | NONE => MlError.fail (MlError.SingularCovariance, "EllipticEnvelope: reweighted covariance is singular")
 
       (* Precision = Sigma^-1 = L^{-T} L^{-1} *)
@@ -1003,6 +1047,35 @@ struct
         case Tensor.shape support of
           [ns] => if ns <= 0 then MlError.fail (MlError.EmptyData, "fromEllipticEnvelopeSpec: support is empty") else ()
         | _ => MlError.fail (MlError.ShapeMismatch, "fromEllipticEnvelopeSpec: support must be 1-D")
+      fun checkSym (what : string, mat : Tensor.f64) : unit =
+        let
+          val mv = Tensor.toRealVector (Tensor.contiguous mat)
+          fun lpI i =
+            if i >= p then ()
+            else
+              let
+                fun lpJ j =
+                  if j >= p then ()
+                  else
+                    let
+                      val aij = RealVector.sub (mv, i * p + j)
+                      val aji = RealVector.sub (mv, j * p + i)
+                      val tol = 1.0e~8 * (1.0 + Real.max (Real.abs aij, Real.abs aji))
+                    in
+                      if Real.abs (aij - aji) > tol then
+                        MlError.fail (MlError.SingularCovariance,
+                          "fromEllipticEnvelopeSpec: " ^ what ^ " is not symmetric")
+                      else lpJ (j + 1)
+                    end
+              in
+                lpJ (i + 1);
+                lpI (i + 1)
+              end
+        in
+          lpI 0
+        end
+      val () = checkSym ("covariance", covariance)
+      val () = checkSym ("precision", precision)
       val () =
         case cholLogDetAndInvL (covariance, p) of
           NONE => MlError.fail (MlError.SingularCovariance, "fromEllipticEnvelopeSpec: covariance is not positive definite")

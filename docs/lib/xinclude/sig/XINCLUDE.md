@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 16 of 16 entries documented |
+| Documentation | 18 of 18 entries documented |
 | Tests | not listed |
 | Source | [lib/xinclude/xinclude\_sig.sml](../../../../lib/xinclude/xinclude_sig.sml) |
 
@@ -57,6 +57,8 @@ sig
   val <a href="#val-withbasefixup">withBaseFixup</a> : bool -&gt; config -&gt; config
   val <a href="#val-withlangfixup">withLangFixup</a> : bool -&gt; config -&gt; config
   val <a href="#val-withmaxdepth">withMaxDepth</a> : int option -&gt; config -&gt; config
+  val <a href="#val-withmaxnodes">withMaxNodes</a> : int option -&gt; config -&gt; config
+  val <a href="#val-withmaxexpandedbytes">withMaxExpandedBytes</a> : int option -&gt; config -&gt; config
   exception <a href="#exn-xincludeerror">XIncludeError</a> of {<a href="#fld-xincludeerror.code">code</a> : string, <a href="#fld-xincludeerror.message">message</a> : string, <a href="#fld-xincludeerror.uri">uri</a> : string option}
   val <a href="#val-evaluatexpointer">evaluateXPointer</a> : scheme_handler list -&gt; Xml.document * string -&gt; Xml.node list
   val <a href="#val-process">process</a> : config -&gt; Xml.document -&gt; Xml.document
@@ -155,8 +157,9 @@ An immutable XInclude processor configuration.
 val default : config
 ```
 
-Default offline-safe configuration: denies external resources, caps
-inclusion depth at `SOME 64`, and enables `xml:base` and `xml:lang` fixup.
+Default offline-safe configuration: denies external resources, enables
+`xml:base`/`xml:lang` fixup, and caps depth (64), nodes (100000) and
+bytes (32 MiB).
 
 ### <a name="val-withresolver"></a>`withResolver`
 
@@ -212,6 +215,24 @@ val withMaxDepth : int option -> config -> config
 `withMaxDepth d cfg` sets the maximum nested inclusion depth of `cfg`
 (`NONE` disables the cap).
 
+### <a name="val-withmaxnodes"></a>`withMaxNodes`
+
+```sml
+val withMaxNodes : int option -> config -> config
+```
+
+`withMaxNodes n cfg` sets the cumulative expanded node budget of `cfg`
+(`NONE` disables the cap).
+
+### <a name="val-withmaxexpandedbytes"></a>`withMaxExpandedBytes`
+
+```sml
+val withMaxExpandedBytes : int option -> config -> config
+```
+
+`withMaxExpandedBytes n cfg` sets the cumulative expanded byte budget of
+`cfg` (`NONE` disables the cap).
+
 ### <a name="exn-xincludeerror"></a>`XIncludeError`
 
 ```sml
@@ -254,7 +275,7 @@ val process : config -> Xml.document -> Xml.document
 to `cfg` and returns the resulting XML Infoset document.
 
 **Raises** [`XIncludeError`](#exn-xincludeerror) on fatal XInclude errors, circular inclusions,
-exceeded depth limits, or unrecovered resource errors.
+exceeded depth or expansion limits, or unrecovered resource errors.
 
 **Example** `Xml.toString (process default (Xml.parse "<doc xmlns:xi=\"http://www.w3.org/2001/XInclude\"><xi:include href=\"missing.xml\"><xi:fallback>ok</xi:fallback></xi:include></doc>")) = "<doc xmlns:xi=\"http://www.w3.org/2001/XInclude\">ok</doc>"`
 

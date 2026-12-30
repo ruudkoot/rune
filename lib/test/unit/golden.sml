@@ -16,12 +16,18 @@ struct
     end
 
   fun read path =
-    let val s = TextIO.openIn path
-    in SOME (TextIO.inputAll s before TextIO.closeIn s) end
+    let
+      val s = TextIO.openIn path
+      val text = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
+    in SOME text end
     handle IO.Io _ => NONE
 
   fun write (path, text) =
-    let val s = TextIO.openOut path in TextIO.output (s, text); TextIO.closeOut s end
+    let
+      val s = TextIO.openOut path
+      val () = TextIO.output (s, text) handle e => (TextIO.closeOut s handle _ => (); raise e)
+    in TextIO.closeOut s end
 
   fun check (label, {expected, actual}) =
     if !accept then

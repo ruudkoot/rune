@@ -117,9 +117,9 @@ val checkBits : t * string * int -> unit
 val checkDegree : t * string * int -> unit
 ```
 
-`checkDegree (b, oper, deg)` raises [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with `Budget` if `deg > #maxDegree b`.
+`checkDegree (b, oper, deg)` raises [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with `Budget` if `deg < 0` or `deg > #maxDegree b`.
 
-**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) when `deg` exceeds `#maxDegree b`.
+**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) when `deg` is negative or exceeds `#maxDegree b`.
 
 ### <a name="val-checkmatrixdim"></a>`checkMatrixDim`
 
@@ -147,9 +147,9 @@ val checkSeriesTerms : t * string * int -> unit
 val checkDataBytes : t * string * int -> unit
 ```
 
-`checkDataBytes (b, oper, n)` raises [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) if `n > #maxDataBytes b`.
+`checkDataBytes (b, oper, n)` raises [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with `Budget` if `n < 0` or `n > #maxDataBytes b`.
 
-**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) when a data file exceeds `#maxDataBytes b`.
+**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) when a data size is negative or exceeds `#maxDataBytes b`.
 
 ---
 

@@ -137,9 +137,11 @@ val suffixArrayBytes : Word8Vector.vector -> int vector
 val lcpArrayBytes : Word8Vector.vector * int vector -> int vector
 ```
 
-`lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time.
+`lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time, assuming `sa` is the suffix array of `bytes`.
 
 **Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `Word8Vector.length bytes <> Vector.length sa`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `sa` is not a valid permutation of `0 .. Word8Vector.length bytes - 1`.
 
 ### <a name="val-bwt"></a>`bwt`
 
@@ -162,7 +164,7 @@ val invertBwt : {bwt : Word8Vector.vector, primaryIndex : int} -> Word8Vector.ve
 
 `invertBwt {bwt, primaryIndex}` reconstructs the original byte vector in O(n) time via LF-mapping.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `primaryIndex` is out of bounds for non-empty `bwt`.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `primaryIndex` is out of bounds (`primaryIndex <> 0` for empty `bwt`, or `primaryIndex < 0` or `primaryIndex >= Word8Vector.length bwt` for non-empty `bwt`).
 
 | Field | Type | Description |
 | --- | --- | --- |

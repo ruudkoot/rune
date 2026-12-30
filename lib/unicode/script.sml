@@ -91,7 +91,9 @@ struct
               let val s = Array.sub (scArr, i)
               in if isCommonOrInherited s then findFirst (i + 1) else s end
           val firstConcrete = findFirst 0
-          fun resolve (i, curSc, brStack) =
+          (* Bracket stack capped at 63 entries per UAX #9 BD16. *)
+          val maxBracketDepth = 63
+          fun resolve (i, curSc, brStack, stkLen) =
             if i >= len then ()
             else
               let
@@ -99,29 +101,36 @@ struct
                 val sc = Array.sub (scArr, i)
               in
                 if not (isCommonOrInherited sc) then
-                  resolve (i + 1, sc, brStack)
+                  resolve (i + 1, sc, brStack, stkLen)
                 else
                   case Bidi.pairedBracket cp of
                     SOME (pairCp, Bidi.BracketOpen) =>
                       (Array.update (scArr, i, curSc);
-                       resolve (i + 1, curSc, (canonBracket pairCp, curSc) :: brStack))
+                       if stkLen < maxBracketDepth then
+                         resolve (i + 1, curSc, (canonBracket pairCp, curSc) :: brStack, stkLen + 1)
+                       else
+                         resolve (i + 1, curSc, brStack, stkLen))
                   | SOME (_, Bidi.BracketClose) =>
                       let
                         val want = canonBracket cp
-                        fun popMatch [] = (curSc, [])
-                          | popMatch ((expCp, openSc) :: rest) =
-                              if expCp = want then (openSc, rest)
-                              else popMatch rest
-                        val (useSc, restStk) = popMatch brStack
+                        fun findMatch ([], _) = NONE
+                          | findMatch ((expCp, openSc) :: rest, dropped) =
+                              if expCp = want then SOME (openSc, rest, dropped + 1)
+                              else findMatch (rest, dropped + 1)
                       in
-                        Array.update (scArr, i, useSc);
-                        resolve (i + 1, curSc, restStk)
+                        case findMatch (brStack, 0) of
+                          SOME (openSc, restStk, dropped) =>
+                            (Array.update (scArr, i, openSc);
+                             resolve (i + 1, openSc, restStk, stkLen - dropped))
+                        | NONE =>
+                            (Array.update (scArr, i, curSc);
+                             resolve (i + 1, curSc, brStack, stkLen))
                       end
                   | NONE =>
                       (Array.update (scArr, i, curSc);
-                       resolve (i + 1, curSc, brStack))
+                       resolve (i + 1, curSc, brStack, stkLen))
               end
-          val () = resolve (0, firstConcrete, [])
+          val () = resolve (0, firstConcrete, [], 0)
         in
           Array.vector scArr
         end
@@ -180,7 +189,7 @@ struct
         else
           let val c = String.sub (s, i)
           in
-            if c = #" " orelse c = #"-" orelse c = #"_" then go (i + 1, acc)
+            if Ascii.isSpace c orelse c = #"-" orelse c = #"_" then go (i + 1, acc)
             else go (i + 1, Ascii.toLowerChar c :: acc)
           end
     in

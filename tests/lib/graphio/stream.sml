@@ -203,6 +203,106 @@ struct
           GraphStreamIo.readPajek (ByteSource.fromBytes (Byte.stringToBytes badPajekArc))))
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesCode (expected : GraphIoError.error_code) f =
+        (ignore (f ()); false)
+        handle GraphIoError.GraphIoError {code, ...} => code = expected
+             | _ => false
+      fun srcOf s = ByteSource.fromBytes (Byte.stringToBytes s)
+
+      (* 1. Matrix Market symmetric array (3x3 lower triangle: 6 entries col-major) *)
+      val mtxArrSym =
+        "%%MatrixMarket matrix array real symmetric\n" ^
+        "3 3\n1.0\n2.0\n3.0\n4.0\n5.0\n6.0\n"
+      val arrSymRes = GraphStreamIo.readMatrixMarket (srcOf mtxArrSym)
+
+      (* 2. Matrix Market skew-symmetric array (3x3 strictly lower: 3 entries -> 6 directed edges) *)
+      val mtxArrSkew =
+        "%%MatrixMarket matrix array integer skew-symmetric\n" ^
+        "3 3\n2\n3\n5\n"
+      val arrSkewRes = GraphStreamIo.readMatrixMarket (srcOf mtxArrSkew)
+
+      (* 3. Matrix Market complex coordinate roundtrip *)
+      val mtxCplx =
+        "%%MatrixMarket matrix coordinate complex general\n" ^
+        "2 2 1\n1 2 -3.5 0.25\n"
+      val cplxRes = GraphStreamIo.readMatrixMarket (srcOf mtxCplx)
+      val (cSink, cFinish) = ByteSink.toBytes ()
+      val () = GraphStreamIo.writeMatrixMarket (cSink, #header cplxRes, #graph cplxRes)
+      val cplxRt = GraphStreamIo.readMatrixMarket (ByteSource.fromBytes (cFinish ()))
+
+      (* 4. Bare CR line endings *)
+      val crEdgeList = "u v 1.5\rv w 2.5\r"
+      val gCr = GraphStreamIo.readEdgeList GraphIoLimits.defaultLimits GraphCsr.Directed (srcOf crEdgeList)
+
+      (* 5. Pajek label quote/newline escaping + style keywords *)
+      val hostileLabel = "Alpha \"Q\" \\x\n*Arcs\n1 2 999.0"
+      val gHostile = Graph.fromEdges GraphCsr.Directed {
+        nodes = [
+          {pajekId = 1, label = SOME hostileLabel, coords = SOME (0.1, 0.2, 0.0)},
+          {pajekId = 2, label = SOME "Beta", coords = NONE}
+        ],
+        edges = [(0, 1, 1.5)]
+      }
+      val (pSink, pFinish) = ByteSink.toBytes ()
+      val () = GraphStreamIo.writePajek (pSink, gHostile)
+      val gPajekRt = GraphStreamIo.readPajek (ByteSource.fromBytes (pFinish ()))
+
+      val pajekStyled =
+        "*Vertices 2\n" ^
+        "1 \"A\" 0.1 0.2 box ic Red\n" ^
+        "2 \"B\" ic Blue\n" ^
+        "*Arcs\n" ^
+        "1 2 c Green\n"
+      val gStyled = GraphStreamIo.readPajek (srcOf pajekStyled)
+    in
+      check ("MtxArray symmetric reads 6 lower-triangle entries",
+        #nnz (#header arrSymRes) = 6 andalso Graph.edgeCount (#graph arrSymRes) = 6
+        andalso Graph.direction (#graph arrSymRes) = GraphCsr.Undirected);
+      check ("MtxArray skew-symmetric reads 3 strict-lower entries -> 6 directed edges",
+        #nnz (#header arrSkewRes) = 3 andalso Graph.edgeCount (#graph arrSkewRes) = 6);
+      check ("MtxComplex coordinate write -> read roundtrip",
+        Graph.edgeCount (#graph cplxRt) = 1
+        andalso approx (1.0e~12, Graph.edgeData (#graph cplxRt, 0), ~3.5));
+      check ("Mtx negative column dimension rejected with ValidationError",
+        raisesCode GraphIoError.ValidationError (fn () =>
+          GraphStreamIo.readMatrixMarket (srcOf "%%MatrixMarket matrix coordinate real general\n3 -2 0\n")));
+      check ("Mtx non-square symmetric rejected with ValidationError",
+        raisesCode GraphIoError.ValidationError (fn () =>
+          GraphStreamIo.readMatrixMarket (srcOf "%%MatrixMarket matrix coordinate real symmetric\n2 3 0\n")));
+      check ("Mtx array + pattern rejected with ValidationError",
+        raisesCode GraphIoError.ValidationError (fn () =>
+          GraphStreamIo.readMatrixMarket (srcOf "%%MatrixMarket matrix array pattern general\n2 2\n")));
+      check ("Mtx pattern rejects spurious weight token",
+        raisesCode GraphIoError.SyntaxError (fn () =>
+          GraphStreamIo.readMatrixMarket (srcOf "%%MatrixMarket matrix coordinate pattern general\n2 2 1\n1 2 9.0\n")));
+      check ("strict number parsing rejects trailing junk and NaN",
+        raisesCode GraphIoError.SyntaxError (fn () =>
+          GraphStreamIo.readEdgeList GraphIoLimits.defaultLimits GraphCsr.Directed (srcOf "a b 1.5xyz\n"))
+        andalso raisesCode GraphIoError.ValidationError (fn () =>
+          GraphStreamIo.readEdgeList GraphIoLimits.defaultLimits GraphCsr.Directed (srcOf "a b NaN\n")));
+      check ("bare CR line endings parsed as separate lines",
+        Graph.nodeCount gCr = 3 andalso Graph.edgeCount gCr = 2);
+      check ("Pajek label escaping prevents quote/newline section injection",
+        Graph.edgeCount gPajekRt = 1
+        andalso #label (Graph.nodeLabel (gPajekRt, 0)) = SOME hostileLabel);
+      check ("Pajek optional vertex/edge style keywords accepted",
+        Graph.nodeCount gStyled = 2 andalso Graph.edgeCount gStyled = 1
+        andalso Option.isSome (#coords (Graph.nodeLabel (gStyled, 0)))
+        andalso not (Option.isSome (#coords (Graph.nodeLabel (gStyled, 1)))));
+      check ("Pajek duplicate *Vertices and excess *Matrix rows rejected",
+        raisesCode GraphIoError.SyntaxError (fn () =>
+          GraphStreamIo.readPajek (srcOf "*Vertices 1\n1 \"a\"\n*Vertices 1\n1 \"b\"\n"))
+        andalso raisesCode GraphIoError.SyntaxError (fn () =>
+          GraphStreamIo.readPajek (srcOf "*Vertices 1\n*Matrix\n0\n0\n")));
+      check ("CSV negative column index rejected",
+        raisesCode GraphIoError.ValidationError (fn () =>
+          GraphStreamIo.readCsvEdges GraphIoLimits.defaultLimits
+            {delim = #",", hasHeader = false, srcCol = ~1, dstCol = 1, weightCol = NONE, directed = true}
+            (srcOf "a,b\n")))
+    end
+
   val tests =
     Test.describe "graphio/stream"
       [Test.it "matrix-market" testMatrixMarket,
@@ -210,7 +310,8 @@ struct
        Test.it "pajek" testPajek,
        Test.it "csv-edgelist-adjlist" testCsvEdgeAndAdjList,
        Test.it "constant-memory-stream" testConstantMemoryStream,
-       Test.it "overflow-indices" testOverflowIndices]
+       Test.it "overflow-indices" testOverflowIndices,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphStreamIoTestsMain =

@@ -21,9 +21,11 @@ structure LhaFormat :> LHA_FORMAT
 | --- | --- | --- |
 | [`LhaFormat`](../str/LhaFormat.md) | LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs, 15 structured extended headers, Shift\_JIS-safe path decoding, and Unix symlinks (docs/plans/lib/lha.md, M4). | [lib/lha/lha\_format.sml](../../../../lib/lha/lha_format.sml) |
 
-LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs,
-extended header sub-blocks (0x00..0xCC + ExtUnknown), Shift\_JIS-safe path
-decoding, Unix symlinks, and [`ArchiveTime`](../../archive/str/ArchiveTime.md) / [`ArchivePath`](../../archive/str/ArchivePath.md) bridges.
+LHA / LHarc / LArc / PMarc wire-format types and Header Levels 0-3 codecs.
+
+Supports extended header sub-blocks (0x00..0xCC plus [`ExtUnknown`](#con-extunknown)),
+Shift\_JIS-safe path decoding, Unix symlinks, and [`ArchiveTime`](../../archive/str/ArchiveTime.md) /
+[`ArchivePath`](../../archive/str/ArchivePath.md) bridges.
 
 ## Contents
 

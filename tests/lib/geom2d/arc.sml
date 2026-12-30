@@ -252,12 +252,61 @@ struct
       checkEllipse ("ellipse 10:1 eccentric", 100.0, 10.0, ~25.0, 1.0e~4)
     end
 
+  fun extremeScaleAndDegenerateRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val hugeArc : Geom2d.arc_endpoint = {
+        from = Geom2d.pt (1.0e160, 0.0), rx = 1.0e160, ry = 1.0e160,
+        xAxisRotationDeg = 0.0, largeArc = false, sweep = true,
+        to = Geom2d.pt (0.0, 1.0e160)
+      }
+      val tinyArc : Geom2d.arc_endpoint = {
+        from = Geom2d.pt (1.0e~160, 0.0), rx = 1.0e~160, ry = 1.0e~160,
+        xAxisRotationDeg = 0.0, largeArc = false, sweep = true,
+        to = Geom2d.pt (0.0, 1.0e~160)
+      }
+      val tinyChordLarge : Geom2d.arc_endpoint = {
+        from = Geom2d.pt (0.0, 0.0), rx = 1.0, ry = 1.0,
+        xAxisRotationDeg = 0.0, largeArc = true, sweep = true,
+        to = Geom2d.pt (1.0e~300, 0.0)
+      }
+      val nanArc : Geom2d.arc_endpoint = {
+        from = Geom2d.pt (nan, 0.0), rx = 5.0, ry = 5.0,
+        xAxisRotationDeg = 0.0, largeArc = false, sweep = true,
+        to = Geom2d.pt (1.0, 0.0)
+      }
+    in
+      (case Geom2d.arcToCenter hugeArc of
+         NONE => check ("1e160 arc returns SOME", false)
+       | SOME c =>
+           check ("1e160 arc no overflow & exact pi/2 sweep",
+                  approx (1.0e148, #cx c, 0.0) andalso approx (1.0e148, #cy c, 0.0)
+                  andalso approx (1.0e148, #rx c, 1.0e160)
+                  andalso approx (1.0e~12, #deltaThetaRad c, 0.5 * Math.pi)));
+      (case Geom2d.arcToCenter tinyArc of
+         NONE => check ("1e-160 arc returns SOME", false)
+       | SOME c =>
+           check ("1e-160 arc no underflow & exact pi/2 sweep",
+                  approx (1.0e~172, #cx c, 0.0) andalso approx (1.0e~172, #cy c, 0.0)
+                  andalso approx (1.0e~172, #rx c, 1.0e~160)
+                  andalso approx (1.0e~12, #deltaThetaRad c, 0.5 * Math.pi)));
+      (case Geom2d.arcToCenter tinyChordLarge of
+         NONE => check ("1e-300 chord largeArc returns SOME", false)
+       | SOME c =>
+           check ("1e-300 chord largeArc finite near-full circle",
+                  Real.isFinite (#cx c) andalso Real.isFinite (#cy c)
+                  andalso approx (1.0e~12, #deltaThetaRad c, 2.0 * Math.pi)));
+      check ("NaN arcToCenter returns NONE", not (isSome (Geom2d.arcToCenter nanArc)));
+      check ("NaN arcToCubics returns []", List.null (Geom2d.arcToCubics nanArc))
+    end
+
   val tests =
     Test.describe "geom2d/arc"
       [Test.it "all-4-flag-combinations" allFourFlagCombos,
        Test.it "degenerate-and-lambda-scaling" degenerateAndLambdaScaling,
        Test.it "maisonobe-arc-to-cubics" maisonobeAccuracy,
-       Test.it "arc-length-circles-and-ellipses" arcLengthQuadrature]
+       Test.it "arc-length-circles-and-ellipses" arcLengthQuadrature,
+       Test.it "extreme-scale-and-degenerate-regressions" extremeScaleAndDegenerateRegressions]
 end
 
 structure Geom2dArcTestsMain = Main (struct val name = "geom2d/arc" val tests = Geom2dArcTests.tests end)

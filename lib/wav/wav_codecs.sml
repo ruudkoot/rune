@@ -112,17 +112,29 @@ struct
     in (code, pred', idx') end
 
   fun decodeImaAdpcm {channels : int, blockAlign : int, samplesPerBlock : int, maxFrames : int option, data : Word8Vector.vector, dataOff : int, dataLen : int} : Word8Vector.vector * int =
+    if channels < 1 orelse blockAlign < 4 * channels orelse dataLen <= 0 then
+      (Word8Vector.fromList [], 0)
+    else
     let
-      val spb = if samplesPerBlock > 0 then samplesPerBlock else ((blockAlign - 4 * channels) * 2) div channels + 1
-      val fullBlocks = if blockAlign > 0 then dataLen div blockAlign else 0
-      val tailBytes = if blockAlign > 0 then dataLen mod blockAlign else 0
+      val maxSpb = 1 + ((blockAlign - 4 * channels) div (4 * channels)) * 8
+      val spb = if samplesPerBlock > 0 then Int.min (samplesPerBlock, maxSpb) else maxSpb
+      val fullBlocks = dataLen div blockAlign
+      val tailBytes = dataLen mod blockAlign
       val tailFrames =
         if tailBytes >= 4 * channels then
           let val remWords = (tailBytes - 4 * channels) div (4 * channels)
           in Int.min (spb, 1 + remWords * 8) end
         else 0
-      val rawFrames = fullBlocks * spb + tailFrames
-      val totalFrames = case maxFrames of SOME m => Int.min (m, rawFrames) | NONE => rawFrames
+      val rawFramesInf = IntInf.+ (IntInf.* (IntInf.fromInt fullBlocks, IntInf.fromInt spb), IntInf.fromInt tailFrames)
+      val totalFramesInf =
+        case maxFrames of
+          SOME m => IntInf.min (IntInf.fromInt (Int.max (0, m)), rawFramesInf)
+        | NONE => rawFramesInf
+      val totalFrames = IntInf.toInt totalFramesInf
+    in
+      if totalFrames <= 0 then (Word8Vector.fromList [], 0)
+      else
+      let
       val out = Word8Array.array (totalFrames * channels * 2, 0w0)
       val preds = Array.array (channels, 0)
       val idxs = Array.array (channels, 0)
@@ -130,7 +142,7 @@ struct
       fun putS16 (fr, c, s) =
         if fr < totalFrames then Binary.setU16LE (out, (fr * channels + c) * 2, s) else ()
 
-      fun decodeBlock (bIdx, bOff, bBytes, outStart) =
+      fun decodeBlock (_, bOff, bBytes, outStart) =
         if bBytes < 4 * channels orelse outStart >= totalFrames then ()
         else
           let
@@ -179,12 +191,14 @@ struct
           if tailFrames > 0 then decodeBlock (b, dataOff + b * blockAlign, tailBytes, b * spb) else ()
         else (decodeBlock (b, dataOff + b * blockAlign, blockAlign, b * spb); lpBlocks (b + 1))
       val () = lpBlocks 0
-    in (Word8Array.vector out, totalFrames) end
+      in (Word8Array.vector out, totalFrames) end
+    end
 
   fun encodeImaAdpcm {channels : int, blockAlign : int, audio : Audio.t} : Word8Vector.vector * int =
     let
-      val spb = ((blockAlign - 4 * channels) * 2) div channels + 1
-      val groups = (spb - 1) div 8
+      val groups = (blockAlign - 4 * channels) div (4 * channels)
+      val spb = 1 + groups * 8
+      val slackBytes = blockAlign - (4 * channels + groups * 4 * channels)
       val frames = Audio.frameCount audio
       val numBlocks = if frames = 0 then 0 else (frames + spb - 1) div spb
       val out = ByteBuf.new (numBlocks * blockAlign)
@@ -237,6 +251,7 @@ struct
                       in lpByte (0, Array.sub (preds, c), Array.sub (idxs, c)); lpCh (c + 1) end
                 in lpCh 0; lpGroup (g + 1) end
             val () = lpGroup 0
+            val () = if slackBytes > 0 then ByteBuf.pushZeros (out, slackBytes) else ()
           in encBlock (b + 1) end
       val () = encBlock 0
     in (ByteBuf.toVector out, spb) end
@@ -253,18 +268,30 @@ struct
   ]
 
   fun decodeMsAdpcm {channels : int, blockAlign : int, samplesPerBlock : int, coeffs : (int * int) vector, maxFrames : int option, data : Word8Vector.vector, dataOff : int, dataLen : int} : Word8Vector.vector * int =
+    if channels < 1 orelse blockAlign < 7 * channels orelse dataLen <= 0 then
+      (Word8Vector.fromList [], 0)
+    else
     let
       val cVec = if Vector.length coeffs > 0 then coeffs else msDefaultCoeffs
       val nCoeffs = Vector.length cVec
       val hdrBytes = 7 * channels
-      val spb = if samplesPerBlock > 0 then samplesPerBlock else ((blockAlign - hdrBytes) * 2) div channels + 2
-      val fullBlocks = if blockAlign > 0 then dataLen div blockAlign else 0
-      val tailBytes = if blockAlign > 0 then dataLen mod blockAlign else 0
+      val maxSpb = ((blockAlign - hdrBytes) * 2) div channels + 2
+      val spb = if samplesPerBlock >= 2 then Int.min (samplesPerBlock, maxSpb) else maxSpb
+      val fullBlocks = dataLen div blockAlign
+      val tailBytes = dataLen mod blockAlign
       val tailFrames =
         if tailBytes >= hdrBytes then Int.min (spb, 2 + ((tailBytes - hdrBytes) * 2) div channels)
         else 0
-      val rawFrames = fullBlocks * spb + tailFrames
-      val totalFrames = case maxFrames of SOME m => Int.min (m, rawFrames) | NONE => rawFrames
+      val rawFramesInf = IntInf.+ (IntInf.* (IntInf.fromInt fullBlocks, IntInf.fromInt spb), IntInf.fromInt tailFrames)
+      val totalFramesInf =
+        case maxFrames of
+          SOME m => IntInf.min (IntInf.fromInt (Int.max (0, m)), rawFramesInf)
+        | NONE => rawFramesInf
+      val totalFrames = IntInf.toInt totalFramesInf
+    in
+      if totalFrames <= 0 then (Word8Vector.fromList [], 0)
+      else
+      let
       val out = Word8Array.array (totalFrames * channels * 2, 0w0)
 
       fun putS16 (fr, c, s) =
@@ -335,7 +362,8 @@ struct
           if tailFrames > 0 then decodeBlock (dataOff + b * blockAlign, tailBytes, b * spb) else ()
         else (decodeBlock (dataOff + b * blockAlign, blockAlign, b * spb); lpBlocks (b + 1))
       val () = lpBlocks 0
-    in (Word8Array.vector out, totalFrames) end
+      in (Word8Array.vector out, totalFrames) end
+    end
 
   fun encodeMsAdpcm {channels : int, blockAlign : int, audio : Audio.t} : Word8Vector.vector * int =
     let

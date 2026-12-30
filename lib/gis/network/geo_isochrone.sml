@@ -172,7 +172,9 @@ struct
           if sf >= 1.0 - 1.0e~9 andalso c0 <= maxCutoff andalso c0 < Array.sub (nodeDist, #dst info) then
             Array.update (nodeDist, #dst info, c0)
           else ();
-          if c0 < Array.sub (edgeStartDist, se) then Array.update (edgeStartDist, se, c0) else ();
+          if sf <= 1.0e~9 andalso c0 < Array.sub (edgeStartDist, se) then
+            Array.update (edgeStartDist, se, c0)
+          else ();
           if arrCost <= maxCutoff andalso arrCost < Array.sub (eDist, se) then
             (Array.update (eDist, se, arrCost); PriorityQueue.push (pq, (arrCost, se)))
           else ()
@@ -329,15 +331,14 @@ struct
                 else ()
               end) sOpts
 
-      (* Add reachable edges (full or partially interpolated) from settled nodes. *)
+      (* Add reachable edges (full or partially interpolated) using turn-restricted edgeStartDist. *)
       val () =
         let
           fun loopE e =
             if e >= nEdges then ()
             else
               let
-                val info = GN.edgeInfo (net, e)
-                val du = Array.sub (nodeDist, #src info)
+                val du = Array.sub (edgeStartDist, e)
               in
                 if du <= cutoff then
                   let
@@ -360,7 +361,6 @@ struct
               end
         in loopE 0 end
 
-      val _ = edgeStartDist
       val pts = DynArray.toVector ptsDyn
       val originPt = G.withSrid (SOME 4326) (G.point originCoord)
       val baseGeom =
@@ -445,9 +445,29 @@ struct
           end
     end
 
+  fun snapOrigin (net : GN.t, sr : GN.snap_result)
+                 : (GN.edge_id * real) list * (GN.edge_id * real * real) list * (GN.node_id * real) list =
+    let val info = GN.edgeInfo (net, #edge sr)
+    in
+      if #fraction sr <= 1.0e~9 then ([], [], [(#src info, 0.0)])
+      else if #fraction sr >= 1.0 - 1.0e~9 then ([], [], [(#dst info, 0.0)])
+      else
+        let
+          val sOpts =
+            case GN.edgeReverse (net, #edge sr) of
+              NONE => [(#edge sr, #fraction sr)]
+            | SOME revE => [(#edge sr, #fraction sr), (revE, 1.0 - #fraction sr)]
+        in
+          (sOpts, List.map (fn (se, sf) => (se, sf, 0.0)) sOpts, [])
+        end
+    end
+
   fun isochrone (net : GN.t) (opts : options) (origin : G.coord) (cutoffs : real list) : (real * G.t) list =
     let
       val () = validateOptions opts
+      val () =
+        if G.isFiniteCoord origin then ()
+        else E.fail (E.InvalidGeometry, "non-finite isochrone origin coordinate")
       val sortedCutoffs = validateCutoffs cutoffs
     in
       case sortedCutoffs of
@@ -457,22 +477,22 @@ struct
              NONE => []
            | SOME sr =>
                let
-                 val sOpts =
-                   case GN.edgeReverse (net, #edge sr) of
-                     NONE => [(#edge sr, #fraction sr)]
-                   | SOME revE => [(#edge sr, #fraction sr), (revE, 1.0 - #fraction sr)]
-                 val seeds = List.map (fn (se, sf) => (se, sf, 0.0)) sOpts
+                 val (sOpts, seeds, seedNodes) = snapOrigin (net, sr)
+                 val seedOpt = if List.null sOpts then NONE else SOME (sr, sOpts)
                  val maxC = List.last sortedCutoffs
                  val (nodeDist, edgeStartDist) =
-                   boundedReachFromSeeds (net, opts, seeds, [], maxC)
+                   boundedReachFromSeeds (net, opts, seeds, seedNodes, maxC)
                in
-                 buildNestedBands (net, opts, #coord sr, SOME (sr, sOpts), nodeDist, edgeStartDist, sortedCutoffs)
+                 buildNestedBands (net, opts, #coord sr, seedOpt, nodeDist, edgeStartDist, sortedCutoffs)
                end)
     end
 
   fun reachableNodes (net : GN.t) (opts : options) (origin : G.coord) (cutoff : real) : (GN.node_id * real) list =
     let
       val () = validateOptions opts
+      val () =
+        if G.isFiniteCoord origin then ()
+        else E.fail (E.InvalidGeometry, "non-finite isochrone origin coordinate")
       val () =
         if not (Real.isFinite cutoff) orelse cutoff <= 0.0 then
           E.fail (E.InvalidGeometry, "cutoff must be positive and finite")
@@ -482,12 +502,8 @@ struct
         NONE => []
       | SOME sr =>
           let
-            val sOpts =
-              case GN.edgeReverse (net, #edge sr) of
-                NONE => [(#edge sr, #fraction sr)]
-              | SOME revE => [(#edge sr, #fraction sr), (revE, 1.0 - #fraction sr)]
-            val seeds = List.map (fn (se, sf) => (se, sf, 0.0)) sOpts
-            val (nodeDist, _) = boundedReachFromSeeds (net, opts, seeds, [], cutoff)
+            val (_, seeds, seedNodes) = snapOrigin (net, sr)
+            val (nodeDist, _) = boundedReachFromSeeds (net, opts, seeds, seedNodes, cutoff)
             val nNodes = GN.nodeCount net
             fun collect (u, acc) =
               if u >= nNodes then List.rev acc

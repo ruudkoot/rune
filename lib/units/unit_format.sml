@@ -1,7 +1,5 @@
-(* Human / Pint / SI expression parser and multi-style formatter supporting
-   ASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX
-   math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound
-   quantities (`5 ft 11 in`), and metrological uncertainty notation.
+(* Human / Pint / SI expression parser and multi-style formatter for units and
+   quantities.
 
    Implements: UNIT_FORMAT *)
 structure UnitFormat :> UNIT_FORMAT =
@@ -166,24 +164,56 @@ struct
     endPos = {byteOffset = IntInf.fromInt (c2 - 1), bitOffset = 0, line = 1, column = c2}
   }
 
+  fun parseStrictReal (s : string) : real option =
+    let
+      val trimmed = Ascii.trim s
+    in
+      if trimmed = "" then NONE
+      else
+        case Real.scan Substring.getc (Substring.full trimmed) of
+          SOME (v, rem) =>
+            if Substring.isEmpty rem then SOME v else NONE
+        | NONE => NONE
+    end
+
+  fun parseUnsignedIntInf (s : string) : IntInf.int option =
+    if s = "" then NONE
+    else if CharVector.all Ascii.isDigit s then IntInf.fromString s
+    else NONE
+
+  fun parseSignedIntInf (s : string) : IntInf.int option =
+    let
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else if String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"~" then
+        Option.map IntInf.~ (parseUnsignedIntInf (String.extract (s, 1, NONE)))
+      else if String.sub (s, 0) = #"+" then
+        parseUnsignedIntInf (String.extract (s, 1, NONE))
+      else parseUnsignedIntInf s
+    end
+
   fun parseRationalFromFloatStr (s : string) : Rational.t option =
     let
-      val clean = String.map (fn #"~" => #"-" | c => c) s
+      val trimmed = Ascii.trim s
+      val (neg, body) =
+        if String.size trimmed > 0
+           andalso (String.sub (trimmed, 0) = #"-" orelse String.sub (trimmed, 0) = #"~") then
+          (true, String.extract (trimmed, 1, NONE))
+        else if String.size trimmed > 0 andalso String.sub (trimmed, 0) = #"+" then
+          (false, String.extract (trimmed, 1, NONE))
+        else (false, trimmed)
       fun splitExp i =
-        if i >= String.size clean then (clean, 0)
-        else if String.sub (clean, i) = #"e" orelse String.sub (clean, i) = #"E" then
+        if i >= String.size body then (body, SOME (IntInf.fromInt 0))
+        else if String.sub (body, i) = #"e" orelse String.sub (body, i) = #"E" then
           let
-            val mant = String.substring (clean, 0, i)
-            val expS = String.extract (clean, i + 1, NONE)
-            val e =
-              if String.size expS > 0 andalso String.sub (expS, 0) = #"+" then
-                Option.getOpt (Int.fromString (String.extract (expS, 1, NONE)), 0)
-              else Option.getOpt (Int.fromString expS, 0)
+            val mant = String.substring (body, 0, i)
+            val expS = String.extract (body, i + 1, NONE)
           in
-            (mant, e)
+            (mant, parseSignedIntInf expS)
           end
         else splitExp (i + 1)
-      val (mant, exp10) = splitExp 0
+      val (mant, expOpt) = splitExp 0
       fun splitDot i =
         if i >= String.size mant then (mant, "")
         else if String.sub (mant, i) = #"." then
@@ -191,17 +221,29 @@ struct
         else splitDot (i + 1)
       val (whole, frac) = splitDot 0
       val digits = whole ^ frac
-      val shift = exp10 - String.size frac
     in
-      if Int.abs shift > 60 then NONE
-      else
-        case IntInf.fromString digits of
-          NONE => NONE
-        | SOME iv =>
-            if shift >= 0 then
-              SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, shift))))
+      case expOpt of
+        NONE => NONE
+      | SOME exp10Inf =>
+          let
+            val shiftInf = IntInf.- (exp10Inf, IntInf.fromInt (String.size frac))
+          in
+            if IntInf.abs shiftInf > 60 orelse String.size digits > 120 then NONE
             else
-              SOME (Rational.make (iv, IntInf.pow (10, ~shift)))
+              let val shift = IntInf.toInt shiftInf
+              in
+                case parseUnsignedIntInf digits of
+                  NONE => NONE
+                | SOME iv0 =>
+                    let val iv = if neg then IntInf.~ iv0 else iv0
+                    in
+                      if shift >= 0 then
+                        SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, shift))))
+                      else
+                        SOME (Rational.make (iv, IntInf.pow (10, ~shift)))
+                    end
+              end
+          end
     end
 
   fun isSepUtf8 (s : string, i : int) : bool =
@@ -283,7 +325,9 @@ struct
                 fun takeDigits j = if j < len andalso Ascii.isDigit (String.sub (s, j)) then takeDigits (j + 1) else j
                 val j0 = takeDigits i
                 val j1 =
-                  if j0 < len andalso String.sub (s, j0) = #"." then takeDigits (j0 + 1)
+                  if j0 + 1 < len andalso String.sub (s, j0) = #"."
+                     andalso Ascii.isDigit (String.sub (s, j0 + 1)) then
+                    takeDigits (j0 + 1)
                   else j0
                 val jEnd =
                   if j1 < len andalso (String.sub (s, j1) = #"e" orelse String.sub (s, j1) = #"E") then
@@ -302,9 +346,8 @@ struct
                   else j1
                 val txt = String.substring (s, i, jEnd - i)
                 val sp = mkSpan (i + 1, jEnd + 1)
-                val cleanTxt = String.map (fn #"-" => #"~" | ch => ch) txt
                 val rv =
-                  case Real.fromString cleanTxt of
+                  case parseStrictReal txt of
                     SOME r => r
                   | NONE => UnitError.failAt (UnitError.ParseError, sp, "Invalid number '" ^ txt ^ "'")
                 val qOpt = parseRationalFromFloatStr txt
@@ -347,6 +390,8 @@ struct
         | "ozt" => SOME SiUnits.troyOunce
         | "delta_degC" => SOME SiUnits.deltaDegC
         | "delta_degF" => SOME SiUnits.deltaDegF
+        | "\206\148\194\176C" => SOME SiUnits.deltaDegC
+        | "\206\148\194\176F" => SOME SiUnits.deltaDegF
         | "\194\176C" => SOME SiUnits.degC
         | "\194\176F" => SOME SiUnits.degF
         | "\194\176" => SOME SiUnits.degree
@@ -373,6 +418,32 @@ struct
           else termCountRef := c
         end
 
+      fun intInfBitLen (x : IntInf.int) : int =
+        let val ax = IntInf.abs x
+        in if ax = 0 then 0 else IntInf.log2 ax + 1 end
+
+      fun checkUnitBounds (sp : SourcePos.span, u : Unit.t) : Unit.t =
+        let
+          val () =
+            if List.length (Unit.terms u) > #maxTerms limits then
+              UnitError.failAt (UnitError.LimitExceeded, sp, "Unit expression exceeds maxTerms")
+            else ()
+          val () =
+            case Unit.factor u of
+              Unit.ExactFactor {rat, ...} =>
+                let val maxB = #maxFactorBits limits
+                in
+                  if intInfBitLen (Rational.num rat) > maxB
+                     orelse intInfBitLen (Rational.den rat) > maxB then
+                    UnitError.failAt (UnitError.LimitExceeded, sp,
+                      "Unit factor exceeds maxFactorBits (" ^ Int.toString maxB ^ ")")
+                  else ()
+                end
+            | Unit.MeasuredFactor _ => ()
+        in
+          u
+        end
+
       fun stripSp (TSpace _ :: rest) = stripSp rest
         | stripSp ts = ts
 
@@ -387,26 +458,35 @@ struct
       fun parseSignedNum ts =
         case ts of
           TMinus _ :: TNum (rv, qOpt, sp) :: rest =>
-            (case qOpt of
-              SOME q => (Rational.~ q, ~rv, sp, rest)
-            | NONE => (Rational.zero, ~rv, sp, rest))
+            (Option.map Rational.~ qOpt, ~rv, sp, rest)
         | TPlus _ :: TNum (rv, qOpt, sp) :: rest =>
-            (Option.getOpt (qOpt, Rational.zero), rv, sp, rest)
+            (qOpt, rv, sp, rest)
         | TNum (rv, qOpt, sp) :: rest =>
-            (Option.getOpt (qOpt, Rational.zero), rv, sp, rest)
+            (qOpt, rv, sp, rest)
         | t :: _ => UnitError.failAt (UnitError.ParseError, tokSpan t, "Expected number")
         | [] => UnitError.fail (UnitError.ParseError, "Unexpected end of unit expression")
+
+      fun requireExactExp (qOpt, rv, sp) : Rational.t =
+        case qOpt of
+          SOME q => q
+        | NONE =>
+            if not (Real.isFinite rv) orelse Real.abs rv > Real.fromInt (#maxExponentNum limits) then
+              UnitError.failAt (UnitError.LimitExceeded, sp, "Exponent exceeds UnitLimits")
+            else
+              UnitError.failAt (UnitError.ParseError, sp, "Exponent must be an exact rational")
 
       fun parseExponent ts =
         case stripSp ts of
           TLParen sp :: rest =>
             let
-              val (q, _, spEnd, r1) = parseSignedNum (stripSp rest)
+              val (qOpt, rv, spEnd, r1) = parseSignedNum (stripSp rest)
+              val q = requireExactExp (qOpt, rv, spEnd)
               val (qFin, rFin) =
                 case stripSp r1 of
                   TSlash _ :: r2 =>
                     let
-                      val (qDen, _, _, r3) = parseSignedNum (stripSp r2)
+                      val (qDenOpt, rvDen, spDen, r3) = parseSignedNum (stripSp r2)
+                      val qDen = requireExactExp (qDenOpt, rvDen, spDen)
                     in
                       if Rational.isZero qDen then
                         UnitError.failAt (UnitError.Overflow, spEnd, "Zero denominator in exponent")
@@ -421,11 +501,15 @@ struct
             end
         | ts' =>
             let
-              val (q, rv, sp, rest) = parseSignedNum ts'
+              val (qOpt, rv, sp, rest) = parseSignedNum ts'
             in
-              case isSignedIntNum (rv, SOME q) of
+              case isSignedIntNum (rv, qOpt) of
                 SOME n => (Rational.fromIntInf n, sp, rest)
-              | NONE => UnitError.failAt (UnitError.ParseError, sp, "Non-integer exponent must be parenthesized")
+              | NONE =>
+                  if not (Real.isFinite rv) orelse Real.abs rv > Real.fromInt (#maxExponentNum limits) then
+                    UnitError.failAt (UnitError.LimitExceeded, sp, "Exponent exceeds UnitLimits")
+                  else
+                    UnitError.failAt (UnitError.ParseError, sp, "Non-integer exponent must be parenthesized")
             end
 
       fun parseAtom (depth : int, ts : tok list) : Unit.t * tok list =
@@ -472,7 +556,18 @@ struct
                   else ()
                 val fac =
                   case qOpt of
-                    SOME q => Unit.factorFromRational q
+                    SOME q =>
+                      let
+                        val maxB = #maxFactorBits limits
+                        val () =
+                          if intInfBitLen (Rational.num q) > maxB
+                             orelse intInfBitLen (Rational.den q) > maxB then
+                            UnitError.failAt (UnitError.LimitExceeded, sp,
+                              "Numeric unit factor exceeds maxFactorBits")
+                          else ()
+                      in
+                        Unit.factorFromRational q
+                      end
                   | NONE => Unit.factorMeasured (rv, 0.0)
                 val sym = fmtReal NONE rv
               in
@@ -506,13 +601,13 @@ struct
           val (first, rest) = parsePower (depth, ts)
           fun loop (acc, r) =
             case r of
-              TStar _ :: r1 =>
+              TStar sp :: r1 =>
                 let val (rhs, r2) = parsePower (depth, r1)
-                in loop (Unit.mul (acc, rhs), r2) end
-            | TSlash _ :: r1 =>
+                in loop (checkUnitBounds (sp, Unit.mul (acc, rhs)), r2) end
+            | TSlash sp :: r1 =>
                 let val (rhs, r2) = parsePower (depth, r1)
-                in loop (Unit.divOp (acc, rhs), r2) end
-            | TSpace _ :: r1 =>
+                in loop (checkUnitBounds (sp, Unit.divOp (acc, rhs)), r2) end
+            | TSpace sp :: r1 =>
                 (case r1 of
                   [] => (acc, [])
                 | TRParen _ :: _ => (acc, r1)
@@ -520,7 +615,7 @@ struct
                 | TSlash _ :: _ => loop (acc, r1)
                 | _ =>
                     let val (rhs, r2) = parsePower (depth, r1)
-                    in loop (Unit.mul (acc, rhs), r2) end)
+                    in loop (checkUnitBounds (sp, Unit.mul (acc, rhs)), r2) end)
             | _ => (acc, r)
         in
           loop (first, rest)
@@ -575,10 +670,8 @@ struct
                   end
                 else j1
               val raw = String.substring (s, i0, jEnd - i0)
-              val clean = String.map (fn #"-" => #"~" | #"+" => #" " | c => c) raw
-              val clean2 = Ascii.trim clean
             in
-              case Real.fromString clean2 of
+              case parseStrictReal raw of
                 SOME rv => SOME (rv, jEnd)
               | NONE => NONE
             end
@@ -610,18 +703,29 @@ struct
     parseQuantityWith {registry = UnitRegistry.default, limits = UnitLimits.default} text
 
   fun parsePoint (text : string) : Quantity.point =
-    case scanLeadingReal (text, 0) of
-      NONE => UnitError.fail (UnitError.ParseError, "Expected numeric value in point '" ^ text ^ "'")
-    | SOME (v, idx) =>
-        let
-          val rest = Ascii.trim (String.extract (text, idx, NONE))
-          val u = if rest = "" then Unit.dimensionless else parseUnit rest
-        in
-          Quantity.point (v, u)
-        end
+    let
+      val () =
+        if String.size text > #maxInputBytes UnitLimits.default then
+          UnitError.fail (UnitError.LimitExceeded, "Point string exceeds maxInputBytes")
+        else ()
+    in
+      case scanLeadingReal (text, 0) of
+        NONE => UnitError.fail (UnitError.ParseError, "Expected numeric value in point '" ^ text ^ "'")
+      | SOME (v, idx) =>
+          let
+            val rest = Ascii.trim (String.extract (text, idx, NONE))
+            val u = if rest = "" then Unit.dimensionless else parseUnit rest
+          in
+            Quantity.point (v, u)
+          end
+    end
 
   fun parseExact (text : string) : ExactQuantity.t =
     let
+      val () =
+        if String.size text > #maxInputBytes UnitLimits.default then
+          UnitError.fail (UnitError.LimitExceeded, "Exact quantity string exceeds maxInputBytes")
+        else ()
       val trimmed = Ascii.trim text
       val n = String.size trimmed
       fun findSpace i =
@@ -662,6 +766,10 @@ struct
 
   fun parseUncertain (text : string) : UncertainQuantity.t =
     let
+      val () =
+        if String.size text > #maxInputBytes UnitLimits.default then
+          UnitError.fail (UnitError.LimitExceeded, "Uncertain quantity string exceeds maxInputBytes")
+        else ()
       val trimmed = Ascii.trim text
       val len = String.size trimmed
       val () =
@@ -677,20 +785,12 @@ struct
         in
           lp 0
         end
-      fun stripOuterParens (s : string) : string =
-        let val t = Ascii.trim s
-        in
-          if String.size t >= 2 andalso String.sub (t, 0) = #"("
-             andalso String.sub (t, String.size t - 1) = #")" then
-            String.substring (t, 1, String.size t - 2)
-          else t
-        end
       fun parsePlusMinusSplit (idx : int, sepLen : int) =
         let
           val leftRaw = Ascii.trim (String.substring (trimmed, 0, idx))
+          val hasOpenParen = String.size leftRaw > 0 andalso String.sub (leftRaw, 0) = #"("
           val leftStr =
-            if String.size leftRaw > 0 andalso String.sub (leftRaw, 0) = #"(" then
-              String.extract (leftRaw, 1, NONE)
+            if hasOpenParen then Ascii.trim (String.extract (leftRaw, 1, NONE))
             else leftRaw
           val rightStr = Ascii.trim (String.extract (trimmed, idx + sepLen, NONE))
           val v =
@@ -705,12 +805,33 @@ struct
             | NONE => UnitError.fail (UnitError.ParseError, "Invalid uncertainty value '" ^ rightStr ^ "'")
           val rem = Ascii.trim (String.extract (rightStr, unitStart, NONE))
           val rem2 =
-            if String.size rem > 0 andalso String.sub (rem, 0) = #")" then
-              Ascii.trim (String.extract (rem, 1, NONE))
+            if hasOpenParen then
+              if String.size rem > 0 andalso String.sub (rem, 0) = #")" then
+                Ascii.trim (String.extract (rem, 1, NONE))
+              else UnitError.fail (UnitError.ParseError, "Unclosed '(' in uncertain quantity")
             else rem
           val u = if rem2 = "" then Unit.dimensionless else parseUnit rem2
         in
           UncertainQuantity.fromValUnc {value = v, stdUnc = unc, unit = u, tag = NONE}
+        end
+      (* Recognize PDG parenthesis notation ONLY when '(' immediately follows a
+         leading numeric mantissa (no intervening whitespace or unit tokens). *)
+      fun findPdgParen () : int option =
+        let
+          fun lp i =
+            if i >= len then NONE
+            else
+              let val c = String.sub (trimmed, i)
+              in
+                if c = #"(" then
+                  if i > 0 then SOME i else NONE
+                else if Ascii.isDigit c orelse c = #"."
+                        orelse (i = 0 andalso (c = #"+" orelse c = #"-" orelse c = #"~")) then
+                  lp (i + 1)
+                else NONE
+              end
+        in
+          lp 0
         end
     in
       case findSub "+/-" of
@@ -719,81 +840,114 @@ struct
           (case findSub "\194\177" of
             SOME idx => parsePlusMinusSplit (idx, 2)
           | NONE =>
-              (* Check for PDG parenthesis notation: e.g. 1.234(56) m/s or 1.23(4)e5 m *)
-              let
-                fun findParen i =
-                  if i >= len then NONE
-                  else if String.sub (trimmed, i) = #"(" then SOME i
-                  else findParen (i + 1)
-              in
-                case findParen 0 of
-                  SOME lp =>
-                    let
-                      fun findRP i =
-                        if i >= len then NONE
-                        else if String.sub (trimmed, i) = #")" then SOME i
-                        else findRP (i + 1)
-                    in
-                      case findRP (lp + 1) of
-                        NONE => UnitError.fail (UnitError.ParseError, "Unclosed '(' in uncertain quantity")
-                      | SOME rp =>
-                          let
-                            val mantStr = Ascii.trim (String.substring (trimmed, 0, lp))
-                            val uncDigs = Ascii.trim (String.substring (trimmed, lp + 1, rp - lp - 1))
-                            val afterRP = String.extract (trimmed, rp + 1, NONE)
-                            (* Check for optional exponent directly after ')', e.g. e-3 or E5 *)
-                            val (expVal, unitPart) =
-                              if String.size afterRP > 0
-                                 andalso (String.sub (afterRP, 0) = #"e" orelse String.sub (afterRP, 0) = #"E") then
-                                case scanLeadingReal (afterRP, 1) of
-                                  SOME (ev, endI) =>
-                                    (Real.round ev, Ascii.trim (String.extract (afterRP, endI, NONE)))
-                                | NONE => (0, Ascii.trim afterRP)
-                              else (0, Ascii.trim afterRP)
-                            val () =
-                              if uncDigs = "" orelse not (CharVector.all Ascii.isDigit uncDigs) then
-                                UnitError.fail (UnitError.ParseError,
-                                  "Expected digits inside '()' for PDG uncertainty: " ^ trimmed)
-                              else ()
-                            val fracCount =
-                              case String.fields (fn c => c = #".") mantStr of
-                                [_] => 0
-                              | [_, frac] => String.size frac
-                              | _ => UnitError.fail (UnitError.ParseError, "Invalid mantissa '" ^ mantStr ^ "'")
-                            val cleanMant = String.map (fn #"-" => #"~" | c => c) mantStr
-                            val mantReal =
-                              case Real.fromString cleanMant of
+              case findPdgParen () of
+                SOME lp =>
+                  let
+                    fun findRP i =
+                      if i >= len then NONE
+                      else if String.sub (trimmed, i) = #")" then SOME i
+                      else findRP (i + 1)
+                  in
+                    case findRP (lp + 1) of
+                      NONE => UnitError.fail (UnitError.ParseError, "Unclosed '(' in uncertain quantity")
+                    | SOME rp =>
+                        let
+                          val mantStr = String.substring (trimmed, 0, lp)
+                          val uncDigs = Ascii.trim (String.substring (trimmed, lp + 1, rp - lp - 1))
+                          val afterRP = String.extract (trimmed, rp + 1, NONE)
+                          val (expVal, unitPart) =
+                            if String.size afterRP > 0
+                               andalso (String.sub (afterRP, 0) = #"e" orelse String.sub (afterRP, 0) = #"E") then
+                              let
+                                val an = String.size afterRP
+                                val i1 =
+                                  if an > 1 andalso (String.sub (afterRP, 1) = #"+"
+                                                     orelse String.sub (afterRP, 1) = #"-"
+                                                     orelse String.sub (afterRP, 1) = #"~") then 2
+                                  else 1
+                                fun takeD j =
+                                  if j < an andalso Ascii.isDigit (String.sub (afterRP, j)) then takeD (j + 1) else j
+                                val jEnd = takeD i1
+                              in
+                                if jEnd = i1 then
+                                  UnitError.fail (UnitError.ParseError,
+                                    "Expected integer exponent in PDG uncertainty: " ^ trimmed)
+                                else if jEnd < an andalso String.sub (afterRP, jEnd) = #"." then
+                                  UnitError.fail (UnitError.ParseError,
+                                    "Non-integer exponent in PDG uncertainty: " ^ trimmed)
+                                else
+                                  let
+                                    val expStr = String.substring (afterRP, 1, jEnd - 1)
+                                    val eInf =
+                                      case parseSignedIntInf expStr of
+                                        SOME v => v
+                                      | NONE => UnitError.fail (UnitError.ParseError, "Invalid exponent '" ^ expStr ^ "'")
+                                    val () =
+                                      if IntInf.abs eInf > 10000 then
+                                        UnitError.fail (UnitError.Overflow, "Exponent overflows IEEE-754 real")
+                                      else ()
+                                  in
+                                    (IntInf.toInt eInf, Ascii.trim (String.extract (afterRP, jEnd, NONE)))
+                                  end
+                              end
+                            else (0, Ascii.trim afterRP)
+                          val () =
+                            if uncDigs = "" orelse not (CharVector.all Ascii.isDigit uncDigs) then
+                              UnitError.fail (UnitError.ParseError,
+                                "Expected digits inside '()' for PDG uncertainty: " ^ trimmed)
+                            else ()
+                          val fracCount =
+                            case String.fields (fn c => c = #".") mantStr of
+                              [_] => 0
+                            | [_, frac] => String.size frac
+                            | _ => UnitError.fail (UnitError.ParseError, "Invalid mantissa '" ^ mantStr ^ "'")
+                          val mantReal =
+                            case parseStrictReal mantStr of
+                              SOME r => r
+                            | NONE => UnitError.fail (UnitError.ParseError, "Invalid mantissa '" ^ mantStr ^ "'")
+                          val uncIntReal =
+                            case parseUnsignedIntInf uncDigs of
+                              SOME n => Real.fromLargeInt n
+                            | NONE => UnitError.fail (UnitError.ParseError, "Invalid uncertainty digits")
+                          fun intToAsciiStr (n : int) : string =
+                            if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
+                          val valFinal =
+                            if expVal = 0 then mantReal
+                            else
+                              case parseStrictReal (mantStr ^ "e" ^ intToAsciiStr expVal) of
                                 SOME r => r
-                              | NONE => UnitError.fail (UnitError.ParseError, "Invalid mantissa '" ^ mantStr ^ "'")
-                            val uncIntReal =
-                              case Int.fromString uncDigs of
-                                SOME n => Real.fromInt n
-                              | NONE => UnitError.fail (UnitError.ParseError, "Invalid uncertainty digits")
-                            val pow10Exp = Math.pow (10.0, Real.fromInt expVal)
-                            val valFinal = mantReal * pow10Exp
-                            val uncFinal = uncIntReal * Math.pow (10.0, Real.fromInt (expVal - fracCount))
-                            val u = if unitPart = "" then Unit.dimensionless else parseUnit unitPart
-                          in
-                            UncertainQuantity.fromValUnc {
-                              value = valFinal, stdUnc = uncFinal, unit = u, tag = NONE
-                            }
-                          end
-                    end
-                | NONE =>
-                    let
-                      val _ = stripOuterParens
-                    in
-                      UncertainQuantity.fromQuantity (parseQuantity trimmed)
-                    end
-              end)
+                              | NONE => mantReal * Math.pow (10.0, Real.fromInt expVal)
+                          val uncExp = expVal - fracCount
+                          val uncFinal =
+                            if uncExp = 0 then uncIntReal
+                            else
+                              case parseStrictReal (uncDigs ^ "e" ^ intToAsciiStr uncExp) of
+                                SOME r => r
+                              | NONE => uncIntReal * Math.pow (10.0, Real.fromInt uncExp)
+                          val u = if unitPart = "" then Unit.dimensionless else parseUnit unitPart
+                        in
+                          UncertainQuantity.fromValUnc {
+                            value = valFinal, stdUnc = uncFinal, unit = u, tag = NONE
+                          }
+                        end
+                  end
+              | NONE =>
+                  UncertainQuantity.fromQuantity (parseQuantity trimmed))
     end
 
   fun parseMixed (text : string) : Quantity.t list =
     let
+      val lim = UnitLimits.default
+      val () =
+        if String.size text > #maxInputBytes lim then
+          UnitError.fail (UnitError.LimitExceeded, "Mixed quantity string exceeds maxInputBytes")
+        else ()
       val trimmed = Ascii.trim text
       val len = String.size trimmed
-      fun scanPairs (i, acc) =
+      fun scanPairs (i, acc, cnt) =
         if i >= len then List.rev acc
+        else if cnt >= #maxTerms lim then
+          UnitError.fail (UnitError.LimitExceeded, "Mixed quantity exceeds maxTerms")
         else
           case scanLeadingReal (trimmed, i) of
             NONE =>
@@ -823,9 +977,9 @@ struct
                 val u = if uStr = "" then Unit.dimensionless else parseUnit uStr
                 val q = Quantity.make (v, u)
               in
-                scanPairs (skipSp uEnd, q :: acc)
+                scanPairs (skipSp uEnd, q :: acc, cnt + 1)
               end
-      val parts = scanPairs (0, [])
+      val parts = scanPairs (0, [], 0)
     in
       case parts of
         [] => UnitError.fail (UnitError.ParseError, "Empty mixed quantity string")
@@ -860,7 +1014,7 @@ struct
     else tildeToMinus (Rational.toString q)
 
   fun latexPrefix (p : Unit.prefix) : string =
-    if #symbol p = "u" then "\\mu" else #symbol p
+    if #symbol p = "u" then "\\mu" else "\\mathrm{" ^ #symbol p ^ "}"
 
   fun latexAtom (sym : string) : string =
     case sym of
@@ -888,7 +1042,7 @@ struct
     | _ => sym
 
   fun siunitxPrefix (p : Unit.prefix) : string =
-    "\\" ^ #name p
+    if #name p = "deka" then "\\deca" else "\\" ^ #name p
 
   fun siunitxAtom (sym : string) : string =
     case sym of
@@ -1051,7 +1205,7 @@ struct
           val ts = Unit.terms u
           fun fmtTerm isDenom (t : Unit.term) =
             let
-              val p = case #prefix t of NONE => "" | SOME pr => "\\mathrm{" ^ latexPrefix pr ^ "}"
+              val p = case #prefix t of NONE => "" | SOME pr => latexPrefix pr
               val a = latexAtom (#symbol t)
               val base = p ^ a
               val e = if isDenom then Rational.~ (#exp t) else #exp t

@@ -176,10 +176,88 @@ struct
         andalso List.length (#segments hEdge) >= 5)
     end
 
+  fun testRankRlFreePortMappingAndHyperedgeLimits () =
+    let
+      (* RankRL with PortFree/PortsFree ports: outgoing edge 0 -> 1 flows RIGHT-TO-LEFT,
+         so source port on node 0 must map to PortWest (minX) and target port on node 1 to PortEast (maxX)! *)
+      val g = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1],
+        edges = [(0, 1, ())]
+      }
+      val freeSpec : string -> GP.port_spec = fn id => {
+        id = id, side = GP.PortFree, order = 0, ratio = NONE,
+        borderOffsetPt = 0.0, localOffset = NONE, size = {width = 4.0, height = 4.0}
+      }
+      val rlLay = GL.layout {
+        rankdir = GL.RankRL,
+        cycleBreaker = GL.CycleGreedyFas,
+        rankAssigner = GL.RankNetworkSimplex,
+        crossingMinimizer = GL.CrossBarycenter,
+        coordAssigner = GL.CoordBrandesKopf,
+        edgeRouter = GL.RoutePolyline,
+        nodesepPt = 20.0, ranksepPt = 40.0, clusterPaddingPt = 10.0,
+        defaultNodeSize = {width = 40.0, height = 24.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 40.0, height = 24.0},
+        nodeShape = fn _ => GraphShape.Box,
+        nodePorts = fn u =>
+          if u = 0 then SOME {constraint = GP.PortsFree, ports = [freeSpec "out"]}
+          else SOME {constraint = GP.PortsFree, ports = [freeSpec "in"]},
+        edgePorts = fn _ => SOME {srcPort = SOME "out", dstPort = SOME "in", weight = 1.0, minLen = 1},
+        rankConstraints = [], hierarchy = NONE, hyperedges = [],
+        swimlaneOrientation = GL.LaneNone, swimlanes = [],
+        limits = GraphVizLimits.defaultLimits, crossingPasses = 8,
+        phaseHooks = GL.defaultHooks
+      } g
+      val n0 = valOf (GG.findNode (rlLay, 0))
+      val n1 = valOf (GG.findNode (rlLay, 1))
+      val pOut = valOf (GG.findPort (rlLay, 0, "out"))
+      val pIn = valOf (GG.findPort (rlLay, 1, "in"))
+
+      (* Hyperedge synthetic edge limit enforcement *)
+      val gHyp = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2, 3], edges = []}
+      val tightLim : GraphVizLimits.limits = {
+        maxNodes = 10, maxEdges = 2, maxDummyNodes = 100,
+        maxQuadtreeDepth = 32, maxCrossings = 100, maxIterations = 100,
+        minSoftening = 1.0e~4
+      }
+      val hypRejected =
+        (ignore (GL.layout {
+          rankdir = GL.RankTB,
+          cycleBreaker = GL.CycleGreedyFas,
+          rankAssigner = GL.RankNetworkSimplex,
+          crossingMinimizer = GL.CrossBarycenter,
+          coordAssigner = GL.CoordBrandesKopf,
+          edgeRouter = GL.RoutePolyline,
+          nodesepPt = 20.0, ranksepPt = 30.0, clusterPaddingPt = 10.0,
+          defaultNodeSize = {width = 30.0, height = 20.0},
+          defaultNodeShape = GraphShape.Box,
+          nodeSize = fn _ => {width = 30.0, height = 20.0},
+          nodeShape = fn _ => GraphShape.Box,
+          nodePorts = fn _ => NONE, edgePorts = fn _ => NONE,
+          rankConstraints = [], hierarchy = NONE,
+          hyperedges = [{id = 99, sources = [0, 1], targets = [2, 3]}],
+          swimlaneOrientation = GL.LaneNone, swimlanes = [],
+          limits = tightLim, crossingPasses = 8, phaseHooks = GL.defaultHooks
+        } gHyp); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+    in
+      check ("RankRL free-port side mapping places outgoing port on West and incoming port on East",
+        #x (#center n0) > #x (#center n1)
+        andalso #side pOut = GP.PortWest
+        andalso #side pIn = GP.PortEast
+        andalso approx (1.0e~5, #x (#pos pOut), #minX (#box n0))
+        andalso approx (1.0e~5, #x (#pos pIn), #maxX (#box n1)));
+      check ("hyperedge synthetic edge count enforces GraphVizLimits.maxEdges",
+        hypRejected)
+    end
+
   val tests =
     Test.describe "graphviz/layered-elk-ports"
       [Test.it "port-sides-constraints-and-attachment" testPortSidesConstraintsAndAttachment,
-       Test.it "rank-lr-ports-and-hyperedges" testRankLrPortsAndHyperedges]
+       Test.it "rank-lr-ports-and-hyperedges" testRankLrPortsAndHyperedges,
+       Test.it "rank-rl-free-port-mapping-and-hyperedge-limits" testRankRlFreePortMappingAndHyperedgeLimits]
 end
 
 structure GraphLayeredElkPortsTestsMain =

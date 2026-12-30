@@ -12,6 +12,7 @@ struct
     | StreamEnd
     | VersionDirective of int * int
     | TagDirective of string * string
+    | ReservedDirective of string
     | DocumentStart
     | DocumentEnd
     | BlockSequenceStart
@@ -54,8 +55,51 @@ struct
      completing the next token. *)
   exception NeedMoreInput
 
-  (* Functional FIFO queue backed by (front, backRev) with indexed insertion
-     for simple-key Key / BlockMappingStart insertion. *)
+  (* Pure immutable amortized O(1) FIFO token queue (safe for push-decoder
+     NeedMoreInput state rollback) with indexed simple-key insertion. *)
+  type token_queue = {
+    front : spanned_token list,
+    backRev : spanned_token list,
+    len : int
+  }
+
+  val emptyQueue : token_queue = {front = [], backRev = [], len = 0}
+
+  fun qIsEmpty (q : token_queue) = #len q = 0
+  fun qLen (q : token_queue) = #len q
+
+  fun qPush (q : token_queue, tok : spanned_token) : token_queue =
+    {front = #front q, backRev = tok :: #backRev q, len = #len q + 1}
+
+  fun qPeek (q : token_queue) : (spanned_token * token_queue) option =
+    case #front q of
+      t :: _ => SOME (t, q)
+    | [] =>
+        (case List.rev (#backRev q) of
+           [] => NONE
+         | ts as (t :: _) => SOME (t, {front = ts, backRev = [], len = #len q}))
+
+  fun qPop (q : token_queue) : (spanned_token * token_queue) option =
+    case #front q of
+      t :: rest => SOME (t, {front = rest, backRev = #backRev q, len = #len q - 1})
+    | [] =>
+        (case List.rev (#backRev q) of
+           [] => NONE
+         | t :: rest => SOME (t, {front = rest, backRev = [], len = #len q - 1}))
+
+  fun qInsertAt (q : token_queue, idxFromHead : int, tok : spanned_token) : token_queue =
+    let
+      val all =
+        case #backRev q of
+          [] => #front q
+        | br => #front q @ List.rev br
+      fun ins (0, xs) = tok :: xs
+        | ins (k, x :: xs) = x :: ins (k - 1, xs)
+        | ins (_, []) = [tok]
+    in
+      {front = ins (idxFromHead, all), backRev = [], len = #len q + 1}
+    end
+
   type state = {
     source : string option,
     encoding : Encoding.scheme,
@@ -75,10 +119,10 @@ struct
     (* Scanner state *)
     streamStartProduced : bool,
     done : bool,
-    tokens : spanned_token list,
+    tokens : token_queue,
     tokensTaken : int,
     indent : int,
-    indents : int list,
+    indents : int list * int,
     flowLevel : int,
     flowKinds : bool list, (* true = FlowSeq, false = FlowMap *)
     simpleKeys : (int * simple_key) list,
@@ -144,10 +188,10 @@ struct
         eof = isEof,
         streamStartProduced = false,
         done = false,
-        tokens = [],
+        tokens = emptyQueue,
         tokensTaken = 0,
         indent = ~1,
-        indents = [],
+        indents = ([], 0),
         flowLevel = 0,
         flowKinds = [],
         simpleKeys = [],
@@ -174,7 +218,9 @@ struct
       val oldBuf = #buf s
       val oldLen = String.size oldBuf
       val (trimmedBuf, newPos, newBase) =
-        if p >= 4096 then
+        if p >= oldLen then
+          ("", 0, #baseOffset s + p)
+        else if p >= 4096 orelse (p > 0 andalso p * 2 >= oldLen) then
           (String.extract (oldBuf, p, NONE), 0, #baseOffset s + p)
         else
           (oldBuf, p, #baseOffset s)
@@ -182,7 +228,6 @@ struct
         if String.size chunk = 0 then trimmedBuf
         else if String.size trimmedBuf = 0 then chunk
         else trimmedBuf ^ chunk
-      val _ = oldLen
     in
       {
         source = #source s, encoding = #encoding s, versionMode = #versionMode s,
@@ -405,7 +450,7 @@ struct
         buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
         line = #line s, col = #col s, eof = #eof s,
         streamStartProduced = #streamStartProduced s, done = #done s,
-        tokens = #tokens s @ [tok], tokensTaken = #tokensTaken s,
+        tokens = qPush (#tokens s, tok), tokensTaken = #tokensTaken s,
         indent = #indent s, indents = #indents s, flowLevel = #flowLevel s,
         flowKinds = #flowKinds s,
         simpleKeys = #simpleKeys s, allowSimpleKey = #allowSimpleKey s,
@@ -418,9 +463,6 @@ struct
   fun insertTokenAt (sc : scanner, idxFromHead : int, tok : spanned_token) : unit =
     let
       val s = !(#st sc)
-      fun ins (0, xs) = tok :: xs
-        | ins (k, x :: xs) = x :: ins (k - 1, xs)
-        | ins (_, []) = [tok]
     in
       #st sc := {
         source = #source s, encoding = #encoding s, versionMode = #versionMode s,
@@ -430,7 +472,7 @@ struct
         buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
         line = #line s, col = #col s, eof = #eof s,
         streamStartProduced = #streamStartProduced s, done = #done s,
-        tokens = ins (idxFromHead, #tokens s), tokensTaken = #tokensTaken s,
+        tokens = qInsertAt (#tokens s, idxFromHead, tok), tokensTaken = #tokensTaken s,
         indent = #indent s, indents = #indents s, flowLevel = #flowLevel s,
         flowKinds = #flowKinds s,
         simpleKeys = #simpleKeys s, allowSimpleKey = #allowSimpleKey s,
@@ -543,7 +585,7 @@ struct
   fun checkDepth (sc : scanner, extra : int) : unit =
     let
       val s = !(#st sc)
-      val cur = #flowLevel s + List.length (#indents s) + extra
+      val cur = #flowLevel s + #2 (#indents s) + extra
     in
       case #maxDepth s of
         SOME lim =>
@@ -651,7 +693,7 @@ struct
         let
           val () = removePossibleSimpleKey sc
           val s2 = !(#st sc)
-          val tokNum = #tokensTaken s2 + List.length (#tokens s2)
+          val tokNum = #tokensTaken s2 + qLen (#tokens s2)
           val sk : simple_key = {
             tokenNumber = tokNum,
             required = required,
@@ -723,7 +765,7 @@ struct
       val s = !(#st sc)
     in
       if #done s then false
-      else if null (#tokens s) then true
+      else if qIsEmpty (#tokens s) then true
       else
         let
           val () = staleSimpleKeys sc
@@ -746,8 +788,8 @@ struct
               val p = curPos s
               val (prevIndent, restIndents) =
                 case #indents s of
-                  x :: xs => (x, xs)
-                | [] => (~1, [])
+                  (x :: xs, d) => (x, (xs, d - 1))
+                | ([], _) => (~1, ([], 0))
               val () = #st sc := {
                 source = #source s, encoding = #encoding s, versionMode = #versionMode s,
                 version11 = #version11 s, reportComments = #reportComments s,
@@ -756,7 +798,7 @@ struct
                 buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
                 line = #line s, col = #col s, eof = #eof s,
                 streamStartProduced = #streamStartProduced s, done = #done s,
-                tokens = #tokens s @ [(BlockEnd, mkSpan (#source s, p, p))],
+                tokens = qPush (#tokens s, (BlockEnd, mkSpan (#source s, p, p))),
                 tokensTaken = #tokensTaken s,
                 indent = prevIndent, indents = restIndents, flowLevel = #flowLevel s,
                 flowKinds = #flowKinds s,
@@ -780,6 +822,7 @@ struct
         let
           val () = checkDepth (sc, 1)
           val s2 = !(#st sc)
+          val (indList, indD) = #indents s2
         in
           #st sc := {
             source = #source s2, encoding = #encoding s2, versionMode = #versionMode s2,
@@ -790,7 +833,7 @@ struct
             line = #line s2, col = #col s2, eof = #eof s2,
             streamStartProduced = #streamStartProduced s2, done = #done s2,
             tokens = #tokens s2, tokensTaken = #tokensTaken s2,
-            indent = col0, indents = #indent s2 :: #indents s2, flowLevel = #flowLevel s2,
+            indent = col0, indents = (#indent s2 :: indList, indD + 1), flowLevel = #flowLevel s2,
             flowKinds = #flowKinds s2,
             simpleKeys = #simpleKeys s2, allowSimpleKey = #allowSimpleKey s2,
             adjacentValueAllowed = #adjacentValueAllowed s2,
@@ -1006,6 +1049,41 @@ struct
       loop ()
     end
 
+  fun isUriChar (c : char) : bool =
+    Ascii.isAlphaNum c
+    orelse c = #"-" orelse c = #"#" orelse c = #";" orelse c = #"/"
+    orelse c = #"?" orelse c = #":" orelse c = #"@" orelse c = #"&"
+    orelse c = #"=" orelse c = #"+" orelse c = #"$" orelse c = #","
+    orelse c = #"_" orelse c = #"." orelse c = #"!" orelse c = #"~"
+    orelse c = #"*" orelse c = #"'" orelse c = #"(" orelse c = #")"
+    orelse c = #"[" orelse c = #"]" orelse c = #"%"
+
+  fun isTagChar (c : char) : bool =
+    isUriChar c andalso c <> #"!" andalso c <> #"," andalso c <> #"["
+    andalso c <> #"]" andalso c <> #"{" andalso c <> #"}"
+
+  fun validateUriEscapes (sc : scanner, cat : YamlPos.error_category, code : string, s : string) : unit =
+    let
+      val n = String.size s
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i) in
+            if not (isUriChar c) then
+              scanError (!(#st sc), cat, code, "invalid URI character in tag")
+            else if c = #"%" then
+              if i + 2 >= n then
+                scanError (!(#st sc), cat, code, "incomplete percent-escape in tag URI")
+              else
+                case (Ascii.hexVal (String.sub (s, i + 1)), Ascii.hexVal (String.sub (s, i + 2))) of
+                  (SOME _, SOME _) => loop (i + 3)
+                | _ => scanError (!(#st sc), cat, code, "invalid hex digits in tag URI percent-escape")
+            else loop (i + 1)
+          end
+    in
+      loop 0
+    end
+
   (* ---- Directive scanning (%YAML, %TAG, reserved) ---- *)
 
   fun scanDirective (sc : scanner) : unit =
@@ -1063,9 +1141,9 @@ struct
           if String.size s = 0 then
             scanError (!(#st sc), YamlPos.Directive, "D003", "expected decimal digits in %YAML directive")
           else
-            case Int.fromString s of
-              SOME n => n
-            | NONE => scanError (!(#st sc), YamlPos.Directive, "D003", "invalid version number in %YAML directive")
+            (case (Int.fromString s handle Overflow => NONE) of
+               SOME n => n
+             | NONE => scanError (!(#st sc), YamlPos.Directive, "D003", "invalid version number in %YAML directive"))
         end
     in
       if dirName = "YAML" then
@@ -1148,20 +1226,27 @@ struct
           val () =
             if String.size prefix = 0 then
               scanError (!(#st sc), YamlPos.Directive, "D012", "empty prefix in %TAG directive")
-            else ()
+            else if String.sub (prefix, 0) <> #"!" andalso not (isTagChar (String.sub (prefix, 0))) then
+              scanError (!(#st sc), YamlPos.Directive, "D012", "invalid leading character in %TAG prefix")
+            else
+              validateUriEscapes (sc, YamlPos.Directive, "D012", prefix)
           val endP = curPos (!(#st sc))
           val () = finishDirectiveLine ()
         in
           pushToken (sc, (TagDirective (handleName, prefix), mkSpan (#source (!(#st sc)), startP, endP)))
         end
       else
-        (* Reserved directive: YAML 1.2.2 section 6.8 says ignore to EOL *)
+        (* Reserved directive: YAML 1.2.2 section 6.8 allows only before '---';
+           emit token so parser rejects misplaced directives or directives without '---'. *)
         let
           fun skipLine () =
-            if isBreakOrEofAt (sc, 0) then ignore (consumeLineBreak sc)
+            if isBreakOrEofAt (sc, 0) then ()
             else (ignore (forwardCp sc); skipLine ())
+          val () = skipLine ()
+          val endP = curPos (!(#st sc))
+          val _ = consumeLineBreak sc
         in
-          skipLine ()
+          pushToken (sc, (ReservedDirective dirName, mkSpan (#source (!(#st sc)), startP, endP)))
         end
     end
 
@@ -1199,19 +1284,6 @@ struct
     end
 
   (* ---- Tag scanning (!, !!, !local, !handle!suffix, !<verbatim>) ---- *)
-
-  fun isUriChar (c : char) : bool =
-    Ascii.isAlphaNum c
-    orelse c = #"-" orelse c = #"#" orelse c = #";" orelse c = #"/"
-    orelse c = #"?" orelse c = #":" orelse c = #"@" orelse c = #"&"
-    orelse c = #"=" orelse c = #"+" orelse c = #"$" orelse c = #","
-    orelse c = #"_" orelse c = #"." orelse c = #"!" orelse c = #"~"
-    orelse c = #"*" orelse c = #"'" orelse c = #"(" orelse c = #")"
-    orelse c = #"[" orelse c = #"]" orelse c = #"%"
-
-  fun isTagChar (c : char) : bool =
-    isUriChar c andalso c <> #"!" andalso c <> #"," andalso c <> #"["
-    andalso c <> #"]" andalso c <> #"{" andalso c <> #"}"
 
   fun percentDecode (sc : scanner, s : string) : string =
     let
@@ -1260,9 +1332,10 @@ struct
           val () = loop ()
           val uri = CharBuf.toString cb
           val () =
-            if String.size uri = 0 orelse uri = "!" orelse uri = "+" then
+            if String.size uri = 0 orelse uri = "!" then
               scanError (!(#st sc), YamlPos.Tag, "T005", "empty or invalid verbatim tag")
-            else ()
+            else
+              validateUriEscapes (sc, YamlPos.Tag, "T001", uri)
           val () =
             if not (isBlankOrBreakOrEofAt (sc, 0)) andalso
                not (#flowLevel (!(#st sc)) > 0 andalso isFlowIndicatorByte (peekByteAt (sc, 0))) then
@@ -1363,6 +1436,8 @@ struct
           else ()
         end
 
+      val headerEndPos = curPos (!(#st sc))
+
       (* Require whitespace before optional comment on header line *)
       val sawSpace = ref false
       val () =
@@ -1387,6 +1462,8 @@ struct
           ignore (consumeLineBreak sc)
         end
 
+      val lastContentEndPos = ref headerEndPos
+      val lastBreakBeforePos = ref headerEndPos
       val parentIndent = #indent (!(#st sc))
       val minIndent = Int.max (1, parentIndent + 1)
       val contentIndent = ref 0
@@ -1414,20 +1491,20 @@ struct
                 in
                   if isBreakAt (sc, 0) then
                     (if !spaces > !maxEmptySpaces then maxEmptySpaces := !spaces else ();
+                     lastBreakBeforePos := curPos (!(#st sc));
                      pushScalarStr (sc, leadingBreaks, consumeLineBreak sc);
                      detect ())
                   else if peekByteAt (sc, 0) < 0 then
-                    (if !spaces > 0 then
-                       (if !spaces > !maxEmptySpaces then maxEmptySpaces := !spaces else ();
-                        pushScalarStr (sc, leadingBreaks, "\n"))
-                     else ();
+                    (if !spaces > !maxEmptySpaces then maxEmptySpaces := !spaces else ();
                      contentIndent := Int.max (minIndent, !maxEmptySpaces))
                   else
                     let
                       val sp = !spaces
                       val minAuto = if parentIndent < 0 then 0 else parentIndent + 1
                     in
-                      if sp < minAuto then
+                      if sp = 0 andalso (checkDocStart sc orelse checkDocEnd sc) then
+                        contentIndent := Int.max (minIndent, !maxEmptySpaces)
+                      else if sp < minAuto then
                         if peekByteAt (sc, 0) = 0x09 then
                           scanError (!(#st sc), YamlPos.Syntax, "B006",
                                      "tab character cannot be used for block scalar indentation")
@@ -1475,7 +1552,8 @@ struct
           else if curCol0 < indentN then
             (* If this line is empty (only spaces < indentN before line break), it is an empty line of the scalar *)
             if isBreakAt (sc, 0) then
-              (pushScalarStr (sc, trailingBreaks, consumeLineBreak sc);
+              (lastBreakBeforePos := curPos (!(#st sc));
+               pushScalarStr (sc, trailingBreaks, consumeLineBreak sc);
                scanLines ())
             else
               (* Dedented non-empty line ends block scalar! *)
@@ -1484,7 +1562,8 @@ struct
             (* Line is at or past indentN *)
             if isBreakAt (sc, 0) then
               (* All-spaces empty line with >= indentN spaces: spaces past indentN are content! *)
-              (pushScalarStr (sc, trailingBreaks, consumeLineBreak sc);
+              (lastBreakBeforePos := curPos (!(#st sc));
+               pushScalarStr (sc, trailingBreaks, consumeLineBreak sc);
                scanLines ())
             else
               let
@@ -1523,6 +1602,9 @@ struct
                       readLineContent ()
                     end
                 val () = readLineContent ()
+                val posNow = curPos (!(#st sc))
+                val () = lastContentEndPos := posNow
+                val () = lastBreakBeforePos := posNow
                 val () = hadContent := true
                 val () = prevMoreIndented := isMoreIndented
                 val brk = consumeLineBreak sc
@@ -1551,8 +1633,11 @@ struct
              else ();
              pushScalarStr (sc, outCb, CharBuf.toString trailingBreaks))
 
-      val endP = curPos (!(#st sc))
-      val () = if #column endP > 1 then setLastEndedWithSpace (sc, true) else ()
+      val endP =
+        case !chomp of
+          YamlSchema.Keep => !lastBreakBeforePos
+        | _ => !lastContentEndPos
+      val () = if #col (!(#st sc)) > 1 then setLastEndedWithSpace (sc, true) else ()
       val style = if isFolded then YamlSchema.Folded else YamlSchema.Literal
     in
       pushToken (sc, (Scalar {
@@ -1696,10 +1781,24 @@ struct
               val () = forwardAscii (sc, 1)
             in
               if isBreakAt (sc, 0) then
-                (* Escaped line break: consume break and check leading spaces on next line *)
+                (* Escaped line break (YAML 1.2.2 [112] s-double-escaped): consume break
+                   and convert each subsequent l-empty line directly to a line feed. *)
                 let
                   val _ = consumeLineBreak sc
-                  val () = checkQuotedLineIndent ()
+                  fun skipEscapedEmpty () =
+                    let
+                      val () = checkQuotedLineIndent ()
+                      val () =
+                        if checkDocStart sc orelse checkDocEnd sc then
+                          scanError (!(#st sc), YamlPos.Syntax, "Q001", "document marker inside quoted scalar")
+                        else ()
+                    in
+                      if isBreakAt (sc, 0) then
+                        (pushScalarStr (sc, outCb, consumeLineBreak sc);
+                         skipEscapedEmpty ())
+                      else ()
+                    end
+                  val () = skipEscapedEmpty ()
                 in
                   loop ()
                 end
@@ -1796,7 +1895,29 @@ struct
       val outCb = CharBuf.new 32
       val spacesCb = CharBuf.new 16
       val breaksCb = CharBuf.new 16
+      val breakCount = ref 0
+      val firstBreakLen = ref 0
       val endPosRef = ref startP
+
+      fun flushPendingBreaks () =
+        if !breakCount > 0 orelse CharBuf.length spacesCb > 0 then
+          let
+            val brks = CharBuf.toString breaksCb
+            val spcs = CharBuf.toString spacesCb
+            val bc = !breakCount
+            val fbl = !firstBreakLen
+            val () = CharBuf.clear breaksCb
+            val () = CharBuf.clear spacesCb
+            val () = breakCount := 0
+            val () = firstBreakLen := 0
+          in
+            if bc > 0 then
+              if bc = 1 then pushScalarChar (sc, outCb, #" ")
+              else pushScalarStr (sc, outCb, String.extract (brks, fbl, NONE))
+            else
+              pushScalarStr (sc, outCb, spcs)
+          end
+        else ()
 
       fun loop () =
         let
@@ -1826,20 +1947,7 @@ struct
                       let
                         val chunk = String.substring (buf, p0, p1 - p0)
                       in
-                        if CharBuf.length breaksCb > 0 orelse CharBuf.length spacesCb > 0 then
-                          let
-                            val brks = CharBuf.toString breaksCb
-                            val spcs = CharBuf.toString spacesCb
-                            val () = CharBuf.clear breaksCb
-                            val () = CharBuf.clear spacesCb
-                          in
-                            if String.size brks > 0 then
-                              if String.size brks = 1 then pushScalarChar (sc, outCb, #" ")
-                              else pushScalarStr (sc, outCb, String.extract (brks, 1, NONE))
-                            else
-                              pushScalarStr (sc, outCb, spcs)
-                          end
-                        else ();
+                        flushPendingBreaks ();
                         forwardAscii (sc, p1 - p0);
                         pushScalarStr (sc, outCb, chunk);
                         endPosRef := curPos (!(#st sc));
@@ -1855,20 +1963,7 @@ struct
                         else if fl > 0 andalso isFlowIndicatorByte b then ()
                         else
                           let val (_, bytes) = forwardCp sc in
-                            if CharBuf.length breaksCb > 0 orelse CharBuf.length spacesCb > 0 then
-                              let
-                                val brks = CharBuf.toString breaksCb
-                                val spcs = CharBuf.toString spacesCb
-                                val () = CharBuf.clear breaksCb
-                                val () = CharBuf.clear spacesCb
-                              in
-                                if String.size brks > 0 then
-                                  if String.size brks = 1 then pushScalarChar (sc, outCb, #" ")
-                                  else pushScalarStr (sc, outCb, String.extract (brks, 1, NONE))
-                                else
-                                  pushScalarStr (sc, outCb, spcs)
-                              end
-                            else ();
+                            flushPendingBreaks ();
                             pushScalarStr (sc, outCb, bytes);
                             endPosRef := curPos (!(#st sc));
                             scanChars ()
@@ -1886,19 +1981,36 @@ struct
                       let
                         val brk = consumeLineBreak sc
                         val () = CharBuf.clear spacesCb
+                        val () = if !breakCount = 0 then firstBreakLen := String.size brk else ()
+                        val () = breakCount := !breakCount + 1
                         val () = pushScalarStr (sc, breaksCb, brk)
-                        val () =
-                          if fl = 0 andalso checkDocStart sc orelse checkDocEnd sc then ()
-                          else ()
                       in
                         if checkDocStart sc orelse checkDocEnd sc then ()
                         else
                           let
-                            fun skipLead () =
-                              if peekByteAt (sc, 0) = 0x20 then (forwardAscii (sc, 1); skipLead ())
-                              else if fl > 0 andalso peekByteAt (sc, 0) = 0x09 then (forwardAscii (sc, 1); skipLead ())
+                            val spCount = ref 0
+                            fun skipSpaces () =
+                              if peekByteAt (sc, 0) = 0x20 then
+                                (spCount := !spCount + 1; forwardAscii (sc, 1); skipSpaces ())
                               else ()
-                            val () = skipLead ()
+                            val () = skipSpaces ()
+                            val () =
+                              if fl > 0 then
+                                let
+                                  fun skipTabs () =
+                                    if peekByteAt (sc, 0) = 0x09 then (forwardAscii (sc, 1); skipTabs ())
+                                    else ()
+                                  val () = skipTabs ()
+                                  val nb = peekByteAt (sc, 0)
+                                  val ind = #indent (!(#st sc))
+                                in
+                                  if nb >= 0 andalso not (isBreakAt (sc, 0)) andalso nb <> Char.ord #"#"
+                                     andalso ind >= 0 andalso !spCount <= ind then
+                                    scanError (!(#st sc), YamlPos.Syntax, "F001",
+                                               "insufficient space indentation inside multiline flow scalar")
+                                  else ()
+                                end
+                              else ()
                           in
                             if isBreakAt (sc, 0) then scanSpaces ()
                             else ()
@@ -1919,9 +2031,9 @@ struct
                           (isBlankOrBreakOrEofAt (sc, 1)
                            orelse (fl > 0 andalso isFlowIndicatorByte (peekByteAt (sc, 1)))) then ()
                   else if fl > 0 andalso isFlowIndicatorByte b then ()
-                  else if CharBuf.length spacesCb = 0 andalso CharBuf.length breaksCb = 0 then ()
+                  else if CharBuf.length spacesCb = 0 andalso !breakCount = 0 then ()
                   else
-                    (if CharBuf.length breaksCb > 0 andalso fl = 0 then
+                    (if !breakCount > 0 andalso fl = 0 then
                        setAllowSimpleKey (sc, false)
                      else ();
                      loop ())
@@ -1933,11 +2045,11 @@ struct
 
       val () = loop ()
       val () =
-        if CharBuf.length spacesCb > 0 orelse CharBuf.length breaksCb > 0 then
+        if CharBuf.length spacesCb > 0 orelse !breakCount > 0 then
           setLastEndedWithSpace (sc, true)
         else ()
       val () =
-        if fl = 0 andalso CharBuf.length breaksCb > 0 then
+        if fl = 0 andalso !breakCount > 0 then
           setAllowSimpleKey (sc, true)
         else ()
     in
@@ -1991,7 +2103,7 @@ struct
         buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
         line = #line s, col = #col s, eof = #eof s,
         streamStartProduced = #streamStartProduced s, done = true,
-        tokens = #tokens s @ [(StreamEnd, mkSpan (#source s, p, p))],
+        tokens = qPush (#tokens s, (StreamEnd, mkSpan (#source s, p, p))),
         tokensTaken = #tokensTaken s,
         indent = #indent s, indents = #indents s, flowLevel = #flowLevel s,
         flowKinds = #flowKinds s,
@@ -2162,6 +2274,9 @@ struct
                 (if not (#allowSimpleKey s) then
                    scanError (s, YamlPos.Syntax, "B008", "mapping values are not allowed in this context")
                  else ();
+                 if #hasTabOnIndent s then
+                   scanError (s, YamlPos.Syntax, "B006", "tab character cannot be used for block mapping indentation")
+                 else ();
                  let val col0 = #col s - 1 in
                    if addIndent (sc, col0) then
                      let val p = curPos s in
@@ -2195,8 +2310,9 @@ struct
       val () = if adjAllowed then setAdjacentAllowed (sc, false) else ()
     in
       if b0 < 0 then fetchStreamEnd sc
-      else if b0 = Char.ord #"%" andalso #col s2 = 1 andalso fl = 0 then
-        scanDirective sc
+      else if b0 = Char.ord #"%" then
+        if #col s2 = 1 andalso fl = 0 then scanDirective sc
+        else scanError (s2, YamlPos.Syntax, "D018", "'%' directive indicator cannot start a plain scalar")
       else if checkDocStart sc then fetchDocIndicator (sc, true)
       else if checkDocEnd sc then fetchDocIndicator (sc, false)
       else if b0 = Char.ord #"[" then fetchFlowCollectionStart (sc, true)
@@ -2223,8 +2339,12 @@ struct
       else if b0 = Char.ord #"*" then scanAnchorOrAlias (sc, false)
       else if b0 = Char.ord #"&" then scanAnchorOrAlias (sc, true)
       else if b0 = Char.ord #"!" then scanTag sc
-      else if b0 = Char.ord #"|" andalso fl = 0 then scanBlockScalar (sc, false)
-      else if b0 = Char.ord #">" andalso fl = 0 then scanBlockScalar (sc, true)
+      else if b0 = Char.ord #"|" then
+        if fl = 0 then scanBlockScalar (sc, false)
+        else scanError (s2, YamlPos.Syntax, "F004", "'|' literal block scalar indicator is not allowed in flow context")
+      else if b0 = Char.ord #">" then
+        if fl = 0 then scanBlockScalar (sc, true)
+        else scanError (s2, YamlPos.Syntax, "F004", "'>' folded block scalar indicator is not allowed in flow context")
       else if b0 = Char.ord #"'" then scanFlowScalar (sc, false)
       else if b0 = Char.ord #"\"" then scanFlowScalar (sc, true)
       else if b0 = Char.ord #"@" orelse b0 = Char.ord #"`" then
@@ -2241,10 +2361,30 @@ struct
       fun fill () =
         if needMoreTokens sc then (fetchMoreTokens sc; fill ()) else ()
       val () = fill ()
+      val s = !(#st sc)
     in
-      case #tokens (!(#st sc)) of
-        t :: _ => t
-      | [] => scanError (!(#st sc), YamlPos.Syntax, "Y002", "unexpected empty token stream")
+      case qPeek (#tokens s) of
+        SOME (t, q') =>
+          (if null (#front (#tokens s)) then
+             #st sc := {
+               source = #source s, encoding = #encoding s, versionMode = #versionMode s,
+               version11 = #version11 s, reportComments = #reportComments s,
+               maxDepth = #maxDepth s, maxScalarBytes = #maxScalarBytes s,
+               maxSimpleKeyBytes = #maxSimpleKeyBytes s,
+               buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
+               line = #line s, col = #col s, eof = #eof s,
+               streamStartProduced = #streamStartProduced s, done = #done s,
+               tokens = q', tokensTaken = #tokensTaken s,
+               indent = #indent s, indents = #indents s, flowLevel = #flowLevel s,
+               flowKinds = #flowKinds s,
+               simpleKeys = #simpleKeys s, allowSimpleKey = #allowSimpleKey s,
+               adjacentValueAllowed = #adjacentValueAllowed s,
+               lastEndedWithSpace = #lastEndedWithSpace s,
+               lastTokenLine = #lastTokenLine s, hasTabOnIndent = #hasTabOnIndent s
+             }
+           else ();
+           t)
+      | NONE => scanError (s, YamlPos.Syntax, "Y002", "unexpected empty token stream")
     end
 
   fun consumeToken (sc : scanner) : spanned_token =
@@ -2252,8 +2392,8 @@ struct
       val tok = peekToken sc
       val s = !(#st sc)
     in
-      case #tokens s of
-        t :: rest =>
+      case qPop (#tokens s) of
+        SOME (t, q') =>
           (#st sc := {
              source = #source s, encoding = #encoding s, versionMode = #versionMode s,
              version11 = #version11 s, reportComments = #reportComments s,
@@ -2262,7 +2402,7 @@ struct
              buf = #buf s, pos = #pos s, baseOffset = #baseOffset s,
              line = #line s, col = #col s, eof = #eof s,
              streamStartProduced = #streamStartProduced s, done = #done s,
-             tokens = rest, tokensTaken = #tokensTaken s + 1,
+             tokens = q', tokensTaken = #tokensTaken s + 1,
              indent = #indent s, indents = #indents s, flowLevel = #flowLevel s,
              flowKinds = #flowKinds s,
              simpleKeys = #simpleKeys s, allowSimpleKey = #allowSimpleKey s,
@@ -2271,6 +2411,6 @@ struct
              lastTokenLine = #lastTokenLine s, hasTabOnIndent = #hasTabOnIndent s
            };
            t)
-      | [] => tok
+      | NONE => tok
     end
 end

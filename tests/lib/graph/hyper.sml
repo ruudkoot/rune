@@ -56,10 +56,51 @@ struct
           GraphHyper.addHyperedge (h, {sources = [99], targets = [], data = 0})))
     end
 
+  fun testEmptySingletonAndOverlapEdgeCases () =
+    let
+      val hEmpty = GraphHyper.empty GraphHyper.Undirected
+      val h = GraphHyper.fromHyperedges GraphHyper.Undirected {
+        nodes = ["a", "b", "c"],
+        hyperedges = [
+          {sources = [], targets = [], data = "empty"},
+          {sources = [1, 1], targets = [], data = "singleton"},
+          {sources = [0, 1], targets = [1, 2], data = "both"}
+        ]
+      }
+      val cg = GraphHyper.toCliqueGraph h
+      val lg = GraphHyper.toLeviBipartite h
+
+      val hd = GraphHyper.fromHyperedges GraphHyper.Directed {
+        nodes = [0, 1],
+        hyperedges = [{sources = [0, 1, 0], targets = [0, 1], data = 7}]
+      }
+      val cgd = GraphHyper.toCliqueGraph hd
+      val lgd = GraphHyper.toLeviBipartite hd
+    in
+      check ("empty hypergraph has 0 nodes/hyperedges and empty expansions",
+        GraphHyper.nodeCount hEmpty = 0 andalso GraphHyper.hyperedgeCount hEmpty = 0
+        andalso Graph.nodeCount (GraphHyper.toCliqueGraph hEmpty) = 0
+        andalso Graph.nodeCount (GraphHyper.toStarGraph hEmpty) = 0);
+      check ("empty and singleton hyperedges deduplicated cleanly",
+        null (GraphHyper.hyperedgeNodes (h, 0))
+        andalso GraphHyper.hyperedgeNodes (h, 1) = [1]
+        andalso GraphHyper.hyperedgeNodes (h, 2) = [0, 1, 2]);
+      check ("clique graph adds 0 + 0 + 3 = 3 edges and Levi adds 0 + 1 + 3 = 4 edges",
+        Graph.edgeCount cg = 3 andalso Graph.nodeCount lg = 6 andalso Graph.edgeCount lg = 4);
+      check ("directed overlapping sources/targets skips self-loops in clique and keeps both in Levi",
+        Graph.edgeCount cgd = 2 andalso Graph.edgeCount lgd = 4);
+      check ("out-of-range queries raise InvalidNode / InvalidEdge",
+        raisesCode GraphError.InvalidNode (fn () => GraphHyper.nodeLabel (h, 9))
+        andalso raisesCode GraphError.InvalidNode (fn () => GraphHyper.incidentHyperedges (h, ~1))
+        andalso raisesCode GraphError.InvalidEdge (fn () => GraphHyper.hyperedgeInfo (h, 9))
+        andalso raisesCode GraphError.InvalidEdge (fn () => GraphHyper.hyperedgeNodes (h, ~1)))
+    end
+
   val tests =
     Test.describe "graph/hyper"
       [Test.it "undirected-hypergraph" testUndirectedHypergraph,
-       Test.it "directed-hypergraph" testDirectedHypergraph]
+       Test.it "directed-hypergraph" testDirectedHypergraph,
+       Test.it "empty-singleton-and-overlap-edge-cases" testEmptySingletonAndOverlapEdgeCases]
 end
 
 structure GraphHyperTestsMain =

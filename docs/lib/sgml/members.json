@@ -412,7 +412,7 @@
    ]
   },
   "SGML_CATALOG": {
-   "doc": "OASIS TR 9401:1997 (SGML Open Catalog) parser and resolver, ISO 8879\nClause 10.2.2 Formal Public Identifier (FPI) parser/validator, and offline\nISO 8879 entity-set bridge over `lib/entities`.\n\n",
+   "doc": "OASIS TR 9401:1997 SGML Open Catalog parser and resolver, plus ISO 8879\nFormal Public Identifier (FPI) and offline entity-set support.\n\n",
    "page": "sig/SGML_CATALOG.md",
    "members": [
     {
@@ -1116,7 +1116,7 @@
    ]
   },
   "SGML_DECL": {
-   "doc": "Complete ISO 8879:1986 + Amendment 1 + TC1 (Annex J) + TC2 (Annex K WebSGML)\nSGML Declaration representation, parser, serializer, and curated built-in\ndeclarations.\n\n",
+   "doc": "ISO 8879 SGML Declaration representation, parser, serializer, and curated\nbuilt-in declarations.\n\nSupports ISO 8879:1986, Amendment 1, TC1 (Annex J extended naming), and TC2\n(Annex K WebSGML).\n\n",
    "page": "sig/SGML_DECL.md",
    "members": [
     {
@@ -1723,7 +1723,7 @@
    ]
   },
   "SGML_DTD": {
-   "doc": "Full ISO 8879 DTD &amp; LPD representation: element content models (including\nAND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15\nattribute types &amp; 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`),\nall entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs.\n\n",
+   "doc": "Full ISO 8879 DTD and Link Process Definition (LPD) representation and\nstandalone DTD compiler.\n\nCovers element content models (including `&`, inclusions, exclusions, RANK,\nand DATATAG), all 15 attribute types and 6 defaults, entities, notations,\nSHORTREF/USEMAP, and LINKTYPEs.\n\n",
    "page": "sig/SGML_DTD.md",
    "members": [
     {
@@ -1953,7 +1953,7 @@
    ]
   },
   "SGML_PATH": {
-   "doc": "Structural addressing over SGML trees and lossless CST documents: `#id`\n(`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based\ninteger `treeloc` coordinates for future HyTime/DSSSL alignment.\n\n",
+   "doc": "Structural addressing over SGML trees and lossless CST documents.\n\nSupports `#id` (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`,\nand 1-based integer `treeloc` coordinates for future HyTime/DSSSL alignment.\n\n",
    "page": "sig/SGML_PATH.md",
    "members": [
     {

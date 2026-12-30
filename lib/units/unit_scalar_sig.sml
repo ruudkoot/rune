@@ -1,6 +1,7 @@
-(* Scalar numeric domain contract for functorized physical quantities
-   (`QuantityFn`) supporting IEEE-754 `real`, exact `Rational.t`, and
-   caller-defined numeric rings or fields.
+(* Scalar numeric domain contract for functorized physical quantities.
+
+   Supports IEEE-754 `real`, exact `Rational.t`, and caller-defined numeric
+   rings or fields via `QuantityFn`.
 
    Area: Science and engineering *)
 signature UNIT_SCALAR =

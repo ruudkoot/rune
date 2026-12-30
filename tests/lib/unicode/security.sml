@@ -191,13 +191,28 @@ struct
                   S.resolvedScripts (s [0x3006, 0x5207]) = SOME ["Hanb", "Hani", "Hntl", "Jpan", "Kore"]);
      Expect.that ("resolvedScripts of Common", S.resolvedScripts "123" = NONE andalso S.resolvedScripts "" = NONE))
 
+  fun beyond () =
+    let
+      val big = case Int.maxInt of SOME m => [m] | NONE => []
+      val small = case Int.minInt of SOME m => [m] | NONE => []
+      val ns = [~1, ~0x41, 0x110000, 0x200000] @ big @ small
+    in
+      Expect.that ("out-of-range types are [NotCharacter]",
+                   List.all (fn c => S.types c = [S.NotCharacter]) ns);
+      Expect.that ("out-of-range status is Restricted",
+                   List.all (fn c => S.status c = S.Restricted) ns);
+      Expect.that ("out-of-range scripts are SOME [\"Zzzz\"]",
+                   List.all (fn c => S.scripts c = SOME ["Zzzz"]) ns)
+    end
+
   val tests =
     Test.describe "unicode/security"
       [Test.it "types" (everyCodePoint ("types", fn c => S.types c = Array.sub (types, c))),
        Test.it "status" (everyCodePoint ("status", fn c => S.status c = Array.sub (status, c))),
        Test.it "scripts" (everyCodePoint ("scripts", fn c => S.scripts c = augmented c)),
        Test.it "skeletons" (everyCodePoint ("skeleton", sameSkeleton)),
-       Test.it "strings" strings]
+       Test.it "strings" strings,
+       Test.it "beyond" beyond]
 end
 
 structure SecurityMain = Main (struct val name = "unicode/security" val tests = SecurityTest.tests end)

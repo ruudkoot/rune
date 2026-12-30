@@ -21,11 +21,12 @@ structure PrettyRepl :> PRETTY_REPL
 | --- | --- | --- |
 | [`PrettyRepl`](../str/PrettyRepl.md) | Shared bridge converting Pretty.doc layouts into Compiler.pretty trees with Unicode DisplayWidth.columns measurement. | [lib/pretty/repl/pretty\_repl.sml](../../../../lib/pretty/repl/pretty_repl.sml) |
 
-Shared bridge converting [`Pretty.doc`](../../pretty/sig/PRETTY.md#type-doc) layouts into Rune [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty)
-trees with exact Unicode [`DisplayWidth.columns`](../../unicode/sig/DISPLAY_WIDTH.md#val-columns) measurement, shared by all
-library `*Repl` modules (`TensorRepl`, `SparseRepl`, `StatsRepl`, `MlRepl`,
-`NnRepl`, `FftRepl`, `AutogradRepl`, `RelRepl`, `CubeRepl`, `ChemRepl`,
-`MeshRepl`, `NlpRepl`, `UnitsRepl`, and `MathRepl`).
+Bridge converting [`Pretty.doc`](../../pretty/sig/PRETTY.md#type-doc) layouts into [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) trees
+with Unicode [`DisplayWidth.columns`](../../unicode/sig/DISPLAY_WIDTH.md#val-columns) measurement.
+
+Shared by library `*Repl` modules (`TensorRepl`, `SparseRepl`, `StatsRepl`,
+`MlRepl`, `NnRepl`, `FftRepl`, `AutogradRepl`, `RelRepl`, `CubeRepl`,
+`ChemRepl`, `MeshRepl`, `NlpRepl`, `UnitsRepl`, and `MathRepl`).
 
 **Equivalents** Poly/ML `PolyML.PrettyBlock` / `PolyML.addPrettyPrinter`;
 OCaml `Format` printers in `utop`.
@@ -49,7 +50,8 @@ end
 val textNode : string -> Compiler.pretty
 ```
 
-`textNode s` builds a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) text leaf annotated with `DisplayWidth.columns s` whenever display width differs from byte length.
+`textNode s` builds a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) text leaf annotated with
+`DisplayWidth.columns s` whenever display width differs from byte length.
 
 ### <a name="val-doctoprettywith"></a>`docToPrettyWith`
 
@@ -57,7 +59,11 @@ val textNode : string -> Compiler.pretty
 val docToPrettyWith : {width : int, roleName : 'role -> string} -> 'role Pretty.doc -> Compiler.pretty
 ```
 
-`docToPrettyWith {width, roleName} doc` lays out `doc` at `width` columns and converts every text piece and annotation via `roleName` into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree.
+`docToPrettyWith {width, roleName} doc` lays out `doc` at `width` columns
+and converts text and role annotations into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree.
+
+Non-positive `width` values are clamped to `0`, and empty role blocks
+are omitted.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -70,7 +76,10 @@ val docToPrettyWith : {width : int, roleName : 'role -> string} -> 'role Pretty.
 val unitDocToPrettyWith : int -> unit Pretty.doc -> Compiler.pretty
 ```
 
-`unitDocToPrettyWith width doc` lays out an unstyled `unit Pretty.doc` at `width` columns into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree with accurate Unicode column widths.
+`unitDocToPrettyWith width doc` lays out an unstyled `unit Pretty.doc` at
+`width` columns into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree with Unicode column widths.
+
+Non-positive `width` values are clamped to `0`.
 
 ### <a name="val-unitdoctopretty"></a>`unitDocToPretty`
 
@@ -78,7 +87,8 @@ val unitDocToPrettyWith : int -> unit Pretty.doc -> Compiler.pretty
 val unitDocToPretty : unit Pretty.doc -> Compiler.pretty
 ```
 
-`unitDocToPretty doc` renders `doc` at default REPL width (`80` columns) into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree.
+`unitDocToPretty doc` renders `doc` at default REPL width (`80` columns)
+into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree.
 
 ### <a name="val-defaultwidth"></a>`defaultWidth`
 

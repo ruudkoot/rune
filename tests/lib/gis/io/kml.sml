@@ -220,12 +220,47 @@ struct
         | _ => false)
     end
 
+  fun testAuditRegressions () =
+    let
+      val sciKml = Kml.parse "<kml><Placemark><Point><coordinates>1.e1,2.e1,1.e2</coordinates></Point></Placemark></kml>"
+      val sciGeom = Kml.toGeoGeom sciKml
+      val gxTrackXml =
+        "<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:gx=\"http://www.google.com/kml/ext/2.2\">" ^
+        "<Placemark><name>Flight</name><gx:Track>" ^
+        "<when>2026-01-01T00:00:00Z</when><when>2026-01-01T00:01:00Z</when>" ^
+        "<gx:coord>4.9 52.3 10</gx:coord><gx:coord>5.0 52.4 20</gx:coord>" ^
+        "</gx:Track></Placemark></kml>"
+      val gxGeom = Kml.toGeoGeom (Kml.parse gxTrackXml)
+      val partLim : GisLimits.limits = {
+        maxCoords = 100, maxRings = 16, maxParts = 2, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+      }
+      val manyPlacemarks = "<kml><Placemark/><Placemark/><Placemark/></kml>"
+      val traversalKmz = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "../doc.kml", data = Byte.stringToBytes "<kml/>"}
+      ]
+    in
+      check ("1.e1,2.e1,1.e2 parsed as (10,20,100)",
+        G.equalsExact 1.0e~9 (sciGeom, G.withSrid (SOME 4326) (G.point (G.xyz (10.0, 20.0, 100.0)))));
+      check ("gx:Track decoded as 3D LineString with 2 points",
+        G.geomTypeName gxGeom = "LineString" andalso G.coordCount gxGeom = 2 andalso #dim gxGeom = G.XYZ);
+      raises ("rejects trailing junk in KML coordinate", isCode E.FormatError, fn () =>
+        ignore (Kml.parse "<kml><Placemark><Point><coordinates>10.5abc,20</coordinates></Point></Placemark></kml>"));
+      raises ("rejects <4-coord LinearRing", isCode E.FormatError, fn () =>
+        ignore (Kml.parse "<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>"));
+      raises ("enforces maxParts on empty Placemarks", isCode E.LimitExceeded, fn () =>
+        ignore (Kml.parseWith {limits = partLim} manyPlacemarks));
+      raises ("rejects path traversal entry in KMZ", isCode E.FormatError, fn () =>
+        ignore (Kml.fromKmzBytes traversalKmz))
+    end
+
   val tests =
     Test.describe "gis/io/kml"
       [Test.it "kml-2.2-roundtrip" testKml22RoundTrip,
        Test.it "kmz-roundtrip-and-root" testKmzRoundTripAndRootSelection,
        Test.it "geogeom-all-types" testGeoGeomAllTypes,
-       Test.it "errors-and-bombs" testErrorsAndBombs]
+       Test.it "errors-and-bombs" testErrorsAndBombs,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisKmlMain = Main (struct val name = "gis/io/kml" val tests = GisKmlTests.tests end)

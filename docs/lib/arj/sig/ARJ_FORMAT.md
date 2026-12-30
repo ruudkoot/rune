@@ -21,9 +21,11 @@ structure ArjFormat :> ARJ_FORMAT
 | --- | --- | --- |
 | [`ArjFormat`](../str/ArjFormat.md) | ARJ wire-format types, main/local header codecs, extended header sub-blocks, DOS/Unix timestamp dispatch via `ArchiveTime`, and path hygiene via `ArchivePath`. | [lib/arj/arj\_format.sml](../../../../lib/arj/arj_format.sml) |
 
-ARJ wire-format types, main/local header codecs, extended header sub-blocks
-(`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless [`ExtUnknown`](#con-extunknown)),
-DOS/Unix timestamp dispatch via [`ArchiveTime`](../../archive/str/ArchiveTime.md), and path safety via [`ArchivePath`](../../archive/str/ArchivePath.md).
+ARJ wire-format types, main and local header codecs, and extended headers.
+
+Covers `'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless
+[`ExtUnknown`](#con-extunknown), DOS/Unix timestamp dispatch via [`ArchiveTime`](../../archive/str/ArchiveTime.md), and path safety
+via [`ArchivePath`](../../archive/str/ArchivePath.md).
 
 ## Contents
 
@@ -764,7 +766,10 @@ val decodeExtHeader : Word8.word * Word8Vector.vector -> ext_header
 val encodeMainHeader : {header : main_header, encoding : Encoding.scheme} -> Word8Vector.vector
 ```
 
-`encodeMainHeader {header, encoding}` serializes a complete Main Archive Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).
+`encodeMainHeader {header, encoding}` serializes a Main Archive Header block.
+
+Includes the signature, basic header, CRC-32, extended headers, and `0x0000`
+terminator.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -777,7 +782,10 @@ val encodeMainHeader : {header : main_header, encoding : Encoding.scheme} -> Wor
 val encodeLocalHeader : {header : local_header, encoding : Encoding.scheme} -> Word8Vector.vector
 ```
 
-`encodeLocalHeader {header, encoding}` serializes a complete Local File Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).
+`encodeLocalHeader {header, encoding}` serializes a Local File Header block.
+
+Includes the signature, basic header, CRC-32, extended headers, and `0x0000`
+terminator.
 
 | Field | Type | Description |
 | --- | --- | --- |

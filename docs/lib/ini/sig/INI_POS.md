@@ -21,13 +21,12 @@ structure IniPos :> INI_POS
 | --- | --- | --- |
 | [`IniPos`](../str/IniPos.md) |  | [lib/ini/ini\_pos.sml](../../../../lib/ini/ini_pos.sml) |
 
-Source positions, spans, and structured diagnostics for INI lexing,
-parsing, encoding conversion, interpolation, path lookup, lossless editing,
-and emission.
+Source positions, spans, and structured diagnostics for INI parsing,
+encoding, interpolation, path lookup, lossless editing, and emission.
 
-Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte INI inputs
-works without overflow or heap allocation. Line and column numbers are
-1-based, with columns counted in Unicode scalar values.
+Byte offsets use [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) via [`SourcePos.pos`](../../source/sig/SOURCE_POS.md#type-pos) so streaming multi-gigabyte
+INI inputs works without overflow. Line and column numbers are 1-based, with
+columns counted in Unicode scalar values.
 
 ## Interface
 

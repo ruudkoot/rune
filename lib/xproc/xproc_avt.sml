@@ -39,8 +39,24 @@ struct
        expand : bool,
        nsCtx0 : (string * string) list,
        baseUriOpt : Uri.t option,
+       excludePrefOpt : string option,
        nodes : Xml.node list) : Xdm.node list =
     let
+      fun parseExcludeSpec (nsCtx : (string * string) list, rawOpt : string option) : bool * string list =
+        case rawOpt of
+          NONE => (false, [])
+        | SOME raw =>
+            let
+              val toks = splitTokens raw
+              val hasAll = List.exists (fn t => t = "#all") toks
+              val uris =
+                List.mapPartial (fn t =>
+                  if t = "#all" then NONE
+                  else if t = "#default" then resolveNsPrefix (nsCtx, "")
+                  else resolveNsPrefix (nsCtx, t)
+                ) toks
+            in (hasAll, uris) end
+      val (initExclAll, initExclUris) = parseExcludeSpec (nsCtx0, excludePrefOpt)
       fun expandText (sc, exp, s) : Xdm.node list =
         if not exp then
           if s = "" then [] else [Xdm.makeText s]
@@ -76,7 +92,7 @@ struct
             List.concat (List.map evalPart parts)
           end
 
-      fun expandNode (sc, exp, nsCtx, bu, nd) : Xdm.node list =
+      fun expandNode (sc, exp, nsCtx, bu, exclAll, exclUris, nd) : Xdm.node list =
         case nd of
           Xml.Text s => expandText (sc, exp, s)
         | Xml.Comment s => [Xdm.makeComment s]
@@ -85,12 +101,20 @@ struct
         | Xml.Element el =>
             let
               val nsCtx' = collectNsCtx (nsCtx, el)
-              val sc' = buildStaticContext (nsCtx', Option.map Uri.toString bu)
+              val bu' =
+                case attrOfNs (el, XmlName.xmlNamespace, "base") of
+                  NONE => bu
+                | SOME rel =>
+                    (SOME (resolveUriStr (Option.map Uri.toString bu, rel)) handle _ => bu)
+              val sc' = buildStaticContext (nsCtx', Option.map Uri.toString bu')
               val exp' =
                 case attrOfNs (el, pNs, "expand-text") of
                   SOME v => parseBoolAttr ("p:expand-text", v)
                 | NONE => exp
-              (* Drop p:expand-text / p:inline-expand-text attributes from inline elements *)
+              val (addAll, addUris) = parseExcludeSpec (nsCtx', attrOfNs (el, pNs, "exclude-inline-prefixes"))
+              val exclAll' = exclAll orelse addAll
+              val exclUris' = addUris @ exclUris
+              (* Drop p:expand-text / p:inline-expand-text / p:exclude-inline-prefixes attributes from inline elements *)
               val keptAttrs =
                 List.filter (fn a =>
                   not (#uri (#name a) = SOME pNs andalso
@@ -104,24 +128,28 @@ struct
                     name = #name a,
                     value = evalString (sc', dc, exp', #value a)
                   }) keptAttrs
+              fun isUsedUri u =
+                (#uri (#name el) = SOME u) orelse
+                List.exists (fn a => #uri (#name a) = SOME u) keptAttrs
               val xdmNs =
                 List.mapPartial (fn (d : XmlStream.ns_decl) =>
                   if #uri d = pNs orelse #prefix d = SOME "xml" then NONE
+                  else if (exclAll' orelse List.exists (fn u => u = #uri d) exclUris') andalso not (isUsedUri (#uri d)) then NONE
                   else SOME (#prefix d, #uri d)
                 ) (#namespaces el)
               val xdmChildren =
-                List.concat (List.map (fn ch => expandNode (sc', exp', nsCtx', bu, ch)) (#children el))
+                List.concat (List.map (fn ch => expandNode (sc', exp', nsCtx', bu', exclAll', exclUris', ch)) (#children el))
               val xdmEl = Xdm.makeElement {
                 name = #name el,
                 attributes = xdmAttrs,
                 namespaces = xdmNs,
                 children = xdmChildren,
-                baseUri = bu
+                baseUri = bu'
               }
             in
               [xdmEl]
             end
     in
-      List.concat (List.map (fn nd => expandNode (sc0, expand, nsCtx0, baseUriOpt, nd)) nodes)
+      List.concat (List.map (fn nd => expandNode (sc0, expand, nsCtx0, baseUriOpt, initExclAll, initExclUris, nd)) nodes)
     end
 end

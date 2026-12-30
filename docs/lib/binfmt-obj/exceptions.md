@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `BinfmtError.Error`: [`sectionDataDecompressed`](sig/BINFMT_ELF_COMPRESSED.md#val-sectiondatadecompressed) of BINFMT_ELF_COMPRESSED, [`parse`](sig/BINFMT_OBJ.md#val-parse) of BINFMT_OBJ, [`parseFile`](sig/BINFMT_OBJ.md#val-parsefile) of BINFMT_OBJ, [`buildObject`](sig/BINFMT_OBJ.md#val-buildobject) of BINFMT_OBJ, [`linkElf64`](sig/BINFMT_OBJ.md#val-linkelf64) of BINFMT_OBJ, [`parse`](sig/BINFMT_WASM.md#val-parse) of BINFMT_WASM, [`encode`](sig/BINFMT_WASM.md#val-encode) of BINFMT_WASM
 
 ---
 

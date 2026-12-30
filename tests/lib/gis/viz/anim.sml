@@ -168,11 +168,63 @@ struct
         andalso Image.height partialImg = #height (List.hd rectsOne))
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val sq = Wkt.fromString "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))"
+      val badMorphFn = fn () =>
+        GA.morphProjFrames {
+          frames = 2,
+          fromParams = {
+            lon0Deg = 0.0, lat0Deg = 0.0, rollDeg = 0.0,
+            extent = SOME {minX = 10.0, minY = 0.0, maxX = ~10.0, maxY = 10.0}
+          },
+          toParams = {
+            lon0Deg = 10.0, lat0Deg = 0.0, rollDeg = 0.0,
+            extent = NONE
+          },
+          easing = GA.EaseLinear,
+          baseMap = GM.withSize (120.0, 80.0) GM.empty
+        }
+      val extremeFrames = GA.temporalChoroplethFrames {
+        frames = 3,
+        layerId = "ts",
+        features = [
+          {
+            id = "A", geometry = sq,
+            series = [(1.0e308, 1.0e308), (nan, 5.0), (~1.0e308, ~1.0e308)]
+          }
+        ],
+        colorScale = VizScale.Sequential ColorPalette.viridis,
+        domain = (~1.0e308, 1.0e308),
+        noDataColor = Color.black,
+        noDataLabel = NONE,
+        legendTitle = NONE,
+        precision = NONE,
+        stroke = NONE,
+        strokeWidthPt = 0.5,
+        easing = GA.EaseLinear,
+        baseMap = GM.withLegend GM.LegendNone (GM.withSize (120.0, 80.0) GM.empty)
+      }
+      val cmA = GM.compile (GM.withLegend GM.LegendNone (GM.withSize (120.0, 80.0) GM.empty))
+      val cmB = GM.compile (GM.withBackground (SOME Color.black) (GM.withLegend GM.LegendNone (GM.withSize (120.0, 80.0) GM.empty)))
+      val rectsHuge = GA.dirtyRectsPx {dpi = 1.0e20, padPt = 1.0e20} (cmA, cmB)
+      val rectsNan = GA.dirtyRectsPx {dpi = nan, padPt = nan} (cmA, cmB)
+    in
+      raises ("morphProjFrames rejects inverted extent upfront", isErr E.InvalidGeometry, badMorphFn);
+      check ("temporalChoroplethFrames handles extreme/NaN timestamps without overflow",
+        Vector.length extremeFrames = 3);
+      check ("dirtyRectsPx clamps huge and NaN dpi/padPt without Overflow",
+        List.length rectsHuge = 1 andalso List.length rectsNan = 1
+        andalso #width (List.hd rectsHuge) > 0 andalso #height (List.hd rectsHuge) > 0)
+    end
+
   val tests =
     Test.describe "gis/viz/anim"
       [Test.it "easing-and-sampling" testEasingAndSampling,
        Test.it "globe-morph-temporal" testGlobeMorphAndTemporalChoropleth,
-       Test.it "mapDiff-and-dirtyRectsPx" testMapDiffAndDirtyRectsPx]
+       Test.it "mapDiff-and-dirtyRectsPx" testMapDiffAndDirtyRectsPx,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizAnimMain = Main (struct val name = "gis/viz/anim" val tests = GisVizAnimTests.tests end)

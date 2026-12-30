@@ -405,7 +405,7 @@
      "kind": "val",
      "name": "withTokens",
      "spec": "val withTokens : token vector -> t -> t",
-     "doc": "`withTokens toks doc` returns `doc` with its token vector replaced by `toks`.\n\n**Raises** `NlpError.Error` with `Format` if any token span exceeds `text doc`.\n\n",
+     "doc": "`withTokens toks doc` returns `doc` with its token vector replaced by `toks`.\n\n**Raises** `NlpError.Error` with `Format` if any token span exceeds `text doc`\nor existing sentence/entity token ranges exceed `toks`.\n\n",
      "page": "sig/NLP_DOC.md#val-withtokens"
     },
     {
@@ -648,28 +648,28 @@
      "kind": "val",
      "name": "wer",
      "spec": "val wer : {ref : string list, hyp : string list} -> error_rate_result",
-     "doc": "`wer {ref, hyp}` computes Word Error Rate, `S/I/D/H/N` counts, and edit alignment.\n\n**Example** `#substitutions (#counts (NlpEval.wer {ref = [\"the\", \"cat\"], hyp = [\"the\", \"dog\"]})) = 1`\n\n",
+     "doc": "`wer {ref, hyp}` computes Word Error Rate, `S/I/D/H/N` counts, and edit alignment.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if the alignment DP matrix exceeds resource bounds.\n\n**Example** `#substitutions (#counts (NlpEval.wer {ref = [\"the\", \"cat\"], hyp = [\"the\", \"dog\"]})) = 1`\n\n",
      "page": "sig/NLP_EVAL.md#val-wer"
     },
     {
      "kind": "val",
      "name": "werCorpus",
      "spec": "val werCorpus : (string list * string list) list -> {rate : real, counts : edit_counts}",
-     "doc": "`werCorpus pairs` computes corpus-level Word Error Rate across `(ref, hyp)` pairs.\n\n**Example** `Real.abs (#rate (NlpEval.werCorpus [([\"a\", \"b\"], [\"a\", \"c\"])]) - 0.5) < 1e~9`\n\n",
+     "doc": "`werCorpus pairs` computes corpus-level Word Error Rate across `(ref, hyp)` pairs.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if any sequence exceeds `NlpLimits.defaults`.\n\n**Example** `Real.abs (#rate (NlpEval.werCorpus [([\"a\", \"b\"], [\"a\", \"c\"])]) - 0.5) < 1e~9`\n\n",
      "page": "sig/NLP_EVAL.md#val-wercorpus"
     },
     {
      "kind": "val",
      "name": "cer",
      "spec": "val cer : {ref : string, hyp : string} -> error_rate_result",
-     "doc": "`cer {ref, hyp}` computes Character Error Rate over Unicode scalars and edit alignment.\n\n**Example** `Real.abs (#rate (NlpEval.cer {ref = \"cat\", hyp = \"car\"}) - (1.0 / 3.0)) < 1e~9`\n\n",
+     "doc": "`cer {ref, hyp}` computes Character Error Rate over Unicode scalars and edit alignment.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if the alignment DP matrix exceeds resource bounds.\n\n**Example** `Real.abs (#rate (NlpEval.cer {ref = \"cat\", hyp = \"car\"}) - (1.0 / 3.0)) < 1e~9`\n\n",
      "page": "sig/NLP_EVAL.md#val-cer"
     },
     {
      "kind": "val",
      "name": "classificationMetrics",
      "spec": "val classificationMetrics : {gold : string list, pred : string list} -> classification_report",
-     "doc": "`classificationMetrics {gold, pred}` computes accuracy, F1 scores, confusion matrix, and kappa.\n\n**Raises** `NlpError.Error` with `Format` if lists are empty or differ in length.\n\n**Example** `#kappa (NlpEval.classificationMetrics {gold = [\"A\", \"B\"], pred = [\"A\", \"B\"]}) > 0.99`\n\n",
+     "doc": "`classificationMetrics {gold, pred}` computes accuracy, F1 scores, confusion matrix, and kappa.\n\n**Raises** `NlpError.Error` with `Format` if lists are empty or differ in length, and\n`LimitExceeded` if distinct labels exceed confusion-matrix bounds.\n\n**Example** `#kappa (NlpEval.classificationMetrics {gold = [\"A\", \"B\"], pred = [\"A\", \"B\"]}) > 0.99`\n\n",
      "page": "sig/NLP_EVAL.md#val-classificationmetrics"
     },
     {
@@ -1008,7 +1008,7 @@
    ]
   },
   "NLP_REPL": {
-   "doc": "Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for\n`NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for\n`NlpEval.classification_report`, activated upon `rune-repl --library nlp`.\n\n**Equivalents** spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML\n`PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n**See also** `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler`\n\n",
+   "doc": "Display-only REPL configuration and pretty-printing hooks for NLP values.\n\nInstalls `Compiler.addPrettyPrinter` hooks for `NlpDoc.t` and `NlpParse.tree`,\nplus Wadler-Lindig formatters for `NlpEval.classification_report`, activated\nupon `rune-repl --library nlp`.\n\n**Equivalents** spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML\n`PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n**See also** `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler`\n\n",
    "page": "sig/NLP_REPL.md",
    "members": [
     {
@@ -1237,14 +1237,14 @@
      "kind": "val",
      "name": "damerauLevenshtein",
      "spec": "val damerauLevenshtein : string * string -> int",
-     "doc": "`damerauLevenshtein (a, b)` computes the true unrestricted Damerau-Levenshtein distance.\n\n**Example** `NlpSimilarity.damerauLevenshtein (\"ca\", \"abc\") = 2`\n\n",
+     "doc": "`damerauLevenshtein (a, b)` computes the true unrestricted Damerau-Levenshtein distance.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if the DP matrix exceeds resource bounds.\n\n**Example** `NlpSimilarity.damerauLevenshtein (\"ca\", \"abc\") = 2`\n\n",
      "page": "sig/NLP_SIMILARITY.md#val-dameraulevenshtein"
     },
     {
      "kind": "val",
      "name": "editAlignment",
      "spec": "val editAlignment : string * string -> edit_op list",
-     "doc": "`editAlignment (a, b)` returns an optimal sequence of `edit_op` edits transforming `a` into `b`.\n\n**Example** `NlpSimilarity.editAlignment (\"ab\", \"ba\") = [NlpSimilarity.Transpose (\"a\", \"b\")]`\n\n",
+     "doc": "`editAlignment (a, b)` returns an optimal sequence of `edit_op` edits transforming `a` into `b`.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if the DP matrix exceeds resource bounds.\n\n**Example** `NlpSimilarity.editAlignment (\"ab\", \"ba\") = [NlpSimilarity.Transpose (\"a\", \"b\")]`\n\n",
      "page": "sig/NLP_SIMILARITY.md#val-editalignment"
     },
     {
@@ -1272,7 +1272,7 @@
      "kind": "val",
      "name": "jaroWinklerWith",
      "spec": "val jaroWinklerWith : {prefixScale : real, boostThreshold : real} -> string * string -> real",
-     "doc": "`jaroWinklerWith {prefixScale, boostThreshold} (a, b)` computes Jaro-Winkler similarity with custom parameters.\n\n**Raises** `NlpError.Error` with `Format` if `prefixScale < 0.0` or `prefixScale > 0.25`.\n\n",
+     "doc": "`jaroWinklerWith {prefixScale, boostThreshold} (a, b)` computes Jaro-Winkler similarity with custom parameters.\n\n**Raises** `NlpError.Error` with `Format` if `prefixScale` is outside `[0.0, 0.25]` or\n`boostThreshold` is NaN.\n\n",
      "page": "sig/NLP_SIMILARITY.md#val-jarowinklerwith"
     },
     {
@@ -1711,7 +1711,7 @@
      "kind": "val",
      "name": "collocationScore",
      "spec": "val collocationScore : collocation_metric -> {c12 : int, c1 : int, c2 : int, n : int} -> real",
-     "doc": "`collocationScore metric counts` computes statistical association score `metric` from 2x2 counts.\n\n**Raises** `NlpError.Error` with `Format` if `n <= 0` or counts violate `0 <= c12 <= c1, c2 <= n`.\n\n**Example** `NlpStats.collocationScore NlpStats.Pmi {c12 = 10, c1 = 10, c2 = 10, n = 100} > 3.0`\n\n",
+     "doc": "`collocationScore metric counts` computes statistical association score `metric` from 2x2 counts.\n\n**Raises** `NlpError.Error` with `Format` if `n <= 0` or counts violate\n`0 <= c12 <= c1, c2 <= n` or `c1 + c2 - c12 > n`.\n\n**Example** `NlpStats.collocationScore NlpStats.Pmi {c12 = 10, c1 = 10, c2 = 10, n = 100} > 3.0`\n\n",
      "page": "sig/NLP_STATS.md#val-collocationscore"
     },
     {
@@ -1724,7 +1724,7 @@
    ]
   },
   "NLP_TAG": {
-   "doc": "Sequence labeling for POS tagging and NER: BIO/BILOU/IOBES span codecs,\nAveraged Structured Perceptron, HMM, First-Order Linear-Chain CRF with\nL-BFGS + L2 regularization, and Aho-Corasick / PcreLite entity matchers.\n\n**See also** `NLP_DOC`, `NLP_SPAN`, `NLP_TRIE`, `NLP_LIMITS`\n\n",
+   "doc": "Sequence labeling for POS tagging, NER, and rule-based entity matching.\n\nProvides BIO/BILOU/IOBES span codecs, Averaged Structured Perceptron, HMM,\nFirst-Order Linear-Chain CRF with L-BFGS + L2 regularization, and\nAho-Corasick / PcreLite entity matchers.\n\n**See also** `NLP_DOC`, `NLP_SPAN`, `NLP_TRIE`, `NLP_LIMITS`\n\n",
    "page": "sig/NLP_TAG.md",
    "members": [
     {
@@ -1919,7 +1919,7 @@
    ]
   },
   "NLP_TEXT": {
-   "doc": "Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank),\nNaive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis.\n\n**See also** `NLP_SEGMENT`, `NLP_STATS`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
+   "doc": "Keyword extraction, extractive summarization, text classification, and VADER sentiment.\n\nProvides RAKE and TextRank keyphrases, TextRank and LexRank summarization,\nNaive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment.\n\n**See also** `NLP_SEGMENT`, `NLP_STATS`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
    "page": "sig/NLP_TEXT.md",
    "members": [
     {

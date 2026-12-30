@@ -297,6 +297,21 @@ struct
         (1.0 - frac) * RealArray.sub (arr, lo) + frac * RealArray.sub (arr, hi)
       end
 
+  fun checkAllocSize (what : string, a : int, b : int) : int =
+    let
+      val maxReals = IntInf.div (#maxBytes MlError.defaultLimits, IntInf.fromInt 8)
+      val maxI =
+        case Int.maxInt of
+          SOME m => IntInf.min (maxReals, IntInf.fromInt m)
+        | NONE => maxReals
+      val prod = IntInf.* (IntInf.fromInt a, IntInf.fromInt b)
+    in
+      if IntInf.> (prod, maxI) then
+        MlError.fail (MlError.LimitExceeded, what ^ " exceeds memory/allocation limit")
+      else
+        a * b
+    end
+
   fun buildFeatureGrid (xv : RealVector.vector, n : int, p : int, feat : int,
                         res : int, pLo : real, pHi : real) : RealVector.vector =
     let
@@ -320,7 +335,9 @@ struct
     in
       RealVector.tabulate (res, fn g =>
         if res = 1 then qLo
-        else qLo + (qHi - qLo) * Real.fromInt g / Real.fromInt (res - 1))
+        else
+          let val t = Real.fromInt g / Real.fromInt (res - 1)
+          in (1.0 - t) * qLo + t * qHi end)
     end
 
   fun partialDependence1d {predictFn, x, feature, gridResolution, percentiles = (pLo, pHi)} =
@@ -334,12 +351,13 @@ struct
         else if gridResolution > #maxSamples MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "gridResolution exceeds limits")
         else validatePercentiles (pLo, pHi)
+      val totalRows = checkAllocSize ("partialDependence1d batch rows", n, gridResolution)
+      val totalElems = checkAllocSize ("partialDependence1d batch elements", totalRows, p)
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val grid = buildFeatureGrid (xv, n, p, feature, gridResolution, pLo, pHi)
 
       (* Build batched [n * gridResolution, p] tensor *)
-      val totalRows = n * gridResolution
-      val batchArr = RealArray.array (totalRows * p, 0.0)
+      val batchArr = RealArray.array (totalElems, 0.0)
       fun fillG g =
         if g >= gridResolution then ()
         else
@@ -458,13 +476,16 @@ struct
           MlError.fail (MlError.InvalidInput, "features must be distinct indices in [0, nFeatures)")
         else if gx < 2 orelse gy < 2 then
           MlError.fail (MlError.InvalidConfig, "gridResolution entries must be >= 2")
+        else if gx > #maxSamples MlError.defaultLimits orelse gy > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "gridResolution exceeds limits")
         else validatePercentiles (pLo, pHi)
+      val nGrid = checkAllocSize ("partialDependence2d grid cells", gx, gy)
+      val totalRows = checkAllocSize ("partialDependence2d batch rows", n, nGrid)
+      val totalElems = checkAllocSize ("partialDependence2d batch elements", totalRows, p)
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val gridX = buildFeatureGrid (xv, n, p, fX, gx, pLo, pHi)
       val gridY = buildFeatureGrid (xv, n, p, fY, gy, pLo, pHi)
-      val nGrid = gx * gy
-      val totalRows = n * nGrid
-      val batchArr = RealArray.array (totalRows * p, 0.0)
+      val batchArr = RealArray.array (totalElems, 0.0)
       fun fillGrid ix =
         if ix >= gx then ()
         else
@@ -868,41 +889,62 @@ struct
 
   (* ---- Lundberg et al. 2020 Algorithm 2: Path-Dependent TreeSHAP ---- *)
 
-  type path_state = {
-    depth : int,
+  type path_frame = {
     feat : int array,
     pz : RealArray.array,
     po : RealArray.array,
     w : RealArray.array
   }
 
-  fun clonePath (st : path_state, cap : int) : path_state =
+  type path_pool = {
+    frames : path_frame vector,
+    unwFrames : path_frame vector
+  }
+
+  fun makePathPool (maxDepth : int) : path_pool =
     let
-      val d = #depth st
-      val fArr = Array.array (cap, ~1)
-      val pzArr = RealArray.array (cap, 0.0)
-      val poArr = RealArray.array (cap, 0.0)
-      val wArr = RealArray.array (cap + 1, 0.0)
+      val cap = Int.max (1, maxDepth + 1)
+      fun mkFrame () : path_frame = {
+        feat = Array.array (cap, ~1),
+        pz = RealArray.array (cap, 0.0),
+        po = RealArray.array (cap, 0.0),
+        w = RealArray.array (cap + 1, 0.0)
+      }
+    in
+      {
+        frames = Vector.tabulate (cap + 1, fn _ => mkFrame ()),
+        unwFrames = Vector.tabulate (cap, fn _ => mkFrame ())
+      }
+    end
+
+  fun copyFrame (src : path_frame, dst : path_frame, d : int) : unit =
+    let
+      val sf = #feat src
+      val df = #feat dst
+      val spz = #pz src
+      val dpz = #pz dst
+      val spo = #po src
+      val dpo = #po dst
+      val sw = #w src
+      val dw = #w dst
       fun cpF i =
         if i >= d then ()
         else
-          (Array.update (fArr, i, Array.sub (#feat st, i));
-           RealArray.update (pzArr, i, RealArray.sub (#pz st, i));
-           RealArray.update (poArr, i, RealArray.sub (#po st, i));
+          (Array.update (df, i, Array.sub (sf, i));
+           RealArray.update (dpz, i, RealArray.sub (spz, i));
+           RealArray.update (dpo, i, RealArray.sub (spo, i));
            cpF (i + 1))
       fun cpW i =
         if i > d then ()
-        else (RealArray.update (wArr, i, RealArray.sub (#w st, i)); cpW (i + 1))
+        else (RealArray.update (dw, i, RealArray.sub (sw, i)); cpW (i + 1))
     in
       cpF 0;
-      cpW 0;
-      {depth = d, feat = fArr, pz = pzArr, po = poArr, w = wArr}
+      cpW 0
     end
 
-  fun findFeatInPath (st : path_state, f : int) : int =
+  fun findFeatInFrame (fr : path_frame, d : int, f : int) : int =
     let
-      val d = #depth st
-      val feat = #feat st
+      val feat = #feat fr
       fun lp i =
         if i >= d then ~1
         else if Array.sub (feat, i) = f then i
@@ -911,14 +953,13 @@ struct
       lp 0
     end
 
-  fun extendPath (st : path_state, pzn : real, pon : real, f : int) : path_state =
+  fun extendFrameInPlace (fr : path_frame, d : int, pzn : real, pon : real, f : int) : unit =
     let
-      val d = #depth st
       val l = d + 1
-      val w = #w st
-      val () = Array.update (#feat st, d, f)
-      val () = RealArray.update (#pz st, d, pzn)
-      val () = RealArray.update (#po st, d, pon)
+      val w = #w fr
+      val () = Array.update (#feat fr, d, f)
+      val () = RealArray.update (#pz fr, d, pzn)
+      val () = RealArray.update (#po fr, d, pon)
       val () = RealArray.update (w, l, 0.0)
       val denom = Real.fromInt (l + 1)
       fun lp i =
@@ -933,50 +974,72 @@ struct
             RealArray.update (w, i, wCur);
             lp (i - 1)
           end
-      val () = lp d
     in
-      {depth = l, feat = #feat st, pz = #pz st, po = #po st, w = w}
+      lp d
     end
 
-  fun unwindPath (st : path_state, idx : int) : path_state =
+  (* Numerically stable meet-in-the-middle contractive polynomial unwinding
+     (forward on 0..split-1, backward on l-1..split) avoiding exponential error
+     amplification on deep trees (depth up to 64). *)
+  fun unwindFrameInPlace (fr : path_frame, l : int, idx : int) : unit =
     let
-      val l = #depth st
-      val feat = #feat st
-      val pz = #pz st
-      val po = #po st
-      val w = #w st
+      val feat = #feat fr
+      val pz = #pz fr
+      val po = #po fr
+      val w = #w fr
       val pzi = RealArray.sub (pz, idx)
       val poi = RealArray.sub (po, idx)
       val num = Real.fromInt (l + 1)
       val () =
-        if Real.!= (poi, 0.0) then
+        if Real.== (poi, 0.0) andalso Real.== (pzi, 0.0) then
           let
-            fun lp (i, nAcc) =
-              if i < 0 then ()
-              else
-                let
-                  val wi = RealArray.sub (w, i)
-                  val wOld = nAcc * num / (poi * Real.fromInt (i + 1))
-                  val nNext = wi - wOld * pzi * Real.fromInt (l - i) / num
-                in
-                  RealArray.update (w, i, wOld);
-                  lp (i - 1, nNext)
-                end
-          in
-            lp (l - 1, RealArray.sub (w, l))
-          end
-        else
+            fun clr i =
+              if i >= l then ()
+              else (RealArray.update (w, i, 0.0); clr (i + 1))
+          in clr 0 end
+        else if Real.== (poi, 0.0) then
           let
             fun lp i =
-              if i < 0 then ()
+              if i >= l then ()
               else
-                let val wOld = RealArray.sub (w, i) * num / (pzi * Real.fromInt (l - i))
+                (RealArray.update (w, i, RealArray.sub (w, i) * num / (pzi * Real.fromInt (l - i)));
+                 lp (i + 1))
+          in lp 0 end
+        else if Real.== (pzi, 0.0) then
+          let
+            fun lp i =
+              if i >= l then ()
+              else
+                (RealArray.update (w, i, RealArray.sub (w, i + 1) * num / (poi * Real.fromInt (i + 1)));
+                 lp (i + 1))
+          in lp 0 end
+        else
+          let
+            val split = Int.max (0, Int.min (l, Real.floor (Real.fromInt l * pzi / (pzi + poi))))
+            fun fwd (i, prev) =
+              if i >= split then ()
+              else
+                let
+                  val v = (RealArray.sub (w, i) * num - Real.fromInt i * poi * prev)
+                          / (Real.fromInt (l - i) * pzi)
                 in
-                  RealArray.update (w, i, wOld);
-                  lp (i - 1)
+                  RealArray.update (w, i, v);
+                  fwd (i + 1, v)
+                end
+            fun bwd (i, nxt, wNextOrig) =
+              if i < split then ()
+              else
+                let
+                  val origWi = RealArray.sub (w, i)
+                  val v = (wNextOrig * num - Real.fromInt (l - 1 - i) * pzi * nxt)
+                          / (Real.fromInt (i + 1) * poi)
+                in
+                  RealArray.update (w, i, v);
+                  bwd (i - 1, v, origWi)
                 end
           in
-            lp (l - 1)
+            fwd (0, 0.0);
+            bwd (l - 1, 0.0, RealArray.sub (w, l))
           end
       fun shift k =
         if k >= l - 1 then ()
@@ -985,47 +1048,63 @@ struct
            RealArray.update (pz, k, RealArray.sub (pz, k + 1));
            RealArray.update (po, k, RealArray.sub (po, k + 1));
            shift (k + 1))
-      val () = shift idx
     in
-      {depth = l - 1, feat = feat, pz = pz, po = po, w = w}
+      shift idx
     end
 
-  fun unwoundWeightSum (st : path_state, idx : int) : real =
+  fun unwoundWeightSum (fr : path_frame, l : int, idx : int) : real =
     let
-      val l = #depth st
-      val pzi = RealArray.sub (#pz st, idx)
-      val poi = RealArray.sub (#po st, idx)
-      val w = #w st
+      val pzi = RealArray.sub (#pz fr, idx)
+      val poi = RealArray.sub (#po fr, idx)
+      val w = #w fr
       val num = Real.fromInt (l + 1)
     in
-      if Real.!= (poi, 0.0) then
+      if Real.== (poi, 0.0) andalso Real.== (pzi, 0.0) then 0.0
+      else if Real.== (poi, 0.0) then
         let
-          fun lp (i, nAcc, sAcc) =
-            if i < 0 then sAcc
-            else
-              let
-                val wOld = nAcc * num / (poi * Real.fromInt (i + 1))
-                val nNext = RealArray.sub (w, i) - wOld * pzi * Real.fromInt (l - i) / num
-              in
-                lp (i - 1, nNext, sAcc + wOld)
-              end
+          fun lp (i, sAcc) =
+            if i >= l then sAcc
+            else lp (i + 1, sAcc + RealArray.sub (w, i) * num / (pzi * Real.fromInt (l - i)))
         in
-          lp (l - 1, RealArray.sub (w, l), 0.0)
+          lp (0, 0.0)
+        end
+      else if Real.== (pzi, 0.0) then
+        let
+          fun lp (i, sAcc) =
+            if i >= l then sAcc
+            else lp (i + 1, sAcc + RealArray.sub (w, i + 1) * num / (poi * Real.fromInt (i + 1)))
+        in
+          lp (0, 0.0)
         end
       else
         let
-          fun lp (i, sAcc) =
-            if i < 0 then sAcc
+          val split = Int.max (0, Int.min (l, Real.floor (Real.fromInt l * pzi / (pzi + poi))))
+          fun fwd (i, prev, sAcc) =
+            if i >= split then sAcc
             else
-              let val wOld = RealArray.sub (w, i) * num / (pzi * Real.fromInt (l - i))
-              in lp (i - 1, sAcc + wOld) end
+              let
+                val v = (RealArray.sub (w, i) * num - Real.fromInt i * poi * prev)
+                        / (Real.fromInt (l - i) * pzi)
+              in
+                fwd (i + 1, v, sAcc + v)
+              end
+          fun bwd (i, nxt, sAcc) =
+            if i < split then sAcc
+            else
+              let
+                val v = (RealArray.sub (w, i + 1) * num - Real.fromInt (l - 1 - i) * pzi * nxt)
+                        / (Real.fromInt (i + 1) * poi)
+              in
+                bwd (i - 1, v, sAcc + v)
+              end
         in
-          lp (l - 1, 0.0)
+          fwd (0, 0.0, 0.0) + bwd (l - 1, 0.0, 0.0)
         end
     end
 
   fun treeShapPathDependentRow (
     et : explain_tree,
+    pool : path_pool,
     xv : RealVector.vector,
     rowOff : int,
     condFeat : int,
@@ -1039,14 +1118,16 @@ struct
       val leafVals = #leafVals et
       val nOut = #nOut et
       val targetOut = #targetOut et
-      val cap = Int.max (1, #maxDepth et + 1)
+      val frames = #frames pool
+      val unwFrames = #unwFrames pool
 
-      fun recurse (u : int, st : path_state, condWeight : real) : unit =
-        let val nd = Vector.sub (nodes, u)
+      fun recurse (u : int, lvl : int, d : int, condWeight : real) : unit =
+        let
+          val nd = Vector.sub (nodes, u)
+          val st = Vector.sub (frames, lvl)
         in
           if #feature nd = ~1 then
             let
-              val d = #depth st
               val lBase = #leafIdx nd * nOut
               fun loopIdx i =
                 if i >= d then ()
@@ -1055,7 +1136,7 @@ struct
                     val f = Array.sub (#feat st, i)
                     val poi = RealArray.sub (#po st, i)
                     val pzi = RealArray.sub (#pz st, i)
-                    val mult = condWeight * unwoundWeightSum (st, i) * (poi - pzi)
+                    val mult = condWeight * unwoundWeightSum (st, d, i) * (poi - pzi)
                   in
                     case targetOut of
                       SOME c =>
@@ -1088,59 +1169,57 @@ struct
             in
               if f = condFeat then
                 if condMode = 1 then
-                  recurse (if goL then #leftChild nd else #rightChild nd, st, condWeight)
+                  recurse (if goL then #leftChild nd else #rightChild nd, lvl, d, condWeight)
                 else
                   (if #rLeft nd > 0.0 then
-                     recurse (#leftChild nd, st, condWeight * #rLeft nd)
+                     recurse (#leftChild nd, lvl, d, condWeight * #rLeft nd)
                    else ();
                    if #rRight nd > 0.0 then
-                     recurse (#rightChild nd, st, condWeight * #rRight nd)
+                     recurse (#rightChild nd, lvl, d, condWeight * #rRight nd)
                    else ())
               else
                 let
                   val (hot, rHot, cold, rCold) =
                     if goL then (#leftChild nd, #rLeft nd, #rightChild nd, #rRight nd)
                     else (#rightChild nd, #rRight nd, #leftChild nd, #rLeft nd)
-                  val existing = findFeatInPath (st, f)
-                  val (baseSt, pzBase, poBase) =
+                  val existing = findFeatInFrame (st, d, f)
+                  val (baseFr, dBase, pzBase, poBase) =
                     if existing >= 0 then
                       let
                         val pzb = RealArray.sub (#pz st, existing)
                         val pob = RealArray.sub (#po st, existing)
-                        val stUnw = unwindPath (clonePath (st, cap), existing)
+                        val uFr = Vector.sub (unwFrames, lvl)
+                        val () = copyFrame (st, uFr, d)
+                        val () = unwindFrameInPlace (uFr, d, existing)
                       in
-                        (stUnw, pzb, pob)
+                        (uFr, d - 1, pzb, pob)
                       end
                     else
-                      (st, 1.0, 1.0)
+                      (st, d, 1.0, 1.0)
                   val pzHot = pzBase * rHot
                   val poHot = poBase
                   val pzCold = pzBase * rCold
                   val poCold = 0.0
+                  val childFr = Vector.sub (frames, lvl + 1)
                 in
                   if Real.!= (pzHot, 0.0) orelse Real.!= (poHot, 0.0) then
-                    let val stH = extendPath (clonePath (baseSt, cap), pzHot, poHot, f)
-                    in recurse (hot, stH, condWeight) end
+                    (copyFrame (baseFr, childFr, dBase);
+                     extendFrameInPlace (childFr, dBase, pzHot, poHot, f);
+                     recurse (hot, lvl + 1, dBase + 1, condWeight))
                   else ();
                   if Real.!= (pzCold, 0.0) orelse Real.!= (poCold, 0.0) then
-                    let val stC = extendPath (clonePath (baseSt, cap), pzCold, poCold, f)
-                    in recurse (cold, stC, condWeight) end
+                    (copyFrame (baseFr, childFr, dBase);
+                     extendFrameInPlace (childFr, dBase, pzCold, poCold, f);
+                     recurse (cold, lvl + 1, dBase + 1, condWeight))
                   else ()
                 end
             end
         end
 
-      val initW = RealArray.array (cap + 1, 0.0)
-      val () = RealArray.update (initW, 0, 1.0)
-      val initSt : path_state = {
-        depth = 0,
-        feat = Array.array (cap, ~1),
-        pz = RealArray.array (cap, 0.0),
-        po = RealArray.array (cap, 0.0),
-        w = initW
-      }
+      val rootW = #w (Vector.sub (frames, 0))
+      val () = RealArray.update (rootW, 0, 1.0)
     in
-      recurse (0, initSt, 1.0)
+      recurse (0, 0, 0, 1.0)
     end
 
   (* ---- Exact Polynomial-Time Interventional TreeSHAP ---- *)
@@ -1278,11 +1357,12 @@ struct
               else
                 let
                   val et = Vector.sub (trees, tIdx)
+                  val pool = makePathPool (#maxDepth et)
                   val () = treePathBaseValue (et, baseOut)
                   fun procRow i =
                     if i >= n then ()
                     else
-                      (treeShapPathDependentRow (et, xv, i * p, ~1, 0, totalOut, phiOut, i * p * totalOut);
+                      (treeShapPathDependentRow (et, pool, xv, i * p, ~1, 0, totalOut, phiOut, i * p * totalOut);
                        procRow (i + 1))
                 in
                   procRow 0;
@@ -1471,6 +1551,7 @@ struct
         else
           let
             val et = Vector.sub (eTrees, tIdx)
+            val pool = makePathPool (#maxDepth et)
             val () = treePathBaseValue (et, baseArr)
             val nodes = #nodes et
             val () = Array.modify (fn _ => false) featSeen
@@ -1491,7 +1572,7 @@ struct
               else
                 let
                   val xOff = i * p
-                  val () = treeShapPathDependentRow (et, xv, xOff, ~1, 0, 1, phiArr, i * p)
+                  val () = treeShapPathDependentRow (et, pool, xv, xOff, ~1, 0, 1, phiArr, i * p)
                   val rowInterOff = i * p * p
                   fun loopJ [] = ()
                     | loopJ (j :: js) =
@@ -1503,8 +1584,8 @@ struct
                                RealArray.update (phiCond0, k, 0.0);
                                clr (k + 1))
                           val () = clr 0
-                          val () = treeShapPathDependentRow (et, xv, xOff, j, 1, 1, phiCond1, 0)
-                          val () = treeShapPathDependentRow (et, xv, xOff, j, ~1, 1, phiCond0, 0)
+                          val () = treeShapPathDependentRow (et, pool, xv, xOff, j, 1, 1, phiCond1, 0)
+                          val () = treeShapPathDependentRow (et, pool, xv, xOff, j, ~1, 1, phiCond0, 0)
                           fun updK k =
                             if k >= p then ()
                             else
@@ -1582,7 +1663,7 @@ struct
                     else dot (k + 1, acc + RealArray.sub (a, i * s + k) * RealArray.sub (a, j * s + k))
                   val sum = RealArray.sub (a, i * s + j) - dot (0, 0.0)
                   val v =
-                    if i = j then Math.sqrt (Real.max (1.0e~18, sum))
+                    if i = j then Math.sqrt (Real.max (1.0e~300, sum))
                     else sum / RealArray.sub (a, j * s + j)
                 in
                   RealArray.update (a, i * s + j, v);
@@ -1766,7 +1847,7 @@ struct
             let
               fun lp (j, s) = if j >= p then s / Real.fromInt p else lp (j + 1, s + RealArray.sub (sigma, j * p + j))
             in lp (0, 0.0) end
-          val reg = 1.0e~11 * Real.max (1.0, trAvg)
+          val reg = if trAvg > 0.0 then 1.0e~11 * trAvg else 1.0e~11
           val () =
             let
               fun addR j =
@@ -2025,13 +2106,14 @@ struct
       val bv = Tensor.toRealVector (Tensor.contiguous background)
       val xv = Tensor.toRealVector (Tensor.contiguous x)
 
-      val (nOut, bgPredRv) = validatePredictOutput (nBg, predictFn background)
+      val bgPred = predictFn background
+      val (nOut, bgPredRv) = validatePredictOutput (nBg, bgPred)
       val (nOutX, xPredRv) = validatePredictOutput (nX, predictFn x)
       val () =
         if nOut <> nOutX then
           MlError.fail (MlError.ShapeMismatch, "predictFn output dimension mismatch between background and x")
         else ()
-      val scalarOut = (case Tensor.shape (predictFn background) of [_] => true | _ => false)
+      val scalarOut = (case Tensor.shape bgPred of [_] => true | _ => false)
 
       val invNBg = 1.0 / Real.fromInt nBg
       val baseVec = RealArray.array (nOut, 0.0)
@@ -2181,12 +2263,13 @@ struct
                                       mark (k + 1)
                                     end
                               in mark 0 end
-                            val w = Real.fromInt (m - 1)
-                                    / (binom (pTab, pStride, m, s) * Real.fromInt (s * (m - s)))
                           in
+                            (* Coalition sizes s are already importance-sampled from the exact
+                               Shapley kernel distribution P(s) proportional to (m-1)/(s*(m-s)),
+                               so each paired sample receives uniform WLS weight 1.0. *)
                             lp (pairIdx + 1, gB,
                               Array.vector maskB :: Array.vector maskA :: mRev,
-                              w :: w :: wRev)
+                              1.0 :: 1.0 :: wRev)
                           end
                     in
                       lp (0, g0, [], [])
@@ -2197,8 +2280,9 @@ struct
                 val nMasks = Vector.length masks
 
                 (* Evaluate all perturbed rows in batch *)
-                val synthRows = nMasks * nBg
-                val synthArr = RealArray.array (synthRows * p, 0.0)
+                val synthRows = checkAllocSize ("kernelShap perturbed rows", nMasks, nBg)
+                val synthElems = checkAllocSize ("kernelShap perturbed elements", synthRows, p)
+                val synthArr = RealArray.array (synthElems, 0.0)
                 val () =
                   let
                     fun fillM r =
@@ -2292,7 +2376,12 @@ struct
 
                 val aT = Tensor.fromRealVector ([nMasks, colsWls], RealArray.vector wlsA)
                 val bT = Tensor.fromRealVector ([nMasks, nOut], RealArray.vector wlsB)
-                val sol = #solution (Lapack.lstsq {rcond = SOME 1.0e~12} (aT, bT))
+                val sol =
+                  #solution (Lapack.lstsq {rcond = SOME 1.0e~12} (aT, bT))
+                  handle MathError.Error _ =>
+                           MlError.fail (MlError.ConvergenceFailure, "kernelShap WLS solve failed")
+                       | TensorError.TensorError _ =>
+                           MlError.fail (MlError.ConvergenceFailure, "kernelShap WLS solve failed")
                 val solRv = Tensor.toRealVector (Tensor.contiguous sol)
 
                 val () =

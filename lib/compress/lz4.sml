@@ -213,15 +213,29 @@ struct
           SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
         | NONE => ByteBuf.new initCap
 
-      fun readExtra (pos, acc) =
+      val maxSafeLen = 1073741823
+
+      fun readExtra (pos, acc, capOpt, capCode, capMsg) =
         if pos >= inLen then fail ("TRUNCATED", "truncated LZ4 block length extension", baseOff + pos)
         else
           let
             val b = Word8.toInt (Word8Vector.sub (data, pos))
-            val acc' = acc + b
           in
-            if b = 255 then readExtra (pos + 1, acc')
-            else (acc', pos + 1)
+            if acc > maxSafeLen - b then
+              fail (capCode, capMsg, baseOff + pos)
+            else
+              let
+                val acc' = acc + b
+                val () =
+                  case capOpt of
+                    SOME cap =>
+                      if acc' > cap then fail (capCode, capMsg, baseOff + pos)
+                      else ()
+                  | NONE => ()
+              in
+                if b = 255 then readExtra (pos + 1, acc', capOpt, capCode, capMsg)
+                else (acc', pos + 1)
+              end
           end
 
       fun checkOut (need, pos) =
@@ -240,7 +254,9 @@ struct
             val litBase = tok div 16
             val matBase = tok mod 16
             val (litLen, pos1) =
-              if litBase = 15 then readExtra (pos + 1, 15) else (litBase, pos + 1)
+              if litBase = 15 then
+                readExtra (pos + 1, 15, SOME (inLen - pos), "TRUNCATED", "truncated LZ4 block literals")
+              else (litBase, pos + 1)
             val () =
               if pos1 + litLen > inLen then
                 fail ("TRUNCATED", "truncated LZ4 block literals", baseOff + pos1)
@@ -265,9 +281,15 @@ struct
                 val () =
                   if offset = 0 then fail ("LZ4-CORRUPT", "zero LZ4 match offset", baseOff + pos2)
                   else ()
-                val (matLen, pos3) =
-                  if matBase = 15 then readExtra (pos2 + 2, 19) else (matBase + 4, pos2 + 2)
                 val curOutLen = ByteBuf.length out
+                val matCapOpt =
+                  case maxOutput of
+                    SOME m => SOME (m - curOutLen)
+                  | NONE => NONE
+                val (matLen, pos3) =
+                  if matBase = 15 then
+                    readExtra (pos2 + 2, 19, matCapOpt, "OUTPUT-LIMIT", "LZ4 block output exceeds maxOutput limit")
+                  else (matBase + 4, pos2 + 2)
                 val () =
                   if offset > prefLen + curOutLen then
                     fail ("LZ4-CORRUPT", "LZ4 match offset exceeds available history", baseOff + pos2)
@@ -355,11 +377,11 @@ struct
         frame : active_frame,
         uncompressed : bool,
         dataLen : int,
-        buf : Word8Array.array,
-        filled : int ref
+        buf : ByteBuf.t
       }
     | BlockCrc of {frame : active_frame, blockVec : Word8Vector.vector, uncompressed : bool}
     | ContentCrc of active_frame
+    | Failed of {code : string, message : string, byteOffset : int}
 
   type inflater = {
     opts : decode_options,
@@ -390,7 +412,14 @@ struct
     end
 
   fun infOffset (inf : inflater) : int =
-    IntInf.toInt (!(#totalIn inf)) handle Overflow => 0
+    let val t = !(#totalIn inf)
+    in
+      if IntInf.< (t, 0) then 0
+      else
+        case Int.maxInt of
+          SOME m => if IntInf.> (t, IntInf.fromInt m) then m else IntInf.toInt t
+        | NONE => IntInf.toInt t
+    end
 
   fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit)
       : {consumed : int, finished : bool} =
@@ -398,16 +427,22 @@ struct
       val (vec, start, len) = Word8VectorSlice.base sl
       val stop = start + len
 
+      fun failInf (code, msg, off) =
+        (#phase inf := Failed {code = code, message = msg, byteOffset = off};
+         fail (code, msg, off))
+
       fun processBlock (fr : active_frame, blockVec : Word8Vector.vector, uncompressed : bool) : unit =
         let
-          val remCap =
+          val (remCap, cappedByOutLimit) =
             case #maxOutput (#opts inf) of
-              NONE => SOME (#blockMaxSize fr)
+              NONE => (SOME (#blockMaxSize fr), false)
             | SOME m =>
                 let val rem = IntInf.- (m, !(#totalOut inf))
                 in
-                  if IntInf.< (rem, IntInf.fromInt (#blockMaxSize fr)) then SOME (IntInf.toInt rem)
-                  else SOME (#blockMaxSize fr)
+                  if IntInf.< (rem, IntInf.fromInt (#blockMaxSize fr)) then
+                    (SOME (IntInf.toInt rem), true)
+                  else
+                    (SOME (#blockMaxSize fr), false)
                 end
           val decoded =
             if uncompressed then
@@ -417,26 +452,39 @@ struct
                   case #maxOutput (#opts inf) of
                     SOME m =>
                       if IntInf.> (IntInf.+ (!(#totalOut inf), IntInf.fromInt bl), m) then
-                        fail ("OUTPUT-LIMIT", "LZ4 output exceeds maxOutput limit", infOffset inf)
+                        failInf ("OUTPUT-LIMIT", "LZ4 output exceeds maxOutput limit", infOffset inf)
                       else ()
                   | NONE => ()
               in
                 blockVec
               end
             else
-              decompressBlockWithPrefix {
-                prefix = if #blockIndep fr then Word8Vector.fromList [] else !(#history fr),
-                data = blockVec,
-                maxOutput = remCap,
-                baseOff = infOffset inf
-              }
+              (decompressBlockWithPrefix {
+                 prefix = if #blockIndep fr then Word8Vector.fromList [] else !(#history fr),
+                 data = blockVec,
+                 maxOutput = remCap,
+                 baseOff = infOffset inf
+               }
+               handle Deflate.CompressError {code, message, byteOffset} =>
+                 if code = "OUTPUT-LIMIT" andalso not cappedByOutLimit then
+                   failInf ("LZ4-BLOCK", "LZ4 decoded block exceeds BlockMaxSize", byteOffset)
+                 else
+                   failInf (code, message, byteOffset))
           val dn = Word8Vector.length decoded
           val () =
             if dn > #blockMaxSize fr then
-              fail ("LZ4-BLOCK", "LZ4 decoded block exceeds BlockMaxSize", infOffset inf)
+              failInf ("LZ4-BLOCK", "LZ4 decoded block exceeds BlockMaxSize", infOffset inf)
             else ()
+          val nextFrameOut = IntInf.+ (!(#frameOutBytes fr), IntInf.fromInt dn)
+          val () =
+            case #expectedContentSize fr of
+              SOME exp =>
+                if IntInf.> (nextFrameOut, exp) then
+                  failInf ("LZ4-SIZE", "LZ4 decoded output exceeds declared content size", infOffset inf)
+                else ()
+            | NONE => ()
           val () = #totalOut inf := IntInf.+ (!(#totalOut inf), IntInf.fromInt dn)
-          val () = #frameOutBytes fr := IntInf.+ (!(#frameOutBytes fr), IntInf.fromInt dn)
+          val () = #frameOutBytes fr := nextFrameOut
           val () =
             if #contentChecksum fr then #contentHash fr := Xxh32.updateSlice (!(#contentHash fr), Word8VectorSlice.full decoded)
             else ()
@@ -455,276 +503,296 @@ struct
               NONE => ()
             | SOME exp =>
                 if !(#frameOutBytes fr) <> exp then
-                  fail ("LZ4-SIZE", "LZ4 decoded content size mismatch", infOffset inf)
+                  failInf ("LZ4-SIZE", "LZ4 decoded content size mismatch", infOffset inf)
                 else ()
         in
           #phase inf := BetweenFrames {frameCount = 1}
         end
 
       fun step i =
-        if i >= stop then i
-        else
-          case !(#phase inf) of
-            BetweenFrames _ =>
-              (#smallLen inf := 0;
-               #phase inf := Magic;
-               step i)
-          | Magic =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl + 1 = 4 then
-                  let val m = readU32LEArr (#smallBuf inf, 0)
-                  in
-                    if m = 0wx184D2204 then
-                      (#smallLen inf := 0;
-                       #phase inf := FrameDesc {flg = ~1, bd = ~1, needExtra = 0};
-                       step (i + 1))
-                    else if m >= 0wx184D2A50 andalso m <= 0wx184D2A5F then
-                      (#smallLen inf := 0;
-                       #phase inf := SkipLen;
-                       step (i + 1))
-                    else
-                      fail ("LZ4-MAGIC", "invalid LZ4 frame magic", infOffset inf - 4)
-                  end
-                else step (i + 1)
-              end
-          | SkipLen =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl + 1 = 4 then
-                  let val slen = Word32.toLargeInt (readU32LEArr (#smallBuf inf, 0))
-                  in
-                    if slen = IntInf.fromInt 0 then
-                      #phase inf := BetweenFrames {frameCount = 1}
-                    else
-                      #phase inf := SkipBody {rem = slen};
-                    step (i + 1)
-                  end
-                else step (i + 1)
-              end
-          | SkipBody {rem} =>
-              let
-                val avail = IntInf.fromInt (stop - i)
-                val take = if IntInf.< (rem, avail) then IntInf.toInt rem else stop - i
-                val rem' = IntInf.- (rem, IntInf.fromInt take)
-              in
-                #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take);
-                if rem' = IntInf.fromInt 0 then
-                  #phase inf := BetweenFrames {frameCount = 1}
-                else
-                  #phase inf := SkipBody {rem = rem'};
-                step (i + take)
-              end
-          | FrameDesc {flg, bd, needExtra} =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl = 0 then
-                  let
-                    val f = Word8.toInt b
-                    val () =
-                      if f div 64 <> 1 then fail ("LZ4-HEADER", "unsupported LZ4 frame version", infOffset inf - 1)
-                      else if (f div 2) mod 2 <> 0 then fail ("LZ4-HEADER", "reserved LZ4 FLG bit set", infOffset inf - 1)
-                      else if f mod 2 <> 0 then fail ("LZ4-UNSUPPORTED", "LZ4 preset dictionary ID unsupported", infOffset inf - 1)
-                      else ()
-                    val hasCSize = ((f div 8) mod 2) = 1
-                    val extra = if hasCSize then 8 else 0
-                  in
-                    #phase inf := FrameDesc {flg = f, bd = ~1, needExtra = extra};
-                    step (i + 1)
-                  end
-                else if bl = 1 then
-                  let
-                    val d = Word8.toInt b
-                    val () =
-                      if d mod 16 <> 0 orelse d >= 128 then
-                        fail ("LZ4-HEADER", "reserved LZ4 BD bits set", infOffset inf - 1)
-                      else ()
-                    val _ = blockSizeFromId ((d div 16) mod 8, infOffset inf - 1)
-                  in
-                    #phase inf := FrameDesc {flg = flg, bd = d, needExtra = needExtra};
-                    step (i + 1)
-                  end
-                else if bl + 1 = 2 + needExtra + 1 then
-                  let
-                    val descLen = 2 + needExtra
-                    val descVec = Word8Vector.tabulate (descLen, fn k => Word8Array.sub (#smallBuf inf, k))
-                    val storedHc = Word8.toInt b
-                    val calcHc = Word32.toInt (Word32.andb (Word32.>> (Xxh32.hash (0w0, descVec), 0w8), 0wxFF))
-                    val () =
-                      if #verifyChecksums (#opts inf) andalso calcHc <> storedHc then
-                        fail ("LZ4-HEADER", "LZ4 header XXH32 checksum mismatch", infOffset inf - 1)
-                      else ()
-                    val bMax = blockSizeFromId ((bd div 16) mod 8, infOffset inf - 1)
-                    val () =
-                      case #maxBlockSize (#opts inf) of
-                        SOME lim =>
-                          if bMax > lim then
-                            fail ("LZ4-BLOCK-LIMIT", "LZ4 frame block size exceeds maxBlockSize", infOffset inf)
-                          else ()
-                      | NONE => ()
-                    val hasCSize = ((flg div 8) mod 2) = 1
-                    val cSizeOpt = if hasCSize then SOME (readU64LEInfArr (#smallBuf inf, 2)) else NONE
-                    val () =
-                      case (cSizeOpt, #maxOutput (#opts inf)) of
-                        (SOME cs, SOME m) =>
-                          if IntInf.> (IntInf.+ (!(#totalOut inf), cs), m) then
-                            fail ("OUTPUT-LIMIT", "LZ4 declared content size exceeds maxOutput", infOffset inf)
-                          else ()
-                      | _ => ()
-                    val fr : active_frame = {
-                      blockIndep = ((flg div 32) mod 2) = 1,
-                      blockChecksum = ((flg div 16) mod 2) = 1,
-                      contentChecksum = ((flg div 4) mod 2) = 1,
-                      expectedContentSize = cSizeOpt,
-                      blockMaxSize = bMax,
-                      contentHash = ref (Xxh32.init 0w0),
-                      frameOutBytes = ref (IntInf.fromInt 0),
-                      history = ref (Word8Vector.fromList [])
-                    }
-                  in
-                    #smallLen inf := 0;
-                    #phase inf := BlockSize fr;
-                    step (i + 1)
-                  end
-                else step (i + 1)
-              end
-          | BlockSize fr =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl + 1 = 4 then
-                  let
-                    val w = readU32LEArr (#smallBuf inf, 0)
-                  in
-                    if w = 0w0 then
-                      (if #contentChecksum fr then
-                         (#smallLen inf := 0; #phase inf := ContentCrc fr)
-                       else finishFrame fr;
-                       step (i + 1))
-                    else
-                      let
-                        val uncomp = Word32.andb (w, 0wx80000000) <> 0w0
-                        val wLen = Word32.andb (w, 0wx7FFFFFFF)
-                        val dLen =
-                          if Word32.> (wLen, Word32.fromInt (#blockMaxSize fr)) then
-                            fail ("LZ4-BLOCK", "LZ4 block data size exceeds BlockMaxSize", infOffset inf - 4)
+        case !(#phase inf) of
+          Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+        | _ =>
+          if i >= stop then i
+          else
+            case !(#phase inf) of
+              Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+            | BetweenFrames _ =>
+                (#smallLen inf := 0;
+                 #phase inf := Magic;
+                 step i)
+            | Magic =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let val m = readU32LEArr (#smallBuf inf, 0)
+                    in
+                      if m = 0wx184D2204 then
+                        (#smallLen inf := 0;
+                         #phase inf := FrameDesc {flg = ~1, bd = ~1, needExtra = 0};
+                         step (i + 1))
+                      else if m >= 0wx184D2A50 andalso m <= 0wx184D2A5F then
+                        (#smallLen inf := 0;
+                         #phase inf := SkipLen;
+                         step (i + 1))
+                      else
+                        failInf ("LZ4-MAGIC", "invalid LZ4 frame magic", Int.max (0, infOffset inf - 4))
+                    end
+                  else step (i + 1)
+                end
+            | SkipLen =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let val slen = Word32.toLargeInt (readU32LEArr (#smallBuf inf, 0))
+                    in
+                      if slen = IntInf.fromInt 0 then
+                        #phase inf := BetweenFrames {frameCount = 1}
+                      else
+                        #phase inf := SkipBody {rem = slen};
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
+            | SkipBody {rem} =>
+                let
+                  val avail = IntInf.fromInt (stop - i)
+                  val take = if IntInf.< (rem, avail) then IntInf.toInt rem else stop - i
+                  val rem' = IntInf.- (rem, IntInf.fromInt take)
+                in
+                  #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take);
+                  if rem' = IntInf.fromInt 0 then
+                    #phase inf := BetweenFrames {frameCount = 1}
+                  else
+                    #phase inf := SkipBody {rem = rem'};
+                  step (i + take)
+                end
+            | FrameDesc {flg, bd, needExtra} =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl = 0 then
+                    let
+                      val f = Word8.toInt b
+                      val () =
+                        if f div 64 <> 1 then failInf ("LZ4-HEADER", "unsupported LZ4 frame version", Int.max (0, infOffset inf - 1))
+                        else if (f div 2) mod 2 <> 0 then failInf ("LZ4-HEADER", "reserved LZ4 FLG bit set", Int.max (0, infOffset inf - 1))
+                        else if f mod 2 <> 0 then failInf ("LZ4-UNSUPPORTED", "LZ4 preset dictionary ID unsupported", Int.max (0, infOffset inf - 1))
+                        else ()
+                      val hasCSize = ((f div 8) mod 2) = 1
+                      val extra = if hasCSize then 8 else 0
+                    in
+                      #phase inf := FrameDesc {flg = f, bd = ~1, needExtra = extra};
+                      step (i + 1)
+                    end
+                  else if bl = 1 then
+                    let
+                      val d = Word8.toInt b
+                      val () =
+                        if d mod 16 <> 0 orelse d >= 128 then
+                          failInf ("LZ4-HEADER", "reserved LZ4 BD bits set", Int.max (0, infOffset inf - 1))
+                        else ()
+                      val _ =
+                        blockSizeFromId ((d div 16) mod 8, Int.max (0, infOffset inf - 1))
+                        handle Deflate.CompressError {code, message, byteOffset} => failInf (code, message, byteOffset)
+                    in
+                      #phase inf := FrameDesc {flg = flg, bd = d, needExtra = needExtra};
+                      step (i + 1)
+                    end
+                  else if bl + 1 = 2 + needExtra + 1 then
+                    let
+                      val descLen = 2 + needExtra
+                      val descVec = Word8Vector.tabulate (descLen, fn k => Word8Array.sub (#smallBuf inf, k))
+                      val storedHc = Word8.toInt b
+                      val calcHc = Word32.toInt (Word32.andb (Word32.>> (Xxh32.hash (0w0, descVec), 0w8), 0wxFF))
+                      val () =
+                        if #verifyChecksums (#opts inf) andalso calcHc <> storedHc then
+                          failInf ("LZ4-HEADER", "LZ4 header XXH32 checksum mismatch", Int.max (0, infOffset inf - 1))
+                        else ()
+                      val bMax =
+                        blockSizeFromId ((bd div 16) mod 8, Int.max (0, infOffset inf - 1))
+                        handle Deflate.CompressError {code, message, byteOffset} => failInf (code, message, byteOffset)
+                      val () =
+                        case #maxBlockSize (#opts inf) of
+                          SOME lim =>
+                            if bMax > lim then
+                              failInf ("LZ4-BLOCK-LIMIT", "LZ4 frame block size exceeds maxBlockSize", infOffset inf)
+                            else ()
+                        | NONE => ()
+                      val hasCSize = ((flg div 8) mod 2) = 1
+                      val cSizeOpt = if hasCSize then SOME (readU64LEInfArr (#smallBuf inf, 2)) else NONE
+                      val () =
+                        case (cSizeOpt, #maxOutput (#opts inf)) of
+                          (SOME cs, SOME m) =>
+                            if IntInf.> (IntInf.+ (!(#totalOut inf), cs), m) then
+                              failInf ("OUTPUT-LIMIT", "LZ4 declared content size exceeds maxOutput", infOffset inf)
+                            else ()
+                        | _ => ()
+                      val fr : active_frame = {
+                        blockIndep = ((flg div 32) mod 2) = 1,
+                        blockChecksum = ((flg div 16) mod 2) = 1,
+                        contentChecksum = ((flg div 4) mod 2) = 1,
+                        expectedContentSize = cSizeOpt,
+                        blockMaxSize = bMax,
+                        contentHash = ref (Xxh32.init 0w0),
+                        frameOutBytes = ref (IntInf.fromInt 0),
+                        history = ref (Word8Vector.fromList [])
+                      }
+                    in
+                      #smallLen inf := 0;
+                      #phase inf := BlockSize fr;
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
+            | BlockSize fr =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let
+                      val w = readU32LEArr (#smallBuf inf, 0)
+                    in
+                      if w = 0w0 then
+                        (if #contentChecksum fr then
+                           (#smallLen inf := 0; #phase inf := ContentCrc fr)
+                         else finishFrame fr;
+                         step (i + 1))
+                      else
+                        let
+                          val uncomp = Word32.andb (w, 0wx80000000) <> 0w0
+                          val wLen = Word32.andb (w, 0wx7FFFFFFF)
+                          val dLen =
+                            if Word32.> (wLen, Word32.fromInt (#blockMaxSize fr)) then
+                              failInf ("LZ4-BLOCK", "LZ4 block data size exceeds BlockMaxSize", Int.max (0, infOffset inf - 4))
+                            else
+                              Word32.toInt wLen
+                          val () =
+                            if uncomp then
+                              (case #maxOutput (#opts inf) of
+                                 SOME m =>
+                                   if IntInf.> (IntInf.+ (!(#totalOut inf), IntInf.fromInt dLen), m) then
+                                     failInf ("OUTPUT-LIMIT", "LZ4 uncompressed block exceeds maxOutput limit", Int.max (0, infOffset inf - 4))
+                                   else ()
+                               | NONE => ();
+                               case #expectedContentSize fr of
+                                 SOME exp =>
+                                   if IntInf.> (IntInf.+ (!(#frameOutBytes fr), IntInf.fromInt dLen), exp) then
+                                     failInf ("LZ4-SIZE", "LZ4 uncompressed block exceeds declared content size", Int.max (0, infOffset inf - 4))
+                                   else ()
+                               | NONE => ())
+                            else ()
+                        in
+                          if dLen = 0 then
+                            (if #blockChecksum fr then
+                               (#smallLen inf := 0;
+                                #phase inf := BlockCrc {frame = fr, blockVec = Word8Vector.fromList [], uncompressed = uncomp})
+                             else
+                               (processBlock (fr, Word8Vector.fromList [], uncomp);
+                                #smallLen inf := 0;
+                                #phase inf := BlockSize fr);
+                             step (i + 1))
                           else
-                            Word32.toInt wLen
-                      in
-                        if dLen = 0 then
-                          (if #blockChecksum fr then
-                             (#smallLen inf := 0;
-                              #phase inf := BlockCrc {frame = fr, blockVec = Word8Vector.fromList [], uncompressed = uncomp})
-                           else
-                             (processBlock (fr, Word8Vector.fromList [], uncomp);
-                              #smallLen inf := 0;
-                              #phase inf := BlockSize fr);
-                           step (i + 1))
-                        else
-                          (#phase inf := BlockPayload {
-                             frame = fr,
-                             uncompressed = uncomp,
-                             dataLen = dLen,
-                             buf = Word8Array.array (dLen, 0w0),
-                             filled = ref 0
-                           };
-                           step (i + 1))
-                      end
-                  end
-                else step (i + 1)
-              end
-          | BlockPayload {frame, uncompressed, dataLen, buf, filled} =>
-              let
-                val cur = !filled
-                val take = Int.min (dataLen - cur, stop - i)
-                val () =
-                  Word8ArraySlice.copyVec {
-                    src = Word8VectorSlice.slice (vec, i, SOME take),
-                    dst = buf,
-                    di = cur
-                  }
-                val () = filled := cur + take
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take)
-              in
-                if cur + take = dataLen then
-                  let val blockVec = Word8Array.vector buf
-                  in
-                    if #blockChecksum frame then
-                      (#smallLen inf := 0;
-                       #phase inf := BlockCrc {frame = frame, blockVec = blockVec, uncompressed = uncompressed})
-                    else
-                      (processBlock (frame, blockVec, uncompressed);
-                       #smallLen inf := 0;
-                       #phase inf := BlockSize frame);
-                    step (i + take)
-                  end
-                else step (i + take)
-              end
-          | BlockCrc {frame, blockVec, uncompressed} =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl + 1 = 4 then
-                  let
-                    val stored = readU32LEArr (#smallBuf inf, 0)
-                    val actual = Xxh32.hash (0w0, blockVec)
-                    val () =
-                      if #verifyChecksums (#opts inf) andalso stored <> actual then
-                        fail ("LZ4-CHECKSUM", "LZ4 block XXH32 checksum mismatch", infOffset inf - 4)
-                      else ()
-                  in
-                    processBlock (frame, blockVec, uncompressed);
-                    #smallLen inf := 0;
-                    #phase inf := BlockSize frame;
-                    step (i + 1)
-                  end
-                else step (i + 1)
-              end
-          | ContentCrc fr =>
-              let
-                val b = Word8Vector.sub (vec, i)
-                val bl = !(#smallLen inf)
-                val () = Word8Array.update (#smallBuf inf, bl, b)
-                val () = #smallLen inf := bl + 1
-                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
-              in
-                if bl + 1 = 4 then
-                  let
-                    val stored = readU32LEArr (#smallBuf inf, 0)
-                    val actual = Xxh32.finish (!(#contentHash fr))
-                    val () =
-                      if #verifyChecksums (#opts inf) andalso stored <> actual then
-                        fail ("LZ4-CHECKSUM", "LZ4 content XXH32 checksum mismatch", infOffset inf - 4)
-                      else ()
-                  in
-                    finishFrame fr;
-                    step (i + 1)
-                  end
-                else step (i + 1)
-              end
+                            let
+                              val initCap = Int.min (dLen, Int.max (64, stop - i - 1))
+                            in
+                              #phase inf := BlockPayload {
+                                frame = fr,
+                                uncompressed = uncomp,
+                                dataLen = dLen,
+                                buf = ByteBuf.new initCap
+                              };
+                              step (i + 1)
+                            end
+                        end
+                    end
+                  else step (i + 1)
+                end
+            | BlockPayload {frame, uncompressed, dataLen, buf} =>
+                let
+                  val cur = ByteBuf.length buf
+                  val take = Int.min (dataLen - cur, stop - i)
+                  val () = ByteBuf.pushSlice (buf, Word8VectorSlice.slice (vec, i, SOME take))
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take)
+                in
+                  if cur + take = dataLen then
+                    let val blockVec = ByteBuf.toVector buf
+                    in
+                      if #blockChecksum frame then
+                        (#smallLen inf := 0;
+                         #phase inf := BlockCrc {frame = frame, blockVec = blockVec, uncompressed = uncompressed})
+                      else
+                        (processBlock (frame, blockVec, uncompressed);
+                         #smallLen inf := 0;
+                         #phase inf := BlockSize frame);
+                      step (i + take)
+                    end
+                  else step (i + take)
+                end
+            | BlockCrc {frame, blockVec, uncompressed} =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let
+                      val stored = readU32LEArr (#smallBuf inf, 0)
+                      val actual = Xxh32.hash (0w0, blockVec)
+                      val () =
+                        if #verifyChecksums (#opts inf) andalso stored <> actual then
+                          failInf ("LZ4-CHECKSUM", "LZ4 block XXH32 checksum mismatch", Int.max (0, infOffset inf - 4))
+                        else ()
+                    in
+                      processBlock (frame, blockVec, uncompressed);
+                      #smallLen inf := 0;
+                      #phase inf := BlockSize frame;
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
+            | ContentCrc fr =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !(#smallLen inf)
+                  val () = Word8Array.update (#smallBuf inf, bl, b)
+                  val () = #smallLen inf := bl + 1
+                  val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let
+                      val stored = readU32LEArr (#smallBuf inf, 0)
+                      val actual = Xxh32.finish (!(#contentHash fr))
+                      val () =
+                        if #verifyChecksums (#opts inf) andalso stored <> actual then
+                          failInf ("LZ4-CHECKSUM", "LZ4 content XXH32 checksum mismatch", Int.max (0, infOffset inf - 4))
+                        else ()
+                    in
+                      finishFrame fr;
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
 
       val endPos = step start
       val done =
@@ -756,6 +824,7 @@ struct
       BetweenFrames {frameCount} =>
         if frameCount > 0 then ()
         else fail ("TRUNCATED", "empty LZ4 stream", 0)
+    | Failed {code, message, byteOffset} => fail (code, message, byteOffset)
     | _ => fail ("TRUNCATED", "truncated LZ4 stream", infOffset inf)
 
   fun inflaterStats (inf : inflater) : stats =

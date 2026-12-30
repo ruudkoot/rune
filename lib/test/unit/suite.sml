@@ -3,13 +3,18 @@ structure Suite :> SUITE_RUN =
 struct
   type summary = {tests : int, passed : int, failed : int, skipped : int}
 
-  type options = {list : bool, listMeta : bool, filter : TestFilter.filter, only : string list,
+  type options = {list : bool, listMeta : bool, filter : TestFilter.filter, only : StringSet.set option,
                   after : string option, events : string option, accept : bool, quiet : bool}
 
   exception Usage of string
 
+  fun filterList p xs = rev (List.foldl (fn (x, acc) => if p x then x :: acc else acc) [] xs)
+  fun mapList f xs = rev (List.foldl (fn (x, acc) => f x :: acc) [] xs)
+
   fun options args =
     let
+      fun addOnly (NONE, p) = SOME (StringSet.singleton p)
+        | addOnly (SOME s, p) = SOME (StringSet.add (s, p))
       fun go ([], opt : options) = opt
         | go ("--list" :: rest, {listMeta, filter, only, after, events, accept, quiet, ...}) =
             go (rest, {list = true, listMeta = listMeta, filter = filter, only = only, after = after, events = events,
@@ -22,12 +27,12 @@ struct
                        filter = TestFilter.parse f handle TestFilter.Parse m => raise Usage ("--filter: " ^ m),
                        only = only, after = after, events = events, accept = accept, quiet = quiet})
         | go ("--run" :: p :: rest, {list, listMeta, filter, only, after, events, accept, quiet}) =
-            go (rest, {list = list, listMeta = listMeta, filter = filter, only = only @ [p], after = after,
+            go (rest, {list = list, listMeta = listMeta, filter = filter, only = addOnly (only, p), after = after,
                        events = events, accept = accept, quiet = quiet})
         | go ("--after" :: p :: rest, {list, listMeta, filter, only, events, accept, quiet, ...}) =
             go (rest, {list = list, listMeta = listMeta, filter = filter, only = only, after = SOME p, events = events,
                        accept = accept, quiet = quiet})
-        | go ("--events" :: f :: rest, {list, listMeta, filter, only, after, accept, quiet, ...}) =
+        | go ("--events" :: f :: rest, {list, listMeta, filter, only, after, events, accept, quiet, ...}) =
             go (rest, {list = list, listMeta = listMeta, filter = filter, only = only, after = after, events = SOME f,
                        accept = accept, quiet = quiet})
         | go ("--accept" :: rest, {list, listMeta, filter, only, after, events, quiet, ...}) =
@@ -40,7 +45,7 @@ struct
             if String.isPrefix "--" a then raise Usage ("unknown option " ^ a ^ " (or its argument missing)")
             else go (rest, opt)
     in
-      go (args, {list = false, listMeta = false, filter = TestFilter.all, only = [], after = NONE, events = NONE,
+      go (args, {list = false, listMeta = false, filter = TestFilter.all, only = NONE, after = NONE, events = NONE,
                  accept = false, quiet = false})
     end
 
@@ -49,22 +54,34 @@ struct
       fun esc #"\"" = "\\\""
         | esc #"\\" = "\\\\"
         | esc #"\n" = "\\n"
+        | esc #"\r" = "\\r"
         | esc #"\t" = "\\t"
         | esc c = if Char.ord c < 32 then "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c))
                   else str c
     in "\"" ^ String.translate esc s ^ "\"" end
 
-  fun jsonList xs = "[" ^ String.concatWith "," (List.map json xs) ^ "]"
+  fun tildeToMinus s =
+    if String.size s > 0 andalso String.sub (s, 0) = #"~" then "-" ^ String.extract (s, 1, NONE) else s
+
+  fun jsonInt i = tildeToMinus (Int.toString i)
+
+  fun jsonReal (digits, r) =
+    if not (Real.isFinite r) then "0.0"
+    else
+      let val v = if Real.== (r, 0.0) then 0.0 else r
+      in tildeToMinus (Real.fmt (StringCvt.FIX (SOME digits)) v) end
+
+  fun jsonList xs = "[" ^ String.concatWith "," (mapList json xs) ^ "]"
   fun jsonOpt f NONE = "null"
     | jsonOpt f (SOME x) = f x
 
   fun metaJson ({tags, timeout, requires, needs, cpus, memory, pending} : Test.meta) =
     "\"tags\":" ^ jsonList tags
-    ^ ",\"timeout\":" ^ jsonOpt (fn t => Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal t)) timeout
+    ^ ",\"timeout\":" ^ jsonOpt (fn t => jsonReal (3, Time.toReal t)) timeout
     ^ ",\"requires\":" ^ jsonList requires
     ^ ",\"needs\":" ^ jsonList needs
-    ^ ",\"cpus\":" ^ jsonOpt Int.toString cpus
-    ^ ",\"memory\":" ^ jsonOpt Int.toString memory
+    ^ ",\"cpus\":" ^ jsonOpt jsonInt cpus
+    ^ ",\"memory\":" ^ jsonOpt jsonInt memory
     ^ ",\"pending\":" ^ jsonOpt json pending
 
   (* a message of several lines, indented under its test *)
@@ -72,31 +89,39 @@ struct
 
   fun duplicates paths =
     let
-      fun go ([], _, acc) = rev acc
-        | go (p :: ps, seen, acc) =
-            if List.exists (fn q => q = p) seen then go (ps, seen, if List.exists (fn q => q = p) acc then acc else p :: acc)
-            else go (ps, p :: seen, acc)
-    in go (paths, [], []) end
+      fun go ([], _, _, acc) = rev acc
+        | go (p :: ps, seen, duped, acc) =
+            if StringSet.member (seen, p) then
+              if StringSet.member (duped, p) then go (ps, seen, duped, acc)
+              else go (ps, seen, StringSet.add (duped, p), p :: acc)
+            else go (ps, StringSet.add (seen, p), duped, acc)
+    in go (paths, StringSet.empty, StringSet.empty, []) end
+
+  fun dropAfter (p, xs : {path : string, meta : Test.meta, leaf : unit -> unit} list) =
+    let
+      fun go [] = xs
+        | go ({path, ...} :: rest) = if path = p then rest else go rest
+    in go xs end
 
   fun run {args, print} tests =
     let
       val opts = options args
+      val prevAccept = !Golden.accept
       val () = Golden.accept := #accept opts
       val all = Test.leaves tests
-      val dups = duplicates (List.map #path all)
+      val dups = duplicates (mapList #path all)
       val chosen =
-        List.filter (fn {path, meta, ...} =>
-                       TestFilter.matches (#filter opts) {path = path, tags = #tags meta}
-                       andalso (null (#only opts) orelse List.exists (fn p => p = path) (#only opts))) all
+        filterList (fn {path, meta, ...} =>
+                      TestFilter.matches (#filter opts) {path = path, tags = #tags meta}
+                      andalso (case #only opts of NONE => true | SOME s => StringSet.member (s, path))) all
       val chosen =
         case #after opts of
           NONE => chosen
-        | SOME p =>
-            let
-              fun drop ([] : {path : string, meta : Test.meta, leaf : unit -> unit} list) = []
-                | drop ({path, ...} :: rest) = if path = p then rest else drop rest
-            in if List.exists (fn {path, ...} => path = p) chosen then drop chosen else chosen end
-      val events = Option.map TextIO.openAppend (#events opts)
+        | SOME p => dropAfter (p, chosen)
+      val events =
+        Option.map TextIO.openAppend (#events opts)
+        handle e => (Golden.accept := prevAccept; raise e)
+      fun cleanup () = (Option.app TextIO.closeOut events handle _ => (); Golden.accept := prevAccept)
       fun event line = case events of
                          NONE => ()
                        | SOME s => (TextIO.output (s, "{" ^ line ^ "}\n"); TextIO.flushOut s)
@@ -114,7 +139,8 @@ struct
               val () = event ("\"event\":\"start\",\"path\":" ^ json path)
               val timer = Timer.startRealTimer ()
               val {outcome, checks} = Expect.run leaf
-              val seconds = Real.fmt (StringCvt.FIX (SOME 4)) (Time.toReal (Timer.checkRealTimer timer))
+              val dt = Time.toReal (Timer.checkRealTimer timer)
+              val seconds = jsonReal (4, if Real.isFinite dt andalso dt > 0.0 then dt else 0.0)
               val messages = case outcome of
                                Expect.Pass => []
                              | Expect.Fail ms => ms
@@ -123,7 +149,7 @@ struct
             in
               List.app (fn m => event ("\"event\":\"check\",\"path\":" ^ json path ^ ",\"message\":" ^ json m)) messages;
               event ("\"event\":\"end\",\"path\":" ^ json path ^ ",\"verdict\":\"" ^ verdict ^ "\",\"checks\":"
-                     ^ Int.toString checks ^ ",\"seconds\":" ^ seconds);
+                     ^ jsonInt checks ^ ",\"seconds\":" ^ seconds);
               if null messages then
                 (count (fn {tests, passed, failed, skipped} =>
                            {tests = tests + 1, passed = passed + 1, failed = failed, skipped = skipped});
@@ -131,21 +157,22 @@ struct
               else
                 (count (fn {tests, passed, failed, skipped} =>
                            {tests = tests + 1, passed = passed, failed = failed + 1, skipped = skipped});
-                 print ("FAIL " ^ path ^ "\n" ^ String.concat (List.map indent messages)))
+                 print ("FAIL " ^ path ^ "\n" ^ String.concat (mapList indent messages)))
             end
     in
-      List.app (fn p => print ("FAIL " ^ p ^ ": two tests have this path\n")) dups;
-      (if #list opts then List.app (fn {path, ...} => print (path ^ "\n")) chosen
-       else if #listMeta opts then
-         List.app (fn {path, meta, ...} => print ("{\"path\":" ^ json path ^ "," ^ metaJson meta ^ "}\n")) chosen
-       else
-         (List.app one chosen;
-          let val {tests, passed, failed, skipped} = !counts
-          in print ("SUMMARY " ^ Int.toString tests ^ " tests, " ^ Int.toString passed ^ " passed, "
-                    ^ Int.toString failed ^ " failed, " ^ Int.toString skipped ^ " skipped\n")
-          end));
-      Option.app TextIO.closeOut events;
-      !counts
+      (List.app (fn p => print ("FAIL " ^ p ^ ": two tests have this path\n")) dups;
+       (if #list opts then List.app (fn {path, ...} => print (path ^ "\n")) chosen
+        else if #listMeta opts then
+          List.app (fn {path, meta, ...} => print ("{\"path\":" ^ json path ^ "," ^ metaJson meta ^ "}\n")) chosen
+        else
+          (List.app one chosen;
+           let val {tests, passed, failed, skipped} = !counts
+           in print ("SUMMARY " ^ Int.toString tests ^ " tests, " ^ Int.toString passed ^ " passed, "
+                     ^ Int.toString failed ^ " failed, " ^ Int.toString skipped ^ " skipped\n")
+           end));
+       cleanup ();
+       !counts)
+      handle e => (cleanup (); raise e)
     end
     handle Usage m => (print ("FAIL usage: " ^ m ^ "\n"); {tests = 0, passed = 0, failed = 1, skipped = 0})
 

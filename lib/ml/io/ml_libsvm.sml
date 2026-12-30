@@ -20,57 +20,164 @@ struct
   fun fmtInt64 (x : Int64.int) : string =
     String.map (fn #"~" => #"-" | c => c) (Int64.toString x)
 
-  fun parseRealToken (label : string, s : string) : real =
+  fun validateLimits (lim : MlError.limits) : unit =
     let
-      val n = String.size s
-      val sNorm =
-        if n > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
-        else s
+      fun chkNonNeg (name : string, v : int) : unit =
+        if v < 0 then
+          MlError.fail (MlError.InvalidConfig, "MlLimits." ^ name ^ " cannot be negative")
+        else ()
     in
-      case Real.fromString sNorm of
-        SOME r =>
-          if Real.isFinite r then r
-          else MlError.fail (MlError.NonFiniteInput, label ^ " contains non-finite value '" ^ s ^ "'")
-      | NONE => MlError.fail (MlError.InvalidFormat, "invalid real token for " ^ label ^ ": '" ^ s ^ "'")
+      chkNonNeg ("maxSamples", #maxSamples lim);
+      chkNonNeg ("maxFeatures", #maxFeatures lim);
+      chkNonNeg ("maxClasses", #maxClasses lim);
+      chkNonNeg ("maxTrees", #maxTrees lim);
+      chkNonNeg ("maxTreeDepth", #maxTreeDepth lim);
+      chkNonNeg ("maxNodes", #maxNodes lim);
+      chkNonNeg ("maxSupportVectors", #maxSupportVectors lim);
+      chkNonNeg ("maxBins", #maxBins lim);
+      chkNonNeg ("maxClusters", #maxClusters lim);
+      chkNonNeg ("maxComponents", #maxComponents lim);
+      chkNonNeg ("maxIter", #maxIter lim);
+      chkNonNeg ("maxJsonDepth", #maxJsonDepth lim);
+      chkNonNeg ("maxPmmlDepth", #maxPmmlDepth lim);
+      if IntInf.< (#maxBytes lim, IntInf.fromInt 0) then
+        MlError.fail (MlError.InvalidConfig, "MlLimits.maxBytes cannot be negative")
+      else ()
     end
 
-  fun parseIntToken (label : string, s : string) : int =
-    let
-      val n = String.size s
-      val sNorm =
-        if n > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
-        else s
+  fun isAsciiDigit (c : char) : bool =
+    c >= #"0" andalso c <= #"9"
+
+  fun isSpecialNonFinite (s : string) : bool =
+    let val sl = String.map Char.toLower s
     in
-      (case Int.scan StringCvt.DEC Substring.getc (Substring.full sNorm) of
+      sl = "nan" orelse sl = "+nan" orelse sl = "-nan"
+      orelse sl = "inf" orelse sl = "+inf" orelse sl = "-inf"
+      orelse sl = "infinity" orelse sl = "+infinity" orelse sl = "-infinity"
+    end
+
+  fun normalizeAsciiReal (t : string) : string option =
+    let
+      val n = String.size t
+      fun scanDigits i =
+        if i < n andalso isAsciiDigit (String.sub (t, i)) then scanDigits (i + 1)
+        else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val i0 =
+            let val c = String.sub (t, 0)
+            in if c = #"+" orelse c = #"-" then 1 else 0 end
+          val i1 = scanDigits i0
+          val nInt = i1 - i0
+          val (dotPos, i2, nFrac) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigits (i1 + 1)
+              in (i1, j, j - (i1 + 1)) end
+            else (~1, i1, 0)
+        in
+          if nInt + nFrac = 0 then NONE
+          else
+            let
+              val okExp =
+                if i2 = n then true
+                else
+                  let val c = String.sub (t, i2)
+                  in
+                    if c = #"e" orelse c = #"E" then
+                      let
+                        val e0 =
+                          if i2 + 1 < n andalso (String.sub (t, i2 + 1) = #"+" orelse String.sub (t, i2 + 1) = #"-")
+                          then i2 + 2
+                          else i2 + 1
+                        val e1 = scanDigits e0
+                      in
+                        e1 > e0 andalso e1 = n
+                      end
+                    else false
+                  end
+            in
+              if not okExp then NONE
+              else if dotPos >= 0 andalso nFrac = 0 then
+                SOME (String.substring (t, 0, dotPos + 1) ^ "0" ^ String.extract (t, dotPos + 1, NONE))
+              else SOME t
+            end
+        end
+    end
+
+  fun isAsciiInt (t : string) : bool =
+    let
+      val n = String.size t
+      fun allDigits i =
+        if i >= n then true
+        else isAsciiDigit (String.sub (t, i)) andalso allDigits (i + 1)
+    in
+      if n = 0 then false
+      else
+        let val c = String.sub (t, 0)
+        in
+          if c = #"+" orelse c = #"-" then n >= 2 andalso allDigits 1
+          else allDigits 0
+        end
+    end
+
+  fun parseRealToken (label : string, s : string) : real =
+    if isSpecialNonFinite s then
+      MlError.fail (MlError.NonFiniteInput, label ^ " contains non-finite value '" ^ s ^ "'")
+    else
+      case normalizeAsciiReal s of
+        NONE => MlError.fail (MlError.InvalidFormat, "invalid real token for " ^ label ^ ": '" ^ s ^ "'")
+      | SOME norm =>
+          (case Real.scan Substring.getc (Substring.full norm) of
+             SOME (r, rem) =>
+               if not (Substring.isEmpty rem) then
+                 MlError.fail (MlError.InvalidFormat, "invalid real token for " ^ label ^ ": '" ^ s ^ "'")
+               else if Real.isFinite r then r
+               else MlError.fail (MlError.NonFiniteInput, label ^ " contains non-finite value '" ^ s ^ "'")
+           | NONE => MlError.fail (MlError.InvalidFormat, "invalid real token for " ^ label ^ ": '" ^ s ^ "'"))
+
+  fun parseIntToken (label : string, s : string) : int =
+    if not (isAsciiInt s) then
+      MlError.fail (MlError.InvalidFormat, "invalid integer token for " ^ label ^ ": '" ^ s ^ "'")
+    else
+      (case Int.scan StringCvt.DEC Substring.getc (Substring.full s) of
          SOME (v, rem) =>
            if Substring.isEmpty rem then v
            else MlError.fail (MlError.InvalidFormat, "invalid integer token for " ^ label ^ ": '" ^ s ^ "'")
        | NONE => MlError.fail (MlError.InvalidFormat, "invalid integer token for " ^ label ^ ": '" ^ s ^ "'"))
       handle Overflow =>
         MlError.fail (MlError.LimitExceeded, "integer overflow for " ^ label ^ ": '" ^ s ^ "'")
-    end
 
   fun parseInt64Token (label : string, s : string) : Int64.int =
-    let
-      val n = String.size s
-      val sNorm =
-        if n > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
-        else s
-    in
-      (case Int64.scan StringCvt.DEC Substring.getc (Substring.full sNorm) of
+    if not (isAsciiInt s) then
+      MlError.fail (MlError.InvalidFormat, "invalid int64 token for " ^ label ^ ": '" ^ s ^ "'")
+    else
+      (case Int64.scan StringCvt.DEC Substring.getc (Substring.full s) of
          SOME (v, rem) =>
            if Substring.isEmpty rem then v
            else MlError.fail (MlError.InvalidFormat, "invalid int64 token for " ^ label ^ ": '" ^ s ^ "'")
        | NONE => MlError.fail (MlError.InvalidFormat, "invalid int64 token for " ^ label ^ ": '" ^ s ^ "'"))
       handle Overflow =>
         MlError.fail (MlError.LimitExceeded, "int64 overflow for " ^ label ^ ": '" ^ s ^ "'")
-    end
 
   (* ---- Growable Primitive Buffers for Constant-Memory Streaming ---- *)
 
+  fun nextCapacity (curCap : int, minCap : int, maxCap : int) : int =
+    if minCap > maxCap then
+      MlError.fail (MlError.LimitExceeded, "buffer allocation exceeds maximum array length")
+    else
+      let
+        val doubled =
+          if curCap >= maxCap div 2 then maxCap
+          else Int.max (64, curCap * 2)
+      in
+        Int.max (minCap, doubled)
+      end
+
   fun growIntArray (arr : int array, curLen : int, minCap : int) : int array =
     let
-      val newCap = Int.max (minCap, Int.max (64, Array.length arr * 2))
+      val newCap = nextCapacity (Array.length arr, minCap, Array.maxLen)
       val next = Array.array (newCap, 0)
       fun cp i = if i >= curLen then () else (Array.update (next, i, Array.sub (arr, i)); cp (i + 1))
       val () = cp 0
@@ -80,7 +187,7 @@ struct
 
   fun growRealArray (arr : RealArray.array, curLen : int, minCap : int) : RealArray.array =
     let
-      val newCap = Int.max (minCap, Int.max (64, RealArray.length arr * 2))
+      val newCap = nextCapacity (RealArray.length arr, minCap, RealArray.maxLen)
       val next = RealArray.array (newCap, 0.0)
       fun cp i = if i >= curLen then () else (RealArray.update (next, i, RealArray.sub (arr, i)); cp (i + 1))
       val () = cp 0
@@ -93,6 +200,7 @@ struct
   fun readSparseSource (lim : MlError.limits) (src : ByteSource.source)
       : {x : SparseMat.f64, y : Tensor.f64, nFeatures : int} =
     let
+      val () = validateLimits lim
       val totalBytes = ByteSource.size src
       val () =
         if IntInf.> (totalBytes, #maxBytes lim) then
@@ -233,8 +341,19 @@ struct
         end
 
       val chunkSize = 65536
-      val carry = ref (Word8Vector.fromList [])
+      val carryRev = ref ([] : Word8Vector.vector list)
+      val carryLen = ref 0
       val offset = ref (IntInf.fromInt 0)
+
+      fun findNewline (v : Word8Vector.vector, start : int, len : int) : int =
+        let
+          fun lp i =
+            if i >= len then ~1
+            else if Word8Vector.sub (v, i) = 0wx0A then i
+            else lp (i + 1)
+        in
+          lp start
+        end
 
       fun readLoop () : unit =
         if IntInf.>= (!offset, totalBytes) then ()
@@ -249,33 +368,60 @@ struct
             else
               let
                 val () = offset := IntInf.+ (!offset, IntInf.fromInt clen)
-                val buf =
-                  if Word8Vector.length (!carry) = 0 then chunk
-                  else Word8Vector.concat [!carry, chunk]
-                val blen = Word8Vector.length buf
-                fun scanLines (lineStart : int, pos : int) : int =
-                  if pos >= blen then lineStart
-                  else if Word8Vector.sub (buf, pos) = 0wx0A then
-                    (parseLineSlice (buf, lineStart, pos);
-                     scanLines (pos + 1, pos + 1))
-                  else scanLines (lineStart, pos + 1)
-                val remStart = scanLines (0, 0)
-                val remLen = blen - remStart
+                val firstNl = findNewline (chunk, 0, clen)
               in
-                if remLen > 0 andalso IntInf.> (IntInf.fromInt remLen, #maxBytes lim) then
-                  MlError.fail (MlError.LimitExceeded, "LIBSVM line exceeds maxBytes")
-                else ();
-                carry :=
-                  (if remLen = 0 then Word8Vector.fromList []
-                   else Word8VectorSlice.vector (Word8VectorSlice.slice (buf, remStart, SOME remLen)));
-                readLoop ()
+                if firstNl < 0 then
+                  let
+                    val nextCarryLen = IntInf.+ (IntInf.fromInt (!carryLen), IntInf.fromInt clen)
+                  in
+                    if IntInf.> (nextCarryLen, #maxBytes lim) then
+                      MlError.fail (MlError.LimitExceeded, "LIBSVM line exceeds maxBytes")
+                    else
+                      (carryRev := chunk :: !carryRev;
+                       carryLen := IntInf.toInt nextCarryLen;
+                       readLoop ())
+                  end
+                else
+                  let
+                    val () =
+                      if !carryLen = 0 then
+                        parseLineSlice (chunk, 0, firstNl)
+                      else
+                        let
+                          val prefix = Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, 0, SOME firstNl))
+                          val fullLine = Word8Vector.concat (List.rev (prefix :: !carryRev))
+                        in
+                          carryRev := [];
+                          carryLen := 0;
+                          parseLineSlice (fullLine, 0, Word8Vector.length fullLine)
+                        end
+                    fun scanRest (lineStart : int) : int =
+                      if lineStart >= clen then clen
+                      else
+                        let val nl = findNewline (chunk, lineStart, clen)
+                        in
+                          if nl < 0 then lineStart
+                          else (parseLineSlice (chunk, lineStart, nl); scanRest (nl + 1))
+                        end
+                    val remStart = scanRest (firstNl + 1)
+                    val remLen = clen - remStart
+                  in
+                    if remLen > 0 then
+                      (carryRev := [Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, remStart, SOME remLen))];
+                       carryLen := remLen)
+                    else
+                      (carryRev := [];
+                       carryLen := 0);
+                    readLoop ()
+                  end
               end
           end
 
       val () = readLoop ()
       val () =
-        if Word8Vector.length (!carry) > 0 then
-          parseLineSlice (!carry, 0, Word8Vector.length (!carry))
+        if !carryLen > 0 then
+          let val tailLine = Word8Vector.concat (List.rev (!carryRev))
+          in parseLineSlice (tailLine, 0, Word8Vector.length tailLine) end
         else ()
 
       val rows = !nRows
@@ -530,6 +676,11 @@ struct
       val probBOpt = ref NONE
       val nrSvOpt = ref NONE
 
+      fun setOnce (key : string, r : 'a option ref, v : 'a) : unit =
+        case !r of
+          SOME _ => MlError.fail (MlError.InvalidFormat, "duplicate LIBSVM header key '" ^ key ^ "'")
+        | NONE => r := SOME v
+
       fun loop [] = MlError.fail (MlError.InvalidFormat, "LIBSVM .model missing 'SV' header terminator")
         | loop (ln :: rest) =
             case wsTokens ln of
@@ -537,18 +688,18 @@ struct
             | ["SV"] => rest
             | key :: args =>
                 (case (key, args) of
-                   ("svm_type", [v]) => (svmTypeOpt := SOME v; loop rest)
-                 | ("kernel_type", [v]) => (kernelTypeOpt := SOME v; loop rest)
-                 | ("degree", [v]) => (degreeOpt := SOME (parseIntToken ("degree", v)); loop rest)
-                 | ("gamma", [v]) => (gammaOpt := SOME (parseRealToken ("gamma", v)); loop rest)
-                 | ("coef0", [v]) => (coef0Opt := SOME (parseRealToken ("coef0", v)); loop rest)
+                   ("svm_type", [v]) => (setOnce (key, svmTypeOpt, v); loop rest)
+                 | ("kernel_type", [v]) => (setOnce (key, kernelTypeOpt, v); loop rest)
+                 | ("degree", [v]) => (setOnce (key, degreeOpt, parseIntToken ("degree", v)); loop rest)
+                 | ("gamma", [v]) => (setOnce (key, gammaOpt, parseRealToken ("gamma", v)); loop rest)
+                 | ("coef0", [v]) => (setOnce (key, coef0Opt, parseRealToken ("coef0", v)); loop rest)
                  | ("nr_class", [v]) =>
                      let val k = parseIntToken ("nr_class", v)
                      in
                        if k < 0 then MlError.fail (MlError.InvalidFormat, "negative nr_class")
                        else if k > #maxClasses lim then
                          MlError.fail (MlError.LimitExceeded, "nr_class exceeds maxClasses")
-                       else (nrClassOpt := SOME k; loop rest)
+                       else (setOnce (key, nrClassOpt, k); loop rest)
                      end
                  | ("total_sv", [v]) =>
                      let val sv = parseIntToken ("total_sv", v)
@@ -556,18 +707,18 @@ struct
                        if sv < 0 then MlError.fail (MlError.InvalidFormat, "negative total_sv")
                        else if sv > #maxSupportVectors lim then
                          MlError.fail (MlError.LimitExceeded, "total_sv exceeds maxSupportVectors")
-                       else (totalSvOpt := SOME sv; loop rest)
+                       else (setOnce (key, totalSvOpt, sv); loop rest)
                      end
                  | ("rho", xs) =>
-                     (rhoOpt := SOME (List.map (fn x => parseRealToken ("rho", x)) xs); loop rest)
+                     (setOnce (key, rhoOpt, List.map (fn x => parseRealToken ("rho", x)) xs); loop rest)
                  | ("label", xs) =>
-                     (labelOpt := SOME (List.map (fn x => parseInt64Token ("label", x)) xs); loop rest)
+                     (setOnce (key, labelOpt, List.map (fn x => parseInt64Token ("label", x)) xs); loop rest)
                  | ("probA", xs) =>
-                     (probAOpt := SOME (List.map (fn x => parseRealToken ("probA", x)) xs); loop rest)
+                     (setOnce (key, probAOpt, List.map (fn x => parseRealToken ("probA", x)) xs); loop rest)
                  | ("probB", xs) =>
-                     (probBOpt := SOME (List.map (fn x => parseRealToken ("probB", x)) xs); loop rest)
+                     (setOnce (key, probBOpt, List.map (fn x => parseRealToken ("probB", x)) xs); loop rest)
                  | ("nr_sv", xs) =>
-                     (nrSvOpt := SOME (List.map (fn x => parseIntToken ("nr_sv", x)) xs); loop rest)
+                     (setOnce (key, nrSvOpt, List.map (fn x => parseIntToken ("nr_sv", x)) xs); loop rest)
                  | _ => MlError.fail (MlError.InvalidFormat, "unknown or malformed LIBSVM header line '" ^ key ^ "'"))
 
       val svLines = loop lines
@@ -661,8 +812,12 @@ struct
                   (Array.update (coefArr, sIdx * nCoefCols + c, parseRealToken ("SV coef", tok));
                    takeCoefs (c + 1, rest))
           val featToks = takeCoefs (0, toks)
+          val sawPrecomp = ref false
           fun parseFeatToks ([], prevCol, accRev) =
-                Array.update (colsArr, sIdx, List.rev accRev)
+                if isPrecomp andalso not (!sawPrecomp) then
+                  MlError.fail (MlError.InvalidFormat, "precomputed SV line missing 0:<index> token")
+                else
+                  Array.update (colsArr, sIdx, List.rev accRev)
             | parseFeatToks (tok :: rest, prevCol, accRev) =
                 (case String.fields (fn c => c = #":") tok of
                    [idxStr, valStr] =>
@@ -672,19 +827,27 @@ struct
                      in
                        if isPrecomp then
                          if col = 0 then
-                           let
-                             val kIdx =
-                               (Real.round fv - 1)
-                               handle Overflow => MlError.fail (MlError.LimitExceeded, "precomputed kernel index overflow")
-                                    | Domain => MlError.fail (MlError.InvalidFormat, "invalid precomputed kernel index")
-                           in
-                             if kIdx < 0 then
-                               MlError.fail (MlError.InvalidFormat, "invalid precomputed kernel index")
-                             else
-                               (if kIdx + 1 > !maxCol then maxCol := kIdx + 1 else ();
-                                Array.update (precompArr, sIdx, Int64.fromInt kIdx);
-                                parseFeatToks (rest, prevCol, accRev))
-                           end
+                           if !sawPrecomp then
+                             MlError.fail (MlError.InvalidFormat, "duplicate 0:<index> token in precomputed SV")
+                           else if not (Real.== (Real.realRound fv, fv)) then
+                             MlError.fail (MlError.InvalidFormat, "precomputed kernel index must be an integer")
+                           else
+                             let
+                               val kIdx1 =
+                                 Real.round fv
+                                 handle Overflow => MlError.fail (MlError.LimitExceeded, "precomputed kernel index overflow")
+                                      | Domain => MlError.fail (MlError.InvalidFormat, "invalid precomputed kernel index")
+                             in
+                               if kIdx1 < 1 then
+                                 MlError.fail (MlError.InvalidFormat, "invalid precomputed kernel index")
+                               else if kIdx1 > #maxFeatures lim then
+                                 MlError.fail (MlError.LimitExceeded, "precomputed kernel index exceeds maxFeatures")
+                               else
+                                 (sawPrecomp := true;
+                                  if kIdx1 > !maxCol then maxCol := kIdx1 else ();
+                                  Array.update (precompArr, sIdx, Int64.fromInt (kIdx1 - 1));
+                                  parseFeatToks (rest, prevCol, accRev))
+                             end
                          else
                            MlError.fail (MlError.InvalidFormat, "unexpected feature index in precomputed SV")
                        else
@@ -738,6 +901,7 @@ struct
 
   fun decodeSvcModel (lim : MlError.limits) (text : string) : MlSvm.svc_model =
     let
+      val () = validateLimits lim
       val () =
         if IntInf.> (IntInf.fromInt (String.size text), #maxBytes lim) then
           MlError.fail (MlError.LimitExceeded, "LIBSVM .model text exceeds maxBytes")
@@ -754,7 +918,14 @@ struct
             if c < 2 then MlError.fail (MlError.InvalidLabel, "LIBSVM SVC model requires nr_class >= 2")
             else c
         | NONE => MlError.fail (MlError.InvalidFormat, "missing nr_class in LIBSVM SVC .model")
-      val nPairs = (k * (k - 1)) div 2
+      val nPairsInf = IntInf.div (IntInf.* (IntInf.fromInt k, IntInf.fromInt (k - 1)), IntInf.fromInt 2)
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
+      val nPairs =
+        if IntInf.> (nPairsInf, maxIntInf)
+           orelse IntInf.> (nPairsInf, IntInf.fromInt RealArray.maxLen)
+           orelse IntInf.> (IntInf.* (nPairsInf, IntInf.fromInt 8), #maxBytes lim) then
+          MlError.fail (MlError.LimitExceeded, "LIBSVM pairwise count exceeds maxBytes or array bounds")
+        else IntInf.toInt nPairsInf
       val totalSV = #totalSV hdr
       val rhoV =
         case #rho hdr of
@@ -777,9 +948,14 @@ struct
               MlError.fail (MlError.ShapeMismatch, "nr_sv length does not match nr_class")
             else
               let
-                val s = List.foldl (op +) 0 ns
+                val s = List.foldl (fn (v, acc) =>
+                  if v < 0 then
+                    MlError.fail (MlError.InvalidFormat, "nr_sv counts cannot be negative")
+                  else if v > totalSV - acc then
+                    MlError.fail (MlError.InvalidFormat, "nr_sv counts exceed total_sv")
+                  else acc + v) 0 ns
               in
-                if List.exists (fn v => v < 0) ns orelse s <> totalSV then
+                if s <> totalSV then
                   MlError.fail (MlError.InvalidFormat, "nr_sv counts invalid or do not sum to total_sv")
                 else Vector.fromList ns
               end
@@ -984,6 +1160,7 @@ struct
 
   fun decodeSvrModel (lim : MlError.limits) (text : string) : MlSvm.svr_model =
     let
+      val () = validateLimits lim
       val () =
         if IntInf.> (IntInf.fromInt (String.size text), #maxBytes lim) then
           MlError.fail (MlError.LimitExceeded, "LIBSVM .model text exceeds maxBytes")
@@ -1023,6 +1200,7 @@ struct
 
   fun readSvcModelFile (lim : MlError.limits) (path : string) : MlSvm.svc_model =
     let
+      val () = validateLimits lim
       val text =
         FileIo.readTextBounded (#maxBytes lim, path)
         handle FileIo.FileTooLarge _ =>
@@ -1036,6 +1214,7 @@ struct
 
   fun readSvrModelFile (lim : MlError.limits) (path : string) : MlSvm.svr_model =
     let
+      val () = validateLimits lim
       val text =
         FileIo.readTextBounded (#maxBytes lim, path)
         handle FileIo.FileTooLarge _ =>

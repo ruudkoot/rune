@@ -9,15 +9,38 @@ struct
 
   datatype rnn_nonlinearity = RnnTanh | RnnRelu
 
+  fun checkFloat (opName : string, x : 'a A.var) : unit =
+    if D.isFloat (D.id (A.dtype x)) then ()
+    else NnError.dtypeError (opName, "expected float tensor, got " ^ D.name (A.dtype x))
+
+  fun checkSameDtype (opName : string, a : 'a A.var, b : 'b A.var) : unit =
+    if D.id (A.dtype a) = D.id (A.dtype b) then ()
+    else NnError.dtypeError (opName, "dtype mismatch")
+
+  fun validateOptBias (opName : string, refVar : 'a A.var, expectedLen : int,
+                       bOpt : 'a A.var option) : unit =
+    case bOpt of
+      NONE => ()
+    | SOME b =>
+        (checkSameDtype (opName, refVar, b);
+         if A.shape b = [expectedLen] then ()
+         else NnError.shapeError (opName,
+                "bias must have shape [" ^ Int.toString expectedLen ^ "]"))
+
   fun addOptBias (v : 'a A.var, bOpt : 'a A.var option) : 'a A.var =
     case bOpt of
       NONE => v
     | SOME b => A.add (v, b)
 
   fun validateCell2D (opName : string, input : 'a A.var, hx : 'a A.var,
-                      wIh : 'a A.var, wHh : 'a A.var, gateMul : int)
+                      wIh : 'a A.var, wHh : 'a A.var,
+                      bIh : 'a A.var option, bHh : 'a A.var option, gateMul : int)
     : bool * int * int * int =
     let
+      val () = checkFloat (opName, input)
+      val () = checkSameDtype (opName, input, hx)
+      val () = checkSameDtype (opName, input, wIh)
+      val () = checkSameDtype (opName, input, wHh)
       val inShp = A.shape input
       val hxShp = A.shape hx
       val (wasUnbatched, nBatch, inSize) =
@@ -40,6 +63,8 @@ struct
       val () =
         if A.shape wHh = [gateMul * hSize, hSize] then ()
         else NnError.shapeError (opName, "weightHh shape mismatch")
+      val () = validateOptBias (opName, input, gateMul * hSize, bIh)
+      val () = validateOptBias (opName, input, gateMul * hSize, bHh)
     in
       (wasUnbatched, nBatch, inSize, hSize)
     end
@@ -48,74 +73,94 @@ struct
       {input, hx, weightIh, weightHh, biasIh, biasHh} : 'a A.var =
     let
       val opName = "NnRnn.rnnCell"
-      val (wasUnbatched, _, _, _) =
-        validateCell2D (opName, input, hx, weightIh, weightHh, 1)
-      val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
-      val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
-      val preI = addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh)
-      val preH = addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh)
-      val pre = A.add (preI, preH)
-      val out2 =
-        case nonlinearity of
-          RnnTanh => A.tanh pre
-        | RnnRelu => A.relu pre
+      val (wasUnbatched, nBatch, _, hSize) =
+        validateCell2D (opName, input, hx, weightIh, weightHh, biasIh, biasHh, 1)
     in
-      if wasUnbatched then A.squeeze (out2, SOME [0]) else out2
+      if nBatch = 0 then
+        A.const (Tensor.zeros (A.dtype input) (if wasUnbatched then [hSize] else [0, hSize]))
+      else
+        let
+          val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
+          val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
+          val preI = addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh)
+          val preH = addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh)
+          val pre = A.add (preI, preH)
+          val out2 =
+            case nonlinearity of
+              RnnTanh => A.tanh pre
+            | RnnRelu => A.relu pre
+        in
+          if wasUnbatched then A.squeeze (out2, SOME [0]) else out2
+        end
     end
 
   fun lstmCell {input, hx, cx, weightIh, weightHh, biasIh, biasHh}
     : 'a A.var * 'a A.var =
     let
       val opName = "NnRnn.lstmCell"
-      val (wasUnbatched, _, _, _) =
-        validateCell2D (opName, input, hx, weightIh, weightHh, 4)
+      val (wasUnbatched, nBatch, _, hSize) =
+        validateCell2D (opName, input, hx, weightIh, weightHh, biasIh, biasHh, 4)
+      val () = checkSameDtype (opName, input, cx)
       val () =
         if A.shape cx = A.shape hx then ()
         else NnError.shapeError (opName, "cx shape must match hx shape")
-      val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
-      val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
-      val c2 = if wasUnbatched then A.unsqueeze (cx, 0) else cx
-      val gates =
-        A.add (addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh),
-               addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh))
-      val (iG, fG, gG, oG) =
-        case A.chunk {axis = ~1, chunks = 4} gates of
-          [i0, f0, g0, o0] => (i0, f0, g0, o0)
-        | _ => NnError.shapeError (opName, "internal gate split mismatch")
-      val i = A.sigmoid iG
-      val f = A.sigmoid fG
-      val g = A.tanh gG
-      val outG = A.sigmoid oG
-      val cy2 = A.add (A.mul (f, c2), A.mul (i, g))
-      val hy2 = A.mul (outG, A.tanh cy2)
     in
-      if wasUnbatched then (A.squeeze (hy2, SOME [0]), A.squeeze (cy2, SOME [0]))
-      else (hy2, cy2)
+      if nBatch = 0 then
+        let val z = A.const (Tensor.zeros (A.dtype input) (if wasUnbatched then [hSize] else [0, hSize]))
+        in (z, z) end
+      else
+        let
+          val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
+          val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
+          val c2 = if wasUnbatched then A.unsqueeze (cx, 0) else cx
+          val gates =
+            A.add (addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh),
+                   addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh))
+          val (iG, fG, gG, oG) =
+            case A.chunk {axis = ~1, chunks = 4} gates of
+              [i0, f0, g0, o0] => (i0, f0, g0, o0)
+            | _ => NnError.shapeError (opName, "internal gate split mismatch")
+          val i = A.sigmoid iG
+          val f = A.sigmoid fG
+          val g = A.tanh gG
+          val outG = A.sigmoid oG
+          val cy2 = A.add (A.mul (f, c2), A.mul (i, g))
+          val hy2 = A.mul (outG, A.tanh cy2)
+        in
+          if wasUnbatched then (A.squeeze (hy2, SOME [0]), A.squeeze (cy2, SOME [0]))
+          else (hy2, cy2)
+        end
     end
 
   fun gruCell {input, hx, weightIh, weightHh, biasIh, biasHh} : 'a A.var =
     let
       val opName = "NnRnn.gruCell"
-      val (wasUnbatched, _, _, _) =
-        validateCell2D (opName, input, hx, weightIh, weightHh, 3)
-      val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
-      val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
-      val gi = addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh)
-      val gh = addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh)
-      val (ri, zi, ni) =
-        case A.chunk {axis = ~1, chunks = 3} gi of
-          [a, b, c] => (a, b, c)
-        | _ => NnError.shapeError (opName, "internal gi split mismatch")
-      val (rh, zh, nh) =
-        case A.chunk {axis = ~1, chunks = 3} gh of
-          [a, b, c] => (a, b, c)
-        | _ => NnError.shapeError (opName, "internal gh split mismatch")
-      val r = A.sigmoid (A.add (ri, rh))
-      val z = A.sigmoid (A.add (zi, zh))
-      val n = A.tanh (A.add (ni, A.mul (r, nh)))
-      val hy2 = A.add (n, A.mul (z, A.sub (h2, n)))
+      val (wasUnbatched, nBatch, _, hSize) =
+        validateCell2D (opName, input, hx, weightIh, weightHh, biasIh, biasHh, 3)
     in
-      if wasUnbatched then A.squeeze (hy2, SOME [0]) else hy2
+      if nBatch = 0 then
+        A.const (Tensor.zeros (A.dtype input) (if wasUnbatched then [hSize] else [0, hSize]))
+      else
+        let
+          val x2 = if wasUnbatched then A.unsqueeze (input, 0) else input
+          val h2 = if wasUnbatched then A.unsqueeze (hx, 0) else hx
+          val gi = addOptBias (A.matmul (x2, A.transpose2d weightIh), biasIh)
+          val gh = addOptBias (A.matmul (h2, A.transpose2d weightHh), biasHh)
+          val (ri, zi, ni) =
+            case A.chunk {axis = ~1, chunks = 3} gi of
+              [a, b, c] => (a, b, c)
+            | _ => NnError.shapeError (opName, "internal gi split mismatch")
+          val (rh, zh, nh) =
+            case A.chunk {axis = ~1, chunks = 3} gh of
+              [a, b, c] => (a, b, c)
+            | _ => NnError.shapeError (opName, "internal gh split mismatch")
+          val r = A.sigmoid (A.add (ri, rh))
+          val z = A.sigmoid (A.add (zi, zh))
+          val n = A.tanh (A.add (ni, A.mul (r, nh)))
+          val hy2 = A.add (n, A.mul (z, A.sub (h2, n)))
+        in
+          if wasUnbatched then A.squeeze (hy2, SOME [0]) else hy2
+        end
     end
 
   (* ---- Shared Parameter Init & Sequence Drivers ---- *)

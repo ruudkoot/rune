@@ -98,10 +98,130 @@ struct
              Audio.frameCount half = 1200 andalso Audio.sampleRate half = 24000)
     end
 
+  fun testEdgeCasesAndResampleSafety () =
+    let
+      val nan = 0.0 / 0.0
+
+      (* U8 Truncate must truncate symmetrically toward silence (128) *)
+      val tinyF = Audio.tabulate {
+        frames = 2, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (0, _) => ~0.5 / 128.0 | _ => 0.5 / 128.0)
+      val u8Tr = AudioConvert.convertWith {
+        format = Audio.U8, packing = Audio.Interleaved,
+        dither = AudioConvert.Truncate, scale = AudioConvert.AsymmetricFullScale, seed = NONE
+      } tinyF
+      val u8TrBytes = Audio.toCompactBytes u8Tr
+      val u8TruncOk =
+        Word8Vector.sub (u8TrBytes, 0) = 0wx80 andalso Word8Vector.sub (u8TrBytes, 1) = 0wx80
+
+      (* Same-format S16 convertWith Symmetric must clamp -32768 -> -32767 *)
+      val s16Min = Audio.tabulate {
+        frames = 1, sampleRate = 48000, format = Audio.S16,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn _ => ~1.0)
+      val s16Sym = AudioConvert.convertWith {
+        format = Audio.S16, packing = Audio.Interleaved,
+        dither = AudioConvert.RoundNearest, scale = AudioConvert.Symmetric, seed = NONE
+      } s16Min
+      val symOk = Audio.getSampleS16 (s16Sym, 0, 0) = ~32767
+
+      (* Surround51 -> Mono excludes LFE per ITU-R BS.775 *)
+      val lfeOnly = Audio.tabulate {
+        frames = 4, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Surround51, packing = Audio.Interleaved
+      } (fn (_, c) => if c = 3 then 0.9 else 0.0)
+      val monoFromLfe = AudioConvert.toMono lfeOnly
+      val lfeExcludedOk = Audio.isSilent {threshold = 1.0e~12} monoFromLfe
+
+      (* Invalid target layouts in remixChannels rejected before allocation *)
+      val remixHugeRejected =
+        (ignore (AudioConvert.remixChannels (Audio.Discrete 100000000) tinyF); false)
+        handle Audio.AudioError {code = Audio.InvalidChannelLayout, ...} => true | _ => false
+      val remixZeroRejected =
+        (ignore (AudioConvert.remixChannels (Audio.Discrete 0) tinyF); false)
+        handle Audio.AudioError {code = Audio.InvalidChannelLayout, ...} => true | _ => false
+
+      (* normalizePeak & trimSilence on NaN *)
+      val nanClip = Audio.tabulate {
+        frames = 3, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (1, _) => nan | _ => 0.0)
+      val normNan = AudioConvert.normalizePeak {targetDbfs = ~3.0} nanClip
+      val trimNan = AudioConvert.trimSilence {threshold = 0.0} nanClip
+      val nanHandlingOk =
+        Real.isNan (Audio.getSampleF64 (normNan, 1, 0))
+        andalso Audio.frameCount trimNan = 1
+        andalso Real.isNan (Audio.getSampleF64 (trimNan, 0, 0))
+
+      (* Extreme downsampling 48000 -> 10 Hz with highQuality must NOT OOM and preserve DC *)
+      val dc48k = Audio.tabulate {
+        frames = 4800, sampleRate = 48000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn _ => 0.5)
+      val dc10 = AudioResample.resample {targetRate = 10, quality = AudioResample.highQuality} dc48k
+      val extremeDownOk =
+        Audio.frameCount dc10 = 1 andalso Audio.sampleRate dc10 = 10
+        andalso Real.isFinite (Audio.getSampleF64 (dc10, 0, 0))
+        andalso Real.abs (Audio.getSampleF64 (dc10, 0, 0) - 0.5) < 0.05
+
+      (* Huge/infinite Kaiser beta must clamp safely instead of producing NaN via besselI0 overflow *)
+      val smallDc = Audio.tabulate {
+        frames = 32, sampleRate = 44100, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn _ => 0.25)
+      val betaBig = AudioResample.resample {
+        targetRate = 48000, quality = AudioResample.KaiserSinc {halfTaps = 8, beta = 1000.0}
+      } smallDc
+      val betaInf = AudioResample.resample {
+        targetRate = 48000, quality = AudioResample.KaiserSinc {halfTaps = 8, beta = Real.posInf}
+      } smallDc
+      val betaOk =
+        Real.isFinite (Audio.peakAmplitude betaBig)
+        andalso Real.abs (Audio.getSampleF64 (betaBig, 16, 0) - 0.25) < 0.05
+        andalso Real.isFinite (Audio.peakAmplitude betaInf)
+        andalso Real.abs (Audio.getSampleF64 (betaInf, 16, 0) - 0.25) < 0.05
+
+      (* Extreme ratios in resampleRatio cleanly raise AudioError instead of Overflow/Domain *)
+      val hugeRatioRejected =
+        (ignore (AudioResample.resampleRatio {
+          ratio = Rational.make (IntInf.pow (IntInf.fromInt 10, 20), IntInf.fromInt 1),
+          quality = AudioResample.Linear
+        } smallDc); false)
+        handle Audio.AudioError _ => true
+      (* 1 / 10^310 is a positive subnormal f64 whose inverse step 1/r overflows to +inf *)
+      val tinyStepOverflowRejected =
+        (ignore (AudioResample.resampleRatio {
+          ratio = Rational.make (IntInf.fromInt 1, IntInf.pow (IntInf.fromInt 10, 310)),
+          quality = AudioResample.Linear
+        } smallDc); false)
+        handle Audio.AudioError _ => true
+      (* 1 / 10^330 underflows f64 to 0.0 *)
+      val tinyUnderflowRejected =
+        (ignore (AudioResample.resampleRatio {
+          ratio = Rational.make (IntInf.fromInt 1, IntInf.pow (IntInf.fromInt 10, 330)),
+          quality = AudioResample.Linear
+        } smallDc); false)
+        handle Audio.AudioError _ => true
+      val unitRatioFast = AudioResample.resampleRatio {ratio = Rational.one, quality = AudioResample.highQuality} smallDc
+    in
+      check ("U8 Truncate is symmetric around silence 128", u8TruncOk);
+      check ("convertWith Symmetric on S16 clamps -32768 to -32767", symOk);
+      check ("Surround51 -> Mono excludes LFE channel", lfeExcludedOk);
+      check ("remixChannels rejects invalid channel counts before allocation", remixHugeRejected andalso remixZeroRejected);
+      check ("normalizePeak and trimSilence handle NaN cleanly", nanHandlingOk);
+      check ("KaiserSinc extreme downsampling 48000 -> 10 Hz avoids OOM and preserves DC", extremeDownOk);
+      check ("KaiserSinc clamps huge/infinite beta safely without NaN", betaOk);
+      check ("resampleRatio handles unity, huge overflow, and tiny underflow cleanly",
+             hugeRatioRejected andalso tinyStepOverflowRejected andalso tinyUnderflowRejected
+             andalso Audio.toCompactBytes unitRatioFast = Audio.toCompactBytes smallDc)
+    end
+
   val tests =
     Test.describe "audio/convert_and_resample"
       [Test.it "format-matrix-dither-and-remix" testFormatMatrixDitherAndRemix,
-       Test.it "resampling-snr-and-anti-aliasing" testResampling]
+       Test.it "resampling-snr-and-anti-aliasing" testResampling,
+       Test.it "edge-cases-and-resample-safety" testEdgeCasesAndResampleSafety]
 end
 
 structure AudioConvertResampleMain = Main (struct val name = "audio/convert_and_resample" val tests = AudioConvertResampleTests.tests end)

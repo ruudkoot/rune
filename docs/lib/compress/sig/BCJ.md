@@ -21,9 +21,10 @@ structure Bcj :> BCJ
 | --- | --- | --- |
 | [`Bcj`](../str/Bcj.md) | Pure Standard ML reversible pre-compression executable and signal filters (7z and XZ BCJ x86/ARM/ARMThumb/ARM64/PPC/SPARC/IA64/RISC-V, Delta, Swap2/Swap4, and 4-stream BCJ2) (docs/plans/lib/7zip.md, M3). | [lib/compress/bcj.sml](../../../../lib/compress/bcj.sml) |
 
-Pure Standard ML reversible pre-compression executable and signal filters
-(7z and XZ BCJ x86/ARM/ARMThumb/ARM64/PPC/SPARC/IA64/RISC-V, Delta,
-Swap2/Swap4, and 4-stream BCJ2).
+Pure Standard ML reversible pre-compression executable and signal filters.
+
+Covers 7z and XZ BCJ (x86, ARM, ARMThumb, ARM64, PowerPC, SPARC, IA64,
+RISC-V), Delta, Swap2/Swap4, and 4-stream BCJ2.
 
 ## Contents
 

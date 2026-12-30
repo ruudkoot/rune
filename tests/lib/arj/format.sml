@@ -138,12 +138,34 @@ struct
       ()
     end
 
+  fun testHeaderBoundsAndExtGuards () =
+    let
+      val hugeName = CharVector.tabulate (2700, fn _ => #"a")
+      val () = Expect.raises ("createBytes rejects >2600-byte local header",
+        fn Arj.ArjError {kind = Arj.HeaderLimitExceeded, ...} => true | _ => false,
+        fn () => ignore (Arj.createBytes Arj.defaultWriteOptions [{header = Arj.makeEntryHeader hugeName, data = Word8Vector.fromList []}]))
+      val () = Expect.raises ("parseMainHeaderBasic rejects short buffer cleanly",
+        fn Fail _ => true | _ => false,
+        fn () => ignore (ArjFormat.parseMainHeaderBasic {
+          basicBytes = Word8Vector.fromList [0w30, 0w11, 0w1],
+          headerCrc32 = 0w0,
+          extendedHeaders = [],
+          encodingOverride = NONE,
+          textErrorMode = Encoding.Strict
+        }))
+      val truncUx = ArjFormat.decodeExtHeader (0wx55, Word8Vector.fromList [0wx5F, 0wx01])
+    in
+      check ("truncated 'U' extended header with sz0=31 falls back to ExtUnknown",
+        case truncUx of ArjFormat.ExtUnknown _ => true | _ => false)
+    end
+
   val tests =
     Test.describe "arj/format" [
       Test.it "flags-and-versions" testFlagsAndVersions,
       Test.it "extended-headers" testExtendedHeaders,
       Test.it "r9-headers-and-owners" testDualNameAndHeaderRoundTrip,
-      Test.it "commons-compress-boundary-truncations" testCommonsBoundaryTruncations
+      Test.it "commons-compress-boundary-truncations" testCommonsBoundaryTruncations,
+      Test.it "header-bounds-and-ext-guards" testHeaderBoundsAndExtGuards
     ]
 end
 

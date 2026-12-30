@@ -282,6 +282,112 @@ struct
         andalso #y (centerOf (lay, n - 1)) > #y (centerOf (lay, 0)))
     end
 
+  fun testTidyMultiChildDfsRadialArcAndHardening () =
+    let
+      (* 8-node 3-child tree where previous postorder firstWalk overlapped siblings 2 and 3 *)
+      val g3 = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3, 4, 5, 6, 7],
+        edges = [(0, 1, ()), (0, 2, ()), (0, 3, ()), (1, 4, ()), (1, 5, ()), (2, 6, ()), (2, 7, ())]
+      }
+      val lay3 = GT.layout GT.defaultOptions g3
+      val x1 = #x (centerOf (lay3, 1))
+      val x2 = #x (centerOf (lay3, 2))
+      val x3 = #x (centerOf (lay3, 3))
+
+      (* True DFS spanning tree on a triangle must reach depth 2 vs BFS depth 1 *)
+      val tri = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2],
+        edges = [(0, 1, ()), (0, 2, ()), (1, 2, ())]
+      }
+      val bfsTri = GT.layoutWithResult GT.defaultOptions tri
+      val dfsTri = GT.layoutWithResult {
+        mode = GT.TidyReingoldTilford, orientation = GT.TopDown,
+        edgeRouting = GT.RouteStraight, nonTreePolicy = GT.SpanningDfs,
+        root = SOME 0, compact = false, alignLeaves = true,
+        siblingSepPt = 14.0, subtreeSepPt = 18.0, levelSepPt = 28.0,
+        ringSepPt = 40.0, componentGapPt = 32.0, startAngleDeg = 0.0,
+        sweepDeg = 360.0, defaultNodeSize = {width = 24.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 24.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        edgeLength = fn _ => 1.0, nodeHeight = fn _ => NONE,
+        limits = GraphVizLimits.defaultLimits
+      } tri
+
+      (* PhylogramCircular + RouteRadialArc with reversed child->parent edge orientation
+         must connect segment endpoints continuously (no backward arc) and sanitize NaN nodeHeight *)
+      val nan = Real.posInf - Real.posInf
+      val revPhylo = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3, 4],
+        edges = [(0, 1, ()), (0, 2, ()), (3, 1, ()), (4, 1, ())]
+      }
+      val phyloOpts : GT.options = {
+        mode = GT.PhylogramCircular, orientation = GT.TopDown,
+        edgeRouting = GT.RouteRadialArc, nonTreePolicy = GT.SpanningBfs,
+        root = SOME 0, compact = false, alignLeaves = true,
+        siblingSepPt = 14.0, subtreeSepPt = 18.0, levelSepPt = 28.0,
+        ringSepPt = 40.0, componentGapPt = 32.0, startAngleDeg = 0.0,
+        sweepDeg = 360.0, defaultNodeSize = {width = 16.0, height = 16.0},
+        defaultNodeShape = GraphShape.Circle,
+        nodeSize = fn _ => {width = 16.0, height = 16.0},
+        nodeShape = fn _ => GraphShape.Circle,
+        edgeLength = fn _ => 1.0,
+        nodeHeight = fn u => if u = 3 then SOME nan else NONE,
+        limits = GraphVizLimits.defaultLimits
+      }
+      val layPhylo = GT.layout phyloOpts revPhylo
+      fun segStart (G.SegLine (a, _)) = a
+        | segStart (G.SegQuad (a, _, _)) = a
+        | segStart (G.SegCubic (a, _, _, _)) = a
+        | segStart (G.SegArc r) = #from r
+      fun segEnd (G.SegLine (_, b)) = b
+        | segEnd (G.SegQuad (_, _, c)) = c
+        | segEnd (G.SegCubic (_, _, _, d)) = d
+        | segEnd (G.SegArc r) = #to r
+      fun edgeConnected (eg : GG.edge_geom) : bool =
+        let
+          fun chk [] = true
+            | chk [_] = true
+            | chk (a :: (rest as (b :: _))) =
+                G.dist (segEnd a, segStart b) <= 1.0e~4 andalso chk rest
+        in not (List.null (#segments eg)) andalso chk (#segments eg) end
+      val phyloAllFinite =
+        Vector.all (fn (ng : GG.node_geom) => G.isFinitePoint (#center ng)) (#nodes layPhylo)
+
+      (* Invalid limits must be rejected by validateOptions *)
+      val badLim : GraphVizLimits.limits = {
+        maxNodes = 100, maxEdges = 100, maxDummyNodes = 100,
+        maxQuadtreeDepth = 32, maxCrossings = 100, maxIterations = 100,
+        minSoftening = 0.0
+      }
+      val badLimRejected =
+        (ignore (GT.layout {
+          mode = GT.TidyReingoldTilford, orientation = GT.TopDown,
+          edgeRouting = GT.RouteStraight, nonTreePolicy = GT.SpanningBfs,
+          root = NONE, compact = false, alignLeaves = true,
+          siblingSepPt = 14.0, subtreeSepPt = 18.0, levelSepPt = 28.0,
+          ringSepPt = 40.0, componentGapPt = 32.0, startAngleDeg = 0.0,
+          sweepDeg = 360.0, defaultNodeSize = {width = 24.0, height = 20.0},
+          defaultNodeShape = GraphShape.Box,
+          nodeSize = fn _ => {width = 24.0, height = 20.0},
+          nodeShape = fn _ => GraphShape.Box,
+          edgeLength = fn _ => 1.0, nodeHeight = fn _ => NONE,
+          limits = badLim
+        } tri); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+    in
+      check ("Buchheim tidy layout separates all 3 siblings with 0 overlap on 3-child tree",
+        x1 < x2 andalso x2 < x3
+        andalso approx (1.0e~6, LM.nodeOverlapArea lay3, 0.0));
+      check ("SpanningDfs extracts true depth-2 DFS tree on triangle vs BFS depth 1",
+        #maxDepth bfsTri = 1 andalso #maxDepth dfsTri = 2);
+      check ("PhylogramCircular + RouteRadialArc connects reversed arcs continuously and sanitizes NaN nodeHeight",
+        phyloAllFinite andalso Vector.all edgeConnected (#edges layPhylo));
+      check ("GraphTree validates limits and rejects minSoftening = 0.0",
+        badLimRejected)
+    end
+
   val tests =
     Test.describe "graphviz/trees"
       [Test.it "empty-and-single-node" testEmptyAndSingleNode,
@@ -289,7 +395,8 @@ struct
        Test.it "dendrogram-and-phylograms" testDendrogramAndPhylograms,
        Test.it "radial-balloon-and-cactus" testRadialBalloonAndCactus,
        Test.it "forest-and-cycles" testForestAndCycles,
-       Test.it "deep-tree-100k" testDeepTree100k]
+       Test.it "deep-tree-100k" testDeepTree100k,
+       Test.it "tidy-multi-child-dfs-radial-arc-and-hardening" testTidyMultiChildDfsRadialArcAndHardening]
 end
 
 structure GraphTreeTestsMain =

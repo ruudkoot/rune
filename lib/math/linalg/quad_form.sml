@@ -515,7 +515,20 @@ struct
             end
 
           val deltaQ = Rational.make (IntInf.fromInt 3, IntInf.fromInt 4)
-          val maxSteps = 50 * n * n
+          fun maxEntryBits () =
+            let
+              fun loop (i, j, mx) =
+                if i >= n then mx
+                else if j >= n then loop (i + 1, 0, mx)
+                else
+                  let val bl = MathBits.bitLength (IntInf.abs (gSub (i, j))) in
+                    loop (i, j + 1, if bl > mx then bl else mx)
+                  end
+            in
+              loop (0, 0, 0)
+            end
+          val maxBits = maxEntryBits ()
+          val maxSteps = Int.min (500000, Int.max (500 * n * n, 12 * n * n * (maxBits + 1)))
 
           fun loop (k, steps) =
             if k >= n orelse steps >= maxSteps then ()
@@ -1185,6 +1198,58 @@ struct
       go 0
     end
 
+  (* Check diagonal zeros, 2x2 isotropic subforms, and singular leading minors *)
+  fun findQuickIso (gMat : IntMat.t) : IntInf.int vector option =
+    let
+      val n = IntMat.rows gMat
+      fun diagZero i =
+        if i >= n then NONE
+        else if IntMat.sub (gMat, i, i) = zeroI then
+          SOME (Vector.tabulate (n, fn j => if j = i then oneI else zeroI))
+        else diagZero (i + 1)
+      fun sub2 (i, j) =
+        if i >= n then NONE
+        else if j >= n then sub2 (i + 1, i + 2)
+        else
+          let
+            val a = IntMat.sub (gMat, i, i)
+            val b = IntMat.sub (gMat, i, j)
+            val c = IntMat.sub (gMat, j, j)
+            val d = IntInf.- (IntInf.* (b, b), IntInf.* (a, c))
+          in
+            if IntInf.>= (d, zeroI) then
+              let val s = isqrtInf d in
+                if IntInf.* (s, s) = d then
+                  let val (xi, xj) = if a <> zeroI then (IntInf.+ (IntInf.~ b, s), a) else (oneI, zeroI) in
+                    SOME (normalizePrimVec (Vector.tabulate (n, fn k =>
+                      if k = i then xi else if k = j then xj else zeroI)))
+                  end
+                else sub2 (i, j + 1)
+              end
+            else sub2 (i, j + 1)
+          end
+      fun leadSing k =
+        if k >= n then NONE
+        else
+          let
+            val subK = IntMat.tabulate (k, k, fn (i, j) => IntMat.sub (gMat, i, j))
+          in
+            if IntMat.det subK = zeroI then
+              let val ker = IntMat.kerInt subK in
+                SOME (normalizePrimVec (Vector.tabulate (n, fn i =>
+                  if i < k then IntMat.sub (ker, i, 0) else zeroI)))
+              end
+            else leadSing (k + 1)
+          end
+    in
+      case diagZero 0 of
+        SOME v => SOME v
+      | NONE =>
+          (case sub2 (0, 1) of
+             SOME v => SOME v
+           | NONE => leadSing 3)
+    end
+
   (* Exact diagonal ternary solver a*x^2 + b*y^2 + c*z^2 = 0 (mixed signs, unobstructed) *)
   fun solveDiag3 (a0 : IntInf.int, b0 : IntInf.int, c0 : IntInf.int) : IntInf.int vector =
     let
@@ -1192,13 +1257,16 @@ struct
       val {form = gMin, transform = uMin, ...} = minimize g3
       val {redGram = gRed, u = uIndef} = indefLllGram gMin
       val vRed =
-        case searchSmallVec (gRed, 4) of
+        case findQuickIso gRed of
           SOME v => v
         | NONE =>
-            (* Fallback: reduce 3D congruence lattice of a*x^2 + b*y^2 + c*z^2 = 0 *)
-            case searchSmallVec (gRed, 12) of
-              SOME v => v
-            | NONE => MathError.raiseError (MathError.Domain, "QuadForm.solve", "unimodular ternary search exhausted")
+            (case searchSmallVec (gRed, 4) of
+               SOME v => v
+             | NONE =>
+                 (* Fallback: wider bounded search on reduced unimodular ternary form *)
+                 case searchSmallVec (gRed, 12) of
+                   SOME v => v
+                 | NONE => MathError.raiseError (MathError.Domain, "QuadForm.solve", "unimodular ternary search exhausted"))
       val uTotal = RatMat.mul (uMin, RatMat.fromIntMat uIndef)
       val vRat = Vector.tabulate (3, fn i =>
         let
@@ -1253,41 +1321,8 @@ struct
                   ratVecToPrimInt vRat
                 end
 
-              (* Check diagonal zeros and 2x2 isotropic subforms in gRed *)
-              fun checkQuick () =
-                let
-                  fun diagZero i =
-                    if i >= n then NONE
-                    else if IntMat.sub (gRed, i, i) = zeroI then
-                      SOME (Vector.tabulate (n, fn j => if j = i then oneI else zeroI))
-                    else diagZero (i + 1)
-                  fun sub2 (i, j) =
-                    if i >= n then NONE
-                    else if j >= n then sub2 (i + 1, i + 2)
-                    else
-                      let
-                        val a = IntMat.sub (gRed, i, i)
-                        val b = IntMat.sub (gRed, i, j)
-                        val c = IntMat.sub (gRed, j, j)
-                        val d = IntInf.- (IntInf.* (b, b), IntInf.* (a, c))
-                      in
-                        if IntInf.>= (d, zeroI) then
-                          let val s = isqrtInf d in
-                            if IntInf.* (s, s) = d then
-                              let val (xi, xj) = if a <> zeroI then (IntInf.+ (IntInf.~ b, s), a) else (oneI, zeroI) in
-                                SOME (Vector.tabulate (n, fn k => if k = i then xi else if k = j then xj else zeroI))
-                              end
-                            else sub2 (i, j + 1)
-                          end
-                        else sub2 (i, j + 1)
-                      end
-                in
-                  case diagZero 0 of
-                    SOME v => SOME v
-                  | NONE => sub2 (0, 1)
-                end
             in
-              case checkQuick () of
+              case findQuickIso gRed of
                 SOME vRed => Isotropic (mapBack vRed)
               | NONE =>
                   if n = 3 then
@@ -1303,7 +1338,7 @@ struct
                           val a = Rational.~ (Rational.* (d0, d2))
                           val b = Rational.~ (Rational.* (d1, d2))
                           val {factors, ...} = FactorInt.factorInt detMin
-                          val primes = twoI :: List.map #1 factors
+                          val primes = twoI :: List.filter (fn p => p <> twoI) (List.map #1 factors)
                           fun findObs [] =
                                 MathError.raiseError (MathError.Domain, "QuadForm.solve", "no local obstruction found")
                             | findObs (p :: ps) =
@@ -1433,55 +1468,72 @@ struct
                                        end
                                    end
 
-                                 (* Try setting all remIdxs to 0 first, then vary each remIdx with coprime (u, v), then mixed *)
+                                 (* Try setting all remIdxs to 0, then each remIdx alone, then coprime (u, v) pairs *)
                                  fun searchAll () : IntInf.int vector =
-                                   case trySpecialize (Rational.one, List.map (fn _ => Rational.zero) remIdxs) of
-                                     SOME res => res
-                                   | NONE =>
-                                       let
-                                         val mRem = List.length remIdxs
-                                         fun trySinglePairs (s : int, u : int, rIdx : int, steps : int) : IntInf.int vector =
-                                           if steps >= maxSearchSteps then
-                                             MathError.raiseError (MathError.Budget, "QuadForm.solve", "isotropic search budget exhausted")
-                                           else if rIdx >= mRem then
-                                             (* Also try small multi-coordinate tuples when mRem >= 2 *)
-                                             if mRem >= 2 andalso s <= 8 then
-                                               let
-                                                 val zVals = List.tabulate (mRem, fn k =>
-                                                   Rational.fromInt (1 + ((s + k) mod 3)))
-                                               in
-                                                 case trySpecialize (Rational.fromInt u, zVals) of
-                                                   SOME res => res
-                                                 | NONE =>
-                                                     if u < s then trySinglePairs (s, u + 1, rIdx, steps + 1)
-                                                     else trySinglePairs (s + 1, 1, 0, steps + 1)
-                                               end
-                                             else trySinglePairs (s + 1, 1, 0, steps)
-                                           else if u >= s then
-                                             trySinglePairs (s, 1, rIdx + 1, steps)
-                                           else
-                                             let
-                                               val v = s - u
-                                               val uI = IntInf.fromInt u
-                                               val vI = IntInf.fromInt v
-                                             in
-                                               if gcdInf (uI, vI) <> oneI then
-                                                 trySinglePairs (s, u + 1, rIdx, steps)
-                                               else
-                                                 let
-                                                   val uQ = Rational.fromIntInf uI
-                                                   val vQ = Rational.fromIntInf vI
-                                                   val zVals = List.tabulate (mRem, fn k =>
-                                                     if k = rIdx then vQ else Rational.zero)
-                                                 in
-                                                   case trySpecialize (uQ, zVals) of
-                                                     SOME res => res
-                                                   | NONE => trySinglePairs (s, u + 1, rIdx, steps + 1)
-                                                 end
-                                             end
-                                       in
-                                         trySinglePairs (2, 1, 0, 0)
-                                       end
+                                   let
+                                     val mRem = List.length remIdxs
+                                     fun tryRemSingle k =
+                                       if k >= mRem then NONE
+                                       else
+                                         let
+                                           val zVals = List.tabulate (mRem, fn j =>
+                                             if j = k then Rational.one else Rational.zero)
+                                         in
+                                           case trySpecialize (Rational.zero, zVals) of
+                                             SOME res => SOME res
+                                           | NONE => tryRemSingle (k + 1)
+                                         end
+                                   in
+                                     case trySpecialize (Rational.one, List.map (fn _ => Rational.zero) remIdxs) of
+                                       SOME res => res
+                                     | NONE =>
+                                         (case tryRemSingle 0 of
+                                            SOME res => res
+                                          | NONE =>
+                                              let
+                                                fun trySinglePairs (s : int, u : int, rIdx : int, steps : int) : IntInf.int vector =
+                                                  if steps >= maxSearchSteps then
+                                                    MathError.raiseError (MathError.Budget, "QuadForm.solve", "isotropic search budget exhausted")
+                                                  else if rIdx >= mRem then
+                                                    (* Also try small multi-coordinate tuples when mRem >= 2 *)
+                                                    if mRem >= 2 andalso s <= 8 then
+                                                      let
+                                                        val zVals = List.tabulate (mRem, fn k =>
+                                                          Rational.fromInt (1 + ((s + k) mod 3)))
+                                                      in
+                                                        case trySpecialize (Rational.fromInt u, zVals) of
+                                                          SOME res => res
+                                                        | NONE =>
+                                                            if u < s then trySinglePairs (s, u + 1, rIdx, steps + 1)
+                                                            else trySinglePairs (s + 1, 1, 0, steps + 1)
+                                                      end
+                                                    else trySinglePairs (s + 1, 1, 0, steps)
+                                                  else if u >= s then
+                                                    trySinglePairs (s, 1, rIdx + 1, steps)
+                                                  else
+                                                    let
+                                                      val v = s - u
+                                                      val uI = IntInf.fromInt u
+                                                      val vI = IntInf.fromInt v
+                                                    in
+                                                      if gcdInf (uI, vI) <> oneI then
+                                                        trySinglePairs (s, u + 1, rIdx, steps)
+                                                      else
+                                                        let
+                                                          val uQ = Rational.fromIntInf uI
+                                                          val vQ = Rational.fromIntInf vI
+                                                          val zVals = List.tabulate (mRem, fn k =>
+                                                            if k = rIdx then vQ else Rational.zero)
+                                                        in
+                                                          case trySpecialize (uQ, zVals) of
+                                                            SOME res => res
+                                                          | NONE => trySinglePairs (s, u + 1, rIdx, steps + 1)
+                                                        end
+                                                    end
+                                              in
+                                                trySinglePairs (2, 1, 0, 0)
+                                              end)
+                                   end
                                in
                                  Isotropic (searchAll ())
                                end)

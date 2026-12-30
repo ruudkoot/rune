@@ -2193,16 +2193,32 @@ struct
     end
 
   fun stftAdjointVar (opts : Stft.stft_opts, sigLen : int) (g : A.c128) : A.f64 =
-    A.customVjpHigherOrder {
-      forward = (fn [pg] =>
-        (stftAdjointTensor (opts, sigLen, pg),
-         fn dx => [Stft.stft opts dx])
-        | _ => badArity "GradFft.stftAdjoint"),
-      forwardVar = SOME (fn [vg] =>
-        let val y = stftAdjointVar (opts, sigLen) vg
-        in (y, fn dx => [stft opts dx]) end
-        | _ => badArity "GradFft.stftAdjoint")
-    } [g]
+    let
+      (* The directional derivative of `stft` with `Constant c` padding is linear
+         with `Zero` padding (constant boundary offset has zero derivative). *)
+      val optsLin : Stft.stft_opts = {
+        nFft = #nFft opts,
+        hopLength = #hopLength opts,
+        winLength = #winLength opts,
+        window = #window opts,
+        windowSym = #windowSym opts,
+        center = #center opts,
+        padMode = case #padMode opts of Stft.Constant _ => Stft.Zero | pm => pm,
+        onesided = #onesided opts,
+        limits = #limits opts
+      }
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [pg] =>
+          (stftAdjointTensor (opts, sigLen, pg),
+           fn dx => [Stft.stft optsLin dx])
+          | _ => badArity "GradFft.stftAdjoint"),
+        forwardVar = SOME (fn [vg] =>
+          let val y = stftAdjointVar (opts, sigLen) vg
+          in (y, fn dx => [stft optsLin dx]) end
+          | _ => badArity "GradFft.stftAdjoint")
+      } [g]
+    end
 
   and stft (opts : Stft.stft_opts) (x : A.f64) : A.c128 =
     let
@@ -2850,7 +2866,7 @@ struct
       val ctx = "GradFft.wavedec"
       val lim = #limits opts
       val shp = A.shape x
-      val (_, _, n) = splitLastAxisShape (ctx, shp)
+      val (_, outer, n) = splitLastAxisShape (ctx, shp)
       val () =
         if n <= 0 then
           FftError.fail (FftError.InvalidLength, ctx,
@@ -2869,11 +2885,35 @@ struct
             "decomposition level " ^ Int.toString lvl ^ " exceeds maxWaveletLevel ("
             ^ Int.toString (#maxWaveletLevel lim) ^ ")")
         else ()
-      (* Delegate pre-allocation limit & bank checks to Wavelet.wavedec on primal if lvl > 0. *)
-      val _ =
-        if lvl > 0 then
-          ignore (Wavelet.wavedec {wavelet = #wavelet opts, mode = #mode opts,
-                                   level = SOME lvl, limits = lim} (A.primal x))
+      val bank = Wavelet.filters (#wavelet opts)
+      val fLen = Vector.length (#decLo bank)
+      val () =
+        if List.length shp > #maxRank lim then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "rank " ^ Int.toString (List.length shp) ^ " exceeds maxRank ("
+            ^ Int.toString (#maxRank lim) ^ ")")
+        else ()
+      val outerInf = IntInf.fromInt outer
+      fun dwtOutLen (curN : int) : int =
+        case #mode opts of
+          Wavelet.Periodization => (curN + 1) div 2
+        | _ => (curN + fLen - 1) div 2
+      fun predictElems (curN, remLvl, accInf) =
+        if remLvl <= 0 then
+          IntInf.+ (accInf, IntInf.* (outerInf, IntInf.fromInt curN))
+        else
+          let
+            val nextN = dwtOutLen curN
+          in
+            predictElems (nextN, remLvl - 1,
+              IntInf.+ (accInf, IntInf.* (outerInf, IntInf.fromInt nextN)))
+          end
+      val totalElemsInf = predictElems (n, lvl, IntInf.fromInt 0)
+      val () =
+        if IntInf.> (totalElemsInf, #maxElements lim) then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "multilevel DWT element count " ^ IntInf.toString totalElemsInf
+            ^ " exceeds maxElements (" ^ IntInf.toString (#maxElements lim) ^ ")")
         else ()
       val dwtOpts = {wavelet = #wavelet opts, mode = #mode opts, limits = lim}
       fun step (remLvl, curA, detailsRev) =

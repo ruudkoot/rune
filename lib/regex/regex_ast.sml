@@ -370,7 +370,7 @@ struct
             | 0x5D => SOME 0x5D (* \] *)
             | 0x24 =>
                 if dialect = XPath3_1 orelse dialect = PcreLite then SOME 0x24
-                else fail (escOff, "escape \\$ is not allowed in XSD 1.1")
+                else fail (escOff, "escape \\$ is not allowed in this regex dialect")
             | _ =>
                 if dialect = PcreLite andalso isPcrePunctEsc cp then SOME cp
                 else NONE
@@ -460,10 +460,24 @@ struct
               | 0x50 => SOME (parsePropEscape (ci, escOff, true))      (* \P{...} *)
               | _ => NONE
 
+          val maxNestingDepth = 256
+
+          fun checkDepth (depth : int, off : int) : unit =
+            if depth >= maxNestingDepth then
+              fail (off, "regular expression nesting depth limit exceeded")
+            else ()
+
+          fun addGroupName (openOff : int, name : string, g : int) : unit =
+            if List.exists (fn (nm, _) => nm = name) (!groupNamesRev) then
+              fail (openOff, "duplicate capture group name: " ^ name)
+            else
+              groupNamesRev := (name, g) :: !groupNamesRev
+
           (* Parse a character class expression: '[' charGroup ']' *)
-          fun parseCharClass (ci : bool) : RegexClass.pred =
+          fun parseCharClass (depth : int, ci : bool) : RegexClass.pred =
             let
               val startOff = curOff ()
+              val () = checkDepth (depth, startOff)
               val _ = bump () (* '[' *)
               val negated =
                 case peek () of
@@ -600,7 +614,7 @@ struct
                     (SOME 0x2D, SOME 0x5B) =>
                       let
                         val _ = bump () (* '-' *)
-                        val subPred = parseCharClass ci
+                        val subPred = parseCharClass (depth + 1, ci)
                       in
                         RegexClass.Diff (basePred, subPred)
                       end
@@ -641,7 +655,7 @@ struct
 
           fun parseNonNegInt (startOff : int) : int =
             let
-              val maxBound = 1000000
+              val maxBound = 200000
               fun go (readAny, acc) =
                 case peek () of
                   SOME cp =>
@@ -650,7 +664,8 @@ struct
                         val d = cp - 0x30
                         val _ = bump ()
                       in
-                        if acc > maxBound then fail (startOff, "quantifier bound too large")
+                        if acc > (maxBound - d) div 10 then
+                          fail (startOff, "quantifier bound too large")
                         else go (true, acc * 10 + d)
                       end
                     else if readAny then acc
@@ -793,11 +808,11 @@ struct
                   else fl1
             end
 
-          fun parseRegExp (initFlags : flags) : expr =
+          fun parseRegExp (depth : int, initFlags : flags) : expr =
             let
               val curFlags = ref initFlags
               fun loop acc =
-                let val b = parseBranch curFlags
+                let val b = parseBranch (depth, curFlags)
                 in
                   case peek () of
                     SOME 0x7C => (ignore (bump ()); loop (b :: acc))
@@ -810,7 +825,7 @@ struct
               loop []
             end
 
-          and parseBranch (curFlags : flags ref) : expr =
+          and parseBranch (depth : int, curFlags : flags ref) : expr =
             let
               fun finish [] = Empty
                 | finish [e] = e
@@ -822,15 +837,15 @@ struct
                  | SOME 0x7C => finish acc
                  | SOME 0x29 => finish acc
                  | SOME _ =>
-                     (case parsePiece curFlags of
+                     (case parsePiece (depth, curFlags) of
                         NONE => loop acc
                       | SOME e => loop (e :: acc)))
             in
               loop []
             end
 
-          and parsePiece (curFlags : flags ref) : expr option =
-            case parseAtom curFlags of
+          and parsePiece (depth : int, curFlags : flags ref) : expr option =
+            case parseAtom (depth, curFlags) of
               AtomDirective =>
                 (skipX (!curFlags);
                  case peek () of
@@ -846,7 +861,7 @@ struct
                  | SOME (minVal, maxOpt, mode) =>
                      SOME (Repeat {body = atom, min = minVal, max = maxOpt, mode = mode}))
 
-          and parseAtom (curFlags : flags ref) : atom_res =
+          and parseAtom (depth : int, curFlags : flags ref) : atom_res =
             let val fl = !curFlags
             in
               case peek () of
@@ -865,7 +880,7 @@ struct
                      AtomExpr (EndAnchor (#multiLine fl))
                    else AtomExpr (Char 0x24))
               | SOME 0x5B =>
-                  AtomExpr (Class (RegexClass.compile (parseCharClass (#caseInsensitive fl))))
+                  AtomExpr (Class (RegexClass.compile (parseCharClass (depth, #caseInsensitive fl))))
               | SOME 0x28 =>
                   let
                     val openOff = curOff ()
@@ -878,9 +893,10 @@ struct
                         else if dialect = XPath3_1 then
                           if peekAt 1 = SOME 0x3A then
                             let
+                              val () = checkDepth (depth, openOff)
                               val _ = bump () (* '?' *)
                               val _ = bump () (* ':' *)
-                              val inner = parseRegExp fl
+                              val inner = parseRegExp (depth + 1, fl)
                             in
                               case peek () of
                                 SOME 0x29 => (ignore (bump ()); AtomExpr inner)
@@ -895,8 +911,9 @@ struct
                             case peek () of
                               SOME 0x3A => (* (?:...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump ()
-                                  val inner = parseRegExp fl
+                                  val inner = parseRegExp (depth + 1, fl)
                                 in
                                   case peek () of
                                     SOME 0x29 => (ignore (bump ()); AtomExpr inner)
@@ -904,9 +921,10 @@ struct
                                 end
                             | SOME 0x3E => (* (?>...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump ()
                                   val () = usesBacktrackVm := true
-                                  val inner = parseRegExp fl
+                                  val inner = parseRegExp (depth + 1, fl)
                                 in
                                   case peek () of
                                     SOME 0x29 => (ignore (bump ()); AtomExpr (Atomic inner))
@@ -914,9 +932,10 @@ struct
                                 end
                             | SOME 0x3D => (* (?=...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump ()
                                   val () = usesBacktrackVm := true
-                                  val inner = parseRegExp fl
+                                  val inner = parseRegExp (depth + 1, fl)
                                 in
                                   case peek () of
                                     SOME 0x29 => (ignore (bump ()); AtomExpr (Lookahead (true, inner)))
@@ -924,9 +943,10 @@ struct
                                 end
                             | SOME 0x21 => (* (?!...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump ()
                                   val () = usesBacktrackVm := true
-                                  val inner = parseRegExp fl
+                                  val inner = parseRegExp (depth + 1, fl)
                                 in
                                   case peek () of
                                     SOME 0x29 => (ignore (bump ()); AtomExpr (Lookahead (false, inner)))
@@ -934,6 +954,7 @@ struct
                                 end
                             | SOME 0x3C => (* (?<=...), (?<!...), (?<name>...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump () (* '<' *)
                                 in
                                   case peek () of
@@ -941,7 +962,7 @@ struct
                                       let
                                         val _ = bump ()
                                         val () = usesBacktrackVm := true
-                                        val inner = parseRegExp fl
+                                        val inner = parseRegExp (depth + 1, fl)
                                         val () =
                                           case peek () of
                                             SOME 0x29 => ignore (bump ())
@@ -955,7 +976,7 @@ struct
                                       let
                                         val _ = bump ()
                                         val () = usesBacktrackVm := true
-                                        val inner = parseRegExp fl
+                                        val inner = parseRegExp (depth + 1, fl)
                                         val () =
                                           case peek () of
                                             SOME 0x29 => ignore (bump ())
@@ -970,8 +991,8 @@ struct
                                         val name = parseGroupName openOff
                                         val g = !nextGroup + 1
                                         val () = nextGroup := g
-                                        val () = groupNamesRev := (name, g) :: !groupNamesRev
-                                        val inner = parseRegExp fl
+                                        val () = addGroupName (openOff, name, g)
+                                        val inner = parseRegExp (depth + 1, fl)
                                       in
                                         case peek () of
                                           SOME 0x29 =>
@@ -983,6 +1004,7 @@ struct
                                 end
                             | SOME 0x50 => (* (?P<name>...) *)
                                 let
+                                  val () = checkDepth (depth, openOff)
                                   val _ = bump () (* 'P' *)
                                   val () =
                                     case peek () of
@@ -991,8 +1013,8 @@ struct
                                   val name = parseGroupName openOff
                                   val g = !nextGroup + 1
                                   val () = nextGroup := g
-                                  val () = groupNamesRev := (name, g) :: !groupNamesRev
-                                  val inner = parseRegExp fl
+                                  val () = addGroupName (openOff, name, g)
+                                  val inner = parseRegExp (depth + 1, fl)
                                 in
                                   case peek () of
                                     SOME 0x29 =>
@@ -1020,8 +1042,9 @@ struct
                                   case peek () of
                                     SOME 0x3A =>
                                       let
+                                        val () = checkDepth (depth, openOff)
                                         val _ = bump () (* ':' *)
-                                        val inner = parseRegExp newFl
+                                        val inner = parseRegExp (depth + 1, newFl)
                                       in
                                         case peek () of
                                           SOME 0x29 => (ignore (bump ()); AtomExpr inner)
@@ -1036,9 +1059,10 @@ struct
                           end
                     | _ =>
                         let
+                          val () = checkDepth (depth, openOff)
                           val g = !nextGroup + 1
                           val () = nextGroup := g
-                          val inner = parseRegExp fl
+                          val inner = parseRegExp (depth + 1, fl)
                         in
                           case peek () of
                             SOME 0x29 =>
@@ -1081,7 +1105,7 @@ struct
               | SOME cp => (ignore (bump ()); AtomExpr (charExpr (#caseInsensitive fl, cp)))
             end
 
-          val root = parseRegExp flags
+          val root = parseRegExp (0, flags)
           val () =
             if not (atEnd ()) then fail (curOff (), "unmatched ')' in regular expression")
             else ()

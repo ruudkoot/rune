@@ -179,6 +179,33 @@ struct
       (* 5. maxColors = 1 edge case & invalid maxColors *)
       val q1 = ImageConvert.quantizeToIndexed8 {maxColors = 1, dither = ImageConvert.RoundNearest} grad
       val () = check ("maxColors = 1 produces 1-entry palette", palSize q1 = 1)
+
+      (* 6. Custom Indexed8 palette with transparent entry at non-zero slot 3 *)
+      val customPal = Word8Vector.fromList [
+        0w0,   0w0,   0w0,   0w255, (* slot 0: opaque black *)
+        0w255, 0w0,   0w0,   0w255, (* slot 1: opaque red *)
+        0w255, 0w255, 0w255, 0w255, (* slot 2: opaque white *)
+        0w0,   0w0,   0w0,   0w0    (* slot 3: transparent *)
+      ]
+      val twoPx = Image.fromBytes {
+        width = 2, height = 1, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.fromList [0w0, 0w0, 0w0, 0w255,  0w0, 0w0, 0w0, 0w0]
+      }
+      val () = List.app (fn dith =>
+        let
+          val mapped = ImageConvert.convertWith {
+            layout = Image.Indexed8 customPal,
+            colorSpace = Image.SRgb,
+            alpha = Image.Unassociated,
+            intent = Icc.RelativeColorimetric,
+            dither = dith
+          } twoPx
+          val bs = Image.toCompactBytes mapped
+        in
+          check ("custom non-zero transparent slot maps opaque black to 0 and transparent to 3",
+                 Word8Vector.sub (bs, 0) = 0w0 andalso Word8Vector.sub (bs, 1) = 0w3)
+        end) [ImageConvert.RoundNearest, ImageConvert.OrderedBayer4x4, ImageConvert.FloydSteinberg]
     in
       expectError ("maxColors = 0", Image.InvalidPalette, fn () =>
         ImageConvert.quantizeToIndexed8 {maxColors = 0, dither = ImageConvert.RoundNearest} grad);

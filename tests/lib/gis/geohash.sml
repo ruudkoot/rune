@@ -85,11 +85,32 @@ struct
         GH.encode 0 (0.0, 0.0))
     end
 
+  fun testCaseAndBoundaryValidation () =
+    let
+      val np = GH.encode 8 (0.0, 90.0)
+      val sp = GH.encode 8 (0.0, ~90.0)
+      val w180 = GH.encode 8 (~180.0, 0.0)
+      val e180 = GH.encode 8 (180.0, 0.0)
+    in
+      eq ("parent canonicalizes uppercase geohash to lowercase", GH.parent "EZS42", "ezs4");
+      check ("invalid base32 letters a/i/l/o rejected",
+        not (GH.isValid "ezsa2") andalso not (GH.isValid "ezsi2")
+        andalso not (GH.isValid "ezsl2") andalso not (GH.isValid "ezso2")
+        andalso not (GH.isValid "0123456789bcdefghjk"));
+      check ("poles and +-180 encode to valid geohashes",
+        GH.isValid np andalso GH.isValid sp andalso GH.isValid w180 andalso GH.isValid e180);
+      raises ("precision 19 rejected", isErr E.InvalidGridCell, fn () => GH.encode 19 (0.0, 0.0));
+      raises ("latitude > 90 rejected", isErr E.InvalidGridCell, fn () => GH.encode 5 (0.0, 90.1));
+      raises ("bitDepth 0 rejected", isErr E.InvalidGridCell, fn () => GH.encodeInt 0 (0.0, 0.0));
+      raises ("bitDepth 65 rejected", isErr E.InvalidGridCell, fn () => GH.encodeInt 65 (0.0, 0.0))
+    end
+
   val tests =
     Test.describe "gis/geohash"
       [Test.it "base32-roundtrip" testBase32Roundtrip,
        Test.it "hierarchy-and-neighbors" testHierarchyAndNeighbors,
-       Test.it "int64-and-cover" testInt64AndCover]
+       Test.it "int64-and-cover" testInt64AndCover,
+       Test.it "case-and-boundary-validation" testCaseAndBoundaryValidation]
 end
 
 structure GisGeohashMain = Main (struct val name = "gis/geohash" val tests = GisGeohashTests.tests end)

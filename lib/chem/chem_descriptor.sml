@@ -480,7 +480,7 @@ struct
 
   (* ---- HBD, HBA, Rotatable Bonds, Aromatic Rings & Drug-Likeness ---- *)
 
-  val hbdSmarts = "[#7,#8;!H0]"
+  val hbdSmarts = "[#7,#8,#16;!H0]"
   val hbaRaw = [
     "[oH0;X2]", "[OH1;X2;v2]", "[OH0;X2;v2]", "[OH0;X1;v2]", "[O-;X1]",
     "[SH0;X2;v2]", "[SH0;X1;v2]", "[S-;X1]", "[nH0;X2]", "[NH0;X1;v3]",
@@ -896,11 +896,14 @@ struct
 
   fun adsEval (x : real, {A : real, B : real, C : real, D : real, E : real, F : real, DMAX : real}) : real =
     let
-      val exp1 = 1.0 + Math.exp (~((x - C + D / 2.0) / E))
-      val exp2 = 1.0 + Math.exp (~((x - C - D / 2.0) / F))
-      val dx = A + B / exp1 * (1.0 - 1.0 / exp2)
+      val arg1 = ~((x - C + D / 2.0) / E)
+      val arg2 = ~((x - C - D / 2.0) / F)
+      val invExp1 = if arg1 > 500.0 then 0.0 else if arg1 < ~500.0 then 1.0 else 1.0 / (1.0 + Math.exp arg1)
+      val invExp2 = if arg2 > 500.0 then 0.0 else if arg2 < ~500.0 then 1.0 else 1.0 / (1.0 + Math.exp arg2)
+      val dx = A + B * invExp1 * (1.0 - invExp2)
+      val q = dx / DMAX
     in
-      dx / DMAX
+      if Real.isFinite q then Real.max (0.0, Real.min (1.0, q)) else 0.0
     end
 
   val adsMW     = {A = 2.817065973, B = 392.5754953, C = 290.7489764, D = 2.419764353, E = 49.22325677, F = 65.37051707, DMAX = 104.9805561}
@@ -951,11 +954,13 @@ struct
             List.foldl (fn ((w, d), acc) =>
               acc + w * Math.ln (Real.max (1.0e~15, d))) 0.0 terms
         in
-          Math.exp (logSum / wSum)
+          Real.max (0.0, Real.min (1.0, Math.exp (logSum / wSum)))
         end
     end
 
   (* ---- Topological Indices ---- *)
+
+  val maxApspAtoms : int = 4096
 
   fun wienerIndex (mol0 : ChemMol.t) : IntInf.int =
     let
@@ -965,26 +970,48 @@ struct
       if n <= 1 then IntInf.fromInt 0
       else
         let
-          val csr = ChemMol.toGraphCsr mol
-          val apsp = GraphPath.floydWarshall (GraphCsr.fullView csr)
-          fun loopI (i, acc : IntInf.int) =
-            if i >= n then acc
-            else
-              let
-                fun loopJ (j, accJ : IntInf.int) =
-                  if j >= n then accJ
-                  else
-                    let val d = GraphPath.apspDist (apsp, i, j)
-                    in
-                      if Real.isFinite d then
-                        loopJ (j + 1, IntInf.+ (accJ, IntInf.fromInt (Real.round d)))
-                      else loopJ (j + 1, accJ)
-                    end
-              in
-                loopI (i + 1, loopJ (i + 1, acc))
-              end
+          val adj = Vector.tabulate (n, fn u => List.map #1 (ChemMol.neighbors (mol, u)))
+          val dist = Array.array (n, ~1)
+          val q = Array.array (n, 0)
+          fun bfsFrom (src : int, acc : IntInf.int) : IntInf.int =
+            let
+              fun clear i =
+                if i >= n then ()
+                else (Array.update (dist, i, ~1); clear (i + 1))
+              val () = clear 0
+              val () = Array.update (dist, src, 0)
+              val () = Array.update (q, 0, src)
+              fun loop (head, tail, sumAcc : IntInf.int) =
+                if head >= tail then sumAcc
+                else
+                  let
+                    val u = Array.sub (q, head)
+                    val du = Array.sub (dist, u)
+                    val tailRef = ref tail
+                    val sumRef = ref sumAcc
+                    val () =
+                      List.app (fn v =>
+                        if Array.sub (dist, v) < 0 then
+                          let val dv = du + 1
+                          in
+                            Array.update (dist, v, dv);
+                            Array.update (q, !tailRef, v);
+                            tailRef := !tailRef + 1;
+                            if v > src then sumRef := IntInf.+ (!sumRef, IntInf.fromInt dv)
+                            else ()
+                          end
+                        else ()) (Vector.sub (adj, u))
+                  in
+                    loop (head + 1, !tailRef, !sumRef)
+                  end
+            in
+              loop (0, 1, acc)
+            end
+          fun loopSrc (s, acc) =
+            if s >= n then acc
+            else loopSrc (s + 1, bfsFrom (s, acc))
         in
-          loopI (0, IntInf.fromInt 0)
+          loopSrc (0, IntInf.fromInt 0)
         end
     end
 
@@ -1006,6 +1033,9 @@ struct
       val q = ChemMol.bondCount mol
     in
       if n <= 1 orelse q = 0 then 0.0
+      else if n > maxApspAtoms then
+        ChemError.fail (ChemError.LimitExceeded, "DESC-APSP-LIMIT",
+          "balabanJ heavy-atom count " ^ Int.toString n ^ " exceeds limit " ^ Int.toString maxApspAtoms)
       else
         let
           val edges =
@@ -1077,6 +1107,9 @@ struct
       val n = ChemMol.atomCount mol
     in
       if n < 2 then 0.0
+      else if n > maxApspAtoms then
+        ChemError.fail (ChemError.LimitExceeded, "DESC-APSP-LIMIT",
+          "bertzCT heavy-atom count " ^ Int.toString n ^ " exceeds limit " ^ Int.toString maxApspAtoms)
       else
         let
           val q = ChemMol.bondCount mol
@@ -1338,18 +1371,30 @@ struct
   fun countPaths3 (mol : ChemMol.t) : int =
     let
       val m = ChemMol.bondCount mol
-      fun loop (b, acc) =
-        if b >= m then acc
+      fun countCommon (u, v) =
+        let
+          val nu = ChemMol.neighbors (mol, u)
+          val nv = ChemMol.neighbors (mol, v)
+        in
+          List.foldl (fn ((w, _), c) =>
+            if w <> v andalso List.exists (fn (x, _) => x = w) nv then c + 1
+            else c) 0 nu
+        end
+      fun loop (b, acc, commonSum) =
+        if b >= m then acc - (2 * commonSum) div 3
         else
           let
             val bd = ChemMol.bond (mol, b)
-            val du = ChemMol.degree (mol, #src bd) - 1
-            val dv = ChemMol.degree (mol, #dst bd) - 1
+            val u = #src bd
+            val v = #dst bd
+            val du = ChemMol.degree (mol, u) - 1
+            val dv = ChemMol.degree (mol, v) - 1
+            val common = if du > 0 andalso dv > 0 then countCommon (u, v) else 0
           in
-            loop (b + 1, acc + du * dv)
+            loop (b + 1, acc + du * dv, commonSum + common)
           end
     in
-      loop (0, 0)
+      loop (0, 0, 0)
     end
 
   fun kappa1 (mol0 : ChemMol.t) : real =
@@ -1547,7 +1592,7 @@ struct
           val dqArr = Array.array (n, 0.0)
 
           fun step (iter : int, damp : real) : unit =
-            if iter >= nIter then ()
+            if iter >= nIter orelse damp <= 1.0e~15 then ()
             else
               let
                 val damp' = damp * 0.5
@@ -1569,29 +1614,38 @@ struct
                   else
                     let
                       val bd = ChemMol.bond (molH, b)
-                      val u = #src bd
-                      val v = #dst bd
-                      val cu = Array.sub (chiArr, u)
-                      val cv = Array.sub (chiArr, v)
                     in
-                      if cu < cv then
+                      if #order bd = ChemMol.Hydrogen then transfer (b + 1)
+                      else
                         let
-                          val (_, _, _, dxu) = Vector.sub (params, u)
-                          val d = if dxu > 1.0e~12 then ((cv - cu) / dxu) * damp' else 0.0
+                          val u = #src bd
+                          val v = #dst bd
+                          val cu = Array.sub (chiArr, u)
+                          val cv = Array.sub (chiArr, v)
                         in
-                          Array.update (dqArr, u, Array.sub (dqArr, u) + d);
-                          Array.update (dqArr, v, Array.sub (dqArr, v) - d)
+                          if cu < cv then
+                            let
+                              val (_, _, _, dxu) = Vector.sub (params, u)
+                              val d = if dxu > 1.0e~12 then ((cv - cu) / dxu) * damp' else 0.0
+                            in
+                              if Real.isFinite d then
+                                (Array.update (dqArr, u, Array.sub (dqArr, u) + d);
+                                 Array.update (dqArr, v, Array.sub (dqArr, v) - d))
+                              else ()
+                            end
+                          else if cv < cu then
+                            let
+                              val (_, _, _, dxv) = Vector.sub (params, v)
+                              val d = if dxv > 1.0e~12 then ((cu - cv) / dxv) * damp' else 0.0
+                            in
+                              if Real.isFinite d then
+                                (Array.update (dqArr, v, Array.sub (dqArr, v) + d);
+                                 Array.update (dqArr, u, Array.sub (dqArr, u) - d))
+                              else ()
+                            end
+                          else ();
+                          transfer (b + 1)
                         end
-                      else if cv < cu then
-                        let
-                          val (_, _, _, dxv) = Vector.sub (params, v)
-                          val d = if dxv > 1.0e~12 then ((cu - cv) / dxv) * damp' else 0.0
-                        in
-                          Array.update (dqArr, v, Array.sub (dqArr, v) + d);
-                          Array.update (dqArr, u, Array.sub (dqArr, u) - d)
-                        end
-                      else ();
-                      transfer (b + 1)
                     end
                 val () = transfer 0
 
@@ -1663,7 +1717,29 @@ struct
               end
           val (mTot, sx, sy, sz) = comLoop (0, 0.0, 0.0, 0.0, 0.0)
           val (cx, cy, cz) =
-            if mTot > 0.0 then (sx / mTot, sy / mTot, sz / mTot) else (0.0, 0.0, 0.0)
+            if mTot > 0.0 andalso Real.isFinite sx andalso Real.isFinite sy andalso Real.isFinite sz then
+              (sx / mTot, sy / mTot, sz / mTot)
+            else (0.0, 0.0, 0.0)
+
+          fun maxCoordLoop (a, mx) =
+            if a >= n then mx
+            else
+              let
+                val p = Vector.sub (coords, a)
+                val ax = Real.abs (#x p - cx)
+                val ay = Real.abs (#y p - cy)
+                val az = Real.abs (#z p - cz)
+              in
+                maxCoordLoop (a + 1, Real.max (mx, Real.max (ax, Real.max (ay, az))))
+              end
+          val coordScale = maxCoordLoop (0, 0.0)
+          val () =
+            if not (Real.isFinite coordScale) then
+              ChemError.fail (ChemError.Format, "DESC-PMI-OVERFLOW",
+                "coordinates overflowed during PMI calculation")
+            else ()
+          val invScale = if coordScale > 1.0 then 1.0 / coordScale else 1.0
+          val eigScale = if coordScale > 1.0 then coordScale * coordScale else 1.0
 
           fun tensorLoop (a, ixx, iyy, izz, ixy, ixz, iyz) =
             if a >= n then (ixx, iyy, izz, ixy, ixz, iyz)
@@ -1671,9 +1747,9 @@ struct
               let
                 val m = Vector.sub (masses, a)
                 val p = Vector.sub (coords, a)
-                val x = #x p - cx
-                val y = #y p - cy
-                val z = #z p - cz
+                val x = (#x p - cx) * invScale
+                val y = (#y p - cy) * invScale
+                val z = (#z p - cz) * invScale
               in
                 tensorLoop (a + 1,
                   ixx + m * (y * y + z * z),
@@ -1686,26 +1762,38 @@ struct
           val (ixx, iyy, izz, ixy, ixz, iyz) = tensorLoop (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
           val {values = (v0, v1, v2), ...} =
             Geom3d.symEigen3x3 ((ixx, ixy, ixz), (ixy, iyy, iyz), (ixz, iyz, izz))
-          val p1 = Real.max (0.0, v0)
-          val p2 = Real.max (0.0, v1)
-          val p3 = Real.max (0.0, v2)
-          val r1 = if p3 > 1.0e~12 then p1 / p3 else 0.0
-          val r2 = if p3 > 1.0e~12 then p2 / p3 else 0.0
+            handle Domain =>
+              ChemError.fail (ChemError.Format, "DESC-PMI-OVERFLOW",
+                "inertia tensor overflowed during PMI calculation")
+          val s0 = Real.max (0.0, v0)
+          val s1 = Real.max (0.0, v1)
+          val s2 = Real.max (0.0, v2)
+          val p1 = s0 * eigScale
+          val p2 = s1 * eigScale
+          val p3 = s2 * eigScale
+          val r1 = if s2 > 1.0e~12 then s0 / s2 else 0.0
+          val r2 = if s2 > 1.0e~12 then s1 / s2 else 0.0
         in
           {pmi1 = p1, pmi2 = p2, pmi3 = p3, npr1 = r1, npr2 = r2}
         end
     end
 
+  val maxSasaSpherePoints : int = 1000000
+
   fun sasa {probeRadius : real, nSpherePoints : int} (mol0 : ChemMol.t) (confId : int)
       : {total : real, perAtom : real vector} =
     let
       val () =
-        if not (Real.isFinite probeRadius) orelse probeRadius < 0.0 then
+        if not (Real.isFinite probeRadius) orelse probeRadius < 0.0 orelse probeRadius > 1.0e6 then
           ChemError.fail (ChemError.Format, "DESC-SASA-PROBE",
-            "SASA probeRadius must be finite and >= 0.0")
+            "SASA probeRadius must be finite and in [0.0, 1.0e6]")
         else if nSpherePoints < 1 then
           ChemError.fail (ChemError.Format, "DESC-SASA-PTS",
             "SASA nSpherePoints must be >= 1")
+        else if nSpherePoints > maxSasaSpherePoints then
+          ChemError.fail (ChemError.LimitExceeded, "DESC-SASA-LIMIT",
+            "SASA nSpherePoints " ^ Int.toString nSpherePoints
+            ^ " exceeds limit " ^ Int.toString maxSasaSpherePoints)
         else ()
       val mol = ensureSanitized mol0
       val coords = getConformerCoords (mol, confId)
@@ -1743,7 +1831,11 @@ struct
             end
 
           val tagged = Vector.tabulate (n, fn a => (a, Vector.sub (coords, a)))
-          val grid = Geom3dSpatial.buildCellGrid (2.0 * maxR) tagged
+          val grid =
+            Geom3dSpatial.buildCellGrid (2.0 * maxR) tagged
+            handle Domain =>
+              ChemError.fail (ChemError.Format, "DESC-SASA-COORDS",
+                "coordinates out of valid spatial range for SASA")
 
           val perAtom =
             Vector.tabulate (n, fn i =>

@@ -119,6 +119,10 @@ struct
         else
           let
             val b = Word8.toInt (Word8Vector.sub (bytes, p))
+            val () =
+              if shift = 0w28 andalso b >= 16 then
+                failComp ("MESHOPT_VBYTE_OVERFLOW", "VByte exceeds 32-bit unsigned range")
+              else ()
             val low = Word32.fromInt (b mod 128)
             val acc' = Word32.orb (acc, Word32.<< (low, shift))
           in
@@ -727,8 +731,15 @@ struct
                             let
                               fun readModes j =
                                 if j >= chanCount then ()
-                                else (Array.update (modes, j, Word8.toInt (Word8Vector.sub (bytes, pos + j)));
-                                      readModes (j + 1))
+                                else
+                                  let val m = Word8.toInt (Word8Vector.sub (bytes, pos + j))
+                                  in
+                                    if m > 1 then
+                                      failComp ("MESHOPT_VTX_BAD_MODE",
+                                        "invalid meshopt v1 channel mode " ^ Int.toString m)
+                                    else
+                                      (Array.update (modes, j, m); readModes (j + 1))
+                                  end
                             in
                               readModes 0;
                               pos + chanCount
@@ -752,39 +763,44 @@ struct
                             readCols (k + 1, p')
                           end
                       val pos2 = readCols (0, pos1)
-                      fun reconstructVerts i =
-                        if i >= n then ()
+                      (* Hoist column array, channel mode, and previous-byte state out of per-vertex loop *)
+                      val baseOutVert = vertOff * byteStride
+                      fun reconstructCols k =
+                        if k >= byteStride then ()
                         else
                           let
-                            val outBase = (vertOff + i) * byteStride
-                            fun reconstructBytes k =
-                              if k >= byteStride then ()
+                            val col = Array.sub (cols, k)
+                            val mode = Array.sub (modes, k div 4)
+                            val initPrev = Word8Array.sub (last, k)
+                            fun stepXor (i, prev, outPos) =
+                              if i >= n then prev
                               else
                                 let
-                                  val raw = Word8Array.sub (Array.sub (cols, k), i)
-                                  val mode = Array.sub (modes, k div 4)
-                                  val prev = Word8Array.sub (last, k)
-                                  val decoded =
-                                    if mode = 1 then
-                                      Word8.xorb (raw, prev)
-                                    else
-                                      let
-                                        val d = unzigzag8 raw
-                                        val v = (Word8.toInt prev + d) mod 256
-                                      in
-                                        Word8.fromInt (if v < 0 then v + 256 else v)
-                                      end
+                                  val decoded = Word8.xorb (Word8Array.sub (col, i), prev)
                                 in
-                                  Word8Array.update (out, outBase + k, decoded);
-                                  Word8Array.update (last, k, decoded);
-                                  reconstructBytes (k + 1)
+                                  Word8Array.update (out, outPos, decoded);
+                                  stepXor (i + 1, decoded, outPos + byteStride)
                                 end
+                            fun stepDelta (i, prevInt, outPos) =
+                              if i >= n then Word8.fromInt prevInt
+                              else
+                                let
+                                  val d = unzigzag8 (Word8Array.sub (col, i))
+                                  val v0 = (prevInt + d) mod 256
+                                  val v = if v0 < 0 then v0 + 256 else v0
+                                in
+                                  Word8Array.update (out, outPos, Word8.fromInt v);
+                                  stepDelta (i + 1, v, outPos + byteStride)
+                                end
+                            val finalPrev =
+                              if mode = 1 then stepXor (0, initPrev, baseOutVert + k)
+                              else stepDelta (0, Word8.toInt initPrev, baseOutVert + k)
                           in
-                            reconstructBytes 0;
-                            reconstructVerts (i + 1)
+                            Word8Array.update (last, k, finalPrev);
+                            reconstructCols (k + 1)
                           end
                     in
-                      reconstructVerts 0;
+                      reconstructCols 0;
                       decodeBlocks (vertOff + n, pos2)
                     end
                 val () = decodeBlocks (0, 1)
@@ -838,29 +854,28 @@ struct
                         clearTail (k + 1)
                       end
                   val () = clearTail 0
-                  fun fillCols i =
-                    if i >= n then ()
+                  val baseInVert = vertOff * byteStride
+                  fun fillCols k =
+                    if k >= byteStride then ()
                     else
                       let
-                        val inBase = (vertOff + i) * byteStride
-                        fun fillByte k =
-                          if k >= byteStride then ()
+                        val cd = Array.sub (colsDelta, k)
+                        val cx = Array.sub (colsXor, k)
+                        fun step (i, prev, inPos) =
+                          if i >= n then prev
                           else
                             let
-                              val cur = Word8Vector.sub (bytes, inBase + k)
-                              val prev = Word8Array.sub (last, k)
+                              val cur = Word8Vector.sub (bytes, inPos)
                               val d = Word8.toInt cur - Word8.toInt prev
-                              val zz = zigzag8 d
-                              val xr = Word8.xorb (cur, prev)
                             in
-                              Word8Array.update (Array.sub (colsDelta, k), i, zz);
-                              Word8Array.update (Array.sub (colsXor, k), i, xr);
-                              Word8Array.update (last, k, cur);
-                              fillByte (k + 1)
+                              Word8Array.update (cd, i, zigzag8 d);
+                              Word8Array.update (cx, i, Word8.xorb (cur, prev));
+                              step (i + 1, cur, inPos + byteStride)
                             end
+                        val finalPrev = step (0, Word8Array.sub (last, k), baseInVert + k)
                       in
-                        fillByte 0;
-                        fillCols (i + 1)
+                        Word8Array.update (last, k, finalPrev);
+                        fillCols (k + 1)
                       end
                   val () = fillCols 0
                   fun scoreCol (colArr : Word8Array.array) : int =
@@ -1130,7 +1145,13 @@ struct
               let val off = slot * indexSize
               in
                 if indexSize = 2 then Binary.getU16LE (bytes, off)
-                else Word32.toInt (Binary.getU32LE (bytes, off))
+                else
+                  let val w = Binary.getU32LE (bytes, off)
+                  in
+                    if Word32.> (w, 0wx7FFFFFFF) then
+                      failComp ("MESHOPT_IDX_RANGE", "32-bit triangle index exceeds signed int32 range")
+                    else Word32.toInt w
+                  end
               end
 
             fun pushEdge (a, b) =
@@ -1176,75 +1197,6 @@ struct
                 search 1
               end
 
-            fun encodeVert v =
-              if v = !nextVert then
-                (nextVert := v + 1; pushVert v; 0)
-              else
-                let val k = findVert v
-                in
-                  if k >= 1 then k
-                  else
-                    let
-                      val d = Int32.- (Int32.fromInt v, !lastIdx)
-                      val () = lastIdx := Int32.fromInt v
-                      val () = pushVByte (dataBuf, zigzag32 d)
-                      val () = pushVert v
-                    in
-                      15
-                    end
-                end
-
-            fun loop t =
-              if t >= triCount then ()
-              else
-                let
-                  val i0 = readIdx (t * 3)
-                  val i1 = readIdx (t * 3 + 1)
-                  val i2 = readIdx (t * 3 + 2)
-                  val f0 = findEdge (i0, i1)
-                  val f1 = findEdge (i1, i2)
-                  val f2 = findEdge (i2, i0)
-                  val (fec, a, b, c) =
-                    if f0 >= 0 then (f0, i0, i1, i2)
-                    else if f1 >= 0 then (f1, i1, i2, i0)
-                    else if f2 >= 0 then (f2, i2, i0, i1)
-                    else (15, i0, i1, i2)
-                in
-                  if fec < 15 then
-                    let
-                      val cf = encodeVert c
-                    in
-                      Word8Array.update (codes, t, Word8.fromInt (fec * 16 + cf))
-                    end
-                  else
-                    let
-                      val (ra, rb, rc) =
-                        if i0 = !nextVert then (i0, i1, i2)
-                        else if i1 = !nextVert then (i1, i2, i0)
-                        else if i2 = !nextVert then (i2, i0, i1)
-                        else (i0, i1, i2)
-                      val fea = encodeVert ra
-                      val feb = encodeVert rb
-                      val fec2 = encodeVert rc
-                    in
-                      Word8Array.update (codes, t, Word8.fromInt (15 * 16 + fea));
-                      (* Note: codeaux precedes the VByte deltas in the stream; wait - *)
-                      (* Wait: in decodeTriangles, codeaux is read BEFORE encodeVert(ra/rb/rc) reads VBytes! *)
-                      ()
-                    end;
-                  loop (t + 1)
-                end
-
-            (* Re-implement loop cleanly so codeaux is written BEFORE ra/rb/rc VBytes *)
-            val () = ByteBuf.clear dataBuf
-            val () = Array.modify (fn _ => ~1) edgeA
-            val () = Array.modify (fn _ => ~1) edgeB
-            val () = edgeOff := 0
-            val () = Array.modify (fn _ => ~1) vertFifo
-            val () = vertOff := 0
-            val () = nextVert := 0
-            val () = lastIdx := 0
-
             fun encodeVertPlan v =
               if v = !nextVert then
                 (nextVert := v + 1; pushVert v; (0, NONE))
@@ -1254,8 +1206,12 @@ struct
                   if k >= 1 then (k, NONE)
                   else
                     let
-                      val d = Int32.- (Int32.fromInt v, !lastIdx)
-                      val () = lastIdx := Int32.fromInt v
+                      val v32 = Int32.fromInt v
+                      val d =
+                        Int32.- (v32, !lastIdx)
+                        handle Overflow =>
+                          failComp ("MESHOPT_IDX_OVERFLOW", "triangle index delta overflow")
+                      val () = lastIdx := v32
                       val () = pushVert v
                     in
                       (15, SOME (zigzag32 d))
@@ -1412,18 +1368,33 @@ struct
               let val off = i * indexSize
               in
                 if indexSize = 2 then Int32.fromInt (Binary.getU16LE (bytes, off))
-                else Binary.word32ToInt32 (Binary.getU32LE (bytes, off))
+                else
+                  let val w = Binary.getU32LE (bytes, off)
+                  in
+                    if Word32.> (w, 0wx7FFFFFFF) then
+                      failComp ("MESHOPT_SEQ_RANGE", "32-bit sequence index exceeds signed int32 range")
+                    else Binary.word32ToInt32 w
+                  end
               end
-            fun abs32 (x : Int32.int) = if x < 0 then Int32.~ x else x
+            fun absDiff (a : Int32.int, b : Int32.int) : IntInf.int =
+              IntInf.abs (IntInf.- (Int32.toLarge a, Int32.toLarge b))
             fun loop (i, last0, last1) =
               if i >= count then ()
               else
                 let
                   val r = readIdx i
-                  val d0 = Int32.- (r, last0)
-                  val d1 = Int32.- (r, last1)
-                  val (slot, d) =
-                    if abs32 d0 <= abs32 d1 then (0w0 : Word32.word, d0) else (0w1 : Word32.word, d1)
+                  val (slot, dInf) =
+                    if IntInf.<= (absDiff (r, last0), absDiff (r, last1)) then
+                      (0w0 : Word32.word, IntInf.- (Int32.toLarge r, Int32.toLarge last0))
+                    else
+                      (0w1 : Word32.word, IntInf.- (Int32.toLarge r, Int32.toLarge last1))
+                  val minDelta = IntInf.fromLarge ~1073741824
+                  val maxDelta = IntInf.fromLarge 1073741823
+                  val () =
+                    if IntInf.< (dInf, minDelta) orelse IntInf.> (dInf, maxDelta) then
+                      failComp ("MESHOPT_SEQ_DELTA_RANGE", "sequence index delta exceeds 31-bit signed range")
+                    else ()
+                  val d = Int32.fromLarge dInf
                   val v = Word32.orb (Word32.<< (zigzag32 d, 0w1), slot)
                 in
                   pushVByte (buf, v);

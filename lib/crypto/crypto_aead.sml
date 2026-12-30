@@ -43,19 +43,22 @@ struct
     | algOf (CtxCcm (a, _, _)) = a
 
   fun sealCtx (c, {nonce, aad, plaintext}) =
-    case c of
-      CtxGcm (_, gk) => Aes.gcmEncryptWith {gcmKey = gk, iv = nonce, aad = aad, plaintext = plaintext}
-    | CtxChaCha k => ChaCha20.aeadEncrypt {key = k, nonce12 = nonce, aad = aad, plaintext = plaintext}
-    | CtxCcm (_, k, tl) => Aes.ccmEncrypt {key = k, nonce = nonce, aad = aad, plaintext = plaintext, tagLen = tl}
+    if Word8Vector.length nonce <> 12 then
+      raise CryptoError.CryptoError {code = "AEAD-NONCE-LEN", message = "AEAD nonce must be 12 bytes"}
+    else
+      case c of
+        CtxGcm (_, gk) => Aes.gcmEncryptWith {gcmKey = gk, iv = nonce, aad = aad, plaintext = plaintext}
+      | CtxChaCha k => ChaCha20.aeadEncrypt {key = k, nonce12 = nonce, aad = aad, plaintext = plaintext}
+      | CtxCcm (_, k, tl) => Aes.ccmEncrypt {key = k, nonce = nonce, aad = aad, plaintext = plaintext, tagLen = tl}
 
   fun openCtx (c, {nonce, aad, ciphertext, tag}) =
-    (case c of
-       CtxGcm (_, gk) => SOME (Aes.gcmDecryptWith {gcmKey = gk, iv = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | CtxChaCha k => SOME (ChaCha20.aeadDecrypt {key = k, nonce12 = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
-     | CtxCcm (_, k, tl) =>
-         if Word8Vector.length tag <> tl then NONE
-         else SOME (Aes.ccmDecrypt {key = k, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
-    handle CryptoError.CryptoError _ => NONE
+    if Word8Vector.length nonce <> 12 orelse Word8Vector.length tag <> tagLen (algOf c) then NONE
+    else
+      (case c of
+         CtxGcm (_, gk) => SOME (Aes.gcmDecryptWith {gcmKey = gk, iv = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
+       | CtxChaCha k => SOME (ChaCha20.aeadDecrypt {key = k, nonce12 = nonce, aad = aad, ciphertext = ciphertext, tag = tag})
+       | CtxCcm (_, k, _) => SOME (Aes.ccmDecrypt {key = k, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
+      handle CryptoError.CryptoError _ => NONE
 
   fun seal {alg, key, nonce, aad, plaintext} =
     sealCtx (prepare (alg, key), {nonce = nonce, aad = aad, plaintext = plaintext})

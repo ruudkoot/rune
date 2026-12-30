@@ -1,9 +1,5 @@
 (* Ergonomic Standard ML '97 compile-time static dimensional layer using
-   concrete phantom types (`'d qty` for linear/relative quantities and
-   `'d point` for affine absolute scales) across 38 standard SI/engineering
-   dimensions, avoiding HM difference-list occurs-check and value-restriction
-   hazards while providing curated cross-dimension combinators and lossless
-   bridges to dynamic `Quantity.t`.
+   concrete phantom types (`'d qty` and `'d point`).
 
    Implements: STATIC_QTY *)
 structure StaticQty :> STATIC_QTY =
@@ -145,8 +141,12 @@ struct
   fun lerp (a, b, t) =
     let
       val _ = ensureFinite ("StaticQty.lerp", t)
+      val diff = b - a
+      val res =
+        if Real.isFinite diff then a + t * diff
+        else (1.0 - t) * a + t * b
     in
-      ensureFinite ("StaticQty.lerp", a + t * (b - a))
+      ensureFinite ("StaticQty.lerp", res)
     end
 
   fun sum xs =
@@ -202,7 +202,7 @@ struct
   val psiToPa = UnitConvert.convertReal {src = SiUnits.psi, dst = SiUnits.pascal, value = 1.0}
   val degFDeltaToK = 5.0 / 9.0
   val kelvinZeroCelsius = 273.15
-  val kelvinZeroFahrenheit = 459.67 * (5.0 / 9.0)
+  val fahrenheitAbsZeroOffset = 459.67
 
   (* ---- Ergonomic Typed Constructors & Extractors ---- *)
 
@@ -246,8 +246,8 @@ struct
   fun inCelsius p = p - kelvinZeroCelsius
 
   fun fahrenheitPoint x =
-    ensureFinite ("StaticQty.fahrenheitPoint", x * degFDeltaToK + kelvinZeroFahrenheit)
-  fun inFahrenheit p = (p - kelvinZeroFahrenheit) / degFDeltaToK
+    ensureFinite ("StaticQty.fahrenheitPoint", (x + fahrenheitAbsZeroOffset) * 5.0 / 9.0)
+  fun inFahrenheit p = (p - kelvinZeroCelsius) * 1.8 + 32.0
 
   fun kelvinDelta x = ensureFinite ("StaticQty.kelvinDelta", x)
   fun inKelvinDelta d = d

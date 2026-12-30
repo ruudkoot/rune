@@ -142,7 +142,12 @@ struct
       val i0 = skipSp 0
       fun readDigits (i, acc, count) =
         if i < n andalso Char.isDigit (String.sub (s, i)) then
-          readDigits (i + 1, acc * 10 + (Char.ord (String.sub (s, i)) - 48), count + 1)
+          let
+            val d = Char.ord (String.sub (s, i)) - 48
+            val acc' = if acc > 1000 then acc else acc * 10 + d
+          in
+            readDigits (i + 1, acc', count + 1)
+          end
         else (i, acc, count)
       val (i1, v, cnt) = readDigits (i0, 0, 0)
     in
@@ -305,42 +310,52 @@ struct
   val sortStrings : string list -> string list =
     ListSort.sort String.compare
 
+  val maxScanFiles : int = 4096
+
   fun collectFontFiles (dir : string, depth : int) : string list =
-    if depth > 6 then []
-    else
-      let
-        val isD = OS.FileSys.isDir dir handle OS.SysErr _ => false
-      in
-        if not isD then []
+    let
+      val found = ref 0
+      fun walkDir (curDir : string, d : int, acc : string list) : string list =
+        if d > 6 orelse !found >= maxScanFiles then acc
         else
           let
-            val ds = OS.FileSys.openDir dir
-            fun readAll acc =
-              case OS.FileSys.readDir ds of
-                NONE => acc
-              | SOME nm =>
-                  if nm = "." orelse nm = ".." then readAll acc
-                  else readAll (nm :: acc)
-            val names = sortStrings (readAll [] handle ex => (OS.FileSys.closeDir ds; raise ex))
-            val () = OS.FileSys.closeDir ds
-            fun walk ([], acc) = List.rev acc
-              | walk (nm :: rest, acc) =
-                  let
-                    val full = dir ^ "/" ^ nm
-                    val subIsDir = OS.FileSys.isDir full handle OS.SysErr _ => false
-                  in
-                    if subIsDir then
-                      walk (rest, List.revAppend (collectFontFiles (full, depth + 1), acc))
-                    else if hasFontExt nm then
-                      walk (rest, full :: acc)
-                    else
-                      walk (rest, acc)
-                  end
+            val isD = OS.FileSys.isDir curDir handle OS.SysErr _ => false
           in
-            walk (names, [])
+            if not isD then acc
+            else
+              let
+                val ds = OS.FileSys.openDir curDir
+                fun readAll ns =
+                  case OS.FileSys.readDir ds of
+                    NONE => ns
+                  | SOME nm =>
+                      if nm = "." orelse nm = ".." then readAll ns
+                      else readAll (nm :: ns)
+                val names = sortStrings (readAll [] handle ex => (OS.FileSys.closeDir ds; raise ex))
+                val () = OS.FileSys.closeDir ds
+                fun walk ([], a) = a
+                  | walk (nm :: rest, a) =
+                      if !found >= maxScanFiles then a
+                      else
+                        let
+                          val full = curDir ^ "/" ^ nm
+                          val subIsDir = OS.FileSys.isDir full handle OS.SysErr _ => false
+                        in
+                          if subIsDir then
+                            walk (rest, walkDir (full, d + 1, a))
+                          else if hasFontExt nm then
+                            (found := !found + 1; walk (rest, full :: a))
+                          else
+                            walk (rest, a)
+                        end
+              in
+                walk (names, acc)
+              end
+              handle OS.SysErr _ => acc
           end
-          handle OS.SysErr _ => []
-      end
+    in
+      List.rev (walkDir (dir, depth, []))
+    end
 
   fun addFontFiles (book : t, paths : string list) : t =
     List.foldl (fn (p, b) =>
@@ -358,11 +373,11 @@ struct
 
   fun dedupStrings (xs : string list) : string list =
     let
-      fun go ([], seen, acc) = List.rev acc
+      fun go ([], _, acc) = List.rev acc
         | go (x :: r, seen, acc) =
-            if List.exists (fn s => s = x) seen then go (r, seen, acc)
-            else go (r, x :: seen, x :: acc)
-    in go (xs, [], []) end
+            if StringSet.member (seen, x) then go (r, seen, acc)
+            else go (r, StringSet.add (seen, x), x :: acc)
+    in go (xs, StringSet.empty, []) end
 
   fun withSystemFonts () : t =
     case !systemFontsCache of
@@ -428,17 +443,22 @@ struct
       | (Oblique, Italic) => 1
       | _ => 5
 
-  fun weightPenalty (want : int, got : int) : int =
-    if want = got then 0
-    else if want >= 400 andalso want <= 500 then
-      if got >= 400 andalso got <= 500 then Int.abs (got - want)
-      else 100 + Int.abs (got - want)
-    else if want < 400 then
-      if got < want then want - got
-      else 200 + (got - want)
-    else
-      if got > want then got - want
-      else 200 + (want - got)
+  fun weightPenalty (want0 : int, got0 : int) : int =
+    let
+      val want = Int.max (1, Int.min (1000, want0))
+      val got = Int.max (1, Int.min (1000, got0))
+    in
+      if want = got then 0
+      else if want >= 400 andalso want <= 500 then
+        if got >= 400 andalso got <= 500 then Int.abs (got - want)
+        else 100 + Int.abs (got - want)
+      else if want < 400 then
+        if got < want then want - got
+        else 200 + (got - want)
+      else
+        if got > want then got - want
+        else 200 + (want - got)
+    end
 
   fun scoreEntry (q : query, expandedFams : string list, optTargetPt : real option, e : entry)
       : real =
@@ -451,8 +471,12 @@ struct
       val slPen = Real.fromInt (slantPenalty (#slant q, #slant (#info e))) * 1000.0
       val stPen = Real.fromInt (Int.abs (stretchToClass (#stretch q) - #stretchClass e)) * 200.0
       val wtPen = Real.fromInt (weightPenalty (#weight q, #weight (#info e)))
-      val optPen =
+      val validTarget =
         case optTargetPt of
+          SOME t => if Real.isFinite t andalso t > 0.0 then SOME t else NONE
+        | NONE => NONE
+      val optPen =
+        case validTarget of
           NONE =>
             (case #opticalSizePt (#info e) of
                SOME pt => Real.abs (pt - 10.0) * 5.0
@@ -555,7 +579,8 @@ struct
           SOME e => #font e
         | NONE => mathFont book
       val effSize =
-        if not (#scaleMathToExHeight pair) orelse sizePt <= 0.0 then sizePt
+        if not (Real.isFinite sizePt) orelse sizePt <= 0.0 then 0.0
+        else if not (#scaleMathToExHeight pair) then sizePt
         else
           let
             val proseFont = resolveOptical (book, #prose pair, sizePt)

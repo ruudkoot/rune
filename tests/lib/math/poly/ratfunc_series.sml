@@ -751,6 +751,80 @@ struct
       Expect.that ("ps-convol-id", serEq qR (sConvId, sConvA));
       Expect.that ("ps-convol-squares",
         serToCoeffs qR sConvSq = [qi 1, qi 4, qi 9, qi 16, qi 25]);
+      (* Regression: PowerSeries.convol preserves non-commutative order for (Trunc, ExactConst) *)
+      let
+        type q4 = R.t * R.t * R.t * R.t
+        val qZero : q4 = (R.zero, R.zero, R.zero, R.zero)
+        val qOne : q4 = (R.one, R.zero, R.zero, R.zero)
+        val qI : q4 = (R.zero, R.one, R.zero, R.zero)
+        val qJ : q4 = (R.zero, R.zero, R.one, R.zero)
+        val qK : q4 = (R.zero, R.zero, R.zero, R.one)
+        val qNegK : q4 = (R.zero, R.zero, R.zero, R.~ R.one)
+        fun qEq ((a0, b0, c0, d0) : q4, (a1, b1, c1, d1) : q4) =
+          a0 = a1 andalso b0 = b1 andalso c0 = c1 andalso d0 = d1
+        fun qIsZero x = qEq (x, qZero)
+        fun qAdd ((a0, b0, c0, d0) : q4, (a1, b1, c1, d1) : q4) : q4 =
+          (R.+ (a0, a1), R.+ (b0, b1), R.+ (c0, c1), R.+ (d0, d1))
+        fun qSub ((a0, b0, c0, d0) : q4, (a1, b1, c1, d1) : q4) : q4 =
+          (R.- (a0, a1), R.- (b0, b1), R.- (c0, c1), R.- (d0, d1))
+        fun qNeg ((a0, b0, c0, d0) : q4) : q4 =
+          (R.~ a0, R.~ b0, R.~ c0, R.~ d0)
+        fun qMul ((a0, b0, c0, d0) : q4, (a1, b1, c1, d1) : q4) : q4 =
+          (R.- (R.- (R.- (R.* (a0, a1), R.* (b0, b1)), R.* (c0, c1)), R.* (d0, d1)),
+           R.- (R.+ (R.+ (R.* (a0, b1), R.* (b0, a1)), R.* (c0, d1)), R.* (d0, c1)),
+           R.+ (R.- (R.+ (R.* (a0, c1), R.* (c0, a1)), R.* (b0, d1)), R.* (d0, b1)),
+           R.+ (R.- (R.+ (R.* (a0, d1), R.* (d0, a1)), R.* (c0, b1)), R.* (b0, c1)))
+        fun qInv (a0, b0, c0, d0) : q4 =
+          let
+            val n2 = R.+ (R.+ (R.* (a0, a0), R.* (b0, b0)), R.+ (R.* (c0, c0), R.* (d0, d0)))
+          in
+            (R./ (a0, n2), R./ (R.~ b0, n2), R./ (R.~ c0, n2), R./ (R.~ d0, n2))
+          end
+        fun qCmp ((a0, b0, c0, d0) : q4, (a1, b1, c1, d1) : q4) =
+          case R.compare (a0, a1) of
+            EQUAL =>
+              (case R.compare (b0, b1) of
+                 EQUAL =>
+                   (case R.compare (c0, c1) of
+                      EQUAL => R.compare (d0, d1)
+                    | ord => ord)
+               | ord => ord)
+          | ord => ord
+        val quatRing : q4 RC.ring_ctx = {
+          name = "H_Q",
+          isCommutative = false,
+          characteristic = IntInf.fromInt 0,
+          zero = qZero,
+          one = qOne,
+          isZero = qIsZero,
+          equal = qEq,
+          compare = qCmp,
+          toString = fn _ => "q4",
+          add = qAdd,
+          sub = qSub,
+          neg = qNeg,
+          mul = qMul,
+          fromInt = fn n => (R.fromIntInf n, R.zero, R.zero, R.zero),
+          invOpt = fn x => if qIsZero x then NONE else SOME (qInv x)
+        }
+        val quatField : q4 RC.field_ctx = {
+          ring = quatRing,
+          inv = qInv,
+          divF = fn (x, y) => qMul (x, qInv y),
+          fromRational = fn r => (r, R.zero, R.zero, R.zero)
+        }
+        val quatVfc = PS.valuedFieldCtx quatField
+        val exactZeroQ = #zero (#ring (#field quatVfc))
+        val sTruncI = PS.fromCoeffs quatRing {valuation = 0, coeffs = Vector.fromList [qI, qOne]}
+        val sTruncJ = PS.fromCoeffs quatRing {valuation = 0, coeffs = Vector.fromList [qJ, qOne]}
+        val exactConstJ = PS.compose quatField (sTruncJ, exactZeroQ)
+        val cIJ = PS.convol quatRing (sTruncI, exactConstJ)
+        val cJI = PS.convol quatRing (exactConstJ, sTruncI)
+      in
+        Expect.that ("ps-convol-noncomm-trunc-exact",
+          qEq (PS.coeff quatRing (cIJ, 0), qK) andalso
+          qEq (PS.coeff quatRing (cJI, 0), qNegK))
+      end;
 
       Expect.that ("ps-taylor-fib",
         serToCoeffs qR serFib = [qi 1, qi 1, qi 2, qi 3, qi 5, qi 8, qi 13, qi 21]);

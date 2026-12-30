@@ -20,6 +20,19 @@ struct
       val mixedDigits = "a1\224\165\168.example"
       val aSpoof = IdnaSecurity.assess IdnaSecurity.defaultPolicy spoofAscii
       val aMixed = IdnaSecurity.assess IdnaSecurity.defaultPolicy mixedDigits
+      (* CONTEXTO dot-spoofing / invalid-context labels vs legitimate CONTEXTO labels *)
+      val midDotSpoof = "paypal\194\183com.evil.com"
+      val kataDotSpoof = "paypal\227\131\187com.evil.com"
+      val gereshSpoof = "\215\179\215\144.il"
+      val hebrewGereshValid = "\215\144\215\179.il"
+      val catalanValid = "l\194\183l.cat"
+      val japaneseDotValid = "\227\130\162\227\131\187\227\130\164.jp"
+      (* Invalid non-LDH ASCII, invalid Bidi, and oversized InputTooLong domains *)
+      val aDollar = IdnaSecurity.assess IdnaSecurity.defaultPolicy "foo$bar.com"
+      val aDmarc = IdnaSecurity.assess IdnaSecurity.defaultPolicy "_dmarc.example.com"
+      val aBadBidi = IdnaSecurity.assess IdnaSecurity.defaultPolicy "0\195\160.\215\144"
+      val hugeDomain = CharVector.tabulate (4200, fn _ => #"a") ^ ".p\208\176ypal.com"
+      val aHuge = IdnaSecurity.assess IdnaSecurity.defaultPolicy hugeDomain
     in
       check ("German IDN with hyphen displays as Unicode",
              IdnaSecurity.safeDisplayDefault german = "sparkasse-gie\195\159en.de");
@@ -33,6 +46,34 @@ struct
       check ("mixed numbering systems detected and fall back to Punycode",
              IdnaSecurity.safeDisplayDefault mixedDigits = Idna.toAscii mixedDigits
              andalso List.exists #hasMixedNumbers (#labels aMixed));
+      check ("CONTEXTO dot-spoofing and invalid Geresh fall back to Punycode while valid Catalan/Japanese/Hebrew display as Unicode",
+             IdnaSecurity.safeDisplayDefault midDotSpoof = "xn--paypalcom-5pa.evil.com"
+             andalso IdnaSecurity.safeDisplayDefault kataDotSpoof = "xn--paypalcom-gl5h.evil.com"
+             andalso IdnaSecurity.safeDisplayDefault gereshSpoof = "xn--4db3e.il"
+             andalso IdnaSecurity.safeDisplayDefault hebrewGereshValid = hebrewGereshValid
+             andalso IdnaSecurity.safeDisplayDefault catalanValid = catalanValid
+             andalso IdnaSecurity.safeDisplayDefault japaneseDotValid = japaneseDotValid);
+      check ("non-LDH ASCII labels accurately report restricted/NV8/IDNA2008/safe flags",
+             not (#isValid aDollar)
+             andalso #hasRestrictedChars (hd (#labels aDollar))
+             andalso #hasNv8Chars (hd (#labels aDollar))
+             andalso #restriction (hd (#labels aDollar)) = UnicodeSecurity.Unrestricted
+             andalso not (#idna2008Valid (hd (#labels aDollar)))
+             andalso not (#safeForUnicodeDisplay (hd (#labels aDollar)))
+             andalso not (#isValid aDmarc)
+             andalso #hasNv8Chars (hd (#labels aDmarc))
+             andalso not (#idna2008Valid (hd (#labels aDmarc)))
+             andalso not (#safeForUnicodeDisplay (hd (#labels aDmarc))));
+      check ("invalid Bidi domain marks offending LTR label idna2008Valid=false",
+             not (#isValid aBadBidi)
+             andalso #isBidiDomain aBadBidi
+             andalso not (#idna2008Valid (hd (#labels aBadBidi)))
+             andalso not (#safeForUnicodeDisplay (hd (#labels aBadBidi))));
+      check ("oversized >4096 domain does not leak raw Unicode in safeDisplay",
+             not (#isValid aHuge)
+             andalso null (#labels aHuge)
+             andalso #worstRestriction aHuge = UnicodeSecurity.Unrestricted
+             andalso IdnaSecurity.safeDisplayDefault hugeDomain = "");
       check ("assess reports MinimallyRestrictive on Latin+Cyrillic spoof",
              #isValid aSpoof
              andalso #worstRestriction aSpoof = UnicodeSecurity.MinimallyRestrictive

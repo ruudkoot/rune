@@ -124,10 +124,7 @@ struct
       else if refSteps < 0 then
         E.fail (E.InvalidOption,
           ("SparseLdlt: refineSteps must be >= 0, got " ^ Int.toString refSteps))
-      else if #maxFactorNnz lim < 0 then
-        E.fail (E.InvalidOption,
-          ("SparseLdlt: maxFactorNnz must be >= 0, got " ^ Int.toString (#maxFactorNnz lim)))
-      else ()
+      else L.validate lim
     end
 
   fun extractValsAndCheckFinite (k : scalar_kind, csr : 'a M.t) : RealVector.vector * real =
@@ -197,7 +194,7 @@ struct
         | KC128 => 1.0e~12
         | KF32 => 1.0e~6
         | KC64 => 1.0e~6
-      val tol = baseTol * Real.max (1.0, maxAbs)
+      val tol = baseTol * maxAbs
     in
       if isComplexKind k then
         if M.isHermitian {tol = tol} csr then ()
@@ -680,6 +677,17 @@ struct
   fun analyze (opts : options) (a : 'a M.t) : 'a symbolic =
     let
       val () = validateOptions opts
+      val lim = #limits opts
+      val () =
+        if M.rows a > #maxDim lim orelse M.cols a > #maxDim lim then
+          E.fail (E.LimitExceeded,
+            ("SparseLdlt.analyze: dimension (" ^ Int.toString (M.rows a) ^ " x "
+             ^ Int.toString (M.cols a) ^ ") exceeds maxDim " ^ Int.toString (#maxDim lim)))
+        else if M.nnz a > #maxNnz lim then
+          E.fail (E.LimitExceeded,
+            ("SparseLdlt.analyze: nnz " ^ Int.toString (M.nnz a)
+             ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
+        else ()
       val (k, n, csr, origRp, origCi, _) = validateAndPrepare a
       val dt = M.dtype a
     in
@@ -850,7 +858,7 @@ struct
                     val () = updCols cStart
                     val () =
                       RealArray.update (yRe, k,
-                        RealArray.sub (yRe, k) - (yr * yr + yi * yi) / di)
+                        RealArray.sub (yRe, k) - (yr * lkr - yi * lki))
                     val () =
                       if cEnd < Vector.sub (lCp, i + 1) then
                         (RealArray.update (lRe, cEnd, lkr);
@@ -865,7 +873,7 @@ struct
               val () = RealArray.update (yRe, k, 0.0)
               val () = if isC then RealArray.update (yIm, k, 0.0) else ()
               val () =
-                if Real.== (dk, 0.0) orelse not (Real.isFinite (1.0 / dk)) then
+                if not (Real.isFinite dk) orelse Real.== (dk, 0.0) orelse not (Real.isFinite (1.0 / dk)) then
                   E.fail (E.SingularMatrix,
                     ("SparseLdlt: zero or non-finite pivot at step " ^ Int.toString k))
                 else ()
@@ -1048,6 +1056,10 @@ struct
 
             val diagU =
               if Array.sub (wMark, u) = st then RealArray.sub (wRe, u) else 0.0
+            val () =
+              if not (Real.isFinite diagU) then
+                E.fail (E.SingularMatrix, "SparseLdlt: non-finite diagonal encountered during elimination")
+              else ()
             val nTouched = !cnt
             fun gather (idx, acc, bestR, bestMag) =
               if idx >= nTouched then (acc, bestR, bestMag)
@@ -1062,7 +1074,9 @@ struct
                       val re = RealArray.sub (wRe, w)
                       val im = if isC then RealArray.sub (wIm, w) else 0.0
                     in
-                      if Real.== (re, 0.0) andalso Real.== (im, 0.0) then
+                      if not (Real.isFinite re andalso Real.isFinite im) then
+                        E.fail (E.SingularMatrix, "SparseLdlt: non-finite off-diagonal encountered during elimination")
+                      else if Real.== (re, 0.0) andalso Real.== (im, 0.0) then
                         gather (idx + 1, acc, bestR, bestMag)
                       else
                         let val m = magOf (re, im)
@@ -1082,7 +1096,7 @@ struct
         fun emit1x1 (k : int, p : int, diagP : real, entries : (int * real * real) list) : unit =
           let
             val () =
-              if Real.== (diagP, 0.0) orelse not (Real.isFinite (1.0 / diagP)) then
+              if not (Real.isFinite diagP) orelse Real.== (diagP, 0.0) orelse not (Real.isFinite (1.0 / diagP)) then
                 E.fail (E.SingularMatrix,
                   ("SparseLdlt: zero or non-finite 1x1 pivot at step " ^ Int.toString k))
               else ()
@@ -1097,7 +1111,10 @@ struct
                     val lr = re / diagP
                     val li = if isC then im / diagP else 0.0
                   in
-                    if Real.== (lr, 0.0) andalso Real.== (li, 0.0) then
+                    if not (Real.isFinite lr andalso Real.isFinite li) then
+                      E.fail (E.SingularMatrix,
+                        ("SparseLdlt: non-finite multiplier at step " ^ Int.toString k))
+                    else if Real.== (lr, 0.0) andalso Real.== (li, 0.0) then
                       buildCol (rest, acc, cnt)
                     else
                       (Array.update (rowCols, w, R1 (k, lr, li) :: Array.sub (rowCols, w));
@@ -1121,7 +1138,7 @@ struct
             val (eRe, eIm) = findEdge entriesU
             val s = Real.max (Real.abs diagU, Real.max (Real.abs diagR, magOf (eRe, eIm)))
             val () =
-              if Real.== (s, 0.0) orelse not (Real.isFinite (1.0 / s)) then
+              if not (Real.isFinite s) orelse Real.== (s, 0.0) orelse not (Real.isFinite (1.0 / s)) then
                 E.fail (E.SingularMatrix,
                   ("SparseLdlt: singular 2x2 pivot at step " ^ Int.toString k))
               else ()
@@ -1131,7 +1148,7 @@ struct
             val teIm = eIm / s
             val tdet = td00 * td11 - (teRe * teRe + teIm * teIm)
             val () =
-              if Real.== (tdet, 0.0) orelse not (Real.isFinite (1.0 / tdet)) then
+              if not (Real.isFinite tdet) orelse Real.== (tdet, 0.0) orelse not (Real.isFinite (1.0 / tdet)) then
                 E.fail (E.SingularMatrix,
                   ("SparseLdlt: singular 2x2 pivot determinant at step " ^ Int.toString k))
               else ()
@@ -1215,6 +1232,12 @@ struct
                   val l1i =
                     if isC then (a0r * inv01i + a0i * inv01r) + (a1i * inv11)
                     else 0.0
+                  val () =
+                    if not (Real.isFinite l0r andalso Real.isFinite l0i
+                            andalso Real.isFinite l1r andalso Real.isFinite l1i) then
+                      E.fail (E.SingularMatrix,
+                        ("SparseLdlt: non-finite 2x2 multiplier at step " ^ Int.toString k))
+                    else ()
                   val nz0 = not (Real.== (l0r, 0.0) andalso Real.== (l0i, 0.0))
                   val nz1 = not (Real.== (l1r, 0.0) andalso Real.== (l1i, 0.0))
                   val c0' = if nz0 then (w, l0r, l0i) :: c0Acc else c0Acc
@@ -1251,11 +1274,16 @@ struct
               else if not (Real.== (diagU, 0.0)) andalso Real.abs diagU >= alpha * lambda then
                 (emit1x1 (k, u, diagU, entriesU);
                  loopK (k + 1, u + 1))
+              else if r = ~1 then
+                E.fail (E.SingularMatrix,
+                  ("SparseLdlt: no valid 2x2 pivot partner at step " ^ Int.toString k))
               else
                 let
                   val (diagR, entriesR, _, sigma) = computeActiveCol r
                 in
-                  if not (Real.== (diagU, 0.0)) andalso Real.abs diagU * sigma >= alpha * lambda * lambda then
+                  if not (Real.== (diagU, 0.0)) andalso sigma > 0.0
+                     andalso Real.abs diagU >= alpha * lambda * (lambda / sigma)
+                  then
                     (emit1x1 (k, u, diagU, entriesU);
                      loopK (k + 1, u + 1))
                   else if not (Real.== (diagR, 0.0)) andalso Real.abs diagR >= alpha * sigma then
@@ -1810,45 +1838,67 @@ struct
       val ci = #origColIdx f
       val av = #origVals f
       val steps = #refineSteps (#opts f)
-      fun iter s =
+      val xCand = RealArray.array (if steps > 0 then n else 0, 0.0)
+      fun compRes (xSrc, rDst) =
+        let
+          fun lp (r, maxR) =
+            if r >= n then maxR
+            else
+              let
+                val ps = Vector.sub (rp, r)
+                val pe = Vector.sub (rp, r + 1)
+                fun dot (q, acc) =
+                  if q >= pe then acc
+                  else
+                    dot (q + 1,
+                      acc + RealVector.sub (av, q) * RealArray.sub (xSrc, Vector.sub (ci, q)))
+                val res = RealArray.sub (bOrig, r) - dot (ps, 0.0)
+                val ar = Real.abs res
+              in
+                RealArray.update (rDst, r, res);
+                lp (r + 1, if ar > maxR then ar else maxR)
+              end
+        in
+          lp (0, 0.0)
+        end
+      fun iter (s, prevMax) =
         if s >= steps then ()
         else
           let
-            fun compRes (r, maxR) =
-              if r >= n then maxR
-              else
-                let
-                  val ps = Vector.sub (rp, r)
-                  val pe = Vector.sub (rp, r + 1)
-                  fun dot (q, acc) =
-                    if q >= pe then acc
-                    else
-                      dot (q + 1,
-                        acc + RealVector.sub (av, q) * RealArray.sub (xRe, Vector.sub (ci, q)))
-                  val res = RealArray.sub (bOrig, r) - dot (ps, 0.0)
-                  val ar = Real.abs res
-                in
-                  RealArray.update (rRe, r, res);
-                  compRes (r + 1, if ar > maxR then ar else maxR)
-                end
-            val maxR = compRes (0, 0.0)
+            val maxR = if s = 0 then compRes (xRe, rRe) else prevMax
           in
-            if Real.== (maxR, 0.0) then ()
+            if Real.== (maxR, 0.0) orelse not (Real.isFinite maxR) then ()
             else
               let
                 val () = solvePermutedColumnReal (f, rRe, yRe, dRe)
-                fun updX i =
-                  if i >= n then ()
+                fun mkCand (i, allFin) =
+                  if i >= n then allFin
                   else
-                    (RealArray.update (xRe, i, RealArray.sub (xRe, i) + RealArray.sub (dRe, i));
-                     updX (i + 1))
-                val () = updX 0
+                    let val v = RealArray.sub (xRe, i) + RealArray.sub (dRe, i)
+                    in
+                      RealArray.update (xCand, i, v);
+                      mkCand (i + 1, allFin andalso Real.isFinite v)
+                    end
               in
-                iter (s + 1)
+                if not (mkCand (0, true)) then ()
+                else
+                  let val newMax = compRes (xCand, rRe)
+                  in
+                    if Real.isFinite newMax andalso newMax < maxR then
+                      let
+                        fun cp i =
+                          if i >= n then ()
+                          else (RealArray.update (xRe, i, RealArray.sub (xCand, i)); cp (i + 1))
+                      in
+                        cp 0;
+                        iter (s + 1, newMax)
+                      end
+                    else ()
+                  end
               end
           end
     in
-      if steps > 0 then iter 0 else ()
+      if steps > 0 then iter (0, Real.posInf) else ()
     end
 
   fun refineComplexColumn (
@@ -1865,56 +1915,84 @@ struct
       val ci = #origColIdx f
       val av = #origVals f
       val steps = #refineSteps (#opts f)
-      fun iter s =
+      val xCandRe = RealArray.array (if steps > 0 then n else 0, 0.0)
+      val xCandIm = RealArray.array (if steps > 0 then n else 0, 0.0)
+      fun compRes (xsRe, xsIm, rdRe, rdIm) =
+        let
+          fun lp (r, maxR) =
+            if r >= n then maxR
+            else
+              let
+                val ps = Vector.sub (rp, r)
+                val pe = Vector.sub (rp, r + 1)
+                fun dot (q, accR, accI) =
+                  if q >= pe then (accR, accI)
+                  else
+                    let
+                      val c = Vector.sub (ci, q)
+                      val ar = RealVector.sub (av, 2 * q)
+                      val ai = RealVector.sub (av, 2 * q + 1)
+                      val xr = RealArray.sub (xsRe, c)
+                      val xi = RealArray.sub (xsIm, c)
+                    in
+                      dot (q + 1, accR + (ar * xr - ai * xi), accI + (ar * xi + ai * xr))
+                    end
+                val (axR, axI) = dot (ps, 0.0, 0.0)
+                val rr = RealArray.sub (bOrigRe, r) - axR
+                val ri = RealArray.sub (bOrigIm, r) - axI
+                val mr = S.hypot (rr, ri)
+              in
+                RealArray.update (rdRe, r, rr);
+                RealArray.update (rdIm, r, ri);
+                lp (r + 1, if mr > maxR then mr else maxR)
+              end
+        in
+          lp (0, 0.0)
+        end
+      fun iter (s, prevMax) =
         if s >= steps then ()
         else
           let
-            fun compRes (r, maxR) =
-              if r >= n then maxR
-              else
-                let
-                  val ps = Vector.sub (rp, r)
-                  val pe = Vector.sub (rp, r + 1)
-                  fun dot (q, accR, accI) =
-                    if q >= pe then (accR, accI)
-                    else
-                      let
-                        val c = Vector.sub (ci, q)
-                        val ar = RealVector.sub (av, 2 * q)
-                        val ai = RealVector.sub (av, 2 * q + 1)
-                        val xr = RealArray.sub (xRe, c)
-                        val xi = RealArray.sub (xIm, c)
-                      in
-                        dot (q + 1, accR + (ar * xr - ai * xi), accI + (ar * xi + ai * xr))
-                      end
-                  val (axR, axI) = dot (ps, 0.0, 0.0)
-                  val rr = RealArray.sub (bOrigRe, r) - axR
-                  val ri = RealArray.sub (bOrigIm, r) - axI
-                  val mr = S.hypot (rr, ri)
-                in
-                  RealArray.update (rRe, r, rr);
-                  RealArray.update (rIm, r, ri);
-                  compRes (r + 1, if mr > maxR then mr else maxR)
-                end
-            val maxR = compRes (0, 0.0)
+            val maxR = if s = 0 then compRes (xRe, xIm, rRe, rIm) else prevMax
           in
-            if Real.== (maxR, 0.0) then ()
+            if Real.== (maxR, 0.0) orelse not (Real.isFinite maxR) then ()
             else
               let
                 val () = solvePermutedColumnComplex (f, rRe, rIm, yRe, yIm, dRe, dIm)
-                fun updX i =
-                  if i >= n then ()
+                fun mkCand (i, allFin) =
+                  if i >= n then allFin
                   else
-                    (RealArray.update (xRe, i, RealArray.sub (xRe, i) + RealArray.sub (dRe, i));
-                     RealArray.update (xIm, i, RealArray.sub (xIm, i) + RealArray.sub (dIm, i));
-                     updX (i + 1))
-                val () = updX 0
+                    let
+                      val vr = RealArray.sub (xRe, i) + RealArray.sub (dRe, i)
+                      val vi = RealArray.sub (xIm, i) + RealArray.sub (dIm, i)
+                    in
+                      RealArray.update (xCandRe, i, vr);
+                      RealArray.update (xCandIm, i, vi);
+                      mkCand (i + 1, allFin andalso Real.isFinite vr andalso Real.isFinite vi)
+                    end
               in
-                iter (s + 1)
+                if not (mkCand (0, true)) then ()
+                else
+                  let val newMax = compRes (xCandRe, xCandIm, rRe, rIm)
+                  in
+                    if Real.isFinite newMax andalso newMax < maxR then
+                      let
+                        fun cp i =
+                          if i >= n then ()
+                          else
+                            (RealArray.update (xRe, i, RealArray.sub (xCandRe, i));
+                             RealArray.update (xIm, i, RealArray.sub (xCandIm, i));
+                             cp (i + 1))
+                      in
+                        cp 0;
+                        iter (s + 1, newMax)
+                      end
+                    else ()
+                  end
               end
           end
     in
-      if steps > 0 then iter 0 else ()
+      if steps > 0 then iter (0, Real.posInf) else ()
     end
 
   fun checkFiniteRhs (b : 'a T.t) : unit =

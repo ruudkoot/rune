@@ -30,14 +30,22 @@ struct
                SOME (Encoding.BomUtf8, n) =>
                  if s = Encoding.Utf8 then (s, true, Word8VectorSlice.subslice (slice, n, NONE))
                  else (s, false, slice)
-             | SOME (Encoding.BomUtf16BE, _) =>
-                 if s = Encoding.Utf16 then (s, true, slice) else (s, false, slice)
-             | SOME (Encoding.BomUtf16LE, _) =>
-                 if s = Encoding.Utf16 then (s, true, slice) else (s, false, slice)
-             | SOME (Encoding.BomUtf32BE, _) =>
-                 if s = Encoding.Utf32 then (s, true, slice) else (s, false, slice)
-             | SOME (Encoding.BomUtf32LE, _) =>
-                 if s = Encoding.Utf32 then (s, true, slice) else (s, false, slice)
+             | SOME (Encoding.BomUtf16BE, n) =>
+                 if s = Encoding.Utf16 then (s, true, slice)
+                 else if s = Encoding.Utf16BE then (s, true, Word8VectorSlice.subslice (slice, n, NONE))
+                 else (s, false, slice)
+             | SOME (Encoding.BomUtf16LE, n) =>
+                 if s = Encoding.Utf16 orelse s = Encoding.Utf16LE then
+                   (Encoding.Utf16LE, true, Word8VectorSlice.subslice (slice, n, NONE))
+                 else (s, false, slice)
+             | SOME (Encoding.BomUtf32BE, n) =>
+                 if s = Encoding.Utf32 then (s, true, slice)
+                 else if s = Encoding.Utf32BE then (s, true, Word8VectorSlice.subslice (slice, n, NONE))
+                 else (s, false, slice)
+             | SOME (Encoding.BomUtf32LE, n) =>
+                 if s = Encoding.Utf32 orelse s = Encoding.Utf32LE then
+                   (Encoding.Utf32LE, true, Word8VectorSlice.subslice (slice, n, NONE))
+                 else (s, false, slice)
              | NONE => (s, false, slice))
         | NONE =>
             (case bomOpt of
@@ -95,7 +103,7 @@ struct
             let
               fun checkRanges [] = checkBlocks rest
                 | checkRanges ({first, count, target} :: rrest) =
-                    if cp >= first andalso cp < first + count then
+                    if count > 0 andalso cp >= first andalso cp - first < count then
                       (case target of SgmlDecl.Unused => true | _ => false)
                     else checkRanges rrest
             in checkRanges ranges
@@ -151,6 +159,7 @@ struct
                in
                  if c = #"\"" then CharBuf.pushString (buf, "&#34;")
                  else if c = #"&" then CharBuf.pushString (buf, "&#38;")
+                 else if c = #"%" then CharBuf.pushString (buf, "&#37;")
                  else CharBuf.pushChar (buf, c);
                  esc (i + 1)
                end
@@ -233,16 +242,23 @@ struct
                      SOME p => SgmlCatalog.LookupPublic p
                    | NONE => SgmlCatalog.LookupSystem (Option.getOpt (#systemId req, "")))
 
+            fun isSafeFsPath (p : string) : bool =
+              String.size p > 0
+              andalso not (CharVector.exists (fn c => c = #"\000") p)
+              andalso not ((Uri.hasScheme (Uri.parse (Uri.Rfc3986, p))) handle Uri.InvalidUri _ => false)
+
             val resolvedPathOpt =
               case SgmlCatalog.resolve catalog {
                      publicId = #publicId req,
                      systemId = #systemId req,
                      kind = lkind
                    } of
-                SOME p => SOME p
+                SOME p => if isSafeFsPath p then SOME p else NONE
               | NONE =>
                   (case #systemId req of
-                     SOME s => SOME (resolveSystemPath (#baseUri req, s))
+                     SOME s =>
+                       if isSafeFsPath s then SOME (resolveSystemPath (#baseUri req, s))
+                       else NONE
                    | NONE => NONE)
 
             fun tryFs () =

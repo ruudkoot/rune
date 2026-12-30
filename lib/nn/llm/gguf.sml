@@ -177,10 +177,6 @@ struct
       else IntInf.+ (x, IntInf.- (aInf, rem))
     end
 
-  fun alignUpInt (x : int, a : int) : int =
-    let val rem = x mod a
-    in if rem = 0 then x else x + (a - rem) end
-
   (* ---- Bounded Streaming Header Reader ---- *)
 
   type src_cursor = {
@@ -326,7 +322,7 @@ struct
     end
 
   fun readKvValue (opName : string, lim : NnLimits.limits, ord : Binary.order,
-                   c : src_cursor, depth : int, vt : kv_type) : kv_value =
+                   c : src_cursor, depth : int, arrUsed : IntInf.int ref, vt : kv_type) : kv_value =
     let
       val () =
         if depth > #maxMetadataDepth lim then
@@ -368,19 +364,22 @@ struct
               | NONE => NnError.formatError (opName, "GGUF array element type ID overflow")
             val lenInf = readU64Inf (opName, ord, c)
             val maxArr = IntInf.fromInt (#maxArrayLen lim)
+            val nextUsed = IntInf.+ (!arrUsed, lenInf)
             val () =
-              if IntInf.< (lenInf, IntInf.fromInt 0) orelse IntInf.> (lenInf, maxArr) then
+              if IntInf.< (lenInf, IntInf.fromInt 0) orelse IntInf.> (lenInf, maxArr)
+                 orelse IntInf.> (nextUsed, maxArr) then
                 NnError.limitError (opName,
                   "GGUF array length " ^ IntInf.toString lenInf
                   ^ " exceeds maxArrayLen " ^ Int.toString (#maxArrayLen lim))
               else ()
+            val () = arrUsed := nextUsed
             val minBytes = IntInf.* (lenInf, IntInf.fromInt (minKvElemBytes elemType))
             val () = checkBudget (opName, c, minBytes)
             val len = IntInf.toInt lenInf
             fun loop (i, acc) =
               if i >= len then List.rev acc
               else
-                let val item = readKvValue (opName, lim, ord, c, depth + 1, elemType)
+                let val item = readKvValue (opName, lim, ord, c, depth + 1, arrUsed, elemType)
                 in loop (i + 1, item :: acc) end
           in
             KvArray {elemType = elemType, items = loop (0, [])}
@@ -389,8 +388,10 @@ struct
 
   fun sortTensorsByOffset (xs : (tensor_info * IntInf.int) list) : (tensor_info * IntInf.int) list =
     let
-      fun cmp ((a : tensor_info, _), (b : tensor_info, _)) =
-        IntInf.compare (#offset a, #offset b)
+      fun cmp ((a : tensor_info, szA : IntInf.int), (b : tensor_info, szB : IntInf.int)) =
+        case IntInf.compare (#offset a, #offset b) of
+          EQUAL => IntInf.compare (szA, szB)
+        | ord => ord
       fun merge ([], ys) = ys
         | merge (xs, []) = xs
         | merge (x :: xs', y :: ys') =
@@ -497,7 +498,7 @@ struct
               case Binary.u32ToInt vtW of
                 SOME tid => idToKvType tid
               | NONE => NnError.formatError (opName, "GGUF metadata value type ID overflow")
-            val v = readKvValue (opName, lim, ord, c, 0, vt)
+            val v = readKvValue (opName, lim, ord, c, 0, ref (IntInf.fromInt 0), vt)
             val alignOpt' =
               if key = "general.alignment" then SOME (parseAlignmentFromKv (opName, v))
               else alignOpt
@@ -803,32 +804,51 @@ struct
         end
     | _ => NONE
 
+  fun isIntKvType (t : kv_type) : bool =
+    case t of
+      KvTypeUInt8 => true
+    | KvTypeInt8 => true
+    | KvTypeUInt16 => true
+    | KvTypeInt16 => true
+    | KvTypeUInt32 => true
+    | KvTypeInt32 => true
+    | KvTypeUInt64 => true
+    | KvTypeInt64 => true
+    | _ => false
+
+  fun isNumericKvType (t : kv_type) : bool =
+    isIntKvType t orelse t = KvTypeFloat32 orelse t = KvTypeFloat64
+
   fun getIntArray (hdr : header) (key : string) : int list option =
     case findMetadata hdr key of
-      SOME (KvArray {items, ...}) =>
-        let
-          fun collect ([], acc) = SOME (List.rev acc)
-            | collect (v :: rest, acc) =
-                (case Option.mapPartial intInfToIntOpt (kvToIntInf v) of
-                   SOME n => collect (rest, n :: acc)
-                 | NONE => NONE)
-        in
-          collect (items, [])
-        end
+      SOME (KvArray {elemType, items}) =>
+        if not (isIntKvType elemType) then NONE
+        else
+          let
+            fun collect ([], acc) = SOME (List.rev acc)
+              | collect (v :: rest, acc) =
+                  (case Option.mapPartial intInfToIntOpt (kvToIntInf v) of
+                     SOME n => collect (rest, n :: acc)
+                   | NONE => NONE)
+          in
+            collect (items, [])
+          end
     | _ => NONE
 
   fun getRealArray (hdr : header) (key : string) : real list option =
     case findMetadata hdr key of
-      SOME (KvArray {items, ...}) =>
-        let
-          fun collect ([], acc) = SOME (List.rev acc)
-            | collect (v :: rest, acc) =
-                (case kvToReal v of
-                   SOME r => collect (rest, r :: acc)
-                 | NONE => NONE)
-        in
-          collect (items, [])
-        end
+      SOME (KvArray {elemType, items}) =>
+        if not (isNumericKvType elemType) then NONE
+        else
+          let
+            fun collect ([], acc) = SOME (List.rev acc)
+              | collect (v :: rest, acc) =
+                  (case kvToReal v of
+                     SOME r => collect (rest, r :: acc)
+                   | NONE => NONE)
+          in
+            collect (items, [])
+          end
     | _ => NONE
 
   fun findTensor (hdr : header) (name : string) : tensor_info option =
@@ -859,7 +879,9 @@ struct
       val absOff = IntInf.+ (#dataOffset hdr, #offset info)
       val totalSize = ByteSource.size src
       val () =
-        if IntInf.< (#offset info, IntInf.fromInt 0) orelse
+        if IntInf.< (#dataOffset hdr, IntInf.fromInt 0) orelse
+           IntInf.< (#offset info, IntInf.fromInt 0) orelse
+           IntInf.< (absOff, IntInf.fromInt 0) orelse
            IntInf.> (IntInf.+ (absOff, nBytesInf), totalSize) then
           NnError.formatError (opName,
             "tensor '" ^ name ^ "' offset/size exceeds source length")
@@ -977,7 +999,7 @@ struct
   fun encodeHeaderAndValidate (opName : string, opts : encode_opts,
                                metadata : (string * kv_value) list,
                                tensors : (string * Q.qtensor) list)
-    : Word8Vector.vector * (string * Q.qtensor * int) list =
+    : Word8Vector.vector * (string * Q.qtensor * IntInf.int) list * IntInf.int =
     let
       val ver = #version opts
       val ord = #order opts
@@ -1013,8 +1035,8 @@ struct
             if align = 32 then metadata
             else metadata @ [("general.alignment", KvUInt32 (Word32.fromInt align))]
 
-      (* Validate tensors and compute aligned offsets *)
-      fun prepTensors ([], seen, curOff, acc) = List.rev acc
+      (* Validate tensors and compute aligned offsets in IntInf *)
+      fun prepTensors ([], _, curOff, acc) = (List.rev acc, curOff)
         | prepTensors ((name, qt) :: rest, seen, curOff, acc) =
             let
               val () =
@@ -1023,17 +1045,18 @@ struct
                 else ()
               val expectedInf = Q.tensorBytes (#qtype qt) (#shape qt)
               val actual = Word8Vector.length (#bytes qt)
+              val actualInf = IntInf.fromInt actual
               val () =
-                if expectedInf <> IntInf.fromInt actual then
+                if expectedInf <> actualInf then
                   NnError.shapeError (opName,
                     "tensor '" ^ name ^ "' byte length mismatch: expected "
                     ^ IntInf.toString expectedInf ^ ", got " ^ Int.toString actual)
                 else ()
-              val padded = alignUpInt (actual, align)
+              val padded = alignUpInf (actualInf, align)
             in
-              prepTensors (rest, StringSet.add (seen, name), curOff + padded, (name, qt, curOff) :: acc)
+              prepTensors (rest, StringSet.add (seen, name), IntInf.+ (curOff, padded), (name, qt, curOff) :: acc)
             end
-      val prepped = prepTensors (tensors, StringSet.empty, 0, [])
+      val (prepped, totalPayloadBytes) = prepTensors (tensors, StringSet.empty, IntInf.fromInt 0, [])
 
       val buf = ByteBuf.new 1024
       val () = ByteBuf.pushString (buf, "GGUF")
@@ -1054,16 +1077,23 @@ struct
             ByteBuf.pushU32 ord (buf, Word32.fromInt (List.length diskDims));
             List.app (fn d => ByteBuf.pushU64 ord (buf, IntInf.fromInt d)) diskDims;
             ByteBuf.pushU32 ord (buf, Word32.fromInt (Q.typeToId (#qtype qt)));
-            ByteBuf.pushU64 ord (buf, IntInf.fromInt off)
+            ByteBuf.pushU64 ord (buf, off)
           end) prepped
       val () = ByteBuf.padAlign (buf, align)
     in
-      (ByteBuf.toVector buf, prepped)
+      (ByteBuf.toVector buf, prepped, totalPayloadBytes)
     end
 
   fun encodeWith (opts : encode_opts) {metadata, tensors} : Word8Vector.vector =
     let
-      val (hdrBytes, prepped) = encodeHeaderAndValidate ("Gguf.encodeWith", opts, metadata, tensors)
+      val opName = "Gguf.encodeWith"
+      val (hdrBytes, prepped, totalPayloadBytes) = encodeHeaderAndValidate (opName, opts, metadata, tensors)
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
+      val totalInf = IntInf.+ (IntInf.fromInt (Word8Vector.length hdrBytes), totalPayloadBytes)
+      val () =
+        if IntInf.> (totalInf, maxIntInf) then
+          NnError.limitError (opName, "encoded GGUF size exceeds addressable vector length")
+        else ()
       val align = #alignment opts
       val ord = #order opts
       val out = ByteBuf.new (Word8Vector.length hdrBytes + 64)
@@ -1089,7 +1119,7 @@ struct
   fun writeFileWith (opts : encode_opts) (path : string, {metadata, tensors}) : unit =
     let
       val opName = "Gguf.writeFileWith"
-      val (hdrBytes, prepped) = encodeHeaderAndValidate (opName, opts, metadata, tensors)
+      val (hdrBytes, prepped, _) = encodeHeaderAndValidate (opName, opts, metadata, tensors)
       val align = #alignment opts
       val ord = #order opts
       fun padBytes n = Word8Vector.tabulate (n, fn _ => 0w0)

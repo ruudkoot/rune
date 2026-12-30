@@ -29,32 +29,57 @@ struct
   type timeline = {
     divVal : S.division,
     tempos : tempo_point list,
+    temposVec : (tempo_point * IntInf.int) vector,
     timeSigs : timesig_point list,
+    timeSigsVec : timesig_point vector,
     keySigs : keysig_point list,
     maxTick : IntInf.int
   }
 
+  val zeroInf = IntInf.fromInt 0
+  val maxIntInf = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+
   fun pow2 n =
     let fun lp (0, a) = a | lp (k, a) = lp (k - 1, a * 2)
     in lp (Int.max (0, Int.min (16, n)), 1) end
+
+  fun safePpqn (d : S.division) : int =
+    case d of
+      S.Ppqn p => Int.max (1, p)
+    | S.Smpte _ => 480
+
+  fun bsearchLastLe (vec : 'a vector, keyOf : 'a -> IntInf.int, target : IntInf.int) : 'a =
+    let
+      fun go (lo, hi) =
+        if lo >= hi then Vector.sub (vec, lo)
+        else
+          let val mid = lo + (hi - lo + 1) div 2
+          in
+            if IntInf.<= (keyOf (Vector.sub (vec, mid)), target) then go (mid, hi)
+            else go (lo, mid - 1)
+          end
+    in go (0, Vector.length vec - 1) end
 
   fun fromSmf (doc : S.smf) : timeline =
     let
       val rawTempos = ref ([] : (IntInf.int * int) list)
       val rawTsigs = ref ([] : (IntInf.int * int * int) list)
       val rawKsigs = ref ([] : (IntInf.int * int * bool) list)
-      val maxT = ref (IntInf.fromInt 0)
+      val maxT = ref zeroInf
 
       val () = List.app (fn trk =>
         List.app (fn {tick, event, ...} =>
-          (if IntInf.> (tick, !maxT) then maxT := tick else ();
-           case event of
-             M.SmfMeta (M.MetaTempo us) => rawTempos := (tick, Int.max (1, us)) :: !rawTempos
-           | M.SmfMeta (M.MetaTimeSignature {numerator, denomExp, ...}) =>
-               rawTsigs := (tick, Int.max (1, numerator), Int.max (0, Int.min (8, denomExp))) :: !rawTsigs
-           | M.SmfMeta (M.MetaKeySignature {sharpsFlats, isMinor}) =>
-               rawKsigs := (tick, sharpsFlats, isMinor) :: !rawKsigs
-           | _ => ())) (#events trk)) (#tracks doc)
+          let val tk = IntInf.max (zeroInf, tick)
+          in
+            if IntInf.> (tk, !maxT) then maxT := tk else ();
+            case event of
+              M.SmfMeta (M.MetaTempo us) => rawTempos := (tk, Int.max (1, us)) :: !rawTempos
+            | M.SmfMeta (M.MetaTimeSignature {numerator, denomExp, ...}) =>
+                rawTsigs := (tk, Int.max (1, numerator), Int.max (0, Int.min (8, denomExp))) :: !rawTsigs
+            | M.SmfMeta (M.MetaKeySignature {sharpsFlats, isMinor}) =>
+                rawKsigs := (tk, sharpsFlats, isMinor) :: !rawKsigs
+            | _ => ()
+          end) (#events trk)) (#tracks doc)
 
       (* Keep last tempo at identical tick *)
       val sortedT0 = ListSort.sort (fn ((t1, _), (t2, _)) => IntInf.compare (t1, t2)) (List.rev (!rawTempos))
@@ -64,27 +89,28 @@ struct
             if t1 = t2 then dedupT rest else (t1, v1) :: dedupT rest
       val dedupedT =
         case dedupT sortedT0 of
-          [] => [(IntInf.fromInt 0, 500000)]
-        | xs as ((t0, _) :: _) => if t0 = IntInf.fromInt 0 then xs else (IntInf.fromInt 0, 500000) :: xs
+          [] => [(zeroInf, 500000)]
+        | xs as ((t0, _) :: _) => if t0 = zeroInf then xs else (zeroInf, 500000) :: xs
 
-      val ppqnInf =
-        case #division doc of
-          S.Ppqn p => IntInf.fromInt p
-        | S.Smpte _ => IntInf.fromInt 480
+      val ppqnInf = IntInf.fromInt (safePpqn (#division doc))
 
       fun buildTempos ([], _, _, acc) = List.rev acc
-        | buildTempos ((tk, us) :: rest, prevTk, prevUs, acc) =
+        | buildTempos ((tk, us) :: rest, prevTk, prevScaledUs, acc) =
             let
               val dt = IntInf.- (tk, prevTk)
               val prevRate =
                 case acc of
-                  {microsPerQuarter, ...} :: _ => IntInf.fromInt microsPerQuarter
+                  ({microsPerQuarter, ...}, _) :: _ => IntInf.fromInt microsPerQuarter
                 | [] => IntInf.fromInt 500000
-              val curUs = IntInf.+ (prevUs, IntInf.div (IntInf.* (dt, prevRate), ppqnInf))
+              val curScaledUs = IntInf.+ (prevScaledUs, IntInf.* (dt, prevRate))
+              val curUs = IntInf.div (curScaledUs, ppqnInf)
+              val tp : tempo_point = {tick = tk, microsPerQuarter = us, atMicros = curUs}
             in
-              buildTempos (rest, tk, curUs, {tick = tk, microsPerQuarter = us, atMicros = curUs} :: acc)
+              buildTempos (rest, tk, curScaledUs, (tp, curScaledUs) :: acc)
             end
-      val tempos = buildTempos (dedupedT, IntInf.fromInt 0, IntInf.fromInt 0, [])
+      val tempoPairs = buildTempos (dedupedT, zeroInf, zeroInf, [])
+      val tempos = List.map #1 tempoPairs
+      val temposVec = Vector.fromList tempoPairs
 
       val sortedTs0 = ListSort.sort (fn ((t1, _, _), (t2, _, _)) => IntInf.compare (t1, t2)) (List.rev (!rawTsigs))
       fun dedupTs [] = []
@@ -93,8 +119,8 @@ struct
             if t1 = t2 then dedupTs rest else (t1, n1, d1) :: dedupTs rest
       val dedupedTs =
         case dedupTs sortedTs0 of
-          [] => [(IntInf.fromInt 0, 4, 2)]
-        | xs as ((t0, _, _) :: _) => if t0 = IntInf.fromInt 0 then xs else (IntInf.fromInt 0, 4, 2) :: xs
+          [] => [(zeroInf, 4, 2)]
+        | xs as ((t0, _, _) :: _) => if t0 = zeroInf then xs else (zeroInf, 4, 2) :: xs
 
       fun ticksPerBar (num, dexp) =
         let val den = pow2 dexp
@@ -105,17 +131,19 @@ struct
             let
               val dt = IntInf.- (tk, prevTk)
               val tpb = ticksPerBar (prevNum, prevDexp)
-              val barsElapsed = IntInf.toInt (IntInf.div (dt, tpb))
-              val curBar = prevBar + barsElapsed
+              val barsElapsedInf = IntInf.div (dt, tpb)
+              val curBar = IntInf.toInt (IntInf.min (maxIntInf, IntInf.+ (IntInf.fromInt prevBar, barsElapsedInf)))
             in
               buildTsigs (rest, tk, num, dexp, curBar, {tick = tk, numerator = num, denomExp = dexp, bar = curBar} :: acc)
             end
-      val timeSigs = buildTsigs (dedupedTs, IntInf.fromInt 0, 4, 2, 1, [])
+      val timeSigs = buildTsigs (dedupedTs, zeroInf, 4, 2, 1, [])
+      val timeSigsVec = Vector.fromList timeSigs
 
       val sortedKs = ListSort.sort (fn ((t1, _, _), (t2, _, _)) => IntInf.compare (t1, t2)) (List.rev (!rawKsigs))
       val keySigs = List.map (fn (tk, sf, im) => {tick = tk, sharpsFlats = sf, isMinor = im}) sortedKs
     in
-      {divVal = #division doc, tempos = tempos, timeSigs = timeSigs, keySigs = keySigs, maxTick = !maxT}
+      {divVal = #division doc, tempos = tempos, temposVec = temposVec,
+       timeSigs = timeSigs, timeSigsVec = timeSigsVec, keySigs = keySigs, maxTick = !maxT}
     end
 
   fun division (tl : timeline) = #divVal tl
@@ -124,82 +152,82 @@ struct
   fun keySigPoints (tl : timeline) = #keySigs tl
   fun totalTicks (tl : timeline) = #maxTick tl
 
-  fun findTempoPoint (tps : tempo_point list, tick : IntInf.int) : tempo_point =
-    let
-      fun lp ([], last) = last
-        | lp (tp :: rest, last) =
-            if IntInf.<= (#tick tp, tick) then lp (rest, tp) else last
-    in
-      case tps of
-        [] => {tick = IntInf.fromInt 0, microsPerQuarter = 500000, atMicros = IntInf.fromInt 0}
-      | first :: rest => lp (rest, first)
-    end
+  val defaultTempoPair : tempo_point * IntInf.int =
+    ({tick = zeroInf, microsPerQuarter = 500000, atMicros = zeroInf}, zeroInf)
+
+  fun findTempoPair (vec : (tempo_point * IntInf.int) vector, tick : IntInf.int) : tempo_point * IntInf.int =
+    if Vector.length vec = 0 then defaultTempoPair
+    else bsearchLastLe (vec, fn (tp, _) => #tick tp, tick)
 
   fun tempoAt (tl : timeline, tick : IntInf.int) : int =
-    #microsPerQuarter (findTempoPoint (#tempos tl, tick))
+    #microsPerQuarter (#1 (findTempoPair (#temposVec tl, tick)))
 
   fun tickToMicros (tl : timeline, tick : IntInf.int) : IntInf.int =
-    if IntInf.<= (tick, IntInf.fromInt 0) then IntInf.fromInt 0
+    if IntInf.<= (tick, zeroInf) then zeroInf
     else
       case #divVal tl of
-        S.Ppqn ppqn =>
+        S.Ppqn p =>
           let
-            val tp = findTempoPoint (#tempos tl, tick)
+            val ppqnInf = IntInf.fromInt (Int.max (1, p))
+            val (tp, scaledUs) = findTempoPair (#temposVec tl, tick)
             val dt = IntInf.- (tick, #tick tp)
           in
-            IntInf.+ (#atMicros tp, IntInf.div (IntInf.* (dt, IntInf.fromInt (#microsPerQuarter tp)), IntInf.fromInt ppqn))
+            IntInf.div (IntInf.+ (scaledUs, IntInf.* (dt, IntInf.fromInt (#microsPerQuarter tp))), ppqnInf)
           end
       | S.Smpte {rate, ticksPerFrame} =>
           let
-            val ticksPerSec = M.smpteRateFps rate * Real.fromInt ticksPerFrame
+            val tpf = Int.max (1, ticksPerFrame)
+            val ticksPerSec = M.smpteRateFps rate * Real.fromInt tpf
             val secs = Real.fromLargeInt tick / ticksPerSec
             val us = secs * 1000000.0
           in
             if Real.isFinite us then Real.toLargeInt IEEEReal.TO_NEAREST us
-            else IntInf.fromInt 0
+            else zeroInf
           end
 
   fun tickToSeconds (tl : timeline, tick : IntInf.int) : real =
     Real.fromLargeInt (tickToMicros (tl, tick)) / 1000000.0
 
   fun secondsToTick (tl : timeline, secs : real) : IntInf.int =
-    if secs <= 0.0 then IntInf.fromInt 0
+    if not (Real.isFinite secs) orelse secs <= 0.0 then zeroInf
     else
       case #divVal tl of
-        S.Ppqn ppqn =>
+        S.Ppqn p =>
           let
+            val ppqnInf = IntInf.fromInt (Int.max (1, p))
             val usR = secs * 1000000.0
             val targetUs =
               if Real.isFinite usR then Real.toLargeInt IEEEReal.TO_NEAREST usR
-              else IntInf.fromInt 0
-            fun findByUs ([], last) = last
-              | findByUs (tp :: rest, last) =
-                  if IntInf.<= (#atMicros tp, targetUs) then findByUs (rest, tp) else last
-            val tp =
-              case #tempos tl of
-                [] => {tick = IntInf.fromInt 0, microsPerQuarter = 500000, atMicros = IntInf.fromInt 0}
-              | first :: rest => findByUs (rest, first)
-            val remUs = IntInf.- (targetUs, #atMicros tp)
-            val addTicks = IntInf.div (IntInf.+ (IntInf.* (remUs, IntInf.fromInt ppqn), IntInf.fromInt (#microsPerQuarter tp div 2)), IntInf.fromInt (#microsPerQuarter tp))
+              else zeroInf
+            val targetScaled = IntInf.* (targetUs, ppqnInf)
+            val vec = #temposVec tl
+            val (tp, scaledUs) =
+              if Vector.length vec = 0 then defaultTempoPair
+              else bsearchLastLe (vec, #2, targetScaled)
+            val remScaled = IntInf.max (zeroInf, IntInf.- (targetScaled, scaledUs))
+            val usPerQ = #microsPerQuarter tp
+            val addTicks = IntInf.div (IntInf.+ (remScaled, IntInf.fromInt (usPerQ div 2)), IntInf.fromInt usPerQ)
           in IntInf.+ (#tick tp, addTicks) end
       | S.Smpte {rate, ticksPerFrame} =>
-          let val tR = secs * M.smpteRateFps rate * Real.fromInt ticksPerFrame
-          in if Real.isFinite tR then Real.toLargeInt IEEEReal.TO_NEAREST tR else IntInf.fromInt 0 end
+          let
+            val tpf = Int.max (1, ticksPerFrame)
+            val tR = secs * M.smpteRateFps rate * Real.fromInt tpf
+          in if Real.isFinite tR then Real.toLargeInt IEEEReal.TO_NEAREST tR else zeroInf end
 
   fun durationSeconds tl = tickToSeconds (tl, #maxTick tl)
 
   fun tickToBeat (tl : timeline, tick : IntInf.int) : Rational.t =
     case #divVal tl of
-      S.Ppqn ppqn => Rational.make (tick, IntInf.fromInt ppqn)
-    | S.Smpte {rate, ticksPerFrame} =>
+      S.Ppqn p => Rational.make (tick, IntInf.fromInt (Int.max (1, p)))
+    | S.Smpte _ =>
         let val us = tickToMicros (tl, tick)
         in Rational.make (us, IntInf.fromInt 500000) end
 
   fun beatToTick (tl : timeline, beat : Rational.t) : IntInf.int =
     case #divVal tl of
-      S.Ppqn ppqn =>
+      S.Ppqn p =>
         let
-          val scaled = Rational.* (beat, Rational.fromInt ppqn)
+          val scaled = Rational.* (beat, Rational.fromInt (Int.max (1, p)))
           val n = Rational.num scaled
           val d = Rational.den scaled
         in IntInf.div (IntInf.+ (n, IntInf.div (d, IntInf.fromInt 2)), d) end
@@ -209,22 +237,21 @@ struct
 
   fun tickToBarBeatTick (tl : timeline, tick : IntInf.int) : {bar : int, beat : int, tick : int} =
     let
-      val ppqn = case #divVal tl of S.Ppqn p => IntInf.fromInt p | S.Smpte _ => IntInf.fromInt 480
-      fun findTs ([], last) = last
-        | findTs (ts :: rest, last) =
-            if IntInf.<= (#tick ts, tick) then findTs (rest, ts) else last
+      val ppqn = IntInf.fromInt (safePpqn (#divVal tl))
+      val tsVec = #timeSigsVec tl
       val ts =
-        case #timeSigs tl of
-          [] => {tick = IntInf.fromInt 0, numerator = 4, denomExp = 2, bar = 1}
-        | first :: rest => findTs (rest, first)
+        if Vector.length tsVec = 0 then {tick = zeroInf, numerator = 4, denomExp = 2, bar = 1}
+        else bsearchLastLe (tsVec, #tick, tick)
       val den = pow2 (#denomExp ts)
       val ticksPerBeat = IntInf.max (IntInf.fromInt 1, IntInf.div (IntInf.* (IntInf.fromInt 4, ppqn), IntInf.fromInt den))
       val ticksPerBar = IntInf.* (IntInf.fromInt (#numerator ts), ticksPerBeat)
-      val dt = IntInf.max (IntInf.fromInt 0, IntInf.- (tick, #tick ts))
+      val dt = IntInf.max (zeroInf, IntInf.- (tick, #tick ts))
       val (barsOff, remBar) = IntInf.divMod (dt, ticksPerBar)
       val (beatOff, remTick) = IntInf.divMod (remBar, ticksPerBeat)
     in
-      {bar = #bar ts + IntInf.toInt barsOff, beat = 1 + IntInf.toInt beatOff, tick = IntInf.toInt remTick}
+      {bar = IntInf.toInt (IntInf.min (maxIntInf, IntInf.+ (IntInf.fromInt (#bar ts), barsOff))),
+       beat = 1 + IntInf.toInt (IntInf.min (maxIntInf, beatOff)),
+       tick = IntInf.toInt (IntInf.min (maxIntInf, remTick))}
     end
 
   fun noteToHz {a4Hz : real, tuning : MidiSysEx.mts_entry vector option} (key : int) : real =

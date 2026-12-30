@@ -442,11 +442,198 @@ struct
         })
     end
 
+  fun testPipeEdgeCasesAndFixes () =
+    let
+      (* 1. pipelineRegressor passes SOME y (not wOpt) as 3rd arg;
+            pipelineClassifier passes (SOME y, NONE) even when wOpt = SOME w *)
+      val regSawCls = ref true
+      val regSawY = ref false
+      val spyRegTrans : MlPipe.transformer_spec = {
+        name = "SpyReg",
+        fit = fn (_, yClsOpt, yRegOpt) =>
+          (regSawCls := Option.isSome yClsOpt;
+           (case yRegOpt of
+              NONE => regSawY := false
+            | SOME yr =>
+                regSawY :=
+                  (approx (1.0e~12, Tensor.get (yr, [0]), 10.0)
+                   andalso approx (1.0e~12, Tensor.get (yr, [3]), 40.0)));
+           {name = "SpyReg", transform = fn xIn => xIn, inverseTransform = NONE})
+      }
+      val xReg = Tensor.fromList TensorDtype.f64 ([4, 1], [1.0, 2.0, 3.0, 4.0])
+      val yReg = Tensor.fromList TensorDtype.f64 ([4], [10.0, 20.0, 30.0, 40.0])
+      val wReg = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.0, 1.0, 1.0])
+      val pRegSpy = MlPipe.pipelineRegressor ([spyRegTrans], olsReg)
+      val _ = #fit pRegSpy (xReg, yReg, SOME wReg)
+
+      val clsSawCls = ref false
+      val clsSawReg = ref true
+      val spyClsTrans : MlPipe.transformer_spec = {
+        name = "SpyCls",
+        fit = fn (_, yClsOpt, yRegOpt) =>
+          (clsSawCls := Option.isSome yClsOpt;
+           clsSawReg := Option.isSome yRegOpt;
+           {name = "SpyCls", transform = fn xIn => xIn, inverseTransform = NONE})
+      }
+      val xCls = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        ~2.0, ~1.0,
+        ~1.0, ~2.0,
+         2.0,  1.0,
+         1.0,  2.0
+      ])
+      val yCls = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 1, 1])
+      val pClsSpy = MlPipe.pipelineClassifier ([spyClsTrans], centroidClf)
+      val _ = #fit pClsSpy (xCls, yCls, SOME wReg)
+
+      (* 2. columnTransformer & featureUnion validation *)
+      val badRowsTrans : MlPipe.transformer_spec = {
+        name = "BadRows",
+        fit = fn (_, _, _) => {
+          name = "BadRows",
+          transform = fn _ => Tensor.ones TensorDtype.f64 [2, 1],
+          inverseTransform = NONE
+        }
+      }
+      val x3 = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        1.0, 2.0,
+        3.0, 4.0,
+        5.0, 6.0,
+        7.0, 8.0
+      ])
+
+      (* 3. votingRegressor / votingClassifier huge weights [1e308, 1e308] *)
+      val vRegHuge = MlPipe.votingRegressor {
+        estimators = [olsReg, olsReg],
+        weights = SOME [1.0e308, 1.0e308]
+      }
+      val fvRegHuge = #fit vRegHuge (xReg, yReg, NONE)
+      val predRegHuge = #predict fvRegHuge xReg
+
+      val vClsHuge = MlPipe.votingClassifier {
+        estimators = [centroidClf, centroidClf],
+        voting = MlPipe.SoftVote,
+        weights = SOME [1.0e308, 1.0e308]
+      }
+      val fvClsHuge = #fit vClsHuge (xCls, yCls, NONE)
+      val probaClsHuge = (valOf (#predictProba fvClsHuge)) xCls
+
+      (* 4. baggingClassifier without predictProba averages valid one-hot votes in [0, 1] *)
+      val marginOnlyClf : MlPipe.classifier_spec = {
+        name = "MarginOnlyClf",
+        fit = fn (xTr, yTr, _) =>
+          let
+            val fc = #fit centroidClf (xTr, yTr, NONE)
+          in
+            {
+              name = "MarginOnlyClf",
+              classes = #classes fc,
+              predict = #predict fc,
+              predictProba = NONE,
+              decisionFunction = SOME (fn xIn =>
+                Tensor.mul (Tensor.scalar TensorDtype.f64 100.0, (valOf (#decisionFunction fc)) xIn))
+            }
+          end
+      }
+      val bagMargin = MlPipe.baggingClassifier {
+        estimator = marginOnlyClf,
+        nEstimators = 5,
+        maxSamples = 1.0,
+        maxFeatures = 1.0,
+        bootstrap = false,
+        seed = 0w19
+      }
+      val fBagMargin = #fit bagMargin (xCls, yCls, NONE)
+      val bagProba = (valOf (#predictProba fBagMargin)) xCls
+      val bagRowSums = Tensor.sum {axes = SOME [1], keepdims = false} bagProba
+      val bagMin = Tensor.get (Tensor.min {axes = NONE, keepdims = false} bagProba, [])
+      val bagMax = Tensor.get (Tensor.max {axes = NONE, keepdims = false} bagProba, [])
+
+      (* 5. SoftVote with 1-D binary predictProba *)
+      val proba1dClf : MlPipe.classifier_spec = {
+        name = "Proba1dClf",
+        fit = fn (xTr, yTr, _) =>
+          let
+            val fc = #fit centroidClf (xTr, yTr, NONE)
+            val pf = valOf (#predictProba fc)
+          in
+            {
+              name = "Proba1dClf",
+              classes = #classes fc,
+              predict = #predict fc,
+              predictProba = SOME (fn xIn =>
+                let
+                  val p2 = pf xIn
+                  val m = Tensor.dim (p2, 0)
+                  val v = Tensor.toRealVector (Tensor.contiguous p2)
+                in
+                  Tensor.fromRealVector ([m], RealVector.tabulate (m, fn i => RealVector.sub (v, i * 2 + 1)))
+                end),
+              decisionFunction = NONE
+            }
+          end
+      }
+      val vSoft1d = MlPipe.votingClassifier {
+        estimators = [proba1dClf, centroidClf],
+        voting = MlPipe.SoftVote,
+        weights = NONE
+      }
+      val fvSoft1d = #fit vSoft1d (xCls, yCls, NONE)
+      val predSoft1d = #predict fvSoft1d xCls
+    in
+      check ("pipelineRegressor passes SOME y (not wOpt) and NONE for yCls",
+        (not (!regSawCls)) andalso (!regSawY));
+      check ("pipelineClassifier passes (SOME y, NONE) even with sample weights",
+        (!clsSawCls) andalso (not (!clsSawReg)));
+      Expect.raises ("columnTransformer rejects duplicate transformer names",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlPipe.columnTransformer {
+          transformers = [("dup", [0], scaleBy 2.0), ("dup", [1], scaleBy 3.0)],
+          remainder = "drop"
+        });
+      Expect.raises ("columnTransformer rejects mismatched output row count",
+        isMlErr MlError.ShapeMismatch,
+        fn () =>
+          let
+            val ct = MlPipe.columnTransformer {
+              transformers = [("a", [0], scaleBy 2.0), ("b", [1], badRowsTrans)],
+              remainder = "drop"
+            }
+          in
+            #transform (#fit ct (x3, NONE, NONE)) x3
+          end);
+      Expect.raises ("featureUnion rejects mismatched output row count",
+        isMlErr MlError.ShapeMismatch,
+        fn () =>
+          let
+            val fu = MlPipe.featureUnion [scaleBy 2.0, badRowsTrans]
+          in
+            #transform (#fit fu (x3, NONE, NONE)) x3
+          end);
+      Expect.raises ("outputCodeClassifier rejects huge codeSize without Overflow",
+        isMlErr MlError.LimitExceeded,
+        fn () =>
+          let
+            val ec = MlPipe.outputCodeClassifier {estimator = centroidClf, codeSize = 1.0e20, seed = 0w1}
+          in
+            #fit ec (xCls, yCls, NONE)
+          end);
+      check ("votingRegressor and votingClassifier handle [1e308, 1e308] weights cleanly",
+        Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (yReg, predRegHuge)
+        andalso approx (1.0e~12, Tensor.get (Tensor.sum {axes = SOME [1], keepdims = false} probaClsHuge, [0]), 1.0));
+      check ("baggingClassifier without predictProba emits valid [0,1] probabilities",
+        bagMin >= 0.0 andalso bagMax <= 1.0
+        andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
+                  (bagRowSums, Tensor.ones TensorDtype.f64 [4]));
+      check ("votingClassifier SoftVote handles 1-D binary predictProba",
+        Tensor.toList predSoft1d = Tensor.toList yCls)
+    end
+
   val tests =
     Test.describe "ml/pipe"
       [Test.it "pipelines-union-columns" testPipelinesUnionAndColumns,
        Test.it "multiclass-and-multioutput" testMulticlassAndMultioutput,
-       Test.it "voting-stacking-bagging" testEnsemblesVotingStackingBagging]
+       Test.it "voting-stacking-bagging" testEnsemblesVotingStackingBagging,
+       Test.it "edge-cases-and-regressions" testPipeEdgeCasesAndFixes]
 end
 
 structure MlPipeTestsMain =

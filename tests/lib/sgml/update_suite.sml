@@ -227,12 +227,74 @@ struct
         andalso List.length (#children (Sgml.rootOf (SgmlDoc.toDocument db1))) = 202)
     end
 
+  fun testCstAndCursorRegressions () =
+    let
+      (* CST preserves CDATA declared content & CDATA marked sections without misparsing inner <tags> *)
+      val scriptSrc =
+        "<!DOCTYPE doc [\n" ^
+        "<!ELEMENT doc - - (script, note, p)>\n" ^
+        "<!ELEMENT script - - CDATA>\n" ^
+        "<!ELEMENT note - - (#PCDATA)>\n" ^
+        "<!ELEMENT p - - (#PCDATA)>\n" ^
+        "]><doc><script>if (a < b) { var s = \"<p>fake\"; }</script><note><![CDATA[<p>fake2</p>]]></note><p>real</p></doc>"
+      val ds0 = SgmlDoc.parse scriptSrc
+      val ds1 = SgmlDoc.setText (ds0, SgmlPath.parse "/doc/p", "updated")
+      val () = check ("CST ignores fake <p> inside CDATA <script> and <![CDATA[...]]>",
+        String.isSubstring "<p>fake" (SgmlDoc.toString ds1)
+        andalso String.isSubstring "<![CDATA[<p>fake2</p>]]>" (SgmlDoc.toString ds1)
+        andalso Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "/doc/p") (SgmlDoc.toSgml ds1))
+                = SOME "updated")
+
+      (* SgmlDoc.setText on NET <em/text/ escapes '/' so NET delimiter is not broken *)
+      val netSrc = "<!DOCTYPE d [<!ELEMENT d - - (em)><!ELEMENT em - - (#PCDATA)>]><d><em/old/</d>"
+      val dn0 = SgmlDoc.parse netSrc
+      val dn1 = SgmlDoc.setText (dn0, SgmlPath.parse "/d/em", "a/b")
+      val () = check ("SgmlDoc.setText escapes NET '/' inside <em/.../",
+        Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "/d/em") (SgmlDoc.toSgml dn1)) = SOME "a/b")
+
+      (* SgmlDoc.setText & appendChild expand self-closing WebSGML <empty/> cleanly *)
+      val scDoc0 = SgmlDoc.parseWith SgmlConfig.webSgml "<doc><empty id=\"e1\"/></doc>"
+      val scDoc1 = SgmlDoc.setText (scDoc0, SgmlPath.parse "/doc/empty", "filled")
+      val () = check ("SgmlDoc.setText expands <empty/> to <empty>filled</empty>",
+        SgmlDoc.toString scDoc1 = "<doc><empty id=\"e1\">filled</empty></doc>")
+
+      (* SgmlCursor.setAttr does NOT materialize untouched DTD-defaulted attributes *)
+      val defSrc =
+        "<!DOCTYPE d [<!ELEMENT d - O EMPTY><!ATTLIST d id ID #REQUIRED role CDATA \"body\">]><d id=\"x1\">"
+      val dd0 = SgmlDoc.parse defSrc
+      val cd1 = SgmlCursor.setAttr ("id", "x2") (SgmlCursor.fromDoc dd0)
+      val dd1 = valOf (SgmlCursor.toDoc cd1)
+      val () = check ("SgmlCursor.setAttr does not pollute source with DTD defaults",
+        SgmlDoc.toString dd1 =
+          "<!DOCTYPE d [<!ELEMENT d - O EMPTY><!ATTLIST d id ID #REQUIRED role CDATA \"body\">]><d id=\"x2\">")
+
+      (* SgmlCursor.replace at root with non-element raises Serialization *)
+      val badRootRep =
+        (ignore (SgmlCursor.replace (Sgml.Text "bad") (SgmlCursor.fromDoc dd0)); false)
+        handle SgmlPos.SgmlError e => #category e = SgmlPos.Serialization
+      val () = check ("SgmlCursor.replace root with non-element rejected", badRootRep)
+
+      (* SgmlDoc.parseBytes enforces maxInputBytes before decoding *)
+      val smallCfg = SgmlConfig.withLimits {
+        maxInputBytes = SOME 16, maxElementDepth = SOME 32, maxEntityDepth = SOME 16,
+        maxEntityExpansions = SOME 100, maxExpandedBytes = SOME 1024, maxAttributes = SOME 32,
+        maxTokenBytes = SOME 512, maxDtdStates = SOME 128, maxSubdocDepth = SOME 4,
+        maxConcurInstances = SOME 2, maxCatalogDepth = SOME 8
+      } SgmlConfig.webSgml
+      val bytesCapped =
+        (ignore (SgmlDoc.parseBytes smallCfg (Byte.stringToBytes "<doc>01234567890123456789</doc>")); false)
+        handle SgmlPos.SgmlError e => #category e = SgmlPos.Limit
+      val () = check ("SgmlDoc.parseBytes enforces maxInputBytes", bytesCapped)
+    in ()
+    end
+
   val suite =
     Test.describe "sgml/update" [
       Test.it "zero_edit_and_minimal_diff" testZeroEditAndMinimalDiff,
       Test.it "encoding_bom_crlf_and_atomic_file" testEncodingBomCrlfAndAtomicFile,
       Test.it "cursor_lossless_edits" testCursorLosslessEdits,
-      Test.it "b30_b54_and_cursor_batch" testB30B54AndCursorBatch
+      Test.it "b30_b54_and_cursor_batch" testB30B54AndCursorBatch,
+      Test.it "cst_and_cursor_regressions" testCstAndCursorRegressions
     ]
 end
 

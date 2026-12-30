@@ -20302,7 +20302,9 @@ message; the second's bytes lay in its buffer, its function not yet called, and 
 write that it had moved nothing. Two sockets of one process show the first every time, a message of 12 MB the second
 (`impl/defects/zmtp/`) `[run]`. **Mended** in two commits of their own that name nothing of this roadmap (44f1b00457,
 bee5c952a8); tests `tests/lib/zmtp/zmtp.sml` (ready-at-once, flushed-in-part) and `tests/lib/net/loop.sml`
-(written-in-part), which fail without them.
+(written-in-part), which fail without them. With master's audit of its libraries, merged 2026-12-30, `Zmtp` waits
+without a loop, reads only what it takes in at once, and has a mend of its own for a part of a write, as `NetLoop.write`
+has: master's text stands in both files, and these tests are what holds it to the two faults.
 
 **`rprolog-store`: a Prolog program that was edited compiles to the old program** (found 2026-12-27 by M14, which ran
 an exit in every compiler). `rprolog -o` keeps what it makes in a store, `.rprolog` beside the program unless told

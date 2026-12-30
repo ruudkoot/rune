@@ -164,8 +164,18 @@ struct
                       else (endD, ln, c2 + run)
                     end
                   else skipDash (j + 1) (c2 + 1)
+                fun hasFourDashBeforeEol j =
+                  if j >= n orelse String.sub (src, j) = #"\n" orelse String.sub (src, j) = #"\r" then false
+                  else if j + 3 < n andalso String.sub (src, j) = #"-" andalso String.sub (src, j + 1) = #"-"
+                          andalso String.sub (src, j + 2) = #"-" andalso String.sub (src, j + 3) = #"-"
+                  then true
+                  else hasFourDashBeforeEol (j + 1)
                 val (j', l', c') =
                   if bodyStart < n andalso String.sub (src, bodyStart) = #"\n" then (bodyStart + 1, ln + 1, 1)
+                  else if bodyStart < n andalso String.sub (src, bodyStart) = #"\r" then (bodyStart + 1, ln, colAfterOpen + 1)
+                  else if openRun = 4 andalso bodyStart < n andalso not (hasFourDashBeforeEol bodyStart) then
+                    (* ITU-T X.680 s12.6: `----` is an empty comment (`--` + `--`). *)
+                    (bodyStart, ln, colAfterOpen)
                   else skipDash bodyStart colAfterOpen
               in skipTrivia (j', l', c') end
             else if c = #"/" andalso i + 1 < n andalso String.sub (src, i + 1) = #"*" then

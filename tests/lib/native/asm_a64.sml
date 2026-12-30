@@ -49,7 +49,20 @@ struct
      is ("a copy that something else follows stays", [mov (1, 2), Arith (ADDS, X, 3, 3, Reg 1)],
          fn a => (N.movRR (a, 1, 2); N.addRR (a, 3, 1)));
      is ("and one a label follows", [mov (1, 2), Arith (ADDS, X, 1, 1, Reg 3)],
-         fn a => (N.movRR (a, 1, 2); N.bind (a, N.label a); N.addRR (a, 1, 3))))
+         fn a => (N.movRR (a, 1, 2); N.bind (a, N.label a); N.addRR (a, 1, 3)));
+     is ("a copy from xzr is not fused into sp", [mov (1, 31), Arith (ADDS, X, 1, 1, Imm 5)],
+         fn a => (N.movRR (a, 1, 31); N.addRI (a, 1, 5)));
+     is ("addMI sets flags",
+         [Mem (LDRX, 17, Off (2, 8)), Arith (ADDS, X, 17, 17, Imm 1), Mem (STRX, 17, Off (2, 8)),
+          Mem (LDRX, 17, Off (2, 8)), Arith (SUBS, X, 17, 17, Imm 1), Mem (STRX, 17, Off (2, 8))],
+         fn a => (N.addMI (a, 2, 8, 1); N.addMI (a, 2, 8, ~1)));
+     let
+       val v = code (fn a => N.addRI (a, 1, ~1073741824))
+       val last = Binary.getU32LE (v, Word8Vector.length v - 4)
+     in
+       Expect.eq Word32.toString ("addRI at 31-bit minInt ends with ADDS x1, x1, x16",
+                                  #1 (encode (Arith (ADDS, X, 1, 1, Reg 16))), fn () => last)
+     end)
 
   fun testJumps () =
     let
@@ -67,7 +80,13 @@ struct
       is ("a word of memory", [Mem (LDRX, 17, Off (2, 8)), Cbnz (X, 17, on)], jump (fn a => N.cmpMI (a, 2, 8, 0), N.NotEqual));
       is ("a product past 64 bits",
           [High (SMULH, 17, 1, 2), Mul (MADD, X, 1, 1, 2, zr), Arith (SUBS, X, zr, 17, Shifted (1, ASR, 63)), Bcond (NE, on)],
-          fn a => let val l = N.label a in N.mulJo (a, 1, 2, l); N.bind (a, l) end)
+          fn a => let val l = N.label a in N.mulJo (a, 1, 2, l); N.bind (a, l) end);
+      is ("cmp sp, #0 is not fused into cbz xzr",
+          [Arith (SUBS, X, zr, sp, Imm 0), Bcond (EQ, on)],
+          jump (fn a => N.emit (a, Arith (SUBS, X, zr, sp, Imm 0)), N.Equal));
+      is ("cmp wsp, #0 is not fused into cbnz wzr",
+          [Arith (SUBS, W, zr, sp, Imm 0), Bcond (NE, on)],
+          jump (fn a => N.emit (a, Arith (SUBS, W, zr, sp, Imm 0)), N.NotEqual))
     end
 
   (* for the one worker a VM has on this machine *)

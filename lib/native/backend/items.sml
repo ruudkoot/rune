@@ -49,14 +49,20 @@ struct
   (* a stable merge sort, rising by lt *)
   fun msort (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
     let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (a as x :: xs, b as y :: ys) = if lt (y, x) then y :: merge (a, ys) else x :: merge (xs, b)
-      fun split (x :: y :: r) = let val (a, b) = split r in (x :: a, y :: b) end
-        | split l = (l, [])
+      fun merge (a, b, acc) =
+        case (a, b) of
+          ([], ys) => List.revAppend (acc, ys)
+        | (xs, []) => List.revAppend (acc, xs)
+        | (x :: xs, y :: ys) =>
+            if lt (y, x) then merge (a, ys, y :: acc) else merge (xs, b, x :: acc)
+      fun split (xs, a, b) =
+        case xs of
+          x :: y :: r => split (r, x :: a, y :: b)
+        | [x] => (List.rev (x :: a), List.rev b)
+        | [] => (List.rev a, List.rev b)
       fun sort [] = []
         | sort [x] = [x]
-        | sort l = let val (a, b) = split l in merge (sort a, sort b) end
+        | sort l = let val (a, b) = split (l, [], []) in merge (sort a, sort b, []) end
     in sort xs end
 
   (* ---- the items of a function ---- *)
@@ -220,7 +226,8 @@ struct
   type live = IntInf.int * NativeImage.set
   val noSet : NativeImage.set = Vector.fromList []
   fun isLive ((mask, set) : live, s) =
-    if s < 64 then IntInf.andb (IntInf.~>> (mask, Word.fromInt s), 1) = 1
+    if s < 0 then false
+    else if s < 64 then IntInf.andb (IntInf.~>> (mask, Word.fromInt s), 1) = 1
     else
       let val k = (s - 64) div 16
       in k < Vector.length set andalso Word.andb (Word.>> (Word.fromInt (Vector.sub (set, k)), Word.fromInt (s mod 16)), 0w1) = 0w1 end

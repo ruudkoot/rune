@@ -6,13 +6,13 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`SEVEN_ZIP`](sig/SEVEN_ZIP.md) | 55 | 55 | 100% | 33 | 33 |
+| [`SEVEN_ZIP`](sig/SEVEN_ZIP.md) | 56 | 56 | 100% | 34 | 34 |
 | [`SEVEN_ZIP_CRYPTO`](sig/SEVEN_ZIP_CRYPTO.md) | 10 | 10 | 100% | 6 | 6 |
 | [`SEVEN_ZIP_EDITOR`](sig/SEVEN_ZIP_EDITOR.md) | 32 | 32 | 100% | 27 | 27 |
 | [`SEVEN_ZIP_FORMAT`](sig/SEVEN_ZIP_FORMAT.md) | 24 | 24 | 100% | 13 | 13 |
 | [`SEVEN_ZIP_FS`](sig/SEVEN_ZIP_FS.md) | 13 | 13 | 100% | 4 | 4 |
 | [`SEVEN_ZIP_STREAM`](sig/SEVEN_ZIP_STREAM.md) | 30 | 30 | 100% | 25 | 25 |
-| **all** | 164 | 164 | 100% | 108 | 108 |
+| **all** | 165 | 165 | 100% | 109 | 109 |
 
 ## Members a signature describes
 
@@ -21,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 164 members, of which 164 (100%) are described by a signature.
+6 structures have a page, with 165 members, of which 165 (100%) are described by a signature.
 
 ## Examples that are run
 

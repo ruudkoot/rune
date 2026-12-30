@@ -1587,6 +1587,26 @@ struct
       | _ => fail (IncompatibleAlphaMode, "withAlpha: alpha image must be grayscale or float")
     end
 
+  fun isCmykColorSpace (cs : color_space) : bool =
+    case cs of
+      DeviceCmyk => true
+    | IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Cmyk
+    | _ => false
+
+  fun allocCompactChecked (w : int, h : int, bpp : int, ctx : string) : int * Word8Array.array =
+    let
+      val rowBytes =
+        case ImagePack.safeRowBytes (w, h, bpp) of
+          SOME rb => rb
+        | NONE => fail (InvalidDimensions, ctx ^ ": row byte width overflows integer range")
+      val total =
+        case ImagePack.safeCompactBytes (h, rowBytes) of
+          SOME n => n
+        | NONE => fail (InvalidDimensions, ctx ^ ": image byte size overflows integer range")
+    in
+      (rowBytes, Word8Array.array (total, 0w0))
+    end
+
   fun isValidAlphaMask (alphaImg : t) : bool =
     case #layout alphaImg of
       Gray8 => true
@@ -1611,12 +1631,15 @@ struct
       val srcOff = #offset img
       val srcPitch = #pitch img
       val cs = #colorSpace img
+      val () =
+        if isCmykColorSpace cs then
+          fail (IncompatibleAlphaMode, "withAlpha: CMYK color spaces do not support an alpha channel")
+        else ()
     in
       case lay of
         Gray8 =>
           let
-            val dRowBytes = w * 2
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 2, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -1637,8 +1660,7 @@ struct
           end
       | GrayAlpha8 =>
           let
-            val dRowBytes = w * 2
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 2, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -1659,8 +1681,7 @@ struct
           end
       | Rgb8 =>
           let
-            val dRowBytes = w * 4
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 4, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -1743,8 +1764,7 @@ struct
           end
       | Indexed8 pal =>
           let
-            val dRowBytes = w * 4
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 4, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -1773,8 +1793,7 @@ struct
           end
       | Gray16 =>
           let
-            val dRowBytes = w * 4
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 4, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -1827,8 +1846,7 @@ struct
           end
       | Rgb16 =>
           let
-            val dRowBytes = w * 8
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 8, "withAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -2014,8 +2032,7 @@ struct
           end
       | Indexed8 pal =>
           let
-            val dRowBytes = w * 3
-            val arr = Word8Array.array (h * dRowBytes, 0w0)
+            val (dRowBytes, arr) = allocCompactChecked (w, h, 3, "stripAlpha")
             fun loopY y =
               if y >= h then ()
               else
@@ -2063,17 +2080,21 @@ struct
              bytes = Word8Array.vector arr}
           end
       | Float32x4 =>
-          tabulate {width = w, height = h, layout = Float32x4,
-                    colorSpace = cs, alpha = Opaque}
-            (fn (x, y) =>
-              let val (c0, c1, c2, _) = getChannelsF64 (img, x, y)
-              in (c0, c1, c2, 1.0) end)
+          if isCmykColorSpace cs then img
+          else
+            tabulate {width = w, height = h, layout = Float32x4,
+                      colorSpace = cs, alpha = Opaque}
+              (fn (x, y) =>
+                let val (c0, c1, c2, _) = getChannelsF64 (img, x, y)
+                in (c0, c1, c2, 1.0) end)
       | Float64x4 =>
-          tabulate {width = w, height = h, layout = Float64x4,
-                    colorSpace = cs, alpha = Opaque}
-            (fn (x, y) =>
-              let val (c0, c1, c2, _) = getChannelsF64 (img, x, y)
-              in (c0, c1, c2, 1.0) end)
+          if isCmykColorSpace cs then img
+          else
+            tabulate {width = w, height = h, layout = Float64x4,
+                      colorSpace = cs, alpha = Opaque}
+              (fn (x, y) =>
+                let val (c0, c1, c2, _) = getChannelsF64 (img, x, y)
+                in (c0, c1, c2, 1.0) end)
     end
 
   structure Buffer =

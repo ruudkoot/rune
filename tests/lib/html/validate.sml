@@ -461,6 +461,35 @@ struct
       ()
     end
 
+  fun testAuditFixes () =
+    let
+      fun docOf body =
+        Html.parse ("<!DOCTYPE html><html lang=\"en\"><head><title>T</title></head><body>"
+                    ^ body ^ "</body></html>")
+      fun diagsOf body = HtmlValidate.validate (docOf body)
+
+      (* Huge integer microsyntax does not raise Overflow *)
+      val hugeColspan = diagsOf "<table><tr><td colspan=\"999999999999999999999999999\">x</td></tr></table>"
+      val () = check ("huge colspan integer accepted without Overflow",
+                      not (hasCode "invalid-integer" hugeColspan))
+
+      (* SML tilde and trailing junk rejected in integer microsyntaxes *)
+      val tildeTab = diagsOf "<button tabindex=\"~1\">x</button>"
+      val () = check ("tabindex='~1' rejected as invalid-integer", hasCode "invalid-integer" tildeTab)
+      val junkColspan = diagsOf "<table><tr><td colspan=\"2abc\">x</td></tr></table>"
+      val () = check ("colspan='2abc' rejected as invalid-integer", hasCode "invalid-integer" junkColspan)
+      val validNegTab = diagsOf "<button tabindex=\"-1\">x</button>"
+      val () = check ("tabindex='-1' accepted as valid integer", not (hasCode "invalid-integer" validNegTab))
+
+      (* Foreign SVG inside <p> does not trigger false phrasing errors, yet duplicate IDs are caught *)
+      val svgInP = diagsOf "<p><svg><rect width=\"10\" height=\"10\"></rect></svg></p>"
+      val () = check ("inline <svg> inside <p> validates cleanly", List.null svgInP)
+      val dupSvgId = diagsOf "<div id=\"dup\"></div><svg><rect id=\"dup\"></rect></svg>"
+      val () = check ("duplicate ID across HTML and SVG is caught", hasCode "duplicate-id" dupSvgId)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/validate"
       [Test.it "valid-document" testValidDocument,
@@ -473,7 +502,8 @@ struct
        Test.it "attributes-and-microsyntaxes" testAttributesAndMicrosyntaxes,
        Test.it "fragments-and-formatting" testFragmentsAndFormatting,
        Test.it "option-toggle-regressions" testOptionToggleRegressions,
-       Test.it "customizable-select" testCustomizableSelect]
+       Test.it "customizable-select" testCustomizableSelect,
+       Test.it "audit-fixes" testAuditFixes]
 end
 
 structure HtmlValidateTestsMain = Main (struct val name = "html/validate" val tests = HtmlValidateTests.tests end)

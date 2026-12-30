@@ -234,7 +234,7 @@ struct
 
   fun quoteDotKey s =
     let
-      val esc = String.translate (fn #"\"" => "\\\"" | #"\\" => "\\\\" | #"\n" => "\\n" | #"\t" => "\\t" | c => String.str c) s
+      val esc = String.translate (fn #"\"" => "\\\"" | #"\\" => "\\\\" | #"\n" => "\\n" | #"\r" => "\\r" | #"\t" => "\\t" | c => String.str c) s
     in
       "\"" ^ esc ^ "\""
     end
@@ -243,17 +243,26 @@ struct
     if null p then "."
     else
       let
-        fun fmt seg =
+        fun fmt (prevWasRec : bool) seg =
           case seg of
-            Key k => if isBareKey k then "." ^ k else "." ^ quoteDotKey k
-          | ValueKey (Yaml.String k) => if isBareKey k then "." ^ k else "." ^ quoteDotKey k
+            Key k =>
+              let val body = if isBareKey k then k else quoteDotKey k in
+                if prevWasRec then body else "." ^ body
+              end
+          | ValueKey (Yaml.String k) =>
+              let val body = if isBareKey k then k else quoteDotKey k in
+                if prevWasRec then body else "." ^ body
+              end
           | ValueKey v => "[" ^ YamlEmitter.formatDoubleQuoted (Ascii.trim (Yaml.encode v)) ^ "]"
           | Index i => "[" ^ formatSignedInt i ^ "]"
           | Append => "[-]"
           | Wildcard => "[]"
           | Recursive => ".."
+        fun go (_, [], acc) = String.concat (List.rev acc)
+          | go (prevRec, seg :: rest, acc) =
+              go (case seg of Recursive => true | _ => false, rest, fmt prevRec seg :: acc)
       in
-        String.concat (List.map fmt p)
+        go (false, p, [])
       end
 
   (* ---- Evaluation over Yaml.value ---- *)
@@ -303,7 +312,9 @@ struct
               | NONE =>
                   (case Yaml.getKey (Yaml.Int (IntInf.fromInt i), v) of SOME x => [x] | NONE => []))
          | _ => [])
-    | Append => []
+    | Append =>
+        (* RFC 6901 JSON Pointer: '/-' on a mapping refers to literal key "-" *)
+        (case Yaml.getField ("-", v) of SOME x => [x] | NONE => [])
     | Wildcard =>
         (case v of
            Yaml.Seq xs => xs

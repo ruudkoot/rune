@@ -103,10 +103,106 @@ struct
           }))
     end
 
+  fun testSimultaneityAndNodeGaps () =
+    let
+      (* 1. window must require src, dst, and edge to overlap at a common instant *)
+      val dgWin = GraphDynamic.fromIntervals GraphCsr.Directed {
+        nodes = [
+          {id = 0, data = "a", intervals = [{tStart = 0.0, tEnd = 2.0}]},
+          {id = 1, data = "b", intervals = [{tStart = 8.0, tEnd = 10.0}]}
+        ],
+        edges = [
+          {id = 0, src = 0, dst = 1, data = 1.0, directed = true,
+           intervals = [{tStart = 0.0, tEnd = 10.0}]}
+        ]
+      }
+      val wGraph = GraphDynamic.window (0.0, 10.0) dgWin
+
+      (* 2. temporalShortestPath must wait at u until arrival hits v's active spell *)
+      val dgWait = GraphDynamic.fromIntervals GraphCsr.Directed {
+        nodes = [
+          {id = 0, data = "a", intervals = [{tStart = 0.0, tEnd = 10.0}]},
+          {id = 1, data = "b", intervals = [{tStart = 5.0, tEnd = 10.0}]}
+        ],
+        edges = [
+          {id = 0, src = 0, dst = 1, data = 1.0, directed = true,
+           intervals = [{tStart = 0.0, tEnd = 10.0}]}
+        ]
+      }
+      val waitRes = GraphDynamic.temporalShortestPath {
+        graph = dgWait,
+        src = 0,
+        dst = 1,
+        tStart = 0.0,
+        tEnd = 10.0,
+        travelTime = fn w => w
+      }
+
+      (* 3. temporalShortestPath must NOT wait at intermediate node across a deleted gap *)
+      val dgGap = GraphDynamic.fromIntervals GraphCsr.Directed {
+        nodes = [
+          {id = 0, data = "s", intervals = [{tStart = 0.0, tEnd = 20.0}]},
+          {id = 1, data = "m", intervals = [{tStart = 0.0, tEnd = 3.0}, {tStart = 10.0, tEnd = 20.0}]},
+          {id = 2, data = "t", intervals = [{tStart = 0.0, tEnd = 20.0}]}
+        ],
+        edges = [
+          {id = 0, src = 0, dst = 1, data = 1.0, directed = true,
+           intervals = [{tStart = 0.0, tEnd = 2.0}]},
+          {id = 1, src = 1, dst = 2, data = 1.0, directed = true,
+           intervals = [{tStart = 12.0, tEnd = 15.0}]}
+        ]
+      }
+      val gapRes = GraphDynamic.temporalShortestPath {
+        graph = dgGap,
+        src = 0,
+        dst = 2,
+        tStart = 0.0,
+        tEnd = 20.0,
+        travelTime = fn w => w
+      }
+
+      (* 4. Touching spells via AddNode update are continuous: waiting across t=5 succeeds *)
+      val dgTouch = GraphDynamic.fromEvents (GraphCsr.Directed, [
+        GraphDynamic.AddNode {time = 0.0, id = 0, data = "s"},
+        GraphDynamic.AddNode {time = 0.0, id = 1, data = "m1"},
+        GraphDynamic.AddNode {time = 5.0, id = 1, data = "m2"},
+        GraphDynamic.AddNode {time = 0.0, id = 2, data = "t"},
+        GraphDynamic.AddEdge {time = 0.0, id = 0, src = 0, dst = 1, data = 1.0, directed = true},
+        GraphDynamic.DelEdge {time = 3.0, id = 0},
+        GraphDynamic.AddEdge {time = 6.0, id = 1, src = 1, dst = 2, data = 1.0, directed = true}
+      ])
+      val touchRes = GraphDynamic.temporalShortestPath {
+        graph = dgTouch,
+        src = 0,
+        dst = 2,
+        tStart = 0.0,
+        tEnd = 10.0,
+        travelTime = fn w => w
+      }
+    in
+      check ("window excludes edge whose endpoints never overlap simultaneously",
+        Graph.nodeCount wGraph = 2 andalso Graph.edgeCount wGraph = 0);
+      check ("temporalShortestPath waits at u for v to become active",
+        case waitRes of
+          SOME {arrivalTime, hops = [(1, 0, dep, arr)]} =>
+            approx (1.0e~12, dep, 4.0)
+            andalso approx (1.0e~12, arr, 5.0)
+            andalso approx (1.0e~12, arrivalTime, 5.0)
+        | _ => false);
+      check ("temporalShortestPath does not teleport across deleted node gap",
+        not (Option.isSome gapRes));
+      check ("temporalShortestPath waits across touching node spells",
+        case touchRes of
+          SOME {arrivalTime, hops = [(1, 0, _, _), (2, 1, _, _)]} =>
+            approx (1.0e~12, arrivalTime, 7.0)
+        | _ => false)
+    end
+
   val tests =
     Test.describe "graph/dynamic"
       [Test.it "events-and-snapshots" testEventsAndSnapshots,
-       Test.it "temporal-shortest-path" testTemporalShortestPath]
+       Test.it "temporal-shortest-path" testTemporalShortestPath,
+       Test.it "simultaneity-and-node-gaps" testSimultaneityAndNodeGaps]
 end
 
 structure GraphDynamicTestsMain =

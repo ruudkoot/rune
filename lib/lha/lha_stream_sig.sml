@@ -1,6 +1,7 @@
-(* Constant-memory sequential LHA streaming writer (with seek-backpatching,
-   bounded pipe buffering, and zero-recompression raw entry copying) and
-   1-byte-chunk-invariant pull-based reader.
+(* Constant-memory sequential LHA streaming writer and pull-based reader.
+
+   Supports seek-backpatching, bounded pipe buffering, zero-recompression raw
+   entry copying, and 1-byte-chunk-invariant streaming reads across Levels 0-3.
 
    Area: Compression and archives *)
 signature LHA_STREAM =

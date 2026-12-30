@@ -143,7 +143,7 @@ struct
       {currency = #currency a, amount = checkFinite ("Money.sub", #amount a - #amount b)}
 
   fun neg (a : amount) : amount =
-    {currency = #currency a, amount = ~(#amount a)}
+    {currency = #currency a, amount = ~(checkFinite ("Money.neg", #amount a))}
 
   fun scale (k : real, a : amount) : amount =
     let
@@ -189,7 +189,9 @@ struct
         else
           let
             val f = pow10 mu
-            val r = roundNearest (x * f) / f
+            val intPart = if x >= 0.0 then Real.realFloor x else ~(Real.realFloor (~x))
+            val fracPart = x - intPart
+            val r = intPart + roundNearest (fracPart * f) / f
           in
             if Real.== (r, 0.0) then 0.0 else r
           end
@@ -198,18 +200,22 @@ struct
     end
 
   fun convert fxRate target (a : amount) : amount =
-    if #currency a = target then a
-    else
-      let
-        val rate = fxRate (#currency a, target)
-      in
-        if not (Real.isFinite rate) orelse rate <= 0.0 then
-          FinanceError.fail (FinanceError.InvalidAmount,
-            "Money.convert: non-positive or non-finite FX rate for "
-            ^ currencyCode (#currency a) ^ "/" ^ currencyCode target)
-        else
-          {currency = target, amount = checkFinite ("Money.convert", #amount a * rate)}
-      end
+    let
+      val amt = checkFinite ("Money.convert", #amount a)
+    in
+      if #currency a = target then {currency = target, amount = amt}
+      else
+        let
+          val rate = fxRate (#currency a, target)
+        in
+          if not (Real.isFinite rate) orelse rate <= 0.0 then
+            FinanceError.fail (FinanceError.InvalidAmount,
+              "Money.convert: non-positive or non-finite FX rate for "
+              ^ currencyCode (#currency a) ^ "/" ^ currencyCode target)
+          else
+            {currency = target, amount = checkFinite ("Money.convert", amt * rate)}
+        end
+    end
 
   fun formatAmount (a : amount) : string =
     let
@@ -237,30 +243,35 @@ struct
     end
 
   fun mergeBags (xs : bag, ys : bag, signY : real) : bag =
-    case (xs, ys) of
-      ([], []) => []
-    | (xs, []) => xs
-    | ([], (cy, vy) :: yt) =>
-        let val v = checkFinite ("Money.bag", signY * vy)
-        in
-          if Real.== (v, 0.0) then mergeBags ([], yt, signY)
-          else (cy, v) :: mergeBags ([], yt, signY)
-        end
-    | ((cx, vx) :: xt, (cy, vy) :: yt) =>
-        (case compareCurrency (cx, cy) of
-           LESS => (cx, vx) :: mergeBags (xt, ys, signY)
-         | GREATER =>
-             let val v = checkFinite ("Money.bag", signY * vy)
-             in
-               if Real.== (v, 0.0) then mergeBags (xs, yt, signY)
-               else (cy, v) :: mergeBags (xs, yt, signY)
-             end
-         | EQUAL =>
-             let val s = checkFinite ("Money.bag", vx + signY * vy)
-             in
-               if Real.== (s, 0.0) then mergeBags (xt, yt, signY)
-               else (cx, s) :: mergeBags (xt, yt, signY)
-             end)
+    let
+      fun go (ls, rs, acc) =
+        case (ls, rs) of
+          ([], []) => List.rev acc
+        | (lx :: lt, []) => go (lt, [], lx :: acc)
+        | ([], (cy, vy) :: yt) =>
+            let val v = checkFinite ("Money.bag", signY * vy)
+            in
+              if Real.== (v, 0.0) then go ([], yt, acc)
+              else go ([], yt, (cy, v) :: acc)
+            end
+        | ((cx, vx) :: xt, (cy, vy) :: yt) =>
+            (case compareCurrency (cx, cy) of
+               LESS => go (xt, rs, (cx, vx) :: acc)
+             | GREATER =>
+                 let val v = checkFinite ("Money.bag", signY * vy)
+                 in
+                   if Real.== (v, 0.0) then go (ls, yt, acc)
+                   else go (ls, yt, (cy, v) :: acc)
+                 end
+             | EQUAL =>
+                 let val s = checkFinite ("Money.bag", vx + signY * vy)
+                 in
+                   if Real.== (s, 0.0) then go (xt, yt, acc)
+                   else go (xt, yt, (cx, s) :: acc)
+                 end)
+    in
+      go (xs, ys, [])
+    end
 
   fun addBag (a, b) = mergeBags (a, b, 1.0)
   fun subBag (a, b) = mergeBags (a, b, ~1.0)
@@ -434,6 +445,43 @@ struct
 
   fun isPrefix (p, s) = String.isPrefix p s
 
+  fun isBuiltInIsoCode code =
+    case code of
+      "USD" => true | "EUR" => true | "GBP" => true | "JPY" => true
+    | "CHF" => true | "CAD" => true | "AUD" => true | "NZD" => true
+    | "SEK" => true | "NOK" => true | "DKK" => true | "HKD" => true
+    | "SGD" => true | "CNY" => true | "BRL" => true | "MXN" => true
+    | "ZAR" => true
+    | _ => false
+
+  fun isFxVolSurfaceId surfaceId =
+    if isPrefix ("FX:", surfaceId) orelse isPrefix ("FX-", surfaceId) then true
+    else
+      let
+        val n = String.size surfaceId
+        val core =
+          if n > 4 andalso String.isSuffix "-VOL" surfaceId then
+            String.substring (surfaceId, 0, n - 4)
+          else surfaceId
+        val m = String.size core
+      in
+        if m = 6 then
+          let
+            val c1 = String.substring (core, 0, 3)
+            val c2 = String.substring (core, 3, 3)
+          in
+            c1 <> c2 andalso isBuiltInIsoCode c1 andalso isBuiltInIsoCode c2
+          end
+        else if m = 7 andalso String.sub (core, 3) = #"/" then
+          let
+            val c1 = String.substring (core, 0, 3)
+            val c2 = String.substring (core, 4, 3)
+          in
+            c1 <> c2 andalso isBuiltInIsoCode c1 andalso isBuiltInIsoCode c2
+          end
+        else false
+      end
+
   fun riskClassOf k =
     case k of
       RatePillar _ => Girr
@@ -442,15 +490,12 @@ struct
     | DividendFactor _ => EquityRisk
     | CreditPillar _ => CsrNonSec
     | VolFactor {surfaceId, ...} =>
-        if isPrefix ("FX:", surfaceId) orelse isPrefix ("FX-", surfaceId)
-           orelse (String.size surfaceId = 6 andalso
-                   (isPrefix ("EUR", surfaceId) orelse isPrefix ("USD", surfaceId)
-                    orelse isPrefix ("GBP", surfaceId) orelse isPrefix ("JPY", surfaceId)
-                    orelse isPrefix ("CHF", surfaceId) orelse isPrefix ("AUD", surfaceId)))
-        then FxRisk
+        if isFxVolSurfaceId surfaceId then FxRisk
         else if isPrefix ("IR:", surfaceId) orelse isPrefix ("IR-", surfaceId)
                 orelse String.isSubstring "SWAPT" surfaceId
+                orelse String.isSubstring "SWPT" surfaceId
                 orelse String.isSubstring "CAP" surfaceId
+                orelse String.isSubstring "FLOOR" surfaceId
         then Girr
         else EquityRisk
     | CorrelationFactor {factorA, factorB} =>

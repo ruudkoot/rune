@@ -61,7 +61,7 @@ sig
 
   (* ---- Spectral modes and harmonic fields ---- *)
 
-  (* `spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.eigsh`. *)
+  (* `spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.lobpcg`. *)
   val spectralModes : {
     k : int,
     tol : real,

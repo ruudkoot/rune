@@ -160,6 +160,18 @@ struct
       IntMat.rows h = 0 orelse IntMat.sub (h, 0, 0) = zeroI
     end
 
+  fun isIntegralOneIdl (idl : Ideal.t) : bool =
+    let
+      val (h, den) = Ideal.toMatrix idl
+    in
+      den = oneI andalso IntMat.rows h > 0 andalso IntMat.isDiagonal h andalso
+      IntMat.sub (h, 0, 0) = oneI
+    end
+
+  fun samePrime (k : Nf.t, p1 : Nf.prime_ideal, p2 : Nf.prime_ideal) : bool =
+    #p p1 = #p p2 andalso #e p1 = #e p2 andalso #f p1 = #f p2 andalso
+    Ideal.fromPrime (k, p1) = Ideal.fromPrime (k, p2)
+
   fun checkIdlField (oper : string, k : Nf.t, idl : Ideal.t) : unit =
     let
       val (h, _) = Ideal.toMatrix idl
@@ -208,6 +220,12 @@ struct
   fun makeMonicKPoly (k : Nf.t, p : Nf.elt PolyCtx.poly)
         : Nf.elt * Nf.elt PolyCtx.poly =
     let
+      val degK = Nf.degree k
+      val () = Vector.app (fn c =>
+        if Vector.length (Nf.toCoords c) <> degK then
+          MathError.raiseError (MathError.DimensionMismatch, "Rnf.makeMonicKPoly",
+            "relative polynomial coefficient does not match base field degree")
+        else ()) p
       val fctx = Nf.fieldCtx k
       val rctx = #ring fctx
       val pNorm = PolyCtx.normalize rctx p
@@ -666,43 +684,50 @@ struct
               val cIdl = Ideal.fromInt (k, scaleC)
               val c2Idl = Ideal.mul (k, cIdl, cIdl)
               val detScaled = Ideal.mul (k, Ideal.pow (k, c2Idl, IntInf.fromInt r), detIdeal)
-              val scaledMat = Vector.map (Vector.map (fn e => Nf.eltMul (k, e, cElt))) mat
-              val scaledIdls = Vector.map (fn id => Ideal.mul (k, id, cIdl)) ideals
-              (* Reduce in batches of r + 4 columns, reducing entries modulo detScaled *)
-              fun batchCols (curPm : pseudo_mat, startIdx : int) : pseudo_mat =
-                if startIdx >= m then curPm
-                else
-                  let
-                    val takeEnd = Int.min (m, startIdx + Int.max (r, 4))
-                    val curM = Vector.length (#ideals curPm)
-                    val addCnt = takeEnd - startIdx
-                    val combMat = Vector.tabulate (r, fn i =>
-                      let val curRow = Vector.sub (#mat curPm, i)
-                          val srcRow = Vector.sub (scaledMat, i)
-                      in
-                        Vector.tabulate (curM + addCnt, fn j =>
-                          if j < curM then Vector.sub (curRow, j)
-                          else #2 (reduceEltModIdeal (k, Vector.sub (srcRow, startIdx + (j - curM)), detScaled)))
-                      end)
-                    val combIdls = Vector.tabulate (curM + addCnt, fn j =>
-                      if j < curM then Vector.sub (#ideals curPm, j)
-                      else Vector.sub (scaledIdls, startIdx + (j - curM)))
-                    val hStep = nfHnf (k, {mat = combMat, ideals = combIdls})
-                  in
-                    batchCols (hStep, takeEnd)
-                  end
-              val initTake = Int.min (m, r + 4)
-              val initPm : pseudo_mat = {
-                mat = Vector.map (fn row => Vector.tabulate (initTake, fn j => Vector.sub (row, j))) scaledMat,
-                ideals = Vector.tabulate (initTake, fn j => Vector.sub (scaledIdls, j))
-              }
-              val resScaled = batchCols (nfHnf (k, initPm), initTake)
-              val invC2 = Ideal.inv (k, c2Idl)
+              val (_, detScaledDen) = Ideal.toMatrix detScaled
             in
-              {
-                mat = #mat resScaled,
-                ideals = Vector.map (fn id => Ideal.mul (k, id, invC2)) (#ideals resScaled)
-              }
+              if detScaledDen <> oneI then nfHnf (k, pm)
+              else
+                let
+                  val scaledMat = Vector.map (Vector.map (fn e => Nf.eltMul (k, e, cElt))) mat
+                  val scaledIdls = Vector.map (fn id => Ideal.mul (k, id, cIdl)) ideals
+                  (* Seed with detScaled * I_r so reducing incoming columns mod detScaled is exact *)
+                  val seedPm : pseudo_mat = {
+                    mat = Vector.tabulate (r, fn i =>
+                      Vector.tabulate (r, fn j => if i = j then Nf.one k else Nf.zero k)),
+                    ideals = Vector.tabulate (r, fn _ => detScaled)
+                  }
+                  fun batchCols (curPm : pseudo_mat, startIdx : int) : pseudo_mat =
+                    if startIdx >= m then curPm
+                    else
+                      let
+                        val takeEnd = Int.min (m, startIdx + Int.max (r, 4))
+                        val curM = Vector.length (#ideals curPm)
+                        val addCnt = takeEnd - startIdx
+                        val combMat = Vector.tabulate (r, fn i =>
+                          let
+                            val curRow = Vector.sub (#mat curPm, i)
+                            val srcRow = Vector.sub (scaledMat, i)
+                          in
+                            Vector.tabulate (curM + addCnt, fn j =>
+                              if j < curM then Vector.sub (curRow, j)
+                              else #2 (reduceEltModIdeal (k, Vector.sub (srcRow, startIdx + (j - curM)), detScaled)))
+                          end)
+                        val combIdls = Vector.tabulate (curM + addCnt, fn j =>
+                          if j < curM then Vector.sub (#ideals curPm, j)
+                          else Vector.sub (scaledIdls, startIdx + (j - curM)))
+                        val hStep = nfHnf (k, {mat = combMat, ideals = combIdls})
+                      in
+                        batchCols (hStep, takeEnd)
+                      end
+                  val resScaled = batchCols (seedPm, 0)
+                  val invC2 = Ideal.inv (k, c2Idl)
+                in
+                  {
+                    mat = #mat resScaled,
+                    ideals = Vector.map (fn id => Ideal.mul (k, id, invC2)) (#ideals resScaled)
+                  }
+                end
             end
         end
     end
@@ -736,58 +761,6 @@ struct
           else
             let
               (* Gaussian elimination on transpose to find r independent columns *)
-              val pivColsArr = Array.array (r, ~1)
-              val work = Array.tabulate (na, fn j =>
-                let val srcJ = Vector.sub (aVec, j) in
-                  Array.tabulate (r, fn i => Vector.sub (Vector.sub (mat, i), srcJ))
-                end)
-              fun findBasis (row : int, colCursor : int) : int =
-                if row >= r then colCursor
-                else if colCursor >= na then ~1
-                else
-                  let
-                    fun findPiv j =
-                      if j >= na then ~1
-                      else if not (isZeroElt (Array.sub (Array.sub (work, j), row))) then j
-                      else findPiv (j + 1)
-                    val p = findPiv colCursor
-                  in
-                    if p < 0 then ~1
-                    else
-                      let
-                        val tmpW = Array.sub (work, colCursor)
-                        val () = Array.update (work, colCursor, Array.sub (work, p))
-                        val () = Array.update (work, p, tmpW)
-                        val tmpI = Vector.sub (aVec, p)
-                        (* Track original column index via pivColsArr *)
-                        val () = Array.update (pivColsArr, row, tmpI)
-                        val pivVal = Array.sub (Array.sub (work, colCursor), row)
-                        fun elim j =
-                          if j >= na then ()
-                          else
-                            let val v = Array.sub (Array.sub (work, j), row) in
-                              if isZeroElt v then ()
-                              else
-                                let
-                                  val fac = Nf.eltDiv (k, v, pivVal)
-                                  fun subR i =
-                                    if i >= r then ()
-                                    else
-                                      (Array.update (Array.sub (work, j), i,
-                                         Nf.eltSub (k, Array.sub (Array.sub (work, j), i),
-                                           Nf.eltMul (k, fac, Array.sub (Array.sub (work, colCursor), i))));
-                                       subR (i + 1))
-                                in
-                                  subR row
-                                end;
-                              elim (j + 1)
-                            end
-                      in
-                        elim (colCursor + 1);
-                        findBasis (row + 1, colCursor + 1)
-                      end
-                  end
-              (* Simpler pivot tracking using mutable index array *)
               val permCols = Array.tabulate (na, fn j => Vector.sub (aVec, j))
               val work2 = Array.tabulate (na, fn j =>
                 let val srcJ = Vector.sub (aVec, j) in
@@ -1059,24 +1032,45 @@ struct
       }
     end
 
-  fun equation (baseNf : Nf.t, relPoly : Nf.elt PolyCtx.poly)
-        : {absPoly : IntPoly.t, baseRoot : RatPoly.t, shift : int} =
+  fun equationInternal (baseNf : Nf.t, relPoly : Nf.elt PolyCtx.poly)
+        : {absPoly : IntPoly.t, baseRoot : RatPoly.t, shift : int, lc : IntInf.int} =
     let
       val (_, monicRel) = makeMonicKPoly (baseNf, relPoly)
       val m = PolyCtx.degree monicRel
       val n = Nf.degree baseNf
       val nm = n * m
+      val () =
+        if m < 1 then
+          MathError.raiseError (MathError.Domain, "Rnf.equation",
+            "relative polynomial must have degree >= 1")
+        else ()
     in
       if n = 1 then
         let
           val ratP = RatPoly.fromCoeffs (Vector.map (fn c => Vector.sub (Nf.toCoords c, 0)) monicRel)
           val (primP, _) = clearRatPolyDenom ratP
-          val absP = if IntPoly.lead primP = oneI then primP else IntPoly.toMonic primP
+          val lc = IntPoly.lead primP
+          val absP = if lc = oneI then primP else IntPoly.toMonic primP
+          val () =
+            if not (PolyFactor.isIrreducibleInt absP) then
+              MathError.raiseError (MathError.NotIrreducible, "Rnf.equation",
+                "relative polynomial is reducible over Q")
+            else ()
+          val basePol = Nf.pol baseNf
+          val baseRoot =
+            RatPoly.const (Rational.make (IntInf.~ (IntPoly.coeff (basePol, 0)), IntPoly.coeff (basePol, 1)))
         in
-          {absPoly = absP, baseRoot = RatPoly.zero, shift = 0}
+          {absPoly = absP, baseRoot = baseRoot, shift = 0, lc = lc}
         end
       else
         let
+          val kFctx = Nf.fieldCtx baseNf
+          val gRel = PolyCtx.gcd kFctx (monicRel, PolyCtx.deriv (#ring kFctx) monicRel)
+          val () =
+            if PolyCtx.degree gRel > 0 then
+              MathError.raiseError (MathError.NotIrreducible, "Rnf.equation",
+                "relative polynomial is not squarefree over base field")
+            else ()
           val pts = Vector.tabulate (nm + 1, fn i => Rational.fromInt i)
           fun normPolyForShift (s : int) : RatPoly.t =
             let
@@ -1097,13 +1091,17 @@ struct
             else if s < 0 then ~s
             else (~s) - 1
           fun searchShift (s : int) : int * RatPoly.t =
-            let
-              val nmP = normPolyForShift s
-              val g = RatPoly.gcd (nmP, RatPoly.deriv nmP)
-            in
-              if RatPoly.degree g = 0 then (s, nmP)
-              else searchShift (nextShift s)
-            end
+            if Int.abs s > 200 then
+              MathError.raiseError (MathError.Budget, "Rnf.equation",
+                "failed to find squarefree shift for relative norm polynomial")
+            else
+              let
+                val nmP = normPolyForShift s
+                val g = RatPoly.gcd (nmP, RatPoly.deriv nmP)
+              in
+                if RatPoly.degree g = 0 then (s, nmP)
+                else searchShift (nextShift s)
+              end
           val (shiftUsed, nmPoly) = searchShift 0
           val (primP, _) = clearRatPolyDenom nmPoly
           val lc = IntPoly.lead primP
@@ -1151,8 +1149,16 @@ struct
                 #neg lRing (#divF lFctx (c0, c1))
               end
         in
-          {absPoly = absPoly, baseRoot = baseRoot, shift = shiftUsed}
+          {absPoly = absPoly, baseRoot = baseRoot, shift = shiftUsed, lc = lc}
         end
+    end
+
+  fun equation (baseNf : Nf.t, relPoly : Nf.elt PolyCtx.poly)
+        : {absPoly : IntPoly.t, baseRoot : RatPoly.t, shift : int} =
+    let
+      val {absPoly, baseRoot, shift, ...} = equationInternal (baseNf, relPoly)
+    in
+      {absPoly = absPoly, baseRoot = baseRoot, shift = shift}
     end
 
   fun solveUpperTriangularK (k : Nf.t, h : Nf.elt vector vector, b : Nf.elt vector)
@@ -1204,38 +1210,14 @@ struct
           MathError.raiseError (MathError.Domain, "Rnf.init",
             "relative polynomial must have degree >= 1")
         else ()
-      val eqRes = equation (baseNf, monicRel)
+      val eqRes = equationInternal (baseNf, monicRel)
       val absPol = #absPoly eqRes
       val baseRoot = #baseRoot eqRes
       val shift = #shift eqRes
+      val lcScale = #lc eqRes
       (* lc = ratio between x and y + shift * theta_K *)
       val yInAbs =
         let
-          val lcScale =
-            if n = 1 then
-              let
-                val ratP = RatPoly.fromCoeffs (Vector.map (fn c => Vector.sub (Nf.toCoords c, 0)) monicRel)
-                val (primP, _) = clearRatPolyDenom ratP
-              in
-                IntPoly.lead primP
-              end
-            else
-              let
-                val lcVal = oneI
-                (* Recover lc by checking relPoly(x / lc - shift * baseRoot) = 0 in absPol *)
-                val shifted =
-                  if shift = 0 then monicRel
-                  else substShiftKPoly (baseNf, monicRel,
-                         negElt (baseNf, Nf.eltMul (baseNf, fromIntElt (baseNf, IntInf.fromInt shift),
-                           Nf.algToBasis (baseNf, RatPoly.x))))
-                val pts = Vector.tabulate (n * m + 1, fn i => Rational.fromInt i)
-                val vals = Vector.map (fn x0 =>
-                  Nf.eltNorm (baseNf, evalKPolyAtRat (baseNf, shifted, x0))) pts
-                val nmP = RatPoly.interpolate (pts, vals)
-                val (primP, _) = clearRatPolyDenom nmP
-              in
-                IntPoly.lead primP
-              end
           val xDivLc = RatPoly.scale (Rational.make (oneI, lcScale), RatPoly.x)
         in
           RatPoly.sub (xDivLc, RatPoly.scale (Rational.fromInt shift, baseRoot))
@@ -1600,6 +1582,11 @@ struct
   fun dedekind (baseNf : Nf.t, relPoly : Nf.elt PolyCtx.poly, pr : Nf.prime_ideal)
         : {isMaximal : bool, factor : Nf.elt PolyCtx.poly, valDisc : int} =
     let
+      val () =
+        if Vector.length (Nf.toCoords (#gen pr)) <> Nf.degree baseNf then
+          MathError.raiseError (MathError.DimensionMismatch, "Rnf.dedekind",
+            "prime ideal does not match base field")
+        else ()
       val (_, monicRel) = makeMonicKPoly (baseNf, relPoly)
       val r = init (baseNf, monicRel)
       val valDisc = Ideal.valAt (baseNf, #1 (#relDisc r), pr)
@@ -1629,9 +1616,21 @@ struct
                     (Vector.fromList [Nf.one baseNf]) facsMod
           val gh = #mul pRing (g, h)
           val diff = #sub pRing (monicRel, gh)
-          val tau = #antiUniformizer pr
+          val invPi =
+            let
+              val tau = #antiUniformizer pr
+              val cand =
+                if isZeroElt tau then
+                  Ideal.appr (baseNf, Ideal.inv (baseNf, Ideal.fromPrime (baseNf, pr)))
+                else if Vector.all (fn q => Rational.den q = oneI) (Nf.toCoords tau) then
+                  Nf.eltDiv (baseNf, tau, fromIntElt (baseNf, #p pr))
+                else tau
+            in
+              if Nf.eltVal (baseNf, cand, pr) = SOME ~1 then cand
+              else Ideal.appr (baseNf, Ideal.inv (baseNf, Ideal.fromPrime (baseNf, pr)))
+            end
           val fScaled = Vector.map (fn c =>
-            let val prod = Nf.eltMul (baseNf, c, tau) in
+            let val prod = Nf.eltMul (baseNf, c, invPi) in
               Nf.modPrLift (baseNf, Nf.modPr (baseNf, prod, mp), mp)
             end) diff
           val fNorm = PolyCtx.normalize rctx fScaled
@@ -1938,44 +1937,74 @@ struct
     let
       val k = #baseNf r
       val m = #degRel r
-      val (r1, c1) = validatePseudoMat ("Rnf.idealMul", k, i1)
-      val (r2, c2) = validatePseudoMat ("Rnf.idealMul", k, i2)
+      val (r1, c1Raw) = validatePseudoMat ("Rnf.idealMul", k, i1)
+      val (r2, c2Raw) = validatePseudoMat ("Rnf.idealMul", k, i2)
       val () =
         if r1 <> m orelse r2 <> m then
           MathError.raiseError (MathError.DimensionMismatch, "Rnf.idealMul",
             "relative ideal row count must equal extension degree")
         else ()
-      val total = c1 * c2
+      fun isHnfIdeal (pm : rel_ideal) : bool =
+        let
+          val idls = #ideals pm
+          val mat = #mat pm
+        in
+          Vector.length idls = m andalso
+          let
+            fun chk (i, j) =
+              if i >= m then true
+              else if j >= m then chk (i + 1, 0)
+              else
+                let val entry = Vector.sub (Vector.sub (mat, i), j) in
+                  if i = j then entry = Nf.one k andalso chk (i, j + 1)
+                  else if i > j then isZeroElt entry andalso chk (i, j + 1)
+                  else chk (i, j + 1)
+                end
+          in
+            chk (0, 0)
+          end
+        end
     in
-      if total = 0 then
+      if c1Raw = 0 orelse c2Raw = 0 then
         {mat = Vector.tabulate (m, fn _ => Vector.fromList []), ideals = Vector.fromList []}
       else
         let
-          val m1 = #mat i1
-          val id1 = #ideals i1
-          val m2 = #mat i2
-          val id2 = #ideals i2
-          val prodCols = Array.array (total, Vector.tabulate (m, fn _ => Nf.zero k))
-          val prodIdls = Array.array (total, Ideal.fromInt (k, oneI))
-          fun fill (a, b, idx) =
-            if a >= c1 then ()
-            else if b >= c2 then fill (a + 1, 0, idx)
-            else
-              let
-                val ga = RelElt (Vector.tabulate (m, fn i => Vector.sub (Vector.sub (m1, i), a)))
-                val gb = RelElt (Vector.tabulate (m, fn i => Vector.sub (Vector.sub (m2, i), b)))
-                val RelElt pVec = relEltMulW (r, ga, gb)
-                val pIdl = Ideal.mul (k, Vector.sub (id1, a), Vector.sub (id2, b))
-              in
-                Array.update (prodCols, idx, pVec);
-                Array.update (prodIdls, idx, pIdl);
-                fill (a, b + 1, idx + 1)
-              end
-          val () = fill (0, 0, 0)
-          val outMat = Vector.tabulate (m, fn i =>
-            Vector.tabulate (total, fn idx => Vector.sub (Array.sub (prodCols, idx), i)))
+          val h1 = if isHnfIdeal i1 then i1 else idealHnf (r, i1)
+          val h2 = if isHnfIdeal i2 then i2 else idealHnf (r, i2)
+          val c1 = Vector.length (#ideals h1)
+          val c2 = Vector.length (#ideals h2)
+          val total = c1 * c2
         in
-          nfHnf (k, {mat = outMat, ideals = Array.vector prodIdls})
+          if total = 0 then
+            {mat = Vector.tabulate (m, fn _ => Vector.fromList []), ideals = Vector.fromList []}
+          else
+            let
+              val m1 = #mat h1
+              val id1 = #ideals h1
+              val m2 = #mat h2
+              val id2 = #ideals h2
+              val prodCols = Array.array (total, Vector.tabulate (m, fn _ => Nf.zero k))
+              val prodIdls = Array.array (total, Ideal.fromInt (k, oneI))
+              fun fill (a, b, idx) =
+                if a >= c1 then ()
+                else if b >= c2 then fill (a + 1, 0, idx)
+                else
+                  let
+                    val ga = RelElt (Vector.tabulate (m, fn i => Vector.sub (Vector.sub (m1, i), a)))
+                    val gb = RelElt (Vector.tabulate (m, fn i => Vector.sub (Vector.sub (m2, i), b)))
+                    val RelElt pVec = relEltMulW (r, ga, gb)
+                    val pIdl = Ideal.mul (k, Vector.sub (id1, a), Vector.sub (id2, b))
+                  in
+                    Array.update (prodCols, idx, pVec);
+                    Array.update (prodIdls, idx, pIdl);
+                    fill (a, b + 1, idx + 1)
+                  end
+              val () = fill (0, 0, 0)
+              val outMat = Vector.tabulate (m, fn i =>
+                Vector.tabulate (total, fn idx => Vector.sub (Array.sub (prodCols, idx), i)))
+            in
+              nfHnf (k, {mat = outMat, ideals = Array.vector prodIdls})
+            end
         end
     end
 
@@ -2002,7 +2031,7 @@ struct
       val h = idealHnf (r, ridl)
       val idls = #ideals h
     in
-      if Vector.length idls = 0 then Ideal.hnf (k, [])
+      if Vector.length idls < #degRel r then Ideal.hnf (k, [])
       else Vector.sub (idls, 0)
     end
 
@@ -2226,6 +2255,7 @@ struct
     clCyc : IntInf.int list,
     bidLen : int,
     snfU : IntMat.t,
+    keptRows : int vector,
     cyc : IntInf.int list,
     group : AbelianGroup.t
   }
@@ -2234,6 +2264,17 @@ struct
     let
       val k = Bnf.nf baseBnf
       val (fIdl, archMask) = modl
+      val (r1K, _) = Nf.sign k
+      val () = checkIdlField ("Rnf.initRayCtx", k, fIdl)
+      val (_, denF) = Ideal.toMatrix fIdl
+      val () =
+        if isZeroIdl fIdl orelse denF <> oneI then
+          MathError.raiseError (MathError.Domain, "Rnf.initRayCtx",
+            "modulus ideal must be nonzero and integral")
+        else if Vector.length archMask <> r1K then
+          MathError.raiseError (MathError.DimensionMismatch, "Rnf.initRayCtx",
+            "modulus archimedean mask length must equal r1")
+        else ()
       val bid = Ideal.star (k, modl)
       val bidGrp = Ideal.bidGroup bid
       val bidCyc = AbelianGroup.cyc bidGrp
@@ -2241,10 +2282,13 @@ struct
       val {group = clGrp, gens = clGens} = Bnf.classGroup baseBnf
       val clCyc = AbelianGroup.cyc clGrp
       val s = List.length clCyc
+      val fNormOne = isIntegralOneIdl fIdl
       val clGensCop = List.map (fn g =>
-        let val cop = Ideal.coprime (k, g, fIdl) in
-          Ideal.mul (k, Ideal.hnf (k, [cop]), g)
-        end) clGens
+        if fNormOne then g
+        else
+          let val cop = Ideal.coprime (k, g, fIdl) in
+            Ideal.mul (k, Ideal.hnf (k, [cop]), g)
+          end) clGens
       val clRelLogs = ListPair.map (fn (di, gi) =>
         let
           val gPow = Ideal.pow (k, gi, di)
@@ -2262,13 +2306,13 @@ struct
       val uLen = List.length units
       val totalRows = s + bidLen
       val totalCols = s + bidLen + uLen
-      val _ = archMask
     in
       if totalRows = 0 then
         {
           bnf = baseBnf, k = k, modl = modl, bid = bid,
           clGensCop = clGensCop, clCyc = clCyc, bidLen = bidLen,
-          snfU = IntMat.zero (0, 0), cyc = [], group = AbelianGroup.fromCyc []
+          snfU = IntMat.zero (0, 0), keptRows = Vector.fromList [],
+          cyc = [], group = AbelianGroup.fromCyc []
         }
       else
         let
@@ -2283,24 +2327,28 @@ struct
             else
               if row < s then zeroI
               else List.nth (List.nth (unitLogs, col - s - bidLen), row - s))
-          val {u = snfU, d = snfD, ...} = IntMat.snfWithTransforms relMat
-          val cycOut =
+          val hFull = IntMat.hnf relMat
+          val hCols = IntMat.cols hFull
+          val hSq = IntMat.tabulate (totalRows, totalRows, fn (row, col) =>
+            IntMat.sub (hFull, row, hCols - totalRows + col))
+          val {u = snfU, d = snfD, ...} = IntMat.snfWithTransforms hSq
+          val keptList =
             let
               fun collect (i, acc) =
-                if i >= Vector.length snfD then List.rev acc
-                else
-                  let val di = Vector.sub (snfD, i) in
-                    if IntInf.> (di, oneI) then collect (i + 1, di :: acc)
-                    else List.rev acc
-                  end
+                if i >= totalRows then List.rev acc
+                else if IntInf.> (Vector.sub (snfD, i), oneI) then collect (i + 1, i :: acc)
+                else collect (i + 1, acc)
             in
               collect (0, [])
             end
+          val keptRows = Vector.fromList keptList
+          val cycOut = List.map (fn i => Vector.sub (snfD, i)) keptList
         in
           {
             bnf = baseBnf, k = k, modl = modl, bid = bid,
             clGensCop = clGensCop, clCyc = clCyc, bidLen = bidLen,
-            snfU = snfU, cyc = cycOut, group = AbelianGroup.fromCyc cycOut
+            snfU = snfU, keptRows = keptRows, cyc = cycOut,
+            group = AbelianGroup.fromCyc cycOut
           }
         end
     end
@@ -2328,13 +2376,15 @@ struct
           val v = Vector.fromList (classCoords @ bLog)
           val vLen = Vector.length v
           val uMat = #snfU rc
+          val kept = #keptRows rc
         in
           Vector.tabulate (t, fn rowIdx =>
             let
+              val uRow = Vector.sub (kept, rowIdx)
               val di = List.nth (cyc, rowIdx)
               fun dot (j, acc) =
                 if j >= vLen then IntInf.mod (acc, di)
-                else dot (j + 1, IntInf.+ (acc, IntInf.* (IntMat.sub (uMat, rowIdx, j),
+                else dot (j + 1, IntInf.+ (acc, IntInf.* (IntMat.sub (uMat, uRow, j),
                                                           Vector.sub (v, j))))
             in
               dot (0, zeroI)
@@ -2380,8 +2430,13 @@ struct
           val discRelPoly = PolyCtx.disc (Nf.fieldCtx k) (#relPoly r)
           val discPolyNorm = Ideal.norm (k, Ideal.hnf (k, [discRelPoly]))
           val discPolyBad = IntInf.* (Rational.num discPolyNorm, Rational.den discPolyNorm)
-          val badInt = IntInf.* (IntInf.* (fNormDen, dRelNorm),
-                         if discPolyBad = zeroI then oneI else IntInf.abs discPolyBad)
+          val polyDenLcm =
+            Vector.foldl (fn (c, acc) =>
+              Vector.foldl (fn (q, a) => lcmInf (a, Rational.den q)) acc (Nf.toCoords c))
+              oneI (#relPoly r)
+          val badInt = IntInf.* (IntInf.* (IntInf.* (fNormDen, dRelNorm),
+                         if discPolyBad = zeroI then oneI else IntInf.abs discPolyBad),
+                         IntInf.* (polyDenLcm, Nf.index k))
           val mCols = List.tabulate (t, fn j =>
             Vector.tabulate (t, fn i =>
               if i = j then IntInf.mod (mInf, List.nth (cyc, i)) else zeroI))
@@ -2405,7 +2460,7 @@ struct
                 case targetIndexOpt of
                   SOME tgt => IntInf.> (#index curSub, tgt)
                 | NONE => false
-              val hardCap = if aboveTarget then Int.max (primeBound, 1200) else primeBound
+              val hardCap = if aboveTarget then Int.max (primeBound, 3000) else primeBound
             in
               if failedTarget orelse #index curSub = oneI orelse
                  (pInt > hardCap andalso stableCount >= 12) then
@@ -2543,21 +2598,6 @@ struct
                 end
           val minPrimes = minimizePrimes ([], prExps)
           val minIdl = buildIdeal minPrimes
-          fun minimizeArch i =
-            if i >= r1 then ()
-            else
-              (if Array.sub (archInit, i) then
-                 let
-                   val () = Array.update (archInit, i, false)
-                   val rc = initRayCtx (baseBnf, (minIdl, Array.vector archInit))
-                   val sub = normGroupCore (rc, r, SOME mInf)
-                 in
-                   if #index sub = mInf then ()
-                   else Array.update (archInit, i, true)
-                 end
-               else ();
-               minimizeArch (i + 1))
-          val () = minimizeArch 0
           val minModl = (minIdl, Array.vector archInit)
           val finalRc = initRayCtx (baseBnf, minModl)
           val finalSub = normGroupCore (finalRc, r, SOME mInf)
@@ -2690,8 +2730,9 @@ struct
                                     val bidK = Ideal.star (k, (prPowK, noArchK))
                                     val prPowL = Ideal.pow (absK, Ideal.fromPrime (absK, prL), IntInf.fromInt mL)
                                     val bidL = Ideal.star (absK, (prPowL, noArchL))
-                                    val otherK = List.filter (fn q => q <> pr) prsL
-                                    val otherL = List.filter (fn q => q <> prL) (Ideal.primeDec (absK, l, NONE))
+                                    val otherK = List.filter (fn q => not (samePrime (k, q, pr))) prsL
+                                    val otherL = List.filter (fn q => not (samePrime (absK, q, prL)))
+                                                   (Ideal.primeDec (absK, l, NONE))
                                     fun liftLocalK (x : Nf.elt) : Nf.elt =
                                       if List.null otherK then x
                                       else
@@ -2710,15 +2751,24 @@ struct
                                         in
                                           Ideal.chinese (absK, congs, NONE)
                                         end
+                                    fun uniformizerOf (nf : Nf.t, pIdl : Nf.prime_ideal) : Nf.elt =
+                                      let val g0 = #gen pIdl in
+                                        if Nf.eltVal (nf, g0, pIdl) = SOME 1 then g0
+                                        else
+                                          let val (_, b0) = Ideal.twoElt (nf, Ideal.fromPrime (nf, pIdl)) in
+                                            if Nf.eltVal (nf, b0, pIdl) = SOME 1 then b0
+                                            else Ideal.appr (nf, Ideal.fromPrime (nf, pIdl))
+                                          end
+                                      end
                                     (* Subgroup image in Z / l^{m0} Z generated by phi_cyc(N(K_pr^* )) *)
-                                    val piK = liftLocalK (#2 (Ideal.twoElt (k, Ideal.fromPrime (k, pr))))
+                                    val piK = liftLocalK (uniformizerOf (k, pr))
                                     val gensK = piK :: List.map liftLocalK (Ideal.bidGens bidK)
                                     val kCycImgGcd = List.foldl (fn (g, acc) =>
                                       let val v = phiCycInt (Rational.num (Nf.eltNorm (k, g))) in
                                         gcdInf (acc, v)
                                       end) lM0 gensK
                                     val reqDiv = IntInf.mod (IntInf.* (kCycImgGcd, IntInf.fromInt dLoc), lM0)
-                                    val piL = liftLocalL (#2 (Ideal.twoElt (absK, Ideal.fromPrime (absK, prL))))
+                                    val piL = liftLocalL (uniformizerOf (absK, prL))
                                     val gensL = piL :: List.map liftLocalL (Ideal.bidGens bidL)
                                     val lCycImgGcd = List.foldl (fn (g, acc) =>
                                       let val v = phiCycInt (Rational.num (Nf.eltNorm (absK, g))) in
@@ -3301,7 +3351,22 @@ struct
           MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
             "modulus archimedean mask length must equal r1")
         else ()
-      val l = #index normSubgroup
+      val rc = initRayCtx (baseBnf, modl)
+      val cyc = #cyc rc
+      val tRank = List.length cyc
+      val () =
+        if Vector.length (#hnfCols normSubgroup) <> tRank then
+          MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
+            "norm subgroup dimension does not match ray class group")
+        else
+          Vector.app (fn col =>
+            if Vector.length col <> tRank then
+              MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
+                "norm subgroup column length does not match ray class group")
+            else ()) (#hnfCols normSubgroup)
+      val hColsRaw = Vector.foldr (op ::) [] (#hnfCols normSubgroup)
+      val normSub = hnfModDiag (hColsRaw, cyc)
+      val l = #index normSub
       val () =
         if IntInf.<= (l, oneI) then
           MathError.raiseError (MathError.Domain, "Rnf.kummer",
@@ -3310,15 +3375,7 @@ struct
           MathError.raiseError (MathError.NotPrime, "Rnf.kummer",
             "norm subgroup index must be prime")
         else ()
-      val rc = initRayCtx (baseBnf, modl)
-      val cyc = #cyc rc
-      val tRank = List.length cyc
-      val () =
-        if tRank = 0 orelse Vector.length (#hnfCols normSubgroup) <> tRank then
-          MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
-            "norm subgroup dimension does not match ray class group")
-        else ()
-      val hColsList = Vector.foldr (op ::) [] (#hnfCols normSubgroup)
+      val hColsList = Vector.foldr (op ::) [] (#hnfCols normSub)
       val chiVec = leftKernelModPrime (hColsList, l, tRank)
       fun chiOfIdeal (idl : Ideal.t) : IntInf.int =
         let
@@ -3343,7 +3400,7 @@ struct
               val allRaw = List.map #1 fFacs @ lPrs @ List.map #1 clFacs
               fun dedup ([], acc) = List.rev acc
                 | dedup (pr :: rest, acc) =
-                    if List.exists (fn q => q = pr) acc then dedup (rest, acc)
+                    if List.exists (fn q => samePrime (kb, q, pr)) acc then dedup (rest, acc)
                     else dedup (rest, pr :: acc)
             in
               dedup (allRaw, [])
@@ -3352,108 +3409,115 @@ struct
                                 sPrimes : Nf.prime_ideal list,
                                 chiPrime : Nf.prime_ideal -> IntInf.int,
                                 badNorm : IntInf.int,
-                                primeDecFn : IntInf.int -> Nf.prime_ideal list) : Nf.elt =
+                                primeDecFn : IntInf.int -> Nf.prime_ideal list,
+                                maxP : int) : Nf.elt option =
             let
               val nGens = List.length gens
               val gensVec = Vector.fromList gens
-              val gensNorms = Vector.map (fn g =>
-                let val nm = Nf.eltNorm (kk, g) in
-                  IntInf.* (Rational.num nm, Rational.den nm)
-                end) gensVec
               fun prodFromExps (exps : IntInf.int vector) : Nf.elt =
                 Vector.foldli (fn (j, ej, acc) =>
                   if ej = zeroI then acc
                   else Nf.eltMul (kk, acc, Nf.eltPow (kk, Vector.sub (gensVec, j), ej)))
                   (Nf.one kk) exps
               fun findAlphaExps (pInt : int, rows : IntInf.int vector list,
-                                 rhs : IntInf.int list) : IntInf.int vector =
-                let
-                  val p = IntInf.fromInt pInt
-                in
-                  if not (Prime.isPrime p) orelse IntInf.rem (badNorm, p) = zeroI orelse
-                     IntInf.rem (p, l) <> oneI then
-                    findAlphaExps (pInt + 1, rows, rhs)
-                  else
-                    let
-                      val prs = primeDecFn p
-                      fun addPr (pr : Nf.prime_ideal, (rs, bs)) =
-                        if List.exists (fn q => q = pr) sPrimes then (rs, bs)
+                                 rhs : IntInf.int list) : IntInf.int vector option =
+                if pInt > maxP then NONE
+                else
+                  let
+                    val p = IntInf.fromInt pInt
+                  in
+                    if not (Prime.isPrime p) orelse IntInf.rem (badNorm, p) = zeroI orelse
+                       IntInf.rem (p, l) <> oneI then
+                      findAlphaExps (pInt + 1, rows, rhs)
+                    else
+                      let
+                        val prs = primeDecFn p
+                        fun addPr (pr : Nf.prime_ideal, (rs, bs)) =
+                          if List.exists (fn q => samePrime (kk, q, pr)) sPrimes then (rs, bs)
+                          else
+                            let
+                              val badGen = Vector.exists (fn g =>
+                                Nf.eltVal (kk, g, pr) <> SOME 0) gensVec
+                            in
+                              if badGen then (rs, bs)
+                              else
+                                let
+                                  val qNorm = powInf (p, #f pr)
+                                  val expQ = IntInf.quot (IntInf.- (qNorm, oneI), l)
+                                  val mp = Nf.modPrInit (kk, pr)
+                                  val zetaPows = Array.tabulate (lInt, fn e =>
+                                    Nf.modPr (kk, Nf.eltPowModPr (kk, zetaL, IntInf.fromInt e, mp), mp))
+                                  fun dlogZeta (gElt : Nf.elt) : IntInf.int =
+                                    let
+                                      val gpFF = Nf.modPr (kk, Nf.eltPowModPr (kk, gElt, expQ, mp), mp)
+                                      fun scan e =
+                                        if e >= lInt then
+                                          MathError.raiseError (MathError.Singular, "Rnf.kummer",
+                                            "element power failed to match l-th root of unity mod prime")
+                                        else if Array.sub (zetaPows, e) = gpFF then IntInf.fromInt e
+                                        else scan (e + 1)
+                                    in
+                                      scan 0
+                                    end
+                                  val row = Vector.tabulate (nGens, fn j =>
+                                    dlogZeta (Vector.sub (gensVec, j)))
+                                  val bVal = chiPrime pr
+                                in
+                                  (row :: rs, bVal :: bs)
+                                end
+                            end
+                        val (rows', rhs') = List.foldl addPr (rows, rhs) prs
+                      in
+                        if List.length rows' >= nGens + 4 then
+                          case solveLinearModPrimeWithKernel (rows', rhs', nGens, l) of
+                            NONE => NONE
+                          | SOME (sol, ker) =>
+                              let
+                                val kerAllPowers = List.all (fn kv =>
+                                  Option.isSome (Nf.eltIsPower (kk, prodFromExps kv, lInt))) ker
+                                val solNonPower =
+                                  not (Vector.all (fn x => x = zeroI) sol) andalso
+                                  not (Option.isSome (Nf.eltIsPower (kk, prodFromExps sol, lInt)))
+                              in
+                                if kerAllPowers andalso solNonPower then SOME sol
+                                else findAlphaExps (pInt + 1, rows', rhs')
+                              end
+                        else findAlphaExps (pInt + 1, rows', rhs')
+                      end
+                  end
+            in
+              case findAlphaExps (2, [], []) of
+                NONE => NONE
+              | SOME exps =>
+                  let
+                    val alpha = prodFromExps exps
+                    val alphaIdl = Ideal.hnf (kk, [alpha])
+                  in
+                    if alphaIdl = Ideal.fromInt (kk, oneI) then SOME alpha
+                    else
+                      let
+                        val nAlpha = Rational.num (Ideal.norm (kk, alphaIdl))
+                        val idxK = Nf.index kk
+                      in
+                        if gcdInf (nAlpha, idxK) <> oneI then SOME alpha
                         else
                           let
-                            val badGen = Vector.exists (fn nm => IntInf.rem (nm, p) = zeroI) gensNorms
-                          in
-                            if badGen then (rs, bs)
-                            else
+                            val facs = Ideal.factor (kk, alphaIdl)
+                            val adjPairs = List.mapPartial (fn (pr, v) =>
                               let
-                                val qNorm = powInf (p, #f pr)
-                                val expQ = IntInf.quot (IntInf.- (qNorm, oneI), l)
-                                val mp = Nf.modPrInit (kk, pr)
-                                val zetaPows = Array.tabulate (lInt, fn e =>
-                                  Nf.modPr (kk, Nf.eltPowModPr (kk, zetaL, IntInf.fromInt e, mp), mp))
-                                fun dlogZeta (gElt : Nf.elt) : IntInf.int =
-                                  let
-                                    val gpFF = Nf.modPr (kk, Nf.eltPowModPr (kk, gElt, expQ, mp), mp)
-                                    fun scan e =
-                                      if e >= lInt then zeroI
-                                      else if Array.sub (zetaPows, e) = gpFF then IntInf.fromInt e
-                                      else scan (e + 1)
-                                  in
-                                    scan 0
-                                  end
-                                val row = Vector.tabulate (nGens, fn j =>
-                                  dlogZeta (Vector.sub (gensVec, j)))
-                                val bVal = chiPrime pr
+                                val q = IntInf.toInt (IntInf.div (IntInf.fromInt v, l))
                               in
-                                (row :: rs, bVal :: bs)
-                              end
+                                if q = 0 then NONE else SOME (Ideal.fromPrime (kk, pr), ~q)
+                              end) facs
+                            val redFac =
+                              case adjPairs of
+                                [] => Nf.one kk
+                              | _ => #2 (Ideal.red (kk, Ideal.factorBack (kk, adjPairs), NONE))
+                          in
+                            SOME (Nf.eltMul (kk, alpha, Nf.eltPow (kk, redFac, l)))
                           end
-                      val (rows', rhs') = List.foldl addPr (rows, rhs) prs
-                    in
-                      if List.length rows' >= nGens + 4 then
-                        case solveLinearModPrimeWithKernel (rows', rhs', nGens, l) of
-                          NONE => findAlphaExps (pInt + 1, rows', rhs')
-                        | SOME (sol, ker) =>
-                            let
-                              val kerAllPowers = List.all (fn kv =>
-                                Option.isSome (Nf.eltIsPower (kk, prodFromExps kv, lInt))) ker
-                              val solNonPower =
-                                not (Vector.all (fn x => x = zeroI) sol) andalso
-                                not (Option.isSome (Nf.eltIsPower (kk, prodFromExps sol, lInt)))
-                            in
-                              if kerAllPowers andalso solNonPower then sol
-                              else findAlphaExps (pInt + 1, rows', rhs')
-                            end
-                      else findAlphaExps (pInt + 1, rows', rhs')
-                    end
-                end
-              val exps = findAlphaExps (2, [], [])
-              val alpha = prodFromExps exps
-              val alphaIdl = Ideal.hnf (kk, [alpha])
-            in
-              if alphaIdl = Ideal.fromInt (kk, oneI) then alpha
-              else
-                let
-                  val nAlpha = Rational.num (Ideal.norm (kk, alphaIdl))
-                  val idxK = Nf.index kk
-                in
-                  if gcdInf (nAlpha, idxK) <> oneI then alpha
-                  else
-                    let
-                      val facs = Ideal.factor (kk, alphaIdl)
-                      val adjPairs = List.mapPartial (fn (pr, v) =>
-                        let
-                          val q = IntInf.toInt (IntInf.div (IntInf.fromInt v, l))
-                        in
-                          if q = 0 then NONE else SOME (Ideal.fromPrime (kk, pr), ~q)
-                        end) facs
-                      val redFac =
-                        case adjPairs of
-                          [] => Nf.one kk
-                        | _ => #2 (Ideal.red (kk, Ideal.factorBack (kk, adjPairs), NONE))
-                    in
-                      Nf.eltMul (kk, alpha, Nf.eltPow (kk, redFac, l))
-                    end
-                end
+                      end
+                  end
             end
         in
           if wK mod lInt = 0 then
@@ -3461,10 +3525,14 @@ struct
               val zetaL = Nf.eltPow (k, tuK, IntInf.fromInt (wK div lInt))
               val sPrimes = collectSPrimesBase (baseBnf, fIdl)
               val gens = extractSUnitGens (baseBnf, sPrimes)
-              val alpha = solveKummerAlpha (k, zetaL, gens, sPrimes,
-                            fn pr => chiOfIdeal (Ideal.fromPrime (k, pr)),
-                            IntInf.* (fNorm, l),
-                            fn p => Ideal.primeDec (k, p, NONE))
+              val alpha =
+                case solveKummerAlpha (k, zetaL, gens, sPrimes,
+                       fn pr => chiOfIdeal (Ideal.fromPrime (k, pr)),
+                       IntInf.* (fNorm, l),
+                       fn p => Ideal.primeDec (k, p, NONE), 10000) of
+                  SOME a => a
+                | NONE => MathError.raiseError (MathError.Budget, "Rnf.kummer",
+                            "failed to solve Kummer generator within prime bound")
             in
               Vector.tabulate (lInt + 1, fn i =>
                 if i = 0 then negElt (k, alpha)
@@ -3615,7 +3683,7 @@ struct
                   val clFacs = List.concat (List.map (fn g => List.map #1 (Ideal.factor (k, g))) clGens)
                   fun dedup ([], acc) = List.rev acc
                     | dedup (pr :: rest, acc) =
-                        if List.exists (fn q => q = pr) acc then dedup (rest, acc)
+                        if List.exists (fn q => samePrime (k, q, pr)) acc then dedup (rest, acc)
                         else dedup (rest, pr :: acc)
                 in
                   dedup (fFacs @ lPrs @ clFacs, [])
@@ -3652,43 +3720,51 @@ struct
                 in
                   !acc
                 end
-              val eigGens =
+              fun projectDedup (xs : Nf.elt list) : Nf.elt list =
                 let
-                  val projected = List.map projectEigen (rawUnits @ sExtraElts)
+                  val projected = List.map projectEigen xs
                   fun dedup ([], acc) = List.rev acc
-                    | dedup (x :: xs, acc) =
+                    | dedup (x :: rest, acc) =
                         if isZeroElt x orelse Option.isSome (Nf.eltIsPower (kPrime, x, lInt)) orelse
-                           List.exists (fn y => y = x) acc then dedup (xs, acc)
-                        else dedup (xs, x :: acc)
+                           List.exists (fn y => y = x) acc then dedup (rest, acc)
+                        else dedup (rest, x :: acc)
                 in
                   dedup (projected, [])
                 end
+              val eigGens = projectDedup (rawUnits @ sExtraElts)
               fun chiPrimeFn (prPrime : Nf.prime_ideal) : IntInf.int =
                 let
                   val prDown = idealDown (rCyc, idealAbsToRel (rCyc, Ideal.fromPrime (kPrime, prPrime)))
                 in
                   chiOfIdeal prDown
                 end
-              val alphaPrime = solveKummerAlpha (kPrime, zetaInKPrime, eigGens, sPrimesPrime,
-                                 chiPrimeFn, IntInf.* (IntInf.* (fNorm, fPrimeNorm), l),
-                                 safePrimeDecKp)
-              (* Define tau on K' fixing K and sending zeta -> zeta^gTau *)
-              fun tauOnKPrime (x : Nf.elt) : Nf.elt =
-                let
-                  val xRel = eltAbsToRel (rCyc, x)
-                  val xPoly = basisToAlg (rCyc, xRel)
-                  val dX = PolyCtx.degree xPoly
-                  val zPowG = Nf.eltPow (kPrime, zetaInKPrime, gTau)
-                  val thPrime = #thetaElt rCyc
-                  fun horner (i, acc) =
-                    if i < 0 then acc
-                    else
-                      let val ci = embedKToL (k, kPrime, thPrime, Vector.sub (xPoly, i)) in
-                        horner (i - 1, Nf.eltAdd (kPrime, Nf.eltMul (kPrime, acc, zPowG), ci))
-                      end
-                in
-                  if dX < 0 then Nf.zero kPrime else horner (dX, Nf.zero kPrime)
-                end
+              val badNormPrime = IntInf.* (IntInf.* (fNorm, fPrimeNorm), l)
+              val alphaPrime =
+                case solveKummerAlpha (kPrime, zetaInKPrime, eigGens, sPrimesPrime,
+                       chiPrimeFn, badNormPrime, safePrimeDecKp, 4000) of
+                  SOME a => a
+                | NONE =>
+                    let
+                      val bnfPrime = Bnf.init {poly = Nf.pol kPrime, prec = 128, tech = NONE}
+                      val sPrimesExact =
+                        let
+                          val exactBase = collectSPrimesBase (bnfPrime, fPrimeIdl)
+                          fun merge ([], acc) = List.rev acc
+                            | merge (pr :: rest, acc) =
+                                if List.exists (fn q => samePrime (kPrime, q, pr)) acc then
+                                  merge (rest, acc)
+                                else merge (rest, pr :: acc)
+                        in
+                          merge (sPrimesPrime @ exactBase, [])
+                        end
+                      val exactGens = projectDedup (extractSUnitGens (bnfPrime, sPrimesExact))
+                    in
+                      case solveKummerAlpha (kPrime, zetaInKPrime, exactGens, sPrimesExact,
+                             chiPrimeFn, badNormPrime, safePrimeDecKp, 10000) of
+                        SOME a => a
+                      | NONE => MathError.raiseError (MathError.Budget, "Rnf.kummer",
+                                  "failed to solve Kummer descent generator within prime bound")
+                    end
               (* Compute gamma in K'^* such that tau(alphaPrime) = alphaPrime^gTau * gamma^l *)
               val alphaPowG = Nf.eltPow (kPrime, alphaPrime, gTau)
               val ratio = Nf.eltDiv (kPrime, tauOnKPrime alphaPrime, alphaPowG)
@@ -3885,18 +3961,25 @@ struct
       val r = #rnf ctx
       val k = #baseNf r
       val absK = #absNf r
+      val () =
+        if Vector.length (Nf.toCoords x) <> #degK r then
+          MathError.raiseError (MathError.DimensionMismatch, "Rnf.isNorm",
+            "element degree does not match base field")
+        else ()
     in
       if isZeroElt x then (eltUp (r, Nf.zero k), Nf.one k)
       else if x = Nf.one k then (eltUp (r, Nf.one k), Nf.one k)
       else if #degRel r = 1 then (eltUp (r, x), Nf.one k)
       else
         let
-          val xNorm = Nf.eltNorm (k, x)
-          val {factors = xFacs, ...} = FactorInt.factorRational FactorInt.defaultOpts xNorm
+          val xIdl = Ideal.hnf (k, [x])
+          val (xNumIdl, xDenIdl) = Ideal.numDen (k, xIdl)
+          val {factors = xNumFacs, ...} = FactorInt.factorInt (Rational.num (Ideal.norm (k, xNumIdl)))
+          val {factors = xDenFacs, ...} = FactorInt.factorInt (Rational.num (Ideal.norm (k, xDenIdl)))
           fun addUnique (p : IntInf.int, acc : IntInf.int list) : IntInf.int list =
             if List.exists (fn q => q = p) acc then acc else p :: acc
           val allPrimes = List.rev (List.foldl addUnique []
-            (#basePrimes ctx @ List.map #1 xFacs))
+            (#basePrimes ctx @ List.map #1 xNumFacs @ List.map #1 xDenFacs))
           val sK = List.concat (List.map (fn p => Ideal.primeDec (k, p, NONE)) allPrimes)
           val sL = List.concat (List.map (fn p => Ideal.primeDec (absK, p, NONE)) allPrimes)
           val bnfK = #bnfK ctx

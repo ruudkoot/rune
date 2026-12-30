@@ -699,12 +699,75 @@ struct
       Expect.that ("CI agm finite", CB.isFinite (CI.approxBall p cAgmC))
     end
 
+  fun testAuditRegressions () =
+    let
+      val lazyZero = RI.fromBallOracle (fn _ => RB.zero)
+      val unsepZero = RI.fromBallOracle (fn p => RB.fromMidRad (BF.zero, M.from2Exp (IntInf.fromInt (~p))))
+      val zeroPi = CI.rect (RI.zero, RI.pi)
+      val piZero = CI.rect (RI.pi, RI.zero)
+      val zeroUnsep = CI.rect (RI.zero, unsepZero)
+      val bigPow2 = RI.fromIntInf (IntInf.<< (z 1, Word.fromInt 25000))
+      val ellK2 = RI.approxBall 64 (RI.ellipticK (RI.fromInt 2))
+      val ellE2 = RI.approxBall 64 (RI.ellipticE (RI.fromInt 2))
+      val ellE1 = RI.approxBall 64 (RI.ellipticE RI.one)
+      val ellK1 = RI.approxBall 64 (RI.ellipticK RI.one)
+    in
+      (* RealInf.ellipticK / ellipticE real-domain checks *)
+      Expect.that ("ellipticK(2) non-finite", not (RB.isFinite ellK2));
+      Expect.that ("ellipticE(2) non-finite", not (RB.isFinite ellE2));
+      Expect.that ("ellipticK(1) pole non-finite", not (RB.isFinite ellK1));
+      Expect.that ("ellipticE(1) contains 1", RB.isFinite ellE1 andalso RB.contains (ellE1, RB.one));
+
+      (* Lazy exact-zero scientific formatting *)
+      Expect.eq (fn s => s) ("toStringAt lazyZero = 0", "0", fn () => RI.toStringAt (10, lazyZero));
+      Expect.eq (fn s => s) ("toDecimalSci lazyZero = 0", "0",
+        fn () => RI.toDecimalSci {sigDigits = 10, maxBits = 128} lazyZero);
+
+      (* Large exact rational scientific formatting (fixed log10Two60) *)
+      Expect.eq (fn s => s) ("toDecimalSci 2^25000", "5.622009816e7525",
+        fn () => RI.toDecimalSci {sigDigits = 10, maxBits = 128} bigPow2);
+
+      (* ComplexInf.decideZero on LazyRect (0, pi), (pi, 0), (0, unsep) *)
+      Expect.that ("decideZero (0, pi) = SOME false",
+        CI.decideZero {maxBits = 128} zeroPi = SOME false);
+      Expect.that ("decideZero (pi, 0) = SOME false",
+        CI.decideZero {maxBits = 128} piZero = SOME false);
+      Expect.that ("apartAt ((0, pi), 0) = true",
+        CI.apartAt {maxBits = 128} (zeroPi, CI.zero));
+      Expect.that ("decideZero (0, unsep) = NONE",
+        CI.decideZero {maxBits = 128} zeroUnsep = NONE);
+
+      (* ComplexInf.fromString spaced unary signs *)
+      (case CI.fromString "1 + -2i" of
+         SOME c =>
+           Expect.that ("ci-parse-1+-2i",
+             case CI.toGaussianRatExact c of
+               SOME (reQ, imQ) => R.compare (reQ, R.one) = EQUAL andalso R.compare (imQ, R.fromInt ~2) = EQUAL
+             | NONE => false)
+       | NONE => Expect.fail "ComplexInf.fromString failed on \"1 + -2i\"");
+      (case CI.fromString "1 - -2i" of
+         SOME c =>
+           Expect.that ("ci-parse-1--2i",
+             case CI.toGaussianRatExact c of
+               SOME (reQ, imQ) => R.compare (reQ, R.one) = EQUAL andalso R.compare (imQ, R.fromInt 2) = EQUAL
+             | NONE => false)
+       | NONE => Expect.fail "ComplexInf.fromString failed on \"1 - -2i\"");
+      (case CI.fromString "1/2 + -3/4i" of
+         SOME c =>
+           Expect.that ("ci-parse-1/2+-3/4i",
+             case CI.toGaussianRatExact c of
+               SOME (reQ, imQ) => R.compare (reQ, q (1, 2)) = EQUAL andalso R.compare (imQ, q (~3, 4)) = EQUAL
+             | NONE => false)
+       | NONE => Expect.fail "ComplexInf.fromString failed on \"1/2 + -3/4i\"")
+    end
+
   val tests =
     Test.describe "realinf/realinf_complexinf"
       [Test.it "exact-fast-path" testExactFastPath,
        Test.it "demand-caching-lifting-budget" testDemandCachingLiftingAndBudget,
        Test.it "formatting-and-repl" testFormattingAndRepl,
-       Test.it "lifted-functions" testLiftedFunctions]
+       Test.it "lifted-functions" testLiftedFunctions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure RealComplexInfTestMain = Main (struct

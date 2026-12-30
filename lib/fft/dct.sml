@@ -243,8 +243,8 @@ struct
       Type1 =>
         let
           val l = 2 * (n - 1)
-          val pl = FftPlan.planRfftWithLimits lim l
-          val sc = FftPlan.allocRfftScratch pl
+          val pl = FftKernels.planRfftWithLimits lim l
+          val sc = FftKernels.allocRfftScratch pl
           val ext = RealArray.array (l, 0.0)
           val spec = RealArray.array (2 * (l div 2 + 1), 0.0)
         in
@@ -262,8 +262,8 @@ struct
                     fill (j + 1)
                   end
               val () = fill 0
-              val () = FftPlan.execRfftInto (pl, sc) {norm = FftPlan.Unnormalized}
-                         {src = RealArray.vector ext, dst = spec}
+              val () = FftKernels.execRfftArrayInto (pl, sc) {norm = FftKernels.Unnormalized}
+                         {src = ext, dst = spec}
               fun extract i =
                 if i >= n then ()
                 else (
@@ -279,15 +279,16 @@ struct
           R2R (fn (src, dst) => RealArray.update (dst, 0, 2.0 * RealArray.sub (src, 0)))
         else
           let
-            val pl = FftPlan.planRfftWithLimits lim n
-            val sc = FftPlan.allocRfftScratch pl
+            val pl = FftKernels.planRfftWithLimits lim n
+            val sc = FftKernels.allocRfftScratch pl
             val perm = RealArray.array (n, 0.0)
             val half = n div 2
             val spec = RealArray.array (2 * (half + 1), 0.0)
+            val twoN = 2.0 * Real.fromInt n
             val cosT = RealVector.tabulate (half + 1, fn i =>
-              Math.cos (Math.pi * Real.fromInt i / Real.fromInt (2 * n)))
+              Math.cos (Math.pi * Real.fromInt i / twoN))
             val sinT = RealVector.tabulate (half + 1, fn i =>
-              Math.sin (Math.pi * Real.fromInt i / Real.fromInt (2 * n)))
+              Math.sin (Math.pi * Real.fromInt i / twoN))
             val evenCount = (n + 1) div 2
           in
             R2R (fn (src, dst) =>
@@ -306,8 +307,8 @@ struct
                   )
                 val () = permEven 0
                 val () = permOdd 0
-                val () = FftPlan.execRfftInto (pl, sc) {norm = FftPlan.Unnormalized}
-                           {src = RealArray.vector perm, dst = spec}
+                val () = FftKernels.execRfftArrayInto (pl, sc) {norm = FftKernels.Unnormalized}
+                           {src = perm, dst = spec}
                 val () = RealArray.update (dst, 0, 2.0 * RealArray.sub (spec, 0))
                 fun unpack i =
                   if i > half then ()
@@ -334,15 +335,16 @@ struct
           R2R (fn (src, dst) => RealArray.update (dst, 0, RealArray.sub (src, 0)))
         else
           let
-            val pl = FftPlan.planRfftWithLimits lim n
-            val sc = FftPlan.allocRfftScratch pl
+            val pl = FftKernels.planRfftWithLimits lim n
+            val sc = FftKernels.allocRfftScratch pl
             val half = n div 2
             val spec = RealArray.array (2 * (half + 1), 0.0)
             val tmp = RealArray.array (n, 0.0)
+            val twoN = 2.0 * Real.fromInt n
             val cosT = RealVector.tabulate (half + 1, fn i =>
-              Math.cos (Math.pi * Real.fromInt i / Real.fromInt (2 * n)))
+              Math.cos (Math.pi * Real.fromInt i / twoN))
             val sinT = RealVector.tabulate (half + 1, fn i =>
-              Math.sin (Math.pi * Real.fromInt i / Real.fromInt (2 * n)))
+              Math.sin (Math.pi * Real.fromInt i / twoN))
             val evenCount = (n + 1) div 2
           in
             R2R (fn (src, dst) =>
@@ -371,8 +373,8 @@ struct
                       pack (i + 1)
                     end
                 val () = pack 1
-                val () = FftPlan.execIrfftInto (pl, sc) {norm = FftPlan.Unnormalized}
-                           {src = RealArray.vector spec, dst = tmp}
+                val () = FftKernels.execIrfftArrayInto (pl, sc) {norm = FftKernels.Unnormalized}
+                           {src = spec, dst = tmp}
                 fun unpermEven m =
                   if m >= evenCount then ()
                   else (
@@ -399,14 +401,16 @@ struct
             val pl = FftPlan.planC128WithLimits lim m
             val sc = FftPlan.allocScratch pl
             val z = RealArray.array (2 * m, 0.0)
+            val eightM = 8.0 * Real.fromInt m
+            val twoM = 2.0 * Real.fromInt m
             val preCos = RealVector.tabulate (m, fn j =>
-              Math.cos (Math.pi * Real.fromInt (4 * j + 1) / Real.fromInt (8 * m)))
+              Math.cos (Math.pi * (4.0 * Real.fromInt j + 1.0) / eightM))
             val preSin = RealVector.tabulate (m, fn j =>
-              Math.sin (Math.pi * Real.fromInt (4 * j + 1) / Real.fromInt (8 * m)))
+              Math.sin (Math.pi * (4.0 * Real.fromInt j + 1.0) / eightM))
             val postCos = RealVector.tabulate (m, fn p =>
-              Math.cos (Math.pi * Real.fromInt p / Real.fromInt (2 * m)))
+              Math.cos (Math.pi * Real.fromInt p / twoM))
             val postSin = RealVector.tabulate (m, fn p =>
-              Math.sin (Math.pi * Real.fromInt p / Real.fromInt (2 * m)))
+              Math.sin (Math.pi * Real.fromInt p / twoM))
           in
             R2R (fn (src, dst) =>
               let
@@ -448,14 +452,16 @@ struct
             val pl = FftPlan.planC128WithLimits lim l
             val sc = FftPlan.allocScratch pl
             val u = RealArray.array (2 * l, 0.0)
+            val twoN = 2.0 * Real.fromInt n
+            val fourN = 4.0 * Real.fromInt n
             val preCos = RealVector.tabulate (n, fn j =>
-              Math.cos (Math.pi * Real.fromInt j / Real.fromInt (2 * n)))
+              Math.cos (Math.pi * Real.fromInt j / twoN))
             val preSin = RealVector.tabulate (n, fn j =>
-              Math.sin (Math.pi * Real.fromInt j / Real.fromInt (2 * n)))
+              Math.sin (Math.pi * Real.fromInt j / twoN))
             val postCos = RealVector.tabulate (n, fn i =>
-              Math.cos (Math.pi * Real.fromInt (2 * i + 1) / Real.fromInt (4 * n)))
+              Math.cos (Math.pi * (2.0 * Real.fromInt i + 1.0) / fourN))
             val postSin = RealVector.tabulate (n, fn i =>
-              Math.sin (Math.pi * Real.fromInt (2 * i + 1) / Real.fromInt (4 * n)))
+              Math.sin (Math.pi * (2.0 * Real.fromInt i + 1.0) / fourN))
           in
             R2R (fn (src, dst) =>
               let
@@ -496,8 +502,8 @@ struct
       Type1 =>
         let
           val l = 2 * (n + 1)
-          val pl = FftPlan.planRfftWithLimits lim l
-          val sc = FftPlan.allocRfftScratch pl
+          val pl = FftKernels.planRfftWithLimits lim l
+          val sc = FftKernels.allocRfftScratch pl
           val ext = RealArray.array (l, 0.0)
           val spec = RealArray.array (2 * (l div 2 + 1), 0.0)
         in
@@ -515,8 +521,8 @@ struct
                     fill (j + 1)
                   end
               val () = fill 0
-              val () = FftPlan.execRfftInto (pl, sc) {norm = FftPlan.Unnormalized}
-                         {src = RealArray.vector ext, dst = spec}
+              val () = FftKernels.execRfftArrayInto (pl, sc) {norm = FftKernels.Unnormalized}
+                         {src = ext, dst = spec}
               fun extract i =
                 if i >= n then ()
                 else (
@@ -970,7 +976,6 @@ struct
               "MdctKbd beta must be finite and non-negative")
           else
             let
-              val denomI0 = Special.besselI0 beta
               val kLen = m + 1
               val csum = RealArray.array (kLen, 0.0)
               val mReal = Real.fromInt m
@@ -981,7 +986,7 @@ struct
                     val u = 2.0 * Real.fromInt j / mReal - 1.0
                     val arg = 1.0 - u * u
                     val rad = if arg <= 0.0 then 0.0 else Math.sqrt arg
-                    val kv = Special.besselI0 (beta * rad) / denomI0
+                    val kv = FftUtil.besselI0Ratio (beta * rad, beta)
                     val acc' = acc + kv
                   in
                     RealArray.update (csum, j, acc');
@@ -1050,12 +1055,19 @@ struct
         val sc = FftPlan.allocScratch pl
         val buf = RealArray.array (2 * n, 0.0)
         val nReal = Real.fromInt n
+        val pInf = IntInf.fromInt p
+        val twoNInf = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
+        fun mdctPostAng k =
+          let
+            val tk1 = IntInf.+ (IntInf.* (IntInf.fromInt 2, IntInf.fromInt k), IntInf.fromInt 1)
+            val rem = IntInf.toInt (IntInf.mod (IntInf.* (pInf, tk1), twoNInf))
+          in
+            Math.pi * Real.fromInt rem / nReal
+          end
         val preCos = RealVector.tabulate (n, fn j => Math.cos (Math.pi * Real.fromInt j / nReal))
         val preSin = RealVector.tabulate (n, fn j => Math.sin (Math.pi * Real.fromInt j / nReal))
-        val postCos = RealVector.tabulate (m, fn k =>
-          Math.cos (Math.pi * Real.fromInt (p * (2 * k + 1)) / nReal))
-        val postSin = RealVector.tabulate (m, fn k =>
-          Math.sin (Math.pi * Real.fromInt (p * (2 * k + 1)) / nReal))
+        val postCos = RealVector.tabulate (m, fn k => Math.cos (mdctPostAng k))
+        val postSin = RealVector.tabulate (m, fn k => Math.sin (mdctPostAng k))
       in
         R2R (fn (src, dst) =>
           let

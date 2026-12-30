@@ -167,7 +167,10 @@ struct
       fun scanString (quote : char, i, startP) =
         let
           val p1 = {byteOffset = #byteOffset startP + 1, bitOffset = 0, line = #line startP, column = #column startP + 1}
-          fun loop (j, q, acc) =
+          fun flushChunk (chunkStart, j, acc) =
+            if j > chunkStart then String.substring (input, chunkStart, j - chunkStart) :: acc
+            else acc
+          fun loop (j, chunkStart, q, acc) =
             if j >= n then
               XPathAst.fail ("XPST0003", "Unterminated string literal", SOME (mkSpan (startP, q)))
             else
@@ -177,19 +180,25 @@ struct
                   let val q1 = {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1}
                   in
                     if j + 1 < n andalso String.sub (input, j + 1) = quote then
-                      loop (j + 2, {byteOffset = #byteOffset q1 + 1, bitOffset = 0, line = #line q1, column = #column q1 + 1}, str quote :: acc)
+                      let
+                        val acc1 = str quote :: flushChunk (chunkStart, j, acc)
+                        val q2 = {byteOffset = #byteOffset q1 + 1, bitOffset = 0, line = #line q1, column = #column q1 + 1}
+                      in
+                        loop (j + 2, j + 2, q2, acc1)
+                      end
                     else
-                      ({kind = TStr (String.concat (List.rev acc)), span = mkSpan (startP, q1)}, j + 1, q1)
+                      let val acc1 = flushChunk (chunkStart, j, acc)
+                      in ({kind = TStr (String.concat (List.rev acc1)), span = mkSpan (startP, q1)}, j + 1, q1) end
                   end
                 else
                   case peekCp (j, q) of
                     SOME (cp, len) =>
-                      loop (j + len, advancePos (q, cp, len), String.substring (input, j, len) :: acc)
+                      loop (j + len, chunkStart, advancePos (q, cp, len), acc)
                   | NONE =>
                       XPathAst.fail ("XPST0003", "Unterminated string literal", SOME (mkSpan (startP, q)))
               end
         in
-          loop (i + 1, p1, [])
+          loop (i + 1, i + 1, p1, [])
         end
 
       fun scanNumber (i, startP) =
@@ -240,9 +249,11 @@ struct
           val kind =
             if isDbl then TDbl (parseDoubleLex (lex, sp))
             else if isDec0 then
-              case XdmDecimal.fromString lex of
-                SOME d => TDec d
-              | NONE => XPathAst.fail ("XPST0003", "Invalid decimal literal '" ^ lex ^ "'", SOME sp)
+              (case XdmDecimal.fromString lex of
+                 SOME d => TDec d
+               | NONE => XPathAst.fail ("XPST0003", "Invalid decimal literal '" ^ lex ^ "'", SOME sp))
+              handle XdmDecimal.DecimalOverflow =>
+                XPathAst.fail ("FOAR0002", "Decimal literal overflow", SOME sp)
             else
               case IntInf.fromString lex of
                 SOME iv => TInt iv
@@ -267,6 +278,10 @@ struct
                   let
                     val uri = normalizeUriWs (String.substring (input, i + 2, j - (i + 2)))
                     val qEndBrace = {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1}
+                    val () =
+                      if uri = "http://www.w3.org/2000/xmlns/" then
+                        XPathAst.fail ("XQST0070", "Forbidden xmlns namespace URI in BracedURILiteral", SOME (mkSpan (startP, qEndBrace)))
+                      else ()
                     val k = j + 1
                   in
                     if k < n andalso String.sub (input, k) = #"*" then
@@ -471,12 +486,15 @@ struct
     | RoleVar
     | RoleType
 
+  val maxParseDepth = 256
+
   type parser_env = {
     resolveNs : string -> string option,
     defaultElemNs : string option,
     defaultFuncNs : string,
     toks : token vector,
-    pos : int ref
+    pos : int ref,
+    depth : int ref
   }
 
   fun cur (env : parser_env) : token =
@@ -518,6 +536,53 @@ struct
 
   fun syntaxErr (env : parser_env, msg : string) : 'a =
     XPathAst.fail ("XPST0003", msg, SOME (#span (cur env)))
+
+  fun withDepth (env : parser_env, f : unit -> 'a) : 'a =
+    let
+      val d = #depth env
+      val curD = !d
+      val () =
+        if curD >= maxParseDepth then
+          syntaxErr (env, "XPath expression exceeds maximum nesting depth (" ^ Int.toString maxParseDepth ^ ")")
+        else ()
+      val () = d := curD + 1
+      val res = (f ()) handle ex => (d := curD; raise ex)
+      val () = d := curD
+    in
+      res
+    end
+
+  fun canFollowSeqType (k : tok_kind) : bool =
+    case k of
+      TEof => true
+    | TRParen => true
+    | TRBrack => true
+    | TRBrace => true
+    | TComma => true
+    | TColon => true
+    | TLBrace => true
+    | TPlus => true
+    | TMinus => true
+    | TStar => true
+    | TBar => true
+    | TBarBar => true
+    | TEq => true
+    | TNe => true
+    | TLt => true
+    | TLe => true
+    | TGt => true
+    | TGe => true
+    | TLtLt => true
+    | TGtGt => true
+    | TWord w =>
+        w = "and" orelse w = "or" orelse
+        w = "eq" orelse w = "ne" orelse w = "lt" orelse w = "le" orelse w = "gt" orelse w = "ge" orelse
+        w = "is" orelse w = "to" orelse
+        w = "div" orelse w = "idiv" orelse w = "mod" orelse
+        w = "union" orelse w = "intersect" orelse w = "except" orelse
+        w = "instance" orelse w = "then" orelse w = "else" orelse
+        w = "return" orelse w = "satisfies"
+    | _ => false
 
   fun expect (env : parser_env, expected : tok_kind, desc : string) : token =
     let val t = cur env
@@ -571,6 +636,7 @@ struct
   (* ---- KindTest & SequenceType ---- *)
 
   fun parseKindTest (env : parser_env) : XPathAst.kind_test =
+    withDepth (env, fn () =>
     let
       val t = bump env
       val name =
@@ -590,7 +656,7 @@ struct
               case #kind (cur env) of
                 TRParen => NONE
               | TWord w => (ignore (bump env); SOME w)
-              | TStr s => (ignore (bump env); SOME s)
+              | TStr s => (ignore (bump env); SOME (Ascii.trimWith isXmlSpaceByte s))
               | _ => syntaxErr (env, "Expected NCName or string literal in processing-instruction()")
             val _ = expect (env, TRParen, "')'")
           in
@@ -671,9 +737,10 @@ struct
             XPathAst.SchemaAttributeKind q
           end
       | _ => XPathAst.fail ("XPST0003", "Unknown kind test '" ^ name ^ "'", SOME (#span t))
-    end
+    end)
 
   fun parseItemType (env : parser_env) : XPathAst.item_type =
+    withDepth (env, fn () =>
     case (#kind (cur env), #kind (peekAt (env, 1))) of
       (TLParen, _) =>
         let
@@ -693,18 +760,21 @@ struct
               (ignore (bump env); ignore (expect (env, TRParen, "')'")); XPathAst.ItemFunctionAny)
           | _ =>
               let
-                fun parseParams acc =
+                fun parseParams () =
                   case #kind (cur env) of
-                    TRParen => (ignore (bump env); List.rev acc)
+                    TRParen => (ignore (bump env); [])
                   | _ =>
-                      let val st = parseSequenceTypeEnv env
-                      in
-                        case #kind (cur env) of
-                          TComma => (ignore (bump env); parseParams (st :: acc))
-                        | TRParen => (ignore (bump env); List.rev (st :: acc))
-                        | _ => syntaxErr (env, "Expected ',' or ')' in function type test")
-                      end
-                val ps = parseParams []
+                      let
+                        fun more acc =
+                          let val st = parseSequenceTypeEnv env
+                          in
+                            case #kind (cur env) of
+                              TComma => (ignore (bump env); more (st :: acc))
+                            | TRParen => (ignore (bump env); List.rev (st :: acc))
+                            | _ => syntaxErr (env, "Expected ',' or ')' in function type test")
+                          end
+                      in more [] end
+                val ps = parseParams ()
                 val _ = expectWord (env, "as")
                 val ret = parseSequenceTypeEnv env
               in
@@ -749,7 +819,7 @@ struct
         if isKindTestName w then XPathAst.ItemKind (parseKindTest env)
         else syntaxErr (env, "Unexpected '(' in ItemType after '" ^ w ^ "'")
     | _ =>
-        XPathAst.ItemAtomic (resolveEQName (env, RoleType))
+        XPathAst.ItemAtomic (resolveEQName (env, RoleType)))
 
   and parseSequenceTypeEnv (env : parser_env) : XPathAst.sequence_type =
     case (#kind (cur env), #kind (peekAt (env, 1))) of
@@ -762,8 +832,12 @@ struct
           val occ =
             case #kind (cur env) of
               TQuestion => (ignore (bump env); XPathAst.OccOpt)
-            | TStar => (ignore (bump env); XPathAst.OccStar)
-            | TPlus => (ignore (bump env); XPathAst.OccPlus)
+            | TStar =>
+                if canFollowSeqType (#kind (peekAt (env, 1))) then (ignore (bump env); XPathAst.OccStar)
+                else XPathAst.OccOne
+            | TPlus =>
+                if canFollowSeqType (#kind (peekAt (env, 1))) then (ignore (bump env); XPathAst.OccPlus)
+                else XPathAst.OccOne
             | _ => XPathAst.OccOne
         in
           (it, occ)
@@ -796,13 +870,14 @@ struct
     end
 
   and parseExprSingle (env : parser_env) : XPathAst.expr =
-    case (#kind (cur env), #kind (peekAt (env, 1))) of
-      (TWord "for", TDollar) => parseForExpr env
-    | (TWord "let", TDollar) => parseLetExpr env
-    | (TWord "some", TDollar) => parseQuantExpr (env, false)
-    | (TWord "every", TDollar) => parseQuantExpr (env, true)
-    | (TWord "if", TLParen) => parseIfExpr env
-    | _ => parseOrExpr env
+    withDepth (env, fn () =>
+      case (#kind (cur env), #kind (peekAt (env, 1))) of
+        (TWord "for", TDollar) => parseForExpr env
+      | (TWord "let", TDollar) => parseLetExpr env
+      | (TWord "some", TDollar) => parseQuantExpr (env, false)
+      | (TWord "every", TDollar) => parseQuantExpr (env, true)
+      | (TWord "if", TLParen) => parseIfExpr env
+      | _ => parseOrExpr env)
 
   and parseForExpr (env : parser_env) : XPathAst.expr =
     let
@@ -1031,24 +1106,25 @@ struct
   and parseArgumentList (env : parser_env) : XPathAst.arg list =
     let
       val _ = expect (env, TLParen, "'('")
-      fun loop acc =
-        case #kind (cur env) of
-          TRParen => (ignore (bump env); List.rev acc)
-        | _ =>
-            let
-              val a =
-                if isTok (#kind (cur env), TQuestion) then
-                  (ignore (bump env); XPathAst.ArgPlaceholder)
-                else
-                  XPathAst.ArgExpr (parseExprSingle env)
-            in
-              case #kind (cur env) of
-                TComma => (ignore (bump env); loop (a :: acc))
-              | TRParen => (ignore (bump env); List.rev (a :: acc))
-              | _ => syntaxErr (env, "Expected ',' or ')' in argument list")
-            end
     in
-      loop []
+      case #kind (cur env) of
+        TRParen => (ignore (bump env); [])
+      | _ =>
+          let
+            fun more acc =
+              let
+                val a =
+                  if isTok (#kind (cur env), TQuestion) then
+                    (ignore (bump env); XPathAst.ArgPlaceholder)
+                  else
+                    XPathAst.ArgExpr (parseExprSingle env)
+              in
+                case #kind (cur env) of
+                  TComma => (ignore (bump env); more (a :: acc))
+                | TRParen => (ignore (bump env); List.rev (a :: acc))
+                | _ => syntaxErr (env, "Expected ',' or ')' in argument list")
+              end
+          in more [] end
     end
 
   and parseArrowExpr (env : parser_env) : XPathAst.expr =
@@ -1086,10 +1162,21 @@ struct
     end
 
   and parseUnaryExpr (env : parser_env) : XPathAst.expr =
-    case #kind (cur env) of
-      TPlus => (ignore (bump env); XPathAst.EUnary (true, parseUnaryExpr env))
-    | TMinus => (ignore (bump env); XPathAst.EUnary (false, parseUnaryExpr env))
-    | _ => parseSimpleMapExpr env
+    let
+      fun collect (cnt, acc) =
+        case #kind (cur env) of
+          TPlus =>
+            if cnt >= maxParseDepth then
+              syntaxErr (env, "XPath expression exceeds maximum nesting depth (" ^ Int.toString maxParseDepth ^ ")")
+            else (ignore (bump env); collect (cnt + 1, true :: acc))
+        | TMinus =>
+            if cnt >= maxParseDepth then
+              syntaxErr (env, "XPath expression exceeds maximum nesting depth (" ^ Int.toString maxParseDepth ^ ")")
+            else (ignore (bump env); collect (cnt + 1, false :: acc))
+        | _ => List.foldl (fn (isPlus, e) => XPathAst.EUnary (isPlus, e)) (parseSimpleMapExpr env) acc
+    in
+      collect (0, [])
+    end
 
   and parseSimpleMapExpr (env : parser_env) : XPathAst.expr =
     let
@@ -1395,26 +1482,29 @@ struct
       val sp = #span (cur env)
       val _ = bump env (* function *)
       val _ = expect (env, TLParen, "'('")
-      fun parseParams acc =
+      fun parseParams () =
         case #kind (cur env) of
-          TRParen => (ignore (bump env); List.rev acc)
+          TRParen => (ignore (bump env); [])
         | _ =>
             let
-              val v = parseVarName env
-              val tyOpt =
-                if matchWord (env, "as") then SOME (parseSequenceTypeEnv env)
-                else NONE
-              val () =
-                if List.exists (fn (v', _) => XmlName.equalExpanded (v', v)) acc then
-                  XPathAst.fail ("XQST0039", "Duplicate parameter name '$" ^ #localName v ^ "' in inline function", SOME sp)
-                else ()
-            in
-              case #kind (cur env) of
-                TComma => (ignore (bump env); parseParams ((v, tyOpt) :: acc))
-              | TRParen => (ignore (bump env); List.rev ((v, tyOpt) :: acc))
-              | _ => syntaxErr (env, "Expected ',' or ')' in inline function parameter list")
-            end
-      val params = parseParams []
+              fun more acc =
+                let
+                  val v = parseVarName env
+                  val tyOpt =
+                    if matchWord (env, "as") then SOME (parseSequenceTypeEnv env)
+                    else NONE
+                  val () =
+                    if List.exists (fn (v', _) => XmlName.equalExpanded (v', v)) acc then
+                      XPathAst.fail ("XQST0039", "Duplicate parameter name '$" ^ #localName v ^ "' in inline function", SOME sp)
+                    else ()
+                in
+                  case #kind (cur env) of
+                    TComma => (ignore (bump env); more ((v, tyOpt) :: acc))
+                  | TRParen => (ignore (bump env); List.rev ((v, tyOpt) :: acc))
+                  | _ => syntaxErr (env, "Expected ',' or ')' in inline function parameter list")
+                end
+            in more [] end
+      val params = parseParams ()
       val retOpt =
         if matchWord (env, "as") then SOME (parseSequenceTypeEnv env)
         else NONE
@@ -1432,41 +1522,47 @@ struct
       val sp = #span (cur env)
       val _ = bump env (* map *)
       val _ = expect (env, TLBrace, "'{'")
-      fun loop acc =
+      val entries =
         case #kind (cur env) of
-          TRBrace => (ignore (bump env); List.rev acc)
+          TRBrace => (ignore (bump env); [])
         | _ =>
             let
-              val k = parseExprSingle env
-              val _ = expect (env, TColon, "':'")
-              val v = parseExprSingle env
-            in
-              case #kind (cur env) of
-                TComma => (ignore (bump env); loop ((k, v) :: acc))
-              | TRBrace => (ignore (bump env); List.rev ((k, v) :: acc))
-              | _ => syntaxErr (env, "Expected ',' or '}' in map constructor")
-            end
+              fun more acc =
+                let
+                  val k = parseExprSingle env
+                  val _ = expect (env, TColon, "':'")
+                  val v = parseExprSingle env
+                in
+                  case #kind (cur env) of
+                    TComma => (ignore (bump env); more ((k, v) :: acc))
+                  | TRBrace => (ignore (bump env); List.rev ((k, v) :: acc))
+                  | _ => syntaxErr (env, "Expected ',' or '}' in map constructor")
+                end
+            in more [] end
     in
-      XPathAst.ESpanned (XPathAst.EMapCtor (loop []), sp)
+      XPathAst.ESpanned (XPathAst.EMapCtor entries, sp)
     end
 
   and parseSquareArrayConstructor (env : parser_env) : XPathAst.expr =
     let
       val sp = #span (cur env)
       val _ = bump env (* [ *)
-      fun loop acc =
+      val elems =
         case #kind (cur env) of
-          TRBrack => (ignore (bump env); List.rev acc)
+          TRBrack => (ignore (bump env); [])
         | _ =>
-            let val e = parseExprSingle env
-            in
-              case #kind (cur env) of
-                TComma => (ignore (bump env); loop (e :: acc))
-              | TRBrack => (ignore (bump env); List.rev (e :: acc))
-              | _ => syntaxErr (env, "Expected ',' or ']' in array constructor")
-            end
+            let
+              fun more acc =
+                let val e = parseExprSingle env
+                in
+                  case #kind (cur env) of
+                    TComma => (ignore (bump env); more (e :: acc))
+                  | TRBrack => (ignore (bump env); List.rev (e :: acc))
+                  | _ => syntaxErr (env, "Expected ',' or ']' in array constructor")
+                end
+            in more [] end
     in
-      XPathAst.ESpanned (XPathAst.EArraySquare (loop []), sp)
+      XPathAst.ESpanned (XPathAst.EArraySquare elems, sp)
     end
 
   and parseCurlyArrayConstructor (env : parser_env) : XPathAst.expr =
@@ -1492,7 +1588,8 @@ struct
         defaultElemNs = #defaultElementNs sc,
         defaultFuncNs = #defaultFunctionNs sc,
         toks = toks,
-        pos = ref 0
+        pos = ref 0,
+        depth = ref 0
       }
       val e = parseExpr env
       val () =
@@ -1518,7 +1615,8 @@ struct
         defaultElemNs = NONE,
         defaultFuncNs = XPathAst.fnNs,
         toks = toks,
-        pos = ref 0
+        pos = ref 0,
+        depth = ref 0
       }
       val st = parseSequenceTypeEnv env
       val () =

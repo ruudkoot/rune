@@ -152,7 +152,11 @@ struct
     | MdAst.List {ordered, start, tight, items, ...} =>
         let
           fun marker i = if ordered then Int.toString (start + i) ^ ". " else "- "
-          val w = List.foldl (fn (i, m) => Int.max (m, String.size (marker i))) 0 (List.tabulate (List.length items, fn i => i))
+          val nItems = List.length items
+          val w =
+            if not ordered then 2
+            else if nItems = 0 then 0
+            else Int.max (String.size (marker 0), String.size (marker (nItems - 1)))
           fun renderItem (i, {checked, blocks = bs, ...} : MdAst.list_item) =
             let
               val chkDoc =
@@ -166,18 +170,31 @@ struct
                         :: chkDoc
                         @ [P.nest (w + extraW) (sep (if tight then [P.hardline] else [P.hardline, P.hardline]) (List.map blockDoc bs))])
             end
+          fun mapIdx (_, [], acc) = List.rev acc
+            | mapIdx (i, x :: xs, acc) = mapIdx (i + 1, xs, renderItem (i, x) :: acc)
         in
           sep (if tight then [P.hardline] else [P.hardline, P.hardline])
-              (List.tabulate (List.length items, fn i => renderItem (i, List.nth (items, i))))
+              (mapIdx (0, items, []))
         end
     | MdAst.Table {header, rows, ...} =>
         let
           val all = header :: rows
           val texts = List.map (List.map (fn c => Ascii.trimWith MdUnicode.isAsciiWhite (MdAst.plainText c))) all
           val cols = List.length header
-          val widths =
-            List.tabulate (cols, fn k =>
-              List.foldl (fn (r, m) => Int.max (m, DisplayWidth.columns (List.nth (r, k)) handle Subscript => m)) 1 texts)
+          val widthArr = Array.array (cols, 1)
+          val () =
+            List.app (fn r =>
+              let
+                fun go (_, []) = ()
+                  | go (k, t :: ts) =
+                      if k >= cols then ()
+                      else
+                        let val dw = DisplayWidth.columns t in
+                          if dw > Array.sub (widthArr, k) then Array.update (widthArr, k, dw) else ();
+                          go (k + 1, ts)
+                        end
+              in go (0, r) end) texts
+          val widths = List.tabulate (cols, fn k => Array.sub (widthArr, k))
           fun cell (t, w) = t ^ CharVector.tabulate (Int.max (0, w - DisplayWidth.columns t), fn _ => #" ")
           fun row r = P.text (Ascii.trimRightWith MdUnicode.isAsciiWhite (String.concatWith "  " (ListPair.map cell (r, widths))))
           val rule = P.annotate (Ruler, P.text (String.concatWith "  " (List.map (fn w => CharVector.tabulate (w, fn _ => #"-")) widths)))

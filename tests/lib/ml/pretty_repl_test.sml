@@ -335,6 +335,86 @@ struct
           {names = NONE, sampleIdx = 2, explanation = shap})
     end
 
+  fun hasUnsafeControl (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp i =
+        if i >= n then false
+        else
+          let val b = Char.ord (String.sub (s, i))
+          in
+            if (b < 32 andalso b <> 10) orelse b = 127 then true
+            else if b = 194 andalso i + 1 < n then
+              let val b2 = Char.ord (String.sub (s, i + 1))
+              in (b2 >= 128 andalso b2 <= 159) orelse lp (i + 1) end
+            else lp (i + 1)
+          end
+    in
+      lp 0
+    end
+
+  fun testSanitizationAndNanSafety () =
+    let
+      val nan = 0.0 / 0.0
+      val opts = MlPretty.defaultOptions
+      val evilName = "a\027[31mb\rc\td\ne\194\155f"
+      val expectedClean = "a [31mb c d e f"
+      val cvStr = MlPretty.render 80 (MlPretty.docCvScores opts {
+        name = evilName,
+        scores = Tensor.fromList TensorDtype.f64 ([3], [0.8, nan, 0.9])
+      })
+      val cvHugeStr = MlPretty.render 80 (MlPretty.docCvScores opts {
+        name = "huge\194\027x",
+        scores = Tensor.fromList TensorDtype.f64 ([2], [1.0e200, 2.0e200])
+      })
+      val hpoFake : MlHpo.hpo_result = {
+        bestParams = [(evilName, MlHpo.ParamStr evilName)],
+        bestScore = 0.9,
+        cvResults = [{
+          params = [(evilName, MlHpo.ParamStr evilName)],
+          meanScore = 0.9,
+          stdScore = 0.01,
+          rank = 1
+        }]
+      }
+      val hpoStr = MlPretty.render 80 (MlPretty.docHpoResult opts hpoFake)
+      val impStr = MlPretty.render 80 (MlPretty.docFeatureImportances opts {
+        names = SOME (Vector.fromList [evilName, "clean", "nan_feat"]),
+        importances = Tensor.fromList TensorDtype.f64 ([3], [0.6, 0.4, nan])
+      })
+      val shapEdge = {
+        baseValues = Tensor.scalar TensorDtype.f64 1.0,
+        values = Tensor.fromList TensorDtype.f64 ([1, 3], [0.5, ~1.0e~16, nan])
+      }
+      val shapStr = MlPretty.render 80 (MlPretty.docShap opts {
+        names = SOME (Vector.fromList [evilName, "tiny_neg", "nan_f"]),
+        sampleIdx = 0,
+        explanation = shapEdge
+      })
+    in
+      check ("cv-sanitize-and-nan",
+        not (hasUnsafeControl cvStr)
+        andalso containsSub expectedClean cvStr
+        andalso containsSub "nan" cvStr);
+      check ("cv-huge-scale-finite-and-raw-c2-esc",
+        not (hasUnsafeControl cvHugeStr)
+        andalso not (containsSub "nan" cvHugeStr)
+        andalso not (containsSub "inf" cvHugeStr));
+      check ("hpo-sanitize-param-key-and-value",
+        not (hasUnsafeControl hpoStr)
+        andalso containsSub expectedClean hpoStr);
+      check ("imp-sanitize-and-nan-safe-sort",
+        not (hasUnsafeControl impStr)
+        andalso containsSub expectedClean impStr
+        andalso containsSub "nan" impStr);
+      check ("shap-sanitize-tiny-neg-zero-and-nan",
+        not (hasUnsafeControl shapStr)
+        andalso containsSub expectedClean shapStr
+        andalso containsSub "+0.0000" shapStr
+        andalso not (containsSub "-0.0000" shapStr)
+        andalso containsSub "nan" shapStr)
+    end
+
   val tests =
     Test.describe "ml/pretty_repl"
       [Test.it "confusion-matrix-and-class-report" testConfusionMatrixAndReport,
@@ -342,7 +422,8 @@ struct
        Test.it "decision-trees-and-gbdt" testTreeAndGbdt,
        Test.it "models-importances-and-shap" testModelsImportancesAndShap,
        Test.it "ml-repl-printers-and-options" testMlReplHooks,
-       Test.it "validation-errors" testValidationErrors]
+       Test.it "validation-errors" testValidationErrors,
+       Test.it "sanitization-and-nan-safety" testSanitizationAndNanSafety]
 end
 
 structure MlPrettyReplTestsMain =

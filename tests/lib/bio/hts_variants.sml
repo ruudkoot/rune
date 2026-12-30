@@ -1,5 +1,5 @@
 (* libraries: test/unit compress io bio bio/io *)
-(* Unit tests for BioSam, BioBam, BioVcf, BioBcf, BioPaf, BioGfa, BioPileup, and BioPopGen. *)
+(* Unit tests for BioSam, BioBam, BioVcf, BioBcf, BioBigWig, BioPaf, BioGfa, BioPileup, and BioPopGen. *)
 structure BioHtsVariantsTests =
 struct
   val check = Expect.that
@@ -540,6 +540,46 @@ struct
 
       val eng2 = BioPileup.openEngine cfg {header = hdr, nextRecord = streamFrom reads ()}
       val depthSum = BioPileup.summarizeDepth {thresholds = [1, 3, 5]} (eng2, mkReg ("chr1", "0", "10", BioCoord.Unstranded))
+
+      (* Audit regressions: GQ delta on unnormalized PL, invalid CIGAR op <= 0, huge indel lookahead OOM bomb *)
+      val shiftedCall : BioPileup.locus_call = {
+        chrom = "chr1",
+        pos = BioCoord.posFromZero (i64 "2"),
+        refBase = #"G",
+        altBases = [#"A"],
+        depth = 4,
+        consensusBase = #"G",
+        phredLikelihoods = [10, 25, 80],
+        qualPhred = 15.0
+      }
+      val shiftedVcf = BioPileup.locusCallToVcf (vcfHdr, "S1", shiftedCall)
+      val shiftedGq =
+        case List.find (fn (k, _) => k = "GQ") (Vector.sub (#samples shiftedVcf, 0)) of
+          SOME (_, BioPopGen.ValInts [SOME g]) => g
+        | _ => ~1
+      val badZeroCigarRead : BioSam.record = {
+        qname = "badZero", flag = 0w0, refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "0")), mapq = SOME 60,
+        cigar = [BioAlign.Match 0],
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna ""),
+        qual = NONE, aux = []
+      }
+      val bombIndelRead : BioSam.record = {
+        qname = "bombDel", flag = 0w0, refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "0")), mapq = SOME 60,
+        cigar = [BioAlign.Match 1, BioAlign.Del 500000000],
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna "A"),
+        qual = SOME (BioSeq.qualFromString BioSeq.Phred33 "I"),
+        aux = []
+      }
+      val cfgNoRef : BioPileup.config = {
+        minMapq = 0, minBaseQual = 13,
+        excludeFlags = #excludeFlags BioPileup.defaultConfig,
+        maxDepth = 100, skipZeroDepth = true,
+        reference = NONE
+      }
       val () = BioFasta.closeIndexed fasta
     in
       check ("BioPileup column count and indelAfter",
@@ -548,10 +588,21 @@ struct
       check ("BioPileup diploid PL calling & locusCallToVcf",
              #depth col2 = 4
              andalso #consensusBase lc = #"A"
-             andalso #refAllele vcfRec = "G");
+             andalso #refAllele vcfRec = "G"
+             andalso shiftedGq = 15);
       check ("BioPileup summarizeDepth",
              #coveredBases depthSum = i64 "6"
-             andalso #maxDepth depthSum = 4)
+             andalso #maxDepth depthSum = 4);
+      Expect.raises ("BioPileup rejects zero-length CIGAR op",
+        isBioErrorKind BioError.Format,
+        fn () => BioPileup.nextColumn (BioPileup.openEngine cfgNoRef {
+          header = hdr, nextRecord = streamFrom [badZeroCigarRead] ()
+        }));
+      Expect.raises ("BioPileup rejects huge untrusted deletion lookahead before allocation",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => BioPileup.nextColumn (BioPileup.openEngine cfgNoRef {
+          header = hdr, nextRecord = streamFrom [bombIndelRead] ()
+        }))
     end
 
   (* ---- 6. BioPopGen ---- *)
@@ -591,6 +642,9 @@ struct
         minMaf = 0.05
       } recs
       val lam = BioPopGen.genomicInflationLambda (Vector.fromList [0.5, 0.5, 0.5, 0.1])
+      val lam15 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~15])
+      val lam20 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~20])
+      val lam50 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~50])
     in
       check ("BioPopGen hweExact KATs and N=10^6 without overflow",
              approxTol 1.0E~6 (pPerf, 1.0)
@@ -606,12 +660,429 @@ struct
              andalso #weirCockerham fstRes > 0.2
              andalso #hudson fstRes > 0.2
              andalso (case ldRes of SOME l => #rSquared l > 0.3 | NONE => false));
-      check ("BioPopGen GWAS quantitative, case-control, and lambda_GC",
+      check ("BioPopGen GWAS quantitative, case-control, and extreme-p lambda_GC",
              List.length gwasQ = 3
              andalso #beta (List.nth (gwasQ, 2)) > 0.5
              andalso List.length gwasCC = 3
              andalso #pValue (List.nth (gwasCC, 2)) < 0.05
-             andalso lam >= 0.0)
+             andalso lam >= 0.0
+             andalso approxTol 1.0E~9 (lam15, 141.625203535724)
+             andalso approxTol 1.0E~9 (lam20, 191.591020189652)
+             andalso approxTol 1.0E~9 (lam50, 493.222210655622))
+    end
+
+  (* ---- 7. Slice B Audit Regressions (BioSam, BioBam, BioVcf, BioBcf, BioBigWig) ---- *)
+  fun testSliceBAuditRegressions () =
+    let
+      (* 7a. BioSam strict float/header/field/aux/writer validation *)
+      val samSciText =
+        "@HD\tVN:1.6\n" ^
+        "@SQ\tSN:chr1\tLN:1000\n" ^
+        "r1\t0\tchr1\t10\t60\t4M\t*\t0\t0\tACGT\tIIII\tXF:f:1.e5\tXG:f:1.\tXH:f:.5\tXA:B:f,1.e2,2.5e-1\n"
+      val srSci = BioSam.openReader BioSam.defaultReadConfig (ByteSource.fromBytes (Byte.stringToBytes samSciText))
+      val rSci = valOf (BioSam.nextRecord srSci)
+      val () = BioSam.closeReader srSci
+
+      val xfVal =
+        case BioSam.findAux (rSci, "XF") of SOME (BioSam.AuxFloat x) => x | _ => ~1.0
+      val xgVal =
+        case BioSam.findAux (rSci, "XG") of SOME (BioSam.AuxFloat x) => x | _ => ~1.0
+      val xhVal =
+        case BioSam.findAux (rSci, "XH") of SOME (BioSam.AuxFloat x) => x | _ => ~1.0
+      val xaVals =
+        case BioSam.findAux (rSci, "XA") of
+          SOME (BioSam.AuxArray (BioSam.ArrF32 v)) =>
+            Vector.length v = 2 andalso approx (Vector.sub (v, 0), 100.0) andalso approx (Vector.sub (v, 1), 0.25)
+        | _ => false
+
+      fun parseSamOne txt =
+        let
+          val r = BioSam.openReader BioSam.defaultReadConfig (ByteSource.fromBytes (Byte.stringToBytes txt))
+          val res = BioSam.nextRecord r
+          val () = BioSam.closeReader r
+        in
+          res
+        end
+
+      val baseSamHdr = "@HD\tVN:1.6\n@SQ\tSN:chr1\tLN:1000\n"
+      val hdrObj = BioSam.parseHeader BioSam.defaultReadConfig baseSamHdr
+
+      val () = Expect.raises ("BioSam rejects trailing junk in f: tag",
+        isBioErrorKind BioError.Format,
+        fn () => parseSamOne (baseSamHdr ^ "r1\t0\tchr1\t10\t60\t4M\t*\t0\t0\tACGT\tIIII\tXF:f:1.2.3\n"))
+      val () = Expect.raises ("BioSam rejects misplaced @HD after @SQ",
+        isBioErrorKind BioError.Format,
+        fn () => BioSam.parseHeader BioSam.defaultReadConfig "@SQ\tSN:chr1\tLN:1000\n@HD\tVN:1.6\n")
+      val () = Expect.raises ("BioSam rejects QNAME containing @",
+        isBioErrorKind BioError.Format,
+        fn () => parseSamOne (baseSamHdr ^ "@bad\t0\tchr1\t10\t60\t4M\t*\t0\t0\tACGT\tIIII\n"))
+      val () = Expect.raises ("BioSam rejects RNEXT='=' when RNAME='*'",
+        isBioErrorKind BioError.Format,
+        fn () => parseSamOne (baseSamHdr ^ "r1\t4\t*\t0\t0\t*\t=\t0\t0\tACGT\tIIII\n"))
+      val () = Expect.raises ("BioSam rejects QUAL without SEQ",
+        isBioErrorKind BioError.Format,
+        fn () => parseSamOne (baseSamHdr ^ "r1\t4\t*\t0\t0\t*\t*\t0\t0\t*\tIIII\n"))
+      val () = Expect.raises ("BioSam rejects duplicate aux tag in Strict mode",
+        isBioErrorKind BioError.Format,
+        fn () => parseSamOne (baseSamHdr ^ "r1\t0\tchr1\t10\t60\t4M\t*\t0\t0\tACGT\tIIII\tNM:i:1\tNM:i:2\n"))
+      val () = Expect.raises ("BioSam.writeRecord rejects empty qname",
+        isBioErrorKind BioError.Format,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+            val w = BioSam.openWriter (hdrObj, sk)
+          in
+            BioSam.writeRecord (w, {
+              qname = "", flag = BioSam.flagUnmapped, refId = NONE, pos = NONE,
+              mapq = NONE, cigar = [], mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+              seq = NONE, qual = NONE, aux = []
+            })
+          end)
+      val () = Expect.raises ("BioSam.writeRecord rejects mapq=255",
+        isBioErrorKind BioError.Format,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+            val w = BioSam.openWriter (hdrObj, sk)
+          in
+            BioSam.writeRecord (w, {
+              qname = "r1", flag = 0w0, refId = SOME 0, pos = SOME (BioCoord.posFromZero (i64 "0")),
+              mapq = SOME 255, cigar = [BioSam.Match 4], mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+              seq = SOME (BioSeq.fromString BioSeq.Dna "ACGT"), qual = NONE, aux = []
+            })
+          end)
+
+      (* 7b. BioBam: long CIGAR with dummy 0S (lSeq=0) & flagstat properlyPaired with mateUnmapped & ArrI8 bounds *)
+      val bigHdr = BioSam.parseHeader BioSam.defaultReadConfig "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:200000\n"
+      fun mkDels (0, acc) = acc
+        | mkDels (n, acc) = mkDels (n - 1, BioSam.Del 1 :: acc)
+      val longDelCigar = mkDels (66000, [])
+      val longDelRec : BioSam.record = {
+        qname = "longDelNoSeq",
+        flag = 0w0,
+        refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "5")),
+        mapq = SOME 60,
+        cigar = longDelCigar,
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = NONE, qual = NONE, aux = []
+      }
+      val (ldSink, getLdBam) = ByteSink.toBytes ()
+      val ldw = BioBam.openWriter BioBam.defaultWriteConfig (bigHdr, ldSink)
+      val () = BioBam.writeRecord (ldw, longDelRec)
+      val _ = BioBam.finishWriter ldw
+      val ldr = BioBam.openReader BioBam.defaultReadConfig (ByteSource.fromBytes (getLdBam ()))
+      val ldBack = valOf (BioBam.nextRecord ldr)
+      val () = BioBam.closeReader ldr
+
+      (* flagstat properlyPaired must require mate mapped *)
+      val singletonProper : BioSam.record = {
+        qname = "badPair",
+        flag = Word16.orb (BioSam.flagPaired,
+                 Word16.orb (BioSam.flagProperPair, BioSam.flagMateUnmapped)),
+        refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "10")),
+        mapq = SOME 60,
+        cigar = [BioSam.Match 4],
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna "ACGT"),
+        qual = NONE, aux = []
+      }
+      val (fsSink, getFsBam) = ByteSink.toBytes ()
+      val fsw = BioBam.openWriter BioBam.defaultWriteConfig (hdrObj, fsSink)
+      val () = BioBam.writeRecord (fsw, singletonProper)
+      val _ = BioBam.finishWriter fsw
+      val fsr = BioBam.openReader BioBam.defaultReadConfig (ByteSource.fromBytes (getFsBam ()))
+      val fsSingle = BioBam.computeFlagstat fsr
+      val () = BioBam.closeReader fsr
+
+      val () = Expect.raises ("BioBam.writeRecord rejects out-of-range ArrI8",
+        isBioErrorKind BioError.Format,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+            val w = BioBam.openWriter BioBam.defaultWriteConfig (hdrObj, sk)
+          in
+            BioBam.writeRecord (w, {
+              qname = "r1", flag = BioSam.flagUnmapped, refId = NONE, pos = NONE,
+              mapq = NONE, cigar = [], mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+              seq = NONE, qual = NONE,
+              aux = [("XA", BioSam.AuxArray (BioSam.ArrI8 (Vector.fromList [200])))]
+            })
+          end)
+
+      (* 7c. BioVcf: scientific float "1.e5", ValChars with '"' and '\\', FORMAT Flag rejection *)
+      val vcfRegText =
+        "##fileformat=VCFv4.3\n" ^
+        "##contig=<ID=chr1,length=100000>\n" ^
+        "##FILTER=<ID=PASS,Description=\"Pass\">\n" ^
+        "##INFO=<ID=AF,Number=1,Type=Float,Description=\"AF\">\n" ^
+        "##INFO=<ID=CH,Number=2,Type=Character,Description=\"Chars\">\n" ^
+        "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"GT\">\n" ^
+        "##FORMAT=<ID=FC,Number=1,Type=Character,Description=\"FmtChar\">\n" ^
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n" ^
+        "chr1\t10\t.\tA\tG\t1.e5\tPASS\tAF=1.e-2;CH=\",\\\tGT:FC\t.:\\\t0/1:\"\n"
+      val vrReg = BioVcf.openReader BioVcf.defaultReadConfig (ByteSource.fromBytes (Byte.stringToBytes vcfRegText))
+      val vcfRegHdr = BioVcf.headerOf vrReg
+      val vReg = valOf (BioVcf.nextRecord vrReg)
+      val () = BioVcf.closeReader vrReg
+
+      val (vwSink, getVcfRound) = ByteSink.toBytes ()
+      val vw = BioVcf.openWriter (vcfRegHdr, vwSink)
+      val () = BioVcf.writeRecord (vw, vReg)
+      val () = BioVcf.closeWriter vw
+      val vrReg2 = BioVcf.openReader BioVcf.defaultReadConfig (ByteSource.fromBytes (getVcfRound ()))
+      val vReg2 = valOf (BioVcf.nextRecord vrReg2)
+      val () = BioVcf.closeReader vrReg2
+
+      val vcfQualOk =
+        case #qual vReg2 of SOME q => approx (q, 100000.0) | NONE => false
+      val vcfAfOk =
+        case BioVcf.findInfo (vReg2, "AF") of
+          SOME (BioVcf.ValFloats [SOME x]) => approx (x, 0.01)
+        | _ => false
+      val vcfCharsOk =
+        case BioVcf.findInfo (vReg2, "CH") of
+          SOME (BioVcf.ValChars [SOME #"\"", SOME #"\\"]) => true
+        | _ => false
+      val vcfFmtCharsOk =
+        (case BioVcf.findSampleFormat (vReg2, 0, "FC") of SOME (BioVcf.ValChars [SOME #"\\"]) => true | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (vReg2, 1, "FC") of SOME (BioVcf.ValChars [SOME #"\""]) => true | _ => false)
+
+      val () = Expect.raises ("BioVcf rejects trailing junk in QUAL float",
+        isBioErrorKind BioError.Format,
+        fn () =>
+          let
+            val bad =
+              "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=100>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n" ^
+              "chr1\t10\t.\tA\tG\t1.2.3\tPASS\t.\n"
+            val r = BioVcf.openReader BioVcf.defaultReadConfig (ByteSource.fromBytes (Byte.stringToBytes bad))
+          in
+            ignore (BioVcf.nextRecord r); BioVcf.closeReader r
+          end)
+      val () = Expect.raises ("BioVcf rejects Type=Flag in FORMAT",
+        isBioErrorKind BioError.Format,
+        fn () => BioVcf.parseHeader BioVcf.defaultReadConfig
+          "##fileformat=VCFv4.3\n##FORMAT=<ID=FL,Number=0,Type=Flag,Description=\"bad\">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+      val () = Expect.raises ("BioVcf rejects INFO Type=Flag with Number<>0",
+        isBioErrorKind BioError.Format,
+        fn () => BioVcf.parseHeader BioVcf.defaultReadConfig
+          "##fileformat=VCFv4.3\n##INFO=<ID=FL,Number=1,Type=Flag,Description=\"bad\">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+
+      (* 7d. BioBcf: BCF 2.1 magic, mixed-ploidy missing GT, CHAR 0x07 missing, INT32 sentinel rejection, CSI spanning-tile query *)
+      val bcfHdrText =
+        "##fileformat=VCFv4.3\n" ^
+        "##contig=<ID=chr1,length=100000>\n" ^
+        "##contig=<ID=chr2,length=50000,IDX=5>\n" ^
+        "##FILTER=<ID=PASS,Description=\"Pass\">\n" ^
+        "##INFO=<ID=END,Number=1,Type=Integer,Description=\"End\">\n" ^
+        "##INFO=<ID=CI,Number=1,Type=Integer,Description=\"Int\">\n" ^
+        "##INFO=<ID=CH,Number=2,Type=Character,Description=\"Chars\">\n" ^
+        "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"GT\">\n" ^
+        "##FORMAT=<ID=FC,Number=1,Type=Character,Description=\"FmtChar\">\n" ^
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n"
+      val bcfHdr = BioVcf.parseHeader BioVcf.defaultReadConfig bcfHdrText
+      val spanDel : BioVcf.record = {
+        chrom = "chr1",
+        pos = BioCoord.posFromZero (i64 "16000"),
+        ids = [],
+        refAllele = "A",
+        altAlleles = [BioVcf.AltSymbolic "DEL"],
+        qual = SOME 40.0,
+        filters = ["PASS"],
+        info = [
+          ("END", BioVcf.ValInts [SOME 17000]),
+          ("CH", BioVcf.ValChars [NONE, SOME #"\""])
+        ],
+        formatKeys = ["GT", "FC"],
+        samples = Vector.fromList [
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype ".")),
+           ("FC", BioVcf.ValChars [NONE])],
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype "0/1")),
+           ("FC", BioVcf.ValChars [SOME #"\\"])]
+        ]
+      }
+      val tile1Snv : BioVcf.record = {
+        chrom = "chr1",
+        pos = BioCoord.posFromZero (i64 "17500"),
+        ids = [],
+        refAllele = "C",
+        altAlleles = [BioVcf.AltBases "T"],
+        qual = SOME 50.0,
+        filters = ["PASS"],
+        info = [],
+        formatKeys = ["GT", "FC"],
+        samples = Vector.fromList [
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype "./.")),
+           ("FC", BioVcf.ValChars [SOME #"x"])],
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype "./1")),
+           ("FC", BioVcf.ValChars [NONE])]
+        ]
+      }
+      val idx5Snv : BioVcf.record = {
+        chrom = "chr2",
+        pos = BioCoord.posFromZero (i64 "500"),
+        ids = [],
+        refAllele = "G",
+        altAlleles = [BioVcf.AltBases "A"],
+        qual = SOME 60.0,
+        filters = ["PASS"],
+        info = [],
+        formatKeys = ["GT", "FC"],
+        samples = Vector.fromList [
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype "0")),
+           ("FC", BioVcf.ValChars [SOME #"a"])],
+          [("GT", BioVcf.ValGenotype (BioVcf.parseGenotype "1")),
+           ("FC", BioVcf.ValChars [SOME #"b"])]
+        ]
+      }
+      val (bcfSink, getBcfBytes) = ByteSink.toBytes ()
+      val bcfw = BioBcf.openWriter {level = Deflate.Default, buildCsi = SOME {minShift = 14, depth = 5}} (bcfHdr, bcfSink)
+      val () = List.app (fn r => BioBcf.writeRecord (bcfw, r)) [spanDel, tile1Snv, idx5Snv]
+      val bcfCsi = valOf (BioBcf.finishWriter bcfw)
+      val bcfBytes = getBcfBytes ()
+
+      val bcfr = BioBcf.openReader BioBcf.defaultReadConfig (ByteSource.fromBytes bcfBytes)
+      val bRec1 = valOf (BioBcf.nextRecord bcfr)
+      val bRec2 = valOf (BioBcf.nextRecord bcfr)
+      val bRec3 = valOf (BioBcf.nextRecord bcfr)
+      (* Query tile 1 [16400, 16500): must return spanDel which started in tile 0 and crosses 16384! *)
+      val spanHits = BioBcf.queryRegion (bcfr, bcfCsi, mkReg ("chr1", "16400", "16500", BioCoord.Unstranded))
+      val () = BioBcf.closeReader bcfr
+
+      (* Also verify buildCsi produces the same spanning-tile hit *)
+      val bcfCsiScan = BioBcf.buildCsi BioBcf.defaultReadConfig {minShift = 14, depth = 5} (ByteSource.fromBytes bcfBytes)
+      val bcfrScan = BioBcf.openReader BioBcf.defaultReadConfig (ByteSource.fromBytes bcfBytes)
+      val spanHitsScan = BioBcf.queryRegion (bcfrScan, bcfCsiScan, mkReg ("chr1", "16400", "16500", BioCoord.Unstranded))
+      val () = BioBcf.closeReader bcfrScan
+
+      (* Patch BCF 2.2 magic to BCF 2.1 (byte 4 = 0w1) and verify BioBcf.openReader accepts it *)
+      val rawBcf22 = BioBgzf.decompress BioLimits.defaultLimits bcfBytes
+      val rawBcf21 = Word8Vector.tabulate (Word8Vector.length rawBcf22, fn i =>
+        if i = 4 then 0w1 else Word8Vector.sub (rawBcf22, i))
+      val bcf21Bytes = BioBgzf.compress Deflate.Default rawBcf21
+      val bcfr21 = BioBcf.openReader BioBcf.defaultReadConfig (ByteSource.fromBytes bcf21Bytes)
+      val b21First = valOf (BioBcf.nextRecord bcfr21)
+      val () = BioBcf.closeReader bcfr21
+
+      (* Verify BCF writer rejects reserved BCF2 INT32 sentinel values (e.g. ~2147483647) *)
+      val sentinelLimInf = IntInf.+ (IntInf.fromLarge (Int32.toLarge (valOf Int32.minInt)), IntInf.fromInt 8)
+      val sentinelInt = IntInf.toInt (IntInf.+ (IntInf.fromLarge (Int32.toLarge (valOf Int32.minInt)), IntInf.fromInt 1))
+        handle Overflow => ~1073741823
+      val () =
+        if IntInf.< (IntInf.fromInt sentinelInt, sentinelLimInf) then
+          Expect.raises ("BioBcf.writeRecord rejects reserved INT32 sentinel",
+            (fn BioError.BioError info =>
+                  #kind info = BioError.Coordinate andalso #code info = "BCF_INT32_RANGE"
+              | _ => false),
+            fn () =>
+              let
+                val (sk, _) = ByteSink.toBytes ()
+                val w = BioBcf.openWriter BioBcf.defaultWriteConfig (bcfHdr, sk)
+              in
+                BioBcf.writeRecord (w, {
+                  chrom = "chr1", pos = BioCoord.posFromZero (i64 "10"), ids = [],
+                  refAllele = "A", altAlleles = [BioVcf.AltBases "G"], qual = NONE,
+                  filters = ["PASS"], info = [("CI", BioVcf.ValInts [SOME sentinelInt])],
+                  formatKeys = [], samples = Vector.fromList [[], []]
+                })
+              end)
+        else ()
+
+      val bcfGtOk =
+        (case BioVcf.findSampleFormat (bRec1, 0, "GT") of
+           SOME (BioVcf.ValGenotype g) => BioVcf.formatGenotype g = "." | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (bRec1, 1, "GT") of
+           SOME (BioVcf.ValGenotype g) => BioVcf.formatGenotype g = "0/1" | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (bRec2, 0, "GT") of
+           SOME (BioVcf.ValGenotype g) => BioVcf.formatGenotype g = "./." | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (bRec2, 1, "GT") of
+           SOME (BioVcf.ValGenotype g) => BioVcf.formatGenotype g = "./1" | _ => false)
+      val bcfCharOk =
+        (case BioVcf.findInfo (bRec1, "CH") of
+           SOME (BioVcf.ValChars [NONE, SOME #"\""]) => true | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (bRec1, 0, "FC") of
+           SOME (BioVcf.ValChars [NONE]) => true | _ => false)
+        andalso
+        (case BioVcf.findSampleFormat (bRec1, 1, "FC") of
+           SOME (BioVcf.ValChars [SOME #"\\"]) => true | _ => false)
+
+      (* 7e. BioBigWig: uncompressBufSize bomb, U16 blockSize/itemsPerSlot overflow, NUL rejection *)
+      val (bwSink, getBwBytes) = ByteSink.toBytes ()
+      val bwCfg = BioBigWig.defaultWriteConfig [("chr1", i64 "1000")]
+      val () = BioBigWig.writeBigWig bwCfg ([{region = mkReg ("chr1", "0", "10", BioCoord.Unstranded), value = 1.5}], bwSink)
+      val bwValid = getBwBytes ()
+      (* Patch uncompressBufSize at offset 52 (4 bytes LE) to 500,000,000 *)
+      val bwBomb = Word8Vector.tabulate (Word8Vector.length bwValid, fn i =>
+        if i = 52 then 0wx00
+        else if i = 53 then 0wx65
+        else if i = 54 then 0wxCD
+        else if i = 55 then 0wx1D
+        else Word8Vector.sub (bwValid, i))
+      val tightRecLim : BioLimits.limits = {
+        maxSequenceBytes = #maxSequenceBytes BioLimits.defaultLimits,
+        maxRecordBytes = SOME (IntInf.fromInt 4096),
+        maxLineBytes = #maxLineBytes BioLimits.defaultLimits,
+        maxHeaderBytes = #maxHeaderBytes BioLimits.defaultLimits,
+        maxBgzfDecompressedBytes = #maxBgzfDecompressedBytes BioLimits.defaultLimits,
+        maxCramSliceRecords = #maxCramSliceRecords BioLimits.defaultLimits,
+        maxIndexBins = #maxIndexBins BioLimits.defaultLimits,
+        maxTreeDepth = #maxTreeDepth BioLimits.defaultLimits,
+        maxAlignmentCells = #maxAlignmentCells BioLimits.defaultLimits,
+        maxBigWigZoomLevels = #maxBigWigZoomLevels BioLimits.defaultLimits,
+        maxAuxTags = #maxAuxTags BioLimits.defaultLimits
+      }
+      val () = Expect.raises ("BioBigWig.openReader rejects uncompressBufSize bomb",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => BioBigWig.openReader tightRecLim (ByteSource.fromBytes bwBomb))
+      val () = Expect.raises ("BioBigWig.writeBigWig rejects blockSize > 65535",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+            val badCfg : BioBigWig.write_config = {
+              chromSizes = [("chr1", i64 "1000")],
+              blockSize = 70000, itemsPerSlot = 1024, zoomLevels = [],
+              compress = true, autoSql = NONE
+            }
+          in
+            BioBigWig.writeBigWig badCfg ([], sk)
+          end)
+      val () = Expect.raises ("BioBigWig.writeBigBed rejects embedded NUL in rest",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+          in
+            BioBigWig.writeBigBed bwCfg {
+              definedFieldCount = 4, fieldCount = 4,
+              records = [{region = mkReg ("chr1", "0", "10", BioCoord.Unstranded), rest = "bad\000name"}],
+              sink = sk
+            }
+          end)
+    in
+      check ("BioSam scientific floats 1.e5, 1., .5 and B:f array parse accurately",
+             approx (xfVal, 100000.0) andalso approx (xgVal, 1.0) andalso approx (xhVal, 0.5) andalso xaVals);
+      check ("BioBam long CIGAR with 0S dummy op (lSeq=0) and flagstat properlyPaired parity",
+             List.length (#cigar ldBack) = 66000
+             andalso BioSam.cigarRefLength (#cigar ldBack) = i64 "66000"
+             andalso #properlyPaired fsSingle = IntInf.fromInt 0
+             andalso #singletons fsSingle = IntInf.fromInt 1);
+      check ("BioVcf scientific floats and ValChars quote/backslash roundtrip",
+             vcfQualOk andalso vcfAfOk andalso vcfCharsOk andalso vcfFmtCharsOk);
+      check ("BioBcf BCF 2.1 magic, explicit IDX, mixed-ploidy missing GT, 0x07 CHAR, and CSI spanning-tile query",
+             #chrom bRec3 = "chr2"
+             andalso bcfGtOk andalso bcfCharOk
+             andalso #chrom b21First = "chr1"
+             andalso List.length spanHits = 1
+             andalso BioCoord.posToZero (#pos (hd spanHits)) = i64 "16000"
+             andalso List.length spanHitsScan = 1
+             andalso BioCoord.posToZero (#pos (hd spanHitsScan)) = i64 "16000")
     end
 
   val tests =
@@ -621,7 +1092,8 @@ struct
        Test.it "BioPaf" testBioPaf,
        Test.it "BioGfa" testBioGfa,
        Test.it "BioPileup" testBioPileup,
-       Test.it "BioPopGen" testBioPopGen]
+       Test.it "BioPopGen" testBioPopGen,
+       Test.it "SliceB-audit-regressions" testSliceBAuditRegressions]
 end
 
 structure BioHtsVariantsMain = Main (struct val name = "bio/hts_variants" val tests = BioHtsVariantsTests.tests end)

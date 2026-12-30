@@ -117,6 +117,9 @@ struct
              andalso IntSet.isSubset (a, b) = IntSet.isEmpty dAB
              andalso IntSet.isSubset (a, uAB)
              andalso IntSet.isSubset (iAB, a)
+             andalso IntSet.disjoint (a, b) = IntSet.isEmpty iAB
+             andalso IntSet.equal (a, b) = (IntSet.isSubset (a, b) andalso IntSet.isSubset (b, a))
+             andalso IntSet.compare (a, b) = List.collate Int.compare (listA, IntSet.toList b)
              andalso IntSet.size a = List.length listA
              andalso IntSet.size uAB = List.length (IntSet.toList uAB)
              andalso IntSet.size iAB = List.length (IntSet.toList iAB)
@@ -381,6 +384,222 @@ struct
           Prop.holds (szOk andalso got = expected andalso drainedOk)
         end)
 
+  structure IntLru =
+    LruCacheFn (struct type hash_key = int val hash = Hash.int fun same (a, b) = a = b end)
+
+  datatype lru_op =
+      LIns of int * int * int
+    | LFind of int
+    | LPeek of int
+    | LRem of int
+    | LClr
+
+  val lruKeyGen = Gen.intRange (0, 7)
+
+  val lruOpGen =
+    Gen.oneOf
+      [Gen.map LIns (Gen.triple (lruKeyGen, smallVal, Gen.intRange (0, 14))),
+       Gen.map LFind lruKeyGen,
+       Gen.map LPeek lruKeyGen,
+       Gen.map LRem lruKeyGen,
+       Gen.return LClr]
+
+  fun propLruCache () =
+    Prop.forAllGen
+      (Gen.triple (Gen.intRange (1, 6), Gen.option (Gen.intRange (1, 10)), Gen.list lruOpGen),
+       fn (me, mw, ops) =>
+         "maxEntries=" ^ Int.toString me
+         ^ ", maxWeight=" ^ (case mw of NONE => "NONE" | SOME w => Int.toString w)
+         ^ ", ops=" ^ Int.toString (List.length ops))
+      (fn (maxEntries, maxWeight, ops) =>
+        let
+          val c = IntLru.new {maxEntries = maxEntries, maxWeight = maxWeight}
+          fun modelWeight m = List.foldl (fn ((_, _, w), acc) => acc + w) 0 m
+          fun modelFind ([], _) = NONE
+            | modelFind ((k', v', _) :: rest, k) = if k = k' then SOME v' else modelFind (rest, k)
+          fun modelExtract ([], _, _) = NONE
+            | modelExtract ((e as (k', _, _)) :: rest, k, acc) =
+                if k = k' then SOME (e, List.rev acc @ rest)
+                else modelExtract (rest, k, e :: acc)
+          fun dropLast [] = []
+            | dropLast [_] = []
+            | dropLast (x :: xs) = x :: dropLast xs
+          fun evictModel (m, w) =
+            let
+              val need =
+                List.length m >= maxEntries
+                orelse (case maxWeight of
+                          SOME mw => modelWeight m + w > mw
+                        | NONE => false)
+            in
+              if need andalso not (null m) then evictModel (dropLast m, w)
+              else m
+            end
+          fun checkState m =
+            IntLru.size c = List.length m
+            andalso IntLru.isEmpty c = null m
+            andalso IntLru.totalWeight c = modelWeight m
+            andalso List.all (fn k => IntLru.peek (c, k) = modelFind (m, k))
+                      (List.tabulate (8, fn i => i))
+          fun run ([], m) = checkState m
+            | run (op1 :: rest, m) =
+                (case op1 of
+                   LIns (k, v, w) =>
+                     let
+                       val () = IntLru.insertWeighted (c, k, v, w)
+                       val m1 =
+                         case modelExtract (m, k, []) of
+                           NONE => m
+                         | SOME (_, m') => m'
+                       val over =
+                         case maxWeight of
+                           SOME mw => w > mw
+                         | NONE => false
+                       val m2 = if over then m1 else (k, v, w) :: evictModel (m1, w)
+                     in
+                       checkState m2 andalso run (rest, m2)
+                     end
+                 | LFind k =>
+                     let
+                       val got = IntLru.find (c, k)
+                     in
+                       case modelExtract (m, k, []) of
+                         NONE => got = NONE andalso checkState m andalso run (rest, m)
+                       | SOME (e as (_, v, _), m') =>
+                           got = SOME v andalso checkState (e :: m') andalso run (rest, e :: m')
+                     end
+                 | LPeek k =>
+                     IntLru.peek (c, k) = modelFind (m, k)
+                     andalso checkState m
+                     andalso run (rest, m)
+                 | LRem k =>
+                     let
+                       val got = IntLru.remove (c, k)
+                     in
+                       case modelExtract (m, k, []) of
+                         NONE => got = NONE andalso checkState m andalso run (rest, m)
+                       | SOME ((_, v, _), m') =>
+                           got = SOME v andalso checkState m' andalso run (rest, m')
+                     end
+                 | LClr =>
+                     (IntLru.clear c; checkState [] andalso run (rest, [])))
+        in
+          Prop.holds (run (ops, []))
+        end)
+
+  val globPatChars = Vector.fromList [#"*", #"?", #"[", #"]", #"!", #"^", #"-", #"a", #"b", #"c", #"A", #"Z"]
+  val globTxtChars = Vector.fromList [#"a", #"b", #"c", #"A", #"B", #"Z", #"[", #"]", #"-", #"!"]
+
+  val globPatGen =
+    Gen.map String.implode (Gen.listOf (Gen.intRange (0, 8)) (Gen.elements globPatChars))
+  val globTxtGen =
+    Gen.map String.implode (Gen.listOf (Gen.intRange (0, 8)) (Gen.elements globTxtChars))
+
+  datatype oracle_tok =
+      OChar of char
+    | OOne
+    | ORun
+    | OClass of bool * (char * char) list
+
+  fun oracleGlob (pat : string, txt : string, ci : bool) : bool =
+    let
+      val n = String.size pat
+      fun parseCls i =
+        let
+          fun go (k, acc) =
+            if k >= n then NONE
+            else if String.sub (pat, k) = #"]" andalso k > i then SOME (List.rev acc, k + 1)
+            else if k + 2 < n andalso String.sub (pat, k + 1) = #"-" andalso String.sub (pat, k + 2) <> #"]" then
+              go (k + 3, (String.sub (pat, k), String.sub (pat, k + 2)) :: acc)
+            else
+              go (k + 1, (String.sub (pat, k), String.sub (pat, k)) :: acc)
+        in
+          go (i, [])
+        end
+      fun lex (i, acc) =
+        if i >= n then Vector.fromList (List.rev acc)
+        else
+          case String.sub (pat, i) of
+            #"*" => lex (i + 1, ORun :: acc)
+          | #"?" => lex (i + 1, OOne :: acc)
+          | #"[" =>
+              let
+                val neg =
+                  i + 1 < n andalso (String.sub (pat, i + 1) = #"!" orelse String.sub (pat, i + 1) = #"^")
+              in
+                case parseCls (if neg then i + 2 else i + 1) of
+                  SOME (rs, k) => lex (k, OClass (neg, rs) :: acc)
+                | NONE => lex (i + 1, OChar #"[" :: acc)
+              end
+          | c => lex (i + 1, OChar c :: acc)
+      val toks = lex (0, [])
+      val np = Vector.length toks
+      val m = String.size txt
+      fun lower c = if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
+      fun flip c =
+        if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32)
+        else if c >= #"a" andalso c <= #"z" then Char.chr (Char.ord c - 32)
+        else c
+      fun tokHit (OChar c, x) = if ci then lower c = lower x else c = x
+        | tokHit (OOne, _) = true
+        | tokHit (OClass (neg, rs), x) =
+            let
+              val x' = flip x
+              fun inR (a, b) =
+                if ci then (a <= x andalso x <= b) orelse (a <= x' andalso x' <= b)
+                else a <= x andalso x <= b
+            in
+              neg <> List.exists inR rs
+            end
+        | tokHit (ORun, _) = false
+      val cols = m + 1
+      val dp = Array.array ((np + 1) * cols, false)
+      val () = Array.update (dp, np * cols + m, true)
+      fun fillI i =
+        if i < 0 then ()
+        else
+          let
+            val tok = Vector.sub (toks, i)
+            fun fillJ j =
+              if j < 0 then ()
+              else
+                let
+                  val v =
+                    case tok of
+                      ORun =>
+                        Array.sub (dp, (i + 1) * cols + j)
+                        orelse (j < m andalso Array.sub (dp, i * cols + (j + 1)))
+                    | _ =>
+                        j < m
+                        andalso tokHit (tok, String.sub (txt, j))
+                        andalso Array.sub (dp, (i + 1) * cols + (j + 1))
+                in
+                  Array.update (dp, i * cols + j, v);
+                  fillJ (j - 1)
+                end
+          in
+            fillJ m;
+            fillI (i - 1)
+          end
+      val () = fillI (np - 1)
+    in
+      Array.sub (dp, 0)
+    end
+
+  fun propGlobOracle () =
+    Prop.forAllGen (Gen.pair (globPatGen, globTxtGen), fn (p, t) => "pat=" ^ p ^ " | txt=" ^ t)
+      (fn (pat, txt) =>
+        let
+          val wantCs = oracleGlob (pat, txt, false)
+          val wantCi = oracleGlob (pat, txt, true)
+        in
+          Prop.holds
+            (Glob.matches (pat, txt) = wantCs
+             andalso Glob.matchesUtf8 (pat, txt) = wantCs
+             andalso Glob.matchesCompiledUtf8 (Glob.compileUtf8 pat, txt) = wantCs
+             andalso Glob.matchesCaseInsensitive (pat, txt) = wantCi)
+        end)
+
   val tests =
     Test.describe "collections/props"
       [Test.property "ord-map-model" propOrdMapModel,
@@ -390,7 +609,9 @@ struct
        Test.property "queue-model" propQueueModel,
        Test.property "sorts-and-binary-search" propSortsAndBinarySearch,
        Test.property "graph-invariants" propGraphInvariants,
-       Test.property "priority-queue-heapsort" propPriorityQueueHeapsort]
+       Test.property "priority-queue-heapsort" propPriorityQueueHeapsort,
+       Test.property "lru-cache-model" propLruCache,
+       Test.property "glob-dp-oracle" propGlobOracle]
 end
 
 structure CollectionsPropsMain =

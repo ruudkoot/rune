@@ -180,6 +180,9 @@ struct
             in toBytes (IntInf.quot (x, IntInf.fromInt 256), b :: acc) end
         val bs = toBytes (v, [])
         val n = Int.max (4, List.length bs)
+        val () =
+          if n > 255 then raise Size
+          else ()
         val () = ByteBuf.pushIntByte (buf, n)
         val () = List.app (fn b => ByteBuf.pushIntByte (buf, b)) bs
         fun pad k = if k >= n then () else (ByteBuf.pushIntByte (buf, 0); pad (k + 1))
@@ -249,7 +252,7 @@ struct
             fun readSec flag =
               if flag andalso !cur + 4 <= stop then
                 let
-                  val s = IntInf.fromInt (Int32.toInt (Binary.getI32LE (raw, !cur)))
+                  val s = Int32.toLarge (Binary.getI32LE (raw, !cur))
                   val () = cur := !cur + 4
                 in
                   SOME (DateTime.instantFromEpochSeconds (s, 0))
@@ -358,9 +361,14 @@ struct
     let
       val out = ByteBuf.new 64
       fun pushBlock (id : int, payload : Word8Vector.vector) =
-        (ByteBuf.pushU16LE (out, id);
-         ByteBuf.pushU16LE (out, Word8Vector.length payload);
-         ByteBuf.pushBytes (out, payload))
+        let val plen = Word8Vector.length payload
+        in
+          if plen > 65535 then raise Size
+          else
+            (ByteBuf.pushU16LE (out, id);
+             ByteBuf.pushU16LE (out, plen);
+             ByteBuf.pushBytes (out, payload))
+        end
 
       fun emitOne f =
         case f of
@@ -476,35 +484,37 @@ struct
           end
     end
 
+  fun isDirName (name : string) : bool =
+    String.isSuffix "/" name orelse String.isSuffix "\\" name
+
   fun decodeEntryKind {name, hostOs, externalAttrs} : entry_kind =
     case unixMode {hostOs = hostOs, externalAttrs = externalAttrs} of
       SOME m =>
         let val ft = Word32.andb (m, sIfmt)
         in
           if ft = sIflnk then Symlink
-          else if ft = sIfdir orelse String.isSuffix "/" name then Directory
+          else if ft = sIfdir orelse isDirName name then Directory
           else if ft = sIfreg orelse ft = 0w0 then
-            if String.isSuffix "/" name then Directory else File
+            if isDirName name then Directory else File
           else OtherKind ft
         end
     | NONE =>
-        if String.isSuffix "/" name orelse Word32.andb (externalAttrs, 0wx10) <> 0w0 then
+        if isDirName name orelse Word32.andb (externalAttrs, 0wx10) <> 0w0 then
           Directory
         else
           File
 
-  val encodeKindBitsFn : (entry_kind -> Word32.word * Word32.word) ref =
-    ref (fn kind =>
-      case kind of
-        File => (sIfreg, 0w0 : Word32.word)
-      | Directory => (sIfdir, 0wx10 : Word32.word)
-      | Symlink => (sIflnk, 0w0 : Word32.word)
-      | OtherKind f => (Word32.andb (f, sIfmt), 0w0 : Word32.word))
+  fun encodeKindBits kind =
+    case kind of
+      File => (sIfreg, 0w0 : Word32.word)
+    | Directory => (sIfdir, 0wx10 : Word32.word)
+    | Symlink => (sIflnk, 0w0 : Word32.word)
+    | OtherKind f => (Word32.andb (f, sIfmt), 0w0 : Word32.word)
 
   fun encodeUnixExternalAttrs {kind, perms} : Word32.word =
     let
       val p12 = Word32.andb (perms, 0wx0FFF)
-      val (ft, dosBit) = (!encodeKindBitsFn) kind
+      val (ft, dosBit) = encodeKindBits kind
     in
       Word32.orb (Word32.<< (Word32.orb (ft, p12), 0w16), dosBit)
     end

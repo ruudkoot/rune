@@ -116,12 +116,59 @@ struct
              (ignore (DotParse.parse bad5); true))
     end
 
+  fun testQuotedEscapesPortsAndHtmlComments () =
+    let
+      (* HTML comment containing '>' must not prematurely close DOT HTML string *)
+      val htmlCommentSrc = "digraph G { a [label=<<!-- a > b --><B>ok</B>>]; }"
+      val gHtml = DotParse.parse htmlCommentSrc
+      (* Unterminated HTML comment rejected *)
+      val badHtmlComment = "digraph G { a [label=<<!-- unterminated>]; }"
+      (* Quoted string containing backslash before quote/newline/tab round-trips safely *)
+      val astTricky : DotAst.graph = {
+        strict = false,
+        kind = DotAst.DigraphKind,
+        id = SOME (DotAst.Ident "G"),
+        stmts = [
+          DotAst.NodeStmt {
+            node = {id = DotAst.Ident "a", port = SOME {id = SOME (DotAst.Ident "n"), compass = NONE}},
+            attrs = [[DotAst.attr ("label", DotAst.Quoted "x\\\ny")]]
+          }
+        ]
+      }
+      val printedTricky = DotPrint.toString astTricky
+      val reparsedTricky = DotParse.parse printedTricky
+      (* HTML token rejected as compass point *)
+      val badCompass = "digraph G { a:p1:<n> -> b; }"
+    in
+      check ("HTML comment with '>' lexes and parses cleanly",
+             case hd (#stmts gHtml) of
+               DotAst.NodeStmt {attrs = [[{value = DotAst.Html s, ...}]], ...} =>
+                 s = "<!-- a > b --><B>ok</B>"
+             | _ => false);
+      check ("unterminated HTML comment inside DOT HTML string rejected",
+             raisesLexOrParse (fn () => DotParse.parse badHtmlComment));
+      check ("Ident port colliding with compass point quotes on print and preserves port on reparse",
+             case hd (#stmts reparsedTricky) of
+               DotAst.NodeStmt {node = {port = SOME {id = SOME pid, compass = NONE}, ...}, ...} =>
+                 DotAst.idValue pid = "n"
+             | _ => false);
+      check ("Quoted backslash before raw newline does not emit line continuation",
+             not (String.isSubstring "\\\n" printedTricky)
+             andalso (case hd (#stmts reparsedTricky) of
+                        DotAst.NodeStmt {attrs = [[{value = DotAst.Quoted v, ...}]], ...} =>
+                          String.isSubstring "x" v andalso String.isSubstring "y" v andalso String.isSubstring "\\n" v
+                      | _ => false));
+      check ("HTML token rejected as compass point",
+             raisesLexOrParse (fn () => DotParse.parse badCompass))
+    end
+
   val tests =
     Test.describe "dot/parse"
       [Test.it "lex-comments-and-escapes" testLexAndComments,
        Test.it "ports-subgraphs-and-chains" testPortsSubgraphsAndChains,
        Test.it "quoted-keywords-and-line-continuation" testQuotedKeywordsAndLineCont,
-       Test.it "rejects-malformed-input" testRejectsMalformed]
+       Test.it "rejects-malformed-input" testRejectsMalformed,
+       Test.it "quoted-escapes-ports-and-html-comments" testQuotedEscapesPortsAndHtmlComments]
 end
 
 structure DotParseTestsMain =

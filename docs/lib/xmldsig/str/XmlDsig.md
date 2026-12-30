@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XML_DSIG`](../sig/XML_DSIG.md) |
 | Status | required |
-| Members | 33 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/xmldsig/xmldsig.sml](../../../../lib/xmldsig/xmldsig.sml) |
 
@@ -33,6 +33,7 @@ What each means is on [`XML_DSIG`](../sig/XML_DSIG.md); the types are this struc
 | datatype | [`public_key`](../sig/XML_DSIG.md#type-public_key) | `PubRsa` &#124; `PubEc` &#124; `PubEd25519` &#124; `PubEd448` &#124; `PubX25519` &#124; `PubX448` |
 | type | [`sig_alg`](../sig/XML_DSIG.md#type-sig_alg) | `PkiAlg.sig_alg` |
 | type | [`transform_hook`](../sig/XML_DSIG.md#type-transform_hook) | `string * {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list} * Word8Vector.vector -> Word8Vector.vector option` |
+| datatype | [`trust_policy`](../sig/XML_DSIG.md#type-trust_policy) | `EmbeddedKeyInfo` &#124; `ExplicitKey` &#124; `TrustAnchors` |
 | type | [`verify_result`](../sig/XML_DSIG.md#type-verify_result) | `{algorithm : PkiAlg.sig_alg, certificates : cert_info list, signatureId : string option, signedUris : string list, signingTime : DateTime.instant option, status : verify_status, xades : xades_info option}` |
 | datatype | [`verify_status`](../sig/XML_DSIG.md#type-verify_status) | `Valid` &#124; `DigestMismatch` &#124; `SignatureInvalid` &#124; `UnsupportedAlgorithm` &#124; `MalformedSignature` |
 | type | [`xades_info`](../sig/XML_DSIG.md#type-xades_info) | `{certDigestHex : string option, signingTime : DateTime.instant option}` |
@@ -58,6 +59,7 @@ What each means is on [`XML_DSIG`](../sig/XML_DSIG.md); the types are this struc
 | val | [`uriExcC14n`](../sig/XML_DSIG.md#val-uriexcc14n) | `string` |
 | val | [`verifyBytes`](../sig/XML_DSIG.md#val-verifybytes) | `PkiAlg.sig_alg * PkiKey.public_key * Word8Vector.vector * Word8Vector.vector -> bool` |
 | val | [`verifySignatureElement`](../sig/XML_DSIG.md#val-verifysignatureelement) | `{customTransforms : transform_hook list, inheritedNs : (string option * string) list, resolveUri : string -> Word8Vector.vector option, sigElem : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}} -> verify_result` |
+| val | [`verifySignatureElementWith`](../sig/XML_DSIG.md#val-verifysignatureelementwith) | `{customTransforms : transform_hook list, inheritedNs : (string option * string) list, resolveUri : string -> Word8Vector.vector option, sigElem : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, trustPolicy : trust_policy} -> verify_result` |
 
 ---
 

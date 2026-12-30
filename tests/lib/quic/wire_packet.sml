@@ -51,6 +51,41 @@ struct
           (ignore (QuicTypes.decodeTransportParams {isServerParams = false, bytes = bytes}); false)
           handle QuicTypes.QuicError {code, ...} => code = QuicTypes.transportParameterError
         end
+      val badAckExp =
+        let val raw = Word8Vector.concat [QuicTypes.encodeVarInt (IntInf.fromInt 0x0a), QuicTypes.encodeVarInt (IntInf.fromInt 1), QuicTypes.encodeVarInt (IntInf.fromInt 21)]
+        in
+          (ignore (QuicTypes.decodeTransportParams {isServerParams = true, bytes = raw}); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.transportParameterError
+        end
+      val badMaxAckDelay =
+        let val raw = Word8Vector.concat [QuicTypes.encodeVarInt (IntInf.fromInt 0x0b), QuicTypes.encodeVarInt (IntInf.fromInt 4), QuicTypes.encodeVarInt (IntInf.fromInt 16384)]
+        in
+          (ignore (QuicTypes.decodeTransportParams {isServerParams = true, bytes = raw}); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.transportParameterError
+        end
+      val badCidLim =
+        let val raw = Word8Vector.concat [QuicTypes.encodeVarInt (IntInf.fromInt 0x0e), QuicTypes.encodeVarInt (IntInf.fromInt 1), QuicTypes.encodeVarInt (IntInf.fromInt 1)]
+        in
+          (ignore (QuicTypes.decodeTransportParams {isServerParams = true, bytes = raw}); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.transportParameterError
+        end
+      val badPrefAddr =
+        let val raw = Word8Vector.concat [QuicTypes.encodeVarInt (IntInf.fromInt 0x0d), QuicTypes.encodeVarInt (IntInf.fromInt 4), Word8Vector.tabulate (4, fn _ => 0w0)]
+        in
+          (ignore (QuicTypes.decodeTransportParams {isServerParams = true, bytes = raw}); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.transportParameterError
+        end
+      val goodPrefAddr =
+        let
+          val prefBody = Word8Vector.tabulate (49, fn i => if i = 24 then 0w8 else 0w1)
+          val raw = Word8Vector.concat [QuicTypes.encodeVarInt (IntInf.fromInt 0x0d), QuicTypes.encodeVarInt (IntInf.fromInt 49), prefBody]
+        in
+          (ignore (QuicTypes.decodeTransportParams {isServerParams = true, bytes = raw}); true)
+          handle QuicTypes.QuicError _ => false
+        end
+      val badStreamSeq =
+        (ignore (QuicTypes.makeStreamId {client = true, bidi = true, seq = IntInf.fromInt ~1}); false)
+        handle QuicTypes.QuicError _ => true
     in
       check ("RFC 9000 A.1 varint encode vectors",
              toHex v1 = "25" andalso toHex v2 = "7bbd"
@@ -63,11 +98,14 @@ struct
       check ("Stream ID classification and construction",
              QuicTypes.isClientInitiated (IntInf.fromInt 0) andalso QuicTypes.isBidi (IntInf.fromInt 0)
              andalso QuicTypes.isServerInitiated (IntInf.fromInt 3) andalso QuicTypes.isUni (IntInf.fromInt 3)
-             andalso QuicTypes.makeStreamId {client = false, bidi = false, seq = IntInf.fromInt 2} = IntInf.fromInt 11);
+             andalso QuicTypes.makeStreamId {client = false, bidi = false, seq = IntInf.fromInt 2} = IntInf.fromInt 11
+             andalso badStreamSeq);
       check ("Transport parameters roundtrip + strict duplicate & client-only checks",
              #initialMaxData dec = #initialMaxData tp
              andalso #maxDatagramFrameSize dec = #maxDatagramFrameSize tp
-             andalso dupRejected andalso badServerOnly)
+             andalso dupRejected andalso badServerOnly
+             andalso badAckExp andalso badMaxAckDelay andalso badCidLim
+             andalso badPrefAddr andalso goodPrefAddr)
     end
 
   fun testFramesAndLegality () =
@@ -106,9 +144,82 @@ struct
       val illegalInInitial =
         (ignore (QuicFrame.decodeAllFrames (QuicFrame.InitialSpace, QuicFrame.encodeFrame QuicFrame.HandshakeDone)); false)
         handle QuicTypes.QuicError {code, ...} => code = QuicTypes.protocolViolation
+      val appCloseInHandshake =
+        (ignore (QuicFrame.decodeAllFrames (QuicFrame.HandshakeSpace,
+           QuicFrame.encodeFrame (QuicFrame.ConnectionClose {isApp = true, errorCode = IntInf.fromInt 1, frameType = NONE, reason = "no"}))); false)
+        handle QuicTypes.QuicError {code, ...} => code = QuicTypes.protocolViolation
+      val newTokInInitial =
+        (ignore (QuicFrame.decodeAllFrames (QuicFrame.InitialSpace,
+           QuicFrame.encodeFrame (QuicFrame.NewToken (unhex "0102")))); false)
+        handle QuicTypes.QuicError {code, ...} => code = QuicTypes.protocolViolation
+      (* ACK gap underflow below packet number 0 (RFC 9000 s19.3.1) *)
+      val ackGapUnderflow =
+        let
+          val badAck = Word8Vector.concat [
+            Word8Vector.fromList [0wx02],
+            QuicTypes.encodeVarInt (IntInf.fromInt 10),
+            QuicTypes.encodeVarInt (IntInf.fromInt 0),
+            QuicTypes.encodeVarInt (IntInf.fromInt 1),
+            QuicTypes.encodeVarInt (IntInf.fromInt 0),
+            QuicTypes.encodeVarInt (IntInf.fromInt 100),
+            QuicTypes.encodeVarInt (IntInf.fromInt 1)
+          ]
+        in
+          (ignore (QuicFrame.decodeAllFrames (QuicFrame.AppSpace, badAck)); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.frameEncodingError
+        end
+      val ackLenUnderflow =
+        let
+          val badAck = Word8Vector.concat [
+            Word8Vector.fromList [0wx02],
+            QuicTypes.encodeVarInt (IntInf.fromInt 10),
+            QuicTypes.encodeVarInt (IntInf.fromInt 0),
+            QuicTypes.encodeVarInt (IntInf.fromInt 1),
+            QuicTypes.encodeVarInt (IntInf.fromInt 0),
+            QuicTypes.encodeVarInt (IntInf.fromInt 2),
+            QuicTypes.encodeVarInt (IntInf.fromInt 10)
+          ]
+        in
+          (ignore (QuicFrame.decodeAllFrames (QuicFrame.AppSpace, badAck)); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.frameEncodingError
+        end
+      (* CRYPTO & STREAM offset + length > 2^62 - 1 rejected *)
+      val cryptoOffOv =
+        let
+          val badCrypto = QuicFrame.encodeFrame (QuicFrame.Crypto {offset = QuicTypes.maxVarInt, data = Byte.stringToBytes "A"})
+        in
+          (ignore (QuicFrame.decodeAllFrames (QuicFrame.InitialSpace, badCrypto)); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.frameEncodingError
+        end
+      val streamOffOv =
+        let
+          val badStream = QuicFrame.encodeFrame (QuicFrame.Stream {streamId = IntInf.fromInt 0, offset = QuicTypes.maxVarInt, fin = false, data = Byte.stringToBytes "A"})
+        in
+          (ignore (QuicFrame.decodeAllFrames (QuicFrame.AppSpace, badStream)); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.frameEncodingError
+        end
+      val streamsBlockedOv =
+        let
+          val badSb = QuicFrame.encodeFrame (QuicFrame.StreamsBlocked {bidi = true, limit = IntInf.+ (IntInf.<< (IntInf.fromInt 1, 0w60), IntInf.fromInt 1)})
+        in
+          (ignore (QuicFrame.decodeAllFrames (QuicFrame.AppSpace, badSb)); false)
+          handle QuicTypes.QuicError {code, ...} => code = QuicTypes.frameEncodingError
+        end
+      val padOnlyFrames = QuicFrame.decodeAllFrames (QuicFrame.AppSpace, QuicFrame.encodeFrame (QuicFrame.Padding 8))
+      val emptyPayloadRej =
+        (ignore (QuicFrame.decodeAllFrames (QuicFrame.AppSpace, Word8Vector.fromList [])); false)
+        handle QuicTypes.QuicError {code, ...} => code = QuicTypes.protocolViolation
     in
       check ("All 21 RFC 9000 + RFC 9221 frames roundtrip", length dec = length allFrames andalso QuicFrame.encodeFrames dec = enc);
-      check ("RFC 9000 Table 3 rejects HANDSHAKE_DONE in Initial space", illegalInInitial)
+      check ("RFC 9000 Table 3 rejects HANDSHAKE_DONE, NEW_TOKEN, app CONNECTION_CLOSE in Initial/Handshake",
+             illegalInInitial andalso appCloseInHandshake andalso newTokInInitial);
+      check ("ACK gap & length underflow below PN 0 rejected", ackGapUnderflow andalso ackLenUnderflow);
+      check ("CRYPTO/STREAM offset+len > 2^62-1 and STREAMS_BLOCKED > 2^60 rejected",
+             cryptoOffOv andalso streamOffOv andalso streamsBlockedOv);
+      check ("PADDING-only packet accepted as non-ack-eliciting; empty payload rejected",
+             padOnlyFrames = [QuicFrame.Padding 8]
+             andalso not (List.exists QuicFrame.isAckEliciting padOnlyFrames)
+             andalso emptyPayloadRej)
     end
 
   fun testPacketsAndRetry () =
@@ -198,14 +309,59 @@ struct
       val retryV2Ok = QuicPacket.verifyRetry {bytes = retryEnc, origDcid = dcid}
       val vn = QuicPacket.encodeVersionNegotiation {dcid = scid, scid = dcid, versions = [TlsQuic.quicVersion1, TlsQuic.quicVersion2]}
       val vnDec = QuicPacket.decodeVersionNegotiation vn
+
+      (* RFC 9000 Appendix A.3 wraparound & high-bit masking edge cases *)
+      val pnWrap1 = QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 255, truncatedPn = 0w0, pnLen = 1}
+      val pnWrap2 = QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 255, truncatedPn = 0w128, pnLen = 1}
+      val pnWrap3 = QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 255, truncatedPn = 0w129, pnLen = 1}
+      val pnWrap4 = QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 381, truncatedPn = 0w255, pnLen = 1}
+      val pnMaxBase = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w62), IntInf.fromInt 2)
+      val pnWrapMax = QuicPacket.reconstructPacketNumber {largestPn = pnMaxBase, truncatedPn = 0w0, pnLen = 1}
+      val pnHighMask = QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 0, truncatedPn = 0wx1234, pnLen = 1}
+
+      (* Reserved bits corrupted after header protection -> openProtectedPacket MUST reject *)
+      val badReservedShort =
+        Word8Vector.tabulate (Word8Vector.length pShort, fn i =>
+          if i = 0 then Word8.xorb (Word8Vector.sub (pShort, 0), 0wx08) else Word8Vector.sub (pShort, i))
+      val badReservedRej = not (isSome (QuicPacket.openProtectedPacket {
+        cipher = c1, bytes = badReservedShort, shortDcidLen = 8, largestPn = SOME (IntInf.fromInt 40)
+      }))
+      (* Fixed bit = 0 -> peekHeader MUST reject *)
+      val badFixedShort =
+        Word8Vector.tabulate (Word8Vector.length pShort, fn i =>
+          if i = 0 then Word8.andb (Word8Vector.sub (pShort, 0), 0wxBF) else Word8Vector.sub (pShort, i))
+      val badFixedRej = not (isSome (QuicPacket.peekHeader {bytes = badFixedShort, shortDcidLen = 8}))
+      (* Empty Retry token MUST be discarded per RFC 9000 s17.2.5.2 *)
+      val emptyRetry = QuicPacket.encodeRetry {
+        version = TlsQuic.quicVersion1, dcid = scid, scid = dcid,
+        origDcid = dcid, token = Word8Vector.fromList []
+      }
+      val emptyRetryRej = not (isSome (QuicPacket.verifyRetry {bytes = emptyRetry, origDcid = dcid}))
+      (* Small minTotalSize padding exactness *)
+      val pSmallMin = QuicPacket.sealProtectedPacket {
+        cipher = c1, pktType = QuicPacket.Initial, version = TlsQuic.quicVersion1,
+        dcid = dcid, scid = scid, token = Word8Vector.fromList [],
+        packetNumber = IntInf.fromInt 1, largestAcked = NONE,
+        keyPhase = false, spinBit = false, payload = QuicFrame.encodeFrame QuicFrame.Ping, minTotalSize = SOME 55
+      }
     in
-      check ("RFC 9000 A.3 packet number reconstruction", pnRec = IntInf.fromInt 0xa82f9b32);
+      check ("RFC 9000 A.3 packet number reconstruction + wraparound boundaries",
+             pnRec = IntInf.fromInt 0xa82f9b32
+             andalso pnWrap1 = IntInf.fromInt 256
+             andalso pnWrap2 = IntInf.fromInt 384
+             andalso pnWrap3 = IntInf.fromInt 129
+             andalso pnWrap4 = IntInf.fromInt 255
+             andalso pnWrapMax = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w62), IntInf.fromInt 256)
+             andalso pnHighMask = IntInf.fromInt 0x34);
       check ("QUIC v1 1200B padded Initial + v2 Initial + 1-RTT Short seal/open + coalesced split",
              Word8Vector.length p1 >= 1200
+             andalso Word8Vector.length pSmallMin >= 55
              andalso length split = 2
              andalso (case o1 of SOME r => #packetNumber r = IntInf.fromInt 2 andalso #pktType r = QuicPacket.Initial | NONE => false)
              andalso (case o2 of SOME r => #packetNumber r = IntInf.fromInt 5 andalso #version r = SOME TlsQuic.quicVersion2 | NONE => false)
              andalso (case oS of SOME r => #packetNumber r = IntInf.fromInt 42 andalso #keyPhase r andalso #spinBit r | NONE => false));
+      check ("Reserved bit corruption, fixed bit=0, and empty Retry token rejected",
+             badReservedRej andalso badFixedRej andalso emptyRetryRej);
       check ("RFC 9001 A.4 Retry Integrity Tag + QUIC v2 Retry + Version Negotiation",
              (case retryOk of SOME r => Byte.bytesToString (#token r) = "token" | NONE => false)
              andalso (case retryV2Ok of SOME r => Byte.bytesToString (#token r) = "stateless-token" andalso #version r = TlsQuic.quicVersion2 | NONE => false)
@@ -245,10 +401,44 @@ struct
              | QuicRecovery.LossDetected _ => true
              | _ => false)
         | NONE => false
+
+      (* RFC 9002 s6.2.2.1: client arms PTO when no packets in flight and peerCompletedAddrValidation = false *)
+      val stUnval = QuicRecovery.new {
+        initialRtt = Time.fromMilliseconds (IntInf.fromInt 100),
+        maxDatagramSize = 65527,
+        maxAckDelay = Time.fromMilliseconds (IntInf.fromInt 25)
+      }
+      val () = QuicRecovery.onPacketSent (stUnval, {
+        pn = IntInf.fromInt 0, space = QuicFrame.InitialSpace,
+        timeSent = t0, bytes = 1200, ackEliciting = true, inFlight = true, frames = [QuicFrame.Ping]
+      })
+      val _ = QuicRecovery.onAckReceived (stUnval, {
+        space = QuicFrame.InitialSpace, largest = IntInf.fromInt 0, delay = IntInf.fromInt 0,
+        firstRange = IntInf.fromInt 0, ranges = [], now = Time.+ (t0, Time.fromMilliseconds (IntInf.fromInt 50)), ackDelayExponent = 3
+      })
+      val antiDeadlockPto = QuicRecovery.lossDetectionTimer (stUnval, {peerCompletedAddrValidation = false})
+      val validatedNoPto = QuicRecovery.lossDetectionTimer (stUnval, {peerCompletedAddrValidation = true})
+
+      (* Huge ackDelay (2^50 << 20) does not overflow Time.time and is capped by maxAckDelay *)
+      val () = QuicRecovery.onHandshakeConfirmed stUnval
+      val () = QuicRecovery.onPacketSent (stUnval, {
+        pn = IntInf.fromInt 0, space = QuicFrame.AppSpace,
+        timeSent = Time.+ (t0, Time.fromMilliseconds (IntInf.fromInt 100)),
+        bytes = 65527, ackEliciting = true, inFlight = true, frames = [QuicFrame.Ping]
+      })
+      val _ = QuicRecovery.onAckReceived (stUnval, {
+        space = QuicFrame.AppSpace, largest = IntInf.fromInt 0,
+        delay = IntInf.<< (IntInf.fromInt 1, 0w50),
+        firstRange = IntInf.fromInt 0, ranges = [],
+        now = Time.+ (t0, Time.fromMilliseconds (IntInf.fromInt 180)),
+        ackDelayExponent = 20
+      })
     in
       check ("RFC 9002 packet-threshold loss detection & NewReno cwnd halving",
              length newlyAcked = 1 andalso length lost = 2 andalso cwndAfter < cwndBefore andalso cwndAfter >= 2400);
-      check ("RFC 9002 loss/PTO timer fires cleanly", isSome timerOpt andalso ptoFired)
+      check ("RFC 9002 loss/PTO timer fires cleanly", isSome timerOpt andalso ptoFired);
+      check ("RFC 9002 s6.2.2.1 anti-amplification deadlock PTO & huge ackDelay/MDS safety",
+             isSome antiDeadlockPto andalso not (isSome validatedNoPto) andalso QuicRecovery.cwnd stUnval >= 2 * 65527)
     end
 
   val tests =

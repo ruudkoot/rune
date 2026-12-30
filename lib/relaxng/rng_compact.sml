@@ -21,11 +21,19 @@ struct
 
   (* ---- Stage 0: Annex C section 1 line normalization & \x+{H+} escape decoding ---- *)
 
-  (* Pre-pass: normalize CR/CRLF -> LF, validate UTF-8, and decode \x+{H+}
-     escapes while recording whether each output byte originated from an escape. *)
+  val maxInputBytes : int = 64 * 1024 * 1024
+  val maxNestingDepth : int = 512
+
+  (* Pre-pass: normalize CR/CRLF -> LF, validate UTF-8 & XML 1.0 chars, and
+     decode Annex C section 1 \x+{H+} escapes while recording whether each output
+     byte originated from a \x{H+} escape. *)
   fun decodeStage0 (raw : string) : string * bool vector =
     let
       val n = size raw
+      val () =
+        if n > maxInputBytes then
+          fail ("RNG-LIMIT-SIZE", "Compact Syntax input exceeds maximum size (" ^ Int.toString maxInputBytes ^ " bytes)", 1, 1)
+        else ()
       val buf = CharBuf.new 256
       val escFlags = DynArray.new (256, false)
       fun pushRawChar c = (CharBuf.pushChar (buf, c); DynArray.push (escFlags, false))
@@ -49,52 +57,92 @@ struct
                 fun skipX j =
                   if j < n andalso String.sub (raw, j) = #"x" then skipX (j + 1) else j
                 val afterX = skipX (i + 1)
+                val numX = afterX - (i + 1)
               in
                 if afterX < n andalso String.sub (raw, afterX) = #"{" then
-                  let
-                    fun readHex (j, acc, digits) =
-                      if j >= n then
-                        fail ("RNG-RNC-ESC", "Unterminated \\x{...} escape sequence", line, col)
+                  if numX = 1 then
+                    let
+                      fun readHex (j, acc, digits) =
+                        if j >= n then
+                          fail ("RNG-RNC-ESC", "Unterminated \\x{...} escape sequence", line, col)
+                        else
+                          let val ch = String.sub (raw, j)
+                          in
+                            if ch = #"}" then
+                              if digits = 0 then
+                                fail ("RNG-RNC-ESC", "Empty \\x{} escape sequence", line, col)
+                              else (j + 1, acc)
+                            else
+                              case Ascii.hexVal ch of
+                                SOME d =>
+                                  if acc > 0x10FFFF then
+                                    fail ("RNG-RNC-ESC", "Unicode escape code point out of range", line, col)
+                                  else readHex (j + 1, acc * 16 + d, digits + 1)
+                              | NONE =>
+                                  fail ("RNG-RNC-ESC", "Invalid hex digit in \\x{...} escape", line, col)
+                          end
+                      val (afterEsc, cp) = readHex (afterX + 1, 0, 0)
+                    in
+                      if not (Utf8.isScalar cp andalso XmlName.isChar (XmlName.V1_0, cp)) then
+                        fail ("RNG-RNC-ESC", "Escaped code point is not a valid XML 1.0 Char", line, col)
                       else
-                        let val ch = String.sub (raw, j)
-                        in
-                          if ch = #"}" then
-                            if digits = 0 then
-                              fail ("RNG-RNC-ESC", "Empty \\x{} escape sequence", line, col)
-                            else (j + 1, acc)
-                          else
-                            case Ascii.hexVal ch of
-                              SOME d =>
-                                if acc > 0x10FFFF then
-                                  fail ("RNG-RNC-ESC", "Unicode escape code point out of range", line, col)
-                                else readHex (j + 1, acc * 16 + d, digits + 1)
-                            | NONE =>
-                                fail ("RNG-RNC-ESC", "Invalid hex digit in \\x{...} escape", line, col)
-                        end
-                    val (afterEsc, cp) = readHex (afterX + 1, 0, 0)
-                  in
-                    if not (Utf8.isScalar cp andalso XmlName.isChar (XmlName.V1_0, cp)) then
-                      fail ("RNG-RNC-ESC", "Escaped code point is not a valid XML 1.0 Char", line, col)
-                    else
-                      (pushEscStr (Utf8.encode cp);
-                       loop (afterEsc, line, col + (afterEsc - i)))
-                  end
+                        (pushEscStr (Utf8.encode cp);
+                         loop (afterEsc, line, col + (afterEsc - i)))
+                    end
+                  else
+                    (* Annex C section 1: \xx...{H+} with k >= 2 'x's reduces to k-1 'x's as literal unescaped text *)
+                    let
+                      fun scanHex (j, digits) =
+                        if j >= n then NONE
+                        else
+                          let val ch = String.sub (raw, j)
+                          in
+                            if ch = #"}" then
+                              if digits > 0 then SOME (j + 1) else NONE
+                            else
+                              case Ascii.hexVal ch of
+                                SOME _ => scanHex (j + 1, digits + 1)
+                              | NONE => NONE
+                          end
+                    in
+                      case scanHex (afterX + 1, 0) of
+                        SOME afterEsc =>
+                          let
+                            fun pushX 0 = ()
+                              | pushX k = (pushRawChar #"x"; pushX (k - 1))
+                            fun pushSlice k =
+                              if k >= afterEsc then ()
+                              else (pushRawChar (String.sub (raw, k)); pushSlice (k + 1))
+                          in
+                            pushRawChar #"\\";
+                            pushX (numX - 1);
+                            pushSlice afterX;
+                            loop (afterEsc, line, col + (afterEsc - i))
+                          end
+                      | NONE =>
+                          (pushRawChar c; loop (i + 1, line, col + 1))
+                    end
                 else
                   (pushRawChar c; loop (i + 1, line, col + 1))
               end
             else if Char.ord c >= 0x80 then
               (case Utf8.decode (raw, i) of
-                 SOME (_, w) =>
-                   let
-                     fun pushBytes k =
-                       if k >= w then ()
-                       else (pushRawChar (String.sub (raw, i + k)); pushBytes (k + 1))
-                   in
-                     pushBytes 0;
-                     loop (i + w, line, col + 1)
-                   end
+                 SOME (cp, w) =>
+                   if not (XmlName.isChar (XmlName.V1_0, cp)) then
+                     fail ("RNG-RNC-CHAR", "Invalid XML 1.0 character in Compact Syntax", line, col)
+                   else
+                     let
+                       fun pushBytes k =
+                         if k >= w then ()
+                         else (pushRawChar (String.sub (raw, i + k)); pushBytes (k + 1))
+                     in
+                       pushBytes 0;
+                       loop (i + w, line, col + 1)
+                     end
                | NONE =>
                    fail ("RNG-RNC-UTF8", "Invalid UTF-8 byte sequence in Compact Syntax", line, col))
+            else if c <> #"\t" andalso Char.ord c < 0x20 then
+              fail ("RNG-RNC-CHAR", "Illegal control character in Compact Syntax", line, col)
             else
               (pushRawChar c; loop (i + 1, line, col + 1))
           end
@@ -165,23 +213,37 @@ struct
       fun readStringLit (i : int, line : int, col : int, q : char) : tok * int * int * int =
         let
           val isTriple =
-            i + 2 < n andalso String.sub (src, i + 1) = q andalso String.sub (src, i + 2) = q
+            not (isEsc i) andalso i + 2 < n
+            andalso String.sub (src, i + 1) = q andalso not (isEsc (i + 1))
+            andalso String.sub (src, i + 2) = q andalso not (isEsc (i + 2))
         in
           if isTriple then
             let
               val buf = CharBuf.new 64
+              fun pushQ 0 = ()
+                | pushQ m = (CharBuf.pushChar (buf, q); pushQ (m - 1))
               fun loop (j, l, c) =
                 if j >= n then
                   fail ("RNG-RNC-LEX", "Unterminated triple-quoted string literal", line, col)
                 else
                   let val ch = String.sub (src, j)
                   in
-                    if ch = q andalso j + 2 < n andalso String.sub (src, j + 1) = q andalso String.sub (src, j + 2) = q then
-                      (* Handle 4+ trailing quotes: only final 3 close! *)
-                      if j + 3 < n andalso String.sub (src, j + 3) = q then
-                        (CharBuf.pushChar (buf, q); loop (j + 1, l, c + 1))
-                      else
-                        ({kind = TLiteral (CharBuf.toString buf), line = line, col = col}, j + 3, l, c + 3)
+                    if ch = q andalso not (isEsc j) then
+                      let
+                        fun countRun k =
+                          if k < n andalso String.sub (src, k) = q andalso not (isEsc k) then
+                            countRun (k + 1)
+                          else k - j
+                        val run = countRun j
+                      in
+                        if run < 3 then
+                          (pushQ run; loop (j + run, l, c + run))
+                        else if run <= 5 then
+                          (pushQ (run - 3);
+                           ({kind = TLiteral (CharBuf.toString buf), line = line, col = col}, j + run, l, c + run))
+                        else
+                          fail ("RNG-RNC-LEX", "Triple-quoted string literal cannot contain three consecutive unescaped quotes", l, c)
+                      end
                     else if ch = #"\n" then
                       (CharBuf.pushChar (buf, #"\n"); loop (j + 1, l + 1, 1))
                     else
@@ -398,23 +460,41 @@ struct
       span = mkSpan (line, col)
     }
 
-  (* Mutable token stream cursor *)
-  type cursor = tok list ref
+  (* Mutable token stream cursor with nesting depth guard *)
+  type cursor = {toks : tok list ref, depth : int ref}
 
   fun peek (cur : cursor) : tok =
-    case !cur of
+    case ! (#toks cur) of
       t :: _ => t
     | [] => {kind = TEof, line = 1, col = 1}
 
   fun peek2 (cur : cursor) : tok =
-    case !cur of
+    case ! (#toks cur) of
       _ :: t :: _ => t
     | _ => {kind = TEof, line = 1, col = 1}
 
   fun bump (cur : cursor) : tok =
-    case !cur of
-      t :: rest => (cur := rest; t)
+    case ! (#toks cur) of
+      t :: rest => (#toks cur := rest; t)
     | [] => {kind = TEof, line = 1, col = 1}
+
+  fun withDepth (cur : cursor, f : unit -> 'a) : 'a =
+    let
+      val d = ! (#depth cur) + 1
+    in
+      if d > maxNestingDepth then
+        let val t = peek cur
+        in fail ("RNG-LIMIT-DEPTH", "Compact Syntax nesting depth exceeds maximum (" ^ Int.toString maxNestingDepth ^ ")", #line t, #col t) end
+      else
+        let
+          val () = #depth cur := d
+          val res = f ()
+            handle ex => (#depth cur := d - 1; raise ex)
+          val () = #depth cur := d - 1
+        in
+          res
+        end
+    end
 
   fun expect (cur : cursor, want : tok_kind, desc : string) : tok =
     let val t = peek cur
@@ -627,14 +707,15 @@ struct
     end
 
   fun parseAnnotationElement (e : env, topLevel : bool, cur : cursor) : A.annotation_node =
-    let
-      val q = resolveAnnQName (e, false, topLevel, cur)
-      val _ = expect (cur, TLBrack, "'['")
-      val (attrs, children) = parseAnnElementContent (e, cur)
-      val _ = expect (cur, TRBrack, "']'")
-    in
-      A.AnnElement {name = q, attrs = attrs, children = children}
-    end
+    withDepth (cur, fn () =>
+      let
+        val q = resolveAnnQName (e, false, topLevel, cur)
+        val _ = expect (cur, TLBrack, "'['")
+        val (attrs, children) = parseAnnElementContent (e, cur)
+        val _ = expect (cur, TRBrack, "']'")
+      in
+        A.AnnElement {name = q, attrs = attrs, children = children}
+      end)
 
   and parseAnnElementContent (e : env, cur : cursor) : A.annotation_attr list * A.annotation_node list =
     let
@@ -798,70 +879,71 @@ struct
     end
 
   and parseInnerNameClass (e : env, isAttr : bool, cur : cursor) : A.name_class =
-    let
-      val ann = parseLeadAnnotations (e, cur)
-      val t = peek cur
-      val nc =
-        case #kind t of
-          TLParen =>
-            let
-              val _ = bump cur
-              val inner = parseNameClass (e, isAttr, cur)
-              val _ = expect (cur, TRParen, "')'")
-            in
-              inner
-            end
-        | TStar =>
-            let
-              val _ = bump cur
-              val exc =
-                case #kind (peek cur) of
-                  TMinus => (ignore (bump cur); SOME (parseExceptNameClass (e, isAttr, cur)))
-                | _ => NONE
-              val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
-            in
-              A.NcAnyName {except = exc, meta = m}
-            end
-        | TNsName pref =>
-            let
-              val _ = bump cur
-              val nsOpt = resolveNsPrefix (e, pref, #line t, #col t)
-              val exc =
-                case #kind (peek cur) of
-                  TMinus => (ignore (bump cur); SOME (parseExceptNameClass (e, isAttr, cur)))
-                | _ => NONE
-              val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
-            in
-              A.NcNsName {except = exc, meta = m}
-            end
-        | TCName (pref, loc) =>
-            let
-              val _ = bump cur
-              val nsOpt = resolveNsPrefix (e, pref, #line t, #col t)
-              val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
-            in
-              A.NcName {qnameRaw = loc, inScopeNs = inScopeNsOf e, fromAttrShorthand = false, meta = m}
-            end
-        | _ =>
-            let
-              val (loc, tok) = parseIdentOrKw cur
-              val nsOpt = if isAttr then SOME "" else defaultNsOpt e
-              val m = metaWith (e, nsOpt, NONE, ann, #line tok, #col tok)
-            in
-              A.NcName {qnameRaw = loc, inScopeNs = inScopeNsOf e, fromAttrShorthand = false, meta = m}
-            end
-      val flw = parseFollowAnnotations (e, cur)
-    in
-      if null flw then nc
-      else
-        case nc of
-          A.NcName r => A.NcName {qnameRaw = #qnameRaw r, inScopeNs = #inScopeNs r,
-                                  fromAttrShorthand = #fromAttrShorthand r,
-                                  meta = attachFollowToMeta (#meta r, flw)}
-        | A.NcAnyName r => A.NcAnyName {except = #except r, meta = attachFollowToMeta (#meta r, flw)}
-        | A.NcNsName r => A.NcNsName {except = #except r, meta = attachFollowToMeta (#meta r, flw)}
-        | A.NcChoice (ncs, m) => A.NcChoice (ncs, attachFollowToMeta (m, flw))
-    end
+    withDepth (cur, fn () =>
+      let
+        val ann = parseLeadAnnotations (e, cur)
+        val t = peek cur
+        val nc =
+          case #kind t of
+            TLParen =>
+              let
+                val _ = bump cur
+                val inner = parseNameClass (e, isAttr, cur)
+                val _ = expect (cur, TRParen, "')'")
+              in
+                inner
+              end
+          | TStar =>
+              let
+                val _ = bump cur
+                val exc =
+                  case #kind (peek cur) of
+                    TMinus => (ignore (bump cur); SOME (parseExceptNameClass (e, isAttr, cur)))
+                  | _ => NONE
+                val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
+              in
+                A.NcAnyName {except = exc, meta = m}
+              end
+          | TNsName pref =>
+              let
+                val _ = bump cur
+                val nsOpt = resolveNsPrefix (e, pref, #line t, #col t)
+                val exc =
+                  case #kind (peek cur) of
+                    TMinus => (ignore (bump cur); SOME (parseExceptNameClass (e, isAttr, cur)))
+                  | _ => NONE
+                val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
+              in
+                A.NcNsName {except = exc, meta = m}
+              end
+          | TCName (pref, loc) =>
+              let
+                val _ = bump cur
+                val nsOpt = resolveNsPrefix (e, pref, #line t, #col t)
+                val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
+              in
+                A.NcName {qnameRaw = loc, inScopeNs = inScopeNsOf e, fromAttrShorthand = false, meta = m}
+              end
+          | _ =>
+              let
+                val (loc, tok) = parseIdentOrKw cur
+                val nsOpt = if isAttr then SOME "" else defaultNsOpt e
+                val m = metaWith (e, nsOpt, NONE, ann, #line tok, #col tok)
+              in
+                A.NcName {qnameRaw = loc, inScopeNs = inScopeNsOf e, fromAttrShorthand = false, meta = m}
+              end
+        val flw = parseFollowAnnotations (e, cur)
+      in
+        if null flw then nc
+        else
+          case nc of
+            A.NcName r => A.NcName {qnameRaw = #qnameRaw r, inScopeNs = #inScopeNs r,
+                                    fromAttrShorthand = #fromAttrShorthand r,
+                                    meta = attachFollowToMeta (#meta r, flw)}
+          | A.NcAnyName r => A.NcAnyName {except = #except r, meta = attachFollowToMeta (#meta r, flw)}
+          | A.NcNsName r => A.NcNsName {except = #except r, meta = attachFollowToMeta (#meta r, flw)}
+          | A.NcChoice (ncs, m) => A.NcChoice (ncs, attachFollowToMeta (m, flw))
+      end)
 
   and parseExceptNameClass (e : env, isAttr : bool, cur : cursor) : A.name_class =
     parseInnerNameClass (e, isAttr, cur)
@@ -1004,114 +1086,42 @@ struct
     end
 
   and parsePrimary (e : env, cur : cursor) : A.pattern =
-    let
-      val ann = parseLeadAnnotations (e, cur)
-      val t = peek cur
-    in
-      case #kind t of
-        TLParen =>
-          let
-            val _ = bump cur
-            val p = parsePattern (e, cur)
-            val _ = expect (cur, TRParen, "')'")
-          in
-            if null (#docComments ann) andalso null (#attrs ann) andalso null (#elems ann) then p
-            else
-              (* Attach leading annotations to parenthesized pattern *)
-              let val m0 = A.patternMeta p
-                  val m' = {ns = #ns m0, datatypeLibrary = #datatypeLibrary m0, baseUri = #baseUri m0,
-                            ann = mergeAnn (ann, #ann m0), span = #span m0}
-              in A.PGroup ([p], m') end
-          end
-      | TLiteral _ =>
-          let
-            val v = parseLiteral cur
-            val m = metaWith (e, NONE, SOME "", ann, #line t, #col t)
-          in
-            A.PValue {typeName = SOME "token", value = v, inScopeNs = inScopeNsOf e, meta = m}
-          end
-      | TCName _ =>
-          let
-            val ((dtUri, tyName), dtTok) = parseDatatypeName (e, cur)
-            val m = metaWith (e, NONE, SOME dtUri, ann, #line dtTok, #col dtTok)
-          in
-            case #kind (peek cur) of
-              TLiteral _ =>
-                let val v = parseLiteral cur
-                in A.PValue {typeName = SOME tyName, value = v, inScopeNs = inScopeNsOf e, meta = m} end
-            | _ =>
-                let
-                  val params =
-                    case #kind (peek cur) of
-                      TLBrace => parseParams (e, cur)
-                    | _ => []
-                  val exc =
-                    case #kind (peek cur) of
-                      TMinus => (ignore (bump cur); SOME (parsePrimary (e, cur)))
-                    | _ => NONE
-                in
-                  A.PData {typeName = tyName, params = params, except = exc, inScopeNs = inScopeNsOf e, meta = m}
-                end
-          end
-      | TQIdent id =>
-          (ignore (bump cur);
-           A.PRef {name = id, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)})
-      | TIdent kw =>
-          if kw = "element" then
+    withDepth (cur, fn () =>
+      let
+        val ann = parseLeadAnnotations (e, cur)
+        val t = peek cur
+      in
+        case #kind t of
+          TLParen =>
             let
               val _ = bump cur
-              val nc = parseNameClass (e, false, cur)
-              val _ = expect (cur, TLBrace, "'{'")
-              val body = parsePattern (e, cur)
-              val _ = expect (cur, TRBrace, "'}'")
-              val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
+              val p = parsePattern (e, cur)
+              val _ = expect (cur, TRParen, "')'")
             in
-              A.PElement {nameClass = nc, body = [body], meta = m}
+              if null (#docComments ann) andalso null (#attrs ann) andalso null (#elems ann) then p
+              else
+                (* Attach leading annotations to parenthesized pattern *)
+                let val m0 = A.patternMeta p
+                    val m' = {ns = #ns m0, datatypeLibrary = #datatypeLibrary m0, baseUri = #baseUri m0,
+                              ann = mergeAnn (ann, #ann m0), span = #span m0}
+                in A.PGroup ([p], m') end
             end
-          else if kw = "attribute" then
+        | TLiteral _ =>
             let
-              val _ = bump cur
-              val nc = parseNameClass (e, true, cur)
-              val _ = expect (cur, TLBrace, "'{'")
-              val body = parsePattern (e, cur)
-              val _ = expect (cur, TRBrace, "'}'")
-              val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
-            in
-              A.PAttribute {nameClass = nc, body = SOME body, meta = m}
-            end
-          else if kw = "list" then
-            let
-              val _ = bump cur
-              val _ = expect (cur, TLBrace, "'{'")
-              val body = parsePattern (e, cur)
-              val _ = expect (cur, TRBrace, "'}'")
-            in
-              A.PList ([body], metaWith (e, NONE, NONE, ann, #line t, #col t))
-            end
-          else if kw = "mixed" then
-            let
-              val _ = bump cur
-              val _ = expect (cur, TLBrace, "'{'")
-              val body = parsePattern (e, cur)
-              val _ = expect (cur, TRBrace, "'}'")
-            in
-              A.PMixed ([body], metaWith (e, NONE, NONE, ann, #line t, #col t))
-            end
-          else if kw = "empty" then
-            (ignore (bump cur); A.PEmpty (metaWith (e, NONE, NONE, ann, #line t, #col t)))
-          else if kw = "text" then
-            (ignore (bump cur); A.PText (metaWith (e, NONE, NONE, ann, #line t, #col t)))
-          else if kw = "notAllowed" then
-            (ignore (bump cur); A.PNotAllowed (metaWith (e, NONE, NONE, ann, #line t, #col t)))
-          else if kw = "string" orelse kw = "token" then
-            let
-              val _ = bump cur
+              val v = parseLiteral cur
               val m = metaWith (e, NONE, SOME "", ann, #line t, #col t)
+            in
+              A.PValue {typeName = SOME "token", value = v, inScopeNs = inScopeNsOf e, meta = m}
+            end
+        | TCName _ =>
+            let
+              val ((dtUri, tyName), dtTok) = parseDatatypeName (e, cur)
+              val m = metaWith (e, NONE, SOME dtUri, ann, #line dtTok, #col dtTok)
             in
               case #kind (peek cur) of
                 TLiteral _ =>
                   let val v = parseLiteral cur
-                  in A.PValue {typeName = SOME kw, value = v, inScopeNs = inScopeNsOf e, meta = m} end
+                  in A.PValue {typeName = SOME tyName, value = v, inScopeNs = inScopeNsOf e, meta = m} end
               | _ =>
                   let
                     val params =
@@ -1123,40 +1133,113 @@ struct
                         TMinus => (ignore (bump cur); SOME (parsePrimary (e, cur)))
                       | _ => NONE
                   in
-                    A.PData {typeName = kw, params = params, except = exc, inScopeNs = inScopeNsOf e, meta = m}
+                    A.PData {typeName = tyName, params = params, except = exc, inScopeNs = inScopeNsOf e, meta = m}
                   end
             end
-          else if kw = "parent" then
-            let
-              val _ = bump cur
-              val (id, _) = parseIdent cur
-            in
-              A.PParentRef {name = id, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)}
-            end
-          else if kw = "external" then
-            let
-              val _ = bump cur
-              val href = parseLiteral cur
-              val nsOpt = parseInheritOpt (e, cur)
-            in
-              A.PExternalRef {href = href, meta = metaWith (e, nsOpt, NONE, ann, #line t, #col t)}
-            end
-          else if kw = "grammar" then
-            let
-              val _ = bump cur
-              val _ = expect (cur, TLBrace, "'{'")
-              val comps = parseGrammarContents (e, false, cur)
-              val _ = expect (cur, TRBrace, "'}'")
-            in
-              A.PGrammar {components = comps, meta = metaWith (e, defaultNsOpt e, NONE, ann, #line t, #col t)}
-            end
-          else if isKeyword kw then
-            fail ("RNG-RNC-SYN", "Unexpected keyword '" ^ kw ^ "' where pattern expected", #line t, #col t)
-          else
+        | TQIdent id =>
             (ignore (bump cur);
-             A.PRef {name = kw, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)})
-      | _ => fail ("RNG-RNC-SYN", "Unexpected token where pattern expected", #line t, #col t)
-    end
+             A.PRef {name = id, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)})
+        | TIdent kw =>
+            if kw = "element" then
+              let
+                val _ = bump cur
+                val nc = parseNameClass (e, false, cur)
+                val _ = expect (cur, TLBrace, "'{'")
+                val body = parsePattern (e, cur)
+                val _ = expect (cur, TRBrace, "'}'")
+                val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
+              in
+                A.PElement {nameClass = nc, body = [body], meta = m}
+              end
+            else if kw = "attribute" then
+              let
+                val _ = bump cur
+                val nc = parseNameClass (e, true, cur)
+                val _ = expect (cur, TLBrace, "'{'")
+                val body = parsePattern (e, cur)
+                val _ = expect (cur, TRBrace, "'}'")
+                val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
+              in
+                A.PAttribute {nameClass = nc, body = SOME body, meta = m}
+              end
+            else if kw = "list" then
+              let
+                val _ = bump cur
+                val _ = expect (cur, TLBrace, "'{'")
+                val body = parsePattern (e, cur)
+                val _ = expect (cur, TRBrace, "'}'")
+              in
+                A.PList ([body], metaWith (e, NONE, NONE, ann, #line t, #col t))
+              end
+            else if kw = "mixed" then
+              let
+                val _ = bump cur
+                val _ = expect (cur, TLBrace, "'{'")
+                val body = parsePattern (e, cur)
+                val _ = expect (cur, TRBrace, "'}'")
+              in
+                A.PMixed ([body], metaWith (e, NONE, NONE, ann, #line t, #col t))
+              end
+            else if kw = "empty" then
+              (ignore (bump cur); A.PEmpty (metaWith (e, NONE, NONE, ann, #line t, #col t)))
+            else if kw = "text" then
+              (ignore (bump cur); A.PText (metaWith (e, NONE, NONE, ann, #line t, #col t)))
+            else if kw = "notAllowed" then
+              (ignore (bump cur); A.PNotAllowed (metaWith (e, NONE, NONE, ann, #line t, #col t)))
+            else if kw = "string" orelse kw = "token" then
+              let
+                val _ = bump cur
+                val m = metaWith (e, NONE, SOME "", ann, #line t, #col t)
+              in
+                case #kind (peek cur) of
+                  TLiteral _ =>
+                    let val v = parseLiteral cur
+                    in A.PValue {typeName = SOME kw, value = v, inScopeNs = inScopeNsOf e, meta = m} end
+                | _ =>
+                    let
+                      val params =
+                        case #kind (peek cur) of
+                          TLBrace => parseParams (e, cur)
+                        | _ => []
+                      val exc =
+                        case #kind (peek cur) of
+                          TMinus => (ignore (bump cur); SOME (parsePrimary (e, cur)))
+                        | _ => NONE
+                    in
+                      A.PData {typeName = kw, params = params, except = exc, inScopeNs = inScopeNsOf e, meta = m}
+                    end
+              end
+            else if kw = "parent" then
+              let
+                val _ = bump cur
+                val (id, _) = parseIdent cur
+              in
+                A.PParentRef {name = id, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)}
+              end
+            else if kw = "external" then
+              let
+                val _ = bump cur
+                val href = parseLiteral cur
+                val nsOpt = parseInheritOpt (e, cur)
+              in
+                A.PExternalRef {href = href, meta = metaWith (e, nsOpt, NONE, ann, #line t, #col t)}
+              end
+            else if kw = "grammar" then
+              let
+                val _ = bump cur
+                val _ = expect (cur, TLBrace, "'{'")
+                val comps = parseGrammarContents (e, false, cur)
+                val _ = expect (cur, TRBrace, "'}'")
+              in
+                A.PGrammar {components = comps, meta = metaWith (e, defaultNsOpt e, NONE, ann, #line t, #col t)}
+              end
+            else if isKeyword kw then
+              fail ("RNG-RNC-SYN", "Unexpected keyword '" ^ kw ^ "' where pattern expected", #line t, #col t)
+            else
+              (ignore (bump cur);
+               A.PRef {name = kw, meta = metaWith (e, NONE, NONE, ann, #line t, #col t)})
+        | _ => fail ("RNG-RNC-SYN", "Unexpected token where pattern expected", #line t, #col t)
+      end)
 
   and parseAssignOp (cur : cursor) : A.combine option =
     let val t = peek cur
@@ -1169,72 +1252,73 @@ struct
     end
 
   and parseGrammarContents (e : env, inInclude : bool, cur : cursor) : A.grammar_content list =
-    let
-      fun loop acc =
-        case #kind (peek cur) of
-          TRBrace => List.rev acc
-        | TEof => List.rev acc
-        | _ =>
-            let
-              val ann = parseLeadAnnotations (e, cur)
-              val t = peek cur
-            in
-              if isKw (t, "start") then
-                let
-                  val _ = bump cur
-                  val comb = parseAssignOp cur
-                  val body = parsePattern (e, cur)
-                  val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
-                in
-                  loop (A.GStart {combine = comb, body = body, meta = m} :: acc)
-                end
-              else if isKw (t, "div") then
-                let
-                  val _ = bump cur
-                  val _ = expect (cur, TLBrace, "'{'")
-                  val comps = parseGrammarContents (e, inInclude, cur)
-                  val _ = expect (cur, TRBrace, "'}'")
-                  val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
-                in
-                  loop (A.GDiv {components = comps, meta = m} :: acc)
-                end
-              else if isKw (t, "include") then
-                if inInclude then
-                  fail ("RNG-RNC-SYN", "'include' cannot appear inside an 'include' override block", #line t, #col t)
-                else
+    withDepth (cur, fn () =>
+      let
+        fun loop acc =
+          case #kind (peek cur) of
+            TRBrace => List.rev acc
+          | TEof => List.rev acc
+          | _ =>
+              let
+                val ann = parseLeadAnnotations (e, cur)
+                val t = peek cur
+              in
+                if isKw (t, "start") then
                   let
                     val _ = bump cur
-                    val href = parseLiteral cur
-                    val nsOpt = parseInheritOpt (e, cur)
-                    val overrides =
-                      case #kind (peek cur) of
-                        TLBrace =>
-                          let
-                            val _ = bump cur
-                            val cs = parseGrammarContents (e, true, cur)
-                            val _ = expect (cur, TRBrace, "'}'")
-                          in cs end
-                      | _ => []
-                    val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
+                    val comb = parseAssignOp cur
+                    val body = parsePattern (e, cur)
+                    val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
                   in
-                    loop (A.GInclude {href = href, overrides = overrides, meta = m} :: acc)
+                    loop (A.GStart {combine = comb, body = body, meta = m} :: acc)
                   end
-              else if #kind (peek2 cur) = TLBrack then
-                (* Standalone annotationElement directly inside grammar / div / include *)
-                (ignore (parseAnnotationElement (e, true, cur)); loop acc)
-              else
-                let
-                  val (id, idTok) = parseIdent cur
-                  val comb = parseAssignOp cur
-                  val body = parsePattern (e, cur)
-                  val m = metaWith (e, NONE, NONE, ann, #line idTok, #col idTok)
-                in
-                  loop (A.GDefine {name = id, combine = comb, body = [body], meta = m} :: acc)
-                end
-            end
-    in
-      loop []
-    end
+                else if isKw (t, "div") then
+                  let
+                    val _ = bump cur
+                    val _ = expect (cur, TLBrace, "'{'")
+                    val comps = parseGrammarContents (e, inInclude, cur)
+                    val _ = expect (cur, TRBrace, "'}'")
+                    val m = metaWith (e, NONE, NONE, ann, #line t, #col t)
+                  in
+                    loop (A.GDiv {components = comps, meta = m} :: acc)
+                  end
+                else if isKw (t, "include") then
+                  if inInclude then
+                    fail ("RNG-RNC-SYN", "'include' cannot appear inside an 'include' override block", #line t, #col t)
+                  else
+                    let
+                      val _ = bump cur
+                      val href = parseLiteral cur
+                      val nsOpt = parseInheritOpt (e, cur)
+                      val overrides =
+                        case #kind (peek cur) of
+                          TLBrace =>
+                            let
+                              val _ = bump cur
+                              val cs = parseGrammarContents (e, true, cur)
+                              val _ = expect (cur, TRBrace, "'}'")
+                            in cs end
+                        | _ => []
+                      val m = metaWith (e, nsOpt, NONE, ann, #line t, #col t)
+                    in
+                      loop (A.GInclude {href = href, overrides = overrides, meta = m} :: acc)
+                    end
+                else if #kind (peek2 cur) = TLBrack then
+                  (* Standalone annotationElement directly inside grammar / div / include *)
+                  (ignore (parseAnnotationElement (e, true, cur)); loop acc)
+                else
+                  let
+                    val (id, idTok) = parseIdent cur
+                    val comb = parseAssignOp cur
+                    val body = parsePattern (e, cur)
+                    val m = metaWith (e, NONE, NONE, ann, #line idTok, #col idTok)
+                  in
+                    loop (A.GDefine {name = id, combine = comb, body = [body], meta = m} :: acc)
+                  end
+              end
+      in
+        loop []
+      end)
 
   (* Look ahead past leading annotations to decide whether top-level body is
      grammarContent* (start / div / include / ident (= | |= | &=)) or a single pattern. *)
@@ -1275,10 +1359,10 @@ struct
     let
       val (decoded, escFlags) = decodeStage0 raw
       val toks = lex (decoded, escFlags)
-      val cur = ref toks
+      val cur : cursor = {toks = ref toks, depth = ref 0}
       val e = parseDecls (cur, baseUri)
       val pat =
-        if looksLikeTopGrammar (!cur) then
+        if looksLikeTopGrammar (! (#toks cur)) then
           let
             val comps = parseGrammarContents (e, false, cur)
             val m = metaWith (e, defaultNsOpt e, NONE, A.emptyAnnotations, 1, 1)
@@ -1319,6 +1403,14 @@ struct
 
   fun parseFile (path : string) : A.schema_doc =
     let
+      val fszOpt = (SOME (OS.FileSys.fileSize path)) handle OS.SysErr _ => NONE
+      val () =
+        case fszOpt of
+          SOME sz =>
+            if Position.> (sz, Position.fromInt maxInputBytes) then
+              failSp ("RNG-LIMIT-SIZE", "Compact Syntax file exceeds maximum size (" ^ Int.toString maxInputBytes ^ " bytes)", NONE)
+            else ()
+        | NONE => ()
       val bv = FileIo.readBytes path
         handle IO.Io {name, ...} => failSp ("RNG-IO", "Cannot open Compact Syntax file '" ^ name ^ "'", NONE)
              | OS.SysErr (msg, _) => failSp ("RNG-IO", "Cannot open Compact Syntax file '" ^ path ^ "': " ^ msg, NONE)
@@ -1337,15 +1429,28 @@ struct
   fun opDoc (s : string) : role P.doc = P.annotate (Operator, P.text s)
   fun litDoc (s : string) : role P.doc =
     let
+      val n = size s
+      fun isEscLikeAt i =
+        i + 2 < n andalso String.sub (s, i) = #"\\" andalso String.sub (s, i + 1) = #"x"
+        andalso
+          let
+            fun skipX j = if j < n andalso String.sub (s, j) = #"x" then skipX (j + 1) else j
+            val afterX = skipX (i + 1)
+          in afterX < n andalso String.sub (s, afterX) = #"{" end
+      fun scanEscLike i =
+        if i >= n then false
+        else if isEscLikeAt i then true
+        else scanEscLike (i + 1)
       val hasDq = CharVector.exists (fn c => c = #"\"") s
       val hasSq = CharVector.exists (fn c => c = #"'") s
       val hasNl = CharVector.exists (fn c => c = #"\n" orelse c = #"\r") s
+      val hasEsc = scanEscLike 0
       fun escapeCtrl (str : string) : string =
         let
           val buf = CharBuf.new (size str + 8)
-          val n = size str
+          val m = size str
           fun loop i =
-            if i >= n then CharBuf.toString buf
+            if i >= m then CharBuf.toString buf
             else
               let val c = String.sub (str, i)
                   val code = Char.ord c
@@ -1355,14 +1460,16 @@ struct
                 else if c = #"\r" then (CharBuf.pushString (buf, "\\x{d}"); loop (i + 1))
                 else if code < 0x20 andalso c <> #"\t" then
                   (CharBuf.pushString (buf, "\\x{" ^ Int.fmt StringCvt.HEX code ^ "}"); loop (i + 1))
+                else if isEscLikeAt i then
+                  (CharBuf.pushString (buf, "\\x{5c}"); loop (i + 1))
                 else (CharBuf.pushChar (buf, c); loop (i + 1))
               end
         in
           loop 0
         end
       val rendered =
-        if not hasDq andalso not hasNl then "\"" ^ s ^ "\""
-        else if not hasSq andalso not hasNl then "'" ^ s ^ "'"
+        if not hasEsc andalso not hasDq andalso not hasNl then "\"" ^ s ^ "\""
+        else if not hasEsc andalso not hasSq andalso not hasNl then "'" ^ s ^ "'"
         else "\"" ^ escapeCtrl s ^ "\""
     in
       P.annotate (Literal, P.text rendered)
@@ -1393,23 +1500,25 @@ struct
       val usedPrefs = ref (StringSet.add (StringSet.empty, "xml"))
       val usedDts = ref (StringSet.add (StringSet.empty, "xsd"))
 
+      fun registerNsAny (p : string, u : string) =
+        case StringMap.find (!uriMap, u) of
+          SOME _ => ()
+        | NONE =>
+            let
+              fun pick cand =
+                if StringSet.member (!usedPrefs, cand) orelse cand = "xmlns" orelse not (XmlName.isNCName cand) then
+                  let val n = !nextNsIdx in nextNsIdx := n + 1; pick ("ns" ^ Int.toString n) end
+                else cand
+              val pref = pick p
+            in
+              usedPrefs := StringSet.add (!usedPrefs, pref);
+              uriMap := StringMap.insert (!uriMap, u, pref);
+              declsRev := concatDocs [kwDoc "namespace", spDoc, idDoc pref, spDoc, opDoc "=", spDoc, litDoc u] :: !declsRev
+            end
+
       fun registerNs (p, u) =
         if u = "" orelse u = A.rngNamespace then ()
-        else
-          case StringMap.find (!uriMap, u) of
-            SOME _ => ()
-          | NONE =>
-              let
-                fun pick cand =
-                  if StringSet.member (!usedPrefs, cand) orelse cand = "xmlns" orelse not (XmlName.isNCName cand) then
-                    let val n = !nextNsIdx in nextNsIdx := n + 1; pick ("ns" ^ Int.toString n) end
-                  else cand
-                val pref = pick p
-              in
-                usedPrefs := StringSet.add (!usedPrefs, pref);
-                uriMap := StringMap.insert (!uriMap, u, pref);
-                declsRev := concatDocs [kwDoc "namespace", spDoc, idDoc pref, spDoc, opDoc "=", spDoc, litDoc u] :: !declsRev
-              end
+        else registerNsAny (p, u)
 
       fun registerDt (p, u) =
         if u = "" then ()
@@ -1429,6 +1538,7 @@ struct
                 declsRev := concatDocs [kwDoc "datatypes", spDoc, idDoc pref, spDoc, opDoc "=", spDoc, litDoc u] :: !declsRev
               end
 
+      val defNs = Option.getOpt (#defaultNs doc, "")
       val () =
         case #defaultNs doc of
           SOME u =>
@@ -1452,45 +1562,95 @@ struct
         | scanAnnNode (A.AnnElement {name, attrs, children}) =
             (scanQ name; List.app (fn a => scanQ (#name a)) attrs; List.app scanAnnNode children)
       fun scanMeta (m : A.meta) =
-        (case #ns m of SOME u => if u <> "" andalso SOME u <> #defaultNs doc then registerNs ("ns", u) else () | NONE => ();
-         case #datatypeLibrary m of SOME u => if u <> "" then registerDt ("dt", u) else () | NONE => ();
+        (case #datatypeLibrary m of SOME u => if u <> "" then registerDt ("dt", u) else () | NONE => ();
          scanAnn (#ann m))
-      fun scanNc (nc : A.name_class) =
-        case nc of
-          A.NcName {qnameRaw, inScopeNs, meta, ...} =>
-            (scanMeta meta;
-             case XmlName.splitQName qnameRaw of
-               SOME (SOME p, _) =>
-                 (case List.find (fn (SOME p', _) => p' = p | _ => false) inScopeNs of
-                    SOME (_, u) => registerNs (p, u)
-                  | NONE => ())
-             | _ => ())
-        | A.NcAnyName {except, meta} => (scanMeta meta; Option.app scanNc except)
-        | A.NcNsName {except, meta} => (scanMeta meta; Option.app scanNc except)
-        | A.NcChoice (ncs, meta) => (scanMeta meta; List.app scanNc ncs)
-      fun scanPat (p : A.pattern) =
-        (scanMeta (A.patternMeta p);
-         case p of
-           A.PElement {nameClass, body, ...} => (scanNc nameClass; List.app scanPat body)
-         | A.PAttribute {nameClass, body, ...} => (scanNc nameClass; Option.app scanPat body)
-         | A.PGroup (ps, _) => List.app scanPat ps
-         | A.PInterleave (ps, _) => List.app scanPat ps
-         | A.PChoice (ps, _) => List.app scanPat ps
-         | A.POptional (ps, _) => List.app scanPat ps
-         | A.PZeroOrMore (ps, _) => List.app scanPat ps
-         | A.POneOrMore (ps, _) => List.app scanPat ps
-         | A.PList (ps, _) => List.app scanPat ps
-         | A.PMixed (ps, _) => List.app scanPat ps
-         | A.PData {except, ...} => Option.app scanPat except
-         | A.PGrammar {components, ...} => List.app scanGram components
-         | _ => ())
-      and scanGram (g : A.grammar_content) =
+      fun scanNc (curNs : string, isAttr : bool, nc : A.name_class) =
+        let
+          fun effNs (m : A.meta) = case #ns m of SOME u => u | NONE => curNs
+        in
+          case nc of
+            A.NcName {qnameRaw, inScopeNs, fromAttrShorthand, meta} =>
+              let
+                val () = scanMeta meta
+                val (nsUri, prefHint) =
+                  case XmlName.splitQName qnameRaw of
+                    SOME (SOME p, _) =>
+                      (case List.find (fn (SOME p', _) => p' = p | _ => false) inScopeNs of
+                         SOME (_, u) => (u, p)
+                       | NONE => ("", "local"))
+                  | SOME (NONE, _) =>
+                      if fromAttrShorthand andalso not (isSome (#ns meta)) then ("", "local")
+                      else (effNs meta, if effNs meta = "" then "local" else "ns")
+                  | NONE => ("", "local")
+              in
+                if isAttr then
+                  if nsUri <> "" then registerNsAny (prefHint, nsUri) else ()
+                else
+                  if nsUri <> defNs then registerNsAny (prefHint, nsUri) else ()
+              end
+          | A.NcAnyName {except, meta} =>
+              (scanMeta meta; Option.app (fn ex => scanNc (effNs meta, isAttr, ex)) except)
+          | A.NcNsName {except, meta} =>
+              let
+                val nsUri = effNs meta
+                val hint = if nsUri = "" then "local" else "ns"
+              in
+                scanMeta meta;
+                registerNsAny (hint, nsUri);
+                Option.app (fn ex => scanNc (nsUri, isAttr, ex)) except
+              end
+          | A.NcChoice (ncs, meta) =>
+              let val nsUri = effNs meta
+              in scanMeta meta; List.app (fn c => scanNc (nsUri, isAttr, c)) ncs end
+        end
+      fun scanPat (curNs : string, p : A.pattern) =
+        let
+          val m = A.patternMeta p
+          val ns' = Option.getOpt (#ns m, curNs)
+          val () = scanMeta m
+        in
+          case p of
+            A.PElement {nameClass, body, ...} =>
+              (scanNc (ns', false, nameClass); List.app (fn c => scanPat (ns', c)) body)
+          | A.PAttribute {nameClass, body, ...} =>
+              (scanNc (ns', true, nameClass); Option.app (fn c => scanPat (ns', c)) body)
+          | A.PGroup (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PInterleave (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PChoice (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.POptional (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PZeroOrMore (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.POneOrMore (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PList (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PMixed (ps, _) => List.app (fn c => scanPat (ns', c)) ps
+          | A.PData {except, ...} => Option.app (fn c => scanPat (ns', c)) except
+          | A.PExternalRef {meta, ...} =>
+              (case #ns meta of
+                 SOME u => if u <> defNs then registerNsAny (if u = "" then "local" else "ns", u) else ()
+               | NONE => ())
+          | A.PGrammar {components, ...} => List.app (fn c => scanGram (ns', c)) components
+          | _ => ()
+        end
+      and scanGram (curNs : string, g : A.grammar_content) =
         case g of
-          A.GStart {body, meta, ...} => (scanMeta meta; scanPat body)
-        | A.GDefine {body, meta, ...} => (scanMeta meta; List.app scanPat body)
-        | A.GDiv {components, meta} => (scanMeta meta; List.app scanGram components)
-        | A.GInclude {overrides, meta, ...} => (scanMeta meta; List.app scanGram overrides)
-      val () = scanPat (#pattern doc)
+          A.GStart {body, meta, ...} =>
+            let val ns' = Option.getOpt (#ns meta, curNs)
+            in scanMeta meta; scanPat (ns', body) end
+        | A.GDefine {body, meta, ...} =>
+            let val ns' = Option.getOpt (#ns meta, curNs)
+            in scanMeta meta; List.app (fn c => scanPat (ns', c)) body end
+        | A.GDiv {components, meta} =>
+            let val ns' = Option.getOpt (#ns meta, curNs)
+            in scanMeta meta; List.app (fn c => scanGram (ns', c)) components end
+        | A.GInclude {overrides, meta, ...} =>
+            let val ns' = Option.getOpt (#ns meta, curNs)
+            in
+              scanMeta meta;
+              (case #ns meta of
+                 SOME u => if u <> defNs then registerNsAny (if u = "" then "local" else "ns", u) else ()
+               | NONE => ());
+              List.app (fn c => scanGram (ns', c)) overrides
+            end
+      val () = scanPat (defNs, #pattern doc)
     in
       ({defaultNs = #defaultNs doc, uriToPrefix = !uriMap, dtUriToPrefix = !dtMap}, List.rev (!declsRev))
     end
@@ -1556,18 +1716,17 @@ struct
             val defNs = Option.getOpt (#defaultNs ee, "")
             val nameDoc =
               if isAttr then
-                if nsUri = "" then P.annotate (Ident, P.text loc)
+                if nsUri = "" then idDoc loc
                 else
                   (case StringMap.find (#uriToPrefix ee, nsUri) of
                      SOME p => P.annotate (Ident, P.text (p ^ ":" ^ loc))
-                   | NONE => P.annotate (Ident, P.text loc))
+                   | NONE => idDoc loc)
               else
-                if nsUri = defNs then P.annotate (Ident, P.text loc)
-                else if nsUri = "" then P.annotate (Ident, P.text loc)
+                if nsUri = defNs then idDoc loc
                 else
                   (case StringMap.find (#uriToPrefix ee, nsUri) of
                      SOME p => P.annotate (Ident, P.text (p ^ ":" ^ loc))
-                   | NONE => P.annotate (Ident, P.text loc))
+                   | NONE => idDoc loc)
           in
             P.concat [emitLeadAnn (ee, #ann meta), nameDoc]
           end
@@ -1694,8 +1853,21 @@ struct
             in
               concatDocs [head, pDoc, eDoc]
             end
-        | A.PExternalRef {href, ...} =>
-            concatDocs [kwDoc "external", spDoc, litDoc href]
+        | A.PExternalRef {href, meta} =>
+            let
+              val defNs = Option.getOpt (#defaultNs ee, "")
+              val inhDoc =
+                case #ns meta of
+                  SOME u =>
+                    if u <> defNs then
+                      (case StringMap.find (#uriToPrefix ee, u) of
+                         SOME p => concatDocs [spDoc, kwDoc "inherit", spDoc, opDoc "=", spDoc, idDoc p]
+                       | NONE => P.empty)
+                    else P.empty
+                | NONE => P.empty
+            in
+              concatDocs [kwDoc "external", spDoc, litDoc href, inhDoc]
+            end
         | A.PGrammar {components, ...} =>
             P.group (concatDocs [
               kwDoc "grammar", spDoc, opDoc "{",
@@ -1751,6 +1923,16 @@ struct
         let
           val ns' = Option.getOpt (#ns meta, curNs)
           val dt' = Option.getOpt (#datatypeLibrary meta, curDt)
+          val defNs = Option.getOpt (#defaultNs ee, "")
+          val inhDoc =
+            case #ns meta of
+              SOME u =>
+                if u <> defNs then
+                  (case StringMap.find (#uriToPrefix ee, u) of
+                     SOME p => concatDocs [spDoc, kwDoc "inherit", spDoc, opDoc "=", spDoc, idDoc p]
+                   | NONE => P.empty)
+                else P.empty
+            | NONE => P.empty
           val ovDoc =
             if null overrides then P.empty
             else
@@ -1761,7 +1943,7 @@ struct
               ]
         in
           P.concat [emitLeadAnn (ee, #ann meta),
-            concatDocs [kwDoc "include", spDoc, litDoc href, ovDoc]]
+            concatDocs [kwDoc "include", spDoc, litDoc href, inhDoc, ovDoc]]
         end
 
   fun toDoc (doc : A.schema_doc) : role P.doc =

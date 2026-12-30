@@ -156,6 +156,19 @@ struct
     else if isZero a then zero
     else
       let
+        val degA = degree a
+        val () =
+          if degA > 0 then
+            let
+              val maxDeg = #maxDegree MathBudget.default
+              val prodDeg = IntInf.* (IntInf.fromInt n, IntInf.fromInt degA)
+            in
+              if IntInf.> (prodDeg, IntInf.fromInt maxDeg) then
+                MathError.raiseError (MathError.Budget, "RatPoly.pow",
+                  "polynomial degree " ^ IntInf.toString prodDeg ^ " exceeds budget maxDegree")
+              else ()
+            end
+          else ()
         fun go (base, k, acc) =
           if k = 0 then acc
           else

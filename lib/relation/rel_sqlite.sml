@@ -22,8 +22,25 @@ struct
   end
 
   val probePrefix : string = "\000__REL_SQLITE_PROBE__"
+  val maxPushParams : int = 999
 
   (* ---- SQL Quoting & Column Kind Validation ---- *)
+
+  fun hasNulByte (s : string) : bool =
+    CharVector.exists (fn c => c = #"\000") s
+
+  fun validateIdent (ctx : string, what : string, s : string) : unit =
+    if s = "" then
+      raise Rel.SchemaError (ctx ^ ": " ^ what ^ " cannot be empty")
+    else if hasNulByte s then
+      raise Rel.SchemaError (ctx ^ ": " ^ what ^ " cannot contain NUL byte")
+    else ()
+
+  fun quoteIdent (s : string) : string =
+    if s = "" orelse hasNulByte s then
+      raise Rel.SchemaError "RelSqlite: SQL identifier cannot be empty or contain NUL byte"
+    else
+      SqliteSql.quoteIdent s
 
   fun kindSupported (k : RelCol.col_kind) : bool =
     case k of
@@ -68,6 +85,7 @@ struct
           val nm = RelCol.anyName c
           val k = RelCol.anyKind c
         in
+          validateIdent (ctx, "column name", nm);
           if StringTable.member (seen, nm) then
             raise Rel.SchemaError (ctx ^ ": duplicate column '" ^ nm ^ "'")
           else StringTable.insert (seen, nm, ());
@@ -76,8 +94,6 @@ struct
           else (nm, k)
         end) cols
     end
-
-  val quoteIdent = SqliteSql.quoteIdent
 
   fun stripTrailingSemicolon (sql : string) : string =
     let
@@ -98,17 +114,19 @@ struct
       String.substring (sql, s, e - s)
     end
 
-  fun sqlLitToSql (l : RelColInternal.sql_lit) : string option =
+  type sql_frag = string * SqliteValue.value list
+
+  fun sqlLitToFrag (l : RelColInternal.sql_lit) : sql_frag option =
     case l of
-      RelColInternal.SLNull => SOME "NULL"
-    | RelColInternal.SLInt n => SOME (SqliteValue.sqlQuote (SqliteValue.Int (Int64.fromInt n)))
-    | RelColInternal.SLInt64 n => SOME (SqliteValue.sqlQuote (SqliteValue.Int n))
+      RelColInternal.SLNull => SOME ("NULL", [])
+    | RelColInternal.SLInt n => SOME ("?", [SqliteValue.Int (Int64.fromInt n)])
+    | RelColInternal.SLInt64 n => SOME ("?", [SqliteValue.Int n])
     | RelColInternal.SLReal r =>
-        if Real.isNan r then NONE
-        else SOME (SqliteValue.sqlQuote (SqliteValue.Real r))
-    | RelColInternal.SLBool b => SOME (if b then "1" else "0")
-    | RelColInternal.SLStr s => SOME (SqliteValue.sqlQuote (SqliteValue.Text s))
-    | RelColInternal.SLDate d => SOME (SqliteValue.sqlQuote (SqliteValue.Text (CalendarFormat.toIsoDate d)))
+        if not (Real.isFinite r) then NONE
+        else SOME ("?", [SqliteValue.Real r])
+    | RelColInternal.SLBool b => SOME (if b then "1" else "0", [])
+    | RelColInternal.SLStr s => SOME ("?", [SqliteValue.Text s])
+    | RelColInternal.SLDate d => SOME ("?", [SqliteValue.Text (CalendarFormat.toIsoDate d)])
 
   (* ---- Connection Identity (`backendId`) ---- *)
 
@@ -162,17 +180,20 @@ struct
 
   datatype from_node =
       FTable of {table : string, alias : string}
-    | FSubquery of {sql : string, alias : string}
-    | FJoin of {kind : RelPlanInternal.join_kind, left : from_node, right : from_node, on : (string * string) list}
+    | FSubquery of {sql : string, params : SqliteValue.value list, alias : string}
+    | FJoin of {kind : RelPlanInternal.join_kind, left : from_node, right : from_node,
+                on : (sql_frag * sql_frag) list}
 
   type col_binding = {
     outName : string,
     sqlExpr : string,
+    params : SqliteValue.value list,
     kind : RelCol.col_kind
   }
 
   type sort_item = {
     expr : string,
+    params : SqliteValue.value list,
     dir : RelExprInternal.sort_dir,
     nulls : RelExprInternal.null_order
   }
@@ -180,8 +201,8 @@ struct
   type sql_query = {
     from : from_node,
     cols : col_binding list,
-    whereSqls : string list,
-    groupBy : string list option,
+    whereSqls : sql_frag list,
+    groupBy : sql_frag list option,
     distinct : bool,
     orderBy : sort_item list,
     limit : int option,
@@ -211,10 +232,10 @@ struct
   fun aliasesOverlap (a1 : string list, a2 : string list) : bool =
     List.exists (fn x => List.exists (fn y => x = y) a2) a1
 
-  fun renderFrom (f : from_node) : string =
+  fun renderFrom (f : from_node) : sql_frag =
     case f of
-      FTable {table, alias} => quoteIdent table ^ " AS " ^ quoteIdent alias
-    | FSubquery {sql, alias} => "(" ^ sql ^ ") AS " ^ quoteIdent alias
+      FTable {table, alias} => (quoteIdent table ^ " AS " ^ quoteIdent alias, [])
+    | FSubquery {sql, params, alias} => ("(" ^ sql ^ ") AS " ^ quoteIdent alias, params)
     | FJoin {kind, left, right, on} =>
         let
           val kw =
@@ -222,19 +243,27 @@ struct
               RelPlanInternal.JoinInner => " INNER JOIN "
             | RelPlanInternal.JoinLeft => " LEFT JOIN "
             | _ => " INNER JOIN "
-          val onClause =
-            case on of
-              [] => "1 = 1"
-            | _ => String.concatWith " AND " (List.map (fn (le, re) => "(" ^ le ^ " = " ^ re ^ ")") on)
-          val rightStr =
+          val (lSql, lParams) = renderFrom left
+          val (rSqlRaw, rParams) = renderFrom right
+          val rSql =
             case right of
-              FJoin _ => "(" ^ renderFrom right ^ ")"
-            | _ => renderFrom right
+              FJoin _ => "(" ^ rSqlRaw ^ ")"
+            | _ => rSqlRaw
+          val (onClause, onParams) =
+            case on of
+              [] => ("1 = 1", [])
+            | _ =>
+                let
+                  val parts = List.map (fn ((le, _), (re, _)) => "(" ^ le ^ " = " ^ re ^ ")") on
+                  val ps = List.concat (List.map (fn ((_, lp), (_, rp)) => lp @ rp) on)
+                in
+                  (String.concatWith " AND " parts, ps)
+                end
         in
-          renderFrom left ^ kw ^ rightStr ^ " ON (" ^ onClause ^ ")"
+          (lSql ^ kw ^ rSql ^ " ON (" ^ onClause ^ ")", lParams @ rParams @ onParams)
         end
 
-  fun renderSortItem ({expr, dir, nulls} : sort_item) : string =
+  fun renderSortItem ({expr, dir, nulls, ...} : sort_item) : string =
     let
       val dStr = case dir of RelExprInternal.Asc => "ASC" | RelExprInternal.Desc => "DESC"
       val nStr = case nulls of RelExprInternal.NullsFirst => "NULLS FIRST" | RelExprInternal.NullsLast => "NULLS LAST"
@@ -242,7 +271,7 @@ struct
       expr ^ " " ^ dStr ^ " " ^ nStr
     end
 
-  fun renderSqlWithAliases (q : sql_query, aliasMap : (string * string) option) : string =
+  fun renderSqlWithAliases (q : sql_query, aliasMap : (string * string) option) : sql_frag =
     let
       val selKw = if #distinct q then "SELECT DISTINCT " else "SELECT "
       fun colAlias (i, outName) =
@@ -253,40 +282,50 @@ struct
         | mapCols (i, {outName, sqlExpr, ...} :: rest) =
             (sqlExpr ^ " AS " ^ quoteIdent (colAlias (i, outName))) :: mapCols (i + 1, rest)
       val projStr = String.concatWith ", " (mapCols (0, #cols q))
-      val fromStr = " FROM " ^ renderFrom (#from q)
-      val whereStr =
+      val colParams = List.concat (List.map #params (#cols q))
+      val (fromSql, fromParams) = renderFrom (#from q)
+      val fromStr = " FROM " ^ fromSql
+      val (whereStr, whereParams) =
         case #whereSqls q of
-          [] => ""
-        | ws => " WHERE " ^ String.concatWith " AND " (List.map (fn w => "(" ^ w ^ ")") ws)
-      val groupStr =
+          [] => ("", [])
+        | ws =>
+            (" WHERE " ^ String.concatWith " AND " (List.map (fn (w, _) => "(" ^ w ^ ")") ws),
+             List.concat (List.map #2 ws))
+      val (groupStr, groupParams) =
         case #groupBy q of
-          NONE => ""
-        | SOME [] => ""
-        | SOME ks => " GROUP BY " ^ String.concatWith ", " ks
-      val orderStr =
+          NONE => ("", [])
+        | SOME [] => ("", [])
+        | SOME ks =>
+            (" GROUP BY " ^ String.concatWith ", " (List.map #1 ks),
+             List.concat (List.map #2 ks))
+      val (orderStr, orderParams) =
         case #orderBy q of
-          [] => ""
-        | os => " ORDER BY " ^ String.concatWith ", " (List.map renderSortItem os)
+          [] => ("", [])
+        | os =>
+            (" ORDER BY " ^ String.concatWith ", " (List.map renderSortItem os),
+             List.concat (List.map #params os))
       val limitStr =
         case #limit q of
           NONE => ""
         | SOME n => " LIMIT " ^ Int.toString n
     in
-      selKw ^ projStr ^ fromStr ^ whereStr ^ groupStr ^ orderStr ^ limitStr
+      (selKw ^ projStr ^ fromStr ^ whereStr ^ groupStr ^ orderStr ^ limitStr,
+       colParams @ fromParams @ whereParams @ groupParams @ orderParams)
     end
 
-  fun renderSql (q : sql_query) : string = renderSqlWithAliases (q, NONE)
+  fun renderSql (q : sql_query) : sql_frag = renderSqlWithAliases (q, NONE)
 
   fun wrapSubquery (q : sql_query) : sql_query =
     let
       val alias = freshAlias ()
-      val sql = renderSql q
+      val aliasQ = quoteIdent alias
+      val (sql, params) = renderSql q
       val cols' =
         List.map (fn {outName, kind, ...} =>
-          {outName = outName, sqlExpr = quoteIdent outName, kind = kind}) (#cols q)
+          {outName = outName, sqlExpr = aliasQ ^ "." ^ quoteIdent outName, params = [], kind = kind}) (#cols q)
     in
       {
-        from = FSubquery {sql = sql, alias = alias},
+        from = FSubquery {sql = sql, params = params, alias = alias},
         cols = cols',
         whereSqls = [],
         groupBy = NONE,
@@ -304,14 +343,18 @@ struct
   fun wrapSubqueryForJoin (q : sql_query) : sql_query =
     let
       val alias = freshAlias ()
-      val sql = renderSqlWithAliases (q, SOME (alias, alias))
+      val aliasQ = quoteIdent alias
+      val (sql, params) = renderSqlWithAliases (q, SOME (alias, alias))
       fun mkCols (_, []) = []
         | mkCols (i, {outName, kind, ...} :: rest) =
-            {outName = outName, sqlExpr = quoteIdent (alias ^ "_c" ^ Int.toString i), kind = kind}
+            {outName = outName,
+             sqlExpr = aliasQ ^ "." ^ quoteIdent (alias ^ "_c" ^ Int.toString i),
+             params = [],
+             kind = kind}
             :: mkCols (i + 1, rest)
     in
       {
-        from = FSubquery {sql = sql, alias = alias},
+        from = FSubquery {sql = sql, params = params, alias = alias},
         cols = mkCols (0, #cols q),
         whereSqls = [],
         groupBy = NONE,
@@ -346,29 +389,30 @@ struct
     | RelExprInternal.CmpGt => ">"
     | RelExprInternal.CmpGe => ">="
 
-  fun exprToSql (colLookup : string -> col_binding option) (inPred : bool) (ast : RelExprInternal.expr_ast) : string option =
+  fun exprToSql (colLookup : string -> col_binding option) (inPred : bool) (ast : RelExprInternal.expr_ast) : sql_frag option =
     let
       fun goVal a = exprToSql colLookup false a
       fun goPred a = exprToSql colLookup true a
-      fun wrap2Val s = if inPred then s else "COALESCE((" ^ s ^ "), 0)"
+      fun wrap2Val (s, ps) = if inPred then (s, ps) else ("COALESCE((" ^ s ^ "), 0)", ps)
     in
       case ast of
         RelExprInternal.ECol {name, kind, ...} =>
           if not (kindSupported kind) then NONE
           else
             (case colLookup name of
-               SOME b => if #kind b = kind then SOME (#sqlExpr b) else NONE
+               SOME b => if #kind b = kind then SOME (#sqlExpr b, #params b) else NONE
              | NONE => NONE)
-      | RelExprInternal.ELit l => sqlLitToSql l
+      | RelExprInternal.ELit l => sqlLitToFrag l
       | RelExprInternal.EOpaqueLit _ => NONE
       | RelExprInternal.EIf (c, t, f) =>
           (case (goVal c, goVal t, goVal f) of
-             (SOME cs, SOME ts, SOME fs) =>
-               SOME ("(CASE WHEN COALESCE((" ^ cs ^ "), 0) <> 0 THEN (" ^ ts ^ ") ELSE (" ^ fs ^ ") END)")
+             (SOME (cs, cp), SOME (ts, tp), SOME (fs, fp)) =>
+               SOME ("(CASE WHEN COALESCE((" ^ cs ^ "), 0) <> 0 THEN (" ^ ts ^ ") ELSE (" ^ fs ^ ") END)",
+                     cp @ tp @ fp)
            | _ => NONE)
       | RelExprInternal.ERealBin (opR, x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) =>
+             (SOME (xs, xp), SOME (ys, yp)) =>
                let
                  val sym =
                    case opR of
@@ -378,154 +422,168 @@ struct
                    | RelExprInternal.RDiv => "/"
                in
                  case opR of
-                   RelExprInternal.RDiv => SOME ("(CAST((" ^ xs ^ ") AS REAL) / (" ^ ys ^ "))")
-                 | _ => SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))")
+                   RelExprInternal.RDiv => SOME ("(CAST((" ^ xs ^ ") AS REAL) / (" ^ ys ^ "))", xp @ yp)
+                 | _ => SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))", xp @ yp)
                end
            | _ => NONE)
       | RelExprInternal.ERealNeg x =>
-          Option.map (fn xs => "(-(" ^ xs ^ "))") (goVal x)
+          Option.map (fn (xs, xp) => ("(-(" ^ xs ^ "))", xp)) (goVal x)
       | RelExprInternal.ERealAbs x =>
-          Option.map (fn xs => "ABS(" ^ xs ^ ")") (goVal x)
+          Option.map (fn (xs, xp) => ("ABS(" ^ xs ^ ")", xp)) (goVal x)
       | RelExprInternal.EIntBin (opI, x, y) =>
-          (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) =>
-               let
-                 val sym =
-                   case opI of
-                     RelExprInternal.IAdd => "+"
-                   | RelExprInternal.ISub => "-"
-                   | RelExprInternal.IMul => "*"
-                   | RelExprInternal.IDiv => "/"
-                   | RelExprInternal.IMod => "%"
-               in
-                 SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))")
-               end
-           | _ => NONE)
+          (case opI of
+             RelExprInternal.IDiv => NONE
+           | RelExprInternal.IMod => NONE
+           | _ =>
+               (case (goVal x, goVal y) of
+                  (SOME (xs, xp), SOME (ys, yp)) =>
+                    let
+                      val sym =
+                        case opI of
+                          RelExprInternal.IAdd => "+"
+                        | RelExprInternal.ISub => "-"
+                        | RelExprInternal.IMul => "*"
+                        | RelExprInternal.IDiv => "/"
+                        | RelExprInternal.IMod => "%"
+                    in
+                      SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))", xp @ yp)
+                    end
+                | _ => NONE))
       | RelExprInternal.EIntNeg x =>
-          Option.map (fn xs => "(-(" ^ xs ^ "))") (goVal x)
+          Option.map (fn (xs, xp) => ("(-(" ^ xs ^ "))", xp)) (goVal x)
       | RelExprInternal.EIntAbs x =>
-          Option.map (fn xs => "ABS(" ^ xs ^ ")") (goVal x)
+          Option.map (fn (xs, xp) => ("ABS(" ^ xs ^ ")", xp)) (goVal x)
       | RelExprInternal.EInt64Bin (opI, x, y) =>
-          (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) =>
-               let
-                 val sym =
-                   case opI of
-                     RelExprInternal.I64Add => "+"
-                   | RelExprInternal.I64Sub => "-"
-                   | RelExprInternal.I64Mul => "*"
-                   | RelExprInternal.I64Div => "/"
-               in
-                 SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))")
-               end
-           | _ => NONE)
+          (case opI of
+             RelExprInternal.I64Div => NONE
+           | _ =>
+               (case (goVal x, goVal y) of
+                  (SOME (xs, xp), SOME (ys, yp)) =>
+                    let
+                      val sym =
+                        case opI of
+                          RelExprInternal.I64Add => "+"
+                        | RelExprInternal.I64Sub => "-"
+                        | RelExprInternal.I64Mul => "*"
+                        | RelExprInternal.I64Div => "/"
+                    in
+                      SOME ("((" ^ xs ^ ") " ^ sym ^ " (" ^ ys ^ "))", xp @ yp)
+                    end
+                | _ => NONE))
       | RelExprInternal.EIntToReal x =>
-          Option.map (fn xs => "CAST((" ^ xs ^ ") AS REAL)") (goVal x)
+          Option.map (fn (xs, xp) => ("CAST((" ^ xs ^ ") AS REAL)", xp)) (goVal x)
       | RelExprInternal.EInt64ToReal x =>
-          Option.map (fn xs => "CAST((" ^ xs ^ ") AS REAL)") (goVal x)
+          Option.map (fn (xs, xp) => ("CAST((" ^ xs ^ ") AS REAL)", xp)) (goVal x)
       | RelExprInternal.ERealToInt x =>
-          Option.map (fn xs => "CAST((" ^ xs ^ ") AS INTEGER)") (goVal x)
+          Option.map (fn (xs, xp) => ("CAST((" ^ xs ^ ") AS INTEGER)", xp)) (goVal x)
       | RelExprInternal.EStrConcat (x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") || (" ^ ys ^ "))")
+             (SOME (xs, xp), SOME (ys, yp)) => SOME ("((" ^ xs ^ ") || (" ^ ys ^ "))", xp @ yp)
            | _ => NONE)
       | RelExprInternal.EStrLen x =>
-          Option.map (fn xs => "OCTET_LENGTH(" ^ xs ^ ")") (goVal x)
+          Option.map (fn (xs, xp) => ("OCTET_LENGTH(" ^ xs ^ ")", xp)) (goVal x)
       | RelExprInternal.EStrUpper x =>
-          Option.map (fn xs => "UPPER(" ^ xs ^ ")") (goVal x)
+          Option.map (fn (xs, xp) => ("UPPER(" ^ xs ^ ")", xp)) (goVal x)
       | RelExprInternal.EStrLower x =>
-          Option.map (fn xs => "LOWER(" ^ xs ^ ")") (goVal x)
+          Option.map (fn (xs, xp) => ("LOWER(" ^ xs ^ ")", xp)) (goVal x)
       | RelExprInternal.EStrContains (x, s) =>
-          Option.map (fn xs =>
-            wrap2Val ("INSTR(" ^ xs ^ ", " ^ SqliteValue.sqlQuote (SqliteValue.Text s) ^ ") > 0"))
+          Option.map (fn (xs, xp) =>
+            wrap2Val ("INSTR(" ^ xs ^ ", ?) > 0", xp @ [SqliteValue.Text s]))
             (goVal x)
       | RelExprInternal.ECmp2 (c, x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME (wrap2Val ("(" ^ xs ^ ") " ^ cmpOpSql c ^ " (" ^ ys ^ ")"))
+             (SOME (xs, xp), SOME (ys, yp)) =>
+               SOME (wrap2Val ("(" ^ xs ^ ") " ^ cmpOpSql c ^ " (" ^ ys ^ ")", xp @ yp))
            | _ => NONE)
       | RelExprInternal.ECmp3 (c, x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") " ^ cmpOpSql c ^ " (" ^ ys ^ "))")
+             (SOME (xs, xp), SOME (ys, yp)) =>
+               SOME ("((" ^ xs ^ ") " ^ cmpOpSql c ^ " (" ^ ys ^ "))", xp @ yp)
            | _ => NONE)
       | RelExprInternal.EEqMissing (x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") IS (" ^ ys ^ "))")
+             (SOME (xs, xp), SOME (ys, yp)) =>
+               SOME ("((" ^ xs ^ ") IS (" ^ ys ^ "))", xp @ yp)
            | _ => NONE)
       | RelExprInternal.EAnd2 (x, y) =>
           if inPred then
             (case (goPred x, goPred y) of
-               (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") AND (" ^ ys ^ "))")
+               (SOME (xs, xp), SOME (ys, yp)) => SOME ("((" ^ xs ^ ") AND (" ^ ys ^ "))", xp @ yp)
              | _ => NONE)
           else
             (case (goVal x, goVal y) of
-               (SOME xs, SOME ys) =>
-                 SOME ("(COALESCE((" ^ xs ^ "), 0) <> 0 AND COALESCE((" ^ ys ^ "), 0) <> 0)")
+               (SOME (xs, xp), SOME (ys, yp)) =>
+                 SOME ("(COALESCE((" ^ xs ^ "), 0) <> 0 AND COALESCE((" ^ ys ^ "), 0) <> 0)", xp @ yp)
              | _ => NONE)
       | RelExprInternal.EOr2 (x, y) =>
           if inPred then
             (case (goPred x, goPred y) of
-               (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") OR (" ^ ys ^ "))")
+               (SOME (xs, xp), SOME (ys, yp)) => SOME ("((" ^ xs ^ ") OR (" ^ ys ^ "))", xp @ yp)
              | _ => NONE)
           else
             (case (goVal x, goVal y) of
-               (SOME xs, SOME ys) =>
-                 SOME ("(COALESCE((" ^ xs ^ "), 0) <> 0 OR COALESCE((" ^ ys ^ "), 0) <> 0)")
+               (SOME (xs, xp), SOME (ys, yp)) =>
+                 SOME ("(COALESCE((" ^ xs ^ "), 0) <> 0 OR COALESCE((" ^ ys ^ "), 0) <> 0)", xp @ yp)
              | _ => NONE)
       | RelExprInternal.ENot2 x =>
-          Option.map (fn xs => "(NOT (COALESCE((" ^ xs ^ "), 0) <> 0))") (goVal x)
+          Option.map (fn (xs, xp) => ("(NOT (COALESCE((" ^ xs ^ "), 0) <> 0))", xp)) (goVal x)
       | RelExprInternal.EAnd3 (x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") AND (" ^ ys ^ "))")
+             (SOME (xs, xp), SOME (ys, yp)) => SOME ("((" ^ xs ^ ") AND (" ^ ys ^ "))", xp @ yp)
            | _ => NONE)
       | RelExprInternal.EOr3 (x, y) =>
           (case (goVal x, goVal y) of
-             (SOME xs, SOME ys) => SOME ("((" ^ xs ^ ") OR (" ^ ys ^ "))")
+             (SOME (xs, xp), SOME (ys, yp)) => SOME ("((" ^ xs ^ ") OR (" ^ ys ^ "))", xp @ yp)
            | _ => NONE)
       | RelExprInternal.ENot3 x =>
-          Option.map (fn xs => "(NOT (" ^ xs ^ "))") (goVal x)
+          Option.map (fn (xs, xp) => ("(NOT (" ^ xs ^ "))", xp)) (goVal x)
       | RelExprInternal.EIsTrue x =>
           if inPred then goPred x
-          else Option.map (fn xs => "(COALESCE((" ^ xs ^ "), 0) <> 0)") (goVal x)
+          else Option.map (fn (xs, xp) => ("(COALESCE((" ^ xs ^ "), 0) <> 0)", xp)) (goVal x)
       | RelExprInternal.EIsNull x =>
-          Option.map (fn xs => "((" ^ xs ^ ") IS NULL)") (goVal x)
+          Option.map (fn (xs, xp) => ("((" ^ xs ^ ") IS NULL)", xp)) (goVal x)
       | RelExprInternal.EIsNotNull x =>
-          Option.map (fn xs => "((" ^ xs ^ ") IS NOT NULL)") (goVal x)
+          Option.map (fn (xs, xp) => ("((" ^ xs ^ ") IS NOT NULL)", xp)) (goVal x)
       | RelExprInternal.ECoalesce xs =>
           let
             fun mapOpts [] acc = SOME (List.rev acc)
               | mapOpts (e :: rest) acc =
                   case goVal e of
-                    SOME s => mapOpts rest (s :: acc)
+                    SOME f => mapOpts rest (f :: acc)
                   | NONE => NONE
           in
             case xs of
-              [] => SOME "NULL"
+              [] => SOME ("NULL", [])
             | [e] => goVal e
             | _ =>
-                Option.map (fn ss => "COALESCE(" ^ String.concatWith ", " ss ^ ")") (mapOpts xs [])
+                Option.map (fn fs =>
+                  ("COALESCE(" ^ String.concatWith ", " (List.map #1 fs) ^ ")",
+                   List.concat (List.map #2 fs))) (mapOpts xs [])
           end
       | RelExprInternal.EIn (x, ls) =>
-          if List.null ls then SOME "0"
+          if List.null ls then SOME ("0", [])
+          else if List.length ls > maxPushParams then NONE
           else
             (case goVal x of
                NONE => NONE
-             | SOME xs =>
+             | SOME (xs, xp) =>
                  let
                    fun mapLits [] acc = SOME (List.rev acc)
                      | mapLits (l :: rest) acc =
-                         case sqlLitToSql l of
-                           SOME s => mapLits rest (s :: acc)
+                         case sqlLitToFrag l of
+                           SOME f => mapLits rest (f :: acc)
                          | NONE => NONE
                  in
                    Option.map (fn lits =>
-                     wrap2Val ("(" ^ xs ^ ") IN (" ^ String.concatWith ", " lits ^ ")"))
+                     wrap2Val ("(" ^ xs ^ ") IN (" ^ String.concatWith ", " (List.map #1 lits) ^ ")",
+                               xp @ List.concat (List.map #2 lits)))
                      (mapLits ls [])
                  end)
       | RelExprInternal.EInOpaque _ => NONE
       | RelExprInternal.EBetween (x, lo, hi) =>
           (case (goVal x, goVal lo, goVal hi) of
-             (SOME xs, SOME ls, SOME hs) =>
-               SOME (wrap2Val ("(" ^ xs ^ ") BETWEEN (" ^ ls ^ ") AND (" ^ hs ^ ")"))
+             (SOME (xs, xp), SOME (ls, lp), SOME (hs, hp)) =>
+               SOME (wrap2Val ("(" ^ xs ^ ") BETWEEN (" ^ ls ^ ") AND (" ^ hs ^ ")", xp @ lp @ hp))
            | _ => NONE)
       | RelExprInternal.EUdf _ => NONE
     end
@@ -538,56 +596,62 @@ struct
       fun checkSrc src =
         case colLookup (RelCol.anyName src) of
           SOME b =>
-            if #kind b = RelCol.anyKind src andalso kindSupported (#kind b) then SOME (#sqlExpr b)
+            if #kind b = RelCol.anyKind src andalso kindSupported (#kind b) then
+              SOME (#sqlExpr b, #params b)
             else NONE
         | NONE => NONE
 
-      fun trans (ag, filterAcc : string list) : string option =
+      fun trans (ag, filterAcc : sql_frag list) : sql_frag option =
         let
-          fun wrapFilter baseSql =
+          fun wrapFilter (baseSql, baseParams) =
             case filterAcc of
-              [] => baseSql
-            | fs =>
-                baseSql ^ " FILTER (WHERE "
-                ^ String.concatWith " AND " (List.map (fn f => "(" ^ f ^ ")") (List.rev fs)) ^ ")"
+              [] => (baseSql, baseParams)
+            | fsRev =>
+                let val fs = List.rev fsRev
+                in
+                  (baseSql ^ " FILTER (WHERE "
+                   ^ String.concatWith " AND " (List.map (fn (f, _) => "(" ^ f ^ ")") fs) ^ ")",
+                   baseParams @ List.concat (List.map #2 fs))
+                end
         in
           case RelExprInternal.aggKind ag of
-            RelExprInternal.AggCount => SOME (wrapFilter "COUNT(*)")
+            RelExprInternal.AggCount => SOME (wrapFilter ("COUNT(*)", []))
           | RelExprInternal.AggCountNonNull src =>
-              Option.map (fn s => wrapFilter ("COUNT(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("COUNT(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggCountDistinct src =>
-              Option.map (fn s => wrapFilter ("COUNT(DISTINCT " ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("COUNT(DISTINCT " ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggSum src =>
-              Option.map (fn s => wrapFilter ("SUM(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("SUM(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggSumInt src =>
-              Option.map (fn s => wrapFilter ("SUM(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("SUM(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggSumInt64 src =>
-              Option.map (fn s => wrapFilter ("SUM(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("SUM(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggSumExpr e =>
-              Option.map (fn s => wrapFilter ("SUM(" ^ s ^ ")"))
+              Option.map (fn (s, ps) => wrapFilter ("SUM(" ^ s ^ ")", ps))
                 (exprToSql colLookup false (RelExprInternal.astOf e))
           | RelExprInternal.AggSumIntExpr e =>
-              Option.map (fn s => wrapFilter ("SUM(" ^ s ^ ")"))
+              Option.map (fn (s, ps) => wrapFilter ("SUM(" ^ s ^ ")", ps))
                 (exprToSql colLookup false (RelExprInternal.astOf e))
           | RelExprInternal.AggMean src =>
-              Option.map (fn s => wrapFilter ("AVG(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("AVG(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggMeanExpr e =>
-              Option.map (fn s => wrapFilter ("AVG(" ^ s ^ ")"))
+              Option.map (fn (s, ps) => wrapFilter ("AVG(" ^ s ^ ")", ps))
                 (exprToSql colLookup false (RelExprInternal.astOf e))
           | RelExprInternal.AggMin src =>
-              Option.map (fn s => wrapFilter ("MIN(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("MIN(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggMax src =>
-              Option.map (fn s => wrapFilter ("MAX(" ^ s ^ ")")) (checkSrc src)
+              Option.map (fn (s, ps) => wrapFilter ("MAX(" ^ s ^ ")", ps)) (checkSrc src)
           | RelExprInternal.AggFilter (pred, inner) =>
               (case exprToSql colLookup true (RelExprInternal.astOf pred) of
                  NONE => NONE
-               | SOME ps => trans (inner, ps :: filterAcc))
+               | SOME pf => trans (inner, pf :: filterAcc))
           | _ => NONE
         end
     in
-      if not (kindSupported outKind) then NONE
+      if not (kindSupported outKind) orelse outName = "" orelse hasNulByte outName then NONE
       else
-        Option.map (fn sql => {outName = outName, sqlExpr = sql, kind = outKind}) (trans (a, []))
+        Option.map (fn (sql, ps) => {outName = outName, sqlExpr = sql, params = ps, kind = outKind})
+          (trans (a, []))
     end
 
   (* ---- Streaming Columnar Execution (`< 5 MiB` live heap under 16 MiB) ---- *)
@@ -741,16 +805,22 @@ struct
                      (CalendarFormat.fromIsoDate s
                       handle CivilDate.CalendarError _ =>
                         if String.size s >= 10 then
-                          CalendarFormat.fromIsoDate (String.substring (s, 0, 10))
+                          (CalendarFormat.fromIsoDate (String.substring (s, 0, 10))
+                           handle CivilDate.CalendarError _ =>
+                             raise Rel.ExecError ("RelSqlite: invalid date '" ^ s ^ "' in column '" ^ #name b ^ "'"))
                         else
                           raise Rel.ExecError ("RelSqlite: invalid date '" ^ s ^ "' in column '" ^ #name b ^ "'"))
                  | SqliteValue.Int rd =>
-                     let
-                       val big = Int64.toLarge rd
-                       val rdi = Int.fromLarge big
-                     in
-                       CivilDate.fromRataDie rdi
-                     end
+                     (let
+                        val big = Int64.toLarge rd
+                        val rdi = Int.fromLarge big
+                      in
+                        CivilDate.fromRataDie rdi
+                      end
+                      handle Overflow =>
+                        raise Rel.ExecError ("RelSqlite: date Rata Die overflow in column '" ^ #name b ^ "'")
+                           | CivilDate.CalendarError _ =>
+                        raise Rel.ExecError ("RelSqlite: invalid date Rata Die in column '" ^ #name b ^ "'"))
                  | _ => raise Rel.ExecError ("RelSqlite: expected date value in column '" ^ #name b ^ "'")
              in
                Array.update (!r, rowIdx, CivilDate.toRataDie dt)
@@ -834,7 +904,8 @@ struct
         end
     end
 
-  fun streamSqlWithCols (db : Sqlite.db, sql : string, colSpecs : (string * RelCol.col_kind) list,
+  fun streamSqlWithCols (db : Sqlite.db, sql : string, params : SqliteValue.value list,
+                         colSpecs : (string * RelCol.col_kind) list,
                          resolveIndices : Sqlite.stmt -> int vector) : RelCol.col_data list * int =
     let
       val builders = Vector.fromList (List.map newBuilder colSpecs)
@@ -842,6 +913,7 @@ struct
       val nrows =
         Sqlite.withStmt (db, sql) (fn st =>
           let
+            val () = if List.null params then () else Sqlite.bindAll (st, params)
             val colIdxs = resolveIndices st
             fun stepLoop rIdx =
               case Sqlite.step st of
@@ -882,6 +954,14 @@ struct
     let
       val schemaList = List.map (fn c => (#outName c, #kind c)) (#cols q)
 
+      fun finishPush (q' : sql_query) : RelPlan.backend_source option =
+        let
+          val (_, ps) = renderSql q'
+        in
+          if List.length ps > maxPushParams then NONE
+          else SOME (makeBackendSource (db, bId, q'))
+        end
+
       fun tryPush (opP : RelPlan.push_op) : RelPlan.backend_source option =
         case opP of
           RelPlan.PushProject [nm] =>
@@ -901,11 +981,11 @@ struct
             in
               case exprToSql lookup true (RelExprInternal.astOf pred) of
                 NONE => NONE
-              | SOME predSql =>
-                  SOME (makeBackendSource (db, bId, {
+              | SOME predFrag =>
+                  finishPush {
                     from = #from qBase,
                     cols = #cols qBase,
-                    whereSqls = #whereSqls qBase @ [predSql],
+                    whereSqls = #whereSqls qBase @ [predFrag],
                     groupBy = #groupBy qBase,
                     distinct = #distinct qBase,
                     orderBy = #orderBy qBase,
@@ -915,7 +995,7 @@ struct
                     pushedGroupBy = #pushedGroupBy qBase,
                     pushedCols = #pushedCols qBase,
                     pushedLimit = #pushedLimit qBase
-                  }))
+                  }
             end
         | RelPlan.PushJoin {kind, right = RelPlan.BackendSource rSrc, on} =>
             if (kind <> RelPlanInternal.JoinInner andalso kind <> RelPlanInternal.JoinLeft)
@@ -923,9 +1003,14 @@ struct
               NONE
             else
               let
-                val () = clearHandoff ()
-                val _ = #tryPush rSrc (RelPlan.PushProject [probePrefix])
-                val rQueryOpt = takeHandoff ()
+                val rQueryOpt =
+                  (let
+                     val () = clearHandoff ()
+                     val _ = #tryPush rSrc (RelPlan.PushProject [probePrefix])
+                   in
+                     takeHandoff ()
+                   end
+                   handle ex => (clearHandoff (); raise ex))
               in
                 case rQueryOpt of
                   NONE => NONE
@@ -981,11 +1066,11 @@ struct
                     in
                       if not unique then NONE
                       else
-                        SOME (makeBackendSource (db, bId, {
+                        finishPush {
                           from = #from qBase,
                           cols = outBindings,
                           whereSqls = #whereSqls qBase,
-                          groupBy = SOME (List.map #sqlExpr byBindings),
+                          groupBy = SOME (List.map (fn b => (#sqlExpr b, #params b)) byBindings),
                           distinct = false,
                           orderBy = [],
                           limit = NONE,
@@ -994,7 +1079,7 @@ struct
                           pushedGroupBy = true,
                           pushedCols = List.map #outName outBindings,
                           pushedLimit = #pushedLimit qBase
-                        }))
+                        }
                     end
                 | _ => NONE
               end
@@ -1028,10 +1113,11 @@ struct
                               if #kind b <> k then NONE
                               else
                                 let
-                                  val exprStr =
-                                    if isGrouped then Int.toString pos1 else #sqlExpr b
+                                  val (exprStr, exprParams) =
+                                    if isGrouped then (Int.toString pos1, []) else (#sqlExpr b, #params b)
                                   val item : sort_item = {
                                     expr = exprStr,
+                                    params = exprParams,
                                     dir = #dir info,
                                     nulls = #nulls info
                                   }
@@ -1043,7 +1129,7 @@ struct
                 case transSpecs specs [] of
                   NONE => NONE
                 | SOME items =>
-                    SOME (makeBackendSource (db, bId, {
+                    finishPush {
                       from = #from qBase,
                       cols = #cols qBase,
                       whereSqls = #whereSqls qBase,
@@ -1056,7 +1142,7 @@ struct
                       pushedGroupBy = #pushedGroupBy qBase,
                       pushedCols = #pushedCols qBase,
                       pushedLimit = #pushedLimit qBase
-                    }))
+                    }
               end
         | RelPlan.PushLimit n =>
             if n < 0 then NONE
@@ -1067,7 +1153,7 @@ struct
                     NONE => n
                   | SOME prev => Int.min (prev, n)
               in
-                SOME (makeBackendSource (db, bId, {
+                finishPush {
                   from = #from q,
                   cols = #cols q,
                   whereSqls = #whereSqls q,
@@ -1080,14 +1166,14 @@ struct
                   pushedGroupBy = #pushedGroupBy q,
                   pushedCols = #pushedCols q,
                   pushedLimit = SOME lim'
-                }))
+                }
               end
         | RelPlan.PushDistinct =>
             let
               val qBase =
                 if Option.isSome (#limit q) then wrapSubquery q else q
             in
-              SOME (makeBackendSource (db, bId, {
+              finishPush {
                 from = #from qBase,
                 cols = #cols qBase,
                 whereSqls = #whereSqls qBase,
@@ -1100,7 +1186,7 @@ struct
                 pushedGroupBy = #pushedGroupBy qBase,
                 pushedCols = #pushedCols qBase,
                 pushedLimit = #pushedLimit qBase
-              }))
+              }
             end
 
       and tryPushProject (keepNames : string list) : RelPlan.backend_source option =
@@ -1126,7 +1212,7 @@ struct
             case lookupAll keepNames [] of
               NONE => NONE
             | SOME keptCols =>
-                SOME (makeBackendSource (db, bId, {
+                finishPush {
                   from = #from qBase,
                   cols = keptCols,
                   whereSqls = #whereSqls qBase,
@@ -1139,7 +1225,7 @@ struct
                   pushedGroupBy = #pushedGroupBy qBase,
                   pushedCols = keepNames,
                   pushedLimit = #pushedLimit qBase
-                }))
+                }
           end
 
       and tryPushJoin (kind : RelPlanInternal.join_kind, rQuery : sql_query,
@@ -1176,7 +1262,7 @@ struct
                       (SOME lb, SOME rb) =>
                         if #kind lb = #kind rb
                            andalso kindSupported (#kind lb) then
-                          go rest ((#sqlExpr lb, #sqlExpr rb) :: acc)
+                          go rest (((#sqlExpr lb, #params lb), (#sqlExpr rb, #params rb)) :: acc)
                         else NONE
                     | _ => NONE
             in
@@ -1206,7 +1292,7 @@ struct
                       on = onSqlPairs
                     }
                   in
-                    SOME (makeBackendSource (db, bId, {
+                    finishPush {
                       from = joinedFrom,
                       cols = outCols,
                       whereSqls = #whereSqls lBase @ #whereSqls rBase,
@@ -1219,17 +1305,17 @@ struct
                       pushedGroupBy = #pushedGroupBy lBase orelse #pushedGroupBy rBase,
                       pushedCols = List.map #outName outCols,
                       pushedLimit = NONE
-                    }))
+                    }
                   end
               end
         end
 
       fun execute () : RelCol.col_data list * int * RelPlan.exec_telemetry =
         let
-          val sql = renderSql q
+          val (sql, params) = renderSql q
           val nCols = List.length schemaList
           val (colDatas, nrows) =
-            streamSqlWithCols (db, sql, schemaList, fn _ => Vector.tabulate (nCols, fn i => i))
+            streamSqlWithCols (db, sql, params, schemaList, fn _ => Vector.tabulate (nCols, fn i => i))
           val tel : RelPlan.exec_telemetry = {
             rowsFetched = nrows,
             pushedFilter = #pushedFilter q,
@@ -1244,7 +1330,8 @@ struct
         end
 
       fun describe () : string =
-        "Sqlite(" ^ renderSql q ^ ")"
+        let val (sql, _) = renderSql q
+        in "Sqlite(" ^ sql ^ ")" end
     in
       RelPlan.BackendSource {
         backendId = bId,
@@ -1262,7 +1349,7 @@ struct
       val aliasQ = quoteIdent alias
       val cols =
         List.map (fn (nm, k) =>
-          {outName = nm, sqlExpr = aliasQ ^ "." ^ quoteIdent nm, kind = k}) colSpecs
+          {outName = nm, sqlExpr = aliasQ ^ "." ^ quoteIdent nm, params = [], kind = k}) colSpecs
     in
       {
         from = fromNode,
@@ -1284,6 +1371,7 @@ struct
 
   fun backendSource (db : Sqlite.db, tableName : string, cols : RelCol.any_col list) : RelPlan.backend_source =
     let
+      val () = validateIdent ("RelSqlite.backendSource", "table name", tableName)
       val colSpecs = validateCols ("RelSqlite.backendSource", cols)
       val bId = backendIdOfDb db
       val alias = freshAlias ()
@@ -1305,11 +1393,12 @@ struct
         else ()
       val bId = backendIdOfDb db
       val alias = freshAlias ()
+      val aliasQ = quoteIdent alias
       val subCols =
         List.map (fn (nm, k) =>
-          {outName = nm, sqlExpr = quoteIdent nm, kind = k}) colSpecs
+          {outName = nm, sqlExpr = aliasQ ^ "." ^ quoteIdent nm, params = [], kind = k}) colSpecs
       val q = {
-        from = FSubquery {sql = cleanSql, alias = alias},
+        from = FSubquery {sql = cleanSql, params = [], alias = alias},
         cols = subCols,
         whereSqls = [],
         groupBy = NONE,
@@ -1328,12 +1417,13 @@ struct
 
   fun fromTable (db : Sqlite.db, tableName : string, cols : RelCol.any_col list) : Rel.t =
     let
+      val () = validateIdent ("RelSqlite.fromTable", "table name", tableName)
       val colSpecs = validateCols ("RelSqlite.fromTable", cols)
       val selCols = String.concatWith ", " (List.map (fn (nm, _) => quoteIdent nm) colSpecs)
       val sql = "SELECT " ^ selCols ^ " FROM " ^ quoteIdent tableName
       val nCols = List.length colSpecs
       val (colDatas, nrows) =
-        streamSqlWithCols (db, sql, colSpecs, fn _ => Vector.tabulate (nCols, fn i => i))
+        streamSqlWithCols (db, sql, [], colSpecs, fn _ => Vector.tabulate (nCols, fn i => i))
       val tel : RelPlan.exec_telemetry = {
         rowsFetched = nrows,
         pushedFilter = false,
@@ -1387,7 +1477,7 @@ struct
                  | NONE => raise Rel.ColumnNotFound ("RelSqlite.fromQuery: column '" ^ nm ^ "' not found in query result")))
             colSpecs)
         end
-      val (colDatas, nrows) = streamSqlWithCols (db, cleanSql, colSpecs, resolveIndices)
+      val (colDatas, nrows) = streamSqlWithCols (db, cleanSql, [], colSpecs, resolveIndices)
       val tel : RelPlan.exec_telemetry = {
         rowsFetched = nrows,
         pushedFilter = false,
@@ -1408,12 +1498,14 @@ struct
 
   fun toTable (db : Sqlite.db, tableName : string, r : Rel.t) : unit =
     let
+      val () = validateIdent ("RelSqlite.toTable", "table name", tableName)
       val cols = RelInternal.columnsOf r
       val nrows = Rel.nrows r
       val () =
         if List.null cols then
           raise Rel.SchemaError "RelSqlite.toTable: relation has no columns"
         else ()
+      val () = List.app (fn c => validateIdent ("RelSqlite.toTable", "column name", RelCol.dataName c)) cols
       val colDefsSql =
         String.concatWith ", "
           (List.map (fn c =>

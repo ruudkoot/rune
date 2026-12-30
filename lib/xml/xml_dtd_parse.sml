@@ -197,6 +197,14 @@ struct
 
       fun fail cat code msg = raise XmlInput.mkError (cat, code, msg, source, pos, stack)
 
+      fun checkExpandedBytes addedBytes =
+        case #maxExpandedBytes limits of
+          SOME lim =>
+            if addedBytes > lim - !expBytes then
+              fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded"
+            else expBytes := !expBytes + addedBytes
+        | NONE => expBytes := !expBytes + addedBytes
+
       fun checkLimits (depth, addedBytes) =
         let
           val () =
@@ -204,17 +212,12 @@ struct
               SOME lim => if depth > lim then fail XmlPos.Limit "LIMIT-ENTITY-DEPTH" "entity nesting depth exceeded" else ()
             | NONE => ()
           val newCount = !expCount + 1
-          val newBytes = !expBytes + addedBytes
           val () = expCount := newCount
-          val () = expBytes := newBytes
           val () =
             case #maxEntityExpansions limits of
               SOME lim => if newCount > lim then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
             | NONE => ()
-          val () =
-            case #maxExpandedBytes limits of
-              SOME lim => if newBytes > lim then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
-            | NONE => ()
+          val () = checkExpandedBytes addedBytes
         in () end
 
       fun expand (s, depth, active) =
@@ -293,8 +296,15 @@ struct
                         | NONE =>
                             (case predefinedEntity (cfg, body) of
                                SOME v =>
-                                 (* Predefined entity values (<, >, &, ', ") are literal replacement text *)
-                                 loop (semi + 1, semi + 1, v :: acc1)
+                                 let
+                                   (* Guard against amplification from opt-in predefinedEntities *)
+                                   val () =
+                                     if size v > size body + 2 then checkExpandedBytes (size v)
+                                     else ()
+                                 in
+                                   (* Predefined entity values (<, >, &, ', ") are literal replacement text *)
+                                   loop (semi + 1, semi + 1, v :: acc1)
+                                 end
                              | NONE =>
                                  (* In attributes, undeclared entity is WFC unless external subset unread & non-validating & not standalone *)
                                  if XmlConfig.validationOf cfg = XmlConfig.Validating
@@ -414,14 +424,12 @@ struct
              NONE => (NONE, NONE)
            | SOME inp =>
                let
+                 val maxIn = Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg))
                  val (bytes, encOpt, subSys) =
                    case inp of
                      XmlConfig.Bytes {bytes, encoding, systemId = s} => (bytes, encoding, s)
                      | XmlConfig.Stream {stream, close, encoding, systemId = s} =>
-                         (XmlInput.readAllBinStream
-                            (stream, close,
-                             Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg)),
-                             s, stack),
+                         (XmlInput.readAllBinStream (stream, close, maxIn, s, stack),
                           encoding, s)
                  val nextBase =
                    case subSys of
@@ -433,6 +441,7 @@ struct
                      transportEnc = encOpt,
                      vmode = XmlConfig.versionModeOf cfg,
                      docVer = docVer,
+                     maxInputBytes = maxIn,
                      source = nextBase,
                      stack = stack
                    }
@@ -585,18 +594,40 @@ struct
               SOME lim => if depth > lim then fail XmlPos.Limit "LIMIT-ENTITY-DEPTH" "parameter entity nesting depth exceeded" else ()
             | NONE => ()
           val nc = !expCount + 1
-          val nb = !expBytes + addedBytes
           val () = expCount := nc
-          val () = expBytes := nb
           val () =
             case #maxEntityExpansions limits of
               SOME lim => if nc > lim then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
             | NONE => ()
           val () =
             case #maxExpandedBytes limits of
-              SOME lim => if nb > lim then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
-            | NONE => ()
+              SOME lim =>
+                if addedBytes > lim - !expBytes then
+                  fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded"
+                else expBytes := !expBytes + addedBytes
+            | NONE => expBytes := !expBytes + addedBytes
         in () end
+
+      fun checkTokLen (len : int) =
+        case #maxTokenBytes limits of
+          SOME lim =>
+            if len > lim then
+              fail XmlPos.Limit "LIMIT-TOKEN-BYTES" "DTD literal exceeded maxTokenBytes limit"
+            else ()
+        | NONE => ()
+
+      fun checkDtdDepth (depth : int) =
+        case #maxElementDepth limits of
+          SOME lim =>
+            if depth > lim then
+              fail XmlPos.Limit "LIMIT-DTD-DEPTH" "DTD nesting depth exceeded limit"
+            else ()
+        | NONE => ()
+
+      fun checkDtdQName (what : string, nm : string) =
+        if namespaces andalso not (isSome (XmlName.splitQName nm)) then
+          fail XmlPos.Namespace "NSC-QNAME" (what ^ " '" ^ nm ^ "' is not a valid QName")
+        else ()
 
       fun readUtf8Char () : (int * string) option =
         (popEmpty ();
@@ -789,18 +820,25 @@ struct
       fun readQuotedLiteral (isPubid : bool) : string =
         let
           val () = expandPeHere ()
+          val startFId = curFrameId ()
           val q =
             case getChar () of
               SOME #"\"" => #"\""
             | SOME #"'" => #"'"
             | _ => fail XmlPos.WellFormedness "WFC-LITERAL" "expected quoted literal in DTD"
-          fun loop acc =
-            case getChar () of
-              NONE => fail XmlPos.WellFormedness "WFC-LITERAL" "unterminated literal in DTD"
-            | SOME c =>
-                if c = q then String.implode (List.rev acc)
-                else loop (c :: acc)
-          val lit = loop []
+          fun loop (acc, len) =
+            let val fid = curFrameId ()
+            in
+              if fid <> startFId then
+                fail XmlPos.WellFormedness "WFC-LITERAL" "unterminated literal in DTD"
+              else
+                case getChar () of
+                  NONE => fail XmlPos.WellFormedness "WFC-LITERAL" "unterminated literal in DTD"
+                | SOME c =>
+                    if c = q then String.implode (List.rev acc)
+                    else (checkTokLen (len + 1); loop (c :: acc, len + 1))
+            end
+          val lit = loop ([], 0)
         in
           if isPubid then checkPubidLiteral (lit, source, pos, entityStack ()) else lit
         end
@@ -810,83 +848,105 @@ struct
       fun readEntityValue () : string =
         let
           val () = expandPeHere ()
+          val startFId = curFrameId ()
           val q =
             case getChar () of
               SOME #"\"" => #"\""
             | SOME #"'" => #"'"
             | _ => fail XmlPos.WellFormedness "WFC-ENTITY-VALUE" "expected quote for EntityValue"
-          val startDepth = peDepth ()
-          val acc = ref ([] : string list)
-          fun loop () =
-            case getChar () of
-              NONE => fail XmlPos.WellFormedness "WFC-ENTITY-VALUE" "unterminated EntityValue"
-            | SOME c =>
-                if c = q andalso peDepth () = startDepth then
-                  String.concat (List.rev (!acc))
-                else if c = #"%" then
-                  (* PE ref inside EntityValue: forbidden in internal subset! *)
-                  (expandPeRef (false, true); loop ())
-                else if c = #"&" then
-                  (case peekChar () of
-                     SOME #"#" =>
-                       let
-                         val _ = getChar ()
-                         val isHex =
-                           case peekChar () of
-                             SOME #"x" => (ignore (getChar ()); true)
-                           | _ => false
-                         fun readDigits ds =
-                           case getChar () of
-                             NONE => fail XmlPos.WellFormedness "WFC-CHARREF" "unterminated character reference in EntityValue"
-                           | SOME #";" => String.implode (List.rev ds)
-                           | SOME d => readDigits (d :: ds)
-                         val dig = readDigits []
-                         val (_, utf8) = decodeCharRef (docVer, dig, isHex, source, pos, entityStack ())
-                       in
-                         acc := utf8 :: !acc;
-                         loop ()
-                       end
-                   | _ =>
-                       let
-                         val ename = readName ()
-                         val () =
-                           if namespaces andalso not (XmlName.isNCName ename) then
-                             fail XmlPos.Namespace "NSC-ENTITY-NAME"
-                               ("entity reference name '" ^ ename ^ "' must be an NCName")
-                           else ()
-                         val () = expectChar #";"
-                       in
-                         acc := ("&" ^ ename ^ ";") :: !acc;
-                         loop ()
-                       end)
-                else
-                  (acc := String.str c :: !acc; loop ())
+          fun flushChars (chunksRev, charsRev) =
+            if null charsRev then chunksRev
+            else String.implode (List.rev charsRev) :: chunksRev
+          fun loop (chunksRev, charsRev, totalLen) =
+            let val fid = curFrameId ()
+            in
+              if fid < startFId then
+                fail XmlPos.WellFormedness "WFC-ENTITY-VALUE" "unterminated EntityValue"
+              else
+                case getChar () of
+                  NONE => fail XmlPos.WellFormedness "WFC-ENTITY-VALUE" "unterminated EntityValue"
+                | SOME c =>
+                    if c = q andalso fid = startFId then
+                      String.concat (List.rev (flushChars (chunksRev, charsRev)))
+                    else if c = #"%" then
+                      (* PE ref inside EntityValue: forbidden in internal subset! *)
+                      (expandPeRef (false, true);
+                       loop (flushChars (chunksRev, charsRev), [], totalLen))
+                    else if c = #"&" then
+                      let val chunks1 = flushChars (chunksRev, charsRev)
+                      in
+                        case peekChar () of
+                          SOME #"#" =>
+                            let
+                              val _ = getChar ()
+                              val isHex =
+                                case peekChar () of
+                                  SOME #"x" => (ignore (getChar ()); true)
+                                | _ => false
+                              fun readDigits (ds, dlen) =
+                                case getChar () of
+                                  NONE => fail XmlPos.WellFormedness "WFC-CHARREF" "unterminated character reference in EntityValue"
+                                | SOME #";" => String.implode (List.rev ds)
+                                | SOME d => (checkTokLen (dlen + 1); readDigits (d :: ds, dlen + 1))
+                              val dig = readDigits ([], 0)
+                              val (_, utf8) = decodeCharRef (docVer, dig, isHex, source, pos, entityStack ())
+                              val nextLen = totalLen + size utf8
+                              val () = checkTokLen nextLen
+                            in
+                              loop (utf8 :: chunks1, [], nextLen)
+                            end
+                        | _ =>
+                            let
+                              val ename = readName ()
+                              val () =
+                                if namespaces andalso not (XmlName.isNCName ename) then
+                                  fail XmlPos.Namespace "NSC-ENTITY-NAME"
+                                    ("entity reference name '" ^ ename ^ "' must be an NCName")
+                                else ()
+                              val () = expectChar #";"
+                              val refStr = "&" ^ ename ^ ";"
+                              val nextLen = totalLen + size refStr
+                              val () = checkTokLen nextLen
+                            in
+                              loop (refStr :: chunks1, [], nextLen)
+                            end
+                      end
+                    else
+                      (checkTokLen (totalLen + 1);
+                       loop (chunksRev, c :: charsRev, totalLen + 1))
+            end
         in
-          loop ()
+          loop ([], [], 0)
         end
 
       (* Read raw quoted AttValue inside ATTLIST (keeping raw text for normalizeAttrValue). *)
       fun readRawAttValue () : string =
         let
           val () = expandPeHere ()
+          val startFId = curFrameId ()
           val q =
             case getChar () of
               SOME #"\"" => #"\""
             | SOME #"'" => #"'"
             | _ => fail XmlPos.WellFormedness "WFC-ATTVALUE" "expected quote for attribute default value"
-          val startDepth = peDepth ()
-          fun loop acc =
-            case getChar () of
-              NONE => fail XmlPos.WellFormedness "WFC-ATTVALUE" "unterminated attribute default value"
-            | SOME c =>
-                if c = q andalso peDepth () = startDepth then
-                  String.implode (List.rev acc)
-                else if c = #"<" then
-                  fail XmlPos.WellFormedness "WFC-NO-LT-IN-ATTVALUE" "'<' is forbidden in attribute default value"
-                else
-                  loop (c :: acc)
+          fun loop (acc, len) =
+            let val fid = curFrameId ()
+            in
+              if fid < startFId then
+                fail XmlPos.WellFormedness "WFC-ATTVALUE" "unterminated attribute default value"
+              else
+                case getChar () of
+                  NONE => fail XmlPos.WellFormedness "WFC-ATTVALUE" "unterminated attribute default value"
+                | SOME c =>
+                    if c = q andalso fid = startFId then
+                      String.implode (List.rev acc)
+                    else if c = #"<" then
+                      fail XmlPos.WellFormedness "WFC-NO-LT-IN-ATTVALUE" "'<' is forbidden in attribute default value"
+                    else
+                      (checkTokLen (len + 1); loop (c :: acc, len + 1))
+            end
         in
-          loop []
+          loop ([], 0)
         end
 
       fun readKeyword () : string =
@@ -899,7 +959,11 @@ struct
         in
           if p6 = "SYSTEM" then
             let
-              val _ = readName ()
+              val kw = readName ()
+              val () =
+                if kw <> "SYSTEM" then
+                  fail XmlPos.WellFormedness "WFC-DTD" ("expected 'SYSTEM', got '" ^ kw ^ "'")
+                else ()
               val () = requireS true
               val sys = readQuotedLiteral false
             in
@@ -907,7 +971,11 @@ struct
             end
           else if p6 = "PUBLIC" then
             let
-              val _ = readName ()
+              val kw = readName ()
+              val () =
+                if kw <> "PUBLIC" then
+                  fail XmlPos.WellFormedness "WFC-DTD" ("expected 'PUBLIC', got '" ^ kw ^ "'")
+                else ()
               val () = requireS true
               val pub = readQuotedLiteral true
               val hadSp = skipS true
@@ -1005,9 +1073,10 @@ struct
         | SOME #"+" => (ignore (getChar ()); XmlDtdCore.PlusCp cp)
         | _ => cp
 
-      fun parseChildrenGroup (openFId : int) : XmlDtdCore.content_particle =
+      fun parseChildrenGroup (openFId : int, depth : int) : XmlDtdCore.content_particle =
         (* '(' already consumed. *)
         let
+          val () = checkDtdDepth depth
           fun parseCp () =
             let val () = skipSDecl ()
             in
@@ -1016,12 +1085,14 @@ struct
                   let
                     val fid = curFrameId ()
                     val _ = getChar ()
-                    val g = parseChildrenGroup fid
+                    val g = parseChildrenGroup (fid, depth + 1)
                   in
                     applyQuantifier g
                   end
               | _ =>
-                  let val nm = readName ()
+                  let
+                    val nm = readName ()
+                    val () = checkDtdQName ("content-model element name", nm)
                   in applyQuantifier (XmlDtdCore.NameCp nm) end
             end
 
@@ -1065,6 +1136,7 @@ struct
         let
           val () = requireS true
           val elemName = readName ()
+          val () = checkDtdQName ("ELEMENT declaration name", elemName)
           val () = requireS true
           val () = expandPeHere ()
           val spec =
@@ -1087,6 +1159,7 @@ struct
                                 val _ = getChar ()
                                 val () = skipSDecl ()
                                 val nm = readName ()
+                                val () = checkDtdQName ("Mixed content-model element name", nm)
                                 val () =
                                   if validating andalso isSome (XmlMap.find (seen, nm)) then
                                     fail XmlPos.Validity "VC-NO-DUPLICATE-TYPES"
@@ -1120,7 +1193,7 @@ struct
                     end
                   else
                     let
-                      val grp = parseChildrenGroup gFId
+                      val grp = parseChildrenGroup (gFId, 1)
                       val cp = applyQuantifier grp
                     in
                       XmlDtdCore.ChildrenSpec cp
@@ -1172,6 +1245,7 @@ struct
         let
           val () = requireS true
           val elemName = readName ()
+          val () = checkDtdQName ("ATTLIST element name", elemName)
 
           fun parseAttDefs () =
             let
@@ -1190,6 +1264,7 @@ struct
                         fail XmlPos.WellFormedness "WFC-ATTLIST" "missing whitespace before attribute name in ATTLIST"
                       else ()
                     val attrName = readName ()
+                    val () = checkDtdQName ("ATTLIST attribute name", attrName)
                     val () = requireS true
                     val () = expandPeHere ()
                     val attrType =
@@ -1299,6 +1374,7 @@ struct
                           end
 
                     (* Validity constraints on ATTLIST declarations *)
+                    val alreadyDeclared = isSome (XmlDtdCore.findAttr (!dtdRef, elemName, attrName))
                     val () =
                       if validating then
                         case attrType of
@@ -1311,22 +1387,26 @@ struct
                                 | _ => fail XmlPos.Validity "VC-ID-DEFAULT"
                                     ("ID attribute '" ^ attrName ^ "' must be #IMPLIED or #REQUIRED")
                               val () =
-                                case XmlMap.find (!idAttrsPerElem, elemName) of
-                                  SOME prev =>
-                                    if prev <> attrName then
-                                      fail XmlPos.Validity "VC-ONE-ID-PER-ELEM"
-                                        ("element '" ^ elemName ^ "' declares more than one ID attribute")
-                                    else ()
-                                | NONE => idAttrsPerElem := XmlMap.insert (!idAttrsPerElem, elemName, attrName)
+                                if alreadyDeclared then ()
+                                else
+                                  case XmlMap.find (!idAttrsPerElem, elemName) of
+                                    SOME prev =>
+                                      if prev <> attrName then
+                                        fail XmlPos.Validity "VC-ONE-ID-PER-ELEM"
+                                          ("element '" ^ elemName ^ "' declares more than one ID attribute")
+                                      else ()
+                                  | NONE => idAttrsPerElem := XmlMap.insert (!idAttrsPerElem, elemName, attrName)
                             in () end
                         | XmlDtdCore.NotationAttr _ =>
-                            (case XmlMap.find (!notationAttrsPerElem, elemName) of
-                               SOME prev =>
-                                 if prev <> attrName then
-                                   fail XmlPos.Validity "VC-ONE-NOTATION-PER-ELEM"
-                                     ("element '" ^ elemName ^ "' declares more than one NOTATION attribute")
-                                 else ()
-                             | NONE => notationAttrsPerElem := XmlMap.insert (!notationAttrsPerElem, elemName, attrName))
+                            if alreadyDeclared then ()
+                            else
+                              (case XmlMap.find (!notationAttrsPerElem, elemName) of
+                                 SOME prev =>
+                                   if prev <> attrName then
+                                     fail XmlPos.Validity "VC-ONE-NOTATION-PER-ELEM"
+                                       ("element '" ^ elemName ^ "' declares more than one NOTATION attribute")
+                                   else ()
+                               | NONE => notationAttrsPerElem := XmlMap.insert (!notationAttrsPerElem, elemName, attrName))
                         | _ => ()
                       else ()
 
@@ -1390,7 +1470,11 @@ struct
                        if not isPe andalso peekStr 5 = "NDATA" then
                          let
                            val () = if not hadSp then fail XmlPos.WellFormedness "WFC-ENTITY" "missing space before NDATA" else ()
-                           val _ = readName ()
+                           val kw = readName ()
+                           val () =
+                             if kw <> "NDATA" then
+                               fail XmlPos.WellFormedness "WFC-ENTITY" ("expected 'NDATA', got '" ^ kw ^ "'")
+                             else ()
                            val () = requireS true
                            val notName = readName ()
                            val () =
@@ -1482,8 +1566,9 @@ struct
       (* Parse declarations inside internal subset (`stopAtBracket = true`),
          external subset (`stopAtBracket = false, stopAtCondEnd = false`),
          or an INCLUDE conditional section (`stopAtCondEnd = true`). *)
-      fun parseSubset (stopAtBracket : bool, stopAtCondEnd : bool) =
+      fun parseSubset (stopAtBracket : bool, stopAtCondEnd : bool, condDepth : int) =
         let
+          val () = checkDtdDepth condDepth
           fun loop () =
             let val _ = skipS false
             in
@@ -1534,7 +1619,7 @@ struct
                                        "improper parameter entity nesting across conditional section '['"
                                    else ()
                                in
-                                 if kw = "INCLUDE" then (parseSubset (false, true); loop ())
+                                 if kw = "INCLUDE" then (parseSubset (false, true, condDepth + 1); loop ())
                                  else if kw = "IGNORE" then (skipIgnoreSection (); loop ())
                                  else fail XmlPos.WellFormedness "WFC-COND-SECT"
                                    ("expected INCLUDE or IGNORE, got '" ^ kw ^ "'")
@@ -1562,6 +1647,7 @@ struct
       val () = pushFrame {name = NONE, text = raw, idx = ref 0, isExternal = false, baseUri = baseUri}
       val () = requireS false
       val rootName = readName ()
+      val () = checkDtdQName ("DOCTYPE root name", rootName)
       val hadSp = skipS false
       val (pubOpt, sysOpt) =
         case parseExternalId false of
@@ -1576,7 +1662,7 @@ struct
         case peekChar () of
           SOME #"[" =>
             (ignore (getChar ());
-             parseSubset (true, false);
+             parseSubset (true, false, 0);
              ignore (skipS false))
         | _ => ()
       val () = expectChar #">"
@@ -1596,7 +1682,7 @@ struct
                                    source = source, pos = pos, stack = []} of
                (SOME {text, baseUri = extBase}, _) =>
                  (pushFrame {name = NONE, text = text, idx = ref 0, isExternal = true, baseUri = extBase};
-                  parseSubset (false, false))
+                  parseSubset (false, false, 0))
              | (_, SOME catalogEnts) =>
                  Vector.app
                    (fn (ename, eval) =>

@@ -124,7 +124,9 @@ val skip : t * int -> t
 
 `skip (r, n)` advances `r` by `n` bytes.
 
-**Raises** [`Truncated`](#exn-truncated) if `n > remaining r`; [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+**Raises** [`Truncated`](#exn-truncated) if `n > remaining r`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
 
 ### <a name="val-readslice"></a>`readSlice`
 
@@ -134,6 +136,10 @@ val readSlice : t * int -> Word8VectorSlice.slice * t
 
 `readSlice (r, n)` returns the next `n` bytes as a zero-copy slice and advanced cursor.
 
+**Raises** [`Truncated`](#exn-truncated) if `n > remaining r`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
 ### <a name="val-readbytes"></a>`readBytes`
 
 ```sml
@@ -141,6 +147,10 @@ val readBytes : t * int -> Word8Vector.vector * t
 ```
 
 `readBytes (r, n)` returns the next `n` bytes as a vector and advanced cursor.
+
+**Raises** [`Truncated`](#exn-truncated) if `n > remaining r`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
 
 ### <a name="val-readu8"></a>`readU8`
 

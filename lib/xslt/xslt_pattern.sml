@@ -493,6 +493,8 @@ struct
         else if posOf k >= targetByte then k
         else advanceTokIndexToByte (k + 1, targetByte)
 
+      val maxPatDepth = 128
+
       fun canStartStep tok =
         case tok of
           TAt => true
@@ -505,16 +507,53 @@ struct
         | TEQWild _ => true
         | _ => false
 
-      fun parseUnion k : pattern * int =
+      fun skipBalancedParens (k : int, depth : int) : int =
+        if k >= tLen then fail ("XTSE0340", "Unterminated '(' in type pattern", spanOpt)
+        else
+          case peek k of
+            TLParen => skipBalancedParens (k + 1, depth + 1)
+          | TRParen => if depth = 1 then k + 1 else skipBalancedParens (k + 1, depth - 1)
+          | TEof => fail ("XTSE0340", "Unterminated '(' in type pattern", spanOpt)
+          | _ => skipBalancedParens (k + 1, depth)
+
+      fun skipItemTypeTokens (k : int) : int =
+        case peek k of
+          TLParen => skipBalancedParens (k + 1, 1)
+        | TWord _ =>
+            if peek (k + 1) = TLParen then
+              let val k1 = skipBalancedParens (k + 2, 1)
+              in
+                case peek k1 of
+                  TWord "as" =>
+                    let
+                      val k2 = skipItemTypeTokens (k1 + 1)
+                    in
+                      case peek k2 of
+                        TQuestion => k2 + 1
+                      | TStar => k2 + 1
+                      | _ => k2
+                    end
+                | _ => k1
+              end
+            else k + 1
+        | TQName _ => k + 1
+        | TEQName _ => k + 1
+        | _ => fail ("XTSE0340", "Expected ItemType after '~' in pattern '" ^ trimmed ^ "'", spanOpt)
+
+      fun parseUnion (depth : int, k : int) : pattern * int =
         let
-          val (first, k1) = parseIntersectExcept k
+          val () =
+            if depth > maxPatDepth then
+              fail ("XTSE0340", "Pattern nesting depth limit exceeded", spanOpt)
+            else ()
+          val (first, k1) = parseIntersectExcept (depth + 1, k)
           fun loop (kCur, acc) =
             case peek kCur of
               TBar =>
-                let val (nxt, kNext) = parseIntersectExcept (kCur + 1)
+                let val (nxt, kNext) = parseIntersectExcept (depth + 1, kCur + 1)
                 in loop (kNext, nxt :: acc) end
             | TWord "union" =>
-                let val (nxt, kNext) = parseIntersectExcept (kCur + 1)
+                let val (nxt, kNext) = parseIntersectExcept (depth + 1, kCur + 1)
                 in loop (kNext, nxt :: acc) end
             | _ =>
                 (case acc of
@@ -524,23 +563,33 @@ struct
           loop (k1, [first])
         end
 
-      and parseIntersectExcept k : pattern * int =
+      and parseIntersectExcept (depth : int, k : int) : pattern * int =
         let
-          val (first, k1) = parsePath k
+          val () =
+            if depth > maxPatDepth then
+              fail ("XTSE0340", "Pattern nesting depth limit exceeded", spanOpt)
+            else ()
+          val (first, k1) = parsePath (depth + 1, k)
           fun loop (left, kCur) =
             case peek kCur of
               TWord "intersect" =>
-                let val (right, kNext) = parsePath (kCur + 1)
+                let val (right, kNext) = parsePath (depth + 1, kCur + 1)
                 in loop (PatIntersect (left, right), kNext) end
             | TWord "except" =>
-                let val (right, kNext) = parsePath (kCur + 1)
+                let val (right, kNext) = parsePath (depth + 1, kCur + 1)
                 in loop (PatExcept (left, right), kNext) end
             | _ => (left, kCur)
         in
           loop (first, k1)
         end
 
-      and parsePath k : pattern * int =
+      and parsePath (depth : int, k : int) : pattern * int =
+        let
+          val () =
+            if depth > maxPatDepth then
+              fail ("XTSE0340", "Pattern nesting depth limit exceeded", spanOpt)
+            else ()
+        in
         case peek k of
           TDot =>
             let val (preds, k1) = parsePreds (k + 1)
@@ -548,16 +597,19 @@ struct
 
         | TTilde =>
             let
-              val afterTilde = posOf (k + 1)
-              val restSrc = trim (String.substring (trimmed, afterTilde, size trimmed - afterTilde))
-              val predExpr = compileXPath (". instance of " ^ restSrc)
+              val startByte = posOf (k + 1)
+              val kAfter = skipItemTypeTokens (k + 1)
+              val endByte = posOf kAfter
+              val typeSrc = trim (String.substring (trimmed, startByte, endByte - startByte))
+              val predExpr = compileXPath (". instance of " ^ typeSrc)
+              val (morePreds, kFinal) = parsePreds kAfter
             in
-              (PatPredicate {preds = [predExpr]}, tLen - 1)
+              (PatPredicate {preds = predExpr :: morePreds}, kFinal)
             end
 
         | TLParen =>
             let
-              val (inner, k1) = parseUnion (k + 1)
+              val (inner, k1) = parseUnion (depth + 1, k + 1)
               val k2 = expectRParen k1
               val (preds, k3) = parsePreds k2
               val basePat =
@@ -627,8 +679,9 @@ struct
         | _ =>
             let val (steps, k1) = parseRelSteps (false, k)
             in (PatPath {root = PatRelative, steps = steps}, k1) end
+        end
 
-      val (pat, kEnd) = parseUnion 0
+      val (pat, kEnd) = parseUnion (0, 0)
     in
       case peek kEnd of
         TEof => pat
@@ -835,6 +888,19 @@ struct
             end
     end
 
+  val keyCallExpr = XPath.compile XPath.defaultStatic "key($__rk_n, $__rk_v, $__rk_r)"
+
+  fun isNumericAtomic (a : XdmAtomic.atomic) : bool =
+    case #value a of
+      XdmAtomic.AInteger _ => true
+    | XdmAtomic.ADecimal _ => true
+    | XdmAtomic.ADouble _ => true
+    | XdmAtomic.AFloat _ => true
+    | _ => false
+
+  fun predMayUsePosOrLast (src : string) : bool =
+    String.isSubstring "position" src orelse String.isSubstring "last" src
+
   fun evalPredOnItem (dc : XPath.dynamic_context, pred : xp_expr, it : Xdm.item, pos : int, sz : int) : bool =
     let
       val dc1 = XPath.withContextPosition (pos, sz) (XPath.withContextItem it dc)
@@ -842,12 +908,9 @@ struct
     in
       case Xdm.toList res of
         [Xdm.Atomic a] =>
-          (case #value a of
-             XdmAtomic.AInteger iv => iv = IntInf.fromInt pos
-           | XdmAtomic.ADecimal d => XdmDecimal.compare (d, XdmDecimal.fromInt pos) = EQUAL
-           | XdmAtomic.ADouble r => Real.== (r, Real.fromInt pos)
-           | XdmAtomic.AFloat f => Real.== (Real.fromLarge IEEEReal.TO_NEAREST (Real32.toLarge f), Real.fromInt pos)
-           | _ => XPathEval.ebv res)
+          if isNumericAtomic a then
+            XdmAtomic.compareNumericExact (XdmAtomic.mkAtomic (XdmAtomic.Integer, XdmAtomic.AInteger (IntInf.fromInt pos)), a) = SOME EQUAL
+          else XPathEval.ebv res
       | _ => XPathEval.ebv res
     end
 
@@ -864,29 +927,127 @@ struct
       loop (nodes, 1, [])
     end
 
+  (* Fast O(1) path for non-positional predicates: returns SOME bool when all predicates
+     depend solely on the candidate node itself; NONE when sibling position/size is required. *)
+  fun tryFastNonPosPreds (dc : XPath.dynamic_context, preds : xp_expr list, n : Xdm.node) : bool option =
+    let
+      val dc1 = XPath.withContextPosition (1, 1) (XPath.withContextItem (Xdm.Node n) dc)
+      fun check [] = SOME true
+        | check (p :: rest) =
+            if predMayUsePosOrLast (#src p) then NONE
+            else
+              let val res = XPath.evaluate dc1 (#expr p)
+              in
+                case Xdm.toList res of
+                  [Xdm.Atomic a] =>
+                    if isNumericAtomic a then NONE
+                    else if XPathEval.ebv res then check rest
+                    else SOME false
+                | _ =>
+                    if XPathEval.ebv res then check rest
+                    else SOME false
+              end
+    in
+      check preds
+    end
+
   fun matchStep (schemas : Xsd.schema list, dc : XPath.dynamic_context, PatStep {axis, test, preds}, n : Xdm.node) : bool =
     if not (nodeMatchesAxisAndTest (schemas, axis, test, n)) then false
     else if null preds then true
     else
       case (axis, Xdm.parent n) of
         (PatChild, SOME par) =>
-          let
-            val siblings =
-              List.filter (fn c => nodeMatchesAxisAndTest (schemas, PatChild, test, c)) (Xdm.children par)
-            val kept = List.foldl (fn (p, ns) => filterNodesByPred (dc, p, ns)) siblings preds
-          in
-            List.exists (fn m => Xdm.sameNode (m, n)) kept
-          end
+          (case tryFastNonPosPreds (dc, preds, n) of
+             SOME b => b
+           | NONE =>
+               let
+                 val siblings =
+                   List.filter (fn c => nodeMatchesAxisAndTest (schemas, PatChild, test, c)) (Xdm.children par)
+                 val kept = List.foldl (fn (p, ns) => filterNodesByPred (dc, p, ns)) siblings preds
+               in
+                 List.exists (fn m => Xdm.sameNode (m, n)) kept
+               end)
       | (PatAttribute, SOME par) =>
-          let
-            val attrs =
-              List.filter (fn a => nodeMatchesAxisAndTest (schemas, PatAttribute, test, a)) (Xdm.attributes par)
-            val kept = List.foldl (fn (p, ns) => filterNodesByPred (dc, p, ns)) attrs preds
-          in
-            List.exists (fn m => Xdm.sameNode (m, n)) kept
-          end
+          (case tryFastNonPosPreds (dc, preds, n) of
+             SOME b => b
+           | NONE =>
+               let
+                 val attrs =
+                   List.filter (fn a => nodeMatchesAxisAndTest (schemas, PatAttribute, test, a)) (Xdm.attributes par)
+                 val kept = List.foldl (fn (p, ns) => filterNodesByPred (dc, p, ns)) attrs preds
+               in
+                 List.exists (fn m => Xdm.sameNode (m, n)) kept
+               end)
       | _ =>
           List.all (fn p => evalPredOnItem (dc, p, Xdm.Node n, 1, 1)) preds
+
+  fun canMatchItemFast (pat : pattern, item : Xdm.item) : bool =
+    case pat of
+      PatPredicate _ => true
+    | PatUnion ps => List.exists (fn p => canMatchItemFast (p, item)) ps
+    | PatIntersect (p1, p2) => canMatchItemFast (p1, item) andalso canMatchItemFast (p2, item)
+    | PatExcept (p1, _) => canMatchItemFast (p1, item)
+    | PatGroup {inner, ...} => canMatchItemFast (inner, item)
+    | PatPath {root, steps} =>
+        (case item of
+           Xdm.Node n =>
+             let val k = Xdm.nodeKind n
+             in
+               case List.rev steps of
+                 [] =>
+                   (case root of
+                      PatRootDoc => k = Xdm.DocumentNode
+                    | _ => true)
+               | (_, PatStep {axis, test, ...}) :: _ =>
+                   let
+                     val axisOk =
+                       case axis of
+                         PatChild =>
+                           k = Xdm.ElementNode orelse k = Xdm.TextNode orelse
+                           k = Xdm.CommentNode orelse k = Xdm.PINode
+                       | PatAttribute => k = Xdm.AttributeNode
+                       | PatNamespace => k = Xdm.NamespaceNode
+                       | PatSelf => true
+                       | PatDescendantOrSelf => true
+                   in
+                     if not axisOk then false
+                     else
+                       case test of
+                         PatNameTest nt =>
+                           let
+                             val principalOk =
+                               case axis of
+                                 PatAttribute => k = Xdm.AttributeNode
+                               | PatNamespace => k = Xdm.NamespaceNode
+                               | _ => k = Xdm.ElementNode
+                           in
+                             principalOk andalso
+                             (case Xdm.nodeName n of
+                                SOME q => matchNameTest (nt, q)
+                              | NONE => false)
+                           end
+                       | PatKindTest kt =>
+                           (case kt of
+                              XPathEval.AnyKind => true
+                            | XPathEval.TextKind => k = Xdm.TextNode
+                            | XPathEval.CommentKind => k = Xdm.CommentNode
+                            | XPathEval.NamespaceKind => k = Xdm.NamespaceNode
+                            | XPathEval.PIKind NONE => k = Xdm.PINode
+                            | XPathEval.PIKind (SOME t) => k = Xdm.PINode andalso Xdm.piTarget n = SOME t
+                            | XPathEval.DocumentKind _ => k = Xdm.DocumentNode
+                            | XPathEval.ElementKind {name = NONE, ...} => k = Xdm.ElementNode
+                            | XPathEval.ElementKind {name = SOME q, ...} =>
+                                k = Xdm.ElementNode andalso
+                                (case Xdm.nodeName n of SOME nq => XmlName.equalExpanded (nq, q) | NONE => false)
+                            | XPathEval.AttributeKind {name = NONE, ...} => k = Xdm.AttributeNode
+                            | XPathEval.AttributeKind {name = SOME q, ...} =>
+                                k = Xdm.AttributeNode andalso
+                                (case Xdm.nodeName n of SOME nq => XmlName.equalExpanded (nq, q) | NONE => false)
+                            | XPathEval.SchemaElementKind _ => k = Xdm.ElementNode
+                            | XPathEval.SchemaAttributeKind _ => k = Xdm.AttributeNode)
+                   end
+             end
+         | _ => false)
 
   fun matchesWithSchemas (schemas : Xsd.schema list, dc : XPath.dynamic_context, pat : pattern, item : Xdm.item) : bool =
     let
@@ -919,12 +1080,11 @@ struct
               val dcR = XPath.withContextItem (Xdm.Node r) dc
               val kName = XPath.evaluate dcR (#expr nameExpr)
               val kVal = XPath.evaluate dcR (#expr valExpr)
-              val keyCall = XPath.compile XPath.defaultStatic "key($__rk_n, $__rk_v, $__rk_r)"
               val dcK =
                 XPath.withVariable ({uri = NONE, localName = "__rk_n", prefix = NONE}, kName)
                   (XPath.withVariable ({uri = NONE, localName = "__rk_v", prefix = NONE}, kVal)
                     (XPath.withVariable ({uri = NONE, localName = "__rk_r", prefix = NONE}, Xdm.singleton (Xdm.Node r)) dcR))
-              val found = XPath.evaluate dcK keyCall
+              val found = XPath.evaluate dcK keyCallExpr
             in
               List.exists (fn Xdm.Node m => Xdm.sameNode (m, n) | _ => false) (Xdm.toList found)
             end
@@ -948,7 +1108,9 @@ struct
                     | _ =>
                         if axis = PatSelf then
                           evalRootMatch (root, n)
-                        else if isDesc then
+                        else if axis = PatDescendantOrSelf andalso not isDesc then
+                          List.exists (fn a => evalRootMatch (root, a)) (n :: Xdm.ancestors n)
+                        else if isDesc orelse axis = PatDescendantOrSelf then
                           List.exists (fn a => evalRootMatch (root, a)) (Xdm.ancestors n)
                         else
                           (case Xdm.parent n of
@@ -957,7 +1119,9 @@ struct
                | _ =>
                    if axis = PatSelf then
                      matchRevSteps (n, earlier, root)
-                   else if axis = PatDescendantOrSelf orelse isDesc then
+                   else if axis = PatDescendantOrSelf andalso not isDesc then
+                     List.exists (fn a => matchRevSteps (a, earlier, root)) (n :: Xdm.ancestors n)
+                   else if isDesc orelse axis = PatDescendantOrSelf then
                      List.exists (fn a => matchRevSteps (a, earlier, root)) (Xdm.ancestors n)
                    else
                      (case Xdm.parent n of

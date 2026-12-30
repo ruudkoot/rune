@@ -311,6 +311,61 @@ struct
              andalso CssCascade.get (docMsgStyle, "font-weight") = SOME "bold")
     end
 
+  fun testCursorAndDocAuditFixes () =
+    let
+      (* HtmlCursor.dir ignores invalid dir values and inherits parent dir *)
+      val dirDoc = Html.parse "<html dir=\"rtl\"><body><div dir=\"bogus\"><span id=\"s\">hi</span></div></body></html>"
+      val spanCur = valOf (HtmlCursor.findById (dirDoc, "s"))
+      val () = check ("HtmlCursor.dir ignores invalid dir='bogus' and inherits 'rtl'",
+                      HtmlCursor.dir spanCur = SOME "rtl")
+
+      (* HtmlCursor.findById returns NONE for empty id *)
+      val emptyIdDoc = Html.parse "<html><body><div id=\"\">empty</div></body></html>"
+      val () = check ("HtmlCursor.findById rejects empty id string",
+                      not (Option.isSome (HtmlCursor.findById (emptyIdDoc, ""))))
+
+      (* HtmlDoc decodeAttrValue handles huge numeric ref & surrogate without Overflow *)
+      val refDoc = HtmlDoc.parse "<html><body><p id=\"&#9999999999999999999999999;\">a</p><p id=\"&#xD800;\">b</p></body></html>"
+      val () = check ("HtmlDoc huge numeric char ref maps to U+FFFD without Overflow",
+                      Option.isSome (HtmlDoc.findById (refDoc, "\239\191\189")))
+
+      (* HtmlDoc abrupt comment <!--> does not swallow subsequent elements *)
+      val abruptDoc = HtmlDoc.parse "<html><body><!--><p id=\"after\">ok</p></body></html>"
+      val () = check ("HtmlDoc scans abrupt <!--> comment without swallowing <p>",
+                      Option.isSome (HtmlDoc.findById (abruptDoc, "after")))
+
+      (* HtmlDoc setText escapes RCDATA (<title>) and rejects raw-text breakout (<script>) *)
+      val rcDoc = HtmlDoc.parse "<html><head><title id=\"t\">old</title><script id=\"sc\">var a=1;</script></head><body></body></html>"
+      val tPath = valOf (HtmlDoc.findById (rcDoc, "t"))
+      val rcDoc1 = HtmlDoc.setText (rcDoc, tPath, "<b>&</b>")
+      val () = check ("HtmlDoc setText escapes RCDATA <title> content",
+                      String.isSubstring "<title id=\"t\">&lt;b&gt;&amp;&lt;/b&gt;</title>" (HtmlDoc.toString rcDoc1))
+      val scPath = valOf (HtmlDoc.findById (rcDoc, "sc"))
+      val rawRejected =
+        (ignore (HtmlDoc.setText (rcDoc, scPath, "</script><img src=x>")); false)
+        handle HtmlPos.HtmlError e => #code e = "combinator-breakout"
+      val () = check ("HtmlDoc setText rejects </script breakout in <script>", rawRejected)
+
+      (* HtmlDoc setText / appendChild on self-closing element clears /> *)
+      val selfDoc = HtmlDoc.parse "<html><body><div id=\"box\"/></body></html>"
+      val boxPath = valOf (HtmlDoc.findById (selfDoc, "box"))
+      val selfText = HtmlDoc.toString (HtmlDoc.setText (selfDoc, boxPath, "hi"))
+      val () = check ("HtmlDoc setText on <div/> strips self-closing slash",
+                      String.isSubstring "<div id=\"box\">hi</div>" selfText
+                      andalso not (String.isSubstring "/>hi" selfText))
+      val selfApp = HtmlDoc.toString (HtmlDoc.appendChild (selfDoc, boxPath, HtmlBuild.span [] [HtmlBuild.txt "x"]))
+      val () = check ("HtmlDoc appendChild on <div/> strips self-closing slash",
+                      String.isSubstring "<div id=\"box\"><span>x</span></div>" selfApp)
+
+      (* HtmlDoc setAttr rejects invalid attribute name with whitespace or = *)
+      val badAttrRejected =
+        (ignore (HtmlDoc.setAttr (selfDoc, boxPath, "a=b", "1")); false)
+        handle HtmlPos.HtmlError e => #code e = "invalid-attr-name"
+      val () = check ("HtmlDoc setAttr rejects attribute name containing =", badAttrRejected)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/cursor"
       [Test.it "navigation-and-axes" testNavigationAndAxes,
@@ -319,7 +374,8 @@ struct
        Test.it "contextual-resolution" testContextualResolution,
        Test.it "functional-edits" testFunctionalEdits,
        Test.it "round-trip-identity" testRoundTripIdentity,
-       Test.it "htmldoc-and-cascade" testHtmlDocAndCascade]
+       Test.it "htmldoc-and-cascade" testHtmlDocAndCascade,
+       Test.it "cursor-and-doc-audit-fixes" testCursorAndDocAuditFixes]
 end
 
 structure HtmlCursorTestsMain = Main (struct val name = "html/cursor" val tests = HtmlCursorTests.tests end)

@@ -19,7 +19,7 @@ structure HttpCookie :> HTTP_COOKIE
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`HttpCookie`](../str/HttpCookie.md) | HttpCookie: RFC 6265bis Set-Cookie / Cookie codecs and Secure/Domain/Path/ SameSite cookie jar (docs/plans/lib/http.md, M4). | [lib/http/http\_cookie.sml](../../../../lib/http/http_cookie.sml) |
+| [`HttpCookie`](../str/HttpCookie.md) | HttpCookie: RFC 6265bis Set-Cookie / Cookie codecs and Secure/Domain/Path/ SameSite/\_\_Host-/\_\_Secure- cookie jar (docs/plans/lib/http.md, M4). | [lib/http/http\_cookie.sml](../../../../lib/http/http_cookie.sml) |
 
 RFC 6265bis HTTP `Set-Cookie` and `Cookie` codecs plus a scope-enforcing
 cookie jar (`Secure`, [`Domain`](../../basis/sig/GENERAL.md#exn-domain), `Path`, `SameSite`, and expiration).

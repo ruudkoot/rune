@@ -33,7 +33,29 @@ struct
                       (List.tabulate (size bytes + 1, fn i => i)));
       check ("metadata", properties (case ready [("Socket-Type", "REQ"), ("X", "1")] of Command {data, ...} => data | _ => "")
                          = [("Socket-Type", "REQ"), ("X", "1")]);
-      check ("malformed", (ignore (feed (reader, "\004\000")); false) handle Malformed _ => true)
+      check ("malformed", (ignore (feed (reader, "\004\000")); false) handle Malformed _ => true);
+      check ("greeting rejects empty or non-RFC37 mechanism",
+             ((ignore (greeting {mechanism = "", server = false}); false) handle Malformed _ => true)
+             andalso ((ignore (greeting {mechanism = "null", server = false}); false) handle Malformed _ => true)
+             andalso ((ignore (greeting {mechanism = "A\000B", server = false}); false) handle Malformed _ => true)
+             andalso ((ignore (greeting {mechanism = "ABCDEFGHIJKLMNOPQRSTU", server = false}); false) handle Malformed _ => true));
+      check ("readGreeting rejects invalid as-server and non-trailing mechanism bytes",
+             readGreeting (String.substring (g, 0, 32) ^ "\002" ^ String.extract (g, 33, NONE)) = NONE
+             andalso readGreeting (String.substring (g, 0, 12) ^ "NULL\000X" ^ String.extract (g, 18, NONE)) = NONE
+             andalso readGreeting (String.substring (g, 0, 12) ^ CharVector.tabulate (20, fn _ => #"\000") ^ String.extract (g, 32, NONE)) = NONE);
+      check ("feed rejects reserved flag bits and COMMAND+MORE immediately on byte 0",
+             ((ignore (feed (reader, "\008")); false) handle Malformed _ => true)
+             andalso ((ignore (feed (reader, "\128")); false) handle Malformed _ => true)
+             andalso ((ignore (feed (reader, "\005")); false) handle Malformed _ => true)
+             andalso ((ignore (feed (reader, "\007")); false) handle Malformed _ => true));
+      check ("empty command name rejected on encode and feed",
+             ((ignore (encode (Command {name = "", data = ""})); false) handle Malformed _ => true)
+             andalso ((ignore (feed (reader, "\004\001\000")); false) handle Malformed _ => true));
+      check ("empty metadata property name rejected on ready and properties",
+             ((ignore (ready [("", "v")]); false) handle Malformed _ => true)
+             andalso ((ignore (properties "\000\000\000\000\000"); false) handle Malformed _ => true));
+      check ("64-bit max length frame rejected immediately",
+             (ignore (feed (reader, "\002\255\255\255\255\255\255\255\255")); false) handle Malformed _ => true)
     end
 
   val second = SOME (Time.fromSeconds 5)
@@ -84,6 +106,31 @@ struct
                    [] => acc
                  | _ => recvAll (rem, acc))
       val bulkCount = recvAll (600, 0)
+      (* Concurrent REQ clients on one REP socket preserve per-message reply envelopes *)
+      val rep2 = Zmtp.bind (Zmtp.Rep, {host = "127.0.0.1", port = 0})
+      val reqA = Zmtp.connect (Zmtp.Req, {host = "127.0.0.1", port = Zmtp.port rep2}, {identity = NONE})
+      val reqB = Zmtp.connect (Zmtp.Req, {host = "127.0.0.1", port = Zmtp.port rep2}, {identity = NONE})
+      val () = (Zmtp.send (reqA, ["fromA"]); Zmtp.send (reqB, ["fromB"]);
+                Zmtp.flush (reqA, second); Zmtp.flush (reqB, second))
+      val m1 = until ([rep2, reqA, reqB], rep2)
+      val () = case m1 of SOME [x] => Zmtp.send (rep2, ["reply:" ^ x]) | _ => ()
+      val m2 = until ([rep2, reqA, reqB], rep2)
+      val () = case m2 of SOME [x] => Zmtp.send (rep2, ["reply:" ^ x]) | _ => ()
+      val gotA = until ([rep2, reqA, reqB], reqA)
+      val gotB = until ([rep2, reqA, reqB], reqB)
+      (* Large payload (>200 KiB) exercises partial writes without corruption *)
+      val rBig = Zmtp.bind (Zmtp.Router, {host = "127.0.0.1", port = 0})
+      val dBig = Zmtp.connect (Zmtp.Dealer, {host = "127.0.0.1", port = Zmtp.port rBig}, {identity = SOME "big"})
+      val bigPayload = CharVector.tabulate (220000, fn i => Char.chr (33 + (i mod 90)))
+      val () = Zmtp.send (dBig, [bigPayload])
+      val bigGot = until ([rBig, dBig], rBig)
+      val invalidPortRejected =
+        ((ignore (Zmtp.bind (Zmtp.Router, {host = "127.0.0.1", port = ~1})); false) handle Zmtp.Error _ => true)
+        andalso ((ignore (Zmtp.connect (Zmtp.Dealer, {host = "127.0.0.1", port = 0}, {identity = NONE})); false) handle Zmtp.Error _ => true)
+      val longIdRejected =
+        (ignore (Zmtp.connect (Zmtp.Dealer, {host = "127.0.0.1", port = Zmtp.port rBig},
+                               {identity = SOME (CharVector.tabulate (256, fn _ => #"a"))})); false)
+        handle Zmtp.Error _ => true
     in
       check ("ROUTER receives with the identity", got = SOME ["client", "hello", "world"]);
       check ("ROUTER sends to the identity", back = SOME ["back"]);
@@ -91,7 +138,15 @@ struct
       check ("PUB and SUB", first = SOME ["apple", "1"] andalso next = SOME ["avocado", "3"] andalso none = NONE);
       check ("SUB does not send", (Zmtp.send (sub, ["x"]); false) handle Zmtp.Error _ => true);
       check ("B51: ZMTP Queue delivers 600 queued messages", bulkCount = 600);
-      List.app Zmtp.close [router, dealer, rep, req, pub, sub, r2, d2]
+      check ("REP preserves separate reply envelopes for concurrent REQs",
+             gotA = SOME ["reply:fromA"] andalso gotB = SOME ["reply:fromB"]);
+      check ("large 220 KiB payload delivered byte-for-byte intact",
+             bigGot = SOME ["big", bigPayload]);
+      check ("invalid port and >255-byte identity raise Zmtp.Error", invalidPortRejected andalso longIdRejected);
+      List.app Zmtp.close [router, dealer, rep, req, pub, sub, r2, d2, rep2, reqA, reqB, rBig, dBig];
+      check ("send on closed socket raises Zmtp.Error",
+             (Zmtp.send (dealer, ["x"]); false) handle Zmtp.Error _ => true);
+      Zmtp.close dealer
     end
 
   (* a Router and a Dealer that have greeted each other *)

@@ -14,8 +14,9 @@ struct
 
   fun fmtReal (prec : int) (x : real) : string =
     let
-      val y = if Real.abs x < 1.0e~15 then 0.0 else x
-      val s = Real.fmt (StringCvt.GEN (SOME (Int.max (1, prec)))) y
+      val y = if Real.== (x, 0.0) then 0.0 else x
+      val p = Int.min (17, Int.max (1, prec))
+      val s = Real.fmt (StringCvt.GEN (SOME p)) y
       val s1 = String.map (fn #"~" => #"-" | c => c) s
     in
       if String.isSuffix ".0" s1 then String.substring (s1, 0, String.size s1 - 2)
@@ -24,22 +25,32 @@ struct
 
   fun parseRealTok (s : string) : real option =
     let
-      val norm = String.map (fn #"-" => #"~" | c => c) (Ascii.trim s)
+      val trimmed = Ascii.trim s
     in
-      case Real.scan Substring.getc (Substring.full norm) of
-        SOME (v, rest) =>
-          if Substring.isEmpty rest andalso Real.isFinite v then SOME v else NONE
-      | NONE => NONE
+      if String.size trimmed = 0 orelse CharVector.exists (fn c => c = #"~") trimmed then NONE
+      else
+        case Real.scan Substring.getc (Substring.full trimmed) of
+          SOME (v, rest) =>
+            if Substring.isEmpty rest andalso Real.isFinite v then SOME v else NONE
+        | NONE => NONE
+    end
+
+  fun parseIntInfTok (s : string) : IntInf.int option =
+    let
+      val trimmed = Ascii.trim s
+    in
+      if String.size trimmed = 0 orelse CharVector.exists (fn c => c = #"~") trimmed then NONE
+      else
+        case IntInf.scan StringCvt.DEC Substring.getc (Substring.full trimmed) of
+          SOME (v, rest) => if Substring.isEmpty rest then SOME v else NONE
+        | NONE => NONE
     end
 
   fun parseIntTok (s : string) : int option =
-    let
-      val norm = String.map (fn #"-" => #"~" | c => c) (Ascii.trim s)
-    in
-      case Int.scan StringCvt.DEC Substring.getc (Substring.full norm) of
-        SOME (v, rest) => if Substring.isEmpty rest then SOME v else NONE
-      | NONE => NONE
-    end
+    case parseIntInfTok s of
+      NONE => NONE
+    | SOME v =>
+        (SOME (IntInf.toInt v) handle Overflow => NONE)
 
   fun splitTokens (text : string) : string list =
     String.tokens Ascii.isSpace text
@@ -68,8 +79,8 @@ struct
           else SOME (String.substring (text, s, e - s), e)
         end
 
-      val ncolsOpt : int option ref = ref NONE
-      val nrowsOpt : int option ref = ref NONE
+      val ncolsOpt : IntInf.int option ref = ref NONE
+      val nrowsOpt : IntInf.int option ref = ref NONE
       val xllCornerOpt : real option ref = ref NONE
       val xllCenterOpt : real option ref = ref NONE
       val yllCornerOpt : real option ref = ref NONE
@@ -96,13 +107,13 @@ struct
               in
                 if upper = "NCOLS" then
                   let val (vs, p2) = reqVal (afterTok, upper) in
-                    case parseIntTok vs of
+                    case parseIntInfTok vs of
                       SOME v => (ncolsOpt := SOME v; parseHeader p2)
                     | NONE => E.fail (E.FormatError, "invalid NCOLS value")
                   end
                 else if upper = "NROWS" then
                   let val (vs, p2) = reqVal (afterTok, upper) in
-                    case parseIntTok vs of
+                    case parseIntInfTok vs of
                       SOME v => (nrowsOpt := SOME v; parseHeader p2)
                     | NONE => E.fail (E.FormatError, "invalid NROWS value")
                   end
@@ -160,14 +171,24 @@ struct
         end
 
       val dataPos = parseHeader 0
-      val ncols =
+      val ncolsInf =
         case !ncolsOpt of
           SOME c => c
         | NONE => E.fail (E.FormatError, "ASCII Grid missing NCOLS header")
-      val nrows =
+      val nrowsInf =
         case !nrowsOpt of
           SOME r => r
         | NONE => E.fail (E.FormatError, "ASCII Grid missing NROWS header")
+      val () =
+        if IntInf.<= (ncolsInf, IntInf.fromInt 0) orelse IntInf.<= (nrowsInf, IntInf.fromInt 0) then
+          E.fail (E.InvalidGeometry, "ASCII Grid NCOLS and NROWS must be positive")
+        else if #maxWidth lim <= 0 orelse IntInf.> (ncolsInf, IntInf.fromInt (#maxWidth lim)) then
+          E.failDetail (E.LimitExceeded, "ASCII Grid NCOLS exceeds maxWidth", IntInf.toString ncolsInf)
+        else if #maxHeight lim <= 0 orelse IntInf.> (nrowsInf, IntInf.fromInt (#maxHeight lim)) then
+          E.failDetail (E.LimitExceeded, "ASCII Grid NROWS exceeds maxHeight", IntInf.toString nrowsInf)
+        else ()
+      val ncols = IntInf.toInt ncolsInf
+      val nrows = IntInf.toInt nrowsInf
       val () = GR.checkDimensions (lim, ncols, nrows, 1)
       val (dx, dy) =
         case (!cellsizeOpt, !dxOpt, !dyOpt) of
@@ -188,9 +209,14 @@ struct
           (SOME y, _) => y
         | (NONE, SOME yc) => yc - 0.5 * dy
         | (NONE, NONE) => E.fail (E.FormatError, "ASCII Grid missing YLLCORNER/YLLCENTER")
+      val originY = yllCorner + Real.fromInt nrows * dy
+      val () =
+        if not (Real.isFinite originX andalso Real.isFinite originY) then
+          E.fail (E.FormatError, "ASCII Grid origin coordinates overflowed")
+        else ()
       val gt = GR.northUpGeotransform {
         originX = originX,
-        originY = yllCorner + Real.fromInt nrows * dy,
+        originY = originY,
         pixelWidth = dx,
         pixelHeightAbs = dy
       }
@@ -258,9 +284,15 @@ struct
       val dy = ~(#pixelHeight gt)
       val xllCorner = #originX gt
       val yllCorner = #originY gt - Real.fromInt h * dy
-      val ndVal = Option.getOpt (GR.noData (r, band), ~9999.0)
+      val ndOpt = GR.noData (r, band)
+      val ndVal =
+        case ndOpt of
+          SOME v => if Real.isFinite v then v else ~9999.0
+        | NONE => ~9999.0
+      val vals = GR.getBandReals (r, band)
       val fmt = fmtReal precision
-      val buf = CharBuf.new (w * h * 6 + 128)
+      val initCap = Int.min (10000, w * h) * 6 + 128
+      val buf = CharBuf.new initCap
       fun pushLn s = (CharBuf.pushString (buf, s); CharBuf.pushChar (buf, #"\n"))
       val () = (
         pushLn ("NCOLS " ^ Int.toString w);
@@ -284,12 +316,15 @@ struct
         if row >= h then ()
         else
           let
+            val rowOff = row * w
             fun writeCol col =
               if col >= w then ()
               else
                 let
-                  val v = GR.getSample (r, band, col, row)
-                  val vOut = if Real.isNan v then ndVal else v
+                  val v = Vector.sub (vals, rowOff + col)
+                  val vOut =
+                    if GR.isNoDataValue (ndOpt, v) orelse not (Real.isFinite v) then ndVal
+                    else v
                 in
                   if col > 0 then CharBuf.pushChar (buf, #" ") else ();
                   CharBuf.pushString (buf, fmt vOut);
@@ -328,14 +363,22 @@ struct
     in
       case List.map parseOne toks of
         [a, d, b, e, c, f] =>
-          {
-            originX = c - 0.5 * a - 0.5 * b,
-            pixelWidth = a,
-            rotX = b,
-            originY = f - 0.5 * d - 0.5 * e,
-            rotY = d,
-            pixelHeight = e
-          }
+          let
+            val ox = c - 0.5 * a - 0.5 * b
+            val oy = f - 0.5 * d - 0.5 * e
+          in
+            if not (Real.isFinite ox andalso Real.isFinite oy) then
+              E.fail (E.FormatError, "ESRI World file origin overflowed")
+            else
+              {
+                originX = ox,
+                pixelWidth = a,
+                rotX = b,
+                originY = oy,
+                rotY = d,
+                pixelHeight = e
+              }
+          end
       | _ => E.fail (E.FormatError, "invalid ESRI World file")
     end
 
@@ -345,15 +388,28 @@ struct
       val d = #rotY gt
       val b = #rotX gt
       val e = #pixelHeight gt
-      val c = #originX gt + 0.5 * a + 0.5 * b
-      val f = #originY gt + 0.5 * d + 0.5 * e
+      val ox = #originX gt
+      val oy = #originY gt
+      val c = ox + 0.5 * a + 0.5 * b
+      val f = oy + 0.5 * d + 0.5 * e
+      val () =
+        if not (Real.isFinite a andalso Real.isFinite d andalso Real.isFinite b
+                andalso Real.isFinite e andalso Real.isFinite c andalso Real.isFinite f)
+        then E.fail (E.InvalidGeometry, "geotransform parameters must be finite")
+        else ()
       val fmt = fmtReal 15
     in
       String.concatWith "\n" [fmt a, fmt d, fmt b, fmt e, fmt c, fmt f] ^ "\n"
     end
 
   fun readWorldFile (path : string) : GR.geotransform =
-    parseWorldFile (FileIo.readTextBounded (IntInf.fromInt 65536, path))
+    let
+      val text = FileIo.readTextBounded (IntInf.fromInt 65536, path)
+        handle FileIo.FileTooLarge {path = p, ...} =>
+          E.failDetail (E.LimitExceeded, "ESRI World file exceeds 64 KiB limit", p)
+    in
+      parseWorldFile text
+    end
 
   fun writeWorldFile (path : string, gt : GR.geotransform) : unit =
     FileIo.writeText (path, formatWorldFile gt)
@@ -476,9 +532,12 @@ struct
   fun readHgtWith {limits, swLatDeg, swLonDeg, size} (bytes : Word8Vector.vector) : GR.t =
     let
       val src = ByteSource.fromBytes bytes
+      val res =
+        readHgtFromSource {limits = limits, swLatDeg = swLatDeg, swLonDeg = swLonDeg, size = size} src
+        handle e => (ByteSource.close src handle _ => (); raise e)
+      val () = ByteSource.close src handle _ => ()
     in
-      readHgtFromSource {limits = limits, swLatDeg = swLatDeg, swLonDeg = swLonDeg, size = size} src
-      handle e => (ByteSource.close src handle _ => (); raise e)
+      res
     end
 
   fun readHgt {bytes, swLatDeg, swLonDeg} : GR.t =
@@ -487,11 +546,14 @@ struct
   fun readHgtFileAt {path, swLatDeg, swLonDeg} : GR.t =
     let
       val src = ByteSource.fromFile path
+      val res =
+        readHgtFromSource {
+          limits = GR.defaultLimits, swLatDeg = swLatDeg, swLonDeg = swLonDeg, size = NONE
+        } src
+        handle e => (ByteSource.close src handle _ => (); raise e)
+      val () = ByteSource.close src handle _ => ()
     in
-      readHgtFromSource {
-        limits = GR.defaultLimits, swLatDeg = swLatDeg, swLonDeg = swLonDeg, size = NONE
-      } src
-      handle e => (ByteSource.close src handle _ => (); raise e)
+      res
     end
 
   fun readHgtFile (path : string) : GR.t =
@@ -512,27 +574,21 @@ struct
       val npix = w * h
       val arr = Word8Array.array (npix * 2, 0w0)
       val ndOpt = GR.noData (r, 0)
-      val bd = GR.band (r, 0)
+      val vals = GR.getBandReals (r, 0)
       fun writeIdx i =
         if i >= npix then ()
         else
           let
-            val col = i mod w
-            val row = i div w
-            val v = GR.getSample (r, 0, col, row)
+            val v = Vector.sub (vals, i)
             val iv =
               if GR.isNoDataValue (ndOpt, v) orelse not (Real.isFinite v) then ~32768
-              else
-                let val rd = Real.round v in
-                  if rd < ~32767 then ~32767
-                  else if rd > 32767 then 32767
-                  else rd
-                end
+              else if v <= ~32767.0 then ~32767
+              else if v >= 32767.0 then 32767
+              else Real.round v
           in
             B.setI16BE (arr, i * 2, iv);
             writeIdx (i + 1)
           end
-      val _ = bd
     in
       writeIdx 0;
       Word8Array.vector arr

@@ -326,6 +326,103 @@ struct
       | _ => check ("100KB single-line AST shape", false)
     end
 
+  fun testAuditRegressions () =
+    let
+      val d = Sexpr.defaultConfig
+      fun repeat (n, s) = String.concat (List.tabulate (n, fn _ => s))
+
+      (* 1. Deep nesting (20,000 levels): iterative parseWith, parseSpannedWith,
+            stripSpans, toString, and toPretty construction without stack overflow *)
+      val deepN = 20000
+      val deepSrc = repeat (deepN, "(") ^ "\"ok\"" ^ repeat (deepN, ")")
+      val cfgDeep : Sexpr.config = {
+        lineComment = #lineComment d,
+        blockComment = #blockComment d,
+        allowBrackets = false,
+        maxDepth = deepN + 16,
+        maxNodes = deepN + 16,
+        maxStringBytes = #maxStringBytes d
+      }
+      val deepAst = Sexpr.parseWith cfgDeep deepSrc
+      val deepSpanned = Sexpr.parseSpannedWith cfgDeep (SOME "deep.sexpr") deepSrc
+      val deepStripped = Sexpr.stripSpans deepSpanned
+      val deepPrinted = Sexpr.toString deepAst
+      val _ = Sexpr.toPretty deepAst
+
+      (* 2. Shared-prefix lineComment (#) + nested blockComment (#| ... |#) *)
+      val cfgHashBlock : Sexpr.config = {
+        lineComment = SOME #"#",
+        blockComment = SOME ("#|", "|#"),
+        allowBrackets = true,
+        maxDepth = #maxDepth d,
+        maxNodes = #maxNodes d,
+        maxStringBytes = #maxStringBytes d
+      }
+      val hashNested =
+        Sexpr.parseWith cfgHashBlock
+          "#| outer #| inner |# still outer |#\n# line comment\n(a#|mid|#b #||# c)"
+
+      (* 3. Single-form early trailing-token rejection with accurate span *)
+      val cfgSmallNodes : Sexpr.config = {
+        lineComment = #lineComment d,
+        blockComment = #blockComment d,
+        allowBrackets = false,
+        maxDepth = #maxDepth d,
+        maxNodes = 2,
+        maxStringBytes = #maxStringBytes d
+      }
+      val trailingErrOk =
+        (ignore (Sexpr.parseSpannedWith cfgSmallNodes (SOME "trail.sexpr") "a\n  (1 2 3 4 5)");
+         false)
+        handle Sexpr.ParseError (sp, msg) =>
+          #source sp = SOME "trail.sexpr"
+          andalso #line (#startPos sp) = 2
+          andalso #column (#startPos sp) = 3
+          andalso String.isSubstring "trailing" msg
+
+      (* 4. Boundary limits (0) and escape / decodeReal edge cases *)
+      val cfgZeroDepth : Sexpr.config = {
+        lineComment = #lineComment d, blockComment = NONE, allowBrackets = false,
+        maxDepth = 0, maxNodes = 10, maxStringBytes = 10
+      }
+      val cfgZeroStr : Sexpr.config = {
+        lineComment = #lineComment d, blockComment = NONE, allowBrackets = false,
+        maxDepth = 10, maxNodes = 10, maxStringBytes = 0
+      }
+      val cfgZeroNodes : Sexpr.config = {
+        lineComment = #lineComment d, blockComment = NONE, allowBrackets = false,
+        maxDepth = 10, maxNodes = 0, maxStringBytes = 10
+      }
+      val rawCrLfStr = Sexpr.parse "\"a\r\nb\rc\""
+      val hexEdges = Sexpr.parse "\"\\x00;\\xff;\""
+    in
+      check ("20k-deep iterative parseWith/stripSpans/toString/toPretty roundtrip",
+        deepPrinted = deepSrc andalso deepStripped = deepAst);
+      check ("blockComment takes precedence over shared-prefix lineComment & nests",
+        hashNested = Sexpr.List [Sexpr.Atom "a", Sexpr.Atom "b", Sexpr.Atom "c"]
+        andalso raisesParseError (fn () => Sexpr.parseWith cfgHashBlock "#|#|#"));
+      check ("single-form rejects trailing tokens immediately at exact span",
+        trailingErrOk);
+      check ("zero resource limits enforced cleanly",
+        Sexpr.parseWith cfgZeroDepth "atom" = Sexpr.Atom "atom"
+        andalso raisesParseError (fn () => Sexpr.parseWith cfgZeroDepth "()")
+        andalso Sexpr.parseWith cfgZeroStr "\"\"" = Sexpr.Str ""
+        andalso raisesParseError (fn () => Sexpr.parseWith cfgZeroStr "\"a\"")
+        andalso raisesParseError (fn () => Sexpr.parseWith cfgZeroNodes "a"));
+      check ("raw CRLF/CR in strings & \\x00;/\\xff; hex bounds",
+        rawCrLfStr = Sexpr.Str "a\r\nb\rc"
+        andalso hexEdges = Sexpr.Str "\000\255"
+        andalso raisesParseError (fn () => Sexpr.parse "\"\\x;\"")
+        andalso raisesParseError (fn () => Sexpr.parse "\"\\x100;\""));
+      check ("decodeReal underflow sign & malformed rejection",
+        (case Sexpr.decodeReal "-1e-500" of
+           SOME r => Real.== (r, 0.0) andalso Real.signBit r
+         | NONE => false)
+        andalso not (Option.isSome (Sexpr.decodeReal "1.-2"))
+        andalso not (Option.isSome (Sexpr.decodeReal "1e--2"))
+        andalso not (Option.isSome (Sexpr.decodeReal "~1.0")))
+    end
+
   val tests =
     Test.describe "sexpr"
       [Test.it "default-config-and-parsing" testDefaultConfigAndParsing,
@@ -334,7 +431,8 @@ struct
        Test.it "formatting-and-escaping" testFormattingAndEscaping,
        Test.it "ints-and-lossless-reals" testIntsAndLosslessReals,
        Test.it "resource-limits" testResourceLimits,
-       Test.it "single-line-linear-spans" testSingleLineLinearSpans]
+       Test.it "single-line-linear-spans" testSingleLineLinearSpans,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SexprMain = Main (struct val name = "sexpr" val tests = SexprTest.tests end)

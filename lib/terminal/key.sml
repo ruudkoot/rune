@@ -20,12 +20,14 @@ struct
   val ctrl = {shift = false, alt = false, ctrl = true}
   fun withAlt ({shift, ctrl, ...} : mods) = {shift = shift, alt = true, ctrl = ctrl}
 
-  (* the bytes not yet decoded, and the text of a paste begun *)
-  type decoder = {buf : string, paste : string option}
+  (* the bytes not yet decoded, and reversed chunks of a paste begun *)
+  type decoder = {buf : string, paste : string list option}
   val empty = {buf = "", paste = NONE}
   fun pending ({buf, paste} : decoder) = buf <> "" orelse isSome paste
 
   val pasteEnd = "\027[201~"
+  val maxCsiLen = 4096
+  val maxCsiParam = 10000000
 
   fun byte (s, i) = Char.ord (String.sub (s, i))
 
@@ -54,20 +56,51 @@ struct
   (* the bytes a UTF-8 character that begins with lead needs, or 1 *)
   fun utf8Length lead = Option.getOpt (Utf8.leadWidth lead, 1)
 
-  (* Whether the bytes of s from i are the beginning of a UTF-8 character
-     not yet complete. *)
+  (* Whether the bytes of s from i are the beginning of a valid UTF-8
+     character not yet complete (Unicode Table 3-7 continuation bounds). *)
   fun incomplete (s, i) =
     let
-      val need = utf8Length (byte (s, i))
-      fun cont j = j >= size s orelse (byte (s, j) >= 0x80 andalso byte (s, j) <= 0xBF andalso cont (j + 1))
+      val lead = byte (s, i)
+      val need = utf8Length lead
+      val (lo1, hi1) =
+        if lead = 0xE0 then (0xA0, 0xBF)
+        else if lead = 0xED then (0x80, 0x9F)
+        else if lead = 0xF0 then (0x90, 0xBF)
+        else if lead = 0xF4 then (0x80, 0x8F)
+        else (0x80, 0xBF)
+      fun cont j =
+        j >= size s
+        orelse let
+                 val b = byte (s, j)
+                 val (lo, hi) = if j = i + 1 then (lo1, hi1) else (0x80, 0xBF)
+               in b >= lo andalso b <= hi andalso cont (j + 1) end
     in
       need > 1 andalso size s - i < need andalso cont (i + 1)
     end
 
+  fun parseSatInt (s : string) : int =
+    let
+      val len = String.size s
+      fun go (i, acc) =
+        if i >= len then acc
+        else
+          let val c = String.sub (s, i)
+          in
+            if Char.isDigit c then
+              let
+                val d = Char.ord c - Char.ord #"0"
+                val acc' = if acc >= maxCsiParam then maxCsiParam else Int.min (maxCsiParam, acc * 10 + d)
+              in go (i + 1, acc') end
+            else acc
+          end
+    in
+      go (0, 0)
+    end
+
   (* the numbers of a CSI's parameters: each up to a colon (kitty's
-     subfields), 0 where empty *)
+     subfields), 0 where empty, saturating instead of overflowing *)
   fun numbers p =
-    map (fn f => case Int.fromString (hd (String.fields (fn c => c = #":") f)) of SOME n => n | NONE => 0)
+    map (fn f => parseSatInt (hd (String.fields (fn c => c = #":") f)))
         (String.fields (fn c => c = #";") p)
 
   fun tilde n =
@@ -83,18 +116,20 @@ struct
         else NONE
 
   (* a key of the kitty protocol or of modifyOtherKeys: a code point *)
-  fun coded (code, m) =
-    let val {alt, ctrl, ...} = modsOf m
-        val mods = {shift = false, alt = alt, ctrl = ctrl}
-    in
-      case code of
-        13 => Named (Enter, modsOf m)
-      | 9 => Named (Tab, modsOf m)
-      | 127 => Named (Backspace, modsOf m)
-      | 8 => Named (Backspace, modsOf m)
-      | 27 => Named (Escape, modsOf m)
-      | _ => Char (code, mods)
-    end
+  fun coded (whole, code, m) =
+    if not (Utf8.isScalar code) then Unknown whole
+    else
+      let val {alt, ctrl, ...} = modsOf m
+          val mods = {shift = false, alt = alt, ctrl = ctrl}
+      in
+        case code of
+          13 => Named (Enter, modsOf m)
+        | 9 => Named (Tab, modsOf m)
+        | 127 => Named (Backspace, modsOf m)
+        | 8 => Named (Backspace, modsOf m)
+        | 27 => Named (Escape, modsOf m)
+        | _ => Char (code, mods)
+      end
 
   (* A CSI sequence whole: its parameters, intermediates and final byte. *)
   fun csi (whole, params, inter, final) =
@@ -121,11 +156,11 @@ struct
         | #"I" => if ns = [] then Focus true else Unknown whole
         | #"O" => if ns = [] then Focus false else Unknown whole
         | #"u" => (case ns of
-                     [code] => coded (code, 1)
-                   | code :: m :: _ => coded (code, m)
+                     [code] => coded (whole, code, 1)
+                   | code :: m :: _ => coded (whole, code, m)
                    | [] => Unknown whole)
         | #"~" => (case ns of
-                     27 :: m :: code :: _ => coded (code, m)
+                     27 :: m :: code :: _ => coded (whole, code, m)
                    | n :: _ => (case tilde n of SOME k => named k | NONE => Unknown whole)
                    | [] => Unknown whole)
         | _ => Unknown whole
@@ -169,29 +204,28 @@ struct
           case String.sub (s, i + 1) of
             #"[" =>
               let
-                fun scan (j, stage) =
-                  if j >= size s then Wait
+                fun scan (j, stage, pEnd) =
+                  if j - i >= maxCsiLen then Event (Unknown (String.substring (s, i, j - i)), j - i)
+                  else if j >= size s then Wait
                   else
                     let val b = byte (s, j)
                     in
-                      if stage = 0 andalso b >= 0x30 andalso b <= 0x3F then scan (j + 1, 0)
-                      else if b >= 0x20 andalso b <= 0x2F then scan (j + 1, 1)
+                      if stage = 0 andalso b >= 0x30 andalso b <= 0x3F then scan (j + 1, 0, j + 1)
+                      else if b >= 0x20 andalso b <= 0x2F then scan (j + 1, 1, pEnd)
                       else if b >= 0x40 andalso b <= 0x7E then
                         let
                           val whole = String.substring (s, i, j - i + 1)
-                          val body = String.substring (s, i + 2, j - i - 2)
-                          fun split k = if k < size body andalso Char.ord (String.sub (body, k)) <= 0x3F then split (k + 1) else k
-                          val p = split 0
+                          val params = String.substring (s, i + 2, pEnd - (i + 2))
+                          val inter = String.substring (s, pEnd, j - pEnd)
                         in
                           if whole = "\027[200~" then Begin (j - i + 1)
-                          else Event (csi (whole, String.substring (body, 0, p), String.extract (body, p, NONE), Char.chr b),
-                                      j - i + 1)
+                          else Event (csi (whole, params, inter, Char.chr b), j - i + 1)
                         end
                       else (* not a CSI: what came before this byte is unknown *)
                         Event (Unknown (String.substring (s, i, j - i)), j - i)
                     end
               in
-                scan (i + 2, 0)
+                scan (i + 2, 0, i + 2)
               end
           | #"O" =>
               if i + 2 >= size s then Wait
@@ -201,7 +235,7 @@ struct
               (case step (s, i + 1) of
                  Event (e, k) => Event (addAlt e, k + 1)
                | Wait => Wait
-               | Begin k => Begin k)
+               | Begin k => Begin (k + 1))
       else if c < 32 orelse c = 127 then Event (control c, 1)
       else if c < 128 then Event (Char (c, none), 1)
       else if incomplete (s, i) then Wait
@@ -214,23 +248,31 @@ struct
       val s = buf ^ more
       fun go (i, paste, acc) =
         case paste of
-          SOME text =>
+          SOME chunks =>
             (case find (s, pasteEnd, i) of
-               SOME j => go (j + size pasteEnd, NONE, Paste (text ^ String.substring (s, i, j - i)) :: acc)
+               SOME j =>
+                 let
+                   val piece = String.substring (s, i, j - i)
+                   val chunks' = if piece = "" then chunks else piece :: chunks
+                 in
+                   go (j + size pasteEnd, NONE, Paste (String.concat (rev chunks')) :: acc)
+                 end
              | NONE =>
                  let
                    val rest = String.extract (s, i, NONE)
                    val keep = overlap (rest, pasteEnd)
+                   val chunk = String.substring (rest, 0, size rest - keep)
+                   val chunks' = if chunk = "" then chunks else chunk :: chunks
                  in
                    (rev acc, {buf = String.extract (rest, size rest - keep, NONE),
-                              paste = SOME (text ^ String.substring (rest, 0, size rest - keep))})
+                              paste = SOME chunks'})
                  end)
         | NONE =>
             if i >= size s then (rev acc, empty)
             else
               case step (s, i) of
                 Event (e, k) => go (i + k, NONE, e :: acc)
-              | Begin k => go (i + k, SOME "", acc)
+              | Begin k => go (i + k, SOME [], acc)
               | Wait => (rev acc, {buf = String.extract (s, i, NONE), paste = NONE})
     in
       go (0, paste, [])
@@ -238,7 +280,9 @@ struct
 
   fun flush ({buf, paste} : decoder) =
     case paste of
-      SOME text => ([Paste (text ^ buf)], empty)
+      SOME chunks =>
+        let val chunks' = if buf = "" then chunks else buf :: chunks
+        in ([Paste (String.concat (rev chunks'))], empty) end
     | NONE =>
         if buf = "" then ([], empty)
         else if buf = "\027" then ([Named (Escape, none)], empty)

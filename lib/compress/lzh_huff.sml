@@ -111,7 +111,7 @@ struct
       val () = weightLoop 1
 
       val table = Array.array (tableSize, ~1)
-      val maxNodes = 2 * nchar + 4
+      val maxNodes = nchar + nchar * (16 - tableBits) + 4
       val left = Array.array (maxNodes, ~1)
       val right = Array.array (maxNodes, ~1)
       val avail = ref nchar
@@ -589,9 +589,12 @@ struct
                   (case takeBits 16 of
                      NONE => false
                    | SOME bs =>
-                       (blockRem := (if bs = 0 andalso #zeroBlockIs65536 p then 65536 else bs);
-                        state := HReadT {phase = PtReadCount, n = 0, idx = 0, lens = Array.array (nt, 0)};
-                        true))
+                       if bs = 0 andalso not (#zeroBlockIs65536 p) then
+                         fail (errTbl, "zero block size in Huffman stream")
+                       else
+                         (blockRem := (if bs = 0 then 65536 else bs);
+                          state := HReadT {phase = PtReadCount, n = 0, idx = 0, lens = Array.array (nt, 0)};
+                          true))
               | HReadT {phase, n, idx, lens} =>
                   stepPt (nt, tbit, 3, phase, n, idx, lens,
                           fn (ph, n', i', l) => HReadT {phase = ph, n = n', idx = i', lens = l})
@@ -705,13 +708,18 @@ struct
                             if !totalOutR = expSize then (finR := true; state := HDone)
                             else state := HDecodeSym;
                             true)
+                         else if j >= np orelse j >= 32 then
+                           fail (errDist, "LHARK distance symbol out of window range")
                          else
                            let
                              val eb = (j - 2) div 2
                              val base = (2 + (j mod 2)) * pow2 eb
                            in
-                             state := HDecodeDistExtra {matchLen = mLen, extraBits = eb, baseDist = base};
-                             true
+                             if base >= maxDist then
+                               fail (errDist, "back-reference distance out of window range")
+                             else
+                               (state := HDecodeDistExtra {matchLen = mLen, extraBits = eb, baseDist = base};
+                                true)
                            end
                        else if j = 0 then
                          (emitMatch (1, mLen);
@@ -730,8 +738,11 @@ struct
                            val eb = j - 1
                            val base = pow2 eb
                          in
-                           state := HDecodeDistExtra {matchLen = mLen, extraBits = eb, baseDist = base};
-                           true
+                           if base >= maxDist then
+                             fail (errDist, "back-reference distance out of window range")
+                           else
+                             (state := HDecodeDistExtra {matchLen = mLen, extraBits = eb, baseDist = base};
+                              true)
                          end)
               | HDecodeDistExtra {matchLen, extraBits, baseDist} =>
                   (case takeBits extraBits of
@@ -1253,7 +1264,14 @@ struct
           val buf = #buf def
           val prev = #prev def
           val head = #head def
-          fun cpBuf i = if i >= keep then () else (Word8Array.update (buf, i, Word8Array.sub (buf, i + shift)); cpBuf (i + 1))
+          val () =
+            if keep > 0 then
+              Word8ArraySlice.copy {
+                src = Word8ArraySlice.slice (buf, shift, SOME keep),
+                dst = buf,
+                di = 0
+              }
+            else ()
           fun cpPrev i =
             if i >= keep then ()
             else (let val v = Array.sub (prev, i + shift) - shift in Array.update (prev, i, if v < 0 then ~1 else v) end; cpPrev (i + 1))
@@ -1261,7 +1279,7 @@ struct
             if i >= hashSize then ()
             else (let val v = Array.sub (head, i) - shift in Array.update (head, i, if v < 0 then ~1 else v) end; adjHead (i + 1))
         in
-          cpBuf 0; cpPrev 0; adjHead 0;
+          cpPrev 0; adjHead 0;
           #pos def := pos - shift;
           #bufLen def := keep
         end
@@ -1333,9 +1351,13 @@ struct
               val () = if !(#bufLen def) >= cap - 1024 then slideWindow def else ()
               val curLen = !(#bufLen def)
               val take = Int.min (n - off, cap - curLen)
-              fun cp i = if i >= take then () else (Word8Array.update (buf, curLen + i, Word8VectorSlice.sub (sl, off + i)); cp (i + 1))
+              val () =
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.subslice (sl, off, SOME take),
+                  dst = buf,
+                  di = curLen
+                }
             in
-              cp 0;
               #bufLen def := curLen + take;
               compressAvailable (def, false);
               feed (off + take)

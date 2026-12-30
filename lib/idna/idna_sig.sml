@@ -37,7 +37,7 @@ sig
     | HyphenIn3And4         (* V2: '-' at both 3rd and 4th positions *)
     | LeadingHyphen         (* V3: label begins with '-' *)
     | TrailingHyphen        (* V3: label ends with '-' *)
-    | AcePrefixDisallowed   (* V4: label begins with "xn--" when CheckHyphens=false *)
+    | AcePrefixDisallowed   (* V4: label begins with "xn--" *)
     | LabelContainsDot      (* V5: decoded label contains U+002E '.' *)
     | LeadingCombiningMark  (* V6: label begins with General_Category=Mark *)
     | DisallowedCodePoint   (* V7: code point disallowed by UTS #46 or IDNA2008 *)

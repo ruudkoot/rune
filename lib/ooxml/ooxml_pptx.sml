@@ -31,6 +31,8 @@ struct
     slideList : slide list
   }
 
+  val maxPptxDepth = 128
+
   fun findLoc (el, loc) = List.find (fn c => #localName (#name c) = loc) (Xml.childElements el)
   fun findLocs (el, loc) = List.filter (fn c => #localName (#name c) = loc) (Xml.childElements el)
   fun anyAttr (el : Xml.element, loc : string) : string option =
@@ -39,9 +41,54 @@ struct
   fun relIdAttr (el : Xml.element) : string option =
     case List.find (fn a => #localName (#name a) = "id" andalso OoxmlNs.isFamily OoxmlNs.NsRel (#name a)) (#attributes el) of
       SOME a => SOME (#value a) | NONE => NONE
-  fun parseIntA s = Int.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s))
-  fun parseInfA s = IntInf.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s))
+  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
+  fun parseInfA (raw : string) : IntInf.int option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 orelse n > 32 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          fun allDigits i =
+            if i >= n then true
+            else if isAsciiDigit (String.sub (s, i)) then allDigits (i + 1)
+            else false
+        in
+          if start >= n orelse not (allDigits start) then NONE
+          else
+            let val body = String.extract (s, start, NONE)
+            in IntInf.fromString (if neg then "~" ^ body else body) end
+        end
+    end
+  fun parseIntA (raw : string) : int option =
+    case parseInfA raw of
+      NONE => NONE
+    | SOME v => (SOME (IntInf.toInt v) handle Overflow => NONE)
   fun fmtInf n = if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n) else IntInf.toString n
+  fun fmtInt n = if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n)) else Int.toString n
+
+  fun mceCfg (conf : OoxmlNs.conformance) : OpcMce.config =
+    OpcMce.defaultConfig [
+      OoxmlNs.nsUri (conf, OoxmlNs.NsPml),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsDml),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsDmlPic),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsDmlDiagram),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsMath),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsRel),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsVml),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsP14),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsP15),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsP159),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsA14),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsA16),
+      OoxmlNs.nsUri (conf, OoxmlNs.NsAsvg)
+    ]
 
   fun findRelPart (pkg : Opc.package, src : OpcUri.part_name option, kind : OoxmlNs.rel_kind) : OpcUri.part_name option =
     let
@@ -110,20 +157,25 @@ struct
           }
         end
 
-  fun shapeText (sn : OoxmlDrawing.shape_node) : string list =
-    case sn of
-      OoxmlDrawing.Shape {txBody = SOME tb, ...} =>
-        let val t = OoxmlDrawing.extractText tb in if size t > 0 then [t] else [] end
-    | OoxmlDrawing.Group {children, ...} => List.concat (List.map shapeText children)
-    | OoxmlDrawing.TableGraphic {rows, ...} =>
-        List.map (fn row => String.concatWith "\t" (List.map OoxmlDrawing.extractText row)) rows
-    | _ => []
+  fun shapeTextD (depth : int) (sn : OoxmlDrawing.shape_node) : string list =
+    if depth <= 0 then []
+    else
+      case sn of
+        OoxmlDrawing.Shape {txBody = SOME tb, ...} =>
+          let val t = OoxmlDrawing.extractText tb in if size t > 0 then [t] else [] end
+      | OoxmlDrawing.Group {children, ...} => List.concat (List.map (shapeTextD (depth - 1)) children)
+      | OoxmlDrawing.TableGraphic {rows, ...} =>
+          List.map (fn row => String.concatWith "\t" (List.map OoxmlDrawing.extractText row)) rows
+      | _ => []
+
+  fun shapeText sn = shapeTextD maxPptxDepth sn
 
   fun fromPackageOwned (pkg : Opc.package, owns : bool) : presentation =
     let
       val conf = OoxmlNs.detectConformance pkg
+      val mCfg = mceCfg conf
       val presPart = Option.getOpt (findRelPart (pkg, NONE, OoxmlNs.RelOfficeDocument), OpcUri.parse "/ppt/presentation.xml")
-      val presDoc = Opc.readPartXml (pkg, presPart)
+      val presDoc = Opc.readPartXmlMce mCfg (pkg, presPart)
       val root = #root presDoc
       val (cx, cy) =
         case findLoc (root, "sldSz") of
@@ -131,6 +183,8 @@ struct
         | SOME sz => (Option.getOpt (Option.mapPartial parseInfA (anyAttr (sz, "cx")), #width size16x9),
                       Option.getOpt (Option.mapPartial parseInfA (anyAttr (sz, "cy")), #height size16x9))
       val presRels = Opc.partRelationships (pkg, presPart)
+      val presRelMap =
+        List.foldl (fn (r, m) => StringMap.insert (m, #id r, r)) StringMap.empty presRels
 
       (* Parse comment authors if present *)
       val authorMap : string IntMap.map =
@@ -139,7 +193,7 @@ struct
         | SOME apn =>
             if not (Opc.hasPart (pkg, apn)) then IntMap.empty
             else
-              let val adoc = Opc.readPartXml (pkg, apn)
+              let val adoc = Opc.readPartXmlMce mCfg (pkg, apn)
               in
                 List.foldl (fn (au, m) =>
                   case (Option.mapPartial parseIntA (anyAttr (au, "id")), anyAttr (au, "name")) of
@@ -147,49 +201,71 @@ struct
                   | _ => m) IntMap.empty (findLocs (#root adoc, "cmAuthor"))
               end
 
-      (* Parse Slide Masters & their Slide Layouts *)
+      (* Parse Slide Masters & their Slide Layouts with cycle/duplicate caching *)
+      val layoutCache = ref (StringMap.empty : slide_layout StringMap.map)
       fun parseLayout (lpn : OpcUri.part_name) : slide_layout option =
-        if not (Opc.hasPart (pkg, lpn)) then NONE
-        else
-          let
-            val ldoc = Opc.readPartXml (pkg, lpn)
-            val lroot = #root ldoc
-            val nm = Option.getOpt (Option.mapPartial (fn c => anyAttr (c, "name")) (findLoc (lroot, "cSld")), "")
-          in
-            SOME {partName = lpn, name = nm, layoutType = anyAttr (lroot, "type"), shapes = parseSpTree lroot}
-          end
+        let val key = OpcUri.canonicalKey lpn
+        in
+          case StringMap.find (!layoutCache, key) of
+            SOME cached => SOME cached
+          | NONE =>
+              if not (Opc.hasPart (pkg, lpn)) then NONE
+              else
+                let
+                  val ldoc = Opc.readPartXmlMce mCfg (pkg, lpn)
+                  val lroot = #root ldoc
+                  val nm = Option.getOpt (Option.mapPartial (fn c => anyAttr (c, "name")) (findLoc (lroot, "cSld")), "")
+                  val lay : slide_layout = {partName = lpn, name = nm, layoutType = anyAttr (lroot, "type"), shapes = parseSpTree lroot}
+                in
+                  layoutCache := StringMap.insert (!layoutCache, key, lay);
+                  SOME lay
+                end
+        end
 
+      val seenMasters = ref StringSet.empty
       val masterList =
         case findLoc (root, "sldMasterIdLst") of
           NONE => []
         | SOME ml =>
             List.mapPartial (fn mId =>
-              case Option.mapPartial (fn rid => Opc.findRelById (presRels, rid)) (relIdAttr mId) of
+              case Option.mapPartial (fn rid => StringMap.find (presRelMap, rid)) (relIdAttr mId) of
                 NONE => NONE
               | SOME rel =>
                   (case Opc.resolveRelTarget (pkg, SOME presPart, rel) of
                      NONE => NONE
                    | SOME mpn =>
-                       if not (Opc.hasPart (pkg, mpn)) then NONE
-                       else
-                         let
-                           val mdoc = Opc.readPartXml (pkg, mpn)
-                           val mroot = #root mdoc
-                           val mRels = Opc.partRelationships (pkg, mpn)
-                           val th =
-                             case findRelPart (pkg, SOME mpn, OoxmlNs.RelTheme) of
-                               SOME tpn => if Opc.hasPart (pkg, tpn) then SOME (OoxmlColor.parseTheme (Opc.readPartXml (pkg, tpn))) else NONE
-                             | NONE => NONE
-                           val layouts =
-                             List.mapPartial (fn r =>
-                               case OoxmlNs.classifyRel (#relType r) of
-                                 SOME (OoxmlNs.RelSlideLayout, _) =>
-                                   Option.mapPartial parseLayout (Opc.resolveRelTarget (pkg, SOME mpn, r))
-                               | _ => NONE) mRels
-                         in
-                           SOME {partName = mpn, theme = th, colorMap = parseColorMap mroot,
-                                 layouts = layouts, shapes = parseSpTree mroot}
-                         end)) (findLocs (ml, "sldMasterId"))
+                       let val mkey = OpcUri.canonicalKey mpn
+                       in
+                         if StringSet.member (!seenMasters, mkey) orelse not (Opc.hasPart (pkg, mpn)) then NONE
+                         else
+                           let
+                             val () = seenMasters := StringSet.add (!seenMasters, mkey)
+                             val mdoc = Opc.readPartXmlMce mCfg (pkg, mpn)
+                             val mroot = #root mdoc
+                             val mRels = Opc.partRelationships (pkg, mpn)
+                             val th =
+                               case findRelPart (pkg, SOME mpn, OoxmlNs.RelTheme) of
+                                 SOME tpn => if Opc.hasPart (pkg, tpn) then SOME (OoxmlColor.parseTheme (Opc.readPartXml (pkg, tpn))) else NONE
+                               | NONE => NONE
+                             val seenLay = ref StringSet.empty
+                             val layouts =
+                               List.mapPartial (fn r =>
+                                 case OoxmlNs.classifyRel (#relType r) of
+                                   SOME (OoxmlNs.RelSlideLayout, _) =>
+                                     (case Opc.resolveRelTarget (pkg, SOME mpn, r) of
+                                        SOME lpn =>
+                                          let val lk = OpcUri.canonicalKey lpn
+                                          in
+                                            if StringSet.member (!seenLay, lk) then NONE
+                                            else (seenLay := StringSet.add (!seenLay, lk); parseLayout lpn)
+                                          end
+                                      | NONE => NONE)
+                                 | _ => NONE) mRels
+                           in
+                             SOME {partName = mpn, theme = th, colorMap = parseColorMap mroot,
+                                   layouts = layouts, shapes = parseSpTree mroot}
+                           end
+                       end)) (findLocs (ml, "sldMasterId"))
 
       (* Parse Slides in sldIdLst presentation order *)
       val sldIds =
@@ -199,7 +275,7 @@ struct
       val idxRef = ref 0
       val slideList =
         List.mapPartial (fn sIdEl =>
-          case Option.mapPartial (fn rid => Opc.findRelById (presRels, rid)) (relIdAttr sIdEl) of
+          case Option.mapPartial (fn rid => StringMap.find (presRelMap, rid)) (relIdAttr sIdEl) of
             NONE => NONE
           | SOME rel =>
               (case Opc.resolveRelTarget (pkg, SOME presPart, rel) of
@@ -211,7 +287,7 @@ struct
                        val idx = !idxRef
                        val () = idxRef := idx + 1
                        val sid = Option.getOpt (Option.mapPartial parseIntA (Xml.attrVal (sIdEl, "id")), 256 + idx)
-                       val sdoc = Opc.readPartXml (pkg, spn)
+                       val sdoc = Opc.readPartXmlMce mCfg (pkg, spn)
                        val sroot = #root sdoc
                        val hidden = Option.getOpt (Option.mapPartial OoxmlUnit.parseOnOff (anyAttr (sroot, "show")), true) = false
                        val layoutPn = findRelPart (pkg, SOME spn, OoxmlNs.RelSlideLayout)
@@ -219,18 +295,30 @@ struct
                          case findRelPart (pkg, SOME spn, OoxmlNs.RelNotesSlide) of
                            NONE => NONE
                          | SOME npn =>
-                             if not (Opc.hasPart (pkg, npn)) then NONE
+                             if OpcUri.equal (npn, spn) orelse not (Opc.hasPart (pkg, npn)) then NONE
                              else
                                let
-                                 val nshapes = parseSpTree (#root (Opc.readPartXml (pkg, npn)))
-                                 val txts = List.concat (List.map (fn s => shapeText (#node s)) nshapes)
+                                 val nshapes = parseSpTree (#root (Opc.readPartXmlMce mCfg (pkg, npn)))
+                                 val bodyShapes =
+                                   List.filter (fn s =>
+                                     case #placeholder s of
+                                       SOME {phType = SOME "body", ...} => true
+                                     | _ => false) nshapes
+                                 val effShapes =
+                                   if not (null bodyShapes) then bodyShapes
+                                   else List.filter (fn s =>
+                                     case #placeholder s of
+                                       SOME {phType = SOME "sldNum", ...} => false
+                                     | SOME {phType = SOME "sldImg", ...} => false
+                                     | _ => true) nshapes
+                                 val txts = List.concat (List.map (fn s => shapeText (#node s)) effShapes)
                                  val joined = String.concatWith "\n" txts
                                in if size joined > 0 then SOME joined else NONE end
                        val cmts =
                          case findRelPart (pkg, SOME spn, OoxmlNs.RelComments) of
                            NONE => []
                          | SOME cpn =>
-                             if not (Opc.hasPart (pkg, cpn)) then []
+                             if OpcUri.equal (cpn, spn) orelse not (Opc.hasPart (pkg, cpn)) then []
                              else
                                List.map (fn cm =>
                                  let
@@ -242,7 +330,7 @@ struct
                                    {authorId = aid, authorName = IntMap.find (authorMap, aid),
                                     text = case findLoc (cm, "text") of SOME t => Xml.textContent t | NONE => "",
                                     date = dt}
-                                 end) (findLocs (#root (Opc.readPartXml (pkg, cpn)), "cm"))
+                                 end) (findLocs (#root (Opc.readPartXmlMce mCfg (pkg, cpn)), "cm"))
                      in
                        SOME {
                          index = idx, slideId = sid, partName = spn, layoutPart = layoutPn,
@@ -280,20 +368,23 @@ struct
     | OoxmlDrawing.SmartArtGraphic {xfrm, ...} => xfrm
     | OoxmlDrawing.OtherGraphic {xfrm, ...} => xfrm
 
+  fun normPhType (t : string) : string =
+    case t of
+      "ctrTitle" => "title"
+    | "subTitle" => "body"
+    | "obj" => "body"
+    | other => other
+
   fun matchPlaceholder (target : placeholder_ref, cand : placeholder_ref) : bool =
     case (#idx target, #idx cand) of
       (SOME i1, SOME i2) => i1 = i2
     | _ =>
         (case (#phType target, #phType cand) of
-           (SOME "ctrTitle", SOME "title") => true
-         | (SOME "subTitle", SOME "body") => true
-         | (SOME t1, SOME t2) => t1 = t2
+           (SOME t1, SOME t2) => t1 = t2 orelse normPhType t1 = normPhType t2
          | _ => false)
 
-  fun findInheritedXfrm (ph : placeholder_ref, shapes : slide_shape list) : OoxmlDrawing.xfrm option =
-    case List.find (fn s => case #placeholder s of SOME c => matchPlaceholder (ph, c) | NONE => false) shapes of
-      SOME s => xfrmOfNode (#node s)
-    | NONE => NONE
+  fun findInheritedShape (ph : placeholder_ref, shapes : slide_shape list) : slide_shape option =
+    List.find (fn s => case #placeholder s of SOME c => matchPlaceholder (ph, c) | NONE => false) shapes
 
   fun resolveShapeXfrm (pres : presentation, sld : slide, sh : slide_shape) : OoxmlDrawing.xfrm option =
     case xfrmOfNode (#node sh) of
@@ -306,9 +397,24 @@ struct
                  | searchMasters (m :: ms) =
                      case List.find (fn l => OpcUri.equal (#partName l, lpn)) (#layouts m) of
                        SOME lay =>
-                         (case findInheritedXfrm (ph, #shapes lay) of
-                            SOME xf => SOME xf
-                          | NONE => findInheritedXfrm (ph, #shapes m))
+                         (case findInheritedShape (ph, #shapes lay) of
+                            SOME lsh =>
+                              (case xfrmOfNode (#node lsh) of
+                                 SOME xf => SOME xf
+                               | NONE =>
+                                   let
+                                     val effType =
+                                       case #phType ph of
+                                         SOME t => SOME t
+                                       | NONE => Option.mapPartial #phType (#placeholder lsh)
+                                     val masterPh = {phType = effType, idx = NONE}
+                                   in
+                                     Option.mapPartial (fn msh => xfrmOfNode (#node msh))
+                                       (findInheritedShape (masterPh, #shapes m))
+                                   end)
+                          | NONE =>
+                              Option.mapPartial (fn msh => xfrmOfNode (#node msh))
+                                (findInheritedShape ({phType = #phType ph, idx = NONE}, #shapes m)))
                      | NONE => searchMasters ms
              in searchMasters (#masterList pres) end
          | _ => NONE)
@@ -339,10 +445,15 @@ struct
   val ctNotes = "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"
   val ctTheme = "application/vnd.openxmlformats-officedocument.theme+xml"
 
+  val idCap = case Int.maxInt of SOME m => m - 65536 | NONE => 1000000000
+
   type slide_edit = {
     slideId : int,
     relId : string,
     partName : OpcUri.part_name,
+    layoutPart : OpcUri.part_name,
+    notesRelId : string option ref,
+    extraRels : Opc.relationship list ref,
     doc : Xml.document ref,
     dirty : bool ref
   }
@@ -358,9 +469,11 @@ struct
     presDirty : bool ref,
     slidesRef : slide_edit list ref,
     defaultLayoutPart : OpcUri.part_name,
+    allocatedParts : StringSet.set ref,
     nextSlideId : int ref,
     nextSlideFile : int ref,
-    nextMedia : int ref
+    nextMedia : int ref,
+    nextNotes : int ref
   }
 
   fun mkXmlDoc root : Xml.document = {
@@ -402,15 +515,15 @@ struct
     let
       val p = XmlBuild.ns {prefix = SOME "p", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsPml)}
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDml)}
-      val phAttrs = XmlBuild.attr ("type", phType) :: (case idxOpt of SOME i => [XmlBuild.attr ("idx", Int.toString i)] | NONE => [])
+      val phAttrs = XmlBuild.attr ("type", phType) :: (case idxOpt of SOME i => [XmlBuild.attr ("idx", fmtInt i)] | NONE => [])
       val pNodes =
         if null paras then [#node a "p" [] [#node a "endParaRPr" [XmlBuild.attr ("lang", "en-US")] []]]
         else List.map (fn txt => #node a "p" [] [#node a "r" [] [#node a "rPr" [XmlBuild.attr ("lang", "en-US")] [], #node a "t" [] [XmlBuild.txt txt]]]) paras
     in
       #node p "sp" [] [
         #node p "nvSpPr" [] [
-          #node p "cNvPr" [XmlBuild.attr ("id", Int.toString id), XmlBuild.attr ("name", name)] [],
-          #node p "cNvSpPr" [] [#node a "spLocks" [XmlBuild.attr ("noGrp", "1")] []],
+          #node p "cNvPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", name)] [],
+          #node p "cNvSpPr" [] [#node a "spLocks" [XmlBuild.attr ("noGrp", OoxmlUnit.formatOnOff conf true)] []],
           #node p "nvPr" [] [#node p "ph" phAttrs []]
         ],
         #node p "spPr" [] [
@@ -514,7 +627,8 @@ struct
       {
         opcEd = opcEd, ownsOpc = true, basePkg = NONE, conf = conformance, presPart = presPn, presCt = ctPres,
         presDoc = ref presDoc, presDirty = ref true, slidesRef = ref [], defaultLayoutPart = layoutPn,
-        nextSlideId = ref 256, nextSlideFile = ref 1, nextMedia = ref 1
+        allocatedParts = ref StringSet.empty,
+        nextSlideId = ref 256, nextSlideFile = ref 1, nextMedia = ref 1, nextNotes = ref 1
       }
     end
 
@@ -525,27 +639,64 @@ struct
       val presDoc = Opc.readPartXml (pkg, #presPart pres)
       val presCt = Option.getOpt (Opc.contentTypeOf (pkg, #presPart pres), ctPres)
       val presRels = Opc.partRelationships (pkg, #presPart pres)
-      val sEdits =
-        List.map (fn s =>
-          let
-            val relId =
-              case List.find (fn r => Opc.resolveRelTarget (pkg, SOME (#presPart pres), r) = SOME (#partName s)) presRels of
-                SOME r => #id r
-              | NONE => "rId" ^ Int.toString (#slideId s)
-          in
-            {slideId = #slideId s, relId = relId, partName = #partName s,
-             doc = ref (Opc.readPartXml (pkg, #partName s)), dirty = ref false}
-          end) (#slideList pres)
-      val maxSid = List.foldl (fn (s, m) => Int.max (#slideId s, m)) 255 (#slideList pres)
+      val presRelMap =
+        List.foldl (fn (r, m) => StringMap.insert (m, #id r, r)) StringMap.empty presRels
+      val partToRelId =
+        List.foldl (fn (r, m) =>
+          case Opc.resolveRelTarget (pkg, SOME (#presPart pres), r) of
+            SOME pn => StringMap.insert (m, OpcUri.canonicalKey pn, #id r)
+          | NONE => m) StringMap.empty presRels
+      (* Build exact map from sldIdLst order so original r:id values are preserved losslessly *)
+      val sldIdRelList =
+        case findLoc (#root presDoc, "sldIdLst") of
+          NONE => []
+        | SOME sl =>
+            List.mapPartial (fn sIdEl =>
+              case Option.mapPartial (fn rid => Option.map (fn r => (rid, r)) (StringMap.find (presRelMap, rid))) (relIdAttr sIdEl) of
+                SOME (rid, rel) =>
+                  (case Opc.resolveRelTarget (pkg, SOME (#presPart pres), rel) of
+                     SOME spn => if Opc.hasPart (pkg, spn) then SOME (spn, rid) else NONE
+                   | NONE => NONE)
+              | NONE => NONE) (findLocs (sl, "sldId"))
+      val sldIdRelVec = Vector.fromList sldIdRelList
       val defLayout =
         case #masterList pres of
           m :: _ => (case #layouts m of l :: _ => #partName l | [] => OpcUri.parse "/ppt/slideLayouts/slideLayout1.xml")
         | [] => OpcUri.parse "/ppt/slideLayouts/slideLayout1.xml"
+      val sEdits =
+        List.map (fn s =>
+          let
+            val relId =
+              if #index s >= 0 andalso #index s < Vector.length sldIdRelVec then
+                let val (spn, rid) = Vector.sub (sldIdRelVec, #index s)
+                in
+                  if OpcUri.equal (spn, #partName s) then rid
+                  else Option.getOpt (StringMap.find (partToRelId, OpcUri.canonicalKey (#partName s)), "rId" ^ fmtInt (#slideId s))
+                end
+              else Option.getOpt (StringMap.find (partToRelId, OpcUri.canonicalKey (#partName s)), "rId" ^ fmtInt (#slideId s))
+            val existingNotesRelId =
+              Option.map #id (List.find (fn r =>
+                case OoxmlNs.classifyRel (#relType r) of
+                  SOME (OoxmlNs.RelNotesSlide, _) => true
+                | _ => false) (Opc.partRelationships (pkg, #partName s)))
+          in
+            {
+              slideId = #slideId s, relId = relId, partName = #partName s,
+              layoutPart = Option.getOpt (#layoutPart s, defLayout),
+              notesRelId = ref existingNotesRelId,
+              extraRels = ref [],
+              doc = ref (Opc.readPartXml (pkg, #partName s)), dirty = ref false
+            }
+          end) (#slideList pres)
+      val maxSid =
+        List.foldl (fn (s, m) =>
+          if #slideId s > m andalso #slideId s < idCap then #slideId s else m) 255 (#slideList pres)
     in
       {
         opcEd = opcEd, ownsOpc = owns, basePkg = SOME pkg, conf = #conf pres, presPart = #presPart pres, presCt = presCt,
         presDoc = ref presDoc, presDirty = ref false, slidesRef = ref sEdits, defaultLayoutPart = defLayout,
-        nextSlideId = ref (maxSid + 1), nextSlideFile = ref (length sEdits + 10), nextMedia = ref 100
+        allocatedParts = ref StringSet.empty,
+        nextSlideId = ref (maxSid + 1), nextSlideFile = ref 1, nextMedia = ref 1, nextNotes = ref 1
       }
     end
 
@@ -557,11 +708,34 @@ struct
      if #ownsOpc ed then (case #basePkg ed of SOME p => Opc.close p | NONE => ()) else ())
   fun opcEditorOf ed = #opcEd ed
 
+  fun partInUse (ed : editor, pn : OpcUri.part_name) : bool =
+    let val k = OpcUri.canonicalKey pn
+    in
+      StringSet.member (!(#allocatedParts ed), k)
+      orelse (case #basePkg ed of SOME pkg => Opc.hasPart (pkg, pn) | NONE => false)
+    end
+
+  fun allocUniquePart (ed : editor, counter : int ref, relPrefix : string, ext : string) : string * OpcUri.part_name =
+    let
+      val baseDir = OpcUri.directory (#presPart ed)
+      fun tryIdx i =
+        let
+          val target = relPrefix ^ Int.toString i ^ "." ^ ext
+          val pn = OpcUri.parse (baseDir ^ target)
+        in
+          if partInUse (ed, pn) then tryIdx (i + 1)
+          else
+            (counter := i + 1;
+             #allocatedParts ed := StringSet.add (!(#allocatedParts ed), OpcUri.canonicalKey pn);
+             (target, pn))
+        end
+    in tryIdx (!counter) end
+
   fun syncSlideIdLst (ed : editor) =
     let
       val p = XmlBuild.ns {prefix = SOME "p", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsPml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsRel)}
-      val sNodes = List.map (fn se => #node p "sldId" [XmlBuild.attr ("id", Int.toString (#slideId se)), #attr r ("id", #relId se)] []) (!(#slidesRef ed))
+      val sNodes = List.map (fn se => #node p "sldId" [XmlBuild.attr ("id", fmtInt (#slideId se)), #attr r ("id", #relId se)] []) (!(#slidesRef ed))
       val doc = !(#presDoc ed)
       val root = #root doc
       val hasLst = isSome (findLoc (root, "sldIdLst"))
@@ -577,29 +751,33 @@ struct
       val () = #presDirty ed := true
     in () end
 
-  fun addSlideWithDoc (ed : editor, sdoc : Xml.document, layoutPn : OpcUri.part_name) : int =
+  fun addSlideWithDocAndRels (ed : editor, sdoc : Xml.document, layoutPn : OpcUri.part_name,
+                              copiedRels : Opc.relationship list) : int =
     let
       val sid = !(#nextSlideId ed)
       val () = #nextSlideId ed := sid + 1
-      val fnum = !(#nextSlideFile ed)
-      val () = #nextSlideFile ed := fnum + 1
-      val target = "slides/slide" ^ Int.toString fnum ^ ".xml"
-      val spn = OpcUri.parse ("/ppt/" ^ target)
+      val (target, spn) = allocUniquePart (ed, #nextSlideFile ed, "slides/slide", "xml")
       val rId = Opc.addPartRel (#opcEd ed) (#presPart ed, {
         relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelSlide), target = target, targetMode = Opc.Internal
       })
+      (* Set copied relationships FIRST so their exact rIds cannot collide with the new layout rId *)
+      val () = List.app (fn rel => Opc.setPartRel (#opcEd ed) (spn, rel)) copiedRels
       val () = ignore (Opc.addPartRel (#opcEd ed) (spn, {
         relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelSlideLayout),
         target = OpcUri.relativeTarget {sourcePart = SOME spn, targetPart = layoutPn},
         targetMode = Opc.Internal
       }))
       val idx = length (!(#slidesRef ed))
-      val se : slide_edit = {slideId = sid, relId = rId, partName = spn, doc = ref sdoc, dirty = ref true}
+      val se : slide_edit = {
+        slideId = sid, relId = rId, partName = spn, layoutPart = layoutPn,
+        notesRelId = ref NONE, extraRels = ref copiedRels,
+        doc = ref sdoc, dirty = ref true
+      }
       val () = #slidesRef ed := !(#slidesRef ed) @ [se]
       val () = syncSlideIdLst ed
     in idx end
 
-  fun addBlankSlide ed = addSlideWithDoc (ed, buildMinimalSlideDoc (#conf ed, []), #defaultLayoutPart ed)
+  fun addBlankSlide ed = addSlideWithDocAndRels (ed, buildMinimalSlideDoc (#conf ed, []), #defaultLayoutPart ed, [])
 
   fun addTitleAndBodySlide ed {title, body} =
     let
@@ -610,28 +788,31 @@ struct
         makePlaceholderShape (c, 3, "Content 2", "body", SOME 1,
           IntInf.fromInt 457200, IntInf.fromInt 1600200, IntInf.fromInt 8229600, IntInf.fromInt 4525963, body)
       ])
-    in addSlideWithDoc (ed, sdoc, #defaultLayoutPart ed) end
+    in addSlideWithDocAndRels (ed, sdoc, #defaultLayoutPart ed, []) end
 
   fun cloneSlide (ed : editor) (srcIdx : int) : int =
     let
       val src = List.nth (!(#slidesRef ed), srcIdx)
-      val newIdx = addSlideWithDoc (ed, !(#doc src), #defaultLayoutPart ed)
-      (* Copy non-layout relationships from source slide if backed by basePkg *)
-      val () =
+      fun isCloneableRel (r : Opc.relationship) : bool =
+        case OoxmlNs.classifyRel (#relType r) of
+          SOME (OoxmlNs.RelSlideLayout, _) => false
+        | SOME (OoxmlNs.RelNotesSlide, _) => false
+        | _ => true
+      val baseRels =
         case #basePkg ed of
-          NONE => ()
+          NONE => []
         | SOME pkg =>
-            let
-              val dstSe = List.nth (!(#slidesRef ed), newIdx)
-              val srcRels = Opc.partRelationships (pkg, #partName src)
-            in
-              List.app (fn r =>
-                case OoxmlNs.classifyRel (#relType r) of
-                  SOME (OoxmlNs.RelSlideLayout, _) => ()
-                | SOME (OoxmlNs.RelNotesSlide, _) => ()
-                | _ => Opc.setPartRel (#opcEd ed) (#partName dstSe, r)) srcRels
-            end
-    in newIdx end
+            if Opc.hasPart (pkg, #partName src) then
+              List.filter isCloneableRel (Opc.partRelationships (pkg, #partName src))
+            else []
+      val mergedMap =
+        List.foldl (fn (r, m) => StringMap.insert (m, #id r, r))
+          (List.foldl (fn (r, m) => StringMap.insert (m, #id r, r)) StringMap.empty baseRels)
+          (List.filter isCloneableRel (!(#extraRels src)))
+      val copiedRels = List.map #2 (StringMap.toList mergedMap)
+    in
+      addSlideWithDocAndRels (ed, !(#doc src), #layoutPart src, copiedRels)
+    end
 
   fun removeSlide (ed : editor) (idx : int) : bool =
     let val cur = !(#slidesRef ed)
@@ -650,7 +831,18 @@ struct
   fun reorderSlides (ed : editor) (perm : int list) =
     let
       val cur = Vector.fromList (!(#slidesRef ed))
-      val reordered = List.map (fn i => Vector.sub (cur, i)) perm
+      val n = Vector.length cur
+      val seen = ref IntSet.empty
+      val reordered =
+        List.map (fn i =>
+          if i < 0 orelse i >= n then raise Subscript
+          else if IntSet.member (!seen, i) then
+            raise Fail "OoxmlPptx.reorderSlides: duplicate index in permutation"
+          else (seen := IntSet.add (!seen, i); Vector.sub (cur, i))) perm
+      val () =
+        if length reordered <> n then
+          raise Fail "OoxmlPptx.reorderSlides: permutation length mismatch"
+        else ()
     in #slidesRef ed := reordered; syncSlideIdLst ed end
 
   fun setSlideNotes (ed : editor) {slideIndex, notes} =
@@ -659,7 +851,7 @@ struct
       val p = XmlBuild.ns {prefix = SOME "p", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsPml)}
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsDml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsRel)}
-      val npn = OpcUri.parse ("/ppt/notesSlides/notesSlide" ^ Int.toString (#slideId se) ^ ".xml")
+      val (_, npn) = allocUniquePart (ed, #nextNotes ed, "notesSlides/notesSlide", "xml")
       val nDoc = mkXmlDoc (#el p "notes" [#decl p, #decl a, #decl r] [
         #node p "cSld" [] [
           #node p "spTree" [] [
@@ -674,11 +866,17 @@ struct
         ]
       ])
       val () = Opc.setPartXml (#opcEd ed) {name = npn, contentType = ctNotes, doc = nDoc}
-      val () = ignore (Opc.addPartRel (#opcEd ed) (#partName se, {
+      (* Remove any prior notesSlide relationship on this slide to prevent duplicate notes links *)
+      val () =
+        case !(#notesRelId se) of
+          SOME oldRid => ignore (Opc.removePartRel (#opcEd ed) (#partName se, oldRid))
+        | NONE => ()
+      val newNotesRid = Opc.addPartRel (#opcEd ed) (#partName se, {
         relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelNotesSlide),
         target = OpcUri.relativeTarget {sourcePart = SOME (#partName se), targetPart = npn},
         targetMode = Opc.Internal
-      }))
+      })
+      val () = #notesRelId se := SOME newNotesRid
       val () = ignore (Opc.addPartRel (#opcEd ed) (npn, {
         relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelSlide),
         target = OpcUri.relativeTarget {sourcePart = SOME npn, targetPart = #partName se},
@@ -689,32 +887,41 @@ struct
   fun replaceSubstr (src : string, find : string, repl : string) : string * int =
     let val flen = String.size find val slen = String.size src
     in
-      if flen = 0 then (src, 0)
+      if flen = 0 orelse flen > slen then (src, 0)
       else
         let
           val acc = ref ([] : string list) val cnt = ref 0
-          fun lp i =
-            if i + flen > slen then (if i < slen then acc := String.extract (src, i, NONE) :: !acc else ())
-            else if String.substring (src, i, flen) = find then (cnt := !cnt + 1; acc := repl :: !acc; lp (i + flen))
-            else (acc := String.str (String.sub (src, i)) :: !acc; lp (i + 1))
-          val () = lp 0
-        in (String.concat (List.rev (!acc)), !cnt) end
+          fun lp (segStart, i) =
+            if i + flen > slen then
+              if !cnt > 0 andalso segStart < slen then
+                acc := String.extract (src, segStart, NONE) :: !acc
+              else ()
+            else if String.substring (src, i, flen) = find then
+              (if i > segStart then acc := String.substring (src, segStart, i - segStart) :: !acc else ();
+               cnt := !cnt + 1; acc := repl :: !acc; lp (i + flen, i + flen))
+            else lp (segStart, i + 1)
+          val () = lp (0, 0)
+        in
+          if !cnt = 0 then (src, 0)
+          else (String.concat (List.rev (!acc)), !cnt)
+        end
     end
 
   fun replaceText (ed : editor) {find, replace} : int =
     let
       val total = ref 0
-      fun walk e =
-        if #localName (#name e) = "t" then
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then e
+        else if #localName (#name e) = "t" then
           let val (nt, c) = replaceSubstr (Xml.textContent e, find, replace)
           in if c = 0 then e else (total := !total + c; {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = [Xml.Text nt]}) end
         else {name = #name e, namespaces = #namespaces e, attributes = #attributes e,
-              children = List.map (fn Xml.Element ch => Xml.Element (walk ch) | o' => o') (#children e)}
+              children = List.map (fn Xml.Element ch => Xml.Element (walk (depth - 1, ch)) | o' => o') (#children e)}
       val () =
         List.app (fn se =>
           let val prev = !total
               val doc = !(#doc se)
-              val r' = walk (#root doc)
+              val r' = walk (maxPptxDepth, #root doc)
           in if !total > prev then (#doc se := mkXmlDoc r'; #dirty se := true) else () end) (!(#slidesRef ed))
     in !total end
 
@@ -723,10 +930,15 @@ struct
       val se = List.nth (!(#slidesRef ed), slideIndex)
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsDml)}
       val hit = ref false
+      val targetNorm = normPhType phType
+      fun matchesPh (ph : placeholder_ref) : bool =
+        case #phType ph of
+          SOME pt => pt = phType orelse normPhType pt = targetNorm
+        | NONE => targetNorm = "body"
       fun updSp (sp : Xml.element) : Xml.element =
         case parsePlaceholder sp of
-          SOME {phType = SOME pt, ...} =>
-            if pt = phType then
+          SOME ph =>
+            if matchesPh ph then
               (hit := true;
                let
                  val chs = List.map (fn n =>
@@ -740,16 +952,33 @@ struct
                    | _ => n) (#children sp)
                in {name = #name sp, namespaces = #namespaces sp, attributes = #attributes sp, children = chs} end)
             else sp
-        | _ => sp
-      fun walk e =
-        let val e1 = if #localName (#name e) = "sp" then updSp e else e
-        in {name = #name e1, namespaces = #namespaces e1, attributes = #attributes e1,
-            children = List.map (fn Xml.Element ch => Xml.Element (walk ch) | o' => o') (#children e1)} end
+        | NONE => sp
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then e
+        else
+          let val e1 = if #localName (#name e) = "sp" then updSp e else e
+          in {name = #name e1, namespaces = #namespaces e1, attributes = #attributes e1,
+              children = List.map (fn Xml.Element ch => Xml.Element (walk (depth - 1, ch)) | o' => o') (#children e1)} end
       val doc = !(#doc se)
-      val r' = walk (#root doc)
+      val r' = walk (maxPptxDepth, #root doc)
     in
       if !hit then (#doc se := mkXmlDoc r'; #dirty se := true; true) else false
     end
+
+  fun maxShapeIdInSlide (doc : Xml.document) : int =
+    let
+      val mx = ref 1
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then ()
+        else
+          (if #localName (#name e) = "cNvPr" then
+             (case Option.mapPartial parseIntA (anyAttr (e, "id")) of
+                SOME n => if n > !mx andalso n < idCap then mx := n else ()
+              | NONE => ())
+           else ();
+           List.app (fn ch => walk (depth - 1, ch)) (Xml.childElements e))
+      val () = walk (maxPptxDepth, #root doc)
+    in !mx end
 
   fun addSlideImage (ed : editor) {slideIndex, bytes, name, xfrm} =
     let
@@ -758,23 +987,30 @@ struct
         case OoxmlDrawing.probeImageEmu bytes of
           SOME info => (#contentType info, #extension info)
         | NONE => ("image/png", "png")
-      val idx = !(#nextMedia ed)
-      val () = #nextMedia ed := idx + 1
-      val mediaPn = OpcUri.parse ("/ppt/media/image" ^ Int.toString idx ^ "." ^ ext)
+      val (_, mediaPn) = allocUniquePart (ed, #nextMedia ed, "media/image", ext)
       val () = Opc.setDefaultContentType (#opcEd ed) {extension = ext, contentType = ct}
       val () = Opc.setPartBytes (#opcEd ed) {name = mediaPn, contentType = ct, data = bytes}
+      val relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelImage)
+      val relTarget = OpcUri.relativeTarget {sourcePart = SOME (#partName se), targetPart = mediaPn}
       val rId = Opc.addPartRel (#opcEd ed) (#partName se, {
-        relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelImage),
-        target = OpcUri.relativeTarget {sourcePart = SOME (#partName se), targetPart = mediaPn},
-        targetMode = Opc.Internal
+        relType = relType, target = relTarget, targetMode = Opc.Internal
       })
+      val () = #extraRels se := {id = rId, relType = relType, target = relTarget, targetMode = Opc.Internal} :: !(#extraRels se)
+      val shapeId = maxShapeIdInSlide (!(#doc se)) + 1
       val p = XmlBuild.ns {prefix = SOME "p", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsPml)}
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsDml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsRel)}
+      val rotAttrs =
+        if Real.isFinite (#rotDeg xfrm) andalso not (Real.== (#rotDeg xfrm, 0.0)) then
+          ([XmlBuild.attr ("rot", fmtInf (OoxmlUnit.degToAngle60000 (#rotDeg xfrm)))]
+           handle Overflow => [] | Domain => [])
+        else []
+      val flipHAttrs = if #flipH xfrm then [XmlBuild.attr ("flipH", OoxmlUnit.formatOnOff (#conf ed) true)] else []
+      val flipVAttrs = if #flipV xfrm then [XmlBuild.attr ("flipV", OoxmlUnit.formatOnOff (#conf ed) true)] else []
       val picNode =
         #node p "pic" [] [
           #node p "nvPicPr" [] [
-            #node p "cNvPr" [XmlBuild.attr ("id", Int.toString (1000 + idx)), XmlBuild.attr ("name", name)] [],
+            #node p "cNvPr" [XmlBuild.attr ("id", fmtInt shapeId), XmlBuild.attr ("name", name)] [],
             #node p "cNvPicPr" [] [],
             #node p "nvPr" [] []
           ],
@@ -783,21 +1019,22 @@ struct
             #node a "stretch" [] [#node a "fillRect" [] []]
           ],
           #node p "spPr" [] [
-            #node a "xfrm" [] [
+            #node a "xfrm" (rotAttrs @ flipHAttrs @ flipVAttrs) [
               #node a "off" [XmlBuild.attr ("x", fmtInf (#offX xfrm)), XmlBuild.attr ("y", fmtInf (#offY xfrm))] [],
               #node a "ext" [XmlBuild.attr ("cx", fmtInf (#extCx xfrm)), XmlBuild.attr ("cy", fmtInf (#extCy xfrm))] []
             ],
             #node a "prstGeom" [XmlBuild.attr ("prst", "rect")] [#node a "avLst" [] []]
           ]
         ]
-      fun addPic e =
-        if #localName (#name e) = "spTree" then
+      fun addPic (depth : int, e : Xml.element) =
+        if depth <= 0 then e
+        else if #localName (#name e) = "spTree" then
           {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = #children e @ [picNode]}
         else
           {name = #name e, namespaces = #namespaces e, attributes = #attributes e,
-           children = List.map (fn Xml.Element ch => Xml.Element (addPic ch) | o' => o') (#children e)}
+           children = List.map (fn Xml.Element ch => Xml.Element (addPic (depth - 1, ch)) | o' => o') (#children e)}
       val doc = !(#doc se)
-      val () = #doc se := mkXmlDoc (addPic (#root doc))
+      val () = #doc se := mkXmlDoc (addPic (maxPptxDepth, #root doc))
       val () = #dirty se := true
     in () end
 

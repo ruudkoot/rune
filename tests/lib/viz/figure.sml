@@ -175,11 +175,80 @@ struct
         not (List.null drawHits) andalso List.null plotHits)
     end
 
+  fun testDegenerateAndOverflowHardening () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val maxId = Option.getOpt (Int.maxInt, 1073741823)
+
+      (* 1. fromScene with Int.maxInt tag does not overflow remapForeignTags *)
+      val maxTagPanel = VizFigure.fromScene {
+        widthPt = 40.0,
+        heightPt = 30.0,
+        background = SOME Color.white,
+        root = Draw.Tagged {
+          id = maxId,
+          role = "max-tag",
+          child = Draw.Fill {
+            contours = DrawPath.rect {minX = 2.0, minY = 2.0, maxX = 20.0, maxY = 20.0},
+            rule = Draw.NonZero,
+            paint = Draw.Solid Color.black
+          }
+        }
+      }
+      val cMaxTag = VizFigure.compile book (VizFigure.single maxTagPanel)
+
+      (* 2. fromScene with NaN / negative dimensions sanitizes cleanly *)
+      val badDimPanel = VizFigure.fromScene {
+        widthPt = nan,
+        heightPt = ~10.0,
+        background = SOME Color.white,
+        root = Draw.Empty
+      }
+      val cBadDim = VizFigure.compile book (VizFigure.single badDimPanel)
+
+      (* 3. Inset on tiny parent / edge rectFrac stays within parent bounds *)
+      val tinyParent = VizFigure.fromScene {
+        widthPt = 20.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty
+      }
+      val tinyOv = VizFigure.fromScene {
+        widthPt = 10.0, heightPt = 8.0, background = SOME Color.white, root = Draw.Empty
+      }
+      val cTinyInset = VizFigure.compile book (VizFigure.inset {
+        parent = VizFigure.single tinyParent,
+        overlay = tinyOv,
+        rectFrac = {minX = 0.9, minY = 0.9, maxX = 1.0, maxY = 1.0}
+      })
+      val ovRect = #screenRectPt (Vector.sub (#panels cTinyInset, 1))
+
+      (* 4. toImage with huge dpi=1e25 or NaN raises RasterLimitError instead of Overflow *)
+      val okFig = VizFigure.single maxTagPanel
+      val hugeDpiRaised =
+        (ignore (VizFigure.toImage (book, {dpi = 1.0e25, supersample = 2}) okFig); false)
+        handle DrawRaster.RasterLimitError _ => true
+      val nanDpiRaised =
+        (ignore (VizFigure.toImage (book, {dpi = nan, supersample = 2}) okFig); false)
+        handle DrawRaster.RasterLimitError _ => true
+    in
+      check ("fromScene remaps Int.maxInt Tagged ID without Overflow",
+        Vector.length (#panels cMaxTag) = 1
+        andalso Real.isFinite (#widthPt (#scene cMaxTag)));
+      check ("fromScene with NaN/negative dimensions compiles to finite positive scene",
+        Real.isFinite (#widthPt (#scene cBadDim)) andalso #widthPt (#scene cBadDim) > 0.0
+        andalso Real.isFinite (#heightPt (#scene cBadDim)) andalso #heightPt (#scene cBadDim) > 0.0);
+      check ("Inset on tiny parent stays inside [0, pw] x [0, ph]",
+        #minX ovRect >= 0.0 andalso #maxX ovRect <= 20.0 + 1.0e~9
+        andalso #minY ovRect >= 0.0 andalso #maxY ovRect <= 16.0 + 1.0e~9);
+      check ("VizFigure.toImage raises RasterLimitError on huge/NaN DPI with supersample=2 (no Overflow)",
+        hugeDpiRaised andalso nanDpiRaised)
+    end
+
   val tests =
     Test.describe "viz/figure"
       [Test.it "heterogeneous-composition-and-plot-bridge" testHeterogeneousCompositionAndPlotBridge,
        Test.it "3d-panel-and-withBase" test3dPanelAndThemeOverride,
-       Test.it "foreign-fromscene-tag-collision" testForeignFromSceneTagCollision]
+       Test.it "foreign-fromscene-tag-collision" testForeignFromSceneTagCollision,
+       Test.it "degenerate-and-overflow-hardening" testDegenerateAndOverflowHardening]
 end
 
 structure VizFigureTestsMain =

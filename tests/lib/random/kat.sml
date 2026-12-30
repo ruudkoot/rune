@@ -15,6 +15,13 @@ val () =
   case String.fields (fn c => c = #":") (Random.toString b) of
     [_, gamma] => print ("split-right-gamma " ^ gamma ^ "\n")
   | _ => print "split-right-gamma ?\n"
+val (af, bf) = Random.split (Random.fromSeed 0w11)
+val () = words ("split-flip-left", af, 3)
+val () = words ("split-flip-right", bf, 3)
+val () =
+  case String.fields (fn c => c = #":") (Random.toString bf) of
+    [_, gamma] => print ("split-flip-right-gamma " ^ gamma ^ "\n")
+  | _ => print "split-flip-right-gamma ?\n"
 val () =
   List.app (fn n =>
               let
@@ -23,4 +30,13 @@ val () =
               in
                 go (5, Random.fromSeed 0w7)
               end)
-           [0w1, 0w6, 0w1000, 0wx8000000000000001, 0wxFFFFFFFFFFFFFFFF]
+           [0w1, 0w6, 0w1000, 0wx8000000000000000, 0wx8000000000000001, 0wxFFFFFFFFFFFFFFFF]
+val () =
+  let
+    fun go (0, _) = ()
+      | go (i, g) =
+          let val (x, g) = Random.below 0wxFFFFFFFFFFFFFFFF g
+          in print ("below-reject " ^ hex x ^ "\n"); go (i - 1, g) end
+  in
+    go (3, Random.fromSeed 0wx61C8864680B583EB)
+  end

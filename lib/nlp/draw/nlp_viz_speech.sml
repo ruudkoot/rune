@@ -102,14 +102,22 @@ struct
     } s
 
   fun fmtReal (dec : int, r : real) : string =
-    let val raw = Real.fmt (StringCvt.FIX (SOME dec)) r
-    in CharVector.map (fn #"~" => #"-" | c => c) raw end
+    if not (Real.isFinite r) then "n/a"
+    else
+      let val raw = Real.fmt (StringCvt.FIX (SOME dec)) r
+      in CharVector.map (fn #"~" => #"-" | c => c) raw end
 
   (* ---- Pure SML radix-2 FFT & Mel spectrogram ---- *)
 
+  val maxFftSize : int = 65536
+  val maxMelBins : int = 4096
+  val maxSpecCols : int = 4096
+
   fun nextPow2 (n : int) : int =
     let
-      fun loop p = if p >= n then p else loop (p * 2)
+      fun loop p =
+        if p >= n orelse p >= maxFftSize then p
+        else loop (p * 2)
     in
       loop 1
     end
@@ -258,17 +266,19 @@ struct
     let
       val n = Audio.frameCount a
       val ch = Audio.channelCount a
+      fun clean (v : real) : real = if Real.isFinite v then v else 0.0
     in
-      if ch = 1 then
-        Vector.tabulate (n, fn i => Audio.getSampleF64 (a, i, 0))
+      if ch <= 0 then Vector.tabulate (n, fn _ => 0.0)
+      else if ch = 1 then
+        Vector.tabulate (n, fn i => clean (Audio.getSampleF64 (a, i, 0)))
       else
         let val invCh = 1.0 / Real.fromInt ch
         in
           Vector.tabulate (n, fn i =>
             let
               fun sumCh (c, acc) =
-                if c >= ch then acc * invCh
-                else sumCh (c + 1, acc + Audio.getSampleF64 (a, i, c))
+                if c >= ch then clean (acc * invCh)
+                else sumCh (c + 1, acc + clean (Audio.getSampleF64 (a, i, c)))
             in
               sumCh (0, 0.0)
             end)
@@ -281,10 +291,13 @@ struct
       val sr = Audio.sampleRate a
       val nyquist = Real.fromInt sr * 0.5
       val () =
-        if nFft < 16 orelse hopLength < 1 orelse nMels < 1 then
+        if sr <= 0 then
+          SpeechError.fail (SpeechError.AudioFormat, "NlpVizSpeech.logMelSpectrogram: non-positive sampleRate")
+        else if nFft < 16 orelse nFft > maxFftSize
+                orelse hopLength < 1 orelse nMels < 1 orelse nMels > maxMelBins then
           SpeechError.fail (SpeechError.AudioFormat, "NlpVizSpeech.logMelSpectrogram: invalid nFft/hopLength/nMels")
         else if not (Real.isFinite fminHz) orelse not (Real.isFinite fmaxHz)
-                orelse fminHz < 0.0 orelse fmaxHz <= fminHz then
+                orelse fminHz < 0.0 orelse fmaxHz <= fminHz orelse fminHz >= nyquist then
           SpeechError.fail (SpeechError.AudioFormat, "NlpVizSpeech.logMelSpectrogram: invalid fminHz/fmaxHz")
         else ()
       val nFftPow = nextPow2 nFft
@@ -393,10 +406,11 @@ struct
       val sr = Audio.sampleRate audio
       val durSec =
         let
+          fun maxFin (x, acc) = if Real.isFinite x andalso x > acc then x else acc
           val aDur = Audio.durationSeconds audio
           val trDur = case transcript of SOME tr => SpeechTranscript.durationSec tr | NONE => 0.0
-          val phDur = List.foldl (fn (p, mx) => Real.max (mx, #endSec p)) 0.0 phonemes
-          val mx = Real.max (aDur, Real.max (trDur, phDur))
+          val phDur = List.foldl (fn (p, mx) => maxFin (#endSec p, mx)) 0.0 phonemes
+          val mx = maxFin (aDur, maxFin (trDur, phDur))
         in
           if mx > 1.0e~6 then mx else 1.0
         end
@@ -440,8 +454,10 @@ struct
       val h = axisBottomY + timeAxisH + padY
 
       fun secToX (t : real) : real =
-        let val u = Real.max (0.0, Real.min (1.0, t / durSec))
-        in plotX0 + u * plotW end
+        if not (Real.isFinite t) then plotX0
+        else
+          let val u = Real.max (0.0, Real.min (1.0, t / durSec))
+          in plotX0 + u * plotW end
 
       val nodesAcc : Draw.node list ref = ref []
       fun emit (n : Draw.node) = nodesAcc := n :: (!nodesAcc)
@@ -515,28 +531,34 @@ struct
                   val nCols = Int.max (32, Int.min (240, Real.round plotW))
                   val halfAmp = 0.45 * waveH
                   val maxAbs = Real.max (0.05, Vector.foldl (fn (v, mx) => Real.max (mx, Real.abs v)) 0.0 samples)
+                  val nSamplesR = Real.fromInt nSamples
+                  val nColsR = Real.fromInt nCols
+                  fun colStart c =
+                    Int.max (0, Int.min (nSamples - 1, Real.floor (Real.fromInt c * nSamplesR / nColsR)))
+                  fun colEnd (c, s0) =
+                    Int.min (nSamples, Int.max (s0 + 1, Real.floor (Real.fromInt (c + 1) * nSamplesR / nColsR)))
                   val ptsTop = Vector.tabulate (nCols, fn c =>
                     let
-                      val s0 = (c * nSamples) div nCols
-                      val s1 = Int.max (s0 + 1, ((c + 1) * nSamples) div nCols)
+                      val s0 = colStart c
+                      val s1 = colEnd (c, s0)
                       fun peak (i, mx) =
-                        if i >= s1 orelse i >= nSamples then mx
+                        if i >= s1 then mx
                         else peak (i + 1, Real.max (mx, Vector.sub (samples, i)))
-                      val p = peak (s0, ~1.0) / maxAbs
-                      val x = plotX0 + (Real.fromInt c + 0.5) / Real.fromInt nCols * plotW
+                      val p = peak (s0 + 1, Vector.sub (samples, s0)) / maxAbs
+                      val x = plotX0 + (Real.fromInt c + 0.5) / nColsR * plotW
                     in
                       G.pt (x, midY - p * halfAmp)
                     end)
                   val ptsBot = Vector.tabulate (nCols, fn c =>
                     let
                       val cRev = nCols - 1 - c
-                      val s0 = (cRev * nSamples) div nCols
-                      val s1 = Int.max (s0 + 1, ((cRev + 1) * nSamples) div nCols)
+                      val s0 = colStart cRev
+                      val s1 = colEnd (cRev, s0)
                       fun trough (i, mn) =
-                        if i >= s1 orelse i >= nSamples then mn
+                        if i >= s1 then mn
                         else trough (i + 1, Real.min (mn, Vector.sub (samples, i)))
-                      val p = trough (s0, 1.0) / maxAbs
-                      val x = plotX0 + (Real.fromInt cRev + 0.5) / Real.fromInt nCols * plotW
+                      val p = trough (s0 + 1, Vector.sub (samples, s0)) / maxAbs
+                      val x = plotX0 + (Real.fromInt cRev + 0.5) / nColsR * plotW
                     in
                       G.pt (x, midY - p * halfAmp)
                     end)
@@ -577,13 +599,17 @@ struct
             val () =
               if nF > 0 andalso nM > 0 then
                 let
+                  val imgW = Int.min (nF, maxSpecCols)
                   val img = Image.tabulate {
-                    width = nF, height = nM, layout = Image.Rgba8,
+                    width = imgW, height = nM, layout = Image.Rgba8,
                     colorSpace = Image.SRgb, alpha = Image.Unassociated
                   } (fn (px, py) =>
                     let
                       val mIdx = (nM - 1) - py
-                      val db = Vector.sub (Vector.sub (melFrames, px), mIdx)
+                      val fIdx =
+                        if imgW = nF then px
+                        else Int.min (nF - 1, Real.floor (Real.fromInt px * Real.fromInt nF / Real.fromInt imgW))
+                      val db = Vector.sub (Vector.sub (melFrames, fIdx), mIdx)
                       val norm = Real.max (0.0, Real.min (1.0, (db - mnDb) / dbSpan))
                       val col = T.sampleSpectrogram th norm
                       val {r, g, b, a} = Color.toSrgb col
@@ -609,13 +635,14 @@ struct
             val () = emit (Draw.Paragraph {origin = G.pt (plotX0 - #widthPt fBotP - 4.0, specY1 - #heightPt fBotP), paragraph = fBotP, paint = Draw.Solid muted})
 
             (* Colorbar on right *)
+            val cbCmap = if List.null (#spectrogramCmap th) then ColorPalette.magma else #spectrogramCmap th
             val cbN = VizLegend.buildColorbar {
               book = book,
               theme = base,
               rect = {minX = plotX1 + 10.0, minY = specY0, maxX = plotX1 + 20.0, maxY = specY1},
               fontSizePt = 7.0,
               spec = {
-                colorScale = VizScale.Sequential (#spectrogramCmap th),
+                colorScale = VizScale.Sequential cbCmap,
                 minVal = mnDb,
                 maxVal = mxDb,
                 label = SOME "dB",
@@ -626,15 +653,24 @@ struct
 
             (* YIN F0 overlay *)
             val () =
-              if #showF0 cfg andalso nSamples > 0 then
+              if #showF0 cfg andalso nSamples > 0 andalso sr > 0 then
                 let
-                  val (f0Lo, f0Hi) = #pitchRangeHz cfg
+                  val (f0LoRaw, f0HiRaw) = #pitchRangeHz cfg
+                  val f0Valid =
+                    Real.isFinite f0LoRaw andalso Real.isFinite f0HiRaw
+                    andalso f0HiRaw > f0LoRaw
+                  val f0Lo = if f0Valid then f0LoRaw else 60.0
+                  val f0Hi = if f0Valid then f0HiRaw else 350.0
                   val f0MinSafe = Real.max (40.0, f0Lo)
                   val f0MaxSafe = Real.min (Real.fromInt sr * 0.45, Real.max (f0MinSafe + 20.0, f0Hi))
-                  val yinFrameLen = Int.max (1024, nextPow2 (2 * Real.ceil (Real.fromInt sr / f0MinSafe) + 16))
+                  val estFrameR = 2.0 * (Real.fromInt sr / f0MinSafe) + 16.0
+                  val yinFrameLen =
+                    if Real.isFinite estFrameR andalso estFrameR < Real.fromInt maxFftSize then
+                      Int.max (1024, nextPow2 (Real.ceil estFrameR))
+                    else maxFftSize
                   val yinHop = Int.max (16, #hopLength cfg)
                 in
-                  if nSamples >= yinFrameLen then
+                  if f0Valid andalso f0MinSafe < f0MaxSafe andalso nSamples >= yinFrameLen then
                     let
                       val yin = SpeechFeature.pitchYin {
                         frameLength = yinFrameLen,
@@ -709,30 +745,33 @@ struct
             val trAligned = SpeechTranscript.alignWords tr
             val words = SpeechTranscript.wordTimings trAligned
             fun emitWord (wt : SpeechTranscript.word_timing) =
-              let
-                val x0 = secToX (#startSec wt)
-                val x1 = secToX (#endSec wt)
-              in
-                if x1 > x0 + 1.0 then
-                  let
-                    val p = layoutLabel (book, base, 8.0, true, FontLayout.AlignCenter, #word wt)
-                    val cx = 0.5 * (x0 + x1)
-                    val cy = 0.5 * (wordY0 + wordY1 - #heightPt p)
-                  in
-                    emit (Draw.Stroke {
-                      contours = DP.polyline (Vector.fromList [G.pt (x0, wordY0), G.pt (x0, wordY1)]),
-                      style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                      paint = Draw.Solid (#tierBorder th)
-                    });
-                    emit (Draw.Stroke {
-                      contours = DP.polyline (Vector.fromList [G.pt (x1, wordY0), G.pt (x1, wordY1)]),
-                      style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                      paint = Draw.Solid (#tierBorder th)
-                    });
-                    emit (Draw.Paragraph {origin = G.pt (cx - 0.5 * #widthPt p, cy), paragraph = p, paint = Draw.Solid fg})
-                  end
-                else ()
-              end
+              if not (Real.isFinite (#startSec wt) andalso Real.isFinite (#endSec wt))
+                 orelse #endSec wt <= #startSec wt then ()
+              else
+                let
+                  val x0 = secToX (#startSec wt)
+                  val x1 = secToX (#endSec wt)
+                in
+                  if x1 > x0 + 1.0 then
+                    let
+                      val p = layoutLabel (book, base, 8.0, true, FontLayout.AlignCenter, #word wt)
+                      val cx = 0.5 * (x0 + x1)
+                      val cy = 0.5 * (wordY0 + wordY1 - #heightPt p)
+                    in
+                      emit (Draw.Stroke {
+                        contours = DP.polyline (Vector.fromList [G.pt (x0, wordY0), G.pt (x0, wordY1)]),
+                        style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
+                        paint = Draw.Solid (#tierBorder th)
+                      });
+                      emit (Draw.Stroke {
+                        contours = DP.polyline (Vector.fromList [G.pt (x1, wordY0), G.pt (x1, wordY1)]),
+                        style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
+                        paint = Draw.Solid (#tierBorder th)
+                      });
+                      emit (Draw.Paragraph {origin = G.pt (cx - 0.5 * #widthPt p, cy), paragraph = p, paint = Draw.Solid fg})
+                    end
+                  else ()
+                end
           in
             List.app emitWord words
           end
@@ -745,30 +784,33 @@ struct
             val () = drawBoxFrame (phonY0, phonY1, SOME (#tierBg th))
             val () = drawTierLabel (phonY0, phonY1, "Phones")
             fun emitPhone (ph : phoneme_span) =
-              let
-                val x0 = secToX (#startSec ph)
-                val x1 = secToX (#endSec ph)
-              in
-                if x1 > x0 + 1.0 then
-                  let
-                    val p = layoutLabel (book, base, 7.8, false, FontLayout.AlignCenter, #label ph)
-                    val cx = 0.5 * (x0 + x1)
-                    val cy = 0.5 * (phonY0 + phonY1 - #heightPt p)
-                  in
-                    emit (Draw.Stroke {
-                      contours = DP.polyline (Vector.fromList [G.pt (x0, phonY0), G.pt (x0, phonY1)]),
-                      style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                      paint = Draw.Solid (#tierBorder th)
-                    });
-                    emit (Draw.Stroke {
-                      contours = DP.polyline (Vector.fromList [G.pt (x1, phonY0), G.pt (x1, phonY1)]),
-                      style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                      paint = Draw.Solid (#tierBorder th)
-                    });
-                    emit (Draw.Paragraph {origin = G.pt (cx - 0.5 * #widthPt p, cy), paragraph = p, paint = Draw.Solid fg})
-                  end
-                else ()
-              end
+              if not (Real.isFinite (#startSec ph) andalso Real.isFinite (#endSec ph))
+                 orelse #endSec ph <= #startSec ph then ()
+              else
+                let
+                  val x0 = secToX (#startSec ph)
+                  val x1 = secToX (#endSec ph)
+                in
+                  if x1 > x0 + 1.0 then
+                    let
+                      val p = layoutLabel (book, base, 7.8, false, FontLayout.AlignCenter, #label ph)
+                      val cx = 0.5 * (x0 + x1)
+                      val cy = 0.5 * (phonY0 + phonY1 - #heightPt p)
+                    in
+                      emit (Draw.Stroke {
+                        contours = DP.polyline (Vector.fromList [G.pt (x0, phonY0), G.pt (x0, phonY1)]),
+                        style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
+                        paint = Draw.Solid (#tierBorder th)
+                      });
+                      emit (Draw.Stroke {
+                        contours = DP.polyline (Vector.fromList [G.pt (x1, phonY0), G.pt (x1, phonY1)]),
+                        style = {widthPt = 0.7, cap = DP.CapButt, join = DP.JoinMiter 4.0, dash = [], dashOffset = 0.0},
+                        paint = Draw.Solid (#tierBorder th)
+                      });
+                      emit (Draw.Paragraph {origin = G.pt (cx - 0.5 * #widthPt p, cy), paragraph = p, paint = Draw.Solid fg})
+                    end
+                  else ()
+                end
           in
             List.app emitPhone phonemes
           end
@@ -821,34 +863,42 @@ struct
     end
 
   fun speechToPanel (cfg : speech_config) input : VizFigure.panel =
-    VizFigure.makePanel {
-      sizePt = (#widthPt cfg, 260.0),
-      render = fn book => fn {nextTag, overrideSizePt, ...} =>
-        let
-          val cfg' : speech_config = {
-            book = book,
-            theme = #theme cfg,
-            widthPt = case overrideSizePt of SOME (ow, _) => ow | NONE => #widthPt cfg,
-            title = #title cfg,
-            showWaveform = #showWaveform cfg,
-            showSpectrogram = #showSpectrogram cfg,
-            showF0 = #showF0 cfg,
-            showVad = #showVad cfg,
-            nFft = #nFft cfg,
-            hopLength = #hopLength cfg,
-            nMels = #nMels cfg,
-            fminHz = #fminHz cfg,
-            fmaxHz = #fmaxHz cfg,
-            melScale = #melScale cfg,
-            pitchRangeHz = #pitchRangeHz cfg,
-            vadOptions = #vadOptions cfg
-          }
-        in
-          {
-            scene = speechToDraw cfg' input,
-            nextTag = nextTag,
-            payload = NONE
-          }
-        end
-    }
+    let
+      val baseW = if Real.isFinite (#widthPt cfg) andalso #widthPt cfg > 0.0 then #widthPt cfg else 520.0
+    in
+      VizFigure.makePanel {
+        sizePt = (baseW, 260.0),
+        render = fn book => fn {nextTag, overrideSizePt, ...} =>
+          let
+            val effW =
+              case overrideSizePt of
+                SOME (ow, _) => if Real.isFinite ow andalso ow > 0.0 then ow else baseW
+              | NONE => baseW
+            val cfg' : speech_config = {
+              book = book,
+              theme = #theme cfg,
+              widthPt = effW,
+              title = #title cfg,
+              showWaveform = #showWaveform cfg,
+              showSpectrogram = #showSpectrogram cfg,
+              showF0 = #showF0 cfg,
+              showVad = #showVad cfg,
+              nFft = #nFft cfg,
+              hopLength = #hopLength cfg,
+              nMels = #nMels cfg,
+              fminHz = #fminHz cfg,
+              fmaxHz = #fmaxHz cfg,
+              melScale = #melScale cfg,
+              pitchRangeHz = #pitchRangeHz cfg,
+              vadOptions = #vadOptions cfg
+            }
+          in
+            {
+              scene = speechToDraw cfg' input,
+              nextTag = nextTag,
+              payload = NONE
+            }
+          end
+      }
+    end
 end

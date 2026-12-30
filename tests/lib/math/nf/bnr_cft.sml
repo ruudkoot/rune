@@ -853,13 +853,100 @@ struct
         fn () => Bnr.grunwaldWang {baseNf = kQ, localExps = [(prQ2, 3)], degree = 4})
     end
 
+  (* ---- 6. Audit regression tests (Gauss sum, subgroup normalization, CFT sync, GW) ---- *)
+  fun testAuditRegressions () =
+    let
+      val bnf5m = Bnf.certify (Bnf.init {poly = intPoly [5, 0, 1], prec = 128, tech = NONE})
+      val k5m = Bnf.nf bnf5m
+      val bnfQ = Bnf.certify (Bnf.init {poly = intPoly [0, 1], prec = 128, tech = NONE})
+      val kQ = Bnf.nf bnfQ
+
+      (* 6A. rootNumber on Q(sqrt(-5)) mod non-principal prime pr7 (Gauss sum aInB fix) *)
+      val pr7 = List.hd (Ideal.primeDec (k5m, z 7, NONE))
+      val r5m_pr7 = Bnr.init (bnf5m, (Ideal.fromPrime (k5m, pr7), boolVec []), true)
+      val _ = Expect.eq intListStr ("audit-Q-5-pr7-cyc", zList [6],
+        fn () => AbelianGroup.cyc (Bnr.group r5m_pr7))
+      val w7 = Bnr.rootNumber 96 (r5m_pr7, zList [1])
+      val w7Bar = Bnr.rootNumber 96 (r5m_pr7, zList [5])
+      val expRe7 = rbFromDec (96, "0.06333278610434467656")
+      val expImAbs7 = rbFromDec (96, "0.99799246400173850503")
+      val _ = Expect.that ("audit-rootNumber-pr7-unit", RB.containsInt (CB.abs 96 w7, z 1))
+      val _ = Expect.that ("audit-rootNumber-pr7-conj", cbClose (96, 48) (CB.conj w7, w7Bar))
+      val _ = Expect.that ("audit-rootNumber-pr7-re", rbClose (96, 48) (expRe7, CB.re w7))
+      val _ = Expect.that ("audit-rootNumber-pr7-im", rbClose (96, 48) (expImAbs7, RB.abs (CB.im w7)))
+
+      (* 6B. Non-HNF / unreduced subgroup normalization in classNo, conductor, disc *)
+      val mod5m_3 = modInt (k5m, 3, [])
+      val r5m_3 = Bnr.init (bnf5m, mod5m_3, true)
+      val unredSub : AbelianGroup.subgroup = {
+        index = z 999,
+        hnfCols = Vector.fromList [zVec [1, 1], zVec [3, 1]]
+      }
+      val normSub : AbelianGroup.subgroup = {
+        index = z 2,
+        hnfCols = Vector.fromList [zVec [1, 1], zVec [0, 2]]
+      }
+      val _ = Expect.eq IntInf.toString ("audit-unred-classNo", z 2,
+        fn () => Bnr.classNo (bnf5m, mod5m_3, SOME unredSub))
+      val condUnred = Bnr.conductor (r5m_3, SOME unredSub)
+      val condNorm = Bnr.conductor (r5m_3, SOME normSub)
+      val _ = expectModulus ("audit-unred-conductor-mod", k5m, condNorm, condUnred)
+      val _ = Expect.that ("audit-unred-isConductor-match",
+        Bnr.isConductor (r5m_3, SOME unredSub) = Bnr.isConductor (r5m_3, SOME normSub))
+      val _ = Expect.eq IntInf.toString ("audit-unred-disc", #absDisc (Bnr.disc (r5m_3, SOME normSub)),
+        fn () => #absDisc (Bnr.disc (r5m_3, SOME unredSub)))
+
+      (* 6C. Non-cyclic C2 x C2 classField <-> Rnf.normGroup exact subgroup match *)
+      val subs5m_2 = AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} (Bnr.group r5m_3)
+      val _ = List.app (fn sub =>
+        let
+          val cfs = Bnr.classField (r5m_3, SOME sub)
+          val _ = Expect.eq Int.toString ("audit-cf-C2xC2-len", 1, fn () => List.length cfs)
+          val ng = Rnf.normGroup (bnf5m, mod5m_3, List.hd cfs)
+        in
+          Expect.that ("audit-cf-C2xC2-normGroup-matches-sub",
+            #index ng = #index sub andalso #hnfCols ng = #hnfCols sub)
+        end) subs5m_2
+
+      (* 6D. Grunwald-Wang with two split primes above 2 over Q(sqrt(17)) *)
+      val bnf17 = Bnf.certify (Bnf.init {poly = intPoly [~4, ~1, 1], prec = 128, tech = NONE})
+      val k17 = Bnf.nf bnf17
+      val prs17_2 = Ideal.primeDec (k17, z 2, NONE)
+      val _ = Expect.eq Int.toString ("audit-Q17-two-primes-above-2", 2, fn () => List.length prs17_2)
+      val p17a = List.nth (prs17_2, 0)
+      val p17b = List.nth (prs17_2, 1)
+      val gw17 = Bnr.grunwaldWang {baseNf = k17, localExps = [(p17a, 2), (p17b, 2)], degree = 2}
+      val rGw17 = Rnf.init (k17, gw17)
+      val _ = Expect.eq Int.toString ("audit-gw-Q17-deg", 2, fn () => PolyCtx.degree gw17)
+      val _ = Expect.that ("audit-gw-Q17-abelian", Rnf.isAbelian (k17, gw17))
+      val _ = Expect.that ("audit-gw-Q17-local-p17a",
+        List.all (fn (_, e, f) => (e * f) mod 2 = 0) (Rnf.idealPrimeDec (rGw17, p17a)))
+      val _ = Expect.that ("audit-gw-Q17-local-p17b",
+        List.all (fn (_, e, f) => (e * f) mod 2 = 0) (Rnf.idealPrimeDec (rGw17, p17b)))
+
+      (* 6E. Hardened validation errors *)
+      val wholeSub5m : AbelianGroup.subgroup = {
+        index = z 1,
+        hnfCols = Vector.fromList [zVec [1, 0], zVec [0, 1]]
+      }
+      val _ = expectMathError ("audit-err-galoisMatrix-not-auto", MathError.Domain,
+        fn () => Bnr.galoisMatrix (r5m_3, ratPolyInt [1, 2]))
+      val _ = expectMathError ("audit-err-charList-zero-val", MathError.Domain,
+        fn () => Bnr.charList (r5m_3, wholeSub5m, SOME [(Nf.zero k5m, R.zero)]))
+      val _ = expectMathError ("audit-err-isPrincipal-wrong-field", MathError.DimensionMismatch,
+        fn () => Bnr.isPrincipal (r5m_3, idealInt (kQ, 7)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nf/bnr_cft"
       [Test.it "ray-groups-conductors-discriminants" testRayGroupsConductorsDiscs,
        Test.it "galois-action-map-compositum" testGaloisMapCompositum,
        Test.it "class-fields-l1-root-stark" testClassFieldL1RootStark,
        Test.it "grunwald-wang" testGrunwaldWang,
-       Test.it "errors-and-boundaries" testErrors]
+       Test.it "errors-and-boundaries" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure BnrCftTestMain =

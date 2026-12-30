@@ -222,8 +222,24 @@ struct
       | GIntMod (_, e) => Zn.isZero e
       | GFfElt (_, e) => FiniteField.isZero e
       | GPadic (_, x) => Padic.isZero x
+      | GQuad (_, a, b) => isZeroGen a andalso isZeroGen b
+      | GPolMod (_, p, _) => isZeroGen p
       | GPol (_, cs) => Vector.foldl (fn (a, acc) => acc andalso isZeroGen a) true cs
+      | GRFrac (_, n, _) => isZeroGen n
       | _ => false
+
+  fun normalizeSerCoeffs (valn : int, cs : gen vector) : int * gen vector =
+    let
+      val n = Vector.length cs
+      fun firstNz i =
+        if i >= n then n
+        else if isZeroGen (Vector.sub (cs, i)) then firstNz (i + 1)
+        else i
+      val k = firstNz 0
+    in
+      if k = 0 then (valn, cs)
+      else (valn + k, Vector.tabulate (n - k, fn i => Vector.sub (cs, i + k)))
+    end
 
   fun ballEqual (a : RealBall.t, b : RealBall.t) : bool =
     case RealBall.eq (a, b) of
@@ -275,11 +291,17 @@ struct
       | (GInt x, GFrac y) => Rational.fromIntInf x = y
       | (GFrac x, GInt y) => x = Rational.fromIntInf y
       | (GReal x, GReal y) => ballEqual (x, y)
+      | (GInt x, GReal y) => ballEqual (RealBall.fromIntInf x, y)
+      | (GReal x, GInt y) => ballEqual (x, RealBall.fromIntInf y)
       | (GComplex x, GComplex y) => cballEqual (x, y)
       | (GComplex z, GReal x) =>
           ComplexBall.isReal z andalso ballEqual (ComplexBall.re z, x)
       | (GReal x, GComplex z) =>
           ComplexBall.isReal z andalso ballEqual (x, ComplexBall.re z)
+      | (GComplex z, GInt x) =>
+          ComplexBall.isReal z andalso ballEqual (ComplexBall.re z, RealBall.fromIntInf x)
+      | (GInt x, GComplex z) =>
+          ComplexBall.isReal z andalso ballEqual (RealBall.fromIntInf x, ComplexBall.re z)
       | (GIntMod (r1, e1), GIntMod (r2, e2)) =>
           Zn.modulus r1 = Zn.modulus r2 andalso Zn.lift e1 = Zn.lift e2
       | (GFfElt (f1, e1), GFfElt (f2, e2)) =>
@@ -296,7 +318,12 @@ struct
           (v1 = v2 orelse (polyVecEqual (c1, (Vector.fromList [])) andalso polyVecEqual (c2, (Vector.fromList []))))
           andalso polyVecEqual (c1, c2)
       | (GSer (v1, val1, c1), GSer (v2, val2, c2)) =>
-          v1 = v2 andalso val1 = val2 andalso vecEqual (c1, c2)
+          let
+            val (nv1, nc1) = normalizeSerCoeffs (val1, c1)
+            val (nv2, nc2) = normalizeSerCoeffs (val2, c2)
+          in
+            v1 = v2 andalso nv1 = nv2 andalso vecEqual (nc1, nc2)
+          end
       | (GRFrac (v1, n1, d1), GRFrac (v2, n2, d2)) =>
           v1 = v2 andalso equal (n1, n2) andalso equal (d1, d2)
       | (GQfb q1, GQfb q2) => q1 = q2
@@ -320,8 +347,10 @@ struct
       | (GInf s1, GInf s2) => (s1 >= 0) = (s2 >= 0)
       | (GMap m1, GMap m2) =>
           List.length m1 = List.length m2
-          andalso ListPair.all (fn ((k1, v1), (k2, v2)) =>
-                                  equal (k1, k2) andalso equal (v1, v2)) (m1, m2)
+          andalso List.all (fn (k1, v1) =>
+            List.exists (fn (k2, v2) => equal (k1, k2) andalso equal (v1, v2)) m2) m1
+          andalso List.all (fn (k2, v2) =>
+            List.exists (fn (k1, v1) => equal (k1, k2) andalso equal (v1, v2)) m1) m2
       | (GZnStar g1, GZnStar g2) => ZnStar.modulus g1 = ZnStar.modulus g2
       | (GPrimeCert c1, GPrimeCert c2) =>
           Prime.certifiedPrime c1 = Prime.certifiedPrime c2
@@ -333,13 +362,12 @@ struct
     if n < IntInf.fromInt 0 then "-" ^ IntInf.toString (IntInf.~ n)
     else IntInf.toString n
 
-  fun fmtInt (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n)
-    else Int.toString n
+  fun fmtInt (n : int) : string = fmtIntInf (IntInf.fromInt n)
 
   fun decDigitsFromBits (bits : int) : int =
     let
-      val d = Int.quot (bits * 30103, 100000) + 1
+      val d = IntInf.toInt (IntInf.quot (IntInf.* (IntInf.fromInt bits, IntInf.fromInt 30103),
+                                         IntInf.fromInt 100000)) + 1
     in
       if d < 1 then 1 else d
     end
@@ -348,13 +376,24 @@ struct
     CharVector.exists (fn ch => ch = #"." orelse ch = #"e" orelse ch = #"E") s
 
   fun fmtRealBall (c : ctx, x : RealBall.t) : string =
-    let
-      val digits = decDigitsFromBits (#bitPrec c)
-      val s = RealBall.toString {digits = digits, mode = RealBall.FmtMidpoint} x
-    in
-      if RealBall.isFinite x andalso not (hasDecimalOrExp s) then s ^ "."
-      else s
-    end
+    if not (RealBall.isFinite x) then
+      let val m = RealBall.mid x
+      in if BigFloat.isNan m orelse BigFloat.isFinite m then "NaN"
+         else if BigFloat.sign m >= 0 then "+oo"
+         else "-oo"
+      end
+    else
+      let
+        val digits = decDigitsFromBits (#bitPrec c)
+        val s =
+          if RealBall.isExact x orelse RealBall.relAccuracyBits x > 4 then
+            RealBall.toString {digits = digits, mode = RealBall.FmtMidpoint} x
+          else
+            BigFloat.toDecimalString (digits, BigFloat.ToNearestEven, RealBall.mid x)
+      in
+        if not (hasDecimalOrExp s) then s ^ "."
+        else s
+      end
 
   fun escapeStr (s : string) : string =
     let
@@ -404,7 +443,10 @@ struct
         GInt n => if n < IntInf.fromInt 0 then SOME (GInt (IntInf.~ n)) else NONE
       | GFrac r => if Rational.sign r < 0 then SOME (GFrac (Rational.~ r)) else NONE
       | GReal x =>
-          if RealBall.isNegative x then SOME (GReal (RealBall.neg x)) else NONE
+          if RealBall.isNegative x
+             orelse (RealBall.isFinite x andalso BigFloat.sign (RealBall.mid x) < 0)
+          then SOME (GReal (RealBall.neg x))
+          else NONE
       | _ => NONE
 
   fun fmtMono (c : ctx, v : var_name, k : int, coeff : gen) : string =
@@ -458,7 +500,8 @@ struct
               if ballEqual (im, RealBall.one) then "I"
               else if ballEqual (im, RealBall.negOne) then "-I"
               else fmtRealBall (c, im) ^ "*I"
-            else if RealBall.isNegative im then
+            else if RealBall.isNegative im
+                    orelse (RealBall.isFinite im andalso BigFloat.sign (RealBall.mid im) < 0) then
               let
                 val absIm = RealBall.neg im
                 val imStr = if ballEqual (absIm, RealBall.one) then "I"
@@ -522,6 +565,7 @@ struct
             val nr = Vector.length m
           in
             if nr = 0 then "Mat([])"
+            else if Vector.length (Vector.sub (m, 0)) = 0 then "[;]"
             else if nr = 1 then
               let
                 val row0 = Vector.sub (m, 0)
@@ -547,10 +591,13 @@ struct
                            (List.tabulate (Vector.length v, fn i => fmtInt (Vector.sub (v, i)))) ^ "])"
       | GInf s => if s >= 0 then "+oo" else "-oo"
       | GMap entries =>
-          if List.null entries then "Map([])"
-          else
-            "Map([" ^ String.concatWith "; "
-                        (List.map (fn (k, v) => formatGen (c, k) ^ ", " ^ formatGen (c, v)) entries) ^ "])"
+          (case entries of
+               [] => "Map([])"
+             | [(k, v)] =>
+                 "Map(Mat([" ^ formatGen (c, k) ^ ", " ^ formatGen (c, v) ^ "]))"
+             | _ =>
+                 "Map([" ^ String.concatWith "; "
+                             (List.map (fn (k, v) => formatGen (c, k) ^ ", " ^ formatGen (c, v)) entries) ^ "])")
       | GClosure _ => "<closure>"
       | GZnStar g => "znstar(" ^ fmtIntInf (ZnStar.modulus g) ^ ")"
       | GLData _ => "<ldata>"
@@ -743,6 +790,22 @@ struct
 
   (* Lightweight arithmetic over parsed gen values for GP literal expressions *)
 
+  fun safeSmallInt (oper : string, n : IntInf.int) : int =
+    IntInf.toInt n
+    handle Overflow => MathError.raiseError (MathError.Domain, oper, "integer out of small int range")
+
+  fun trimPol (cs : gen vector) : gen vector =
+    let
+      fun findLast i =
+        if i < 0 then 0
+        else if isZeroGen (Vector.sub (cs, i)) then findLast (i - 1)
+        else i + 1
+      val len = findLast (Vector.length cs - 1)
+    in
+      if len = Vector.length cs then cs
+      else Vector.tabulate (len, fn i => Vector.sub (cs, i))
+    end
+
   fun monomialDenOpt (g : gen) : (var_name * int * gen) option =
     case g of
         GPol (v, cs) =>
@@ -780,6 +843,56 @@ struct
         else Padic.fromRat (f, q, rel)
       end
 
+  fun padicMulInt (f : Padic.field, x : Padic.t, n : IntInf.int) : gen =
+    if n = IntInf.fromInt 0 then GInt (IntInf.fromInt 0)
+    else if Padic.isZero x then
+      let
+        val vn = case MathBits.valuation (n, Padic.prime f) of SOME (v, _) => v | NONE => 0
+      in
+        GPadic (f, Padic.zero (f, Padic.valuation x + vn))
+      end
+    else
+      GPadic (f, Padic.mul (f, x, Padic.fromInt (f, n, Int.max (1, Padic.relPrec x))))
+
+  fun padicMulRat (f : Padic.field, x : Padic.t, q : Rational.t) : gen =
+    if Rational.isZero q then GInt (IntInf.fromInt 0)
+    else if Padic.isZero x then
+      let
+        val p = Padic.prime f
+        val vn = case MathBits.valuation (Rational.num q, p) of SOME (v, _) => v | NONE => 0
+        val vd = case MathBits.valuation (Rational.den q, p) of SOME (v, _) => v | NONE => 0
+      in
+        GPadic (f, Padic.zero (f, Padic.valuation x + vn - vd))
+      end
+    else
+      GPadic (f, Padic.mul (f, x, Padic.fromRat (f, q, Int.max (1, Padic.relPrec x))))
+
+  fun padicDivInt (f : Padic.field, x : Padic.t, n : IntInf.int) : gen =
+    if n = IntInf.fromInt 0 then
+      MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+    else if Padic.isZero x then
+      let
+        val vn = case MathBits.valuation (n, Padic.prime f) of SOME (v, _) => v | NONE => 0
+      in
+        GPadic (f, Padic.zero (f, Padic.valuation x - vn))
+      end
+    else
+      GPadic (f, Padic.divF (f, x, Padic.fromInt (f, n, Int.max (1, Padic.relPrec x))))
+
+  fun padicDivRat (f : Padic.field, x : Padic.t, q : Rational.t) : gen =
+    if Rational.isZero q then
+      MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+    else if Padic.isZero x then
+      let
+        val p = Padic.prime f
+        val vn = case MathBits.valuation (Rational.num q, p) of SOME (v, _) => v | NONE => 0
+        val vd = case MathBits.valuation (Rational.den q, p) of SOME (v, _) => v | NONE => 0
+      in
+        GPadic (f, Padic.zero (f, Padic.valuation x - (vn - vd)))
+      end
+    else
+      GPadic (f, Padic.divF (f, x, Padic.fromRat (f, q, Int.max (1, Padic.relPrec x))))
+
   fun ratToZn (r : Zn.ring, q : Rational.t) : Zn.elem =
     let
       val numE = Zn.ofInt (r, Rational.num q)
@@ -792,13 +905,34 @@ struct
 
   fun addNum (c : ctx, a : gen, b : gen) : gen =
     case (a, b) of
-        (GInt x, GInt y) => GInt (IntInf.+ (x, y))
-      | (GFrac x, GFrac y) => GFrac (Rational.+ (x, y))
-      | (GInt x, GFrac y) => GFrac (Rational.+ (Rational.fromIntInf x, y))
-      | (GFrac x, GInt y) => GFrac (Rational.+ (x, Rational.fromIntInf y))
+        (GInf s1, GInf s2) =>
+          if (s1 >= 0) = (s2 >= 0) then GInf (if s1 >= 0 then 1 else ~1)
+          else MathError.raiseError (MathError.Domain, "PariGen.parseGen", "undefined oo - oo")
+      | (GInf s, _) =>
+          (case b of
+               GInt _ => GInf (if s >= 0 then 1 else ~1)
+             | GFrac _ => GInf (if s >= 0 then 1 else ~1)
+             | GReal _ => GInf (if s >= 0 then 1 else ~1)
+             | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported addition with oo"))
+      | (_, GInf s) =>
+          (case a of
+               GInt _ => GInf (if s >= 0 then 1 else ~1)
+             | GFrac _ => GInf (if s >= 0 then 1 else ~1)
+             | GReal _ => GInf (if s >= 0 then 1 else ~1)
+             | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported addition with oo"))
+      | (GInt x, GInt y) => GInt (IntInf.+ (x, y))
+      | (GFrac x, GFrac y) =>
+          let val r = Rational.+ (x, y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
+      | (GInt x, GFrac y) =>
+          let val r = Rational.+ (Rational.fromIntInf x, y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
+      | (GFrac x, GInt y) =>
+          let val r = Rational.+ (x, Rational.fromIntInf y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
       | (GComplex _, _) =>
           (case b of
-               GPol (v, _) => addPolVec (c, v, Vector.fromList [a], case b of GPol (_, cs) => cs | _ => Vector.fromList [])
+               GPol (v, cs) => addPolVec (c, v, Vector.fromList [a], cs)
              | GSer (v, valn, cs) => addLaurentToSer (c, v, valn, cs, 0, Vector.fromList [a])
              | _ => GComplex (ComplexBall.add (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
       | (_, GComplex _) =>
@@ -813,7 +947,13 @@ struct
       | (GFrac _, GReal _) => GReal (RealBall.add (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
       | (GIntMod (r1, e1), GIntMod (r2, e2)) =>
           if Zn.modulus r1 = Zn.modulus r2 then GIntMod (r1, Zn.add (r1, e1, e2))
-          else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "modulus mismatch")
+          else
+            let
+              val g = FactorInt.gcd (Zn.modulus r1, Zn.modulus r2)
+              val r = Zn.make g
+            in
+              GIntMod (r, Zn.add (r, Zn.ofInt (r, Zn.lift e1), Zn.ofInt (r, Zn.lift e2)))
+            end
       | (GIntMod (r, e), GInt n) => GIntMod (r, Zn.add (r, e, Zn.ofInt (r, n)))
       | (GInt n, GIntMod (r, e)) => GIntMod (r, Zn.add (r, Zn.ofInt (r, n), e))
       | (GIntMod (r, e), GFrac q) => GIntMod (r, Zn.add (r, e, ratToZn (r, q)))
@@ -833,6 +973,30 @@ struct
       | (GFrac q, GPadic (f, x)) =>
           let val absP = Padic.valuation x + Padic.relPrec x
           in GPadic (f, Padic.add (f, padicFromRatAtAbs (f, q, absP), x)) end
+      | (GSer (v1, val1, c1), GSer (v2, val2, c2)) =>
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
+          else
+            let
+              val e1 = val1 + Vector.length c1
+              val e2 = val2 + Vector.length c2
+              val endDeg = Int.min (e1, e2)
+              val minVal = Int.min (val1, val2)
+              val newLen = if endDeg > minVal then endDeg - minVal else 0
+              val () = MathBudget.checkSeriesTerms (#budget c, "PariGen.parseGen", newLen)
+              val res = Vector.tabulate (newLen, fn i =>
+                let
+                  val deg = minVal + i
+                  val x1 = if deg >= val1 andalso deg < e1 then Vector.sub (c1, deg - val1)
+                           else GInt (IntInf.fromInt 0)
+                  val x2 = if deg >= val2 andalso deg < e2 then Vector.sub (c2, deg - val2)
+                           else GInt (IntInf.fromInt 0)
+                in
+                  addNum (c, x1, x2)
+                end)
+              val (nv, ncs) = normalizeSerCoeffs (minVal, res)
+            in
+              GSer (v1, nv, ncs)
+            end
       | (GSer (v, valn, cs), GRFrac (vr, num, den)) =>
           addRFracToSer (c, v, valn, cs, vr, num, den)
       | (GRFrac (vr, num, den), GSer (v, valn, cs)) =>
@@ -892,7 +1056,7 @@ struct
           addNum (c, x, y)
         end)
     in
-      GPol (v, res)
+      GPol (v, trimPol res)
     end
 
   and addLaurentToSer (c : ctx, v : var_name, valn : int, scs : gen vector, pBase : int, pcs : gen vector) : gen =
@@ -906,6 +1070,7 @@ struct
       val pMin = minNonzero 0
       val newVal = Int.min (valn, pMin)
       val newLen = if endDeg > newVal then endDeg - newVal else 0
+      val _ = MathBudget.checkSeriesTerms (#budget c, "PariGen.parseGen", newLen)
       val res = Vector.tabulate (newLen, fn i =>
         let
           val deg = newVal + i
@@ -917,8 +1082,9 @@ struct
         in
           addNum (c, sv, pv)
         end)
+      val (nv, ncs) = normalizeSerCoeffs (newVal, res)
     in
-      GSer (v, newVal, res)
+      GSer (v, nv, ncs)
     end
 
   and negNum (g : gen) : gen =
@@ -929,12 +1095,15 @@ struct
       | GComplex z => GComplex (ComplexBall.neg z)
       | GIntMod (r, e) => GIntMod (r, Zn.neg (r, e))
       | GPadic (f, x) => GPadic (f, Padic.neg (f, x))
-      | GInf s => GInf (~s)
+      | GQuad (p, a, b) => GQuad (p, negNum a, negNum b)
+      | GPolMod (v, p, m) => GPolMod (v, negNum p, m)
+      | GInf s => GInf (if s >= 0 then ~1 else 1)
       | GPol (v, cs) => GPol (v, Vector.map negNum cs)
       | GSer (v, valn, cs) => GSer (v, valn, Vector.map negNum cs)
       | GRFrac (v, num, den) => GRFrac (v, negNum num, den)
       | GVec v => GVec (Vector.map negNum v)
       | GCol v => GCol (Vector.map negNum v)
+      | GMat m => GMat (Vector.map (Vector.map negNum) m)
       | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported negation in literal")
 
   and subNum (c : ctx, a : gen, b : gen) : gen =
@@ -943,17 +1112,29 @@ struct
   and mulNum (c : ctx, a : gen, b : gen) : gen =
     case (a, b) of
         (GInt x, GInt y) => GInt (IntInf.* (x, y))
-      | (GFrac x, GFrac y) => GFrac (Rational.* (x, y))
-      | (GInt x, GFrac y) => GFrac (Rational.* (Rational.fromIntInf x, y))
-      | (GFrac x, GInt y) => GFrac (Rational.* (x, Rational.fromIntInf y))
+      | (GFrac x, GFrac y) =>
+          let val r = Rational.* (x, y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
+      | (GInt x, GFrac y) =>
+          let val r = Rational.* (Rational.fromIntInf x, y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
+      | (GFrac x, GInt y) =>
+          let val r = Rational.* (x, Rational.fromIntInf y)
+          in if Rational.isInt r then GInt (Rational.num r) else GFrac r end
       | (GComplex _, _) =>
           (case b of
-               GPol (v, cs) => GPol (v, Vector.map (fn x => mulNum (c, a, x)) cs)
+               GPol (v, cs) => GPol (v, trimPol (Vector.map (fn x => mulNum (c, a, x)) cs))
+             | GSer (v, valn, cs) =>
+                 let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => mulNum (c, a, x)) cs)
+                 in GSer (v, nv, ncs) end
              | GRFrac (v, n, d) => GRFrac (v, mulNum (c, a, n), d)
              | _ => GComplex (ComplexBall.mul (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
       | (_, GComplex _) =>
           (case a of
-               GPol (v, cs) => GPol (v, Vector.map (fn x => mulNum (c, x, b)) cs)
+               GPol (v, cs) => GPol (v, trimPol (Vector.map (fn x => mulNum (c, x, b)) cs))
+             | GSer (v, valn, cs) =>
+                 let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => mulNum (c, x, b)) cs)
+                 in GSer (v, nv, ncs) end
              | GRFrac (v, n, d) => GRFrac (v, mulNum (c, n, b), d)
              | _ => GComplex (ComplexBall.mul (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
       | (GReal _, GReal _) => GReal (RealBall.mul (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
@@ -963,11 +1144,83 @@ struct
       | (GFrac _, GReal _) => GReal (RealBall.mul (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
       | (GIntMod (r1, e1), GIntMod (r2, e2)) =>
           if Zn.modulus r1 = Zn.modulus r2 then GIntMod (r1, Zn.mul (r1, e1, e2))
-          else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "modulus mismatch")
+          else
+            let
+              val g = FactorInt.gcd (Zn.modulus r1, Zn.modulus r2)
+              val r = Zn.make g
+            in
+              GIntMod (r, Zn.mul (r, Zn.ofInt (r, Zn.lift e1), Zn.ofInt (r, Zn.lift e2)))
+            end
       | (GIntMod (r, e), GInt n) => GIntMod (r, Zn.mul (r, e, Zn.ofInt (r, n)))
       | (GInt n, GIntMod (r, e)) => GIntMod (r, Zn.mul (r, Zn.ofInt (r, n), e))
       | (GIntMod (r, e), GFrac q) => GIntMod (r, Zn.mul (r, e, ratToZn (r, q)))
       | (GFrac q, GIntMod (r, e)) => GIntMod (r, Zn.mul (r, ratToZn (r, q), e))
+      | (GPadic (f1, x), GPadic (f2, y)) =>
+          if Padic.prime f1 = Padic.prime f2 then GPadic (f1, Padic.mul (f1, x, y))
+          else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "p-adic prime mismatch")
+      | (GPadic (f, x), GInt n) => padicMulInt (f, x, n)
+      | (GInt n, GPadic (f, x)) => padicMulInt (f, x, n)
+      | (GPadic (f, x), GFrac q) => padicMulRat (f, x, q)
+      | (GFrac q, GPadic (f, x)) => padicMulRat (f, x, q)
+      | (GSer (v1, val1, c1), GSer (v2, val2, c2)) =>
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
+          else
+            let
+              val (nv1, nc1) = normalizeSerCoeffs (val1, c1)
+              val (nv2, nc2) = normalizeSerCoeffs (val2, c2)
+              val l1 = Vector.length nc1
+              val l2 = Vector.length nc2
+            in
+              if l1 = 0 orelse l2 = 0 then GSer (v1, nv1 + nv2, Vector.fromList [])
+              else
+                let
+                  val outLen = Int.min (l1, l2)
+                  val res = Vector.tabulate (outLen, fn k =>
+                    let
+                      fun sumJ j acc =
+                        if j > k then acc
+                        else sumJ (j + 1) (addNum (c, acc, mulNum (c, Vector.sub (nc1, j), Vector.sub (nc2, k - j))))
+                    in
+                      sumJ 0 (GInt (IntInf.fromInt 0))
+                    end)
+                  val (nv, ncs) = normalizeSerCoeffs (nv1 + nv2, res)
+                in
+                  GSer (v1, nv, ncs)
+                end
+            end
+      | (GSer (v, valn, cs), GPol (vp, pcs)) =>
+          if v <> vp then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
+          else
+            let
+              val (nv, ncs) = normalizeSerCoeffs (valn, cs)
+              val (pv, npcs) = normalizeSerCoeffs (0, trimPol pcs)
+              val ls = Vector.length ncs
+              val lp = Vector.length npcs
+            in
+              if lp = 0 then GInt (IntInf.fromInt 0)
+              else if ls = 0 then GSer (v, nv + pv, Vector.fromList [])
+              else
+                let
+                  val res = Vector.tabulate (ls, fn k =>
+                    let
+                      fun sumJ j acc =
+                        if j > k orelse j >= lp then acc
+                        else sumJ (j + 1) (addNum (c, acc, mulNum (c, Vector.sub (npcs, j), Vector.sub (ncs, k - j))))
+                    in
+                      sumJ 0 (GInt (IntInf.fromInt 0))
+                    end)
+                  val (rv, rcs) = normalizeSerCoeffs (nv + pv, res)
+                in
+                  GSer (v, rv, rcs)
+                end
+            end
+      | (GPol (vp, pcs), GSer (v, valn, cs)) => mulNum (c, GSer (v, valn, cs), GPol (vp, pcs))
+      | (GSer (v, valn, cs), _) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => mulNum (c, x, b)) cs)
+          in GSer (v, nv, ncs) end
+      | (_, GSer (v, valn, cs)) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => mulNum (c, a, x)) cs)
+          in GSer (v, nv, ncs) end
       | (GRFrac (v1, n1, d1), GRFrac (v2, n2, d2)) =>
           if v1 = v2 then GRFrac (v1, mulNum (c, n1, n2), mulNum (c, d1, d2))
           else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
@@ -977,29 +1230,32 @@ struct
           if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
           else
             let
-              val l1 = Vector.length c1
-              val l2 = Vector.length c2
+              val tc1 = trimPol c1
+              val tc2 = trimPol c2
+              val l1 = Vector.length tc1
+              val l2 = Vector.length tc2
             in
               if l1 = 0 orelse l2 = 0 then GPol (v1, (Vector.fromList []))
               else
                 let
                   val outLen = l1 + l2 - 1
+                  val _ = MathBudget.checkDegree (#budget c, "PariGen.parseGen", outLen - 1)
                   val res = Vector.tabulate (outLen, fn k =>
                     let
                       fun sumJ j acc =
                         if j > k then acc
                         else if j < l1 andalso (k - j) < l2 then
-                          sumJ (j + 1) (addNum (c, acc, mulNum (c, Vector.sub (c1, j), Vector.sub (c2, k - j))))
+                          sumJ (j + 1) (addNum (c, acc, mulNum (c, Vector.sub (tc1, j), Vector.sub (tc2, k - j))))
                         else sumJ (j + 1) acc
                     in
                       sumJ 0 (GInt (IntInf.fromInt 0))
                     end)
                 in
-                  GPol (v1, res)
+                  GPol (v1, trimPol res)
                 end
             end
-      | (GPol (v, cs), _) => GPol (v, Vector.map (fn x => mulNum (c, x, b)) cs)
-      | (_, GPol (v, cs)) => GPol (v, Vector.map (fn x => mulNum (c, a, x)) cs)
+      | (GPol (v, cs), _) => GPol (v, trimPol (Vector.map (fn x => mulNum (c, x, b)) cs))
+      | (_, GPol (v, cs)) => GPol (v, trimPol (Vector.map (fn x => mulNum (c, a, x)) cs))
       | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported multiplication in literal")
 
   and divNum (c : ctx, a : gen, b : gen) : gen =
@@ -1014,24 +1270,48 @@ struct
       | (GFrac x, GInt y) => divNum (c, GFrac x, GFrac (Rational.fromIntInf y))
       | (GComplex _, _) =>
           (case b of
-               GPol (v, _) => GRFrac (v, GPol (v, Vector.fromList [a]), b)
-             | _ => GComplex (ComplexBall.divide (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
+               GPol (v, _) =>
+                 if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+                 else GRFrac (v, GPol (v, Vector.fromList [a]), b)
+             | _ =>
+                 if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+                 else GComplex (ComplexBall.divide (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
       | (_, GComplex _) =>
-          (case a of
-               GPol (v, cs) => GPol (v, Vector.map (fn x => divNum (c, x, b)) cs)
-             | _ => GComplex (ComplexBall.divide (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
-      | (GReal _, GReal _) => GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
-      | (GReal _, GInt _) => GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
-      | (GInt _, GReal _) => GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
-      | (GReal _, GFrac _) => GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
-      | (GFrac _, GReal _) => GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
-      | (GIntMod (r1, e1), GIntMod (r2, e2)) =>
-          if Zn.modulus r1 <> Zn.modulus r2 then
-            MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "modulus mismatch")
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
           else
-            (case Zn.divOpt (r1, e1, e2) of
-                 SOME res => GIntMod (r1, res)
-               | NONE => MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by non-unit mod m"))
+            (case a of
+                 GPol (v, cs) => GPol (v, trimPol (Vector.map (fn x => divNum (c, x, b)) cs))
+               | GSer (v, valn, cs) =>
+                   let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => divNum (c, x, b)) cs)
+                   in GSer (v, nv, ncs) end
+               | _ => GComplex (ComplexBall.divide (#bitPrec c) (toComplexBall (c, a), toComplexBall (c, b))))
+      | (GReal _, GReal _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
+      | (GReal _, GInt _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
+      | (GInt _, GReal _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
+      | (GReal _, GFrac _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
+      | (GFrac _, GReal _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GReal (RealBall.divide (#bitPrec c) (toRealBall (c, a), toRealBall (c, b)))
+      | (GIntMod (r1, e1), GIntMod (r2, e2)) =>
+          let
+            val (r, x1, x2) =
+              if Zn.modulus r1 = Zn.modulus r2 then (r1, e1, e2)
+              else
+                let val rg = Zn.make (FactorInt.gcd (Zn.modulus r1, Zn.modulus r2))
+                in (rg, Zn.ofInt (rg, Zn.lift e1), Zn.ofInt (rg, Zn.lift e2)) end
+          in
+            case Zn.divOpt (r, x1, x2) of
+                SOME res => GIntMod (r, res)
+              | NONE => MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by non-unit mod m")
+          end
       | (GIntMod (r, e), GInt n) =>
           (case Zn.divOpt (r, e, Zn.ofInt (r, n)) of
                SOME res => GIntMod (r, res)
@@ -1048,71 +1328,181 @@ struct
           (case Zn.divOpt (r, ratToZn (r, q), e) of
                SOME res => GIntMod (r, res)
              | NONE => MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by non-unit mod m"))
+      | (GPadic (f1, x), GPadic (f2, y)) =>
+          if Padic.prime f1 <> Padic.prime f2 then
+            MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "p-adic prime mismatch")
+          else GPadic (f1, Padic.divF (f1, x, y))
+      | (GPadic (f, x), GInt n) => padicDivInt (f, x, n)
+      | (GInt n, GPadic (f, x)) =>
+          if Padic.isZero x then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else padicMulInt (f, Padic.inv (f, x), n)
+      | (GPadic (f, x), GFrac q) => padicDivRat (f, x, q)
+      | (GFrac q, GPadic (f, x)) =>
+          if Padic.isZero x then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else padicMulRat (f, Padic.inv (f, x), q)
+      | (GSer (v, valn, cs), _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else
+            let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => divNum (c, x, b)) cs)
+            in GSer (v, nv, ncs) end
       | (GRFrac (v1, n1, d1), GRFrac (v2, n2, d2)) =>
-          if v1 = v2 then GRFrac (v1, mulNum (c, n1, d2), mulNum (c, d1, n2))
-          else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
-      | (GRFrac (v, n1, d1), _) => GRFrac (v, n1, mulNum (c, d1, b))
-      | (_, GRFrac (v, n2, d2)) => GRFrac (v, mulNum (c, a, d2), n2)
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
+          else if isZeroGen n2 then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GRFrac (v1, mulNum (c, n1, d2), mulNum (c, d1, n2))
+      | (GRFrac (v, n1, d1), _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GRFrac (v, n1, mulNum (c, d1, b))
+      | (_, GRFrac (v, n2, d2)) =>
+          if isZeroGen n2 then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GRFrac (v, mulNum (c, a, d2), n2)
       | (GPol (v, _), GPol (v2, _)) =>
-          if v = v2 then GRFrac (v, a, b)
-          else MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
-      | (GPol (v, cs), _) => GPol (v, Vector.map (fn x => divNum (c, x, b)) cs)
-      | (_, GPol (v, _)) => GRFrac (v, GPol (v, (Vector.fromList [a])), b)
+          if v <> v2 then MathError.raiseError (MathError.RingMismatch, "PariGen.parseGen", "variable mismatch")
+          else if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GRFrac (v, a, b)
+      | (GPol (v, cs), _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GPol (v, trimPol (Vector.map (fn x => divNum (c, x, b)) cs))
+      | (_, GPol (v, _)) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+          else GRFrac (v, GPol (v, (Vector.fromList [a])), b)
       | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported division in literal")
 
   and powNum (c : ctx, a : gen, e : IntInf.int) : gen =
-    case (a, e) of
-        (GInt x, _) =>
-          if e >= IntInf.fromInt 0 then
-            let
-              fun loop base k acc =
-                if k = IntInf.fromInt 0 then acc
-                else if IntInf.rem (k, IntInf.fromInt 2) = IntInf.fromInt 1 then
-                  loop (IntInf.* (base, base)) (IntInf.quot (k, IntInf.fromInt 2)) (IntInf.* (acc, base))
-                else
-                  loop (IntInf.* (base, base)) (IntInf.quot (k, IntInf.fromInt 2)) acc
-            in
-              GInt (loop x e (IntInf.fromInt 1))
-            end
+    let
+      val z0 = IntInf.fromInt 0
+      val z1 = IntInf.fromInt 1
+      val z2 = IntInf.fromInt 2
+      val maxB = IntInf.fromInt (#maxBits (#budget c))
+      fun checkIntPowBudget (base : IntInf.int, absE : IntInf.int) : unit =
+        let
+          val absBase = IntInf.abs base
+        in
+          if absBase <= z1 then ()
           else
-            divNum (c, GInt (IntInf.fromInt 1), powNum (c, a, IntInf.~ e))
-      | (GFrac r, _) => GFrac (Rational.pow (r, IntInf.toInt e))
-      | (GReal x, _) => GReal (RealBall.powInt (#bitPrec c) (x, e))
-      | (GComplex z, _) => GComplex (ComplexBall.powInt (#bitPrec c) (z, e))
-      | (GIntMod (r, x), _) =>
-          if e < IntInf.fromInt 0 then
-            (case Zn.invOpt (r, x) of
-                 SOME invX => powNum (c, GIntMod (r, invX), IntInf.~ e)
-               | NONE => MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "non-invertible mod m"))
-          else
-            let
-              fun loop base k acc =
-                if k = IntInf.fromInt 0 then acc
-                else if IntInf.rem (k, IntInf.fromInt 2) = IntInf.fromInt 1 then
-                  loop (Zn.mul (r, base, base)) (IntInf.quot (k, IntInf.fromInt 2)) (Zn.mul (r, acc, base))
-                else
-                  loop (Zn.mul (r, base, base)) (IntInf.quot (k, IntInf.fromInt 2)) acc
+            let val bl = IntInf.fromInt (Int.max (1, MathBits.bitLength absBase))
             in
-              GIntMod (r, loop x e (Zn.ofInt (r, IntInf.fromInt 1)))
+              if IntInf.> (IntInf.* (absE, bl), maxB) then
+                MathError.raiseError (MathError.Budget, "PariGen.parseGen", "exponent exceeds bit budget")
+              else ()
             end
-      | (GPol (v, _), _) =>
-          if e < IntInf.fromInt 0 then GRFrac (v, GPol (v, (Vector.fromList [GInt (IntInf.fromInt 1)])), powNum (c, a, IntInf.~ e))
-          else
-            let
-              fun loop base k acc =
-                if k = IntInf.fromInt 0 then acc
-                else if IntInf.rem (k, IntInf.fromInt 2) = IntInf.fromInt 1 then
-                  loop (mulNum (c, base, base)) (IntInf.quot (k, IntInf.fromInt 2)) (mulNum (c, acc, base))
-                else
-                  loop (mulNum (c, base, base)) (IntInf.quot (k, IntInf.fromInt 2)) acc
-            in
-              loop a e (GPol (v, (Vector.fromList [GInt (IntInf.fromInt 1)])))
-            end
-      | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported exponentiation in literal")
+        end
+    in
+      case a of
+          GInt x =>
+            if e = z0 then GInt z1
+            else if x = z0 then
+              if IntInf.< (e, z0) then
+                MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+              else GInt z0
+            else if x = z1 then GInt z1
+            else if x = IntInf.fromInt ~1 then
+              GInt (if IntInf.rem (e, z2) = z0 then z1 else IntInf.fromInt ~1)
+            else if IntInf.< (e, z0) then
+              divNum (c, GInt z1, powNum (c, a, IntInf.~ e))
+            else
+              let
+                val () = checkIntPowBudget (x, e)
+                fun loop base k acc =
+                  if k = z0 then acc
+                  else
+                    let
+                      val acc' = if IntInf.rem (k, z2) = z1 then IntInf.* (acc, base) else acc
+                      val k' = IntInf.quot (k, z2)
+                    in
+                      if k' = z0 then acc'
+                      else loop (IntInf.* (base, base)) k' acc'
+                    end
+              in
+                GInt (loop x e z1)
+              end
+        | GFrac r =>
+            if e = z0 then GInt z1
+            else if Rational.isZero r then
+              if IntInf.< (e, z0) then
+                MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+              else GInt z0
+            else
+              let
+                val absE = IntInf.abs e
+                val () = checkIntPowBudget (Rational.num r, absE)
+                val () = checkIntPowBudget (Rational.den r, absE)
+                val ei = safeSmallInt ("PariGen.parseGen", e)
+                val res = Rational.pow (r, ei)
+              in
+                if Rational.isInt res then GInt (Rational.num res) else GFrac res
+              end
+        | GReal x => GReal (RealBall.powInt (#bitPrec c) (x, e))
+        | GComplex z => GComplex (ComplexBall.powInt (#bitPrec c) (z, e))
+        | GPadic (f, x) => GPadic (f, Padic.pow (f, x, e))
+        | GIntMod (r, x) =>
+            if IntInf.< (e, z0) then
+              (case Zn.invOpt (r, x) of
+                   SOME invX => powNum (c, GIntMod (r, invX), IntInf.~ e)
+                 | NONE => MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "non-invertible mod m"))
+            else
+              let
+                fun loop base k acc =
+                  if k = z0 then acc
+                  else
+                    let
+                      val acc' = if IntInf.rem (k, z2) = z1 then Zn.mul (r, acc, base) else acc
+                      val k' = IntInf.quot (k, z2)
+                    in
+                      if k' = z0 then acc'
+                      else loop (Zn.mul (r, base, base)) k' acc'
+                    end
+              in
+                GIntMod (r, loop x e (Zn.ofInt (r, z1)))
+              end
+        | GRFrac (v, n, d) =>
+            if e = z0 then GInt z1
+            else if IntInf.> (e, z0) then GRFrac (v, powNum (c, n, e), powNum (c, d, e))
+            else if isZeroGen n then
+              MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+            else GRFrac (v, powNum (c, d, IntInf.~ e), powNum (c, n, IntInf.~ e))
+        | GPol (v, cs) =>
+            if IntInf.< (e, z0) then
+              if isZeroGen a then
+                MathError.raiseError (MathError.DivByZero, "PariGen.parseGen", "division by zero")
+              else
+                GRFrac (v, GPol (v, (Vector.fromList [GInt z1])), powNum (c, a, IntInf.~ e))
+            else if e = z0 then GPol (v, Vector.fromList [GInt z1])
+            else
+              let
+                val tcs = trimPol cs
+                val deg = Vector.length tcs - 1
+                val () =
+                  if deg > 0 then
+                    let
+                      val maxDeg = IntInf.fromInt (#maxDegree (#budget c))
+                    in
+                      if IntInf.> (IntInf.* (e, IntInf.fromInt deg), maxDeg) then
+                        MathError.raiseError (MathError.Budget, "PariGen.parseGen", "polynomial power degree exceeds budget")
+                      else ()
+                    end
+                  else ()
+                fun loop base k acc =
+                  if k = z0 then acc
+                  else
+                    let
+                      val acc' = if IntInf.rem (k, z2) = z1 then mulNum (c, acc, base) else acc
+                      val k' = IntInf.quot (k, z2)
+                    in
+                      if k' = z0 then acc'
+                      else loop (mulNum (c, base, base)) k' acc'
+                    end
+              in
+                loop (GPol (v, tcs)) e (GPol (v, (Vector.fromList [GInt z1])))
+              end
+        | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "unsupported exponentiation in literal")
+    end
 
   fun cmpNum (c : ctx, a : gen, b : gen) : order =
     case (a, b) of
-        (GInt x, GInt y) => IntInf.compare (x, y)
+        (GInf s1, GInf s2) => Int.compare (if s1 >= 0 then 1 else ~1, if s2 >= 0 then 1 else ~1)
+      | (GInf s1, _) => if s1 >= 0 then GREATER else LESS
+      | (_, GInf s2) => if s2 >= 0 then LESS else GREATER
+      | (GInt x, GInt y) => IntInf.compare (x, y)
       | (GFrac x, GFrac y) => Rational.compare (x, y)
       | (GInt x, GFrac y) => Rational.compare (Rational.fromIntInf x, y)
       | (GFrac x, GInt y) => Rational.compare (x, Rational.fromIntInf y)
@@ -1130,54 +1520,61 @@ struct
   fun parseGen (c : ctx, text : string) : gen =
     let
       val toks = tokenize text
+      val maxDepth = 512
 
-      fun parseExpr ts = parseCmp ts
+      fun checkDepth d =
+        if d > maxDepth then
+          MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expression nesting depth exceeded")
+        else ()
 
-      and parseCmp ts =
+      fun parseExpr d ts =
+        (checkDepth d; parseCmp d ts)
+
+      and parseCmp d ts =
         let
-          val (lhs, rest) = parseAdd ts
+          val (lhs, rest) = parseAdd d ts
           fun cmpBool (res : bool) = GInt (IntInf.fromInt (if res then 1 else 0))
         in
           case rest of
               TLt :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (cmpNum (c, lhs, rhs) = LESS), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (cmpNum (c, lhs, rhs) = LESS), r2) end
             | TLe :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (cmpNum (c, lhs, rhs) <> GREATER), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (cmpNum (c, lhs, rhs) <> GREATER), r2) end
             | TGt :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (cmpNum (c, lhs, rhs) = GREATER), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (cmpNum (c, lhs, rhs) = GREATER), r2) end
             | TGe :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (cmpNum (c, lhs, rhs) <> LESS), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (cmpNum (c, lhs, rhs) <> LESS), r2) end
             | TEqEq :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (equal (lhs, rhs)), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (equal (lhs, rhs)), r2) end
             | TNeq :: r =>
-                let val (rhs, r2) = parseAdd r in (cmpBool (not (equal (lhs, rhs))), r2) end
+                let val (rhs, r2) = parseAdd d r in (cmpBool (not (equal (lhs, rhs))), r2) end
             | _ => (lhs, rest)
         end
 
-      and parseAdd ts =
+      and parseAdd d ts =
         let
-          val (lhs, rest) = parseMul ts
+          val (lhs, rest) = parseMul d ts
           fun loop acc (TPlus :: r) =
-                let val (rhs, r2) = parseMul r in loop (addNum (c, acc, rhs)) r2 end
+                let val (rhs, r2) = parseMul d r in loop (addNum (c, acc, rhs)) r2 end
             | loop acc (TMinus :: r) =
-                let val (rhs, r2) = parseMul r in loop (subNum (c, acc, rhs)) r2 end
+                let val (rhs, r2) = parseMul d r in loop (subNum (c, acc, rhs)) r2 end
             | loop acc r = (acc, r)
         in
           loop lhs rest
         end
 
-      and parseMul ts =
+      and parseMul d ts =
         let
-          val (lhs, rest) = parseUnary ts
+          val (lhs, rest) = parseUnary d ts
           fun eucDivRem (a : IntInf.int, b : IntInf.int) : IntInf.int * IntInf.int =
             FactorInt.divRem (a, b)
           fun loop acc (TStar :: r) =
-                let val (rhs, r2) = parseUnary r in loop (mulNum (c, acc, rhs)) r2 end
+                let val (rhs, r2) = parseUnary d r in loop (mulNum (c, acc, rhs)) r2 end
             | loop acc (TSlash :: r) =
-                let val (rhs, r2) = parseUnary r in loop (divNum (c, acc, rhs)) r2 end
+                let val (rhs, r2) = parseUnary d r in loop (divNum (c, acc, rhs)) r2 end
             | loop acc (TBackslash :: r) =
                 let
-                  val (rhs, r2) = parseUnary r
+                  val (rhs, r2) = parseUnary d r
                   val q = case (acc, rhs) of
                               (GInt x, GInt y) => GInt (#1 (eucDivRem (x, y)))
                             | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected integers for \\")
@@ -1186,7 +1583,7 @@ struct
                 end
             | loop acc (TPercent :: r) =
                 let
-                  val (rhs, r2) = parseUnary r
+                  val (rhs, r2) = parseUnary d r
                   val rem = case (acc, rhs) of
                                 (GInt x, GInt y) => GInt (#2 (eucDivRem (x, y)))
                               | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected integers for %")
@@ -1198,19 +1595,25 @@ struct
           loop lhs rest
         end
 
-      and parseUnary (TPlus :: r) = parseUnary r
-        | parseUnary (TMinus :: r) =
-            let val (v, r2) = parseUnary r in (negNum v, r2) end
-        | parseUnary ts = parsePow ts
+      and parseUnary d (TPlus :: r) = (checkDepth (d + 1); parseUnary (d + 1) r)
+        | parseUnary d (TMinus :: r) =
+            let
+              val () = checkDepth (d + 1)
+              val (v, r2) = parseUnary (d + 1) r
+            in
+              (negNum v, r2)
+            end
+        | parseUnary d ts = parsePow d ts
 
-      and parsePow ts =
+      and parsePow d ts =
         let
-          val (base, rest) = parsePostfix ts
+          val (base, rest) = parsePostfix d ts
         in
           case rest of
               TCaret :: r =>
                 let
-                  val (expVal, r2) = parseUnary r
+                  val () = checkDepth (d + 1)
+                  val (expVal, r2) = parseUnary (d + 1) r
                 in
                   case expVal of
                       GInt e => (powNum (c, base, e), r2)
@@ -1219,12 +1622,12 @@ struct
             | _ => (base, rest)
         end
 
-      and parsePostfix ts =
+      and parsePostfix d ts =
         let
-          val (base, rest) = parseAtom ts
+          val (base, rest) = parseAtom d ts
           fun index1 (target, GInt idxI) =
                 let
-                  val idx = IntInf.toInt idxI
+                  val idx = safeSmallInt ("PariGen.parseGen", idxI)
                 in
                   case target of
                       GVec v =>
@@ -1257,8 +1660,8 @@ struct
             | index1 _ = MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected integer index")
           fun index2 (GMat m, GInt ri, GInt ci) =
                 let
-                  val rIdx = IntInf.toInt ri
-                  val cIdx = IntInf.toInt ci
+                  val rIdx = safeSmallInt ("PariGen.parseGen", ri)
+                  val cIdx = safeSmallInt ("PariGen.parseGen", ci)
                   val nr = Vector.length m
                   val nc = if nr = 0 then 0 else Vector.length (Vector.sub (m, 0))
                 in
@@ -1269,13 +1672,13 @@ struct
             | index2 _ = MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected matrix and integer indices")
           fun loop cur (TLBracket :: r) =
                 let
-                  val (i1, r1) = parseExpr r
+                  val (i1, r1) = parseExpr (d + 1) r
                 in
                   case r1 of
                       TRBracket :: r2 => loop (index1 (cur, i1)) r2
                     | TComma :: r2 =>
                         let
-                          val (i2, r3) = parseExpr r2
+                          val (i2, r3) = parseExpr (d + 1) r2
                         in
                           case r3 of
                               TRBracket :: r4 => loop (index2 (cur, i1, i2)) r4
@@ -1288,29 +1691,52 @@ struct
           loop base rest
         end
 
-      and parseArgList (TRParen :: r) acc = (List.rev acc, r)
-        | parseArgList ts acc =
+      and parseArgList _ (TRParen :: r) acc = (List.rev acc, r)
+        | parseArgList d ts acc =
             let
-              val (v, r) = parseExpr ts
+              val (v, r) = parseExpr (d + 1) ts
             in
               case r of
-                  TComma :: r2 => parseArgList r2 (v :: acc)
+                  TComma :: r2 => parseArgList d r2 (v :: acc)
                 | TRParen :: r2 => (List.rev (v :: acc), r2)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected ',' or ')'")
             end
 
-      and parseBracket (TRBracket :: TTilde :: r) = (GCol (Vector.fromList []), r)
-        | parseBracket (TRBracket :: r) = (GVec (Vector.fromList []), r)
-        | parseBracket (TSemi :: TRBracket :: r) = (GMat (Vector.fromList []), r)
-        | parseBracket ts =
+      and parseBracket _ (TRBracket :: TTilde :: r) = (GCol (Vector.fromList []), r)
+        | parseBracket _ (TRBracket :: r) = (GVec (Vector.fromList []), r)
+        | parseBracket _ (TSemi :: TRBracket :: r) = (GMat (Vector.fromList []), r)
+        | parseBracket d ts =
             let
               fun parseRow r acc =
                 let
-                  val (v, r1) = parseExpr r
+                  val (v, r1) = parseExpr (d + 1) r
                 in
                   case r1 of
                       TComma :: r2 => parseRow r2 (v :: acc)
                     | _ => (List.rev (v :: acc), r1)
+                end
+              fun buildMat rowsList =
+                let
+                  val rowsVec = Vector.fromList rowsList
+                  val nr = Vector.length rowsVec
+                  val nc = if nr = 0 then 0 else Vector.length (Vector.sub (rowsVec, 0))
+                  fun checkUniform i =
+                    if i >= nr then ()
+                    else if Vector.length (Vector.sub (rowsVec, i)) <> nc then
+                      MathError.raiseError (MathError.Domain, "PariGen.parseGen", "ragged matrix literal")
+                    else checkUniform (i + 1)
+                  val () = checkUniform 1
+                in
+                  rowsVec
+                end
+              fun transposeMat rowsVec =
+                let
+                  val nr = Vector.length rowsVec
+                  val nc = if nr = 0 then 0 else Vector.length (Vector.sub (rowsVec, 0))
+                in
+                  if nr = 0 orelse nc = 0 then Vector.fromList []
+                  else Vector.tabulate (nc, fn j =>
+                    Vector.tabulate (nr, fn i => Vector.sub (Vector.sub (rowsVec, i), j)))
                 end
               fun parseRows r rowsAcc =
                 let
@@ -1320,61 +1746,85 @@ struct
                       TSemi :: r2 => parseRows r2 (Vector.fromList row :: rowsAcc)
                     | TRBracket :: TTilde :: r2 =>
                         if List.null rowsAcc then (GCol (Vector.fromList row), r2)
-                        else MathError.raiseError (MathError.Domain, "PariGen.parseGen", "invalid '~' after matrix")
+                        else (GMat (transposeMat (buildMat (List.rev (Vector.fromList row :: rowsAcc)))), r2)
                     | TRBracket :: r2 =>
                         if List.null rowsAcc then (GVec (Vector.fromList row), r2)
-                        else (GMat (Vector.fromList (List.rev (Vector.fromList row :: rowsAcc))), r2)
+                        else (GMat (buildMat (List.rev (Vector.fromList row :: rowsAcc))), r2)
                     | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "malformed vector/matrix literal")
                 end
             in
               parseRows ts []
             end
 
-      and parseAtom (TInt n :: r) = (GInt n, r)
-        | parseAtom (TReal s :: r) =
+      and parseAtom _ (TInt n :: r) = (GInt n, r)
+        | parseAtom _ (TReal s :: r) =
             (case RealBall.fromString (#bitPrec c) s of
                  SOME b => (GReal b, r)
                | NONE => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "bad real literal: " ^ s))
-        | parseAtom (TStr s :: r) = (GStr s, r)
-        | parseAtom (TLBracket :: r) = parseBracket r
-        | parseAtom (TLParen :: r) =
+        | parseAtom _ (TStr s :: r) = (GStr s, r)
+        | parseAtom d (TLBracket :: r) = (checkDepth (d + 1); parseBracket (d + 1) r)
+        | parseAtom d (TLParen :: r) =
             let
-              val (v, r1) = parseExpr r
+              val (v, r1) = parseExpr (d + 1) r
             in
               case r1 of
                   TRParen :: r2 => (v, r2)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "expected ')'")
             end
-        | parseAtom (TIdent "oo" :: r) = (GInf 1, r)
-        | parseAtom (TIdent "I" :: r) = (GComplex ComplexBall.i, r)
-        | parseAtom (TIdent "O" :: TLParen :: TIdent v :: TRParen :: r) =
+        | parseAtom _ (TIdent "oo" :: r) = (GInf 1, r)
+        | parseAtom _ (TIdent "I" :: r) = (GComplex ComplexBall.i, r)
+        | parseAtom _ (TIdent "O" :: TLParen :: TIdent v :: TRParen :: r) =
             (GSer (v, 1, (Vector.fromList [])), r)
-        | parseAtom (TIdent "O" :: TLParen :: TIdent v :: TCaret :: r) =
+        | parseAtom d (TIdent "O" :: TLParen :: TIdent v :: TCaret :: r) =
             let
-              val (eVal, r1) = parseUnary r
+              val (eVal, r1) = parseUnary (d + 1) r
             in
               case (eVal, r1) of
-                  (GInt k, TRParen :: r2) => (GSer (v, IntInf.toInt k, (Vector.fromList [])), r2)
+                  (GInt k, TRParen :: r2) => (GSer (v, safeSmallInt ("PariGen.parseGen", k), (Vector.fromList [])), r2)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "bad O(x^k) term")
             end
-        | parseAtom (TIdent "O" :: TLParen :: TInt p :: TRParen :: r) =
+        | parseAtom _ (TIdent "O" :: TLParen :: TInt p :: TRParen :: r) =
             let val pf = Padic.makeField p in (GPadic (pf, Padic.zero (pf, 1)), r) end
-        | parseAtom (TIdent "O" :: TLParen :: TInt p :: TCaret :: r) =
+        | parseAtom d (TIdent "O" :: TLParen :: TInt p :: TCaret :: r) =
             let
-              val (eVal, r1) = parseUnary r
+              val (eVal, r1) = parseUnary (d + 1) r
             in
               case (eVal, r1) of
                   (GInt k, TRParen :: r2) =>
-                    let val pf = Padic.makeField p in (GPadic (pf, Padic.zero (pf, IntInf.toInt k)), r2) end
+                    let val pf = Padic.makeField p
+                    in (GPadic (pf, Padic.zero (pf, safeSmallInt ("PariGen.parseGen", k))), r2) end
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "bad O(p^k) term")
             end
-        | parseAtom (TIdent "Mod" :: TLParen :: r) =
+        | parseAtom d (TIdent "Mod" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GInt a, GInt m] =>
-                    let val ring = Zn.make m in (GIntMod (ring, Zn.ofInt (ring, a)), r1) end
+                    let
+                      val mPos = IntInf.abs m
+                      val ring = Zn.make mPos
+                    in
+                      (GIntMod (ring, Zn.ofInt (ring, a)), r1)
+                    end
+                | [GFrac q, GInt m] =>
+                    let
+                      val mPos = IntInf.abs m
+                      val ring = Zn.make mPos
+                    in
+                      (GIntMod (ring, ratToZn (ring, q)), r1)
+                    end
+                | [GPol (v, cs), GInt m] =>
+                    let
+                      val mPos = IntInf.abs m
+                      val ring = Zn.make mPos
+                      fun redCoeff (GInt k) = GIntMod (ring, Zn.ofInt (ring, k))
+                        | redCoeff (GFrac q) = GIntMod (ring, ratToZn (ring, q))
+                        | redCoeff (GIntMod (_, e)) = GIntMod (ring, Zn.ofInt (ring, Zn.lift e))
+                        | redCoeff _ = MathError.raiseError (MathError.Domain, "PariGen.parseGen", "cannot reduce coeff mod m")
+                    in
+                      (GPol (v, trimPol (Vector.map redCoeff cs)), r1)
+                    end
                 | [p, m] =>
                     let
                       val v = case m of GPol (vn, _) => vn | _ => (case p of GPol (vn, _) => vn | _ => "x")
@@ -1383,57 +1833,60 @@ struct
                     end
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Mod requires 2 arguments")
             end
-        | parseAtom (TIdent "Qfb" :: TLParen :: r) =
+        | parseAtom d (TIdent "Qfb" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GInt a, GInt b, GInt cq] => (GQfb (Qfb.make (a, b, cq)), r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Qfb requires 3 integer arguments")
             end
-        | parseAtom (TIdent "Quad" :: TLParen :: r) =
+        | parseAtom d (TIdent "Quad" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [p, a, b] => (GQuad (p, a, b), r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Quad requires 3 arguments")
             end
-        | parseAtom (TIdent "List" :: TLParen :: r) =
+        | parseAtom d (TIdent "List" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GVec v] => (GList (Vector.foldr op :: [] v), r1)
                 | [] => (GList [], r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "List expects vector")
             end
-        | parseAtom (TIdent "Vecsmall" :: TLParen :: r) =
+        | parseAtom d (TIdent "Vecsmall" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GVec v] =>
-                    (GVecSmall (Vector.map (fn GInt n => IntInf.toInt n
+                    (GVecSmall (Vector.map (fn GInt n => safeSmallInt ("PariGen.parseGen", n)
                                               | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Vecsmall expects ints")) v),
                      r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Vecsmall expects vector")
             end
-        | parseAtom (TIdent "Mat" :: TLParen :: r) =
+        | parseAtom d (TIdent "Mat" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GVec v] =>
                     if Vector.length v = 0 then (GMat (Vector.fromList []), r1)
                     else (GMat (Vector.fromList [v]), r1)
+                | [GCol v] =>
+                    if Vector.length v = 0 then (GMat (Vector.fromList []), r1)
+                    else (GMat (Vector.map (fn x => Vector.fromList [x]) v), r1)
                 | [GMat m] => (GMat m, r1)
                 | [] => (GMat (Vector.fromList []), r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Mat expects vector or matrix")
             end
-        | parseAtom (TIdent "Map" :: TLParen :: r) =
+        | parseAtom d (TIdent "Map" :: TLParen :: r) =
             let
-              val (args, r1) = parseArgList r []
+              val (args, r1) = parseArgList d r []
             in
               case args of
                   [GVec v] =>
@@ -1450,12 +1903,12 @@ struct
                 | [] => (GMap [], r1)
                 | _ => MathError.raiseError (MathError.Domain, "PariGen.parseGen", "Map expects matrix")
             end
-        | parseAtom (TIdent v :: r) =
+        | parseAtom _ (TIdent v :: r) =
             (GPol (v, (Vector.fromList [GInt (IntInf.fromInt 0), GInt (IntInf.fromInt 1)])), r)
-        | parseAtom _ =
+        | parseAtom _ _ =
             MathError.raiseError (MathError.Domain, "PariGen.parseGen", "syntax error in GP expression")
 
-      val (res, rest) = parseExpr toks
+      val (res, rest) = parseExpr 0 toks
     in
       case rest of
           [TEOF] => res

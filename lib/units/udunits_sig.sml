@@ -1,6 +1,9 @@
-(* Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, logarithmic
-   unit evaluator, and reference-epoch time-axis codec (`"seconds since ..."`,
-   `"days since ..."`) bridged directly to `lib/calendar`.
+(* Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, and epoch
+   time-axis codec bridged directly to `lib/calendar`.
+
+   Supports UDUNITS-2 logarithmic units (`lg(re 1 mW)`) and CF-1.11
+   reference-epoch time axes (`"seconds since ..."`, `"days since ..."`) across
+   all seven CF calendars.
 
    Area: Science and engineering *)
 signature UDUNITS =

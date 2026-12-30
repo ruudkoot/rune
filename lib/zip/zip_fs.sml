@@ -97,23 +97,6 @@ struct
           | NONE => bytesWritten := next
         end
 
-      fun checkExisting (destPath : string, nm : string) : bool =
-        case ArchiveFs.checkExisting {
-               overwrite = #overwrite opts,
-               targetPath = destPath,
-               onError = fn err =>
-                 case err of
-                   ArchiveFs.TargetExists p =>
-                     fail (Zip.IoError, SOME nm, "target already exists: " ^ p)
-                 | ArchiveFs.ExistingSymlink p =>
-                     fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
-                           "refusing to overwrite existing symlink: " ^ p)
-                 | ArchiveFs.CannotOverwriteDirectory p =>
-                     fail (Zip.IoError, SOME nm, "cannot overwrite directory: " ^ p)
-             } of
-          ArchiveFs.Proceed => false
-        | ArchiveFs.Skip => true
-
       fun extractOne (e : Zip.entry) =
         let
           val wanted =
@@ -136,6 +119,8 @@ struct
                 ZipFormat.Directory =>
                   let val (_, created) = mkdirsSafe (rootReal, segs, nm)
                   in dirsCreated := !dirsCreated + created end
+              | ZipFormat.OtherKind _ =>
+                  fail (Zip.IoError, SOME nm, "refusing to extract special file entry: " ^ nm)
               | ZipFormat.Symlink =>
                   (case #symlinks opts of
                      SymlinkReject =>
@@ -144,10 +129,20 @@ struct
                    | SymlinkIgnore => entriesSkipped := !entriesSkipped + 1
                    | SymlinkExtractSafe =>
                        let
+                         val () =
+                           if IntInf.> (#uncompressedSize e, IntInf.fromInt 4096) then
+                             fail (Zip.OutputLimitExceeded, SOME nm,
+                                   "symlink target exceeds 4096-byte safety cap: " ^ nm)
+                           else ()
                          val target =
                            case #password opts of
                              NONE => Zip.readEntryText (archive, e)
                            | SOME pw => Byte.bytesToString (Zip.readEntryWithPassword (archive, e, pw))
+                         val () =
+                           if String.size target > 4096 then
+                             fail (Zip.OutputLimitExceeded, SOME nm,
+                                   "symlink target exceeds 4096-byte safety cap: " ^ nm)
+                           else checkTotalQuota (String.size target, nm)
                          val res =
                            ArchiveFs.createSymlinkSafe {
                              rootReal = rootReal,
@@ -167,42 +162,70 @@ struct
                          if #created res then symlinksCreated := !symlinksCreated + 1
                          else entriesSkipped := !entriesSkipped + 1
                        end)
-              | _ =>
-                  let
-                    val () =
-                      if null segs then fail (Zip.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty file path") else ()
-                    val modeOpt = if #restorePermissions opts then #unixMode e else NONE
-                    val mtimeOpt = if #restoreTimestamps opts then SOME (Zip.effectiveUtcTime e) else NONE
-                    val res =
-                      ArchiveFs.extractFileSafe {
-                        rootReal = rootReal,
-                        entrySegments = segs,
-                        overwrite = #overwrite opts,
-                        mode = modeOpt,
-                        mtime = mtimeOpt,
-                        stripSpecial = #stripSpecialModeBits opts,
-                        writeTo = fn sink =>
-                          let
-                            val writtenThis = ref (IntInf.fromInt 0)
-                            fun emit sl =
-                              (checkTotalQuota (Word8VectorSlice.length sl, nm);
-                               ByteSink.writeSlice (sink, sl);
-                               writtenThis := IntInf.+ (!writtenThis, IntInf.fromInt (Word8VectorSlice.length sl)))
-                            val () =
-                              case #password opts of
-                                NONE => Zip.streamEntry (archive, e, emit)
-                              | SOME pw => Zip.streamEntryWithPassword (archive, e, pw, emit)
-                          in
-                            !writtenThis
-                          end,
-                        onFsError = mapFsError nm,
-                        onExistingError = mapExistingError nm
-                      }
-                  in
-                    dirsCreated := !dirsCreated + #dirsCreated res;
-                    if #extracted res then filesExtracted := !filesExtracted + 1
-                    else entriesSkipped := !entriesSkipped + 1
-                  end
+              | ZipFormat.File =>
+                  if String.isSuffix "/" clean then
+                    if #uncompressedSize e = IntInf.fromInt 0 then
+                      let val (_, created) = mkdirsSafe (rootReal, segs, nm)
+                      in dirsCreated := !dirsCreated + created end
+                    else
+                      fail (Zip.UnsafePath ArchivePath.TrailingDotOrSpace, SOME nm,
+                            "non-empty file entry has trailing directory separator: " ^ nm)
+                  else
+                    let
+                      val () =
+                        if null segs then fail (Zip.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty file path") else ()
+                      val () =
+                        case #maxEntryUncompressed lims of
+                          SOME m =>
+                            if IntInf.> (#uncompressedSize e, m) then
+                              fail (Zip.OutputLimitExceeded, SOME nm,
+                                    "entry uncompressed size exceeds maxEntryUncompressed limit")
+                            else ()
+                        | NONE => ()
+                      val modeOpt = if #restorePermissions opts then #unixMode e else NONE
+                      val mtimeOpt = if #restoreTimestamps opts then SOME (Zip.effectiveUtcTime e) else NONE
+                      val res =
+                        ArchiveFs.extractFileSafe {
+                          rootReal = rootReal,
+                          entrySegments = segs,
+                          overwrite = #overwrite opts,
+                          mode = modeOpt,
+                          mtime = mtimeOpt,
+                          stripSpecial = #stripSpecialModeBits opts,
+                          writeTo = fn sink =>
+                            let
+                              val writtenThis = ref (IntInf.fromInt 0)
+                              fun emit sl =
+                                let
+                                  val n = Word8VectorSlice.length sl
+                                  val nextEntry = IntInf.+ (!writtenThis, IntInf.fromInt n)
+                                in
+                                  (case #maxEntryUncompressed lims of
+                                     SOME m =>
+                                       if IntInf.> (nextEntry, m) then
+                                         fail (Zip.OutputLimitExceeded, SOME nm,
+                                               "extracted entry bytes exceed maxEntryUncompressed")
+                                       else ()
+                                   | NONE => ());
+                                  checkTotalQuota (n, nm);
+                                  ByteSink.writeSlice (sink, sl);
+                                  writtenThis := nextEntry
+                                end
+                              val () =
+                                case #password opts of
+                                  NONE => Zip.streamEntry (archive, e, emit)
+                                | SOME pw => Zip.streamEntryWithPassword (archive, e, pw, emit)
+                            in
+                              !writtenThis
+                            end,
+                          onFsError = mapFsError nm,
+                          onExistingError = mapExistingError nm
+                        }
+                    in
+                      dirsCreated := !dirsCreated + #dirsCreated res;
+                      if #extracted res then filesExtracted := !filesExtracted + 1
+                      else entriesSkipped := !entriesSkipped + 1
+                    end
             end
         end
 
@@ -296,10 +319,35 @@ struct
       FileIo.withAtomicFile outZipPath (fn sink =>
         let
           val w = ZipStream.newWriter (#writeOptions opts) sink
+          fun emitPair (arcName, diskPath) =
+            let
+              val isLnk = OS.FileSys.isLink diskPath handle OS.SysErr _ => false
+            in
+              if isLnk then
+                case #symlinks opts of
+                  PackSkip => ()
+                | PackStoreLink =>
+                    let
+                      val target = OS.FileSys.readLink diskPath
+                      val mtime =
+                        if #reproducible (#writeOptions opts) then #fixedTime (#writeOptions opts)
+                        else NONE
+                    in
+                      ZipStream.addSymlink w {name = arcName, target = target, mtime = mtime}
+                    end
+                | PackFollow =>
+                    if (OS.FileSys.isDir diskPath handle OS.SysErr _ => false) then
+                      ZipStream.addDirectory w arcName
+                    else if OS.FileSys.access (diskPath, []) then
+                      streamFileIntoWriter (w, arcName, diskPath, #writeOptions opts)
+                    else ()
+              else if OS.FileSys.isDir diskPath then
+                ZipStream.addDirectory w arcName
+              else
+                streamFileIntoWriter (w, arcName, diskPath, #writeOptions opts)
+            end
         in
-          List.app (fn (arcName, diskPath) =>
-            if OS.FileSys.isDir diskPath then ZipStream.addDirectory w arcName
-            else streamFileIntoWriter (w, arcName, diskPath, #writeOptions opts)) ordered;
+          List.app emitPair ordered;
           ZipStream.finishWriter w
         end)
     end

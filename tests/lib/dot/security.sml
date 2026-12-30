@@ -36,13 +36,23 @@ struct
         maxXdotOps = 1000000
       }
       val g1500 = DotParse.parseWithLimits raisedLim depth1500
+      val printed1500 = DotPrint.toCompactString g1500
+      val doc1500 = DotDoc.parseWithLimits raisedLim depth1500
+      val doc1500Ren = DotDoc.renameNode (doc1500, "a", "b")
+      val doc1500Str = DotDoc.toString doc1500Ren
+      val doc1500Ast = DotDoc.toAst doc1500Ren
+      val doc1500Stats = DotDoc.diffStats doc1500Ren
     in
       check ("depth 129 rejected by default maxSubgraphDepth=128",
              raisesLimit (fn () => DotParse.parse depth129));
       check ("CST parser also rejects depth 129",
              raisesLimit (fn () => DotDoc.parse depth129));
-      check ("depth 1500 succeeds iteratively without stack overflow when limit raised",
-             length (#stmts g1500) = 1)
+      check ("depth 1500 succeeds iteratively in DotParse, DotPrint, and DotDoc without stack overflow",
+             length (#stmts g1500) = 1
+             andalso String.isSubstring "a;" printed1500
+             andalso String.isSubstring "b;" doc1500Str
+             andalso length (#stmts doc1500Ast) = 1
+             andalso #rewrittenNodes doc1500Stats = 1)
     end
 
   fun testHtmlDepthAndTableCellLimits () =

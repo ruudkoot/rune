@@ -84,6 +84,15 @@ struct
 
   (* ---- Token-Indexed Exact Span Locator ---- *)
 
+  type assign_span = {
+    name : string,
+    startOff : int,
+    assignOpEnd : int,
+    endOff : int,
+    rhsStartIdx : int,
+    rhsEndIdx : int
+  }
+
   type mod_span = {
     name : string,
     headerStart : int,
@@ -91,20 +100,77 @@ struct
     tagsStart : int,
     tagsEnd : int,
     beginEnd : int,
+    exportsEnd : int option,
     endStart : int,
     endEnd : int,
     importsSpan : (int * int) option, (* span of IMPORTS ... ; *)
     tokStartIdx : int,
-    tokEndIdx : int
+    tokEndIdx : int,
+    assignSpans : assign_span list
   }
+
+  fun assignInfoOf (a : Asn1Schema.assignment) : string * Asn1Pos.span =
+    case a of
+        Asn1Schema.TypeAssign {name, span, ...} => (name, span)
+      | Asn1Schema.ValueAssign {name, span, ...} => (name, span)
+      | Asn1Schema.ClassAssign {name, span, ...} => (name, span)
+      | Asn1Schema.ObjectAssign {name, span, ...} => (name, span)
+      | Asn1Schema.ObjectSetAssign {name, span, ...} => (name, span)
+
+  fun buildAssignSpansFromAst (toks, tokStartIdx, tokEndIdx, assigns : Asn1Schema.assignment list) : assign_span list =
+    let
+      fun tk i = Vector.sub (toks, i)
+      fun advanceToStart (j, off) =
+        if j >= tokEndIdx then tokEndIdx
+        else if #startOff (tk j) >= off then j
+        else advanceToStart (j + 1, off)
+      fun advanceToEnd (j, off) =
+        if j >= tokEndIdx then tokEndIdx
+        else if #startOff (tk j) >= off then j
+        else advanceToEnd (j + 1, off)
+      fun findTopAssign (j, lim, depth) =
+        if j >= lim then NONE
+        else
+          case #kind (tk j) of
+              L.KLBrace => findTopAssign (j + 1, lim, depth + 1)
+            | L.KRBrace => findTopAssign (j + 1, lim, Int.max (0, depth - 1))
+            | L.KLParen => findTopAssign (j + 1, lim, depth + 1)
+            | L.KRParen => findTopAssign (j + 1, lim, Int.max (0, depth - 1))
+            | L.KAssign => if depth = 0 then SOME j else findTopAssign (j + 1, lim, depth)
+            | _ => findTopAssign (j + 1, lim, depth)
+      fun lp (_, [], acc) = List.rev acc
+        | lp (curIdx, a :: rest, acc) =
+            let
+              val (nm, sp) = assignInfoOf a
+              val sOff = IntInf.toInt (#byteOffset (#startPos sp))
+              val eOff = IntInf.toInt (#byteOffset (#endPos sp))
+              val sIdx = advanceToStart (curIdx, sOff)
+              val eIdx = advanceToEnd (sIdx, eOff)
+              val opIdx =
+                case findTopAssign (sIdx, eIdx, 0) of
+                    SOME k => k
+                  | NONE => sIdx
+              val aspan : assign_span = {
+                name = nm,
+                startOff = sOff,
+                assignOpEnd = #endOff (tk opIdx),
+                endOff = eOff,
+                rhsStartIdx = Int.min (opIdx + 1, eIdx),
+                rhsEndIdx = eIdx
+              }
+            in lp (eIdx, rest, aspan :: acc) end
+    in
+      lp (tokStartIdx, assigns, [])
+    end
 
   fun locateModules (cfg, src) : L.token vector * mod_span list =
     let
       val toks = Vector.fromList (L.lex (cfg, src))
+      val parsedMods = Asn1Schema.parseModules cfg src
       val len = Vector.length toks
       fun tk i = Vector.sub (toks, Int.min (i, len - 1))
       fun isKw (i, w) = case #kind (tk i) of L.KIdent s => s = w | _ => false
-      fun scanMod i acc =
+      fun scanMod (i, pMods, acc) =
         if i >= len - 1 then List.rev acc
         else
           case #kind (tk i) of
@@ -135,41 +201,48 @@ struct
                         | L.KIdent "END" => if depth = 0 then j else findEnd (j + 1) depth
                         | _ => findEnd (j + 1) depth
                   val endIdx = findEnd (beginIdx + 1) 0
-                  (* Locate optional IMPORTS ... ; *)
-                  val impOpt =
+                  (* Locate optional EXPORTS ... ; and IMPORTS ... ; *)
+                  val (expEndOpt, impOpt) =
                     let
-                      fun findImp j =
-                        if j >= endIdx then NONE
+                      fun findSemi k =
+                        if k >= endIdx then NONE
+                        else case #kind (tk k) of L.KSemi => SOME k | _ => findSemi (k + 1)
+                      fun checkImp (j, expEnd) =
+                        if j >= endIdx then (expEnd, NONE)
                         else if isKw (j, "IMPORTS") then
-                          let
-                            fun findSemi k =
-                              if k >= endIdx then NONE
-                              else case #kind (tk k) of L.KSemi => SOME (#startOff (tk j), #endOff (tk k))
-                                                      | _ => findSemi (k + 1)
-                          in findSemi (j + 1) end
-                        else if isKw (j, "EXPORTS") then
-                          let
-                            fun skipS k =
-                              if k >= endIdx then NONE
-                              else case #kind (tk k) of L.KSemi => findImp (k + 1) | _ => skipS (k + 1)
-                          in skipS (j + 1) end
-                        else NONE
-                    in findImp (beginIdx + 1) end
+                          case findSemi (j + 1) of
+                              SOME sk => (expEnd, SOME (#startOff (tk j), #endOff (tk sk)))
+                            | NONE => (expEnd, NONE)
+                        else (expEnd, NONE)
+                    in
+                      if beginIdx + 1 < endIdx andalso isKw (beginIdx + 1, "EXPORTS") then
+                        case findSemi (beginIdx + 2) of
+                            SOME sk => checkImp (sk + 1, SOME (#endOff (tk sk)))
+                          | NONE => (NONE, NONE)
+                      else checkImp (beginIdx + 1, NONE)
+                    end
+                  val (modAssigns, restPMods) =
+                    case pMods of
+                        pm :: pms => (#assignments pm, pms)
+                      | [] => ([], [])
+                  val aSpans = buildAssignSpansFromAst (toks, beginIdx + 1, endIdx, modAssigns)
                   val ms : mod_span = {
                     name = modName, headerStart = hStart,
                     defStart = #startOff (tk defIdx),
                     tagsStart = tagsStart, tagsEnd = tagsEnd,
                     beginEnd = #endOff (tk beginIdx),
+                    exportsEnd = expEndOpt,
                     endStart = #startOff (tk endIdx),
                     endEnd = #endOff (tk endIdx),
                     importsSpan = impOpt,
                     tokStartIdx = beginIdx + 1,
-                    tokEndIdx = endIdx
+                    tokEndIdx = endIdx,
+                    assignSpans = aSpans
                   }
-                in scanMod (endIdx + 1) (ms :: acc) end
-            | _ => scanMod (i + 1) acc
+                in scanMod (endIdx + 1, restPMods, ms :: acc) end
+            | _ => scanMod (i + 1, pMods, acc)
     in
-      (toks, scanMod 0 [])
+      (toks, scanMod (0, parsedMods, []))
     end
 
   fun findModule (cfg, src, modName) =
@@ -180,111 +253,7 @@ struct
         | NONE => fail ("E_CST_NO_MOD", "module '" ^ modName ^ "' not found")
     end
 
-  type assign_span = {
-    name : string,
-    startOff : int,
-    assignOpEnd : int,
-    endOff : int,
-    rhsStartIdx : int,
-    rhsEndIdx : int
-  }
-
-  (* Walk top-level assignments inside a module's token slice `[tokStartIdx, tokEndIdx)`. *)
-  fun locateAssignments (toks, ms : mod_span) : assign_span list =
-    let
-      fun tk i = Vector.sub (toks, i)
-      val lim = #tokEndIdx ms
-      fun skipHeader i =
-        if i >= lim then i
-        else
-          case #kind (tk i) of
-              L.KIdent "EXPORTS" =>
-                let fun lp j = if j >= lim then lim else case #kind (tk j) of L.KSemi => skipHeader (j + 1) | _ => lp (j + 1)
-                in lp (i + 1) end
-            | L.KIdent "IMPORTS" =>
-                let fun lp j = if j >= lim then lim else case #kind (tk j) of L.KSemi => skipHeader (j + 1) | _ => lp (j + 1)
-                in lp (i + 1) end
-            | _ => i
-      val start0 = skipHeader (#tokStartIdx ms)
-      (* Find every `::=` at brace/paren depth 0, and map back to the assignment's starting identifier token! *)
-      fun findAssignOps i depth acc =
-        if i >= lim then List.rev acc
-        else
-          case #kind (tk i) of
-              L.KLBrace => findAssignOps (i + 1) (depth + 1) acc
-            | L.KRBrace => findAssignOps (i + 1) (Int.max (0, depth - 1)) acc
-            | L.KLParen => findAssignOps (i + 1) (depth + 1) acc
-            | L.KRParen => findAssignOps (i + 1) (Int.max (0, depth - 1)) acc
-            | L.KAssign => if depth = 0 then findAssignOps (i + 1) 0 (i :: acc)
-                           else findAssignOps (i + 1) depth acc
-            | _ => findAssignOps (i + 1) depth acc
-      val opIndices = findAssignOps start0 0 []
-      (* Determine start token index of each assignment:
-         - first assignment starts at `start0`;
-         - for subsequent assignments, walk back from `opIdx` past formal `{...}` or LHS type tokens until
-           we hit the end of previous assignment's RHS! Simpler & exact: use the parsed assignment spans
-           from `Asn1Schema.parseModules`, or match `KIdent` at start of each assignment! *)
-      fun buildFromOps ([], _) = []
-        | buildFromOps (opIdx :: rest, prevStart) =
-            let
-              val nm =
-                case #kind (tk prevStart) of
-                    L.KIdent s => s
-                  | _ => ""
-              (* Next assignment starts at the identifier that begins the next `::=` LHS *)
-              val (rhsEndIdx, nextStart) =
-                case rest of
-                    [] => (lim, lim)
-                  | nextOp :: _ =>
-                      (* Walk backwards from nextOp to find start of next assignment:
-                         if `tk(nextOp - 1)` is `KRBrace`, skip matching `{...}` (formal params) then take preceding KIdent.
-                         Otherwise if `tk(nextOp - 2)` is `KIdent` and `tk(nextOp - 1)` is a type name (value assign),
-                         start is `nextOp - 2`; else `nextOp - 1` (type assign `Name ::= ...`). *)
-                      let
-                        fun backFrom j =
-                          if j <= opIdx + 1 then opIdx + 1
-                          else
-                            case #kind (tk (j - 1)) of
-                                L.KRBrace =>
-                                  let
-                                    fun matchL k d =
-                                      if k <= opIdx + 1 then k
-                                      else case #kind (tk k) of
-                                               L.KRBrace => matchL (k - 1) (d + 1)
-                                             | L.KLBrace => if d <= 1 then k else matchL (k - 1) (d - 1)
-                                             | _ => matchL (k - 1) d
-                                    val lb = matchL (j - 2) 1
-                                  in Int.max (opIdx + 1, lb - 1) end
-                              | _ =>
-                                  (* Check if `name Type ::= val` vs `TypeName ::= rhs`:
-                                     if `tk(j - 1)` is uppercase/keyword type and `tk(j - 2)` is lowercase ident -> j - 2! *)
-                                  let
-                                    val t1 = tk (j - 1)
-                                    val t2 = if j >= 2 then SOME (tk (j - 2)) else NONE
-                                    val isValAssign =
-                                      case (t2, #kind t1) of
-                                          (SOME {kind = L.KIdent lhs, ...}, L.KIdent tyKw) =>
-                                            size lhs > 0 andalso Char.isLower (String.sub (lhs, 0))
-                                            andalso size tyKw > 0 andalso Char.isUpper (String.sub (tyKw, 0))
-                                        | _ => false
-                                  in
-                                    if isValAssign then j - 2 else j - 1
-                                  end
-                        val ns = backFrom nextOp
-                      in (ns, ns) end
-              val endOff = if rhsEndIdx > opIdx then #endOff (tk (rhsEndIdx - 1)) else #endOff (tk opIdx)
-              val a : assign_span = {
-                name = nm,
-                startOff = #startOff (tk prevStart),
-                assignOpEnd = #endOff (tk opIdx),
-                endOff = endOff,
-                rhsStartIdx = opIdx + 1,
-                rhsEndIdx = rhsEndIdx
-              }
-            in a :: buildFromOps (rest, nextStart) end
-    in
-      buildFromOps (opIndices, start0)
-    end
+  fun locateAssignments (_, ms : mod_span) : assign_span list = #assignSpans ms
 
   fun findAssignment (toks, ms, name) =
     case List.find (fn a => #name a = name) (locateAssignments (toks, ms)) of
@@ -370,21 +339,14 @@ struct
         span = Asn1Pos.emptySpan
       }
       val full = Asn1Schema.formatModule Asn1Config.defaultEmit dummyMod
-      val marker = "_T ::= "
-      val n = size full
-      fun findMarker i =
-        if i + size marker > n then ""
-        else if String.substring (full, i, size marker) = marker then
-          let
-            val start = i + size marker
-            val endMark = "\n\nEND"
-            fun findEnd j =
-              if j + size endMark > n then n
-              else if String.substring (full, j, size endMark) = endMark then j
-              else findEnd (j + 1)
-          in Ascii.trim (String.substring (full, start, findEnd start - start)) end
-        else findMarker (i + 1)
-    in findMarker 0 end
+      val prefix = "_Tmp DEFINITIONS EXPLICIT TAGS ::= BEGIN\n\n_T ::= "
+      val suffix = "\n\nEND\n"
+    in
+      if String.isPrefix prefix full andalso String.isSuffix suffix full
+         andalso size full >= size prefix + size suffix
+      then Ascii.trim (String.substring (full, size prefix, size full - size prefix - size suffix))
+      else Ascii.trim full
+    end
 
   fun renderComp (c : Asn1Schema.component) =
     if #name c = "$COMPONENTS_OF" then "COMPONENTS OF " ^ renderType (#typ c)
@@ -505,28 +467,20 @@ struct
     let
       val (toks, ms) = findModule (#cfg d, #text d, modName)
       val a = findAssignment (toks, ms, typeName)
-      val (_, rb, _, comps) = locateComponents (toks, a)
+      val (_, rb, ellOpt, comps) = locateComponents (toks, a)
       val src = #text d
       fun findPrev ([], _) = fail ("E_CST_NO_FIELD", "field '" ^ fieldName ^ "' not found in '" ^ typeName ^ "'")
         | findPrev (c :: rest, prevOpt) =
             if #name c = fieldName then (prevOpt, c, rest)
             else findPrev (rest, SOME c)
       val (prevOpt, target, after) = findPrev (comps, NONE)
-      val cutStart =
-        case prevOpt of
-            NONE => #startOff target
-          | SOME prev =>
-              if null after then
-                (* Removing the last field: also drop the comma after `prev`! *)
-                case #commaOff prev of SOME co => co | NONE => #startOff target
-              else #startOff target
+      val rbStart = #startOff (Vector.sub (toks, rb))
       val cutEnd =
         let
           val baseEnd =
             case #commaOff target of
                 SOME co => co + 1
               | NONE => #endOff target
-          val rbStart = #startOff (Vector.sub (toks, rb))
           fun eatLine i =
             if i >= rbStart then i
             else if String.sub (src, i) = #"\n" then i + 1
@@ -534,8 +488,51 @@ struct
             then eatLine (i + 1)
             else i
         in eatLine baseEnd end
+      fun hasNewline (s, e) =
+        let fun lp i = if i >= e then false else if String.sub (src, i) = #"\n" then true else lp (i + 1)
+        in lp s end
+      fun bolBefore off =
+        let
+          fun lp i =
+            if i <= 0 then 0
+            else
+              let val ch = String.sub (src, i - 1)
+              in if ch = #" " orelse ch = #"\t" then lp (i - 1) else i end
+        in lp off end
+      val ellBeforeTarget =
+        case ellOpt of
+            SOME ei => #startOff (Vector.sub (toks, ei)) < #startOff target
+          | NONE => false
+      val isTrulyLast =
+        null after andalso (case ellOpt of NONE => true | SOME _ => ellBeforeTarget)
+      val prevCommaOpt =
+        if not isTrulyLast then NONE
+        else if ellBeforeTarget then
+          let
+            val ei = valOf ellOpt
+            val prevAfterEll =
+              case prevOpt of
+                  SOME p => #startOff p > #startOff (Vector.sub (toks, ei))
+                | NONE => false
+          in
+            if prevAfterEll then Option.mapPartial #commaOff prevOpt
+            else if ei + 1 < rb then
+              case #kind (Vector.sub (toks, ei + 1)) of
+                  L.KComma => SOME (#startOff (Vector.sub (toks, ei + 1)))
+                | _ => NONE
+            else NONE
+          end
+        else Option.mapPartial #commaOff prevOpt
     in
-      splice (d, cutStart, cutEnd, "", 0, 0, 1)
+      case prevCommaOpt of
+          SOME co =>
+            if hasNewline (co + 1, #startOff target) then
+              let
+                val tStart = bolBefore (#startOff target)
+                val preservedTail = String.substring (src, co + 1, tStart - (co + 1))
+              in splice (d, co, cutEnd, preservedTail, 0, 0, 1) end
+            else splice (d, co, cutEnd, "", 0, 0, 1)
+        | NONE => splice (d, bolBefore (#startOff target), cutEnd, "", 0, 0, 1)
     end
 
   fun addImport (d : doc, modName, fromMod, symbol) =
@@ -546,8 +543,10 @@ struct
     in
       case #importsSpan ms of
           NONE =>
-            let val clause = eol ^ eol ^ "IMPORTS" ^ eol ^ "  " ^ symbol ^ " FROM " ^ fromMod ^ ";" ^ eol
-            in splice (d, #beginEnd ms, #beginEnd ms, clause, 0, 1, 0) end
+            let
+              val insertAt = getOpt (#exportsEnd ms, #beginEnd ms)
+              val clause = eol ^ eol ^ "IMPORTS" ^ eol ^ "  " ^ symbol ^ " FROM " ^ fromMod ^ ";" ^ eol
+            in splice (d, insertAt, insertAt, clause, 0, 1, 0) end
         | SOME (iStart, iEnd) =>
             let
               (* Insert before the terminating `;` of IMPORTS *)

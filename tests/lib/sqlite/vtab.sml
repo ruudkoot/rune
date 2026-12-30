@@ -354,13 +354,36 @@ struct
         ()
       end)
 
+  fun testDisconnectOnceAndFts5Rename () =
+    let
+      val events = ref []
+      val filterLog = ref []
+      val () = Sqlite.withMemory (fn db =>
+        (Sqlite.registerModule (db, "kvmem", mkTrackedKvModule (events, filterLog));
+         Sqlite.exec (db, "CREATE VIRTUAL TABLE t USING kvmem()");
+         Sqlite.exec (db, "INSERT INTO t(rowid, k, v) VALUES (1, 9, 'ok')");
+         (* Also verify FTS5 ALTER TABLE RENAME reconnects cleanly to renamed shadow tables *)
+         Sqlite.exec (db, "CREATE VIRTUAL TABLE f1 USING fts5(body)");
+         Sqlite.exec (db, "INSERT INTO f1(rowid, body) VALUES (1, 'hello world')");
+         Sqlite.exec (db, "ALTER TABLE f1 RENAME TO f2");
+         check ("renamed FTS5 table queryable with new shadow table names",
+           List.length (Sqlite.query (db, "SELECT rowid FROM f2 WHERE f2 MATCH 'hello'", [])) = 1);
+         Sqlite.exec (db, "INSERT INTO f2(rowid, body) VALUES (2, 'second hello')");
+         check ("renamed FTS5 table writable after rename",
+           List.length (Sqlite.query (db, "SELECT rowid FROM f2 WHERE f2 MATCH 'hello'", [])) = 2)))
+      val discCount = List.length (List.filter (fn e => e = "disconnect") (!events))
+    in
+      check ("close invokes vtab disconnect exactly once", discCount = 1)
+    end
+
   val tests =
     Test.describe "sqlite-vtab"
       [Test.it "bestIndex-pushdown-and-orderBy" testBestIndexAndPushdown,
        Test.it "writable-vtab-crud" testWritableCrud,
        Test.it "vtab-transactions-and-savepoints" testTransactionsAndSavepoints,
        Test.it "json-each-and-json-tree" testJsonEachAndJsonTree,
-       Test.it "rename-and-destroy" testRenameAndDestroy]
+       Test.it "rename-and-destroy" testRenameAndDestroy,
+       Test.it "disconnect-once-and-fts5-rename" testDisconnectOnceAndFts5Rename]
 end
 
 structure SqliteVtabMain = Main (struct val name = "sqlite-vtab" val tests = SqliteVtabTest.tests end)

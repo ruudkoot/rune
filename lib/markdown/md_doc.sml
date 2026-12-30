@@ -230,11 +230,11 @@ struct
 
   fun resolveSectionBounds (d : doc, p : MdPath.path) : (int * int) option =
     let
-      val bs = #blocks d
-      val n = List.length bs
+      val bv = Vector.fromList (#blocks d)
+      val n = Vector.length bv
       fun findEnd (i, lvl) =
         if i >= n then n
-        else case #astBlock (List.nth (bs, i)) of
+        else case #astBlock (Vector.sub (bv, i)) of
                MdAst.Heading {level, ...} => if level <= lvl then i else findEnd (i + 1, lvl)
              | _ => findEnd (i + 1, lvl)
       fun findByName (lo, hi, target) =
@@ -242,7 +242,7 @@ struct
           fun scan i =
             if i >= hi then NONE
             else
-              let val b = #astBlock (List.nth (bs, i)) in
+              let val b = #astBlock (Vector.sub (bv, i)) in
                 if headingMatches (target, b) then
                   case b of MdAst.Heading {level, ...} => SOME (i, Int.min (hi, findEnd (i + 1, level))) | _ => NONE
                 else scan (i + 1)
@@ -252,7 +252,7 @@ struct
         let
           fun scan (i, c) =
             if i >= hi then NONE
-            else case #astBlock (List.nth (bs, i)) of
+            else case #astBlock (Vector.sub (bv, i)) of
                    MdAst.Heading {level, ...} =>
                      let val e = Int.min (hi, findEnd (i + 1, level)) in
                        if c = targetIdx then SOME (i, e) else scan (e, c + 1)
@@ -371,46 +371,74 @@ struct
     let
       val n = String.size raw
       val replacement = if checked then "x" else " "
-      fun isTaskLineStart i =
-        (* Walk optional spaces + list marker (-, *, +, or digits./)) + spaces *)
+      fun lineEnd i =
+        if i >= n then n
+        else if String.sub (raw, i) = #"\n" orelse String.sub (raw, i) = #"\r" then i
+        else lineEnd (i + 1)
+      fun nextLine i =
+        if i >= n then n
+        else if String.sub (raw, i) = #"\n" then i + 1
+        else if String.sub (raw, i) = #"\r" then
+          if i + 1 < n andalso String.sub (raw, i + 1) = #"\n" then i + 2 else i + 1
+        else nextLine (i + 1)
+      fun skipSpaces (j, e) =
+        if j < e andalso (String.sub (raw, j) = #" " orelse String.sub (raw, j) = #"\t") then skipSpaces (j + 1, e) else j
+      fun stripQuotes (j, e) =
+        let val j0 = skipSpaces (j, e) in
+          if j0 < e andalso String.sub (raw, j0) = #">" then stripQuotes (j0 + 1, e) else j0
+        end
+      fun isTaskAt (j0, e) =
         let
-          fun sp j = if j < n andalso (String.sub (raw, j) = #" " orelse String.sub (raw, j) = #"\t") then sp (j + 1) else j
-          val j0 = sp i
           val j1 =
-            if j0 < n andalso (String.sub (raw, j0) = #"-" orelse String.sub (raw, j0) = #"*" orelse String.sub (raw, j0) = #"+") then
+            if j0 < e andalso (String.sub (raw, j0) = #"-" orelse String.sub (raw, j0) = #"*" orelse String.sub (raw, j0) = #"+") then
               SOME (j0 + 1)
-            else if j0 < n andalso Char.isDigit (String.sub (raw, j0)) then
-              let fun digs k = if k < n andalso Char.isDigit (String.sub (raw, k)) then digs (k + 1) else k
+            else if j0 < e andalso Char.isDigit (String.sub (raw, j0)) then
+              let fun digs k = if k < e andalso Char.isDigit (String.sub (raw, k)) then digs (k + 1) else k
                   val d = digs j0
-              in if d < n andalso (String.sub (raw, d) = #"." orelse String.sub (raw, d) = #")") then SOME (d + 1) else NONE end
+              in if d < e andalso (String.sub (raw, d) = #"." orelse String.sub (raw, d) = #")") then SOME (d + 1) else NONE end
             else NONE
         in
           case j1 of
             NONE => NONE
           | SOME k =>
-              let val k2 = sp k in
-                if k2 > k andalso k2 + 3 < n andalso String.sub (raw, k2) = #"[" andalso String.sub (raw, k2 + 2) = #"]"
-                   andalso (String.sub (raw, k2 + 1) = #" " orelse String.sub (raw, k2 + 1) = #"x" orelse String.sub (raw, k2 + 1) = #"X")
-                   andalso (String.sub (raw, k2 + 3) = #" " orelse String.sub (raw, k2 + 3) = #"\t" orelse String.sub (raw, k2 + 3) = #"\n" orelse String.sub (raw, k2 + 3) = #"\r")
+              let val k2 = skipSpaces (k, e) in
+                if k2 > k andalso k2 + 2 < e andalso String.sub (raw, k2) = #"[" andalso String.sub (raw, k2 + 2) = #"]"
+                   andalso (String.sub (raw, k2 + 1) = #" " orelse String.sub (raw, k2 + 1) = #"\t"
+                            orelse String.sub (raw, k2 + 1) = #"x" orelse String.sub (raw, k2 + 1) = #"X")
+                   andalso (k2 + 3 < n andalso
+                            (String.sub (raw, k2 + 3) = #" " orelse String.sub (raw, k2 + 3) = #"\t"
+                             orelse String.sub (raw, k2 + 3) = #"\n" orelse String.sub (raw, k2 + 3) = #"\r"))
                 then SOME (k2 + 1)
                 else NONE
               end
         end
-      fun nextLine i =
-        if i >= n then n
-        else if String.sub (raw, i) = #"\n" then i + 1
-        else nextLine (i + 1)
-      fun scan (lineStart, seen) =
+      fun scan (lineStart, seen, fenceOpt : (char * int) option) =
         if lineStart >= n then NONE
         else
-          case isTaskLineStart lineStart of
-            SOME boxCharPos =>
-              if seen = targetLocalIdx then
-                SOME (String.substring (raw, 0, boxCharPos) ^ replacement ^ String.extract (raw, boxCharPos + 1, NONE))
-              else scan (nextLine lineStart, seen + 1)
-          | NONE => scan (nextLine lineStart, seen)
+          let
+            val e = lineEnd lineStart
+            val contentStart = stripQuotes (lineStart, e)
+            val lineStr = MdBlocks.expandLead (String.substring (raw, contentStart, e - contentStart))
+            val nxt = nextLine e
+          in
+            case fenceOpt of
+              SOME (fch, fcnt) =>
+                if MdBlocks.closesFence ((fch, fcnt, 0, ""), lineStr) then
+                  scan (nxt, seen, NONE)
+                else scan (nxt, seen, fenceOpt)
+            | NONE =>
+                (case MdBlocks.fence lineStr of
+                   SOME (fch, fcnt, _, _) => scan (nxt, seen, SOME (fch, fcnt))
+                 | NONE =>
+                     (case isTaskAt (contentStart, e) of
+                        SOME boxCharPos =>
+                          if seen = targetLocalIdx then
+                            SOME (String.substring (raw, 0, boxCharPos) ^ replacement ^ String.extract (raw, boxCharPos + 1, NONE))
+                          else scan (nxt, seen + 1, NONE)
+                      | NONE => scan (nxt, seen, NONE)))
+          end
     in
-      scan (0, 0)
+      scan (0, 0, NONE)
     end
 
   fun setTaskChecked (d : doc, taskIdx : int, checked : bool) : doc =
@@ -456,7 +484,10 @@ struct
           val cols = List.length header
           val () = if colIdx < 0 orelse colIdx >= cols then patchErr (MdPos.Patch, "PT05", "table column out of range") else ()
           fun repAt (i, v, xs) =
-            List.tabulate (List.length xs, fn k => if k = i then v else List.nth (xs, k))
+            let
+              fun go (_, []) = []
+                | go (k, x :: rest) = if k = i then v :: rest else x :: go (k + 1, rest)
+            in go (0, xs) end
           val (header', rows') =
             if rowIdx = ~1 then (repAt (colIdx, cell, header), rows)
             else if rowIdx >= 0 andalso rowIdx < List.length rows then
@@ -509,23 +540,48 @@ struct
                        Substring.size suf >= 2
                        andalso MdUnicode.normalizeLabel (Substring.string (Substring.triml 1 pref)) = norm)
         end
-      val updatedLines =
-        List.map (fn l =>
-          if not (!replaced) andalso isTargetDef l then
-            (replaced := true; Ascii.trimRightWith (fn c => c = #"\n" orelse c = #"\r") newLine)
-          else l) cleanLs
+      fun mapOutsideFences ([], _, acc) = List.rev acc
+        | mapOutsideFences (l :: rest, fenceOpt : (char * int) option, acc) =
+            let val expanded = MdBlocks.expandLead l in
+              case fenceOpt of
+                SOME (fch, fcnt) =>
+                  let val nextF = if MdBlocks.closesFence ((fch, fcnt, 0, ""), expanded) then NONE else fenceOpt in
+                    mapOutsideFences (rest, nextF, l :: acc)
+                  end
+              | NONE =>
+                  (case MdBlocks.fence expanded of
+                     SOME (fch, fcnt, _, _) => mapOutsideFences (rest, SOME (fch, fcnt), l :: acc)
+                   | NONE =>
+                       if not (!replaced) andalso isTargetDef l then
+                         (replaced := true;
+                          mapOutsideFences (rest, NONE, Ascii.trimRightWith (fn c => c = #"\n" orelse c = #"\r") newLine :: acc))
+                       else mapOutsideFences (rest, NONE, l :: acc))
+            end
+      val updatedLines = mapOutsideFences (cleanLs, NONE, [])
     in
       if !replaced then
         parseWith (#cfg d) (String.concatWith nl updatedLines ^ nl)
       else
         let
-          val sep = if #footerTrivia d = "" then nl else ""
-          val newFooter = #footerTrivia d ^ sep ^ newLine
+          val ft = #footerTrivia d
+          val bsFixed =
+            if ft = "" then
+              case List.rev (#blocks d) of
+                last :: r => List.rev (MdCst.ensureTrailingNl (nl, last) :: r)
+              | [] => []
+            else #blocks d
+          val sep =
+            if ft = "" then (if List.null bsFixed then "" else nl)
+            else
+              let val lastCh = String.sub (ft, String.size ft - 1) in
+                if lastCh = #"\n" orelse lastCh = #"\r" then "" else nl
+              end
+          val newFooter = ft ^ sep ^ newLine
         in
           {
             cfg = #cfg d, source = #source d, bomBytes = #bomBytes d,
             defaultLineEnding = nl, frontmatter = #frontmatter d,
-            blocks = #blocks d, footerTrivia = newFooter, footerSpan = NONE,
+            blocks = bsFixed, footerTrivia = newFooter, footerSpan = NONE,
             insertedCount = #insertedCount d + 1, deletedCount = #deletedCount d,
             fmTouched = #fmTouched d
           }
@@ -547,7 +603,22 @@ struct
                        Substring.size suf >= 2
                        andalso MdUnicode.normalizeLabel (Substring.string (Substring.triml 1 pref)) = norm)
         end
-      val kept = List.filter (not o isTargetDef) cleanLs
+      fun filterOutsideFences ([], _, acc) = List.rev acc
+        | filterOutsideFences (l :: rest, fenceOpt : (char * int) option, acc) =
+            let val expanded = MdBlocks.expandLead l in
+              case fenceOpt of
+                SOME (fch, fcnt) =>
+                  let val nextF = if MdBlocks.closesFence ((fch, fcnt, 0, ""), expanded) then NONE else fenceOpt in
+                    filterOutsideFences (rest, nextF, l :: acc)
+                  end
+              | NONE =>
+                  (case MdBlocks.fence expanded of
+                     SOME (fch, fcnt, _, _) => filterOutsideFences (rest, SOME (fch, fcnt), l :: acc)
+                   | NONE =>
+                       if isTargetDef l then filterOutsideFences (rest, NONE, acc)
+                       else filterOutsideFences (rest, NONE, l :: acc))
+            end
+      val kept = filterOutsideFences (cleanLs, NONE, [])
     in
       parseWith (#cfg d) (String.concatWith nl kept ^ (if List.null kept then "" else nl))
     end
@@ -582,6 +653,11 @@ struct
         | MdAst.Table {align, header, rows, span} =>
             MdAst.Table {align = align, header = List.map (List.map mapI) header,
                          rows = List.map (List.map (List.map mapI)) rows, span = span}
+        | MdAst.DefList {entries, span} =>
+            MdAst.DefList {entries = List.map (fn e =>
+              {term = List.map mapI (#term e),
+               definitions = List.map (List.map mapB) (#definitions e),
+               span = #span e}) entries, span = span}
         | other => other
       val bs' =
         List.map (fn cb =>
@@ -614,10 +690,15 @@ struct
       val minLvl = List.foldl (fn (e, m) => Int.min (#level e, m)) 6 entries
       val nl = #defaultLineEnding d
       val tocBody =
-        String.concatWith nl (List.map (fn e =>
-          let val ind = CharVector.tabulate (Int.max (0, (#level e - minLvl) * 2), fn _ => #" ") in
-            ind ^ "- [" ^ #text e ^ "](#" ^ #slug e ^ ")"
-          end) entries)
+        let
+          fun escTocText s =
+            String.translate (fn #"\\" => "\\\\" | #"[" => "\\[" | #"]" => "\\]" | c => String.str c) s
+        in
+          String.concatWith nl (List.map (fn e =>
+            let val ind = CharVector.tabulate (Int.max (0, (#level e - minLvl) * 2), fn _ => #" ") in
+              ind ^ "- [" ^ escTocText (#text e) ^ "](#" ^ #slug e ^ ")"
+            end) entries)
+        end
       val full = toString d
       val openMark = "<!-- TOC -->"
       val closeMark = "<!-- /TOC -->"

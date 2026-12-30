@@ -537,11 +537,209 @@ struct
           end)
     end
 
+  fun testAuditHardeningRegressions () =
+    let
+      val g0 = Random.fromSeed 0wx13572468
+
+      (* 1. LlmConfig: numHeads=0 raises InvalidArgument (not Div), plus softcap/window/intermediate validation *)
+      val zeroHeadsJson = Json.encode (Json.Object [
+        ("model_type", Json.String "llama"),
+        ("vocab_size", jInt 8),
+        ("hidden_size", jInt 8),
+        ("num_hidden_layers", jInt 1),
+        ("num_attention_heads", jInt 0)
+      ])
+      val zeroWinJson = Json.encode (Json.Object [
+        ("model_type", Json.String "mistral"),
+        ("vocab_size", jInt 8),
+        ("hidden_size", jInt 8),
+        ("num_hidden_layers", jInt 1),
+        ("num_attention_heads", jInt 2),
+        ("sliding_window", jInt 0)
+      ])
+      val badSoftcapJson = Json.encode (Json.Object [
+        ("model_type", Json.String "gemma2"),
+        ("vocab_size", jInt 8),
+        ("hidden_size", jInt 8),
+        ("num_hidden_layers", jInt 1),
+        ("num_attention_heads", jInt 2),
+        ("attn_logit_softcapping", Json.Number "0.0")
+      ])
+
+      (* 2. LlmKvCache: huge maxSeqLen raises LimitExceeded, KvQ8_0 stays finite on 1e6, CoW preserves original *)
+      val kHuge = T.tabulate D.f32 ([1, 1, 4], fn [_, _, d] => r32 (if d = 0 then 1.0e6 else ~1.0e6) | _ => r32 0.0)
+      val cQ8 = KV.append 0 (kHuge, kHuge)
+                  (KV.create {numLayers = 1, numKvHeads = 1, headDim = 4, maxSeqLen = 4, kvDtype = KV.KvQ8_0})
+      val (rkHuge, _) = KV.getLayer 0 cQ8
+      val q8HugeFin = List.all (fn x => Real.isFinite (r32To64 x)) (T.toList rkHuge)
+
+      val cBase0 = KV.create {numLayers = 1, numKvHeads = 1, headDim = 2, maxSeqLen = 4, kvDtype = KV.KvF32}
+      val tA = T.fromList D.f32 ([1, 1, 2], List.map r32 [1.0, 2.0])
+      val tB = T.fromList D.f32 ([1, 1, 2], List.map r32 [3.0, 4.0])
+      val tC = T.fromList D.f32 ([1, 1, 2], List.map r32 [9.0, 10.0])
+      val cBase1 = KV.append 0 (tA, tA) cBase0
+      val cBase2 = KV.append 0 (tB, tB) cBase1
+      val cBranch = KV.append 0 (tC, tC) (KV.truncateTo 1 cBase2)
+      val (kOrig2, _) = KV.getLayer 0 cBase2
+      val (kBr2, _) = KV.getLayer 0 cBranch
+
+      (* 3. LlmSampler: Keskar et al. negative repetitionPenalty, -inf logitBias ban, NaN+finite, Mirostat fallback *)
+      val negLogits = T.fromList D.f32 ([2], List.map r32 [~1.0, ~1.5])
+      val repCfg : Samp.config = {
+        greedy = true, temperature = 1.0, topK = 0, topP = 1.0, minP = 0.0, typicalP = 1.0,
+        mirostatV2 = NONE, repetitionPenalty = 2.0, frequencyPenalty = 0.0,
+        presencePenalty = 0.0, penaltyLastN = 4, logitBias = []
+      }
+      (* Token 0 has logit -1.0; seen in history -> -1.0 * 2.0 = -2.0 < -1.5, so token 1 wins! *)
+      val (tokNegRep, _) = Samp.sample repCfg
+        {logits = negLogits, history = Vector.fromList [0], mirostatState = NONE, grammarMask = NONE} g0
+      (* Token 0 has logit +2.0; seen in history -> 2.0 / 2.0 = 1.0 < 1.5, so token 1 wins! *)
+      val posLogits = T.fromList D.f32 ([2], List.map r32 [2.0, 1.5])
+      val (tokPosRep, _) = Samp.sample repCfg
+        {logits = posLogits, history = Vector.fromList [0], mirostatState = NONE, grammarMask = NONE} g0
+      (* -inf logitBias bans token 0 *)
+      val banCfg : Samp.config = {
+        greedy = true, temperature = 1.0, topK = 0, topP = 1.0, minP = 0.0, typicalP = 1.0,
+        mirostatV2 = NONE, repetitionPenalty = 1.0, frequencyPenalty = 0.0,
+        presencePenalty = 0.0, penaltyLastN = 0, logitBias = [(0, Real.negInf)]
+      }
+      val (tokBanned, _) = Samp.sample banCfg
+        {logits = posLogits, history = Vector.fromList [], mirostatState = NONE, grammarMask = NONE} g0
+      (* Mixed NaN + finite logit picks finite token *)
+      val nanMix = T.fromList D.f32 ([3], [r32 (0.0 / 0.0), r32 ~5.0, r32 (0.0 / 0.0)])
+      val (tokNanMix, _) = Samp.sample Samp.greedyConfig
+        {logits = nanMix, history = Vector.fromList [], mirostatState = NONE, grammarMask = NONE} g0
+      val allNegInf = T.fromList D.f32 ([2], [Real32.negInf, Real32.negInf])
+      val allNan = T.fromList D.f32 ([2], [r32 (0.0 / 0.0), r32 (0.0 / 0.0)])
+      (* MirostatV2 + typicalP < 1.0 with extreme negative mu falls back to max-prob token 0 *)
+      val mirFallCfg : Samp.config = {
+        greedy = false, temperature = 1.0, topK = 0, topP = 1.0, minP = 0.0, typicalP = 0.9,
+        mirostatV2 = SOME {tau = 2.0, eta = 0.1},
+        repetitionPenalty = 1.0, frequencyPenalty = 0.0, presencePenalty = 0.0,
+        penaltyLastN = 0, logitBias = []
+      }
+      val (tokMirFall, _) = Samp.sample mirFallCfg
+        {logits = T.fromList D.f32 ([3], List.map r32 [4.0, 1.0, 0.0]),
+         history = Vector.fromList [], mirostatState = SOME (ref ~10.0), grammarMask = NONE} g0
+
+      (* 4. LlmRuntime: YaRN & Llama3 RoPE prefill==decode parity, KV mismatch & generate bounds *)
+      val cfgYarn : Cfg.t = {
+        arch = Cfg.Llama, vocabSize = 8, hiddenSize = 8, intermediateSize = 12,
+        numLayers = 2, numHeads = 2, numKvHeads = 1, headDim = 4,
+        maxPositionEmbeddings = 16, rmsNormEps = 1.0e~5, ropeTheta = 10000.0,
+        ropeLayout = NnAttention.SplitHalf,
+        ropeScaling = NnAttention.YaRN {factor = 2.0, origMaxPos = 8, betaFast = 32.0, betaSlow = 1.0, mscale = 1.0},
+        partialRotaryFactor = 1.0, slidingWindow = NONE, slidingWindowEvery = NONE,
+        attnLogitSoftcap = NONE, finalLogitSoftcap = NONE,
+        embedScale = 1.0, normOffset = 0.0, qkvBias = false, mlpBias = false,
+        tieWordEmbeddings = false, numExperts = NONE, numExpertsPerTok = NONE,
+        sharedExpertIntermediateSize = NONE, normTopkProb = true,
+        parallelResidual = false, hasPrePostNorm = false,
+        bosTokenId = SOME 1, eosTokenIds = [2]
+      }
+      val mYarn = RT.fromWeightMap cfgYarn NONE (buildWeightsForCfg cfgYarn)
+      val (yPre, _) = RT.forward (mYarn, RT.newKvCache KV.KvF32 16 mYarn, [1, 3, 5])
+      val (_, yKv1) = RT.forward (mYarn, RT.newKvCache KV.KvF32 16 mYarn, [1, 3])
+      val (yInc, _) = RT.forward (mYarn, yKv1, [5])
+
+      val cfgL3 : Cfg.t = {
+        arch = Cfg.Llama, vocabSize = 8, hiddenSize = 8, intermediateSize = 12,
+        numLayers = 2, numHeads = 2, numKvHeads = 1, headDim = 4,
+        maxPositionEmbeddings = 16, rmsNormEps = 1.0e~5, ropeTheta = 10000.0,
+        ropeLayout = NnAttention.SplitHalf,
+        ropeScaling = NnAttention.Llama3 {factor = 4.0, lowFreqFactor = 1.0, highFreqFactor = 4.0, origMaxPos = 8},
+        partialRotaryFactor = 1.0, slidingWindow = NONE, slidingWindowEvery = NONE,
+        attnLogitSoftcap = NONE, finalLogitSoftcap = NONE,
+        embedScale = 1.0, normOffset = 0.0, qkvBias = false, mlpBias = false,
+        tieWordEmbeddings = false, numExperts = NONE, numExpertsPerTok = NONE,
+        sharedExpertIntermediateSize = NONE, normTopkProb = true,
+        parallelResidual = false, hasPrePostNorm = false,
+        bosTokenId = SOME 1, eosTokenIds = [2]
+      }
+      val mL3 = RT.fromWeightMap cfgL3 NONE (buildWeightsForCfg cfgL3)
+      val (l3Pre, _) = RT.forward (mL3, RT.newKvCache KV.KvF32 16 mL3, [1, 3, 5])
+      val (_, l3Kv1) = RT.forward (mL3, RT.newKvCache KV.KvF32 16 mL3, [1, 3])
+      val (l3Inc, _) = RT.forward (mL3, l3Kv1, [5])
+
+      (* Huge maxTokens does not overflow cacheCap *)
+      val genBigCap = RT.generate {
+        model = mYarn, prompt = [1], maxTokens = 1073741820, stopTokens = [],
+        sampler = Samp.greedyConfig, kvDtype = KV.KvF32, rng = g0,
+        onToken = SOME (fn _ => false)
+      }
+
+      (* Path traversal in sharded safetensors index.json *)
+      val travDir = "/tmp/test_llm_trav_dir"
+      fun rmRf d = ignore (OS.Process.system ("rm -rf '" ^ d ^ "'"))
+      fun writeStr (path, s) =
+        let val os = TextIO.openOut path
+        in TextIO.output (os, s); TextIO.closeOut os end
+      val () = rmRf travDir
+      val () = OS.FileSys.mkDir travDir
+      val () = writeStr (travDir ^ "/config.json", Json.encode (Json.Object [
+        ("model_type", Json.String "llama"),
+        ("vocab_size", jInt 8), ("hidden_size", jInt 8),
+        ("num_hidden_layers", jInt 1), ("num_attention_heads", jInt 2)
+      ]))
+      val () = writeStr (travDir ^ "/model.safetensors.index.json", Json.encode (Json.Object [
+        ("weight_map", Json.Object [("token_embd.weight", Json.String "../escape.safetensors")])
+      ]))
+    in
+      check ("LlmKvCache KvQ8_0 huge values finite & CoW prefix rollback preserves original",
+        q8HugeFin
+        andalso f32Approx (1.0e~6, T.slice (kOrig2, [T.All, T.Idx 1]), T.slice (tB, [T.All, T.Idx 0]))
+        andalso f32Approx (1.0e~6, T.slice (kBr2, [T.All, T.Idx 1]), T.slice (tC, [T.All, T.Idx 0])));
+      check ("LlmSampler Keskar negative/positive repPenalty, -inf ban, NaN+finite, Mirostat fallback",
+        tokNegRep = 1 andalso tokPosRep = 1 andalso tokBanned = 1
+        andalso tokNanMix = 1 andalso tokMirFall = 0);
+      check ("LlmRuntime YaRN & Llama3 RoPE prefill==decode & huge maxTokens no overflow",
+        f32Approx (2.0e~5, yPre, yInc)
+        andalso f32Approx (2.0e~5, l3Pre, l3Inc)
+        andalso List.length (#tokens genBigCap) <= 1);
+      Expect.raises ("LlmConfig numHeads=0 raises InvalidArgument not Div", isErr E.InvalidArgument,
+        fn () => ignore (Cfg.fromHfJson zeroHeadsJson));
+      Expect.raises ("LlmConfig slidingWindow=0 raises InvalidArgument", isErr E.InvalidArgument,
+        fn () => ignore (Cfg.fromHfJson zeroWinJson));
+      Expect.raises ("LlmConfig softcap=0 raises InvalidArgument", isErr E.InvalidArgument,
+        fn () => ignore (Cfg.fromHfJson badSoftcapJson));
+      Expect.raises ("LlmKvCache huge maxSeqLen raises LimitExceeded", isErr E.LimitExceeded,
+        fn () => ignore (KV.create {numLayers = 2, numKvHeads = 4, headDim = 64,
+                                    maxSeqLen = 1073741823, kvDtype = KV.KvF32}));
+      Expect.raises ("LlmSampler all -inf logits raises NumericalError", isErr E.NumericalError,
+        fn () => ignore (Samp.sample Samp.greedyConfig
+          {logits = allNegInf, history = Vector.fromList [], mirostatState = NONE, grammarMask = NONE} g0));
+      Expect.raises ("LlmSampler all NaN logits raises NumericalError", isErr E.NumericalError,
+        fn () => ignore (Samp.sample Samp.greedyConfig
+          {logits = allNan, history = Vector.fromList [], mirostatState = NONE, grammarMask = NONE} g0));
+      Expect.raises ("LlmSampler invalid mirostat eta=0 raises InvalidArgument", isErr E.InvalidArgument,
+        fn () => ignore (Samp.sample {
+          greedy = false, temperature = 1.0, topK = 0, topP = 1.0, minP = 0.0, typicalP = 1.0,
+          mirostatV2 = SOME {tau = 2.0, eta = 0.0},
+          repetitionPenalty = 1.0, frequencyPenalty = 0.0, presencePenalty = 0.0,
+          penaltyLastN = 0, logitBias = []
+        } {logits = posLogits, history = Vector.fromList [], mirostatState = NONE, grammarMask = NONE} g0));
+      Expect.raises ("LlmRuntime forward rejects mismatched KV cache", isErr E.ShapeMismatch,
+        fn () =>
+          let val wrongKv = KV.create {numLayers = 1, numKvHeads = 1, headDim = 4, maxSeqLen = 8, kvDtype = KV.KvF32}
+          in ignore (RT.forward (mYarn, wrongKv, [1])) end);
+      Expect.raises ("LlmRuntime generate promptLen > maxPositionEmbeddings raises LimitExceeded", isErr E.LimitExceeded,
+        fn () => ignore (RT.generate {
+          model = mYarn, prompt = List.tabulate (17, fn _ => 1), maxTokens = 0, stopTokens = [],
+          sampler = Samp.greedyConfig, kvDtype = KV.KvF32, rng = g0, onToken = NONE
+        }));
+      Expect.raises ("loadSafetensorsDir rejects ../ path traversal", isErr E.FormatError,
+        fn () =>
+          (ignore (RT.loadSafetensorsDir L.defaultLimits travDir)
+           handle ex => (rmRf travDir; raise ex)));
+      rmRf travDir
+    end
+
   val tests =
     Test.describe "llm/runtime"
       [Test.it "config-kvcache-and-sampler" testConfigKvCacheAndSampler,
        Test.it "all-10-families-prefill-decode-and-generate" testAll10FamiliesPrefillDecodeAndGenerate,
-       Test.it "loadGguf-loadSafetensorsDir-and-NnCheckpoint" testGgufSafetensorsLoadAndCheckpoint]
+       Test.it "loadGguf-loadSafetensorsDir-and-NnCheckpoint" testGgufSafetensorsLoadAndCheckpoint,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure LlmRuntimeTestsMain =

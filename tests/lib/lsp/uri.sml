@@ -20,7 +20,14 @@ struct
      check ("lone surrogate preserved",path U.Windows "file:///C:/bad%ED%A0%80.sml"=SOME "C:/bad\237\160\128.sml");
      check ("WTF8 round trip",U.original (U.fromPath (U.Windows,"C:\\bad\237\160\128.sml"))="file:///C:/bad%ED%A0%80.sml");
      check ("native Windows drive path",U.original (U.fromPath (U.Windows,"c:\\a b.sml"))="file:///c:/a%20b.sml");
-     check ("POSIX URI round trip",path U.Posix (U.original (U.fromPath (U.Posix,"/tmp/a b#%+.sml")))=SOME "/tmp/a b#%+.sml"))
+     check ("POSIX URI round trip",path U.Posix (U.original (U.fromPath (U.Posix,"/tmp/a b#%+.sml")))=SOME "/tmp/a b#%+.sml");
+     check ("root dot normalization preserves slash",
+       key U.Posix "file:///."=SOME "/"
+       andalso key U.Posix "file:///./."=SOME "/"
+       andalso key U.Windows "file:///c:/."=SOME "C:/"
+       andalso key U.Windows "file://Server/."=SOME "//server/");
+     check ("Windows UNC fromPath round trip",
+       path U.Windows (U.original (U.fromPath (U.Windows,"\\\\Server\\Share\\a b.sml")))=SOME "//Server/Share/a b.sml"))
   fun virtualAndInvalid () =
     (check ("unsaved URI",path U.Posix "untitled:Untitled-1"=NONE);
      check ("cell URI",path U.Posix "vscode-notebook-cell:/tmp/a.ipynb#cell1"=NONE);
@@ -34,7 +41,16 @@ struct
      check ("relative native path",invalid (fn () => ignore (U.fromPath (U.Posix,"relative.sml"))));
      check ("old synthetic drive path is refused",invalid (fn () => ignore (U.fromPath (U.Windows,"/C:/a"))));
      check ("drive relative alias is refused",invalid (fn () => ignore (U.fromPath (U.Windows,"/C:relative"))));
-     check ("ambiguous Windows rooted path is refused",invalid (fn () => ignore (U.fromPath (U.Windows,"/tmp/a")))) )
+     check ("ambiguous Windows rooted path is refused",invalid (fn () => ignore (U.fromPath (U.Windows,"/tmp/a"))));
+     check ("malformed Windows UNC paths refused",
+       invalid (fn () => ignore (U.fromPath (U.Windows,"\\\\")))
+       andalso invalid (fn () => ignore (U.fromPath (U.Windows,"\\\\Server")))
+       andalso invalid (fn () => ignore (U.fromPath (U.Windows,"\\\\Server\\")))
+       andalso invalid (fn () => ignore (U.fromPath (U.Windows,"///C:/a")))
+       andalso invalid (fn () => ignore (U.fromPath (U.Windows,"//user@host/share")))
+       andalso invalid (fn () => ignore (U.fromPath (U.Windows,"//host:80/share"))));
+     check ("colon in file URI host refused",
+       invalid (fn () => ignore (U.native (U.Windows,U.parse "file://host:80/share/a")))) )
 end
 structure LspUriTestMain = Main (struct
   val name="lsp-uri"

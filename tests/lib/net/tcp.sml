@@ -85,6 +85,9 @@ struct
     in
       raisesKind ("a read after close", NetError.Closed, fn () => NetConn.readVec (c, 1));
       raisesKind ("a write after close", NetError.Closed, fn () => NetConn.writeString (c, "x"));
+      raisesKind ("empty write after close", NetError.Closed, fn () => NetConn.write (c, []));
+      raisesKind ("empty writeArr after close", NetError.Closed, fn () => NetConn.writeArr (c, Word8ArraySlice.full (Word8Array.array (0, 0w0))));
+      raisesKind ("empty writeAll after close", NetError.Closed, fn () => NetConn.writeAll (c, []));
       check ("close twice does nothing", (NetConn.close c; true));
       NetConn.close s;
       NetConn.closeListener l;
@@ -133,6 +136,15 @@ struct
       check ("the byte was kept for a later read", text got = "x");
       check ("a write that cannot finish times out, saying what moved", moved >= 0 andalso moved < 1048576);
       raisesKind ("accept by a deadline", NetError.TimedOut, fn () => NetConn.accept' (l, NetDeadline.after (Time.fromMilliseconds 20)));
+      raisesKind ("connect with past deadline fails untried", NetError.TimedOut,
+                  fn () => Tcp.connect' {remote = hd (NetConn.listenerAddresses l), source = NONE,
+                                         deadline = NetDeadline.now (), settings = []});
+      raisesKind ("connectHost with past deadline fails untried", NetError.TimedOut,
+                  fn () => Tcp.connectHost' {host = "localhost",
+                                             port = valOf (SockAddr.port (hd (NetConn.listenerAddresses l))),
+                                             resolver = NetResolver.system, family = NetResolver.AnyFamily,
+                                             deadline = NetDeadline.now (), attemptDelay = Tcp.defaultAttemptDelay,
+                                             settings = []});
       closeAll p
     end
 
@@ -146,6 +158,9 @@ struct
       check ("keepAlive", NetConn.get (c, SockOpt.keepAlive));
       NetConn.set (c, SockOpt.linger, SOME (Time.fromSeconds 2));
       check ("linger", NetConn.get (c, SockOpt.linger) = SOME (Time.fromSeconds 2));
+      NetConn.set (c, SockOpt.linger, SOME (Time.fromSeconds ~1));
+      check ("negative linger clamps to 0 instead of off", NetConn.get (c, SockOpt.linger) = SOME Time.zeroTime);
+      NetConn.set (c, SockOpt.linger, NONE);
       check ("no error waits", NetConn.get (c, SockOpt.pendingError) = NONE);
       check ("the listener's address is reusable", NetConn.getListener (l, SockOpt.reuseAddress));
       check ("info, where the system gives it",
@@ -240,11 +255,88 @@ struct
       val () = raisesKind ("B16: NetStream.readAll enforces maxBytes", NetError.LimitExceeded,
                            fn () => NetStream.readAll {maxBytes = 4} (NetConn.toStream s2))
       val () = closeAll p2
+      (* Regression tests for NetStream bounds, OOM safety, KMP until, flush recovery, and >1024 slices *)
+      val (sMax, _) = NetStream.scripted [Byte.stringToBytes "ok"]
+      val maxRead = NetStream.readAll {maxBytes = valOf Int.maxInt} sMax
+      val (sOom, _) = NetStream.scripted [Byte.stringToBytes "short"]
+      val rOom = NetStream.Reader.new (sOom, 8)
+      val peeked = NetStream.Reader.peek (rOom, 1000000000)
+      val exactFail =
+        (ignore (NetStream.Reader.exactly (rOom, 1000000000)); ~1)
+        handle NetError.Error {kind = NetError.UnexpectedEnd, transferred, ...} => transferred
+      val (sKmp, _) = NetStream.scripted [Byte.stringToBytes "aaaaaaaaaaaaaaaaaaaabTAIL"]
+      val rKmp = NetStream.Reader.new (sKmp, 4)
+      val kmpDelim = Byte.stringToBytes "aaaaaaaaaaaaaaaaaab"
+      val kmpFound = NetStream.Reader.until (rKmp, kmpDelim, valOf Int.maxInt)
+      val (sNeg, _) = NetStream.scripted [Byte.stringToBytes "x\n"]
+      val rNeg = NetStream.Reader.new (sNeg, 4)
+      val lineNegDom = (ignore (NetStream.Reader.line (rNeg, ~1)); false) handle Domain => true | _ => false
+      val untilNegDom = (ignore (NetStream.Reader.until (rNeg, Byte.stringToBytes "\n", ~1)); false) handle Domain => true | _ => false
+      (* Writer.flush preserves unsent buffered bytes on partial TimedOut failure *)
+      val failOnce = ref true
+      val sentChunks = ref ([] : Word8Vector.vector list)
+      val flakyStream = NetStream.make {
+        name = "flaky",
+        read = fn _ => 0,
+        write = fn slices =>
+          let val v = Word8VectorSlice.concat slices
+          in
+            if !failOnce then
+              (failOnce := false;
+               sentChunks := Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME 2)) :: !sentChunks;
+               raise NetError.Error {kind = NetError.TimedOut, operation = "write", address = NONE, transferred = 2})
+            else (sentChunks := v :: !sentChunks; Word8Vector.length v)
+          end,
+        shutdownWrite = fn () => (),
+        close = fn () => (),
+        setReadDeadline = fn _ => (),
+        setWriteDeadline = fn _ => ()
+      }
+      val fw = NetStream.Writer.new (flakyStream, 16)
+      val () = NetStream.Writer.writeString (fw, "abcdef")
+      val firstFlushTimedOut =
+        (NetStream.Writer.flush fw; false)
+        handle NetError.Error {kind = NetError.TimedOut, transferred = 2, ...} => true | _ => false
+      val leftAfterFail = NetStream.Writer.buffered fw
+      val () = NetStream.Writer.flush fw
+      val flushRecovered = Byte.bytesToString (Word8Vector.concat (List.rev (!sentChunks)))
+      (* writeAll on 0-returning stream raises UnexpectedEnd instead of spinning forever *)
+      val zeroWriteStream = NetStream.make {
+        name = "zero",
+        read = fn _ => 0,
+        write = fn _ => 0,
+        shutdownWrite = fn () => (),
+        close = fn () => (),
+        setReadDeadline = fn _ => (),
+        setWriteDeadline = fn _ => ()
+      }
+      val zeroWriteRej =
+        (NetStream.writeString (zeroWriteStream, "abc"); false)
+        handle NetError.Error {kind = NetError.UnexpectedEnd, ...} => true | _ => false
+      (* NetConn.write handles > 1024 slices without Subscript *)
+      val p3 as (_, c3, _) = pair lo4
+      val manySlices = List.tabulate (1200, fn _ => str "a")
+      val nMany = NetConn.write (c3, manySlices)
+      val () = closeAll p3
     in
       check ("the writer held the bytes", held = 31);
       check ("lines", first = SOME "GET / HTTP/1.1" andalso second = SOME "Host: x" andalso blank = SOME "");
       check ("a length", text body = "BODY");
       check ("a limit", Word8Vector.length rest <= 3);
+      check ("readAll with maxBytes=Int.maxInt does not overflow", text maxRead = "ok");
+      check ("Reader.peek/exactly with huge length do not OOM", text peeked = "short" andalso exactFail = 5);
+      check ("Reader.until handles KMP (>16B delim) and max=Int.maxInt",
+             Option.map text kmpFound = SOME "aa");
+      check ("Reader.line/until reject negative max with Domain", lineNegDom andalso untilNegDom);
+      check ("Writer.flush retains unsent bytes across partial TimedOut",
+             firstFlushTimedOut andalso leftAfterFail = 4
+             andalso NetStream.Writer.buffered fw = 0
+             andalso flushRecovered = "abcdef");
+      check ("writeAll rejects 0-byte progress instead of spinning", zeroWriteRej);
+      check ("NetConn.write handles >1024 slices safely", nMany > 0);
+      check ("Icmp.checksum RFC 1071 empty and example",
+             Icmp.checksum (Word8Vector.fromList []) = 0wxFFFF
+             andalso Icmp.checksum (Word8Vector.fromList [0wx08, 0w0, 0w0, 0w0, 0w0, 0w1, 0w0, 0w1]) = 0wxF7FD);
       closeAll p
     end
 
@@ -296,13 +388,16 @@ struct
       val a = NetBuffer.take p
       val b = NetBuffer.take p
       val () = NetBuffer.give (p, a)
+      val () = NetBuffer.give (p, a) (* duplicate give must be ignored to prevent aliasing *)
       val () = NetBuffer.give (p, b)
       val () = NetBuffer.give (p, Word8Array.array (NetBuffer.size p, 0w0))
       val again = NetBuffer.take p
+      val again2 = NetBuffer.take p
     in
       check ("at least the size asked for", Word8Array.length a >= 1000 andalso NetBuffer.size p = Word8Array.length a);
       check ("at least the length that never moves", NetBuffer.size p >= NetBuffer.stableSize ());
-      check ("no more than count kept", NetBuffer.available p = 1);
+      check ("no more than count kept and duplicate give prevented aliasing",
+             NetBuffer.available p = 0 andalso again <> again2);
       check ("an array used again", again = b orelse again = a);
       Expect.raises ("a negative size", fn Size => true | _ => false, fn () => NetBuffer.pool {size = ~1, count = 1})
     end

@@ -138,7 +138,7 @@ struct
                 else
                   (ax, fa, bx, fb, c1, fc1)
               val tol1 = 2.0 * epsMach * Real.abs b2 + 0.5 * tol0
-              val xm = 0.5 * (c2 - b2)
+              val xm = 0.5 * c2 - 0.5 * b2
             in
               if Real.abs xm <= tol1 orelse Real.== (fb2, 0.0) then
                 {root = b2, value = fb2, iterations = iter, converged = true}
@@ -209,7 +209,7 @@ struct
                 v : real, fv : real,
                 d : real, e : real) : min1d_result =
         let
-          val xm = 0.5 * (lo + hi)
+          val xm = 0.5 * lo + 0.5 * hi
           val tol1 = 2.0 * epsMach * Real.abs x + 0.5 * tol0
           val tol2 = 2.0 * tol1
         in
@@ -466,13 +466,25 @@ struct
             val () = fillNormal 0
             val rhs = Vector.tabulate (dim, fn j => Array.sub (negGrad, j))
             val gradInf = vecNormInf rhs
+            val (maxDiag, traceA) =
+              let
+                fun lp (j, md, tr) =
+                  if j >= dim then (md, tr)
+                  else
+                    let val dj = Array.sub (aData, j * dim + j)
+                    in lp (j + 1, Real.max (md, dj), tr + dj) end
+              in lp (0, 0.0, 0.0) end
+            val jacFrob = Math.sqrt (Real.max (0.0, traceA))
+            val rNorm = vecNorm2 r
+            val gradScale = Real.max (1.0e~300, rNorm * jacFrob)
+            val diagFloor = Real.max (1.0e~12 * maxDiag, 1.0e~300)
           in
-            if gradInf < 1.0e~15 then
+            if Real.== (jacFrob, 0.0) orelse gradInf <= 1.0e~15 * gradScale then
               {params = u, objective = 0.5 * sse, iterations = iter, converged = true}
             else
               let
                 fun tryStep (tries : int, lam : real) : (real vector * real vector * real * real) option =
-                  if tries >= 10 orelse lam > 1.0e12 then NONE
+                  if tries >= 20 orelse lam > 1.0e16 then NONE
                   else
                     let
                       val mat = RealArray.tabulate (dim * dim, fn k =>
@@ -481,7 +493,7 @@ struct
                           val col = k mod dim
                           val base = Array.sub (aData, k)
                         in
-                          if row = col then base + lam * Real.max (1.0, base)
+                          if row = col then base + lam * (if base > diagFloor then base else diagFloor)
                           else base
                         end)
                       val rhsArr = RealArray.tabulate (dim, fn i => Vector.sub (rhs, i))
@@ -496,9 +508,15 @@ struct
                           let
                             val uCand = vecAdd (u, delta)
                             val rCand = residuals uCand
+                            val () =
+                              if Vector.length rCand <> nRes then
+                                MathError.raiseError (MathError.DimensionMismatch,
+                                  "Optimize.levenbergMarquardt",
+                                  "inconsistent residual vector length")
+                              else ()
                             val sseCand =
-                              if Vector.length rCand <> nRes then Real.posInf
-                              else vecSumSq rCand
+                              if isAllFiniteVec rCand then vecSumSq rCand
+                              else Real.posInf
                           in
                             if Real.isFinite sseCand andalso sseCand < sse then
                               SOME (uCand, rCand, sseCand, lam)
@@ -510,12 +528,12 @@ struct
                 case tryStep (0, lambda) of
                   NONE =>
                     {params = u, objective = 0.5 * sse, iterations = iter,
-                     converged = gradInf <= tol orelse Math.sqrt (sse * invN) <= tol}
+                     converged = gradInf <= tol * gradScale orelse Math.sqrt (sse * invN) <= tol}
                 | SOME (uNew, rNew, sseNew, lamUsed) =>
                     let
                       val stepMag = vecNormInf (Vector.tabulate (dim, fn j =>
                         Vector.sub (uNew, j) - Vector.sub (u, j)))
-                      val relImp = (sse - sseNew) / Real.max (1.0e~16, sse)
+                      val relImp = if sse <= 0.0 then 0.0 else (sse - sseNew) / sse
                     in
                       if stepMag < tol * (1.0 + vecNormInf u) andalso relImp < tol then
                         {params = uNew, objective = 0.5 * sseNew, iterations = iter + 1, converged = true}
@@ -829,7 +847,7 @@ struct
                           aJ, xJ, phiJ, gJ, dphiJ)
                   else if Real.abs dphiJ <= curThresh then
                     SOME (aJ, xJ, phiJ, gJ)
-                  else if dphiJ * (aHi - aLo) >= 0.0 then
+                  else if Real.== (dphiJ, 0.0) orelse (dphiJ > 0.0) = (aHi > aLo) then
                     zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ,
                           aLo, xLo, phiLo, gLo, dphiLo)
                   else
@@ -1185,108 +1203,6 @@ struct
           in
             if elim 0 andalso RealArray.all Real.isFinite inv then SOME inv
             else NONE
-          end
-      end
-
-  fun solveSmall (mat : RealArray.array, rhs : RealArray.array, sz : int) : RealArray.array option =
-    if sz = 0 then SOME (RealArray.array (0, 0.0))
-    else
-      let
-        val lu = RealArray.tabulate (sz * sz, fn i => RealArray.sub (mat, i))
-        val b = RealArray.tabulate (sz, fn i => RealArray.sub (rhs, i))
-        val maxScale =
-          let
-            fun lp (k, mx) =
-              if k >= sz * sz then mx
-              else lp (k + 1, Real.max (mx, Real.abs (RealArray.sub (lu, k))))
-          in lp (0, 0.0) end
-      in
-        if not (Real.isFinite maxScale) orelse maxScale <= 1.0e~300 then NONE
-        else
-          let
-            val epsPiv = 1.0e~14 * maxScale
-            fun elim col =
-              if col >= sz then true
-              else
-                let
-                  fun findPiv (r, bestR, bestV) =
-                    if r >= sz then (bestR, bestV)
-                    else
-                      let val v = Real.abs (RealArray.sub (lu, r * sz + col))
-                      in if v > bestV then findPiv (r + 1, r, v) else findPiv (r + 1, bestR, bestV) end
-                  val (pivRow, pivVal) = findPiv (col, col, ~1.0)
-                in
-                  if not (Real.isFinite pivVal) orelse pivVal <= epsPiv then false
-                  else
-                    let
-                      val () =
-                        if pivRow <> col then
-                          let
-                            fun sw j =
-                              if j >= sz then ()
-                              else
-                                let
-                                  val ia = col * sz + j
-                                  val ib = pivRow * sz + j
-                                  val t = RealArray.sub (lu, ia)
-                                in
-                                  RealArray.update (lu, ia, RealArray.sub (lu, ib));
-                                  RealArray.update (lu, ib, t);
-                                  sw (j + 1)
-                                end
-                            val tb = RealArray.sub (b, col)
-                          in
-                            sw col;
-                            RealArray.update (b, col, RealArray.sub (b, pivRow));
-                            RealArray.update (b, pivRow, tb)
-                          end
-                        else ()
-                      val piv = RealArray.sub (lu, col * sz + col)
-                      fun subRows r =
-                        if r >= sz then ()
-                        else
-                          let
-                            val fac = RealArray.sub (lu, r * sz + col) / piv
-                            fun subCols j =
-                              if j >= sz then ()
-                              else
-                                (RealArray.update (lu, r * sz + j,
-                                   RealArray.sub (lu, r * sz + j) - fac * RealArray.sub (lu, col * sz + j));
-                                 subCols (j + 1))
-                          in
-                            if not (Real.== (fac, 0.0)) then
-                              (subCols (col + 1);
-                               RealArray.update (b, r, RealArray.sub (b, r) - fac * RealArray.sub (b, col)))
-                            else ();
-                            subRows (r + 1)
-                          end
-                    in
-                      subRows (col + 1);
-                      elim (col + 1)
-                    end
-                end
-          in
-            if not (elim 0) then NONE
-            else
-              let
-                val x = RealArray.array (sz, 0.0)
-                fun bwd r =
-                  if r < 0 then ()
-                  else
-                    let
-                      val rowOff = r * sz
-                      fun sumCols (j, acc) =
-                        if j >= sz then acc
-                        else sumCols (j + 1, acc + RealArray.sub (lu, rowOff + j) * RealArray.sub (x, j))
-                      val v = (RealArray.sub (b, r) - sumCols (r + 1, 0.0)) / RealArray.sub (lu, rowOff + r)
-                    in
-                      RealArray.update (x, r, v);
-                      bwd (r - 1)
-                    end
-              in
-                bwd (sz - 1);
-                if RealArray.all Real.isFinite x then SOME x else NONE
-              end
           end
       end
 
@@ -1703,7 +1619,7 @@ struct
                               end
                           val () = fillA 0
                         in
-                          case solveSmall (aMat, rhs, twoK) of
+                          case solveSmallLu (aMat, rhs, twoK) of
                             NONE =>
                               let fun lp j = if j >= nFree then () else (RealArray.update (du, j, ~(RealArray.sub (rc, j)) * invTheta); lp (j + 1))
                               in lp 0 end
@@ -1897,7 +1813,7 @@ struct
                           SOME (aJ, xJ, phiJ, gJ)
                         else if phiJ > f0 + c1 * aJ * dphi0 orelse phiJ >= phiLo then
                           zoom (iter + 1, aLo, xLo, phiLo, gLo, dphiLo, aJ, xJ, phiJ, gJ, dphiJ)
-                        else if dphiJ * (aHi - aLo) >= 0.0 then
+                        else if Real.== (dphiJ, 0.0) orelse (dphiJ > 0.0) = (aHi > aLo) then
                           zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aLo, xLo, phiLo, gLo, dphiLo)
                         else
                           zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aHi, xHi, phiHi, gHi, dphiHi)
@@ -2017,14 +1933,17 @@ struct
               val lsRes =
                 if Real.isFinite dphi0 andalso dphi0 < 0.0 then
                   let
-                    val alphaBd = Real.max (1.0, maxFeasibleStep (x, p))
+                    val rawBd = maxFeasibleStep (x, p)
+                    val alphaBd = if usedHist then Real.max (1.0, rawBd) else rawBd
                     val alphaInit =
                       if usedHist then 1.0
                       else
                         let val pn = rvNorm2 p
-                        in if pn > 1.0 then Real.min (1.0, 1.0 / pn) else 1.0 end
+                        in if pn > 1.0 then Real.min (alphaBd, 1.0 / pn) else Real.min (alphaBd, 1.0) end
                   in
-                    boundedLineSearch (x, f, g, p, dphi0, alphaBd, alphaInit)
+                    if alphaBd > 0.0 then
+                      boundedLineSearch (x, f, g, p, dphi0, alphaBd, alphaInit)
+                    else NONE
                   end
                 else NONE
               val lsFinal =
@@ -2286,7 +2205,7 @@ struct
                   val pi = RealVector.sub (pRaw, i)
                   val vi = RealVector.sub (v, i)
                 in
-                  if pi * vi > 0.0 then pi else 0.0
+                  if (pi > 0.0 andalso vi > 0.0) orelse (pi < 0.0 andalso vi < 0.0) then pi else 0.0
                 end)
               val pvDot = rvDot (pProj, v)
               val (p, usedHist) =
@@ -2310,7 +2229,7 @@ struct
                 RealVector.tabulate (dim, fn i =>
                   let val zi = RealVector.sub (z, i)
                       val xii = RealVector.sub (xi, i)
-                  in if zi * xii > 0.0 then zi else 0.0 end)
+                  in if (zi > 0.0 andalso xii > 0.0) orelse (zi < 0.0 andalso xii < 0.0) then zi else 0.0 end)
 
               fun backtrack (dir : RealVector.vector, aInit : real) =
                 let
@@ -2477,7 +2396,7 @@ struct
                 let val pSteep = rvScale (~1.0, g)
                 in (pSteep, rvDot (g, pSteep), true) end
             val alphaInit =
-              if restarted orelse not (Real.isFinite prevSlopeAlpha) orelse prevSlopeAlpha <= 0.0 then
+              if restarted orelse not (Real.isFinite prevSlopeAlpha) orelse prevSlopeAlpha >= 0.0 then
                 let val gn = rvNorm2 g
                 in if gn > 1.0 then 1.0 / gn else 1.0 end
               else

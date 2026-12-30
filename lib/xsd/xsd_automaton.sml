@@ -8,6 +8,9 @@ structure XsdAutomaton =
 struct
   structure M = XsdModel
 
+  val maxParticleDepth = 256
+  val maxEdgesPerModel = 250000
+
   (* ---- Counter guard satisfiability (for compile-time UPA) ---- *)
 
   fun guardsCompatible (gs : M.counter_guard list) : bool =
@@ -46,35 +49,34 @@ struct
   fun posMatchElem (matches : M.elem_decl list, q : XmlName.qname) : M.elem_decl option =
     List.find (fn d => M.qnameEq (#name d, q)) matches
 
-  fun elemMatchesOverlap (m1 : M.elem_decl list, m2 : M.elem_decl list) : bool =
-    List.exists (fn d1 => List.exists (fn d2 => M.qnameEq (#name d1, #name d2)) m2) m1
+  fun guardCmp (M.Gte (c1, k1), M.Gte (c2, k2)) : order =
+        (case Int.compare (c1, c2) of EQUAL => Int.compare (k1, k2) | ord => ord)
+    | guardCmp (M.Gte _, M.Lt _) = LESS
+    | guardCmp (M.Lt _, M.Gte _) = GREATER
+    | guardCmp (M.Lt (c1, m1), M.Lt (c2, m2)) =
+        (case Int.compare (c1, c2) of EQUAL => Int.compare (m1, m2) | ord => ord)
 
-  fun positionsConflict (xsd1_0 : bool, isGlobalDefined : XmlName.qname -> bool,
-                         p1 : M.ca_pos_kind, p2 : M.ca_pos_kind) : string option =
-    case (p1, p2) of
-      (M.PosElem e1, M.PosElem e2) =>
-        if elemMatchesOverlap (#matches e1, #matches e2) then
-          SOME ("ambiguous element particles " ^ M.formatQName (#name (#decl e1)) ^
-                " and " ^ M.formatQName (#name (#decl e2)))
-        else NONE
-    | (M.PosWild w1, M.PosWild w2) =>
-        if M.wildcardsOverlap (w1, w2) then
-          SOME "ambiguous overlapping wildcard particles"
-        else NONE
-    | (M.PosElem e, M.PosWild w) =>
-        if xsd1_0 andalso
-           List.exists (fn d => M.wildcardMatches isGlobalDefined w (#name d)) (#matches e)
-        then
-          SOME ("XSD 1.0 UPA violation between element " ^ M.formatQName (#name (#decl e)) ^
-                " and wildcard")
-        else NONE
-    | (M.PosWild w, M.PosElem e) =>
-        if xsd1_0 andalso
-           List.exists (fn d => M.wildcardMatches isGlobalDefined w (#name d)) (#matches e)
-        then
-          SOME ("XSD 1.0 UPA violation between wildcard and element " ^
-                M.formatQName (#name (#decl e)))
-        else NONE
+  fun updateCmp (M.SetOne c1, M.SetOne c2) : order = Int.compare (c1, c2)
+    | updateCmp (M.SetOne _, _) = LESS
+    | updateCmp (_, M.SetOne _) = GREATER
+    | updateCmp (M.Inc c1, M.Inc c2) = Int.compare (c1, c2)
+    | updateCmp (M.Inc _, _) = LESS
+    | updateCmp (_, M.Inc _) = GREATER
+    | updateCmp (M.Reset c1, M.Reset c2) = Int.compare (c1, c2)
+
+  fun listCmp (cmp : 'a * 'a -> order) ([], []) : order = EQUAL
+    | listCmp _ ([], _ :: _) = LESS
+    | listCmp _ (_ :: _, []) = GREATER
+    | listCmp cmp (x :: xs, y :: ys) =
+        (case cmp (x, y) of EQUAL => listCmp cmp (xs, ys) | ord => ord)
+
+  fun edgeCmp (e1 : M.ca_edge, e2 : M.ca_edge) : order =
+    case Int.compare (#target e1, #target e2) of
+      EQUAL =>
+        (case listCmp guardCmp (#guards e1, #guards e2) of
+           EQUAL => listCmp updateCmp (#updates e1, #updates e2)
+         | ord => ord)
+    | ord => ord
 
   fun checkEdcAndCollectSiblings
       (typeName : XmlName.qname,
@@ -102,8 +104,11 @@ struct
                    NONE))
         end
 
-      fun walk (M.Particle {term, max, ...}) =
-        if max = M.Bounded 0 then ()
+      fun walk (depth : int, M.Particle {term, max, ...}) =
+        if depth > maxParticleDepth then
+          M.schemaFail ("cos-content-model-limit",
+            "Content model nesting depth exceeded in " ^ M.formatQName typeName, NONE)
+        else if max = M.Bounded 0 then ()
         else
           case term of
             M.PEmpty => ()
@@ -111,11 +116,11 @@ struct
           | M.PElement d =>
               (recordElem d;
                List.app recordElem (expandSubst d))
-          | M.PSequence ps => List.app walk ps
-          | M.PChoice ps => List.app walk ps
-          | M.PAll ps => List.app walk ps
+          | M.PSequence ps => List.app (fn p => walk (depth + 1, p)) ps
+          | M.PChoice ps => List.app (fn p => walk (depth + 1, p)) ps
+          | M.PAll ps => List.app (fn p => walk (depth + 1, p)) ps
     in
-      walk rootP;
+      walk (0, rootP);
       List.rev (!siblingsRev)
     end
 
@@ -157,24 +162,82 @@ struct
                         positions : M.ca_pos_kind vector,
                         edges : M.ca_edge list) : unit =
     let
-      fun checkPairs [] = ()
-        | checkPairs (e1 :: rest) =
-            (List.app (fn e2 =>
-              if #target e1 = #target e2 then ()
-              else if guardsCompatible (#guards e1 @ #guards e2) then
-                case positionsConflict (xsd1_0, isGlobalDefined,
-                       Vector.sub (positions, #target e1),
-                       Vector.sub (positions, #target e2)) of
-                  SOME reason =>
+      val elemBucketsRef = ref (M.qEmpty : M.ca_edge list M.qmap)
+      val wildEdgesRef = ref ([] : (M.ca_edge * M.wildcard) list)
+      val elemEdgesRef = ref ([] : (M.ca_edge * M.elem_decl * M.elem_decl list) list)
+
+      fun indexEdge (e : M.ca_edge) =
+        case Vector.sub (positions, #target e) of
+          M.PosElem {decl, matches} =>
+            (elemEdgesRef := (e, decl, matches) :: !elemEdgesRef;
+             List.app (fn d =>
+               let
+                 val q = #name d
+                 val prev = Option.getOpt (M.qFind (!elemBucketsRef, q), [])
+               in
+                 elemBucketsRef := M.qInsert (!elemBucketsRef, q, e :: prev)
+               end) matches)
+        | M.PosWild w =>
+            wildEdgesRef := (e, w) :: !wildEdgesRef
+
+      val () = List.app indexEdge edges
+
+      fun checkElemBucket (q : XmlName.qname, es : M.ca_edge list, ()) =
+        let
+          fun checkPairs [] = ()
+            | checkPairs (e1 :: rest) =
+                (List.app (fn e2 =>
+                  if #target e1 <> #target e2 andalso
+                     guardsCompatible (#guards e1 @ #guards e2)
+                  then
                     M.schemaFail ("cos-nonambig",
                       "Unique Particle Attribution violation in " ^ M.formatQName typeName ^
-                      ": " ^ reason,
+                      ": ambiguous element particles matching " ^ M.formatQName q,
                       NONE)
-                | NONE => ()
+                  else ()) rest;
+                 checkPairs rest)
+        in
+          case es of
+            [] => ()
+          | [_] => ()
+          | _ => checkPairs es
+        end
+
+      val () = M.qFold checkElemBucket () (!elemBucketsRef)
+
+      fun checkWildPairs [] = ()
+        | checkWildPairs ((e1, w1) :: rest) =
+            (List.app (fn (e2, w2) =>
+              if #target e1 <> #target e2 andalso
+                 guardsCompatible (#guards e1 @ #guards e2) andalso
+                 M.wildcardsOverlap (w1, w2)
+              then
+                M.schemaFail ("cos-nonambig",
+                  "Unique Particle Attribution violation in " ^ M.formatQName typeName ^
+                  ": ambiguous overlapping wildcard particles",
+                  NONE)
               else ()) rest;
-             checkPairs rest)
+             checkWildPairs rest)
+
+      val wildEdges = !wildEdgesRef
+      val () = checkWildPairs wildEdges
     in
-      checkPairs edges
+      if xsd1_0 andalso not (null wildEdges) then
+        let val elemEdges = !elemEdgesRef
+        in
+          List.app (fn (we, w) =>
+            List.app (fn (ee, decl, matches) =>
+              if guardsCompatible (#guards we @ #guards ee) andalso
+                 List.exists (fn d => M.wildcardMatches isGlobalDefined w (#name d)) matches
+              then
+                M.schemaFail ("cos-nonambig",
+                  "Unique Particle Attribution violation in " ^ M.formatQName typeName ^
+                  ": XSD 1.0 UPA violation between element " ^ M.formatQName (#name decl) ^
+                  " and wildcard",
+                  NONE)
+              else ()) elemEdges) wildEdges
+        end
+      else ()
     end
 
   fun unwrapSingle (p as M.Particle {term, min, max}) : M.particle =
@@ -237,23 +300,61 @@ struct
                         NONE)
                 end
             val itemsList = List.mapPartial buildAllItem children
-            (* Check UPA across every pair of items in <xs:all>. *)
-            fun checkAllUpa [] = ()
-              | checkAllUpa (it1 :: rest) =
-                  (List.app (fn it2 =>
-                    case positionsConflict (xsd1_0, isGlobalDefined, #posKind it1, #posKind it2) of
-                      SOME reason =>
-                        M.schemaFail ("cos-nonambig",
-                          "Unique Particle Attribution violation in <xs:all> of " ^
-                          M.formatQName typeName ^ ": " ^ reason,
-                          NONE)
-                    | NONE => ()) rest;
-                   checkAllUpa rest)
-            val () = checkAllUpa itemsList
+            val itemsVec = Vector.fromList itemsList
+            (* Check UPA across <xs:all> items in O(M log M) and build elemIndex. *)
+            val elemIndexRef = ref (M.qEmpty : (int * M.elem_decl) M.qmap)
+            val wildItemsRev = ref ([] : M.wildcard list)
+            val elemItemsRev = ref ([] : (M.elem_decl * M.elem_decl list) list)
+            val () =
+              Vector.appi (fn (idx, it) =>
+                case #posKind it of
+                  M.PosElem {decl, matches} =>
+                    (elemItemsRev := (decl, matches) :: !elemItemsRev;
+                     List.app (fn d =>
+                       let val q = #name d
+                       in
+                         case M.qFind (!elemIndexRef, q) of
+                           SOME (prevIdx, _) =>
+                             if prevIdx <> idx then
+                               M.schemaFail ("cos-nonambig",
+                                 "Unique Particle Attribution violation in <xs:all> of " ^
+                                 M.formatQName typeName ^ ": ambiguous element " ^ M.formatQName q,
+                                 NONE)
+                             else ()
+                         | NONE =>
+                             elemIndexRef := M.qInsert (!elemIndexRef, q, (idx, d))
+                       end) matches)
+                | M.PosWild w =>
+                    wildItemsRev := w :: !wildItemsRev) itemsVec
+            fun checkAllWildPairs [] = ()
+              | checkAllWildPairs (w1 :: rest) =
+                  (List.app (fn w2 =>
+                    if M.wildcardsOverlap (w1, w2) then
+                      M.schemaFail ("cos-nonambig",
+                        "Unique Particle Attribution violation in <xs:all> of " ^
+                        M.formatQName typeName ^ ": ambiguous overlapping wildcard particles",
+                        NONE)
+                    else ()) rest;
+                   checkAllWildPairs rest)
+            val wildItems = List.rev (!wildItemsRev)
+            val () = checkAllWildPairs wildItems
+            val () =
+              if xsd1_0 andalso not (null wildItems) then
+                List.app (fn w =>
+                  List.app (fn (decl, matches) =>
+                    if List.exists (fn d => M.wildcardMatches isGlobalDefined w (#name d)) matches then
+                      M.schemaFail ("cos-nonambig",
+                        "Unique Particle Attribution violation in <xs:all> of " ^
+                        M.formatQName typeName ^ ": XSD 1.0 UPA violation between element " ^
+                        M.formatQName (#name decl) ^ " and wildcard",
+                        NONE)
+                    else ()) (!elemItemsRev)) wildItems
+              else ()
           in
             M.CMAll {
               allMin = allMin,
-              items = Vector.fromList itemsList,
+              items = itemsVec,
+              elemIndex = !elemIndexRef,
               openContent = oc
             }
           end
@@ -264,6 +365,7 @@ struct
             val capsRev = ref ([] : int list)
             val numCounters = ref 0
             val rawEdgesRev = ref ([] : (int * M.ca_edge) list)
+            val edgeCount = ref 0
 
             fun allocPos (pk : M.ca_pos_kind) : int =
               let val id = !numPos
@@ -282,7 +384,16 @@ struct
               end
 
             fun addEdge (src : int, e : M.ca_edge) : unit =
-              rawEdgesRev := (src, e) :: !rawEdgesRev
+              let val n = !edgeCount
+              in
+                if n >= maxEdgesPerModel then
+                  M.schemaFail ("cos-content-model-limit",
+                    "Content model edge limit (" ^ Int.toString maxEdgesPerModel ^
+                    ") exceeded in " ^ M.formatQName typeName, NONE)
+                else
+                  (edgeCount := n + 1;
+                   rawEdgesRev := (src, e) :: !rawEdgesRev)
+              end
 
             type glushkov = {
               nullable : bool,
@@ -374,7 +485,9 @@ struct
               else
                 let val g = compileTerm term
                 in
-                  if min = 1 andalso max = M.Bounded 1 then g
+                  if null (#first g) then
+                    {nullable = (min = 0) orelse #nullable g, first = [], last = []}
+                  else if min = 1 andalso max = M.Bounded 1 then g
                   else if min = 0 andalso max = M.Bounded 1 then
                     {nullable = true, first = #first g, last = #last g}
                   else if max = M.Unbounded andalso (min <= 1 orelse #nullable g) then
@@ -439,15 +552,20 @@ struct
               List.app (fn (src, e) =>
                 Array.update (edgeBuckets, src, e :: Array.sub (edgeBuckets, src)))
                 (List.rev (!rawEdgesRev))
-            val edgesVec = Vector.tabulate (nPos, fn i => List.rev (Array.sub (edgeBuckets, i)))
+            val edgesVec =
+              Vector.tabulate (nPos, fn i =>
+                ListSort.sortUnique edgeCmp (List.rev (Array.sub (edgeBuckets, i))))
             val startEdges =
-              List.map (fn (q, enterU) => {target = q, guards = [], updates = enterU}) (#first rootG)
+              ListSort.sortUnique edgeCmp
+                (List.map (fn (q, enterU) => {target = q, guards = [], updates = enterU}) (#first rootG))
             val finalBuckets = Array.array (nPos, [] : M.counter_guard list list)
             val () =
               List.app (fn (p, exitG, _) =>
                 Array.update (finalBuckets, p, exitG :: Array.sub (finalBuckets, p)))
                 (#last rootG)
-            val finalVec = Vector.tabulate (nPos, fn i => List.rev (Array.sub (finalBuckets, i)))
+            val finalVec =
+              Vector.tabulate (nPos, fn i =>
+                ListSort.sortUnique (listCmp guardCmp) (List.rev (Array.sub (finalBuckets, i))))
 
             (* Compile-time weakened UPA verification. *)
             val () = checkEdgeListUpa (xsd1_0, isGlobalDefined, typeName, positions, startEdges)
@@ -471,10 +589,33 @@ struct
 
   (* ---- Runtime Counting Automaton execution ---- *)
 
+  fun compareIntVec (a : int vector, b : int vector) : order =
+    let
+      val na = Vector.length a
+      val nb = Vector.length b
+      val nMin = Int.min (na, nb)
+      fun loop i =
+        if i >= nMin then Int.compare (na, nb)
+        else
+          case Int.compare (Vector.sub (a, i), Vector.sub (b, i)) of
+            EQUAL => loop (i + 1)
+          | ord => ord
+    in
+      loop 0
+    end
+
+  structure CfgSet = OrdSetFn (struct
+    type ord_key = int * int vector
+    fun compare ((p1, v1), (p2, v2)) =
+      case Int.compare (p1, p2) of
+        EQUAL => compareIntVec (v1, v2)
+      | ord => ord
+  end)
+
   datatype cm_state =
       EmptyState of {inSuffix : bool}
     | RegularState of {configs : (int * int vector) list, inSuffix : bool}
-    | AllState of {counts : int vector, totalExplicit : int, inSuffix : bool}
+    | AllState of {counts : int IntMap.map, totalExplicit : int, inSuffix : bool}
 
   datatype step_outcome =
       StepElem of M.elem_decl * cm_state
@@ -487,9 +628,8 @@ struct
     | M.CMRegular ca =>
         let val zeros = Vector.tabulate (#numCounters ca, fn _ => 0)
         in RegularState {configs = [(~1, zeros)], inSuffix = false} end
-    | M.CMAll a =>
-        let val zeros = Vector.tabulate (Vector.length (#items a), fn _ => 0)
-        in AllState {counts = zeros, totalExplicit = 0, inSuffix = false} end
+    | M.CMAll _ =>
+        AllState {counts = IntMap.empty, totalExplicit = 0, inSuffix = false}
 
   fun guardsHold (gs : M.counter_guard list, cvec : int vector) : bool =
     List.all (fn g =>
@@ -518,29 +658,6 @@ struct
         Vector.tabulate (Array.length arr, fn i => Array.sub (arr, i))
       end
 
-  fun sameIntVec (a : int vector, b : int vector) : bool =
-    let
-      val n = Vector.length a
-      fun loop i =
-        if i >= n then true
-        else if Vector.sub (a, i) <> Vector.sub (b, i) then false
-        else loop (i + 1)
-    in
-      n = Vector.length b andalso loop 0
-    end
-
-  fun dedupConfigs (cfgs : (int * int vector) list) : (int * int vector) list =
-    let
-      fun exists ((p, v), xs) =
-        List.exists (fn (p', v') => p = p' andalso sameIntVec (v, v')) xs
-      fun loop ([], acc) = List.rev acc
-        | loop (x :: rest, acc) =
-            if exists (x, acc) then loop (rest, acc)
-            else loop (rest, x :: acc)
-    in
-      loop (cfgs, [])
-    end
-
   fun isAcceptingRegular (ca : M.regular_ca, configs : (int * int vector) list) : bool =
     List.exists (fn (pos, cvec) =>
       if pos < 0 then #startNullable ca
@@ -548,18 +665,23 @@ struct
         List.exists (fn exitG => guardsHold (exitG, cvec))
           (Vector.sub (#finalGuards ca, pos))) configs
 
-  fun isAcceptingAll (a : M.all_ca, counts : int vector, totalExplicit : int) : bool =
+  fun countAt (counts : int IntMap.map, i : int) : int =
+    Option.getOpt (IntMap.find (counts, i), 0)
+
+  fun isAcceptingAll (a : M.all_ca, counts : int IntMap.map, totalExplicit : int) : bool =
     (#allMin a = 0 andalso totalExplicit = 0) orelse
     let
       val items = #items a
       val n = Vector.length items
       fun loop i =
         if i >= n then true
-        else if Vector.sub (counts, i) < #min (Vector.sub (items, i)) then false
+        else if countAt (counts, i) < #min (Vector.sub (items, i)) then false
         else loop (i + 1)
     in
       loop 0
     end
+
+  exception StateLimitHit
 
   fun step (maxStates : int option,
             isGlobalDefined : XmlName.qname -> bool,
@@ -588,74 +710,80 @@ struct
                else StepError ("Element " ^ M.formatQName q ^ " does not match openContent suffix wildcard")
            | _ => StepError ("Unexpected element " ^ M.formatQName q))
         else
-          let
-            val positions = #positions ca
-            val caps = #counterCaps ca
-            val elemHits = ref ([] : (M.elem_decl * (int * int vector)) list)
-            val wildHits = ref ([] : (M.wildcard * (int * int vector)) list)
-            fun processConfig (pos, cvec) =
-              let
-                val outEdges =
-                  if pos < 0 then #startEdges ca
-                  else Vector.sub (#edges ca, pos)
-                fun tryEdge (e : M.ca_edge) =
-                  if not (guardsHold (#guards e, cvec)) then ()
-                  else
-                    case Vector.sub (positions, #target e) of
-                      M.PosElem {matches, ...} =>
-                        (case posMatchElem (matches, q) of
-                           SOME d =>
-                             let val nc = applyUpdates (caps, #updates e, cvec)
-                             in elemHits := (d, (#target e, nc)) :: !elemHits end
-                         | NONE => ())
-                    | M.PosWild w =>
-                        if M.wildcardMatches isGlobalDefined w q then
-                          let val nc = applyUpdates (caps, #updates e, cvec)
-                          in wildHits := (w, (#target e, nc)) :: !wildHits end
-                        else ()
-              in
-                List.app tryEdge outEdges
-              end
-            val () = List.app processConfig configs
-            fun checkLimit xs =
-              case maxStates of
-                NONE => true
-              | SOME lim => List.length xs <= lim
-          in
-            case !elemHits of
-              (d, _) :: _ =>
-                let val nextCfgs = dedupConfigs (List.map #2 (List.rev (!elemHits)))
-                in
-                  if checkLimit nextCfgs then
-                    StepElem (d, RegularState {configs = nextCfgs, inSuffix = false})
-                  else
-                    StepError "Counting Automaton exceeded maxCounterStates limit"
-                end
-            | [] =>
-                (case !wildHits of
-                   (w, _) :: _ =>
-                     let val nextCfgs = dedupConfigs (List.map #2 (List.rev (!wildHits)))
-                     in
-                       if checkLimit nextCfgs then
-                         StepWildcard (w, RegularState {configs = nextCfgs, inSuffix = false})
-                       else
-                         StepError "Counting Automaton exceeded maxCounterStates limit"
-                     end
-                 | [] =>
-                     (case #openContent ca of
-                        M.OCInterleave w =>
-                          if M.wildcardMatches isGlobalDefined w q then
-                            StepWildcard (w, RegularState {configs = configs, inSuffix = false})
-                          else StepError ("Unexpected element " ^ M.formatQName q)
-                      | M.OCSuffix w =>
-                          if isAcceptingRegular (ca, configs) andalso
-                             M.wildcardMatches isGlobalDefined w q
-                          then
-                            StepWildcard (w, RegularState {configs = [], inSuffix = true})
-                          else StepError ("Unexpected element " ^ M.formatQName q)
-                      | M.OCNone =>
-                          StepError ("Unexpected element " ^ M.formatQName q)))
-          end
+          (let
+             val positions = #positions ca
+             val caps = #counterCaps ca
+             val elemDeclRef = ref (NONE : M.elem_decl option)
+             val elemCfgsRef = ref CfgSet.empty
+             val wildRef = ref (NONE : M.wildcard option)
+             val wildCfgsRef = ref CfgSet.empty
+
+             fun addChecked (setRef : CfgSet.set ref, cfg : int * int vector) : unit =
+               let val next = CfgSet.add (!setRef, cfg)
+               in
+                 setRef := next;
+                 case maxStates of
+                   NONE => ()
+                 | SOME lim =>
+                     if CfgSet.size next > lim then raise StateLimitHit else ()
+               end
+
+             fun processConfig (pos, cvec) =
+               let
+                 val outEdges =
+                   if pos < 0 then #startEdges ca
+                   else Vector.sub (#edges ca, pos)
+                 fun tryEdge (e : M.ca_edge) =
+                   if not (guardsHold (#guards e, cvec)) then ()
+                   else
+                     case Vector.sub (positions, #target e) of
+                       M.PosElem {matches, ...} =>
+                         (case posMatchElem (matches, q) of
+                            SOME d =>
+                              let val nc = applyUpdates (caps, #updates e, cvec)
+                              in
+                                (if not (isSome (!elemDeclRef)) then elemDeclRef := SOME d else ());
+                                addChecked (elemCfgsRef, (#target e, nc))
+                              end
+                          | NONE => ())
+                     | M.PosWild w =>
+                         if isSome (!elemDeclRef) then ()
+                         else if M.wildcardMatches isGlobalDefined w q then
+                           let val nc = applyUpdates (caps, #updates e, cvec)
+                           in
+                             (if not (isSome (!wildRef)) then wildRef := SOME w else ());
+                             addChecked (wildCfgsRef, (#target e, nc))
+                           end
+                         else ()
+               in
+                 List.app tryEdge outEdges
+               end
+             val () = List.app processConfig configs
+           in
+             case !elemDeclRef of
+               SOME d =>
+                 StepElem (d, RegularState {configs = CfgSet.toList (!elemCfgsRef), inSuffix = false})
+             | NONE =>
+                 (case !wildRef of
+                    SOME w =>
+                      StepWildcard (w, RegularState {configs = CfgSet.toList (!wildCfgsRef), inSuffix = false})
+                  | NONE =>
+                      (case #openContent ca of
+                         M.OCInterleave w =>
+                           if M.wildcardMatches isGlobalDefined w q then
+                             StepWildcard (w, RegularState {configs = configs, inSuffix = false})
+                           else StepError ("Unexpected element " ^ M.formatQName q)
+                       | M.OCSuffix w =>
+                           if isAcceptingRegular (ca, configs) andalso
+                              M.wildcardMatches isGlobalDefined w q
+                           then
+                             StepWildcard (w, RegularState {configs = [], inSuffix = true})
+                           else StepError ("Unexpected element " ^ M.formatQName q)
+                       | M.OCNone =>
+                           StepError ("Unexpected element " ^ M.formatQName q)))
+           end
+           handle StateLimitHit =>
+             StepError "Counting Automaton exceeded maxCounterStates limit")
     | (M.CMAll a, AllState {counts, totalExplicit, inSuffix}) =>
         if inSuffix then
           (case #openContent a of
@@ -671,32 +799,24 @@ struct
             fun hasRoom (i : int, mx : M.max_occurs) : bool =
               case mx of
                 M.Unbounded => true
-              | M.Bounded m => Vector.sub (counts, i) < m
-            fun incAt (i : int) : int vector =
+              | M.Bounded m => countAt (counts, i) < m
+            fun incAt (i : int) : int IntMap.map =
               let
                 val it = Vector.sub (items, i)
-                val cur = Vector.sub (counts, i)
+                val cur = countAt (counts, i)
                 val next =
                   case #max it of
                     M.Bounded _ => cur + 1
                   | M.Unbounded => if cur < #min it then cur + 1 else cur
               in
-                Vector.tabulate (n, fn j => if j = i then next else Vector.sub (counts, j))
+                IntMap.insert (counts, i, next)
               end
-            fun findElem i =
-              if i >= n then NONE
-              else
-                let val it = Vector.sub (items, i)
-                in
-                  case #posKind it of
-                    M.PosElem {matches, ...} =>
-                      (case posMatchElem (matches, q) of
-                         SOME d =>
-                           if hasRoom (i, #max it) then SOME (i, d)
-                           else findElem (i + 1)
-                       | NONE => findElem (i + 1))
-                  | M.PosWild _ => findElem (i + 1)
-                end
+            val elemMatchOpt =
+              case M.qFind (#elemIndex a, q) of
+                SOME (i, d) =>
+                  if hasRoom (i, #max (Vector.sub (items, i))) then SOME (i, d)
+                  else NONE
+              | NONE => NONE
             fun findWild i =
               if i >= n then NONE
               else
@@ -710,7 +830,7 @@ struct
                   | M.PosElem _ => findWild (i + 1)
                 end
           in
-            case findElem 0 of
+            case elemMatchOpt of
               SOME (i, d) =>
                 StepElem (d, AllState {
                   counts = incAt i,

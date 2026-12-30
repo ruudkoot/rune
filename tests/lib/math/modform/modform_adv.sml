@@ -1010,6 +1010,155 @@ struct
         end)
     end
 
+  fun testAuditRegressionsAdv () =
+    let
+      val prec = 64
+      val s1_12 = MF.init (mkTrivParams (1, 12), MF.FullSpace)
+      val d = MF.delta ()
+    in
+      (* High-weight eval accuracy and half-integral lower-UHP eval (gamma0Multiplier) *)
+      tryBlock ("audit-eval-high-weight-and-half-int-uhp", fn () =>
+        let
+          val vE12 = MF.eval prec (s1_12, MF.ek 12, parseCB (prec, "0", "0.35"))
+          val refE12 = parseCB (prec, "295926.68274504527882433587214483299698", "0")
+          val s4_32 = MF.init (mkHalfParams (4, 3), MF.FullSpace)
+          val th = MF.theta NONE
+          val th3 = MF.mul (MF.mul (th, th), th)
+          val vTh3_a = MF.eval prec (s4_32, th3, parseCB (prec, "0.05", "0.1"))
+          val refTh3_a = parseCB (prec,
+            "7.2610994950922830206525917891397907974",
+            "6.0599419383540146483136498947092517170")
+          val vTh3_b = MF.eval prec (s4_32, th3, parseCB (prec, "0.1", "0.2"))
+          val refTh3_b = parseCB (prec,
+            "2.5384760877770999479045400590281431723",
+            "2.1185521165529447825127081490193011468")
+        in
+          expectComplexClose ("E_12(0.35i) accuracy", prec, ~34, vE12, refE12);
+          expectComplexClose ("Theta^3(0.05+0.1i) lower UHP", prec, ~35, vTh3_a, refTh3_a);
+          expectComplexClose ("Theta^3(0.1+0.2i) lower UHP", prec, ~35, vTh3_b, refTh3_b)
+        end);
+
+      (* Kohnen plus-space and Shimura lift for cyclotomic order-3 character *)
+      tryBlock ("audit-kohnen-shimura-cyclotomic", fn () =>
+        let
+          val s52_28c = MF.init (mkParams (28, q (5, 2), conrey (28, 9)), MF.Cuspidal)
+          val kb = MF.kohnenBasis s52_28c
+          val kf = List.hd kb
+          val (sp2, sh1) = MF.shimura (s52_28c, kf, z 1)
+          val (pSh, fpSh) = MF.params sh1
+          val modP = RP.fromIntPoly fpSh
+          val cs = MF.coefs (sh1, 8, NONE)
+          val a1 = Vector.sub (cs, 1)
+          val a2 = Vector.sub (cs, 2)
+          val a6 = Vector.sub (cs, 6)
+          val a8 = Vector.sub (cs, 8)
+          val quadA2 = RP.add (RP.mul (a2, a2),
+                         RP.add (RP.scale (R.fromInt 2, RP.mul (a1, a2)),
+                                 RP.scale (R.fromInt 4, RP.mul (a1, a1))))
+        in
+          Expect.eq Int.toString ("dim S_{5/2}(28,chi9)", 4, fn () => List.length (MF.basis s52_28c));
+          Expect.eq Int.toString ("kohnenBasis S_{5/2}(28,chi9) len", 1, fn () => List.length kb);
+          Expect.eq Int.toString ("shimura S_{5/2}(28,chi9) t=1 level", 7, fn () => #level pSh);
+          Expect.eq R.toString ("shimura S_{5/2}(28,chi9) t=1 weight", R.fromInt 4, fn () => #weight pSh);
+          Expect.eq Int.toString ("shimura target space dim matches",
+            MF.dim (pSh, MF.Cuspidal), fn () => List.length (MF.basis sp2));
+          Expect.that ("shimura S_{5/2}(28,chi9) a_1 <> 0", not (RP.isZero a1));
+          Expect.that ("shimura S_{5/2}(28,chi9) a_6 = 14*a_1",
+            polyModEqZero (RP.sub (a6, RP.scale (R.fromInt 14, a1)), modP));
+          Expect.that ("shimura S_{5/2}(28,chi9) a_8 = -24*a_1",
+            polyModEqZero (RP.sub (a8, RP.scale (R.fromInt ~24, a1)), modP));
+          Expect.that ("shimura S_{5/2}(28,chi9) a_2^2 + 2*a_1*a_2 + 4*a_1^2 = 0",
+            polyModEqZero (quadA2, modP))
+        end);
+
+      (* Kohnen/Shimura with chiSgn = -1 and Shimura linearity on S_{3/2}(44) *)
+      tryBlock ("audit-kohnen-shimura-chiSgn-neg1-and-linearity", fn () =>
+        let
+          val s52_28q = MF.init (mkParams (28, q (5, 2), conrey (28, 27)), MF.Cuspidal)
+          val kb28q = MF.kohnenBasis s52_28q
+          val kf28q = List.hd kb28q
+          val (_, sh3q) = MF.shimura (s52_28q, kf28q, z 3)
+          val (_, sh7q) = MF.shimura (s52_28q, kf28q, z 7)
+          val (pSh3q, _) = MF.params sh3q
+          val (pSh7q, _) = MF.params sh7q
+          val a1_7 = RP.coeff (MF.coef (sh7q, 1), 0)
+          val sh7Norm = MF.linear ([sh7q], [R.inv a1_7])
+          val bij28q = MF.kohnenBijection s52_28q
+
+          val s32_44 = MF.init (mkHalfParams (44, 3), MF.Cuspidal)
+          val kb44 = MF.kohnenBasis s32_44
+          val kf44 = List.hd kb44
+          val (_, sh44_3) = MF.shimura (s32_44, kf44, z 3)
+          val (_, sh44_1) = MF.shimura (s32_44, kf44, z 1)
+          val (p44_3, _) = MF.params sh44_3
+          val (p44_1, _) = MF.params sh44_1
+          val bs44 = MF.basis s32_44
+          val b44_1 = List.nth (bs44, 0)
+          val b44_2 = List.nth (bs44, 1)
+          val (_, shB1) = MF.shimura (s32_44, b44_1, z 1)
+          val (_, shB2) = MF.shimura (s32_44, b44_2, z 1)
+          val (_, shSum) = MF.shimura (s32_44, MF.linear ([b44_1, b44_2], [R.one, R.one]), z 1)
+        in
+          Expect.eq Int.toString ("kohnenBasis S_{5/2}(28,27) len", 1, fn () => List.length kb28q);
+          Expect.eq Int.toString ("sh3 S_{5/2}(28,27) level", 7, fn () => #level pSh3q);
+          Expect.eq Int.toString ("sh7 S_{5/2}(28,27) level", 7, fn () => #level pSh7q);
+          Expect.that ("sh3 = -2 * sh7 on S_{5/2}(28,27)",
+            MF.isEqual (sh3q, MF.linear ([sh7q], [R.fromInt ~2])));
+          expectIntCoefs ("sh7 S_{5/2}(28,27) normalized(0..8)",
+            [0, 1, ~1, ~2, ~7, 16, 2, ~7, 15], sh7Norm);
+          Expect.eq Int.toString ("kohnenBijection S_{5/2}(28,27) rows", 1, fn () => RM.rows bij28q);
+          Expect.eq Int.toString ("kohnenBijection S_{5/2}(28,27) cols", 1, fn () => RM.cols bij28q);
+          Expect.that ("kohnenBijection S_{5/2}(28,27) invertible", not (R.isZero (RM.det bij28q)));
+
+          Expect.eq Int.toString ("S_{3/2}(44) Kohnen t=3 level", 11, fn () => #level p44_3);
+          Expect.eq Int.toString ("S_{3/2}(44) Kohnen t=1 level", 22, fn () => #level p44_1);
+          Expect.that ("S_{3/2}(44) Kohnen t=1 non-zero a_2",
+            not (RP.isZero (MF.coef (sh44_1, 2))));
+          Expect.that ("shimura S_{3/2}(44) t=1 linear",
+            MF.isEqual (shSum, MF.linear ([shB1, shB2], [R.one, R.one])))
+        end);
+
+      (* Non-self-dual quadratic-character newform L-series functional equation *)
+      tryBlock ("audit-lSeriesSpec-quadratic-non-selfdual", fn () =>
+        let
+          val s3_19 = MF.init (mkParams (19, R.fromInt 3, conrey (19, 18)), MF.NewCuspidal)
+          val ebs19 = MF.eigenBasis s3_19
+          val fOrb2 =
+            case List.find (fn ef => IP.degree (#2 (MF.params ef)) = 2) ebs19 of
+              SOME f => f
+            | NONE => raise Fail "expected degree-2 orbit in S_3(19,-19)"
+          val spec19 = MF.lSeriesSpec (s3_19, fOrb2)
+          val h19 = LS.init prec (spec19, {
+            center = RB.fromRational prec (q (3, 2)),
+            halfWidth = RB.fromInt 1,
+            tMax = RB.fromInt 2,
+            derivOrder = 0
+          })
+          val feq19 = LS.checkFeq prec (h19, NONE)
+          val v19 = LS.eval prec (h19, CB.fromInt 2, 0)
+          val refRe = parseRB (prec, "0.78833974546128869411044561868609100310")
+          val refIm = parseRB (prec, "0.44416503035523510749957824783310340060")
+        in
+          Expect.that ("S_3(19,-19) orb2 checkFeq < -30 (got " ^ Int.toString feq19 ^ ")",
+            feq19 < ~30);
+          expectRealClose ("Re L(S_3(19,-19) orb2, 2)", prec, ~35, CB.re (#value v19), refRe);
+          expectRealClose ("|Im L(S_3(19,-19) orb2, 2)|", prec, ~35, RB.abs (CB.im (#value v19)), refIm)
+        end);
+
+      (* Precision validation guards *)
+      tryBlock ("audit-precision-guards", fn () =>
+        let
+          val symD = MF.symbol (s1_12, d)
+        in
+          expectMathError ("err-embed-prec0", MathError.Precision, fn () => MF.embed 0 (d, NONE));
+          expectMathError ("err-eval-prec0", MathError.Precision, fn () => MF.eval 0 (s1_12, d, CB.i));
+          expectMathError ("err-taylor-prec0", MathError.Precision, fn () => MF.taylor 0 (d, CB.i, 1));
+          expectMathError ("err-periodPol-prec0", MathError.Precision, fn () => MF.periodPol 0 (symD, NONE));
+          expectMathError ("err-petersson-prec0", MathError.Precision, fn () => MF.petersson 0 (symD, symD));
+          expectMathError ("err-manin-prec0", MathError.Precision, fn () => MF.manin 0 symD)
+        end)
+    end
+
   val tests =
     Test.describe "math/modform/modform_adv"
       [Test.it "analytic-eval-slash-taylor" testAnalyticEvalSlashTaylor,
@@ -1017,7 +1166,8 @@ struct
        Test.it "derivE2-and-bracket" testDerivE2AndBracket,
        Test.it "kohnen-and-shimura" testKohnenAndShimura,
        Test.it "weight1-galois" testWeight1Galois,
-       Test.it "search-lseries-and-errors" testSearchLSeriesAndErrors]
+       Test.it "search-lseries-and-errors" testSearchLSeriesAndErrors,
+       Test.it "audit-regressions-adv" testAuditRegressionsAdv]
 end
 
 structure ModFormAdvTestMain =

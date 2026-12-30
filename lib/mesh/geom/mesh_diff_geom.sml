@@ -28,7 +28,8 @@ struct
     poissonFac : real SparseDirect.factor option,
     compId : int vector,
     compRep : int vector,
-    numComps : int
+    numComps : int,
+    meanArea : real
   }
 
   type geodesic_path = {
@@ -58,26 +59,21 @@ struct
 
   fun cornerAngle (u : Geom3d.vec3, v : Geom3d.vec3) : real =
     let
-      val nu = Geom3d.norm3 u
-      val nv = Geom3d.norm3 v
+      val un = Geom3d.normalize3 u
+      val vn = Geom3d.normalize3 v
     in
-      if nu <= 1.0e~15 orelse nv <= 1.0e~15 then 0.0
+      if Real.== (Geom3d.normSq3 un, 0.0) orelse Real.== (Geom3d.normSq3 vn, 0.0) then 0.0
       else
-        let
-          val c = Geom3d.dot3 (u, v) / (nu * nv)
-        in
-          Math.acos (clamp (~1.0, 1.0, c))
-        end
+        Math.atan2 (Geom3d.norm3 (Geom3d.cross3 (un, vn)), Geom3d.dot3 (un, vn))
     end
 
   fun orthoTangentFrame (n : Geom3d.vec3) : Geom3d.vec3 * Geom3d.vec3 =
     let
-      val len = Geom3d.norm3 n
+      val nn = Geom3d.normalize3 n
     in
-      if len <= 1.0e~15 then (Geom3d.unitX, Geom3d.unitY)
+      if Real.== (Geom3d.normSq3 nn, 0.0) then (Geom3d.unitX, Geom3d.unitY)
       else
         let
-          val nn = Geom3d.scale3 (1.0 / len, n)
           val hint =
             if Real.abs (#dx nn) < 0.9 then Geom3d.unitX
             else Geom3d.unitY
@@ -202,10 +198,11 @@ struct
             val l0sq = Geom3d.normSq3 e0
             val l1sq = Geom3d.normSq3 e1
             val l2sq = Geom3d.normSq3 e2
+            val scaleSq = Real.max (l0sq, Real.max (l1sq, l2sq))
             val crossN = Geom3d.cross3 (Geom3d.diff3 (p1, p0), Geom3d.diff3 (p2, p0))
             val dblArea = Geom3d.norm3 crossN
           in
-            if dblArea <= 1.0e~15 then
+            if scaleSq <= 0.0 orelse dblArea <= 1.0e~15 * scaleSq then
               (recordEdge (i0, i1, 0.0);
                recordEdge (i1, i2, 0.0);
                recordEdge (i2, i0, 0.0);
@@ -216,14 +213,14 @@ struct
                 val d0 = Geom3d.dot3 (Geom3d.diff3 (p1, p0), Geom3d.diff3 (p2, p0))
                 val d1 = Geom3d.dot3 (Geom3d.diff3 (p0, p1), Geom3d.diff3 (p2, p1))
                 val d2 = Geom3d.dot3 (Geom3d.diff3 (p0, p2), Geom3d.diff3 (p1, p2))
-                val cot0 = d0 / dblArea
-                val cot1 = d1 / dblArea
-                val cot2 = d2 / dblArea
+                val cot0 = clamp (~1.0e8, 1.0e8, d0 / dblArea)
+                val cot1 = clamp (~1.0e8, 1.0e8, d1 / dblArea)
+                val cot2 = clamp (~1.0e8, 1.0e8, d2 / dblArea)
                 val (a0, a1, a2) =
                   if d0 >= 0.0 andalso d1 >= 0.0 andalso d2 >= 0.0 then
-                    (0.125 * (l2sq * cot2 + l1sq * cot1),
-                     0.125 * (l2sq * cot2 + l0sq * cot0),
-                     0.125 * (l1sq * cot1 + l0sq * cot0))
+                    (Real.max (0.0, 0.125 * (l2sq * cot2 + l1sq * cot1)),
+                     Real.max (0.0, 0.125 * (l2sq * cot2 + l0sq * cot0)),
+                     Real.max (0.0, 0.125 * (l1sq * cot1 + l0sq * cot0)))
                   else if d0 < 0.0 then
                     (0.5 * area, 0.25 * area, 0.25 * area)
                   else if d1 < 0.0 then
@@ -366,19 +363,20 @@ struct
                 val a2 = cornerAngle (u20, u21)
                 val crossN = Geom3d.cross3 (u01, u02)
                 val dblArea = Geom3d.norm3 crossN
+                val scaleSq = Real.max (Geom3d.normSq3 u01, Real.max (Geom3d.normSq3 u02, Geom3d.normSq3 u12))
               in
                 RealArray.update (angleSum, i0, RealArray.sub (angleSum, i0) + a0);
                 RealArray.update (angleSum, i1, RealArray.sub (angleSum, i1) + a1);
                 RealArray.update (angleSum, i2, RealArray.sub (angleSum, i2) + a2);
-                if dblArea > 1.0e~15 then
+                if scaleSq > 0.0 andalso dblArea > 1.0e~15 * scaleSq then
                   let
                     val fnrm = Geom3d.scale3 (1.0 / dblArea, crossN)
                     val d0 = Geom3d.dot3 (u01, u02)
                     val d1 = Geom3d.dot3 (u10, u12)
                     val d2 = Geom3d.dot3 (u20, u21)
-                    val cot0 = 0.5 * d0 / dblArea
-                    val cot1 = 0.5 * d1 / dblArea
-                    val cot2 = 0.5 * d2 / dblArea
+                    val cot0 = 0.5 * clamp (~1.0e8, 1.0e8, d0 / dblArea)
+                    val cot1 = 0.5 * clamp (~1.0e8, 1.0e8, d1 / dblArea)
+                    val cot2 = 0.5 * clamp (~1.0e8, 1.0e8, d2 / dblArea)
                     fun addN (v, ang) =
                       (RealArray.update (normX, v, RealArray.sub (normX, v) + ang * #dx fnrm);
                        RealArray.update (normY, v, RealArray.sub (normY, v) + ang * #dy fnrm);
@@ -405,6 +403,7 @@ struct
           val kMaxArr = RealArray.array (vc, 0.0)
           val dirMinArr = Array.array (vc, Geom3d.unitX)
           val dirMaxArr = Array.array (vc, Geom3d.unitY)
+          val nbrStamp = Array.array (vc, ~1)
 
           fun computeVert v =
             if v >= vc then ()
@@ -412,7 +411,7 @@ struct
               let
                 val area = RealVector.sub (massDiag, v)
               in
-                if not (Array.sub (hasIncidentFace, v)) orelse area <= 1.0e~30 then
+                if not (Array.sub (hasIncidentFace, v)) orelse area <= 0.0 then
                   computeVert (v + 1)
                 else
                   let
@@ -426,8 +425,8 @@ struct
                       dz = RealArray.sub (normZ, v)
                     }
                     val nUnit =
-                      if Geom3d.normSq3 nRaw <= 1.0e~30 then Geom3d.unitZ
-                      else Geom3d.normalize3 nRaw
+                      let val u = Geom3d.normalize3 nRaw
+                      in if Real.== (Geom3d.normSq3 u, 0.0) then Geom3d.unitZ else u end
                     val lVec : Geom3d.vec3 = {
                       dx = RealArray.sub (lapX, v),
                       dy = RealArray.sub (lapY, v),
@@ -436,45 +435,52 @@ struct
                     val hMag = 0.5 * Geom3d.norm3 lVec / area
                     val hVal =
                       if Geom3d.dot3 (lVec, nUnit) >= 0.0 then hMag else ~hMag
-                    val disc = Math.sqrt (Real.max (0.0, hVal * hVal - kG))
+                    val d2 = hVal * hVal - kG
+                    val disc = if Real.isNan d2 then d2 else Math.sqrt (Real.max (0.0, d2))
                     val k1 = hVal + disc
                     val k2 = hVal - disc
                     val (t1, t2) = orthoTangentFrame nUnit
                     val pv = ptAt (pos, v)
                     (* Fit 2x2 symmetric shape operator S = [[a, b], [b, c]] in (t1, t2) *)
-                    val seenNbrs = Array.array (0, 0)
-                    val _ = seenNbrs
+                    val () = Array.update (nbrStamp, v, v)
                     fun dedup ([], acc) = acc
                       | dedup (x :: xs, acc) =
-                          if List.exists (fn y => y = x) acc then dedup (xs, acc)
-                          else dedup (xs, x :: acc)
+                          if Array.sub (nbrStamp, x) = v then dedup (xs, acc)
+                          else (Array.update (nbrStamp, x, v); dedup (xs, x :: acc))
                     val nbrs = dedup (Array.sub (adjVerts, v), [])
+                    val (sumLen, cntLen) =
+                      List.foldl (fn (nb, (s, c)) =>
+                        let val d = Geom3d.dist3 (ptAt (pos, nb), pv)
+                        in if d > 0.0 then (s + d, c + 1) else (s, c) end) (0.0, 0) nbrs
+                    val eRef = if cntLen > 0 then sumLen / Real.fromInt cntLen else 1.0
                     val ata = Array.array (9, 0.0)
                     val atb = Array.array (3, 0.0)
                     fun addSample nb =
                       let
                         val pq = ptAt (pos, nb)
                         val e = Geom3d.diff3 (pq, pv)
-                        val eLenSq = Geom3d.normSq3 e
+                        val eLen = Geom3d.norm3 e
                       in
-                        if eLenSq <= 1.0e~24 then ()
+                        if eLen <= 0.0 then ()
                         else
                           let
-                            val u = Geom3d.dot3 (e, t1)
-                            val w = Geom3d.dot3 (e, t2)
+                            val en = Geom3d.scale3 (1.0 / eLen, e)
+                            val u = Geom3d.dot3 (en, t1)
+                            val w = Geom3d.dot3 (en, t2)
                             val r2 = u * u + w * w
                           in
-                            if r2 <= 1.0e~24 then ()
+                            if r2 <= 1.0e~14 then ()
                             else
                               let
                                 val r = Math.sqrt r2
                                 val c = u / r
                                 val s = w / r
-                                val kappaN = ~2.0 * Geom3d.dot3 (e, nUnit) / eLenSq
+                                (* Dimensionless scaled normal curvature kappaN * eRef *)
+                                val kappaScaled = ~2.0 * Geom3d.dot3 (en, nUnit) * (eRef / eLen)
                                 val b0 = c * c
                                 val b1 = 2.0 * c * s
                                 val b2 = s * s
-                                val wt = 1.0 / Math.sqrt eLenSq
+                                val wt = eRef / eLen
                                 val bs = [b0, b1, b2]
                                 fun updRow (rIdx, []) = ()
                                   | updRow (rIdx, br :: rRest) =
@@ -487,7 +493,7 @@ struct
                                       in
                                         updCol (0, bs);
                                         Array.update (atb, rIdx,
-                                          Array.sub (atb, rIdx) + wt * br * kappaN);
+                                          Array.sub (atb, rIdx) + wt * br * kappaScaled);
                                         updRow (rIdx + 1, rRest)
                                       end
                               in
@@ -509,8 +515,9 @@ struct
                           val c = Tensor.get (sol, [2])
                           val diff = 0.5 * (a - c)
                           val rad = Math.sqrt (diff * diff + b * b)
+                          val scaleS = Real.abs a + Real.abs c + 1.0e~14
                         in
-                          if rad <= 1.0e~14 then (t1, t2)
+                          if rad <= 1.0e~14 * scaleS then (t1, t2)
                           else
                             let
                               val (vx, vy) =
@@ -581,7 +588,18 @@ struct
           if nEdges = 0 then 1.0
           else
             let val avg = sumLengths (0, 0.0) / Real.fromInt nEdges
-            in if avg > 1.0e~15 then avg else 1.0 end
+            in if avg > 0.0 then avg else 1.0 end
+        val meanArea =
+          let
+            fun sumPos (i, acc, cnt) =
+              if i >= vc then
+                if cnt > 0 then acc / Real.fromInt cnt
+                else if meanEdgeLen > 0.0 then meanEdgeLen * meanEdgeLen
+                else 1.0
+              else
+                let val a = RealVector.sub (massDiag, i)
+                in if a > 0.0 then sumPos (i + 1, acc + a, cnt + 1) else sumPos (i + 1, acc, cnt) end
+          in sumPos (0, 0.0, 0) end
         val t = timeFactor * meanEdgeLen * meanEdgeLen
 
         val rp = SparseMat.rowPtr stiffness
@@ -596,7 +614,7 @@ struct
             let
               val mr =
                 let val a = RealVector.sub (massDiag, r)
-                in if a > 1.0e~18 then a else 1.0 end
+                in if a > 0.0 then a else meanArea end
               val s = Vector.sub (rp, r)
               val e = Vector.sub (rp, r + 1)
               fun loop p =
@@ -643,7 +661,7 @@ struct
                     val v = RealVector.sub (vs, p)
                   in
                     if c = r then
-                      let val dv = if v > 1.0e~18 then v else 1.0
+                      let val dv = if v > 0.0 then v else 1.0
                       in
                         diagEmpty := false;
                         poisEntries := (r, r, dv) :: (!poisEntries)
@@ -677,7 +695,8 @@ struct
           poissonFac = poissonFac,
           compId = compId,
           compRep = compRep,
-          numComps = numComps
+          numComps = numComps,
+          meanArea = meanArea
         }
       end
 
@@ -705,9 +724,10 @@ struct
           val compRep = #compRep solver
           val numComps = #numComps solver
           val compHasSrc = Array.array (numComps, false)
+          val deltaScale = #meanArea solver
           val deltaArr = Array.array (vc, 0.0)
           val () = List.app (fn v =>
-            (Array.update (deltaArr, v, 1.0);
+            (Array.update (deltaArr, v, deltaScale);
              Array.update (compHasSrc, Vector.sub (compId, v), true))) sourceVertices
           val deltaRv = RealVector.tabulate (vc, fn i => Array.sub (deltaArr, i))
           val u = Tensor.toRealVector (SparseDirect.solveWith (valOf (#heatFac solver), Tensor.fromRealVector ([vc], deltaRv)))
@@ -726,10 +746,11 @@ struct
                 val e0 = Geom3d.diff3 (p2, p1)
                 val e1 = Geom3d.diff3 (p0, p2)
                 val e2 = Geom3d.diff3 (p1, p0)
+                val scaleSq = Real.max (Geom3d.normSq3 e0, Real.max (Geom3d.normSq3 e1, Geom3d.normSq3 e2))
                 val crossN = Geom3d.cross3 (Geom3d.diff3 (p1, p0), Geom3d.diff3 (p2, p0))
                 val dblArea = Geom3d.norm3 crossN
               in
-                if dblArea <= 1.0e~15 then accumDiv (f + 1)
+                if scaleSq <= 0.0 orelse dblArea <= 1.0e~15 * scaleSq then accumDiv (f + 1)
                 else
                   let
                     val nVec = Geom3d.scale3 (1.0 / dblArea, crossN)
@@ -742,12 +763,12 @@ struct
                     val gradU = Geom3d.scale3 (1.0 / dblArea,
                       Geom3d.addVec3 (Geom3d.scale3 (u0, nx0),
                         Geom3d.addVec3 (Geom3d.scale3 (u1, nx1), Geom3d.scale3 (u2, nx2))))
-                    val gNorm = Geom3d.norm3 gradU
+                    val gUnit = Geom3d.normalize3 gradU
                   in
-                    if gNorm <= 1.0e~18 then accumDiv (f + 1)
+                    if Real.== (Geom3d.normSq3 gUnit, 0.0) then accumDiv (f + 1)
                     else
                       let
-                        val xVec = Geom3d.scale3 (~1.0 / gNorm, gradU)
+                        val xVec = Geom3d.negVec3 gUnit
                         val d0 = 0.5 * Geom3d.dot3 (xVec, nx0)
                         val d1 = 0.5 * Geom3d.dot3 (xVec, nx1)
                         val d2 = 0.5 * Geom3d.dot3 (xVec, nx2)
@@ -777,7 +798,7 @@ struct
             let val c = Vector.sub (compId, i)
             in
               if not (Array.sub (compHasSrc, c)) then Real.posInf
-              else RealVector.sub (phi, i) - Array.sub (compMin, c)
+              else Real.max (0.0, RealVector.sub (phi, i) - Array.sub (compMin, c))
             end)
         end
     end
@@ -894,7 +915,7 @@ struct
         else
           let
             val (_, _, numComps) = computeComponents m
-            val {stiffness, ...} = cotangentLaplacian m
+            val {stiffness, massDiag} = cotangentLaplacian m
             val avail = Int.max (0, vc - numComps)
             val want = Int.min (k, avail)
           in
@@ -906,28 +927,87 @@ struct
               }
             else
               let
+                (* Solve generalized Laplace-Beltrami L u = lambda M u via symmetric reduction
+                   A_sym y = (meanArea * lambda) y, where A_sym = (M / meanArea)^(-1/2) L (M / meanArea)^(-1/2). *)
+                val rp = SparseMat.rowPtr stiffness
+                val ci = SparseMat.colIdx stiffness
+                val vs = SparseMat.valuesReal stiffness
+                val meanArea =
+                  let
+                    fun lp (i, acc, cnt) =
+                      if i >= vc then if cnt > 0 then acc / Real.fromInt cnt else 1.0
+                      else
+                        let val a = RealVector.sub (massDiag, i)
+                        in if a > 0.0 then lp (i + 1, acc + a, cnt + 1) else lp (i + 1, acc, cnt) end
+                  in lp (0, 0.0, 0) end
+                val invSqrtRel = Array.tabulate (vc, fn r =>
+                  let
+                    val a = RealVector.sub (massDiag, r)
+                    val s = Vector.sub (rp, r)
+                    val e = Vector.sub (rp, r + 1)
+                    fun hasPosDiag p =
+                      if p >= e then false
+                      else if Vector.sub (ci, p) = r then RealVector.sub (vs, p) > 0.0
+                      else hasPosDiag (p + 1)
+                  in
+                    if a > 0.0 then 1.0 / Math.sqrt (a / meanArea)
+                    else if hasPosDiag s then 1.0
+                    else 0.0
+                  end)
+                val symEntries = ref ([] : (int * int * real) list)
+                fun buildSym r =
+                  if r >= vc then ()
+                  else
+                    let
+                      val sr = Array.sub (invSqrtRel, r)
+                      val s = Vector.sub (rp, r)
+                      val e = Vector.sub (rp, r + 1)
+                      fun loop p =
+                        if p >= e then ()
+                        else
+                          let
+                            val c = Vector.sub (ci, p)
+                            val v = RealVector.sub (vs, p) * sr * Array.sub (invSqrtRel, c)
+                          in
+                            symEntries := (r, c, v) :: (!symEntries);
+                            loop (p + 1)
+                          end
+                    in
+                      loop s;
+                      buildSym (r + 1)
+                    end
+                val () = buildSym 0
+                val symOp = SparseMat.fromTriplets TensorDtype.f64 {
+                  rows = vc,
+                  cols = vc,
+                  entries = !symEntries
+                }
                 val kReq = Int.min (vc, want + numComps)
+                val symLinOp = LinearOp.fromSparse symOp
+                (* Use block LOBPCG so symmetric meshes with repeated eigenvalues
+                   (e.g., spherical harmonics of multiplicity 2l + 1) recover full eigenspaces. *)
                 val {values, vectors, converged, ...} =
-                  SparseEigen.eigsh
+                  SparseEigen.lobpcg
                     {
                       k = kReq,
-                      which = SparseEigen.SmallestAlg,
+                      largest = false,
                       tol = tol,
-                      maxIter = maxIter,
-                      ncv = NONE,
-                      mode = SparseEigen.ModeRegular,
+                      maxIter = Int.max (1, maxIter),
                       seed = seed
                     }
-                    {a = stiffness, b = NONE}
+                    {a = symLinOp, b = NONE, precond = NONE, x0 = NONE}
                 val valsRv = Tensor.toRealVector values
                 val nFound = RealVector.length valsRv
                 val drop = Int.min (numComps, nFound)
                 val takeCount = Int.min (want, nFound - drop)
+                val sqrtMeanArea = Math.sqrt meanArea
               in
                 {
-                  eigenvalues = Vector.tabulate (takeCount, fn i => RealVector.sub (valsRv, drop + i)),
+                  eigenvalues = Vector.tabulate (takeCount, fn i =>
+                    Real.max (0.0, RealVector.sub (valsRv, drop + i) / meanArea)),
                   eigenfunctions = Vector.tabulate (takeCount, fn i =>
-                    RealVector.tabulate (vc, fn j => Tensor.get (vectors, [j, drop + i]))),
+                    RealVector.tabulate (vc, fn j =>
+                      (Tensor.get (vectors, [j, drop + i]) * Array.sub (invSqrtRel, j)) / sqrtMeanArea)),
                   converged = converged
                 }
               end
@@ -995,7 +1075,7 @@ struct
                       val v = RealVector.sub (vs, p)
                     in
                       if c = r then
-                        let val dv = if v > 1.0e~18 then v else 1.0
+                        let val dv = if v > 0.0 then v else 1.0
                         in
                           diagEmpty := false;
                           entries := (r, r, dv) :: (!entries);

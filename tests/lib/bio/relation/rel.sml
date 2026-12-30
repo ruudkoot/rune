@@ -172,7 +172,67 @@ struct
         fn () => BioRel.relToIntervals negStartRel);
       Expect.raises ("BioRel.relToBed rejects stop < start",
         isBioErrorKind BioError.Coordinate,
-        fn () => BioRel.relToBed invertedRel)
+        fn () => BioRel.relToBed invertedRel);
+
+      (* Audit regressions: empty bridges, Int/Int64 score acceptance, NaN score rejection, invalid strand & null coords *)
+      let
+        val rIntScore = Rel.fromColumns [
+          RelCol.fromList BioRel.colChrom ["chr1", "chr2"],
+          RelCol.fromList (RelCol.int "start") [0, 10],
+          RelCol.fromList (RelCol.int "stop") [5, 25],
+          RelCol.fromOptList (RelCol.int "score") [SOME 500, NONE],
+          RelCol.fromOptList BioRel.colStrand [SOME "+", NONE]
+        ]
+        val bedFromInt = BioRel.relToBed rIntScore
+        val rInt64Score = Rel.fromColumns [
+          RelCol.fromList BioRel.colChrom ["chr1"],
+          RelCol.fromList BioRel.colStart [i64 "0"],
+          RelCol.fromList BioRel.colStop [i64 "10"],
+          RelCol.fromList (RelCol.int64 "score") [i64 "750"]
+        ]
+        val bedFromInt64 = BioRel.relToBed rInt64Score
+        val nanScoreRel = Rel.fromColumns [
+          RelCol.fromList BioRel.colChrom ["chr1"],
+          RelCol.fromList BioRel.colStart [i64 "0"],
+          RelCol.fromList BioRel.colStop [i64 "10"],
+          RelCol.fromList BioRel.colScore [0.0 / 0.0]
+        ]
+        val badStrandRel = Rel.fromColumns [
+          RelCol.fromList BioRel.colChrom ["chr1"],
+          RelCol.fromList BioRel.colStart [i64 "0"],
+          RelCol.fromList BioRel.colStop [i64 "10"],
+          RelCol.fromList BioRel.colStrand ["++"]
+        ]
+        val nullStartRel = Rel.fromColumns [
+          RelCol.fromList BioRel.colChrom ["chr1"],
+          RelCol.fromOptList BioRel.colStart [NONE],
+          RelCol.fromList BioRel.colStop [i64 "10"]
+        ]
+        val emptyBedRel = BioRel.bedToRel []
+        val emptyVcfRel = BioRel.vcfToRel []
+        val emptyPafRel = BioRel.pafToRel []
+      in
+        check ("relToBed accepts KInt and KInt64 score columns and NULL strand as Unstranded",
+               List.length bedFromInt = 2
+               andalso (case #score (hd bedFromInt) of SOME sc => approx (sc, 500.0) | NONE => false)
+               andalso (case #score (List.nth (bedFromInt, 1)) of NONE => true | SOME _ => false)
+               andalso BioCoord.regionStrand (#region (List.nth (bedFromInt, 1))) = BioCoord.Unstranded
+               andalso List.length bedFromInt64 = 1
+               andalso (case #score (hd bedFromInt64) of SOME sc => approx (sc, 750.0) | NONE => false));
+        check ("empty list inputs produce 0-row relations with full schema",
+               Rel.nrows emptyBedRel = 0 andalso Rel.ncols emptyBedRel = 6
+               andalso Rel.nrows emptyVcfRel = 0 andalso Rel.ncols emptyVcfRel = 8
+               andalso Rel.nrows emptyPafRel = 0 andalso Rel.ncols emptyPafRel = 11);
+        Expect.raises ("relToBed rejects NaN score",
+          isBioErrorKind BioError.Format,
+          fn () => BioRel.relToBed nanScoreRel);
+        Expect.raises ("relToIntervals rejects multi-char strand",
+          isBioErrorKind BioError.Coordinate,
+          fn () => BioRel.relToIntervals badStrandRel);
+        Expect.raises ("relToBed rejects NULL start coordinate",
+          isBioErrorKind BioError.Format,
+          fn () => BioRel.relToBed nullStartRel)
+      end
     end
 
   val tests =

@@ -5,33 +5,6 @@ structure StemmerSnowballRomance =
 struct
   structure E = StemmerSnowballEnv
 
-  fun markStandardRegions (e : E.env, v : int -> bool) : unit =
-    let
-      val l = E.getL e
-    in
-      E.setInt (e, 0, l);
-      E.setInt (e, 1, l);
-      E.setInt (e, 2, l);
-      ignore (E.doCmd (e, fn e =>
-        (E.setC (e, 0);
-         if not (E.outGrouping (e, v)) then
-           if E.inGrouping (e, v) then
-             if not (E.outGrouping (e, v)) then
-               if E.goTo (e, v) andalso E.inGrouping (e, v) then (E.setInt (e, 2, E.getC e); true)
-               else false
-             else (E.goTo (e, fn _ => true); E.setInt (e, 2, E.getC e); true)
-           else false
-         else false)));
-      E.setC (e, 0);
-      ignore (E.doCmd (e, fn e =>
-        if E.goPast (e, v) andalso E.goPastNon (e, v) then
-          (E.setInt (e, 0, E.getC e);
-           if E.goPast (e, v) andalso E.goPastNon (e, v) then
-             (E.setInt (e, 1, E.getC e); true)
-           else false)
-        else false))
-    end
-
   fun markRomanceRV (e : E.env, v : int -> bool) : unit =
     let
       val l = E.getL e
@@ -39,26 +12,22 @@ struct
       E.setInt (e, 2, l);
       E.setC (e, 0);
       ignore (E.doCmd (e, fn e =>
-        if E.hop (e, 1) then
-          (E.setC (e, 0);
-           if E.outGrouping (e, v) then
-             (* consonant at pos 0 *)
-             if E.inGrouping (e, v) then
-               (* C V ... -> skip past next non-v *)
-               if E.goPastNon (e, v) then (E.setInt (e, 2, E.getC e); true) else false
-             else if E.outGrouping (e, v) then
-               (* C C ... -> skip to next v and past it *)
-               if E.goPast (e, v) then (E.setInt (e, 2, E.getC e); true) else false
-             else false
-           else
-             (* vowel at pos 0 *)
-             if E.inGrouping (e, v) then
-               (* V V ... -> skip past next non-v *)
-               if E.goPastNon (e, v) then (E.setInt (e, 2, E.getC e); true) else false
-             else if E.outGrouping (e, v) then
-               (* V C ... -> after 3rd char *)
-               (ignore (E.hop (e, 1)); E.setInt (e, 2, E.getC e); true)
-             else false)
+        if E.inGrouping (e, v) then
+          if E.inGrouping (e, v) then
+            (* V V ... -> after next consonant *)
+            if E.goPastNon (e, v) then (E.setInt (e, 2, E.getC e); true) else false
+          else if E.outGrouping (e, v) then
+            (* V C ... -> after next vowel *)
+            if E.goPast (e, v) then (E.setInt (e, 2, E.getC e); true) else false
+          else false
+        else if E.outGrouping (e, v) then
+          if E.outGrouping (e, v) then
+            (* C C ... -> after next vowel *)
+            if E.goPast (e, v) then (E.setInt (e, 2, E.getC e); true) else false
+          else if E.inGrouping (e, v) then
+            (* C V ... -> after 3rd char *)
+            if E.hop (e, 1) then (E.setInt (e, 2, E.getC e); true) else false
+          else false
         else false))
     end
 
@@ -302,35 +271,6 @@ struct
       ("yas", 1, NONE), ("yes", 1, NONE), ("yais", 1, NONE), ("yamos", 1, NONE)
     ]
 
-    val verbTrie = E.compileAmongB [
-      ("ar\195\173an", 2, NONE), ("ar\195\173as", 2, NONE), ("ar\195\161n", 2, NONE), ("ar\195\161s", 2, NONE),
-      ("ar\195\173ais", 2, NONE), ("ar\195\173a", 2, NONE), ("ar\195\169is", 2, NONE), ("ar\195\173amos", 2, NONE),
-      ("aremos", 2, NONE), ("ar\195\161", 2, NONE), ("ar\195\169", 2, NONE),
-      ("er\195\173an", 2, NONE), ("er\195\173as", 2, NONE), ("er\195\161n", 2, NONE), ("er\195\161s", 2, NONE),
-      ("er\195\173ais", 2, NONE), ("er\195\173a", 2, NONE), ("er\195\169is", 2, NONE), ("er\195\173amos", 2, NONE),
-      ("eremos", 2, NONE), ("er\195\161", 2, NONE), ("er\195\169", 2, NONE),
-      ("ir\195\173an", 2, NONE), ("ir\195\173as", 2, NONE), ("ir\195\161n", 2, NONE), ("ir\195\161s", 2, NONE),
-      ("ir\195\173ais", 2, NONE), ("ir\195\173a", 2, NONE), ("ir\195\169is", 2, NONE), ("ir\195\173amos", 2, NONE),
-      ("iremos", 2, NONE), ("ir\195\161", 2, NONE), ("ir\195\169", 2, NONE),
-      ("aba", 2, NONE), ("ada", 2, NONE), ("ida", 2, NONE), ("ara", 2, NONE), ("iera", 2, NONE),
-      ("\195\173a", 2, NONE), ("aba", 2, NONE), ("ase", 2, NONE), ("iese", 2, NONE), ("aste", 2, NONE),
-      ("iste", 2, NONE), ("aban", 2, NONE), ("aran", 2, NONE), ("ieran", 2, NONE), ("\195\173an", 2, NONE),
-      ("asen", 2, NONE), ("iesen", 2, NONE), ("aron", 2, NONE), ("ieron", 2, NONE), ("abas", 2, NONE),
-      ("adas", 2, NONE), ("idas", 2, NONE), ("aras", 2, NONE), ("ieras", 2, NONE), ("\195\173as", 2, NONE),
-      ("ases", 2, NONE), ("ieses", 2, NONE), ("\195\161is", 2, NONE), ("abais", 2, NONE), ("\195\173ais", 2, NONE),
-      ("arais", 2, NONE), ("ierais", 2, NONE), ("aseis", 2, NONE), ("ieseis", 2, NONE), ("asteis", 2, NONE),
-      ("isteis", 2, NONE), ("ados", 2, NONE), ("idos", 2, NONE), ("amos", 2, NONE), ("\195\161bamos", 2, NONE),
-      ("\195\173amos", 2, NONE), ("imos", 2, NONE), ("\195\161ramos", 2, NONE), ("i\195\169ramos", 2, NONE),
-      ("\195\161semos", 2, NONE), ("i\195\169semos", 2, NONE),
-      ("an", 2, NONE), ("en", 2, NONE), ("as", 2, NONE), ("es", 2, NONE), ("is", 2, NONE),
-      ("ado", 2, NONE), ("ido", 2, NONE), ("ando", 2, NONE), ("iendo", 2, NONE),
-      ("ar", 2, NONE), ("er", 2, NONE), ("ir", 2, NONE), ("ad", 2, NONE), ("ed", 2, NONE), ("id", 2, NONE),
-      ("ase", 2, NONE), ("iese", 2, NONE), ("aste", 2, NONE), ("iste", 2, NONE),
-      ("\195\161", 2, NONE), ("\195\169", 2, NONE), ("\195\173", 2, NONE), ("\195\179", 2, NONE),
-      ("i\195\179", 2, NONE), ("a", 2, NONE), ("e", 2, NONE), ("o", 2, NONE), ("\195\161s", 2, NONE), ("\195\169s", 2, NONE),
-      ("en", 1, NONE), ("es", 1, NONE), ("\195\169is", 1, NONE), ("emos", 1, NONE)
-    ]
-
     val verbTrieClean = E.compileAmongB [
       ("ar\195\173an", 2, NONE), ("ar\195\173as", 2, NONE), ("ar\195\161n", 2, NONE), ("ar\195\161s", 2, NONE),
       ("ar\195\173ais", 2, NONE), ("ar\195\173a", 2, NONE), ("ar\195\169is", 2, NONE), ("ar\195\173amos", 2, NONE),
@@ -366,12 +306,10 @@ struct
 
     fun r1 e = E.getInt (e, 0) <= E.getC e
     fun r2 e = E.getInt (e, 1) <= E.getC e
-    fun rv e = E.getInt (e, 2) <= E.getC e
   in
     fun spanish (s : string) : string =
       let
         val e = E.newEnv (s, 3, 0, 0)
-        val _ = verbTrie
         val _ = markR1R2 (e, v)
         val _ = markRomanceRV (e, v)
         val _ = E.toEnd e
@@ -552,14 +490,7 @@ struct
   local
     val v = E.inSet [97, 101, 105, 111, 117, 0xE1, 0xE9, 0xED, 0xF3, 0xFA, 0xE2, 0xEA, 0xF4]
 
-    val preTrie = E.compileAmong [
-      ("", 3, NONE),
-      ("\195\163", 1, NONE),
-      ("\195\181", 2, NONE)
-    ]
-
     val postTrie = E.compileAmong [
-      ("", 3, NONE),
       ("a~", 1, NONE),
       ("o~", 2, NONE)
     ]
@@ -585,33 +516,6 @@ struct
       ("ira", 10, NONE), ("iras", 10, NONE)
     ]
 
-    val verbTrie = E.compileAmongB [
-      ("ada", 1, NONE), ("ida", 1, NONE), ("ia", 1, NONE), ("aria", 1, NONE), ("eria", 1, NONE), ("iria", 1, NONE),
-      ("ara", 1, NONE), ("era", 1, NONE), ("ira", 1, NONE), ("ava", 1, NONE), ("asse", 1, NONE), ("esse", 1, NONE),
-      ("isse", 1, NONE), ("aste", 1, NONE), ("este", 1, NONE), ("iste", 1, NONE), ("ei", 1, NONE), ("arei", 1, NONE),
-      ("erei", 1, NONE), ("irei", 1, NONE), ("am", 1, NONE), ("iam", 1, NONE), ("ariam", 1, NONE), ("eriam", 1, NONE),
-      ("iriam", 1, NONE), ("aram", 1, NONE), ("eram", 1, NONE), ("iram", 1, NONE), ("avam", 1, NONE), ("em", 1, NONE),
-      ("arem", 1, NONE), ("erem", 1, NONE), ("irem", 1, NONE), ("assem", 1, NONE), ("essem", 1, NONE), ("issem", 1, NONE),
-      ("ado", 1, NONE), ("ido", 1, NONE), ("ando", 1, NONE), ("endo", 1, NONE), ("indo", 1, NONE), ("ao", 1, NONE),
-      ("ar", 1, NONE), ("er", 1, NONE), ("ir", 1, NONE), ("as", 1, NONE), ("adas", 1, NONE), ("idas", 1, NONE),
-      ("ias", 1, NONE), ("arias", 1, NONE), ("erias", 1, NONE), ("irias", 1, NONE), ("aras", 1, NONE), ("eras", 1, NONE),
-      ("iras", 1, NONE), ("avas", 1, NONE), ("es", 1, NONE), ("ares", 1, NONE), ("eres", 1, NONE), ("ires", 1, NONE),
-      ("asses", 1, NONE), ("esses", 1, NONE), ("isses", 1, NONE), ("astes", 1, NONE), ("estes", 1, NONE), ("istes", 1, NONE),
-      ("is", 1, NONE), ("ais", 1, NONE), ("eis", 1, NONE), ("eis", 1, NONE), ("ar\195\173eis", 1, NONE), ("er\195\173eis", 1, NONE),
-      ("ir\195\173eis", 1, NONE), ("\195\161reis", 1, NONE), ("\195\169reis", 1, NONE), ("\195\173reis", 1, NONE),
-      ("\195\161sseis", 1, NONE), ("\195\169sseis", 1, NONE), ("\195\173sseis", 1, NONE),
-      ("\195\161veis", 1, NONE), ("\195\173eis", 1, NONE), ("ar\195\163o", 1, NONE), ("er\195\163o", 1, NONE), ("ir\195\163o", 1, NONE),
-      ("ados", 1, NONE), ("idos", 1, NONE), ("amos", 1, NONE), ("aremos", 1, NONE), ("eremos", 1, NONE), ("iremos", 1, NONE),
-      ("\195\161vamos", 1, NONE), ("iamos", 1, NONE), ("ar\195\173amos", 1, NONE), ("er\195\173amos", 1, NONE),
-      ("ir\195\173amos", 1, NONE), ("\195\161ramos", 1, NONE), ("\195\169ramos", 1, NONE), ("\195\173ramos", 1, NONE),
-      ("\195\161ssemos", 1, NONE), ("\195\169ssemos", 1, NONE), ("\195\173ssemos", 1, NONE),
-      ("emos", 1, NONE), ("imos", 1, NONE), ("armos", 1, NONE), ("ermos", 1, NONE), ("irmos", 1, NONE),
-      ("eu", 1, NONE), ("iu", 1, NONE), ("ou", 1, NONE), ("ira", 1, NONE),
-      ("a", 1, NONE), ("e", 1, NONE), ("o", 1, NONE), ("i", 1, NONE),
-      ("\195\161", 1, NONE), ("\195\169", 1, NONE), ("\195\173", 1, NONE), ("\195\179", 1, NONE), ("\195\170", 1, NONE),
-      ("ara~o", 1, NONE), ("era~o", 1, NONE), ("ira~o", 1, NONE)
-    ]
-
     val verbTrieNoDup = E.compileAmongB [
       ("ada", 1, NONE), ("ida", 1, NONE), ("ia", 1, NONE), ("aria", 1, NONE), ("eria", 1, NONE), ("iria", 1, NONE),
       ("ara", 1, NONE), ("era", 1, NONE), ("ira", 1, NONE), ("ava", 1, NONE), ("asse", 1, NONE), ("esse", 1, NONE),
@@ -634,8 +538,6 @@ struct
       ("\195\161ssemos", 1, NONE), ("\195\169ssemos", 1, NONE), ("\195\173ssemos", 1, NONE),
       ("emos", 1, NONE), ("imos", 1, NONE), ("armos", 1, NONE), ("ermos", 1, NONE), ("irmos", 1, NONE),
       ("eu", 1, NONE), ("iu", 1, NONE), ("ou", 1, NONE),
-      ("a", 1, NONE), ("e", 1, NONE), ("o", 1, NONE), ("i", 1, NONE),
-      ("\195\161", 1, NONE), ("\195\169", 1, NONE), ("\195\173", 1, NONE), ("\195\179", 1, NONE), ("\195\170", 1, NONE),
       ("ara~o", 1, NONE), ("era~o", 1, NONE), ("ira~o", 1, NONE)
     ]
 
@@ -646,8 +548,7 @@ struct
 
     val resFormTrie = E.compileAmongB [
       ("e", 1, NONE), ("\195\169", 1, NONE), ("\195\170", 1, NONE),
-      ("\195\167", 2, NONE),
-      ("u", 3, NONE), ("i", 4, NONE)
+      ("\195\167", 2, NONE)
     ]
 
     fun r1 e = E.getInt (e, 0) <= E.getC e
@@ -655,15 +556,14 @@ struct
   in
     fun portuguese (s : string) : string =
       let
-        val _ = verbTrie
         val e = E.newEnv (s, 3, 0, 0)
-        val _ = E.setC (e, 0)
-        val _ = ignore (E.repeatCmd (e, fn e =>
-          case E.amongSlice (e, preTrie) of
-            SOME 1 => (E.sliceFrom (e, "a~"); true)
-          | SOME 2 => (E.sliceFrom (e, "o~"); true)
-          | SOME 3 => E.hop (e, 1)
-          | _ => false))
+        val _ = E.rewriteAll (e, fn (arr, _, i) =>
+          let val cp = Array.sub (arr, i)
+          in
+            if cp = 0xE3 then (i + 1, [97, 126])
+            else if cp = 0xF5 then (i + 1, [111, 126])
+            else (i + 1, [cp])
+          end)
         val _ = markR1R2 (e, v)
         val _ = markRomanceRV (e, v)
         val _ = E.toEnd e
@@ -783,29 +683,32 @@ struct
               else
                 case E.amongSliceB (e, resFormTrie) of
                   SOME 1 =>
-                    (E.setLb (e, 0);
-                     if E.eqSB (e, "gu") orelse E.eqSB (e, "ci") then
-                       (ignore (E.hop (e, 1));
-                        E.setBra (e, E.getC e);
-                        E.sliceDel e;
-                        true)
-                     else false)
+                    (E.sliceDel e;
+                     E.setKet (e, E.getC e);
+                     if E.eqSB (e, "u") then
+                       (E.setBra (e, E.getC e);
+                        E.setLb (e, 0);
+                        if E.eqSB (e, "g") then E.sliceDel e else ())
+                     else
+                       (E.setC (e, E.getKet e);
+                        if E.eqSB (e, "i") then
+                          (E.setBra (e, E.getC e);
+                           E.setLb (e, 0);
+                           if E.eqSB (e, "c") then E.sliceDel e else ())
+                        else ());
+                     true)
                 | SOME 2 => (E.sliceFrom (e, "c"); true)
-                | SOME 3 => (E.setLb (e, 0); if E.eqSB (e, "g") then (E.sliceDel e; true) else false)
-                | SOME 4 => (E.setLb (e, 0); if E.eqSB (e, "c") then (E.sliceDel e; true) else false)
                 | _ => false
           in
             E.setLb (e, oldLb);
             r
           end))
       in
-        E.setC (e, 0);
-        ignore (E.repeatCmd (e, fn e =>
-          case E.amongSlice (e, postTrie) of
-            SOME 1 => (E.sliceFrom (e, "\195\163"); true)
-          | SOME 2 => (E.sliceFrom (e, "\195\181"); true)
-          | SOME 3 => E.hop (e, 1)
-          | _ => false));
+        E.rewriteTrie (e, postTrie, fn code =>
+          case code of
+            1 => SOME [0xE3]
+          | 2 => SOME [0xF5]
+          | _ => NONE);
         E.finish e
       end
   end
@@ -841,25 +744,6 @@ struct
     val pronPrevTrie = E.compileAmongB [
       ("ando", 1, NONE), ("endo", 1, NONE),
       ("ar", 2, NONE), ("er", 2, NONE), ("ir", 2, NONE)
-    ]
-
-    val stdTrie = E.compileAmongB [
-      ("anza", 1, NONE), ("anze", 1, NONE), ("ico", 1, NONE), ("ici", 1, NONE),
-      ("ica", 1, NONE), ("ice", 1, NONE), ("iche", 1, NONE), ("ichi", 1, NONE),
-      ("ismo", 1, NONE), ("ismi", 1, NONE), ("abile", 1, NONE), ("abili", 1, NONE),
-      ("ibile", 1, NONE), ("ibili", 1, NONE), ("ista", 1, NONE), ("iste", 1, NONE),
-      ("isti", 1, NONE), ("ist\195\160", 1, NONE), ("ist\195\168", 1, NONE), ("ist\195\172", 1, NONE),
-      ("oso", 1, NONE), ("osa", 1, NONE), ("osi", 1, NONE), ("ose", 1, NONE),
-      ("mente", 1, NONE), ("amento", 1, NONE), ("amenti", 1, NONE), ("imento", 1, NONE), ("imenti", 1, NONE),
-      ("atrice", 2, NONE), ("atrici", 2, NONE), ("azione", 2, NONE), ("azioni", 2, NONE),
-      ("atore", 2, NONE), ("atori", 2, NONE),
-      ("logia", 3, NONE), ("logie", 3, NONE),
-      ("uzione", 4, NONE), ("uzioni", 4, NONE), ("usione", 4, NONE), ("usioni", 4, NONE),
-      ("enza", 5, NONE), ("enze", 5, NONE),
-      ("amento", 6, NONE), ("amenti", 6, NONE), ("imento", 6, NONE), ("imenti", 6, NONE),
-      ("amente", 7, NONE),
-      ("it\195\160", 8, NONE),
-      ("ivo", 9, NONE), ("iva", 9, NONE), ("ivi", 9, NONE), ("ive", 9, NONE)
     ]
 
     val stdTrieClean = E.compileAmongB [
@@ -909,7 +793,6 @@ struct
   in
     fun italian (s : string) : string =
       let
-        val _ = stdTrie
         val e = E.newEnv (s, 3, 0, 0)
         val _ = E.setC (e, 0)
         val _ = ignore (E.repeatCmd (e, fn e =>
@@ -1080,15 +963,7 @@ struct
     val v = E.inSet [97, 101, 105, 111, 117, 121, 0xE2, 0xE0, 0xEB, 0xE9, 0xEA, 0xE8, 0xEF, 0xEE, 0xF4, 0xFB, 0xF9]
     val keepE = E.inSet [97, 105, 111, 117, 0xEB, 0xEF]
 
-    val preTrie = E.compileAmong [
-      ("", 5, NONE),
-      ("qu", 4, NONE),
-      ("\195\171", 1, NONE),
-      ("\195\175", 2, NONE)
-    ]
-
     val postTrie = E.compileAmong [
-      ("", 7, NONE),
       ("I", 1, NONE), ("U", 2, NONE), ("Y", 3, NONE),
       ("He", 4, NONE), ("Hi", 5, NONE), ("H", 6, NONE)
     ]
@@ -1162,38 +1037,28 @@ struct
   in
     fun french (s : string) : string =
       let
-        val _ = preTrie
         val e = E.newEnv (s, 3, 0, 0)
-        val _ = E.setC (e, 0)
-        val _ = ignore (E.repeatCmd (e, fn e =>
+        val _ = E.rewriteAll (e, fn (arr, len, i) =>
           let
-            fun step () =
-              if E.inGrouping (e, v) then
-                (E.setBra (e, E.getC e);
-                 if E.eqS (e, "u") andalso (E.setKet (e, E.getC e); E.inGrouping (e, v)) then
-                   (E.sliceFrom (e, "U"); true)
-                 else if (E.setC (e, E.getBra e); E.eqS (e, "i")) andalso
-                         (E.setKet (e, E.getC e); E.inGrouping (e, v)) then
-                   (E.sliceFrom (e, "I"); true)
-                 else if (E.setC (e, E.getBra e); E.eqS (e, "y")) then
-                   (E.setKet (e, E.getC e); E.sliceFrom (e, "Y"); true)
-                 else false)
-              else false
-            val c0 = E.getC e
+            val c0 = Array.sub (arr, i)
           in
-            if c0 >= E.getL e then false
-            else if step () then true
+            if v c0 andalso i + 2 < len andalso Array.sub (arr, i + 1) = 117 andalso v (Array.sub (arr, i + 2)) then
+              (i + 3, [c0, 85, Array.sub (arr, i + 2)])
+            else if v c0 andalso i + 2 < len andalso Array.sub (arr, i + 1) = 105 andalso v (Array.sub (arr, i + 2)) then
+              (i + 3, [c0, 73, Array.sub (arr, i + 2)])
+            else if v c0 andalso i + 1 < len andalso Array.sub (arr, i + 1) = 121 then
+              (i + 2, [c0, 89])
+            else if c0 = 0xEB then
+              (i + 1, [72, 101])
+            else if c0 = 0xEF then
+              (i + 1, [72, 105])
+            else if c0 = 113 andalso i + 1 < len andalso Array.sub (arr, i + 1) = 117 then
+              (i + 2, [113, 85])
+            else if c0 = 121 andalso i + 1 < len andalso v (Array.sub (arr, i + 1)) then
+              (i + 2, [89, Array.sub (arr, i + 1)])
             else
-              (E.setC (e, c0);
-               E.setBra (e, c0);
-               if E.eqS (e, "\195\171") then (E.setKet (e, E.getC e); E.sliceFrom (e, "He"); true)
-               else if (E.setC (e, c0); E.eqS (e, "\195\175")) then (E.setKet (e, E.getC e); E.sliceFrom (e, "Hi"); true)
-               else if (E.setC (e, c0); E.eqS (e, "qu")) then
-                 (E.setBra (e, c0 + 1); E.setKet (e, c0 + 2); E.sliceFrom (e, "U"); E.setC (e, c0 + 2); true)
-               else if (E.setC (e, c0); E.eqS (e, "y") andalso (E.setKet (e, E.getC e); E.inGrouping (e, v))) then
-                 (E.sliceFrom (e, "Y"); true)
-               else (E.setC (e, c0); E.hop (e, 1)))
-          end))
+              (i + 1, [c0])
+          end)
         (* Mark regions for French *)
         val l = E.getL e
         val _ = E.setInt (e, 0, l)
@@ -1213,116 +1078,106 @@ struct
              if E.goPast (e, v) andalso E.goPastNon (e, v) then (E.setInt (e, 1, E.getC e); true) else false)
           else false))
         val _ = E.toEnd e
-        val oldL = E.getL e
-        val didStd =
-          let
-            val res =
-              case E.amongSliceB (e, stdTrie) of
-                SOME 1 => if r2 e then (E.sliceDel e; true) else false
-              | SOME 2 =>
-                  if r2 e then
-                    (E.sliceDel e;
-                     ignore (E.tryCmdB (e, fn e =>
-                       (E.setKet (e, E.getC e);
-                        if E.eqSB (e, "ic") then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU");
-                           true)
-                        else false)));
-                     true)
-                  else false
-              | SOME 3 => if r2 e then (E.sliceFrom (e, "log"); true) else false
-              | SOME 4 => if r2 e then (E.sliceFrom (e, "u"); true) else false
-              | SOME 5 => if r2 e then (E.sliceFrom (e, "ent"); true) else false
-              | SOME 6 =>
-                  if rv e then
-                    (E.sliceDel e;
-                     ignore (E.tryCmdB (e, fn e =>
-                       (E.setKet (e, E.getC e);
-                        if E.eqSB (e, "iv") then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then
-                             (E.sliceDel e;
-                              E.setKet (e, E.getC e);
-                              if E.eqSB (e, "at") then (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
-                              else true)
-                           else false)
-                        else if (E.setC (e, E.getKet e); E.eqSB (e, "eus")) then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then (E.sliceDel e; true)
-                           else if r1 e then (E.sliceFrom (e, "eux"); true)
-                           else false)
-                        else if (E.setC (e, E.getKet e); E.eqSB (e, "abl") orelse E.eqSB (e, "iqU")) then
-                          (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
-                        else if (E.setC (e, E.getKet e); E.eqSB (e, "i\195\168r") orelse E.eqSB (e, "I\195\168r")) then
-                          (E.setBra (e, E.getC e); if rv e then (E.sliceFrom (e, "i"); true) else false)
-                        else false)));
-                     true)
-                  else false
-              | SOME 7 =>
-                  if r2 e then
-                    (E.sliceDel e;
-                     ignore (E.tryCmdB (e, fn e =>
-                       (E.setKet (e, E.getC e);
-                        if E.eqSB (e, "abil") then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then E.sliceDel e else E.sliceFrom (e, "abl");
-                           true)
-                        else if (E.setC (e, E.getKet e); E.eqSB (e, "ic")) then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU");
-                           true)
-                        else if (E.setC (e, E.getKet e); E.eqSB (e, "iv")) then
-                          (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
-                        else false)));
-                     true)
-                  else false
-              | SOME 8 =>
-                  if r2 e then
-                    (E.sliceDel e;
-                     ignore (E.tryCmdB (e, fn e =>
-                       (E.setKet (e, E.getC e);
-                        if E.eqSB (e, "at") then
-                          (E.setBra (e, E.getC e);
-                           if r2 e then
-                             (E.sliceDel e;
-                              E.setKet (e, E.getC e);
-                              if E.eqSB (e, "ic") then
-                                (E.setBra (e, E.getC e); if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU"); true)
-                              else true)
-                           else false)
-                        else false)));
-                     true)
-                  else false
-              | SOME 9 => (E.sliceFrom (e, "eau"); true)
-              | SOME 10 => if r1 e then (E.sliceFrom (e, "al"); true) else false
-              | SOME 11 =>
-                  if r2 e then (E.sliceDel e; true)
-                  else if r1 e then (E.sliceFrom (e, "eux"); true)
-                  else false
-              | SOME 12 => if r1 e andalso E.outGroupingB (e, v) then (E.sliceDel e; true) else false
-              | SOME 13 => if rv e then (E.sliceFrom (e, "ant"); true) else false
-              | SOME 14 => if rv e then (E.sliceFrom (e, "ent"); true) else false
-              | SOME 15 =>
-                  let
-                    val oldLb = E.getLb e
-                    val _ = E.setLb (e, E.getInt (e, 2))
-                    val ok = if E.getC e >= E.getLb e andalso E.inGroupingB (e, v) then (E.sliceDel e; true) else false
-                  in
-                    E.setLb (e, oldLb); ok
-                  end
-              | _ => false
-          in
-            res
-          end
-        (* Wait: in French, if stdTrie replaced amment/emment, do i_verb / verb! Else if stdTrie didn't change, do i_verb / verb! *)
-        val replacedAmEm =
-          case didStd of
-            false => true
-          | true => E.getL e = oldL (* if amment->ant or emment->ent? Wait: amment->ant changed length! *)
-        val _ = replacedAmEm
+        (* 0 = no std change, 1 = std changed (skip verb), 2 = amment/emment (still run verb) *)
+        val stdStatus =
+          case E.amongSliceB (e, stdTrie) of
+            SOME 1 => if r2 e then (E.sliceDel e; 1) else 0
+          | SOME 2 =>
+              if r2 e then
+                (E.sliceDel e;
+                 ignore (E.tryCmdB (e, fn e =>
+                   (E.setKet (e, E.getC e);
+                    if E.eqSB (e, "ic") then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU");
+                       true)
+                    else false)));
+                 1)
+              else 0
+          | SOME 3 => if r2 e then (E.sliceFrom (e, "log"); 1) else 0
+          | SOME 4 => if r2 e then (E.sliceFrom (e, "u"); 1) else 0
+          | SOME 5 => if r2 e then (E.sliceFrom (e, "ent"); 1) else 0
+          | SOME 6 =>
+              if rv e then
+                (E.sliceDel e;
+                 ignore (E.tryCmdB (e, fn e =>
+                   (E.setKet (e, E.getC e);
+                    if E.eqSB (e, "iv") then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then
+                         (E.sliceDel e;
+                          E.setKet (e, E.getC e);
+                          if E.eqSB (e, "at") then (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
+                          else true)
+                       else false)
+                    else if (E.setC (e, E.getKet e); E.eqSB (e, "eus")) then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then (E.sliceDel e; true)
+                       else if r1 e then (E.sliceFrom (e, "eux"); true)
+                       else false)
+                    else if (E.setC (e, E.getKet e); E.eqSB (e, "abl") orelse E.eqSB (e, "iqU")) then
+                      (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
+                    else if (E.setC (e, E.getKet e); E.eqSB (e, "i\195\168r") orelse E.eqSB (e, "I\195\168r")) then
+                      (E.setBra (e, E.getC e); if rv e then (E.sliceFrom (e, "i"); true) else false)
+                    else false)));
+                 1)
+              else 0
+          | SOME 7 =>
+              if r2 e then
+                (E.sliceDel e;
+                 ignore (E.tryCmdB (e, fn e =>
+                   (E.setKet (e, E.getC e);
+                    if E.eqSB (e, "abil") then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then E.sliceDel e else E.sliceFrom (e, "abl");
+                       true)
+                    else if (E.setC (e, E.getKet e); E.eqSB (e, "ic")) then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU");
+                       true)
+                    else if (E.setC (e, E.getKet e); E.eqSB (e, "iv")) then
+                      (E.setBra (e, E.getC e); if r2 e then (E.sliceDel e; true) else false)
+                    else false)));
+                 1)
+              else 0
+          | SOME 8 =>
+              if r2 e then
+                (E.sliceDel e;
+                 ignore (E.tryCmdB (e, fn e =>
+                   (E.setKet (e, E.getC e);
+                    if E.eqSB (e, "at") then
+                      (E.setBra (e, E.getC e);
+                       if r2 e then
+                         (E.sliceDel e;
+                          E.setKet (e, E.getC e);
+                          if E.eqSB (e, "ic") then
+                            (E.setBra (e, E.getC e); if r2 e then E.sliceDel e else E.sliceFrom (e, "iqU"); true)
+                          else true)
+                       else false)
+                    else false)));
+                 1)
+              else 0
+          | SOME 9 => (E.sliceFrom (e, "eau"); 1)
+          | SOME 10 => if r1 e then (E.sliceFrom (e, "al"); 1) else 0
+          | SOME 11 =>
+              if r2 e then (E.sliceDel e; 1)
+              else if r1 e then (E.sliceFrom (e, "eux"); 1)
+              else 0
+          | SOME 12 => if r1 e andalso E.outGroupingB (e, v) then (E.sliceDel e; 1) else 0
+          | SOME 13 => if rv e then (E.sliceFrom (e, "ant"); 2) else 0
+          | SOME 14 => if rv e then (E.sliceFrom (e, "ent"); 2) else 0
+          | SOME 15 =>
+              let
+                val oldLb = E.getLb e
+                val _ = E.setLb (e, E.getInt (e, 2))
+                val ok = if E.getC e >= E.getLb e andalso E.inGroupingB (e, v) then (E.sliceDel e; 1) else 0
+              in
+                E.setLb (e, oldLb); ok
+              end
+          | _ => 0
+        val didStd = stdStatus <> 0
         val didVerb =
-          if not didStd then
+          if stdStatus = 0 orelse stdStatus = 2 then
             (E.toEnd e;
              let
                val oldLb = E.getLb e
@@ -1414,17 +1269,15 @@ struct
                 else false))
           else false))
       in
-        E.setC (e, 0);
-        ignore (E.repeatCmd (e, fn e =>
-          case E.amongSlice (e, postTrie) of
-            SOME 1 => (E.sliceFrom (e, "i"); true)
-          | SOME 2 => (E.sliceFrom (e, "u"); true)
-          | SOME 3 => (E.sliceFrom (e, "y"); true)
-          | SOME 4 => (E.sliceFrom (e, "\195\171"); true)
-          | SOME 5 => (E.sliceFrom (e, "\195\175"); true)
-          | SOME 6 => (E.sliceDel e; true)
-          | SOME 7 => E.hop (e, 1)
-          | _ => false));
+        E.rewriteTrie (e, postTrie, fn code =>
+          case code of
+            1 => SOME [105]
+          | 2 => SOME [117]
+          | 3 => SOME [121]
+          | 4 => SOME [0xEB]
+          | 5 => SOME [0xEF]
+          | 6 => SOME []
+          | _ => NONE);
         E.finish e
       end
   end
@@ -1436,17 +1289,6 @@ struct
     val postTrie = E.compileAmong [
       ("", 3, NONE),
       ("I", 1, NONE), ("U", 2, NONE)
-    ]
-
-    val step0Trie = E.compileAmongB [
-      ("ea", 1, NONE), ("ele", 1, NONE), ("elor", 1, NONE),
-      ("ua", 2, NONE), ("aua", 2, NONE),
-      ("iua", 3, NONE),
-      ("a\197\163ie", 4, NONE), ("a\198\163ie", 4, NONE), ("a\194\163ie", 4, NONE),
-      ("a\195\163ie", 4, NONE), ("a\197\163ia", 4, NONE),
-      ("ului", 5, NONE), ("ul", 5, NONE),
-      ("ile", 6, NONE), ("ilor", 6, NONE),
-      ("iile", 7, NONE), ("iilor", 7, NONE), ("iilor", 7, NONE)
     ]
 
     val step0TrieClean = E.compileAmongB [
@@ -1529,7 +1371,6 @@ struct
   in
     fun romanian (s : string) : string =
       let
-        val _ = step0Trie
         val e = E.newEnv (s, 3, 1, 0)
         val _ = E.setC (e, 0)
         val _ = ignore (E.repeatCmd (e, fn e =>

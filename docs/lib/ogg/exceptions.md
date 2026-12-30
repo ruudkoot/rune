@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `OggError`: [`decodePages`](sig/OGG.md#val-decodepages) of OGG, [`parseVorbisComment`](sig/OGG.md#val-parsevorbiscomment) of OGG
+- `OggError`: [`decodePages`](sig/OGG.md#val-decodepages) of OGG, [`syncPages`](sig/OGG.md#val-syncpages) of OGG, [`encodePage`](sig/OGG.md#val-encodepage) of OGG, [`decodePackets`](sig/OGG.md#val-decodepackets) of OGG, [`syncPackets`](sig/OGG.md#val-syncpackets) of OGG, [`parseVorbisComment`](sig/OGG.md#val-parsevorbiscomment) of OGG, [`encodeVorbisComment`](sig/OGG.md#val-encodevorbiscomment) of OGG
 
 ---
 

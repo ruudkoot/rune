@@ -55,7 +55,7 @@ sig
   (* `extractToDir opts {archive, destDir}` safely extracts `archive` into `destDir` in a single pass per solid folder. *)
   val extractToDir : extract_options -> {archive : SevenZip.archive, destDir : string} -> extract_report
 
-  (* `extractFileToDir opts {path, destDir}` opens `path` (or `.7z.001`), extracts safely to `destDir`, and closes cleanly. *)
+  (* `extractFileToDir opts {path, destDir}` opens `path` (or split .7z.001 volumes), extracts safely to `destDir`, and closes cleanly. *)
   val extractFileToDir : extract_options -> {path : string, destDir : string} -> extract_report
 
   (* `packDir opts {sourceDir, outPath}` deterministically packs `sourceDir` into `outPath`. *)

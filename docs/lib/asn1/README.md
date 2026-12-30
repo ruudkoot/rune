@@ -45,22 +45,22 @@ source files ([`Asn1SchemaDoc`](str/Asn1SchemaDoc.md), [`Asn1SchemaCursor`](str/
 
 | Signature |  |
 | --- | --- |
-| [`ASN1`](sig/ASN1.md) | Primary ASN.1 facade: raw TLV and typed universal value models, strict ITU-T X.690 DER (default) / BER / CER codecs, RFC 7468 PEM multi-block codecs, ITU-T X.680 Value Notation parsing and `lib/pretty` rendering, deterministic equality/ordering, atomic file I/O, and typed decoding combinators. |
-| [`ASN1_BUILD`](sig/ASN1_BUILD.md) | Eagerly validating SML '97 combinators for constructing valid ASN.1 values, canonical DER collections, named bit strings, validated restricted character strings, tagged wrappers, and RFC 7468 PEM blocks. |
-| [`ASN1_CODEC`](sig/ASN1_CODEC.md) | Schema-driven multi-transfer-syntax encoder, decoder, and transcoder implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691 (UPER/CUPER/APER/CAPER) over a compiled [`Asn1Schema.schema`](sig/ASN1_SCHEMA.md#type-schema). |
+| [`ASN1`](sig/ASN1.md) | Primary ASN.1 facade for X.690 DER/BER/CER, RFC 7468 PEM, and Value Notation. |
+| [`ASN1_BUILD`](sig/ASN1_BUILD.md) | Eagerly validating SML '97 combinators for building ASN.1 values and PEM blocks. |
+| [`ASN1_CODEC`](sig/ASN1_CODEC.md) | Schema-driven ASN.1 encoder, decoder, and transcoder over [`Asn1Schema.schema`](sig/ASN1_SCHEMA.md#type-schema). |
 | [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) | Forward-compatible configuration, ITU-T transfer-syntax presets, strictness policies, DoS resource bounds, and emission options for `lib/asn1`. |
 | [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) | Pure functional Huet zipper over [`Asn1Doc.doc`](sig/ASN1_DOC.md#type-doc) providing O(1) parent, child, and sibling navigation together with local lossless binary/PEM CST edits. |
 | [`ASN1_DOC`](sig/ASN1_DOC.md) | Lossless byte-span-preserving Concrete Syntax Tree for surgical minimal-diff updating of binary DER/BER/CER files and multi-block RFC 7468 PEM bundles. |
-| [`ASN1_OID`](sig/ASN1_OID.md) | Validated ITU-T X.680 OBJECT IDENTIFIER and RELATIVE-OID values with arbitrary-precision `IntInf.int` arcs, strict minimal X.690 base-128 VLQ codecs, ASN.1 brace notation, and an extensible well-known OID name registry. |
-| [`ASN1_PATCH`](sig/ASN1_PATCH.md) | Structural ASN.1 diff and atomic patch engine over [`Asn1.tlv`](sig/ASN1.md#type-tlv), [`Asn1.value`](sig/ASN1.md#type-value), and lossless [`Asn1Doc.doc`](sig/ASN1_DOC.md#type-doc) trees (`Add`, `Remove`, `Replace`, `Move`, `Copy`, and `Test`). |
-| [`ASN1_PATH`](sig/ASN1_PATH.md) | Structural path expressions for addressing and updating both untyped TLV trees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees (`/tbsCertificate/validity/notAfter`). |
+| [`ASN1_OID`](sig/ASN1_OID.md) | Validated ITU-T X.680 `OBJECT IDENTIFIER` and `RELATIVE-OID` codecs. |
+| [`ASN1_PATCH`](sig/ASN1_PATCH.md) | Structural ASN.1 diff and atomic patch engine for TLV, value, and CST trees. |
+| [`ASN1_PATH`](sig/ASN1_PATH.md) | Structural path expressions for addressing and updating ASN.1 trees. |
 | [`ASN1_POS`](sig/ASN1_POS.md) | Source positions, byte/bit spans, and structured diagnostics for binary BER/DER/CER/OER/PER streams, PEM bundles, Value Notation, and .asn schemas. |
-| [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) | Full ITU-T X.680 / X.681 / X.682 / X.683 ASN.1 module parser, multi-module linker, tag-environment resolver, subtype constraint evaluator, validator, and `lib/pretty` `.asn` module printer. |
+| [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) | Full ITU-T X.680-X.683 ASN.1 module parser, compiler, and validator. |
 | [`ASN1_SCHEMA_CURSOR`](sig/ASN1_SCHEMA_CURSOR.md) | Pure functional Huet zipper over [`Asn1SchemaDoc.doc`](sig/ASN1_SCHEMA_DOC.md#type-doc) providing O(1) module, assignment, and component navigation with local lossless `.asn` source edits. |
 | [`ASN1_SCHEMA_DOC`](sig/ASN1_SCHEMA_DOC.md) | Lossless byte-span-preserving Concrete Syntax Tree for surgical minimal-diff updating of `.asn` / `.asn1` ASN.1 module definition files. |
-| [`ASN1_STREAM`](sig/ASN1_STREAM.md) | Constant-memory O(depth) streaming pull reader, pure 1-byte-chunk-invariant push decoder, streaming RFC 7468 PEM frame reader, and symmetric streaming TLV/CER writer for ITU-T X.690 BER, DER, and CER. |
+| [`ASN1_STREAM`](sig/ASN1_STREAM.md) | Constant-memory O(depth) streaming X.690 BER/DER/CER and PEM codecs. |
 | [`ASN1_TAG`](sig/ASN1_TAG.md) | ASN.1 tag classes, universal tag constants (ITU-T X.680 Table 1), canonical DER/PER tag ordering, and ITU-T X.690 short/long tag wire encoding. |
-| [`ASN1_TIME`](sig/ASN1_TIME.md) | Strict ITU-T X.690 `UTCTime`, `GeneralizedTime`, and ITU-T X.680:2008+ `TIME`, `DATE`, `TIME-OF-DAY`, `DATE-TIME`, and `DURATION` codecs bridged directly to `lib/calendar`. |
+| [`ASN1_TIME`](sig/ASN1_TIME.md) | Strict ITU-T X.690 and X.680:2008+ ASN.1 temporal codecs over `lib/calendar`. |
 
 ---
 

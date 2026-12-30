@@ -175,22 +175,27 @@ struct
   fun inspectSource (src : ByteSource.source) : info option =
     let
       val sz = ByteSource.size src
-      (* Check tail up to 16 MiB *)
-      val winLen = IntInf.toInt (IntInf.min (sz, IntInf.fromInt (16 * 1024 * 1024)))
-      val winStart = IntInf.- (sz, IntInf.fromInt winLen)
-      val tail = ByteSource.readExact (src, winStart, winLen)
     in
-      case findProtSigInVec tail of
-        NONE => NONE
-      | SOME inf =>
-          SOME {
-            signatureOffset = IntInf.+ (winStart, #signatureOffset inf),
-            dataOffset = IntInf.+ (winStart, #dataOffset inf),
-            totalBlocks = #totalBlocks inf,
-            sectorSize = #sectorSize inf,
-            protectedArchiveSize = #protectedArchiveSize inf,
-            protectionBytes = #protectionBytes inf
-          }
+      if IntInf.< (sz, IntInf.fromInt (6 + sectorSize)) then NONE
+      else
+        let
+          (* Check tail up to 16 MiB *)
+          val winLen = IntInf.toInt (IntInf.min (sz, IntInf.fromInt (16 * 1024 * 1024)))
+          val winStart = IntInf.- (sz, IntInf.fromInt winLen)
+          val tail = ByteSource.readExact (src, winStart, winLen)
+        in
+          case findProtSigInVec tail of
+            NONE => NONE
+          | SOME inf =>
+              SOME {
+                signatureOffset = IntInf.+ (winStart, #signatureOffset inf),
+                dataOffset = IntInf.+ (winStart, #dataOffset inf),
+                totalBlocks = #totalBlocks inf,
+                sectorSize = #sectorSize inf,
+                protectedArchiveSize = #protectedArchiveSize inf,
+                protectionBytes = #protectionBytes inf
+              }
+        end
     end
 
   fun calcTotalBlocks (fileSize : int, factor : int) : int =
@@ -427,13 +432,22 @@ struct
                     raise ProtectError ("ARJ-PROTECT totalBlocks exceeds limit: " ^ Int.toString totalBlocks)
                   else ()
                 val () =
-                  if IntInf.< (origSizeInf, 0) orelse IntInf.> (origSizeInf, #maxRecoverBytes lims) then
+                  if IntInf.< (origSizeInf, IntInf.fromInt 0) orelse IntInf.> (origSizeInf, #maxRecoverBytes lims) then
                     raise ProtectError "ARJ-PROTECT original archive size exceeds maxRecoverBytes"
                   else ()
-                val origSize = IntInf.toInt origSizeInf
-                val needXrj = 4 * totalBlocks * sectorSize
+                val maxCapacityByBlocks =
+                  IntInf.* (IntInf.* (IntInf.fromInt totalBlocks, IntInf.fromInt maxSections), IntInf.fromInt sectorSize)
                 val () =
-                  if xrjLen < needXrj then
+                  if IntInf.> (origSizeInf, maxCapacityByBlocks) then
+                    raise ProtectError "ARJ-PROTECT totalBlocks too small for protected archive size"
+                  else ()
+                val origSize =
+                  IntInf.toInt origSizeInf
+                  handle Overflow => raise ProtectError "ARJ-PROTECT original archive size exceeds host int"
+                val needXrjInf =
+                  IntInf.* (IntInf.* (IntInf.fromInt 4, IntInf.fromInt totalBlocks), IntInf.fromInt sectorSize)
+                val () =
+                  if IntInf.< (IntInf.fromInt xrjLen, needXrjInf) then
                     raise ProtectError "truncated ARJ-PROTECT recovery data"
                   else ()
 
@@ -523,6 +537,8 @@ struct
 
                           fun scanSec (secIdx, off) =
                             if off >= origSize orelse Option.isSome (!unrecErr) then ()
+                            else if secIdx >= maxSections then
+                              unrecErr := SOME "ARJ-PROTECT stripe section count exceeds maximum"
                             else
                               let
                                 val take = Int.min (sectorSize, origSize - off)

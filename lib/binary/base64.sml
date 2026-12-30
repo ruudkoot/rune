@@ -194,7 +194,7 @@ struct
               end
 
           fun fast (i, oPos) =
-            if i + 3 < stop then
+            if i <= stop - 4 then
               let
                 val v0 = Vector.sub (tbl, Char.ord (String.sub (s, i)))
                 val v1 = Vector.sub (tbl, Char.ord (String.sub (s, i + 1)))

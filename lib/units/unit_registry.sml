@@ -74,6 +74,7 @@ struct
     aliases : string StringMap.map,
     prefixable : bool StringMap.map,
     prefixes : Unit.prefix StringMap.map,
+    maxPrefixLen : int,
     preferred : Unit.t DimMap.map,
     systems : Unit.t list SysMap.map,
     baseDims : Dimension.base_dim StringMap.map
@@ -102,6 +103,7 @@ struct
     aliases = StringMap.empty,
     prefixable = StringMap.singleton ("1", false),
     prefixes = StringMap.empty,
+    maxPrefixLen = 0,
     preferred = DimMap.empty,
     systems = SysMap.empty,
     baseDims = StringMap.empty
@@ -119,6 +121,7 @@ struct
         aliases = #aliases reg,
         prefixable = #prefixable reg,
         prefixes = #prefixes reg,
+        maxPrefixLen = #maxPrefixLen reg,
         preferred = #preferred reg,
         systems = #systems reg,
         baseDims = #baseDims reg
@@ -163,6 +166,7 @@ struct
         aliases = aliases',
         prefixable = pref',
         prefixes = #prefixes reg,
+        maxPrefixLen = #maxPrefixLen reg,
         preferred = #preferred reg,
         systems = #systems reg,
         baseDims = #baseDims reg
@@ -189,6 +193,7 @@ struct
           aliases = StringMap.insert (#aliases reg, alias, canon),
           prefixable = #prefixable reg,
           prefixes = #prefixes reg,
+          maxPrefixLen = #maxPrefixLen reg,
           preferred = #preferred reg,
           systems = #systems reg,
           baseDims = #baseDims reg
@@ -197,18 +202,24 @@ struct
 
   fun registerPrefix (p : Unit.prefix, reg : t) : t =
     let
-      val ps0 = #prefixes reg
-      val ps1 = StringMap.insert (ps0, #symbol p, p)
-      val ps2 = StringMap.insert (ps1, #unicodeSymbol p, p)
-      val ps3 = StringMap.insert (ps2, #ucumCode p, p)
-      val ps4 = StringMap.insert (ps3, #name p, p)
+      val keys =
+        [#symbol p, #unicodeSymbol p, #ucumCode p, #name p]
+        @ (if #name p = "deka" then ["deca"]
+           else if #name p = "micro" then ["\206\188"]
+           else [])
+      val (ps', maxL') =
+        List.foldl (fn (k, (m, ml)) =>
+          if k = "" then (m, ml)
+          else (StringMap.insert (m, k, p), Int.max (ml, String.size k)))
+          (#prefixes reg, #maxPrefixLen reg) keys
     in
       {
         limits = #limits reg,
         units = #units reg,
         aliases = #aliases reg,
         prefixable = #prefixable reg,
-        prefixes = ps4,
+        prefixes = ps',
+        maxPrefixLen = maxL',
         preferred = #preferred reg,
         systems = #systems reg,
         baseDims = #baseDims reg
@@ -226,6 +237,7 @@ struct
         aliases = #aliases reg1,
         prefixable = #prefixable reg1,
         prefixes = #prefixes reg1,
+        maxPrefixLen = #maxPrefixLen reg1,
         preferred = #preferred reg1,
         systems = #systems reg1,
         baseDims = StringMap.insert (#baseDims reg1, name, bd)
@@ -239,6 +251,7 @@ struct
       aliases = #aliases reg,
       prefixable = #prefixable reg,
       prefixes = #prefixes reg,
+      maxPrefixLen = #maxPrefixLen reg,
       preferred = DimMap.insert (#preferred reg, Unit.dimension u, u),
       systems = #systems reg,
       baseDims = #baseDims reg
@@ -251,6 +264,7 @@ struct
       aliases = #aliases reg,
       prefixable = #prefixable reg,
       prefixes = #prefixes reg,
+      maxPrefixLen = #maxPrefixLen reg,
       preferred = #preferred reg,
       systems = SysMap.insert (#systems reg, sys, baseUnits),
       baseDims = #baseDims reg
@@ -290,7 +304,8 @@ struct
                 | _ => tryLen (k - 1)
               end
         in
-          if n <= 1 then NONE else tryLen (Int.min (n - 1, 8))
+          if n <= 1 orelse #maxPrefixLen reg <= 0 then NONE
+          else tryLen (Int.min (n - 1, #maxPrefixLen reg))
         end
 
   fun preferredFor (reg : t, dim) = DimMap.find (#preferred reg, dim)
@@ -388,7 +403,7 @@ struct
         (weber, ["webers"], true),
         (tesla, ["teslas"], true),
         (henry, ["henries", "henrys"], true),
-        (degC, ["C", "celsius", "degree_Celsius", "\194\176C"], false),
+        (degC, ["celsius", "degree_Celsius", "\194\176C"], false),
         (lm, ["lumens"], true),
         (lx, ["lux"], true),
         (bq, ["becquerels"], true),
@@ -763,7 +778,7 @@ struct
         (mmHgU, [], false),
         (calItU, ["cal_IT", "calorie"], true),
         (calThU, [], true),
-        (degF, ["F", "fahrenheit", "degree_Fahrenheit", "\194\176F"], false),
+        (degF, ["fahrenheit", "degree_Fahrenheit", "\194\176F"], false),
         (degR, ["rankine", "degree_Rankine"], false),
         (degRe, ["reaumur"], false),
         (inchU, ["inch", "inches"], false),
@@ -1161,32 +1176,58 @@ struct
       scan (0, [], 0)
     end
 
-  fun parseSignedIntStr (s : string) : int option =
+  fun intInfBitLen (x : IntInf.int) : int =
+    let val ax = IntInf.abs x
+    in if ax = 0 then 0 else IntInf.log2 ax + 1 end
+
+  fun checkRatBitsLim (lim : UnitLimits.t, sp : SourcePos.span, q : Rational.t) : unit =
+    let val maxB = #maxFactorBits lim
+    in
+      if intInfBitLen (Rational.num q) > maxB orelse intInfBitLen (Rational.den q) > maxB then
+        UnitError.failAt (UnitError.LimitExceeded, sp,
+          "Unit conversion factor exceeds maxFactorBits (" ^ Int.toString maxB ^ ")")
+      else ()
+    end
+
+  fun checkUnitLimits (lim : UnitLimits.t, sp : SourcePos.span, u : Unit.t) : Unit.t =
+    let
+      val () =
+        if List.length (Unit.terms u) > #maxTerms lim then
+          UnitError.failAt (UnitError.LimitExceeded, sp, "Compound unit exceeds maxTerms")
+        else ()
+      val () =
+        case Unit.factor u of
+          Unit.ExactFactor {rat, ...} => checkRatBitsLim (lim, sp, rat)
+        | Unit.MeasuredFactor _ => ()
+    in
+      u
+    end
+
+  fun parseSignedIntInfStr (s : string) : IntInf.int option =
     let
       val n = String.size s
     in
       if n = 0 then NONE
       else if String.sub (s, 0) = #"-" then
-        Option.map (fn x => ~x) (Int.fromString (String.extract (s, 1, NONE)))
+        Option.map IntInf.~ (IntInf.fromString (String.extract (s, 1, NONE)))
       else if String.sub (s, 0) = #"+" then
-        Int.fromString (String.extract (s, 1, NONE))
-      else Int.fromString s
+        IntInf.fromString (String.extract (s, 1, NONE))
+      else IntInf.fromString s
     end
 
   fun parseRationalFromRealText (s : string) : Rational.t option =
     let
       fun splitExp i =
-        if i >= String.size s then (s, 0)
+        if i >= String.size s then (s, SOME (IntInf.fromInt 0))
         else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
           let
             val mant = String.substring (s, 0, i)
             val expStr = String.extract (s, i + 1, NONE)
-            val expVal = Option.getOpt (parseSignedIntStr expStr, 0)
           in
-            (mant, expVal)
+            (mant, parseSignedIntInfStr expStr)
           end
         else splitExp (i + 1)
-      val (mant, exp10) = splitExp 0
+      val (mant, expOpt) = splitExp 0
       fun splitDot i =
         if i >= String.size mant then (mant, "")
         else if String.sub (mant, i) = #"." then
@@ -1194,17 +1235,26 @@ struct
         else splitDot (i + 1)
       val (whole, frac) = splitDot 0
       val digits = whole ^ frac
-      val totalShift = exp10 - String.size frac
     in
-      if Int.abs totalShift > 100 then NONE
-      else
-        case IntInf.fromString digits of
-          NONE => NONE
-        | SOME iv =>
-            if totalShift >= 0 then
-              SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, totalShift))))
+      case expOpt of
+        NONE => NONE
+      | SOME exp10Inf =>
+          let
+            val shiftInf = IntInf.- (exp10Inf, IntInf.fromInt (String.size frac))
+          in
+            if IntInf.abs shiftInf > 100 orelse String.size digits > 200 then NONE
             else
-              SOME (Rational.make (iv, IntInf.pow (10, ~totalShift)))
+              let val totalShift = IntInf.toInt shiftInf
+              in
+                case IntInf.fromString digits of
+                  NONE => NONE
+                | SOME iv =>
+                    if totalShift >= 0 then
+                      SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, totalShift))))
+                    else
+                      SOME (Rational.make (iv, IntInf.pow (10, ~totalShift)))
+              end
+          end
     end
 
   fun parseExpr (lim : UnitLimits.t, toks : tok list) : expr_ast * tok list =
@@ -1506,22 +1556,16 @@ struct
             end
         | StmtPrefix {name, sym, factor, span} =>
             let
-              val _ = span
-              val p : Unit.prefix = {
-                name = name,
-                symbol = sym,
-                unicodeSymbol = sym,
-                ucumCode = sym,
-                base = 10,
-                exponent = 0
-              }
-              (* Note: Unit.prefix uses base^exponent, so for non-power-of-10 custom
-                 prefixes we store a dimensionless unit or match power of 10.
-                 If exact power of 10, extract exponent; otherwise define as unit/prefix. *)
+              val () =
+                if Rational.sign factor <= 0 then
+                  UnitError.failAt (UnitError.InvalidArgument, span,
+                    "Prefix factor must be strictly positive")
+                else checkRatBitsLim (lim, span, factor)
               fun log10Exact (q : Rational.t) : int option =
                 let
                   fun countPow10 (n : IntInf.int, k) =
                     if n = 1 then SOME k
+                    else if n <= 0 then NONE
                     else if IntInf.mod (n, 10) = 0 then countPow10 (IntInf.div (n, 10), k + 1)
                     else NONE
                 in
@@ -1543,7 +1587,6 @@ struct
                   }, r)
               | NONE =>
                   let
-                    val _ = p
                     val f = Unit.factorFromRational factor
                     val u = Unit.derived {name = name, symbol = sym, factor = f, dim = Dimension.one}
                   in
@@ -1604,12 +1647,16 @@ struct
               if Rational.sign q <= 0 then
                 UnitError.failAt (UnitError.InvalidArgument, sp, "Scale factor must be positive")
               else
-                Unit.derived {
-                  name = Rational.toString q,
-                  symbol = Rational.toString q,
-                  factor = Unit.factorFromRational q,
-                  dim = Dimension.one
-                }
+                let
+                  val () = checkRatBitsLim (lim, sp, q)
+                in
+                  Unit.derived {
+                    name = Rational.toString q,
+                    symbol = Rational.toString q,
+                    factor = Unit.factorFromRational q,
+                    dim = Dimension.one
+                  }
+                end
           | EReal (rv, sp) =>
               if not (Real.isFinite rv) orelse rv <= 0.0 then
                 UnitError.failAt (UnitError.InvalidArgument, sp, "Scale factor must be finite and positive")
@@ -1633,8 +1680,8 @@ struct
                   else
                     UnitError.failAt (UnitError.UnknownUnit, sp,
                       "Unknown unit '" ^ id ^ "'"))
-          | EMul (a, b, _) => Unit.mul (evalExpr (r, depth + 1, a), evalExpr (r, depth + 1, b))
-          | EDiv (a, b, _) => Unit.divOp (evalExpr (r, depth + 1, a), evalExpr (r, depth + 1, b))
+          | EMul (a, b, sp) => checkUnitLimits (lim, sp, Unit.mul (evalExpr (r, depth + 1, a), evalExpr (r, depth + 1, b)))
+          | EDiv (a, b, sp) => checkUnitLimits (lim, sp, Unit.divOp (evalExpr (r, depth + 1, a), evalExpr (r, depth + 1, b)))
           | EPow (a, q, _) => Unit.powRatWith lim (evalExpr (r, depth + 1, a), q)
 
       fun evalStmt ({lhs, def, span}, r) =

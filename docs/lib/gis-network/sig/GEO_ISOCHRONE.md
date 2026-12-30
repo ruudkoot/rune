@@ -21,9 +21,8 @@ structure GeoIsochrone :> GEO_ISOCHRONE
 | --- | --- | --- |
 | [`GeoIsochrone`](../str/GeoIsochrone.md) | Travel-time and travel-distance reachability isochrone polygon extraction via bounded Dijkstra, edge interpolation, and concave-hull buffering (docs/plans/lib/gis.md, M16). | [lib/gis/network/geo\_isochrone.sml](../../../../lib/gis/network/geo_isochrone.sml) |
 
-Travel-time and travel-distance reachability isochrone polygon extraction
-via bounded Dijkstra, edge interpolation, and concave-hull buffering for
-`lib/gis/network`.
+Travel-time and distance isochrone polygon extraction via bounded Dijkstra,
+edge interpolation, and concave-hull buffering for `lib/gis/network`.
 
 ## Interface
 

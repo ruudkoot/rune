@@ -21,9 +21,11 @@ structure SgmlDecl :> SGML_DECL
 | --- | --- | --- |
 | [`SgmlDecl`](../str/SgmlDecl.md) | Full ISO 8879:1986 + Amd 1 + TC1 (Annex J) + TC2 (Annex K WebSGML) SGML Declaration parser, serializer, and curated built-in declarations. | [lib/sgml/sgml\_decl.sml](../../../../lib/sgml/sgml_decl.sml) |
 
-Complete ISO 8879:1986 + Amendment 1 + TC1 (Annex J) + TC2 (Annex K WebSGML)
-SGML Declaration representation, parser, serializer, and curated built-in
-declarations.
+ISO 8879 SGML Declaration representation, parser, serializer, and curated
+built-in declarations.
+
+Supports ISO 8879:1986, Amendment 1, TC1 (Annex J extended naming), and TC2
+(Annex K WebSGML).
 
 ## Interface
 

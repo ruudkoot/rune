@@ -2,7 +2,10 @@
    Rune's `lib/plot`, `lib/draw`, `lib/svg/draw`, `lib/png`, and `lib/pdf/draw`.
 
    Pure SML '97 implementation with immutable rectwindow buffers, full flag
-   decoding, PostScript/EPS vector & glyph emission, and ASCII terminal plot
+   decoding (including Parametric, Recursive, Complex, Splines, No_MinMax,
+   plotcopy corner flags, and plotstring alignment/gap flags), overflow-safe
+   coordinate transforms, pole-splitting curve sampling, hard resource/DoS
+   budgets, PostScript/EPS vector & glyph emission, and ASCII terminal plot
    rendering. *)
 
 (* Implements: PARI_PLOT *)
@@ -27,13 +30,151 @@ struct
   val flagNoXTicks : int = 512
   val flagNoYTicks : int = 1024
   val flagSameTicks : int = 2048
+  val flagComplex : int = 4096
+  val flagNoMinMax : int = 8192
+
+  (* PARI/GP plotstring gap flags *)
+  val flagStringHGap : int = 16
+  val flagStringVGap : int = 32
+
+  (* Hard resource / DoS safety caps *)
+  val maxWindows : int = 1024
+  val maxWinDim : real = 1.0e7
+  val maxPrimsPerWin : int = 100000
+  val maxPointsPerWin : int = 200000
+  val maxDataPoints : int = 100000
+  val maxPlothPoints : int = 65536
+  val maxTotalSamples : int = 100000
+  val maxCurves : int = 256
+  val maxPlacements : int = 4096
+  val maxDrawPrims : int = 200000
+  val maxStringBytes : int = 65536
+  val maxLayoutStringBytes : int = 4096
+  val maxAsciiWidth : int = 1024
+  val maxAsciiHeight : int = 512
+  val maxAsciiCells : int = 262144
+  val maxSplinePts : int = 32768
+  val maxPsDepth : int = 128
+
+  val pngRasterOptions : DrawRaster.options = {
+    dpi = #dpi DrawRaster.defaultOptions,
+    tolerancePx = #tolerancePx DrawRaster.defaultOptions,
+    hintText = #hintText DrawRaster.defaultOptions,
+    lcdText = #lcdText DrawRaster.defaultOptions,
+    clipRectPx = NONE,
+    limits = {
+      maxWidthPx = 4096,
+      maxHeightPx = 4096,
+      maxPixels = 16777216,
+      maxDepth = 64
+    }
+  }
 
   fun hasFlag (flags : int, bit : int) : bool =
     Word.andb (Word.fromInt flags, Word.fromInt bit) <> 0w0
 
+  (* ---- Overflow-safe numeric helpers ---- *)
+
   fun checkFinite (oper : string, x : real) : real =
     if Real.isFinite x then x
     else MathError.raiseError (MathError.Domain, oper, "expected finite real value")
+
+  fun checkFinitePt (oper : string, p : Geom2d.point) : Geom2d.point =
+    if Geom2d.isFinitePoint p then p
+    else MathError.raiseError (MathError.Domain, oper, "coordinate overflowed finite real range")
+
+  fun lerpSafe (a : real, b : real, t : real) : real =
+    let val d = b - a
+    in
+      if Real.isFinite d then
+        let val td = t * d
+        in
+          if Real.isFinite td then
+            let val res = a + td
+            in if Real.isFinite res then res else (1.0 - t) * a + t * b end
+          else
+            (1.0 - t) * a + t * b
+        end
+      else
+        (1.0 - t) * a + t * b
+    end
+
+  fun midpointSafe (a : real, b : real) : real =
+    let val s = a + b
+    in if Real.isFinite s then 0.5 * s else 0.5 * a + 0.5 * b end
+
+  fun safeFrac (v : real, lo : real, hi : real) : real =
+    let val d = hi - lo
+    in
+      if Real.isFinite d then
+        let val dv = v - lo
+        in
+          if Real.isFinite dv then dv / d
+          else (0.5 * v - 0.5 * lo) / (0.5 * d)
+        end
+      else
+        (0.5 * v - 0.5 * lo) / (0.5 * hi - 0.5 * lo)
+    end
+
+  fun safeSpanScale (r : real, dim : real, a : real, b : real) : real =
+    let val d = Real.abs (b - a)
+    in
+      if Real.isFinite d then (r / d) * dim
+      else (0.5 * r / Real.abs (0.5 * b - 0.5 * a)) * dim
+    end
+
+  fun padDegenerateRange (v : real) : real * real =
+    let
+      val av = Real.abs v
+      val delta = if av < 1.0 then 1.0 else Real.max (1.0, av * 1.0e~3)
+      val lo = v - delta
+      val hi = v + delta
+    in
+      if Real.isFinite lo andalso Real.isFinite hi andalso lo < hi then (lo, hi)
+      else if v > 0.0 then (v * 0.999, v)
+      else (v, v * 0.999)
+    end
+
+  fun padUpperOnly (lo : real) : real * real =
+    let
+      val av = Real.abs lo
+      val delta = if av < 1.0 then 1.0 else Real.max (1.0, av * 1.0e~3)
+      val hi = lo + delta
+    in
+      if Real.isFinite hi andalso lo < hi then (lo, hi)
+      else (lo * 0.999, lo)
+    end
+
+  fun padLowerOnly (hi : real) : real * real =
+    let
+      val av = Real.abs hi
+      val delta = if av < 1.0 then 1.0 else Real.max (1.0, av * 1.0e~3)
+      val lo = hi - delta
+    in
+      if Real.isFinite lo andalso lo < hi then (lo, hi)
+      else (hi, hi * 0.999)
+    end
+
+  fun checkProductCap (oper : string, a : int, b : int, cap : int, msg : string) : unit =
+    if IntInf.> (IntInf.* (IntInf.fromInt a, IntInf.fromInt b), IntInf.fromInt cap) then
+      MathError.raiseError (MathError.Budget, oper, msg)
+    else ()
+
+  fun capLayoutText (s : string) : string =
+    let val n = String.size s
+    in
+      if n <= maxLayoutStringBytes then s
+      else
+        let
+          fun back i =
+            if i <= 0 then 0
+            else
+              let val b = Char.ord (String.sub (s, i))
+              in if b >= 128 andalso b < 192 then back (i - 1) else i end
+        in
+          String.substring (s, 0, back maxLayoutStringBytes)
+        end
+    end
 
   (* ---- Default sizes & PARI colormap ---- *)
 
@@ -116,37 +257,151 @@ struct
     end
 
   fun genToRealOpt (ctx : PariGen.ctx, g : PariGen.gen) : real option =
-    let
-      val rb = PariGen.toRealBall (ctx, g)
-    in
-      if not (RealBall.isFinite rb) then NONE
-      else
-        let val x = RealBall.toReal rb
-        in if Real.isFinite x then SOME x else NONE end
-    end
+    (let
+       val rb = PariGen.toRealBall (ctx, g)
+     in
+       if not (RealBall.isFinite rb) then NONE
+       else
+         let val x = RealBall.toReal rb
+         in if Real.isFinite x then SOME x else NONE end
+     end)
     handle _ => NONE
+
+  fun genToComplexOpt (ctx : PariGen.ctx, g : PariGen.gen) : (real * real) option =
+    (let
+       val cb = PariGen.toComplexBall (ctx, g)
+     in
+       if not (ComplexBall.isFinite cb) then NONE
+       else
+         let
+           val x = RealBall.toReal (ComplexBall.re cb)
+           val y = RealBall.toReal (ComplexBall.im cb)
+         in
+           if Real.isFinite x andalso Real.isFinite y then SOME (x, y)
+           else NONE
+         end
+     end)
+    handle _ => NONE
+
+  fun genToFiniteComplex (oper : string, ctx : PariGen.ctx, g : PariGen.gen) : real * real =
+    let
+      val cb = PariGen.toComplexBall (ctx, g)
+    in
+      if not (ComplexBall.isFinite cb) then
+        MathError.raiseError (MathError.Domain, oper, "expected finite complex value")
+      else
+        (checkFinite (oper, RealBall.toReal (ComplexBall.re cb)),
+         checkFinite (oper, RealBall.toReal (ComplexBall.im cb)))
+    end
 
   fun realToGen (x : real) : PariGen.gen =
     PariGen.GReal (RealBall.fromRealExact x)
 
   fun genToRealVec (oper : string, ctx : PariGen.ctx, g : PariGen.gen) : real vector =
     let
-      fun conv v = Vector.map (fn item => genToFiniteReal (oper, ctx, item)) v
+      fun conv v =
+        if Vector.length v > maxDataPoints then
+          MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+        else
+          Vector.map (fn item => genToFiniteReal (oper, ctx, item)) v
     in
       case g of
         PariGen.GVec v => conv v
       | PariGen.GCol v => conv v
-      | PariGen.GList xs => conv (Vector.fromList xs)
-      | PariGen.GVecSmall iv => Vector.map Real.fromInt iv
+      | PariGen.GList xs =>
+          let
+            fun collect (_, [], acc) = Vector.fromList (List.rev acc)
+              | collect (k, item :: rest, acc) =
+                  if k >= maxDataPoints then
+                    MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+                  else
+                    collect (k + 1, rest, genToFiniteReal (oper, ctx, item) :: acc)
+          in
+            collect (0, xs, [])
+          end
+      | PariGen.GVecSmall iv =>
+          if Vector.length iv > maxDataPoints then
+            MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+          else
+            Vector.map Real.fromInt iv
       | _ => MathError.raiseError (MathError.Domain, oper, "expected coordinate vector")
     end
 
-  fun extractVecElements (g : PariGen.gen) : PariGen.gen vector option =
+  fun genToComplexVec (oper : string, ctx : PariGen.ctx, g : PariGen.gen) : (real * real) vector =
+    let
+      fun conv v =
+        if Vector.length v > maxDataPoints then
+          MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+        else
+          Vector.map (fn item => genToFiniteComplex (oper, ctx, item)) v
+    in
+      case g of
+        PariGen.GVec v => conv v
+      | PariGen.GCol v => conv v
+      | PariGen.GList xs =>
+          let
+            fun collect (_, [], acc) = Vector.fromList (List.rev acc)
+              | collect (k, item :: rest, acc) =
+                  if k >= maxDataPoints then
+                    MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+                  else
+                    collect (k + 1, rest, genToFiniteComplex (oper, ctx, item) :: acc)
+          in
+            collect (0, xs, [])
+          end
+      | PariGen.GVecSmall iv =>
+          if Vector.length iv > maxDataPoints then
+            MathError.raiseError (MathError.Budget, oper, "coordinate vector exceeds point budget")
+          else
+            Vector.map (fn i => (Real.fromInt i, 0.0)) iv
+      | _ => MathError.raiseError (MathError.Domain, oper, "expected coordinate vector")
+    end
+
+  fun extractVecElementsBounded (oper : string, maxLen : int, g : PariGen.gen) : PariGen.gen vector option =
     case g of
-      PariGen.GVec v => SOME v
-    | PariGen.GCol v => SOME v
-    | PariGen.GList xs => SOME (Vector.fromList xs)
-    | PariGen.GVecSmall iv => SOME (Vector.map (fn i => PariGen.GInt (IntInf.fromInt i)) iv)
+      PariGen.GVec v =>
+        if Vector.length v > maxLen then
+          MathError.raiseError (MathError.Budget, oper, "vector exceeds element budget")
+        else SOME v
+    | PariGen.GCol v =>
+        if Vector.length v > maxLen then
+          MathError.raiseError (MathError.Budget, oper, "vector exceeds element budget")
+        else SOME v
+    | PariGen.GList xs =>
+        let
+          fun collect (_, [], acc) = SOME (Vector.fromList (List.rev acc))
+            | collect (k, item :: rest, acc) =
+                if k >= maxLen then
+                  MathError.raiseError (MathError.Budget, oper, "list exceeds element budget")
+                else collect (k + 1, rest, item :: acc)
+        in
+          collect (0, xs, [])
+        end
+    | PariGen.GVecSmall iv =>
+        if Vector.length iv > maxLen then
+          MathError.raiseError (MathError.Budget, oper, "vecsmall exceeds element budget")
+        else SOME (Vector.map (fn i => PariGen.GInt (IntInf.fromInt i)) iv)
+    | _ => NONE
+
+  fun extractVecElementsClipped (maxLen : int, g : PariGen.gen) : PariGen.gen vector option =
+    case g of
+      PariGen.GVec v =>
+        if Vector.length v <= maxLen then SOME v
+        else SOME (Vector.tabulate (maxLen, fn i => Vector.sub (v, i)))
+    | PariGen.GCol v =>
+        if Vector.length v <= maxLen then SOME v
+        else SOME (Vector.tabulate (maxLen, fn i => Vector.sub (v, i)))
+    | PariGen.GList xs =>
+        let
+          fun take (0, _, acc) = SOME (Vector.fromList (List.rev acc))
+            | take (_, [], acc) = SOME (Vector.fromList (List.rev acc))
+            | take (k, item :: rest, acc) = take (k - 1, rest, item :: acc)
+        in
+          take (maxLen, xs, [])
+        end
+    | PariGen.GVecSmall iv =>
+        let val n = Int.min (maxLen, Vector.length iv)
+        in SOME (Vector.tabulate (n, fn i => PariGen.GInt (IntInf.fromInt (Vector.sub (iv, i))))) end
     | _ => NONE
 
   fun isVectorGen (g : PariGen.gen) : bool =
@@ -164,72 +419,119 @@ struct
     let
       val cx = #x center
       val cy = #y center
-      val dTheta = endAngle - startAngle
+      val halfD = 0.5 * endAngle - 0.5 * startAngle
     in
       if not (Real.isFinite cx) orelse not (Real.isFinite cy)
          orelse not (Real.isFinite rx) orelse not (Real.isFinite ry)
-         orelse not (Real.isFinite dTheta)
-         orelse rx <= 0.0 orelse ry <= 0.0 then
+         orelse not (Real.isFinite startAngle) orelse not (Real.isFinite endAngle)
+         orelse not (Real.isFinite halfD)
+         orelse rx <= 0.0 orelse ry <= 0.0
+         orelse not (Real.isFinite (cx + rx) andalso Real.isFinite (cx - rx)
+                     andalso Real.isFinite (cy + ry) andalso Real.isFinite (cy - ry)) then
         []
-      else if Real.abs dTheta >= 2.0 * Math.pi - 1.0e~9 then
+      else if Real.abs halfD >= Math.pi - 0.5e~9 then
         DrawPath.ellipse (center, rx, ry)
-      else if Real.abs dTheta < 1.0e~12 then
-        []
       else
         let
-          val nSlices = Int.max (1, Real.ceil (Real.abs dTheta / (0.5 * Math.pi)))
-          val step = dTheta / Real.fromInt nSlices
-          val alpha = (4.0 / 3.0) * (Math.sin (0.25 * step) / Math.cos (0.25 * step))
-          fun ptAt t =
-            Geom2d.pt (cx + rx * Math.cos t, cy - ry * Math.sin t)
-          fun sliceSeg i =
-            let
-              val t0 = startAngle + Real.fromInt i * step
-              val t1 = if i = nSlices - 1 then endAngle else t0 + step
-              val p0 = ptAt t0
-              val p3 = ptAt t1
-              val c1 = Geom2d.pt (#x p0 - alpha * rx * Math.sin t0,
-                                  #y p0 - alpha * ry * Math.cos t0)
-              val c2 = Geom2d.pt (#x p3 + alpha * rx * Math.sin t1,
-                                  #y p3 + alpha * ry * Math.cos t1)
-            in
-              Geom2d.SegCubic (p0, c1, c2, p3)
-            end
-          val arcSegs = List.tabulate (nSlices, sliceSeg)
+          val dTheta = endAngle - startAngle
         in
-          if filled then
-            let
-              val pStart = ptAt startAngle
-              val pEnd = ptAt endAngle
-            in
-              [arcSegs @ [Geom2d.SegLine (pEnd, center), Geom2d.SegLine (center, pStart)]]
-            end
+          if not (Real.isFinite dTheta) orelse Real.abs dTheta < 1.0e~12 then
+            []
           else
-            [arcSegs]
+            let
+              (* |dTheta| < 2*pi so nSlices is guaranteed to be in 1..4 *)
+              val nSlices = Int.max (1, Int.min (4, Real.ceil (Real.abs dTheta / (0.5 * Math.pi))))
+              val step = dTheta / Real.fromInt nSlices
+              val alpha = (4.0 / 3.0) * (Math.sin (0.25 * step) / Math.cos (0.25 * step))
+              fun ptAt t =
+                Geom2d.pt (cx + rx * Math.cos t, cy - ry * Math.sin t)
+              fun sliceSeg i =
+                let
+                  val t0 = startAngle + Real.fromInt i * step
+                  val t1 = if i = nSlices - 1 then endAngle else t0 + step
+                  val p0 = ptAt t0
+                  val p3 = ptAt t1
+                  val c1 = Geom2d.pt (#x p0 - alpha * rx * Math.sin t0,
+                                      #y p0 - alpha * ry * Math.cos t0)
+                  val c2 = Geom2d.pt (#x p3 + alpha * rx * Math.sin t1,
+                                      #y p3 + alpha * ry * Math.cos t1)
+                in
+                  Geom2d.SegCubic (p0, c1, c2, p3)
+                end
+              val arcSegs = List.tabulate (nSlices, sliceSeg)
+            in
+              if not (List.all Geom2d.isFiniteSegment arcSegs) then []
+              else if filled then
+                let
+                  val pStart = ptAt startAngle
+                  val pEnd = ptAt endAngle
+                in
+                  [arcSegs @ [Geom2d.SegLine (pEnd, center), Geom2d.SegLine (center, pStart)]]
+                end
+              else
+                [arcSegs]
+            end
         end
     end
 
+  (* Scale-invariant, overflow-safe Catmull-Rom spline flattening with point cap.
+     Normalizes data coordinates into [0, 1000] x [0, 1000] before centripetal
+     Catmull-Rom interpolation and curve flattening so tolerance 0.5 corresponds
+     to 0.05% of curve extent regardless of data scale (1e-6 .. 1e308). *)
   fun flattenCatmullPts (pts : (real * real) list) : (real * real) list =
-    if List.length pts < 3 then pts
-    else
-      let
-        val gPts = Vector.fromList (List.map Geom2d.pt pts)
-        val segs =
-          case DrawPath.catmullRom (gPts, false) of
-            c :: _ => c
-          | [] => []
-        fun addSeg (seg, acc) =
-          let
-            val flat = Geom2d.flattenSegment (0.01, seg)
-            val tailPts = case flat of _ :: rest => rest | [] => []
-          in
-            List.foldl (fn (p, a) => (#x p, #y p) :: a) acc tailPts
-          end
-      in
-        case pts of
-          [] => []
-        | p0 :: _ => List.rev (List.foldl addSeg [p0] segs)
-      end
+    case pts of
+      [] => pts
+    | [_] => pts
+    | [_, _] => pts
+    | (x0, y0) :: rest =>
+        let
+          val (minX, maxX, minY, maxY) =
+            List.foldl (fn ((x, y), (xl, xh, yl, yh)) =>
+              (Real.min (xl, x), Real.max (xh, x), Real.min (yl, y), Real.max (yh, y)))
+              (x0, x0, y0, y0) rest
+          val flatX = Real.== (minX, maxX)
+          val flatY = Real.== (minY, maxY)
+        in
+          if flatX andalso flatY then pts
+          else
+            let
+              fun toNorm (x, y) =
+                let
+                  val nx = if flatX then 500.0 else 1000.0 * safeFrac (x, minX, maxX)
+                  val ny = if flatY then 500.0 else 1000.0 * safeFrac (y, minY, maxY)
+                in
+                  Geom2d.pt (nx, ny)
+                end
+              fun fromNorm (p : Geom2d.point) =
+                let
+                  val x = if flatX then minX else lerpSafe (minX, maxX, #x p / 1000.0)
+                  val y = if flatY then minY else lerpSafe (minY, maxY, #y p / 1000.0)
+                in
+                  (x, y)
+                end
+              val gPts = Vector.fromList (List.map toNorm pts)
+              val segs =
+                case DrawPath.catmullRom (gPts, false) of
+                  c :: _ => c
+                | [] => []
+              val countRef = ref 1
+              fun addSeg (seg, acc) =
+                if !countRef >= maxSplinePts then
+                  let val pEnd = fromNorm (Geom2d.segmentEnd seg)
+                  in (countRef := !countRef + 1; pEnd :: acc) end
+                else
+                  let
+                    val flat = Geom2d.flattenSegment (0.5, seg)
+                    val tailPts = case flat of _ :: rs => rs | [] => []
+                  in
+                    List.foldl (fn (p, a) =>
+                      if !countRef >= maxSplinePts then a
+                      else (countRef := !countRef + 1; fromNorm p :: a)) acc tailPts
+                  end
+            in
+              List.rev (List.foldl addSeg [(x0, y0)] segs)
+            end
+        end
 
   (* ---- Rectwindow buffer & state ---- *)
 
@@ -249,9 +551,16 @@ struct
         lineType : int
       }
     | PPoints of {pts : Geom2d.point list, color : Color.t, ptType : int, ptSize : real}
-    | PString of {origin : Geom2d.point, text : string, hAlign : int, vAlign : int, color : Color.t}
+    | PString of {
+        origin : Geom2d.point,
+        text : string,
+        hAlign : int,
+        vAlign : int,
+        hGap : bool,
+        vGap : bool,
+        color : Color.t
+      }
     | PClip of {box : Geom2d.box, ops : prim list}
-    | PGroup of {offset : real * real, ops : prim list}
 
   type rectwin = {
     width : real,
@@ -263,6 +572,8 @@ struct
     lineType : int,
     pointSize : real,
     pointType : int,
+    primCount : int,
+    pointCount : int,
     opsRev : prim list
   }
 
@@ -280,15 +591,15 @@ struct
           MathError.raiseError (MathError.Domain, oper,
                                 "uninitialized rectwindow id " ^ Int.toString w)
 
-  fun worldToLocal (win : rectwin, x : real, y : real) : Geom2d.point =
+  fun worldToLocal (oper : string, win : rectwin, x : real, y : real) : Geom2d.point =
     case #scale win of
       NONE => Geom2d.pt (x, y)
     | SOME {x1, x2, y1, y2} =>
         let
-          val lx = (#width win) * (x - x1) / (x2 - x1)
-          val ly = (#height win) * (y2 - y) / (y2 - y1)
+          val lx = (#width win) * safeFrac (x, x1, x2)
+          val ly = (#height win) * safeFrac (y, y2, y1)
         in
-          Geom2d.pt (lx, ly)
+          checkFinitePt (oper, Geom2d.pt (lx, ly))
         end
 
   fun localToWorld (win : rectwin, p : Geom2d.point) : real * real =
@@ -296,59 +607,131 @@ struct
       NONE => (#x p, #y p)
     | SOME {x1, x2, y1, y2} =>
         let
-          val wx = x1 + (#x p / #width win) * (x2 - x1)
-          val wy = y2 - (#y p / #height win) * (y2 - y1)
+          val wx = lerpSafe (x1, x2, #x p / #width win)
+          val wy = lerpSafe (y2, y1, #y p / #height win)
         in
-          (wx, wy)
+          (if Real.isFinite wx then wx else x1,
+           if Real.isFinite wy then wy else y2)
         end
 
-  fun worldRadiiToLocal (win : rectwin, rx : real, ry : real) : real * real =
+  fun worldRadiiToLocal (oper : string, win : rectwin, rx : real, ry : real) : real * real =
     case #scale win of
       NONE => (rx, ry)
     | SOME {x1, x2, y1, y2} =>
-        (rx * #width win / Real.abs (x2 - x1),
-         ry * #height win / Real.abs (y2 - y1))
+        (checkFinite (oper, safeSpanScale (rx, #width win, x1, x2)),
+         checkFinite (oper, safeSpanScale (ry, #height win, y1, y2)))
 
   fun withWin (cv : canvas, w : int, win : rectwin) : canvas =
     IntMap.insert (cv, w, win)
 
-  fun appendPrim (win : rectwin, opNode : prim) : rectwin =
-    {
-      width = #width win,
-      height = #height win,
-      scale = #scale win,
-      cursor = #cursor win,
-      cursorLocal = #cursorLocal win,
-      colorIdx = #colorIdx win,
-      lineType = #lineType win,
-      pointSize = #pointSize win,
-      pointType = #pointType win,
-      opsRev = opNode :: #opsRev win
-    }
+  fun appendPrim (oper : string, win : rectwin, opNode : prim, ptsAdded : int) : rectwin =
+    let
+      val nextPrims = #primCount win + 1
+      val nextPts = #pointCount win + ptsAdded
+      val _ =
+        if nextPrims > maxPrimsPerWin then
+          MathError.raiseError (MathError.Budget, oper, "rectwindow primitive count exceeds budget")
+        else if nextPts > maxPointsPerWin then
+          MathError.raiseError (MathError.Budget, oper, "rectwindow point count exceeds budget")
+        else ()
+    in
+      {
+        width = #width win,
+        height = #height win,
+        scale = #scale win,
+        cursor = #cursor win,
+        cursorLocal = #cursorLocal win,
+        colorIdx = #colorIdx win,
+        lineType = #lineType win,
+        pointSize = #pointSize win,
+        pointType = #pointType win,
+        primCount = nextPrims,
+        pointCount = nextPts,
+        opsRev = opNode :: #opsRev win
+      }
+    end
+
+  fun countPrimStats (p : prim) : int * int =
+    case p of
+      PPolyline {pts, ...} => (1, List.length pts)
+    | PRect _ => (1, 4)
+    | PArc _ => (1, 4)
+    | PPoints {pts, ...} => (1, List.length pts)
+    | PString _ => (1, 1)
+    | PClip {ops, ...} =>
+        List.foldl (fn (c, (pr, pt)) =>
+          let val (cpr, cpt) = countPrimStats c
+          in (pr + cpr, pt + cpt) end) (0, 0) ops
+
+  fun shiftPrim (oper : string, ox : real, oy : real) (p : prim) : prim =
+    let
+      fun shiftPt (q : Geom2d.point) : Geom2d.point =
+        checkFinitePt (oper, Geom2d.pt (#x q + ox, #y q + oy))
+      fun shiftBox (b : Geom2d.box) : Geom2d.box = {
+        minX = checkFinite (oper, #minX b + ox),
+        minY = checkFinite (oper, #minY b + oy),
+        maxX = checkFinite (oper, #maxX b + ox),
+        maxY = checkFinite (oper, #maxY b + oy)
+      }
+    in
+      case p of
+        PPolyline {pts, closed, color, lineType} =>
+          PPolyline {pts = List.map shiftPt pts, closed = closed, color = color, lineType = lineType}
+      | PRect {box, filled, color, lineType} =>
+          PRect {box = shiftBox box, filled = filled, color = color, lineType = lineType}
+      | PArc {center, rx, ry, startAngle, endAngle, filled, color, lineType} =>
+          PArc {
+            center = shiftPt center, rx = rx, ry = ry,
+            startAngle = startAngle, endAngle = endAngle,
+            filled = filled, color = color, lineType = lineType
+          }
+      | PPoints {pts, color, ptType, ptSize} =>
+          PPoints {pts = List.map shiftPt pts, color = color, ptType = ptType, ptSize = ptSize}
+      | PString {origin, text, hAlign, vAlign, hGap, vGap, color} =>
+          PString {
+            origin = shiftPt origin, text = text,
+            hAlign = hAlign, vAlign = vAlign, hGap = hGap, vGap = vGap,
+            color = color
+          }
+      | PClip {box, ops} =>
+          PClip {box = shiftBox box, ops = List.map (shiftPrim (oper, ox, oy)) ops}
+    end
 
   (* ---- Rectwindow low-level drawing primitives ---- *)
 
   fun plotinit (cv : canvas, w : int, xOpt : int option, yOpt : int option, flags : int) : canvas =
     let
-      val _ = if w < 0 then MathError.raiseError (MathError.Domain, "PariPlot.plotinit", "negative rectwindow id") else ()
+      val oper = "PariPlot.plotinit"
+      val _ = if w < 0 then MathError.raiseError (MathError.Domain, oper, "negative rectwindow id") else ()
+      val _ =
+        if not (IntMap.member (cv, w)) andalso IntMap.size cv >= maxWindows then
+          MathError.raiseError (MathError.Budget, oper, "rectwindow count exceeds budget")
+        else ()
       val sz = plothsizes ()
-      val rel = hasFlag (flags, flagParametric)
+      val rel = flags <> 0
       fun resolveDim (opt : int option, defVal : int) : real =
         case opt of
           NONE => Real.fromInt defVal
         | SOME v =>
             if v <= 0 then
-              MathError.raiseError (MathError.Domain, "PariPlot.plotinit", "non-positive window dimension")
-            else if rel then
-              let
-                val full = Real.fromInt defVal
-              in
-                if v = 1 then full
-                else if v <= 100 then full * Real.fromInt v / 100.0
-                else full * Real.fromInt v / 1000.0
-              end
+              MathError.raiseError (MathError.Domain, oper, "non-positive window dimension")
             else
-              Real.fromInt v
+              let
+                val d =
+                  if rel then
+                    let val full = Real.fromInt defVal
+                    in
+                      if v = 1 then full
+                      else if v <= 100 then full * Real.fromInt v / 100.0
+                      else full * Real.fromInt v / 1000.0
+                    end
+                  else
+                    Real.fromInt v
+              in
+                if not (Real.isFinite d) orelse d > maxWinDim then
+                  MathError.raiseError (MathError.Budget, oper, "rectwindow dimension exceeds budget")
+                else d
+              end
       val winW = resolveDim (xOpt, #width sz)
       val winH = resolveDim (yOpt, #height sz)
       val win : rectwin = {
@@ -361,6 +744,8 @@ struct
         lineType = 0,
         pointSize = 1.0,
         pointType = 0,
+        primCount = 0,
+        pointCount = 0,
         opsRev = []
       }
     in
@@ -396,6 +781,8 @@ struct
         lineType = #lineType win,
         pointSize = #pointSize win,
         pointType = #pointType win,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
       val newCursor = localToWorld (tmpWin, #cursorLocal win)
@@ -409,6 +796,8 @@ struct
         lineType = #lineType tmpWin,
         pointSize = #pointSize tmpWin,
         pointType = #pointType tmpWin,
+        primCount = #primCount tmpWin,
+        pointCount = #pointCount tmpWin,
         opsRev = #opsRev tmpWin
       }
     in
@@ -421,7 +810,7 @@ struct
       val win = lookupWin (oper, cv, w)
       val _ = checkFinite (oper, x)
       val _ = checkFinite (oper, y)
-      val lp = worldToLocal (win, x, y)
+      val lp = worldToLocal (oper, win, x, y)
       val newWin : rectwin = {
         width = #width win,
         height = #height win,
@@ -432,6 +821,8 @@ struct
         lineType = #lineType win,
         pointSize = #pointSize win,
         pointType = #pointType win,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
     in
@@ -446,12 +837,13 @@ struct
       val _ = checkFinite (oper, dy)
       val (cx, cy) = #cursor win
     in
-      plotmove (cv, w, cx + dx, cy + dy)
+      plotmove (cv, w, checkFinite (oper, cx + dx), checkFinite (oper, cy + dy))
     end
 
   fun plotcursor (cv : canvas, w : int) : real * real =
     #cursor (lookupWin ("PariPlot.plotcursor", cv, w))
 
+  (* Per PARI/GP spec, vector plotlines does NOT move the virtual cursor. *)
   fun plotlines (cv : canvas, w : int, xs : real vector, ys : real vector, closeFlag : bool) : canvas =
     let
       val oper = "PariPlot.plotlines"
@@ -461,38 +853,26 @@ struct
       val _ =
         if nx <> ny then
           MathError.raiseError (MathError.Domain, oper, "mismatched xs and ys vector lengths")
+        else if nx > maxDataPoints then
+          MathError.raiseError (MathError.Budget, oper, "plotlines vector exceeds point budget")
         else ()
     in
       if nx = 0 then cv
       else
         let
-          val worldPts = List.tabulate (nx, fn i =>
-            (checkFinite (oper, Vector.sub (xs, i)),
-             checkFinite (oper, Vector.sub (ys, i))))
-          val localPts = List.map (fn (x, y) => worldToLocal (win, x, y)) worldPts
-          val (lastX, lastY) = List.last worldPts
-          val lastLP = List.last localPts
+          val localPts = List.tabulate (nx, fn i =>
+            worldToLocal (oper, win,
+              checkFinite (oper, Vector.sub (xs, i)),
+              checkFinite (oper, Vector.sub (ys, i))))
           val col = paletteColor (oper, #colorIdx win)
           val opNode =
             if nx = 1 then
               PPoints {pts = localPts, color = col, ptType = #pointType win, ptSize = #pointSize win}
             else
               PPolyline {pts = localPts, closed = closeFlag, color = col, lineType = #lineType win}
-          val win1 = appendPrim (win, opNode)
-          val win2 : rectwin = {
-            width = #width win1,
-            height = #height win1,
-            scale = #scale win1,
-            cursor = (lastX, lastY),
-            cursorLocal = lastLP,
-            colorIdx = #colorIdx win1,
-            lineType = #lineType win1,
-            pointSize = #pointSize win1,
-            pointType = #pointType win1,
-            opsRev = #opsRev win1
-          }
+          val win1 = appendPrim (oper, win, opNode, nx)
         in
-          withWin (cv, w, win2)
+          withWin (cv, w, win1)
         end
     end
 
@@ -503,17 +883,17 @@ struct
       val _ = checkFinite (oper, dx)
       val _ = checkFinite (oper, dy)
       val (cx, cy) = #cursor win
-      val nx = cx + dx
-      val ny = cy + dy
+      val nx = checkFinite (oper, cx + dx)
+      val ny = checkFinite (oper, cy + dy)
       val p0 = #cursorLocal win
-      val p1 = worldToLocal (win, nx, ny)
+      val p1 = worldToLocal (oper, win, nx, ny)
       val col = paletteColor (oper, #colorIdx win)
-      val win1 = appendPrim (win, PPolyline {
+      val win1 = appendPrim (oper, win, PPolyline {
         pts = [p0, p1],
         closed = false,
         color = col,
         lineType = #lineType win
-      })
+      }, 2)
       val win2 : rectwin = {
         width = #width win1,
         height = #height win1,
@@ -524,12 +904,15 @@ struct
         lineType = #lineType win1,
         pointSize = #pointSize win1,
         pointType = #pointType win1,
+        primCount = #primCount win1,
+        pointCount = #pointCount win1,
         opsRev = #opsRev win1
       }
     in
       withWin (cv, w, win2)
     end
 
+  (* Per PARI/GP spec, vector plotpoints does NOT move the virtual cursor. *)
   fun plotpoints (cv : canvas, w : int, xs : real vector, ys : real vector) : canvas =
     let
       val oper = "PariPlot.plotpoints"
@@ -539,38 +922,26 @@ struct
       val _ =
         if nx <> ny then
           MathError.raiseError (MathError.Domain, oper, "mismatched xs and ys vector lengths")
+        else if nx > maxDataPoints then
+          MathError.raiseError (MathError.Budget, oper, "plotpoints vector exceeds point budget")
         else ()
     in
       if nx = 0 then cv
       else
         let
-          val worldPts = List.tabulate (nx, fn i =>
-            (checkFinite (oper, Vector.sub (xs, i)),
-             checkFinite (oper, Vector.sub (ys, i))))
-          val localPts = List.map (fn (x, y) => worldToLocal (win, x, y)) worldPts
-          val (lastX, lastY) = List.last worldPts
-          val lastLP = List.last localPts
+          val localPts = List.tabulate (nx, fn i =>
+            worldToLocal (oper, win,
+              checkFinite (oper, Vector.sub (xs, i)),
+              checkFinite (oper, Vector.sub (ys, i))))
           val col = paletteColor (oper, #colorIdx win)
-          val win1 = appendPrim (win, PPoints {
+          val win1 = appendPrim (oper, win, PPoints {
             pts = localPts,
             color = col,
             ptType = #pointType win,
             ptSize = #pointSize win
-          })
-          val win2 : rectwin = {
-            width = #width win1,
-            height = #height win1,
-            scale = #scale win1,
-            cursor = (lastX, lastY),
-            cursorLocal = lastLP,
-            colorIdx = #colorIdx win1,
-            lineType = #lineType win1,
-            pointSize = #pointSize win1,
-            pointType = #pointType win1,
-            opsRev = #opsRev win1
-          }
+          }, nx)
         in
-          withWin (cv, w, win2)
+          withWin (cv, w, win1)
         end
     end
 
@@ -581,16 +952,16 @@ struct
       val _ = checkFinite (oper, dx)
       val _ = checkFinite (oper, dy)
       val (cx, cy) = #cursor win
-      val nx = cx + dx
-      val ny = cy + dy
-      val lp = worldToLocal (win, nx, ny)
+      val nx = checkFinite (oper, cx + dx)
+      val ny = checkFinite (oper, cy + dy)
+      val lp = worldToLocal (oper, win, nx, ny)
       val col = paletteColor (oper, #colorIdx win)
-      val win1 = appendPrim (win, PPoints {
+      val win1 = appendPrim (oper, win, PPoints {
         pts = [lp],
         color = col,
         ptType = #pointType win,
         ptSize = #pointSize win
-      })
+      }, 1)
       val win2 : rectwin = {
         width = #width win1,
         height = #height win1,
@@ -601,6 +972,8 @@ struct
         lineType = #lineType win1,
         pointSize = #pointSize win1,
         pointType = #pointType win1,
+        primCount = #primCount win1,
+        pointCount = #pointCount win1,
         opsRev = #opsRev win1
       }
     in
@@ -614,7 +987,7 @@ struct
       val _ = checkFinite (oper, x2)
       val _ = checkFinite (oper, y2)
       val p0 = #cursorLocal win
-      val p1 = worldToLocal (win, x2, y2)
+      val p1 = worldToLocal (oper, win, x2, y2)
       val bx : Geom2d.box = {
         minX = Real.min (#x p0, #x p1),
         minY = Real.min (#y p0, #y p1),
@@ -622,12 +995,12 @@ struct
         maxY = Real.max (#y p0, #y p1)
       }
       val col = paletteColor (oper, #colorIdx win)
-      val win1 = appendPrim (win, PRect {
+      val win1 = appendPrim (oper, win, PRect {
         box = bx,
         filled = fillFlag,
         color = col,
         lineType = #lineType win
-      })
+      }, 4)
     in
       withWin (cv, w, win1)
     end
@@ -640,7 +1013,7 @@ struct
       val _ = checkFinite (oper, dy)
       val (cx, cy) = #cursor win
     in
-      plotbox (cv, w, cx + dx, cy + dy, fillFlag)
+      plotbox (cv, w, checkFinite (oper, cx + dx), checkFinite (oper, cy + dy), fillFlag)
     end
 
   fun plotarc (cv : canvas, w : int, rx : real, ry : real,
@@ -656,9 +1029,9 @@ struct
         if rx < 0.0 orelse ry < 0.0 then
           MathError.raiseError (MathError.Domain, oper, "negative arc radius")
         else ()
-      val (lrx, lry) = worldRadiiToLocal (win, rx, ry)
+      val (lrx, lry) = worldRadiiToLocal (oper, win, rx, ry)
       val col = paletteColor (oper, #colorIdx win)
-      val win1 = appendPrim (win, PArc {
+      val win1 = appendPrim (oper, win, PArc {
         center = #cursorLocal win,
         rx = lrx,
         ry = lry,
@@ -667,7 +1040,7 @@ struct
         filled = fillFlag,
         color = col,
         lineType = #lineType win
-      })
+      }, 4)
     in
       withWin (cv, w, win1)
     end
@@ -676,16 +1049,25 @@ struct
     let
       val oper = "PariPlot.plotstring"
       val win = lookupWin (oper, cv, w)
+      val _ =
+        if String.size text > maxStringBytes then
+          MathError.raiseError (MathError.Budget, oper, "string length exceeds budget")
+        else ()
       val col = paletteColor (oper, #colorIdx win)
-      val hAlign = flags mod 4
-      val vAlign = (flags div 4) mod 4
-      val win1 = appendPrim (win, PString {
+      val fw = Word.fromInt flags
+      val hAlign = Word.toInt (Word.andb (fw, 0w3))
+      val vAlign = Word.toInt (Word.andb (Word.>> (fw, 0w2), 0w3))
+      val hGap = hasFlag (flags, flagStringHGap)
+      val vGap = hasFlag (flags, flagStringVGap)
+      val win1 = appendPrim (oper, win, PString {
         origin = #cursorLocal win,
         text = text,
         hAlign = hAlign,
         vAlign = vAlign,
+        hGap = hGap,
+        vGap = vGap,
         color = col
-      })
+      }, 1)
     in
       withWin (cv, w, win1)
     end
@@ -705,6 +1087,8 @@ struct
         lineType = #lineType win,
         pointSize = #pointSize win,
         pointType = #pointType win,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
     in
@@ -724,6 +1108,8 @@ struct
         lineType = lineType,
         pointSize = #pointSize win,
         pointType = #pointType win,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
     in
@@ -749,6 +1135,8 @@ struct
         lineType = #lineType win,
         pointSize = size,
         pointType = #pointType win,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
     in
@@ -768,12 +1156,16 @@ struct
         lineType = #lineType win,
         pointSize = #pointSize win,
         pointType = ptType,
+        primCount = #primCount win,
+        pointCount = #pointCount win,
         opsRev = #opsRev win
       }
     in
       withWin (cv, w, newWin)
     end
 
+  (* Per PARI/GP spec, plotclip clips all primitives except strings to [0, width] x [0, height].
+     Intersecting existing PClip boxes guarantees PClip nesting depth is always <= 1. *)
   fun plotclip (cv : canvas, w : int) : canvas =
     let
       val win = lookupWin ("PariPlot.plotclip", cv, w)
@@ -783,9 +1175,31 @@ struct
         maxX = #width win,
         maxY = #height win
       }
-      val newOps =
-        if List.null (#opsRev win) then []
-        else [PClip {box = clipBox, ops = List.rev (#opsRev win)}]
+      fun flushGeom (geomRev : prim list, outRev : prim list) : prim list =
+        case geomRev of
+          [] => outRev
+        | _ => PClip {box = clipBox, ops = List.rev geomRev} :: outRev
+      fun step ([], geomRev, outRev) = flushGeom (geomRev, outRev)
+        | step (opNode :: rest, geomRev, outRev) =
+            (case opNode of
+               PString _ =>
+                 step (rest, [], opNode :: flushGeom (geomRev, outRev))
+             | PClip {box = innerBox, ops = innerOps} =>
+                 let
+                   val out1 = flushGeom (geomRev, outRev)
+                 in
+                   case Geom2d.intersectBox (clipBox, innerBox) of
+                     NONE => step (rest, [], out1)
+                   | SOME interBox =>
+                       step (rest, [], PClip {box = interBox, ops = innerOps} :: out1)
+                 end
+             | _ =>
+                 step (rest, opNode :: geomRev, outRev))
+      val newOpsRev = step (List.rev (#opsRev win), [], [])
+      val (newPrims, newPts) =
+        List.foldl (fn (opNode, (pr, pt)) =>
+          let val (cpr, cpt) = countPrimStats opNode
+          in (pr + cpr, pt + cpt) end) (0, 0) newOpsRev
       val newWin : rectwin = {
         width = #width win,
         height = #height win,
@@ -796,12 +1210,18 @@ struct
         lineType = #lineType win,
         pointSize = #pointSize win,
         pointType = #pointType win,
-        opsRev = newOps
+        primCount = newPrims,
+        pointCount = newPts,
+        opsRev = newOpsRev
       }
     in
       withWin (cv, w, newWin)
     end
 
+  (* Per PARI/GP spec: bit 1 = relative offset, bits 2 & 4 = corner alignment
+     (0=NW, 2=SW, 4=SE, 6=NE). Translates primitives directly (avoiding nesting
+     depth growth) and enforces O(1) primCount/pointCount caps against self-copy
+     exponential blowup. *)
   fun plotcopy (cv : canvas, srcW : int, dstW : int, dx : real, dy : real, flags : int) : canvas =
     let
       val oper = "PariPlot.plotcopy"
@@ -810,19 +1230,55 @@ struct
       val _ = checkFinite (oper, dx)
       val _ = checkFinite (oper, dy)
       val rel = hasFlag (flags, flagParametric)
-      val ox = if rel then dx * #width dst else dx
-      val oy = if rel then dy * #height dst else dy
-      val copied = PGroup {offset = (ox, oy), ops = List.rev (#opsRev src)}
-      val newDst = appendPrim (dst, copied)
+      val ox0 = checkFinite (oper, if rel then dx * #width dst else dx)
+      val oy0 = checkFinite (oper, if rel then dy * #height dst else dy)
+      val corner = Word.toInt (Word.andb (Word.fromInt flags, 0w6))
+      val ox =
+        checkFinite (oper,
+          if corner = 4 orelse corner = 6 then #width dst - #width src - ox0
+          else ox0)
+      val oy =
+        checkFinite (oper,
+          if corner = 2 orelse corner = 4 then #height dst - #height src - oy0
+          else oy0)
+      val nextPrims = #primCount dst + #primCount src
+      val nextPts = #pointCount dst + #pointCount src
+      val _ =
+        if nextPrims > maxPrimsPerWin then
+          MathError.raiseError (MathError.Budget, oper, "rectwindow primitive count exceeds budget")
+        else if nextPts > maxPointsPerWin then
+          MathError.raiseError (MathError.Budget, oper, "rectwindow point count exceeds budget")
+        else ()
     in
-      withWin (cv, dstW, newDst)
+      if List.null (#opsRev src) then cv
+      else
+        let
+          val shiftedSrcRev = List.map (shiftPrim (oper, ox, oy)) (#opsRev src)
+          val newDst : rectwin = {
+            width = #width dst,
+            height = #height dst,
+            scale = #scale dst,
+            cursor = #cursor dst,
+            cursorLocal = #cursorLocal dst,
+            colorIdx = #colorIdx dst,
+            lineType = #lineType dst,
+            pointSize = #pointSize dst,
+            pointType = #pointType dst,
+            primCount = nextPrims,
+            pointCount = nextPts,
+            opsRev = shiftedSrcRev @ #opsRev dst
+          }
+        in
+          withWin (cv, dstW, newDst)
+        end
     end
 
   (* ---- Draw.scene rendering from rectwindows ---- *)
 
   fun markerToDraw (pt : Geom2d.point, ptType : int, ptSize : real, col : Color.t) : Draw.node =
     let
-      val r = Real.max (0.6, 2.5 * ptSize)
+      val safeSz = if Real.isFinite ptSize andalso ptSize >= 0.0 then ptSize else 1.0
+      val r = Real.max (0.6, Real.min (200.0, 2.5 * safeSz))
       val cx = #x pt
       val cy = #y pt
       val kind = if ptType < 0 then 0 else ptType mod 6
@@ -885,7 +1341,7 @@ struct
             }
     end
 
-  fun primToDraw (book : FontBook.t) (opNode : prim) : Draw.node =
+  fun geomPrimToDraw (opNode : prim) : Draw.node =
     case opNode of
       PPolyline {pts, closed, color, lineType} =>
         let
@@ -921,12 +1377,19 @@ struct
         end
     | PPoints {pts, color, ptType, ptSize} =>
         Draw.Group (List.map (fn p => markerToDraw (p, ptType, ptSize, color)) pts)
-    | PString {origin, text, hAlign, vAlign, color} =>
-        if String.size text = 0 then Draw.Empty
+    | _ => Draw.Empty
+
+  fun primToDraw (getBook : unit -> FontBook.t) (opNode : prim) : Draw.node =
+    case opNode of
+      PString {origin, text, hAlign, vAlign, hGap, vGap, color} =>
+        if String.size text = 0 orelse not (Geom2d.isFinitePoint origin) then Draw.Empty
         else
           let
+            val sz = plothsizes ()
+            val hUnit = Real.fromInt (#hunit sz)
+            val vUnit = Real.fromInt (#vunit sz)
             val opts : FontLayout.paragraph_options = {
-              book = book,
+              book = getBook (),
               typeface = FontBook.latinModernPair,
               sizePt = 10.5,
               maxWidthPt = NONE,
@@ -936,32 +1399,38 @@ struct
               align = FontLayout.AlignLeft,
               tabularNums = true
             }
-            val para = FontLayout.layoutParagraph opts text
-            val dx =
+            val para = FontLayout.layoutParagraph opts (capLayoutText text)
+            val dxAlign =
               case hAlign of
-                1 => ~0.5 * #widthPt para
+                0 => 0.0
               | 2 => ~(#widthPt para)
-              | _ => 0.0
-            val dy =
+              | _ => ~0.5 * #widthPt para
+            val dxGap =
+              if hGap then (if hAlign = 0 then hUnit else ~hUnit) else 0.0
+            val dyAlign =
               case vAlign of
-                1 => ~0.5 * #heightPt para
+                0 => ~(#firstBaselineYPt para)
               | 2 => 0.0
-              | _ => ~(#firstBaselineYPt para)
+              | _ => ~0.5 * #heightPt para
+            val dyGap =
+              if vGap then (if vAlign = 0 then ~vUnit else vUnit) else 0.0
+            val pOut = Geom2d.pt (#x origin + dxAlign + dxGap, #y origin + dyAlign + dyGap)
           in
-            Draw.Paragraph {
-              origin = Geom2d.pt (#x origin + dx, #y origin + dy),
-              paragraph = para,
-              paint = Draw.Solid color
-            }
+            if not (Geom2d.isFinitePoint pOut) then Draw.Empty
+            else
+              Draw.Paragraph {
+                origin = pOut,
+                paragraph = para,
+                paint = Draw.Solid color
+              }
           end
     | PClip {box, ops} =>
         Draw.Clip {
           contours = DrawPath.rect box,
           rule = Draw.NonZero,
-          child = Draw.Group (List.map (primToDraw book) ops)
+          child = Draw.Group (List.map (primToDraw getBook) ops)
         }
-    | PGroup {offset = (ox, oy), ops} =>
-        Draw.translate (ox, oy) (Draw.Group (List.map (primToDraw book) ops))
+    | _ => geomPrimToDraw opNode
 
   fun resolvePlacements (oper : string, cv : canvas,
                          placements : (int * real * real) list, flags : int)
@@ -970,17 +1439,29 @@ struct
       val sz = plothsizes ()
       val refW = Real.fromInt (#width sz)
       val refH = Real.fromInt (#height sz)
-      val rel = hasFlag (flags, flagParametric)
-      val items = List.map (fn (w, xOff, yOff) =>
-        let
-          val win = lookupWin (oper, cv, w)
-          val _ = checkFinite (oper, xOff)
-          val _ = checkFinite (oper, yOff)
-          val ox = if rel then xOff * refW else xOff
-          val oy = if rel then yOff * refH else yOff
-        in
-          (win, ox, oy)
-        end) placements
+      val rel = flags <> 0
+      fun walk ([], _, _, accRev) = List.rev accRev
+        | walk ((w, xOff, yOff) :: rest, nPl, totPrims, accRev) =
+            if nPl >= maxPlacements then
+              MathError.raiseError (MathError.Budget, oper, "placement count exceeds budget")
+            else
+              let
+                val win = lookupWin (oper, cv, w)
+                val nextPrims = totPrims + #primCount win
+                val _ =
+                  if nextPrims > maxDrawPrims then
+                    MathError.raiseError (MathError.Budget, oper, "total drawn primitives exceed budget")
+                  else ()
+                val _ = checkFinite (oper, xOff)
+                val _ = checkFinite (oper, yOff)
+                val ox = checkFinite (oper, if rel then xOff * refW else xOff)
+                val oy = checkFinite (oper, if rel then yOff * refH else yOff)
+                val _ = checkFinite (oper, ox + #width win)
+                val _ = checkFinite (oper, oy + #height win)
+              in
+                walk (rest, nPl + 1, nextPrims, (win, ox, oy) :: accRev)
+              end
+      val items = walk (placements, 0, 0, [])
       val (totW, totH) =
         case items of
           [] => (refW, refH)
@@ -995,9 +1476,15 @@ struct
   fun plotdraw (cv : canvas, placements : (int * real * real) list, flags : int) : Draw.scene =
     let
       val (items, totW, totH) = resolvePlacements ("PariPlot.plotdraw", cv, placements, flags)
-      val book = FontBook.default ()
+      val bookRef : FontBook.t option ref = ref NONE
+      fun getBook () =
+        case !bookRef of
+          SOME b => b
+        | NONE =>
+            let val b = FontBook.default ()
+            in bookRef := SOME b; b end
       val nodes = List.map (fn (win, ox, oy) =>
-        Draw.translate (ox, oy) (Draw.Group (List.map (primToDraw book) (List.rev (#opsRev win)))))
+        Draw.translate (ox, oy) (Draw.Group (List.map (primToDraw getBook) (List.rev (#opsRev win)))))
         items
     in
       {
@@ -1009,6 +1496,11 @@ struct
     end
 
   (* ---- PostScript / EPS generation ---- *)
+
+  fun safeBbInt (x : real) : string =
+    if not (Real.isFinite x) orelse x <= 1.0 then "1"
+    else if x <= 1.0e9 then Int.toString (Int.max (1, Real.ceil x))
+    else LargeInt.toString (Real.toLargeInt IEEEReal.TO_POSINF x)
 
   fun psReal (x : real) : string =
     if not (Real.isFinite x) then "0"
@@ -1107,11 +1599,17 @@ struct
               (Geom2d.arcToCubics arc)
       fun emitOne [] = ()
         | emitOne (seg0 :: rest) =
-            if List.all Geom2d.isFiniteSegment (seg0 :: rest) then (
-              ptCmd (Geom2d.segmentStart seg0, "moveto");
-              List.app emitSeg (seg0 :: rest);
-              if closed then CharBuf.pushString (buf, "closepath\n") else ()
-            ) else ()
+            if List.all Geom2d.isFiniteSegment (seg0 :: rest) then
+              let
+                val pStart = Geom2d.segmentStart seg0
+                val pEnd = Geom2d.segmentEnd (List.last (seg0 :: rest))
+                val shouldClose = closed orelse Geom2d.dist (pStart, pEnd) <= 1.0e~9
+              in
+                ptCmd (pStart, "moveto");
+                List.app emitSeg (seg0 :: rest);
+                if shouldClose then CharBuf.pushString (buf, "closepath\n") else ()
+              end
+            else ()
     in
       CharBuf.pushString (buf, "newpath\n");
       List.app emitOne contours
@@ -1119,7 +1617,7 @@ struct
 
   fun emitStrokeStylePs (buf : CharBuf.t, st : DrawPath.stroke_style) : unit =
     let
-      val w = if Real.isFinite (#widthPt st) then Real.max (0.1, #widthPt st) else 1.0
+      val w = if Real.isFinite (#widthPt st) then Real.max (0.1, Real.min (200.0, #widthPt st)) else 1.0
       val capCode =
         case #cap st of
           DrawPath.CapButt => "0"
@@ -1127,14 +1625,23 @@ struct
         | DrawPath.CapSquare => "2"
       val (joinCode, miterLim) =
         case #join st of
-          DrawPath.JoinMiter lim => ("0", Real.max (1.0, lim))
+          DrawPath.JoinMiter lim =>
+            ("0", if Real.isFinite lim then Real.max (1.0, lim) else 4.0)
         | DrawPath.JoinRound => ("1", 4.0)
         | DrawPath.JoinBevel => ("2", 4.0)
+      fun cleanDash (_, [], acc, sum) = if sum > 1.0e~9 then List.rev acc else []
+        | cleanDash (0, _, acc, sum) = if sum > 1.0e~9 then List.rev acc else []
+        | cleanDash (k, d :: ds, acc, sum) =
+            if Real.isFinite d andalso d >= 0.0 then
+              let val v = Real.min (1000.0, d)
+              in cleanDash (k - 1, ds, v :: acc, sum + v) end
+            else cleanDash (k, ds, acc, sum)
+      val validDash = cleanDash (64, #dash st, [], 0.0)
       val dashStr =
-        if List.null (#dash st) then "[] 0 setdash\n"
+        if List.null validDash then "[] 0 setdash\n"
         else
-          "[" ^ String.concatWith " " (List.map psReal (#dash st)) ^ "] "
-          ^ psReal (#dashOffset st) ^ " setdash\n"
+          "[" ^ String.concatWith " " (List.map psReal validDash) ^ "] "
+          ^ psReal (if Real.isFinite (#dashOffset st) then #dashOffset st else 0.0) ^ " setdash\n"
     in
       CharBuf.pushString (buf, psReal w ^ " setlinewidth\n");
       CharBuf.pushString (buf, capCode ^ " setlinecap\n");
@@ -1154,27 +1661,27 @@ struct
 
   fun glyphContoursAt (font : OpenType.font, gid : int, sizePt : real,
                        gx : real, gy : real) : Geom2d.segment list list =
-    let
-      val fm = OpenType.metrics font
-      val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
-      val s = sizePt / upm
-      val out = OpenTypeOutline.glyphOutline (font, gid)
-      val m = Geom2d.mul (Geom2d.translate (gx, gy), Geom2d.scale (s, ~s))
-    in
-      Geom2d.transformContours (m, #contours out)
-    end
+    (let
+       val fm = OpenType.metrics font
+       val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
+       val s = sizePt / upm
+       val out = OpenTypeOutline.glyphOutline (font, gid)
+       val m = Geom2d.mul (Geom2d.translate (gx, gy), Geom2d.scale (s, ~s))
+     in
+       Geom2d.transformContours (m, #contours out)
+     end)
     handle _ => []
 
   fun sceneToPs (sc : Draw.scene) : string =
     let
       val w = if Real.isFinite (#widthPt sc) andalso #widthPt sc > 0.0 then #widthPt sc else 1.0
       val h = if Real.isFinite (#heightPt sc) andalso #heightPt sc > 0.0 then #heightPt sc else 1.0
-      val bbW = Int.max (1, Real.ceil w)
-      val bbH = Int.max (1, Real.ceil h)
+      val bbW = safeBbInt w
+      val bbH = safeBbInt h
       val buf = CharBuf.new 4096
       val () = CharBuf.pushString (buf,
         "%!PS-Adobe-3.0 EPSF-3.0\n"
-        ^ "%%BoundingBox: 0 0 " ^ Int.toString bbW ^ " " ^ Int.toString bbH ^ "\n"
+        ^ "%%BoundingBox: 0 0 " ^ bbW ^ " " ^ bbH ^ "\n"
         ^ "%%Creator: Rune PariPlot\n"
         ^ "%%EndComments\n"
         ^ "gsave\n"
@@ -1209,7 +1716,7 @@ struct
           CharBuf.pushString (buf, "stroke\n")
         )
       fun emitNode (depth : int, node : Draw.node) : unit =
-        if depth > 256 then ()
+        if depth > maxPsDepth then ()
         else
           case node of
             Draw.Empty => ()
@@ -1314,77 +1821,84 @@ struct
       CharBuf.toString buf
     end
 
-  fun primToPs (buf : CharBuf.t, opNode : prim) : unit =
-    case opNode of
-      PString {origin, text, hAlign, vAlign, color} =>
-        if String.size text = 0 then ()
-        else
+  fun primToPs (buf : CharBuf.t, depth : int, opNode : prim) : unit =
+    if depth > maxPsDepth then ()
+    else
+      case opNode of
+        PString {origin, text, hAlign, vAlign, hGap, vGap, color} =>
+          if String.size text = 0 orelse not (Geom2d.isFinitePoint origin) then ()
+          else
+            let
+              val sz = plothsizes ()
+              val hUnit = Real.fromInt (#hunit sz)
+              val vUnit = Real.fromInt (#vunit sz)
+              val hGapDx =
+                if hGap then (if hAlign = 0 then hUnit else ~hUnit) else 0.0
+              (* Inside PString's local 1 -1 scale, +Y points upward. *)
+              val vBase =
+                case vAlign of
+                  0 => 0.0
+                | 2 => ~8.5
+                | _ => ~3.5
+              val vGapDy =
+                if vGap then (if vAlign = 0 then vUnit else ~vUnit) else 0.0
+              val hShift =
+                case hAlign of
+                  0 => ""
+                | 2 => "dup stringwidth pop neg 0 rmoveto "
+                | _ => "dup stringwidth pop -0.5 mul 0 rmoveto "
+            in
+              CharBuf.pushString (buf, "gsave\n");
+              CharBuf.pushString (buf, psColor color);
+              CharBuf.pushString (buf, "/Helvetica findfont 10.5 scalefont setfont\n");
+              CharBuf.pushString (buf, psReal (#x origin) ^ " " ^ psReal (#y origin) ^ " translate 1 -1 scale\n");
+              CharBuf.pushString (buf,
+                psReal hGapDx ^ " " ^ psReal (vBase + vGapDy) ^ " moveto "
+                ^ psEscapeStr text ^ " " ^ hShift ^ "show\n");
+              CharBuf.pushString (buf, "grestore\n")
+            end
+      | PClip {box, ops} => (
+          CharBuf.pushString (buf, "gsave\n");
+          emitContoursPs (buf, true, DrawPath.rect box);
+          CharBuf.pushString (buf, "clip\n");
+          List.app (fn p => primToPs (buf, depth + 1, p)) ops;
+          CharBuf.pushString (buf, "grestore\n")
+        )
+      | _ =>
           let
-            val hShift =
-              case hAlign of
-                1 => "dup stringwidth pop -0.5 mul 0 rmoveto "
-              | 2 => "dup stringwidth pop neg 0 rmoveto "
-              | _ => ""
-            val vShift =
-              case vAlign of
-                1 => "0 -3.5 rmoveto "
-              | 2 => "0 -8.5 rmoveto "
-              | _ => ""
+            val node = geomPrimToDraw opNode
+            fun emitSimple n =
+              case n of
+                Draw.Empty => ()
+              | Draw.Fill {contours, rule, paint} => (
+                  CharBuf.pushString (buf, psColor (paintColorOf paint));
+                  emitContoursPs (buf, true, contours);
+                  CharBuf.pushString (buf,
+                    case rule of
+                      Geom2dRaster.EvenOdd => "eofill\n"
+                    | Geom2dRaster.NonZero => "fill\n")
+                )
+              | Draw.Stroke {contours, style, paint} => (
+                  CharBuf.pushString (buf, psColor (paintColorOf paint));
+                  emitStrokeStylePs (buf, style);
+                  emitContoursPs (buf, false, contours);
+                  CharBuf.pushString (buf, "stroke\n")
+                )
+              | Draw.Group ns => List.app emitSimple ns
+              | _ => ()
           in
-            CharBuf.pushString (buf, "gsave\n");
-            CharBuf.pushString (buf, psColor color);
-            CharBuf.pushString (buf, "/Helvetica findfont 10.5 scalefont setfont\n");
-            CharBuf.pushString (buf, psReal (#x origin) ^ " " ^ psReal (#y origin) ^ " translate 1 -1 scale\n");
-            CharBuf.pushString (buf, "0 0 moveto " ^ vShift ^ psEscapeStr text ^ " " ^ hShift ^ "show\n");
-            CharBuf.pushString (buf, "grestore\n")
+            emitSimple node
           end
-    | PClip {box, ops} => (
-        CharBuf.pushString (buf, "gsave\n");
-        emitContoursPs (buf, true, DrawPath.rect box);
-        CharBuf.pushString (buf, "clip\n");
-        List.app (fn p => primToPs (buf, p)) ops;
-        CharBuf.pushString (buf, "grestore\n")
-      )
-    | PGroup {offset = (ox, oy), ops} => (
-        CharBuf.pushString (buf, "gsave " ^ psReal ox ^ " " ^ psReal oy ^ " translate\n");
-        List.app (fn p => primToPs (buf, p)) ops;
-        CharBuf.pushString (buf, "grestore\n")
-      )
-    | _ =>
-        let
-          val node = primToDraw (FontBook.default ()) opNode
-          fun emitSimple n =
-            case n of
-              Draw.Empty => ()
-            | Draw.Fill {contours, rule, paint} => (
-                CharBuf.pushString (buf, psColor (paintColorOf paint));
-                emitContoursPs (buf, true, contours);
-                CharBuf.pushString (buf,
-                  case rule of
-                    Geom2dRaster.EvenOdd => "eofill\n"
-                  | Geom2dRaster.NonZero => "fill\n")
-              )
-            | Draw.Stroke {contours, style, paint} => (
-                CharBuf.pushString (buf, psColor (paintColorOf paint));
-                emitStrokeStylePs (buf, style);
-                emitContoursPs (buf, false, contours);
-                CharBuf.pushString (buf, "stroke\n")
-              )
-            | Draw.Group ns => List.app emitSimple ns
-            | _ => ()
-        in
-          emitSimple node
-        end
 
   fun psdraw (cv : canvas, placements : (int * real * real) list, flags : int) : string =
     let
       val (items, totW, totH) = resolvePlacements ("PariPlot.psdraw", cv, placements, flags)
-      val bbW = Int.max (1, Real.ceil totW)
-      val bbH = Int.max (1, Real.ceil totH)
+      val bbW = safeBbInt totW
+      val bbH = safeBbInt totH
       val buf = CharBuf.new 4096
       val () = CharBuf.pushString (buf,
         "%!PS-Adobe-3.0 EPSF-3.0\n"
-        ^ "%%BoundingBox: 0 0 " ^ Int.toString bbW ^ " " ^ Int.toString bbH ^ "\n"
+        ^ "%%BoundingBox: 0 0 " ^ bbW ^ " " ^ bbH ^ "\n"
         ^ "%%Creator: Rune PariPlot\n"
         ^ "%%EndComments\n"
         ^ "gsave\n"
@@ -1396,7 +1910,7 @@ struct
         ^ " lineto closepath fill\n")
       val () = List.app (fn (win, ox, oy) => (
         CharBuf.pushString (buf, "gsave " ^ psReal ox ^ " " ^ psReal oy ^ " translate\n");
-        List.app (fn p => primToPs (buf, p)) (List.rev (#opsRev win));
+        List.app (fn p => primToPs (buf, 0, p)) (List.rev (#opsRev win));
         CharBuf.pushString (buf, "grestore\n")
       )) items
       val () = CharBuf.pushString (buf, "grestore\nshowpage\n%%EOF\n")
@@ -1410,7 +1924,7 @@ struct
     case fmt of
       FmtSvg => Byte.stringToBytes (Svg.toString (SvgDraw.fromDraw sc))
     | FmtPs => Byte.stringToBytes (sceneToPs sc)
-    | FmtPng => Png.encode (DrawRaster.rasterize DrawRaster.defaultOptions sc)
+    | FmtPng => Png.encode (DrawRaster.rasterize pngRasterOptions sc)
     | FmtPdf => PdfDraw.fromDrawBytes (FontBook.default (), PdfDraw.defaultOptions) sc
 
   fun plotexport (fmt : format, cv : canvas, placements : (int * real * real) list, flags : int) : Word8Vector.vector =
@@ -1421,40 +1935,86 @@ struct
   (* ---- High-level function & data curve helpers ---- *)
 
   fun probeArity (oper : string, ctx : PariGen.ctx, f : PariGen.gen -> PariGen.gen,
-                  a : real, b : real, isParametric : bool) : bool * int =
+                  a : real, b : real, isParametric : bool, isComplex : bool) : bool * int =
     let
-      val fracs = [0.5, 0.37, 0.63, 0.21, 0.79, 0.11, 0.89, 0.05, 0.95]
+      val fracs = [0.5, 0.37, 0.63, 0.21, 0.79, 0.11, 0.89, 0.05, 0.95, 0.0, 1.0]
+      fun hasValidCurveElem (vec : PariGen.gen vector) : bool =
+        let
+          val len = Vector.length vec
+          fun anyReal i =
+            if i >= len then false
+            else Option.isSome (genToRealOpt (ctx, Vector.sub (vec, i))) orelse anyReal (i + 1)
+          fun anyComplex i =
+            if i >= len then false
+            else Option.isSome (genToComplexOpt (ctx, Vector.sub (vec, i))) orelse anyComplex (i + 1)
+          fun anyPair i =
+            if i + 1 >= len then false
+            else
+              (Option.isSome (genToRealOpt (ctx, Vector.sub (vec, i)))
+               andalso Option.isSome (genToRealOpt (ctx, Vector.sub (vec, i + 1))))
+              orelse anyPair (i + 2)
+        in
+          if isComplex then anyComplex 0
+          else if isParametric then anyPair 0
+          else anyReal 0
+        end
       fun tryProbe [] =
             MathError.raiseError (MathError.Domain, oper, "function yielded no valid values on domain")
         | tryProbe (fr :: rest) =
             let
-              val x = a + fr * (b - a)
-              val resOpt = SOME (f (realToGen x)) handle _ => NONE
+              val x = lerpSafe (a, b, fr)
+              val resOpt = (SOME (f (realToGen x))) handle _ => NONE
             in
               case resOpt of
                 NONE => tryProbe rest
               | SOME res =>
-                  (case extractVecElements res of
+                  (case extractVecElementsBounded (oper, 2 * maxCurves, res) of
                      SOME vec =>
                        let val len = Vector.length vec
                        in
-                         if isParametric then
-                           if len >= 2 andalso len mod 2 = 0 then (true, len div 2)
+                         if isComplex then
+                           if len < 1 then
+                             MathError.raiseError (MathError.Domain, oper,
+                               "function returned empty vector")
+                           else if len > maxCurves then
+                             MathError.raiseError (MathError.Budget, oper,
+                               "curve count exceeds budget")
+                           else if hasValidCurveElem vec then (true, len)
+                           else tryProbe rest
+                         else if isParametric then
+                           if len >= 2 andalso len mod 2 = 0 then
+                             let val nc = len div 2
+                             in
+                               if nc > maxCurves then
+                                 MathError.raiseError (MathError.Budget, oper,
+                                   "curve count exceeds budget")
+                               else if hasValidCurveElem vec then (true, nc)
+                               else tryProbe rest
+                             end
                            else MathError.raiseError (MathError.Domain, oper,
                                   "parametric function must return [x, y] vector of even length")
                          else
-                           if len >= 1 then (true, len)
-                           else MathError.raiseError (MathError.Domain, oper,
-                                  "function returned empty vector")
+                           if len < 1 then
+                             MathError.raiseError (MathError.Domain, oper,
+                               "function returned empty vector")
+                           else if len > maxCurves then
+                             MathError.raiseError (MathError.Budget, oper,
+                               "curve count exceeds budget")
+                           else if hasValidCurveElem vec then (true, len)
+                           else tryProbe rest
                        end
                    | NONE =>
-                       if isParametric then
+                       if isComplex then
+                         (case genToComplexOpt (ctx, res) of
+                            SOME _ => (false, 1)
+                          | NONE => tryProbe rest)
+                       else if isParametric then
                          MathError.raiseError (MathError.Domain, oper,
                            "parametric function must return [x, y] vector")
                        else
-                         case genToRealOpt (ctx, res) of
-                           SOME _ => (false, 1)
-                         | NONE => tryProbe rest)
+                         (case genToRealOpt (ctx, res) of
+                            SOME _ => (false, 1)
+                          | NONE => tryProbe rest))
             end
     in
       tryProbe fracs
@@ -1462,62 +2022,209 @@ struct
 
   fun evalScalarCurve (ctx : PariGen.ctx, f : PariGen.gen -> PariGen.gen,
                        isVec : bool, idx : int) (x : real) : real =
-    let
-      val res = f (realToGen x)
-    in
-      if not isVec then
-        case genToRealOpt (ctx, res) of
-          SOME y => y
-        | NONE => nan
-      else
-        case extractVecElements res of
-          SOME v =>
-            if idx < Vector.length v then
-              Option.getOpt (genToRealOpt (ctx, Vector.sub (v, idx)), nan)
-            else nan
-        | NONE => nan
-    end
+    (let
+       val res = f (realToGen x)
+     in
+       if not isVec then
+         case genToRealOpt (ctx, res) of
+           SOME y => y
+         | NONE => nan
+       else
+         case extractVecElementsClipped (idx + 1, res) of
+           SOME v =>
+             if idx < Vector.length v then
+               Option.getOpt (genToRealOpt (ctx, Vector.sub (v, idx)), nan)
+             else nan
+         | NONE => nan
+     end)
     handle _ => nan
 
   fun evalParametricCurve (ctx : PariGen.ctx, f : PariGen.gen -> PariGen.gen,
                            idx : int) (t : real) : real * real =
-    let
-      val res = f (realToGen t)
-    in
-      case extractVecElements res of
-        SOME v =>
-          if 2 * idx + 1 < Vector.length v then
-            let
-              val xo = genToRealOpt (ctx, Vector.sub (v, 2 * idx))
-              val yo = genToRealOpt (ctx, Vector.sub (v, 2 * idx + 1))
-            in
-              case (xo, yo) of
-                (SOME x, SOME y) => (x, y)
-              | _ => (nan, nan)
-            end
-          else (nan, nan)
-      | NONE => (nan, nan)
-    end
+    (let
+       val res = f (realToGen t)
+     in
+       case extractVecElementsClipped (2 * idx + 2, res) of
+         SOME v =>
+           if 2 * idx + 1 < Vector.length v then
+             let
+               val xo = genToRealOpt (ctx, Vector.sub (v, 2 * idx))
+               val yo = genToRealOpt (ctx, Vector.sub (v, 2 * idx + 1))
+             in
+               case (xo, yo) of
+                 (SOME x, SOME y) => (x, y)
+               | _ => (nan, nan)
+             end
+           else (nan, nan)
+       | NONE => (nan, nan)
+     end)
     handle _ => (nan, nan)
 
-  fun sampleUniform1d (a : real, b : real, n : int, fnY : real -> real) : (real * real) vector =
+  fun evalComplexCurve (ctx : PariGen.ctx, f : PariGen.gen -> PariGen.gen,
+                        isVec : bool, idx : int) (t : real) : real * real =
+    (let
+       val res = f (realToGen t)
+     in
+       if not isVec then
+         Option.getOpt (genToComplexOpt (ctx, res), (nan, nan))
+       else
+         case extractVecElementsClipped (idx + 1, res) of
+           SOME v =>
+             if idx < Vector.length v then
+               Option.getOpt (genToComplexOpt (ctx, Vector.sub (v, idx)), (nan, nan))
+             else (nan, nan)
+         | NONE => (nan, nan)
+     end)
+    handle _ => (nan, nan)
+
+  fun sampleUniform1dList (a : real, b : real, n : int, fnY : real -> real) : (real * real) list =
     let
       val count = Int.max (2, n)
-      val span = b - a
+      val denom = Real.fromInt (count - 1)
     in
-      Vector.tabulate (count, fn i =>
-        let val x = a + (Real.fromInt i / Real.fromInt (count - 1)) * span
+      List.tabulate (count, fn i =>
+        let val x = lerpSafe (a, b, Real.fromInt i / denom)
         in (x, fnY x) end)
     end
 
-  fun sampleUniformParam (a : real, b : real, n : int, fnXY : real -> real * real) : (real * real) vector =
+  fun sampleUniformParamList (a : real, b : real, n : int, fnXY : real -> real * real) : (real * real) list =
     let
       val count = Int.max (2, n)
-      val span = b - a
+      val denom = Real.fromInt (count - 1)
     in
-      Vector.tabulate (count, fn i =>
-        let val t = a + (Real.fromInt i / Real.fromInt (count - 1)) * span
+      List.tabulate (count, fn i =>
+        let val t = lerpSafe (a, b, Real.fromInt i / denom)
         in fnXY t end)
+    end
+
+  (* Detect vertical asymptotes / poles between adjacent uniform 1D samples using
+     an IQR scale test plus midpoint divergence check, inserting a NaN break so
+     polylines never draw vertical walls across singularities. *)
+  fun breakPoles1d (fnY : real -> real, pts : (real * real) list) : (real * real) list =
+    let
+      val finiteYs =
+        List.foldl (fn ((_, y), acc) => if Real.isFinite y then y :: acc else acc) [] pts
+      val arr = Array.fromList finiteYs
+      val n = Array.length arr
+    in
+      if n < 4 then pts
+      else
+        let
+          val () = ArraySort.sortInPlace Real.compare arr
+          val q25 = Array.sub (arr, n div 4)
+          val med = Array.sub (arr, n div 2)
+          val q75 = Array.sub (arr, (3 * n) div 4)
+          val iqr = q75 - q25
+          val scale =
+            if Real.isFinite iqr andalso iqr > 0.0 then iqr
+            else
+              let val span = Array.sub (arr, n - 1) - Array.sub (arr, 0)
+              in if Real.isFinite span andalso span > 0.0 then span else 1.0 end
+          fun isPoleBetween (x0 : real, y0 : real, x1 : real, y1 : real) : bool =
+            if not (Real.isFinite y0) orelse not (Real.isFinite y1) then false
+            else
+              let
+                val jump = Real.abs (y1 - y0)
+                val bigJump = (not (Real.isFinite jump)) orelse jump > 4.0 * scale
+                val d0 = Real.abs (y0 - med)
+                val d1 = Real.abs (y1 - med)
+                val bothFar =
+                  ((not (Real.isFinite d0)) orelse d0 > 10.0 * scale)
+                  andalso ((not (Real.isFinite d1)) orelse d1 > 10.0 * scale)
+                  andalso ((y0 > med andalso y1 > med) orelse (y0 < med andalso y1 < med))
+              in
+                if not bigJump andalso not bothFar then false
+                else
+                  let
+                    val xm = midpointSafe (x0, x1)
+                    val ym = fnY xm
+                    val lo = Real.min (y0, y1)
+                    val hi = Real.max (y0, y1)
+                  in
+                    if not (Real.isFinite ym) then true
+                    else if bigJump then
+                      let val margin = if Real.isFinite jump then 0.05 * jump else 0.0
+                      in ym < lo - margin orelse ym > hi + margin end
+                    else
+                      let val dev = Real.min (d0, d1)
+                      in
+                        if not (Real.isFinite dev) then true
+                        else if y0 > med then ym > hi + 0.25 * dev
+                        else ym < lo - 0.25 * dev
+                      end
+                  end
+              end
+          fun walk ([], acc) = List.rev acc
+            | walk ([p], acc) = List.rev (p :: acc)
+            | walk ((p0 as (x0, y0)) :: (rest as ((x1, y1) :: _)), acc) =
+                if isPoleBetween (x0, y0, x1, y1) then
+                  walk (rest, (midpointSafe (x0, x1), nan) :: p0 :: acc)
+                else
+                  walk (rest, p0 :: acc)
+        in
+          walk (pts, [])
+        end
+    end
+
+  (* Robust quantile outlier detector matching PlotSample.estimateFunYRange:
+     returns SOME (lo, hi) only when pole spikes blow up fullSpan > 12 * iqr. *)
+  fun robustPoleRangeOpt (vals : real list) : (real * real) option =
+    let
+      val arr = Array.fromList vals
+      val n = Array.length arr
+    in
+      if n < 16 then NONE
+      else
+        let
+          val () = ArraySort.sortInPlace Real.compare arr
+          val loAll = Array.sub (arr, 0)
+          val q05 = Array.sub (arr, n div 20)
+          val q25 = Array.sub (arr, n div 4)
+          val q75 = Array.sub (arr, (3 * n) div 4)
+          val q95 = Array.sub (arr, Int.min (n - 1, (19 * n) div 20))
+          val hiAll = Array.sub (arr, n - 1)
+          val iqr = Real.max (q75 - q25, q95 - q05)
+          val fullSpan = hiAll - loAll
+        in
+          if Real.isFinite iqr andalso iqr > 0.0
+             andalso (not (Real.isFinite fullSpan) orelse fullSpan > 12.0 * iqr) then
+            let
+              val pad = Real.max (0.1 * (q95 - q05), 0.5 * (q75 - q25))
+              val loR = Real.max (loAll, q05 - pad)
+              val hiR = Real.min (hiAll, q95 + pad)
+            in
+              if Real.isFinite loR andalso Real.isFinite hiR andalso loR < hiR then
+                SOME (loR, hiR)
+              else NONE
+            end
+          else NONE
+        end
+    end
+
+  fun joinRunsWithNan (runs : (real * real) list list) : (real * real) vector =
+    let
+      fun go ([], accRev) = Vector.fromList (List.rev accRev)
+        | go ([r], accRev) = Vector.fromList (List.rev (List.foldl (fn (p, a) => p :: a) accRev r))
+        | go (r :: rest, accRev) =
+            let val acc1 = List.foldl (fn (p, a) => p :: a) accRev r
+            in go (rest, (nan, nan) :: acc1) end
+    in
+      go (runs, [])
+    end
+
+  fun splitFiniteRunsList (pts : (real * real) list) : (real * real) list list =
+    let
+      fun step ([], cur, acc) =
+            let val acc' = if List.null cur then acc else List.rev cur :: acc
+            in List.rev acc' end
+        | step ((x, y) :: rest, cur, acc) =
+            if Real.isFinite x andalso Real.isFinite y then
+              step (rest, (x, y) :: cur, acc)
+            else
+              let val acc' = if List.null cur then acc else List.rev cur :: acc
+              in step (rest, [], acc') end
+    in
+      step (pts, [], [])
     end
 
   fun splitFiniteRuns (pts : (real * real) vector) : (real * real) list list =
@@ -1549,6 +2256,7 @@ struct
       val noXTicks = hasFlag (flags, flagNoXTicks)
       val noYTicks = hasFlag (flags, flagNoYTicks)
       val sameTicks = hasFlag (flags, flagSameTicks)
+      val noMinMax = hasFlag (flags, flagNoMinMax)
       val baseTheme = PlotTheme.classic
       val theme : PlotTheme.t = {
         base = #base baseTheme,
@@ -1567,11 +2275,187 @@ struct
       }
       val p1 = Plot.withTheme theme basePlot
       val p2 = Plot.withSizePt (Real.fromInt (#width sz), Real.fromInt (#height sz)) p1
-      val p3 = if noXAxis orelse noXTicks then Plot.withXTicks (SOME []) p2 else p2
-      val p4 = if noYAxis orelse noYTicks then Plot.withYTicks (SOME []) p3 else p3
+      val p3 = if noXAxis orelse noXTicks orelse noMinMax then Plot.withXTicks (SOME []) p2 else p2
+      val p4 = if noYAxis orelse noYTicks orelse noMinMax then Plot.withYTicks (SOME []) p3 else p3
       val p5 = if sameTicks then Plot.withAspectEqual true p4 else p4
     in
       p5
+    end
+
+  (* ---- Adaptive sampling for rectwindows & recursive scatter ---- *)
+
+  fun adaptiveSample1d (a : real, b : real, yFn : real -> real,
+                        nInit : int, maxPts : int) : (real * real) list =
+    let
+      val probeN = 32
+      val ySpanGuess =
+        let
+          fun collect (i, hasAny, lo, hi) =
+            if i > probeN then (hasAny, lo, hi)
+            else
+              let
+                val x = lerpSafe (a, b, Real.fromInt i / Real.fromInt probeN)
+                val y = yFn x
+              in
+                if Real.isFinite y then
+                  if not hasAny then collect (i + 1, true, y, y)
+                  else collect (i + 1, true, Real.min (lo, y), Real.max (hi, y))
+                else collect (i + 1, hasAny, lo, hi)
+              end
+          val (hasAny, lo, hi) = collect (0, false, 0.0, 0.0)
+        in
+          if not hasAny then 1.0
+          else
+            let val d = hi - lo
+            in
+              if Real.isFinite d then Real.max (1.0e~6, d)
+              else Real.max (1.0e~6, 0.5 * hi - 0.5 * lo)
+            end
+        end
+      val tolY = 0.005 * ySpanGuess
+      val budget = ref maxPts
+      fun subdiv (depth : int, x0 : real, y0 : real, x1 : real, y1 : real, acc : (real * real) list) =
+        if depth >= 8 orelse !budget <= 0 then (x1, y1) :: acc
+        else
+          let
+            val xm = midpointSafe (x0, x1)
+            val ym = yFn xm
+          in
+            if not (Real.isFinite y0) orelse not (Real.isFinite y1) orelse not (Real.isFinite ym) then
+              if depth < 3 then
+                let
+                  val () = budget := !budget - 1
+                  val acc1 = subdiv (depth + 1, x0, y0, xm, ym, acc)
+                in
+                  subdiv (depth + 1, xm, ym, x1, y1, acc1)
+                end
+              else if not (Real.isFinite ym) then
+                (x1, y1) :: (xm, nan) :: acc
+              else
+                (x1, y1) :: acc
+            else
+              let
+                val midY = midpointSafe (y0, y1)
+                val dev = Real.abs (ym - midY)
+              in
+                if (not (Real.isFinite dev)) orelse dev > tolY then
+                  let
+                    val () = budget := !budget - 1
+                    val acc1 = subdiv (depth + 1, x0, y0, xm, ym, acc)
+                  in
+                    subdiv (depth + 1, xm, ym, x1, y1, acc1)
+                  end
+                else
+                  (x1, y1) :: acc
+              end
+          end
+      val segs = Int.max (4, Int.min (nInit, maxPts))
+      val denom = Real.fromInt segs
+      fun walkSeg (i, prevX, prevY, acc) =
+        if i > segs then List.rev acc
+        else
+          let
+            val nx = lerpSafe (a, b, Real.fromInt i / denom)
+            val ny = yFn nx
+            val acc' = subdiv (0, prevX, prevY, nx, ny, acc)
+          in
+            walkSeg (i + 1, nx, ny, acc')
+          end
+      val yStart = yFn a
+    in
+      walkSeg (1, a, yStart, [(a, yStart)])
+    end
+
+  fun adaptiveSampleParam (a : real, b : real, xyFn : real -> real * real,
+                           nInit : int, maxPts : int) : (real * real) list =
+    let
+      val probeN = 32
+      val (xSpan, ySpan) =
+        let
+          fun collect (i, hasAny, xlo, xhi, ylo, yhi) =
+            if i > probeN then (hasAny, xlo, xhi, ylo, yhi)
+            else
+              let
+                val t = lerpSafe (a, b, Real.fromInt i / Real.fromInt probeN)
+                val (x, y) = xyFn t
+              in
+                if Real.isFinite x andalso Real.isFinite y then
+                  if not hasAny then collect (i + 1, true, x, x, y, y)
+                  else collect (i + 1, true, Real.min (xlo, x), Real.max (xhi, x),
+                                Real.min (ylo, y), Real.max (yhi, y))
+                else collect (i + 1, hasAny, xlo, xhi, ylo, yhi)
+              end
+          fun safeSpan (lo, hi) =
+            let val d = hi - lo
+            in
+              if Real.isFinite d then Real.max (1.0e~6, d)
+              else Real.max (1.0e~6, 0.5 * hi - 0.5 * lo)
+            end
+          val (hasAny, xlo, xhi, ylo, yhi) = collect (0, false, 0.0, 0.0, 0.0, 0.0)
+        in
+          if not hasAny then (1.0, 1.0)
+          else (safeSpan (xlo, xhi), safeSpan (ylo, yhi))
+        end
+      val tolX = 0.005 * xSpan
+      val tolY = 0.005 * ySpan
+      val budget = ref maxPts
+      fun subdiv (depth : int, t0 : real, p0 : real * real, t1 : real, p1 : real * real, acc : (real * real) list) =
+        if depth >= 8 orelse !budget <= 0 then p1 :: acc
+        else
+          let
+            val tm = midpointSafe (t0, t1)
+            val pm = xyFn tm
+            val (x0, y0) = p0
+            val (x1, y1) = p1
+            val (xm, ym) = pm
+            val fin0 = Real.isFinite x0 andalso Real.isFinite y0
+            val fin1 = Real.isFinite x1 andalso Real.isFinite y1
+            val finM = Real.isFinite xm andalso Real.isFinite ym
+          in
+            if not fin0 orelse not fin1 orelse not finM then
+              if depth < 3 then
+                let
+                  val () = budget := !budget - 1
+                  val acc1 = subdiv (depth + 1, t0, p0, tm, pm, acc)
+                in
+                  subdiv (depth + 1, tm, pm, t1, p1, acc1)
+                end
+              else if not finM then
+                p1 :: (nan, nan) :: acc
+              else
+                p1 :: acc
+            else
+              let
+                val devX = Real.abs (xm - midpointSafe (x0, x1))
+                val devY = Real.abs (ym - midpointSafe (y0, y1))
+              in
+                if (not (Real.isFinite devX)) orelse devX > tolX
+                   orelse (not (Real.isFinite devY)) orelse devY > tolY then
+                  let
+                    val () = budget := !budget - 1
+                    val acc1 = subdiv (depth + 1, t0, p0, tm, pm, acc)
+                  in
+                    subdiv (depth + 1, tm, pm, t1, p1, acc1)
+                  end
+                else
+                  p1 :: acc
+              end
+          end
+      val segs = Int.max (4, Int.min (nInit, maxPts))
+      val denom = Real.fromInt segs
+      fun walkSeg (i, prevT, prevP, acc) =
+        if i > segs then List.rev acc
+        else
+          let
+            val nt = lerpSafe (a, b, Real.fromInt i / denom)
+            val np = xyFn nt
+            val acc' = subdiv (0, prevT, prevP, nt, np, acc)
+          in
+            walkSeg (i + 1, nt, np, acc')
+          end
+      val pStart = xyFn a
+    in
+      walkSeg (1, a, pStart, [pStart])
     end
 
   (* ---- High-level plotting functions ---- *)
@@ -1592,7 +2476,10 @@ struct
       val _ =
         if w < 1 orelse h < 1 then
           MathError.raiseError (MathError.Domain, oper, "width and height must be positive")
-        else ()
+        else if w > maxAsciiWidth orelse h > maxAsciiHeight then
+          MathError.raiseError (MathError.Budget, oper, "ASCII plot dimensions exceed budget")
+        else
+          checkProductCap (oper, w, h, maxAsciiCells, "ASCII plot cell count exceeds budget")
       fun parseBound (opt : RealBall.t option) : real option =
         case opt of
           NONE => NONE
@@ -1613,50 +2500,58 @@ struct
       fun evalCol i =
         let
           val x =
-            if w = 1 then 0.5 * (aR + bR)
-            else aR + (Real.fromInt i / Real.fromInt (w - 1)) * (bR - aR)
-          val resOpt = SOME (f (realToGen x)) handle _ => NONE
+            if w = 1 then midpointSafe (aR, bR)
+            else lerpSafe (aR, bR, Real.fromInt i / Real.fromInt (w - 1))
+          val resOpt = (SOME (f (realToGen x))) handle _ => NONE
         in
           case resOpt of
             NONE => []
           | SOME g =>
-              (case extractVecElements g of
+              (case extractVecElementsClipped (maxCurves, g) of
                  SOME v =>
                    List.tabulate (Vector.length v, fn k =>
                      genToRealOpt (ctx, Vector.sub (v, k)))
                | NONE => [genToRealOpt (ctx, g)])
         end
       val cols = Vector.tabulate (w, evalCol)
-      val finiteYs =
-        Vector.foldl (fn (ys, acc) =>
-          List.foldl (fn (SOME y, a0) => y :: a0 | (NONE, a0) => a0) acc ys) [] cols
+      val (hasFinite, dMin, dMax) =
+        Vector.foldl (fn (ys, st) =>
+          List.foldl (fn (opt, (found, lo, hi)) =>
+            case opt of
+              NONE => (found, lo, hi)
+            | SOME y =>
+                if not found then (true, y, y)
+                else (true, Real.min (lo, y), Real.max (hi, y))) st ys)
+          (false, 0.0, 0.0) cols
       val _ =
-        if List.null finiteYs andalso not (Option.isSome yMinOpt andalso Option.isSome yMaxOpt) then
+        if not hasFinite andalso not (Option.isSome yMinOpt andalso Option.isSome yMaxOpt) then
           MathError.raiseError (MathError.Domain, oper, "function yielded no finite values")
         else ()
-      val (dMin, dMax) =
-        case finiteYs of
-          [] => (~1.0, 1.0)
-        | y0 :: rest => List.foldl (fn (y, (lo, hi)) => (Real.min (lo, y), Real.max (hi, y))) (y0, y0) rest
-      val yLo0 = Option.getOpt (yMinOpt, dMin)
-      val yHi0 = Option.getOpt (yMaxOpt, dMax)
+      val (rawMin, rawMax) = if hasFinite then (dMin, dMax) else (~1.0, 1.0)
+      val yLo0 = Option.getOpt (yMinOpt, rawMin)
+      val yHi0 = Option.getOpt (yMaxOpt, rawMax)
       val (yLo, yHi) =
         if yLo0 < yHi0 then (yLo0, yHi0)
-        else if Option.isSome yMinOpt then (yLo0, yLo0 + 1.0)
-        else if Option.isSome yMaxOpt then (yHi0 - 1.0, yHi0)
-        else (yLo0 - 1.0, yLo0 + 1.0)
+        else if Option.isSome yMinOpt then padUpperOnly yLo0
+        else if Option.isSome yMaxOpt then padLowerOnly yHi0
+        else padDegenerateRange yLo0
       val grid = Array.tabulate (h, fn _ => CharArray.array (w, #" "))
       fun setCell (r, c, ch) =
         if r >= 0 andalso r < h andalso c >= 0 andalso c < w then
           CharArray.update (Array.sub (grid, r), c, ch)
         else ()
+      fun mapToIndex (frac : real, maxIdx : int) : int =
+        if maxIdx <= 0 orelse not (Real.isFinite frac) then 0
+        else
+          let val clamped = Real.max (0.0, Real.min (1.0, frac))
+          in Int.max (0, Int.min (maxIdx, Real.round (clamped * Real.fromInt maxIdx))) end
       val yAxisRow =
         if yLo <= 0.0 andalso 0.0 <= yHi then
-          SOME (Int.max (0, Int.min (h - 1, Real.round ((yHi / (yHi - yLo)) * Real.fromInt (h - 1)))))
+          SOME (mapToIndex (safeFrac (0.0, yHi, yLo), h - 1))
         else NONE
       val xAxisCol =
         if aR <= 0.0 andalso 0.0 <= bR then
-          SOME (Int.max (0, Int.min (w - 1, Real.round (((0.0 - aR) / (bR - aR)) * Real.fromInt (w - 1)))))
+          SOME (mapToIndex (safeFrac (0.0, aR, bR), w - 1))
         else NONE
       val () =
         case yAxisRow of
@@ -1677,14 +2572,14 @@ struct
       val markers = Vector.fromList [#".", #"x", #"o", #"+"]
       val () = Vector.appi (fn (c, ys) =>
         let
-          fun plotCurve (k, []) = ()
+          fun plotCurve (_, []) = ()
             | plotCurve (k, yOpt :: rest) = (
                 case yOpt of
                   NONE => ()
                 | SOME y =>
                     if y >= yLo andalso y <= yHi then
                       let
-                        val r = Real.round (((yHi - y) / (yHi - yLo)) * Real.fromInt (h - 1))
+                        val r = mapToIndex (safeFrac (y, yHi, yLo), h - 1)
                         val ch = if k = 0 then #"*" else Vector.sub (markers, k mod Vector.length markers)
                       in
                         setCell (r, c, ch)
@@ -1729,36 +2624,68 @@ struct
       val _ =
         if nPts < 0 then
           MathError.raiseError (MathError.Domain, oper, "negative nPts")
+        else if nPts > maxPlothPoints then
+          MathError.raiseError (MathError.Budget, oper, "nPts exceeds sampling budget")
         else ()
+      val isComplex = hasFlag (flags, flagComplex)
       val isParametric = hasFlag (flags, flagParametric)
+      val is2dCurve = isComplex orelse isParametric
       val isRecursive = hasFlag (flags, flagRecursive)
       val noLines = hasFlag (flags, flagNoLines)
-      val showPoints = hasFlag (flags, flagPoints)
+      val pointsToo = hasFlag (flags, flagPoints)
+      val pointsOnly = noLines andalso not pointsToo
+      val showPoints = noLines orelse pointsToo
       val useSplines = hasFlag (flags, flagSplines)
-      val (isVec, nCurves) = probeArity (oper, ctx, f, aR, bR, isParametric)
-      val sampleCount = if nPts >= 2 then nPts else if useSplines then 64 else 200
+      val (isVec, nCurves) = probeArity (oper, ctx, f, aR, bR, isParametric, isComplex)
+      val sampleCount =
+        if nPts >= 2 then nPts
+        else if nPts = 1 then 2
+        else if useSplines then 64
+        else 200
+      val _ = checkProductCap (oper, nCurves, sampleCount, maxTotalSamples,
+                               "total sample count exceeds budget")
+      val sampledYsRef : real list ref = ref []
+      fun recordYs (pts : (real * real) list) : unit =
+        sampledYsRef :=
+          List.foldl (fn ((_, y), acc) => if Real.isFinite y then y :: acc else acc)
+            (!sampledYsRef) pts
 
       fun buildLayersForCurve (k : int) : Plot.layer2d list =
-        if isParametric then
+        if is2dCurve then
           let
-            val pFn = evalParametricCurve (ctx, f, k)
+            val pFn =
+              if isComplex then evalComplexCurve (ctx, f, isVec, k)
+              else evalParametricCurve (ctx, f, k)
           in
-            if noLines then
-              [Plot.scatter (sampleUniformParam (aR, bR, sampleCount, pFn))]
+            if pointsOnly then
+              let
+                val pts =
+                  if isRecursive then
+                    adaptiveSampleParam (aR, bR, pFn, Int.min (64, sampleCount), Int.min (4096, maxTotalSamples div nCurves))
+                  else sampleUniformParamList (aR, bR, sampleCount, pFn)
+              in
+                [Plot.scatter (Vector.fromList pts)]
+              end
             else if useSplines then
               let
-                val raw = sampleUniformParam (aR, bR, sampleCount, pFn)
-                val runs = splitFiniteRuns raw
-                val curveLayers = List.map (fn r =>
-                  let val lyr = Plot.line (Vector.fromList (flattenCatmullPts r))
-                  in if showPoints then Plot.withMarker (Plot.MarkerCircle, 2.5) lyr else lyr end) runs
+                val rawList =
+                  if isRecursive then
+                    adaptiveSampleParam (aR, bR, pFn, Int.min (64, sampleCount), Int.min (4096, maxTotalSamples div nCurves))
+                  else sampleUniformParamList (aR, bR, sampleCount, pFn)
+                val runs = List.map flattenCatmullPts (splitFiniteRunsList rawList)
+                val joined = joinRunsWithNan runs
               in
-                if showPoints andalso List.null curveLayers then [Plot.scatter raw]
-                else curveLayers
+                if Vector.length joined = 0 then
+                  if showPoints then [Plot.scatter (Vector.fromList rawList)] else []
+                else if showPoints then
+                  [Plot.line joined,
+                   Plot.withMarker (Plot.MarkerCircle, 2.5) (Plot.scatter (Vector.fromList rawList))]
+                else
+                  [Plot.line joined]
               end
             else if not isRecursive andalso nPts >= 2 then
               let
-                val raw = sampleUniformParam (aR, bR, nPts, pFn)
+                val raw = Vector.fromList (sampleUniformParamList (aR, bR, nPts, pFn))
                 val lyr = Plot.line raw
               in
                 [if showPoints then Plot.withMarker (Plot.MarkerCircle, 2.5) lyr else lyr]
@@ -1769,7 +2696,8 @@ struct
               in
                 if showPoints then
                   [base, Plot.withMarker (Plot.MarkerCircle, 2.2)
-                           (Plot.scatter (sampleUniformParam (aR, bR, Int.max (16, Int.min (64, sampleCount)), pFn)))]
+                           (Plot.scatter (Vector.fromList
+                             (sampleUniformParamList (aR, bR, Int.max (16, Int.min (64, sampleCount)), pFn))))]
                 else [base]
               end
           end
@@ -1777,23 +2705,40 @@ struct
           let
             val yFn = evalScalarCurve (ctx, f, isVec, k)
           in
-            if noLines then
-              [Plot.scatter (sampleUniform1d (aR, bR, sampleCount, yFn))]
+            if pointsOnly then
+              let
+                val pts =
+                  if isRecursive then
+                    adaptiveSample1d (aR, bR, yFn, Int.min (64, sampleCount), Int.min (4096, maxTotalSamples div nCurves))
+                  else sampleUniform1dList (aR, bR, sampleCount, yFn)
+                val () = recordYs pts
+              in
+                [Plot.scatter (Vector.fromList pts)]
+              end
             else if useSplines then
               let
-                val raw = sampleUniform1d (aR, bR, sampleCount, yFn)
-                val runs = splitFiniteRuns raw
-                val curveLayers = List.map (fn r =>
-                  let val lyr = Plot.line (Vector.fromList (flattenCatmullPts r))
-                  in if showPoints then Plot.withMarker (Plot.MarkerCircle, 2.5) lyr else lyr end) runs
+                val rawList =
+                  if isRecursive then
+                    adaptiveSample1d (aR, bR, yFn, Int.min (64, sampleCount), Int.min (4096, maxTotalSamples div nCurves))
+                  else sampleUniform1dList (aR, bR, sampleCount, yFn)
+                val broken = breakPoles1d (yFn, rawList)
+                val () = recordYs broken
+                val runs = List.map flattenCatmullPts (splitFiniteRunsList broken)
+                val joined = joinRunsWithNan runs
               in
-                if showPoints andalso List.null curveLayers then [Plot.scatter raw]
-                else curveLayers
+                if Vector.length joined = 0 then
+                  if showPoints then [Plot.scatter (Vector.fromList rawList)] else []
+                else if showPoints then
+                  [Plot.line joined,
+                   Plot.withMarker (Plot.MarkerCircle, 2.5) (Plot.scatter (Vector.fromList rawList))]
+                else
+                  [Plot.line joined]
               end
             else if not isRecursive andalso nPts >= 2 then
               let
-                val raw = sampleUniform1d (aR, bR, nPts, yFn)
-                val lyr = Plot.line raw
+                val rawList = breakPoles1d (yFn, sampleUniform1dList (aR, bR, nPts, yFn))
+                val () = recordYs rawList
+                val lyr = Plot.line (Vector.fromList rawList)
               in
                 [if showPoints then Plot.withMarker (Plot.MarkerCircle, 2.5) lyr else lyr]
               end
@@ -1803,13 +2748,20 @@ struct
               in
                 if showPoints then
                   [base, Plot.withMarker (Plot.MarkerCircle, 2.2)
-                           (Plot.scatter (sampleUniform1d (aR, bR, Int.max (16, Int.min (64, sampleCount)), yFn)))]
+                           (Plot.scatter (Vector.fromList
+                             (sampleUniform1dList (aR, bR, Int.max (16, Int.min (64, sampleCount)), yFn))))]
                 else [base]
               end
           end
 
       val layers = List.concat (List.tabulate (nCurves, buildLayersForCurve))
-      val p2d = applyPlotFlags (Plot.plot2d layers, flags)
+      val baseP2d = applyPlotFlags (Plot.plot2d layers, flags)
+      val p2d =
+        if is2dCurve then baseP2d
+        else
+          case robustPoleRangeOpt (!sampledYsRef) of
+            SOME (yLo, yHi) => Plot.withYLim (yLo, yHi) baseP2d
+          | NONE => baseP2d
       val cf = Plot.compile (FontBook.default ()) (Plot.single p2d)
       val (xLo, xHi, yLo, yHi) =
         if Vector.length (#panels2d cf) > 0 then
@@ -1838,23 +2790,33 @@ struct
       sceneToPs sc
     end
 
+  (* Per PARI/GP plothraw: flags=0 plots points only; nonzero flags connect lines
+     unless bit 64 (no_Lines) is set without bit 128 (Points_too). *)
   fun plothrawLayers (pts : (real * real) vector, flags : int) : Plot.layer2d list =
     let
+      val noLines = hasFlag (flags, flagNoLines)
+      val pointsToo = hasFlag (flags, flagPoints)
       val connectLines =
-        (hasFlag (flags, flagParametric) orelse hasFlag (flags, flagSplines))
-        andalso not (hasFlag (flags, flagNoLines))
-      val showPoints = hasFlag (flags, flagPoints) orelse not connectLines
+        if flags = 0 then false
+        else (not noLines) orelse pointsToo
+      val showPoints =
+        if flags = 0 then true
+        else noLines orelse pointsToo
       val useSplines = hasFlag (flags, flagSplines)
     in
       if not connectLines then
         [Plot.scatter pts]
       else if useSplines then
         let
-          val runs = splitFiniteRuns pts
+          val runs = List.map flattenCatmullPts (splitFiniteRuns pts)
+          val joined = joinRunsWithNan runs
         in
-          List.map (fn r =>
-            let val lyr = Plot.line (Vector.fromList (flattenCatmullPts r))
-            in if showPoints then Plot.withMarker (Plot.MarkerCircle, 2.8) lyr else lyr end) runs
+          if Vector.length joined = 0 then
+            if showPoints then [Plot.scatter pts] else []
+          else if showPoints then
+            [Plot.line joined, Plot.withMarker (Plot.MarkerCircle, 2.8) (Plot.scatter pts)]
+          else
+            [Plot.line joined]
         end
       else
         let val lyr = Plot.line pts
@@ -1887,171 +2849,164 @@ struct
   fun psplothraw (ctx : PariGen.ctx) (xs : PariGen.gen, ys : PariGen.gen, flags : int) : string =
     sceneToPs (plothraw ctx (xs, ys, flags))
 
-  (* ---- Rectwindow adaptive function & raw vector plotting ---- *)
+  (* ---- Rectwindow curve bounds, clipping, chrome & rendering ---- *)
 
-  fun adaptiveSample1d (a : real, b : real, yFn : real -> real,
-                        nInit : int, maxPts : int) : (real * real) list =
+  fun computeDataBounds (oper : string, robustY : bool,
+                         curves : (real * real) list list) : real * real * real * real =
     let
-      val ySpanGuess =
-        let
-          val probeN = 32
-          fun collect (i, acc) =
-            if i > probeN then acc
-            else
-              let
-                val x = a + (Real.fromInt i / Real.fromInt probeN) * (b - a)
-                val y = yFn x
+      val (found, xmin0, xmax0, ymin0, ymax0, ysAcc) =
+        List.foldl (fn (pts, st) =>
+          List.foldl (fn ((x, y), (has, xlo, xhi, ylo, yhi, ys)) =>
+            if Real.isFinite x andalso Real.isFinite y then
+              let val ys' = if robustY then y :: ys else ys
               in
-                if Real.isFinite y then collect (i + 1, y :: acc) else collect (i + 1, acc)
+                if not has then (true, x, x, y, y, ys')
+                else (true, Real.min (xlo, x), Real.max (xhi, x),
+                      Real.min (ylo, y), Real.max (yhi, y), ys')
               end
-        in
-          case collect (0, []) of
-            [] => 1.0
-          | y0 :: rest =>
-              let val (lo, hi) = List.foldl (fn (y, (l, h)) => (Real.min (l, y), Real.max (h, y))) (y0, y0) rest
-              in Real.max (1.0e~6, hi - lo) end
-        end
-      val tolY = 0.005 * ySpanGuess
-      val budget = ref maxPts
-      fun subdiv (depth : int, x0 : real, y0 : real, x1 : real, y1 : real, acc : (real * real) list) =
-        if depth >= 8 orelse !budget <= 0 then (x1, y1) :: acc
-        else
-          let
-            val xm = 0.5 * (x0 + x1)
-            val ym = yFn xm
-          in
-            if not (Real.isFinite y0) orelse not (Real.isFinite y1) orelse not (Real.isFinite ym) then
-              if depth < 3 then
-                let
-                  val () = budget := !budget - 1
-                  val acc1 = subdiv (depth + 1, x0, y0, xm, ym, acc)
-                in
-                  subdiv (depth + 1, xm, ym, x1, y1, acc1)
-                end
-              else (x1, y1) :: acc
-            else if Real.abs (ym - 0.5 * (y0 + y1)) > tolY then
-              let
-                val () = budget := !budget - 1
-                val acc1 = subdiv (depth + 1, x0, y0, xm, ym, acc)
-              in
-                subdiv (depth + 1, xm, ym, x1, y1, acc1)
-              end
-            else
-              (x1, y1) :: acc
-          end
-      val segs = Int.max (4, nInit)
-      fun walkSeg (i, prevX, prevY, acc) =
-        if i > segs then List.rev acc
-        else
-          let
-            val nx = a + (Real.fromInt i / Real.fromInt segs) * (b - a)
-            val ny = yFn nx
-            val acc' = subdiv (0, prevX, prevY, nx, ny, acc)
-          in
-            walkSeg (i + 1, nx, ny, acc')
-          end
-      val yStart = yFn a
+            else (has, xlo, xhi, ylo, yhi, ys)) st pts)
+          (false, 0.0, 0.0, 0.0, 0.0, []) curves
     in
-      walkSeg (1, a, yStart, [(a, yStart)])
+      if not found then
+        MathError.raiseError (MathError.Domain, oper, "no finite data points to plot")
+      else
+        let
+          val (xmin, xmax) =
+            if Real.== (xmin0, xmax0) then padDegenerateRange xmin0 else (xmin0, xmax0)
+          val (yLoRaw, yHiRaw) =
+            if robustY then
+              case robustPoleRangeOpt ysAcc of
+                SOME r => r
+              | NONE => (ymin0, ymax0)
+            else (ymin0, ymax0)
+          val (ymin, ymax) =
+            if Real.== (yLoRaw, yHiRaw) then padDegenerateRange yLoRaw else (yLoRaw, yHiRaw)
+        in
+          (xmin, xmax, ymin, ymax)
+        end
     end
 
-  fun adaptiveSampleParam (a : real, b : real, xyFn : real -> real * real,
-                           nInit : int, maxPts : int) : (real * real) list =
+  (* Overflow-safe Liang-Barsky clipper in normalized [0, 1] x [0, 1] viewport space. *)
+  fun clipUnitSeg (x0 : real, y0 : real, x1 : real, y1 : real)
+                  : ((real * real) * (real * real)) option =
+    if not (Real.isFinite x0 andalso Real.isFinite y0
+            andalso Real.isFinite x1 andalso Real.isFinite y1) then
+      NONE
+    else
+      let
+        val dx0 = x1 - x0
+        val dy0 = y1 - y0
+        val (s, dx, dy) =
+          if Real.isFinite dx0 andalso Real.isFinite dy0 then (1.0, dx0, dy0)
+          else (0.5, 0.5 * x1 - 0.5 * x0, 0.5 * y1 - 0.5 * y0)
+        fun clipEdge (p : real, q : real, t0 : real, t1 : real) : (real * real) option =
+          if Real.== (p, 0.0) then
+            if q < 0.0 then NONE else SOME (t0, t1)
+          else
+            let val r = q / p
+            in
+              if not (Real.isFinite r) then NONE
+              else if p < 0.0 then
+                if r > t1 then NONE
+                else SOME (if r > t0 then r else t0, t1)
+              else
+                if r < t0 then NONE
+                else SOME (t0, if r < t1 then r else t1)
+            end
+        fun at (t : real) : real * real =
+          let
+            val (ax, ay) =
+              if Real.== (s, 1.0) then (x0 + t * dx, y0 + t * dy)
+              else ((1.0 - t) * x0 + t * x1, (1.0 - t) * y0 + t * y1)
+          in
+            (Real.max (0.0, Real.min (1.0, ax)),
+             Real.max (0.0, Real.min (1.0, ay)))
+          end
+      in
+        case clipEdge (~dx, s * x0, 0.0, 1.0) of
+          NONE => NONE
+        | SOME (a0, b0) =>
+            (case clipEdge (dx, s - s * x0, a0, b0) of
+               NONE => NONE
+             | SOME (a1, b1) =>
+                 (case clipEdge (~dy, s * y0, a1, b1) of
+                    NONE => NONE
+                  | SOME (a2, b2) =>
+                      (case clipEdge (dy, s - s * y0, a2, b2) of
+                         NONE => NONE
+                       | SOME (a3, b3) => SOME (at a3, at b3))))
+      end
+
+  fun clipRunToLocal (win : rectwin, run : (real * real) list) : Geom2d.point list list =
     let
-      val probeN = 32
-      val (xSpan, ySpan) =
-        let
-          fun collect (i, xs, ys) =
-            if i > probeN then (xs, ys)
-            else
-              let
-                val t = a + (Real.fromInt i / Real.fromInt probeN) * (b - a)
-                val (x, y) = xyFn t
-              in
-                if Real.isFinite x andalso Real.isFinite y then
-                  collect (i + 1, x :: xs, y :: ys)
-                else
-                  collect (i + 1, xs, ys)
-              end
-          fun spanOf [] = 1.0
-            | spanOf (v0 :: rest) =
-                let val (lo, hi) = List.foldl (fn (v, (l, h)) => (Real.min (l, v), Real.max (h, v))) (v0, v0) rest
-                in Real.max (1.0e~6, hi - lo) end
-          val (xs, ys) = collect (0, [], [])
-        in
-          (spanOf xs, spanOf ys)
-        end
-      val tolX = 0.005 * xSpan
-      val tolY = 0.005 * ySpan
-      val budget = ref maxPts
-      fun subdiv (depth : int, t0 : real, p0 : real * real, t1 : real, p1 : real * real, acc : (real * real) list) =
-        if depth >= 8 orelse !budget <= 0 then p1 :: acc
-        else
-          let
-            val tm = 0.5 * (t0 + t1)
-            val pm = xyFn tm
-            val (x0, y0) = p0
-            val (x1, y1) = p1
-            val (xm, ym) = pm
-          in
-            if not (Real.isFinite x0 andalso Real.isFinite y0
-                    andalso Real.isFinite x1 andalso Real.isFinite y1
-                    andalso Real.isFinite xm andalso Real.isFinite ym) then
-              if depth < 3 then
-                let
-                  val () = budget := !budget - 1
-                  val acc1 = subdiv (depth + 1, t0, p0, tm, pm, acc)
-                in
-                  subdiv (depth + 1, tm, pm, t1, p1, acc1)
-                end
-              else p1 :: acc
-            else if Real.abs (xm - 0.5 * (x0 + x1)) > tolX
-                    orelse Real.abs (ym - 0.5 * (y0 + y1)) > tolY then
-              let
-                val () = budget := !budget - 1
-                val acc1 = subdiv (depth + 1, t0, p0, tm, pm, acc)
-              in
-                subdiv (depth + 1, tm, pm, t1, p1, acc1)
-              end
-            else
-              p1 :: acc
-          end
-      val segs = Int.max (4, nInit)
-      fun walkSeg (i, prevT, prevP, acc) =
-        if i > segs then List.rev acc
-        else
-          let
-            val nt = a + (Real.fromInt i / Real.fromInt segs) * (b - a)
-            val np = xyFn nt
-            val acc' = subdiv (0, prevT, prevP, nt, np, acc)
-          in
-            walkSeg (i + 1, nt, np, acc')
-          end
-      val pStart = xyFn a
+      val winW = #width win
+      val winH = #height win
+      fun worldToUnit (x : real, y : real) : real * real =
+        case #scale win of
+          NONE => (x / winW, y / winH)
+        | SOME {x1, x2, y1, y2} => (safeFrac (x, x1, x2), safeFrac (y, y2, y1))
+      fun unitToPt (u : real, v : real) : Geom2d.point =
+        Geom2d.pt (u * winW, v * winH)
+      fun samePt (p : Geom2d.point, q : Geom2d.point) : bool =
+        Real.abs (#x p - #x q) <= 1.0e~6 andalso Real.abs (#y p - #y q) <= 1.0e~6
+      fun flush (curRev, acc) =
+        case curRev of
+          [] => acc
+        | [_] => acc
+        | _ => List.rev curRev :: acc
+      fun walk ([], curRev, acc) = List.rev (flush (curRev, acc))
+        | walk ([_], curRev, acc) = List.rev (flush (curRev, acc))
+        | walk (p0 :: (rest as (p1 :: _)), curRev, acc) =
+            let
+              val (u0, v0) = worldToUnit p0
+              val (u1, v1) = worldToUnit p1
+            in
+              case clipUnitSeg (u0, v0, u1, v1) of
+                NONE => walk (rest, [], flush (curRev, acc))
+              | SOME (c0, c1) =>
+                  let
+                    val q0 = unitToPt c0
+                    val q1 = unitToPt c1
+                  in
+                    case curRev of
+                      [] => walk (rest, [q1, q0], acc)
+                    | lastQ :: _ =>
+                        if samePt (lastQ, q0) then walk (rest, q1 :: curRev, acc)
+                        else walk (rest, [q1, q0], flush (curRev, acc))
+                  end
+            end
     in
-      walkSeg (1, a, pStart, [pStart])
+      case run of
+        [] => []
+      | [(x, y)] =>
+          let val (u, v) = worldToUnit (x, y)
+          in
+            if Real.isFinite u andalso Real.isFinite v
+               andalso u >= 0.0 andalso u <= 1.0 andalso v >= 0.0 andalso v <= 1.0 then
+              [[unitToPt (u, v)]]
+            else []
+          end
+      | _ => walk (run, [], [])
     end
 
-  fun computeDataBounds (oper : string, curves : (real * real) list list) : real * real * real * real =
+  fun filterPointsToLocal (win : rectwin, run : (real * real) list) : Geom2d.point list =
     let
-      val allFinite = List.concat (List.map (fn pts =>
-        List.filter (fn (x, y) => Real.isFinite x andalso Real.isFinite y) pts) curves)
+      val winW = #width win
+      val winH = #height win
+      fun worldToUnit (x : real, y : real) : real * real =
+        case #scale win of
+          NONE => (x / winW, y / winH)
+        | SOME {x1, x2, y1, y2} => (safeFrac (x, x1, x2), safeFrac (y, y2, y1))
+      fun step ((x, y), acc) =
+        let val (u, v) = worldToUnit (x, y)
+        in
+          if Real.isFinite u andalso Real.isFinite v
+             andalso u >= 0.0 andalso u <= 1.0 andalso v >= 0.0 andalso v <= 1.0 then
+            Geom2d.pt (u * winW, v * winH) :: acc
+          else acc
+        end
     in
-      case allFinite of
-        [] => MathError.raiseError (MathError.Domain, oper, "no finite data points to plot")
-      | (x0, y0) :: rest =>
-          let
-            val (xmin0, xmax0, ymin0, ymax0) =
-              List.foldl (fn ((x, y), (xlo, xhi, ylo, yhi)) =>
-                (Real.min (xlo, x), Real.max (xhi, x), Real.min (ylo, y), Real.max (yhi, y)))
-                (x0, x0, y0, y0) rest
-            val (xmin, xmax) =
-              if Real.== (xmin0, xmax0) then (xmin0 - 1.0, xmax0 + 1.0) else (xmin0, xmax0)
-            val (ymin, ymax) =
-              if Real.== (ymin0, ymax0) then (ymin0 - 1.0, ymax0 + 1.0) else (ymin0, ymax0)
-          in
-            (xmin, xmax, ymin, ymax)
-          end
+      List.rev (List.foldl step [] run)
     end
 
   fun drawRectwinChrome (cv : canvas, w : int, xmin : real, xmax : real,
@@ -2062,69 +3017,62 @@ struct
       val noFrame = hasFlag (flags, flagNoFrame)
       val noXTicks = hasFlag (flags, flagNoXTicks)
       val noYTicks = hasFlag (flags, flagNoYTicks)
+      val xLo = Real.min (xmin, xmax)
+      val xHi = Real.max (xmin, xmax)
+      val yLo = Real.min (ymin, ymax)
+      val yHi = Real.max (ymin, ymax)
       val cv0 = plotcolor (cv, w, 1)
       val cv1 =
         if not noFrame then
           let
             val c1 = plotlinetype (cv0, w, ~2)
-            val c2 = plotmove (c1, w, xmin, ymin)
           in
-            plotbox (c2, w, xmax, ymax, false)
+            plotlines (c1, w,
+              Vector.fromList [xLo, xHi, xHi, xLo],
+              Vector.fromList [yLo, yLo, yHi, yHi], true)
           end
         else cv0
       val cv2 =
-        if not noXAxis andalso ymin <= 0.0 andalso 0.0 <= ymax then
-          let
-            val c1 = plotlinetype (cv1, w, ~1)
-            val c2 = plotmove (c1, w, xmin, 0.0)
-          in
-            plotrline (c2, w, xmax - xmin, 0.0)
-          end
+        if not noXAxis andalso yLo <= 0.0 andalso 0.0 <= yHi then
+          let val c1 = plotlinetype (cv1, w, ~1)
+          in plotlines (c1, w, Vector.fromList [xLo, xHi], Vector.fromList [0.0, 0.0], false) end
         else cv1
       val cv3 =
-        if not noYAxis andalso xmin <= 0.0 andalso 0.0 <= xmax then
-          let
-            val c1 = plotlinetype (cv2, w, ~1)
-            val c2 = plotmove (c1, w, 0.0, ymin)
-          in
-            plotrline (c2, w, 0.0, ymax - ymin)
-          end
+        if not noYAxis andalso xLo <= 0.0 andalso 0.0 <= xHi then
+          let val c1 = plotlinetype (cv2, w, ~1)
+          in plotlines (c1, w, Vector.fromList [0.0, 0.0], Vector.fromList [yLo, yHi], false) end
         else cv2
-      val dx = xmax - xmin
-      val dy = ymax - ymin
       val cv4 =
-        if not noXAxis andalso not noXTicks andalso not noFrame then
+        if not noXTicks andalso not noFrame then
           let
-            val tickH = 0.02 * dy
+            val yTickEnd = lerpSafe (yLo, yHi, 0.02)
             val c1 = plotlinetype (cv3, w, ~1)
             fun addTicks (i, acc) =
               if i > 4 then acc
               else
                 let
-                  val tx = xmin + (Real.fromInt i / 4.0) * dx
-                  val a1 = plotmove (acc, w, tx, ymin)
-                  val a2 = plotrline (a1, w, 0.0, tickH)
+                  val tx = lerpSafe (xLo, xHi, Real.fromInt i / 4.0)
+                  val a1 = plotlines (acc, w, Vector.fromList [tx, tx], Vector.fromList [yLo, yTickEnd], false)
                 in
-                  addTicks (i + 1, a2)
+                  addTicks (i + 1, a1)
                 end
           in
             addTicks (0, c1)
           end
         else cv3
       val cv5 =
-        if not noYAxis andalso not noYTicks andalso not noFrame then
+        if not noYTicks andalso not noFrame then
           let
-            val tickW = 0.015 * dx
+            val xTickEnd = lerpSafe (xLo, xHi, 0.015)
             val c1 = plotlinetype (cv4, w, ~1)
             fun addTicks (i, acc) =
               if i > 4 then acc
               else
                 let
-                  val ty = ymin + (Real.fromInt i / 4.0) * dy
-                  val a1 = plotmove (acc, w, xmin, ty)
-                  val a2 = plotrline (a1, w, tickW, 0.0)
+                  val ty = lerpSafe (yLo, yHi, Real.fromInt i / 4.0)
+                  val a1 = plotlines (acc, w, Vector.fromList [xLo, xTickEnd], Vector.fromList [ty, ty], false)
                 in
-                  addTicks (i + 1, a2)
+                  addTicks (i + 1, a1)
                 end
           in
             addTicks (0, c1)
@@ -2134,38 +3082,49 @@ struct
       cv5
     end
 
-  fun drawCurvesIntoRectwin (cv : canvas, w : int, curves : (real * real) list list,
+  fun drawCurvesIntoRectwin (oper : string, cv : canvas, w : int, curves : (real * real) list list,
                              connectLines : bool, showPoints : bool, useSplines : bool) : canvas =
     let
       fun oneCurve (idx : int, pts : (real * real) list, accCv : canvas) : canvas =
         let
           val colIdx = 2 + (idx mod 6)
-          val c0 = plotcolor (accCv, w, colIdx)
-          val c1 = plotlinetype (c0, w, 0)
-          val runs = splitFiniteRuns (Vector.fromList pts)
-          val c2 =
-            if not connectLines then c1
+          val col = paletteColor (oper, colIdx)
+          val runs = splitFiniteRunsList pts
+          val win0 = lookupWin (oper, accCv, w)
+          val win1 =
+            if not connectLines then win0
             else
-              List.foldl (fn (run, cvRun) =>
+              List.foldl (fn (run, wAcc) =>
                 let
                   val ptsRun = if useSplines then flattenCatmullPts run else run
-                  val xs = Vector.fromList (List.map #1 ptsRun)
-                  val ys = Vector.fromList (List.map #2 ptsRun)
+                  val clippedPieces = clipRunToLocal (wAcc, ptsRun)
                 in
-                  plotlines (cvRun, w, xs, ys, false)
-                end) c1 runs
-          val c3 =
-            if not showPoints then c2
+                  List.foldl (fn (piece, wP) =>
+                    case piece of
+                      [] => wP
+                    | [_] =>
+                        appendPrim (oper, wP, PPoints {
+                          pts = piece, color = col, ptType = #pointType wP, ptSize = #pointSize wP
+                        }, 1)
+                    | _ =>
+                        appendPrim (oper, wP, PPolyline {
+                          pts = piece, closed = false, color = col, lineType = 0
+                        }, List.length piece)) wAcc clippedPieces
+                end) win0 runs
+          val win2 =
+            if not showPoints then win1
             else
-              List.foldl (fn (run, cvRun) =>
-                let
-                  val xs = Vector.fromList (List.map #1 run)
-                  val ys = Vector.fromList (List.map #2 run)
+              List.foldl (fn (run, wAcc) =>
+                let val localPts = filterPointsToLocal (wAcc, run)
                 in
-                  plotpoints (cvRun, w, xs, ys)
-                end) c2 runs
+                  if List.null localPts then wAcc
+                  else
+                    appendPrim (oper, wAcc, PPoints {
+                      pts = localPts, color = col, ptType = #pointType wAcc, ptSize = #pointSize wAcc
+                    }, List.length localPts)
+                end) win1 runs
         in
-          c3
+          withWin (accCv, w, win2)
         end
       fun foldCurves (_, [], accCv) = accCv
         | foldCurves (i, c :: rest, accCv) = foldCurves (i + 1, rest, oneCurve (i, c, accCv))
@@ -2189,34 +3148,50 @@ struct
       val _ =
         if nPts < 0 then
           MathError.raiseError (MathError.Domain, oper, "negative nPts")
+        else if nPts > maxPlothPoints then
+          MathError.raiseError (MathError.Budget, oper, "nPts exceeds sampling budget")
         else ()
+      val isComplex = hasFlag (flags, flagComplex)
       val isParametric = hasFlag (flags, flagParametric)
+      val is2dCurve = isComplex orelse isParametric
       val isRecursive = hasFlag (flags, flagRecursive)
       val noRescale = hasFlag (flags, flagNoRescale)
       val noLines = hasFlag (flags, flagNoLines)
-      val showPoints = hasFlag (flags, flagPoints)
+      val pointsToo = hasFlag (flags, flagPoints)
+      val connectLines = (not noLines) orelse pointsToo
+      val showPoints = noLines orelse pointsToo
       val useSplines = hasFlag (flags, flagSplines)
-      val (isVec, nCurves) = probeArity (oper, ctx, f, aR, bR, isParametric)
+      val (isVec, nCurves) = probeArity (oper, ctx, f, aR, bR, isParametric, isComplex)
+      val effCount = if nPts >= 2 then nPts else if nPts = 1 then 2 else 64
+      val _ = checkProductCap (oper, nCurves, effCount, maxTotalSamples,
+                               "total sample count exceeds budget")
+      val perCurveBudget = Int.max (64, Int.min (4096, maxTotalSamples div nCurves))
 
       val curves = List.tabulate (nCurves, fn k =>
-        if isParametric then
-          let val pFn = evalParametricCurve (ctx, f, k)
+        if is2dCurve then
+          let
+            val pFn =
+              if isComplex then evalComplexCurve (ctx, f, isVec, k)
+              else evalParametricCurve (ctx, f, k)
           in
-            if isRecursive orelse nPts = 0 then adaptiveSampleParam (aR, bR, pFn, 64, 4096)
+            if isRecursive orelse nPts = 0 then
+              adaptiveSampleParam (aR, bR, pFn, Int.min (256, effCount), perCurveBudget)
             else
-              let val v = sampleUniformParam (aR, bR, nPts, pFn)
-              in List.tabulate (Vector.length v, fn i => Vector.sub (v, i)) end
+              sampleUniformParamList (aR, bR, effCount, pFn)
           end
         else
-          let val yFn = evalScalarCurve (ctx, f, isVec, k)
+          let
+            val yFn = evalScalarCurve (ctx, f, isVec, k)
+            val raw =
+              if isRecursive orelse nPts = 0 then
+                adaptiveSample1d (aR, bR, yFn, Int.min (256, effCount), perCurveBudget)
+              else
+                sampleUniform1dList (aR, bR, effCount, yFn)
           in
-            if isRecursive orelse nPts = 0 then adaptiveSample1d (aR, bR, yFn, 64, 4096)
-            else
-              let val v = sampleUniform1d (aR, bR, nPts, yFn)
-              in List.tabulate (Vector.length v, fn i => Vector.sub (v, i)) end
+            breakPoles1d (yFn, raw)
           end)
 
-      val (xmin, xmax, ymin, ymax) = computeDataBounds (oper, curves)
+      val (xmin, xmax, ymin, ymax) = computeDataBounds (oper, not is2dCurve, curves)
       val (cvScaled, bxMin, bxMax, byMin, byMax) =
         if noRescale then
           case #scale win0 of
@@ -2225,84 +3200,161 @@ struct
         else
           (plotscale (cv, w, xmin, xmax, ymin, ymax), xmin, xmax, ymin, ymax)
       val cvChrome = drawRectwinChrome (cvScaled, w, bxMin, bxMax, byMin, byMax, flags)
-      val cvDone = drawCurvesIntoRectwin (cvChrome, w, curves, not noLines, showPoints, useSplines)
+      val cvDone = drawCurvesIntoRectwin (oper, cvChrome, w, curves, connectLines, showPoints, useSplines)
       val cvRestored = plotcolor (plotlinetype (cvDone, w, #lineType win0), w, #colorIdx win0)
     in
       (cvRestored, {xmin = bxMin, xmax = bxMax, ymin = byMin, ymax = byMax})
     end
 
-  fun unpackRawData (oper : string, ctx : PariGen.ctx, data : PariGen.gen) : (real * real) list list =
-    case data of
-      PariGen.GMat rows =>
-        let val nr = Vector.length rows
-        in
-          if nr = 0 then MathError.raiseError (MathError.Domain, oper, "empty matrix data")
-          else if nr = 2 then
-            let
-              val r0 = Vector.sub (rows, 0)
-              val r1 = Vector.sub (rows, 1)
-            in
-              if Vector.length r0 <> Vector.length r1 orelse Vector.length r0 = 0 then
-                MathError.raiseError (MathError.Domain, oper, "mismatched matrix row lengths")
-              else
-                [List.tabulate (Vector.length r0, fn i =>
-                  (genToFiniteReal (oper, ctx, Vector.sub (r0, i)),
-                   genToFiniteReal (oper, ctx, Vector.sub (r1, i))))]
-            end
-          else
-            [List.tabulate (nr, fn i =>
-              let val row = Vector.sub (rows, i)
+  fun unpackRawData (oper : string, ctx : PariGen.ctx, data : PariGen.gen, flags : int)
+                    : (real * real) list list =
+    let
+      val isComplex = hasFlag (flags, flagComplex)
+      val isParametric = hasFlag (flags, flagParametric)
+    in
+      case data of
+        PariGen.GMat rows =>
+          let val nr = Vector.length rows
+          in
+            if nr = 0 then MathError.raiseError (MathError.Domain, oper, "empty matrix data")
+            else if nr = 2 then
+              let
+                val r0 = Vector.sub (rows, 0)
+                val r1 = Vector.sub (rows, 1)
+                val nc = Vector.length r0
               in
-                if Vector.length row <> 2 then
-                  MathError.raiseError (MathError.Domain, oper, "expected 2-column matrix")
+                if nc <> Vector.length r1 orelse nc = 0 then
+                  MathError.raiseError (MathError.Domain, oper, "mismatched matrix row lengths")
+                else if nc > maxDataPoints then
+                  MathError.raiseError (MathError.Budget, oper, "matrix column count exceeds point budget")
                 else
-                  (genToFiniteReal (oper, ctx, Vector.sub (row, 0)),
-                   genToFiniteReal (oper, ctx, Vector.sub (row, 1)))
-              end)]
-        end
-    | _ =>
-        (case extractVecElements data of
-           NONE => MathError.raiseError (MathError.Domain, oper, "expected vector or matrix data")
-         | SOME v =>
-             let val n = Vector.length v
-             in
-               if n = 0 then
-                 MathError.raiseError (MathError.Domain, oper, "empty data vector")
-               else if Vector.all isVectorGen v then
-                 if n mod 2 <> 0 then
-                   MathError.raiseError (MathError.Domain, oper, "expected [xs, ys] vector pairs")
+                  [List.tabulate (nc, fn i =>
+                    (genToFiniteReal (oper, ctx, Vector.sub (r0, i)),
+                     genToFiniteReal (oper, ctx, Vector.sub (r1, i))))]
+              end
+            else if nr > maxDataPoints then
+              MathError.raiseError (MathError.Budget, oper, "matrix row count exceeds point budget")
+            else
+              [List.tabulate (nr, fn i =>
+                let val row = Vector.sub (rows, i)
+                in
+                  if Vector.length row <> 2 then
+                    MathError.raiseError (MathError.Domain, oper, "expected 2-column matrix")
+                  else
+                    (genToFiniteReal (oper, ctx, Vector.sub (row, 0)),
+                     genToFiniteReal (oper, ctx, Vector.sub (row, 1)))
+                end)]
+          end
+      | _ =>
+          (case extractVecElementsBounded (oper, maxDataPoints, data) of
+             NONE => MathError.raiseError (MathError.Domain, oper, "expected vector or matrix data")
+           | SOME v =>
+               let val n = Vector.length v
+               in
+                 if n = 0 then
+                   MathError.raiseError (MathError.Domain, oper, "empty data vector")
+                 else if Vector.all isVectorGen v then
+                   if isComplex then
+                     if n > maxCurves then
+                       MathError.raiseError (MathError.Budget, oper, "curve count exceeds budget")
+                     else
+                       let
+                         val totRef = ref 0
+                       in
+                         List.tabulate (n, fn k =>
+                           let
+                             val zv = genToComplexVec (oper, ctx, Vector.sub (v, k))
+                             val len = Vector.length zv
+                             val () =
+                               if len = 0 then
+                                 MathError.raiseError (MathError.Domain, oper, "empty curve vector")
+                               else ()
+                             val () = totRef := !totRef + len
+                             val () =
+                               if !totRef > maxDataPoints then
+                                 MathError.raiseError (MathError.Budget, oper, "total raw points exceed budget")
+                               else ()
+                           in
+                             List.tabulate (len, fn i => Vector.sub (zv, i))
+                           end)
+                       end
+                   else if isParametric then
+                     if n mod 2 <> 0 then
+                       MathError.raiseError (MathError.Domain, oper, "expected [xs, ys] vector pairs")
+                     else if n div 2 > maxCurves then
+                       MathError.raiseError (MathError.Budget, oper, "curve count exceeds budget")
+                     else
+                       let
+                         val totRef = ref 0
+                       in
+                         List.tabulate (n div 2, fn k =>
+                           let
+                             val xv = genToRealVec (oper, ctx, Vector.sub (v, 2 * k))
+                             val yv = genToRealVec (oper, ctx, Vector.sub (v, 2 * k + 1))
+                             val lx = Vector.length xv
+                             val ly = Vector.length yv
+                             val () =
+                               if lx <> ly orelse lx = 0 then
+                                 MathError.raiseError (MathError.Domain, oper, "mismatched xs and ys lengths")
+                               else ()
+                             val () = totRef := !totRef + lx
+                             val () =
+                               if !totRef > maxDataPoints then
+                                 MathError.raiseError (MathError.Budget, oper, "total raw points exceed budget")
+                               else ()
+                           in
+                             List.tabulate (lx, fn i => (Vector.sub (xv, i), Vector.sub (yv, i)))
+                           end)
+                       end
+                   else
+                     (* Non-parametric PARI/GP convention: [X, Y1, Y2, ..., Yk] *)
+                     if n < 2 then
+                       MathError.raiseError (MathError.Domain, oper, "expected [xs, ys, ...] coordinate vectors")
+                     else if n - 1 > maxCurves then
+                       MathError.raiseError (MathError.Budget, oper, "curve count exceeds budget")
+                     else
+                       let
+                         val xv = genToRealVec (oper, ctx, Vector.sub (v, 0))
+                         val lx = Vector.length xv
+                         val () =
+                           if lx = 0 then
+                             MathError.raiseError (MathError.Domain, oper, "empty x coordinate vector")
+                           else ()
+                         val () = checkProductCap (oper, n - 1, lx, maxDataPoints,
+                                                   "total raw points exceed budget")
+                       in
+                         List.tabulate (n - 1, fn k =>
+                           let
+                             val yv = genToRealVec (oper, ctx, Vector.sub (v, k + 1))
+                           in
+                             if Vector.length yv <> lx then
+                               MathError.raiseError (MathError.Domain, oper, "mismatched xs and ys lengths")
+                             else
+                               List.tabulate (lx, fn i => (Vector.sub (xv, i), Vector.sub (yv, i)))
+                           end)
+                       end
+                 else if isComplex then
+                   let val zv = genToComplexVec (oper, ctx, data)
+                   in [List.tabulate (Vector.length zv, fn i => Vector.sub (zv, i))] end
                  else
-                   List.tabulate (n div 2, fn k =>
-                     let
-                       val xv = genToRealVec (oper, ctx, Vector.sub (v, 2 * k))
-                       val yv = genToRealVec (oper, ctx, Vector.sub (v, 2 * k + 1))
-                       val lx = Vector.length xv
-                       val ly = Vector.length yv
-                     in
-                       if lx <> ly orelse lx = 0 then
-                         MathError.raiseError (MathError.Domain, oper, "mismatched xs and ys lengths")
-                       else
-                         List.tabulate (lx, fn i => (Vector.sub (xv, i), Vector.sub (yv, i)))
-                     end)
-               else
-                 [List.tabulate (n, fn i =>
-                   (Real.fromInt i, genToFiniteReal (oper, ctx, Vector.sub (v, i))))]
-             end)
+                   [List.tabulate (n, fn i =>
+                     (Real.fromInt i, genToFiniteReal (oper, ctx, Vector.sub (v, i))))]
+               end)
+    end
 
   fun plotrecthraw (ctx : PariGen.ctx)
                    (cv : canvas, w : int, data : PariGen.gen, flags : int) : canvas =
     let
       val oper = "PariPlot.plotrecthraw"
       val win0 = lookupWin (oper, cv, w)
-      val curves = unpackRawData (oper, ctx, data)
+      val curves = unpackRawData (oper, ctx, data, flags)
       val noRescale = hasFlag (flags, flagNoRescale)
       val noLines = hasFlag (flags, flagNoLines)
-      val connectLines =
-        (hasFlag (flags, flagParametric) orelse hasFlag (flags, flagSplines))
-        andalso not noLines
-      val showPoints = hasFlag (flags, flagPoints) orelse not connectLines
+      val pointsToo = hasFlag (flags, flagPoints)
+      val connectLines = (not noLines) orelse pointsToo
+      val showPoints = noLines orelse pointsToo
       val useSplines = hasFlag (flags, flagSplines)
-      val (xmin, xmax, ymin, ymax) = computeDataBounds (oper, curves)
+      val (xmin, xmax, ymin, ymax) = computeDataBounds (oper, false, curves)
       val (cvScaled, bxMin, bxMax, byMin, byMax) =
         if noRescale then
           case #scale win0 of
@@ -2311,7 +3363,7 @@ struct
         else
           (plotscale (cv, w, xmin, xmax, ymin, ymax), xmin, xmax, ymin, ymax)
       val cvChrome = drawRectwinChrome (cvScaled, w, bxMin, bxMax, byMin, byMax, flags)
-      val cvDone = drawCurvesIntoRectwin (cvChrome, w, curves, connectLines, showPoints, useSplines)
+      val cvDone = drawCurvesIntoRectwin (oper, cvChrome, w, curves, connectLines, showPoints, useSplines)
     in
       plotcolor (plotlinetype (cvDone, w, #lineType win0), w, #colorIdx win0)
     end

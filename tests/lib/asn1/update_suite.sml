@@ -259,7 +259,72 @@ struct
         check ("Asn1SchemaCursor O(1) batch edits insert x1..x120 cleanly",
           String.isSubstring "x1 BOOLEAN OPTIONAL" batchStr
           andalso String.isSubstring "x120 BOOLEAN OPTIONAL" batchStr)
-      end
+      end;
+
+      (* Audit regressions: reencodeDerAt, Move-into-self, Add bounds, multi-token ValueAssign, EXPORTS+addImport, removeField comment, cursor ellipsis *)
+      let
+        (* BER constructed OCTET STRING + BOOLEAN 0x01 canonicalized by reencodeDerAt *)
+        val berDoc = Asn1Doc.parseBer (valOf (Hex.decode "300B0101012406040141040142"))
+        val canonDoc = Asn1Doc.reencodeDerAt (Asn1Doc.reencodeDerAt (berDoc, Asn1Path.parse "[0]"), Asn1Path.parse "[1]")
+        val () = check ("reencodeDerAt canonicalizes BOOLEAN 0x01 -> 0xFF and constructed OCTET STRING -> primitive",
+                        Hex.encodeUpper (Asn1Doc.toBytes canonDoc) = "30070101FF04024142")
+
+        (* Asn1Patch Move into own descendant rejected on apply & applyDoc; out-of-bounds Add rejected on applyDoc *)
+        val nested = Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1.Sequence [Asn1Build.int 1], Asn1.Sequence [Asn1Build.int 2]])
+        val nestedDoc = Asn1Doc.parseDer (Asn1.encodeTlvDer nested)
+        val selfMoveTlvErr =
+          (ignore (Asn1Patch.apply ([Asn1Patch.Move {from = Asn1Path.parse "[0]", path = Asn1Path.parse "[0]/[0]"}], nested)); false)
+          handle Asn1Pos.Asn1Error _ => true
+        val selfMoveDocErr =
+          (ignore (Asn1Patch.applyDoc ([Asn1Patch.Move {from = Asn1Path.parse "[0]", path = Asn1Path.parse "[0]/[0]"}], nestedDoc)); false)
+          handle Asn1Pos.Asn1Error _ => true
+        val oobAddDocErr =
+          (ignore (Asn1Patch.applyDoc ([Asn1Patch.Add {path = Asn1Path.parse "[99]", tlv = Asn1.toTlv Asn1Config.der Asn1.Null}], nestedDoc)); false)
+          handle Asn1Pos.Asn1Error _ => true
+        val () = check ("Asn1Patch rejects Move into own descendant and out-of-bounds Add on doc",
+                        selfMoveTlvErr andalso selfMoveDocErr andalso oobAddDocErr)
+
+        (* Asn1SchemaDoc: multi-token ValueAssign, EXPORTS + addImport, removeField preserving inline comment *)
+        val oidSchSrc =
+          "OidMod DEFINITIONS ::= BEGIN\n" ^
+          "EXPORTS Rec;\n" ^
+          "Rec ::= SEQUENCE {\n" ^
+          "  a INTEGER, -- keep a comment\n" ^
+          "  b BOOLEAN\n" ^
+          "}\n" ^
+          "id-demo OBJECT IDENTIFIER ::= { 1 2 3 4 }\n" ^
+          "END\n"
+        val od0 = Asn1SchemaDoc.parse oidSchSrc
+        val od1 = Asn1SchemaDoc.setValue (od0, "OidMod", "id-demo", Asn1Schema.TOid, Asn1Build.oid [1, 2, 3, 5])
+        val od2 = Asn1SchemaDoc.addImport (od1, "OidMod", "OtherMod", "OtherType")
+        val od3 = Asn1SchemaDoc.removeField (od2, "OidMod", "Rec", "b")
+        val out3 = Asn1SchemaDoc.toString od3
+        val () = check ("Asn1SchemaDoc edits multi-token OBJECT IDENTIFIER value, inserts IMPORTS after EXPORTS, preserves inline comment on removeField",
+                        String.isSubstring "{ 1 2 3 5 }" out3
+                        andalso String.isSubstring "EXPORTS Rec;" out3
+                        andalso String.isSubstring "IMPORTS" out3
+                        andalso String.isSubstring "-- keep a comment" out3
+                        andalso not (String.isSubstring "b BOOLEAN" out3)
+                        andalso length (Asn1Schema.parseModules Asn1Config.der out3) = 1)
+
+        (* Asn1SchemaCursor preserves `...` on extensible SEQUENCE edits *)
+        val extSrc =
+          "ExtMod DEFINITIONS ::= BEGIN\n" ^
+          "  E ::= SEQUENCE {\n" ^
+          "    a INTEGER,\n" ^
+          "    ...,\n" ^
+          "    b BOOLEAN\n" ^
+          "  }\n" ^
+          "END\n"
+        val ec0 = valOf (Asn1SchemaCursor.gotoAssignment (Asn1SchemaDoc.parse extSrc, "ExtMod", "E"))
+        val ec1 = Asn1SchemaCursor.insertComponentAfter (valOf (Asn1SchemaCursor.firstChild ec0),
+                    {name = "a2", typ = Asn1Schema.TNull, optional = false, defaultVal = NONE, extensionGroup = NONE})
+        val extOut = Asn1SchemaDoc.toString (Asn1SchemaCursor.toDoc ec1)
+        val () = check ("Asn1SchemaCursor preserves '...' extension marker when editing extensible SEQUENCE",
+                        String.isSubstring "..." extOut andalso String.isSubstring "a2 NULL" extOut
+                        andalso String.isSubstring "b BOOLEAN" extOut
+                        andalso length (Asn1Schema.parseModules Asn1Config.der extOut) = 1)
+      in () end
     end
 
   val suite = Test.describe "asn1/update" [

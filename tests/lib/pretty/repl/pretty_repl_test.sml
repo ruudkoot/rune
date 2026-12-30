@@ -153,11 +153,55 @@ struct
         renderPretty 80 pNested = "->[1\n2]")
     end
 
+  fun testEdgeCases () =
+    let
+      val emptyUnit = PrettyRepl.unitDocToPretty Pretty.empty
+      val emptyTextUnit = PrettyRepl.unitDocToPretty (Pretty.text "")
+      val emptyRole = PrettyRepl.docToPrettyWith {width = 80, roleName = roleToString}
+        (Pretty.annotate (Kw, Pretty.empty))
+      val emptyTextRole = PrettyRepl.docToPrettyWith {width = 80, roleName = roleToString}
+        (Pretty.annotate (Kw, Pretty.text ""))
+      val trailNlRole = PrettyRepl.docToPrettyWith {width = 80, roleName = roleToString}
+        (Pretty.annotate (Kw, Pretty.concat [Pretty.text "begin", Pretty.hardline]))
+      val leadNlRole = PrettyRepl.docToPrettyWith {width = 80, roleName = roleToString}
+        (Pretty.annotate (Kw, Pretty.concat [Pretty.hardline, Pretty.text "end"]))
+      val grp = Pretty.group (Pretty.concat [Pretty.text "a", Pretty.line, Pretty.text "b"])
+      val emptyCut = Pretty.group Pretty.cut
+      val w0 = PrettyRepl.unitDocToPrettyWith 0 grp
+      val wNeg = PrettyRepl.unitDocToPrettyWith (~10) grp
+      val cutNeg = PrettyRepl.unitDocToPrettyWith (~10) emptyCut
+      val roleW0 = PrettyRepl.docToPrettyWith {width = ~5, roleName = roleToString}
+        (Pretty.group (Pretty.concat [Pretty.annotate (Kw, Pretty.text "x"), Pretty.line, Pretty.text "y"]))
+      (* Combining accent "e" + U+0301: 3 bytes, 1 display column *)
+      val comb = "e\204\129"
+      val combNode = PrettyRepl.textNode comb
+    in
+      check ("empty doc renders empty", renderPretty 80 emptyUnit = "");
+      check ("empty text doc elides empty leaf",
+        case emptyTextUnit of Compiler.PrettyBlock (_, _, _, []) => true | _ => false);
+      check ("empty annotation omits empty role block",
+        List.null (collectRoles emptyRole) andalso List.null (collectRoles emptyTextRole));
+      check ("trailing newline inside role omits phantom trailing role block",
+        collectRoles trailNlRole = [("syn.keyword", "begin")]
+        andalso renderPretty 80 trailNlRole = "begin\n");
+      check ("leading newline inside role omits phantom leading role block",
+        collectRoles leadNlRole = [("syn.keyword", "end")]
+        andalso renderPretty 80 leadNlRole = "\nend");
+      check ("width 0 breaks non-empty group", renderPretty 80 w0 = "a\nb");
+      check ("negative width clamps to 0 and breaks non-empty group", renderPretty 80 wNeg = "a\nb");
+      check ("negative width does not spuriously break empty cut", renderPretty 80 cutNeg = "");
+      check ("negative width in docToPrettyWith breaks group and preserves role",
+        renderPretty 80 roleW0 = "x\ny" andalso collectRoles roleW0 = [("syn.keyword", "x")]);
+      check ("combining mark textNode has width 1",
+        case combNode of Compiler.PrettyStringWithWidth (s, 1) => s = comb | _ => false)
+    end
+
   val tests =
     Test.describe "pretty/repl"
       [Test.it "text-node-unicode-widths" testTextNode,
        Test.it "unit-doc-to-pretty" testUnitDocs,
-       Test.it "roles-and-newlines" testRolesAndNewlines]
+       Test.it "roles-and-newlines" testRolesAndNewlines,
+       Test.it "edge-cases-and-bounds" testEdgeCases]
 end
 
 structure PrettyReplTestsMain =

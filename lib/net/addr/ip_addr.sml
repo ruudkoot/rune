@@ -44,12 +44,11 @@ struct
     | 16 => SOME (A6 (wordAt (v, 0), wordAt (v, 4), wordAt (v, 8), wordAt (v, 12)))
     | _ => NONE
 
-  fun wordsOf (A4 w) = [w]
-    | wordsOf (A6 (a, b, c, d)) = [a, b, c, d]
-
-  fun toBytes a =
-    let val ws = Vector.fromList (wordsOf a)
-    in Word8Vector.tabulate (4 * Vector.length ws, fn i => byteOf (Vector.sub (ws, i div 4), i mod 4)) end
+  fun toBytes (A4 w) = Word8Vector.tabulate (4, fn i => byteOf (w, i))
+    | toBytes (A6 (a, b, c, d)) =
+        Word8Vector.tabulate (16, fn i =>
+          let val w = case i div 4 of 0 => a | 1 => b | 2 => c | _ => d
+          in byteOf (w, i mod 4) end)
 
   (* the eight groups of an IPv6 address *)
   fun groups (a, b, c, d) =
@@ -57,9 +56,11 @@ struct
       (List.concat (List.map (fn w => [Word32.toInt (Word32.>> (w, 0w16)), Word32.toInt (Word32.andb (w, 0wxFFFF))])
                              [a, b, c, d]))
 
-  fun ofGroups g =
-    let fun word i = Word32.orb (Word32.<< (Word32.fromInt (List.nth (g, 2 * i)), 0w16), Word32.fromInt (List.nth (g, 2 * i + 1)))
-    in A6 (word 0, word 1, word 2, word 3) end
+  fun ofGroups [g0, g1, g2, g3, g4, g5, g6, g7] =
+        let
+          fun w (hi, lo) = Word32.orb (Word32.<< (Word32.fromInt hi, 0w16), Word32.fromInt lo)
+        in A6 (w (g0, g1), w (g2, g3), w (g4, g5), w (g6, g7)) end
+    | ofGroups _ = raise Fail "IpAddr.ofGroups"
 
   (* ---- Text *)
 
@@ -104,92 +105,119 @@ struct
   fun toExpandedString (A4 w) = dotted w
     | toExpandedString (A6 ws) = String.concatWith ":" (List.map (pad4 o hex) (Vector.foldr op :: [] (groups ws)))
 
-  (* a decimal number of 0 to 255 without a leading zero, and what follows *)
-  fun octet cs =
-    let
-      fun go (n, k, rest) =
-        case rest of
-          c :: more =>
-            if T.isDigit c andalso k < 3 then go (n * 10 + (Char.ord c - Char.ord #"0"), k + 1, more)
-            else if T.isDigit c then NONE
-            else SOME (n, k, rest)
-        | [] => SOME (n, k, rest)
-    in
-      case cs of
-        #"0" :: c :: _ => if T.isDigit c then NONE else SOME (0, List.tl cs)
-      | _ =>
-          case go (0, 0, cs) of
-            SOME (n, k, rest) => if k > 0 andalso n <= 255 then SOME (n, rest) else NONE
-          | NONE => NONE
-    end
+  (* a decimal number of 0 to 255 without a leading zero starting at `s[i]`,
+     with `i < stop`, returning the value and the index after it *)
+  fun octetAt (s, i, stop) =
+    if i >= stop then NONE
+    else
+      let val c0 = String.sub (s, i)
+      in
+        if c0 = #"0" then
+          if i + 1 < stop andalso T.isDigit (String.sub (s, i + 1)) then NONE
+          else SOME (0, i + 1)
+        else if T.isDigit c0 then
+          let val d0 = Char.ord c0 - Char.ord #"0"
+          in
+            if i + 1 < stop andalso T.isDigit (String.sub (s, i + 1)) then
+              let val n1 = d0 * 10 + (Char.ord (String.sub (s, i + 1)) - Char.ord #"0")
+              in
+                if i + 2 < stop andalso T.isDigit (String.sub (s, i + 2)) then
+                  if i + 3 < stop andalso T.isDigit (String.sub (s, i + 3)) then NONE
+                  else
+                    let val n2 = n1 * 10 + (Char.ord (String.sub (s, i + 2)) - Char.ord #"0")
+                    in if n2 <= 255 then SOME (n2, i + 3) else NONE end
+                else SOME (n1, i + 2)
+              end
+            else SOME (d0, i + 1)
+          end
+        else NONE
+      end
 
-  (* a strict dotted quad that is all of `cs` *)
-  fun dottedQuad cs =
-    let
-      fun dot (#"." :: rest) = SOME rest
-        | dot _ = NONE
-      fun more (0, ns, []) = SOME (List.rev ns)
-        | more (0, _, _) = NONE
-        | more (k, ns, cs) =
-            case (if k = 4 then SOME cs else dot cs) of
+  (* a strict dotted quad covering `s[start..stop)` *)
+  fun dottedQuadAt (s, start, stop) =
+    if stop - start < 7 orelse stop - start > 15 then NONE
+    else
+      case octetAt (s, start, stop) of
+        NONE => NONE
+      | SOME (a, i1) =>
+          if i1 >= stop orelse String.sub (s, i1) <> #"." then NONE
+          else
+            case octetAt (s, i1 + 1, stop) of
               NONE => NONE
-            | SOME cs => (case octet cs of SOME (n, rest) => more (k - 1, n :: ns, rest) | NONE => NONE)
-    in
-      case more (4, [], cs) of
-        SOME [a, b, c, d] => SOME (quad (Word32.fromInt a, Word32.fromInt b, Word32.fromInt c, Word32.fromInt d))
-      | _ => NONE
-    end
+            | SOME (b, i2) =>
+                if i2 >= stop orelse String.sub (s, i2) <> #"." then NONE
+                else
+                  case octetAt (s, i2 + 1, stop) of
+                    NONE => NONE
+                  | SOME (c, i3) =>
+                      if i3 >= stop orelse String.sub (s, i3) <> #"." then NONE
+                      else
+                        case octetAt (s, i3 + 1, stop) of
+                          SOME (d, i4) =>
+                            if i4 = stop then
+                              SOME (quad (Word32.fromInt a, Word32.fromInt b, Word32.fromInt c, Word32.fromInt d))
+                            else NONE
+                        | NONE => NONE
 
-  (* one to four hexadecimal digits, and what follows *)
-  fun group cs =
+  (* one to four hexadecimal digits starting at `s[i]` with `i < stop` *)
+  fun groupAt (s, i, stop) =
     let
-      fun go (n, k, rest) =
-        if k = 4 then SOME (n, rest)
+      fun go (j, n, k) =
+        if k = 4 orelse j = stop then
+          if k = 0 then NONE else SOME (n, j)
         else
-          case rest of
-            c :: more => (case T.hexValue c of
-                            SOME v => go (n * 16 + v, k + 1, more)
-                          | NONE => if k = 0 then NONE else SOME (n, rest))
-          | [] => if k = 0 then NONE else SOME (n, rest)
-    in go (0, 0, cs) end
+          case T.hexValue (String.sub (s, j)) of
+            SOME v => go (j + 1, n * 16 + v, k + 1)
+          | NONE => if k = 0 then NONE else SOME (n, j)
+    in go (i, 0, 0) end
 
-  (* The groups before a "::" and the text after it, or all the groups and
-     NONE when there is no "::"; a quad takes the place of two groups and
-     ends the text. As lib/basis/inet6sock.sml reads them, but for the
-     quad, whose numbers have no leading zero here, as inet_pton's have
-     none. *)
-  fun parts (cs, acc) =
-    case dottedQuad cs of
+  (* The groups before a "::" and the start index after it, or all the
+     groups and NONE when there is no "::"; a quad takes the place of two
+     groups and ends the text. *)
+  fun partsAt (s, hasDot, i, stop, acc) =
+    case (if hasDot then dottedQuadAt (s, i, stop) else NONE) of
       SOME w => SOME (List.rev acc @ [Word32.toInt (Word32.>> (w, 0w16)), Word32.toInt (Word32.andb (w, 0wxFFFF))], NONE)
     | NONE =>
-        case group cs of
+        case groupAt (s, i, stop) of
           NONE => NONE
-        | SOME (n, rest) =>
-            case rest of
-              [] => SOME (List.rev (n :: acc), NONE)
-            | #":" :: #":" :: more => SOME (List.rev (n :: acc), SOME more)
-            | #":" :: more => parts (more, n :: acc)
-            | _ => NONE
+        | SOME (n, j) =>
+            if j = stop then SOME (List.rev (n :: acc), NONE)
+            else if String.sub (s, j) = #":" then
+              if j + 1 < stop andalso String.sub (s, j + 1) = #":" then
+                SOME (List.rev (n :: acc), SOME (j + 2))
+              else partsAt (s, hasDot, j + 1, stop, n :: acc)
+            else NONE
 
   fun fromString6 s =
-    let
-      fun split (#":" :: #":" :: rest) = SOME ([], SOME rest)
-        | split (#":" :: _) = NONE
-        | split cs = parts (cs, [])
-      fun after cs = case parts (cs, []) of SOME (back, NONE) => SOME back | _ => NONE
-      fun joined (front, NONE) = if List.length front = 8 then SOME (ofGroups front) else NONE
-        | joined (front, SOME rest) =
-            case (if null rest then SOME [] else after rest) of
-              NONE => NONE
-            | SOME back =>
-                let val fill = 8 - List.length front - List.length back
-                in if fill < 1 then NONE else SOME (ofGroups (front @ List.tabulate (fill, fn _ => 0) @ back)) end
-    in Option.mapPartial joined (split (String.explode s)) end
+    let val stop = String.size s
+    in
+      if stop < 2 orelse stop > 45 then NONE
+      else
+        let
+          val hasDot = CharVector.exists (fn c => c = #".") s
+          val split =
+            if String.sub (s, 0) = #":" then
+              if String.sub (s, 1) = #":" then SOME ([], SOME 2) else NONE
+            else partsAt (s, hasDot, 0, stop, [])
+          fun after i =
+            if i = stop then SOME []
+            else case partsAt (s, hasDot, i, stop, []) of SOME (back, NONE) => SOME back | _ => NONE
+          fun joined (front, NONE) = if List.length front = 8 then SOME (ofGroups front) else NONE
+            | joined (front, SOME restIdx) =
+                case after restIdx of
+                  NONE => NONE
+                | SOME back =>
+                    let val fill = 8 - List.length front - List.length back
+                    in if fill < 1 then NONE else SOME (ofGroups (front @ List.tabulate (fill, fn _ => 0) @ back)) end
+        in Option.mapPartial joined split end
+    end
 
-  fun fromString4 s = Option.map A4 (dottedQuad (String.explode s))
+  fun fromString4 s = Option.map A4 (dottedQuadAt (s, 0, String.size s))
 
   fun fromString s =
-    if CharVector.exists (fn c => c = #":") s then fromString6 s else fromString4 s
+    if String.size s > 45 then NONE
+    else if CharVector.exists (fn c => c = #":") s then fromString6 s
+    else fromString4 s
 
   fun scan getc src =
     let
@@ -213,56 +241,72 @@ struct
         else try (i - 1)
     in try n end
 
-  (* A number of inet_aton: decimal, octal after "0", hexadecimal after
-     "0x", or NONE; its value, which stops being exact past 2^32. *)
-  fun legacyNumber s =
+  (* A number of inet_aton in `s[lo..hi)`: decimal, octal after "0",
+     hexadecimal after "0x", bounded at most by `limit`, or NONE. *)
+  fun legacyNumber (s, lo, hi, limit : Word32.word) : Word32.word option =
     let
-      val n = String.size s
-      val limit = IntInf.* (B.w16, B.w16)
-      fun value (base, from) =
-        if from >= n then NONE
+      fun parse (base, start) =
+        if start >= hi then NONE
         else
           let
-            fun go (i, v) =
-              if i = n then SOME v
+            val baseW = Word32.fromInt base
+            val maxQ = Word32.div (limit, baseW)
+            val maxR = Word32.mod (limit, baseW)
+            fun go (i, v : Word32.word) =
+              if i = hi then SOME v
               else
                 case T.hexValue (String.sub (s, i)) of
-                  SOME d => if d >= base then NONE
-                            else go (i + 1, if IntInf.>= (v, limit) then v
-                                            else IntInf.+ (IntInf.* (v, IntInf.fromInt base), IntInf.fromInt d))
+                  SOME d =>
+                    if d >= base then NONE
+                    else
+                      let val dW = Word32.fromInt d
+                      in
+                        if Word32.> (v, maxQ) orelse (v = maxQ andalso Word32.> (dW, maxR)) then NONE
+                        else go (i + 1, Word32.+ (Word32.* (v, baseW), dW))
+                      end
                 | NONE => NONE
-          in go (from, IntInf.fromInt 0) end
+          in go (start, 0w0) end
+      val len = hi - lo
     in
-      if n >= 2 andalso String.sub (s, 0) = #"0" andalso (String.sub (s, 1) = #"x" orelse String.sub (s, 1) = #"X")
-      then value (16, 2)
-      else if n >= 1 andalso String.sub (s, 0) = #"0" then (if n = 1 then SOME (IntInf.fromInt 0) else value (8, 1))
-      else value (10, 0)
+      if len >= 2 andalso String.sub (s, lo) = #"0"
+         andalso (String.sub (s, lo + 1) = #"x" orelse String.sub (s, lo + 1) = #"X")
+      then parse (16, lo + 2)
+      else if len >= 1 andalso String.sub (s, lo) = #"0"
+      then (if len = 1 then SOME 0w0 else parse (8, lo + 1))
+      else parse (10, lo)
     end
 
   fun fromLegacy4 s =
     let
-      val fields = String.fields (fn c => c = #".") s
-      val k = List.length fields
-      fun bits n = IntInf.pow (IntInf.fromInt 2, n)
-      fun numbers ([], acc) = SOME (List.rev acc)
-        | numbers (f :: fs, acc) = case legacyNumber f of SOME v => numbers (fs, v :: acc) | NONE => NONE
+      val n = String.size s
+      fun findDots (i, acc, k) =
+        if i = n then SOME (List.rev acc)
+        else if String.sub (s, i) = #"." then
+          if k = 3 then NONE else findDots (i + 1, i :: acc, k + 1)
+        else findDots (i + 1, acc, k)
     in
-      if k < 1 orelse k > 4 then NONE
+      if n = 0 then NONE
       else
-        case numbers (fields, []) of
+        case findDots (0, [], 0) of
           NONE => NONE
-        | SOME vs =>
-            let
-              val front = List.take (vs, k - 1)
-              val last = List.last vs
-              val lastBits = 8 * (5 - k)
-            in
-              if List.all (fn v => IntInf.< (v, bits 8)) front andalso IntInf.< (last, bits lastBits) then
-                let
-                  val total = List.foldl (fn (v, acc) => IntInf.+ (IntInf.* (acc, bits 8), v)) (IntInf.fromInt 0) front
-                in SOME (A4 (B.infToWord (IntInf.+ (IntInf.* (total, bits lastBits), last)))) end
-              else NONE
-            end
+        | SOME [] =>
+            Option.map A4 (legacyNumber (s, 0, n, 0wxFFFFFFFF))
+        | SOME [d0] =>
+            (case (legacyNumber (s, 0, d0, 0wxFF), legacyNumber (s, d0 + 1, n, 0wxFFFFFF)) of
+               (SOME a, SOME b) => SOME (A4 (Word32.orb (Word32.<< (a, 0w24), b)))
+             | _ => NONE)
+        | SOME [d0, d1] =>
+            (case (legacyNumber (s, 0, d0, 0wxFF), legacyNumber (s, d0 + 1, d1, 0wxFF),
+                   legacyNumber (s, d1 + 1, n, 0wxFFFF)) of
+               (SOME a, SOME b, SOME c) =>
+                 SOME (A4 (Word32.orb (Word32.orb (Word32.<< (a, 0w24), Word32.<< (b, 0w16)), c)))
+             | _ => NONE)
+        | SOME [d0, d1, d2] =>
+            (case (legacyNumber (s, 0, d0, 0wxFF), legacyNumber (s, d0 + 1, d1, 0wxFF),
+                   legacyNumber (s, d1 + 1, d2, 0wxFF), legacyNumber (s, d2 + 1, n, 0wxFF)) of
+               (SOME a, SOME b, SOME c, SOME d) => SOME (A4 (quad (a, b, c, d)))
+             | _ => NONE)
+        | SOME _ => NONE
     end
 
   fun fromStringLegacy s =
@@ -297,16 +341,6 @@ struct
                   allocated : string, terminated : string option,
                   source : bool option, destination : bool option, forwardable : bool option,
                   globallyReachable : bool option, reservedByProtocol : bool option}
-
-  fun bitsOf (A4 w) = (B.fromWord32 w, 32)
-    | bitsOf (A6 ws) = (ws, 128)
-
-  (* whether `a` is in the block of `net` and `len` *)
-  fun within (a, net, len) =
-    version a = version net
-    andalso let val (x, width) = bitsOf a
-                val (y, _) = bitsOf net
-            in B.common (x, y, width) >= len end
 
   val T' = SOME true
   val F' = SOME false
@@ -401,55 +435,88 @@ struct
 
   val registry = registry4 @ registry6
 
-  (* the rows whose blocks hold `a`, the smallest first *)
-  fun holding a =
-    B.sort (fn (r : special, s : special) => Int.compare (#length s, #length r))
-           (List.filter (fn r : special => within (a, #network r, #length r)) registry)
+  (* Pre-sorted per-version tables (longest prefix first) with pre-computed
+     masks so `special`, `isGlobal` and `isReserved` do not filter or sort on
+     every call. *)
+  fun byLengthDesc (r : special, s : special) = Int.compare (#length s, #length r)
 
-  fun special a = case holding a of r :: _ => SOME r | [] => NONE
+  val registry4ByLen =
+    List.map (fn r : special =>
+                let val w = case #network r of A4 w => w | A6 _ => raise Fail "IpAddr.registry4"
+                in (w, #4 (B.mask (32, #length r)), r) end)
+             (B.sort byLengthDesc registry4)
 
-  (* the first value of a column in the rows that hold `a` *)
-  fun column (pick, default) a =
-    case List.find (fn r => isSome (pick r)) (holding a) of
-      SOME r => valOf (pick r)
-    | NONE => default
+  val registry6ByLen =
+    List.map (fn r : special =>
+                let val ws = case #network r of A6 ws => ws | A4 _ => raise Fail "IpAddr.registry6"
+                in (ws, B.mask (128, #length r), r) end)
+             (B.sort byLengthDesc registry6)
+
+  fun match4 (w : Word32.word, (netW, maskW, _)) = Word32.andb (w, maskW) = netW
+
+  fun match6 ((a, b, c, d), ((na, nb, nc, nd), (ma, mb, mc, md), _)) =
+    Word32.andb (a, ma) = na andalso Word32.andb (b, mb) = nb
+    andalso Word32.andb (c, mc) = nc andalso Word32.andb (d, md) = nd
+
+  fun special (A4 w) = Option.map #3 (List.find (fn e => match4 (w, e)) registry4ByLen)
+    | special (A6 ws) = Option.map #3 (List.find (fn e => match6 (ws, e)) registry6ByLen)
+
+  (* the first value of a column in the rows that hold `a`, smallest block first *)
+  fun column (pick, default) (A4 w) =
+        (case List.find (fn e => match4 (w, e) andalso isSome (pick (#3 e))) registry4ByLen of
+           SOME e => valOf (pick (#3 e))
+         | NONE => default)
+    | column (pick, default) (A6 ws) =
+        (case List.find (fn e => match6 (ws, e) andalso isSome (pick (#3 e))) registry6ByLen of
+           SOME e => valOf (pick (#3 e))
+         | NONE => default)
 
   val isGlobal = column (fn r : special => #globallyReachable r, true)
   val isReserved = column (fn r : special => #reservedByProtocol r, false)
 
-  fun inAny blocks a = List.exists (fn (net, len) => within (a, net, len)) blocks
-
   fun isUnspecified a = a = anyV4 orelse a = anyV6
 
-  val isLoopback = inAny [(ip4 (127, 0, 0, 0), 8), (loopbackV6, 128)]
+  fun isLoopback (A4 w) = Word32.andb (w, 0wxFF000000) = 0wx7F000000
+    | isLoopback (A6 (0w0, 0w0, 0w0, 0w1)) = true
+    | isLoopback (A6 _) = false
 
-  val isPrivate = inAny [(ip4 (10, 0, 0, 0), 8), (ip4 (172, 16, 0, 0), 12), (ip4 (192, 168, 0, 0), 16),
-                         (A6 (0wxFC000000, 0w0, 0w0, 0w0), 7)]
+  fun isPrivate (A4 w) =
+        Word32.andb (w, 0wxFF000000) = 0wx0A000000
+        orelse Word32.andb (w, 0wxFFF00000) = 0wxAC100000
+        orelse Word32.andb (w, 0wxFFFF0000) = 0wxC0A80000
+    | isPrivate (A6 (w0, _, _, _)) = Word32.andb (w0, 0wxFE000000) = 0wxFC000000
 
-  val isLinkLocal = inAny [(ip4 (169, 254, 0, 0), 16), (A6 (0wxFE800000, 0w0, 0w0, 0w0), 10)]
+  fun isLinkLocal (A4 w) = Word32.andb (w, 0wxFFFF0000) = 0wxA9FE0000
+    | isLinkLocal (A6 (w0, _, _, _)) = Word32.andb (w0, 0wxFFC00000) = 0wxFE800000
 
-  val isSharedAddressSpace = inAny [(ip4 (100, 64, 0, 0), 10)]
+  fun isSharedAddressSpace (A4 w) = Word32.andb (w, 0wxFFC00000) = 0wx64400000
+    | isSharedAddressSpace (A6 _) = false
 
-  val isDocumentation = inAny [(ip4 (192, 0, 2, 0), 24), (ip4 (198, 51, 100, 0), 24), (ip4 (203, 0, 113, 0), 24),
-                               (A6 (0wx20010DB8, 0w0, 0w0, 0w0), 32), (A6 (0wx3FFF0000, 0w0, 0w0, 0w0), 20)]
+  fun isDocumentation (A4 w) =
+        let val net = Word32.andb (w, 0wxFFFFFF00)
+        in net = 0wxC0000200 orelse net = 0wxC6336400 orelse net = 0wxCB007100 end
+    | isDocumentation (A6 (w0, _, _, _)) =
+        w0 = 0wx20010DB8 orelse Word32.andb (w0, 0wxFFFFF000) = 0wx3FFF0000
 
-  val isBenchmarking = inAny [(ip4 (198, 18, 0, 0), 15), (A6 (0wx20010002, 0w0, 0w0, 0w0), 48)]
+  fun isBenchmarking (A4 w) = Word32.andb (w, 0wxFFFE0000) = 0wxC6120000
+    | isBenchmarking (A6 (w0, w1, _, _)) = w0 = 0wx20010002 andalso Word32.andb (w1, 0wxFFFF0000) = 0w0
 
-  val isMulticast = inAny [(ip4 (224, 0, 0, 0), 4), (A6 (0wxFF000000, 0w0, 0w0, 0w0), 8)]
+  fun isMulticast (A4 w) = Word32.andb (w, 0wxF0000000) = 0wxE0000000
+    | isMulticast (A6 (w0, _, _, _)) = Word32.andb (w0, 0wxFF000000) = 0wxFF000000
 
   fun isBroadcast a = a = broadcast
 
-  fun multicastScope a =
-    if not (isMulticast a) then NONE
-    else
-      case a of
-        A6 (w, _, _, _) => SOME (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxF)))
-      | A4 _ =>
-          if inAny [(ip4 (224, 0, 0, 0), 24)] a then SOME 2
-          else if inAny [(ip4 (239, 255, 0, 0), 16)] a then SOME 5
-          else if inAny [(ip4 (239, 192, 0, 0), 14)] a then SOME 8
-          else if inAny [(ip4 (239, 0, 0, 0), 8)] a then SOME 4
-          else SOME 14
+  fun multicastScope (A6 (w0, _, _, _)) =
+        if Word32.andb (w0, 0wxFF000000) = 0wxFF000000 then
+          SOME (Word32.toInt (Word32.andb (Word32.>> (w0, 0w16), 0wxF)))
+        else NONE
+    | multicastScope (A4 w) =
+        if Word32.andb (w, 0wxF0000000) <> 0wxE0000000 then NONE
+        else if Word32.andb (w, 0wxFFFFFF00) = 0wxE0000000 then SOME 2
+        else if Word32.andb (w, 0wxFFFF0000) = 0wxEFFF0000 then SOME 5
+        else if Word32.andb (w, 0wxFFFC0000) = 0wxEFC00000 then SOME 8
+        else if Word32.andb (w, 0wxFF000000) = 0wxEF000000 then SOME 4
+        else SOME 14
 
   (* ---- Order *)
 
@@ -460,9 +527,19 @@ struct
 
   fun hash a =
     let
-      fun mix (w, h) = Word32.xorb (Word32.* (h, 0w16777619), w)
-      val start : Word32.word = case a of A4 _ => 0wx811C9DC5 | A6 _ => 0wx050C5D1F
-    in Word.fromLarge (Word32.toLarge (List.foldl mix start (wordsOf a))) end
+      fun mix (h, w) = Word32.* (Word32.xorb (h, w), 0w16777619)
+      fun finalize h =
+        let
+          val h = Word32.xorb (h, Word32.>> (h, 0w16))
+          val h = Word32.* (h, 0wx85EBCA6B)
+          val h = Word32.xorb (h, Word32.>> (h, 0w13))
+          val h = Word32.* (h, 0wxC2B2AE35)
+        in Word32.xorb (h, Word32.>> (h, 0w16)) end
+      val h =
+        case a of
+          A4 w => mix (0wx811C9DC5, w)
+        | A6 (w0, w1, w2, w3) => mix (mix (mix (mix (0wx050C5D1F, w0), w1), w2), w3)
+    in Word.fromLarge (Word32.toLarge (finalize h)) end
 
   fun succ (A4 w) = if w = 0wxFFFFFFFF then NONE else SOME (A4 (w + 0w1))
     | succ (A6 ws) = (case B.add (ws, B.one) of (_, true) => NONE | (x, false) => SOME (A6 x))

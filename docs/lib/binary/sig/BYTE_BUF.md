@@ -108,6 +108,8 @@ val new : int -> t
 
 `new initialCap` allocates an unbounded byte buffer with initial capacity `initialCap`.
 
+**Raises** [`CapacityExceeded`](#exn-capacityexceeded) if `initialCap > Word8Array.maxLen`.
+
 **Example** `let val b = ByteBuf.new 8 in ByteBuf.pushU16BE (b, 0x1234); Word8Vector.length (ByteBuf.toVector b) = 2 end`
 
 ### <a name="val-newbounded"></a>`newBounded`
@@ -237,7 +239,9 @@ val pushVlqBE : t * IntInf.int -> unit
 
 `pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`; [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
+**Raises** [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow (leaving `b` unchanged).
 
 **Example** `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end`
 
@@ -431,6 +435,10 @@ val pushZeros : t * int -> unit
 
 `pushZeros (b, n)` appends `n` zero bytes (`0wx00`) to `b`.
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
+**Raises** [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow.
+
 ### <a name="val-padalign"></a>`padAlign`
 
 ```sml
@@ -499,7 +507,9 @@ val copySelf : t * int * int -> unit
 
 `copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `dist <= 0`, `dist > length b`, or `len < 0`; [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `dist <= 0`, `dist > length b`, or `len < 0`.
+
+**Raises** [`CapacityExceeded`](#exn-capacityexceeded) on cap overflow.
 
 ### <a name="val-truncate"></a>`truncate`
 

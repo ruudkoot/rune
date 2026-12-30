@@ -247,10 +247,13 @@ struct
                 val a = Array.sub (inv, r)
                 val at = ChemMol.atom (mol, a)
                 val totH = #explicitH at + #implicitH at
+                val iso = Option.getOpt (#isotope at, 0)
               in
                 CharBuf.pushString (buf,
                   Int.toString (#atomicNum at) ^ "," ^ Int.toString (#formalCharge at)
-                  ^ "," ^ Int.toString totH ^ "," ^ (if #aromatic at then "1" else "0") ^ ";");
+                  ^ "," ^ Int.toString totH ^ "," ^ Int.toString iso
+                  ^ "," ^ Int.toString (#radicals at)
+                  ^ "," ^ (if #aromatic at then "1" else "0") ^ ";");
                 emitAtoms (r + 1)
               end
           val () = emitAtoms 0
@@ -602,8 +605,6 @@ struct
                     val (metalId, ligandId) = if mu then (u, v) else (v, u)
                     val ord = #order bd
                   in
-                    anyDisconnected := true;
-                    Array.update (keepBond, b, false);
                     if ord <> ChemMol.Dative andalso ord <> ChemMol.Hydrogen then
                       let
                         val delta =
@@ -617,12 +618,14 @@ struct
                         val mat = Array.sub (atomsArr, metalId)
                         val lat = Array.sub (atomsArr, ligandId)
                       in
+                        anyDisconnected := true;
+                        Array.update (keepBond, b, false);
                         Array.update (atomsArr, metalId,
                           setAtomFields (mat, #formalCharge mat + delta,
-                            #explicitH mat, #implicitH mat, #aromatic mat, #stereo mat));
+                            #explicitH mat, #implicitH mat, #aromatic mat, ChemMol.AtomStereoNone));
                         Array.update (atomsArr, ligandId,
                           setAtomFields (lat, #formalCharge lat - delta,
-                            #explicitH lat, #implicitH lat, #aromatic lat, #stereo lat))
+                            #explicitH lat, #implicitH lat, #aromatic lat, ChemMol.AtomStereoNone))
                       end
                     else ()
                   end
@@ -809,6 +812,7 @@ struct
                             let
                               val atNow = Array.sub (atomsArr, a)
                               val qNow = #formalCharge atNow
+                              val azideDid = ref false
                               fun tryAzideDiazo (termN, bTerm, otherA, bOther) =
                                 if isTerminalNitrogen (termN, 0)
                                    andalso #order (Array.sub (bondsArr, bTerm)) = ChemMol.Triple
@@ -824,6 +828,7 @@ struct
                                       (setBondOrder (bTerm, ChemMol.Double);
                                        setCharge (a, 1);
                                        setCharge (termN, ~1);
+                                       azideDid := true;
                                        changed := true)
                                     else if qNow = 1 andalso oq = ~1 andalso oOrd = ChemMol.Single
                                             andalso (oz = 6 orelse oz = 7) then
@@ -832,13 +837,14 @@ struct
                                        setCharge (otherA, 0);
                                        setCharge (a, 1);
                                        setCharge (termN, ~1);
+                                       azideDid := true;
                                        changed := true)
                                     else ()
                                   end
                                 else ()
                             in
                               tryAzideDiazo (n1, b1, n2, b2);
-                              if not (!changed) then tryAzideDiazo (n2, b2, n1, b1) else ()
+                              if not (!azideDid) then tryAzideDiazo (n2, b2, n1, b1) else ()
                             end
                         | _ => ())
                      else ());
@@ -967,6 +973,9 @@ struct
                   SOME (hId, bId) =>
                     (Array.update (keepAtom, hId, false);
                      Array.update (keepBond, bId, false);
+                     Array.update (atomsArr, a,
+                       setAtomFields (at, #formalCharge at, #explicitH at, #implicitH at,
+                         #aromatic at, ChemMol.AtomStereoNone));
                      true)
                 | NONE => false
             end
@@ -1117,6 +1126,8 @@ struct
     (2, "[O;X2;H1][S;X3](=[O;X1])", "[O;X1;-1][S;X3](=[O;X1])"),
     (3, "[O;X2;H1][C;X3](=[O;X1])[C;X4]([F,Cl,Br])[F,Cl,Br]", "[O;X1;-1][C;X3](=[O;X1])[C;X4]([F,Cl,Br])[F,Cl,Br]"),
     (4, "[O;X2;H1][C;X3](=[O;X1])", "[O;X1;-1][C;X3](=[O;X1])"),
+    (5, "[n;H1]1nnnc1", "[n;-1]1nnnc1"),
+    (5, "[n;H1]1nncn1", "[n;-1]1nncn1"),
     (5, "[n;H1]1nnnn1", "[n;-1]1nnnn1"),
     (6, "[N;X3;H1,H2][S;X4](=[O;X1])(=[O;X1])", "[N;X2;-1][S;X4](=[O;X1])(=[O;X1])"),
     (7, "[N;X3;H1]([C;X3]=[O;X1])[C;X3]=[O;X1]", "[N;X2;-1]([C;X3]=[O;X1])[C;X3]=[O;X1]"),
@@ -1470,7 +1481,7 @@ struct
                     val q = #formalCharge at
                   in
                     if isPrototropicElem z andalso q = 0
-                       andalso ChemMol.totalHydrogens (kmol, d) >= 1
+                       andalso (#explicitH at + #implicitH at) >= 1
                        andalso not (hasMultipleBond d)
                     then searchFromDonor d
                     else ();
@@ -1513,7 +1524,7 @@ struct
                 in
                   if #aromatic dat andalso isAromHetero (#atomicNum dat)
                      andalso #formalCharge dat = 0
-                     andalso ChemMol.totalHydrogens (mol, d) >= 1
+                     andalso (#explicitH dat + #implicitH dat) >= 1
                   then
                     let
                       (* BFS over aromatic bonds to find reachable aromatic heteroatom acceptors *)
@@ -1586,18 +1597,18 @@ struct
               let
                 val cur = DynArray.sub (results, idx)
                 val nbrs = neighborTautomers cur
+                val keyedNbrs =
+                  ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2))
+                    (List.map (fn cand => (canonKey cand, cand)) nbrs)
                 val () =
-                  List.app (fn cand =>
+                  List.app (fn (ck, cand) =>
                     if DynArray.length results >= maxTautomers then ()
                     else
-                      let val ck = canonKey cand
-                      in
-                        case StringMap.find (!seenRef, ck) of
-                          SOME () => ()
-                        | NONE =>
-                            (seenRef := StringMap.insert (!seenRef, ck, ());
-                             DynArray.push (results, cand))
-                      end) nbrs
+                      case StringMap.find (!seenRef, ck) of
+                        SOME () => ()
+                      | NONE =>
+                          (seenRef := StringMap.insert (!seenRef, ck, ());
+                           DynArray.push (results, cand))) keyedNbrs
               in
                 bfs (idx + 1)
               end

@@ -355,13 +355,95 @@ struct
         isErr E.FormatError, fn () => GT.validateCog badCogBytes)
     end
 
+  fun testHardeningAndEdgeCases () =
+    let
+      val gt = GR.northUpGeotransform {
+        originX = 100.0, originY = 200.0, pixelWidth = 2.0, pixelHeightAbs = 2.0
+      }
+      val r = GR.constant {
+        width = 32, height = 32, bandCount = 1, bandType = GR.F64,
+        geotransform = gt, crs = SOME C.wgs84, noData = SOME 1.0e~18, value = 5.0
+      }
+      (* Unsorted overviewFactors [4, 2] must produce valid descending COG *)
+      val cogBytes = GT.writeCogWith {
+        byteOrder = Tiff.LittleEndian, bigTiff = false,
+        compression = Tiff.Deflate, predictor = Tiff.PredNone,
+        tileWidth = 16, tileHeight = 16, rasterType = GT.PixelIsArea,
+        overviewFactors = [4, 2], gdalMetadata = NONE, rpc = NONE
+      } r
+      val rep = GT.validateCog cogBytes
+      val rdr = GT.openReaderFromSource GR.defaultLimits (ByteSource.fromBytes cogBytes)
+      val meta = GT.readerMetadata rdr
+      (* Huge bbox must clamp to full raster without Overflow *)
+      val fullWin = GT.readWindowBbox (rdr, {
+        minX = ~1.0e20, minY = ~1.0e20, maxX = 1.0e20, maxY = 1.0e20
+      })
+      (* Non-finite GeoKey ellipsoid parameters must fail with InvalidCrs *)
+      val badKeys : GT.geokey list = [
+        {keyId = 1024, value = GT.GkShort 2},
+        {keyId = 2048, value = GT.GkShort 32767},
+        {keyId = 2057, value = GT.GkDoubles [Real.posInf]},
+        {keyId = 2059, value = GT.GkDoubles [298.25]}
+      ]
+      (* Truncated ModelTransformationTag (only 8 doubles instead of 16) *)
+      val truncArr = Word8Array.array (64, 0w0)
+      val truncTag : Tiff.raw_tag = {
+        tag = GT.tagModelTransformation, fieldType = 12, count = 8,
+        bytes = Word8Array.vector truncArr
+      }
+      val img4 = Image.fromBytes {
+        width = 4, height = 4, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (16, fn _ => 0w1)
+      }
+      val truncTiff = Tiff.encodeWith {
+        byteOrder = Tiff.LittleEndian, bigTiff = false,
+        compression = Tiff.Uncompressed, predictor = Tiff.PredNone,
+        storage = Tiff.Tiles {tileWidth = 4, tileHeight = 4},
+        jpegQuality = 85, dpi = NONE, orientation = NONE,
+        exif = NONE, icc = NONE, extraTags = [truncTag]
+      } img4
+      val () = GT.closeReader rdr
+    in
+      check ("unsorted overviewFactors [4, 2] sorted into valid 3-page COG",
+        #isValid rep andalso #pageCount rep = 3);
+      check ("tiny GDAL_NODATA 1e-18 preserved through write/read",
+        case #noData meta of SOME nd => Real.abs (nd - 1.0e~18) < 1.0e~30 | NONE => false);
+      check ("huge world bbox clamps cleanly to full 32x32 raster without Overflow",
+        GR.width fullWin = 32 andalso GR.height fullWin = 32);
+      raises ("non-finite GeoKey ellipsoid raises InvalidCrs",
+        isErr E.InvalidCrs, fn () => GT.geoKeysToCrs badKeys);
+      raises ("truncated 8-double ModelTransformationTag raises FormatError",
+        isErr E.FormatError, fn () => GT.read truncTiff);
+      raises ("readWindowPixels rejects out-of-bounds rectangle with InvalidGeometry",
+        isErr E.InvalidGeometry, fn () =>
+          let
+            val r2 = GT.openReaderFromSource GR.defaultLimits (ByteSource.fromBytes cogBytes)
+          in
+            (GT.readWindowPixels (r2, 0, {x = 20, y = 0, width = 20, height = 10})
+             before GT.closeReader r2)
+            handle e => (GT.closeReader r2; raise e)
+          end);
+      raises ("readWindowBboxAtResolution rejects non-positive targetRes",
+        isErr E.InvalidGeometry, fn () =>
+          let
+            val r2 = GT.openReaderFromSource GR.defaultLimits (ByteSource.fromBytes cogBytes)
+          in
+            (GT.readWindowBboxAtResolution (r2, {minX = 100.0, minY = 136.0, maxX = 164.0, maxY = 200.0},
+               SOME {targetPixelWidth = ~1.0, targetPixelHeight = 2.0})
+             before GT.closeReader r2)
+            handle e => (GT.closeReader r2; raise e)
+          end)
+    end
+
   val tests =
     Test.describe "gis/raster/geotiff_cog"
       [Test.it "geokeys-and-crs-mapping" testGeoKeysAndCrsMapping,
        Test.it "tags-pixelispoint-rpc-and-n-bands" testTagsPixelIsPointRpcAndNBands,
        Test.it "cog-validator-and-o1-bbox-window" testCogValidatorAndO1BboxWindow,
        Test.it "shift-grid-loader-and-proj" testShiftGridLoaderAndProj,
-       Test.it "bomb-guards" testBombGuards]
+       Test.it "bomb-guards" testBombGuards,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure GisRasterGeoTiffCogTestsMain =

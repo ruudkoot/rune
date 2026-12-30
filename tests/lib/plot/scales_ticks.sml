@@ -208,11 +208,132 @@ struct
         andalso Color.luminance (#background (#base T.publication)) > 0.95)
     end
 
+  fun testPlotScaleOrientationAndExtremeDomains () =
+    let
+      val book = FontBook.default ()
+
+      (* Reverse Linear on both X and Y must actually invert screen coordinates *)
+      val cfRevLin = Plot.compile book (Plot.single (
+        Plot.withXScale (S.Reverse S.Linear) (
+          Plot.withYScale (S.Reverse S.Linear) (
+            Plot.withXLim (0.0, 100.0) (
+              Plot.withYLim (0.0, 50.0) (
+                Plot.plot2d [Plot.scatter (Vector.fromList [(10.0, 10.0), (90.0, 40.0)])]))))))
+      val pvRevLin = Vector.sub (#panels2d cfRevLin, 0)
+      val pRevA = #dataToScreen pvRevLin (10.0, 10.0)
+      val pRevB = #dataToScreen pvRevLin (90.0, 40.0)
+      val rtRevA = #screenToData pvRevLin pRevA
+
+      (* Reverse Log10 and decreasing LogBase 0.5 *)
+      val cfRevLog = Plot.compile book (Plot.single (
+        Plot.withXScale (S.Reverse S.Log10) (
+          Plot.withXLim (1.0, 1000.0) (
+            Plot.plot2d [Plot.scatter (Vector.fromList [(10.0, 1.0), (100.0, 2.0)])]))))
+      val pvRevLog = Vector.sub (#panels2d cfRevLog, 0)
+      val pLog10 = #dataToScreen pvRevLog (10.0, 1.0)
+      val pLog100 = #dataToScreen pvRevLog (100.0, 1.0)
+      val rtLog10 = #screenToData pvRevLog pLog10
+
+      val cfLogHalf = Plot.compile book (Plot.single (
+        Plot.withXScale (S.LogBase 0.5) (
+          Plot.withXLim (1.0, 16.0) (
+            Plot.plot2d [Plot.scatter (Vector.fromList [(2.0, 1.0), (8.0, 2.0)])]))))
+      val pvLogHalf = Vector.sub (#panels2d cfLogHalf, 0)
+      val pH2 = #dataToScreen pvLogHalf (2.0, 1.0)
+      val pH8 = #dataToScreen pvLogHalf (8.0, 1.0)
+
+      (* Invalid LogBase 1.0 must compile cleanly without NaN limits *)
+      val cfBadBase = Plot.compile book (Plot.single (
+        Plot.withXScale (S.LogBase 1.0) (
+          Plot.plot2d [Plot.scatter (Vector.fromList [(1.0, 1.0), (10.0, 2.0)])])))
+      val pvBadBase = Vector.sub (#panels2d cfBadBase, 0)
+
+      (* Extreme tiny [1e-20, 2e-20] and huge [~1e300, 1e300] domains *)
+      val cfTiny = Plot.compile book (Plot.single (
+        Plot.plot2d [Plot.scatter (Vector.fromList [(1.0e~20, 1.0e~20), (2.0e~20, 3.0e~20)])]))
+      val pvTiny = Vector.sub (#panels2d cfTiny, 0)
+      val pT1 = #dataToScreen pvTiny (1.0e~20, 1.0e~20)
+      val pT2 = #dataToScreen pvTiny (2.0e~20, 3.0e~20)
+      val rtT1 = #screenToData pvTiny pT1
+
+      val cfHuge = Plot.compile book (Plot.single (
+        Plot.plot2d [Plot.scatter (Vector.fromList [(~1.0e300, ~1.0e300), (1.0e300, 1.0e300)])]))
+      val pvHuge = Vector.sub (#panels2d cfHuge, 0)
+      val pU1 = #dataToScreen pvHuge (~1.0e300, ~1.0e300)
+      val pU2 = #dataToScreen pvHuge (1.0e300, 1.0e300)
+      val rtU2 = #screenToData pvHuge pU2
+
+      (* Constant extreme values (1e-20 and 1e20) produce strictly separated finite limits *)
+      val cfConstTiny = Plot.compile book (Plot.single (
+        Plot.plot2d [Plot.scatter (Vector.fromList [(1.0e~20, 1.0e~20)])]))
+      val pvConstTiny = Vector.sub (#panels2d cfConstTiny, 0)
+      val cfConstHuge = Plot.compile book (Plot.single (
+        Plot.plot2d [Plot.scatter (Vector.fromList [(1.0e20, 1.0e20)])]))
+      val pvConstHuge = Vector.sub (#panels2d cfConstHuge, 0)
+
+      (* Inverted explicit limits and partial-valid Log10 limits *)
+      val cfInv = Plot.compile book (Plot.single (
+        Plot.withXLim (10.0, 0.0) (
+          Plot.withYLim (5.0, ~5.0) (
+            Plot.plot2d [Plot.scatter (Vector.fromList [(2.0, 1.0), (8.0, 3.0)])]))))
+      val pvInv = Vector.sub (#panels2d cfInv, 0)
+
+      val cfPartLog = Plot.compile book (Plot.single (
+        Plot.withXScale S.Log10 (
+          Plot.withXLim (~1.0, 100.0) (
+            Plot.plot2d [Plot.scatter (Vector.fromList [(1.0, 2.0), (50.0, 3.0)])]))))
+      val pvPartLog = Vector.sub (#panels2d cfPartLog, 0)
+
+      val cfSym = Plot.compile book (Plot.single (
+        Plot.withXScale (S.Symlog {linThresh = 1.0}) (
+          Plot.plot2d [Plot.scatter (Vector.fromList [(~100.0, 0.0), (100.0, 1.0)])])))
+      val pvSym = Vector.sub (#panels2d cfSym, 0)
+    in
+      check ("Reverse Linear actually inverts X and Y screen coordinates and round-trips",
+        #x pRevB < #x pRevA - 50.0
+        andalso #y pRevB > #y pRevA + 20.0
+        andalso (case rtRevA of
+                   SOME (x, y) => approx (1.0e~9, x, 10.0) andalso approx (1.0e~9, y, 10.0)
+                 | NONE => false));
+      check ("Reverse Log10 and LogBase 0.5 invert X direction and round-trip",
+        #x pLog100 < #x pLog10 - 20.0
+        andalso #x pH8 < #x pH2 - 20.0
+        andalso (case rtLog10 of
+                   SOME (x, _) => approx (1.0e~8, x, 10.0)
+                 | NONE => false));
+      check ("Invalid LogBase 1.0 compiles cleanly with finite limits",
+        Real.isFinite (#1 (#xLim pvBadBase)) andalso Real.isFinite (#2 (#xLim pvBadBase)));
+      check ("Tiny 1e-20 domain preserves tiny scale and distinct screen coordinates",
+        #2 (#xLim pvTiny) < 1.0e~18 andalso #1 (#xLim pvTiny) > 0.0
+        andalso #x pT2 > #x pT1 + 20.0 andalso #y pT2 < #y pT1 - 20.0
+        andalso (case rtT1 of
+                   SOME (x, y) => approx (1.0e~26, x, 1.0e~20) andalso approx (1.0e~26, y, 1.0e~20)
+                 | NONE => false));
+      check ("Huge 1e300 domain compiles without overflow and round-trips",
+        Real.isFinite (#1 (#xLim pvHuge)) andalso Real.isFinite (#2 (#xLim pvHuge))
+        andalso #x pU2 > #x pU1 + 20.0 andalso #y pU2 < #y pU1 - 20.0
+        andalso (case rtU2 of
+                   SOME (x, y) => approx (1.0e292, x, 1.0e300) andalso approx (1.0e292, y, 1.0e300)
+                 | NONE => false));
+      check ("Constant extreme values expand cleanly without collapsing to zero span",
+        #1 (#xLim pvConstTiny) < 1.0e~20 andalso #2 (#xLim pvConstTiny) > 1.0e~20
+        andalso #1 (#xLim pvConstHuge) < 1.0e20 andalso #2 (#xLim pvConstHuge) > 1.0e20);
+      check ("Inverted explicit limits normalize to ordered bounds",
+        approx (1.0e~9, #1 (#xLim pvInv), 0.0) andalso approx (1.0e~9, #2 (#xLim pvInv), 10.0)
+        andalso approx (1.0e~9, #1 (#yLim pvInv), ~5.0) andalso approx (1.0e~9, #2 (#yLim pvInv), 5.0));
+      check ("Partial-valid Log10 limit preserves valid positive bound and resolves positive lo",
+        #1 (#xLim pvPartLog) > 0.0 andalso #1 (#xLim pvPartLog) < #2 (#xLim pvPartLog)
+        andalso approx (1.0e~9, #2 (#xLim pvPartLog), 100.0));
+      check ("Symlog auto-padding strictly contains extreme negative and positive data",
+        #1 (#xLim pvSym) < ~100.0 andalso #2 (#xLim pvSym) > 100.0)
+    end
+
   val tests =
     Test.describe "plot/scales-ticks"
       [Test.it "forward-inverse-all-scales" testForwardInverse,
        Test.it "talbot-wilkinson-and-scale-ticks" testWilkinsonAndScaleTicks,
-       Test.it "color-scales-and-themes" testColorScalesAndThemes]
+       Test.it "color-scales-and-themes" testColorScalesAndThemes,
+       Test.it "plot-scale-orientation-and-extreme-domains" testPlotScaleOrientationAndExtremeDomains]
 end
 
 structure PlotScalesTicksTestsMain =

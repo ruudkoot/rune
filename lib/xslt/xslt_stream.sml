@@ -451,17 +451,26 @@ struct
           SOME l => #maxCallDepth l
         | NONE => SOME 256
 
+      val maxSteps =
+        case #limits rcfg of
+          SOME l => #maxSteps l
+        | NONE => SOME 10000000
+
       (* Initialize a lightweight XsltEval runtime_state for globals, functions, and small subtree evaluations *)
       val evalState : XsltEval.runtime_state = {
         ss = ss,
         runCfg = rcfg,
         sourceDoc = NONE,
         globalsResolved = ref [],
+        globalsDone = ref false,
+        pkgBaseDc = ref [],
         keyCache = ref [],
         accCache = ref [],
         secondaryDocs = ref [],
         callDepth = ref 0,
-        maxCallDepth = maxDepth
+        maxCallDepth = maxDepth,
+        steps = ref 0,
+        maxSteps = maxSteps
       }
       val () = XsltEval.resolveAllGlobals evalState
 
@@ -505,7 +514,8 @@ struct
         currentMergeGroup = NONE,
         currentMergeKey = NONE,
         regexGroups = NONE,
-        currentOutputUri = NONE
+        currentOutputUri = NONE,
+        hideGlobals = false
       }
 
       (* Forward-declared ref for live accumulator lookup inside XPath *)
@@ -695,7 +705,8 @@ struct
                           val evaledAttrs =
                             List.map (fn (aq, a) => Xdm.Node (Xdm.makeAttribute {name = aq, value = evalStreamAvt (curFr, a)})) attrs
                           val bodyItems = Xdm.toList (evalGroundedInstrs (curFr, body))
-                          val (finalAttrs, finalNs, kids) = XsltEval.buildComplexContent (setItems @ evaledAttrs @ bodyItems, [], namespaces, true)
+                          val (rawAttrs, rawNs, kids) = XsltEval.buildComplexContent (setItems @ evaledAttrs @ bodyItems, [], namespaces, true)
+                          val (finalAttrs, finalNs) = XsltEval.fixupElementAttrsAndNs (name, rawAttrs, rawNs)
                           val el = Xdm.makeElement {name = name, attributes = finalAttrs, namespaces = finalNs, children = kids, baseUri = #baseUri ss}
                         in
                           Xdm.singleton (Xdm.Node (XsltEval.applyNodeValidation (#schemas ss, #defaultValidation ss, valSpec, el)))
@@ -707,7 +718,8 @@ struct
                           val q = XsltEval.resolveDynamicQName (nmStr, nsOpt, nsContext, defaultNs, false)
                           val setItems = XsltEval.evalAttrSets (curFr, useAttrSets, [])
                           val bodyItems = Xdm.toList (evalGroundedInstrs (curFr, body))
-                          val (finalAttrs, finalNs, kids) = XsltEval.buildComplexContent (setItems @ bodyItems, [], [], true)
+                          val (rawAttrs, rawNs, kids) = XsltEval.buildComplexContent (setItems @ bodyItems, [], [], true)
+                          val (finalAttrs, finalNs) = XsltEval.fixupElementAttrsAndNs (q, rawAttrs, rawNs)
                           val el = Xdm.makeElement {name = q, attributes = finalAttrs, namespaces = finalNs, children = kids, baseUri = #baseUri ss}
                         in
                           Xdm.singleton (Xdm.Node (XsltEval.applyNodeValidation (#schemas ss, #defaultValidation ss, valSpec, el)))
@@ -747,9 +759,39 @@ struct
                         in
                           Xdm.fromList (List.map cpItem (Xdm.toList seq))
                         end
+                    | INextIteration {params} =>
+                        let
+                          fun evalWp wp =
+                            let
+                              val raw =
+                                case #select wp of
+                                  SOME xp => evalStreamXPath (curFr, xp)
+                                | NONE =>
+                                    if null (#body wp) then XsltEval.mkStringSeq ""
+                                    else
+                                      case #asType wp of
+                                        SOME _ => evalGroundedInstrs (curFr, #body wp)
+                                      | NONE => Xdm.singleton (Xdm.Node (XsltEval.buildDocumentFromSeq (#baseUri ss, evalGroundedInstrs (curFr, #body wp))))
+                            in XsltEval.coerceIf (#asType wp, raw) end
+                          val updates = List.map (fn wp => (#name wp, evalWp wp)) params
+                        in
+                          raise XsltEval.IterSignal (Xdm.empty, XsltEval.SigNext updates)
+                        end
+                    | IBreak {select, body} =>
+                        let
+                          val brkVal =
+                            case select of
+                              SOME xp => evalStreamXPath (curFr, xp)
+                            | NONE => evalGroundedInstrs (curFr, body)
+                        in
+                          raise XsltEval.IterSignal (Xdm.empty, XsltEval.SigBreak brkVal)
+                        end
                     | _ => XsltEval.evalInstr (curFr, i)
                 in
-                  Xdm.append (v1, runSeq (curFr, rest))
+                  (let val v2 = runSeq (curFr, rest)
+                   in Xdm.append (v1, v2) end)
+                  handle XsltEval.IterSignal (partial, sigVal) =>
+                    raise XsltEval.IterSignal (Xdm.append (v1, partial), sigVal)
                 end
         in
           runSeq (fr, instrs)
@@ -998,27 +1040,68 @@ struct
           val sumDec = ref XdmDecimal.zero
           val minDec = ref (NONE : XdmDecimal.decimal option)
           val maxDec = ref (NONE : XdmDecimal.decimal option)
+          val useDouble = ref false
+          val hasNaN = ref false
+          val sumDbl = ref 0.0
+          val minDbl = ref (NONE : real option)
+          val maxDbl = ref (NONE : real option)
           val collectingTextDepth = ref (NONE : int option)
           val textBuf = ref ([] : string list)
 
+          fun switchToDouble () =
+            if !useDouble then ()
+            else
+              (useDouble := true;
+               sumDbl := XdmDecimal.toReal (!sumDec);
+               minDbl := Option.map XdmDecimal.toReal (!minDec);
+               maxDbl := Option.map XdmDecimal.toReal (!maxDec))
+
+          fun addDoubleVal (rv : real) =
+            (cnt := !cnt + IntInf.fromInt 1;
+             if Real.isNan rv then hasNaN := true
+             else
+               (switchToDouble ();
+                sumDbl := !sumDbl + rv;
+                if Real.isNan (!sumDbl) then hasNaN := true else ();
+                (case !minDbl of
+                   NONE => minDbl := SOME rv
+                 | SOME m => if Real.< (rv, m) then minDbl := SOME rv else ());
+                (case !maxDbl of
+                   NONE => maxDbl := SOME rv
+                 | SOME m => if Real.> (rv, m) then maxDbl := SOME rv else ())))
+
+          fun addDecimalVal (d : XdmDecimal.decimal) =
+            if !useDouble then addDoubleVal (XdmDecimal.toReal d)
+            else
+              (cnt := !cnt + IntInf.fromInt 1;
+               sumDec := XdmDecimal.add (!sumDec, d);
+               (case !minDec of
+                  NONE => minDec := SOME d
+                | SOME m => if XdmDecimal.compare (d, m) = LESS then minDec := SOME d else ());
+               (case !maxDec of
+                  NONE => maxDec := SOME d
+                | SOME m => if XdmDecimal.compare (d, m) = GREATER then maxDec := SOME d else ()))
+
           fun addNumericStr (s : string) =
-            let
-              val d =
-                case XdmDecimal.fromString (trim s) of
-                  SOME dv => dv
-                | NONE =>
-                    (case Real.fromString (trim s) of
-                       SOME rv => Option.getOpt (XdmDecimal.fromReal rv, XdmDecimal.zero)
-                     | NONE => fail ("FORG0001", "Non-numeric value '" ^ s ^ "' in streaming aggregate", NONE))
+            let val tr = trim s
             in
-              cnt := !cnt + IntInf.fromInt 1;
-              sumDec := XdmDecimal.add (!sumDec, d);
-              (case !minDec of
-                 NONE => minDec := SOME d
-               | SOME m => if XdmDecimal.compare (d, m) = LESS then minDec := SOME d else ());
-              (case !maxDec of
-                 NONE => maxDec := SOME d
-               | SOME m => if XdmDecimal.compare (d, m) = GREATER then maxDec := SOME d else ())
+              case XdmDecimal.fromString tr of
+                SOME dv => addDecimalVal dv
+              | NONE =>
+                  let
+                    val rv =
+                      case #value (XdmAtomic.parseLexical (XdmAtomic.Double, tr)) of
+                        XdmAtomic.ADouble r => r
+                      | _ => fail ("FORG0001", "Non-numeric value '" ^ s ^ "' in streaming aggregate", NONE)
+                      handle XdmAtomic.CastError _ =>
+                        fail ("FORG0001", "Non-numeric value '" ^ s ^ "' in streaming aggregate", NONE)
+                  in
+                    if Real.isNan rv orelse not (Real.isFinite rv) then addDoubleVal rv
+                    else
+                      case XdmDecimal.fromReal rv of
+                        SOME dv => addDecimalVal dv
+                      | NONE => addDoubleVal rv
+                  end
             end
 
           fun elemMatches (d : int) : bool =
@@ -1067,6 +1150,8 @@ struct
 
           fun onEnd () =
             let
+              val nanSeq =
+                Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble (0.0 / 0.0))))
               val seq =
                 case #opKind spec of
                   AggCount =>
@@ -1074,21 +1159,41 @@ struct
                 | AggSum =>
                     if !cnt = IntInf.fromInt 0 then
                       Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Integer, XdmAtomic.AInteger (IntInf.fromInt 0))))
+                    else if !hasNaN then nanSeq
+                    else if !useDouble then
+                      Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble (!sumDbl))))
                     else
                       Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal (!sumDec))))
                 | AggAvg =>
                     if !cnt = IntInf.fromInt 0 then Xdm.empty
+                    else if !hasNaN then nanSeq
+                    else if !useDouble then
+                      Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble (!sumDbl / Real.fromLargeInt (!cnt)))))
                     else
                       let val q = XdmDecimal.divWithPrecision 18 (!sumDec, XdmDecimal.fromIntInf (!cnt))
                       in Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal q))) end
                 | AggMin =>
-                    (case !minDec of
-                       NONE => Xdm.empty
-                     | SOME d => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal d))))
+                    if !cnt = IntInf.fromInt 0 then Xdm.empty
+                    else if !hasNaN then nanSeq
+                    else if !useDouble then
+                      (case !minDbl of
+                         NONE => Xdm.empty
+                       | SOME r => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble r))))
+                    else
+                      (case !minDec of
+                         NONE => Xdm.empty
+                       | SOME d => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal d))))
                 | AggMax =>
-                    (case !maxDec of
-                       NONE => Xdm.empty
-                     | SOME d => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal d))))
+                    if !cnt = IntInf.fromInt 0 then Xdm.empty
+                    else if !hasNaN then nanSeq
+                    else if !useDouble then
+                      (case !maxDbl of
+                         NONE => Xdm.empty
+                       | SOME r => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble r))))
+                    else
+                      (case !maxDec of
+                         NONE => Xdm.empty
+                       | SOME d => Xdm.singleton (Xdm.Atomic (XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal d))))
             in
               onResult seq
             end
@@ -1271,12 +1376,27 @@ struct
                         end
                     | pullLeadingAttrs (rest, acc) = (acc, rest)
                   val (extraAttrs, remBody) = pullLeadingAttrs (body, [])
-                  val allAttrs =
+                  val allAttrsRaw =
                     List.foldl (fn (a, acc) =>
                       List.filter (fn b => not (XmlName.equalExpanded (#name b, #name a))) acc @ [a]
                     ) [] (setAttrs @ extraAttrs)
+                  val (fixedAttrNodes, elemNsPairs) =
+                    XsltEval.fixupElementAttrsAndNs (q,
+                      List.map (fn a => Xdm.makeAttribute {name = #name a, value = #value a}) allAttrsRaw, [])
+                  val allAttrs =
+                    List.map (fn n => {
+                      name = valOf (Xdm.nodeName n),
+                      value = Xdm.stringValue n,
+                      attrType = XmlDtd.CData,
+                      specified = true
+                    }) fixedAttrNodes
+                  val elemNss =
+                    List.mapPartial (fn (pOpt, u) =>
+                      if pOpt = SOME "xml" andalso u = XmlName.xmlNamespace then NONE
+                      else SOME {prefix = pOpt, uri = u}
+                    ) elemNsPairs
                 in
-                  sink (XmlStream.StartElement {name = q, namespaces = [], attributes = allAttrs, empty = false});
+                  sink (XmlStream.StartElement {name = q, namespaces = elemNss, attributes = allAttrs, empty = false});
                   startSeqCtor (midFr, midVe, remBody, ownerDepth, isDocRoot, sink, fn () =>
                     (sink (XmlStream.EndElement q); runPost ()))
                 end
@@ -1303,7 +1423,7 @@ struct
                            if Xdm.nodeKind n = Xdm.AttributeNode then
                              SOME {name = valOf (Xdm.nodeName n), value = Xdm.stringValue n, attrType = XmlDtd.CData, specified = true}
                            else NONE | _ => NONE) (XsltEval.evalAttrSets (midFr, useAttrSets, []))
-                       fun pullCopyAttrs (IApplyTemplates {select = SOME xp, mode, ...} :: rest, acc) =
+                       fun pullCopyAttrs ((orig as IApplyTemplates {select = SOME xp, mode, ...}) :: rest, acc) =
                              if trim (#src xp) = "@*" orelse trim (#src xp) = "attribute::*" then
                                let
                                  val m = Option.getOpt (mode, #currentMode midFr)
@@ -1315,7 +1435,7 @@ struct
                                    | DeepCopy => #attrs top
                                    | _ => []
                                in pullCopyAttrs (rest, acc @ copiedA) end
-                             else (acc, IApplyTemplates {select = SOME xp, mode = mode, sorts = [], params = []} :: rest)
+                             else (acc, orig :: rest)
                          | pullCopyAttrs (IAttribute a :: rest, acc) =
                              let val (_, sw) = XsltStreamability.analyzeInstr (XsltStreamability.Striding, midVe, IAttribute a)
                              in
@@ -1684,7 +1804,7 @@ struct
               let
                 val iFr = bindParams (XsltEval.withFocus (SOME (Xdm.Node itemNode), 1, 1, true) outerFr)
               in
-                (emitSeqToSink (sink, XsltEval.evalSeqCtor (iFr, body)))
+                (emitSeqToSink (sink, evalGroundedInstrs (iFr, body)))
                 handle XsltEval.IterSignal (emitted, XsltEval.SigNext updates) =>
                          (emitSeqToSink (sink, emitted); applyUpdates updates)
                      | XsltEval.IterSignal (emitted, XsltEval.SigBreak brkVal) =>
@@ -1851,7 +1971,8 @@ struct
             (runAccPhase (allAccs, PhaseEnd, Xdm.DocumentNode, NONE, fn () => Xdm.makeDocument {baseUri = #baseUri ss, children = []});
              #onEnd rootC ())
         | SOME (ev, _) =>
-            (case ev of
+            (XsltEval.tickStep evalState;
+             case ev of
                XmlStream.StartElement {name, namespaces, attributes, ...} =>
                  let
                    val nextDepth = depth + 1

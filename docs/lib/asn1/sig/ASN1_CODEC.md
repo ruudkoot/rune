@@ -21,12 +21,11 @@ structure Asn1Codec :> ASN1_CODEC
 | --- | --- | --- |
 | [`Asn1Codec`](../str/Asn1Codec.md) |  | [lib/asn1/asn1\_codec.sml](../../../../lib/asn1/asn1_codec.sml) |
 
-Schema-driven multi-transfer-syntax encoder, decoder, and transcoder
-implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
-(UPER/CUPER/APER/CAPER) over a compiled [`Asn1Schema.schema`](../sig/ASN1_SCHEMA.md#type-schema).
+Schema-driven ASN.1 encoder, decoder, and transcoder over [`Asn1Schema.schema`](../sig/ASN1_SCHEMA.md#type-schema).
 
-See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)
-for JER.
+Implements ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
+(UPER/CUPER/APER/CAPER). See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and
+`lib/asn1/jer` (`Asn1Jer`) for JER.
 
 ## Contents
 

@@ -406,6 +406,19 @@ struct
     else if isZero a then zero
     else
       let
+        val degA = degree a
+        val () =
+          if degA > 0 then
+            let
+              val maxDeg = #maxDegree MathBudget.default
+              val prodDeg = IntInf.* (IntInf.fromInt n, IntInf.fromInt degA)
+            in
+              if IntInf.> (prodDeg, IntInf.fromInt maxDeg) then
+                MathError.raiseError (MathError.Budget, "IntPoly.pow",
+                  "polynomial degree " ^ IntInf.toString prodDeg ^ " exceeds budget maxDegree")
+              else ()
+            end
+          else ()
         fun go (base, k, acc) =
           if k = 0 then acc
           else
@@ -837,11 +850,16 @@ struct
             val lcA = lead pa
             val lcB = lead pb
             val lcG = gcdInf (lcA, lcB)
-            fun maxAbs v = Vector.foldl (fn (c, acc) =>
-              let val ac = IntInf.abs c in if IntInf.> (ac, acc) then ac else acc end) zeroI v
-            val bound = IntInf.* (lcG, IntInf.min (maxAbs pa, maxAbs pb))
+            fun norm2Ceil v =
+              let
+                val sq = Vector.foldl (fn (c, acc) => IntInf.+ (acc, IntInf.* (c, c))) zeroI v
+                val (s, r) = MathBits.sqrtInt sq
+              in
+                if r = zeroI then s else IntInf.+ (s, oneI)
+              end
+            val minNorm2 = IntInf.min (norm2Ceil pa, norm2Ceil pb)
             val maxIters = #maxIters MathBudget.default
-            fun loop (pSeed, cand, prodM, bestDeg, iter) =
+            fun loop (pSeed, cand, candLift, prodM, bestDeg, iter) =
               if iter > maxIters then
                 scale (cg, subresultantGcdPrim (pa, pb))
               else
@@ -852,40 +870,49 @@ struct
                 in
                   if d = 0 then const cg
                   else if d > bestDeg then
-                    loop (IntInf.+ (p, twoI), cand, prodM, bestDeg, iter + 1)
+                    loop (IntInf.+ (p, twoI), cand, candLift, prodM, bestDeg, iter + 1)
                   else
                     let
                       val hp = modScale (IntInf.mod (lcG, p), gp, p)
                     in
                       if d < bestDeg then
                         let
-                          val gTest = primitivePart (centerLiftPoly (hp, p))
+                          val lifted = centerLiftPoly (hp, p)
+                          val gTest = primitivePart lifted
                         in
                           if degree gTest = d andalso
                              Option.isSome (exactDiv (pa, gTest)) andalso
                              Option.isSome (exactDiv (pb, gTest)) then
                             scale (cg, gTest)
                           else
-                            loop (IntInf.+ (p, twoI), hp, p, d, iter + 1)
+                            loop (IntInf.+ (p, twoI), hp, lifted, p, d, iter + 1)
                         end
                       else
                         let
                           val (cand', prodM') = crtPoly (cand, prodM, hp, p)
-                          val stabilized = (cand' = cand)
-                          val gTest = primitivePart (centerLiftPoly (cand', prodM'))
+                          val lifted' = centerLiftPoly (cand', prodM')
+                          val stabilized = (lifted' = candLift)
+                          val bound = IntInf.* (IntInf.<< (oneI, Word.fromInt d), minNorm2)
                           val ready = stabilized orelse IntInf.> (prodM', IntInf.* (twoI, bound))
                         in
-                          if ready andalso degree gTest = d andalso
-                             Option.isSome (exactDiv (pa, gTest)) andalso
-                             Option.isSome (exactDiv (pb, gTest)) then
-                            scale (cg, gTest)
+                          if ready then
+                            let
+                              val gTest = primitivePart lifted'
+                            in
+                              if degree gTest = d andalso
+                                 Option.isSome (exactDiv (pa, gTest)) andalso
+                                 Option.isSome (exactDiv (pb, gTest)) then
+                                scale (cg, gTest)
+                              else
+                                loop (IntInf.+ (p, twoI), cand', lifted', prodM', d, iter + 1)
+                            end
                           else
-                            loop (IntInf.+ (p, twoI), cand', prodM', d, iter + 1)
+                            loop (IntInf.+ (p, twoI), cand', lifted', prodM', d, iter + 1)
                         end
                     end
                 end
           in
-            loop (baseModPrime, zero, oneI, Int.min (degree pa, degree pb) + 1, 0)
+            loop (baseModPrime, zero, zero, oneI, Int.min (degree pa, degree pb) + 1, 0)
           end
       end
 
@@ -1700,23 +1727,24 @@ struct
           else
             (* Preserve lead(f_i) mod prime, adjusting the last factor so product == poly mod targetMod *)
             let
-              fun adjust ([], _, acc) = List.rev acc
-                | adjust ([mLast], prodLead, acc) =
+              fun adjust ([], _, _, acc) = List.rev acc
+                | adjust ([mLast], _, prodLead, acc) =
                     let
                       val invProd = Option.valOf (invModOpt (prodLead, targetMod))
                       val lastLead = IntInf.mod (IntInf.* (lcPoly, invProd), targetMod)
                     in
                       List.rev (modScale (lastLead, mLast, targetMod) :: acc)
                     end
-                | adjust (m :: ms, prodLead, acc) =
+                | adjust (m :: ms, fOrig :: fsOrig, prodLead, acc) =
                     let
-                      val origLead = IntInf.mod (lead (List.nth (factors, List.length acc)), prime)
+                      val origLead = IntInf.mod (lead fOrig, prime)
                     in
-                      adjust (ms, IntInf.mod (IntInf.* (prodLead, origLead), targetMod),
+                      adjust (ms, fsOrig, IntInf.mod (IntInf.* (prodLead, origLead), targetMod),
                               modScale (origLead, m, targetMod) :: acc)
                     end
+                | adjust (_ :: _, [], _, acc) = List.rev acc
             in
-              adjust (monicLifted, oneI, [])
+              adjust (monicLifted, factors, oneI, [])
             end
       in
         List.map (fn f => centerLiftPoly (f, targetMod)) finalMod

@@ -26,6 +26,7 @@ struct
   val pi = Math.pi
   val degToRad = pi / 180.0
   val gradToRad = pi / 200.0
+  val arcsecToRad = pi / 648000.0
 
   val metre : crs_unit = {name = "metre", kind = Linear, toBaseFactor = 1.0, epsg = SOME 9001}
   val kilometre : crs_unit = {name = "kilometre", kind = Linear, toBaseFactor = 1000.0, epsg = SOME 9036}
@@ -583,7 +584,7 @@ struct
   fun sameUnit (u1 : crs_unit, u2 : crs_unit) =
     #kind u1 = #kind u2 andalso realClose (#toBaseFactor u1, #toBaseFactor u2)
 
-  fun sameParams (p1 : proj_params, p2 : proj_params) =
+  fun sameParams (m : proj_method, p1 : proj_params, p2 : proj_params) =
     realClose (#lat0Deg p1, #lat0Deg p2)
     andalso realClose (#lon0Deg p1, #lon0Deg p2)
     andalso realClose (#lat1Deg p1, #lat1Deg p2)
@@ -594,8 +595,9 @@ struct
     andalso realClose (#aziDeg p1, #aziDeg p2)
     andalso realClose (#rectifiedGridAngleDeg p1, #rectifiedGridAngleDeg p2)
     andalso realClose (#heightMeters p1, #heightMeters p2)
-    andalso #south p1 = #south p2
-    andalso #noUoff p1 = #noUoff p2
+    andalso (if m = PolarStereographic orelse m = Krovak then #south p1 = #south p2 else true)
+    andalso (if m = ObliqueMercator then #noUoff p1 = #noUoff p2 else true)
+    andalso (if m = Geostationary then #sweep p1 = #sweep p2 else true)
 
   fun sameAxisOrder (a, b) =
     case (a, b) of
@@ -615,31 +617,28 @@ struct
     | _ => false
 
   fun isSame (c1, c2) =
-    case (epsgCode c1, epsgCode c2) of
-      (SOME e1, SOME e2) => e1 = e2
-    | _ =>
-      (case (kind c1, kind c2) of
-        (Geographic2D a, Geographic2D b) =>
-          sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
-          andalso sameAxisOrder (#axisOrder a, #axisOrder b)
-      | (Geographic3D a, Geographic3D b) =>
-          sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
-          andalso sameUnit (#zUnit a, #zUnit b) andalso sameAxisOrder (#axisOrder a, #axisOrder b)
-      | (Geocentric a, Geocentric b) =>
-          sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
-      | (Projected a, Projected b) =>
-          sameDatum (#baseCrs a, #baseCrs b)
-          andalso #method a = #method b
-          andalso sameParams (#params a, #params b)
-          andalso sameUnit (#unit a, #unit b)
-          andalso sameAxisOrder (#axisOrder a, #axisOrder b)
-      | (Vertical a, Vertical b) =>
-          #datumName a = #datumName b andalso sameUnit (#unit a, #unit b)
-      | (Engineering a, Engineering b) =>
-          #datumName a = #datumName b andalso sameUnit (#unit a, #unit b)
-      | (Compound a, Compound b) =>
-          isSame (#horizontal a, #horizontal b) andalso isSame (#vertical a, #vertical b)
-      | _ => false)
+    case (kind c1, kind c2) of
+      (Geographic2D a, Geographic2D b) =>
+        sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
+        andalso sameAxisOrder (#axisOrder a, #axisOrder b)
+    | (Geographic3D a, Geographic3D b) =>
+        sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
+        andalso sameUnit (#zUnit a, #zUnit b) andalso sameAxisOrder (#axisOrder a, #axisOrder b)
+    | (Geocentric a, Geocentric b) =>
+        sameDatum (#datum a, #datum b) andalso sameUnit (#unit a, #unit b)
+    | (Projected a, Projected b) =>
+        sameDatum (#baseCrs a, #baseCrs b)
+        andalso #method a = #method b
+        andalso sameParams (#method a, #params a, #params b)
+        andalso sameUnit (#unit a, #unit b)
+        andalso sameAxisOrder (#axisOrder a, #axisOrder b)
+    | (Vertical a, Vertical b) =>
+        #datumName a = #datumName b andalso sameUnit (#unit a, #unit b)
+    | (Engineering a, Engineering b) =>
+        #datumName a = #datumName b andalso sameUnit (#unit a, #unit b)
+    | (Compound a, Compound b) =>
+        isSame (#horizontal a, #horizontal b) andalso isSame (#vertical a, #vertical b)
+    | _ => false
 
   fun withAuthority auth (Crs r) =
     Crs {name = #name r, kind = #kind r, authority = auth, scope = #scope r, area = #area r}
@@ -911,14 +910,42 @@ struct
   (* ---- Number & string formatting helpers ---- *)
 
   fun fmtNum x =
+    if not (Real.isFinite x) then
+      failCrs "cannot format non-finite CRS numeric parameter"
+    else
+      let
+        val y = if Real.abs x < 1.0e~15 then 0.0 else x
+        val s = Real.fmt (StringCvt.GEN (SOME 15)) y
+        fun fixTilde c = if c = #"~" then #"-" else c
+        val s1 = String.map fixTilde s
+      in
+        if String.isSuffix ".0" s1 then String.substring (s1, 0, String.size s1 - 2)
+        else s1
+      end
+
+  fun parseStrictInt s =
     let
-      val y = if Real.abs x < 1.0e~15 then 0.0 else x
-      val s = Real.fmt (StringCvt.GEN (SOME 15)) y
-      fun fixTilde c = if c = #"~" then #"-" else c
-      val s1 = String.map fixTilde s
+      val t = Ascii.trim s
+      val n = String.size t
+      val start =
+        if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"+") then 1 else 0
+      fun allDigits i =
+        if i >= n then i > start
+        else Ascii.isDigit (String.sub (t, i)) andalso allDigits (i + 1)
     in
-      if String.isSuffix ".0" s1 then String.substring (s1, 0, String.size s1 - 2)
-      else s1
+      if not (allDigits start) then NONE
+      else
+        let
+          val smlStr =
+            if String.sub (t, 0) = #"-" then "~" ^ String.extract (t, 1, NONE)
+            else if String.sub (t, 0) = #"+" then String.extract (t, 1, NONE)
+            else t
+        in
+          (case Int.scan StringCvt.DEC Substring.getc (Substring.full smlStr) of
+             SOME (v, rest) => if Substring.isEmpty rest then SOME v else NONE
+           | NONE => NONE)
+          handle Overflow => NONE
+        end
     end
 
   fun quoteWkt s =
@@ -948,12 +975,33 @@ struct
 
   fun parseRealStr s =
     let
-      val s1 = String.map (fn #"-" => #"~" | c => c) (Ascii.trim s)
+      val t = Ascii.trim s
+      val n = String.size t
+      fun hasTilde i =
+        if i >= n then false
+        else String.sub (t, i) = #"~" orelse hasTilde (i + 1)
+      fun normalize (i, acc) =
+        if i >= n then String.implode (List.rev acc)
+        else
+          let val c = String.sub (t, i) in
+            if i = 0 andalso c = #"+" then normalize (i + 1, acc)
+            else if c = #"-" then normalize (i + 1, #"~" :: acc)
+            else if c = #"." then
+              if i + 1 < n andalso Ascii.isDigit (String.sub (t, i + 1)) then
+                normalize (i + 1, #"." :: acc)
+              else
+                normalize (i + 1, #"0" :: #"." :: acc)
+            else normalize (i + 1, c :: acc)
+          end
     in
-      case Real.scan Substring.getc (Substring.full s1) of
-        SOME (v, rest) =>
-          if Substring.isEmpty rest andalso Real.isFinite v then SOME v else NONE
-      | NONE => NONE
+      if n = 0 orelse hasTilde 0 then NONE
+      else
+        let val s1 = normalize (0, []) in
+          case Real.scan Substring.getc (Substring.full s1) of
+            SOME (v, rest) =>
+              if Substring.isEmpty rest andalso Real.isFinite v then SOME v else NONE
+          | NONE => NONE
+        end
     end
 
   fun tokenizeWkt src =
@@ -1083,7 +1131,7 @@ struct
               SOME {authority = auth, code = code}
             end
         | WStr auth :: WStr c :: _ =>
-            (case Int.fromString c of SOME n => SOME {authority = auth, code = n} | NONE => NONE)
+            (case parseStrictInt c of SOME n => SOME {authority = auth, code = n} | NONE => NONE)
         | _ => NONE
     in
       case findSubs ("ID", args) @ findSubs ("AUTHORITY", args) of
@@ -1091,12 +1139,12 @@ struct
       | xs => fromId (List.last xs)
     end
 
-  fun extractUnit (args, fallback) =
+  fun extractUnitOpt (args, fallbackKind) =
     let
       fun fromUnitNode (WNode (kw, uargs)) =
         let
-          val uname = Option.getOpt (firstStr uargs, #name fallback)
-          val factor = case allNums uargs of v :: _ => v | [] => #toBaseFactor fallback
+          val uname = Option.getOpt (firstStr uargs, "unit")
+          val factor = case allNums uargs of v :: _ => v | [] => 1.0
           val kind =
             if Ascii.eqIgnoreCase (kw, "ANGLEUNIT") then Angular
             else if Ascii.eqIgnoreCase (kw, "LENGTHUNIT") then Linear
@@ -1104,8 +1152,8 @@ struct
             else
               let val ln = normKey uname in
                 if ln = "degree" orelse ln = "radian" orelse ln = "grad" orelse ln = "gon" then Angular
-                else if ln = "unity" then Scale
-                else #kind fallback
+                else if ln = "unity" orelse ln = "partspermillion" then Scale
+                else fallbackKind
               end
           val authCode = Option.map #code (extractAuthority uargs)
         in
@@ -1114,9 +1162,20 @@ struct
     in
       case findSubs ("LENGTHUNIT", args) @ findSubs ("ANGLEUNIT", args) @
            findSubs ("SCALEUNIT", args) @ findSubs ("UNIT", args) of
-        nd :: _ => fromUnitNode nd
-      | [] => fallback
+        nd :: _ => SOME (fromUnitNode nd)
+      | [] => NONE
     end
+
+  fun extractUnit (args, fallback) =
+    Option.getOpt (extractUnitOpt (args, #kind fallback), fallback)
+
+  fun extractAxisOrTopUnit (args, fallback) =
+    case extractUnitOpt (args, #kind fallback) of
+      SOME u => u
+    | NONE =>
+        (case findSubs ("AXIS", args) of
+           WNode (_, axArgs) :: _ => extractUnit (axArgs, fallback)
+         | [] => fallback)
 
   fun parseAxisNode defaultUnit (WNode (_, args)) : axis =
     let
@@ -1197,7 +1256,7 @@ struct
       | NONE => D.wgs84
     end
 
-  fun extractPrimeMeridian (args, angUnit) =
+  fun extractPrimeMeridian (args, _ : crs_unit) =
     let
       val ndOpt =
         case findSub ("PRIMEM", args) of
@@ -1209,7 +1268,7 @@ struct
           let
             val pname = Option.getOpt (firstStr pargs, "Greenwich")
             val v = case allNums pargs of x :: _ => x | [] => 0.0
-            val u = extractUnit (pargs, angUnit)
+            val u = extractUnit (pargs, degree)
             val lonDeg = (v * #toBaseFactor u) / degToRad
             val code = Option.map #code (extractAuthority pargs)
           in
@@ -1351,10 +1410,15 @@ struct
         let
           val nk = normKey mname
           val noUoff =
-            nk = "hotineobliquemercatorazimuthcenter"
-            orelse nk = "hotineobliquemercatorvariantb"
-            orelse #noUoff params
-          val south = #lat0Deg params < 0.0 orelse #south params
+            if m = ObliqueMercator then
+              nk = "hotineobliquemercatorvarianta"
+              orelse nk = "hotineobliquemercatorazimuthnaturalorigin"
+              orelse nk = "hotineobliquemercator"
+              orelse #noUoff params
+            else #noUoff params
+          val south =
+            (m = PolarStereographic andalso #lat0Deg params < 0.0)
+            orelse #south params
         in
           (m, {
             lat0Deg = #lat0Deg params, lon0Deg = #lon0Deg params,
@@ -1406,21 +1470,53 @@ struct
             case findSub ("ABRIDGEDTRANSFORMATION", args) of
               SOME (WNode (_, targs)) =>
                 let
+                  val mname =
+                    case findSub ("METHOD", targs) of
+                      SOME (WNode (_, ma)) => Option.getOpt (firstStr ma, "")
+                    | NONE => ""
+                  val isCoordFrame = String.isSubstring "coordinateframe" (normKey mname)
+                  val rotSign = if isCoordFrame then ~1.0 else 1.0
                   val pnodes = findSubs ("PARAMETER", targs)
                   fun getP k =
                     List.find (fn WNode (_, pa) =>
                       case firstStr pa of SOME s => normKey s = k | NONE => false) pnodes
-                  fun numOf k =
+                  fun linOf k =
                     case getP k of
-                      SOME (WNode (_, pa)) => (case allNums pa of v :: _ => v | [] => 0.0)
+                      SOME (WNode (_, pa)) =>
+                        let
+                          val v = case allNums pa of x :: _ => x | [] => 0.0
+                          val u = extractUnit (pa, metre)
+                        in v * #toBaseFactor u end
                     | NONE => 0.0
-                  val dx = numOf "xaxis" + numOf "xaxistranslation"
-                  val dy = numOf "yaxis" + numOf "yaxistranslation"
-                  val dz = numOf "zaxis" + numOf "zaxistranslation"
-                  val rx = numOf "xaxisrotation"
-                  val ry = numOf "yaxisrotation"
-                  val rz = numOf "zaxisrotation"
-                  val ds = numOf "scaledifference"
+                  fun rotArcSecOf k =
+                    case getP k of
+                      SOME (WNode (_, pa)) =>
+                        let
+                          val v = case allNums pa of x :: _ => x | [] => 0.0
+                        in
+                          case extractUnitOpt (pa, Angular) of
+                            SOME u => v * #toBaseFactor u / arcsecToRad
+                          | NONE => v
+                        end
+                    | NONE => 0.0
+                  fun scalePpmOf k =
+                    case getP k of
+                      SOME (WNode (_, pa)) =>
+                        let
+                          val v = case allNums pa of x :: _ => x | [] => 0.0
+                        in
+                          case extractUnitOpt (pa, Scale) of
+                            SOME u => v * #toBaseFactor u * 1.0e6
+                          | NONE => v
+                        end
+                    | NONE => 0.0
+                  val dx = linOf "xaxis" + linOf "xaxistranslation"
+                  val dy = linOf "yaxis" + linOf "yaxistranslation"
+                  val dz = linOf "zaxis" + linOf "zaxistranslation"
+                  val rx = rotSign * rotArcSecOf "xaxisrotation"
+                  val ry = rotSign * rotArcSecOf "yaxisrotation"
+                  val rz = rotSign * rotArcSecOf "zaxisrotation"
+                  val ds = scalePpmOf "scaledifference"
                 in
                   if not (realClose (rx, 0.0)) orelse not (realClose (ry, 0.0))
                      orelse not (realClose (rz, 0.0)) orelse not (realClose (ds, 0.0))
@@ -1438,22 +1534,49 @@ struct
               orelse kw = "BASEGEODCRS" orelse kw = "GEOGCS"
       then
         let
-          val u = extractUnit (args, degree)
-          val d = extractDatum (args, u)
           val axesNodes = findSubs ("AXIS", args)
-          val is3d = List.length axesNodes >= 3
-          val ord = extractAxes (args, u, true, is3d)
+          val isCartesianCs =
+            (case findSub ("CS", args) of
+               SOME (WNode (_, csArgs)) =>
+                 (case firstStr csArgs of
+                    SOME csType => Ascii.eqIgnoreCase (csType, "Cartesian")
+                  | NONE => false)
+             | NONE => false)
+            orelse
+            (case axesNodes of
+               nd :: _ => #direction (parseAxisNode metre nd) = GeocentricX
+             | [] => false)
         in
-          if is3d then
-            make {name = cname, kind = Geographic3D {datum = d, unit = u, zUnit = metre, axisOrder = ord},
-                  authority = auth, scope = scopeStr, area = areaVal}
+          if isCartesianCs then
+            let
+              val u = extractAxisOrTopUnit (args, metre)
+              val d = extractDatum (args, degree)
+            in
+              make {name = cname, kind = Geocentric {datum = d, unit = u, axisOrder = GeocentricXYZ},
+                    authority = auth, scope = scopeStr, area = areaVal}
+            end
           else
-            make {name = cname, kind = Geographic2D {datum = d, unit = u, axisOrder = ord},
-                  authority = auth, scope = scopeStr, area = areaVal}
+            let
+              val u = extractAxisOrTopUnit (args, degree)
+              val d = extractDatum (args, u)
+              val is3d = List.length axesNodes >= 3
+              val ord = extractAxes (args, u, true, is3d)
+              val zu =
+                case axesNodes of
+                  _ :: _ :: WNode (_, a3Args) :: _ => extractUnit (a3Args, metre)
+                | _ => metre
+            in
+              if is3d then
+                make {name = cname, kind = Geographic3D {datum = d, unit = u, zUnit = zu, axisOrder = ord},
+                      authority = auth, scope = scopeStr, area = areaVal}
+              else
+                make {name = cname, kind = Geographic2D {datum = d, unit = u, axisOrder = ord},
+                      authority = auth, scope = scopeStr, area = areaVal}
+            end
         end
       else if kw = "GEOCCS" then
         let
-          val u = extractUnit (args, metre)
+          val u = extractAxisOrTopUnit (args, metre)
           val d = extractDatum (args, degree)
         in
           make {name = cname, kind = Geocentric {datum = d, unit = u, axisOrder = GeocentricXYZ},
@@ -1461,7 +1584,7 @@ struct
         end
       else if kw = "PROJCRS" orelse kw = "PROJCS" then
         let
-          val u = extractUnit (args, metre)
+          val u = extractAxisOrTopUnit (args, metre)
           val (baseDatum, baseAngUnit) =
             case findSub ("BASEGEOGCRS", args) of
               SOME nd =>
@@ -1519,7 +1642,7 @@ struct
         end
       else if kw = "VERTCRS" orelse kw = "VERT_CS" then
         let
-          val u = extractUnit (args, metre)
+          val u = extractAxisOrTopUnit (args, metre)
           val dname =
             case findSub ("VDATUM", args) of
               SOME (WNode (_, da)) => Option.getOpt (firstStr da, "Vertical Datum")
@@ -1533,7 +1656,7 @@ struct
         end
       else if kw = "ENGCRS" orelse kw = "LOCAL_CS" then
         let
-          val u = extractUnit (args, metre)
+          val u = extractAxisOrTopUnit (args, metre)
           val dname =
             case findSub ("EDATUM", args) of
               SOME (WNode (_, da)) => Option.getOpt (firstStr da, "Engineering Datum")
@@ -1654,11 +1777,11 @@ struct
       "CS[" ^ csKind ^ "," ^ Int.toString n ^ "]," ^ String.concatWith "," indexed
     end
 
-  fun wkt1MethodName m =
+  fun wkt1MethodName (m, p : proj_params) =
     case m of
       TransverseMercator => "Transverse_Mercator"
     | Mercator => "Mercator_1SP"
-    | WebMercator => "Mercator_1SP"
+    | WebMercator => "Popular_Visualisation_Pseudo_Mercator"
     | LambertConformalConic => "Lambert_Conformal_Conic_2SP"
     | AlbersEqualArea => "Albers_Conic_Equal_Area"
     | Stereographic => "Stereographic"
@@ -1666,7 +1789,9 @@ struct
     | PolarStereographic => "Polar_Stereographic"
     | LambertAzimuthalEqualArea => "Lambert_Azimuthal_Equal_Area"
     | CylindricalEqualArea => "Cylindrical_Equal_Area"
-    | ObliqueMercator => "Hotine_Oblique_Mercator"
+    | ObliqueMercator =>
+        if #noUoff p then "Hotine_Oblique_Mercator"
+        else "Hotine_Oblique_Mercator_Azimuth_Center"
     | SwissObliqueMercator => "Swiss_Oblique_Cylindrical"
     | CassiniSoldner => "Cassini_Soldner"
     | Polyconic => "Polyconic"
@@ -1697,7 +1822,7 @@ struct
     | Behrmann => "Behrmann"
     | GoodeHomolosine => "Goode_Homolosine"
 
-  fun wkt2MethodName m =
+  fun wkt2MethodName (m, p : proj_params) =
     case m of
       TransverseMercator => "Transverse Mercator"
     | Mercator => "Mercator (variant A)"
@@ -1709,9 +1834,11 @@ struct
     | PolarStereographic => "Polar Stereographic (variant A)"
     | LambertAzimuthalEqualArea => "Lambert Azimuthal Equal Area"
     | CylindricalEqualArea => "Lambert Cylindrical Equal Area"
-    | ObliqueMercator => "Hotine Oblique Mercator (variant A)"
+    | ObliqueMercator =>
+        if #noUoff p then "Hotine Oblique Mercator (variant A)"
+        else "Hotine Oblique Mercator (variant B)"
     | SwissObliqueMercator => "Swiss Oblique Cylindrical"
-    | _ => wkt1MethodName m
+    | _ => wkt1MethodName (m, p)
 
   fun wkt2Params (p : proj_params) =
     let
@@ -1805,7 +1932,7 @@ struct
           val baseStr =
             "BASEGEOGCRS[" ^ quoteWkt (#name d) ^ "," ^ wkt2Datum d ^ "]"
           val convStr =
-            "CONVERSION[\"Projection\",METHOD[" ^ quoteWkt (wkt2MethodName method) ^ "]," ^
+            "CONVERSION[\"Projection\",METHOD[" ^ quoteWkt (wkt2MethodName (method, params)) ^ "]," ^
             wkt2Params params ^ "]"
           val pstr =
             "PROJCRS[" ^ quoteWkt (name crs) ^ "," ^ baseStr ^ "," ^ convStr ^ "," ^
@@ -1824,22 +1951,34 @@ struct
         "COMPOUNDCRS[" ^ quoteWkt (name crs) ^ "," ^ toWkt2 horizontal ^ "," ^
         toWkt2 vertical ^ wkt2Auth (authority crs) ^ "]"
 
+  fun wkt1AxesPart (ord, u, defaultOrd) =
+    if sameAxisOrder (ord, defaultOrd) then ""
+    else
+      let
+        val axes = axisOrderAxes (ord, u)
+        fun oneAxis (ax : axis) =
+          "AXIS[" ^ quoteWkt (#name ax) ^ "," ^ Ascii.toUpper (dirStr (#direction ax)) ^ "]"
+      in
+        "," ^ String.concatWith "," (List.map oneAxis axes)
+      end
+
   fun toWkt1 crs =
     case kind crs of
-      Geographic2D {datum = d, unit = u, ...} =>
+      Geographic2D {datum = d, unit = u, axisOrder = ord} =>
         "GEOGCS[" ^ quoteWkt (name crs) ^ "," ^ wkt1Datum d ^ "," ^
-        wkt1Unit u ^ wkt1Auth (authority crs) ^ "]"
-    | Geographic3D {datum = d, unit = u, ...} =>
+        wkt1Unit u ^ wkt1AxesPart (ord, u, LatLon) ^ wkt1Auth (authority crs) ^ "]"
+    | Geographic3D {datum = d, unit = u, axisOrder = ord, ...} =>
         "GEOGCS[" ^ quoteWkt (name crs) ^ "," ^ wkt1Datum d ^ "," ^
-        wkt1Unit u ^ wkt1Auth (authority crs) ^ "]"
+        wkt1Unit u ^ wkt1AxesPart (ord, u, LatLon) ^ wkt1Auth (authority crs) ^ "]"
     | Geocentric {datum = d, unit = u, ...} =>
         "GEOCCS[" ^ quoteWkt (name crs) ^ "," ^ wkt1Datum d ^ "," ^
         wkt1Unit u ^ wkt1Auth (authority crs) ^ "]"
-    | Projected {baseCrs = d, method, params, unit = u, ...} =>
+    | Projected {baseCrs = d, method, params, unit = u, axisOrder = ord} =>
         "PROJCS[" ^ quoteWkt (name crs) ^ "," ^
         "GEOGCS[" ^ quoteWkt (#name d) ^ "," ^ wkt1Datum d ^ "," ^ wkt1Unit degree ^ "]," ^
-        "PROJECTION[" ^ quoteWkt (wkt1MethodName method) ^ "]," ^
-        wkt1Params (params, u) ^ "," ^ wkt1Unit u ^ wkt1Auth (authority crs) ^ "]"
+        "PROJECTION[" ^ quoteWkt (wkt1MethodName (method, params)) ^ "]," ^
+        wkt1Params (params, u) ^ "," ^ wkt1Unit u ^ wkt1AxesPart (ord, u, EastNorth) ^
+        wkt1Auth (authority crs) ^ "]"
     | Vertical {datumName, unit = u, ...} =>
         "VERT_CS[" ^ quoteWkt (name crs) ^ ",VERT_DATUM[" ^ quoteWkt datumName ^ ",2005]," ^
         wkt1Unit u ^ wkt1Auth (authority crs) ^ "]"
@@ -1910,16 +2049,26 @@ struct
       SOME v => v
     | NONE =>
         let
-          val n = String.size s
+          val t = Ascii.trim s
+          val n = String.size t
           val _ = if n = 0 then failCrs "empty numeric value in PROJ string" else ()
-          val last = Ascii.toUpperChar (String.sub (s, n - 1))
-          val (sign, body) =
-            if last = #"S" orelse last = #"W" then (~1.0, String.substring (s, 0, n - 1))
-            else if last = #"N" orelse last = #"E" then (1.0, String.substring (s, 0, n - 1))
-            else (1.0, s)
+          val (leadSign, body0) =
+            if String.sub (t, 0) = #"-" then (~1.0, String.extract (t, 1, NONE))
+            else if String.sub (t, 0) = #"+" then (1.0, String.extract (t, 1, NONE))
+            else (1.0, t)
+          val n0 = String.size body0
+          val _ = if n0 = 0 then failCrsDet ("invalid DMS value in PROJ", s) else ()
+          val last = Ascii.toUpperChar (String.sub (body0, n0 - 1))
+          val (hemiSign, body) =
+            if last = #"S" orelse last = #"W" then (~1.0, String.substring (body0, 0, n0 - 1))
+            else if last = #"N" orelse last = #"E" then (1.0, String.substring (body0, 0, n0 - 1))
+            else (1.0, body0)
+          val sign = leadSign * hemiSign
           val parts = String.tokens (fn c => c = #"d" orelse c = #"'" orelse c = #"\"") body
           val vals = List.map (fn p =>
-            case parseRealStr p of SOME v => v | NONE => failCrsDet ("bad angle in PROJ", s)) parts
+            case parseRealStr p of
+              SOME v => if v < 0.0 then failCrsDet ("negative DMS component in PROJ", s) else v
+            | NONE => failCrsDet ("bad angle in PROJ", s)) parts
         in
           case vals of
             [d] => sign * d
@@ -1954,7 +2103,7 @@ struct
       case get "init" of
         SOME iv =>
           if Ascii.startsWith {prefix = "epsg:", text = Ascii.toLower iv} then
-            (case Int.fromString (String.extract (iv, 5, NONE)) of
+            (case parseStrictInt (String.extract (iv, 5, NONE)) of
               SOME code => fromEpsg code
             | NONE => failCrsDet ("invalid +init code", iv))
           else failCrsDet ("unsupported +init target", iv)
@@ -1972,30 +2121,34 @@ struct
               case get "ellps" of
                 SOME e => lookupEllps e
               | NONE =>
-                  (case get "a" of
-                    SOME aStr =>
-                      let
-                        val a = parseDmsOrReal aStr
-                        val invF =
-                          case get "rf" of
-                            SOME rfStr => parseDmsOrReal rfStr
-                          | NONE =>
-                              (case get "f" of
-                                SOME fStr =>
-                                  let val fv = parseDmsOrReal fStr in
-                                    if realClose (fv, 0.0) then 0.0 else 1.0 / fv
-                                  end
+                  (case get "r" of
+                    SOME rStr =>
+                      D.customEllipsoid {name = "Sphere", a = parseDmsOrReal rStr, invF = 0.0}
+                  | NONE =>
+                      (case get "a" of
+                        SOME aStr =>
+                          let
+                            val a = parseDmsOrReal aStr
+                            val invF =
+                              case get "rf" of
+                                SOME rfStr => parseDmsOrReal rfStr
                               | NONE =>
-                                  (case get "b" of
-                                    SOME bStr =>
-                                      let val b = parseDmsOrReal bStr in
-                                        if realClose (a, b) then 0.0 else a / (a - b)
+                                  (case get "f" of
+                                    SOME fStr =>
+                                      let val fv = parseDmsOrReal fStr in
+                                        if realClose (fv, 0.0) then 0.0 else 1.0 / fv
                                       end
-                                  | NONE => #invF (#ellipsoid baseDatum0)))
-                      in
-                        D.customEllipsoid {name = "Custom", a = a, invF = invF}
-                      end
-                  | NONE => #ellipsoid baseDatum0)
+                                  | NONE =>
+                                      (case get "b" of
+                                        SOME bStr =>
+                                          let val b = parseDmsOrReal bStr in
+                                            if realClose (a, b) then 0.0 else a / (a - b)
+                                          end
+                                      | NONE => #invF (#ellipsoid baseDatum0)))
+                          in
+                            D.customEllipsoid {name = "Custom", a = a, invF = invF}
+                          end
+                      | NONE => #ellipsoid baseDatum0))
             val pm =
               case get "pm" of
                 SOME p => lookupProjPm p
@@ -2045,7 +2198,7 @@ struct
                 val z =
                   case get "zone" of
                     SOME zs =>
-                      (case Int.fromString zs of
+                      (case parseStrictInt zs of
                         SOME zn => if zn >= 1 andalso zn <= 60 then zn else failCrs "UTM +zone out of 1..60"
                       | NONE => failCrsDet ("invalid +zone", zs))
                   | NONE => failCrs "+proj=utm requires +zone="
@@ -2125,6 +2278,16 @@ struct
         ["+towgs84=" ^ String.concatWith "," (List.map fmtNum [dx, dy, dz, rx, ry, rz, ds])]
     | GridShift g => ["+nadgrids=" ^ g]
 
+  fun projPmPart (pm : prime_meridian) =
+    if realClose (#lonDeg pm, 0.0) then []
+    else if realClose (#lonDeg pm, #lonDeg paris) then ["+pm=paris"]
+    else if realClose (#lonDeg pm, #lonDeg ferro) then ["+pm=ferro"]
+    else if realClose (#lonDeg pm, #lonDeg rome) then ["+pm=rome"]
+    else if realClose (#lonDeg pm, #lonDeg madrid) then ["+pm=madrid"]
+    else if realClose (#lonDeg pm, #lonDeg lisbon) then ["+pm=lisbon"]
+    else if realClose (#lonDeg pm, #lonDeg stockholm) then ["+pm=stockholm"]
+    else ["+pm=" ^ fmtNum (#lonDeg pm)]
+
   fun projUnitPart (u : crs_unit) =
     if realClose (#toBaseFactor u, 1.0) then ["+units=m"]
     else if realClose (#toBaseFactor u, 0.3048) then ["+units=ft"]
@@ -2136,15 +2299,15 @@ struct
     case kind crs of
       Geographic2D {datum = d, axisOrder = ord, ...} =>
         String.concatWith " " (
-          ["+proj=longlat"] @ projEllpsPart (#ellipsoid d) @ projShiftPart d @
+          ["+proj=longlat"] @ projEllpsPart (#ellipsoid d) @ projPmPart (#primeMeridian d) @ projShiftPart d @
           (if isLatLonOrder ord then ["+axis=neu"] else []) @ ["+no_defs"])
     | Geographic3D {datum = d, axisOrder = ord, ...} =>
         String.concatWith " " (
-          ["+proj=longlat"] @ projEllpsPart (#ellipsoid d) @ projShiftPart d @
+          ["+proj=longlat"] @ projEllpsPart (#ellipsoid d) @ projPmPart (#primeMeridian d) @ projShiftPart d @
           (if isLatLonOrder ord then ["+axis=neu"] else []) @ ["+no_defs"])
     | Geocentric {datum = d, unit = u, ...} =>
         String.concatWith " " (
-          ["+proj=geocent"] @ projEllpsPart (#ellipsoid d) @ projShiftPart d @
+          ["+proj=geocent"] @ projEllpsPart (#ellipsoid d) @ projPmPart (#primeMeridian d) @ projShiftPart d @
           projUnitPart u @ ["+no_defs"])
     | Projected {baseCrs = d, method, params, unit = u, axisOrder = ord} =>
         let
@@ -2161,13 +2324,16 @@ struct
             (if not (realClose (#x0 params, 0.0)) then ["+x_0=" ^ fmtNum (#x0 params)] else []) @
             (if not (realClose (#y0 params, 0.0)) then ["+y_0=" ^ fmtNum (#y0 params)] else []) @
             (if not (realClose (#aziDeg params, 0.0)) then ["+alpha=" ^ fmtNum (#aziDeg params)] else []) @
+            (if not (realClose (#rectifiedGridAngleDeg params, #aziDeg params))
+             then ["+gamma=" ^ fmtNum (#rectifiedGridAngleDeg params)] else []) @
             (if not (realClose (#heightMeters params, 0.0)) then ["+h=" ^ fmtNum (#heightMeters params)] else []) @
+            (case #sweep params of SOME sw => ["+sweep=" ^ sw] | NONE => []) @
             (if #south params then ["+south"] else []) @
             (if #noUoff params then ["+no_uoff"] else [])
           val shPart = if method = WebMercator then ["+nadgrids=@null"] else projShiftPart d
         in
           String.concatWith " " (
-            ["+proj=" ^ mname] @ pPart @ ellPart @ shPart @ projUnitPart u @
+            ["+proj=" ^ mname] @ pPart @ ellPart @ projPmPart (#primeMeridian d) @ shPart @ projUnitPart u @
             (if isLatLonOrder ord then ["+axis=neu"] else []) @ ["+no_defs"])
         end
     | Compound {horizontal, ...} => toProjString horizontal
@@ -2183,7 +2349,7 @@ struct
     in
       if s = "" then failCrs "empty CRS string"
       else if Ascii.startsWith {prefix = "EPSG:", text = up} then
-        (case Int.fromString (String.extract (s, 5, NONE)) of
+        (case parseStrictInt (String.extract (s, 5, NONE)) of
           SOME code => fromEpsg code
         | NONE => failCrsDet ("invalid EPSG code", s))
       else if up = "OGC:CRS84" orelse up = "CRS:84" orelse up = "CRS84" then crs84

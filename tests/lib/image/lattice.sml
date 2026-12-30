@@ -183,14 +183,24 @@ struct
         colorSpace = Image.DeviceCmyk, alpha = Image.Opaque,
         bytes = Word8Vector.tabulate (8, fn _ => 0w0)
       }
+      val cmykF32 = Image.tabulate {
+        width = 2, height = 1, layout = Image.Float32x4,
+        colorSpace = Image.DeviceCmyk, alpha = Image.Opaque
+      } (fn _ => (0.1, 0.2, 0.3, 0.4))
+      val cmykF32Stripped = Image.stripAlpha cmykF32
+      val (_, _, _, kAfterStrip) = Image.getChannelsF64 (cmykF32Stripped, 0, 0)
     in
+      check ("stripAlpha on Float32x4 DeviceCmyk preserves K ink channel",
+             Real.abs (kAfterStrip - 0.4) < 1e~5);
       expectError ("extractChannel OOB", Image.OutOfBounds, fn () => Image.extractChannel (bgra, 4));
       expectError ("withAlpha dim mismatch", Image.InvalidDimensions, fn () =>
         Image.withAlpha (stripped, Image.subimage (chA, {x = 0, y = 0, width = 1, height = 1})));
       expectError ("withAlpha non-gray mask", Image.IncompatibleAlphaMode, fn () =>
         Image.withAlpha (stripped, stripped));
       expectError ("withAlpha on CMYK", Image.IncompatibleAlphaMode, fn () =>
-        Image.withAlpha (cmyk, chA))
+        Image.withAlpha (cmyk, chA));
+      expectError ("withAlpha on Float32x4 DeviceCmyk", Image.IncompatibleAlphaMode, fn () =>
+        Image.withAlpha (cmykF32, chA))
     end
 
   val tests =

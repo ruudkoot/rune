@@ -34,14 +34,18 @@ sig
   (* `algOf c` returns the AEAD algorithm bound to `c`. *)
   val algOf : ctx -> alg
 
-  (* `sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`. *)
+  (* `sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.
+
+     Raises: `CryptoError.CryptoError` (`"AEAD-NONCE-LEN"`) if `nonce` is not 12 bytes. *)
   val sealCtx : ctx * {
     nonce : Word8Vector.vector,
     aad : Word8Vector.vector,
     plaintext : Word8Vector.vector
   } -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}
 
-  (* `openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure. *)
+  (* `openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using `c`.
+
+     Returns `NONE` on verification failure or invalid `nonce`/`tag` length. *)
   val openCtx : ctx * {
     nonce : Word8Vector.vector,
     aad : Word8Vector.vector,
@@ -49,7 +53,9 @@ sig
     tag : Word8Vector.vector
   } -> Word8Vector.vector option
 
-  (* `seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`. *)
+  (* `seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`.
+
+     Raises: `CryptoError.CryptoError` (`"AEAD-KEY-LEN"` or `"AEAD-NONCE-LEN"`) if key or nonce length is invalid. *)
   val seal : {
     alg : alg,
     key : Word8Vector.vector,

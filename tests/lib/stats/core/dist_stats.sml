@@ -399,13 +399,165 @@ struct
         fn () => Stats.corMatrix (Vector.fromList [c1, Vector.fromList [3.0, 3.0, 3.0, 3.0, 3.0]]))
     end
 
+  fun statsAndDistExtremeRegressions () =
+    let
+      (* Extreme Dist tails, quantiles, moments, overflow checks *)
+      val f412 = Dist.FisherF {df1 = 4.0, df2 = 12.0}
+      val f41 = Dist.FisherF {df1 = 4.0, df2 = 1.0}
+      val tHugeDf = Dist.StudentT {df = 1.0e10}
+      val tUltraDf = Dist.StudentT {df = 1.0e15}
+      val t5 = Dist.StudentT {df = 5.0}
+      val t10 = Dist.StudentT {df = 10.0}
+      val gSmall1 = Dist.GammaDist {shape = 0.2, rate = 1.0}
+      val gSmall2 = Dist.GammaDist {shape = 0.05, rate = 1.0}
+      val w5 = Dist.Weibull {shape = 5.0, scale = 1.0}
+      val wHuge = Dist.Weibull {shape = 1.0e8, scale = 1.0}
+      val uWide = Dist.Uniform {a = ~1.0e308, b = 1.0e308}
+
+      (* Scale-invariant Stats.summarize / cor / cov / ols / polyFit *)
+      val hugeVec = Vector.fromList [1.0e200, 2.0e200, 3.0e200]
+      val tinyVec = Vector.fromList [1.0e~200, 2.0e~200, 3.0e~200]
+      val sHuge = Stats.summarize hugeVec
+      val sTiny = Stats.summarize tinyVec
+      val bipolar308 = Vector.tabulate (100, fn i => if i < 50 then ~1.0e308 else 1.0e308)
+      val s308 = Stats.summarize bipolar308
+
+      val hugeX = Vector.fromList [1.0e200, 2.0e200, 3.0e200, 4.0e200]
+      val hugeY = Vector.fromList [3.0e200, 5.0e200, 7.0e200, 9.0e200]
+      val tinyX = Vector.fromList [1.0e~200, 2.0e~200, 3.0e~200, 4.0e~200]
+      val tinyY = Vector.fromList [3.0e~200, 5.0e~200, 7.0e~200, 9.0e~200]
+      val olsHuge = Stats.ols (hugeX, hugeY)
+      val olsTiny = Stats.ols (tinyX, tinyY)
+      val covMixed = Stats.covMatrix (Vector.fromList [hugeVec, tinyVec])
+      val corHuge = Stats.corMatrix (Vector.fromList [hugeX, hugeY])
+
+      val pxShift = Vector.fromList [~2.0, ~1.0, 0.0, 1.0, 2.0, 3.0]
+      val pyShift = Vector.map (fn x => 1.0e9 + 1.0e~3 * x * x) pxShift
+      val pfShift = Stats.polyFit 2 (pxShift, pyShift)
+
+      (* Histogram outlier cap & constant large values *)
+      val histOutlier = Vector.fromList [0.0, 1.0e~15, 2.0e~15, 3.0e~15, 1.0e10]
+      val hFd = Stats.histogram Stats.FreedmanDiaconis histOutlier
+      val hSc = Stats.histogram Stats.Scott histOutlier
+      val hConstBig = Stats.histogram (Stats.FixedBins 4) (Vector.fromList [1.0e20, 1.0e20, 1.0e20])
+      val hConstArea =
+        List.foldl (fn (i, acc) =>
+          acc + Vector.sub (#densities hConstBig, i)
+                * (Vector.sub (#edges hConstBig, i + 1) - Vector.sub (#edges hConstBig, i)))
+          0.0 (List.tabulate (Vector.length (#counts hConstBig), fn i => i))
+
+      (* KDE Sheather-Jones constant n>400 (previously Domain crash) & tiny scale *)
+      val const500 = Vector.tabulate (500, fn _ => 7.0)
+      val kdeConst = Stats.kde1d {
+        kernel = Stats.GaussianKernel,
+        bandwidth = Stats.SheatherJones,
+        gridSize = 20,
+        range = NONE
+      } const500
+      val tinyBimodal = Vector.tabulate (40, fn i =>
+        let val k = i mod 20
+        in (if i < 20 then ~4.0 else 4.0) * 1.0e~200 + (Real.fromInt k - 9.5) * 1.0e~201 end)
+      val kdeTinySj = Stats.kde1d {
+        kernel = Stats.GaussianKernel,
+        bandwidth = Stats.SheatherJones,
+        gridSize = 30,
+        range = NONE
+      } tinyBimodal
+
+      (* LOESS tied-distance neighborhood at x0 = 0.5 & non-finite eval *)
+      val tieX = Vector.fromList [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+      val tieY = Vector.fromList [10.0, 10.0, 10.0, 10.0, 10.0, 20.0, 20.0, 20.0, 20.0, 20.0]
+      val lTie = Stats.loess {span = 0.5, degree = 1, robustIters = 0} (tieX, tieY)
+      val lTieMid = #eval lTie 0.5
+      val lTieNan = #eval lTie (0.0 / 0.0)
+    in
+      check ("FisherF(4,12) cdf(1e305) = 1.0 (no NaN)", Real.== (Dist.cdf f412 1.0e305, 1.0));
+      check ("FisherF(4,12) logSf(1e305) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logSf f412 1.0e305, ~4205.1931362980396));
+      check ("FisherF(4,1) quantile(1-1e-15) finite & matches mpmath",
+        approxRel (1.0e~10, 0.0, Dist.quantile f41 (1.0 - 1.0e~15), 5.6340026676810196e29));
+      check ("StudentT(1e10) logSf(20) matches mpmath (no -inf)",
+        approxRel (1.0e~10, 0.0, Dist.logSf tHugeDf 20.0, ~203.91715135112188));
+      check ("StudentT(1e10) logPdf(0) matches mpmath (no lbeta cancellation)",
+        approxRel (1.0e~13, 0.0, Dist.logPdf tHugeDf 0.0, ~0.91893853322967274));
+      check ("StudentT(1e15) logSf(20) matches mpmath",
+        approxRel (1.0e~13, 0.0, Dist.logSf tUltraDf 20.0, ~203.91715537105708));
+      check ("StudentT(5) logPdf(1e200) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logPdf t5 1.0e200, ~2759.2424174446072));
+      check ("StudentT(5) logSf(1e200) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logSf t5 1.0e200, ~2300.3348367582322));
+      check ("StudentT(5) quantile(0.5 + 1e-10) matches mpmath",
+        approxRel (1.0e~13, 0.0, Dist.quantile t5 (0.5 + 1.0e~10), 2.6343057421036888e~10));
+      check ("StudentT(10) quantile(1e-12) accurate",
+        approxRel (1.0e~10, 0.0, Dist.quantile t10 1.0e~12, ~40.532096178643606));
+      check ("Gamma(0.2, 1) quantile(1e-4) accurate",
+        approxRel (1.0e~10, 0.0, Dist.quantile gSmall1 1.0e~4, 6.5254808434572324e~21));
+      check ("Gamma(0.05, 1) quantile(1e-15) accurate",
+        approxRel (1.0e~8, 0.0, Dist.quantile gSmall2 1.0e~15, 5.844632057286507e~301));
+      check ("Weibull(5, 1) logCdf(1e-100) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logCdf w5 1.0e~100, ~1151.2925464970228));
+      check ("Weibull(1e8, 1) variance positive & matches mpmath",
+        let val v = Option.valOf (Dist.variance wHuge)
+        in v > 0.0 andalso approxRel (1.0e~6, 0.0, v, 1.6449340238174553e~16) end);
+      check ("Uniform(-1e308, 1e308) mean=0 and cdf(0)=0.5",
+        approx (1.0e~14, Option.valOf (Dist.mean uWide), 0.0)
+        andalso approx (1.0e~14, Dist.cdf uWide 0.0, 0.5));
+
+      check ("summarize 1e200 scale-invariant",
+        approxRel (1.0e~14, 0.0, #mean sHuge, 2.0e200)
+        andalso approxRel (1.0e~14, 0.0, #sd sHuge, 1.0e200)
+        andalso approx (1.0e~14, #skewness sHuge, 0.0)
+        andalso approx (1.0e~14, #kurtosis sHuge, ~1.5));
+      check ("summarize 1e-200 scale-invariant",
+        approxRel (1.0e~14, 0.0, #mean sTiny, 2.0e~200)
+        andalso approxRel (1.0e~14, 0.0, #sd sTiny, 1.0e~200)
+        andalso approx (1.0e~14, #skewness sTiny, 0.0)
+        andalso approx (1.0e~14, #kurtosis sTiny, ~1.5));
+      check ("summarize 50x -1e308 + 50x +1e308 no overflow",
+        approx (1.0e~14, #mean s308, 0.0)
+        andalso approxRel (1.0e~12, 0.0, #sd s308, 1.005037815259212e308));
+      check ("corPearson 1e200 & 1e-200 exact 1.0",
+        approx (1.0e~14, Stats.corPearson (hugeX, hugeY), 1.0)
+        andalso approx (1.0e~14, Stats.corPearson (tinyX, tinyY), 1.0));
+      check ("covMatrix mixed 1e200 and 1e-200 exact 1.0",
+        approxRel (1.0e~14, 0.0, RealVector.sub (Vector.sub (covMixed, 0), 1), 1.0));
+      check ("corMatrix 1e200 exact 1.0",
+        approx (1.0e~14, RealVector.sub (Vector.sub (corHuge, 0), 1), 1.0));
+      check ("ols 1e200 & 1e-200 exact slope=2, intercept=1*scale, r^2=1",
+        approxRel (1.0e~13, 0.0, #slope olsHuge, 2.0)
+        andalso approxRel (1.0e~13, 0.0, #intercept olsHuge, 1.0e200)
+        andalso approx (1.0e~14, #rSquared olsHuge, 1.0)
+        andalso approxRel (1.0e~13, 0.0, #slope olsTiny, 2.0)
+        andalso approxRel (1.0e~13, 0.0, #intercept olsTiny, 1.0e~200)
+        andalso approx (1.0e~14, #rSquared olsTiny, 1.0));
+      check ("polyFit shifted 1e9 + 1e-3*x^2 accurate prediction",
+        approx (1.0e~11, #mean (#predict pfShift 2.0), 1.0e9 + 4.0e~3));
+      check ("histogram FD/Scott outlier caps cleanly at <= 10000 bins",
+        Vector.length (#counts hFd) <= 10000
+        andalso Vector.length (#counts hSc) <= 10000
+        andalso Vector.foldl (op +) 0 (#counts hFd) = 5);
+      check ("histogram constant 1e20 finite densities integrate to 1",
+        Vector.foldl (fn (d, ok) => ok andalso Real.isFinite d) true (#densities hConstBig)
+        andalso approx (1.0e~12, hConstArea, 1.0));
+      check ("kde1d SheatherJones constant n=500 finite",
+        Real.isFinite (#bw kdeConst) andalso #bw kdeConst > 0.0
+        andalso Vector.foldl (fn (d, ok) => ok andalso Real.isFinite d) true (#densities kdeConst));
+      check ("kde1d SheatherJones 1e-200 positive finite bw",
+        Real.isFinite (#bw kdeTinySj) andalso #bw kdeTinySj > 0.0 andalso #bw kdeTinySj < 1.0e~198);
+      check ("loess tied cluster at x0=0.5 returns midpoint 15.0 (not ys[0])",
+        approx (1.0e~12, #mean lTieMid, 15.0));
+      check ("loess non-finite x0 returns NaN",
+        Real.isNan (#mean lTieNan) andalso Real.isNan (#se lTieNan))
+    end
+
   val tests =
     Test.describe "stats/core/dist_stats"
       [Test.it "stats-error-and-limits" statsErrorAndLimits,
        Test.it "dist-all-ten-families" distAllTenFamilies,
        Test.it "stats-summary-quantiles-boxplot" statsSummaryQuantilesBoxplot,
        Test.it "stats-hist-kde-ecdf-qq" statsHistKdeEcdfQq,
-       Test.it "stats-ols-poly-loess-corr" statsOlsPolyLoessCorr]
+       Test.it "stats-ols-poly-loess-corr" statsOlsPolyLoessCorr,
+       Test.it "stats-and-dist-extreme-regressions" statsAndDistExtremeRegressions]
 end
 
 structure StatsCoreDistStatsTestsMain =

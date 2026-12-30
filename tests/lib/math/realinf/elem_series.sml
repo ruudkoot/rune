@@ -763,6 +763,100 @@ struct
       Expect.that ("c-evalDeriv.deriv-20", CB.overlaps (cEvDeriv, wantCDeriv))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* High-magnitude narrow balls for atan/asinh derivative lower-bound soundness *)
+      val x40 = BF.from2Exp (z 40)
+      val bigX40 = RB.fromMidRad (x40, M.one)
+      val atan40 = RE.atan 64 bigX40
+      val asinh40 = RE.asinh 64 bigX40
+      val atan40Lo = RE.atan 256 (RB.fromBigFloat (BF.sub (128, BF.ToNearestEven, x40, BF.one)))
+      val atan40Hi = RE.atan 256 (RB.fromBigFloat (BF.add (128, BF.ToNearestEven, x40, BF.one)))
+      val asinh40Lo = RE.asinh 256 (RB.fromBigFloat (BF.sub (128, BF.ToNearestEven, x40, BF.one)))
+      val asinh40Hi = RE.asinh 256 (RB.fromBigFloat (BF.add (128, BF.ToNearestEven, x40, BF.one)))
+
+      val x25 = BF.from2Exp (z 25)
+      val rad25 = BF.from2Exp (z 5)
+      val bigX25 = RB.fromMidRad (x25, M.from2Exp (z 5))
+      val atan25 = RE.atan 128 bigX25
+      val asinh25 = RE.asinh 128 bigX25
+      val atan25Lo = RE.atan 256 (RB.fromBigFloat (BF.sub (128, BF.ToNearestEven, x25, rad25)))
+      val atan25Hi = RE.atan 256 (RB.fromBigFloat (BF.add (128, BF.ToNearestEven, x25, rad25)))
+      val asinh25Lo = RE.asinh 256 (RB.fromBigFloat (BF.sub (128, BF.ToNearestEven, x25, rad25)))
+      val asinh25Hi = RE.asinh 256 (RB.fromBigFloat (BF.add (128, BF.ToNearestEven, x25, rad25)))
+
+      (* Asymptotic branches of asinhExact/acoshExact *)
+      val asinhAsymp = RE.asinh 40 (RB.fromBigFloat x40)
+      val acoshAsymp = RE.acosh 40 (RB.fromBigFloat x40)
+      val asinhRef = RE.asinh 256 (RB.fromBigFloat x40)
+      val acoshRef = RE.acosh 256 (RB.fromBigFloat x40)
+
+      (* atanh/acoth very close to +-1 *)
+      val near1Below = RB.fromMidRad (BF.sub (200, BF.ToNearestEven, BF.one, BF.from2Exp (z ~150)), M.from2Exp (z ~151))
+      val near1Above = RB.fromMidRad (BF.add (200, BF.ToNearestEven, BF.one, BF.from2Exp (z ~150)), M.from2Exp (z ~151))
+      val rAtanh = RE.atanh 64 near1Below
+      val rAcoth = RE.acoth 64 near1Above
+
+      (* Huge-exponent crash/DoS regressions *)
+      val exp2Huge = RE.exp2 64 (RB.fromBigFloat (BF.from2Exp (z 2000000)))
+      val exp10Wide = RE.exp10 64 (RB.fromMidRad (BF.neg (BF.from2Exp (z 10000000)), M.from2Exp (z 10000000)))
+      val hugeExpY = RB.fromBigFloat (BF.from2Exp (IntInf.<< (z 1, 0w65)))
+      val powHuge = RE.pow 64 (RB.fromInt 2, hugeExpY)
+      val cPowHuge = CE.pow 64 (CB.fromInt 2, CB.fromRealBall hugeExpY)
+
+      (* ComplexElem.agm symmetry & Cox optimal limit on b/a < -1 *)
+      val agm1m4 = CE.agm 128 (CB.one, CB.fromInt ~4)
+      val agmm41 = CE.agm 128 (CB.fromInt ~4, CB.one)
+      val coxRe = "-0.97570693899813361651320919556629990773834495036827013925848131992529147977631524161115879435041736154184616321749980360730011319727028484811995227586746612692948819"
+      val coxIm = "-1.11199573710902258003493870946333629114357289887444325634394560766242513154295211457358876287146852287746829584769594469972805104368282328333536893202521707166860046"
+      val agmm14 = CE.agm 128 (CB.fromInt ~1, CB.fromInt 4)
+      val agm4m1 = CE.agm 128 (CB.fromInt 4, CB.fromInt ~1)
+
+      (* BallSeries reversion & leading-zero sqrt regressions *)
+      val nonZeroF0 = RB.fromMidRad (BF.zero, M.fromReal 0.01)
+      val badRevR = BS.realRevert 64 (4, BS.realFromList [nonZeroF0, RB.one, RB.one])
+      val badRevC = BS.complexRevert 64 (4, BS.complexFromList [CB.fromRealBall nonZeroF0, CB.one, CB.one])
+      val sqrtShift5 = BS.realSqrt 64 (3, BS.realFromList [RB.zero, RB.zero, RB.fromInt 4, RB.fromInt 4, RB.one])
+      val sqrtShift3 = BS.realSqrt 64 (2, BS.realFromList [RB.zero, RB.zero, RB.fromInt 4])
+      val sqrtNeg0 = BS.realSqrt 64 (3, BS.realFromList [RB.fromInt ~4, RB.one])
+      val sqrtNeg2 = BS.realSqrt 64 (3, BS.realFromList [RB.zero, RB.zero, RB.fromInt ~4, RB.one])
+    in
+      Expect.that ("atan-2p40-contains-endpoints",
+        RB.isFinite atan40 andalso RB.contains (atan40, atan40Lo) andalso RB.contains (atan40, atan40Hi));
+      Expect.that ("asinh-2p40-contains-endpoints",
+        RB.isFinite asinh40 andalso RB.contains (asinh40, asinh40Lo) andalso RB.contains (asinh40, asinh40Hi));
+      Expect.that ("atan-2p25-contains-endpoints",
+        RB.isFinite atan25 andalso RB.contains (atan25, atan25Lo) andalso RB.contains (atan25, atan25Hi));
+      Expect.that ("asinh-2p25-contains-endpoints",
+        RB.isFinite asinh25 andalso RB.contains (asinh25, asinh25Lo) andalso RB.contains (asinh25, asinh25Hi));
+      Expect.that ("asinh-asymp-overlaps", RB.isFinite asinhAsymp andalso RB.overlaps (asinhAsymp, asinhRef));
+      Expect.that ("acosh-asymp-overlaps", RB.isFinite acoshAsymp andalso RB.overlaps (acoshAsymp, acoshRef));
+
+      Expect.that ("atanh-near1-finite-accurate",
+        RB.isFinite rAtanh andalso RB.overlaps (rAtanh, Option.valOf (RB.fromString 64 "52.33261213227587086")));
+      Expect.that ("acoth-near1-finite-accurate",
+        RB.isFinite rAcoth andalso RB.overlaps (rAcoth, Option.valOf (RB.fromString 64 "52.33261213227587086")));
+
+      Expect.that ("exp2-huge-indet", not (RB.isFinite exp2Huge));
+      Expect.that ("exp10-wide-sound", not (RB.isFinite exp10Wide) orelse RB.contains (exp10Wide, RB.one));
+      Expect.that ("pow-huge-exp-indet", not (RB.isFinite powHuge));
+      Expect.that ("cpow-huge-exp-indet", not (CB.isFinite cPowHuge));
+
+      Expect.that ("agm-1-neg4-symmetric", CB.isFinite agm1m4 andalso CB.isFinite agmm41 andalso CB.overlaps (agm1m4, agmm41));
+      expectCBMatchRef ("agm-1-neg4-cox", 128, 100, agm1m4, coxRe, coxIm);
+      expectCBMatchRef ("agm-neg4-1-cox", 128, 100, agmm41, coxRe, coxIm);
+      Expect.that ("agm-neg1-4-symmetric", CB.isFinite agmm14 andalso CB.isFinite agm4m1 andalso CB.overlaps (agmm14, agm4m1));
+
+      Expect.that ("realRevert-nonzero-f0-indet",
+        not (RB.isFinite (BS.realCoeff (badRevR, 0))) andalso not (RB.isFinite (BS.realCoeff (badRevR, 1))));
+      Expect.that ("complexRevert-nonzero-f0-indet",
+        not (CB.isFinite (BS.complexCoeff (badRevC, 0))) andalso not (CB.isFinite (BS.complexCoeff (badRevC, 1))));
+      checkRealSeriesRats ("sqrt-shift5", sqrtShift5, [R.zero, R.fromInt 2, R.one]);
+      checkRealSeriesRats ("sqrt-shift3", sqrtShift3, [R.zero, R.fromInt 2]);
+      Expect.that ("sqrt-neg0-indet", not (RB.isFinite (BS.realCoeff (sqrtNeg0, 0))));
+      Expect.that ("sqrt-neg2-indet", not (RB.isFinite (BS.realCoeff (sqrtNeg2, 0))))
+    end
+
   val tests =
     Test.describe "realinf/elem_series"
       [Test.it "realelem/exp-ln-pow-agm" testRealElemExpLogPowAgm,
@@ -771,7 +865,8 @@ struct
        Test.it "complexelem/values-and-identities" testComplexElemValues,
        Test.it "complexelem/branch-cuts" testComplexElemBranchCuts,
        Test.it "ballseries/real" testBallSeriesReal,
-       Test.it "ballseries/complex" testBallSeriesComplex]
+       Test.it "ballseries/complex" testBallSeriesComplex,
+       Test.it "audit/regressions" testAuditRegressions]
 end
 
 structure ElemSeriesTestMain = Main (struct val name = "realinf/elem_series" val tests = ElemSeriesTest.tests end)

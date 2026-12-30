@@ -928,6 +928,13 @@
     },
     {
      "kind": "val",
+     "name": "hasPartialData",
+     "spec": "val hasPartialData : engine -> bool",
+     "doc": "`hasPartialData e` is `true` iff incomplete record or handshake bytes remain buffered in `e`.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-haspartialdata"
+    },
+    {
+     "kind": "val",
      "name": "connectionInfo",
      "spec": "val connectionInfo : engine -> TlsTypes.connection_info option",
      "doc": "`connectionInfo e` returns `SOME info` once established, or `NONE` during handshake.\n\n",

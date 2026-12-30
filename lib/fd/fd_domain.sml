@@ -338,25 +338,41 @@ struct
     else if c = one then d
     else if c = negOne then neg d
     else if IntInf.> (c, zero) then
-      fromIntervals (List.map (fn (lo, hi) => (boundScalePos (c, lo), boundScalePos (c, hi))) d)
+      List.map (fn (lo, hi) => (boundScalePos (c, lo), boundScalePos (c, hi))) d
     else
       scale (IntInf.~ c, neg d)
 
+  fun lenAtMost (xs : 'a list, lim : int) : int option =
+    let
+      fun go ([], n) = SOME n
+        | go (_ :: rest, n) = if n >= lim then NONE else go (rest, n + 1)
+    in
+      go (xs, 0)
+    end
+
   fun add (a : t, b : t) : t =
     if isEmpty a orelse isEmpty b then empty
-    else if List.length a * List.length b <= 32 then
-      let
-        val pairs =
-          List.concat
-            (List.map
-               (fn (l1, h1) =>
-                  List.map (fn (l2, h2) => (boundAddLo (l1, l2), boundAddHi (h1, h2))) b)
-               a)
-      in
-        fromIntervals pairs
-      end
     else
-      interval (boundAddLo (min a, min b), boundAddHi (max a, max b))
+      let
+        val small =
+          case (lenAtMost (a, 32), lenAtMost (b, 32)) of
+            (SOME la, SOME lb) => la * lb <= 32
+          | _ => false
+      in
+        if small then
+          let
+            val pairs =
+              List.concat
+                (List.map
+                   (fn (l1, h1) =>
+                      List.map (fn (l2, h2) => (boundAddLo (l1, l2), boundAddHi (h1, h2))) b)
+                   a)
+          in
+            fromIntervals pairs
+          end
+        else
+          interval (boundAddLo (min a, min b), boundAddHi (max a, max b))
+      end
 
   fun sub (a : t, b : t) : t = add (a, neg b)
 

@@ -66,7 +66,74 @@ struct
         metadataProps = #metadataProps m
       }
 
-  (* ---- Topological Sort ---- *)
+  (* ---- Subgraph Reference Analysis & Topological Sort ---- *)
+
+  fun collectGraphValueRefs (gr : Onnx.graph) : StringSet.set =
+    let
+      fun walkNode (nd : Onnx.node, acc : StringSet.set) : StringSet.set =
+        let
+          val acc1 = List.foldl (fn (s, a) => if s = "" then a else StringSet.add (a, s)) acc (#input nd)
+        in
+          List.foldl (fn (at, a) =>
+            case #value at of
+              Onnx.AttrGraph sg => StringSet.union (a, collectGraphValueRefs sg)
+            | Onnx.AttrGraphs sgs =>
+                List.foldl (fn (sg, sacc) => StringSet.union (sacc, collectGraphValueRefs sg)) a sgs
+            | _ => a) acc1 (#attribute nd)
+        end
+    in
+      List.foldl walkNode
+        (List.foldl (fn (vi, a) => StringSet.add (a, #name vi)) StringSet.empty (#output gr))
+        (#node gr)
+    end
+
+  fun collectGraphFreeRefs (gr : Onnx.graph) : StringSet.set =
+    let
+      val refs = collectGraphValueRefs gr
+      val locals0 =
+        List.foldl (fn (vi, a) => if #name vi = "" then a else StringSet.add (a, #name vi))
+          StringSet.empty (#input gr)
+      val locals1 =
+        List.foldl (fn (tp, a) => if #name tp = "" then a else StringSet.add (a, #name tp))
+          locals0 (#initializer gr)
+      val locals =
+        List.foldl (fn (nd, a) =>
+          List.foldl (fn (oName, s) => if oName = "" then s else StringSet.add (s, oName)) a (#output nd))
+          locals1 (#node gr)
+    in
+      StringSet.difference (refs, locals)
+    end
+
+  fun collectNodeSubgraphFreeRefs (nd : Onnx.node) : StringSet.set =
+    List.foldl (fn (at, a) =>
+      case #value at of
+        Onnx.AttrGraph sg => StringSet.union (a, collectGraphFreeRefs sg)
+      | Onnx.AttrGraphs sgs =>
+          List.foldl (fn (sg, sacc) => StringSet.union (sacc, collectGraphFreeRefs sg)) a sgs
+      | _ => a) StringSet.empty (#attribute nd)
+
+  fun isStdDomain (nd : Onnx.node) : bool =
+    #domain nd = "" orelse #domain nd = "ai.onnx"
+
+  fun safeIntInfToInt (x : IntInf.int) : int option =
+    SOME (IntInf.toInt x) handle Overflow => NONE
+
+  fun sliceShapeRange (attrs : Onnx.attribute list, r : int) : int * int =
+    let
+      val rInf = IntInf.fromInt r
+      val zero = IntInf.fromInt 0
+      val stRaw = getAttrInt (attrs, "start", zero)
+      val stAdj = if IntInf.< (stRaw, zero) then IntInf.+ (stRaw, rInf) else stRaw
+      val stClamped = IntInf.toInt (IntInf.max (zero, IntInf.min (rInf, stAdj)))
+      val enClamped =
+        case findAttr (attrs, "end") of
+          SOME (Onnx.AttrInt enRaw) =>
+            let val enAdj = if IntInf.< (enRaw, zero) then IntInf.+ (enRaw, rInf) else enRaw
+            in IntInf.toInt (IntInf.max (zero, IntInf.min (rInf, enAdj))) end
+        | _ => r
+    in
+      (stClamped, Int.max (0, enClamped - stClamped))
+    end
 
   fun toposort (g : Onnx.graph) : Onnx.graph =
     let
@@ -107,13 +174,18 @@ struct
       val adj = Array.array (nCount, ([] : int list))
       val () =
         listAppi (fn (dstIdx, nd) =>
-          List.app (fn inName =>
-            if inName = "" then ()
-            else
-              case StringMap.find (prodMap, inName) of
-                NONE => ()
-              | SOME srcIdx => Array.update (adj, srcIdx, dstIdx :: Array.sub (adj, srcIdx)))
-            (#input nd)) nodes
+          let
+            fun addDep inName =
+              if inName = "" then ()
+              else
+                case StringMap.find (prodMap, inName) of
+                  NONE => ()
+                | SOME srcIdx => Array.update (adj, srcIdx, dstIdx :: Array.sub (adj, srcIdx))
+            val () = List.app addDep (#input nd)
+            val subRefs = collectNodeSubgraphFreeRefs nd
+          in
+            StringSet.app addDep subRefs
+          end) nodes
       val order =
         case DigraphOrder.topoSortInt (nCount, fn u => Array.sub (adj, u)) of
           DigraphOrder.TopoOrder ord => ord
@@ -303,26 +375,28 @@ struct
       fun convOutDim (inDim : Onnx.dim, k : IntInf.int, stride : IntInf.int,
                       padBeg : IntInf.int, padEnd : IntInf.int, dil : IntInf.int,
                       autoPad : string, ceilMode : bool) : Onnx.dim =
-        case inDim of
-          Onnx.DimValue n =>
-            let
-              val effK = IntInf.+ (IntInf.* (dil, IntInf.- (k, IntInf.fromInt 1)), IntInf.fromInt 1)
-            in
-              if autoPad = "SAME_UPPER" orelse autoPad = "SAME_LOWER" then
-                Onnx.DimValue (IntInf.div (IntInf.- (IntInf.+ (n, stride), IntInf.fromInt 1), stride))
-              else
-                let
-                  val num = IntInf.- (IntInf.+ (IntInf.+ (n, padBeg), padEnd), effK)
-                  val q =
-                    if ceilMode then
-                      IntInf.div (IntInf.+ (num, IntInf.- (stride, IntInf.fromInt 1)), stride)
-                    else
-                      IntInf.div (num, stride)
-                in
-                  Onnx.DimValue (IntInf.+ (q, IntInf.fromInt 1))
-                end
-            end
-        | _ => Onnx.DimUnknown
+        if IntInf.<= (stride, IntInf.fromInt 0) then Onnx.DimUnknown
+        else
+          case inDim of
+            Onnx.DimValue n =>
+              let
+                val effK = IntInf.+ (IntInf.* (dil, IntInf.- (k, IntInf.fromInt 1)), IntInf.fromInt 1)
+              in
+                if autoPad = "SAME_UPPER" orelse autoPad = "SAME_LOWER" then
+                  Onnx.DimValue (IntInf.div (IntInf.- (IntInf.+ (n, stride), IntInf.fromInt 1), stride))
+                else
+                  let
+                    val num = IntInf.- (IntInf.+ (IntInf.+ (n, padBeg), padEnd), effK)
+                    val q =
+                      if ceilMode then
+                        IntInf.div (IntInf.+ (num, IntInf.- (stride, IntInf.fromInt 1)), stride)
+                      else
+                        IntInf.div (num, stride)
+                  in
+                    Onnx.DimValue (IntInf.+ (q, IntInf.fromInt 1))
+                  end
+              end
+          | _ => Onnx.DimUnknown
 
       fun nthOr (xs : 'a list, i : int, default : 'a) : 'a =
         if i >= 0 andalso i < List.length xs then List.nth (xs, i) else default
@@ -377,14 +451,17 @@ struct
                 (case firstType () of
                    SOME (_, shp) =>
                      let
-                       val toCode = IntInf.toInt (getAttrInt (attrs, "to", IntInf.fromInt 0))
-                       val dt = Onnx.dataTypeFromInt toCode handle E.NnError _ => Onnx.DT_UNDEFINED
+                       val dt =
+                         case safeIntInfToInt (getAttrInt (attrs, "to", IntInf.fromInt 0)) of
+                           SOME toCode => (Onnx.dataTypeFromInt toCode handle E.NnError _ => Onnx.DT_UNDEFINED)
+                         | NONE => Onnx.DT_UNDEFINED
                      in setOut (0, SOME (mkTensorType (dt, shp))) end
                  | NONE => ())
             | "Shape" =>
                 (case firstType () of
                    SOME (_, SOME shp) =>
-                     setOut (0, SOME (mkTensorType (Onnx.DT_INT64, SOME [Onnx.DimValue (IntInf.fromInt (List.length shp))])))
+                     let val (_, sliceLen) = sliceShapeRange (attrs, List.length shp)
+                     in setOut (0, SOME (mkTensorType (Onnx.DT_INT64, SOME [Onnx.DimValue (IntInf.fromInt sliceLen)]))) end
                  | SOME (_, NONE) =>
                      setOut (0, SOME (mkTensorType (Onnx.DT_INT64, SOME [Onnx.DimUnknown])))
                  | NONE => ())
@@ -543,6 +620,7 @@ struct
                          case getAttrInts (attrs, "output_padding") of
                            SOME xs => xs
                          | NONE => List.tabulate (rank, fn _ => IntInf.fromInt 0)
+                       val autoPad = getAttrString (attrs, "auto_pad", "NOTSET")
                        val spOut =
                          case getAttrInts (attrs, "output_shape") of
                            SOME os => List.map Onnx.DimValue os
@@ -557,7 +635,12 @@ struct
                                      val pB = nthOr (pads, i, IntInf.fromInt 0)
                                      val pE = nthOr (pads, rank + i, IntInf.fromInt 0)
                                      val opad = nthOr (outPads, i, IntInf.fromInt 0)
-                                     val v = s * (n - 1) + opad + ((k - 1) * d + 1) - pB - pE
+                                     val v =
+                                       if autoPad = "SAME_UPPER" orelse autoPad = "SAME_LOWER" then
+                                         IntInf.* (n, s)
+                                       else
+                                         IntInf.- (IntInf.- (IntInf.+ (IntInf.+ (IntInf.* (s, IntInf.- (n, IntInf.fromInt 1)), opad),
+                                           IntInf.+ (IntInf.* (IntInf.- (k, IntInf.fromInt 1), d), IntInf.fromInt 1)), pB), pE)
                                    in Onnx.DimValue v end
                                | _ => Onnx.DimUnknown)
                      in
@@ -687,16 +770,23 @@ struct
                    SOME (dt, SOME shp) =>
                      let
                        val r = List.length shp
-                       val outShp =
+                       val outShpOpt =
                          case getAttrInts (attrs, "perm") of
-                           NONE => List.rev shp
+                           NONE => SOME (List.rev shp)
                          | SOME ps =>
-                             List.map (fn p =>
-                               let val idx = IntInf.toInt p
-                               in nthOr (shp, idx, Onnx.DimUnknown) end) ps
+                             let
+                               val idxOpts = List.map safeIntInfToInt ps
+                             in
+                               if List.all Option.isSome idxOpts then
+                                 SOME (List.map (fn opt => nthOr (shp, Option.valOf opt, Onnx.DimUnknown)) idxOpts)
+                               else NONE
+                             end
                      in
-                       if List.length outShp = r then setOut (0, SOME (mkTensorType (dt, SOME outShp)))
-                       else setOut (0, SOME (mkTensorType (dt, NONE)))
+                       case outShpOpt of
+                         SOME outShp =>
+                           if List.length outShp = r then setOut (0, SOME (mkTensorType (dt, SOME outShp)))
+                           else setOut (0, SOME (mkTensorType (dt, NONE)))
+                       | NONE => setOut (0, SOME (mkTensorType (dt, NONE)))
                      end
                  | SOME (dt, NONE) => setOut (0, SOME (mkTensorType (dt, NONE)))
                  | NONE => ())
@@ -705,11 +795,19 @@ struct
                    SOME (dt, SOME shp) =>
                      let
                        val r = List.length shp
-                       val ax = normalizeAxis (IntInf.toInt (getAttrInt (attrs, "axis", IntInf.fromInt 1)), r)
-                       val d0 = List.foldl dimMul (Onnx.DimValue (IntInf.fromInt 1)) (List.take (shp, Int.max (0, Int.min (r, ax))))
-                       val d1 = List.foldl dimMul (Onnx.DimValue (IntInf.fromInt 1)) (List.drop (shp, Int.max (0, Int.min (r, ax))))
                      in
-                       setOut (0, SOME (mkTensorType (dt, SOME [d0, d1])))
+                       case safeIntInfToInt (getAttrInt (attrs, "axis", IntInf.fromInt 1)) of
+                         SOME rawAx =>
+                           let
+                             val ax = normalizeAxis (rawAx, r)
+                             val k = Int.max (0, Int.min (r, ax))
+                             val d0 = List.foldl dimMul (Onnx.DimValue (IntInf.fromInt 1)) (List.take (shp, k))
+                             val d1 = List.foldl dimMul (Onnx.DimValue (IntInf.fromInt 1)) (List.drop (shp, k))
+                           in
+                             setOut (0, SOME (mkTensorType (dt, SOME [d0, d1])))
+                           end
+                       | NONE =>
+                           setOut (0, SOME (mkTensorType (dt, SOME [Onnx.DimUnknown, Onnx.DimUnknown])))
                      end
                  | SOME (dt, NONE) => setOut (0, SOME (mkTensorType (dt, SOME [Onnx.DimUnknown, Onnx.DimUnknown])))
                  | NONE => ())
@@ -722,19 +820,24 @@ struct
                          case #input nd of
                            _ :: axName :: _ => StringMap.find (!constIntMap, axName)
                          | _ => getAttrInts (attrs, "axes")
-                       val outShp =
+                       val outShpOpt =
                          case axesOpt of
                            SOME axs =>
-                             let val normAxs = List.map (fn a => normalizeAxis (IntInf.toInt a, r)) axs
+                             let val axOpts = List.map safeIntInfToInt axs
                              in
-                               List.mapPartial (fn (i, d) =>
-                                 if List.exists (fn a => a = i) normAxs then NONE else SOME d)
-                                 (List.tabulate (r, fn i => (i, List.nth (shp, i))))
+                               if List.all Option.isSome axOpts then
+                                 let val normAxs = List.map (fn a => normalizeAxis (Option.valOf a, r)) axOpts
+                                 in
+                                   SOME (List.mapPartial (fn (i, d) =>
+                                     if List.exists (fn a => a = i) normAxs then NONE else SOME d)
+                                     (List.tabulate (r, fn i => (i, List.nth (shp, i)))))
+                                 end
+                               else NONE
                              end
                          | NONE =>
-                             List.filter (fn Onnx.DimValue 1 => false | _ => true) shp
+                             SOME (List.filter (fn Onnx.DimValue 1 => false | _ => true) shp)
                      in
-                       setOut (0, SOME (mkTensorType (dt, SOME outShp)))
+                       setOut (0, SOME (mkTensorType (dt, outShpOpt)))
                      end
                  | SOME (dt, NONE) => setOut (0, SOME (mkTensorType (dt, NONE)))
                  | NONE => ())
@@ -750,18 +853,24 @@ struct
                        case axesOpt of
                          SOME axs =>
                            let
-                             val newRank = List.length shp + List.length axs
-                             val normAxs = List.map (fn a => normalizeAxis (IntInf.toInt a, newRank)) axs
-                             fun build (i, rem) =
-                               if i >= newRank then []
-                               else if List.exists (fn a => a = i) normAxs then
-                                 Onnx.DimValue (IntInf.fromInt 1) :: build (i + 1, rem)
-                               else
-                                 case rem of
-                                   d :: ds => d :: build (i + 1, ds)
-                                 | [] => Onnx.DimUnknown :: build (i + 1, [])
+                             val axOpts = List.map safeIntInfToInt axs
                            in
-                             setOut (0, SOME (mkTensorType (dt, SOME (build (0, shp)))))
+                             if List.all Option.isSome axOpts then
+                               let
+                                 val newRank = List.length shp + List.length axs
+                                 val normAxs = List.map (fn a => normalizeAxis (Option.valOf a, newRank)) axOpts
+                                 fun build (i, rem) =
+                                   if i >= newRank then []
+                                   else if List.exists (fn a => a = i) normAxs then
+                                     Onnx.DimValue (IntInf.fromInt 1) :: build (i + 1, rem)
+                                   else
+                                     case rem of
+                                       d :: ds => d :: build (i + 1, ds)
+                                     | [] => Onnx.DimUnknown :: build (i + 1, [])
+                               in
+                                 setOut (0, SOME (mkTensorType (dt, SOME (build (0, shp)))))
+                               end
+                             else setOut (0, SOME (mkTensorType (dt, NONE)))
                            end
                        | NONE => setOut (0, SOME (mkTensorType (dt, NONE)))
                      end
@@ -772,22 +881,28 @@ struct
                    SOME (dt, SOME shp0) :: _ =>
                      let
                        val r = List.length shp0
-                       val ax = normalizeAxis (IntInf.toInt (getAttrInt (attrs, "axis", IntInf.fromInt 0)), r)
+                       val axOpt = safeIntInfToInt (getAttrInt (attrs, "axis", IntInf.fromInt 0))
                        val allShps =
                          List.map (fn SOME (_, SOME s) => SOME s | _ => NONE) inTypes
                      in
-                       if List.all Option.isSome allShps then
-                         let
-                           val shps = List.map Option.valOf allShps
-                           val sumAx =
-                             List.foldl (fn (s, acc) => dimAdd (acc, nthOr (s, ax, Onnx.DimUnknown)))
-                               (Onnx.DimValue (IntInf.fromInt 0)) shps
-                           val outShp =
-                             List.tabulate (r, fn i => if i = ax then sumAx else List.nth (shp0, i))
-                         in
-                           setOut (0, SOME (mkTensorType (dt, SOME outShp)))
-                         end
-                       else setOut (0, SOME (mkTensorType (dt, NONE)))
+                       case axOpt of
+                         SOME rawAx =>
+                           let val ax = normalizeAxis (rawAx, r)
+                           in
+                             if ax >= 0 andalso ax < r andalso List.all Option.isSome allShps then
+                               let
+                                 val shps = List.map Option.valOf allShps
+                                 val sumAx =
+                                   List.foldl (fn (s, acc) => dimAdd (acc, nthOr (s, ax, Onnx.DimUnknown)))
+                                     (Onnx.DimValue (IntInf.fromInt 0)) shps
+                                 val outShp =
+                                   List.tabulate (r, fn i => if i = ax then sumAx else List.nth (shp0, i))
+                               in
+                                 setOut (0, SOME (mkTensorType (dt, SOME outShp)))
+                               end
+                             else setOut (0, SOME (mkTensorType (dt, NONE)))
+                           end
+                       | NONE => setOut (0, SOME (mkTensorType (dt, NONE)))
                      end
                  | SOME (dt, NONE) :: _ => setOut (0, SOME (mkTensorType (dt, NONE)))
                  | _ => ())
@@ -796,10 +911,17 @@ struct
                    [SOME (dt, SOME dataShp), SOME (_, SOME idxShp)] =>
                      let
                        val r = List.length dataShp
-                       val ax = normalizeAxis (IntInf.toInt (getAttrInt (attrs, "axis", IntInf.fromInt 0)), r)
-                       val outShp = List.take (dataShp, ax) @ idxShp @ List.drop (dataShp, ax + 1)
                      in
-                       setOut (0, SOME (mkTensorType (dt, SOME outShp)))
+                       case safeIntInfToInt (getAttrInt (attrs, "axis", IntInf.fromInt 0)) of
+                         SOME rawAx =>
+                           let val ax = normalizeAxis (rawAx, r)
+                           in
+                             if ax >= 0 andalso ax < r then
+                               let val outShp = List.take (dataShp, ax) @ idxShp @ List.drop (dataShp, ax + 1)
+                               in setOut (0, SOME (mkTensorType (dt, SOME outShp))) end
+                             else setOut (0, SOME (mkTensorType (dt, NONE)))
+                           end
+                       | NONE => setOut (0, SOME (mkTensorType (dt, NONE)))
                      end
                  | SOME (dt, _) :: _ => setOut (0, SOME (mkTensorType (dt, NONE)))
                  | _ => ())
@@ -869,23 +991,36 @@ struct
                                case #input nd of
                                  _ :: axName :: _ => StringMap.find (!constIntMap, axName)
                                | _ => getAttrInts (attrs, "axes")
-                           val outShp =
+                           val outShpOpt =
                              case axesOpt of
                                NONE =>
-                                 if getAttrInt (attrs, "noop_with_empty_axes", IntInf.fromInt 0) <> IntInf.fromInt 0 then shp
-                                 else if keepdims then List.map (fn _ => Onnx.DimValue (IntInf.fromInt 1)) shp
-                                 else []
+                                 if getAttrInt (attrs, "noop_with_empty_axes", IntInf.fromInt 0) <> IntInf.fromInt 0 then
+                                   SOME shp
+                                 else if keepdims then
+                                   SOME (List.map (fn _ => Onnx.DimValue (IntInf.fromInt 1)) shp)
+                                 else SOME []
+                             | SOME [] =>
+                                 if getAttrInt (attrs, "noop_with_empty_axes", IntInf.fromInt 0) <> IntInf.fromInt 0 then
+                                   SOME shp
+                                 else if keepdims then
+                                   SOME (List.map (fn _ => Onnx.DimValue (IntInf.fromInt 1)) shp)
+                                 else SOME []
                              | SOME axs =>
-                                 let val norm = List.map (fn a => normalizeAxis (IntInf.toInt a, r)) axs
+                                 let val axOpts = List.map safeIntInfToInt axs
                                  in
-                                   List.mapPartial (fn (i, d) =>
-                                     if List.exists (fn a => a = i) norm then
-                                       if keepdims then SOME (Onnx.DimValue (IntInf.fromInt 1)) else NONE
-                                     else SOME d)
-                                     (List.tabulate (r, fn i => (i, List.nth (shp, i))))
+                                   if List.all Option.isSome axOpts then
+                                     let val norm = List.map (fn a => normalizeAxis (Option.valOf a, r)) axOpts
+                                     in
+                                       SOME (List.mapPartial (fn (i, d) =>
+                                         if List.exists (fn a => a = i) norm then
+                                           if keepdims then SOME (Onnx.DimValue (IntInf.fromInt 1)) else NONE
+                                         else SOME d)
+                                         (List.tabulate (r, fn i => (i, List.nth (shp, i)))))
+                                     end
+                                   else NONE
                                  end
                          in
-                           setOut (0, SOME (mkTensorType (outDt, SOME outShp)))
+                           setOut (0, SOME (mkTensorType (outDt, outShpOpt)))
                          end
                      | SOME (dt, NONE) =>
                          let val outDt = if opT = "ArgMax" orelse opT = "ArgMin" then Onnx.DT_INT64 else dt
@@ -1048,85 +1183,139 @@ struct
               fun getC nm = StringMap.find (!constMap, nm)
               fun smallEnough (d : DynTensor.t) : bool =
                 IntInf.<= (IntInf.fromInt (DynTensor.size d), maxFoldElements)
+              fun bcastFoldOk (da : DynTensor.t, db : DynTensor.t) : bool =
+                let
+                  val s1 = DynTensor.shape da
+                  val s2 = DynTensor.shape db
+                  val n1 = List.length s1
+                  val n2 = List.length s2
+                  val n = Int.max (n1, n2)
+                  val p1 = List.tabulate (n - n1, fn _ => 1) @ s1
+                  val p2 = List.tabulate (n - n2, fn _ => 1) @ s2
+                  fun loop ([], [], acc) = IntInf.<= (acc, maxFoldElements)
+                    | loop (a :: ra, b :: rb, acc) =
+                        let
+                          val dOpt =
+                            if a = b then SOME a
+                            else if a = 1 then SOME b
+                            else if b = 1 then SOME a
+                            else NONE
+                        in
+                          case dOpt of
+                            NONE => false
+                          | SOME d =>
+                              if d = 0 then loop (ra, rb, IntInf.fromInt 0)
+                              else
+                                let val next = IntInf.* (acc, IntInf.fromInt d)
+                                in
+                                  if IntInf.> (next, maxFoldElements) then false
+                                  else loop (ra, rb, next)
+                                end
+                        end
+                    | loop _ = false
+                in
+                  loop (p1, p2, IntInf.fromInt 1)
+                end
+              fun allUnique (xs : int list) : bool =
+                let
+                  fun go [] = true
+                    | go (x :: rest) = not (List.exists (fn y => y = x) rest) andalso go rest
+                in
+                  go xs
+                end
             in
-              if #opType nd' = "Constant" then
+              if #opType nd' = "Constant" andalso isStdDomain nd' then
                 (case (outName, constantNodeToDyn nd') of
                    ("", _) => nd'
                  | (nm, SOME d) => (constMap := StringMap.insert (!constMap, nm, d); nd')
                  | _ => nd')
-              else if outName = "" then nd'
+              else if outName = "" orelse not (isStdDomain nd') then nd'
               else
                 case (#opType nd', #input nd') of
                   ("Identity", [x]) =>
                     (case getC x of SOME d => mkConstNode (nd', outName, d) | NONE => nd')
                 | ("Shape", [x]) =>
-                    (case StringMap.find (!shapeMap, x) of
-                       SOME shp =>
-                         let
-                           val d = DynTensor.I64 (Tensor.fromList TensorDtype.i64
-                             ([List.length shp], List.map Int64.fromInt shp))
-                         in mkConstNode (nd', outName, d) end
-                     | NONE =>
-                         (case getC x of
-                            SOME dx =>
-                              let
-                                val shp = DynTensor.shape dx
-                                val d = DynTensor.I64 (Tensor.fromList TensorDtype.i64
-                                  ([List.length shp], List.map Int64.fromInt shp))
-                              in mkConstNode (nd', outName, d) end
-                          | NONE => nd'))
+                    let
+                      val shpOpt =
+                        case StringMap.find (!shapeMap, x) of
+                          SOME shp => SOME shp
+                        | NONE => Option.map DynTensor.shape (getC x)
+                    in
+                      case shpOpt of
+                        SOME shp =>
+                          let
+                            val (st, len) = sliceShapeRange (attrs, List.length shp)
+                            val subShp = List.take (List.drop (shp, st), len)
+                            val d = DynTensor.I64 (Tensor.fromList TensorDtype.i64
+                              ([len], List.map Int64.fromInt subShp))
+                          in mkConstNode (nd', outName, d) end
+                      | NONE => nd'
+                    end
                 | ("Cast", [x]) =>
                     (case getC x of
                        SOME d =>
                          let
-                           val toCode = IntInf.toInt (getAttrInt (attrs, "to", IntInf.fromInt 0))
                            val targetIdOpt =
-                             case Onnx.dataTypeFromInt toCode of
-                               Onnx.DT_FLOAT => SOME TensorDtype.F32
-                             | Onnx.DT_DOUBLE => SOME TensorDtype.F64
-                             | Onnx.DT_FLOAT16 => SOME TensorDtype.F16
-                             | Onnx.DT_BFLOAT16 => SOME TensorDtype.BF16
-                             | Onnx.DT_INT64 => SOME TensorDtype.I64
-                             | Onnx.DT_INT32 => SOME TensorDtype.I32
-                             | Onnx.DT_INT16 => SOME TensorDtype.I16
-                             | Onnx.DT_INT8 => SOME TensorDtype.I8
-                             | Onnx.DT_UINT64 => SOME TensorDtype.U64
-                             | Onnx.DT_UINT32 => SOME TensorDtype.U32
-                             | Onnx.DT_UINT16 => SOME TensorDtype.U16
-                             | Onnx.DT_UINT8 => SOME TensorDtype.U8
-                             | Onnx.DT_BOOL => SOME TensorDtype.Bool
-                             | _ => NONE
+                             case safeIntInfToInt (getAttrInt (attrs, "to", IntInf.fromInt 0)) of
+                               NONE => NONE
+                             | SOME toCode =>
+                                 ((case Onnx.dataTypeFromInt toCode of
+                                     Onnx.DT_FLOAT => SOME TensorDtype.F32
+                                   | Onnx.DT_DOUBLE => SOME TensorDtype.F64
+                                   | Onnx.DT_FLOAT16 => SOME TensorDtype.F16
+                                   | Onnx.DT_BFLOAT16 => SOME TensorDtype.BF16
+                                   | Onnx.DT_INT64 => SOME TensorDtype.I64
+                                   | Onnx.DT_INT32 => SOME TensorDtype.I32
+                                   | Onnx.DT_INT16 => SOME TensorDtype.I16
+                                   | Onnx.DT_INT8 => SOME TensorDtype.I8
+                                   | Onnx.DT_UINT64 => SOME TensorDtype.U64
+                                   | Onnx.DT_UINT32 => SOME TensorDtype.U32
+                                   | Onnx.DT_UINT16 => SOME TensorDtype.U16
+                                   | Onnx.DT_UINT8 => SOME TensorDtype.U8
+                                   | Onnx.DT_BOOL => SOME TensorDtype.Bool
+                                   | _ => NONE)
+                                  handle E.NnError _ => NONE)
                          in
                            case targetIdOpt of
-                             SOME tid => mkConstNode (nd', outName, DynTensor.cast tid d)
+                             SOME tid =>
+                               ((if smallEnough d then
+                                   mkConstNode (nd', outName, DynTensor.cast tid d)
+                                 else nd')
+                                handle TensorError.TensorError _ => nd')
                            | NONE => nd'
                          end
                      | NONE => nd')
                 | ("Add", [a, b]) =>
                     (case (getC a, getC b) of
                        (SOME da, SOME db) =>
-                         (let val r = DynTensor.add (da, db)
-                          in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
-                          handle TensorError.TensorError _ => nd')
+                         if bcastFoldOk (da, db) then
+                           (let val r = DynTensor.add (da, db)
+                            in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
+                            handle TensorError.TensorError _ => nd')
+                         else nd'
                      | _ => nd')
                 | ("Sub", [a, b]) =>
                     (case (getC a, getC b) of
                        (SOME da, SOME db) =>
-                         (let val r = DynTensor.sub (da, db)
-                          in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
-                          handle TensorError.TensorError _ => nd')
+                         if bcastFoldOk (da, db) then
+                           (let val r = DynTensor.sub (da, db)
+                            in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
+                            handle TensorError.TensorError _ => nd')
+                         else nd'
                      | _ => nd')
                 | ("Mul", [a, b]) =>
                     (case (getC a, getC b) of
                        (SOME da, SOME db) =>
-                         (let val r = DynTensor.mul (da, db)
-                          in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
-                          handle TensorError.TensorError _ => nd')
+                         if bcastFoldOk (da, db) then
+                           (let val r = DynTensor.mul (da, db)
+                            in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
+                            handle TensorError.TensorError _ => nd')
+                         else nd'
                      | _ => nd')
                 | ("Div", [a, b]) =>
                     (case (getC a, getC b) of
                        (SOME da, SOME db) =>
-                         if TensorDtype.isFloat (DynTensor.dtypeId da) then
+                         if TensorDtype.isFloat (DynTensor.dtypeId da) andalso bcastFoldOk (da, db) then
                            (let val r = DynTensor.div (da, db)
                             in if smallEnough r then mkConstNode (nd', outName, r) else nd' end
                             handle TensorError.TensorError _ => nd')
@@ -1172,18 +1361,31 @@ struct
                        (SOME da, SOME rawTgt) =>
                          let
                            val allowZero = getAttrInt (attrs, "allowzero", IntInf.fromInt 0) <> IntInf.fromInt 0
+                           val hasNeg1 = List.exists (fn td => td = IntInf.fromInt ~1) rawTgt
+                           val hasZero = List.exists (fn td => td = IntInf.fromInt 0) rawTgt
                            val inShp = DynTensor.shape da
-                           val tgt =
-                             listMapi (fn (i, td) =>
-                               if td = IntInf.fromInt 0 andalso not allowZero andalso i < List.length inShp then
-                                 List.nth (inShp, i)
-                               else IntInf.toInt td) rawTgt
-                             handle Overflow => []
+                           val tgtOpt =
+                             if allowZero andalso hasNeg1 andalso hasZero then NONE
+                             else
+                               let
+                                 val mapped =
+                                   listMapi (fn (i, td) =>
+                                     if td = IntInf.fromInt 0 andalso not allowZero then
+                                       if i < List.length inShp then SOME (List.nth (inShp, i))
+                                       else NONE
+                                     else if IntInf.< (td, IntInf.fromInt ~1) then NONE
+                                     else safeIntInfToInt td) rawTgt
+                               in
+                                 if List.all Option.isSome mapped then
+                                   SOME (List.map Option.valOf mapped)
+                                 else NONE
+                               end
                          in
-                           if List.length tgt = List.length rawTgt then
-                             (mkConstNode (nd', outName, DynTensor.reshape (da, tgt))
-                              handle TensorError.TensorError _ => nd')
-                           else nd'
+                           case tgtOpt of
+                             SOME tgt =>
+                               (mkConstNode (nd', outName, DynTensor.reshape (da, tgt))
+                                handle TensorError.TensorError _ => nd')
+                           | NONE => nd'
                          end
                      | _ => nd')
                 | ("Unsqueeze", [a, axName]) =>
@@ -1191,16 +1393,33 @@ struct
                        (SOME da, SOME axs) =>
                          let
                            val newRank = DynTensor.rank da + List.length axs
-                           val normAxs = List.map (fn x => let val i = IntInf.toInt x in if i < 0 then i + newRank else i end) axs
-                           val inShp = DynTensor.shape da
-                           fun build (i, rem) =
-                             if i >= newRank then []
-                             else if List.exists (fn a => a = i) normAxs then 1 :: build (i + 1, rem)
-                             else case rem of d :: ds => d :: build (i + 1, ds) | [] => []
-                           val newShp = build (0, inShp)
+                           val axOpts = List.map safeIntInfToInt axs
                          in
-                           (mkConstNode (nd', outName, DynTensor.reshape (da, newShp))
-                            handle TensorError.TensorError _ => nd')
+                           if List.all Option.isSome axOpts then
+                             let
+                               val normAxs =
+                                 List.map (fn opt =>
+                                   let val i = Option.valOf opt
+                                   in if i < 0 then i + newRank else i end) axOpts
+                               val valid =
+                                 List.all (fn i => i >= 0 andalso i < newRank) normAxs
+                                 andalso allUnique normAxs
+                             in
+                               if valid then
+                                 let
+                                   val inShp = DynTensor.shape da
+                                   fun build (i, rem) =
+                                     if i >= newRank then []
+                                     else if List.exists (fn x => x = i) normAxs then 1 :: build (i + 1, rem)
+                                     else case rem of d :: ds => d :: build (i + 1, ds) | [] => []
+                                   val newShp = build (0, inShp)
+                                 in
+                                   (mkConstNode (nd', outName, DynTensor.reshape (da, newShp))
+                                    handle TensorError.TensorError _ => nd')
+                                 end
+                               else nd'
+                             end
+                           else nd'
                          end
                      | _ => nd')
                 | ("Squeeze", [a, axName]) =>
@@ -1208,17 +1427,32 @@ struct
                        (SOME da, SOME axs) =>
                          let
                            val r = DynTensor.rank da
-                           val normAxs = List.map (fn x => let val i = IntInf.toInt x in if i < 0 then i + r else i end) axs
                            val inShp = DynTensor.shape da
-                           val newShp =
-                             List.mapPartial (fn (i, d) =>
-                               if List.exists (fn a => a = i) normAxs then
-                                 if d = 1 then NONE else SOME d
-                               else SOME d)
-                               (List.tabulate (r, fn i => (i, List.nth (inShp, i))))
+                           val axOpts = List.map safeIntInfToInt axs
                          in
-                           (mkConstNode (nd', outName, DynTensor.reshape (da, newShp))
-                            handle TensorError.TensorError _ => nd')
+                           if List.all Option.isSome axOpts then
+                             let
+                               val normAxs =
+                                 List.map (fn opt =>
+                                   let val i = Option.valOf opt
+                                   in if i < 0 then i + r else i end) axOpts
+                               val valid =
+                                 List.all (fn i => i >= 0 andalso i < r andalso List.nth (inShp, i) = 1) normAxs
+                                 andalso allUnique normAxs
+                             in
+                               if valid then
+                                 let
+                                   val newShp =
+                                     List.mapPartial (fn (i, d) =>
+                                       if List.exists (fn x => x = i) normAxs then NONE else SOME d)
+                                       (List.tabulate (r, fn i => (i, List.nth (inShp, i))))
+                                 in
+                                   (mkConstNode (nd', outName, DynTensor.reshape (da, newShp))
+                                    handle TensorError.TensorError _ => nd')
+                                 end
+                               else nd'
+                             end
+                           else nd'
                          end
                      | _ => nd')
                 | ("Concat", ins) =>
@@ -1230,22 +1464,29 @@ struct
                         if List.all Option.isSome cOpts then
                           let
                             val ds = List.map Option.valOf cOpts
-                            val ax = IntInf.toInt (getAttrInt (attrs, "axis", IntInf.fromInt 0))
-                            val ok = List.all (fn d => DynTensor.rank d = 1) ds andalso (ax = 0 orelse ax = ~1)
+                            val axOk =
+                              case safeIntInfToInt (getAttrInt (attrs, "axis", IntInf.fromInt 0)) of
+                                SOME ax => ax = 0 orelse ax = ~1
+                              | NONE => false
+                            val allRank1 = List.all (fn d => DynTensor.rank d = 1) ds
+                            val allI64 = List.all (fn DynTensor.I64 _ => true | _ => false) ds
                           in
-                            if ok then
-                              case ds of
-                                DynTensor.I64 _ :: _ =>
+                            if axOk andalso allRank1 andalso allI64 then
+                              let
+                                val totalLen =
+                                  List.foldl (fn (d, acc) => IntInf.+ (acc, IntInf.fromInt (DynTensor.size d)))
+                                    (IntInf.fromInt 0) ds
+                              in
+                                if IntInf.<= (totalLen, maxFoldElements) then
                                   let
                                     val lists = List.map (fn DynTensor.I64 t => Tensor.toList t | _ => []) ds
                                     val all = List.concat lists
                                   in
-                                    if IntInf.<= (IntInf.fromInt (List.length all), maxFoldElements) then
-                                      mkConstNode (nd', outName,
-                                        DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([List.length all], all)))
-                                    else nd'
+                                    mkConstNode (nd', outName,
+                                      DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([List.length all], all)))
                                   end
-                              | _ => nd'
+                                else nd'
+                              end
                             else nd'
                           end
                         else nd'
@@ -1254,32 +1495,44 @@ struct
                     (case Option.mapPartial dynToIntInfList (getC sName) of
                        SOME shpInf =>
                          let
-                           val shp = List.map IntInf.toInt shpInf
-                           val elems = List.foldl (fn (d, a) => IntInf.* (IntInf.fromInt d, a)) (IntInf.fromInt 1) shp
+                           val shpOpts = List.map safeIntInfToInt shpInf
+                           val allValid =
+                             List.all (fn SOME d => d >= 0 | NONE => false) shpOpts
                          in
-                           if List.all (fn d => d >= 0) shp andalso IntInf.<= (elems, maxFoldElements) then
+                           if allValid then
                              let
-                               val nElems = IntInf.toInt elems
-                               val fillOpt =
-                                 case findAttr (attrs, "value") of
-                                   SOME (Onnx.AttrTensor tp) =>
-                                     (SOME (Onnx.toDynTensor tp) handle E.NnError _ => NONE)
-                                 | _ => SOME (DynTensor.F32 (Tensor.scalar TensorDtype.f32 0.0))
+                               val shp = List.map Option.valOf shpOpts
+                               fun prodElems ([], acc) = SOME acc
+                                 | prodElems (0 :: _, _) = SOME (IntInf.fromInt 0)
+                                 | prodElems (d :: ds, acc) =
+                                     let val next = IntInf.* (IntInf.fromInt d, acc)
+                                     in
+                                       if IntInf.> (next, maxFoldElements) then NONE
+                                       else prodElems (ds, next)
+                                     end
                              in
-                               case fillOpt of
-                                 SOME (DynTensor.F32 t) =>
-                                   let val v = Tensor.item t
-                                   in mkConstNode (nd', outName, DynTensor.F32 (Tensor.full TensorDtype.f32 (shp, v))) end
-                               | SOME (DynTensor.F64 t) =>
-                                   let val v = Tensor.item t
-                                   in mkConstNode (nd', outName, DynTensor.F64 (Tensor.full TensorDtype.f64 (shp, v))) end
-                               | SOME (DynTensor.I64 t) =>
-                                   let val v = Tensor.item t
-                                   in mkConstNode (nd', outName, DynTensor.I64 (Tensor.full TensorDtype.i64 (shp, v))) end
-                               | SOME (DynTensor.I32 t) =>
-                                   let val v = Tensor.item t
-                                   in mkConstNode (nd', outName, DynTensor.I32 (Tensor.full TensorDtype.i32 (shp, v))) end
-                               | _ => nd'
+                               case prodElems (shp, IntInf.fromInt 1) of
+                                 SOME _ =>
+                                   let
+                                     val fillOpt =
+                                       case findAttr (attrs, "value") of
+                                         SOME (Onnx.AttrTensor tp) =>
+                                           (SOME (Onnx.toDynTensor tp) handle E.NnError _ => NONE)
+                                       | _ => SOME (DynTensor.F32 (Tensor.scalar TensorDtype.f32 0.0))
+                                   in
+                                     (case fillOpt of
+                                        SOME (DynTensor.F32 t) =>
+                                          mkConstNode (nd', outName, DynTensor.F32 (Tensor.full TensorDtype.f32 (shp, Tensor.item t)))
+                                      | SOME (DynTensor.F64 t) =>
+                                          mkConstNode (nd', outName, DynTensor.F64 (Tensor.full TensorDtype.f64 (shp, Tensor.item t)))
+                                      | SOME (DynTensor.I64 t) =>
+                                          mkConstNode (nd', outName, DynTensor.I64 (Tensor.full TensorDtype.i64 (shp, Tensor.item t)))
+                                      | SOME (DynTensor.I32 t) =>
+                                          mkConstNode (nd', outName, DynTensor.I32 (Tensor.full TensorDtype.i32 (shp, Tensor.item t)))
+                                      | _ => nd')
+                                     handle TensorError.TensorError _ => nd'
+                                   end
+                               | NONE => nd'
                              end
                            else nd'
                          end
@@ -1315,25 +1568,6 @@ struct
     mapGraphOpt foldGraphConstants m
 
   (* ---- Dead Node Elimination ---- *)
-
-  fun collectGraphValueRefs (gr : Onnx.graph) : StringSet.set =
-    let
-      fun walkNode (nd : Onnx.node, acc : StringSet.set) : StringSet.set =
-        let
-          val acc1 = List.foldl (fn (s, a) => if s = "" then a else StringSet.add (a, s)) acc (#input nd)
-        in
-          List.foldl (fn (at, a) =>
-            case #value at of
-              Onnx.AttrGraph sg => StringSet.union (a, collectGraphValueRefs sg)
-            | Onnx.AttrGraphs sgs =>
-                List.foldl (fn (sg, sacc) => StringSet.union (sacc, collectGraphValueRefs sg)) a sgs
-            | _ => a) acc1 (#attribute nd)
-        end
-    in
-      List.foldl walkNode
-        (List.foldl (fn (vi, a) => StringSet.add (a, #name vi)) StringSet.empty (#output gr))
-        (#node gr)
-    end
 
   fun dceGraph (g : Onnx.graph) : Onnx.graph =
     let
@@ -1416,25 +1650,37 @@ struct
 
   (* ---- Common Subexpression Elimination ---- *)
 
+  fun canonicalFloatHex (r : real) : string =
+    Hex.encode (BinaryFloat.encodeF64 (Binary.LittleEndian, r))
+
+  fun canonicalLenStr (s : string) : string =
+    Int.toString (String.size s) ^ ":" ^ s
+
   fun canonicalTensorKey (tp : Onnx.tensor_proto) : string =
     let
       val dimsS = String.concatWith "," (List.map IntInf.toString (#dims tp))
       val dtS = Onnx.dataTypeToString (#dataType tp)
+      val locS =
+        case #dataLocation tp of
+          Onnx.LOC_DEFAULT => "D"
+        | Onnx.LOC_EXTERNAL => "E"
+      val extS =
+        String.concatWith ";" (List.map (fn (k, v) => canonicalLenStr k ^ "=" ^ canonicalLenStr v) (#externalData tp))
+      val strS =
+        String.concatWith "," (List.map (fn v => Int.toString (Word8Vector.length v) ^ ":" ^ Hex.encode v) (#stringData tp))
       val rawS =
         case #rawData tp of
-          SOME v => Hex.encode v
+          SOME v => "R:" ^ Int.toString (Word8Vector.length v) ^ ":" ^ Hex.encode v
         | NONE =>
-            String.concatWith "," (List.map Real.toString (#floatData tp))
-            ^ "|" ^ String.concatWith "," (List.map Real.toString (#doubleData tp))
+            "T:" ^ String.concatWith "," (List.map canonicalFloatHex (#floatData tp))
+            ^ "|" ^ String.concatWith "," (List.map canonicalFloatHex (#doubleData tp))
             ^ "|" ^ String.concatWith "," (List.map Int.toString (#int32Data tp))
             ^ "|" ^ String.concatWith "," (List.map IntInf.toString (#int64Data tp))
             ^ "|" ^ String.concatWith "," (List.map IntInf.toString (#uint64Data tp))
+            ^ "|" ^ strS
     in
-      dtS ^ "[" ^ dimsS ^ "]:" ^ rawS
+      dtS ^ "[" ^ dimsS ^ "]@" ^ locS ^ "{" ^ extS ^ "}:" ^ rawS
     end
-
-  fun canonicalFloatHex (r : real) : string =
-    Hex.encode (BinaryFloat.encodeF64 (Binary.LittleEndian, r))
 
   fun canonicalAttrKey (a : Onnx.attribute) : string =
     let
@@ -1442,34 +1688,37 @@ struct
         case #value a of
           Onnx.AttrFloat r => "f:" ^ canonicalFloatHex r
         | Onnx.AttrInt i => "i:" ^ IntInf.toString i
-        | Onnx.AttrString s => "s:" ^ Int.toString (String.size s) ^ ":" ^ s
+        | Onnx.AttrString s => "s:" ^ canonicalLenStr s
         | Onnx.AttrTensor tp => "t:" ^ canonicalTensorKey tp
         | Onnx.AttrFloats rs => "fs:" ^ String.concatWith "," (List.map canonicalFloatHex rs)
         | Onnx.AttrInts is => "is:" ^ String.concatWith "," (List.map IntInf.toString is)
-        | Onnx.AttrStrings ss => "ss:" ^ String.concatWith "|" (List.map (fn s => Int.toString (String.size s) ^ ":" ^ s) ss)
+        | Onnx.AttrStrings ss => "ss:" ^ String.concatWith "|" (List.map canonicalLenStr ss)
         | Onnx.AttrTensors ts => "ts:" ^ String.concatWith ";" (List.map canonicalTensorKey ts)
         | _ => "other"
     in
-      #name a ^ "=" ^ vStr
+      canonicalLenStr (#name a) ^ "=" ^ vStr
     end
 
   fun isPureForCse (nd : Onnx.node) : bool =
     let
       val opT = #opType nd
-      val hasGraph =
+      val hasOpaqueAttr =
         List.exists (fn a =>
           case #value a of
             Onnx.AttrGraph _ => true
           | Onnx.AttrGraphs _ => true
+          | Onnx.AttrTypeProto _ => true
+          | Onnx.AttrTypeProtos _ => true
           | _ => false) (#attribute nd)
     in
       opT <> ""
-      andalso not hasGraph
+      andalso not hasOpaqueAttr
       andalso opT <> "RandomUniform"
       andalso opT <> "RandomNormal"
       andalso opT <> "RandomUniformLike"
       andalso opT <> "RandomNormalLike"
       andalso opT <> "Multinomial"
+      andalso opT <> "Bernoulli"
       andalso opT <> "Dropout"
     end
 
@@ -1485,6 +1734,8 @@ struct
       val g = toposort g0
       val graphOuts =
         List.foldl (fn (vi, acc) => StringSet.add (acc, #name vi)) StringSet.empty (#output g)
+      val protectedOuts =
+        List.foldl (fn (nd, acc) => StringSet.union (acc, collectNodeSubgraphFreeRefs nd)) graphOuts (#node g)
 
       fun resolveAlias (aliases : string StringMap.map, nm : string) : string =
         if nm = "" then ""
@@ -1507,8 +1758,8 @@ struct
             else #input nd
           val attrKeys = sortStrings (List.map canonicalAttrKey (#attribute nd))
         in
-          #domain nd ^ "::" ^ #opType nd
-          ^ "(" ^ String.concatWith "," ins ^ ")"
+          canonicalLenStr (#domain nd) ^ "::" ^ canonicalLenStr (#opType nd)
+          ^ "(" ^ String.concatWith "," (List.map canonicalLenStr ins) ^ ")"
           ^ "{" ^ String.concatWith ";" attrKeys ^ "}"
         end
 
@@ -1525,10 +1776,10 @@ struct
                 attribute = List.map cseAttr (#attribute nd),
                 docString = #docString nd
               }
-              val hasGraphOut =
-                List.exists (fn oName => oName <> "" andalso StringSet.member (graphOuts, oName)) (#output nd')
+              val hasProtectedOut =
+                List.exists (fn oName => oName <> "" andalso StringSet.member (protectedOuts, oName)) (#output nd')
             in
-              if not (isPureForCse nd') orelse hasGraphOut then
+              if not (isPureForCse nd') orelse hasProtectedOut then
                 walk (rest, seen, aliases, nd' :: acc)
               else
                 let val key = nodeKey nd'
@@ -1570,6 +1821,27 @@ struct
 
   (* ---- Inference Operator Fusion ---- *)
 
+  fun isFloatDataType (dt : Onnx.data_type) : bool =
+    dt = Onnx.DT_FLOAT orelse dt = Onnx.DT_DOUBLE
+    orelse dt = Onnx.DT_FLOAT16 orelse dt = Onnx.DT_BFLOAT16
+
+  fun dimEq (Onnx.DimValue a, Onnx.DimValue b) = a = b
+    | dimEq (Onnx.DimParam a, Onnx.DimParam b) = a = b
+    | dimEq _ = false
+
+  fun isUnidirDimOk (src : Onnx.dim, dst : Onnx.dim) : bool =
+    case src of
+      Onnx.DimValue 1 => true
+    | Onnx.DimUnknown => false
+    | _ => dimEq (src, dst)
+
+  fun isUnidirBroadcast2D (cShp : Onnx.tensor_shape, mDim : Onnx.dim, nDim : Onnx.dim) : bool =
+    case cShp of
+      [] => true
+    | [c1] => isUnidirDimOk (c1, nDim)
+    | [c0, c1] => isUnidirDimOk (c0, mDim) andalso isUnidirDimOk (c1, nDim)
+    | _ => false
+
   fun fuseConvBn (wDyn : DynTensor.t, bOpt : DynTensor.t option,
                   scaleDyn : DynTensor.t, biasDyn : DynTensor.t,
                   meanDyn : DynTensor.t, varDyn : DynTensor.t,
@@ -1577,63 +1849,84 @@ struct
     let
       val wShp = DynTensor.shape wDyn
     in
-      case wShp of
-        [] => NONE
-      | outC :: restShp =>
-          (case (dynToRealList wDyn,
-                 dynToRealList scaleDyn,
-                 dynToRealList biasDyn,
-                 dynToRealList meanDyn,
-                 dynToRealList varDyn) of
-             (SOME wVals, SOME scVals, SOME bsVals, SOME mnVals, SOME vrVals) =>
-               let
-                 val bValsOpt =
-                   case bOpt of
-                     NONE => SOME (List.tabulate (outC, fn _ => 0.0))
-                   | SOME bd => dynToRealList bd
-               in
-                 case bValsOpt of
-                   NONE => NONE
-                 | SOME bVals =>
-                     if List.length scVals <> outC orelse List.length bsVals <> outC
-                        orelse List.length mnVals <> outC orelse List.length vrVals <> outC
-                        orelse List.length bVals <> outC then
-                       NONE
-                     else
+      if not (Real.isFinite eps) then NONE
+      else
+        case wShp of
+          [] => NONE
+        | outC :: restShp =>
+            (case (dynToRealList wDyn,
+                   dynToRealList scaleDyn,
+                   dynToRealList biasDyn,
+                   dynToRealList meanDyn,
+                   dynToRealList varDyn) of
+               (SOME wVals, SOME scVals, SOME bsVals, SOME mnVals, SOME vrVals) =>
+                 let
+                   val bValsOpt =
+                     case bOpt of
+                       NONE => SOME (List.tabulate (outC, fn _ => 0.0))
+                     | SOME bd => dynToRealList bd
+                 in
+                   case bValsOpt of
+                     NONE => NONE
+                   | SOME bVals =>
                        let
                          val innerCount = List.foldl (fn (d, a) => d * a) 1 restShp
-                         val scVec = Vector.fromList scVals
-                         val bsVec = Vector.fromList bsVals
-                         val mnVec = Vector.fromList mnVals
-                         val vrVec = Vector.fromList vrVals
-                         val bVec = Vector.fromList bVals
-                         val multVec =
-                           Vector.tabulate (outC, fn c =>
-                             Vector.sub (scVec, c) / Math.sqrt (Vector.sub (vrVec, c) + eps))
-                         val wArr = Vector.fromList wVals
-                         val newWVals =
-                           List.tabulate (outC * innerCount, fn idx =>
-                             let val c = idx div innerCount
-                             in Vector.sub (wArr, idx) * Vector.sub (multVec, c) end)
-                         val newBVals =
-                           List.tabulate (outC, fn c =>
-                             Vector.sub (multVec, c) * (Vector.sub (bVec, c) - Vector.sub (mnVec, c))
-                             + Vector.sub (bsVec, c))
-                         val origDt =
-                           case DynTensor.dtypeId wDyn of
-                             TensorDtype.F64 => Onnx.DT_DOUBLE
-                           | TensorDtype.F32 => Onnx.DT_FLOAT
-                           | TensorDtype.F16 => Onnx.DT_FLOAT16
-                           | TensorDtype.BF16 => Onnx.DT_BFLOAT16
-                           | _ => Onnx.DT_UNDEFINED
                        in
-                         case (realListToDyn (origDt, wShp, newWVals),
-                               realListToDyn (origDt, [outC], newBVals)) of
-                           (SOME wd, SOME bd) => SOME (wd, bd)
-                         | _ => NONE
+                         if outC <= 0 orelse innerCount <= 0
+                            orelse List.length scVals <> outC orelse List.length bsVals <> outC
+                            orelse List.length mnVals <> outC orelse List.length vrVals <> outC
+                            orelse List.length bVals <> outC
+                            orelse not (List.all Real.isFinite scVals)
+                            orelse not (List.all Real.isFinite bsVals)
+                            orelse not (List.all Real.isFinite mnVals)
+                            orelse not (List.all Real.isFinite vrVals)
+                            orelse not (List.all Real.isFinite bVals)
+                            orelse not (List.all (fn v => v + eps > 0.0) vrVals) then
+                           NONE
+                         else
+                           let
+                             val scVec = Vector.fromList scVals
+                             val bsVec = Vector.fromList bsVals
+                             val mnVec = Vector.fromList mnVals
+                             val vrVec = Vector.fromList vrVals
+                             val bVec = Vector.fromList bVals
+                             val multVec =
+                               Vector.tabulate (outC, fn c =>
+                                 Vector.sub (scVec, c) / Math.sqrt (Vector.sub (vrVec, c) + eps))
+                             val allMultFinite =
+                               Vector.all Real.isFinite multVec
+                           in
+                             if not allMultFinite then NONE
+                             else
+                               let
+                                 val wArr = Vector.fromList wVals
+                                 val newWVals =
+                                   List.tabulate (outC * innerCount, fn idx =>
+                                     let val c = idx div innerCount
+                                     in Vector.sub (wArr, idx) * Vector.sub (multVec, c) end)
+                                 val newBVals =
+                                   List.tabulate (outC, fn c =>
+                                     Vector.sub (multVec, c) * (Vector.sub (bVec, c) - Vector.sub (mnVec, c))
+                                     + Vector.sub (bsVec, c))
+                                 val origDt =
+                                   case DynTensor.dtypeId wDyn of
+                                     TensorDtype.F64 => Onnx.DT_DOUBLE
+                                   | TensorDtype.F32 => Onnx.DT_FLOAT
+                                   | TensorDtype.F16 => Onnx.DT_FLOAT16
+                                   | TensorDtype.BF16 => Onnx.DT_BFLOAT16
+                                   | _ => Onnx.DT_UNDEFINED
+                               in
+                                 if not (List.all Real.isFinite newBVals) then NONE
+                                 else
+                                   case (realListToDyn (origDt, wShp, newWVals),
+                                         realListToDyn (origDt, [outC], newBVals)) of
+                                     (SOME wd, SOME bd) => SOME (wd, bd)
+                                   | _ => NONE
+                               end
+                           end
                        end
-               end
-           | _ => NONE)
+                 end
+             | _ => NONE)
     end
 
   fun fuseGraphOps (g0 : Onnx.graph) : Onnx.graph =
@@ -1660,6 +1953,10 @@ struct
       val graphOuts =
         List.foldl (fn (vi, acc) => StringSet.add (acc, #name vi)) StringSet.empty (#output g)
 
+      val subgraphCaptured =
+        List.foldl (fn (nd, acc) => StringSet.union (acc, collectNodeSubgraphFreeRefs nd))
+          StringSet.empty nodes0
+
       val useCounts =
         List.foldl (fn (nd, acc) =>
           List.foldl (fn (s, a) =>
@@ -1670,6 +1967,7 @@ struct
       fun isSingleConsumer (nm : string) : bool =
         nm <> ""
         andalso not (StringSet.member (graphOuts, nm))
+        andalso not (StringSet.member (subgraphCaptured, nm))
         andalso (case StringMap.find (useCounts, nm) of SOME 1 => true | _ => false)
 
       val constMap = ref (StringMap.empty : DynTensor.t StringMap.map)
@@ -1685,19 +1983,59 @@ struct
           | _ => ()) nodes0
 
       val shapeMap = ref (StringMap.empty : Onnx.tensor_shape StringMap.map)
+      val dtypeMap = ref (StringMap.empty : Onnx.data_type StringMap.map)
       val () =
         List.app (fn vi =>
           case #typeProto vi of
-            SOME {kind = Onnx.TypeTensor {shape = SOME shp, ...}, ...} =>
-              shapeMap := StringMap.insert (!shapeMap, #name vi, shp)
+            SOME {kind = Onnx.TypeTensor {elemType, shape}, ...} =>
+              (if elemType <> Onnx.DT_UNDEFINED then
+                 dtypeMap := StringMap.insert (!dtypeMap, #name vi, elemType)
+               else ();
+               case shape of
+                 SOME shp => shapeMap := StringMap.insert (!shapeMap, #name vi, shp)
+               | NONE => ())
           | _ => ()) (#input g @ #valueInfo g @ #output g)
+      val () =
+        List.app (fn tp =>
+          if #name tp <> "" then
+            (if #dataType tp <> Onnx.DT_UNDEFINED then
+               dtypeMap := StringMap.insert (!dtypeMap, #name tp, #dataType tp)
+             else ();
+             shapeMap := StringMap.insert (!shapeMap, #name tp, List.map Onnx.DimValue (#dims tp)))
+          else ()) (#initializer g)
 
-      fun rankOf (nm : string) : int option =
+      fun shapeOf (nm : string) : Onnx.tensor_shape option =
         case StringMap.find (!shapeMap, nm) of
-          SOME shp => SOME (List.length shp)
+          SOME shp => SOME shp
         | NONE =>
             (case StringMap.find (!constMap, nm) of
-               SOME d => SOME (DynTensor.rank d)
+               SOME d => SOME (List.map (Onnx.DimValue o IntInf.fromInt) (DynTensor.shape d))
+             | NONE => NONE)
+
+      fun rankOf (nm : string) : int option =
+        Option.map List.length (shapeOf nm)
+
+      fun dtypeOf (nm : string) : Onnx.data_type option =
+        case StringMap.find (!dtypeMap, nm) of
+          SOME dt => SOME dt
+        | NONE =>
+            (case StringMap.find (!constMap, nm) of
+               SOME d =>
+                 (case DynTensor.dtypeId d of
+                    TensorDtype.F64 => SOME Onnx.DT_DOUBLE
+                  | TensorDtype.F32 => SOME Onnx.DT_FLOAT
+                  | TensorDtype.F16 => SOME Onnx.DT_FLOAT16
+                  | TensorDtype.BF16 => SOME Onnx.DT_BFLOAT16
+                  | TensorDtype.I64 => SOME Onnx.DT_INT64
+                  | TensorDtype.I32 => SOME Onnx.DT_INT32
+                  | TensorDtype.I16 => SOME Onnx.DT_INT16
+                  | TensorDtype.I8 => SOME Onnx.DT_INT8
+                  | TensorDtype.U64 => SOME Onnx.DT_UINT64
+                  | TensorDtype.U32 => SOME Onnx.DT_UINT32
+                  | TensorDtype.U16 => SOME Onnx.DT_UINT16
+                  | TensorDtype.U8 => SOME Onnx.DT_UINT8
+                  | TensorDtype.Bool => SOME Onnx.DT_BOOL
+                  | _ => NONE)
              | NONE => NONE)
 
       val prodMap = ref (StringMap.empty : Onnx.node StringMap.map)
@@ -1732,10 +2070,12 @@ struct
         List.app (fn nd =>
           case (#opType nd, #input nd, #output nd) of
             ("BatchNormalization", [convOut, scName, bsName, mnName, vrName], [bnOut]) =>
-              if isSingleConsumer convOut then
+              if isStdDomain nd
+                 andalso getAttrInt (#attribute nd, "training_mode", IntInf.fromInt 0) = IntInf.fromInt 0
+                 andalso isSingleConsumer convOut then
                 (case StringMap.find (!prodMap, convOut) of
                    SOME convNd =>
-                     if #opType convNd = "Conv" then
+                     if #opType convNd = "Conv" andalso isStdDomain convNd then
                        let
                          val (xName, wName, bNameOpt) =
                            case #input convNd of
@@ -1785,92 +2125,105 @@ struct
                  | NONE => ())
               else ()
           | ("Add", [lhs, rhs], [addOut]) =>
-              let
-                fun tryMatMul (mmOut, cName) =
-                  if isSingleConsumer mmOut then
-                    case StringMap.find (!prodMap, mmOut) of
-                      SOME mmNd =>
-                        if #opType mmNd = "MatMul" then
-                          (case #input mmNd of
-                             [aName, bName] =>
-                               (case (rankOf aName, rankOf bName, rankOf cName) of
-                                  (SOME 2, SOME 2, SOME rc) =>
-                                    if rc <= 2 then
+              if isStdDomain nd then
+                let
+                  fun tryMatMul (mmOut, cName) =
+                    if isSingleConsumer mmOut then
+                      case StringMap.find (!prodMap, mmOut) of
+                        SOME mmNd =>
+                          if #opType mmNd = "MatMul" andalso isStdDomain mmNd then
+                            (case #input mmNd of
+                               [aName, bName] =>
+                                 let
+                                   val dtOk =
+                                     (case dtypeOf aName of SOME dt => isFloatDataType dt | NONE => true)
+                                     andalso (case dtypeOf bName of SOME dt => isFloatDataType dt | NONE => true)
+                                     andalso (case dtypeOf cName of SOME dt => isFloatDataType dt | NONE => true)
+                                 in
+                                   if dtOk then
+                                     case (shapeOf aName, shapeOf bName, shapeOf cName) of
+                                       (SOME [mDim, _], SOME [_, nDim], SOME cShp) =>
+                                         if isUnidirBroadcast2D (cShp, mDim, nDim) then
+                                           let
+                                             val gemmNd : Onnx.node = {
+                                               input = [aName, bName, cName],
+                                               output = [addOut],
+                                               name = #name mmNd,
+                                               opType = "Gemm",
+                                               domain = "",
+                                               attribute = [
+                                                 {name = "alpha", value = Onnx.AttrFloat 1.0, docString = ""},
+                                                 {name = "beta", value = Onnx.AttrFloat 1.0, docString = ""},
+                                                 {name = "transA", value = Onnx.AttrInt (IntInf.fromInt 0), docString = ""},
+                                                 {name = "transB", value = Onnx.AttrInt (IntInf.fromInt 0), docString = ""}
+                                               ],
+                                               docString = #docString mmNd
+                                             }
+                                           in
+                                             consumedSet := StringSet.add (!consumedSet, mmOut);
+                                             replacementMap := StringMap.insert (!replacementMap, addOut, gemmNd)
+                                           end
+                                         else ()
+                                     | _ => ()
+                                   else ()
+                                 end
+                             | _ => ())
+                          else ()
+                      | NONE => ()
+                    else ()
+                in
+                  tryMatMul (lhs, rhs);
+                  if not (StringMap.member (!replacementMap, addOut)) then
+                    tryMatMul (rhs, lhs)
+                  else ()
+                end
+              else ()
+          | ("LayerNormalization", lnIns, [lnOut]) =>
+              if isStdDomain nd then
+                (case lnIns of
+                   addOut :: scaleName :: restLn =>
+                     if isSingleConsumer addOut then
+                       let
+                         val ax = getAttrInt (#attribute nd, "axis", IntInf.fromInt ~1)
+                         val isLastAxis =
+                           if ax = IntInf.fromInt ~1 then true
+                           else
+                             case rankOf addOut of
+                               SOME r => ax = IntInf.fromInt (r - 1)
+                             | NONE => false
+                         val biasOpt = case restLn of [b] => SOME b | _ => NONE
+                       in
+                         if isLastAxis andalso List.length restLn <= 1 then
+                           case StringMap.find (!prodMap, addOut) of
+                             SOME addNd =>
+                               if #opType addNd = "Add" andalso isStdDomain addNd then
+                                 (case #input addNd of
+                                    [aName, bName] =>
                                       let
-                                        val gemmNd : Onnx.node = {
-                                          input = [aName, bName, cName],
-                                          output = [addOut],
-                                          name = #name mmNd,
-                                          opType = "Gemm",
-                                          domain = "",
+                                        val eps = getAttrFloat (#attribute nd, "epsilon", 1e~5)
+                                        val fusedLn : Onnx.node = {
+                                          input = aName :: bName :: scaleName :: (case biasOpt of NONE => [] | SOME b => [b]),
+                                          output = [lnOut],
+                                          name = #name nd,
+                                          opType = "SkipLayerNormalization",
+                                          domain = "com.microsoft",
                                           attribute = [
-                                            {name = "alpha", value = Onnx.AttrFloat 1.0, docString = ""},
-                                            {name = "beta", value = Onnx.AttrFloat 1.0, docString = ""},
-                                            {name = "transA", value = Onnx.AttrInt (IntInf.fromInt 0), docString = ""},
-                                            {name = "transB", value = Onnx.AttrInt (IntInf.fromInt 0), docString = ""}
+                                            {name = "epsilon", value = Onnx.AttrFloat eps, docString = ""}
                                           ],
-                                          docString = #docString mmNd
+                                          docString = #docString nd
                                         }
                                       in
-                                        consumedSet := StringSet.add (!consumedSet, mmOut);
-                                        replacementMap := StringMap.insert (!replacementMap, addOut, gemmNd)
+                                        consumedSet := StringSet.add (!consumedSet, addOut);
+                                        replacementMap := StringMap.insert (!replacementMap, lnOut, fusedLn)
                                       end
-                                    else ()
-                                | _ => ())
-                           | _ => ())
-                        else ()
-                    | NONE => ()
-                  else ()
-              in
-                tryMatMul (lhs, rhs);
-                if not (StringMap.member (!replacementMap, addOut)) then
-                  tryMatMul (rhs, lhs)
-                else ()
-              end
-          | ("LayerNormalization", lnIns, [lnOut]) =>
-              (case lnIns of
-                 addOut :: scaleName :: restLn =>
-                   if isSingleConsumer addOut then
-                     let
-                       val ax = getAttrInt (#attribute nd, "axis", IntInf.fromInt ~1)
-                       val isLastAxis =
-                         if ax = IntInf.fromInt ~1 then true
-                         else
-                           case rankOf addOut of
-                             SOME r => ax = IntInf.fromInt (r - 1)
-                           | NONE => false
-                       val biasOpt = case restLn of [b] => SOME b | _ => NONE
-                     in
-                       if isLastAxis andalso List.length restLn <= 1 then
-                         case StringMap.find (!prodMap, addOut) of
-                           SOME addNd =>
-                             if #opType addNd = "Add" then
-                               (case #input addNd of
-                                  [aName, bName] =>
-                                    let
-                                      val eps = getAttrFloat (#attribute nd, "epsilon", 1e~5)
-                                      val fusedLn : Onnx.node = {
-                                        input = aName :: bName :: scaleName :: (case biasOpt of NONE => [] | SOME b => [b]),
-                                        output = [lnOut],
-                                        name = #name nd,
-                                        opType = "SkipLayerNormalization",
-                                        domain = "com.microsoft",
-                                        attribute = [
-                                          {name = "epsilon", value = Onnx.AttrFloat eps, docString = ""}
-                                        ],
-                                        docString = #docString nd
-                                      }
-                                    in
-                                      consumedSet := StringSet.add (!consumedSet, addOut);
-                                      replacementMap := StringMap.insert (!replacementMap, lnOut, fusedLn)
-                                    end
-                                | _ => ())
-                             else ()
-                         | NONE => ()
-                       else ()
-                     end
-                   else ()
-               | _ => ())
+                                  | _ => ())
+                               else ()
+                           | NONE => ()
+                         else ()
+                       end
+                     else ()
+                 | _ => ())
+              else ()
           | _ => ()) nodes0
 
       val fusedNodes =

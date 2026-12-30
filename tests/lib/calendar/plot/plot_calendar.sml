@@ -354,13 +354,174 @@ struct
         #widthPt sc > 250.0 andalso #heightPt sc > 140.0)
     end
 
+  fun testEdgeCasesAndHardening () =
+    let
+      val book = FontBook.default ()
+      val loc = CalendarFormat.enUsLocale
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* 1. Leap day Feb 29, year boundaries, single-date, and inverted date ranges *)
+      val leapDay = ymd (2024, 2, 29)
+      val dSingle = PlotCalendar.dateAxis {
+        system = CalendarSystem.Gregorian, locale = loc,
+        first = leapDay, last = leapDay, targetTicks = 4
+      }
+      val dInverted = PlotCalendar.dateAxis {
+        system = CalendarSystem.Gregorian, locale = loc,
+        first = ymd (2025, 1, 2), last = ymd (2023, 12, 30), targetTicks = 6
+      }
+      val singlePlot = PlotCalendar.applyDateXAxis dSingle (Plot.plot2d [
+        PlotCalendar.timeSeries2d dSingle (Vector.fromList [{date = leapDay, value = ~5.0}])
+      ])
+      val cfSingle = Plot.compile book (Plot.single singlePlot)
+      val (sLo, sHi) = #xLim (Vector.sub (#panels2d cfSingle, 0))
+
+      val invPlot = PlotCalendar.applyDateXAxis dInverted (Plot.plot2d [
+        PlotCalendar.timeSeries2d dInverted (Vector.fromList [
+          {date = ymd (2023, 12, 31), value = ~10.0},
+          {date = leapDay, value = nan},
+          {date = ymd (2025, 1, 1), value = ~10.0}
+        ]),
+        PlotCalendar.stepHold2d dInverted (Vector.fromList [])
+      ])
+      val scInv = Plot.toDraw book (Plot.single invPlot)
+
+      (* 2. Huge multi-century span: dateAxis (year 1..9999) stays O(1), businessDayAxis caps at 1000y *)
+      val dMillennia = PlotCalendar.dateAxis {
+        system = CalendarSystem.Gregorian, locale = loc,
+        first = ymd (1, 1, 1), last = ymd (9999, 12, 31), targetTicks = 6
+      }
+      val scMillennia = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyDateXAxis dMillennia (Plot.plot2d [
+          PlotCalendar.timeSeries2d dMillennia (Vector.fromList [
+            {date = ymd (1, 1, 1), value = 1.0},
+            {date = ymd (9999, 12, 31), value = 2.0}
+          ])
+        ])))
+
+      val bizSpanCapOk = raisesCalendarError (fn () =>
+        PlotCalendar.businessDayAxis {
+          calendar = BusinessCalendar.usNyse, locale = loc,
+          first = ymd (1, 1, 1), last = ymd (9999, 12, 31), targetTicks = 6
+        })
+
+      (* Weekend-only business-day range and inverted business-day range *)
+      val bWeekend = PlotCalendar.businessDayAxis {
+        calendar = BusinessCalendar.usNyse, locale = loc,
+        first = ymd (2026, 1, 10), last = ymd (2026, 1, 11), targetTicks = 4
+      }
+      val bInverted = PlotCalendar.businessDayAxis {
+        calendar = BusinessCalendar.usNyse, locale = loc,
+        first = ymd (2026, 2, 10), last = ymd (2026, 1, 5), targetTicks = 6
+      }
+      val scBizWeekend = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyBusinessDayXAxis bWeekend (Plot.plot2d [
+          PlotCalendar.businessSeries2d bWeekend (Vector.fromList [])
+        ])))
+
+      (* Out-of-range coordinates rejected fast without multi-millennium scans or huge IntInf *)
+      val oobCoordsOk =
+        raisesCalendarError (fn () => PlotCalendar.xToDate dSingle 1.0e300)
+        andalso raisesCalendarError (fn () => PlotCalendar.xToDate dSingle ~1.0e300)
+        andalso raisesCalendarError (fn () => PlotCalendar.businessDateToX bInverted (ymd (9999, 1, 1)))
+        andalso raisesCalendarError (fn () => PlotCalendar.xToBusinessDate bInverted 1.0e8)
+        andalso raisesCalendarError (fn () => PlotCalendar.xToBusinessDate bInverted ~1.0e8)
+
+      (* 3. Instant axis: single instant, inverted instant, year boundary, extreme coordinate *)
+      val iA = DateTime.instantFromUtcPlain (DateTime.makePlain (ymd (2025, 12, 31), TimeOfDay.fromHms {hour = 22, minute = 0, second = 0}))
+      val iB = DateTime.instantFromUtcPlain (DateTime.makePlain (ymd (2026, 1, 1), TimeOfDay.fromHms {hour = 4, minute = 0, second = 0}))
+      val iSingle = PlotCalendar.instantAxis {
+        zone = TimeZone.fixedOffset ~18000, locale = loc,
+        start = iA, stop = iA, targetTicks = 4
+      }
+      val iInverted = PlotCalendar.instantAxis {
+        zone = TimeZone.fixedOffset 3600, locale = loc,
+        start = iB, stop = iA, targetTicks = 6
+      }
+      val scISingle = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyInstantXAxis iSingle (Plot.plot2d [
+          PlotCalendar.instantSeries2d iSingle (Vector.fromList [{instant = iA, value = 1.0}])
+        ])))
+      val scIInv = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyInstantXAxis iInverted (Plot.plot2d [
+          PlotCalendar.instantSeries2d iInverted (Vector.fromList [
+            {instant = iA, value = 10.0},
+            {instant = iB, value = 12.0}
+          ])
+        ])))
+      val instOobOk =
+        raisesCalendarError (fn () => PlotCalendar.xToInstant iSingle 1.0e300)
+        andalso raisesCalendarError (fn () => PlotCalendar.xToInstant iSingle ~1.0e300)
+
+      (* 4. Batched candlesticks (200 bars -> <= 4 layers), NaN bars, eventBands2d, verticalEvents2d *)
+      val b200Ax = PlotCalendar.businessDayAxis {
+        calendar = BusinessCalendar.isoWeekends, locale = loc,
+        first = ymd (2025, 1, 2), last = ymd (2026, 1, 2), targetTicks = 6
+      }
+      val bars200 = Vector.tabulate (200, fn i =>
+        let val d = BusinessCalendar.addBusinessDays (BusinessCalendar.isoWeekends, ymd (2025, 1, 2), i) in
+          if i = 10 then
+            {date = d, openVal = nan, highVal = 100.0, lowVal = 90.0, closeVal = 95.0}
+          else if i = 11 then
+            {date = d, openVal = 100.0, highVal = posInf, lowVal = 90.0, closeVal = 105.0}
+          else if i mod 2 = 0 then
+            {date = d, openVal = 100.0, highVal = 95.0, lowVal = 110.0, closeVal = 104.0}
+          else
+            {date = d, openVal = 104.0, highVal = 108.0, lowVal = 98.0, closeVal = 101.0}
+        end)
+      val candle200Layers = PlotCalendar.candlestick2d {
+        axis = b200Ax, upColor = Color.fromRgb8 (24, 150, 75),
+        downColor = Color.fromRgb8 (200, 45, 45), bodyWidthRatio = nan
+      } bars200
+      val scCandle200 = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyBusinessDayXAxis b200Ax (Plot.plot2d candle200Layers)))
+      val emptyCandleOk =
+        List.null (PlotCalendar.candlestick2d {
+          axis = b200Ax, upColor = Color.black, downColor = Color.black, bodyWidthRatio = 0.6
+        } (Vector.fromList []))
+        andalso List.null (PlotCalendar.ohlcBars2d {
+          axis = b200Ax, upColor = Color.black, downColor = Color.black
+        } (Vector.fromList []))
+
+      val nanBands = PlotCalendar.eventBands2d {
+        axis = dInverted, yRange = (nan, 10.0), color = Color.black, opacity = nan
+      } [DateRange.closed (ymd (2024, 2, 1), leapDay)]
+      val multiBands = PlotCalendar.eventBands2d {
+        axis = dInverted, yRange = (10.0, ~10.0), color = Color.fromRgb8 (150, 150, 160), opacity = 0.4
+      } [
+        DateRange.closed (ymd (2024, 1, 1), ymd (2024, 1, 15)),
+        DateRange.closed (leapDay, leapDay),
+        DateRange.empty
+      ]
+      val badDashEvents = PlotCalendar.verticalEvents2d {
+        axis = dInverted, color = Color.black, dash = [nan, ~2.0, 4.0, posInf]
+      } [(leapDay, "Leap"), (ymd (2024, 6, 1), "")]
+      val scBandsEvents = Plot.toDraw book (Plot.single (
+        PlotCalendar.applyDateXAxis dInverted (Plot.plot2d (multiBands @ badDashEvents))))
+    in
+      check ("single leap-day and inverted date ranges compile with padded limits and render",
+        sHi > sLo andalso #widthPt scInv > 0.0);
+      check ("multi-millennium dateAxis (1..9999) renders in O(1) while businessDayAxis enforces 1000-year cap",
+        #widthPt scMillennia > 0.0 andalso bizSpanCapOk andalso #widthPt scBizWeekend > 0.0);
+      check ("out-of-range coordinates raise CivilDate.CalendarError without scanning or overflow",
+        oobCoordsOk andalso instOobOk);
+      check ("single, inverted, and year-boundary instant axes render cleanly",
+        #widthPt scISingle > 0.0 andalso #widthPt scIInv > 0.0);
+      check ("candlestick2d batches 200 bars into <= 4 layers, skips NaN/Inf, and handles empty bars",
+        List.length candle200Layers <= 4 andalso #widthPt scCandle200 > 0.0 andalso emptyCandleOk);
+      check ("eventBands2d rejects NaN yRange, batches multiple bands, and verticalEvents2d sanitizes dash",
+        List.null nanBands andalso List.length multiBands = 1 andalso #widthPt scBandsEvents > 0.0)
+    end
+
   val tests =
     Test.describe "calendar/plot"
       [Test.it "coordinate-round-trips-and-gap-compression" testCoordinateRoundTrips,
        Test.it "plot-with-custom-ticks" testPlotCustomTicks,
        Test.it "economic-time-series-and-recession-bands" testEconomicTimeSeriesPlot,
        Test.it "instant-and-business-day-candlesticks" testInstantAndBusinessDayCandlesticks,
-       Test.it "non-gregorian-calendar-plot" testNonGregorianCalendarPlot]
+       Test.it "non-gregorian-calendar-plot" testNonGregorianCalendarPlot,
+       Test.it "edge-cases-and-hardening" testEdgeCasesAndHardening]
 end
 
 structure PlotCalendarTestsMain =

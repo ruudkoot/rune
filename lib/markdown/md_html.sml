@@ -49,6 +49,54 @@ struct
       go 0
     end
 
+  fun isSafeUrl (url : string) : bool =
+    let
+      val n = String.size url
+      val buf = CharBuf.new 16
+      fun collectScheme (i : int) : string option =
+        if i >= n then NONE
+        else
+          let val c = String.sub (url, i); val oc = Char.ord c in
+            if oc <= 32 orelse oc = 127 then collectScheme (i + 1)
+            else if c = #":" then SOME (CharBuf.toString buf)
+            else if c = #"/" orelse c = #"?" orelse c = #"#" then NONE
+            else if CharBuf.length buf >= 16 then NONE
+            else (CharBuf.pushChar (buf, Char.toLower c); collectScheme (i + 1))
+          end
+    in
+      case collectScheme 0 of
+        NONE => true
+      | SOME scheme =>
+          if scheme = "javascript" orelse scheme = "vbscript" orelse scheme = "file" then
+            false
+          else if scheme = "data" then
+            let
+              val restBuf = CharBuf.new 24
+              fun skipToColon i =
+                if i >= n then n
+                else if String.sub (url, i) = #":" then i + 1
+                else skipToColon (i + 1)
+              fun collectMime i =
+                if i >= n orelse CharBuf.length restBuf >= 16 then CharBuf.toString restBuf
+                else
+                  let val c = String.sub (url, i); val oc = Char.ord c in
+                    if oc <= 32 orelse oc = 127 then collectMime (i + 1)
+                    else (CharBuf.pushChar (restBuf, Char.toLower c); collectMime (i + 1))
+                  end
+              val mime = collectMime (skipToColon 0)
+            in
+              String.isPrefix "image/png;" mime
+              orelse String.isPrefix "image/gif;" mime
+              orelse String.isPrefix "image/jpeg;" mime
+              orelse String.isPrefix "image/webp;" mime
+            end
+          else true
+    end
+
+  fun renderHref (opts : MdConfig.html_config, url : string) : string =
+    if not (#unsafeHtml opts) andalso not (isSafeUrl url) then ""
+    else escapeHref url
+
   (* GFM section 6.11: Disallowed Raw HTML Tagfilter *)
   val disallowedTags = [
     "title", "textarea", "style", "xmp", "iframe",
@@ -132,11 +180,11 @@ struct
           | MdAst.Strong {children, ...} => (out "<strong>"; emitInlines children; out "</strong>")
           | MdAst.Strikethrough {children, ...} => (out "<del>"; emitInlines children; out "</del>")
           | MdAst.Link {destination, title, children, ...} =>
-              (out "<a href=\""; out (escapeHref destination); out "\"";
+              (out "<a href=\""; out (renderHref (opts, destination)); out "\"";
                (case title of SOME t => (out " title=\""; out (escapeHtml t); out "\"") | NONE => ());
                out ">"; emitInlines children; out "</a>")
           | MdAst.Image {source, title, alt, ...} =>
-              (out "<img src=\""; out (escapeHref source); out "\" alt=\"";
+              (out "<img src=\""; out (renderHref (opts, source)); out "\" alt=\"";
                out (escapeHtml (MdAst.plainText alt)); out "\"";
                (case title of SOME t => (out " title=\""; out (escapeHtml t); out "\"") | NONE => ());
                out " />")
@@ -161,7 +209,12 @@ struct
               val tag = "h" ^ Int.toString level
               val idAttr =
                 case id of
-                  SOME explicit => " id=\"" ^ escapeHtml explicit ^ "\""
+                  SOME explicit =>
+                    (if #headingIds opts then
+                       seenSlugs := StringMap.insert (!seenSlugs, explicit,
+                         case StringMap.find (!seenSlugs, explicit) of SOME k => k | NONE => 1)
+                     else ();
+                     " id=\"" ^ escapeHtml explicit ^ "\"")
                 | NONE =>
                     if #headingIds opts then
                       " id=\"" ^ escapeHtml (uniqueSlug (MdAst.slugify (MdAst.plainText children))) ^ "\""

@@ -1,7 +1,9 @@
-(* 7z wire-format types, SignatureHeader (32 B), REAL_UINT64 codec, all 20+
-   official 7z method IDs, general Folder Coder DAG (incl. 4-stream BCJ2),
-   StreamsInfo / FilesInfo property trees, UTF-16LE names, POSIX mode /
-   symlink attributes, and `ArchivePath` / `ArchiveTime` bridges.
+(* 7z wire-format types, SignatureHeader, REAL_UINT64, method IDs, Folder Coder
+   DAGs, and StreamsInfo/FilesInfo codecs.
+
+   Supports the 32-byte SignatureHeader, all 20+ official 7z method IDs,
+   4-stream BCJ2 DAG validation, UTF-16LE filenames, POSIX mode/symlink
+   attributes, and `ArchivePath` / `ArchiveTime` bridges.
 
    Area: Compression and archives *)
 signature SEVEN_ZIP_FORMAT =

@@ -522,13 +522,150 @@ struct
         fn () => ignore (CellSet.cellByOrdinal (cs2, ~1)))
     end
 
+  fun testAuditCoreRegressions () =
+    let
+      val tinyRat =
+        CubeVal.VRational (Rational.make (IntInf.fromInt 1,
+          IntInf.* (IntInf.fromInt 3, IntInf.pow (IntInf.fromInt 10, 40))))
+      val hugePow2Rat =
+        CubeVal.VRational (Rational.make (IntInf.fromInt 1,
+          IntInf.pow (IntInf.fromInt 2, 2000)))
+      val negZero = CubeVal.VReal (~0.0)
+
+      (* CubeSchema: non-AggCount measure with empty sourceCol rejected; escaped calc member leaf resolved *)
+      val badEmptySrc = CubeSchema.starCube {
+        name = "BadSrc", factTable = "f", dims = [],
+        measures = [CubeSchema.measure {name = "Sales", sourceCol = "", aggKind = CubeSchema.AggSum}]
+      }
+      val okCountEmptySrc = CubeSchema.starCube {
+        name = "OkCnt", factTable = "f", dims = [],
+        measures = [CubeSchema.measure {name = "Rows", sourceCol = "", aggKind = CubeSchema.AggCount}]
+      }
+      val escapedCalcCube : CubeSchema.cube_def = {
+        name = "EscCalc", description = "",
+        measureGroups = [{
+          name = "MG", factTable = "f", dimUsages = [],
+          measures = [CubeSchema.measure {name = "Rev", sourceCol = "rev", aggKind = CubeSchema.AggSum}],
+          ignoreUnrelatedDims = false
+        }],
+        calcMembers = [{
+          uniqueName = "[Measures].[Price [USD]]]",
+          formulaMdx = "[Measures].[Rev] * 2",
+          solveOrder = 1, formatString = NONE, visible = true
+        }],
+        namedSets = [], mdxScript = NONE,
+        perspectives = [{
+          name = "P1", measures = ["Price [USD]"], dimensions = [], namedSets = []
+        }],
+        defaultMeasure = SOME "Price [USD]",
+        defaultDialect = CubeSchema.DialectSsas
+      }
+
+      (* CubeSchemaCodec: escaped ] in CalculatedMember name, plural VirtualCube wrappers, negative limits, nested ByAccount *)
+      val xmlEsc =
+        "<Schema name=\"EscCat\">\n"
+        ^ "  <Cube name=\"C1\">\n"
+        ^ "    <Table name=\"f1\"/>\n"
+        ^ "    <Measure name=\"Rev\" column=\"rev\" aggregator=\"sum\"/>\n"
+        ^ "    <CalculatedMember name=\"Price [USD]\" dimension=\"Measures\" formula=\"[Measures].[Rev] * 2\"/>\n"
+        ^ "  </Cube>\n"
+        ^ "  <VirtualCube name=\"V1\">\n"
+        ^ "    <CubeUsages><CubeUsage cubeName=\"C1\"/></CubeUsages>\n"
+        ^ "    <CalculatedMembers><CalculatedMember name=\"CalcV\" dimension=\"Measures\" formula=\"1\"/></CalculatedMembers>\n"
+        ^ "    <NamedSets><NamedSet name=\"SetV\" formula=\"{[Measures].[Rev]}\"/></NamedSets>\n"
+        ^ "  </VirtualCube>\n"
+        ^ "</Schema>"
+      val catEsc = CubeSchemaCodec.fromMondrianXml xmlEsc
+      val c1Esc = List.nth (#cubes catEsc, 0)
+      val v1Esc = List.nth (#cubes catEsc, 1)
+      val cm1Uname = #uniqueName (hd (#calcMembers c1Esc))
+      val catEscRound = CubeSchemaCodec.fromMondrianXml (CubeSchemaCodec.toMondrianXml catEsc)
+      val cm1RoundUname = #uniqueName (hd (#calcMembers (List.nth (#cubes catEscRound, 0))))
+
+      val negBytesLim : CubeVal.limits = {
+        maxCells = #maxCells CubeVal.defaultLimits,
+        maxAxisTuples = #maxAxisTuples CubeVal.defaultLimits,
+        maxRecursionDepth = #maxRecursionDepth CubeVal.defaultLimits,
+        maxSetSize = #maxSetSize CubeVal.defaultLimits,
+        maxCuboidBytes = #maxCuboidBytes CubeVal.defaultLimits,
+        maxWritebackLeaves = #maxWritebackLeaves CubeVal.defaultLimits,
+        maxSchemaBytes = ~1,
+        maxXmlDepth = 128
+      }
+      val nestedAcctCat : CubeSchema.catalog_def = {
+        name = "BadNested",
+        cubes = [CubeSchema.starCube {
+          name = "C", factTable = "f", dims = [],
+          measures = [{
+            name = "M", sourceCol = "c",
+            aggKind = CubeSchema.AggByAccount (fn _ => CubeSchema.AggByAccount (fn _ => CubeSchema.AggSum)),
+            precision = CubeSchema.PrecReal, formatString = NONE, visible = true,
+            timeDim = NONE, accountDim = NONE, nonEmptyBehavior = [], description = ""
+          }]
+        }]
+      }
+
+      (* CellSet: AxisNum with negative int uses ASCII '-' in toJson *)
+      val zeroStats : CellSet.exec_stats = {
+        molapHits = 0, rolapRelBatches = 0, rolapSqliteBatches = 0,
+        sqliteRowsFetched = 0, calcPasses = 0, cellsEvaluated = 0,
+        cellsNonEmpty = 0, pushedSqls = []
+      }
+      val csNegAxis = CellSet.make {
+        cubeName = "NegAx", slicer = [],
+        axes = Vector.fromList [{axisId = MdxAst.AxisNum ~1, hierarchies = [], positions = Vector.fromList []}],
+        cells = Vector.fromList [], stats = zeroStats
+      }
+      val negAxJson = Json.encode (CellSet.toJson csNegAxis)
+    in
+      check ("CubeVal scientific format preserves tiny non-terminating and huge-denominator rationals",
+             CubeVal.formatWithString "Scientific" tinyRat = "3.33E-41"
+             andalso CubeVal.formatWithString "Scientific" hugePow2Rat = "8.71E-603"
+             andalso CubeVal.formatWithString "0.00" hugePow2Rat = "0.00"
+             andalso CubeVal.formatWithString "0.00" negZero = "0.00"
+             andalso CubeVal.compare (CubeVal.divide (CubeVal.VReal 1.0, negZero), CubeVal.VError CubeVal.DivByZero) = EQUAL);
+
+      check ("CubeSchema validates non-AggCount sourceCol and escaped bracket calc member names",
+             not (List.null (CubeSchema.validate badEmptySrc))
+             andalso CubeSchema.validate okCountEmptySrc = []
+             andalso CubeSchema.validate escapedCalcCube = []);
+
+      check ("CubeSchemaCodec escapes ] in CalculatedMember name and parses VirtualCube plural wrappers",
+             cm1Uname = "[Measures].[Price [USD]]]"
+             andalso cm1RoundUname = "[Measures].[Price [USD]]]"
+             andalso List.length (#calcMembers v1Esc) = 1
+             andalso List.length (#namedSets v1Esc) = 1);
+
+      check ("CellSet.toJson uses ASCII minus on negative AxisNum",
+             String.isSubstring "AXIS(-1)" negAxJson
+             andalso not (String.isSubstring "AXIS(~1)" negAxJson));
+
+      Expect.raises ("CubeSchemaCodec rejects empty factKeyCol attribute",
+        fn CubeSchemaCodec.CodecError _ => true | _ => false,
+        fn () => ignore (CubeSchemaCodec.fromMondrianXml
+          "<Schema name=\"S\"><Cube name=\"C\"><Table name=\"f\"/><DimensionUsage name=\"D\" factKeyCol=\"\"/><Measure name=\"M\" column=\"m\" aggregator=\"sum\"/></Cube></Schema>"));
+      Expect.raises ("CubeSchemaCodec XML rejects negative maxSchemaBytes",
+        fn CubeSchemaCodec.CodecError _ => true | _ => false,
+        fn () => ignore (CubeSchemaCodec.fromMondrianXmlWith negBytesLim "<Schema name=\"S\"/>"));
+      Expect.raises ("CubeSchemaCodec JSON rejects negative maxSchemaBytes",
+        fn CubeSchemaCodec.CodecError _ => true | _ => false,
+        fn () => ignore (CubeSchemaCodec.fromJsonStringWith negBytesLim "{\"name\":\"S\",\"cubes\":[]}"));
+      Expect.raises ("CubeSchemaCodec toMondrianXml rejects nested AggByAccount",
+        fn CubeSchemaCodec.CodecError _ => true | _ => false,
+        fn () => ignore (CubeSchemaCodec.toMondrianXml nestedAcctCat));
+      Expect.raises ("CubeSchemaCodec toJson rejects nested AggByAccount",
+        fn CubeSchemaCodec.CodecError _ => true | _ => false,
+        fn () => ignore (CubeSchemaCodec.toJson nestedAcctCat))
+    end
+
   val tests =
     Test.describe "cube/core"
       [Test.it "CubeVal-limits-predicates-conversions-compare" testCubeValBasics,
        Test.it "CubeVal-Empty-arithmetic-and-VError" testCubeValArithmetic,
        Test.it "CubeVal-FORMAT_STRING-presets-and-exact-rational" testFormatString,
        Test.it "CubeSchema-builders-validation-and-virtualCube" testCubeSchema,
-       Test.it "CellSet-indexing-bounds-toRel-and-toJson" testCellSet]
+       Test.it "CellSet-indexing-bounds-toRel-and-toJson" testCellSet,
+       Test.it "Audit-core-schema-codec-regressions" testAuditCoreRegressions]
 end
 
 structure CubeCoreMain = Main (struct val name = "cube/core" val tests = CubeCoreTest.tests end)

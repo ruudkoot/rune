@@ -21,9 +21,10 @@ structure Asn1Time :> ASN1_TIME
 | --- | --- | --- |
 | [`Asn1Time`](../str/Asn1Time.md) |  | [lib/asn1/asn1\_time.sml](../../../../lib/asn1/asn1_time.sml) |
 
-Strict ITU-T X.690 `UTCTime`, `GeneralizedTime`, and ITU-T X.680:2008+
-[`TIME`](../../basis/sig/TIME.md), [`DATE`](../../basis/sig/DATE.md), `TIME-OF-DAY`, `DATE-TIME`, and `DURATION` codecs bridged
-directly to `lib/calendar`.
+Strict ITU-T X.690 and X.680:2008+ ASN.1 temporal codecs over `lib/calendar`.
+
+Covers `UTCTime`, `GeneralizedTime`, [`TIME`](../../basis/sig/TIME.md), [`DATE`](../../basis/sig/DATE.md), `TIME-OF-DAY`,
+`DATE-TIME`, and `DURATION` values bridged directly to `lib/calendar`.
 
 ## Contents
 

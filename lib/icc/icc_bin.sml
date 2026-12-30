@@ -11,13 +11,13 @@ struct
     if Real.isFinite x then x else 0.0
 
   fun clamp01 (x : real) : real =
-    if not (Real.isFinite x) then 0.0
+    if Real.isNan x then 0.0
     else if x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
 
   fun clampRange (lo : real, hi : real, x : real) : real =
-    if not (Real.isFinite x) then lo
+    if Real.isNan x then lo
     else if x <= lo then lo
     else if x >= hi then hi
     else x

@@ -237,13 +237,115 @@ struct
     in ()
     end
 
+  fun testIso8879EdgeCaseRegressions () =
+    let
+      fun raisesSgml cats f =
+        (ignore (f ()); false)
+        handle SgmlPos.SgmlError e => List.exists (fn c => #category e = c) cats
+
+      (* Clause 7.6.1 RS/RE blank lines & markup-only lines matching onsgmls *)
+      val reDoc =
+        "<!DOCTYPE d [<!ELEMENT d - - (p+)><!ELEMENT p - - (#PCDATA)>]>" ^
+        "<d>" ^
+        "<p>\n</p>" ^
+        "<p>\n\n</p>" ^
+        "<p>\n\n\n</p>" ^
+        "<p>\n\nfoo</p>" ^
+        "<p>a\n<!-- c -->\nb</p>" ^
+        "<p>a\n<!-- c -->\n</p>" ^
+        "<p>\n<!-- c -->\nfoo</p>" ^
+        "</d>"
+      val dre = Sgml.parse reDoc
+      val ps = SgmlPath.findElements (SgmlPath.parse "/d/p") dre
+      val () = check ("<p>\\n</p> => empty", Sgml.textContent (List.nth (ps, 0)) = "")
+      val () = check ("<p>\\n\\n</p> => empty", Sgml.textContent (List.nth (ps, 1)) = "")
+      val () = check ("<p>\\n\\n\\n</p> => single newline", Sgml.textContent (List.nth (ps, 2)) = "\n")
+      val () = check ("<p>\\n\\nfoo</p> => leading newline", Sgml.textContent (List.nth (ps, 3)) = "\nfoo")
+      val () = check ("<p>a\\n<!-- c -->\\nb</p> => a\\nb", Sgml.textContent (List.nth (ps, 4)) = "a\nb")
+      val () = check ("<p>a\\n<!-- c -->\\n</p> => a", Sgml.textContent (List.nth (ps, 5)) = "a")
+      val () = check ("<p>\\n<!-- c -->\\nfoo</p> => foo", Sgml.textContent (List.nth (ps, 6)) = "foo")
+
+      (* Clause 7.3.1 OMITTAG unique contextually-required element (HTML4 TABLE->TBODY->TR) *)
+      val htmlTable =
+        "<!DOCTYPE html [\n" ^
+        "<!ELEMENT html O O (head, body)>\n" ^
+        "<!ELEMENT head O O (title)>\n" ^
+        "<!ELEMENT title - - (#PCDATA)>\n" ^
+        "<!ELEMENT body O O (table)>\n" ^
+        "<!ELEMENT table - - (caption?, (col*|colgroup*), thead?, tfoot?, tbody+)>\n" ^
+        "<!ELEMENT (caption|col|colgroup|thead|tfoot) - - EMPTY>\n" ^
+        "<!ELEMENT tbody O O (tr+)>\n" ^
+        "<!ELEMENT tr - O (td+)>\n" ^
+        "<!ELEMENT td - O (#PCDATA)>\n" ^
+        "]><title>T</title><table><tr><td>A<td>B<tr><td>C</table>"
+      val dht = Sgml.parse htmlTable
+      val tds = SgmlPath.findElements (SgmlPath.parse "/html/body/table/tbody/tr/td") dht
+      val () = check ("HTML4 TABLE->TBODY inferred past optional prefix",
+        length tds = 3 andalso Sgml.textContent (List.nth (tds, 2)) = "C")
+
+      (* Clause 7.3.1: optional (b?) must NOT omit start-tag *)
+      val optOmit =
+        "<!DOCTYPE a [<!ELEMENT a - - (b?)><!ELEMENT b O O (c)><!ELEMENT c - - (#PCDATA)>]><a><c>hi</c></a>"
+      val () = check ("optional (b?) does not infer omitted start-tag",
+        raisesSgml [SgmlPos.Validity] (fn () => Sgml.parse optOmit))
+
+      (* Clause 7.9.3 CDATA attribute normalization: literal tab/LF -> space, &#9;/&#10; preserved *)
+      val attrNormDoc =
+        "<!DOCTYPE d [<!ELEMENT d - - EMPTY><!ATTLIST d a CDATA #IMPLIED b CDATA #IMPLIED>]>" ^
+        "<d a=\"x\ty\nz\" b=\"x&#9;y&#10;z\">"
+      val dan = Sgml.parse attrNormDoc
+      val () = check ("literal tab/LF normalized to space in CDATA attr",
+        Sgml.attrOf (Sgml.rootOf dan, "A") = SOME "x y z")
+      val () = check ("numeric &#9;/&#10; preserved in CDATA attr",
+        Sgml.attrOf (Sgml.rootOf dan, "B") = SOME "x\ty\nz")
+
+      (* #DEFAULT entity expanded in attribute values *)
+      val defAttrDoc =
+        "<!DOCTYPE d [<!ELEMENT d - - EMPTY><!ENTITY #DEFAULT \"DEF\"><!ATTLIST d a CDATA #IMPLIED>]><d a=\"&missing;\">"
+      val () = check ("#DEFAULT entity expanded in attribute",
+        Sgml.attrOf (Sgml.rootOf (Sgml.parse defAttrDoc), "A") = SOME "DEF")
+
+      (* Huge char ref raises Lexical error, not uncaught Overflow *)
+      val () = check ("huge decimal char ref raises Lexical",
+        raisesSgml [SgmlPos.Lexical] (fn () => Sgml.parse "<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)>]><d>&#999999999999999999999999;</d>"))
+      val () = check ("huge hex char ref raises Lexical",
+        raisesSgml [SgmlPos.Lexical] (fn () => Sgml.parse "<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)>]><d>&#xFFFFFFFFFFFFFFFFFFFFFFFF;</d>"))
+
+      (* Non-SGML control char inside attribute literal rejected *)
+      val () = check ("non-SGML control char in attribute rejected",
+        raisesSgml [SgmlPos.Lexical] (fn () => Sgml.parse "<!DOCTYPE d [<!ELEMENT d - - EMPTY><!ATTLIST d a CDATA #IMPLIED>]><d a=\"x\007y\">"))
+
+      (* IGNORE marked section with unbalanced apostrophe inside internal DTD subset *)
+      val ignSubDoc =
+        "<!DOCTYPE d [\n<![ IGNORE [ don't break -- raw ]]>\n<!ELEMENT d - - (#PCDATA)>\n]><d>ok</d>"
+      val () = check ("IGNORE marked section with unbalanced quote in internal subset",
+        Sgml.textContent (Sgml.rootOf (Sgml.parse ignSubDoc)) = "ok")
+
+      (* EMPTYNRM <a/> with required child rejected under ValidityType *)
+      val bf = SgmlDecl.featuresOf SgmlDecl.xml10
+      val strictXmlFeat = {
+        datatag = #datatag bf, omittag = #omittag bf, rank = #rank bf,
+        shorttag = #shorttag bf, emptynrm = true, implydef = #implydef bf,
+        linkSimple = NONE, linkImplicit = false, linkExplicit = NONE,
+        concur = NONE, subdoc = NONE, formal = false, urn = false,
+        keepRsRe = true, validity = SgmlDecl.ValidityType,
+        entitiesRef = SgmlDecl.EntRefAny, entitiesIntegral = true
+      }
+      val strictXmlCfg = SgmlConfig.withDecl (SgmlDecl.withFeatures strictXmlFeat SgmlDecl.xml10) SgmlConfig.xml10
+      val () = check ("EMPTYNRM <a/> with required child rejected",
+        raisesSgml [SgmlPos.Validity] (fn () =>
+          Sgml.parseWith strictXmlCfg "<!DOCTYPE a [<!ELEMENT a (b)><!ELEMENT b (#PCDATA)>]><a/>"))
+    in ()
+    end
+
   val suite =
     Test.describe "sgml/features" [
       Test.it "clause_761_rs_re" testClause761RsRe,
       Test.it "omittag_and_shorttag" testOmittagAndShorttag,
       Test.it "shortref_and_usemap" testShortrefAndUsemap,
       Test.it "rank_and_datatag" testRankAndDatatag,
-      Test.it "subdoc_concur_link_cdata_scope_instance" testSubdocConcurLinkAndScopeInstance
+      Test.it "subdoc_concur_link_cdata_scope_instance" testSubdocConcurLinkAndScopeInstance,
+      Test.it "iso8879_edge_case_regressions" testIso8879EdgeCaseRegressions
     ]
 end
 

@@ -10,6 +10,7 @@ sources and sinks, and bounded incremental pull buffers.
 64-bit `IntInf.int` offsets. `ByteSink` provides unbounded and bounded
 in-memory buffers, seekable file sinks, streaming `BinIO.outstream` wrappers,
 custom writers, backpatching via `patchAt`, and fixed-memory range copying.
-`FileIo` implements Basis-only bounded file reads and sibling-temp atomic file
-replacement without `Posix` dependencies. `PullBuf` provides an O(1)-amortized,
-1-byte-chunk-invariant incremental byte pull buffer with strict `maxBytes` caps.
+`FileIo` implements bounded file reads, exclusive-create sibling-temp atomic
+file replacement, recursive directory helpers, and in-place random-access
+patching. `PullBuf` provides an O(1)-amortized, 1-byte-chunk-invariant
+incremental byte pull buffer with strict `maxBytes` caps.

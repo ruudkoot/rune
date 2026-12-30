@@ -23,14 +23,14 @@ functor QuantityFn (...) :> QUANTITY_POLY
 | --- | --- | --- |
 | [`ExactQuantity`](../str/ExactQuantity.md) | Arbitrary-precision exact rational physical quantities ([`QuantityFn`](../fun/QuantityFn.md) instantiated over `Rational.t` with exact conversion enforcement). | [lib/units/exact\_quantity.sml](../../../../lib/units/exact_quantity.sml) |
 | [`Quantity`](../str/Quantity.md) | IEEE-754 binary64 dynamically checked physical quantities ([`QuantityFn`](../fun/QuantityFn.md) instantiated over `real`). | [lib/units/quantity.sml](../../../../lib/units/quantity.sml) |
-| `QuantityFn` | Dynamically checked physical quantities parameterized over a [`UNIT_SCALAR`](../sig/UNIT_SCALAR.md) numeric domain, enforcing unit compatibility, ISO 80000 quantity-kind policies, and strict separation of linear/relative quantities ([`t`](#type-t)) from affine absolute-scale points ([`point`](#val-point)). | [lib/units/quantity\_fn.sml](../../../../lib/units/quantity_fn.sml) |
+| `QuantityFn` | Dynamically checked physical quantities parameterized over [`UNIT_SCALAR`](../sig/UNIT_SCALAR.md). | [lib/units/quantity\_fn.sml](../../../../lib/units/quantity_fn.sml) |
 
-Dynamically checked physical quantities parameterized over a scalar type
-[`scalar`](#val-scalar), separating linear/relative quantities ([`t`](#type-t)) from affine
-absolute-scale points ([`point`](#val-point), such as `20 degC` vs `10 delta_degC`).
+Dynamically checked physical quantities parameterized over [`scalar`](#val-scalar).
 
-Pre-instantiated as [`Quantity`](../str/Quantity.md) (`scalar = real`) and [`ExactQuantity`](../str/ExactQuantity.md)
-(`scalar = Rational.t`), and available generically via [`QuantityFn`](../fun/QuantityFn.md).
+Separates linear/relative quantities ([`t`](#type-t)) from affine absolute-scale points
+([`point`](#val-point), such as `20 degC` vs `10 delta_degC`). Pre-instantiated as
+[`Quantity`](../str/Quantity.md) (`scalar = real`) and [`ExactQuantity`](../str/ExactQuantity.md) (`scalar = Rational.t`),
+and available generically via [`QuantityFn`](../fun/QuantityFn.md).
 
 ## Contents
 

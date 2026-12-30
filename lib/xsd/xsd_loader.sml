@@ -6,6 +6,11 @@ struct
   structure M = XsdModel
   structure A = XdmAtomic
 
+  val maxSchemaDepth = 256
+  val maxIncludeDepth = 64
+  val maxSchemaDocs = 512
+  val maxParticlesPerModel = 16384
+
   (* ---- Namespace scope tracking while walking Xml.element trees ---- *)
 
   fun updateNsScope (scope : (string * string) list, decls : XmlStream.ns_decl list)
@@ -60,16 +65,26 @@ struct
     | s => M.schemaFail ("s4s-att-invalid-value",
              "Invalid boolean value '" ^ s ^ "' for attribute @" ^ attrName, NONE)
 
-  fun parseNonNegInt (raw : string, attrName : string) : int =
+  fun parseNonNegIntInf (raw : string, attrName : string) : IntInf.int =
     let val s = M.wsCollapse raw
     in
-      case Int.fromString s of
-        SOME n =>
-          if n >= 0 andalso CharVector.all Char.isDigit s then n
-          else M.schemaFail ("s4s-att-invalid-value",
-                 "Invalid nonNegativeInteger '" ^ s ^ "' for @" ^ attrName, NONE)
-      | NONE => M.schemaFail ("s4s-att-invalid-value",
-                  "Invalid nonNegativeInteger '" ^ s ^ "' for @" ^ attrName, NONE)
+      if size s > 0 andalso CharVector.all Char.isDigit s then
+        (case IntInf.fromString s of
+           SOME n => n
+         | NONE => M.schemaFail ("s4s-att-invalid-value",
+                     "Invalid nonNegativeInteger '" ^ s ^ "' for @" ^ attrName, NONE))
+      else
+        M.schemaFail ("s4s-att-invalid-value",
+          "Invalid nonNegativeInteger '" ^ s ^ "' for @" ^ attrName, NONE)
+    end
+
+  fun parseNonNegInt (raw : string, attrName : string) : int =
+    let val n = parseNonNegIntInf (raw, attrName)
+    in
+      IntInf.toInt n
+      handle Overflow =>
+        M.schemaFail ("s4s-att-invalid-value",
+          "Integer value '" ^ M.wsCollapse raw ^ "' exceeds supported range for @" ^ attrName, NONE)
     end
 
   fun parsePosInt (raw : string, attrName : string) : int =
@@ -82,28 +97,39 @@ struct
 
   fun parseOccurs (el : Xml.element) : M.occurs =
     let
-      val mn =
+      val mnInf =
         case attrOpt (el, "minOccurs") of
-          NONE => 1
-        | SOME s => parseNonNegInt (s, "minOccurs")
-      val mx =
+          NONE => IntInf.fromInt 1
+        | SOME s => parseNonNegIntInf (s, "minOccurs")
+      val mxInfOpt =
         case attrOpt (el, "maxOccurs") of
-          NONE => M.Bounded 1
+          NONE => SOME (IntInf.fromInt 1)
         | SOME s =>
             let val c = M.wsCollapse s
             in
-              if c = "unbounded" then M.Unbounded
-              else M.Bounded (parseNonNegInt (c, "maxOccurs"))
+              if c = "unbounded" then NONE
+              else SOME (parseNonNegIntInf (c, "maxOccurs"))
             end
       val () =
-        case mx of
-          M.Unbounded => ()
-        | M.Bounded m =>
-            if mn > m then
+        case mxInfOpt of
+          NONE => ()
+        | SOME mInf =>
+            if IntInf.> (mnInf, mInf) then
               M.schemaFail ("p-props-correct.2.1",
-                "minOccurs (" ^ Int.toString mn ^ ") exceeds maxOccurs (" ^ Int.toString m ^ ")",
+                "minOccurs (" ^ IntInf.toString mnInf ^ ") exceeds maxOccurs (" ^ IntInf.toString mInf ^ ")",
                 NONE)
             else ()
+      val mn =
+        IntInf.toInt mnInf
+        handle Overflow =>
+          M.schemaFail ("s4s-att-invalid-value",
+            "minOccurs (" ^ IntInf.toString mnInf ^ ") exceeds supported range", NONE)
+      val mx =
+        case mxInfOpt of
+          NONE => M.Unbounded
+        | SOME mInf =>
+            (M.Bounded (IntInf.toInt mInf)
+             handle Overflow => M.Unbounded)
     in
       {min = mn, max = mx}
     end
@@ -167,10 +193,13 @@ struct
     let
       val c = M.wsCollapse s
       val parts = String.fields (fn ch => ch = #".") c
+      fun safeInt t =
+        (Option.getOpt (Int.fromString t, 0))
+        handle Overflow => 999999
     in
       case parts of
-        [a] => (Option.getOpt (Int.fromString a, 0), 0)
-      | [a, b] => (Option.getOpt (Int.fromString a, 0), Option.getOpt (Int.fromString b, 0))
+        [a] => (safeInt a, 0)
+      | [a, b] => (safeInt a, safeInt b)
       | _ => (0, 0)
     end
 
@@ -197,20 +226,151 @@ struct
         minOk andalso maxOk
       end
 
+  fun filterVcElemDepth (depth : int, xsd1_0 : bool, el : Xml.element) : Xml.element =
+    if depth > maxSchemaDepth then
+      M.schemaFail ("s4s-elt-limit", "Schema XML nesting depth exceeded", NONE)
+    else
+      let
+        fun filtNode (Xml.Element ch) =
+              if elementIncludedByVc (xsd1_0, ch) then
+                SOME (Xml.Element (filterVcElemDepth (depth + 1, xsd1_0, ch)))
+              else NONE
+          | filtNode other = SOME other
+      in
+        {
+          name = #name el,
+          namespaces = #namespaces el,
+          attributes = #attributes el,
+          children = List.mapPartial filtNode (#children el)
+        }
+      end
+
   fun filterVcElem (xsd1_0 : bool, el : Xml.element) : Xml.element =
+    filterVcElemDepth (0, xsd1_0, el)
+
+  (* ---- W3C XSD 1.0/1.1 section 3.11.6 identity-constraint XPath subset validator ---- *)
+
+  datatype ic_tok =
+      ITBar
+    | ITSlash
+    | ITSlashSlash
+    | ITDot
+    | ITAt
+    | ITColonColon
+    | ITStar
+    | ITIdent of string
+
+  fun validateIcXPath (isField : bool, exprText : string) : unit =
     let
-      fun filtNode (Xml.Element ch) =
-            if elementIncludedByVc (xsd1_0, ch) then
-              SOME (Xml.Element (filterVcElem (xsd1_0, ch)))
-            else NONE
-        | filtNode other = SOME other
+      val errCode = if isField then "c-fields-xpaths" else "c-selector-xpath"
+      fun bad msg =
+        M.schemaFail (errCode,
+          "Invalid identity constraint XPath '" ^ exprText ^ "': " ^ msg, NONE)
+      val n = size exprText
+      fun isDelimAt i =
+        let val c = String.sub (exprText, i)
+        in
+          M.isXmlSpace c orelse c = #"|" orelse c = #"/" orelse c = #"@" orelse
+          (c = #":" andalso i + 1 < n andalso String.sub (exprText, i + 1) = #":")
+        end
+      fun tokenize (i : int, acc : ic_tok list) : ic_tok list =
+        if i >= n then List.rev acc
+        else
+          let val c = String.sub (exprText, i)
+          in
+            if M.isXmlSpace c then tokenize (i + 1, acc)
+            else if c = #"|" then tokenize (i + 1, ITBar :: acc)
+            else if c = #"@" then tokenize (i + 1, ITAt :: acc)
+            else if c = #"*" then tokenize (i + 1, ITStar :: acc)
+            else if c = #"/" then
+              if i + 1 < n andalso String.sub (exprText, i + 1) = #"/" then
+                tokenize (i + 2, ITSlashSlash :: acc)
+              else tokenize (i + 1, ITSlash :: acc)
+            else if c = #"." then
+              if i + 1 < n andalso String.sub (exprText, i + 1) = #"." then
+                bad "'..' is not allowed"
+              else tokenize (i + 1, ITDot :: acc)
+            else if c = #":" then
+              if i + 1 < n andalso String.sub (exprText, i + 1) = #":" then
+                tokenize (i + 2, ITColonColon :: acc)
+              else bad "unexpected ':'"
+            else
+              let
+                fun scan j =
+                  if j >= n orelse isDelimAt j then j
+                  else scan (j + 1)
+                val j = scan (i + 1)
+                val tok = String.substring (exprText, i, j - i)
+              in
+                tokenize (j, ITIdent tok :: acc)
+              end
+          end
+
+      fun isValidNameTest (s : string) : bool =
+        let val len = size s
+        in
+          if len >= 3 andalso String.sub (s, len - 2) = #":" andalso String.sub (s, len - 1) = #"*" then
+            XmlName.isNCName (String.substring (s, 0, len - 2))
+          else
+            isSome (XmlName.splitQName s)
+        end
+
+      fun parseNameTest toks =
+        case toks of
+          ITStar :: rest => rest
+        | ITIdent s :: rest =>
+            if isValidNameTest s then rest
+            else bad ("invalid NameTest '" ^ s ^ "'")
+        | _ => bad "expected NameTest"
+
+      fun parseStep (toks : ic_tok list) : ic_tok list * bool =
+        case toks of
+          ITDot :: rest => (rest, false)
+        | ITAt :: rest =>
+            if not isField then bad "attribute axis '@' is not allowed in selector"
+            else (parseNameTest rest, true)
+        | ITIdent "child" :: ITColonColon :: rest =>
+            (parseNameTest rest, false)
+        | ITIdent "attribute" :: ITColonColon :: rest =>
+            if not isField then bad "attribute:: axis is not allowed in selector"
+            else (parseNameTest rest, true)
+        | ITIdent ax :: ITColonColon :: _ =>
+            bad ("unsupported axis '" ^ ax ^ "::'")
+        | ITStar :: rest => (rest, false)
+        | ITIdent s :: rest =>
+            if isValidNameTest s then (rest, false)
+            else bad ("invalid step '" ^ s ^ "'")
+        | _ => bad "expected path step"
+
+      fun parseStepChain (toks : ic_tok list) : ic_tok list =
+        let val (rest, wasAttr) = parseStep toks
+        in
+          case rest of
+            ITSlash :: rest2 =>
+              if wasAttr then bad "attribute step must be the final step in field"
+              else parseStepChain rest2
+          | ITSlashSlash :: _ => bad "'//' is only allowed as leading './/'"
+          | _ => rest
+        end
+
+      fun parsePath (toks : ic_tok list) : ic_tok list =
+        case toks of
+          ITDot :: ITSlashSlash :: rest => parseStepChain rest
+        | _ => parseStepChain toks
+
+      fun parseUnion (toks : ic_tok list) : unit =
+        let val rest = parsePath toks
+        in
+          case rest of
+            [] => ()
+          | ITBar :: rest2 => parseUnion rest2
+          | _ => bad "unexpected trailing tokens"
+        end
+
+      val toks = tokenize (0, [])
     in
-      {
-        name = #name el,
-        namespaces = #namespaces el,
-        attributes = #attributes el,
-        children = List.mapPartial filtNode (#children el)
-      }
+      if null toks then bad "empty XPath expression"
+      else parseUnion toks
     end
 
   (* ---- XPath compilation for <xs:assert>, <xs:assertion>, <xs:alternative>, selector/field ---- *)
@@ -290,7 +450,8 @@ struct
         | (SOME raw, NONE) =>
             let val c = M.wsCollapse raw
             in
-              if c = "##any" orelse size c = 0 then M.NsAny
+              if size c = 0 then M.NsEnum []
+              else if c = "##any" then M.NsAny
               else if c = "##other" then
                 (case tns of
                    SOME u => M.NsNot [SOME u, NONE]
@@ -299,7 +460,10 @@ struct
                 let
                   val items =
                     List.map (fn tok =>
-                      if tok = "##targetNamespace" then tns
+                      if tok = "##any" orelse tok = "##other" then
+                        M.schemaFail ("s4s-att-invalid-value",
+                          "'" ^ tok ^ "' cannot be combined with other tokens in @namespace", NONE)
+                      else if tok = "##targetNamespace" then tns
                       else if tok = "##local" then NONE
                       else M.normUri (SOME tok)) (M.splitTokens c)
                 in
@@ -308,11 +472,20 @@ struct
             end
         | (NONE, SOME raw) =>
             let
+              val toks = M.splitTokens (M.wsCollapse raw)
+              val () =
+                if null toks then
+                  M.schemaFail ("s4s-att-invalid-value",
+                    "@notNamespace must contain at least one namespace token", NONE)
+                else ()
               val items =
                 List.map (fn tok =>
-                  if tok = "##targetNamespace" then tns
+                  if tok = "##any" orelse tok = "##other" then
+                    M.schemaFail ("s4s-att-invalid-value",
+                      "'" ^ tok ^ "' is not allowed in @notNamespace", NONE)
+                  else if tok = "##targetNamespace" then tns
                   else if tok = "##local" then NONE
-                  else M.normUri (SOME tok)) (M.splitTokens (M.wsCollapse raw))
+                  else M.normUri (SOME tok)) toks
             in
               M.NsNot items
             end
@@ -480,7 +653,8 @@ struct
     attrGroups : raw_attr_group M.qmap ref,
     notations : XmlName.qname M.qmap ref,
     ics : M.identity_constraint M.qmap ref,
-    visitedUris : string list ref
+    visitedUris : StringSet.set ref,
+    docCount : int ref
   }
 
   fun mkRegistry () : raw_registry = {
@@ -493,7 +667,8 @@ struct
     attrGroups = ref M.qEmpty,
     notations = ref M.qEmpty,
     ics = ref M.qEmpty,
-    visitedUris = ref []
+    visitedUris = ref StringSet.empty,
+    docCount = ref 0
   }
 
   fun freshAnon (reg : raw_registry) : XmlName.qname =
@@ -524,45 +699,69 @@ struct
             | _ => NONE
           end
 
-  (* Rewrite self-references to `oldName` inside a <xs:redefine> child to `shadowName`. *)
-  fun rewriteRedefineRefs (el : Xml.element, scope0 : (string * string) list,
+  fun declKindTag (k : decl_kind) : string =
+    case k of
+      DKSimpleType => "st"
+    | DKComplexType => "ct"
+    | DKElement => "el"
+    | DKAttribute => "at"
+    | DKGroup => "gr"
+    | DKAttrGroup => "ag"
+    | DKNotation => "nt"
+
+  (* Rewrite self-references to `oldName` inside a <xs:redefine> child to `shadowName`,
+     scoped to the symbol space matching `kind`. *)
+  fun rewriteRedefineRefs (depth : int, kind : decl_kind, el : Xml.element,
+                           scope0 : (string * string) list,
                            tns : string option, chameleonTns : string option,
                            oldName : string, shadowName : string) : Xml.element =
-    let
-      val scope = updateNsScope (scope0, #namespaces el)
-      fun rewriteAttr (a as {name, value, attrType, specified} : Xml.attribute) : Xml.attribute =
-        let val ln = #localName name
-        in
-          if M.normUri (#uri name) = NONE andalso (ln = "base" orelse ln = "ref") then
-            let
-              val q = resolveSchemaQName (scope, chameleonTns, value)
-              val targetUri = case tns of SOME u => SOME u | NONE => chameleonTns
-            in
-              if M.normUri (#uri q) = targetUri andalso #localName q = oldName then
-                let
-                  val newVal =
-                    case #prefix q of
-                      NONE => shadowName
-                    | SOME p => p ^ ":" ^ shadowName
-                in
-                  {name = name, value = newVal, attrType = attrType, specified = specified}
-                end
-              else a
-            end
-            handle M.SchemaError _ => a
-          else a
-        end
-      fun rewriteChild (Xml.Element ch) =
-            Xml.Element (rewriteRedefineRefs (ch, scope, tns, chameleonTns, oldName, shadowName))
-        | rewriteChild other = other
-    in
-      {
-        name = #name el,
-        namespaces = #namespaces el,
-        attributes = List.map rewriteAttr (#attributes el),
-        children = List.map rewriteChild (#children el)
-      }
-    end
+    if depth > maxSchemaDepth then
+      M.schemaFail ("s4s-elt-limit", "Schema XML nesting depth exceeded in <xs:redefine>", NONE)
+    else
+      let
+        val scope = updateNsScope (scope0, #namespaces el)
+        fun shouldRewriteAttr (ln : string) : bool =
+          case kind of
+            DKSimpleType =>
+              ln = "base" andalso (isXsElem (el, "restriction") orelse isXsElem (el, "extension"))
+          | DKComplexType =>
+              ln = "base" andalso (isXsElem (el, "restriction") orelse isXsElem (el, "extension"))
+          | DKGroup => ln = "ref" andalso isXsElem (el, "group")
+          | DKAttrGroup => ln = "ref" andalso isXsElem (el, "attributeGroup")
+          | _ => false
+        fun rewriteAttr (a as {name, value, attrType, specified} : Xml.attribute) : Xml.attribute =
+          let val ln = #localName name
+          in
+            if M.normUri (#uri name) = NONE andalso shouldRewriteAttr ln then
+              let
+                val q = resolveSchemaQName (scope, chameleonTns, value)
+                val targetUri = case tns of SOME u => SOME u | NONE => chameleonTns
+              in
+                if M.normUri (#uri q) = targetUri andalso #localName q = oldName then
+                  let
+                    val newVal =
+                      case #prefix q of
+                        NONE => shadowName
+                      | SOME p => p ^ ":" ^ shadowName
+                  in
+                    {name = name, value = newVal, attrType = attrType, specified = specified}
+                  end
+                else a
+              end
+              handle M.SchemaError _ => a
+            else a
+          end
+        fun rewriteChild (Xml.Element ch) =
+              Xml.Element (rewriteRedefineRefs (depth + 1, kind, ch, scope, tns, chameleonTns, oldName, shadowName))
+          | rewriteChild other = other
+      in
+        {
+          name = #name el,
+          namespaces = #namespaces el,
+          attributes = List.map rewriteAttr (#attributes el),
+          children = List.map rewriteChild (#children el)
+        }
+      end
 
   fun renameDeclElem (el : Xml.element, newName : string) : Xml.element =
     {
@@ -635,11 +834,11 @@ struct
           {uri = if qualified then #tns dctx else NONE, localName = localName, prefix = NONE}
         end
 
-  fun parseValueConstraint (el : Xml.element) : M.value_constraint =
+  fun parseValueConstraint (el : Xml.element, scope : (string * string) list) : M.value_constraint =
     case (attrOpt (el, "default"), attrOpt (el, "fixed")) of
       (NONE, NONE) => M.VCNone
-    | (SOME d, NONE) => M.VCDefault d
-    | (NONE, SOME f) => M.VCFixed f
+    | (SOME d, NONE) => M.VCDefault (d, scope)
+    | (NONE, SOME f) => M.VCFixed (f, scope)
     | (SOME _, SOME _) =>
         M.schemaFail ("src-attribute.1",
           "default and fixed cannot both appear on the same declaration", NONE)
@@ -674,6 +873,12 @@ struct
         | NONE => M.schemaFail ("s4s-att-must-appear",
                     "Facet <xs:" ^ nm ^ "> requires @value", NONE)
 
+      fun setOnce (r : 'a option ref, nm : string, v : 'a) : unit =
+        if isSome (!r) then
+          M.schemaFail ("src-single-facet-value",
+            "Duplicate facet <xs:" ^ nm ^ "> in restriction", NONE)
+        else r := SOME v
+
       fun processFacet (el : Xml.element) =
         if M.normUri (#uri (#name el)) <> SOME M.xsNs then ()
         else
@@ -682,9 +887,9 @@ struct
             val sc = updateNsScope (parentScope, #namespaces el)
           in
             case loc of
-              "length" => lengthR := SOME (parseNonNegInt (reqVal (el, loc), "value"), isFixed el)
-            | "minLength" => minLengthR := SOME (parseNonNegInt (reqVal (el, loc), "value"), isFixed el)
-            | "maxLength" => maxLengthR := SOME (parseNonNegInt (reqVal (el, loc), "value"), isFixed el)
+              "length" => setOnce (lengthR, loc, (parseNonNegInt (reqVal (el, loc), "value"), isFixed el))
+            | "minLength" => setOnce (minLengthR, loc, (parseNonNegInt (reqVal (el, loc), "value"), isFixed el))
+            | "maxLength" => setOnce (maxLengthR, loc, (parseNonNegInt (reqVal (el, loc), "value"), isFixed el))
             | "whiteSpace" =>
                 let
                   val mode =
@@ -694,14 +899,14 @@ struct
                     | "collapse" => M.WsCollapse
                     | s => M.schemaFail ("s4s-att-invalid-value", "Invalid whiteSpace '" ^ s ^ "'", NONE)
                 in
-                  wsR := SOME (mode, isFixed el)
+                  setOnce (wsR, loc, (mode, isFixed el))
                 end
-            | "maxInclusive" => maxIncR := SOME (reqVal (el, loc), isFixed el)
-            | "maxExclusive" => maxExcR := SOME (reqVal (el, loc), isFixed el)
-            | "minInclusive" => minIncR := SOME (reqVal (el, loc), isFixed el)
-            | "minExclusive" => minExcR := SOME (reqVal (el, loc), isFixed el)
-            | "totalDigits" => totDigR := SOME (parsePosInt (reqVal (el, loc), "value"), isFixed el)
-            | "fractionDigits" => fracDigR := SOME (parseNonNegInt (reqVal (el, loc), "value"), isFixed el)
+            | "maxInclusive" => setOnce (maxIncR, loc, (reqVal (el, loc), isFixed el))
+            | "maxExclusive" => setOnce (maxExcR, loc, (reqVal (el, loc), isFixed el))
+            | "minInclusive" => setOnce (minIncR, loc, (reqVal (el, loc), isFixed el))
+            | "minExclusive" => setOnce (minExcR, loc, (reqVal (el, loc), isFixed el))
+            | "totalDigits" => setOnce (totDigR, loc, (parsePosInt (reqVal (el, loc), "value"), isFixed el))
+            | "fractionDigits" => setOnce (fracDigR, loc, (parseNonNegInt (reqVal (el, loc), "value"), isFixed el))
             | "explicitTimezone" =>
                 if xsd1_0 then
                   M.schemaFail ("s4s-elt-not-allowed",
@@ -715,7 +920,7 @@ struct
                       | "prohibited" => M.TzProhibited
                       | s => M.schemaFail ("s4s-att-invalid-value", "Invalid explicitTimezone '" ^ s ^ "'", NONE)
                   in
-                    tzR := SOME (tz, isFixed el)
+                    setOnce (tzR, loc, (tz, isFixed el))
                   end
             | "pattern" =>
                 let
@@ -750,6 +955,21 @@ struct
           end
 
       val () = List.app processFacet children
+      val () =
+        if isSome (!minIncR) andalso isSome (!minExcR) then
+          M.schemaFail ("minInclusive-minExclusive",
+            "Cannot specify both minInclusive and minExclusive in the same restriction", NONE)
+        else ()
+      val () =
+        if isSome (!maxIncR) andalso isSome (!maxExcR) then
+          M.schemaFail ("maxInclusive-maxExclusive",
+            "Cannot specify both maxInclusive and maxExclusive in the same restriction", NONE)
+        else ()
+      val () =
+        if xsd1_0 andalso isSome (!lengthR) andalso (isSome (!minLengthR) orelse isSome (!maxLengthR)) then
+          M.schemaFail ("length-minLength-maxLength.1.1",
+            "XSD 1.0 forbids combining length with minLength/maxLength in the same restriction", NONE)
+        else ()
       val patGroups = case List.rev (!patsRev) of [] => [] | xs => [xs]
       val enumSteps = case List.rev (!enumsRev) of [] => [] | xs => [xs]
     in
@@ -949,6 +1169,7 @@ struct
               case attrOpt (selEl, "xpath") of
                 SOME x => x
               | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:selector> requires @xpath", NONE)
+            val () = validateIcXPath (false, selXpath)
             val selXdn = resolveXpathDefNs (attrOpt (selEl, "xpathDefaultNamespace"),
                            #xpathDefaultNs dctx, #tns dctx, selSc)
             val selSpec = compileXPathSpec (selXpath, selXdn, selSc, #baseUri dctx)
@@ -966,6 +1187,7 @@ struct
                     case attrOpt (fEl, "xpath") of
                       SOME x => x
                     | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:field> requires @xpath", NONE)
+                  val () = validateIcXPath (true, fXpath)
                   val fXdn = resolveXpathDefNs (attrOpt (fEl, "xpathDefaultNamespace"),
                                #xpathDefaultNs dctx, #tns dctx, fSc)
                 in
@@ -977,7 +1199,12 @@ struct
               selector = selSpec,
               fields = fieldSpecs
             }
-            val () = (#ics (#reg dctx)) := M.qInsert (!(#ics (#reg dctx)), icQName, ic)
+            val () =
+              if M.qMember (!(#ics (#reg dctx)), icQName) then
+                M.schemaFail ("sch-props-correct.2",
+                  "Duplicate identity constraint " ^ M.formatQName icQName, NONE)
+              else
+                (#ics (#reg dctx)) := M.qInsert (!(#ics (#reg dctx)), icQName, ic)
           in
             RawICDef ic
           end
@@ -996,7 +1223,7 @@ struct
              | "required" => M.UseRequired
              | "prohibited" => M.UseProhibited
              | u => M.schemaFail ("s4s-att-invalid-value", "Invalid attribute @use '" ^ u ^ "'", NONE))
-      val vc = parseValueConstraint el
+      val vc = parseValueConstraint (el, sc)
       val () =
         case (vc, useKind) of
           (M.VCDefault _, M.UseOptional) => ()
@@ -1134,100 +1361,107 @@ struct
       List.map parseOne altEls
     end
 
-  fun parseParticle (dctx : doc_ctx, el : Xml.element, parentScope : (string * string) list)
+  fun parseParticleDepth (depth : int, dctx : doc_ctx, el : Xml.element, parentScope : (string * string) list)
       : raw_particle =
-    let
-      val sc = updateNsScope (parentScope, #namespaces el)
-      val {min, max} = parseOccurs el
-      val loc = #localName (#name el)
-    in
-      if isXsElem (el, "element") then
-        (case attrOpt (el, "ref") of
-           SOME r =>
-             RParticle {term = RPElemRef (resolveSchemaQName (sc, #chameleonTns dctx, r)), min = min, max = max}
-         | NONE =>
-             let
-               val nm =
-                 case attrOpt (el, "name") of
-                   SOME s => M.wsCollapse s
-                 | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:element> requires @name or @ref", NONE)
-               val qn = localElemQName (dctx, el, nm)
-               val kids = childElems el
-               val typeOpt =
-                 case attrOpt (el, "type") of
-                   SOME t => SOME (resolveSchemaQName (sc, #chameleonTns dctx, t))
-                 | NONE =>
-                     (case List.find (fn k => isXsElem (k, "simpleType") orelse isXsElem (k, "complexType")) kids of
-                        SOME tEl =>
-                          if isXsElem (tEl, "simpleType") then
-                            let
-                              val aq = freshAnon (#reg dctx)
-                              val rst = parseSimpleType (dctx, tEl, aq, sc)
-                              val () = (#simpleTypes (#reg dctx)) := M.qInsert (!(#simpleTypes (#reg dctx)), aq, rst)
-                            in SOME aq end
-                          else
-                            let
-                              val aq = freshAnon (#reg dctx)
-                              val rct = parseComplexType (dctx, tEl, aq, sc)
-                              val () = (#complexTypes (#reg dctx)) := M.qInsert (!(#complexTypes (#reg dctx)), aq, rct)
-                            in SOME aq end
-                      | NONE => NONE)
-               val nillable =
-                 case attrOpt (el, "nillable") of
-                   NONE => false
-                 | SOME s => parseBoolAttr (s, "nillable")
-               val block = parseDerivSet (attrOpt (el, "block"), #blockDefault dctx, false)
-               val vc = parseValueConstraint el
-               val alts = parseAlternatives (dctx, kids, sc, parseComplexType)
-               val ics =
-                 List.mapPartial (fn k =>
-                   if isXsElem (k, "unique") orelse isXsElem (k, "key") orelse isXsElem (k, "keyref") then
-                     SOME (parseIdentityConstraint (dctx, k, sc))
-                   else NONE) kids
-             in
-               RParticle {
-                 term = RPElemLocal {
-                   name = qn,
-                   typeName = typeOpt,
-                   valueConstraint = vc,
-                   nillable = nillable,
-                   block = block,
-                   alternatives = alts,
-                   ics = ics
-                 },
-                 min = min,
-                 max = max
-               }
-             end)
-      else if isXsElem (el, "any") then
-        let val wc = parseWildcard (#xsd1_0 (#cfg dctx), el, #tns dctx, #chameleonTns dctx, sc, false)
-        in RParticle {term = RPWildcard wc, min = min, max = max} end
-      else if isXsElem (el, "group") then
-        let
-          val r =
-            case attrOpt (el, "ref") of
-              SOME s => resolveSchemaQName (sc, #chameleonTns dctx, s)
-            | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:group> reference requires @ref", NONE)
-        in
-          RParticle {term = RPGroupRef r, min = min, max = max}
-        end
-      else if isXsElem (el, "sequence") orelse isXsElem (el, "choice") orelse isXsElem (el, "all") then
-        let
-          val subParticles =
-            List.mapPartial (fn k =>
-              if isXsElem (k, "annotation") then NONE
-              else SOME (parseParticle (dctx, k, sc))) (childElems el)
-          val term =
-            if loc = "sequence" then RPSequence subParticles
-            else if loc = "choice" then RPChoice subParticles
-            else RPAll subParticles
-        in
-          RParticle {term = term, min = min, max = max}
-        end
-      else
-        M.schemaFail ("s4s-elt-must-match",
-          "Unexpected element <" ^ #localName (#name el) ^ "> inside content model", NONE)
-    end
+    if depth > maxSchemaDepth then
+      M.schemaFail ("cos-content-model-limit", "Content model nesting depth exceeded", NONE)
+    else
+      let
+        val sc = updateNsScope (parentScope, #namespaces el)
+        val {min, max} = parseOccurs el
+        val loc = #localName (#name el)
+      in
+        if isXsElem (el, "element") then
+          (case attrOpt (el, "ref") of
+             SOME r =>
+               RParticle {term = RPElemRef (resolveSchemaQName (sc, #chameleonTns dctx, r)), min = min, max = max}
+           | NONE =>
+               let
+                 val nm =
+                   case attrOpt (el, "name") of
+                     SOME s => M.wsCollapse s
+                   | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:element> requires @name or @ref", NONE)
+                 val qn = localElemQName (dctx, el, nm)
+                 val kids = childElems el
+                 val typeOpt =
+                   case attrOpt (el, "type") of
+                     SOME t => SOME (resolveSchemaQName (sc, #chameleonTns dctx, t))
+                   | NONE =>
+                       (case List.find (fn k => isXsElem (k, "simpleType") orelse isXsElem (k, "complexType")) kids of
+                          SOME tEl =>
+                            if isXsElem (tEl, "simpleType") then
+                              let
+                                val aq = freshAnon (#reg dctx)
+                                val rst = parseSimpleType (dctx, tEl, aq, sc)
+                                val () = (#simpleTypes (#reg dctx)) := M.qInsert (!(#simpleTypes (#reg dctx)), aq, rst)
+                              in SOME aq end
+                            else
+                              let
+                                val aq = freshAnon (#reg dctx)
+                                val rct = parseComplexType (dctx, tEl, aq, sc)
+                                val () = (#complexTypes (#reg dctx)) := M.qInsert (!(#complexTypes (#reg dctx)), aq, rct)
+                              in SOME aq end
+                        | NONE => NONE)
+                 val nillable =
+                   case attrOpt (el, "nillable") of
+                     NONE => false
+                   | SOME s => parseBoolAttr (s, "nillable")
+                 val block = parseDerivSet (attrOpt (el, "block"), #blockDefault dctx, false)
+                 val vc = parseValueConstraint (el, sc)
+                 val alts = parseAlternatives (dctx, kids, sc, parseComplexType)
+                 val ics =
+                   List.mapPartial (fn k =>
+                     if isXsElem (k, "unique") orelse isXsElem (k, "key") orelse isXsElem (k, "keyref") then
+                       SOME (parseIdentityConstraint (dctx, k, sc))
+                     else NONE) kids
+               in
+                 RParticle {
+                   term = RPElemLocal {
+                     name = qn,
+                     typeName = typeOpt,
+                     valueConstraint = vc,
+                     nillable = nillable,
+                     block = block,
+                     alternatives = alts,
+                     ics = ics
+                   },
+                   min = min,
+                   max = max
+                 }
+               end)
+        else if isXsElem (el, "any") then
+          let val wc = parseWildcard (#xsd1_0 (#cfg dctx), el, #tns dctx, #chameleonTns dctx, sc, false)
+          in RParticle {term = RPWildcard wc, min = min, max = max} end
+        else if isXsElem (el, "group") then
+          let
+            val r =
+              case attrOpt (el, "ref") of
+                SOME s => resolveSchemaQName (sc, #chameleonTns dctx, s)
+              | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:group> reference requires @ref", NONE)
+          in
+            RParticle {term = RPGroupRef r, min = min, max = max}
+          end
+        else if isXsElem (el, "sequence") orelse isXsElem (el, "choice") orelse isXsElem (el, "all") then
+          let
+            val subParticles =
+              List.mapPartial (fn k =>
+                if isXsElem (k, "annotation") then NONE
+                else SOME (parseParticleDepth (depth + 1, dctx, k, sc))) (childElems el)
+            val term =
+              if loc = "sequence" then RPSequence subParticles
+              else if loc = "choice" then RPChoice subParticles
+              else RPAll subParticles
+          in
+            RParticle {term = term, min = min, max = max}
+          end
+        else
+          M.schemaFail ("s4s-elt-must-match",
+            "Unexpected element <" ^ #localName (#name el) ^ "> inside content model", NONE)
+      end
+
+  and parseParticle (dctx : doc_ctx, el : Xml.element, parentScope : (string * string) list)
+      : raw_particle =
+    parseParticleDepth (0, dctx, el, parentScope)
 
   and parseComplexType (dctx : doc_ctx, el : Xml.element, qname : XmlName.qname,
                         parentScope : (string * string) list) : raw_complex =
@@ -1429,6 +1663,29 @@ struct
   fun findOverride (ovList : override_entry list, k : decl_kind, nm : string) : override_entry option =
     List.find (fn e => #kind e = k andalso #name e = nm) ovList
 
+  (* Deduplicate overrides by (kind, name), keeping earlier (outer) entries. *)
+  fun dedupOverrides (ovs : override_entry list) : override_entry list =
+    let
+      fun exists (k, nm, xs) =
+        List.exists (fn e => #kind e = k andalso #name e = nm) xs
+      fun loop ([], acc) = List.rev acc
+        | loop (e :: rest, acc) =
+            if exists (#kind e, #name e, acc) then loop (rest, acc)
+            else loop (rest, e :: acc)
+    in
+      loop (ovs, [])
+    end
+
+  fun overrideSig (ovs : override_entry list) : string =
+    String.concatWith ","
+      (ListSort.sortUnique String.compare
+        (List.map (fn e => declKindTag (#kind e) ^ ":" ^ #name e) ovs))
+
+  fun redefSig (reds : (decl_kind * string * string) list) : string =
+    String.concatWith ","
+      (ListSort.sortUnique String.compare
+        (List.map (fn (k, nm, _) => declKindTag k ^ ":" ^ nm) reds))
+
   fun loadSchemaDoc
       (cfg : M.config,
        reg : raw_registry,
@@ -1436,456 +1693,509 @@ struct
        forcedTns : string option,
        expectedImportNs : string option option,
        overrides : override_entry list,
-       redefines : (decl_kind * string * string) list) : unit =
-    let
-      val rawRoot = #root doc
-      val () =
-        if not (isXsElem (rawRoot, "schema")) then
-          M.schemaFail ("s4s-elt-schema-ns",
-            "Root element of schema document must be xs:schema in " ^ M.xsNs, NONE)
-        else ()
-      val root = filterVcElem (#xsd1_0 cfg, rawRoot)
-      val docBaseUri = parseDocUri (#baseUri doc)
-      val rootScope = updateNsScope ([("xml", M.xmlNs)], #namespaces root)
-      val ownTns =
-        case attrOpt (root, "targetNamespace") of
-          NONE => NONE
-        | SOME s =>
-            if size (M.wsCollapse s) = 0 then
-              M.schemaFail ("s4s-att-invalid-value", "targetNamespace cannot be empty", NONE)
-            else SOME s
-      val () =
-        case expectedImportNs of
-          NONE => ()
-        | SOME expNs =>
-            if expNs <> ownTns then
-              M.schemaFail ("src-import.3.1",
-                "Imported schema targetNamespace does not match <xs:import @namespace>", NONE)
-            else ()
-      val (effTns, chameleonTns) =
-        case (ownTns, forcedTns) of
-          (NONE, SOME ft) => (SOME ft, SOME ft)
-        | (SOME ot, SOME ft) =>
-            if ot = ft then (SOME ot, NONE)
-            else M.schemaFail ("src-include.2.1",
-                   "Included/overridden schema targetNamespace '" ^ ot ^
-                   "' does not match enclosing targetNamespace '" ^ ft ^ "'", NONE)
-        | (SOME ot, NONE) => (SOME ot, NONE)
-        | (NONE, NONE) => (NONE, NONE)
-
-      val elemFormQ =
-        case attrOpt (root, "elementFormDefault") of
-          NONE => false
-        | SOME s =>
-            (case M.wsCollapse s of
-               "qualified" => true
-             | "unqualified" => false
-             | v => M.schemaFail ("s4s-att-invalid-value", "Invalid elementFormDefault '" ^ v ^ "'", NONE))
-      val attrFormQ =
-        case attrOpt (root, "attributeFormDefault") of
-          NONE => false
-        | SOME s =>
-            (case M.wsCollapse s of
-               "qualified" => true
-             | "unqualified" => false
-             | v => M.schemaFail ("s4s-att-invalid-value", "Invalid attributeFormDefault '" ^ v ^ "'", NONE))
-      val blockDef = parseDerivSet (attrOpt (root, "blockDefault"), M.emptyDerivSet, false)
-      val finalDef = parseDerivSet (attrOpt (root, "finalDefault"), M.emptyDerivSet, true)
-      val xpathDefNs =
-        resolveXpathDefNs (attrOpt (root, "xpathDefaultNamespace"), NONE, effTns, rootScope)
-      val defAttrsGroup =
-        case attrOpt (root, "defaultAttributes") of
-          NONE => NONE
-        | SOME s =>
-            if #xsd1_0 cfg then
-              M.schemaFail ("s4s-att-not-allowed", "@defaultAttributes is an XSD 1.1 attribute", NONE)
-            else SOME (resolveSchemaQName (rootScope, chameleonTns, s))
-
-      val topKids = childElems root
-
-      val dctx0 : doc_ctx = {
-        cfg = cfg,
-        reg = reg,
-        tns = effTns,
-        chameleonTns = chameleonTns,
-        elemFormQualified = elemFormQ,
-        attrFormQualified = attrFormQ,
-        blockDefault = blockDef,
-        finalDefault = finalDef,
-        xpathDefaultNs = xpathDefNs,
-        defaultAttrsGroup = defAttrsGroup,
-        defaultOpenContent = NONE,
-        baseUri = docBaseUri
-      }
-
-      val defaultOc : raw_default_oc option =
-        case List.find (fn k => isXsElem (k, "defaultOpenContent")) topKids of
-          NONE => NONE
-        | SOME docEl =>
-            let
-              val () =
-                if #xsd1_0 cfg then
-                  M.schemaFail ("s4s-elt-not-allowed",
-                    "<xs:defaultOpenContent> is an XSD 1.1 element not allowed in XSD 1.0 mode", NONE)
-                else ()
-              val mode = parseOpenContent (dctx0, docEl, rootScope)
-              val applies =
-                case attrOpt (docEl, "appliesToEmpty") of
-                  NONE => false
-                | SOME s => parseBoolAttr (s, "appliesToEmpty")
-            in
-              SOME {mode = mode, appliesToEmpty = applies}
-            end
-
-      val dctx : doc_ctx = {
-        cfg = cfg,
-        reg = reg,
-        tns = effTns,
-        chameleonTns = chameleonTns,
-        elemFormQualified = elemFormQ,
-        attrFormQualified = attrFormQ,
-        blockDefault = blockDef,
-        finalDefault = finalDef,
-        xpathDefaultNs = xpathDefNs,
-        defaultAttrsGroup = defAttrsGroup,
-        defaultOpenContent = defaultOc,
-        baseUri = docBaseUri
-      }
-
-      fun markAndCheckVisited (key : string) : bool =
-        if List.exists (fn v => v = key) (!(#visitedUris reg)) then true
-        else ((#visitedUris reg) := key :: !(#visitedUris reg); false)
-
-      fun fetchExternal (loc : string) : (string * Xml.document) option =
-        case (#resolver cfg, resolveLocation (docBaseUri, loc)) of
-          (SOME resFn, SOME u) =>
-            (case resFn u of
-               SOME extDoc =>
-                 let
-                   val extDoc' =
-                     case #baseUri extDoc of
-                       SOME _ => extDoc
-                     | NONE => {
-                         version = #version extDoc,
-                         encoding = #encoding extDoc,
-                         standalone = #standalone extDoc,
-                         baseUri = SOME (Uri.toString u),
-                         prolog = #prolog extDoc,
-                         doctype = #doctype extDoc,
-                         root = #root extDoc,
-                         epilog = #epilog extDoc
-                       }
-                 in
-                   SOME (Uri.toString u, extDoc')
-                 end
-             | NONE => NONE)
-        | _ => NONE
-
-      fun processTopDecl (el : Xml.element, sc : (string * string) list) : unit =
-        let
-          (* Check override replacement first, then redefine shadowing. *)
-          val (effEl, effSc) =
-            case declKindOf el of
-              NONE => (el, sc)
-            | SOME (dk, nm) =>
-                (case findOverride (overrides, dk, nm) of
-                   SOME ov => (#elem ov, #scope ov)
-                 | NONE =>
-                     (case List.find (fn (rk, rnm, _) => rk = dk andalso rnm = nm) redefines of
-                        SOME (_, _, shadowName) => (renameDeclElem (el, shadowName), sc)
-                      | NONE => (el, sc)))
-        in
-          if isXsElem (effEl, "simpleType") then
-            let
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:simpleType> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val rst = parseSimpleType (dctx, effEl, qn, effSc)
-            in
-              (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), qn, rst)
-            end
-          else if isXsElem (effEl, "complexType") then
-            let
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:complexType> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val rct = parseComplexType (dctx, effEl, qn, effSc)
-            in
-              (#complexTypes reg) := M.qInsert (!(#complexTypes reg), qn, rct)
-            end
-          else if isXsElem (effEl, "element") then
-            let
-              val eSc = updateNsScope (effSc, #namespaces effEl)
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:element> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val kids = childElems effEl
-              val typeOpt =
-                case attrOpt (effEl, "type") of
-                  SOME t => SOME (resolveSchemaQName (eSc, chameleonTns, t))
-                | NONE =>
-                    (case List.find (fn k => isXsElem (k, "simpleType") orelse isXsElem (k, "complexType")) kids of
-                       SOME tEl =>
-                         if isXsElem (tEl, "simpleType") then
-                           let
-                             val aq = freshAnon reg
-                             val rst = parseSimpleType (dctx, tEl, aq, eSc)
-                             val () = (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), aq, rst)
-                           in SOME aq end
-                         else
-                           let
-                             val aq = freshAnon reg
-                             val rct = parseComplexType (dctx, tEl, aq, eSc)
-                             val () = (#complexTypes reg) := M.qInsert (!(#complexTypes reg), aq, rct)
-                           in SOME aq end
-                     | NONE => NONE)
-              val substHeads =
-                case attrOpt (effEl, "substitutionGroup") of
-                  NONE => []
-                | SOME sg =>
-                    let val toks = M.splitTokens (M.wsCollapse sg)
-                    in
-                      if #xsd1_0 cfg andalso List.length toks > 1 then
-                        M.schemaFail ("s4s-att-invalid-value",
-                          "Multiple substitutionGroup heads are an XSD 1.1 feature", NONE)
-                      else List.map (fn t => resolveSchemaQName (eSc, chameleonTns, t)) toks
-                    end
-              val nillable =
-                case attrOpt (effEl, "nillable") of NONE => false | SOME s => parseBoolAttr (s, "nillable")
-              val abstract =
-                case attrOpt (effEl, "abstract") of NONE => false | SOME s => parseBoolAttr (s, "abstract")
-              val block = parseDerivSet (attrOpt (effEl, "block"), blockDef, false)
-              val final = parseDerivSet (attrOpt (effEl, "final"), finalDef, false)
-              val vc = parseValueConstraint effEl
-              val alts = parseAlternatives (dctx, kids, eSc, parseComplexType)
-              val ics =
-                List.mapPartial (fn k =>
-                  if isXsElem (k, "unique") orelse isXsElem (k, "key") orelse isXsElem (k, "keyref") then
-                    SOME (parseIdentityConstraint (dctx, k, eSc))
-                  else NONE) kids
-              val rge : raw_global_elem = {
-                name = qn,
-                typeName = typeOpt,
-                valueConstraint = vc,
-                nillable = nillable,
-                abstract = abstract,
-                substHeads = substHeads,
-                block = block,
-                final = final,
-                alternatives = alts,
-                ics = ics
-              }
-            in
-              (#elements reg) := M.qInsert (!(#elements reg), qn, rge)
-            end
-          else if isXsElem (effEl, "attribute") then
-            let
-              val aSc = updateNsScope (effSc, #namespaces effEl)
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:attribute> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val typeQ =
-                case attrOpt (effEl, "type") of
-                  SOME t => resolveSchemaQName (aSc, chameleonTns, t)
-                | NONE =>
-                    (case List.find (fn k => isXsElem (k, "simpleType")) (childElems effEl) of
-                       SOME stEl =>
-                         let
-                           val aq = freshAnon reg
-                           val rst = parseSimpleType (dctx, stEl, aq, aSc)
-                           val () = (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), aq, rst)
-                         in aq end
-                     | NONE => M.anySimpleTypeQName)
-              val inh =
-                case attrOpt (effEl, "inheritable") of
-                  NONE => false
-                | SOME s =>
-                    if #xsd1_0 cfg then
-                      M.schemaFail ("s4s-att-not-allowed", "@inheritable is an XSD 1.1 attribute", NONE)
-                    else parseBoolAttr (s, "inheritable")
-              val decl : M.attr_decl = {
-                name = qn,
-                typeName = typeQ,
-                valueConstraint = parseValueConstraint effEl,
-                inheritable = inh
-              }
-            in
-              (#attributes reg) := M.qInsert (!(#attributes reg), qn, decl)
-            end
-          else if isXsElem (effEl, "attributeGroup") then
-            let
-              val agSc = updateNsScope (effSc, #namespaces effEl)
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:attributeGroup> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val (items, anyAttr) = parseAttrDecls (dctx, childElems effEl, agSc)
-            in
-              (#attrGroups reg) := M.qInsert (!(#attrGroups reg), qn,
-                {name = qn, attrItems = items, anyAttr = anyAttr})
-            end
-          else if isXsElem (effEl, "group") then
-            let
-              val gSc = updateNsScope (effSc, #namespaces effEl)
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:group> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-              val kids = List.filter (fn k => not (isXsElem (k, "annotation"))) (childElems effEl)
-              val part =
-                case kids of
-                  [mgEl] => parseParticle (dctx, mgEl, gSc)
-                | _ => M.schemaFail ("s4s-elt-must-match",
-                         "Top-level <xs:group> requires exactly one model group child", NONE)
-            in
-              (#groups reg) := M.qInsert (!(#groups reg), qn, {name = qn, particle = part})
-            end
-          else if isXsElem (effEl, "notation") then
-            let
-              val nm =
-                case attrOpt (effEl, "name") of
-                  SOME s => M.wsCollapse s
-                | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:notation> requires @name", NONE)
-              val qn = {uri = effTns, localName = nm, prefix = NONE}
-            in
-              (#notations reg) := M.qInsert (!(#notations reg), qn, qn)
-            end
+       redefines : (decl_kind * string * string) list,
+       depth : int,
+       activeDocs : string list) : bool =
+    if depth > maxIncludeDepth then
+      M.schemaFail ("src-include.limit",
+        "Maximum schema inclusion/import depth (" ^ Int.toString maxIncludeDepth ^ ") exceeded", NONE)
+    else
+      let
+        val rawRoot = #root doc
+        val () =
+          if not (isXsElem (rawRoot, "schema")) then
+            M.schemaFail ("s4s-elt-schema-ns",
+              "Root element of schema document must be xs:schema in " ^ M.xsNs, NONE)
           else ()
-        end
+        val root = filterVcElem (#xsd1_0 cfg, rawRoot)
+        val docBaseUri = parseDocUri (#baseUri doc)
+        val rootScope = updateNsScope ([("xml", M.xmlNs)], #namespaces root)
+        val ownTns =
+          case attrOpt (root, "targetNamespace") of
+            NONE => NONE
+          | SOME s =>
+              if size (M.wsCollapse s) = 0 then
+                M.schemaFail ("s4s-att-invalid-value", "targetNamespace cannot be empty", NONE)
+              else SOME s
+        val () =
+          case expectedImportNs of
+            NONE => ()
+          | SOME expNs =>
+              if expNs <> ownTns then
+                M.schemaFail ("src-import.3.1",
+                  "Imported schema targetNamespace does not match <xs:import @namespace>", NONE)
+              else ()
+        val (effTns, chameleonTns) =
+          case (ownTns, forcedTns) of
+            (NONE, SOME ft) => (SOME ft, SOME ft)
+          | (SOME ot, SOME ft) =>
+              if ot = ft then (SOME ot, NONE)
+              else M.schemaFail ("src-include.2.1",
+                     "Included/overridden schema targetNamespace '" ^ ot ^
+                     "' does not match enclosing targetNamespace '" ^ ft ^ "'", NONE)
+          | (SOME ot, NONE) => (SOME ot, NONE)
+          | (NONE, NONE) => (NONE, NONE)
 
-      fun processTopChild (el : Xml.element) : unit =
-        if isXsElem (el, "annotation") orelse isXsElem (el, "defaultOpenContent") then ()
-        else if isXsElem (el, "include") then
-          let
-            val loc =
-              case attrOpt (el, "schemaLocation") of
-                SOME s => s
-              | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:include> requires @schemaLocation", NONE)
-          in
-            case fetchExternal loc of
-              NONE =>
-                M.schemaFail ("src-include.0",
-                  "Cannot resolve <xs:include schemaLocation=\"" ^ loc ^ "\">", NONE)
-            | SOME (uriKey, extDoc) =>
-                let
-                  val ovSig = String.concatWith "," (List.map #name overrides)
-                  val visitKey = "inc|" ^ uriKey ^ "|" ^ Option.getOpt (effTns, "") ^ "|" ^ ovSig
-                in
-                  if markAndCheckVisited visitKey then ()
-                  else loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, overrides, [])
-                end
-          end
-        else if isXsElem (el, "import") then
-          let
-            val impNs = Option.map M.wsCollapse (attrOpt (el, "namespace"))
-            val impNsNorm =
-              case impNs of
-                NONE => NONE
-              | SOME "" => M.schemaFail ("s4s-att-invalid-value", "<xs:import @namespace> cannot be empty", NONE)
-              | SOME u => SOME u
-            val () =
-              if impNsNorm = effTns then
-                M.schemaFail ("src-import.1.1",
-                  "<xs:import @namespace> must differ from importing schema's targetNamespace", NONE)
-              else ()
-          in
-            case attrOpt (el, "schemaLocation") of
-              NONE => ()
-            | SOME loc =>
-                (case fetchExternal loc of
-                   NONE => ()
-                 | SOME (uriKey, extDoc) =>
-                     let val visitKey = "imp|" ^ uriKey ^ "|" ^ Option.getOpt (impNsNorm, "")
-                     in
-                       if markAndCheckVisited visitKey then ()
-                       else loadSchemaDoc (cfg, reg, extDoc, NONE, SOME impNsNorm, [], [])
-                     end)
-          end
-        else if isXsElem (el, "override") then
-          let
-            val () =
-              if #xsd1_0 cfg then
-                M.schemaFail ("s4s-elt-not-allowed",
-                  "<xs:override> is an XSD 1.1 feature not allowed in XSD 1.0 mode", NONE)
-              else ()
-            val ovSc = updateNsScope (rootScope, #namespaces el)
-            val loc =
-              case attrOpt (el, "schemaLocation") of
-                SOME s => s
-              | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:override> requires @schemaLocation", NONE)
-            val newOverrides =
-              List.mapPartial (fn ch =>
-                case declKindOf ch of
-                  SOME (dk, nm) => SOME {kind = dk, name = nm, elem = ch, scope = ovSc}
-                | NONE => NONE) (childElems el)
-            val mergedOverrides = newOverrides @ overrides
-          in
-            case fetchExternal loc of
-              NONE =>
-                M.schemaFail ("src-override",
-                  "Cannot resolve <xs:override schemaLocation=\"" ^ loc ^ "\">", NONE)
-            | SOME (uriKey, extDoc) =>
-                let
-                  val ovSig = String.concatWith "," (List.map #name mergedOverrides)
-                  val visitKey = "ovr|" ^ uriKey ^ "|" ^ Option.getOpt (effTns, "") ^ "|" ^ ovSig
-                in
-                  if markAndCheckVisited visitKey then ()
-                  else loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, mergedOverrides, [])
-                end
-          end
-        else if isXsElem (el, "redefine") then
-          let
-            val rdSc = updateNsScope (rootScope, #namespaces el)
-            val loc =
-              case attrOpt (el, "schemaLocation") of
-                SOME s => s
-              | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:redefine> requires @schemaLocation", NONE)
-            val rdChildren = List.filter (fn k => not (isXsElem (k, "annotation"))) (childElems el)
-            val shadowList =
-              List.mapPartial (fn ch =>
-                case declKindOf ch of
-                  SOME (dk, nm) =>
-                    let
-                      val id = !(#nextAnon reg)
-                      val () = (#nextAnon reg) := id + 1
-                      val shadowNm = nm ^ "__rune_redef_" ^ Int.toString id
-                    in
-                      SOME (dk, nm, shadowNm, ch)
-                    end
-                | NONE => NONE) rdChildren
-            val redefMap = List.map (fn (dk, nm, sh, _) => (dk, nm, sh)) shadowList
-          in
-            (case fetchExternal loc of
-               NONE =>
-                 M.schemaFail ("src-redefine",
-                   "Cannot resolve <xs:redefine schemaLocation=\"" ^ loc ^ "\">", NONE)
-             | SOME (uriKey, extDoc) =>
-                 let val visitKey = "red|" ^ uriKey ^ "|" ^ Option.getOpt (effTns, "")
-                 in
-                   if markAndCheckVisited visitKey then ()
-                   else loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, overrides, redefMap)
-                 end);
-            List.app (fn (_, nm, sh, ch) =>
-              let val rewritten = rewriteRedefineRefs (ch, rdSc, effTns, chameleonTns, nm, sh)
-              in processTopDecl (rewritten, rdSc) end) shadowList
-          end
+        val activeKeyOpt =
+          Option.map (fn u => Uri.toString u ^ "|" ^ Option.getOpt (effTns, "")) docBaseUri
+        val visitKeyOpt =
+          Option.map (fn u =>
+            Uri.toString u ^ "|" ^ Option.getOpt (effTns, "") ^ "|" ^
+            overrideSig overrides ^ "|" ^ redefSig redefines) docBaseUri
+
+        val alreadyActive =
+          case activeKeyOpt of
+            SOME ak => List.exists (fn k => k = ak) activeDocs
+          | NONE => false
+        val alreadyVisited =
+          case visitKeyOpt of
+            SOME vk => StringSet.member (!(#visitedUris reg), vk)
+          | NONE => false
+      in
+        if alreadyActive orelse alreadyVisited then false
         else
-          processTopDecl (el, rootScope)
+          let
+            val () =
+              if !(#docCount reg) >= maxSchemaDocs then
+                M.schemaFail ("src-include.limit",
+                  "Maximum schema document count (" ^ Int.toString maxSchemaDocs ^ ") exceeded", NONE)
+              else (#docCount reg) := !(#docCount reg) + 1
+            val () =
+              case visitKeyOpt of
+                SOME vk => (#visitedUris reg) := StringSet.add (!(#visitedUris reg), vk)
+              | NONE => ()
+            val nextActive =
+              case activeKeyOpt of
+                SOME ak => ak :: activeDocs
+              | NONE => activeDocs
 
-      val () = List.app processTopChild topKids
-    in
-      ()
-    end
+            val elemFormQ =
+              case attrOpt (root, "elementFormDefault") of
+                NONE => false
+              | SOME s =>
+                  (case M.wsCollapse s of
+                     "qualified" => true
+                   | "unqualified" => false
+                   | v => M.schemaFail ("s4s-att-invalid-value", "Invalid elementFormDefault '" ^ v ^ "'", NONE))
+            val attrFormQ =
+              case attrOpt (root, "attributeFormDefault") of
+                NONE => false
+              | SOME s =>
+                  (case M.wsCollapse s of
+                     "qualified" => true
+                   | "unqualified" => false
+                   | v => M.schemaFail ("s4s-att-invalid-value", "Invalid attributeFormDefault '" ^ v ^ "'", NONE))
+            val blockDef = parseDerivSet (attrOpt (root, "blockDefault"), M.emptyDerivSet, false)
+            val finalDef = parseDerivSet (attrOpt (root, "finalDefault"), M.emptyDerivSet, true)
+            val xpathDefNs =
+              resolveXpathDefNs (attrOpt (root, "xpathDefaultNamespace"), NONE, effTns, rootScope)
+            val defAttrsGroup =
+              case attrOpt (root, "defaultAttributes") of
+                NONE => NONE
+              | SOME s =>
+                  if #xsd1_0 cfg then
+                    M.schemaFail ("s4s-att-not-allowed", "@defaultAttributes is an XSD 1.1 attribute", NONE)
+                  else SOME (resolveSchemaQName (rootScope, chameleonTns, s))
+
+            val topKids = childElems root
+
+            val dctx0 : doc_ctx = {
+              cfg = cfg,
+              reg = reg,
+              tns = effTns,
+              chameleonTns = chameleonTns,
+              elemFormQualified = elemFormQ,
+              attrFormQualified = attrFormQ,
+              blockDefault = blockDef,
+              finalDefault = finalDef,
+              xpathDefaultNs = xpathDefNs,
+              defaultAttrsGroup = defAttrsGroup,
+              defaultOpenContent = NONE,
+              baseUri = docBaseUri
+            }
+
+            val defaultOc : raw_default_oc option =
+              case List.find (fn k => isXsElem (k, "defaultOpenContent")) topKids of
+                NONE => NONE
+              | SOME docEl =>
+                  let
+                    val () =
+                      if #xsd1_0 cfg then
+                        M.schemaFail ("s4s-elt-not-allowed",
+                          "<xs:defaultOpenContent> is an XSD 1.1 element not allowed in XSD 1.0 mode", NONE)
+                      else ()
+                    val mode = parseOpenContent (dctx0, docEl, rootScope)
+                    val applies =
+                      case attrOpt (docEl, "appliesToEmpty") of
+                        NONE => false
+                      | SOME s => parseBoolAttr (s, "appliesToEmpty")
+                  in
+                    SOME {mode = mode, appliesToEmpty = applies}
+                  end
+
+            val dctx : doc_ctx = {
+              cfg = cfg,
+              reg = reg,
+              tns = effTns,
+              chameleonTns = chameleonTns,
+              elemFormQualified = elemFormQ,
+              attrFormQualified = attrFormQ,
+              blockDefault = blockDef,
+              finalDefault = finalDef,
+              xpathDefaultNs = xpathDefNs,
+              defaultAttrsGroup = defAttrsGroup,
+              defaultOpenContent = defaultOc,
+              baseUri = docBaseUri
+            }
+
+            fun fetchExternal (loc : string) : (string * Xml.document) option =
+              case (#resolver cfg, resolveLocation (docBaseUri, loc)) of
+                (SOME resFn, SOME u) =>
+                  (case resFn u of
+                     SOME extDoc =>
+                       let
+                         val extDoc' =
+                           case #baseUri extDoc of
+                             SOME _ => extDoc
+                           | NONE => {
+                               version = #version extDoc,
+                               encoding = #encoding extDoc,
+                               standalone = #standalone extDoc,
+                               baseUri = SOME (Uri.toString u),
+                               prolog = #prolog extDoc,
+                               doctype = #doctype extDoc,
+                               root = #root extDoc,
+                               epilog = #epilog extDoc
+                             }
+                       in
+                         SOME (Uri.toString u, extDoc')
+                       end
+                   | NONE => NONE)
+              | _ => NONE
+
+            fun checkDupType (qn : XmlName.qname) : unit =
+              if M.qMember (!(#simpleTypes reg), qn) orelse M.qMember (!(#complexTypes reg), qn) then
+                M.schemaFail ("sch-props-correct.2",
+                  "Duplicate type definition " ^ M.formatQName qn, NONE)
+              else ()
+
+            fun processTopDecl (el : Xml.element, sc : (string * string) list) : unit =
+              let
+                (* Check override replacement first, then redefine shadowing. *)
+                val (effEl, effSc) =
+                  case declKindOf el of
+                    NONE => (el, sc)
+                  | SOME (dk, nm) =>
+                      (case findOverride (overrides, dk, nm) of
+                         SOME ov => (#elem ov, #scope ov)
+                       | NONE =>
+                           (case List.find (fn (rk, rnm, _) => rk = dk andalso rnm = nm) redefines of
+                              SOME (_, _, shadowName) => (renameDeclElem (el, shadowName), sc)
+                            | NONE => (el, sc)))
+              in
+                if isXsElem (effEl, "simpleType") then
+                  let
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:simpleType> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () = checkDupType qn
+                    val rst = parseSimpleType (dctx, effEl, qn, effSc)
+                  in
+                    (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), qn, rst)
+                  end
+                else if isXsElem (effEl, "complexType") then
+                  let
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:complexType> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () = checkDupType qn
+                    val rct = parseComplexType (dctx, effEl, qn, effSc)
+                  in
+                    (#complexTypes reg) := M.qInsert (!(#complexTypes reg), qn, rct)
+                  end
+                else if isXsElem (effEl, "element") then
+                  let
+                    val eSc = updateNsScope (effSc, #namespaces effEl)
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:element> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () =
+                      if M.qMember (!(#elements reg), qn) then
+                        M.schemaFail ("sch-props-correct.2",
+                          "Duplicate global element declaration " ^ M.formatQName qn, NONE)
+                      else ()
+                    val kids = childElems effEl
+                    val typeOpt =
+                      case attrOpt (effEl, "type") of
+                        SOME t => SOME (resolveSchemaQName (eSc, chameleonTns, t))
+                      | NONE =>
+                          (case List.find (fn k => isXsElem (k, "simpleType") orelse isXsElem (k, "complexType")) kids of
+                             SOME tEl =>
+                               if isXsElem (tEl, "simpleType") then
+                                 let
+                                   val aq = freshAnon reg
+                                   val rst = parseSimpleType (dctx, tEl, aq, eSc)
+                                   val () = (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), aq, rst)
+                                 in SOME aq end
+                               else
+                                 let
+                                   val aq = freshAnon reg
+                                   val rct = parseComplexType (dctx, tEl, aq, eSc)
+                                   val () = (#complexTypes reg) := M.qInsert (!(#complexTypes reg), aq, rct)
+                                 in SOME aq end
+                           | NONE => NONE)
+                    val substHeads =
+                      case attrOpt (effEl, "substitutionGroup") of
+                        NONE => []
+                      | SOME sg =>
+                          let val toks = M.splitTokens (M.wsCollapse sg)
+                          in
+                            if #xsd1_0 cfg andalso List.length toks > 1 then
+                              M.schemaFail ("s4s-att-invalid-value",
+                                "Multiple substitutionGroup heads are an XSD 1.1 feature", NONE)
+                            else List.map (fn t => resolveSchemaQName (eSc, chameleonTns, t)) toks
+                          end
+                    val nillable =
+                      case attrOpt (effEl, "nillable") of NONE => false | SOME s => parseBoolAttr (s, "nillable")
+                    val abstract =
+                      case attrOpt (effEl, "abstract") of NONE => false | SOME s => parseBoolAttr (s, "abstract")
+                    val block = parseDerivSet (attrOpt (effEl, "block"), blockDef, false)
+                    val final = parseDerivSet (attrOpt (effEl, "final"), finalDef, false)
+                    val vc = parseValueConstraint (effEl, eSc)
+                    val alts = parseAlternatives (dctx, kids, eSc, parseComplexType)
+                    val ics =
+                      List.mapPartial (fn k =>
+                        if isXsElem (k, "unique") orelse isXsElem (k, "key") orelse isXsElem (k, "keyref") then
+                          SOME (parseIdentityConstraint (dctx, k, eSc))
+                        else NONE) kids
+                    val rge : raw_global_elem = {
+                      name = qn,
+                      typeName = typeOpt,
+                      valueConstraint = vc,
+                      nillable = nillable,
+                      abstract = abstract,
+                      substHeads = substHeads,
+                      block = block,
+                      final = final,
+                      alternatives = alts,
+                      ics = ics
+                    }
+                  in
+                    (#elements reg) := M.qInsert (!(#elements reg), qn, rge)
+                  end
+                else if isXsElem (effEl, "attribute") then
+                  let
+                    val aSc = updateNsScope (effSc, #namespaces effEl)
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:attribute> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () =
+                      if M.qMember (!(#attributes reg), qn) then
+                        M.schemaFail ("sch-props-correct.2",
+                          "Duplicate global attribute declaration " ^ M.formatQName qn, NONE)
+                      else ()
+                    val typeQ =
+                      case attrOpt (effEl, "type") of
+                        SOME t => resolveSchemaQName (aSc, chameleonTns, t)
+                      | NONE =>
+                          (case List.find (fn k => isXsElem (k, "simpleType")) (childElems effEl) of
+                             SOME stEl =>
+                               let
+                                 val aq = freshAnon reg
+                                 val rst = parseSimpleType (dctx, stEl, aq, aSc)
+                                 val () = (#simpleTypes reg) := M.qInsert (!(#simpleTypes reg), aq, rst)
+                               in aq end
+                           | NONE => M.anySimpleTypeQName)
+                    val inh =
+                      case attrOpt (effEl, "inheritable") of
+                        NONE => false
+                      | SOME s =>
+                          if #xsd1_0 cfg then
+                            M.schemaFail ("s4s-att-not-allowed", "@inheritable is an XSD 1.1 attribute", NONE)
+                          else parseBoolAttr (s, "inheritable")
+                    val decl : M.attr_decl = {
+                      name = qn,
+                      typeName = typeQ,
+                      valueConstraint = parseValueConstraint (effEl, aSc),
+                      inheritable = inh
+                    }
+                  in
+                    (#attributes reg) := M.qInsert (!(#attributes reg), qn, decl)
+                  end
+                else if isXsElem (effEl, "attributeGroup") then
+                  let
+                    val agSc = updateNsScope (effSc, #namespaces effEl)
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:attributeGroup> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () =
+                      if M.qMember (!(#attrGroups reg), qn) then
+                        M.schemaFail ("sch-props-correct.2",
+                          "Duplicate attributeGroup definition " ^ M.formatQName qn, NONE)
+                      else ()
+                    val (items, anyAttr) = parseAttrDecls (dctx, childElems effEl, agSc)
+                  in
+                    (#attrGroups reg) := M.qInsert (!(#attrGroups reg), qn,
+                      {name = qn, attrItems = items, anyAttr = anyAttr})
+                  end
+                else if isXsElem (effEl, "group") then
+                  let
+                    val gSc = updateNsScope (effSc, #namespaces effEl)
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "Top-level <xs:group> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () =
+                      if M.qMember (!(#groups reg), qn) then
+                        M.schemaFail ("sch-props-correct.2",
+                          "Duplicate model group definition " ^ M.formatQName qn, NONE)
+                      else ()
+                    val kids = List.filter (fn k => not (isXsElem (k, "annotation"))) (childElems effEl)
+                    val part =
+                      case kids of
+                        [mgEl] => parseParticle (dctx, mgEl, gSc)
+                      | _ => M.schemaFail ("s4s-elt-must-match",
+                               "Top-level <xs:group> requires exactly one model group child", NONE)
+                  in
+                    (#groups reg) := M.qInsert (!(#groups reg), qn, {name = qn, particle = part})
+                  end
+                else if isXsElem (effEl, "notation") then
+                  let
+                    val nm =
+                      case attrOpt (effEl, "name") of
+                        SOME s => M.wsCollapse s
+                      | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:notation> requires @name", NONE)
+                    val qn = {uri = effTns, localName = nm, prefix = NONE}
+                    val () =
+                      if M.qMember (!(#notations reg), qn) then
+                        M.schemaFail ("sch-props-correct.2",
+                          "Duplicate notation declaration " ^ M.formatQName qn, NONE)
+                      else ()
+                  in
+                    (#notations reg) := M.qInsert (!(#notations reg), qn, qn)
+                  end
+                else ()
+              end
+
+            fun processTopChild (el : Xml.element) : unit =
+              if isXsElem (el, "annotation") orelse isXsElem (el, "defaultOpenContent") then ()
+              else if isXsElem (el, "include") then
+                let
+                  val loc =
+                    case attrOpt (el, "schemaLocation") of
+                      SOME s => s
+                    | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:include> requires @schemaLocation", NONE)
+                in
+                  case fetchExternal loc of
+                    NONE =>
+                      M.schemaFail ("src-include.0",
+                        "Cannot resolve <xs:include schemaLocation=\"" ^ loc ^ "\">", NONE)
+                  | SOME (_, extDoc) =>
+                      ignore (loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, overrides, [], depth + 1, nextActive))
+                end
+              else if isXsElem (el, "import") then
+                let
+                  val impNs = Option.map M.wsCollapse (attrOpt (el, "namespace"))
+                  val impNsNorm =
+                    case impNs of
+                      NONE => NONE
+                    | SOME "" => M.schemaFail ("s4s-att-invalid-value", "<xs:import @namespace> cannot be empty", NONE)
+                    | SOME u => SOME u
+                  val () =
+                    if impNsNorm = effTns then
+                      M.schemaFail ("src-import.1.1",
+                        "<xs:import @namespace> must differ from importing schema's targetNamespace", NONE)
+                    else ()
+                in
+                  case attrOpt (el, "schemaLocation") of
+                    NONE => ()
+                  | SOME loc =>
+                      (case fetchExternal loc of
+                         NONE => ()
+                       | SOME (_, extDoc) =>
+                           ignore (loadSchemaDoc (cfg, reg, extDoc, NONE, SOME impNsNorm, [], [], depth + 1, nextActive)))
+                end
+              else if isXsElem (el, "override") then
+                let
+                  val () =
+                    if #xsd1_0 cfg then
+                      M.schemaFail ("s4s-elt-not-allowed",
+                        "<xs:override> is an XSD 1.1 feature not allowed in XSD 1.0 mode", NONE)
+                    else ()
+                  val ovSc = updateNsScope (rootScope, #namespaces el)
+                  val loc =
+                    case attrOpt (el, "schemaLocation") of
+                      SOME s => s
+                    | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:override> requires @schemaLocation", NONE)
+                  val newOverrides =
+                    List.mapPartial (fn ch =>
+                      case declKindOf ch of
+                        SOME (dk, nm) => SOME {kind = dk, name = nm, elem = ch, scope = ovSc}
+                      | NONE => NONE) (childElems el)
+                  (* Outer overrides take precedence over inner overrides (XSD 1.1 section 4.2.5). *)
+                  val mergedOverrides = dedupOverrides (overrides @ newOverrides)
+                in
+                  case fetchExternal loc of
+                    NONE =>
+                      M.schemaFail ("src-override",
+                        "Cannot resolve <xs:override schemaLocation=\"" ^ loc ^ "\">", NONE)
+                  | SOME (_, extDoc) =>
+                      ignore (loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, mergedOverrides, [], depth + 1, nextActive))
+                end
+              else if isXsElem (el, "redefine") then
+                let
+                  val rdSc = updateNsScope (rootScope, #namespaces el)
+                  val loc =
+                    case attrOpt (el, "schemaLocation") of
+                      SOME s => s
+                    | NONE => M.schemaFail ("s4s-att-must-appear", "<xs:redefine> requires @schemaLocation", NONE)
+                  val rdChildren = List.filter (fn k => not (isXsElem (k, "annotation"))) (childElems el)
+                  val shadowList =
+                    List.mapPartial (fn ch =>
+                      case declKindOf ch of
+                        SOME (dk, nm) =>
+                          let
+                            val id = !(#nextAnon reg)
+                            val () = (#nextAnon reg) := id + 1
+                            val shadowNm = nm ^ "__rune_redef_" ^ Int.toString id
+                          in
+                            SOME (dk, nm, shadowNm, ch)
+                          end
+                      | NONE => NONE) rdChildren
+                  val redefMap = List.map (fn (dk, nm, sh, _) => (dk, nm, sh)) shadowList
+                  val loaded =
+                    case fetchExternal loc of
+                      NONE =>
+                        M.schemaFail ("src-redefine",
+                          "Cannot resolve <xs:redefine schemaLocation=\"" ^ loc ^ "\">", NONE)
+                    | SOME (_, extDoc) =>
+                        loadSchemaDoc (cfg, reg, extDoc, effTns, NONE, overrides, redefMap, depth + 1, nextActive)
+                in
+                  if loaded then
+                    List.app (fn (dk, nm, sh, ch) =>
+                      let val rewritten = rewriteRedefineRefs (0, dk, ch, rdSc, effTns, chameleonTns, nm, sh)
+                      in processTopDecl (rewritten, rdSc) end) shadowList
+                  else ()
+                end
+              else
+                processTopDecl (el, rootScope)
+
+            val () = List.app processTopChild topKids
+          in
+            true
+          end
+      end
 
   (* ---- Phase 2 & 3: Resolution, facet inheritance, derivation, and Counting Automata ---- *)
 
@@ -1895,19 +2205,115 @@ struct
     | M.WsReplace => 1
     | M.WsCollapse => 2
 
-  fun mergeFacetOpt (name : string, baseOpt : ('a * bool) option, subOpt : ('a * bool) option,
-                     eq : 'a * 'a -> bool) : ('a * bool) option =
-    case (baseOpt, subOpt) of
-      (b, NONE) => b
-    | (NONE, SOME (v, fx)) => SOME (v, fx)
-    | (SOME (bv, true), SOME (sv, _)) =>
-        if eq (bv, sv) then SOME (bv, true)
-        else M.schemaFail ("cos-applicable-facets",
-               "Cannot modify fixed facet '" ^ name ^ "'", NONE)
-    | (SOME (_, false), SOME (sv, fx)) => SOME (sv, fx)
+  fun supportsLengthBuiltin (bt : A.builtin_type) : bool =
+    A.isSubtypeOf (bt, A.String)
+    orelse bt = A.HexBinary orelse bt = A.Base64Binary
+    orelse bt = A.AnyURI orelse bt = A.QName orelse bt = A.Notation
 
-  fun mergeFacets (base : M.facet_set, sub : M.facet_set) : M.facet_set =
+  fun supportsOrderBuiltin (bt : A.builtin_type) : bool =
+    A.isSubtypeOf (bt, A.Decimal)
+    orelse bt = A.Float orelse bt = A.Double
+    orelse A.isSubtypeOf (bt, A.Duration)
+    orelse bt = A.DateTime orelse bt = A.DateTimeStamp
+    orelse bt = A.Date orelse bt = A.Time
+    orelse bt = A.GYearMonth orelse bt = A.GYear
+    orelse bt = A.GMonthDay orelse bt = A.GDay orelse bt = A.GMonth
+
+  fun supportsTimezoneBuiltin (bt : A.builtin_type) : bool =
+    bt = A.DateTime orelse bt = A.DateTimeStamp
+    orelse bt = A.Date orelse bt = A.Time
+    orelse bt = A.GYearMonth orelse bt = A.GYear
+    orelse bt = A.GMonthDay orelse bt = A.GDay orelse bt = A.GMonth
+
+  fun parseAtomicFacetBound (xsd1_0 : bool, bt : A.builtin_type, facetName : string, lex : string) : A.atomic =
     let
+      val c = M.wsCollapse lex
+      val a =
+        A.parseLexical (bt, c)
+        handle A.CastError {message, ...} =>
+          M.schemaFail ("facet-valid",
+            "Invalid value '" ^ lex ^ "' for <xs:" ^ facetName ^ ">: " ^ message, NONE)
+      val isNan =
+        case #value a of
+          A.AFloat f => Real32.isNan f
+        | A.ADouble d => Real.isNan d
+        | _ => false
+      val () =
+        if isNan then
+          M.schemaFail ("facet-valid",
+            "NaN is not a valid bound for <xs:" ^ facetName ^ ">", NONE)
+        else ()
+      val badZero =
+        if not xsd1_0 then false
+        else
+          case #value a of
+            A.ADateTime dt => XsdSimple.checkXsd10YearZero dt
+          | A.ADate dt => XsdSimple.checkXsd10YearZero dt
+          | A.AGYearMonth dt => XsdSimple.checkXsd10YearZero dt
+          | A.AGYear dt => XsdSimple.checkXsd10YearZero dt
+          | _ => false
+      val () =
+        if badZero then
+          M.schemaFail ("facet-valid",
+            "Year 0000 is not permitted in XSD 1.0 for <xs:" ^ facetName ^ ">", NONE)
+        else ()
+    in
+      a
+    end
+
+  fun validateAndMergeFacets (xsd1_0 : bool, variety : M.simple_variety,
+                              base : M.facet_set, sub : M.facet_set) : M.facet_set =
+    let
+      fun rejectIfSome (opt : 'a option, fname : string) : unit =
+        if isSome opt then
+          M.schemaFail ("cos-applicable-facets",
+            "Facet <xs:" ^ fname ^ "> is not applicable to this simpleType variety", NONE)
+        else ()
+
+      val () =
+        case variety of
+          M.UnionVariety _ =>
+            (rejectIfSome (#length sub, "length");
+             rejectIfSome (#minLength sub, "minLength");
+             rejectIfSome (#maxLength sub, "maxLength");
+             rejectIfSome (#whiteSpace sub, "whiteSpace");
+             rejectIfSome (#maxInclusive sub, "maxInclusive");
+             rejectIfSome (#maxExclusive sub, "maxExclusive");
+             rejectIfSome (#minInclusive sub, "minInclusive");
+             rejectIfSome (#minExclusive sub, "minExclusive");
+             rejectIfSome (#totalDigits sub, "totalDigits");
+             rejectIfSome (#fractionDigits sub, "fractionDigits");
+             rejectIfSome (#explicitTimezone sub, "explicitTimezone"))
+        | M.ListVariety _ =>
+            (rejectIfSome (#maxInclusive sub, "maxInclusive");
+             rejectIfSome (#maxExclusive sub, "maxExclusive");
+             rejectIfSome (#minInclusive sub, "minInclusive");
+             rejectIfSome (#minExclusive sub, "minExclusive");
+             rejectIfSome (#totalDigits sub, "totalDigits");
+             rejectIfSome (#fractionDigits sub, "fractionDigits");
+             rejectIfSome (#explicitTimezone sub, "explicitTimezone"))
+        | M.AtomicVariety bt =>
+            (if not (supportsLengthBuiltin bt) then
+               (rejectIfSome (#length sub, "length");
+                rejectIfSome (#minLength sub, "minLength");
+                rejectIfSome (#maxLength sub, "maxLength"))
+             else ();
+             if not (supportsOrderBuiltin bt) then
+               (rejectIfSome (#maxInclusive sub, "maxInclusive");
+                rejectIfSome (#maxExclusive sub, "maxExclusive");
+                rejectIfSome (#minInclusive sub, "minInclusive");
+                rejectIfSome (#minExclusive sub, "minExclusive"))
+             else ();
+             if not (A.isSubtypeOf (bt, A.Decimal)) then
+               (rejectIfSome (#totalDigits sub, "totalDigits");
+                rejectIfSome (#fractionDigits sub, "fractionDigits"))
+             else ();
+             if not (supportsTimezoneBuiltin bt) then
+               rejectIfSome (#explicitTimezone sub, "explicitTimezone")
+             else ())
+        | M.AnySimpleVariety => ()
+        | M.ErrorVariety => ()
+
       val ws =
         case (#whiteSpace base, #whiteSpace sub) of
           (b, NONE) => b
@@ -1920,9 +2326,43 @@ struct
               M.schemaFail ("whiteSpace-valid-restriction",
                 "Cannot modify fixed whiteSpace facet", NONE)
             else SOME (sm, bfix orelse sfix)
-      val len = mergeFacetOpt ("length", #length base, #length sub, op=)
-      val minLen = mergeFacetOpt ("minLength", #minLength base, #minLength sub, op=)
-      val maxLen = mergeFacetOpt ("maxLength", #maxLength base, #maxLength sub, op=)
+
+      val len =
+        case (#length base, #length sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (bl, bfix), SOME (sl, sfix)) =>
+            if bl <> sl then
+              M.schemaFail ("length-valid-restriction",
+                "Cannot change length facet from " ^ Int.toString bl ^ " to " ^ Int.toString sl, NONE)
+            else SOME (sl, bfix orelse sfix)
+
+      val minLen =
+        case (#minLength base, #minLength sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (bmn, bfix), SOME (smn, sfix)) =>
+            if bfix andalso bmn <> smn then
+              M.schemaFail ("minLength-valid-restriction",
+                "Cannot modify fixed minLength facet", NONE)
+            else if smn < bmn then
+              M.schemaFail ("minLength-valid-restriction",
+                "Cannot loosen minLength from " ^ Int.toString bmn ^ " to " ^ Int.toString smn, NONE)
+            else SOME (smn, bfix orelse sfix)
+
+      val maxLen =
+        case (#maxLength base, #maxLength sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (bmx, bfix), SOME (smx, sfix)) =>
+            if bfix andalso bmx <> smx then
+              M.schemaFail ("maxLength-valid-restriction",
+                "Cannot modify fixed maxLength facet", NONE)
+            else if smx > bmx then
+              M.schemaFail ("maxLength-valid-restriction",
+                "Cannot loosen maxLength from " ^ Int.toString bmx ^ " to " ^ Int.toString smx, NONE)
+            else SOME (smx, bfix orelse sfix)
+
       val () =
         case (minLen, maxLen) of
           (SOME (mn, _), SOME (mx, _)) =>
@@ -1931,8 +2371,51 @@ struct
                 "minLength (" ^ Int.toString mn ^ ") exceeds maxLength (" ^ Int.toString mx ^ ")", NONE)
             else ()
         | _ => ()
-      val totDig = mergeFacetOpt ("totalDigits", #totalDigits base, #totalDigits sub, op=)
-      val fracDig = mergeFacetOpt ("fractionDigits", #fractionDigits base, #fractionDigits sub, op=)
+
+      val () =
+        case (len, minLen) of
+          (SOME (l, _), SOME (mn, _)) =>
+            if l < mn then
+              M.schemaFail ("length-minLength-maxLength",
+                "length (" ^ Int.toString l ^ ") is less than minLength (" ^ Int.toString mn ^ ")", NONE)
+            else ()
+        | _ => ()
+
+      val () =
+        case (len, maxLen) of
+          (SOME (l, _), SOME (mx, _)) =>
+            if l > mx then
+              M.schemaFail ("length-minLength-maxLength",
+                "length (" ^ Int.toString l ^ ") exceeds maxLength (" ^ Int.toString mx ^ ")", NONE)
+            else ()
+        | _ => ()
+
+      val totDig =
+        case (#totalDigits base, #totalDigits sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (bt, bfix), SOME (st, sfix)) =>
+            if bfix andalso bt <> st then
+              M.schemaFail ("totalDigits-valid-restriction",
+                "Cannot modify fixed totalDigits facet", NONE)
+            else if st > bt then
+              M.schemaFail ("totalDigits-valid-restriction",
+                "Cannot loosen totalDigits from " ^ Int.toString bt ^ " to " ^ Int.toString st, NONE)
+            else SOME (st, bfix orelse sfix)
+
+      val fracDig =
+        case (#fractionDigits base, #fractionDigits sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (bf, bfix), SOME (sf, sfix)) =>
+            if bfix andalso bf <> sf then
+              M.schemaFail ("fractionDigits-valid-restriction",
+                "Cannot modify fixed fractionDigits facet", NONE)
+            else if sf > bf then
+              M.schemaFail ("fractionDigits-valid-restriction",
+                "Cannot loosen fractionDigits from " ^ Int.toString bf ^ " to " ^ Int.toString sf, NONE)
+            else SOME (sf, bfix orelse sfix)
+
       val () =
         case (totDig, fracDig) of
           (SOME (t, _), SOME (f, _)) =>
@@ -1941,11 +2424,190 @@ struct
                 "fractionDigits (" ^ Int.toString f ^ ") exceeds totalDigits (" ^ Int.toString t ^ ")", NONE)
             else ()
         | _ => ()
-      val minInc = mergeFacetOpt ("minInclusive", #minInclusive base, #minInclusive sub, op=)
-      val maxInc = mergeFacetOpt ("maxInclusive", #maxInclusive base, #maxInclusive sub, op=)
-      val minExc = mergeFacetOpt ("minExclusive", #minExclusive base, #minExclusive sub, op=)
-      val maxExc = mergeFacetOpt ("maxExclusive", #maxExclusive base, #maxExclusive sub, op=)
-      val tz = mergeFacetOpt ("explicitTimezone", #explicitTimezone base, #explicitTimezone sub, op=)
+
+      val tz =
+        case (#explicitTimezone base, #explicitTimezone sub) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (btz, bfix), SOME (stz, sfix)) =>
+            if bfix andalso btz <> stz then
+              M.schemaFail ("explicitTimezone-valid-restriction",
+                "Cannot modify fixed explicitTimezone facet", NONE)
+            else if btz <> M.TzOptional andalso btz <> stz then
+              M.schemaFail ("explicitTimezone-valid-restriction",
+                "Cannot change restricted explicitTimezone facet", NONE)
+            else SOME (stz, bfix orelse sfix)
+
+      fun mergeBoundOpt (baseOpt : (string * bool) option, subOpt : (string * bool) option)
+          : (string * bool) option =
+        case (baseOpt, subOpt) of
+          (b, NONE) => b
+        | (NONE, s) => s
+        | (SOME (_, bfix), SOME (sv, sfix)) => SOME (sv, bfix orelse sfix)
+
+      val () =
+        case variety of
+          M.AtomicVariety bt =>
+            if supportsOrderBuiltin bt then
+              let
+                fun pb fname lex = parseAtomicFacetBound (xsd1_0, bt, fname, lex)
+                fun requireOrd (a : A.atomic, b : A.atomic, ok : order -> bool, code : string, msg : string) =
+                  case XsdSimple.xsdValueCompare (a, b) of
+                    SOME ord => if ok ord then () else M.schemaFail (code, msg, NONE)
+                  | NONE => M.schemaFail (code, msg, NONE)
+                val bMinInc = Option.map (fn (s, fx) => (pb "minInclusive" s, fx)) (#minInclusive base)
+                val bMinExc = Option.map (fn (s, fx) => (pb "minExclusive" s, fx)) (#minExclusive base)
+                val bMaxInc = Option.map (fn (s, fx) => (pb "maxInclusive" s, fx)) (#maxInclusive base)
+                val bMaxExc = Option.map (fn (s, fx) => (pb "maxExclusive" s, fx)) (#maxExclusive base)
+                val sMinInc = Option.map (fn (s, fx) => (pb "minInclusive" s, fx)) (#minInclusive sub)
+                val sMinExc = Option.map (fn (s, fx) => (pb "minExclusive" s, fx)) (#minExclusive sub)
+                val sMaxInc = Option.map (fn (s, fx) => (pb "maxInclusive" s, fx)) (#maxInclusive sub)
+                val sMaxExc = Option.map (fn (s, fx) => (pb "maxExclusive" s, fx)) (#maxExclusive sub)
+                val () =
+                  case sMinInc of
+                    NONE => ()
+                  | SOME (sv, _) =>
+                      (case bMinInc of
+                         SOME (bv, bfix) =>
+                           if bfix andalso not (XsdSimple.xsdValueEqual (sv, bv)) then
+                             M.schemaFail ("minInclusive-valid-restriction", "Cannot modify fixed minInclusive", NONE)
+                           else
+                             requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = GREATER,
+                               "minInclusive-valid-restriction", "minInclusive loosens base minInclusive")
+                       | NONE => ();
+                       case bMinExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = GREATER,
+                             "minInclusive-valid-restriction", "minInclusive must be > base minExclusive")
+                       | NONE => ();
+                       case bMaxInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = LESS,
+                             "minInclusive-valid-restriction", "minInclusive exceeds base maxInclusive")
+                       | NONE => ();
+                       case bMaxExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = LESS,
+                             "minInclusive-valid-restriction", "minInclusive must be < base maxExclusive")
+                       | NONE => ())
+                val () =
+                  case sMinExc of
+                    NONE => ()
+                  | SOME (sv, _) =>
+                      (case bMinExc of
+                         SOME (bv, bfix) =>
+                           if bfix andalso not (XsdSimple.xsdValueEqual (sv, bv)) then
+                             M.schemaFail ("minExclusive-valid-restriction", "Cannot modify fixed minExclusive", NONE)
+                           else
+                             requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = GREATER,
+                               "minExclusive-valid-restriction", "minExclusive loosens base minExclusive")
+                       | NONE => ();
+                       case bMinInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = GREATER,
+                             "minExclusive-valid-restriction", "minExclusive loosens base minInclusive")
+                       | NONE => ();
+                       case bMaxInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = LESS,
+                             "minExclusive-valid-restriction", "minExclusive must be < base maxInclusive")
+                       | NONE => ();
+                       case bMaxExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = LESS,
+                             "minExclusive-valid-restriction", "minExclusive must be < base maxExclusive")
+                       | NONE => ())
+                val () =
+                  case sMaxInc of
+                    NONE => ()
+                  | SOME (sv, _) =>
+                      (case bMaxInc of
+                         SOME (bv, bfix) =>
+                           if bfix andalso not (XsdSimple.xsdValueEqual (sv, bv)) then
+                             M.schemaFail ("maxInclusive-valid-restriction", "Cannot modify fixed maxInclusive", NONE)
+                           else
+                             requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = LESS,
+                               "maxInclusive-valid-restriction", "maxInclusive loosens base maxInclusive")
+                       | NONE => ();
+                       case bMaxExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = LESS,
+                             "maxInclusive-valid-restriction", "maxInclusive must be < base maxExclusive")
+                       | NONE => ();
+                       case bMinInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = GREATER,
+                             "maxInclusive-valid-restriction", "maxInclusive is less than base minInclusive")
+                       | NONE => ();
+                       case bMinExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = GREATER,
+                             "maxInclusive-valid-restriction", "maxInclusive must be > base minExclusive")
+                       | NONE => ())
+                val () =
+                  case sMaxExc of
+                    NONE => ()
+                  | SOME (sv, _) =>
+                      (case bMaxExc of
+                         SOME (bv, bfix) =>
+                           if bfix andalso not (XsdSimple.xsdValueEqual (sv, bv)) then
+                             M.schemaFail ("maxExclusive-valid-restriction", "Cannot modify fixed maxExclusive", NONE)
+                           else
+                             requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = LESS,
+                               "maxExclusive-valid-restriction", "maxExclusive loosens base maxExclusive")
+                       | NONE => ();
+                       case bMaxInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = EQUAL orelse ord = LESS,
+                             "maxExclusive-valid-restriction", "maxExclusive loosens base maxInclusive")
+                       | NONE => ();
+                       case bMinInc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = GREATER,
+                             "maxExclusive-valid-restriction", "maxExclusive must be > base minInclusive")
+                       | NONE => ();
+                       case bMinExc of
+                         SOME (bv, _) =>
+                           requireOrd (sv, bv, fn ord => ord = GREATER,
+                             "maxExclusive-valid-restriction", "maxExclusive must be > base minExclusive")
+                       | NONE => ())
+                val effMinInc = case sMinInc of SOME x => SOME x | NONE => bMinInc
+                val effMinExc = case sMinExc of SOME x => SOME x | NONE => bMinExc
+                val effMaxInc = case sMaxInc of SOME x => SOME x | NONE => bMaxInc
+                val effMaxExc = case sMaxExc of SOME x => SOME x | NONE => bMaxExc
+              in
+                (case (effMinInc, effMaxInc) of
+                   (SOME (lo, _), SOME (hi, _)) =>
+                     requireOrd (lo, hi, fn ord => ord = EQUAL orelse ord = LESS,
+                       "minInclusive-less-than-equal-to-maxInclusive",
+                       "minInclusive exceeds maxInclusive")
+                 | _ => ());
+                (case (effMinInc, effMaxExc) of
+                   (SOME (lo, _), SOME (hi, _)) =>
+                     requireOrd (lo, hi, fn ord => ord = LESS,
+                       "minInclusive-less-than-maxExclusive",
+                       "minInclusive must be less than maxExclusive")
+                 | _ => ());
+                (case (effMinExc, effMaxInc) of
+                   (SOME (lo, _), SOME (hi, _)) =>
+                     requireOrd (lo, hi, fn ord => ord = LESS,
+                       "minExclusive-less-than-maxInclusive",
+                       "minExclusive must be less than maxInclusive")
+                 | _ => ());
+                (case (effMinExc, effMaxExc) of
+                   (SOME (lo, _), SOME (hi, _)) =>
+                     requireOrd (lo, hi, fn ord => ord = LESS,
+                       "minExclusive-less-than-maxExclusive",
+                       "minExclusive must be less than maxExclusive")
+                 | _ => ())
+              end
+            else ()
+        | _ => ()
+
+      val minInc = mergeBoundOpt (#minInclusive base, #minInclusive sub)
+      val maxInc = mergeBoundOpt (#maxInclusive base, #maxInclusive sub)
+      val minExc = mergeBoundOpt (#minExclusive base, #minExclusive sub)
+      val maxExc = mergeBoundOpt (#maxExclusive base, #maxExclusive sub)
     in
       {
         length = len,
@@ -2006,7 +2668,7 @@ struct
                                    name = #name raw,
                                    base = SOME base,
                                    variety = #variety baseSt,
-                                   facets = mergeFacets (#facets baseSt, facets),
+                                   facets = validateAndMergeFacets (xsd1_0, #variety baseSt, #facets baseSt, facets),
                                    final = #final raw
                                  }
                                end
@@ -2018,12 +2680,23 @@ struct
                                      M.schemaFail ("cos-st-derived-ok",
                                        "Item type " ^ M.formatQName itemQ ^ " is final for list", NONE)
                                    else ()
-                                 val () =
-                                   case #variety itemSt of
+                                 fun checkAtomicItem (st : M.simple_type_def, seen : XmlName.qname list) : unit =
+                                   case #variety st of
                                      M.ListVariety _ =>
                                        M.schemaFail ("cos-list-of-atomic",
-                                         "List itemType " ^ M.formatQName itemQ ^ " cannot itself be a list", NONE)
+                                         "List itemType " ^ M.formatQName itemQ ^ " cannot contain a list type", NONE)
+                                   | M.AnySimpleVariety =>
+                                       M.schemaFail ("cos-list-of-atomic",
+                                         "List itemType " ^ M.formatQName itemQ ^ " cannot be xs:anySimpleType", NONE)
+                                   | M.AtomicVariety A.AnyAtomicType =>
+                                       M.schemaFail ("cos-list-of-atomic",
+                                         "List itemType " ^ M.formatQName itemQ ^ " cannot be xs:anyAtomicType", NONE)
+                                   | M.UnionVariety mqs =>
+                                       List.app (fn mq =>
+                                         if List.exists (fn v => M.qnameEq (v, mq)) seen then ()
+                                         else checkAtomicItem (resolveSimple mq, mq :: seen)) mqs
                                    | _ => ()
+                                 val () = checkAtomicItem (itemSt, [itemQ])
                                in
                                  {
                                    name = #name raw,
@@ -2043,20 +2716,37 @@ struct
                                end
                            | RawSimpleUnion memberQs =>
                                let
-                                 val () =
-                                   List.app (fn mq =>
-                                     let val mst = resolveSimple mq
-                                     in
-                                       if #union (#final mst) then
-                                         M.schemaFail ("cos-st-derived-ok",
-                                           "Member type " ^ M.formatQName mq ^ " is final for union", NONE)
-                                       else ()
-                                     end) memberQs
+                                 fun collectMembers ([], seen, accRev) = List.rev accRev
+                                   | collectMembers (mq :: rest, seen, accRev) =
+                                       let val mst = resolveSimple mq
+                                       in
+                                         if #union (#final mst) then
+                                           M.schemaFail ("cos-st-derived-ok",
+                                             "Member type " ^ M.formatQName mq ^ " is final for union", NONE)
+                                         else
+                                           case #variety mst of
+                                             M.AnySimpleVariety =>
+                                               M.schemaFail ("cos-st-derived-ok",
+                                                 "Union member type cannot be xs:anySimpleType", NONE)
+                                           | M.AtomicVariety A.AnyAtomicType =>
+                                               M.schemaFail ("cos-st-derived-ok",
+                                                 "Union member type cannot be xs:anyAtomicType", NONE)
+                                           | _ =>
+                                               (case M.isUnrestrictedUnion mst of
+                                                  SOME subMqs =>
+                                                    collectMembers (subMqs @ rest, seen, accRev)
+                                                | NONE =>
+                                                    if M.qMember (seen, mq) then
+                                                      collectMembers (rest, seen, accRev)
+                                                    else
+                                                      collectMembers (rest, M.qInsert (seen, mq, ()), mq :: accRev))
+                                       end
+                                 val flatMembers = collectMembers (memberQs, M.qEmpty, [])
                                in
                                  {
                                    name = #name raw,
                                    base = SOME M.anySimpleTypeQName,
-                                   variety = M.UnionVariety memberQs,
+                                   variety = M.UnionVariety flatMembers,
                                    facets = M.emptyFacets,
                                    final = #final raw
                                  }
@@ -2136,9 +2826,18 @@ struct
                         else M.schemaFail ("src-resolve",
                                "Cannot resolve global attribute ref " ^ M.formatQName refQName, NONE)
                   val effVc =
-                    case valueConstraint of
-                      M.VCNone => #valueConstraint gDecl
-                    | vc => vc
+                    case (#valueConstraint gDecl, valueConstraint) of
+                      (gvc, M.VCNone) => gvc
+                    | (M.VCFixed (gfv, _), M.VCDefault _) =>
+                        M.schemaFail ("au-props-correct.2",
+                          "Attribute use for fixed global attribute " ^ M.formatQName refQName ^
+                          " cannot specify @default (global fixed is '" ^ gfv ^ "')", NONE)
+                    | (M.VCFixed (gfv, _), M.VCFixed (lfv, _)) =>
+                        if M.wsCollapse gfv = M.wsCollapse lfv then valueConstraint
+                        else M.schemaFail ("au-props-correct.2",
+                               "Attribute use @fixed '" ^ lfv ^
+                               "' conflicts with global attribute @fixed '" ^ gfv ^ "'", NONE)
+                    | (_, vc) => vc
                   val effInh = Option.getOpt (inheritable, #inheritable gDecl)
                   val u : M.attr_use = {
                     decl = gDecl, use = use,
@@ -2248,100 +2947,120 @@ struct
       val () = List.app (fn (q, _) => ignore (resolveGlobalElem q)) (M.qToList (!(#elements reg)))
       val globalElems = !resolvedElems
 
-      (* Resolve raw particles (expanding <xs:group ref> with cycle detection). *)
-      fun multMax (M.Bounded 0, _) = M.Bounded 0
-        | multMax (_, M.Bounded 0) = M.Bounded 0
-        | multMax (M.Unbounded, _) = M.Unbounded
-        | multMax (_, M.Unbounded) = M.Unbounded
-        | multMax (M.Bounded a, M.Bounded b) = M.Bounded (a * b)
+      (* Resolve raw particles (expanding <xs:group ref> with cycle, depth, and DAG expansion caps). *)
+      fun resolveParticleBounded (partCount : int ref, depth : int,
+                                  groupStack : XmlName.qname list,
+                                  RParticle {term, min, max}) : M.particle =
+        if depth > maxSchemaDepth then
+          M.schemaFail ("cos-content-model-limit",
+            "Content model nesting depth (" ^ Int.toString maxSchemaDepth ^ ") exceeded", NONE)
+        else
+          let
+            val n = !partCount
+            val () =
+              if n >= maxParticlesPerModel then
+                M.schemaFail ("cos-content-model-limit",
+                  "Content model particle limit (" ^ Int.toString maxParticlesPerModel ^ ") exceeded", NONE)
+              else partCount := n + 1
+          in
+            case term of
+              RPEmpty => M.Particle {term = M.PEmpty, min = min, max = max}
+            | RPWildcard w => M.Particle {term = M.PWildcard w, min = min, max = max}
+            | RPElemRef rq =>
+                let val d = resolveGlobalElem rq
+                in M.Particle {term = M.PElement d, min = min, max = max} end
+            | RPElemLocal le =>
+                let
+                  val ty =
+                    case #typeName le of
+                      SOME t =>
+                        if typeExists t then t
+                        else M.schemaFail ("src-resolve",
+                               "Cannot resolve type " ^ M.formatQName t ^
+                               " on local element " ^ M.formatQName (#name le), NONE)
+                    | NONE => M.anyTypeQName
+                  val () =
+                    List.app (fn a =>
+                      if typeExists (#typeName a) then ()
+                      else M.schemaFail ("src-resolve",
+                             "Cannot resolve type " ^ M.formatQName (#typeName a) ^
+                             " in <xs:alternative>", NONE)) (#alternatives le)
+                  val d : M.elem_decl = {
+                    name = #name le,
+                    typeName = ty,
+                    valueConstraint = #valueConstraint le,
+                    nillable = #nillable le,
+                    abstract = false,
+                    substHeads = [],
+                    block = #block le,
+                    final = M.emptyDerivSet,
+                    alternatives = #alternatives le,
+                    identityConstraints = List.map resolveIC (#ics le),
+                    isGlobal = false
+                  }
+                in
+                  M.Particle {term = M.PElement d, min = min, max = max}
+                end
+            | RPGroupRef gq =>
+                if List.exists (fn v => M.qnameEq (v, gq)) groupStack then
+                  M.schemaFail ("mg-props-correct.2",
+                    "Circular <xs:group> reference involving " ^ M.formatQName gq, NONE)
+                else
+                  (case M.qFind (!(#groups reg), gq) of
+                     NONE => M.schemaFail ("src-resolve",
+                               "Cannot resolve model group " ^ M.formatQName gq, NONE)
+                   | SOME rg =>
+                       let
+                         val M.Particle {term = innerT, min = innerMin, max = innerMax} =
+                           resolveParticleBounded (partCount, depth + 1, gq :: groupStack, #particle rg)
+                       in
+                         if min = 1 andalso max = M.Bounded 1 then
+                           M.Particle {term = innerT, min = innerMin, max = innerMax}
+                         else if innerMin = 1 andalso innerMax = M.Bounded 1 then
+                           M.Particle {term = innerT, min = min, max = max}
+                         else
+                           M.Particle {
+                             term = M.PSequence [M.Particle {term = innerT, min = innerMin, max = innerMax}],
+                             min = min,
+                             max = max
+                           }
+                       end)
+            | RPSequence ps =>
+                M.Particle {
+                  term = M.PSequence (List.map (fn p => resolveParticleBounded (partCount, depth + 1, groupStack, p)) ps),
+                  min = min, max = max
+                }
+            | RPChoice ps =>
+                M.Particle {
+                  term = M.PChoice (List.map (fn p => resolveParticleBounded (partCount, depth + 1, groupStack, p)) ps),
+                  min = min, max = max
+                }
+            | RPAll ps =>
+                let
+                  (* Expand <xs:group> inside <xs:all> cleanly. *)
+                  fun expandAllChild p =
+                    case resolveParticleBounded (partCount, depth + 1, groupStack, p) of
+                      M.Particle {term = M.PAll sub, min = 1, max = M.Bounded 1} => sub
+                    | other => [other]
+                in
+                  M.Particle {
+                    term = M.PAll (List.concat (List.map expandAllChild ps)),
+                    min = min, max = max
+                  }
+                end
+          end
 
-      fun resolveParticle (groupStack : XmlName.qname list,
-                           RParticle {term, min, max}) : M.particle =
-        case term of
-          RPEmpty => M.Particle {term = M.PEmpty, min = min, max = max}
-        | RPWildcard w => M.Particle {term = M.PWildcard w, min = min, max = max}
-        | RPElemRef rq =>
-            let val d = resolveGlobalElem rq
-            in M.Particle {term = M.PElement d, min = min, max = max} end
-        | RPElemLocal le =>
-            let
-              val ty =
-                case #typeName le of
-                  SOME t =>
-                    if typeExists t then t
-                    else M.schemaFail ("src-resolve",
-                           "Cannot resolve type " ^ M.formatQName t ^
-                           " on local element " ^ M.formatQName (#name le), NONE)
-                | NONE => M.anyTypeQName
-              val () =
-                List.app (fn a =>
-                  if typeExists (#typeName a) then ()
-                  else M.schemaFail ("src-resolve",
-                         "Cannot resolve type " ^ M.formatQName (#typeName a) ^
-                         " in <xs:alternative>", NONE)) (#alternatives le)
-              val d : M.elem_decl = {
-                name = #name le,
-                typeName = ty,
-                valueConstraint = #valueConstraint le,
-                nillable = #nillable le,
-                abstract = false,
-                substHeads = [],
-                block = #block le,
-                final = M.emptyDerivSet,
-                alternatives = #alternatives le,
-                identityConstraints = List.map resolveIC (#ics le),
-                isGlobal = false
-              }
-            in
-              M.Particle {term = M.PElement d, min = min, max = max}
-            end
-        | RPGroupRef gq =>
-            if List.exists (fn v => M.qnameEq (v, gq)) groupStack then
-              M.schemaFail ("mg-props-correct.2",
-                "Circular <xs:group> reference involving " ^ M.formatQName gq, NONE)
-            else
-              (case M.qFind (!(#groups reg), gq) of
-                 NONE => M.schemaFail ("src-resolve",
-                           "Cannot resolve model group " ^ M.formatQName gq, NONE)
-               | SOME rg =>
-                   let
-                     val M.Particle {term = innerT, min = innerMin, max = innerMax} =
-                       resolveParticle (gq :: groupStack, #particle rg)
-                   in
-                     if min = 1 andalso max = M.Bounded 1 then
-                       M.Particle {term = innerT, min = innerMin, max = innerMax}
-                     else if innerMin = 1 andalso innerMax = M.Bounded 1 then
-                       M.Particle {term = innerT, min = min, max = max}
-                     else
-                       M.Particle {
-                         term = M.PSequence [M.Particle {term = innerT, min = innerMin, max = innerMax}],
-                         min = min,
-                         max = max
-                       }
-                   end)
-        | RPSequence ps =>
-            M.Particle {
-              term = M.PSequence (List.map (fn p => resolveParticle (groupStack, p)) ps),
-              min = min, max = max
-            }
-        | RPChoice ps =>
-            M.Particle {
-              term = M.PChoice (List.map (fn p => resolveParticle (groupStack, p)) ps),
-              min = min, max = max
-            }
-        | RPAll ps =>
-            let
-              (* Expand <xs:group> inside <xs:all> cleanly. *)
-              fun expandAllChild p =
-                case resolveParticle (groupStack, p) of
-                  M.Particle {term = M.PAll sub, min = 1, max = M.Bounded 1} => sub
-                | other => [other]
-            in
-              M.Particle {
-                term = M.PAll (List.concat (List.map expandAllChild ps)),
-                min = min, max = max
-              }
-            end
+      fun resolveParticle (rp : raw_particle) : M.particle =
+        resolveParticleBounded (ref 0, 0, [], rp)
+
+      fun isEffectivelyEmptyParticle (M.Particle {term, max, ...}) : bool =
+        if max = M.Bounded 0 then true
+        else
+          case term of
+            M.PEmpty => true
+          | M.PSequence ps => List.all isEffectivelyEmptyParticle ps
+          | M.PAll ps => List.all isEffectivelyEmptyParticle ps
+          | _ => false
 
       (* Resolve complex types (derivation, attributes, openContent, assertions). *)
       val resolvedComplex = ref (M.qEmpty : M.complex_type_def M.qmap)
@@ -2365,7 +3084,13 @@ struct
             List.mapPartial (fn bu =>
               case findLocal (#name (#decl bu)) of
                 NONE => SOME bu
-              | SOME _ => NONE) baseUses
+              | SOME lu =>
+                  (if #use bu = M.UseRequired andalso #use lu = M.UseProhibited then
+                     M.schemaFail ("derivation-ok-restriction.2.1.1",
+                       "Cannot prohibit required attribute @" ^ M.formatQName (#name (#decl bu)) ^
+                       " in restriction", NONE)
+                   else ();
+                   NONE)) baseUses
         in
           inherited @ localUses
         end
@@ -2459,11 +3184,14 @@ struct
                                   end
                               | SOME rp =>
                                   let
-                                    val p = resolveParticle ([], rp)
-                                    val oc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, false)
+                                    val p = resolveParticle rp
+                                    val pEmpty = not mixed andalso isEffectivelyEmptyParticle p
+                                    val oc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, pEmpty)
                                   in
                                     if mixed then
                                       (M.MixedContent {particle = p, openContent = oc, automaton = NONE}, true)
+                                    else if pEmpty andalso oc = M.OCNone then
+                                      (M.EmptyContent, false)
                                     else
                                       (M.ElementOnlyContent {particle = p, openContent = oc, automaton = NONE}, false)
                                   end
@@ -2498,12 +3226,16 @@ struct
                                      M.SimpleContent sq =>
                                        (sq, #attributes bct, #anyAttribute bct, #assertions bct, #final bct)
                                    | M.MixedContent _ =>
-                                       (case inlineSimple of
-                                          SOME isq =>
-                                            (isq, #attributes bct, #anyAttribute bct, #assertions bct, #final bct)
-                                        | NONE =>
-                                            M.schemaFail ("src-ct.2",
-                                              "simpleContent restriction of mixed complexType requires inline <xs:simpleType>", NONE))
+                                       if method = M.DerivExtension then
+                                         M.schemaFail ("src-ct.2",
+                                           "Cannot extend mixed complexType " ^ M.formatQName base ^ " with simpleContent", NONE)
+                                       else
+                                         (case inlineSimple of
+                                            SOME isq =>
+                                              (isq, #attributes bct, #anyAttribute bct, #assertions bct, #final bct)
+                                          | NONE =>
+                                              M.schemaFail ("src-ct.2",
+                                                "simpleContent restriction of mixed complexType requires inline <xs:simpleType>", NONE))
                                    | _ =>
                                        M.schemaFail ("src-ct.2",
                                          "Base type " ^ M.formatQName base ^ " does not have simple content", NONE))
@@ -2531,7 +3263,7 @@ struct
                                       name = synQ,
                                       base = SOME srcBaseQ,
                                       variety = #variety srcSt,
-                                      facets = mergeFacets (#facets srcSt, facets),
+                                      facets = validateAndMergeFacets (xsd1_0, #variety srcSt, #facets srcSt, facets),
                                       final = M.emptyDerivSet
                                     }
                                     val () = resolvedSimple := M.qInsert (!resolvedSimple, synQ, synSt)
@@ -2551,7 +3283,10 @@ struct
                                   (mergeAttrsRestriction (baseUses, locUses),
                                    case (baseWc, locWc) of
                                      (_, NONE) => NONE
-                                   | (NONE, x) => x
+                                   | (NONE, SOME _) =>
+                                       M.schemaFail ("derivation-ok-restriction.4.1",
+                                         "Restriction " ^ M.formatQName (#name rct) ^
+                                         " cannot add <xs:anyAttribute> when base has none", NONE)
                                    | (SOME w1, SOME w2) => SOME (M.intersectWildcards (w1, w2)))
                             val (uses, wcOpt) = addDefaultAttrs (mergedUses0, mergedWc0)
                           in
@@ -2608,7 +3343,10 @@ struct
                                   (mergeAttrsRestriction (#attributes bct, locUses),
                                    case (#anyAttribute bct, locWc) of
                                      (_, NONE) => NONE
-                                   | (NONE, x) => x
+                                   | (NONE, SOME _) =>
+                                       M.schemaFail ("derivation-ok-restriction.4.1",
+                                         "Restriction " ^ M.formatQName (#name rct) ^
+                                         " cannot add <xs:anyAttribute> when base has none", NONE)
                                    | (SOME w1, SOME w2) => SOME (M.intersectWildcards (w1, w2)))
                             val (uses, wcOpt) = addDefaultAttrs (mergedUses0, mergedWc0)
                             val (content, finalMixed) =
@@ -2641,25 +3379,34 @@ struct
                                        end
                                    | SOME rp =>
                                        let
-                                         val p = resolveParticle ([], rp)
-                                         val oc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, false)
+                                         val p = resolveParticle rp
+                                         val pEmpty = not effMixed andalso isEffectivelyEmptyParticle p
+                                         val oc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, pEmpty)
                                        in
                                          if effMixed then
                                            (M.MixedContent {particle = p, openContent = oc, automaton = NONE}, true)
+                                         else if pEmpty andalso oc = M.OCNone then
+                                           (M.EmptyContent, false)
                                          else
                                            (M.ElementOnlyContent {particle = p, openContent = oc, automaton = NONE}, false)
                                        end)
                               | M.DerivExtension =>
                                   let
-                                    val (basePartOpt, baseOc) =
+                                    val (basePartOpt, baseOc, baseNonEmpty) =
                                       case #content bct of
-                                        M.EmptyContent => (NONE, M.OCNone)
+                                        M.EmptyContent => (NONE, M.OCNone, false)
                                       | M.SimpleContent _ =>
                                           M.schemaFail ("cos-ct-extends.1.4",
                                             "Cannot extend simpleContent type with complexContent", NONE)
-                                      | M.ElementOnlyContent {particle = bp, openContent = boc, ...} => (SOME bp, boc)
-                                      | M.MixedContent {particle = bp, openContent = boc, ...} => (SOME bp, boc)
-                                    val extPartOpt = Option.map (fn rp => resolveParticle ([], rp)) particle
+                                      | M.ElementOnlyContent {particle = bp, openContent = boc, ...} => (SOME bp, boc, true)
+                                      | M.MixedContent {particle = bp, openContent = boc, ...} => (SOME bp, boc, true)
+                                    val () =
+                                      if baseNonEmpty andalso effMixed <> #mixed bct then
+                                        M.schemaFail ("cos-ct-extends.1.4.3.2.2.1",
+                                          "Extension " ^ M.formatQName (#name rct) ^
+                                          " mixed attribute disagrees with non-empty base " ^ M.formatQName base, NONE)
+                                      else ()
+                                    val extPartOpt = Option.map resolveParticle particle
                                     val effPartOpt =
                                       case (basePartOpt, extPartOpt) of
                                         (NONE, NONE) => NONE
@@ -2668,14 +3415,14 @@ struct
                                       | (SOME bp, SOME ep) =>
                                           (case (bp, ep) of
                                              (M.Particle {term = M.PAll bItems, min = bMin, max = M.Bounded 1},
-                                              M.Particle {term = M.PAll eItems, min = _, max = M.Bounded 1}) =>
+                                              M.Particle {term = M.PAll eItems, min = eMin, max = M.Bounded 1}) =>
                                                if xsd1_0 then
                                                  M.schemaFail ("cos-all-limited",
                                                    "XSD 1.0 forbids extending <xs:all> with <xs:all>", NONE)
                                                else
                                                  SOME (M.Particle {
                                                    term = M.PAll (bItems @ eItems),
-                                                   min = bMin,
+                                                   min = if bMin = 1 orelse eMin = 1 then 1 else 0,
                                                    max = M.Bounded 1
                                                  })
                                            | _ =>
@@ -2684,7 +3431,12 @@ struct
                                                  min = 1,
                                                  max = M.Bounded 1
                                                }))
-                                    val extOc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, not (isSome effPartOpt))
+                                    val effEmpty =
+                                      not effMixed andalso
+                                      (case effPartOpt of
+                                         NONE => true
+                                       | SOME ep => isEffectivelyEmptyParticle ep)
+                                    val extOc = effectiveDefaultOpenContent (openContent, #defaultOpenContent rct, effEmpty)
                                     val combinedOc = combineOpenContentExtension (baseOc, extOc)
                                   in
                                     case effPartOpt of
@@ -2758,6 +3510,81 @@ struct
         substMembers = M.qEmpty,
         identityConstraints = !(#ics reg)
       }
+
+      (* Validate identity-constraint @refer targets and field counts (c-props-correct.2). *)
+      val () =
+        List.app (fn (_, ic) =>
+          case #kind ic of
+            M.ICKeyRef referQ =>
+              (case M.qFind (!(#ics reg), referQ) of
+                 NONE =>
+                   M.schemaFail ("src-resolve",
+                     "Keyref '" ^ M.formatQName (#name ic) ^
+                     "' refers to unknown identity constraint '" ^ M.formatQName referQ ^ "'", NONE)
+               | SOME target =>
+                   (case #kind target of
+                      M.ICKeyRef _ =>
+                        M.schemaFail ("c-props-correct.2",
+                          "Keyref '" ^ M.formatQName (#name ic) ^
+                          "' cannot refer to another keyref '" ^ M.formatQName referQ ^ "'", NONE)
+                    | _ =>
+                        if List.length (#fields ic) <> List.length (#fields target) then
+                          M.schemaFail ("c-props-correct.2",
+                            "Keyref '" ^ M.formatQName (#name ic) ^
+                            "' field count does not match '" ^ M.formatQName referQ ^ "'", NONE)
+                        else ()))
+          | _ => ()) (M.qToList (!(#ics reg)))
+
+      (* Validate element declarations: <xs:alternative> derivation (e-props-correct.7)
+         and value constraints on empty/element-only complex types (e-props-correct.2). *)
+      fun validateElemDecl (d : M.elem_decl) : unit =
+        let
+          val () =
+            List.app (fn alt =>
+              if M.qnameEq (#typeName alt, M.errorTypeQName) orelse
+                 M.isSubtype (schemaPre, #typeName alt, #typeName d)
+              then ()
+              else
+                M.schemaFail ("e-props-correct.7",
+                  "Alternative type " ^ M.formatQName (#typeName alt) ^
+                  " on element " ^ M.formatQName (#name d) ^
+                  " is not derived from declared type " ^ M.formatQName (#typeName d), NONE))
+              (#alternatives d)
+        in
+          case #valueConstraint d of
+            M.VCNone => ()
+          | _ =>
+              (case M.lookupType (schemaPre, #typeName d) of
+                 SOME (M.ComplexType ct) =>
+                   (case #content ct of
+                      M.EmptyContent =>
+                        M.schemaFail ("e-props-correct.2",
+                          "Element " ^ M.formatQName (#name d) ^
+                          " with empty content type cannot have default/fixed value", NONE)
+                    | M.ElementOnlyContent _ =>
+                        M.schemaFail ("e-props-correct.2",
+                          "Element " ^ M.formatQName (#name d) ^
+                          " with element-only content type cannot have default/fixed value", NONE)
+                    | _ => ())
+               | _ => ())
+        end
+
+      val () = List.app (fn (_, d) => validateElemDecl d) (M.qToList globalElems)
+
+      fun validateParticleElems (M.Particle {term, ...}) : unit =
+        case term of
+          M.PElement d => if not (#isGlobal d) then validateElemDecl d else ()
+        | M.PSequence ps => List.app validateParticleElems ps
+        | M.PChoice ps => List.app validateParticleElems ps
+        | M.PAll ps => List.app validateParticleElems ps
+        | _ => ()
+
+      val () =
+        List.app (fn (_, ct) =>
+          case #content ct of
+            M.ElementOnlyContent {particle, ...} => validateParticleElems particle
+          | M.MixedContent {particle, ...} => validateParticleElems particle
+          | _ => ()) (M.qToList (!resolvedComplex))
 
       (* Validate substitution group type derivations and compute transitive substitution groups. *)
       val directChildrenRef = ref (M.qEmpty : XmlName.qname list M.qmap)
@@ -2899,7 +3726,7 @@ struct
   fun compileDocuments (cfg : M.config) (docs : Xml.document list) : M.schema =
     let
       val reg = mkRegistry ()
-      val () = List.app (fn doc => loadSchemaDoc (cfg, reg, doc, NONE, NONE, [], [])) docs
+      val () = List.app (fn doc => ignore (loadSchemaDoc (cfg, reg, doc, NONE, NONE, [], [], 0, []))) docs
     in
       resolveAll (cfg, reg)
     end

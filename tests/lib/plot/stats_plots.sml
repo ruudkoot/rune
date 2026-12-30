@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math/float stats/core image font draw plot *)
+(* libraries: test/unit color geom2d math/float stats/core image font draw viz plot *)
 (* Unit tests for all R/ggplot2 statistical plot layers, multi-panel Plot.grid /
    row / col / pairs / jointPlot layouts, Plot.compile panel2d_view inverse
    coordinate round-trips, and Plot.hitTestFigure semantic picking. *)
@@ -253,10 +253,195 @@ struct
         andalso (case invBetaG of SOME (x, y) => approx (1.0e~9, x, 1.0) andalso approx (1.0e~9, y, 12.0) | NONE => false))
     end
 
+  fun testStatPlotEdgeCasesAndInvariants () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+
+      fun collectFills (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Fill {contours, ...} => contours
+        | Draw.FillAndStroke {contours, ...} => contours
+        | Draw.Tagged {child, ...} => collectFills child
+        | Draw.Group ns => List.concat (List.map collectFills ns)
+        | Draw.Transform (_, c) => collectFills c
+        | Draw.Clip {child, ...} => collectFills child
+        | Draw.Opacity (_, c) => collectFills c
+        | _ => []
+
+      fun collectClippedFills (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Clip {child, ...} => collectFills child
+        | Draw.Tagged {child, ...} => collectClippedFills child
+        | Draw.Group ns => List.concat (List.map collectClippedFills ns)
+        | Draw.Transform (_, c) => collectClippedFills c
+        | Draw.Opacity (_, c) => collectClippedFills c
+        | _ => []
+
+      fun collectStrokeSegs (n : Draw.node) : (G2.point * G2.point) list =
+        case n of
+          Draw.Stroke {contours, ...} =>
+            List.concat (List.map (List.mapPartial (fn
+              G2.SegLine (a, b) => SOME (a, b)
+            | _ => NONE)) contours)
+        | Draw.Tagged {child, ...} => collectStrokeSegs child
+        | Draw.Group ns => List.concat (List.map collectStrokeSegs ns)
+        | Draw.Transform (_, c) => collectStrokeSegs c
+        | Draw.Clip {child, ...} => collectStrokeSegs child
+        | Draw.Opacity (_, c) => collectStrokeSegs c
+        | _ => []
+
+      fun collectClippedStrokeSegs (n : Draw.node) : (G2.point * G2.point) list =
+        case n of
+          Draw.Clip {child, ...} => collectStrokeSegs child
+        | Draw.Tagged {child, ...} => collectClippedStrokeSegs child
+        | Draw.Group ns => List.concat (List.map collectClippedStrokeSegs ns)
+        | Draw.Transform (_, c) => collectClippedStrokeSegs c
+        | Draw.Opacity (_, c) => collectClippedStrokeSegs c
+        | _ => []
+
+      (* 1. Hexbin top-25% coverage regression: point at (5.0, 9.5) in [0, 10]^2 *)
+      val cfHex = Plot.compile book (Plot.single (
+        Plot.withXLim (~1.0, 11.0) (
+          Plot.withYLim (~1.0, 11.0) (
+            Plot.plot2d [
+              Plot.hexbin {bins = 8} (Vector.fromList [(0.0, 0.0), (10.0, 10.0), (5.0, 9.5)])
+            ]))))
+      val pvHex = Vector.sub (#panels2d cfHex, 0)
+      val hexFills = collectClippedFills (#root (#scene cfHex))
+      fun contourCentroidY (segs : G2.segment list) : real option =
+        let
+          val pts = List.mapPartial (fn G2.SegLine (a, _) => SOME a | _ => NONE) segs
+          val n = List.length pts
+        in
+          if n = 0 then NONE
+          else
+            let
+              val sx = List.foldl (fn (p, a) => a + #x p) 0.0 pts / Real.fromInt n
+              val sy = List.foldl (fn (p, a) => a + #y p) 0.0 pts / Real.fromInt n
+            in
+              case #screenToData pvHex (G2.pt (sx, sy)) of
+                SOME (_, y) => SOME y
+              | NONE => NONE
+            end
+        end
+      val hexHasTopRow = List.exists (fn cs =>
+        case contourCentroidY cs of SOME y => y > 9.0 | NONE => false) hexFills
+
+      (* 2. ECDF zoomed withXLim must remain monotonically non-decreasing in X *)
+      val cfEcdfZoom = Plot.compile book (Plot.single (
+        Plot.withXLim (3.5, 12.0) (
+          Plot.plot2d [
+            Plot.ecdf {showConfidence95 = false}
+              (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0, 10.0, 20.0])
+          ])))
+      val ecdfSegs = collectClippedStrokeSegs (#root (#scene cfEcdfZoom))
+      val ecdfMonotone =
+        not (List.null ecdfSegs) andalso
+        List.all (fn (a, b) => #x b >= #x a - 1.0e~6) ecdfSegs
+
+      (* 3. Boxplot edge cases: empty, all-NaN, single-value, constant notched *)
+      val cfBoxEdge = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.boxplot {notched = true} [
+          ("Empty", Vector.fromList []),
+          ("NaNs", Vector.fromList [nan, nan]),
+          ("One", Vector.fromList [4.0]),
+          ("Const", Vector.fromList [7.0, 7.0, 7.0, 7.0]),
+          ("Norm", Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0])
+        ]
+      ]))
+      fun hasBoxHit cat =
+        Vector.exists (fn (_, Plot.HitBoxplot {category, ...}) => category = cat | _ => false) (#hits cfBoxEdge)
+
+      (* 4. Violin on Log10 scale with single-value + wide group *)
+      val cfVioLog = Plot.compile book (Plot.single (
+        Plot.withYScale VizScale.Log10 (
+          Plot.plot2d [
+            Plot.violin {showBoxplot = true} [
+              ("One", Vector.fromList [10.0]),
+              ("Wide", Vector.fromList [1.0, 2.0, 5.0, 10.0, 50.0, 100.0])
+            ]
+          ])))
+      val pvVioLog = Vector.sub (#panels2d cfVioLog, 0)
+
+      (* 5. StackedBar with negative/NaN values and on Log10 scale *)
+      val cfStackNeg = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.stackedBar [
+          ("A", [("pos", 10.0), ("neg", ~4.0), ("bad", nan)]),
+          ("B", [("pos", 5.0), ("neg", ~8.0)])
+        ]
+      ]))
+      val pvStackNeg = Vector.sub (#panels2d cfStackNeg, 0)
+
+      val cfStackLog = Plot.compile book (Plot.single (
+        Plot.withYScale VizScale.Log10 (
+          Plot.plot2d [
+            Plot.stackedBar [("A", [("s1", 10.0), ("s2", 20.0)])]
+          ])))
+      val stackLogFills = collectClippedFills (#root (#scene cfStackLog))
+
+      (* 6. Bubble with sub-unit sizes (< 1.0) must normalize against actual maxS, not 1.0 *)
+      val cfSmallBub = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.bubble (Vector.fromList [(1.0, 1.0, 0.01), (2.0, 2.0, 0.02), (3.0, 3.0, 0.05)])
+      ]))
+      val smallBubFills = collectClippedFills (#root (#scene cfSmallBub))
+      val smallBubHasFullRadius = List.exists (fn cs =>
+        case Draw.bounds (Draw.Fill {contours = [cs], rule = Draw.NonZero, paint = Draw.Solid Color.black}) of
+          G2.Box b => (#maxX b - #minX b) >= 24.0
+        | G2.EmptyBox => false) smallBubFills
+
+      (* 7. Heatmap with ragged rows and NaN masked cell *)
+      val cfRagHeat = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.heatmap {
+          xLabels = Vector.fromList ["c0", "c1", "c2"],
+          yLabels = Vector.fromList ["r0", "r1"],
+          annotate = false
+        } (Vector.fromList [
+          Vector.fromList [1.0, nan],
+          Vector.fromList [2.0, 3.0, 4.0]
+        ])
+      ]))
+      val ragHeatFills = collectClippedFills (#root (#scene cfRagHeat))
+
+      (* 8. Histogram rules on n=1, constant (std=0, IQR=0), and FD outlier bomb *)
+      val oneVal = Vector.fromList [42.0]
+      val constVals = Vector.fromList [5.0, 5.0, 5.0, 5.0]
+      val outlierBomb = Vector.tabulate (100, fn i =>
+        if i = 99 then 1.0e10 else if i >= 50 then 1.0e~6 else 0.0)
+      val cfHistEdge = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.histogram {bins = Stats.FreedmanDiaconis, density = true} oneVal,
+        Plot.histogram {bins = Stats.Scott, density = false} constVals,
+        Plot.histogram {bins = Stats.Sturges, density = true} constVals,
+        Plot.histogram {bins = Stats.Doane, density = false} oneVal
+      ]))
+      val cfHistBomb = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.histogram {bins = Stats.FreedmanDiaconis, density = false} outlierBomb
+      ]))
+      val bombFills = collectClippedFills (#root (#scene cfHistBomb))
+    in
+      check ("Hexbin covers top 25% of Y range (centroid reaches y > 9.0)", hexHasTopRow);
+      check ("Zoomed ECDF remains strictly non-decreasing in X without backward zig-zag", ecdfMonotone);
+      check ("Boxplot handles empty, all-NaN, single-value, and constant notched groups",
+        hasBoxHit "One" andalso hasBoxHit "Const" andalso hasBoxHit "Norm");
+      check ("Violin on Log10 keeps positive Y bounds and draws filled violins",
+        #1 (#yLim pvVioLog) > 0.0 andalso not (List.null (collectClippedFills (#root (#scene cfVioLog)))));
+      check ("StackedBar handles negative/NaN values and draws all bars on Log10 scale",
+        #1 (#yLim pvStackNeg) < ~5.0 andalso #2 (#yLim pvStackNeg) > 9.0
+        andalso List.length stackLogFills >= 2);
+      check ("Bubble normalizes sub-unit sizes to full max radius without collapsing",
+        List.length smallBubFills = 3 andalso smallBubHasFullRadius);
+      check ("Ragged heatmap skips NaN cell and renders all 4 finite cells",
+        List.length ragHeatFills = 4);
+      check ("Histogram rules handle n=1, constant data, and cap FD outlier bomb to <= 512 bins",
+        Vector.length (#panels2d cfHistEdge) = 1
+        andalso List.length bombFills >= 1 andalso List.length bombFills <= 512)
+    end
+
   val tests =
     Test.describe "plot/stats-plots"
       [Test.it "all-stat-layers-compile-and-render" testAllStatLayersCompileAndRender,
-       Test.it "grid-pairs-joint-and-hit-test" testGridPairsJointAndHitTest]
+       Test.it "grid-pairs-joint-and-hit-test" testGridPairsJointAndHitTest,
+       Test.it "stat-plot-edge-cases-and-invariants" testStatPlotEdgeCasesAndInvariants]
 end
 
 structure PlotStatsPlotsTestsMain =

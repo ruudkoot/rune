@@ -206,11 +206,55 @@ struct
         cycRaised andalso contraRaised andalso badNodeRaised)
     end
 
+  fun testPinnedInfeasibilitySelfGapAndSingleton () =
+    let
+      val g = mkPath 3
+      (* Direct pinned-vs-pinned infeasibility: pin(0)=100, pin(1)=0, SepX 0->1 gap 10 *)
+      val directPinInfeas =
+        (ignore (GF.init (makeColaOpts ([
+          GF.SepX {left = 0, right = 1, gap = 10.0}
+        ], false, 10, fn _ => {width = 20.0, height = 20.0}, NONE,
+          [(0, G.pt (100.0, 0.0)), (1, G.pt (0.0, 0.0))])) g); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+
+      (* Transitive pinned-vs-pinned infeasibility: 0->2 (gap 8) -> 1 (gap 8), pin(0)=0, pin(1)=10 *)
+      val transPinInfeas =
+        (ignore (GF.init (makeColaOpts ([
+          GF.SepX {left = 0, right = 2, gap = 8.0},
+          GF.SepX {left = 2, right = 1, gap = 8.0}
+        ], false, 10, fn _ => {width = 20.0, height = 20.0}, NONE,
+          [(0, G.pt (0.0, 0.0)), (1, G.pt (10.0, 0.0))])) g); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+
+      (* Trivially satisfied aligned SepX (gap <= 0) must succeed without false cycle error *)
+      val trivLay = GF.layout (makeColaOpts ([
+        GF.AlignX [0, 1],
+        GF.SepX {left = 0, right = 1, gap = ~5.0}
+      ], false, 15, fn _ => {width = 20.0, height = 20.0}, NONE, [])) g
+
+      (* Single unpinned node must retain its initialPosition instead of jumping to (0, 0) *)
+      val singleG = mkPath 1
+      val singleLay = GF.layout (makeColaOpts ([], false, 10, fn _ => {width = 20.0, height = 20.0},
+        SOME [(0, G.pt (42.0, ~17.0))], [])) singleG
+      val sp0 = nodeCenter (singleLay, 0)
+    in
+      check ("direct and transitive pinned-vs-pinned infeasible constraints raise InvalidArgument",
+        directPinInfeas andalso transPinInfeas);
+      check ("trivially satisfied non-positive aligned SepX succeeds cleanly",
+        allFiniteLayout trivLay
+        andalso approx (1.0e~6, #x (nodeCenter (trivLay, 0)), #x (nodeCenter (trivLay, 1))));
+      check ("single unpinned node in IpsepCola preserves its initialPosition",
+        approx (1.0e~6, #x sp0, 42.0) andalso approx (1.0e~6, #y sp0, ~17.0))
+    end
+
   val tests =
     Test.describe "graphviz/cola-constraints"
       [Test.it "sep-and-align-constraints" testSepAndAlignConstraints,
        Test.it "overlap-removal-with-coincident-aligned-nodes" testOverlapRemovalWithCoincidentAlignedNodes,
-       Test.it "pinned-constraints-steppable-and-infeasible" testPinnedConstraintsSteppableAndInfeasible]
+       Test.it "pinned-constraints-steppable-and-infeasible" testPinnedConstraintsSteppableAndInfeasible,
+       Test.it "pinned-infeasibility-self-gap-and-singleton" testPinnedInfeasibilitySelfGapAndSingleton]
 end
 
 structure GraphForceColaTestsMain =

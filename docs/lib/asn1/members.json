@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ASN1": {
-   "doc": "Primary ASN.1 facade: raw TLV and typed universal value models, strict ITU-T\nX.690 DER (default) / BER / CER codecs, RFC 7468 PEM multi-block codecs,\nITU-T X.680 Value Notation parsing and `lib/pretty` rendering, deterministic\nequality/ordering, atomic file I/O, and typed decoding combinators.\n\n",
+   "doc": "Primary ASN.1 facade for X.690 DER/BER/CER, RFC 7468 PEM, and Value Notation.\n\nProvides raw TLV and typed universal value models, strict DER (default),\nBER, and CER codecs, multi-block PEM, ITU-T X.680 Value Notation parsing and\n`lib/pretty` rendering, deterministic ordering, atomic file I/O, and typed\naccessors.\n\n",
    "page": "sig/ASN1.md",
    "members": [
     {
@@ -385,7 +385,7 @@
    ]
   },
   "ASN1_BUILD": {
-   "doc": "Eagerly validating SML '97 combinators for constructing valid ASN.1 values,\ncanonical DER collections, named bit strings, validated restricted character\nstrings, tagged wrappers, and RFC 7468 PEM blocks.\n\n",
+   "doc": "Eagerly validating SML '97 combinators for building ASN.1 values and PEM blocks.\n\nSupports canonical DER collections, named bit strings, validated restricted\ncharacter strings, tagged wrappers, and RFC 7468 PEM blocks.\n\n",
    "page": "sig/ASN1_BUILD.md",
    "members": [
     {
@@ -643,7 +643,7 @@
    ]
   },
   "ASN1_CODEC": {
-   "doc": "Schema-driven multi-transfer-syntax encoder, decoder, and transcoder\nimplementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691\n(UPER/CUPER/APER/CAPER) over a compiled `Asn1Schema.schema`.\n\nSee `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)\nfor JER.\n\n",
+   "doc": "Schema-driven ASN.1 encoder, decoder, and transcoder over `Asn1Schema.schema`.\n\nImplements ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691\n(UPER/CUPER/APER/CAPER). See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and\n`lib/asn1/jer` (`Asn1Jer`) for JER.\n\n",
    "page": "sig/ASN1_CODEC.md",
    "members": [
     {
@@ -1458,7 +1458,7 @@
    ]
   },
   "ASN1_OID": {
-   "doc": "Validated ITU-T X.680 OBJECT IDENTIFIER and RELATIVE-OID values with\narbitrary-precision `IntInf.int` arcs, strict minimal X.690 base-128 VLQ\ncodecs, ASN.1 brace notation, and an extensible well-known OID name registry.\n\n",
+   "doc": "Validated ITU-T X.680 `OBJECT IDENTIFIER` and `RELATIVE-OID` codecs.\n\nUses arbitrary-precision `IntInf.int` arcs with strict minimal X.690\nbase-128 VLQ codecs, ASN.1 brace notation, and an extensible well-known OID\nname registry.\n\n",
    "page": "sig/ASN1_OID.md",
    "members": [
     {
@@ -1646,7 +1646,7 @@
    ]
   },
   "ASN1_PATCH": {
-   "doc": "Structural ASN.1 diff and atomic patch engine over `Asn1.tlv`, `Asn1.value`,\nand lossless `Asn1Doc.doc` trees (`Add`, `Remove`, `Replace`, `Move`, `Copy`,\nand `Test`).\n\n",
+   "doc": "Structural ASN.1 diff and atomic patch engine for TLV, value, and CST trees.\n\nSupports `Add`, `Remove`, `Replace`, `Move`, `Copy`, and `Test` over\n`Asn1.tlv`, `Asn1.value`, and lossless `Asn1Doc.doc` trees.\n\n",
    "page": "sig/ASN1_PATCH.md",
    "members": [
     {
@@ -1708,7 +1708,7 @@
    ]
   },
   "ASN1_PATH": {
-   "doc": "Structural path expressions for addressing and updating both untyped TLV\ntrees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees\n(`/tbsCertificate/validity/notAfter`).\n\n",
+   "doc": "Structural path expressions for addressing and updating ASN.1 trees.\n\nAddresses both untyped TLV trees (`[0]/[3]/@ctx(1)`) and schema-resolved\nASN.1 trees (`/tbsCertificate/validity/notAfter`).\n\n",
    "page": "sig/ASN1_PATH.md",
    "members": [
     {
@@ -1958,7 +1958,7 @@
    ]
   },
   "ASN1_SCHEMA": {
-   "doc": "Full ITU-T X.680 / X.681 / X.682 / X.683 ASN.1 module parser, multi-module\nlinker, tag-environment resolver, subtype constraint evaluator, validator,\nand `lib/pretty` `.asn` module printer.\n\n",
+   "doc": "Full ITU-T X.680-X.683 ASN.1 module parser, compiler, and validator.\n\nProvides multi-module linking, tag-environment resolution, subtype\nconstraint evaluation, value validation, and `lib/pretty` `.asn` printing.\n\n",
    "page": "sig/ASN1_SCHEMA.md",
    "members": [
     {
@@ -2161,7 +2161,7 @@
      "kind": "val",
      "name": "validate",
      "spec": "val validate : {schema : schema, typeName : string, value : Asn1.value} -> Asn1Pos.error list",
-     "doc": "`validate {schema, typeName, value}` checks that `value` conforms to\n`typeName` and all its subtype constraints, returning diagnostic errors\n(empty list means valid).\n\n",
+     "doc": "`validate {schema, typeName, value}` checks `value` against `typeName`.\n\nReturns diagnostic errors for any type or subtype constraint violation\n(the empty list indicates a valid value).\n\n",
      "page": "sig/ASN1_SCHEMA.md#val-validate"
     },
     {
@@ -2445,7 +2445,7 @@
    ]
   },
   "ASN1_STREAM": {
-   "doc": "Constant-memory O(depth) streaming pull reader, pure 1-byte-chunk-invariant\npush decoder, streaming RFC 7468 PEM frame reader, and symmetric streaming\nTLV/CER writer for ITU-T X.690 BER, DER, and CER.\n\n",
+   "doc": "Constant-memory O(depth) streaming X.690 BER/DER/CER and PEM codecs.\n\nProvides a pull reader, a pure 1-byte-chunk-invariant push decoder, a\nstreaming RFC 7468 PEM frame reader, and a symmetric TLV/CER writer.\n\n",
    "page": "sig/ASN1_STREAM.md",
    "members": [
     {
@@ -2926,7 +2926,7 @@
    ]
   },
   "ASN1_TIME": {
-   "doc": "Strict ITU-T X.690 `UTCTime`, `GeneralizedTime`, and ITU-T X.680:2008+\n`TIME`, `DATE`, `TIME-OF-DAY`, `DATE-TIME`, and `DURATION` codecs bridged\ndirectly to `lib/calendar`.\n\n",
+   "doc": "Strict ITU-T X.690 and X.680:2008+ ASN.1 temporal codecs over `lib/calendar`.\n\nCovers `UTCTime`, `GeneralizedTime`, `TIME`, `DATE`, `TIME-OF-DAY`,\n`DATE-TIME`, and `DURATION` values bridged directly to `lib/calendar`.\n\n",
    "page": "sig/ASN1_TIME.md",
    "members": [
     {

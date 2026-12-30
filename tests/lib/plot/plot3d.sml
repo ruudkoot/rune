@@ -202,11 +202,105 @@ struct
         hasRole "subtitle" andalso Image.width img > 0 andalso Image.height img > 0)
     end
 
+  fun testPlot3dEdgeCasesDegenerateCameraAndNanHoles () : unit =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+
+      (* 1. Extreme camera distance = 1e308, elevationDeg = 90.0, azimuthDeg = 1e308 must not raise Domain *)
+      val figExtremeCam = Plot.single3d (
+        Plot.withSizePt3d (140.0, 110.0) (
+          Plot.withCamera3d {azimuthDeg = 1.0e308, elevationDeg = 90.0, distance = 1.0e308} (
+            Plot.withHsr3d Draw3d.DepthSortPainter (
+              Plot.plot3d [
+                Plot.surface3d ({
+                  xRange = (~1.0, 1.0), yRange = (~1.0, 1.0),
+                  grid = (6, 6), wireframe = false, floorContours = false
+                }, fn (x, y) => x * x - y * y)
+              ]))))
+      val cfCam = Plot.compile book figExtremeCam
+      val imgCam = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figExtremeCam
+
+      (* 2. Surface3d with NaN holes, constant z = 1e20, and tiny z = 1e-15 * sin(x) *)
+      val figNanSurf = Plot.single3d (
+        Plot.withSizePt3d (140.0, 110.0) (
+          Plot.withHsr3d Draw3d.DepthSortPainter (
+            Plot.plot3d [
+              Plot.surface3d ({
+                xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+                grid = (10, 10), wireframe = true, floorContours = true
+              }, fn (x, y) => if x * x + y * y < 0.3 then nan else x * x + y * y)
+            ])))
+      val cfNanSurf = Plot.compile book figNanSurf
+
+      val cfConstHuge = Plot.compile book (Plot.single3d (
+        Plot.withHsr3d Draw3d.DepthSortPainter (
+          Plot.plot3d [
+            Plot.surface3d ({
+              xRange = (~1.0, 1.0), yRange = (~1.0, 1.0),
+              grid = (4, 4), wireframe = false, floorContours = false
+            }, fn _ => 1.0e20)
+          ])))
+      val dbConstHuge = #dataBox (Vector.sub (#panels3d cfConstHuge, 0))
+
+      val cfTinyZ = Plot.compile book (Plot.single3d (
+        Plot.withHsr3d Draw3d.DepthSortPainter (
+          Plot.plot3d [
+            Plot.surface3d ({
+              xRange = (~3.0, 3.0), yRange = (~3.0, 3.0),
+              grid = (8, 8), wireframe = false, floorContours = false
+            }, fn (x, _) => 1.0e~15 * Math.sin x)
+          ])))
+      val dbTinyZ = #dataBox (Vector.sub (#panels3d cfTinyZ, 0))
+
+      (* 3. Inverted and equal explicit 3D limits *)
+      val cfInvLim = Plot.compile book (Plot.single3d (
+        Plot.withXLim3d (5.0, ~5.0) (
+          Plot.withZLim3d (1.0e20, 1.0e20) (
+            Plot.withHsr3d Draw3d.DepthSortPainter (
+              Plot.plot3d [Plot.scatter3d (Vector.fromList [G3.pt3 (0.0, 0.0, 0.0)])])))))
+      val dbInv = #dataBox (Vector.sub (#panels3d cfInvLim, 0))
+
+      (* 4. Complex surface with NaN hole vs pole, plus tiny-scale quiver3d with NaNs *)
+      val cfComplexQuiv = Plot.compile book (Plot.single3d (
+        Plot.withHsr3d Draw3d.DepthSortPainter (
+          Plot.plot3d [
+            Plot.complexSurface3d ({
+              reRange = (~2.0, 2.0), imRange = (~2.0, 2.0),
+              grid = (8, 8), maxModulus = 4.0
+            }, fn z =>
+              if Complex.abs z < 0.3 then Complex.rect (nan, nan)
+              else Complex.divide (Complex.one, Complex.sub (z, Complex.one))),
+            Plot.quiver3d ({
+              box = {minX = ~1.0, maxX = 1.0, minY = ~1.0, maxY = 1.0, minZ = ~1.0, maxZ = 1.0},
+              grid = (3, 3, 3)
+            }, fn p =>
+              if Real.abs (#x p) < 0.1 then G3.vec3 (nan, 0.0, 0.0)
+              else G3.vec3 (~1.0e~15 * #y p, 1.0e~15 * #x p, 1.0e~15 * 0.2))
+          ])))
+    in
+      check ("Extreme 3D camera (distance=1e308, elevation=90, azimuth=1e308) compiles and renders cleanly",
+        Vector.length (#panels3d cfCam) = 1
+        andalso Image.width imgCam = 140 andalso Image.height imgCam = 110);
+      check ("Surface3d with NaN holes compiles cleanly",
+        Vector.length (#panels3d cfNanSurf) = 1);
+      check ("Constant z = 1e20 surface expands dataBox Z without collapsing to zero span",
+        #minZ dbConstHuge < 1.0e20 andalso #maxZ dbConstHuge > 1.0e20);
+      check ("Tiny z = 1e-15 * sin(x) surface preserves tiny Z scale",
+        #minZ dbTinyZ < 0.0 andalso #maxZ dbTinyZ > 0.0 andalso #maxZ dbTinyZ < 1.0e~13);
+      check ("Inverted XLim3d normalizes and equal 1e20 ZLim3d expands cleanly",
+        Real.== (#minX dbInv, ~5.0) andalso Real.== (#maxX dbInv, 5.0)
+        andalso #minZ dbInv < 1.0e20 andalso #maxZ dbInv > 1.0e20);
+      check ("ComplexSurface3d with NaN holes/poles and 1e-15 quiver3d compile cleanly",
+        Vector.length (#panels3d cfComplexQuiv) = 1)
+    end
+
   val tests =
     Test.describe "plot/plot3d"
       [Test.it "surface3d-floor-contours-and-bsp" testSurface3dWithFloorContoursAndBsp,
        Test.it "parametric-complex-scatter-quiver-lorenz" testParametricComplexScatterQuiverAndLorenz,
-       Test.it "plot3d-parity-modifiers" testPlot3dParityModifiers]
+       Test.it "plot3d-parity-modifiers" testPlot3dParityModifiers,
+       Test.it "plot3d-edge-cases-camera-degenerate-nan" testPlot3dEdgeCasesDegenerateCameraAndNanHoles]
 end
 
 structure Plot3dTestsMain =

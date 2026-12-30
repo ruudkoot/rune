@@ -76,6 +76,20 @@ struct
   fun lerp (u : real, a : real, b : real) : real =
     a + u * (b - a)
 
+  fun lerpAngleRad (u : real, a0 : real, a1 : real) : real =
+    if not (Real.isFinite a0) orelse not (Real.isFinite a1) then 0.0
+    else
+      let
+        val twoPi = 2.0 * Math.pi
+        val diff0 = Real.rem (a1 - a0, twoPi)
+        val diff =
+          if diff0 > Math.pi then diff0 - twoPi
+          else if diff0 < ~Math.pi then diff0 + twoPi
+          else diff0
+      in
+        a0 + u * diff
+      end
+
   fun lerpPt (u : real, p0 : G.point, p1 : G.point) : G.point =
     G.pt (lerp (u, #x p0, #x p1), lerp (u, #y p0, #y p1))
 
@@ -105,23 +119,35 @@ struct
       [] => Vector.fromList []
     | s0 :: _ =>
         let
-          val subDiv = 16
-          fun flattenSegs ([], acc) = List.rev acc
-            | flattenSegs (seg :: rest, acc) =
-                let
-                  fun sampleSub (i, a) =
-                    if i > subDiv then a
-                    else
+          val nSegs = List.length segs
+          val subDiv = if nSegs <= 64 then 16 else if nSegs <= 512 then 4 else 1
+          fun safePt (p : G.point, fallback : G.point) : G.point =
+            if G.isFinitePoint p then p else fallback
+          val start0 = safePt (G.segmentStart s0, G.origin)
+          fun flattenSegs ([], _, acc) = List.rev acc
+            | flattenSegs (seg :: rest, lastPt, acc) =
+                if not (G.isFiniteSegment seg) then flattenSegs (rest, lastPt, acc)
+                else
+                  case seg of
+                    G.SegLine (_, b) =>
+                      let val p = safePt (b, lastPt)
+                      in flattenSegs (rest, p, p :: acc) end
+                  | _ =>
                       let
-                        val t = Real.fromInt i / Real.fromInt subDiv
-                        val p = G.evalSegment (seg, t)
+                        fun sampleSub (i, prev, a) =
+                          if i > subDiv then (prev, a)
+                          else
+                            let
+                              val t = Real.fromInt i / Real.fromInt subDiv
+                              val p = safePt (G.evalSegment (seg, t), prev)
+                            in
+                              sampleSub (i + 1, p, p :: a)
+                            end
+                        val (last', acc') = sampleSub (1, lastPt, acc)
                       in
-                        sampleSub (i + 1, p :: a)
+                        flattenSegs (rest, last', acc')
                       end
-                in
-                  flattenSegs (rest, sampleSub (1, acc))
-                end
-          val pts = flattenSegs (segs, [G.segmentStart s0])
+          val pts = flattenSegs (segs, start0, [start0])
           val arr = Array.fromList pts
           val m = Array.length arr
           val cum = Array.array (m, 0.0)
@@ -130,7 +156,7 @@ struct
             else
               let
                 val d = G.dist (Array.sub (arr, i - 1), Array.sub (arr, i))
-                val tot' = tot + (if Real.isFinite d then d else 0.0)
+                val tot' = tot + (if Real.isFinite d andalso d >= 0.0 then d else 0.0)
               in
                 Array.update (cum, i, tot');
                 buildCum (i + 1, tot')
@@ -143,14 +169,14 @@ struct
                 val c0 = Array.sub (cum, idx)
                 val c1 = Array.sub (cum, idx + 1)
                 val span = c1 - c0
-                val alpha = if span <= 1.0e~12 then 0.0 else (target - c0) / span
+                val alpha = if span <= 1.0e~12 orelse not (Real.isFinite span) then 0.0 else (target - c0) / span
               in
                 (lerpPt (alpha, Array.sub (arr, idx), Array.sub (arr, idx + 1)), idx)
               end
             else
               sampleAtTarget (target, idx + 1)
         in
-          if totalLen <= 1.0e~12 then
+          if not (Real.isFinite totalLen) orelse totalLen <= 1.0e~12 then
             Vector.tabulate (k, fn _ => Array.sub (arr, 0))
           else
             let
@@ -420,7 +446,7 @@ struct
                   text = if u < 0.5 then #text lb0 else #text lb1,
                   box = lerpBox (u, #box lb0, #box lb1),
                   anchor = lerpPt (u, #anchor lb0, #anchor lb1),
-                  angleRad = lerp (u, #angleRad lb0, #angleRad lb1),
+                  angleRad = lerpAngleRad (u, #angleRad lb0, #angleRad lb1),
                   followPath = fp
                 }
               end,
@@ -494,8 +520,21 @@ struct
               if Real.abs (t - t0) <= 1.0e~12 then layoutAt t0
               else if Real.abs (t1 - t) <= 1.0e~12 then layoutAt t1
               else
-                let val alpha = (t - t0) / (t1 - t0)
-                in interpolateLayout opts alpha (layoutAt t0, layoutAt t1) end
+                let
+                  val span = t1 - t0
+                  val alpha =
+                    if Real.isFinite span andalso span > 0.0 andalso Real.isFinite (t - t0) then
+                      clamp01 ((t - t0) / span)
+                    else
+                      let val halfSpan = 0.5 * t1 - 0.5 * t0
+                      in
+                        if Real.isFinite halfSpan andalso halfSpan > 0.0 then
+                          clamp01 ((0.5 * t - 0.5 * t0) / halfSpan)
+                        else 0.5
+                      end
+                in
+                  interpolateLayout opts alpha (layoutAt t0, layoutAt t1)
+                end
             else
               case rest of
                 [] => layoutAt t1
@@ -515,29 +554,42 @@ struct
        orelse not (Real.isFinite heightPt) orelse heightPt <= 0.0 then
       NONE
     else
-      case layoutDiff (l0, l1) of
-        G.EmptyBox => NONE
-      | G.Box b =>
-          let
-            val x0 = Real.max (0.0, Real.min (widthPt, #minX b - padPt))
-            val y0 = Real.max (0.0, Real.min (heightPt, #minY b - padPt))
-            val x1 = Real.max (0.0, Real.min (widthPt, #maxX b + padPt))
-            val y1 = Real.max (0.0, Real.min (heightPt, #maxY b + padPt))
-            val scalePx = dpi / 72.0
-            val px0 = Real.floor (x0 * scalePx)
-            val py0 = Real.floor (y0 * scalePx)
-            val px1 = Real.ceil (x1 * scalePx)
-            val py1 = Real.ceil (y1 * scalePx)
-            val maxW = Real.ceil (widthPt * scalePx)
-            val maxH = Real.ceil (heightPt * scalePx)
-            val rx = Int.max (0, Int.min (maxW, px0))
-            val ry = Int.max (0, Int.min (maxH, py0))
-            val rw = Int.max (0, Int.min (maxW, px1) - rx)
-            val rh = Int.max (0, Int.min (maxH, py1) - ry)
-          in
-            if rw <= 0 orelse rh <= 0 then NONE
-            else SOME {x = rx, y = ry, width = rw, height = rh}
-          end
+      let
+        val scalePx = dpi / 72.0
+        val maxWf = widthPt * scalePx
+        val maxHf = heightPt * scalePx
+      in
+        if not (Real.isFinite maxWf) orelse not (Real.isFinite maxHf)
+           orelse maxWf > 1.0e8 orelse maxHf > 1.0e8 then
+          NONE
+        else
+          case layoutDiff (l0, l1) of
+            G.EmptyBox => NONE
+          | G.Box b =>
+              if not (Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+                      andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)) then
+                NONE
+              else
+                let
+                  val x0 = Real.max (0.0, Real.min (widthPt, #minX b - padPt))
+                  val y0 = Real.max (0.0, Real.min (heightPt, #minY b - padPt))
+                  val x1 = Real.max (0.0, Real.min (widthPt, #maxX b + padPt))
+                  val y1 = Real.max (0.0, Real.min (heightPt, #maxY b + padPt))
+                  val px0 = Real.floor (x0 * scalePx)
+                  val py0 = Real.floor (y0 * scalePx)
+                  val px1 = Real.ceil (x1 * scalePx)
+                  val py1 = Real.ceil (y1 * scalePx)
+                  val maxW = Real.ceil maxWf
+                  val maxH = Real.ceil maxHf
+                  val rx = Int.max (0, Int.min (maxW, px0))
+                  val ry = Int.max (0, Int.min (maxH, py0))
+                  val rw = Int.max (0, Int.min (maxW, px1) - rx)
+                  val rh = Int.max (0, Int.min (maxH, py1) - ry)
+                in
+                  if rw <= 0 orelse rh <= 0 then NONE
+                  else SOME {x = rx, y = ry, width = rw, height = rh}
+                end
+      end
 
   fun renderOneFrame (opts : morph_options, book : FontBook.t, theme : GraphTheme.t,
                       wPt : real, hPt : real,
@@ -668,8 +720,15 @@ struct
             if Real.isFinite w andalso w > 0.0 andalso Real.isFinite h andalso h > 0.0 then (w, h)
             else raiseInvalid "GraphAnim.renderMorphFrames: sizePt must be positive and finite"
         | NONE =>
-            (Real.max (120.0, Real.max (#widthPt from, #widthPt to) + 32.0),
-             Real.max (90.0, Real.max (#heightPt from, #heightPt to) + 32.0))
+            let
+              val fw = if Real.isFinite (#widthPt from) then #widthPt from else 0.0
+              val tw = if Real.isFinite (#widthPt to) then #widthPt to else 0.0
+              val fh = if Real.isFinite (#heightPt from) then #heightPt from else 0.0
+              val th = if Real.isFinite (#heightPt to) then #heightPt to else 0.0
+            in
+              (Real.max (120.0, Real.max (fw, tw) + 32.0),
+               Real.max (90.0, Real.max (fh, th) + 32.0))
+            end
       val in0 = Vector.foldl (fn (n : GraphGeom.node_geom, s) => IntSet.add (s, #node n)) IntSet.empty (#nodes from)
       val in1 = Vector.foldl (fn (n : GraphGeom.node_geom, s) => IntSet.add (s, #node n)) IntSet.empty (#nodes to)
       val ein0 = Vector.foldl (fn (e : GraphGeom.edge_geom, s) => IntSet.add (s, #edge e)) IntSet.empty (#edges from)

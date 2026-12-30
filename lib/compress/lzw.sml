@@ -277,7 +277,8 @@ struct
     prev : int ref,
     totalIn : IntInf.int ref,
     totalOut : IntInf.int ref,
-    finished : bool ref
+    finished : bool ref,
+    failed : {code : string, message : string, byteOffset : int} option ref
   }
 
   val outBufCap = 4096
@@ -321,7 +322,8 @@ struct
        prev = ref ~1,
        totalIn = ref 0,
        totalOut = ref 0,
-       finished = ref false}
+       finished = ref false,
+       failed = ref NONE}
     end
 
   fun inflaterStats (inf : inflater) : stats =
@@ -331,162 +333,215 @@ struct
 
   fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit)
       : {consumed : int, finished : bool} =
-    if !(#finished inf) then
-      {consumed = 0, finished = true}
-    else
-      let
-        val (srcVec, baseOff, sliceLen) = Word8VectorSlice.base sl
-        val stopOff = baseOff + sliceLen
-        val inPos = ref baseOff
-        val outPos = ref 0
-        val outBuf = #outBuf inf
-        val prefixArr = #prefixArr inf
-        val suffixArr = #suffixArr inf
-        val firstArr = #firstArr inf
-        val lenArr = #lenArr inf
-        val bitBuf = #bitBuf inf
-        val bitLen = #bitLen inf
-        val nextCode = #nextCode inf
-        val width = #width inf
-        val prev = #prev inf
-        val totalIn = #totalIn inf
-        val totalOut = #totalOut inf
-        val maxOutput = #maxOutput inf
-        val delta = #delta inf
+    case !(#failed inf) of
+      SOME {code, message, byteOffset} => fail (code, message, byteOffset)
+    | NONE =>
+      if !(#finished inf) then
+        {consumed = 0, finished = true}
+      else
+        let
+          val (srcVec, baseOff, sliceLen) = Word8VectorSlice.base sl
+          val stopOff = baseOff + sliceLen
+          val inPos = ref baseOff
+          val outPos = ref 0
+          val chunkIn = ref 0
+          val chunkOut = ref 0
+          val outBuf = #outBuf inf
+          val prefixArr = #prefixArr inf
+          val suffixArr = #suffixArr inf
+          val firstArr = #firstArr inf
+          val lenArr = #lenArr inf
+          val bitBuf = #bitBuf inf
+          val bitLen = #bitLen inf
+          val nextCode = #nextCode inf
+          val width = #width inf
+          val prev = #prev inf
+          val totalIn = #totalIn inf
+          val totalOut = #totalOut inf
+          val maxOutput = #maxOutput inf
+          val delta = #delta inf
 
-        fun byteOffset () = clampIntInf (IntInf.- (!totalIn, IntInf.fromInt (!bitLen div 8)))
+          val bigCap = 536870912
+          val bigCapInf = IntInf.fromInt bigCap
+          val remFast = ref (
+            case maxOutput of
+              NONE => 0
+            | SOME m =>
+                let val r = IntInf.- (m, !totalOut)
+                in
+                  if IntInf.<= (r, 0) then 0
+                  else if IntInf.> (r, bigCapInf) then bigCap
+                  else IntInf.toInt r
+                end)
 
-        fun flushOut () =
-          let val n = !outPos
-          in
-            if n > 0 then
-              let val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
-              in
-                outPos := 0;
-                emit (Word8VectorSlice.full vec)
-              end
-            else ()
-          end
+          fun syncIn () =
+            let val d = !chunkIn
+            in if d <> 0 then (totalIn := IntInf.+ (!totalIn, IntInf.fromInt d); chunkIn := 0) else () end
 
-        fun checkOut need =
-          case maxOutput of
-            NONE => ()
-          | SOME m =>
-              if IntInf.> (IntInf.+ (!totalOut, IntInf.fromInt need), m) then
-                fail ("OUTPUT-LIMIT", "LZW output exceeds maxOutput limit", byteOffset ())
+          fun syncOut () =
+            let val d = !chunkOut
+            in if d <> 0 then (totalOut := IntInf.+ (!totalOut, IntInf.fromInt d); chunkOut := 0) else () end
+
+          fun syncCounters () = (syncIn (); syncOut ())
+
+          fun byteOffset () =
+            (syncIn ();
+             clampIntInf (IntInf.- (!totalIn, IntInf.fromInt (!bitLen div 8))))
+
+          fun failInf (code, msg) =
+            let
+              val () = syncCounters ()
+              val off = byteOffset ()
+            in
+              #failed inf := SOME {code = code, message = msg, byteOffset = off};
+              fail (code, msg, off)
+            end
+
+          fun flushOut () =
+            let val n = !outPos
+            in
+              if n > 0 then
+                let
+                  val () = syncCounters ()
+                  val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
+                in
+                  outPos := 0;
+                  emit (Word8VectorSlice.full vec)
+                end
               else ()
+            end
 
-        fun reserveOut need =
-          let
-            val () = checkOut need
-            val () = if !outPos + need > outBufCap then flushOut () else ()
-            val base = !outPos
-          in
-            outPos := base + need;
-            totalOut := IntInf.+ (!totalOut, IntInf.fromInt need);
-            base
-          end
+          fun checkOut need =
+            case maxOutput of
+              NONE => ()
+            | SOME m =>
+                if need <= !remFast then
+                  remFast := !remFast - need
+                else
+                  let
+                    val () = syncOut ()
+                    val remInf = IntInf.- (m, !totalOut)
+                    val needInf = IntInf.fromInt need
+                  in
+                    if IntInf.< (remInf, needInf) then
+                      failInf ("OUTPUT-LIMIT", "LZW output exceeds maxOutput limit")
+                    else
+                      let val after = IntInf.- (remInf, needInf)
+                      in remFast := (if IntInf.> (after, bigCapInf) then bigCap else IntInf.toInt after) end
+                  end
 
-        fun writeChain (base, k, cur) =
-          if k < 0 then ()
-          else
-            (Word8Array.update (outBuf, base + k, Word8Array.sub (suffixArr, cur));
-             writeChain (base, k - 1, Array.sub (prefixArr, cur)))
+          fun reserveOut need =
+            let
+              val () = checkOut need
+              val () = if !outPos + need > outBufCap then flushOut () else ()
+              val base = !outPos
+            in
+              outPos := base + need;
+              chunkOut := !chunkOut + need;
+              base
+            end
 
-        fun maybeBumpWidth nc =
-          if !width = 9 andalso nc = 512 - delta then width := 10
-          else if !width = 10 andalso nc = 1024 - delta then width := 11
-          else if !width = 11 andalso nc = 2048 - delta then width := 12
-          else ()
-
-        fun addEntry (p, fb) =
-          let val nc = !nextCode
-          in
-            if nc < maxTable then
-              (Array.update (prefixArr, nc, p);
-               Word8Array.update (suffixArr, nc, fb);
-               Word8Array.update (firstArr, nc, Word8Array.sub (firstArr, p));
-               Array.update (lenArr, nc, Array.sub (lenArr, p) + 1);
-               nextCode := nc + 1;
-               maybeBumpWidth (nc + 1))
-            else ()
-          end
-
-        fun readCodeOpt (w : int) : int option =
-          let
-            fun fill (pos, buf, bl, added) =
-              if bl >= w then (pos, buf, bl, added, true)
-              else if pos >= stopOff then (pos, buf, bl, added, false)
-              else
-                let val b = Word.fromInt (Word8.toInt (Word8Vector.sub (srcVec, pos)))
-                in fill (pos + 1, Word.orb (Word.<< (buf, 0w8), b), bl + 8, added + 1) end
-            val (pos', buf', bl', added, ok) = fill (!inPos, !bitBuf, !bitLen, 0)
-            val () = inPos := pos'
-            val () = if added > 0 then totalIn := IntInf.+ (!totalIn, IntInf.fromInt added) else ()
-          in
-            if not ok then
-              (bitBuf := buf'; bitLen := bl'; NONE)
+          fun writeChain (base, k, cur) =
+            if k < 0 then ()
             else
-              let
-                val rem = bl' - w
-                val code = Word.toInt (Word.>> (buf', Word.fromInt rem))
-                val mask = Word.- (Word.<< (0w1, Word.fromInt rem), 0w1)
-              in
-                bitBuf := Word.andb (buf', mask);
-                bitLen := rem;
-                SOME code
-              end
-          end
+              (Word8Array.update (outBuf, base + k, Word8Array.sub (suffixArr, cur));
+               writeChain (base, k - 1, Array.sub (prefixArr, cur)))
 
-        fun decodeLoop () =
-          case readCodeOpt (!width) of
-            NONE => ()
-          | SOME code =>
-              if code = eoiCode then
-                #finished inf := true
-              else if code = clearCode then
-                (nextCode := firstCode;
-                 width := 9;
-                 prev := ~1;
-                 decodeLoop ())
+          fun maybeBumpWidth nc =
+            if !width = 9 andalso nc = 512 - delta then width := 10
+            else if !width = 10 andalso nc = 1024 - delta then width := 11
+            else if !width = 11 andalso nc = 2048 - delta then width := 12
+            else ()
+
+          fun addEntry (p, fb) =
+            let val nc = !nextCode
+            in
+              if nc < maxTable then
+                (Array.update (prefixArr, nc, p);
+                 Word8Array.update (suffixArr, nc, fb);
+                 Word8Array.update (firstArr, nc, Word8Array.sub (firstArr, p));
+                 Array.update (lenArr, nc, Array.sub (lenArr, p) + 1);
+                 nextCode := nc + 1;
+                 maybeBumpWidth (nc + 1))
+              else ()
+            end
+
+          fun readCodeOpt (w : int) : int option =
+            let
+              fun fill (pos, buf, bl, added) =
+                if bl >= w then (pos, buf, bl, added, true)
+                else if pos >= stopOff then (pos, buf, bl, added, false)
+                else
+                  let val b = Word.fromInt (Word8.toInt (Word8Vector.sub (srcVec, pos)))
+                  in fill (pos + 1, Word.orb (Word.<< (buf, 0w8), b), bl + 8, added + 1) end
+              val (pos', buf', bl', added, ok) = fill (!inPos, !bitBuf, !bitLen, 0)
+              val () = inPos := pos'
+              val () = if added > 0 then chunkIn := !chunkIn + added else ()
+            in
+              if not ok then
+                (bitBuf := buf'; bitLen := bl'; NONE)
               else
                 let
-                  val nc = !nextCode
-                  val p = !prev
+                  val rem = bl' - w
+                  val code = Word.toInt (Word.>> (buf', Word.fromInt rem))
+                  val mask = Word.- (Word.<< (0w1, Word.fromInt rem), 0w1)
                 in
-                  if code < nc then
-                    let
-                      val segLen = Array.sub (lenArr, code)
-                      val base = reserveOut segLen
-                      val () = writeChain (base, segLen - 1, code)
-                      val fb = Word8Array.sub (firstArr, code)
-                    in
-                      if p >= 0 then addEntry (p, fb) else ();
-                      prev := code;
-                      decodeLoop ()
-                    end
-                  else if code = nc andalso p >= 0 andalso nc < maxTable then
-                    let
-                      val pLen = Array.sub (lenArr, p)
-                      val segLen = pLen + 1
-                      val base = reserveOut segLen
-                      val fb = Word8Array.sub (firstArr, p)
-                      val () = Word8Array.update (outBuf, base + pLen, fb)
-                      val () = writeChain (base, pLen - 1, p)
-                    in
-                      addEntry (p, fb);
-                      prev := code;
-                      decodeLoop ()
-                    end
-                  else
-                    fail ("LZW-CODE", "invalid LZW code " ^ Int.toString code, byteOffset ())
+                  bitBuf := Word.andb (buf', mask);
+                  bitLen := rem;
+                  SOME code
                 end
+            end
 
-        val () = decodeLoop ()
-        val () = flushOut ()
-      in
-        {consumed = !inPos - baseOff, finished = !(#finished inf)}
-      end
+          fun decodeLoop () =
+            case readCodeOpt (!width) of
+              NONE => ()
+            | SOME code =>
+                if code = eoiCode then
+                  #finished inf := true
+                else if code = clearCode then
+                  (nextCode := firstCode;
+                   width := 9;
+                   prev := ~1;
+                   decodeLoop ())
+                else
+                  let
+                    val nc = !nextCode
+                    val p = !prev
+                  in
+                    if code < nc then
+                      let
+                        val segLen = Array.sub (lenArr, code)
+                        val base = reserveOut segLen
+                        val () = writeChain (base, segLen - 1, code)
+                        val fb = Word8Array.sub (firstArr, code)
+                      in
+                        if p >= 0 then addEntry (p, fb) else ();
+                        prev := code;
+                        decodeLoop ()
+                      end
+                    else if code = nc andalso p >= 0 andalso nc < maxTable then
+                      let
+                        val pLen = Array.sub (lenArr, p)
+                        val segLen = pLen + 1
+                        val base = reserveOut segLen
+                        val fb = Word8Array.sub (firstArr, p)
+                        val () = Word8Array.update (outBuf, base + pLen, fb)
+                        val () = writeChain (base, pLen - 1, p)
+                      in
+                        addEntry (p, fb);
+                        prev := code;
+                        decodeLoop ()
+                      end
+                    else
+                      failInf ("LZW-CODE", "invalid LZW code " ^ Int.toString code)
+                  end
+
+          val () = decodeLoop ()
+          val () = flushOut ()
+          val () = syncCounters ()
+        in
+          {consumed = !inPos - baseOff, finished = !(#finished inf)}
+        end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
     let
@@ -506,7 +561,9 @@ struct
     end
 
   fun finishInflate (inf : inflater) : unit =
-    (#finished inf := true)
+    case !(#failed inf) of
+      SOME {code, message, byteOffset} => fail (code, message, byteOffset)
+    | NONE => #finished inf := true
 
   fun decompressWith (opts : decode_options) (data : Word8Vector.vector) : Word8Vector.vector =
     let
@@ -733,23 +790,37 @@ struct
                 SOME m => if IntInf.< (m, IntInf.fromInt guess) then IntInf.toInt m else guess
               | NONE => guess
             end
-          val out = ByteBuf.new initCap
-          val totalOut = ref (IntInf.fromInt 0)
+          val maxOutIntOpt =
+            case maxOutput of
+              NONE => NONE
+            | SOME m =>
+                if IntInf.> (m, IntInf.fromInt Word8Array.maxLen) then NONE
+                else SOME (IntInf.toInt m)
+          val out =
+            case maxOutIntOpt of
+              SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
+            | NONE => ByteBuf.new initCap
 
           fun allocSpan (need : int, off : int) : int =
             let
-              val nextOut = IntInf.+ (!totalOut, IntInf.fromInt need)
+              val base = ByteBuf.length out
               val () =
-                case maxOutput of
+                case maxOutIntOpt of
                   SOME m =>
-                    if IntInf.> (nextOut, m) then
+                    if need > m - base then
                       fail ("OUTPUT-LIMIT", "unix compress output exceeds maxOutput limit", off)
                     else ()
-                | NONE => ()
-              val base = ByteBuf.length out
+                | NONE =>
+                    (case maxOutput of
+                       SOME m =>
+                         if IntInf.> (IntInf.+ (IntInf.fromInt base, IntInf.fromInt need), m) then
+                           fail ("OUTPUT-LIMIT", "unix compress output exceeds maxOutput limit", off)
+                         else ()
+                     | NONE => ())
             in
-              ByteBuf.pushZeros (out, need);
-              totalOut := nextOut;
+              (ByteBuf.pushZeros (out, need)
+               handle ByteBuf.CapacityExceeded =>
+                 fail ("OUTPUT-LIMIT", "unix compress output exceeds maxOutput limit", off));
               base
             end
 

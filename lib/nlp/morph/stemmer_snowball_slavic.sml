@@ -70,23 +70,6 @@ struct
       ("\208\184\208\178\209\136", 2, NONE), ("\209\139\208\178\209\136", 2, NONE), ("\209\131\209\142\209\137", 2, NONE)
     ]
 
-    val verbTrie = E.compileAmongB [
-      ("\208\187\208\176", 1, NONE), ("\208\189\208\176", 1, NONE), ("\208\181\209\130\208\181", 1, NONE), ("\208\185\209\130\208\181", 1, NONE),
-      ("\208\187\208\184", 1, NONE), ("\208\185", 1, NONE), ("\208\187", 1, NONE), ("\208\181\208\188", 1, NONE), ("\208\189", 1, NONE),
-      ("\208\187\208\190", 1, NONE), ("\208\189\208\190", 1, NONE), ("\208\181\209\130", 1, NONE), ("\209\142\209\130", 1, NONE),
-      ("\208\189\209\139", 1, NONE), ("\209\130\209\140", 1, NONE), ("\208\181\209\136\209\140", 1, NONE), ("\208\189\208\189\208\190", 1, NONE),
-      ("\208\184\208\187\208\176", 2, NONE), ("\209\139\208\187\208\176", 2, NONE), ("\208\181\208\189\208\176", 2, NONE),
-      ("\208\181\208\185\209\130\208\181", 2, NONE), ("\209\131\208\185\209\130\208\181", 2, NONE),
-      ("\208\184\209\130\208\181", 2, NONE), ("\208\184\208\187\208\184", 2, NONE), ("\209\139\208\187\208\184", 2, NONE),
-      ("\208\181\208\185", 2, NONE), ("\209\131\208\185", 2, NONE), ("\208\184\208\187", 2, NONE), ("\209\139\208\187", 2, NONE),
-      ("\208\184\208\188", 2, NONE), ("\209\139\208\188", 2, NONE), ("\208\181\208\189", 2, NONE), ("\208\184\208\187\208\190", 2, NONE),
-      ("\209\139\208\187\208\190", 2, NONE), ("\208\181\208\189\208\190", 2, NONE), ("\209\143\209\130", 2, NONE),
-      ("\208\184\209\130", 2, NONE), ("\209\139\209\130", 2, NONE), ("\209\131\209\142\209\130", 2, NONE),
-      ("\208\184\209\130\209\140", 2, NONE), ("\209\139\209\130\209\140", 2, NONE), ("\208\181\209\136\209\140", 2, NONE),
-      ("\209\131\209\136\209\140", 2, NONE), ("\209\142", 2, NONE), ("\209\131", 2, NONE), ("\208\184\209\136\209\140", 2, NONE),
-      ("\208\181\209\136\209\140", 2, NONE)
-    ]
-
     val verbTrieClean = E.compileAmongB [
       ("\208\187\208\176", 1, NONE), ("\208\189\208\176", 1, NONE), ("\208\181\209\130\208\181", 1, NONE), ("\208\185\209\130\208\181", 1, NONE),
       ("\208\187\208\184", 1, NONE), ("\208\185", 1, NONE), ("\208\187", 1, NONE), ("\208\181\208\188", 1, NONE), ("\208\189", 1, NONE),
@@ -129,7 +112,6 @@ struct
   in
     fun russian (s : string) : string =
       let
-        val _ = verbTrie
         val e = E.newEnv (s, 2, 0, 0)
         val _ = E.setC (e, 0)
         val _ = ignore (E.repeatCmd (e, fn e =>
@@ -249,10 +231,8 @@ struct
   (* ---- Serbian (Snowball 2.2) ---- *)
   local
     val v = E.inSet [97, 101, 105, 111, 117]
-    val p1 = E.inSet [97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 114, 115, 116, 117, 118, 122, 0x107, 0x10D, 0x111, 0x161, 0x17E]
 
     val cyrTrie = E.compileAmong [
-      ("", 31, NONE),
       ("\208\176", 1, NONE), ("\208\177", 2, NONE), ("\208\178", 3, NONE), ("\208\179", 4, NONE),
       ("\208\180", 5, NONE), ("\209\146", 6, NONE), ("\208\181", 7, NONE), ("\208\182", 8, NONE),
       ("\208\183", 9, NONE), ("\208\184", 10, NONE), ("\209\152", 11, NONE), ("\208\186", 12, NONE),
@@ -261,96 +241,6 @@ struct
       ("\209\129", 21, NONE), ("\209\130", 22, NONE), ("\209\155", 23, NONE), ("\209\131", 24, NONE),
       ("\209\132", 25, NONE), ("\209\133", 26, NONE), ("\209\134", 27, NONE), ("\209\135", 28, NONE),
       ("\209\159", 29, NONE), ("\209\136", 30, NONE)
-    ]
-
-    val s1Trie = E.compileAmongB [
-      ("c", 1, NONE), ("\196\141", 1, NONE), ("\196\135", 1, NONE),
-      ("d", 1, NONE), ("\196\145", 1, NONE),
-      ("j", 1, NONE),
-      ("l", 1, NONE), ("n", 1, NONE),
-      ("p", 1, NONE), ("r", 1, NONE), ("s", 1, NONE), ("\197\161", 1, NONE),
-      ("t", 1, NONE), ("v", 1, NONE), ("z", 1, NONE), ("\197\190", 1, NONE),
-      ("cy", 2, NONE)
-    ]
-
-    val step1Trie = E.compileAmongB [
-      ("c\196\141", 1, NONE), ("c\196\135", 1, NONE),
-      ("d\197\190", 2, NONE),
-      ("g", 3, NONE), ("h", 4, NONE), ("k", 5, NONE),
-      ("l", 6, NONE), ("n", 7, NONE),
-      ("nj", 8, NONE), ("lj", 9, NONE),
-      ("s", 10, NONE), ("\197\161", 10, NONE),
-      ("t", 11, NONE), ("z", 12, NONE), ("\197\190", 12, NONE),
-      ("bij", 13, NONE), ("cij", 14, NONE), ("dij", 15, NONE), ("lij", 16, NONE),
-      ("mij", 17, NONE), ("nij", 18, NONE), ("pij", 19, NONE), ("rij", 20, NONE),
-      ("sij", 21, NONE), ("tij", 22, NONE), ("vij", 23, NONE), ("zij", 24, NONE),
-      ("\196\141ij", 25, NONE), ("\196\135ij", 26, NONE), ("\196\145ij", 27, NONE),
-      ("\197\161ij", 28, NONE), ("\197\190ij", 29, NONE),
-      ("bije", 30, NONE), ("cije", 31, NONE), ("dije", 32, NONE), ("lije", 33, NONE),
-      ("mije", 34, NONE), ("nije", 35, NONE), ("pije", 36, NONE), ("rije", 37, NONE),
-      ("sije", 38, NONE), ("tije", 39, NONE), ("vije", 40, NONE), ("zije", 41, NONE),
-      ("\196\141ije", 42, NONE), ("\196\135ije", 43, NONE), ("\196\145ije", 44, NONE),
-      ("\197\161ije", 45, NONE), ("\197\190ije", 46, NONE),
-      ("ev", 47, NONE), ("ov", 47, NONE),
-      ("anj", 48, NONE), ("enj", 48, NONE)
-    ]
-
-    (* Standard Serbian Snowball Step_2 + Step_3 *)
-    val step2Trie = E.compileAmongB [
-      ("a", 1, NONE), ("e", 1, NONE), ("i", 1, NONE), ("o", 1, NONE), ("u", 1, NONE),
-      ("ama", 1, NONE), ("ima", 1, NONE), ("oma", 1, NONE),
-      ("an", 1, NONE), ("en", 1, NONE), ("in", 1, NONE), ("on", 1, NONE),
-      ("ana", 1, NONE), ("ena", 1, NONE), ("ina", 1, NONE), ("ona", 1, NONE),
-      ("ane", 1, NONE), ("ene", 1, NONE), ("ine", 1, NONE), ("one", 1, NONE),
-      ("ani", 1, NONE), ("eni", 1, NONE), ("ini", 1, NONE), ("oni", 1, NONE),
-      ("ano", 1, NONE), ("eno", 1, NONE), ("ino", 1, NONE), ("ono", 1, NONE),
-      ("anu", 1, NONE), ("enu", 1, NONE), ("inu", 1, NONE), ("onu", 1, NONE),
-      ("anjem", 2, NONE), ("enjem", 2, NONE),
-      ("anja", 2, NONE), ("enja", 2, NONE),
-      ("anje", 2, NONE), ("enje", 2, NONE),
-      ("anju", 2, NONE), ("enju", 2, NONE),
-      ("anjima", 2, NONE), ("enjima", 2, NONE),
-      ("av", 1, NONE), ("ava", 1, NONE), ("ave", 1, NONE), ("avi", 1, NONE), ("avo", 1, NONE), ("avu", 1, NONE),
-      ("ev", 1, NONE), ("eva", 1, NONE), ("eve", 1, NONE), ("evi", 1, NONE), ("evo", 1, NONE), ("evu", 1, NONE),
-      ("iv", 1, NONE), ("iva", 1, NONE), ("ive", 1, NONE), ("ivi", 1, NONE), ("ivo", 1, NONE), ("ivu", 1, NONE),
-      ("ov", 1, NONE), ("ova", 1, NONE), ("ove", 1, NONE), ("ovi", 1, NONE), ("ovo", 1, NONE), ("ovu", 1, NONE),
-      ("ac", 1, NONE), ("aca", 1, NONE), ("ace", 1, NONE), ("aci", 1, NONE), ("acu", 1, NONE),
-      ("ak", 1, NONE), ("aka", 1, NONE), ("ake", 1, NONE), ("aki", 1, NONE), ("aku", 1, NONE),
-      ("al", 1, NONE), ("ala", 1, NONE), ("ale", 1, NONE), ("ali", 1, NONE), ("alo", 1, NONE), ("alu", 1, NONE),
-      ("ar", 1, NONE), ("ara", 1, NONE), ("are", 1, NONE), ("ari", 1, NONE), ("aru", 1, NONE),
-      ("as", 1, NONE), ("asa", 1, NONE), ("ase", 1, NONE), ("asi", 1, NONE), ("asu", 1, NONE),
-      ("at", 1, NONE), ("ata", 1, NONE), ("ate", 1, NONE), ("ati", 1, NONE), ("ato", 1, NONE), ("atu", 1, NONE),
-      ("ba", 1, NONE), ("be", 1, NONE), ("bi", 1, NONE), ("bo", 1, NONE), ("bu", 1, NONE),
-      ("ca", 1, NONE), ("ce", 1, NONE), ("ci", 1, NONE), ("cu", 1, NONE),
-      ("da", 1, NONE), ("de", 1, NONE), ("di", 1, NONE), ("do", 1, NONE), ("du", 1, NONE),
-      ("ga", 1, NONE), ("ge", 1, NONE), ("gi", 1, NONE), ("go", 1, NONE), ("gu", 1, NONE),
-      ("ic", 1, NONE), ("ica", 1, NONE), ("ice", 1, NONE), ("ici", 1, NONE), ("icu", 1, NONE),
-      ("ik", 1, NONE), ("ika", 1, NONE), ("ike", 1, NONE), ("iki", 1, NONE), ("iku", 1, NONE),
-      ("im", 1, NONE), ("ima", 1, NONE), ("ime", 1, NONE), ("imi", 1, NONE), ("imu", 1, NONE),
-      ("io", 1, NONE), ("iti", 1, NONE), ("iti", 1, NONE),
-      ("ja", 1, NONE), ("je", 1, NONE), ("ji", 1, NONE), ("jo", 1, NONE), ("ju", 1, NONE),
-      ("ka", 1, NONE), ("ke", 1, NONE), ("ki", 1, NONE), ("ko", 1, NONE), ("ku", 1, NONE),
-      ("la", 1, NONE), ("le", 1, NONE), ("li", 1, NONE), ("lo", 1, NONE), ("lu", 1, NONE),
-      ("ma", 1, NONE), ("me", 1, NONE), ("mi", 1, NONE), ("mo", 1, NONE), ("mu", 1, NONE),
-      ("na", 1, NONE), ("ne", 1, NONE), ("ni", 1, NONE), ("no", 1, NONE), ("nu", 1, NONE),
-      ("og", 1, NONE), ("oga", 1, NONE), ("om", 1, NONE), ("ome", 1, NONE), ("omu", 1, NONE),
-      ("os", 1, NONE), ("ost", 1, NONE), ("osti", 1, NONE), ("ostima", 1, NONE),
-      ("pa", 1, NONE), ("pe", 1, NONE), ("pi", 1, NONE), ("po", 1, NONE), ("pu", 1, NONE),
-      ("ra", 1, NONE), ("re", 1, NONE), ("ri", 1, NONE), ("ro", 1, NONE), ("ru", 1, NONE),
-      ("sa", 1, NONE), ("se", 1, NONE), ("si", 1, NONE), ("so", 1, NONE), ("su", 1, NONE),
-      ("sk", 1, NONE), ("ska", 1, NONE), ("ske", 1, NONE), ("ski", 1, NONE), ("skih", 1, NONE),
-      ("skim", 1, NONE), ("skima", 1, NONE), ("sko", 1, NONE), ("skog", 1, NONE), ("skoga", 1, NONE),
-      ("skom", 1, NONE), ("skome", 1, NONE), ("skomu", 1, NONE), ("sku", 1, NONE),
-      ("st", 1, NONE), ("sta", 1, NONE), ("ste", 1, NONE), ("sti", 1, NONE), ("sto", 1, NONE), ("stu", 1, NONE),
-      ("stvo", 1, NONE), ("stva", 1, NONE), ("stvu", 1, NONE), ("stvima", 1, NONE),
-      ("ta", 1, NONE), ("te", 1, NONE), ("ti", 1, NONE), ("to", 1, NONE), ("tu", 1, NONE),
-      ("va", 1, NONE), ("ve", 1, NONE), ("vi", 1, NONE), ("vo", 1, NONE), ("vu", 1, NONE),
-      ("za", 1, NONE), ("ze", 1, NONE), ("zi", 1, NONE), ("zo", 1, NONE), ("zu", 1, NONE),
-      ("\196\141a", 1, NONE), ("\196\141e", 1, NONE), ("\196\141i", 1, NONE), ("\196\141o", 1, NONE), ("\196\141u", 1, NONE),
-      ("\196\135a", 1, NONE), ("\196\135e", 1, NONE), ("\196\135i", 1, NONE), ("\196\135o", 1, NONE), ("\196\135u", 1, NONE),
-      ("\196\145a", 1, NONE), ("\196\145e", 1, NONE), ("\196\145i", 1, NONE), ("\196\145o", 1, NONE), ("\196\145u", 1, NONE),
-      ("\197\161a", 1, NONE), ("\197\161e", 1, NONE), ("\197\161i", 1, NONE), ("\197\161o", 1, NONE), ("\197\161u", 1, NONE),
-      ("\197\190a", 1, NONE), ("\197\190e", 1, NONE), ("\197\190i", 1, NONE), ("\197\190o", 1, NONE), ("\197\190u", 1, NONE)
     ]
 
     val step2TrieClean = E.compileAmongB [
@@ -367,43 +257,40 @@ struct
   in
     fun serbian (s : string) : string =
       let
-        val _ = (p1, s1Trie, step1Trie, step2Trie)
         val e = E.newEnv (s, 1, 1, 0)
-        val _ = E.setC (e, 0)
-        val _ = ignore (E.repeatCmd (e, fn e =>
-          case E.amongSlice (e, cyrTrie) of
-            SOME 1 => (E.sliceFrom (e, "a"); true)
-          | SOME 2 => (E.sliceFrom (e, "b"); true)
-          | SOME 3 => (E.sliceFrom (e, "v"); true)
-          | SOME 4 => (E.sliceFrom (e, "g"); true)
-          | SOME 5 => (E.sliceFrom (e, "d"); true)
-          | SOME 6 => (E.sliceFrom (e, "\196\145"); true)
-          | SOME 7 => (E.sliceFrom (e, "e"); true)
-          | SOME 8 => (E.sliceFrom (e, "\197\190"); true)
-          | SOME 9 => (E.sliceFrom (e, "z"); true)
-          | SOME 10 => (E.sliceFrom (e, "i"); true)
-          | SOME 11 => (E.sliceFrom (e, "j"); true)
-          | SOME 12 => (E.sliceFrom (e, "k"); true)
-          | SOME 13 => (E.sliceFrom (e, "l"); true)
-          | SOME 14 => (E.sliceFrom (e, "lj"); true)
-          | SOME 15 => (E.sliceFrom (e, "m"); true)
-          | SOME 16 => (E.sliceFrom (e, "n"); true)
-          | SOME 17 => (E.sliceFrom (e, "nj"); true)
-          | SOME 18 => (E.sliceFrom (e, "o"); true)
-          | SOME 19 => (E.sliceFrom (e, "p"); true)
-          | SOME 20 => (E.sliceFrom (e, "r"); true)
-          | SOME 21 => (E.sliceFrom (e, "s"); true)
-          | SOME 22 => (E.sliceFrom (e, "t"); true)
-          | SOME 23 => (E.sliceFrom (e, "\196\135"); true)
-          | SOME 24 => (E.sliceFrom (e, "u"); true)
-          | SOME 25 => (E.sliceFrom (e, "f"); true)
-          | SOME 26 => (E.sliceFrom (e, "h"); true)
-          | SOME 27 => (E.sliceFrom (e, "c"); true)
-          | SOME 28 => (E.sliceFrom (e, "\196\141"); true)
-          | SOME 29 => (E.sliceFrom (e, "d\197\190"); true)
-          | SOME 30 => (E.sliceFrom (e, "\197\161"); true)
-          | SOME 31 => E.hop (e, 1)
-          | _ => false))
+        val _ = E.rewriteTrie (e, cyrTrie, fn code =>
+          case code of
+            1 => SOME [97]
+          | 2 => SOME [98]
+          | 3 => SOME [118]
+          | 4 => SOME [103]
+          | 5 => SOME [100]
+          | 6 => SOME [0x111]
+          | 7 => SOME [101]
+          | 8 => SOME [0x17E]
+          | 9 => SOME [122]
+          | 10 => SOME [105]
+          | 11 => SOME [106]
+          | 12 => SOME [107]
+          | 13 => SOME [108]
+          | 14 => SOME [108, 106]
+          | 15 => SOME [109]
+          | 16 => SOME [110]
+          | 17 => SOME [110, 106]
+          | 18 => SOME [111]
+          | 19 => SOME [112]
+          | 20 => SOME [114]
+          | 21 => SOME [115]
+          | 22 => SOME [116]
+          | 23 => SOME [0x107]
+          | 24 => SOME [117]
+          | 25 => SOME [102]
+          | 26 => SOME [104]
+          | 27 => SOME [99]
+          | 28 => SOME [0x10D]
+          | 29 => SOME [100, 0x17E]
+          | 30 => SOME [0x161]
+          | _ => NONE)
         val l = E.getL e
         val _ = E.setInt (e, 0, l)
         val _ = E.setC (e, 0)
@@ -503,37 +390,69 @@ struct
   local
     val v = E.inSet [97, 101, 105, 111, 117, 121, 0xE4, 0xF6]
     val aeiSet = E.inSet [97, 0xE4, 101, 105]
+    fun testLb0 (f : E.env -> bool) (e : E.env) : bool =
+      let
+        val oldLb = E.getLb e
+        val ok = (E.setLb (e, 0); E.testCmdB (e, f))
+      in
+        E.setLb (e, oldLb);
+        ok
+      end
+    val longVTrie = E.compileAmongB [
+      ("aa", 1, NONE), ("ee", 1, NONE), ("ii", 1, NONE), ("oo", 1, NONE),
+      ("uu", 1, NONE), ("\195\164\195\164", 1, NONE), ("\195\182\195\182", 1, NONE)
+    ]
+    val possAnPreTrie = E.compileAmongB [
+      ("ta", 1, NONE), ("ssa", 1, NONE), ("sta", 1, NONE),
+      ("lla", 1, NONE), ("lta", 1, NONE), ("na", 1, NONE)
+    ]
+    val possAumlPreTrie = E.compileAmongB [
+      ("t\195\164", 1, NONE), ("ss\195\164", 1, NONE), ("st\195\164", 1, NONE),
+      ("ll\195\164", 1, NONE), ("lt\195\164", 1, NONE), ("n\195\164", 1, NONE)
+    ]
+    val possEnPreTrie = E.compileAmongB [
+      ("lle", 1, NONE), ("ine", 1, NONE)
+    ]
+    val condVi = testLb0 (fn e => E.eqSB (e, "i") andalso E.inGroupingB (e, v))
+    val condLong = testLb0 (fn e => case E.findAmongB (e, longVTrie) of SOME _ => true | NONE => false)
+    val condA = testLb0 (fn e => E.inGroupingB (e, v) andalso E.outGroupingB (e, v))
+    fun condEq s = testLb0 (fn e => E.eqSB (e, s))
+    fun condTrieInLb trie e =
+      E.testCmdB (e, fn e => case E.findAmongB (e, trie) of SOME _ => true | NONE => false)
+
     val particleTrie = E.compileAmongB [
       ("kin", 1, NONE), ("kaan", 1, NONE), ("k\195\164\195\164n", 1, NONE),
       ("ko", 1, NONE), ("k\195\182", 1, NONE), ("han", 1, NONE), ("h\195\164n", 1, NONE),
       ("pa", 1, NONE), ("p\195\164", 1, NONE), ("sti", 2, NONE)
     ]
     val possTrie = E.compileAmongB [
-      ("si", 1, NONE), ("ni", 2, NONE), ("nsa", 3, NONE), ("ns\195\164", 3, NONE),
+      ("si", 1, SOME (fn e => not (E.testCmdB (e, fn e => E.eqSB (e, "k"))))),
+      ("ni", 2, NONE),
+      ("nsa", 3, NONE), ("ns\195\164", 3, NONE),
       ("mme", 3, NONE), ("nne", 3, NONE),
-      ("an", 4, NONE), ("en", 5, NONE), ("in", 6, NONE), ("on", 7, NONE),
-      ("un", 8, NONE), ("yn", 9, NONE), ("\195\164n", 10, NONE), ("\195\182n", 11, NONE)
+      ("an", 3, SOME (condTrieInLb possAnPreTrie)),
+      ("\195\164n", 3, SOME (condTrieInLb possAumlPreTrie)),
+      ("en", 3, SOME (condTrieInLb possEnPreTrie))
     ]
     val caseTrie = E.compileAmongB [
-      ("han", 1, NONE), ("hen", 2, NONE), ("hin", 3, NONE), ("hon", 4, NONE),
-      ("hun", 5, NONE), ("hyn", 6, NONE), ("h\195\164n", 7, NONE), ("h\195\182n", 8, NONE),
-      ("siin", 9, NONE), ("seen", 10, NONE), ("den", 11, NONE), ("tten", 11, NONE),
-      ("n", 12, NONE), ("en", 17, NONE),
-      ("a", 13, NONE), ("\195\164", 13, NONE),
-      ("ta", 16, NONE), ("t\195\164", 16, NONE),
-      ("tta", 15, NONE), ("tt\195\164", 15, NONE),
-      ("ssa", 16, NONE), ("ss\195\164", 16, NONE),
-      ("sta", 16, NONE), ("st\195\164", 16, NONE),
-      ("lla", 16, NONE), ("ll\195\164", 16, NONE),
-      ("lta", 16, NONE), ("lt\195\164", 16, NONE),
-      ("lle", 16, NONE),
-      ("na", 16, NONE), ("n\195\164", 16, NONE),
-      ("ksi", 16, NONE),
-      ("ine", 16, NONE)
-    ]
-    val longVTrie = E.compileAmongB [
-      ("aa", 1, NONE), ("ee", 1, NONE), ("ii", 1, NONE), ("oo", 1, NONE),
-      ("uu", 1, NONE), ("yy", 1, NONE), ("\195\164\195\164", 1, NONE), ("\195\182\195\182", 1, NONE)
+      ("han", 1, SOME (condEq "a")), ("hen", 1, SOME (condEq "e")),
+      ("hin", 1, SOME (condEq "i")), ("hon", 1, SOME (condEq "o")),
+      ("hun", 1, SOME (condEq "u")), ("hyn", 1, SOME (condEq "y")),
+      ("h\195\164n", 1, SOME (condEq "\195\164")), ("h\195\182n", 1, SOME (condEq "\195\182")),
+      ("siin", 1, SOME condVi), ("seen", 1, SOME condLong),
+      ("den", 1, SOME condVi), ("tten", 1, SOME condVi),
+      ("n", 12, NONE),
+      ("a", 1, SOME condA), ("\195\164", 1, SOME condA),
+      ("ta", 1, NONE), ("t\195\164", 1, NONE),
+      ("tta", 1, SOME (condEq "e")), ("tt\195\164", 1, SOME (condEq "e")),
+      ("ssa", 1, NONE), ("ss\195\164", 1, NONE),
+      ("sta", 1, NONE), ("st\195\164", 1, NONE),
+      ("lla", 1, NONE), ("ll\195\164", 1, NONE),
+      ("lta", 1, NONE), ("lt\195\164", 1, NONE),
+      ("lle", 1, NONE),
+      ("na", 1, NONE), ("n\195\164", 1, NONE),
+      ("ksi", 1, NONE),
+      ("ine", 1, NONE)
     ]
     val iPluralTrie = E.compileAmongB [("i", 1, NONE), ("j", 1, NONE)]
     val tPluralTrie = E.compileAmongB [("mma", 1, NONE), ("mm\195\164", 1, NONE), ("imma", 2, NONE), ("imm\195\164", 2, NONE)]
@@ -541,7 +460,6 @@ struct
     fun finnish (s : string) : string =
       let
         val e = E.newEnv (s, 2, 1, 0)
-        val vi = E.inSet [97, 101, 105, 111, 117, 121, 0xE4, 0xF6, 105]
         val l = E.getL e
         val _ = E.setInt (e, 0, l)
         val _ = E.setInt (e, 1, l)
@@ -565,7 +483,7 @@ struct
         val _ = E.toEnd e
         val _ = ignore (inR1 (e, fn e =>
           case E.amongSliceB (e, possTrie) of
-            SOME 1 => if not (E.eqSB (e, "k")) then (E.sliceDel e; true) else false
+            SOME 1 => (E.sliceDel e; true)
           | SOME 2 =>
               (E.sliceDel e;
                ignore (E.tryCmdB (e, fn e =>
@@ -573,30 +491,12 @@ struct
                   if E.eqSB (e, "kse") then (E.setBra (e, E.getC e); E.sliceFrom (e, "ksi"); true) else false)));
                true)
           | SOME 3 => (E.sliceDel e; true)
-          | SOME 4 => if E.eqSB (e, "a") then (E.sliceDel e; true) else false
-          | SOME 5 => if E.eqSB (e, "e") then (E.sliceDel e; true) else false
-          | SOME 6 => if E.eqSB (e, "i") then (E.sliceDel e; true) else false
-          | SOME 7 => if E.eqSB (e, "o") then (E.sliceDel e; true) else false
-          | SOME 8 => if E.eqSB (e, "u") then (E.sliceDel e; true) else false
-          | SOME 9 => if E.eqSB (e, "y") then (E.sliceDel e; true) else false
-          | SOME 10 => if E.eqSB (e, "\195\164") then (E.sliceDel e; true) else false
-          | SOME 11 => if E.eqSB (e, "\195\182") then (E.sliceDel e; true) else false
           | _ => false))
         (* case_ending *)
         val _ = E.toEnd e
         val _ = ignore (inR1 (e, fn e =>
           case E.amongSliceB (e, caseTrie) of
-            SOME 1 => if E.eqSB (e, "a") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 2 => if E.eqSB (e, "e") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 3 => if E.eqSB (e, "i") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 4 => if E.eqSB (e, "o") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 5 => if E.eqSB (e, "u") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 6 => if E.eqSB (e, "y") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 7 => if E.eqSB (e, "\195\164") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 8 => if E.eqSB (e, "\195\182") then (E.sliceDel e; E.setBool (e, 0, true); true) else false
-          | SOME 9 => (E.setLb (e, 0); if E.testCmdB (e, fn e => E.inGroupingB (e, vi)) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
-          | SOME 10 => (E.setLb (e, 0); if E.testCmdB (e, fn e => case E.findAmongB (e, longVTrie) of SOME _ => true | NONE => false) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
-          | SOME 11 => (E.setLb (e, 0); if E.inGroupingB (e, vi) andalso E.inGroupingB (e, v) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
+            SOME 1 => (E.sliceDel e; E.setBool (e, 0, true); true)
           | SOME 12 =>
               (E.sliceDel e;
                E.setBool (e, 0, true);
@@ -608,20 +508,6 @@ struct
                     (ignore (E.hopB (e, 1)); E.setBra (e, E.getC e); E.sliceDel e; true)
                   else false)));
                true)
-          | SOME 13 =>
-              (E.setLb (e, 0);
-               if (E.eqSB (e, "j") andalso E.inGroupingB (e, v))
-                  orelse (E.inGroupingB (e, v) andalso E.outGroupingB (e, v))
-               then (E.sliceDel e; E.setBool (e, 0, true); true)
-               else false)
-          | SOME 14 => (E.setLb (e, 0); if E.inGroupingB (e, v) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
-          | SOME 15 => (E.setLb (e, 0); if E.eqSB (e, "e") then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
-          | SOME 16 => (E.sliceDel e; E.setBool (e, 0, true); true)
-          | SOME 17 =>
-              if E.eqSB (e, "i") orelse E.eqSB (e, "j") then
-                (E.sliceDel e; E.setBool (e, 0, true); true)
-              else
-                (E.setBra (e, E.getKet e - 1); E.sliceDel e; E.setBool (e, 0, true); true)
           | _ => false))
         (* i_plural / t_plural *)
         val _ = E.toEnd e
@@ -650,24 +536,24 @@ struct
         (* tidy *)
         val _ = E.toEnd e
         val _ = ignore (inR1 (e, fn e =>
-          (ignore (E.tryCmdB (e, fn e =>
+          (ignore (E.doCmdB (e, fn e =>
              if E.testCmdB (e, fn e => case E.findAmongB (e, longVTrie) of SOME _ => true | NONE => false) then
                (E.setKet (e, E.getC e);
                 if E.hopB (e, 1) then (E.setBra (e, E.getC e); E.sliceDel e; true) else false)
              else false));
-           ignore (E.tryCmdB (e, fn e =>
+           ignore (E.doCmdB (e, fn e =>
              (E.setKet (e, E.getC e);
               if E.inGroupingB (e, aeiSet) then
                 (E.setBra (e, E.getC e);
                  if E.outGroupingB (e, v) then (E.sliceDel e; true) else false)
               else false)));
-           ignore (E.tryCmdB (e, fn e =>
+           ignore (E.doCmdB (e, fn e =>
              (E.setKet (e, E.getC e);
               if E.eqSB (e, "j") then
                 (E.setBra (e, E.getC e);
                  if E.eqSB (e, "o") orelse E.eqSB (e, "u") then (E.sliceDel e; true) else false)
               else false)));
-           ignore (E.tryCmdB (e, fn e =>
+           ignore (E.doCmdB (e, fn e =>
              (E.setKet (e, E.getC e);
               if E.eqSB (e, "o") then
                 (E.setBra (e, E.getC e);
@@ -734,27 +620,6 @@ struct
       ("\195\161k", 2, NONE), ("\195\169k", 3, NONE)
     ]
 
-    val ownedTrie = E.compileAmongB [
-      ("ok", 1, NONE), ("\195\182k", 1, NONE), ("ak", 1, NONE), ("ek", 1, NONE),
-      ("k", 1, NONE), ("ei", 1, NONE), ("i", 1, NONE), ("ja", 1, NONE), ("je", 1, NONE),
-      ("a", 1, NONE), ("e", 1, NONE), ("am", 1, NONE), ("em", 1, NONE), ("om", 1, NONE),
-      ("\195\182m", 1, NONE), ("m", 1, NONE), ("od", 1, NONE), ("ed", 1, NONE),
-      ("ad", 1, NONE), ("\195\182d", 1, NONE), ("d", 1, NONE), ("unk", 1, NONE),
-      ("\195\188nk", 1, NONE), ("nk", 1, NONE), ("tok", 1, NONE), ("tek", 1, NONE),
-      ("t\195\182k", 1, NONE), ("juk", 1, NONE), ("j\195\188k", 1, NONE), ("uk", 1, NONE),
-      ("\195\188k", 1, NONE), ("aim", 1, NONE), ("eim", 1, NONE), ("im", 1, NONE),
-      ("aid", 1, NONE), ("eid", 1, NONE), ("id", 1, NONE), ("ai", 1, NONE),
-      ("ei", 1, NONE), ("aink", 1, NONE), ("eink", 1, NONE), ("ink", 1, NONE),
-      ("aitok", 1, NONE), ("eitek", 1, NONE), ("itok", 1, NONE), ("itek", 1, NONE),
-      ("aik", 1, NONE), ("eik", 1, NONE), ("ik", 1, NONE),
-      ("\195\161m", 2, NONE), ("\195\161d", 2, NONE), ("\195\161ja", 2, NONE), ("\195\161juk", 2, NONE),
-      ("\195\161nk", 2, NONE), ("\195\161tok", 2, NONE), ("\195\161im", 2, NONE), ("\195\161id", 2, NONE),
-      ("\195\161i", 2, NONE), ("\195\161ink", 2, NONE), ("\195\161itok", 2, NONE), ("\195\161ik", 2, NONE),
-      ("\195\169m", 3, NONE), ("\195\169d", 3, NONE), ("\195\169je", 3, NONE), ("\195\169j\195\188k", 3, NONE),
-      ("\195\169nk", 3, NONE), ("\195\169tek", 3, NONE), ("\195\169im", 3, NONE), ("\195\169id", 3, NONE),
-      ("\195\169i", 3, NONE), ("\195\169ink", 3, NONE), ("\195\169itek", 3, NONE), ("\195\169ik", 3, NONE)
-    ]
-
     val ownedTrieClean = E.compileAmongB [
       ("ok", 1, NONE), ("\195\182k", 1, NONE), ("ak", 1, NONE), ("ek", 1, NONE),
       ("k", 1, NONE), ("i", 1, NONE), ("ja", 1, NONE), ("je", 1, NONE),
@@ -801,7 +666,6 @@ struct
   in
     fun hungarian (s : string) : string =
       let
-        val _ = ownedTrie
         val e = E.newEnv (s, 1, 0, 0)
         val l = E.getL e
         val _ = E.setInt (e, 0, l)

@@ -269,8 +269,12 @@ struct
                     val withPendants = List.foldl (fn ((leaf, attach, eTree), acc) =>
                       SpPendant {leaf = leaf, attach = attach, edge = eTree, rest = acc})
                       base (!pendantStack)
+                    val withLoops = List.foldl (fn (u, acc) =>
+                      List.foldl (fn (lt, a2) =>
+                        SpPendant {leaf = u, attach = u, edge = lt, rest = a2}) acc (Array.sub (loopAt, u)))
+                      withPendants compVerts
                   in
-                    SOME withPendants
+                    SOME withLoops
                   end
               | _ => NONE
             end
@@ -458,8 +462,23 @@ struct
           val cNext = Array.array (maxClasses, ~1)
           val cSplitStamp = Array.array (maxClasses, ~1)
           val cNewClass = Array.array (maxClasses, ~1)
+          val freeClasses = DynArray.new (k + 4, 0)
           val nextCid = ref 1
           val headClass = ref 0
+
+          fun allocClass () =
+            case DynArray.pop freeClasses of
+              SOME c =>
+                (Array.update (cHead, c, ~1);
+                 Array.update (cTail, c, ~1);
+                 Array.update (cPrev, c, ~1);
+                 Array.update (cNext, c, ~1);
+                 Array.update (cSplitStamp, c, ~1);
+                 Array.update (cNewClass, c, ~1);
+                 c)
+            | NONE =>
+                let val nc = !nextCid
+                in nextCid := nc + 1; nc end
 
           (* Put all active vertices in class 0 in ascending order *)
           fun initVerts i =
@@ -488,7 +507,12 @@ struct
               else headClass := nx;
               if nx >= 0 then Array.update (cPrev, nx, pv) else ();
               Array.update (cPrev, c, ~1);
-              Array.update (cNext, c, ~1)
+              Array.update (cNext, c, ~1);
+              Array.update (cHead, c, ~1);
+              Array.update (cTail, c, ~1);
+              Array.update (cSplitStamp, c, ~1);
+              Array.update (cNewClass, c, ~1);
+              DynArray.push (freeClasses, c)
             end
 
           fun insertClassBefore (newC, c) =
@@ -549,9 +573,8 @@ struct
                               if Array.sub (cSplitStamp, c) = stepNum then
                                 Array.sub (cNewClass, c)
                               else
-                                let val nc = !nextCid
+                                let val nc = allocClass ()
                                 in
-                                  nextCid := nc + 1;
                                   Array.update (cSplitStamp, c, stepNum);
                                   Array.update (cNewClass, c, nc);
                                   insertClassBefore (nc, c);
@@ -841,8 +864,11 @@ struct
           fun loop () =
             case PriorityQueue.pop pq of
               NONE => ()
-            | SOME (sVal, _, u) =>
-                if Array.sub (colors, u) >= 0 orelse sVal <> Array.sub (sat, u) then
+            | SOME (sVal, dVal, u) =>
+                if Array.sub (colors, u) >= 0
+                   orelse sVal <> Array.sub (sat, u)
+                   orelse dVal <> Array.sub (uncolDeg, u)
+                then
                   loop ()
                 else
                   let
@@ -885,7 +911,8 @@ struct
                                   Array.update (sat, v, newSat);
                                   PriorityQueue.push (pq, (newSat, nd, v))
                                 end
-                              else ()
+                              else
+                                PriorityQueue.push (pq, (Array.sub (sat, v), nd, v))
                             end
                           else ();
                           updNbrs (j + 1)
@@ -2180,7 +2207,7 @@ struct
                 val hv = Array.sub (hops, v)
                 val nbrs = Array.sub (bAdj, v)
                 val dLen = Vector.length nbrs
-                val tol = 1.0e~12 * Real.max (1.0, dv)
+                val tol = 1.0e~12 * dv
                 fun scan (j, acc) =
                   if j < 0 then acc
                   else
@@ -2299,6 +2326,7 @@ struct
             val (spt, predsGe, reachGe, treePNode, treePEdge, rootChildGe) =
               buildReachablePredsGe (bg, r)
             val dist = #dist spt
+            val hops = #hops spt
 
             fun buildBv (a, b, extraEdges) =
               let
@@ -2368,9 +2396,14 @@ struct
                       val dp = Array.sub (dist, p)
                       val dq = Array.sub (dist, q)
                       val w = Vector.sub (bEdgeW, ei)
-                      val tol = if unitW then 0.5 else 1.0e~12 * Real.max (1.0, dp + dq + w)
+                      val tol = if unitW then 0.5 else 1.0e~12 * (dp + dq + w)
+                      val isStrictOdd =
+                        (dp + tol < dq + w andalso dq + tol < dp + w)
+                        orelse (Real.== (w, 0.0)
+                                andalso Real.abs (dp - dq) <= tol
+                                andalso Array.sub (hops, p) = Array.sub (hops, q))
                     in
-                      if dp + tol < dq + w andalso dq + tol < dp + w then
+                      if isStrictOdd then
                         DynArray.push (protosDyn, ProtoOdd {
                           weight = dp + w + dq,
                           root = r,
@@ -2405,7 +2438,7 @@ struct
         else
           let
             val w0 = protoWeight (Array.sub (protosArr, i))
-            val grpTol = if unitW then 0.5 else 1.0e~11 * Real.max (1.0, w0)
+            val grpTol = if unitW then 0.5 else 1.0e~11 * w0
             fun findEnd j =
               if j >= numProtos then j
               else if protoWeight (Array.sub (protosArr, j)) - w0 <= grpTol then findEnd (j + 1)

@@ -453,6 +453,8 @@ val wer : {ref : string list, hyp : string list} -> error_rate_result
 
 `wer {ref, hyp}` computes Word Error Rate, `S/I/D/H/N` counts, and edit alignment.
 
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `LimitExceeded` if the alignment DP matrix exceeds resource bounds.
+
 **Example** `#substitutions (#counts (NlpEval.wer {ref = ["the", "cat"], hyp = ["the", "dog"]})) = 1`
 
 | Field | Type | Description |
@@ -467,6 +469,8 @@ val werCorpus : (string list * string list) list -> {rate : real, counts : edit_
 ```
 
 `werCorpus pairs` computes corpus-level Word Error Rate across `(ref, hyp)` pairs.
+
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `LimitExceeded` if any sequence exceeds [`NlpLimits.defaults`](../sig/NLP_LIMITS.md#val-defaults).
 
 **Example** `Real.abs (#rate (NlpEval.werCorpus [(["a", "b"], ["a", "c"])]) - 0.5) < 1e~9`
 
@@ -483,6 +487,8 @@ val cer : {ref : string, hyp : string} -> error_rate_result
 
 `cer {ref, hyp}` computes Character Error Rate over Unicode scalars and edit alignment.
 
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `LimitExceeded` if the alignment DP matrix exceeds resource bounds.
+
 **Example** `Real.abs (#rate (NlpEval.cer {ref = "cat", hyp = "car"}) - (1.0 / 3.0)) < 1e~9`
 
 | Field | Type | Description |
@@ -498,7 +504,8 @@ val classificationMetrics : {gold : string list, pred : string list} -> classifi
 
 `classificationMetrics {gold, pred}` computes accuracy, F1 scores, confusion matrix, and kappa.
 
-**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if lists are empty or differ in length.
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if lists are empty or differ in length, and
+`LimitExceeded` if distinct labels exceed confusion-matrix bounds.
 
 **Example** `#kappa (NlpEval.classificationMetrics {gold = ["A", "B"], pred = ["A", "B"]}) > 0.99`
 

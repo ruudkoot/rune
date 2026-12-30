@@ -142,9 +142,22 @@ struct
     handle Signature.LogicError _ => false
 
   fun hasValidTy (fo : Signature.t, ty : HoTerm.ty) : bool =
-    case ty of
-      HoTerm.Base sid => hasSort (fo, sid)
-    | HoTerm.Arrow (a, b) => hasValidTy (fo, a) andalso hasValidTy (fo, b)
+    let
+      val nodes : int ref = ref 0
+      fun go (d : int, t0 : HoTerm.ty) : bool =
+        let
+          val n = !nodes + 1
+        in
+          if n > Term.maxTermNodes orelse d > Term.maxTermDepth then false
+          else
+            (nodes := n;
+             case t0 of
+               HoTerm.Base sid => hasSort (fo, sid)
+             | HoTerm.Arrow (a, b) => go (d + 1, a) andalso go (d + 1, b))
+        end
+    in
+      go (0, ty)
+    end
 
   (* ---- Mixfix Pattern Classification ---- *)
 
@@ -1618,6 +1631,7 @@ struct
     end
 
   exception FoTypeError of span * string
+  exception FoLimitError of string
 
   fun checkFoPair
         (opts : parse_options,
@@ -1630,121 +1644,127 @@ struct
         ref (StringMap.empty : Signature.sort_id StringMap.map)
 
       (* Pre-pass to infer sorts of variables that appear inside any application *)
-      fun collectConstraints (node : raw_fo) : unit =
-        case node of
-          RFoVar _ => ()
-        | RFoApp (sym, args, sp) =>
-            let
-              val info = Signature.symbolInfo (sig0, sym)
-              val expSorts = #argSorts info
-              fun walkArgs ([], []) = ()
-                | walkArgs (a :: aRest, expS :: sRest) =
-                    (case a of
-                       RFoVar (nm, vsp) =>
-                         (case StringMap.find (varEnvMap, nm) of
-                            SOME vs =>
-                              if vs = expS then ()
-                              else
-                                raise FoTypeError
-                                  (vsp,
-                                   "sort mismatch for variable \"" ^ nm ^ "\": expected "
-                                   ^ Signature.sortName (sig0, expS) ^ ", got "
-                                   ^ Signature.sortName (sig0, vs))
-                          | NONE =>
-                              (case StringMap.find (!inferred, nm) of
-                                 SOME prevS =>
-                                   if prevS = expS then ()
-                                   else
-                                     raise FoTypeError
-                                       (vsp,
-                                        "conflicting inferred sorts for variable \"" ^ nm ^ "\": "
-                                        ^ Signature.sortName (sig0, prevS) ^ " vs "
-                                        ^ Signature.sortName (sig0, expS))
-                               | NONE =>
-                                   inferred := StringMap.insert (!inferred, nm, expS)))
-                     | RFoApp _ => collectConstraints a;
-                     walkArgs (aRest, sRest))
-                | walkArgs _ =
-                    raise FoTypeError
-                      (sp,
-                       "arity mismatch for symbol \"" ^ #name info ^ "\" (expected "
-                       ^ Int.toString (List.length expSorts) ^ ", got "
-                       ^ Int.toString (List.length args) ^ ")")
-            in
-              walkArgs (args, expSorts)
-            end
+      fun collectConstraints (curDepth : int, node : raw_fo) : unit =
+        if curDepth > Term.maxTermDepth then
+          raise FoLimitError "Mixfix: term depth exceeds maxTermDepth"
+        else
+          case node of
+            RFoVar _ => ()
+          | RFoApp (sym, args, sp) =>
+              let
+                val info = Signature.symbolInfo (sig0, sym)
+                val expSorts = #argSorts info
+                fun walkArgs ([], []) = ()
+                  | walkArgs (a :: aRest, expS :: sRest) =
+                      (case a of
+                         RFoVar (nm, vsp) =>
+                           (case StringMap.find (varEnvMap, nm) of
+                              SOME vs =>
+                                if vs = expS then ()
+                                else
+                                  raise FoTypeError
+                                    (vsp,
+                                     "sort mismatch for variable \"" ^ nm ^ "\": expected "
+                                     ^ Signature.sortName (sig0, expS) ^ ", got "
+                                     ^ Signature.sortName (sig0, vs))
+                            | NONE =>
+                                (case StringMap.find (!inferred, nm) of
+                                   SOME prevS =>
+                                     if prevS = expS then ()
+                                     else
+                                       raise FoTypeError
+                                         (vsp,
+                                          "conflicting inferred sorts for variable \"" ^ nm ^ "\": "
+                                          ^ Signature.sortName (sig0, prevS) ^ " vs "
+                                          ^ Signature.sortName (sig0, expS))
+                                 | NONE =>
+                                     inferred := StringMap.insert (!inferred, nm, expS)))
+                       | RFoApp _ => collectConstraints (curDepth + 1, a);
+                       walkArgs (aRest, sRest))
+                  | walkArgs _ =
+                      raise FoTypeError
+                        (sp,
+                         "arity mismatch for symbol \"" ^ #name info ^ "\" (expected "
+                         ^ Int.toString (List.length expSorts) ^ ", got "
+                         ^ Int.toString (List.length args) ^ ")")
+              in
+                walkArgs (args, expSorts)
+              end
 
-      fun buildTerm (expectedOpt : Signature.sort_id option, node : raw_fo)
+      fun buildTerm (curDepth : int, expectedOpt : Signature.sort_id option, node : raw_fo)
             : Term.t * Signature.sort_id =
-        case node of
-          RFoVar (nm, sp) =>
-            let
-              val resolvedSort =
-                case StringMap.find (varEnvMap, nm) of
-                  SOME s => s
-                | NONE =>
-                    (case StringMap.find (!inferred, nm) of
-                       SOME s => s
-                     | NONE =>
-                         (case expectedOpt of
-                            SOME s =>
-                              (inferred := StringMap.insert (!inferred, nm, s); s)
-                          | NONE =>
-                              (case #defaultSort opts of
-                                 SOME s =>
-                                   (inferred := StringMap.insert (!inferred, nm, s); s)
-                               | NONE =>
-                                   raise FoTypeError
-                                     (sp,
-                                      "cannot determine sort for variable \"" ^ nm
-                                      ^ "\" (specify varEnv or defaultSort)"))))
-              val () =
-                case expectedOpt of
-                  NONE => ()
-                | SOME expS =>
-                    if resolvedSort = expS then ()
-                    else
+        if curDepth > Term.maxTermDepth then
+          raise FoLimitError "Mixfix: term depth exceeds maxTermDepth"
+        else
+          case node of
+            RFoVar (nm, sp) =>
+              let
+                val resolvedSort =
+                  case StringMap.find (varEnvMap, nm) of
+                    SOME s => s
+                  | NONE =>
+                      (case StringMap.find (!inferred, nm) of
+                         SOME s => s
+                       | NONE =>
+                           (case expectedOpt of
+                              SOME s =>
+                                (inferred := StringMap.insert (!inferred, nm, s); s)
+                            | NONE =>
+                                (case #defaultSort opts of
+                                   SOME s =>
+                                     (inferred := StringMap.insert (!inferred, nm, s); s)
+                                 | NONE =>
+                                     raise FoTypeError
+                                       (sp,
+                                        "cannot determine sort for variable \"" ^ nm
+                                        ^ "\" (specify varEnv or defaultSort)"))))
+                val () =
+                  case expectedOpt of
+                    NONE => ()
+                  | SOME expS =>
+                      if resolvedSort = expS then ()
+                      else
+                        raise FoTypeError
+                          (sp,
+                           "sort mismatch for variable \"" ^ nm ^ "\": expected "
+                           ^ Signature.sortName (sig0, expS) ^ ", got "
+                           ^ Signature.sortName (sig0, resolvedSort))
+              in
+                (Term.Var (Term.mkVar (nm, resolvedSort)), resolvedSort)
+              end
+          | RFoApp (sym, args, sp) =>
+              let
+                val info = Signature.symbolInfo (sig0, sym)
+                val expSorts = #argSorts info
+                fun goArgs ([], [], revAcc) = List.rev revAcc
+                  | goArgs (a :: aRest, expS :: sRest, revAcc) =
+                      let
+                        val (tmA, _) = buildTerm (curDepth + 1, SOME expS, a)
+                      in
+                        goArgs (aRest, sRest, tmA :: revAcc)
+                      end
+                  | goArgs _ =
                       raise FoTypeError
                         (sp,
-                         "sort mismatch for variable \"" ^ nm ^ "\": expected "
-                         ^ Signature.sortName (sig0, expS) ^ ", got "
-                         ^ Signature.sortName (sig0, resolvedSort))
-            in
-              (Term.Var (Term.mkVar (nm, resolvedSort)), resolvedSort)
-            end
-        | RFoApp (sym, args, sp) =>
-            let
-              val info = Signature.symbolInfo (sig0, sym)
-              val expSorts = #argSorts info
-              fun goArgs ([], [], revAcc) = List.rev revAcc
-                | goArgs (a :: aRest, expS :: sRest, revAcc) =
-                    let
-                      val (tmA, _) = buildTerm (SOME expS, a)
-                    in
-                      goArgs (aRest, sRest, tmA :: revAcc)
-                    end
-                | goArgs _ =
-                    raise FoTypeError
-                      (sp,
-                       "arity mismatch for symbol \"" ^ #name info ^ "\" (expected "
-                       ^ Int.toString (List.length expSorts) ^ ", got "
-                       ^ Int.toString (List.length args) ^ ")")
-              val builtArgs = goArgs (args, expSorts, [])
-              val resSort = #resultSort info
-              val () =
-                case expectedOpt of
-                  NONE => ()
-                | SOME expS =>
-                    if resSort = expS then ()
-                    else
-                      raise FoTypeError
-                        (sp,
-                         "sort mismatch for symbol \"" ^ #name info ^ "\": expected "
-                         ^ Signature.sortName (sig0, expS) ^ ", got "
-                         ^ Signature.sortName (sig0, resSort))
-            in
-              (Term.App (sym, builtArgs), resSort)
-            end
+                         "arity mismatch for symbol \"" ^ #name info ^ "\" (expected "
+                         ^ Int.toString (List.length expSorts) ^ ", got "
+                         ^ Int.toString (List.length args) ^ ")")
+                val builtArgs = goArgs (args, expSorts, [])
+                val resSort = #resultSort info
+                val () =
+                  case expectedOpt of
+                    NONE => ()
+                  | SOME expS =>
+                      if resSort = expS then ()
+                      else
+                        raise FoTypeError
+                          (sp,
+                           "sort mismatch for symbol \"" ^ #name info ^ "\": expected "
+                           ^ Signature.sortName (sig0, expS) ^ ", got "
+                           ^ Signature.sortName (sig0, resSort))
+              in
+                (Term.App (sym, builtArgs), resSort)
+              end
 
       fun knownSortOf (node : raw_fo) : Signature.sort_id option =
         case node of
@@ -1755,7 +1775,7 @@ struct
              | NONE => StringMap.find (!inferred, nm))
     in
       (let
-         val () = List.app collectConstraints pair
+         val () = List.app (fn n => collectConstraints (0, n)) pair
          val sharedExpected =
            case pair of
              [lhs, rhs] =>
@@ -1767,7 +1787,7 @@ struct
            List.map
              (fn node =>
                 let
-                  val (tm, s) = buildTerm (sharedExpected, node)
+                  val (tm, s) = buildTerm (0, sharedExpected, node)
                   val _ = Term.sortOf (sig0, tm)
                 in
                   (tm, s)
@@ -1777,7 +1797,8 @@ struct
          Parsed built
        end)
       handle
-        FoTypeError (sp, msg) => ParseFailed (SyntaxError {span = sp, message = msg})
+        FoLimitError msg => ParseFailed (LimitExceeded msg)
+      | FoTypeError (sp, msg) => ParseFailed (SyntaxError {span = sp, message = msg})
       | Signature.LogicError msg => ParseFailed (SyntaxError {span = emptySpan, message = msg})
     end
 
@@ -2528,6 +2549,7 @@ struct
     | IApp of iho * iho
 
   exception HoTypeError of span * string
+  exception HoLimitError of string
 
   fun inferAndBuildHo
         (opts : ho_parse_options,
@@ -2538,6 +2560,7 @@ struct
     let
       val nextVar : int ref = ref 0
       val subst : itype IntMap.map ref = ref (IntMap.empty : itype IntMap.map)
+      val tyEqUf : int IntMap.map ref = ref (IntMap.empty : int IntMap.map)
       val freeITypes : itype StringMap.map ref = ref (StringMap.empty : itype StringMap.map)
       val metaITypes : itype StringMap.map ref = ref (StringMap.empty : itype StringMap.map)
 
@@ -2552,42 +2575,89 @@ struct
       fun fromTy (HoTerm.Base s) = ITBase s
         | fromTy (HoTerm.Arrow (a, b)) = ITArrow (fromTy a, fromTy b)
 
-      fun deref (t : itype) : itype =
+      fun derefWithVar (t : itype) : int option * itype =
         case t of
           ITVar id =>
             (case IntMap.find (!subst, id) of
-               SOME t' => deref t'
-             | NONE => t)
-        | _ => t
+               NONE => (SOME id, t)
+             | SOME (ITVar id2) => derefWithVar (ITVar id2)
+             | SOME t' => (SOME id, t'))
+        | _ => (NONE, t)
 
-      fun occurs (tv : int, t : itype) : bool =
-        case deref t of
-          ITBase _ => false
-        | ITVar id => id = tv
-        | ITArrow (a, b) => occurs (tv, a) orelse occurs (tv, b)
+      fun tyUfFind (id : int) : int =
+        case IntMap.find (!tyEqUf, id) of
+          NONE => id
+        | SOME p => if p = id then id else tyUfFind p
+
+      fun tyUfUnion (a : int, b : int) : unit =
+        let
+          val ra = tyUfFind a
+          val rb = tyUfFind b
+        in
+          if ra = rb then ()
+          else if ra < rb then tyEqUf := IntMap.insert (!tyEqUf, rb, ra)
+          else tyEqUf := IntMap.insert (!tyEqUf, ra, rb)
+        end
+
+      fun occurs (tv : int, t0 : itype) : bool =
+        let
+          val visited : IntSet.set ref = ref IntSet.empty
+          fun go (t : itype) : bool =
+            case t of
+              ITBase _ => false
+            | ITVar id =>
+                if id = tv then true
+                else if IntSet.member (!visited, id) then false
+                else
+                  (visited := IntSet.add (!visited, id);
+                   case IntMap.find (!subst, id) of
+                     NONE => false
+                   | SOME t' => go t')
+            | ITArrow (a, b) => go a orelse go b
+        in
+          go t0
+        end
 
       fun unify (sp : span, t1 : itype, t2 : itype) : unit =
-        case (deref t1, deref t2) of
-          (ITBase s1, ITBase s2) =>
-            if s1 = s2 then ()
-            else raise HoTypeError (sp, "type mismatch between base sorts")
-        | (ITVar v1, ITVar v2) =>
-            if v1 = v2 then ()
-            else subst := IntMap.insert (!subst, v1, ITVar v2)
-        | (ITVar v, other) =>
-            if occurs (v, other) then
-              raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
-            else
-              subst := IntMap.insert (!subst, v, other)
-        | (other, ITVar v) =>
-            if occurs (v, other) then
-              raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
-            else
-              subst := IntMap.insert (!subst, v, other)
-        | (ITArrow (a1, b1), ITArrow (a2, b2)) =>
-            (unify (sp, a1, a2); unify (sp, b1, b2))
-        | _ =>
-            raise HoTypeError (sp, "type mismatch between base sort and arrow type")
+        let
+          val (v1Opt, d1) = derefWithVar t1
+          val (v2Opt, d2) = derefWithVar t2
+        in
+          case (d1, d2) of
+            (ITBase s1, ITBase s2) =>
+              if s1 = s2 then ()
+              else raise HoTypeError (sp, "type mismatch between base sorts")
+          | (ITVar v1, ITVar v2) =>
+              if v1 = v2 then ()
+              else subst := IntMap.insert (!subst, v1, ITVar v2)
+          | (ITVar v, other) =>
+              if occurs (v, other) then
+                raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
+              else
+                subst := IntMap.insert (!subst, v, other)
+          | (other, ITVar v) =>
+              if occurs (v, other) then
+                raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
+              else
+                subst := IntMap.insert (!subst, v, other)
+          | (ITArrow (a1, b1), ITArrow (a2, b2)) =>
+              let
+                val alreadyEquated =
+                  case (v1Opt, v2Opt) of
+                    (SOME i1, SOME i2) => tyUfFind i1 = tyUfFind i2
+                  | _ => false
+              in
+                if alreadyEquated then ()
+                else
+                  (case (v1Opt, v2Opt) of
+                     (SOME i1, SOME i2) => tyUfUnion (i1, i2)
+                   | _ => ();
+                   unify (sp, a1, a2);
+                   unify (sp, b1, b2))
+              end
+          | _ =>
+              raise HoTypeError (sp, "type mismatch between base sort and arrow type")
+        end
 
       fun lookupBound (env : (string * itype) list, nm : string, idx : int)
             : (int * itype) option =
@@ -2597,118 +2667,225 @@ struct
             if bNm = nm then SOME (idx, bTy)
             else lookupBound (rest, nm, idx + 1)
 
-      fun infer (bEnv : (string * itype) list, node : raw_ho) : iho * itype =
-        case node of
-          RHoIdent (nm, sp) =>
-            (case lookupBound (bEnv, nm, 0) of
-               SOME (idx, bTy) => (IBound idx, bTy)
-             | NONE =>
-                 (case HoTerm.findConst (hs, nm) of
-                    SOME id =>
-                      (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
-                  | NONE =>
-                      (case StringMap.find (freeEnvMap, nm) of
-                         SOME ty =>
-                           let
-                             val it = fromTy ty
-                           in
-                             (IFree (nm, it, sp), it)
-                           end
+      fun infer (curDepth : int, bEnv : (string * itype) list, node : raw_ho) : iho * itype =
+        if curDepth > Term.maxTermDepth then
+          raise HoLimitError "Mixfix: higher-order term depth exceeds maxTermDepth"
+        else
+          case node of
+            RHoIdent (nm, sp) =>
+              (case lookupBound (bEnv, nm, 0) of
+                 SOME (idx, bTy) => (IBound idx, bTy)
+               | NONE =>
+                   (case HoTerm.findConst (hs, nm) of
+                      SOME id =>
+                        (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
+                    | NONE =>
+                        (case StringMap.find (freeEnvMap, nm) of
+                           SOME ty =>
+                             let
+                               val it = fromTy ty
+                             in
+                               (IFree (nm, it, sp), it)
+                             end
+                         | NONE =>
+                             let
+                               val it =
+                                 case StringMap.find (!freeITypes, nm) of
+                                   SOME prev => prev
+                                 | NONE =>
+                                     let
+                                       val tv = freshTVar ()
+                                     in
+                                       freeITypes := StringMap.insert (!freeITypes, nm, tv);
+                                       tv
+                                     end
+                             in
+                               (IFree (nm, it, sp), it)
+                             end)))
+          | RHoConst (id, _) =>
+              (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
+          | RHoMeta (nm, sp) =>
+              (case StringMap.find (metaEnvMap, nm) of
+                 SOME ty =>
+                   let
+                     val it = fromTy ty
+                   in
+                     (IMeta (nm, it, sp), it)
+                   end
+               | NONE =>
+                   let
+                     val it =
+                       case StringMap.find (!metaITypes, nm) of
+                         SOME prev => prev
                        | NONE =>
                            let
-                             val it =
-                               case StringMap.find (!freeITypes, nm) of
-                                 SOME prev => prev
-                               | NONE =>
-                                   let
-                                     val tv = freshTVar ()
-                                   in
-                                     freeITypes := StringMap.insert (!freeITypes, nm, tv);
-                                     tv
-                                   end
+                             val tv = freshTVar ()
                            in
-                             (IFree (nm, it, sp), it)
-                           end)))
-        | RHoConst (id, _) =>
-            (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
-        | RHoMeta (nm, sp) =>
-            (case StringMap.find (metaEnvMap, nm) of
-               SOME ty =>
+                             metaITypes := StringMap.insert (!metaITypes, nm, tv);
+                             tv
+                           end
+                   in
+                     (IMeta (nm, it, sp), it)
+                   end)
+          | RHoLam (nm, tyOpt, body, sp) =>
+              let
+                val domIt =
+                  case tyOpt of
+                    SOME ty => fromTy ty
+                  | NONE => freshTVar ()
+                val (bNode, codIt) = infer (curDepth + 1, (nm, domIt) :: bEnv, body)
+              in
+                (ILam (nm, domIt, bNode, sp), ITArrow (domIt, codIt))
+              end
+          | RHoApp (f, a, sp) =>
+              let
+                val (fNode, fTy) = infer (curDepth + 1, bEnv, f)
+                val (aNode, aTy) = infer (curDepth + 1, bEnv, a)
+                val resTy = freshTVar ()
+                val () = unify (sp, fTy, ITArrow (aTy, resTy))
+              in
+                (IApp (fNode, aNode), resTy)
+              end
+
+      fun measureHoTy (ty0 : HoTerm.ty) : int * int =
+        let
+          fun go (d : int, t0 : HoTerm.ty, nAcc : int, dMax : int) : int * int =
+            let
+              val n1 = nAcc + 1
+            in
+              if n1 > Term.maxTermNodes then
+                raise HoLimitError "Mixfix: inferred type exceeds maximum node count"
+              else if d > Term.maxTermDepth then
+                raise HoLimitError "Mixfix: inferred type exceeds maximum depth"
+              else
+                let
+                  val dMax1 = if d > dMax then d else dMax
+                in
+                  case t0 of
+                    HoTerm.Base _ => (n1, dMax1)
+                  | HoTerm.Arrow (a, b) =>
+                      let
+                        val (n2, d2) = go (d + 1, a, n1, dMax1)
+                      in
+                        go (d + 1, b, n2, d2)
+                      end
+                end
+            end
+        in
+          go (0, ty0, 0, 0)
+        end
+
+      val tySizeMemo : (int * int) IntMap.map ref = ref IntMap.empty
+      val tyBuildMemo : HoTerm.ty IntMap.map ref = ref IntMap.empty
+      val defaultTySizeMemo : (int * int) option ref = ref NONE
+
+      fun getDefaultTySize () : (int * int) option =
+        case !defaultTySizeMemo of
+          SOME sz => SOME sz
+        | NONE =>
+            (case #defaultTy opts of
+               NONE => NONE
+             | SOME dty =>
                  let
-                   val it = fromTy ty
+                   val sz = measureHoTy dty
                  in
-                   (IMeta (nm, it, sp), it)
-                 end
+                   defaultTySizeMemo := SOME sz;
+                   SOME sz
+                 end)
+
+      fun measureITy (sp : span, label : string, t0 : itype) : int * int =
+        case t0 of
+          ITBase _ => (1, 0)
+        | ITVar id =>
+            (case IntMap.find (!tySizeMemo, id) of
+               SOME res => res
              | NONE =>
                  let
-                   val it =
-                     case StringMap.find (!metaITypes, nm) of
-                       SOME prev => prev
+                   val res =
+                     case IntMap.find (!subst, id) of
+                       SOME t' => measureITy (sp, label, t')
                      | NONE =>
-                         let
-                           val tv = freshTVar ()
-                         in
-                           metaITypes := StringMap.insert (!metaITypes, nm, tv);
-                           tv
-                         end
+                         (case getDefaultTySize () of
+                            SOME sz => sz
+                          | NONE =>
+                              raise HoTypeError
+                                (sp,
+                                 "cannot determine type for \"" ^ label
+                                 ^ "\" (provide type annotation, freeEnv/metaEnv, or defaultTy)"))
                  in
-                   (IMeta (nm, it, sp), it)
+                   tySizeMemo := IntMap.insert (!tySizeMemo, id, res);
+                   res
                  end)
-        | RHoLam (nm, tyOpt, body, sp) =>
+        | ITArrow (a, b) =>
             let
-              val domIt =
-                case tyOpt of
-                  SOME ty => fromTy ty
-                | NONE => freshTVar ()
-              val (bNode, codIt) = infer ((nm, domIt) :: bEnv, body)
+              val (na, da) = measureITy (sp, label, a)
+              val (nb, db) = measureITy (sp, label, b)
+              val n = 1 + na + nb
+              val d = 1 + Int.max (da, db)
             in
-              (ILam (nm, domIt, bNode, sp), ITArrow (domIt, codIt))
+              if n > Term.maxTermNodes then
+                raise HoLimitError "Mixfix: inferred type exceeds maximum node count"
+              else if d > Term.maxTermDepth then
+                raise HoLimitError "Mixfix: inferred type exceeds maximum depth"
+              else
+                (n, d)
             end
-        | RHoApp (f, a, sp) =>
-            let
-              val (fNode, fTy) = infer (bEnv, f)
-              val (aNode, aTy) = infer (bEnv, a)
-              val resTy = freshTVar ()
-              val () = unify (sp, fTy, ITArrow (aTy, resTy))
-            in
-              (IApp (fNode, aNode), resTy)
-            end
+
+      fun buildITy (sp : span, label : string, t0 : itype) : HoTerm.ty =
+        case t0 of
+          ITBase s => HoTerm.Base s
+        | ITVar id =>
+            (case IntMap.find (!tyBuildMemo, id) of
+               SOME res => res
+             | NONE =>
+                 let
+                   val res =
+                     case IntMap.find (!subst, id) of
+                       SOME t' => buildITy (sp, label, t')
+                     | NONE =>
+                         (case #defaultTy opts of
+                            SOME dty => dty
+                          | NONE =>
+                              raise HoTypeError
+                                (sp,
+                                 "cannot determine type for \"" ^ label
+                                 ^ "\" (provide type annotation, freeEnv/metaEnv, or defaultTy)"))
+                 in
+                   tyBuildMemo := IntMap.insert (!tyBuildMemo, id, res);
+                   res
+                 end)
+        | ITArrow (a, b) =>
+            HoTerm.Arrow (buildITy (sp, label, a), buildITy (sp, label, b))
 
       fun resolveTy (sp : span, label : string, t : itype) : HoTerm.ty =
-        case deref t of
-          ITBase s => HoTerm.Base s
-        | ITArrow (a, b) =>
-            HoTerm.Arrow (resolveTy (sp, label, a), resolveTy (sp, label, b))
-        | ITVar _ =>
-            (case #defaultTy opts of
-               SOME dty => dty
-             | NONE =>
-                 raise HoTypeError
-                   (sp,
-                    "cannot determine type for \"" ^ label
-                    ^ "\" (provide type annotation, freeEnv/metaEnv, or defaultTy)"))
+        (ignore (measureITy (sp, label, t));
+         buildITy (sp, label, t))
 
-      fun finalize (node : iho) : HoTerm.t =
-        case node of
-          IBound k => HoTerm.Bound k
-        | IFree (nm, it, sp) =>
-            HoTerm.Free {name = nm, index = 0, ty = resolveTy (sp, nm, it)}
-        | IMeta (nm, it, sp) =>
-            HoTerm.Meta {name = nm, index = 0, ty = resolveTy (sp, "?" ^ nm, it)}
-        | IConst id => HoTerm.Const id
-        | ILam (nm, it, b, sp) =>
-            HoTerm.Lam (nm, resolveTy (sp, nm, it), finalize b)
-        | IApp (f, a) => HoTerm.App (finalize f, finalize a)
+      fun finalize (curDepth : int, node : iho) : HoTerm.t =
+        if curDepth > Term.maxTermDepth then
+          raise HoLimitError "Mixfix: higher-order term depth exceeds maxTermDepth"
+        else
+          case node of
+            IBound k => HoTerm.Bound k
+          | IFree (nm, it, sp) =>
+              HoTerm.Free {name = nm, index = 0, ty = resolveTy (sp, nm, it)}
+          | IMeta (nm, it, sp) =>
+              HoTerm.Meta {name = nm, index = 0, ty = resolveTy (sp, "?" ^ nm, it)}
+          | IConst id => HoTerm.Const id
+          | ILam (nm, it, b, sp) =>
+              HoTerm.Lam (nm, resolveTy (sp, nm, it), finalize (curDepth + 1, b))
+          | IApp (f, a) => HoTerm.App (finalize (curDepth + 1, f), finalize (curDepth + 1, a))
     in
       (let
-         val (iNode, _) = infer ([], raw)
-         val hoTm = finalize iNode
+         val (iNode, _) = infer (0, [], raw)
+         val hoTm = finalize (0, iNode)
          val _ = HoTerm.typeOf (hs, hoTm)
        in
          Parsed hoTm
        end)
       handle
-        HoTypeError (sp, msg) => ParseFailed (SyntaxError {span = sp, message = msg})
+        HoLimitError msg => ParseFailed (LimitExceeded msg)
+      | HoTypeError (sp, msg) => ParseFailed (SyntaxError {span = sp, message = msg})
       | Signature.LogicError msg =>
           ParseFailed (SyntaxError {span = rawHoSpan raw, message = msg})
     end

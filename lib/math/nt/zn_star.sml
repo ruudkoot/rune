@@ -18,6 +18,7 @@ struct
     q : IntInf.int,
     gen : IntInf.int,
     order : IntInf.int,
+    pm1Facs : (IntInf.int * int) list,
     isTwoFlip : bool,
     isTwoFive : bool
   }
@@ -110,10 +111,9 @@ struct
         else true
       end
 
-  fun smallestPrimRootPrimePower (p : IntInf.int, e : int) : IntInf.int =
+  fun smallestPrimRootPrimePowerWithFacs (p : IntInf.int, e : int) : IntInf.int * (IntInf.int * int) list =
     if p = twoI then
-      if e = 1 then oneI
-      else threeI
+      (if e = 1 then oneI else threeI, [])
     else
       let
         val {factors = pm1Factors, ...} = FactorInt.factorInt (IntInf.- (p, oneI))
@@ -122,8 +122,11 @@ struct
           if isPrimRootPrimePower (g, p, e, pm1Factors) then IntInf.mod (g, q)
           else search (IntInf.+ (g, oneI))
       in
-        search twoI
+        (search twoI, pm1Factors)
       end
+
+  fun smallestPrimRootPrimePower (p : IntInf.int, e : int) : IntInf.int =
+    #1 (smallestPrimRootPrimePowerWithFacs (p, e))
 
   fun primRoot (n : IntInf.int) : IntInf.int option =
     if IntInf.< (n, oneI) then
@@ -169,7 +172,12 @@ struct
           let
             val facList =
               case orderOpt of
-                SOME fs => fs
+                SOME fs =>
+                  (List.app (fn (p, e) =>
+                     if IntInf.< (p, twoI) orelse e < 0 then
+                       MathError.raiseError (MathError.Domain, "ZnStar.elemOrder", "invalid order factorization hint")
+                     else ()) fs;
+                   fs)
               | NONE =>
                   let
                     val {factors = nFacs, ...} = FactorInt.factorInt n
@@ -180,6 +188,10 @@ struct
                   end
             val startOrd =
               List.foldl (fn ((p, e), acc) => IntInf.* (acc, powInf (p, e))) oneI facList
+            val () =
+              if powMod (a0, startOrd, n) <> oneI then
+                MathError.raiseError (MathError.Domain, "ZnStar.elemOrder", "order hint is not a multiple of element order")
+              else ()
             fun reduce (ord, []) = ord
               | reduce (ord, (p, _) :: rest) =
                   let
@@ -347,16 +359,16 @@ struct
     end
 
   fun dlogPrimeSubgroup (x : IntInf.int, g : IntInf.int, p : IntInf.int, ell : IntInf.int) : IntInf.int option =
-    if ell = oneI then SOME zeroI
-    else if x = oneI then SOME zeroI
+    if x = oneI then SOME zeroI
+    else if ell = oneI then NONE
     else if IntInf.<= (ell, IntInf.fromInt 2500000000) then bsgsPrimeOrder (x, g, p, ell)
     else rhoPrimeOrder (x, g, p, ell)
 
   fun pohligHellmanModP (x : IntInf.int, g : IntInf.int, p : IntInf.int, ord : IntInf.int, ordFacs : (IntInf.int * int) list)
       : IntInf.int option =
+    if powMod (x, ord, p) <> oneI then NONE
+    else
     let
-      val rBase = Zn.make ord
-      val _ = rBase
       fun solvePrimePower (ell, e) =
         let
           val q = powInf (ell, e)
@@ -368,16 +380,18 @@ struct
                 val exp = IntInf.quot (ord, IntInf.* (ellPow, ell))
                 val h = powMod (curX, exp, p)
               in
-                case dlogPrimeSubgroup (h, gSub, p, ell) of
-                  NONE => NONE
-                | SOME dk =>
-                    let
-                      val acc' = IntInf.+ (acc, IntInf.* (dk, ellPow))
-                      val gNeg = powMod (invMod (g, p), IntInf.* (dk, ellPow), p)
-                      val curX' = IntInf.mod (IntInf.* (curX, gNeg), p)
-                    in
-                      digits (k + 1, curX', acc', IntInf.* (ellPow, ell))
-                    end
+                if powMod (h, ell, p) <> oneI then NONE
+                else
+                  case dlogPrimeSubgroup (h, gSub, p, ell) of
+                    NONE => NONE
+                  | SOME dk =>
+                      let
+                        val acc' = IntInf.+ (acc, IntInf.* (dk, ellPow))
+                        val gNeg = powMod (invMod (g, p), IntInf.* (dk, ellPow), p)
+                        val curX' = IntInf.mod (IntInf.* (curX, gNeg), p)
+                      in
+                        digits (k + 1, curX', acc', IntInf.* (ellPow, ell))
+                      end
               end
         in
           digits (0, x, zeroI, oneI)
@@ -830,21 +844,21 @@ struct
             if p = twoI then
               if e = 1 then acc
               else if e = 2 then
-                {p = p, e = e, q = q, gen = threeI, order = twoI, isTwoFlip = true, isTwoFive = false} :: acc
+                {p = p, e = e, q = q, gen = threeI, order = twoI, pm1Facs = [], isTwoFlip = true, isTwoFive = false} :: acc
               else
                 let
                   val ord5 = IntInf.<< (oneI, Word.fromInt (e - 2))
-                  val flipC = {p = p, e = e, q = q, gen = IntInf.- (q, oneI), order = twoI, isTwoFlip = true, isTwoFive = false}
-                  val fiveC = {p = p, e = e, q = q, gen = fiveI, order = ord5, isTwoFlip = false, isTwoFive = true}
+                  val flipC = {p = p, e = e, q = q, gen = IntInf.- (q, oneI), order = twoI, pm1Facs = [], isTwoFlip = true, isTwoFive = false}
+                  val fiveC = {p = p, e = e, q = q, gen = fiveI, order = ord5, pm1Facs = [], isTwoFlip = false, isTwoFive = true}
                 in
                   fiveC :: flipC :: acc
                 end
             else
               let
-                val g = smallestPrimRootPrimePower (p, e)
+                val (g, pm1Facs) = smallestPrimRootPrimePowerWithFacs (p, e)
                 val ord = IntInf.* (IntInf.- (p, oneI), powInf (p, e - 1))
               in
-                {p = p, e = e, q = q, gen = g, order = ord, isTwoFlip = false, isTwoFive = false} :: acc
+                {p = p, e = e, q = q, gen = g, order = ord, pm1Facs = pm1Facs, isTwoFlip = false, isTwoFive = false} :: acc
               end
           end
         val comps = List.rev (List.foldl makeComps [] factors)
@@ -921,9 +935,8 @@ struct
                   end
                 else
                   let
-                    val pm1Facs = #factors (FactorInt.factorInt (IntInf.- (#p c, oneI)))
                     val ordP = IntInf.- (#p c, oneI)
-                    val ordPFacs = pm1Facs
+                    val ordPFacs = #pm1Facs c
                   in
                     case dlogOddPrimePower (m0, #gen c, #p c, #e c, SOME (ordP, ordPFacs)) of
                       SOME (k, _) => IntInf.mod (k, #order c) :: logForComps rest
@@ -1046,13 +1059,14 @@ struct
               if List.length nz <= 1 then []
               else
                 let
+                  val wp = Int.max (64, MathBits.bitLength xBound + 32)
                   val ratCs = List.map Rational.fromIntInf nz
-                  val balls = BallCalc.isolateRealPolyRoots 64 ratCs
+                  val balls = BallCalc.isolateRealPolyRoots wp ratCs
                   val opts = BallCalc.defaultRootOpts
                   fun checkBallClean b =
                     let
                       val bRef =
-                        case BallCalc.refinePolyRootReal 64 opts (ratCs, b) of
+                        case BallCalc.refinePolyRootReal wp opts (ratCs, b) of
                           BallCalc.UniqueRoot r => r
                         | BallCalc.Uncertified r => r
                         | BallCalc.NoRoot => b
@@ -1061,8 +1075,8 @@ struct
                         SOME r => if evalPolyZ (nz, r) = zeroI then [r] else []
                       | NONE =>
                           let
-                            val lo = BigFloat.floor (RealBall.lower 64 bRef)
-                            val hi = BigFloat.ceil (RealBall.upper 64 bRef)
+                            val lo = BigFloat.floor (RealBall.lower wp bRef)
+                            val hi = BigFloat.ceil (RealBall.upper wp bRef)
                             fun scan (r, acc) =
                               if IntInf.> (r, hi) orelse IntInf.> (IntInf.- (r, lo), IntInf.fromInt 16) then acc
                               else if evalPolyZ (nz, r) = zeroI then scan (IntInf.+ (r, oneI), r :: acc)
@@ -1098,11 +1112,22 @@ struct
             if Rational.<= (beta, Rational.zero) orelse Rational.> (beta, Rational.one) then
               MathError.raiseError (MathError.Domain, "ZnStar.coppersmith", "beta must lie in (0, 1]")
             else ()
-          val bNum = IntInf.toInt (Rational.num beta)
-          val bDen = IntInf.toInt (Rational.den beta)
+          val bNumInf = Rational.num beta
+          val bDenInf = Rational.den beta
           fun meetsBeta (b : IntInf.int) : bool =
             if beta = Rational.one then b = n
-            else IntInf.>= (powInf (b, bDen), powInf (n, bNum))
+            else if b = n then true
+            else if IntInf.<= (b, oneI) then false
+            else if IntInf.<= (bDenInf, IntInf.fromInt 256) then
+              IntInf.>= (powInf (b, IntInf.toInt bDenInf), powInf (n, IntInf.toInt bNumInf))
+            else
+              let
+                val wp = 128
+                val lhs = RealBall.mul wp (RealBall.fromIntInf bDenInf, RealElem.ln wp (RealBall.fromIntInf b))
+                val rhs = RealBall.mul wp (RealBall.fromIntInf bNumInf, RealElem.ln wp (RealBall.fromIntInf n))
+              in
+                BigFloat.ge (RealBall.upper wp lhs, RealBall.lower wp rhs)
+              end
           val rawList = trimPoly (Vector.foldr (op ::) [] polyCoeffs)
           val rawMod = trimPoly (List.map (fn c => IntInf.mod (c, n)) rawList)
         in
@@ -1159,12 +1184,19 @@ struct
                     end
                   val (nEff, fMonic) = reduceMod (n, rawMod)
                   val dEff = List.length fMonic - 1
+                  val () =
+                    if dEff >= 36 then
+                      MathError.raiseError
+                        (MathError.Budget, "ZnStar.coppersmith",
+                         "polynomial degree exceeds Coppersmith lattice budget")
+                    else ()
+                  val maxM = Int.min (10, Int.max (1, 35 div dEff))
                   (* Choose Coppersmith shift parameters (m, t) *)
                   val nBits = Real.fromInt (MathBits.bitLength nEff)
                   val xBits = Real.fromInt (MathBits.bitLength xBound)
                   val betaReal = Rational.toReal beta
                   fun chooseM m =
-                    if m >= 10 then m
+                    if m >= maxM then m
                     else
                       let
                         val t = Real.floor (Real.fromInt (m * dEff) * (1.0 / betaReal - 1.0)) + 1
@@ -1178,10 +1210,11 @@ struct
                         if lhs < rhs orelse dim >= 32 then m else chooseM (m + 1)
                       end
                   val mParam = chooseM 1
-                  val tParam =
+                  val tRaw =
                     if betaReal >= 0.999999 then dEff
                     else Int.max (1, Real.floor (Real.fromInt (mParam * dEff) * (1.0 / betaReal - 1.0)) + 1)
-                  val dim = Int.min (36, mParam * dEff + tParam)
+                  val tParam = Int.min (tRaw, Int.max (1, 36 - mParam * dEff))
+                  val dim = mParam * dEff + tParam
                   (* Precompute powers fMonic^0 .. fMonic^mParam *)
                   val fPows =
                     let
@@ -1634,7 +1667,7 @@ struct
                 ComplexBall.fromIntInf valI
               end
           end
-        else if n = f andalso a0 = zeroI then
+        else if a0 = zeroI then
           ComplexBall.zero
         else
           (* Split by prime powers of N using CRT multiplicativity of Gauss sums *)
@@ -1646,9 +1679,15 @@ struct
                 val q = powInf (p, e)
                 val other = IntInf.quot (n, q)
                 val mQ = IntInf.mod (m, q)
-                val gQ = init q
-                val chiQ = conreyChar (gQ, mQ)
-                val fQ = charConductor (gQ, chiQ)
+                val (gQ, chiQ) =
+                  if other = oneI then (g, chi)
+                  else
+                    let
+                      val gq = init q
+                    in
+                      (gq, conreyChar (gq, mQ))
+                    end
+                val fQ = if other = oneI then f else charConductor (gQ, chiQ)
                 val chiOtherVal =
                   if other = oneI then ComplexBall.one
                   else charEval wp (gQ, chiQ, IntInf.mod (other, q))
@@ -1663,46 +1702,84 @@ struct
                       if mu = 0 then ComplexBall.zero
                       else ComplexBall.fromIntInf (IntInf.* (IntInf.fromInt mu, IntInf.quot (ArithFn.eulerPhi q, ArithFn.eulerPhi qd)))
                     end
-                  else if fQ < q then
+                  else if IntInf.< (fQ, q) then
                     let
                       val ratio = IntInf.quot (q, fQ)
                     in
                       if IntInf.rem (aq, ratio) <> zeroI then ComplexBall.zero
                       else
                         let
-                          val gF = init fQ
                           val (gPrim, chiPrim) = charToPrimitive (gQ, chiQ)
-                          val _ = gF
                           val aRed = IntInf.quot (aq, ratio)
                         in
                           ComplexBall.scale wp (RealBall.fromIntInf ratio, charGauss wp (gPrim, chiPrim, aRed))
                         end
                     end
                   else
-                    (* Primitive mod q = p^e *)
+                    (* Primitive mod q = p^e: iterate multiplicatively to avoid per-term dlog *)
                     if IntInf.rem (aq, p) = zeroI then ComplexBall.zero
                     else if IntInf.> (q, IntInf.fromInt (#maxIters MathBudget.default)) then
                       MathError.raiseError (MathError.Budget, "ZnStar.charGauss", "modulus too large for Gauss sum")
+                    else if p = twoI then
+                      if e = 2 then
+                        ComplexBall.rect (RealBall.zero, RealBall.fromInt (if aq = oneI then 2 else ~2))
+                      else
+                        let
+                          val ord5 = IntInf.<< (oneI, Word.fromInt (e - 2))
+                          val ord5Int = IntInf.toInt ord5
+                          val (lFlip, lFive) =
+                            case conreyLog (gQ, mQ) of
+                              [lf, l5] => (lf, l5)
+                            | _ => (zeroI, zeroI)
+                          val flipRat = Rational.make (lFlip, twoI)
+                          fun sumTwo (k, x, phase5, acc) =
+                            if k >= ord5Int then acc
+                            else
+                              let
+                                val p5Rat = Rational.make (phase5, ord5)
+                                val angPos =
+                                  Rational.* (Rational.fromInt 2,
+                                    Rational.+ (p5Rat, Rational.make (IntInf.mod (IntInf.* (aq, x), q), q)))
+                                val (s1, c1) = RealElem.sinCosPi wp (RealBall.fromRational wp angPos)
+                                val negX = IntInf.- (q, x)
+                                val angNeg =
+                                  Rational.* (Rational.fromInt 2,
+                                    Rational.+ (Rational.+ (flipRat, p5Rat),
+                                                Rational.make (IntInf.mod (IntInf.* (aq, negX), q), q)))
+                                val (s2, c2) = RealElem.sinCosPi wp (RealBall.fromRational wp angNeg)
+                                val acc1 = ComplexBall.add wp (acc, ComplexBall.rect (c1, s1))
+                                val acc2 = ComplexBall.add wp (acc1, ComplexBall.rect (c2, s2))
+                                val nextX = IntInf.mod (IntInf.* (x, fiveI), q)
+                                val nextPhase = IntInf.mod (IntInf.+ (phase5, lFive), ord5)
+                              in
+                                sumTwo (k + 1, nextX, nextPhase, acc2)
+                              end
+                        in
+                          sumTwo (0, oneI, zeroI, ComplexBall.zero)
+                        end
                     else
                       let
-                        val qInt = IntInf.toInt q
-                        val pInt = IntInf.toInt p
-                        fun sumLoop (x, acc) =
-                          if x >= qInt then acc
-                          else if x mod pInt = 0 then sumLoop (x + 1, acc)
+                        val phiQ = IntInf.* (IntInf.- (p, oneI), powInf (p, e - 1))
+                        val phiInt = IntInf.toInt phiQ
+                        val genQ = hd (#gens gQ)
+                        val c0 = hd chiQ
+                        fun sumOdd (k, x, phase, acc) =
+                          if k >= phiInt then acc
                           else
                             let
-                              val xI = IntInf.fromInt x
-                              val cx = charEval wp (gQ, chiQ, xI)
-                              val ang = Rational.make (IntInf.* (twoI, IntInf.mod (IntInf.* (aq, xI), q)), q)
+                              val ang =
+                                Rational.* (Rational.fromInt 2,
+                                  Rational.+ (Rational.make (phase, phiQ),
+                                              Rational.make (IntInf.mod (IntInf.* (aq, x), q), q)))
                               val (s, c) = RealElem.sinCosPi wp (RealBall.fromRational wp ang)
-                              val expTerm = ComplexBall.rect (c, s)
-                              val term = ComplexBall.mul wp (cx, expTerm)
+                              val acc' = ComplexBall.add wp (acc, ComplexBall.rect (c, s))
+                              val nextX = IntInf.mod (IntInf.* (x, genQ), q)
+                              val nextPhase = IntInf.mod (IntInf.+ (phase, c0), phiQ)
                             in
-                              sumLoop (x + 1, ComplexBall.add wp (acc, term))
+                              sumOdd (k + 1, nextX, nextPhase, acc')
                             end
                       in
-                        sumLoop (1, ComplexBall.zero)
+                        sumOdd (0, oneI, zeroI, ComplexBall.zero)
                       end
               in
                 ComplexBall.mul wp (chiOtherVal, localSum)

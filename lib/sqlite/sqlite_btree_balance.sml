@@ -448,12 +448,12 @@ struct
           val tv = SqlitePager.getPage (p, trunkPg)
           val nextTrunk = Binary.getU32BE (tv, 0)
           val leafCountW = Binary.getU32BE (tv, 4)
-          val leafCount = Word32.toInt leafCountW
           val maxLeaves = (usableSize hdr - 8) div 4
           val () =
-            if leafCount < 0 orelse leafCount > maxLeaves then
+            if Word32.> (leafCountW, Word32.fromInt maxLeaves) then
               raise BtreeError "corrupt freelist leaf count"
             else ()
+          val leafCount = Word32.toInt leafCountW
         in
           if leafCount > 0 then
             let
@@ -518,8 +518,18 @@ struct
              #dirty hs := true)
           else
             let
+              val nPages = SqlitePager.pageCount p
+              val () =
+                if trunkPg < 0w2 orelse Word32.> (trunkPg, nPages) orelse trunkPg = lockBytePage ps then
+                  raise BtreeError "corrupt freelist trunk page number"
+                else ()
               val tv = SqlitePager.getPage (p, trunkPg)
-              val leafCount = Word32.toInt (Binary.getU32BE (tv, 4))
+              val leafCountW = Binary.getU32BE (tv, 4)
+              val () =
+                if Word32.> (leafCountW, Word32.fromInt maxLeaves) then
+                  raise BtreeError "corrupt freelist leaf count"
+                else ()
+              val leafCount = Word32.toInt leafCountW
             in
               if leafCount < maxLeaves then
                 let
@@ -549,25 +559,32 @@ struct
       val ps = #pageSize hdr
       val u = usableSize hdr
       val maxLeaves = (u - 8) div 4
+      val lbp = lockBytePage ps
       val nPages = SqlitePager.pageCount p
       val totalFree = #totalFreelistPages hdr
+      fun decFree () =
+        if totalFree = 0w0 then raise BtreeError "corrupt freelist total count"
+        else Word32.- (totalFree, 0w1)
       fun walk (prevTrunkOpt : Word32.word option, curTrunk : Word32.word, steps : int) : bool =
         if curTrunk = 0w0 then false
         else if steps > Word32.toInt nPages + 1 then raise BtreeError "cycle in freelist"
+        else if curTrunk < 0w2 orelse Word32.> (curTrunk, nPages) orelse curTrunk = lbp then
+          raise BtreeError "corrupt freelist trunk page number"
         else
           let
             val tv = SqlitePager.getPage (p, curTrunk)
             val nextTrunk = Binary.getU32BE (tv, 0)
-            val leafCount = Word32.toInt (Binary.getU32BE (tv, 4))
+            val leafCountW = Binary.getU32BE (tv, 4)
             val () =
-              if leafCount < 0 orelse leafCount > maxLeaves then
+              if Word32.> (leafCountW, Word32.fromInt maxLeaves) then
                 raise BtreeError "corrupt freelist leaf count"
               else ()
+            val leafCount = Word32.toInt leafCountW
           in
             if curTrunk = targetPg then
               (if leafCount = 0 then
                  (case prevTrunkOpt of
-                    NONE => #hdr hs := withFreelist (hdr, nextTrunk, Word32.- (totalFree, 0w1))
+                    NONE => #hdr hs := withFreelist (hdr, nextTrunk, decFree ())
                   | SOME prevPg =>
                       let
                         val pv = SqlitePager.getPage (p, prevPg)
@@ -576,7 +593,7 @@ struct
                         Word8Array.copyVec {src = pv, dst = arr, di = 0};
                         Binary.setU32BE (arr, 0, nextTrunk);
                         SqlitePager.writePage (p, prevPg, Word8Array.vector arr);
-                        #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, Word32.- (totalFree, 0w1))
+                        #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, decFree ())
                       end;
                   #dirty hs := true;
                   true)
@@ -584,6 +601,10 @@ struct
                  let
                    val lastOff = 8 + (leafCount - 1) * 4
                    val newTrunk = Binary.getU32BE (tv, lastOff)
+                   val () =
+                     if newTrunk < 0w2 orelse Word32.> (newTrunk, nPages) orelse newTrunk = lbp then
+                       raise BtreeError "corrupt freelist leaf page number"
+                     else ()
                    val arr = Word8Array.array (ps, 0w0)
                    val () = Word8Array.copyVec {src = tv, dst = arr, di = 0}
                    val () = Binary.setU32BE (arr, 4, Word32.fromInt (leafCount - 1))
@@ -591,7 +612,7 @@ struct
                    val () = SqlitePager.writePage (p, newTrunk, Word8Array.vector arr)
                    val () =
                      case prevTrunkOpt of
-                       NONE => #hdr hs := withFreelist (hdr, newTrunk, Word32.- (totalFree, 0w1))
+                       NONE => #hdr hs := withFreelist (hdr, newTrunk, decFree ())
                      | SOME prevPg =>
                          let
                            val pv = SqlitePager.getPage (p, prevPg)
@@ -600,7 +621,7 @@ struct
                            Word8Array.copyVec {src = pv, dst = parr, di = 0};
                            Binary.setU32BE (parr, 0, newTrunk);
                            SqlitePager.writePage (p, prevPg, Word8Array.vector parr);
-                           #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, Word32.- (totalFree, 0w1))
+                           #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, decFree ())
                          end
                    val () = #dirty hs := true
                  in
@@ -627,7 +648,7 @@ struct
                       val () = Binary.setU32BE (arr, 4, Word32.fromInt (leafCount - 1))
                     in
                       SqlitePager.writePage (p, curTrunk, Word8Array.vector arr);
-                      #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, Word32.- (totalFree, 0w1));
+                      #hdr hs := withFreelist (hdr, #firstFreelistTrunk hdr, decFree ());
                       #dirty hs := true;
                       true
                     end
@@ -637,6 +658,52 @@ struct
     in
       walk (NONE, #firstFreelistTrunk hdr, 0)
     end
+
+  fun varintLen (w : Word64.word) : int =
+    if Word64.>> (w, 0w56) <> (0w0 : Word64.word) then 9
+    else if Word64.>> (w, 0w49) <> (0w0 : Word64.word) then 8
+    else if Word64.>> (w, 0w42) <> (0w0 : Word64.word) then 7
+    else if Word64.>> (w, 0w35) <> (0w0 : Word64.word) then 6
+    else if Word64.>> (w, 0w28) <> (0w0 : Word64.word) then 5
+    else if Word64.>> (w, 0w21) <> (0w0 : Word64.word) then 4
+    else if Word64.>> (w, 0w14) <> (0w0 : Word64.word) then 3
+    else if Word64.>> (w, 0w7) <> (0w0 : Word64.word) then 2
+    else 1
+
+  fun signedRowidLen (rowid : Int64.int) : int =
+    varintLen (Word64.fromLargeInt (Int64.toLarge rowid))
+
+  fun pushVarint (buf : ByteBuf.t, w : Word64.word) : unit =
+    if Word64.>> (w, 0w56) <> (0w0 : Word64.word) then
+      let
+        fun pushHi shift =
+          ByteBuf.pushByte (buf,
+            Word8.fromInt (0x80 + Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wx7F))))
+      in
+        pushHi 0w57; pushHi 0w50; pushHi 0w43; pushHi 0w36;
+        pushHi 0w29; pushHi 0w22; pushHi 0w15; pushHi 0w8;
+        ByteBuf.pushByte (buf, Word8.fromInt (Word64.toInt (Word64.andb (w, 0wxFF))))
+      end
+    else
+      let
+        val len = varintLen w
+        fun loop k =
+          if k = 0 then
+            ByteBuf.pushByte (buf, Word8.fromInt (Word64.toInt (Word64.andb (w, 0wx7F))))
+          else
+            let
+              val shift = Word.fromInt (k * 7)
+              val b = Word8.fromInt (0x80 + Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wx7F)))
+            in
+              ByteBuf.pushByte (buf, b);
+              loop (k - 1)
+            end
+      in
+        loop (len - 1)
+      end
+
+  fun pushSignedRowid (buf : ByteBuf.t, rowid : Int64.int) : unit =
+    pushVarint (buf, Word64.fromLargeInt (Int64.toLarge rowid))
 
   fun encodeSignedRowid (rowid : Int64.int) : Word8Vector.vector =
     SqliteFormat.encodeVarint (Word64.fromLargeInt (Int64.toLarge rowid))
@@ -698,14 +765,25 @@ struct
     else
       let
         val nPages = SqlitePager.pageCount p
+        val lbp = lockBytePage (SqlitePager.pageSize p)
         val chunk = u - 4
-        val buf = ByteBuf.new totalPayloadLen
+        val locLen = Word8Vector.length localBytes
+        val remTotal = totalPayloadLen - locLen
+        val () =
+          if remTotal < 0 orelse chunk <= 0 then
+            raise BtreeError "corrupt overflow payload length"
+          else if IntInf.fromInt remTotal >
+                  IntInf.* (Word32.toLargeInt nPages, IntInf.fromInt chunk)
+          then
+            raise BtreeError "overflow payload exceeds database size"
+          else ()
+        val buf = ByteBuf.new (Int.min (totalPayloadLen, 65536))
         val () = ByteBuf.pushBytes (buf, localBytes)
         fun loop (pg : Word32.word, rem : int, seen : SqliteJournal.PageSet.set) : Word8Vector.vector =
           if rem <= 0 then
             if pg <> 0w0 then raise BtreeError "extra overflow pages past payload length"
             else ByteBuf.toVector buf
-          else if pg = 0w0 orelse Word32.> (pg, nPages) orelse pg < 0w2 then
+          else if pg = 0w0 orelse Word32.> (pg, nPages) orelse pg < 0w2 orelse pg = lbp then
             raise BtreeError "corrupt overflow page pointer"
           else if SqliteJournal.PageSet.member (seen, pg) then
             raise BtreeError "cycle in overflow page chain"
@@ -720,15 +798,16 @@ struct
               loop (nextPg, rem - takeN, SqliteJournal.PageSet.add (seen, pg))
             end
       in
-        loop (firstOv, totalPayloadLen - Word8Vector.length localBytes, SqliteJournal.PageSet.empty)
+        loop (firstOv, remTotal, SqliteJournal.PageSet.empty)
       end
 
   fun freeOverflowChain (p : SqlitePager.pager, hs : hdr_state, firstOv : Word32.word) : unit =
     let
       val nPages = SqlitePager.pageCount p
+      val lbp = lockBytePage (SqlitePager.pageSize p)
       fun loop (pg : Word32.word, seen : SqliteJournal.PageSet.set) : unit =
         if pg = 0w0 then ()
-        else if Word32.> (pg, nPages) orelse pg < 0w2 then
+        else if Word32.> (pg, nPages) orelse pg < 0w2 orelse pg = lbp then
           raise BtreeError "corrupt overflow page pointer during free"
         else if SqliteJournal.PageSet.member (seen, pg) then
           raise BtreeError "cycle in overflow page chain during free"
@@ -766,61 +845,91 @@ struct
           {leftChild = ch, payloadLen = #payloadLen r, localBytes = #localBytes r, overflow = #overflow r}
     | _ => raise BtreeError "cannot set leftChild on leaf cell"
 
-  fun encodeMemCell (c : mem_cell) : Word8Vector.vector =
+  fun cellByteSize (c : mem_cell) : int =
     case c of
       LeafTableCell r =>
-        let
-          val pv = SqliteFormat.encodeVarint (Word64.fromInt (#payloadLen r))
-          val rv = encodeSignedRowid (#rowid r)
-          val ovLen = if #overflow r <> 0w0 then 4 else 0
-          val buf = ByteBuf.new (Word8Vector.length pv + Word8Vector.length rv + Word8Vector.length (#localBytes r) + ovLen)
-        in
-          ByteBuf.pushBytes (buf, pv);
-          ByteBuf.pushBytes (buf, rv);
-          ByteBuf.pushBytes (buf, #localBytes r);
-          if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
-          ByteBuf.toVector buf
-        end
+        varintLen (Word64.fromInt (#payloadLen r))
+        + signedRowidLen (#rowid r)
+        + Word8Vector.length (#localBytes r)
+        + (if #overflow r <> 0w0 then 4 else 0)
     | InteriorTableCell r =>
-        let
-          val rv = encodeSignedRowid (#rowid r)
-          val buf = ByteBuf.new (4 + Word8Vector.length rv)
-        in
-          ByteBuf.pushU32BE (buf, #leftChild r);
-          ByteBuf.pushBytes (buf, rv);
-          ByteBuf.toVector buf
-        end
+        4 + signedRowidLen (#rowid r)
     | LeafIndexCell r =>
-        let
-          val pv = SqliteFormat.encodeVarint (Word64.fromInt (#payloadLen r))
-          val ovLen = if #overflow r <> 0w0 then 4 else 0
-          val buf = ByteBuf.new (Word8Vector.length pv + Word8Vector.length (#localBytes r) + ovLen)
-        in
-          ByteBuf.pushBytes (buf, pv);
-          ByteBuf.pushBytes (buf, #localBytes r);
-          if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
-          ByteBuf.toVector buf
-        end
+        varintLen (Word64.fromInt (#payloadLen r))
+        + Word8Vector.length (#localBytes r)
+        + (if #overflow r <> 0w0 then 4 else 0)
     | InteriorIndexCell r =>
-        let
-          val pv = SqliteFormat.encodeVarint (Word64.fromInt (#payloadLen r))
-          val ovLen = if #overflow r <> 0w0 then 4 else 0
-          val buf = ByteBuf.new (4 + Word8Vector.length pv + Word8Vector.length (#localBytes r) + ovLen)
-        in
-          ByteBuf.pushU32BE (buf, #leftChild r);
-          ByteBuf.pushBytes (buf, pv);
-          ByteBuf.pushBytes (buf, #localBytes r);
-          if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
-          ByteBuf.toVector buf
-        end
+        4 + varintLen (Word64.fromInt (#payloadLen r))
+        + Word8Vector.length (#localBytes r)
+        + (if #overflow r <> 0w0 then 4 else 0)
 
-  fun cellByteSize (c : mem_cell) : int =
-    Word8Vector.length (encodeMemCell c)
+  fun encodeMemCell (c : mem_cell) : Word8Vector.vector =
+    let
+      val buf = ByteBuf.new (cellByteSize c)
+    in
+      case c of
+        LeafTableCell r =>
+          (pushVarint (buf, Word64.fromInt (#payloadLen r));
+           pushSignedRowid (buf, #rowid r);
+           ByteBuf.pushBytes (buf, #localBytes r);
+           if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
+           ByteBuf.toVector buf)
+      | InteriorTableCell r =>
+          (ByteBuf.pushU32BE (buf, #leftChild r);
+           pushSignedRowid (buf, #rowid r);
+           ByteBuf.toVector buf)
+      | LeafIndexCell r =>
+          (pushVarint (buf, Word64.fromInt (#payloadLen r));
+           ByteBuf.pushBytes (buf, #localBytes r);
+           if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
+           ByteBuf.toVector buf)
+      | InteriorIndexCell r =>
+          (ByteBuf.pushU32BE (buf, #leftChild r);
+           pushVarint (buf, Word64.fromInt (#payloadLen r));
+           ByteBuf.pushBytes (buf, #localBytes r);
+           if #overflow r <> 0w0 then ByteBuf.pushU32BE (buf, #overflow r) else ();
+           ByteBuf.toVector buf)
+    end
+
+  val maxPayloadLenW : Word64.word = 0w2147483647
+
+  fun decodeCellRowid (kind : SqliteFormat.page_kind, u : int, page : Word8Vector.vector, off : int) : Int64.int =
+    if off < 0 orelse off >= u orelse u > Word8Vector.length page then
+      raise BtreeError "corrupt cell offset"
+    else
+      case kind of
+        SqliteFormat.LeafTable =>
+          let
+            val (_, p1) = wrapFormat (fn () => SqliteFormat.decodeVarint (page, off))
+            val () = if p1 >= u then raise BtreeError "truncated LeafTable cell" else ()
+            val (rid, p2) = decodeSignedRowid (page, p1)
+            val () = if p2 > u then raise BtreeError "truncated LeafTable rowid" else ()
+          in
+            rid
+          end
+      | SqliteFormat.InteriorTable =>
+          let
+            val () = if off > u - 5 then raise BtreeError "truncated InteriorTable cell" else ()
+            val (rid, p1) = decodeSignedRowid (page, off + 4)
+            val () = if p1 > u then raise BtreeError "truncated InteriorTable rowid" else ()
+          in
+            rid
+          end
+      | _ => raise BtreeError "index cell has no rowid"
 
   fun decodeMemCell (kind : SqliteFormat.page_kind, u : int, page : Word8Vector.vector, off : int) : mem_cell * int =
     let
+      val () =
+        if off < 0 orelse off >= u orelse u > Word8Vector.length page then
+          raise BtreeError "corrupt cell offset"
+        else ()
+      fun checkPayloadLen (plenW : Word64.word) : int =
+        if Word64.> (plenW, maxPayloadLenW) then
+          raise BtreeError "payload length exceeds maximum"
+        else
+          Word64.toInt plenW handle Overflow => raise BtreeError "payload length overflow"
       fun sliceLocal (locOff : int, locLen : int) : Word8Vector.vector =
-        if locOff < 0 orelse locLen < 0 orelse locOff + locLen > u then
+        if locOff < 0 orelse locLen < 0 orelse locOff > u orelse locLen > u - locOff then
           raise BtreeError "corrupt cell local payload bounds"
         else
           Word8VectorSlice.vector (Word8VectorSlice.slice (page, locOff, SOME locLen))
@@ -829,12 +938,16 @@ struct
         SqliteFormat.LeafTable =>
           let
             val (plenW, p1) = wrapFormat (fn () => SqliteFormat.decodeVarint (page, off))
-            val plen = Word64.toInt plenW handle Overflow => raise BtreeError "payload length overflow"
+            val plen = checkPayloadLen plenW
+            val () = if p1 >= u then raise BtreeError "truncated LeafTable cell" else ()
             val (rid, p2) = decodeSignedRowid (page, p1)
             val locLen = localPayloadSize (kind, u, plen)
             val hasOv = plen > locLen
             val ovLen = if hasOv then 4 else 0
-            val () = if p2 + locLen + ovLen > u then raise BtreeError "truncated LeafTable cell" else ()
+            val () =
+              if p2 > u orelse locLen > u - p2 orelse ovLen > u - p2 - locLen then
+                raise BtreeError "truncated LeafTable cell"
+              else ()
             val loc = sliceLocal (p2, locLen)
             val ov = if hasOv then Binary.getU32BE (page, p2 + locLen) else 0w0
           in
@@ -843,20 +956,24 @@ struct
           end
       | SqliteFormat.InteriorTable =>
           let
-            val () = if off + 4 >= u then raise BtreeError "truncated InteriorTable cell" else ()
+            val () = if off > u - 5 then raise BtreeError "truncated InteriorTable cell" else ()
             val lc = Binary.getU32BE (page, off)
             val (rid, p1) = decodeSignedRowid (page, off + 4)
+            val () = if p1 > u then raise BtreeError "truncated InteriorTable cell" else ()
           in
             (InteriorTableCell {leftChild = lc, rowid = rid}, p1 - off)
           end
       | SqliteFormat.LeafIndex =>
           let
             val (plenW, p1) = wrapFormat (fn () => SqliteFormat.decodeVarint (page, off))
-            val plen = Word64.toInt plenW handle Overflow => raise BtreeError "payload length overflow"
+            val plen = checkPayloadLen plenW
             val locLen = localPayloadSize (kind, u, plen)
             val hasOv = plen > locLen
             val ovLen = if hasOv then 4 else 0
-            val () = if p1 + locLen + ovLen > u then raise BtreeError "truncated LeafIndex cell" else ()
+            val () =
+              if p1 > u orelse locLen > u - p1 orelse ovLen > u - p1 - locLen then
+                raise BtreeError "truncated LeafIndex cell"
+              else ()
             val loc = sliceLocal (p1, locLen)
             val ov = if hasOv then Binary.getU32BE (page, p1 + locLen) else 0w0
           in
@@ -865,14 +982,17 @@ struct
           end
       | SqliteFormat.InteriorIndex =>
           let
-            val () = if off + 4 >= u then raise BtreeError "truncated InteriorIndex cell" else ()
+            val () = if off > u - 5 then raise BtreeError "truncated InteriorIndex cell" else ()
             val lc = Binary.getU32BE (page, off)
             val (plenW, p1) = wrapFormat (fn () => SqliteFormat.decodeVarint (page, off + 4))
-            val plen = Word64.toInt plenW handle Overflow => raise BtreeError "payload length overflow"
+            val plen = checkPayloadLen plenW
             val locLen = localPayloadSize (kind, u, plen)
             val hasOv = plen > locLen
             val ovLen = if hasOv then 4 else 0
-            val () = if p1 + locLen + ovLen > u then raise BtreeError "truncated InteriorIndex cell" else ()
+            val () =
+              if p1 > u orelse locLen > u - p1 orelse ovLen > u - p1 - locLen then
+                raise BtreeError "truncated InteriorIndex cell"
+              else ()
             val loc = sliceLocal (p1, locLen)
             val ov = if hasOv then Binary.getU32BE (page, p1 + locLen) else 0w0
           in
@@ -881,13 +1001,31 @@ struct
           end
     end
 
+  fun validateCellArray (page : Word8Vector.vector, hdrOff : int, u : int, bh : SqliteFormat.btree_page_header) : unit =
+    let
+      val hdrSz = headerSize (#kind bh)
+      val n = #cellCount bh
+      val ptrEnd = hdrOff + hdrSz + n * 2
+    in
+      if u > Word8Vector.length page orelse hdrOff < 0 orelse ptrEnd > u then
+        raise BtreeError "corrupt B-tree page cell count exceeds usable space"
+      else ()
+    end
+
   fun getCellPointer (page : Word8Vector.vector, hdrOff : int, hdrSz : int, idx : int) : int =
-    Binary.getU16BE (page, hdrOff + hdrSz + idx * 2)
+    let
+      val avail = Word8Vector.length page - hdrOff - hdrSz
+    in
+      if idx < 0 orelse hdrOff < 0 orelse hdrSz < 0 orelse avail < 2 orelse idx >= avail div 2 then
+        raise BtreeError "cell pointer index out of bounds"
+      else Binary.getU16BE (page, hdrOff + hdrSz + idx * 2)
+    end
 
   fun readPageCells (page : Word8Vector.vector, hdrOff : int, u : int)
         : SqliteFormat.btree_page_header * mem_cell list =
     let
       val bh = wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hdrOff))
+      val () = validateCellArray (page, hdrOff, u, bh)
       val hdrSz = headerSize (#kind bh)
       val n = #cellCount bh
       fun loop (i : int, acc : mem_cell list) : mem_cell list =
@@ -1027,21 +1165,27 @@ struct
             in
               Word8Array.vector arr
             end
-          fun tryFreeblock (prevFb : int, fb : int) : (int * int * int) option =
+          fun tryFreeblock (prevFb : int, fb : int, steps : int) : (int * int * int) option =
             if fb = 0 then NONE
+            else if steps > u orelse fb < #cellContentStart bh orelse fb + 4 > u then
+              raise BtreeError "corrupt freeblock list"
             else
               let
                 val nextFb = Binary.getU16BE (page, fb)
                 val fbSz = Binary.getU16BE (page, fb + 2)
               in
-                if fbSz >= cLen then SOME (prevFb, fb, nextFb)
-                else tryFreeblock (fb, nextFb)
+                if fbSz < 4 orelse fb + fbSz > u then
+                  raise BtreeError "corrupt freeblock size"
+                else if nextFb <> 0 andalso nextFb <= fb + fbSz then
+                  raise BtreeError "unordered freeblock list"
+                else if fbSz >= cLen then SOME (prevFb, fb, nextFb)
+                else tryFreeblock (fb, nextFb, steps + 1)
               end
         in
           if gap >= cLen + 2 then
             SOME (allocFromGap (page, bh))
           else if gap >= 2 then
-            case tryFreeblock (0, #firstFreeblock bh) of
+            case tryFreeblock (0, #firstFreeblock bh, 0) of
               SOME (prevFb, fb, nextFb) =>
                 let
                   val fbSz = Binary.getU16BE (page, fb + 2)
@@ -1134,11 +1278,12 @@ struct
     let
       val ps = Word8Vector.length page
       val bh = wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hdrOff))
+      val () = validateCellArray (page, hdrOff, u, bh)
       val hdrSz = headerSize (#kind bh)
       val n = #cellCount bh
       val () = if idx < 0 orelse idx >= n then raise BtreeError "deleteCellOnPage index out of bounds" else ()
       val ptrBase = hdrOff + hdrSz
-      val cellOff = Binary.getU16BE (page, ptrBase + 2 * idx)
+      val cellOff = getCellPointer (page, hdrOff, hdrSz, idx)
       val (_, cLen) = decodeMemCell (#kind bh, u, page, cellOff)
       val arr = Word8Array.array (ps, 0w0)
       val () = Word8Array.copyVec {src = page, dst = arr, di = 0}
@@ -1161,28 +1306,42 @@ struct
       fun readArrU16 off =
         Word8.toInt (Word8Array.sub (arr, off)) * 256 + Word8.toInt (Word8Array.sub (arr, off + 1))
 
-      fun absorbLeading (cs : int, ffb : int) : int * int =
+      fun absorbLeading (cs : int, ffb : int, steps : int) : int * int =
         if ffb <> 0 andalso ffb = cs then
-          let
-            val nx = readArrU16 ffb
-            val sz = readArrU16 (ffb + 2)
-          in
-            zeroRange (ffb, ffb + 4);
-            absorbLeading (cs + sz, nx)
-          end
+          if steps > u orelse ffb + 4 > u then raise BtreeError "corrupt freeblock list"
+          else
+            let
+              val nx = readArrU16 ffb
+              val sz = readArrU16 (ffb + 2)
+            in
+              if sz < 4 orelse ffb + sz > u then raise BtreeError "corrupt freeblock size"
+              else
+                (zeroRange (ffb, ffb + 4);
+                 absorbLeading (cs + sz, nx, steps + 1))
+            end
         else (cs, ffb)
 
       val (newStart, newFirstFb, newFrag) =
         if cellOff = contentStart then
-          let val (cs, ffb) = absorbLeading (contentStart + cLen, firstFb)
+          let val (cs, ffb) = absorbLeading (contentStart + cLen, firstFb, 0)
           in (cs, ffb, frag)
           end
         else
           let
-            fun findSurround (prev : int, cur : int) : int * int =
+            fun findSurround (prev : int, cur : int, steps : int) : int * int =
               if cur = 0 orelse cur > cellOff then (prev, cur)
-              else findSurround (cur, readArrU16 cur)
-            val (prevFb, nextFb) = findSurround (0, firstFb)
+              else if steps > u orelse cur < contentStart orelse cur + 4 > u then
+                raise BtreeError "corrupt freeblock list"
+              else
+                let
+                  val nx = readArrU16 cur
+                  val sz = readArrU16 (cur + 2)
+                in
+                  if sz < 4 orelse cur + sz > u then raise BtreeError "corrupt freeblock size"
+                  else if nx <> 0 andalso nx <= cur + sz then raise BtreeError "unordered freeblock list"
+                  else findSurround (cur, nx, steps + 1)
+                end
+            val (prevFb, nextFb) = findSurround (0, firstFb, 0)
             val adjPrev = prevFb <> 0 andalso prevFb + readArrU16 (prevFb + 2) = cellOff
             val adjNext = nextFb <> 0 andalso cellOff + cLen = nextFb
           in
@@ -1224,7 +1383,7 @@ struct
               (contentStart, firstFb, frag + cLen)
           end
 
-      val (finalStart, finalFb) = absorbLeading (newStart, newFirstFb)
+      val (finalStart, finalFb) = absorbLeading (newStart, newFirstFb, 0)
       val ph = SqliteFormat.encodePageHeader
         {kind = #kind bh,
          firstFreeblock = finalFb,
@@ -1271,26 +1430,36 @@ struct
 
   fun tableMaxRowid (p : SqlitePager.pager, u : int, pgno : Word32.word) : Int64.int =
     let
-      val page = SqlitePager.getPage (p, pgno)
-      val bh = wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hdrOffset pgno))
-      val hdrSz = headerSize (#kind bh)
-      val n = #cellCount bh
+      val nPages = SqlitePager.pageCount p
+      val lbp = lockBytePage (SqlitePager.pageSize p)
+      fun walk (cur : Word32.word, seen : SqliteJournal.PageSet.set, depth : int) : Int64.int =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, cur) then
+          raise BtreeError "cycle or excessive depth in TableTree"
+        else if cur = 0w0 orelse Word32.> (cur, nPages) orelse cur = lbp then
+          raise BtreeError "corrupt child page pointer in TableTree"
+        else
+          let
+            val page = SqlitePager.getPage (p, cur)
+            val bh = wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hdrOffset cur))
+            val () = validateCellArray (page, hdrOffset cur, u, bh)
+            val hdrSz = headerSize (#kind bh)
+            val n = #cellCount bh
+          in
+            case (#kind bh, #rightMostChild bh) of
+              (SqliteFormat.InteriorTable, SOME rmc) =>
+                walk (rmc, SqliteJournal.PageSet.add (seen, cur), depth + 1)
+            | (SqliteFormat.LeafTable, _) =>
+                if n <= 0 then raise BtreeError "empty LeafTable in interior child"
+                else
+                  let
+                    val off = getCellPointer (page, hdrOffset cur, hdrSz, n - 1)
+                  in
+                    decodeCellRowid (SqliteFormat.LeafTable, u, page, off)
+                  end
+            | _ => raise BtreeError "unexpected page kind in TableTree"
+          end
     in
-      case (#kind bh, #rightMostChild bh) of
-        (SqliteFormat.InteriorTable, SOME rmc) =>
-          tableMaxRowid (p, u, rmc)
-      | (SqliteFormat.LeafTable, _) =>
-          if n <= 0 then raise BtreeError "empty LeafTable in interior child"
-          else
-            let
-              val off = getCellPointer (page, hdrOffset pgno, hdrSz, n - 1)
-              val (c, _) = decodeMemCell (SqliteFormat.LeafTable, u, page, off)
-            in
-              case c of
-                LeafTableCell r => #rowid r
-              | _ => raise BtreeError "unexpected cell kind"
-            end
-      | _ => raise BtreeError "unexpected page kind in TableTree"
+      walk (pgno, SqliteJournal.PageSet.empty, 0)
     end
 
   type packed_page =
@@ -1392,8 +1561,30 @@ struct
                         end
                     | _ => raise BtreeError "expected InteriorTableCell"
                 end
+          val raw = split (cells, [], 0, [])
+          fun rebalanceTail (ps : packed_page list) : packed_page list =
+            case List.rev ps of
+              lastP :: prevP :: restRev =>
+                if null (#cells lastP) andalso List.length (#cells prevP) >= 2 then
+                  (case (List.rev (#cells prevP), #divToParent prevP, #rmc prevP) of
+                     (InteriorTableCell lastOfPrev :: prevMidRev, SOME (InteriorTableCell oldDiv), SOME prevRmc) =>
+                       let
+                         val pushedDown = InteriorTableCell {leftChild = prevRmc, rowid = #rowid oldDiv}
+                         val newDivPrev = InteriorTableCell {leftChild = 0w0, rowid = #rowid lastOfPrev}
+                         val newPrevCells = List.rev prevMidRev
+                       in
+                         if 2 + cellByteSize pushedDown <= pageCap then
+                           List.rev
+                             ({cells = [pushedDown], rmc = #rmc lastP, divToParent = NONE}
+                              :: {cells = newPrevCells, rmc = SOME (#leftChild lastOfPrev), divToParent = SOME newDivPrev}
+                              :: restRev)
+                         else ps
+                       end
+                   | _ => ps)
+                else ps
+            | _ => ps
         in
-          split (cells, [], 0, [])
+          rebalanceTail raw
         end
 
   fun toLeafIndexCell (c : mem_cell) : mem_cell =
@@ -1482,7 +1673,9 @@ struct
       let
         val off = getCellPointer (page, hdrOff, hdrSz, idx)
       in
-        Binary.getU32BE (page, off)
+        if off < 0 orelse off > Word8Vector.length page - 4 then
+          raise BtreeError "corrupt interior cell child pointer"
+        else Binary.getU32BE (page, off)
       end
     else
       case #rightMostChild bh of
@@ -1939,32 +2132,48 @@ struct
   fun freeSubtree (p : SqlitePager.pager, hs : hdr_state, u : int,
                    pgno : Word32.word, freeRootItself : bool) : Int64.int =
     let
-      val page = SqlitePager.getPage (p, pgno)
-      val hOff = hdrOffset pgno
-      val (bh, cells) = readPageCells (page, hOff, u)
-      val isTbl = isTableKind (#kind bh)
-      val isInt = isInteriorKind (#kind bh)
-      val selfEntries : Int64.int =
-        if isTbl andalso isInt then 0
-        else Int64.fromInt (#cellCount bh)
-      val childCount =
-        List.foldl (fn (c, acc) =>
+      val nPages = SqlitePager.pageCount p
+      val lbp = lockBytePage (SqlitePager.pageSize p)
+      fun walk (cur : Word32.word, freeSelf : bool, seen : SqliteJournal.PageSet.set, depth : int)
+            : Int64.int * SqliteJournal.PageSet.set =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, cur) then
+          raise BtreeError "cycle or excessive depth during freeSubtree"
+        else if cur = 0w0 orelse Word32.> (cur, nPages) orelse cur = lbp then
+          raise BtreeError "corrupt page pointer during freeSubtree"
+        else
           let
-            val ov = cellOverflow c
-            val () = if ov <> 0w0 then freeOverflowChain (p, hs, ov) else ()
-            val sub =
-              case cellLeftChild c of
-                SOME ch => freeSubtree (p, hs, u, ch, true)
-              | NONE => 0
+            val seen1 = SqliteJournal.PageSet.add (seen, cur)
+            val page = SqlitePager.getPage (p, cur)
+            val hOff = hdrOffset cur
+            val (bh, cells) = readPageCells (page, hOff, u)
+            val isTbl = isTableKind (#kind bh)
+            val isInt = isInteriorKind (#kind bh)
+            val selfEntries : Int64.int =
+              if isTbl andalso isInt then 0
+              else Int64.fromInt (#cellCount bh)
+            val (childCount, seen2) =
+              List.foldl (fn (c, (acc, s)) =>
+                let
+                  val ov = cellOverflow c
+                  val () = if ov <> 0w0 then freeOverflowChain (p, hs, ov) else ()
+                in
+                  case cellLeftChild c of
+                    SOME ch =>
+                      let val (sub, s') = walk (ch, true, s, depth + 1)
+                      in (acc + sub, s')
+                      end
+                  | NONE => (acc, s)
+                end) (0 : Int64.int, seen1) cells
+            val (rmcCount, seen3) =
+              case #rightMostChild bh of
+                SOME rmc => walk (rmc, true, seen2, depth + 1)
+              | NONE => (0 : Int64.int, seen2)
           in
-            acc + sub
-          end) 0 cells
-      val rmcCount =
-        case #rightMostChild bh of
-          SOME rmc => freeSubtree (p, hs, u, rmc, true)
-        | NONE => 0
+            if freeSelf then freePage (p, hs, cur) else ();
+            (selfEntries + childCount + rmcCount, seen3)
+          end
+      val (total, _) = walk (pgno, freeRootItself, SqliteJournal.PageSet.empty, 0)
     in
-      if freeRootItself then freePage (p, hs, pgno) else ();
-      selfEntries + childCount + rmcCount
+      total
     end
 end

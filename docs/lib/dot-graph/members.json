@@ -15,28 +15,28 @@
      "kind": "val",
      "name": "toGraphWithMap",
      "spec": "val toGraphWithMap : DotAst.graph -> conversion",
-     "doc": "`toGraphWithMap g` converts a `DotAst.graph` into a `Graph.t`, `GraphHierarchy.t`,\nand node/cluster metadata under `DotLimits.defaultLimits`.\n\nExpands chained edges (`a -> b -> c`), subgraph endpoints (`{a b} -> {c d}`),\nscoped `node`/`edge`/`graph` default attributes, port/compass suffixes, and\n`strict` edge deduplication.\n\n**Raises** `DotError.DotError` on exceeded limits or invalid attribute values.\n\n",
+     "doc": "`toGraphWithMap g` converts a `DotAst.graph` into a `Graph.t`, `GraphHierarchy.t`,\nand node/cluster metadata under `DotLimits.defaultLimits`.\n\nExpands chained edges (`a -> b -> c`), subgraph endpoints (`{a b} -> {c d}`),\nscoped `node`/`edge`/`graph` default attributes, port/compass suffixes, and\n`strict` edge deduplication.\n\n**Raises** `DotError.DotError` on exceeded limits, mismatched edge operators, or invalid attribute values.\n\n",
      "page": "sig/DOT_GRAPH.md#val-tographwithmap"
     },
     {
      "kind": "val",
      "name": "toGraphWithLimits",
      "spec": "val toGraphWithLimits : DotLimits.limits -> DotAst.graph -> conversion",
-     "doc": "`toGraphWithLimits lim g` converts `g` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on exceeded limits or invalid attribute values.\n\n",
+     "doc": "`toGraphWithLimits lim g` converts `g` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on invalid limits, exceeded limits, mismatched edge operators, or invalid attribute values.\n\n",
      "page": "sig/DOT_GRAPH.md#val-tographwithlimits"
     },
     {
      "kind": "val",
      "name": "toGraph",
      "spec": "val toGraph : DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t",
-     "doc": "`toGraph g` converts `g` into `(graph, hierarchy)`.\n\n**Example** `let val (gr, _) = DotGraph.toGraph (DotParse.parse \"digraph G { a -> b; }\") val r = DotGraph.toGraphWithMap (DotParse.parse \"digraph G { a -> b; }\") in Vector.length (#nodeNames r) = 2 end`\n\n",
+     "doc": "`toGraph g` converts `g` into `(graph, hierarchy)`.\n\n**Raises** `DotError.DotError` on exceeded limits, mismatched edge operators, or invalid attribute values.\n\n**Example** `let val (gr, _) = DotGraph.toGraph (DotParse.parse \"digraph G { a -> b; }\") val r = DotGraph.toGraphWithMap (DotParse.parse \"digraph G { a -> b; }\") in Vector.length (#nodeNames r) = 2 end`\n\n",
      "page": "sig/DOT_GRAPH.md#val-tograph"
     },
     {
      "kind": "val",
      "name": "fromGraph",
      "spec": "val fromGraph : {\n  kind : DotAst.graph_kind,\n  strict : bool,\n  id : DotAst.id option,\n  graphAttrs : DotAttr.graph_attrs option,\n  nodeName : Graph.node_id * 'n -> string,\n  nodeAttrs : Graph.node_id * 'n -> DotAst.attr list,\n  edgeAttrs : Graph.edge_id * 'e -> DotAst.attr list,\n  hierarchy : GraphHierarchy.t option,\n  clusterName : (GraphHierarchy.cluster_id -> string option) option,\n  clusterAttrs : (GraphHierarchy.cluster_id -> DotAst.attr list) option\n} -> ('n, 'e) Graph.t -> DotAst.graph",
-     "doc": "`fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a `DotAst.graph`\nusing the provided node naming, attribute, and optional cluster hierarchy callbacks.\n\n",
+     "doc": "`fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a `DotAst.graph`.\n\nUses the provided node naming, attribute, and optional cluster hierarchy callbacks.\n\n",
      "page": "sig/DOT_GRAPH.md#val-fromgraph"
     },
     {

@@ -49,16 +49,52 @@ struct
   }
 
   fun bumpCoords (st : state, n) =
-    let val next = !(#coords st) + n
-    in GisLimits.checkCoords (#limits st, next); #coords st := next end
+    let
+      val cur = !(#coords st)
+      val cap = #maxCoords (#limits st)
+    in
+      if n < 0 then
+        GisLimits.checkCoords (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxCoords limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkCoords (#limits st, cur + n);
+         #coords st := cur + n)
+    end
 
   fun bumpRings (st : state, n) =
-    let val next = !(#rings st) + n
-    in GisLimits.checkRings (#limits st, next); #rings st := next end
+    let
+      val cur = !(#rings st)
+      val cap = #maxRings (#limits st)
+    in
+      if n < 0 then
+        GisLimits.checkRings (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxRings limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkRings (#limits st, cur + n);
+         #rings st := cur + n)
+    end
 
   fun bumpParts (st : state, n) =
-    let val next = !(#parts st) + n
-    in GisLimits.checkParts (#limits st, next); #parts st := next end
+    let
+      val cur = !(#parts st)
+      val cap = #maxParts (#limits st)
+    in
+      if n < 0 then
+        GisLimits.checkParts (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxParts limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkParts (#limits st, cur + n);
+         #parts st := cur + n)
+    end
 
   fun readOrder r =
     let
@@ -218,6 +254,8 @@ struct
                   segmentsPerQuadrant = #arcSegments st,
                   tolerance = #arcTolerance st
                 }
+                val added = Int.max (0, Vector.length arc - (if i = 0 then 3 else 2))
+                val _ = if added > 0 then bumpCoords (st, added) else ()
               in
                 build (i + 1) (arc :: acc)
               end
@@ -226,13 +264,15 @@ struct
         end
     end
 
-  fun closeRingIfNeeded (ring : G.coord vector) : G.coord vector =
+  fun closeRingIfNeeded (st : state, ring : G.coord vector) : G.coord vector =
     let
       val n = Vector.length ring
     in
       if n < 2 then ring
       else if G.coordApproxEqual 1.0e~12 (Vector.sub (ring, 0), Vector.sub (ring, n - 1)) then ring
-      else Vector.tabulate (n + 1, fn i => if i < n then Vector.sub (ring, i) else Vector.sub (ring, 0))
+      else
+        (bumpCoords (st, 1);
+         Vector.tabulate (n + 1, fn i => if i < n then Vector.sub (ring, i) else Vector.sub (ring, 0)))
     end
 
   fun decodeWkbBody (st : state, depth : int, r : BR.t) : (G.geom * G.dim * int option * int) * BR.t =
@@ -366,7 +406,8 @@ struct
       | 10 => (* CurvePolygon *)
           let
             val (subs, dOut, sOut, r4) = readSubParts (r3, SOME [2, 8, 9], "CurvePolygon")
-            val rings = List.map (closeRingIfNeeded o extractLineCoords) subs
+            val _ = bumpRings (st, List.length subs)
+            val rings = List.map (fn sub => closeRingIfNeeded (st, extractLineCoords sub)) subs
             val pOpt =
               case rings of
                 [] => NONE
@@ -534,6 +575,11 @@ struct
   fun writeOrder (buf, ord) =
     BB.pushByte (buf, case ord of BigEndian => 0wx00 | LittleEndian => 0wx01)
 
+  fun sridToInt32 (s : int) : Int32.int =
+    Int32.fromInt s
+    handle Overflow =>
+      GisError.failDetail (GisError.InvalidWkb, "SRID out of 32-bit signed integer range", Int.toString s)
+
   fun writeTypeHeader (buf, ord : byte_order, baseType : int, d : G.dim,
                        ewkb : bool, sridOpt : int option) =
     let
@@ -560,7 +606,7 @@ struct
     in
       BB.pushU32 ord (buf, w);
       case (ewkb, sridOpt) of
-        (true, SOME s) => BB.pushU32 ord (buf, Binary.int32ToWord32 (Int32.fromInt s))
+        (true, SOME s) => BB.pushU32 ord (buf, Binary.int32ToWord32 (sridToInt32 s))
       | _ => ()
     end
 
@@ -606,19 +652,19 @@ struct
      | G.MultiPoint cs =>
          (writeTypeHeader (buf, ord, 4, d, ewkb, sridOpt);
           BB.pushU32 ord (buf, Word32.fromInt (Vector.length cs));
-          Vector.app (fn c => encodeGeomInto (buf, ord, false, NONE, d, G.Point (SOME c))) cs)
+          Vector.app (fn c => encodeGeomInto (buf, ord, ewkb, NONE, d, G.Point (SOME c))) cs)
      | G.MultiLineString ls =>
          (writeTypeHeader (buf, ord, 5, d, ewkb, sridOpt);
           BB.pushU32 ord (buf, Word32.fromInt (Vector.length ls));
-          Vector.app (fn cs => encodeGeomInto (buf, ord, false, NONE, d, G.LineString cs)) ls)
+          Vector.app (fn cs => encodeGeomInto (buf, ord, ewkb, NONE, d, G.LineString cs)) ls)
      | G.MultiPolygon ps =>
          (writeTypeHeader (buf, ord, 6, d, ewkb, sridOpt);
           BB.pushU32 ord (buf, Word32.fromInt (Vector.length ps));
-          Vector.app (fn p => encodeGeomInto (buf, ord, false, NONE, d, G.Polygon (SOME p))) ps)
+          Vector.app (fn p => encodeGeomInto (buf, ord, ewkb, NONE, d, G.Polygon (SOME p))) ps)
      | G.GeometryCollection gs =>
          (writeTypeHeader (buf, ord, 7, d, ewkb, sridOpt);
           BB.pushU32 ord (buf, Word32.fromInt (Vector.length gs));
-          Vector.app (fn sub => encodeGeomInto (buf, ord, false, NONE, d, sub)) gs))
+          Vector.app (fn sub => encodeGeomInto (buf, ord, ewkb, NONE, d, sub)) gs))
 
   fun encodeIso ord (g : G.t) : Word8Vector.vector =
     let
@@ -677,7 +723,7 @@ struct
       val ordBit = case order of LittleEndian => 1 | BigEndian => 0
       val emptyBit = if isEmpty then 16 else 0
       val flags = ordBit + 2 * envType + emptyBit
-      val srsId = Int32.fromInt (Option.getOpt (#srid g, 0))
+      val srsId = sridToInt32 (Option.getOpt (#srid g, 0))
     in
       BB.pushByte (buf, 0wx47); (* 'G' *)
       BB.pushByte (buf, 0wx50); (* 'P' *)

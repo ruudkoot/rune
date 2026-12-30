@@ -19,7 +19,7 @@ functor StaticAffineFn (...) :> STATIC_AFFINE_QTY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| `StaticAffineFn` | Generative functor minting an opaque compile-time affine point/delta pair that prevents meaningless point+point addition at compile time while allowing point+delta and point-point operations. | [lib/units/static\_affine\_fn.sml](../../../../lib/units/static_affine_fn.sml) |
+| `StaticAffineFn` | Generative functor minting an opaque compile-time affine point/delta pair. | [lib/units/static\_affine\_fn.sml](../../../../lib/units/static_affine_fn.sml) |
 
 Signature of a freshly minted opaque static affine point/delta pair created
 by [`StaticAffineFn`](../fun/StaticAffineFn.md) (preventing point+point addition at compile time).

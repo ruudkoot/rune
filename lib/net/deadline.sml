@@ -14,7 +14,9 @@ struct
   val never = NONE
   fun clock () = getOpt (Fiber.getLocal NetClock.now, Runtime.clock) ()
   fun now () = SOME (clock ())
-  fun after d = if Time.< (d, Time.zeroTime) then now () else SOME (Time.+ (clock (), d))
+  fun after d =
+    if Time.< (d, Time.zeroTime) then now ()
+    else (SOME (Time.+ (clock (), d)) handle Time.Time => NONE)
   fun at i = SOME i
   fun instant (d : t) = d
   fun earlier (NONE, b) = b
@@ -23,7 +25,10 @@ struct
   fun remaining NONE = NONE
     | remaining (SOME i) =
         let val c = clock ()
-        in SOME (if Time.< (c, i) then Time.- (i, c) else Time.zeroTime) end
+        in
+          if Time.< (c, i) then (SOME (Time.- (i, c)) handle Time.Time => NONE)
+          else SOME Time.zeroTime
+        end
   fun expired NONE = false
     | expired (SOME i) = not (Time.< (clock (), i))
   fun compare (NONE, NONE) = EQUAL

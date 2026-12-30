@@ -216,6 +216,62 @@ struct
                 andalso String.isSubstring "^" diag
               end
           end)
+      end),
+
+    Test.it "regression: depth limit across header+dotted+inline, comment/multiline limits, float underscores, provenance" (fn () =>
+      let
+        val tightDepth = TomlConfig.withLimits {
+          maxDepth = SOME 8, maxKeySegments = SOME 16, maxKeys = SOME 1000,
+          maxTables = SOME 1000, maxArrayItems = SOME 1000, maxStringBytes = SOME 1024,
+          maxNumberDigits = SOME 128, maxInputBytes = SOME 65536
+        } TomlConfig.v1_1
+        val combinedDepthDoc =
+          "[a1.a2.a3.a4]\nb1.b2.b3.b4 = { c1.c2 = 1 }\n"
+        val tightStr = TomlConfig.withLimits {
+          maxDepth = SOME 32, maxKeySegments = SOME 32, maxKeys = SOME 1000,
+          maxTables = SOME 1000, maxArrayItems = SOME 1000, maxStringBytes = SOME 5,
+          maxNumberDigits = SOME 128, maxInputBytes = SOME 65536
+        } TomlConfig.v1_1
+        val tightStrReport = TomlConfig.withReportComments true tightStr
+        val longComment = "# 0123456789abcdef\na = 1\n"
+      in
+        check ("combined header+dotted+inline depth rejected",
+          raisesToml (SOME TomlPos.Limit) (fn () => Toml.parseWith tightDepth combinedDepthDoc));
+        check ("reported comment obeys maxStringBytes",
+          raisesToml (SOME TomlPos.Limit) (fn () => TomlStream.toList (TomlStream.fromString tightStrReport longComment)));
+        check ("unreported long comment allowed in O(1) memory",
+          someEq (Toml.getField ("a", Toml.parseWith tightStr longComment), Toml.Int (IntInf.fromInt 1)));
+        check ("multiline basic 5-quote ending obeys maxStringBytes",
+          raisesToml (SOME TomlPos.Limit) (fn () => Toml.parseWith tightStr "s = \"\"\"1234\"\"\"\"\"\n"));
+        check ("multiline literal 5-quote ending obeys maxStringBytes",
+          raisesToml (SOME TomlPos.Limit) (fn () => Toml.parseWith tightStr "s = '''1234'''''\n"));
+        check ("CRLF normalized in multiline basic & literal",
+          someEq (Toml.getField ("a", Toml.parse "a = \"\"\"\r\nfoo\r\nbar\"\"\"\r\n"), Toml.String "foo\nbar")
+          andalso someEq (Toml.getField ("a", Toml.parse "a = '''\r\nfoo\r\nbar'''\r\n"), Toml.String "foo\nbar"));
+        check ("float underscores valid & invalid",
+          Option.isSome (Toml.getField ("a", Toml.parse "a = 1.0_0\nb = 1.0e+0_0\nc = -0e0\n"))
+          andalso (case Toml.getField ("c", Toml.parse "c = -0e0\n") of
+                     SOME (Toml.Float r) => Real.== (r, 0.0) andalso Real.signBit r
+                   | _ => false)
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1_.0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1._0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1_e0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1e_0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1e+_0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 1.0_e0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 00.0\n")
+          andalso raisesToml (SOME TomlPos.Lexical) (fn () => Toml.parse "a = 0_0.0\n"));
+        check ("extra provenance edge cases",
+          Option.isSome (Toml.getIn (["a", "b", "y"], Toml.parse "[[a.b.c]]\nx = 1\n[a]\nb.y = 2\n"))
+          andalso Option.isSome (Toml.getIn (["a", "b"], Toml.parse "a.x = 1\n[[a.b]]\ny = 2\n"))
+          andalso raisesToml (SOME TomlPos.TableRedefinition) (fn () => Toml.parse "a.b.x = 1\n[[a.b]]\ny = 2\n")
+          andalso raisesToml (SOME TomlPos.ImmutableInlineTable) (fn () => Toml.parse "[[a]]\nb = { c = 1 }\n[a.b.d]\ne = 2\n")
+          andalso raisesToml (SOME TomlPos.TableRedefinition) (fn () => Toml.parse "[a.b]\nx = 1\n[[a]]\ny = 2\n")
+          andalso raisesToml (SOME TomlPos.TableRedefinition) (fn () => Toml.parse "[a.b.c.d]\nx = 1\n[a]\nb.c.y = 2\n[a.b]\nz = 3\n")
+          andalso Option.isSome (Toml.getIn (["a", "b", "e", "z"], Toml.parse "[a.b.c.d]\nx = 1\n[a]\nb.c.y = 2\n[a.b.e]\nz = 3\n")));
+        check ("empty quoted keys and headers",
+          someEq (Toml.getIn (["", ""], Toml.parse "\"\".\"\" = 1\n"), Toml.Int (IntInf.fromInt 1))
+          andalso someEq (Toml.getIn (["", "a"], Toml.parse "['']\na = 2\n"), Toml.Int (IntInf.fromInt 2)))
       end)
   ]
 

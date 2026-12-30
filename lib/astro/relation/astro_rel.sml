@@ -372,6 +372,7 @@ struct
 
   fun chooseUnusedInt32 (vOpt : int option vector) : Int32.int option =
     let
+      val n = Vector.length vOpt
       fun used (cand : Int32.int) : bool =
         let val ci = Int32.toInt cand in
           Vector.exists (fn opt => case opt of SOME x => x = ci | NONE => false) vOpt
@@ -385,19 +386,34 @@ struct
       ]
       fun tryList [] = NONE
         | tryList (c :: rest) = if not (used c) then SOME c else tryList rest
-      fun scanNeg k =
-        if k > Vector.length vOpt + 10 then NONE
-        else
-          let val cand = Int32.fromInt (~k)
-          in if not (used cand) then SOME cand else scanNeg (k + 1) end
     in
       case tryList presets of
         SOME c => SOME c
-      | NONE => scanNeg 2
+      | NONE =>
+          let
+            val seen = Array.array (n + 1, false)
+            val lo = ~(n + 2)
+            val () = Vector.app (fn opt =>
+              case opt of
+                SOME x =>
+                  if x <= ~2 andalso x >= lo then
+                    Array.update (seen, ~(x + 2), true)
+                  else ()
+              | NONE => ()) vOpt
+            fun findSlot k =
+              if k > n then NONE
+              else if not (Array.sub (seen, k)) then
+                let val cand = ~(k + 2)
+                in if fitsInInt32 cand then SOME (Int32.fromInt cand) else NONE end
+              else findSlot (k + 1)
+          in
+            findSlot 0
+          end
     end
 
   fun chooseUnusedInt64FromInts (vOpt : int option vector) : Int64.int =
     let
+      val n = Vector.length vOpt
       fun used (cand : Int64.int) : bool =
         Vector.exists (fn opt =>
           case opt of SOME x => Int64.fromInt x = cand | NONE => false) vOpt
@@ -409,17 +425,32 @@ struct
       ]
       fun tryList [] = NONE
         | tryList (c :: rest) = if not (used c) then SOME c else tryList rest
-      fun scanNeg k =
-        let val cand = Int64.fromInt (~k)
-        in if not (used cand) then cand else scanNeg (k + 1) end
     in
       case tryList presets of
         SOME c => c
-      | NONE => scanNeg 2
+      | NONE =>
+          let
+            val seen = Array.array (n + 1, false)
+            val lo = ~(n + 2)
+            val () = Vector.app (fn opt =>
+              case opt of
+                SOME x =>
+                  if x <= ~2 andalso x >= lo then
+                    Array.update (seen, ~(x + 2), true)
+                  else ()
+              | NONE => ()) vOpt
+            fun findSlot k =
+              if k > n then Int64.~ (Int64.fromInt (n + 3))
+              else if not (Array.sub (seen, k)) then Int64.~ (Int64.fromInt (k + 2))
+              else findSlot (k + 1)
+          in
+            findSlot 0
+          end
     end
 
   fun chooseUnusedInt64 (vOpt : Int64.int option vector) : Int64.int =
     let
+      val n = Vector.length vOpt
       fun used (cand : Int64.int) : bool =
         Vector.exists (fn opt => case opt of SOME x => x = cand | NONE => false) vOpt
       val min64 = Option.getOpt (Int64.minInt, Int64.fromLarge (IntInf.~ (IntInf.<< (1, 0w63))))
@@ -430,13 +461,28 @@ struct
       ]
       fun tryList [] = NONE
         | tryList (c :: rest) = if not (used c) then SOME c else tryList rest
-      fun scanNeg k =
-        let val cand = Int64.fromInt (~k)
-        in if not (used cand) then cand else scanNeg (k + 1) end
     in
       case tryList presets of
         SOME c => c
-      | NONE => scanNeg 2
+      | NONE =>
+          let
+            val seen = Array.array (n + 1, false)
+            val hi64 = Int64.fromInt ~2
+            val lo64 = Int64.~ (Int64.fromInt (n + 2))
+            val () = Vector.app (fn opt =>
+              case opt of
+                SOME x =>
+                  if x <= hi64 andalso x >= lo64 then
+                    Array.update (seen, Int64.toInt (Int64.~ (Int64.+ (x, Int64.fromInt 2))), true)
+                  else ()
+              | NONE => ()) vOpt
+            fun findSlot k =
+              if k > n then Int64.~ (Int64.fromInt (n + 3))
+              else if not (Array.sub (seen, k)) then Int64.~ (Int64.fromInt (k + 2))
+              else findSlot (k + 1)
+          in
+            findSlot 0
+          end
     end
 
   fun makeFitsSpec (name : string, ct : FitsTable.col_type, rep : FitsTable.repeat,
@@ -750,28 +796,25 @@ struct
 
   (* ---- Spherical Cross-Match Join ---- *)
 
-  fun freshColName (used : unit StringMap.map, base : string) : string * unit StringMap.map =
-    if not (StringMap.member (used, base)) then
-      (base, StringMap.insert (used, base, ()))
-    else
-      let
-        val cand1 = base ^ "_right"
-      in
-        if not (StringMap.member (used, cand1)) then
-          (cand1, StringMap.insert (used, cand1, ()))
-        else
-          let
-            fun loop k =
-              let val cand = base ^ "_right_" ^ Int.toString k
-              in
-                if not (StringMap.member (used, cand)) then
-                  (cand, StringMap.insert (used, cand, ()))
-                else loop (k + 1)
-              end
-          in
-            loop 2
-          end
-      end
+  fun freshRenamedCol (allReserved : unit StringMap.map, base : string) : string * unit StringMap.map =
+    let
+      val cand1 = base ^ "_right"
+    in
+      if not (StringMap.member (allReserved, cand1)) then
+        (cand1, StringMap.insert (allReserved, cand1, ()))
+      else
+        let
+          fun loop k =
+            let val cand = base ^ "_right_" ^ Int.toString k
+            in
+              if not (StringMap.member (allReserved, cand)) then
+                (cand, StringMap.insert (allReserved, cand, ()))
+              else loop (k + 1)
+            end
+        in
+          loop 2
+        end
+    end
 
   fun freshTempName (used : unit StringMap.map, prefix : string) : string * unit StringMap.map =
     let
@@ -798,7 +841,8 @@ struct
       val ctx = "AstroRel.skyJoin"
       val maxSepRad = AstroConst.toRad maxSep
       val () =
-        if maxSepRad < 0.0 then invalidArg (ctx, "maxSep must be non-negative")
+        if not (Real.isFinite maxSepRad) orelse maxSepRad < 0.0 then
+          invalidArg (ctx, "maxSep must be finite and non-negative")
         else ()
       val lMat = Rel.materialize left
       val rMat = Rel.materialize right
@@ -813,26 +857,32 @@ struct
       val rNames = Rel.colNames rMat
       val sepName = RelCol.name sepCol
 
-      val used0 = List.foldl (fn (nm, m) => StringMap.insert (m, nm, ())) StringMap.empty lNames
+      val usedLeft = List.foldl (fn (nm, m) => StringMap.insert (m, nm, ())) StringMap.empty lNames
       val () =
-        if StringMap.member (used0, sepName) then
+        if StringMap.member (usedLeft, sepName) then
           invalidArg (ctx, "sepCol '" ^ sepName ^ "' collides with an existing left column")
         else ()
-      val used1 = StringMap.insert (used0, sepName, ())
+      val taken0 = StringMap.insert (usedLeft, sepName, ())
+      (* Reserve all existing right column names when minting disambiguated names so
+         we never clobber a non-colliding `col_right` already present in `right`. *)
+      val allReserved0 = List.foldl (fn (nm, m) => StringMap.insert (m, nm, ())) taken0 rNames
 
-      fun planRightRenames ([], used, renPairsRev, outNamesRev) =
-            (List.rev renPairsRev, List.rev outNamesRev, used)
-        | planRightRenames (rn :: rest, used, renPairsRev, outNamesRev) =
-            let
-              val (rn', used') = freshColName (used, rn)
-              val renPairsRev' = if rn' = rn then renPairsRev else (rn, rn') :: renPairsRev
-            in
-              planRightRenames (rest, used', renPairsRev', rn' :: outNamesRev)
-            end
+      fun planRightRenames ([], taken, allRes, renPairsRev, outNamesRev) =
+            (List.rev renPairsRev, List.rev outNamesRev, allRes)
+        | planRightRenames (rn :: rest, taken, allRes, renPairsRev, outNamesRev) =
+            if not (StringMap.member (taken, rn)) then
+              planRightRenames (rest, StringMap.insert (taken, rn, ()), allRes, renPairsRev, rn :: outNamesRev)
+            else
+              let
+                val (rn', allRes') = freshRenamedCol (allRes, rn)
+              in
+                planRightRenames (rest, StringMap.insert (taken, rn', ()), allRes',
+                                  (rn, rn') :: renPairsRev, rn' :: outNamesRev)
+              end
 
-      val (rightRenames, rightOutNames, used2) = planRightRenames (rNames, used1, [], [])
-      val (lTmpName, used3) = freshTempName (used2, "__sky_join_lidx_")
-      val (rTmpName, _) = freshTempName (used3, "__sky_join_ridx_")
+      val (rightRenames, rightOutNames, allReserved1) = planRightRenames (rNames, taken0, allReserved0, [], [])
+      val (lTmpName, allReserved2) = freshTempName (allReserved1, "__sky_join_lidx_")
+      val (rTmpName, _) = freshTempName (allReserved2, "__sky_join_ridx_")
 
       fun collectRight (j, acc) =
         if j >= nR then Vector.fromList (List.rev acc)
@@ -871,10 +921,15 @@ struct
 
       val (lMatchIdx, rMatchIdx, sepMatchVec) = matchLeft (0, [], [], [])
 
+      (* Strip input FDs on temporary row-indexed relations so dropping synthetic
+         row-index columns in `Rel.projectNames` never triggers a false SchemaError
+         when `left` or `right` carries declared candidate keys. *)
+      val lBase = Rel.fromColumns (Rel.columns lMat)
+      val rBase = Rel.fromColumns (Rel.columns rMat)
       val lIdxCol = RelCol.tabulate (RelCol.int lTmpName) nL (fn i => i)
       val rIdxCol = RelCol.tabulate (RelCol.int rTmpName) nR (fn j => j)
-      val lWithIdx = Rel.hstack [lMat, Rel.fromColumns [lIdxCol]]
-      val rRenamed = if List.null rightRenames then rMat else Rel.renameCols rightRenames rMat
+      val lWithIdx = Rel.hstack [lBase, Rel.fromColumns [lIdxCol]]
+      val rRenamed = if List.null rightRenames then rBase else Rel.renameCols rightRenames rBase
       val rWithIdx = Rel.hstack [rRenamed, Rel.fromColumns [rIdxCol]]
 
       val matchRel = Rel.fromColumns [

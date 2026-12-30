@@ -40,9 +40,11 @@ sig
   (* `suffixArrayBytes bytes` computes only the 0-based suffix array of `bytes` in O(n) time without allocating an LCP array. *)
   val suffixArrayBytes : Word8Vector.vector -> int vector
 
-  (* `lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time.
+  (* `lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time, assuming `sa` is the suffix array of `bytes`.
 
-     Raises: `Size` if `Word8Vector.length bytes <> Vector.length sa`. *)
+     Raises: `Size` if `Word8Vector.length bytes <> Vector.length sa`.
+
+     Raises: `Domain` if `sa` is not a valid permutation of `0 .. Word8Vector.length bytes - 1`. *)
   val lcpArrayBytes : Word8Vector.vector * int vector -> int vector
 
   (* `bwt bytes` computes the Burrows-Wheeler Transform and primary index of `bytes` in O(n) time. *)
@@ -50,6 +52,6 @@ sig
 
   (* `invertBwt {bwt, primaryIndex}` reconstructs the original byte vector in O(n) time via LF-mapping.
 
-     Raises: `Domain` if `primaryIndex` is out of bounds for non-empty `bwt`. *)
+     Raises: `Domain` if `primaryIndex` is out of bounds (`primaryIndex <> 0` for empty `bwt`, or `primaryIndex < 0` or `primaryIndex >= Word8Vector.length bwt` for non-empty `bwt`). *)
   val invertBwt : {bwt : Word8Vector.vector, primaryIndex : int} -> Word8Vector.vector
 end

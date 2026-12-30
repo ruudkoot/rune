@@ -37,9 +37,9 @@ host compiler shims.
 | [`COMPLEX`](sig/COMPLEX.md) | Overflow-safe complex arithmetic, principal elementary functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta. |
 | [`INTEGRATE`](sig/INTEGRATE.md) | Adaptive QUADPACK-style numerical integration (QAGS/QAGI) and Golub-Welsch Gaussian quadrature rules (Legendre, Hermite, generalized Laguerre). |
 | [`ODE`](sig/ODE.md) | Adaptive initial-value ordinary differential equation solvers: FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23. |
-| [`OPTIMIZE`](sig/OPTIMIZE.md) | Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate nonlinear optimization over `real` and `real vector`, unified on `MathError.Error`. |
-| [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error functions, gamma/beta/polygamma families, regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers. |
-| [`SPLINE`](sig/SPLINE.md) | Piecewise cubic interpolants (natural, clamped, not-a-knot, Fritsch-Carlson monotone PCHIP, Akima) and Cox-de Boor B-spline / natural cubic regression basis evaluators shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml` (`MlPreproc`), unified on `MathError.Error`. |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization. |
+| [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error, gamma/beta/polygamma, Bessel, and log-exp helpers. |
+| [`SPLINE`](sig/SPLINE.md) | Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases. |
 
 ---
 

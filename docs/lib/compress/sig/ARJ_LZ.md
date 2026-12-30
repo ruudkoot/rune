@@ -21,10 +21,11 @@ structure ArjLz :> ARJ_LZ
 | --- | --- | --- |
 | [`ArjLz`](../str/ArjLz.md) | Pure Standard ML ARJ Methods 1-3 (delegating to shared internal `LzhHuff`) and Method 4 (`encode_f` / `decode_f` fast LZSS) codecs (docs/plans/lib/arj.md M1; refactored onto LzhHuff in docs/plans/lib/lha.md M2). | [lib/compress/arj\_lz.sml](../../../../lib/compress/arj_lz.sml) |
 
-Pure Standard ML ARJ compression and bounded decompression codecs for
-ARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree MSB-first
-canonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f` fast
-LZSS with truncated unary+binary length and distance codes).
+Pure Standard ML ARJ Methods 1-4 compression and bounded decompression codecs.
+
+Implements ARJ Methods 1-3 (LH6/LH7-family LZSS with block-adaptive 3-tree
+MSB-first canonical Huffman coding) and ARJ Method 4 (`encode_f` / `decode_f`
+fast LZSS with truncated unary+binary length and distance codes).
 
 Maintains a fixed sliding window with constant-memory streaming, 1-byte
 chunk invariance, strict output caps, and Huffman/distance validation

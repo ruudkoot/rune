@@ -43,6 +43,28 @@ struct
         }
       end) (Gen.intRange (1, 6)))))
 
+  val genSlantedTri : G.t Gen.gen =
+    Gen.bind (Gen.intRange (~6, 4)) (fn x0 =>
+    Gen.bind (Gen.intRange (~6, 4)) (fn y0 =>
+    Gen.bind (Gen.intRange (2, 6)) (fn dx1 =>
+    Gen.bind (Gen.intRange (~1, 1)) (fn dy1 =>
+    Gen.map (fn dy2 =>
+      let
+        val rx = Real.fromInt x0 + 0.1
+        val ry = Real.fromInt y0 + 0.2
+        val p0 = G.xy (rx, ry)
+        val p1 = G.xy (rx + Real.fromInt dx1 + 0.2, ry + Real.fromInt dy1 - 0.1)
+        val p2 = G.xy (rx + 0.6, ry + Real.fromInt dy2 + 0.2)
+      in
+        G.polygon {
+          exterior = Vector.fromList [p0, p1, p2, p0],
+          holes = Vector.fromList []
+        }
+      end) (Gen.intRange (2, 6))))))
+
+  val genPoly : G.t Gen.gen =
+    Gen.oneOf [genBoxPoly, genSlantedTri]
+
   val genSegLine : G.t Gen.gen =
     Gen.bind (genGridInt (~10, 10)) (fn x0 =>
     Gen.bind (genGridInt (~10, 10)) (fn y0 =>
@@ -56,7 +78,7 @@ struct
     Gen.map (fn y => G.point (G.xy (x, y))) (genGridInt (~10, 10)))
 
   val genAnyGeom : G.t Gen.gen =
-    Gen.oneOf [genBoxPoly, genSegLine, genPt]
+    Gen.oneOf [genBoxPoly, genSlantedTri, genSegLine, genPt]
 
   fun mkArb (g : G.t Gen.gen) : G.t Arb.arb = {
     gen = g,
@@ -65,7 +87,7 @@ struct
     eq = SOME (G.equalsExact 1.0e~12)
   }
 
-  val arbBoxPoly = mkArb genBoxPoly
+  val arbBoxPoly = mkArb genPoly
   val arbAnyGeom = mkArb genAnyGeom
 
   val arbPairAny : (G.t * G.t) Arb.arb = {
@@ -76,7 +98,7 @@ struct
   }
 
   val arbPairPoly : (G.t * G.t) Arb.arb = {
-    gen = Gen.bind genBoxPoly (fn a => Gen.map (fn b => (a, b)) genBoxPoly),
+    gen = Gen.bind genPoly (fn a => Gen.map (fn b => (a, b)) genPoly),
     co = Co.int o (fn _ => 0),
     show = fn (a, b) => "(" ^ Wkt.toString a ^ ", " ^ Wkt.toString b ^ ")",
     eq = NONE

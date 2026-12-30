@@ -135,8 +135,6 @@ struct
     paxRecords : (string * string) list
   }
 
-  datatype issue_severity = SeverityError | SeverityWarning
-
   datatype issue_severity = datatype ArchiveFs.issue_severity
 
   type validation_issue = {
@@ -221,6 +219,7 @@ struct
     comp : TarCodec.compression,
     limits : limits,
     entriesVec : entry vector,
+    nameMap : entry list StringMap.map,
     hasGlobal : bool,
     eoaPos : IntInf.int
   }
@@ -272,10 +271,26 @@ struct
   fun decodeOuterSource (comp : TarCodec.compression, lims : limits, src : ByteSource.source) : ByteSource.source =
     let
       val srcSz = ByteSource.size src
+      val ratioCapOpt =
+        case #maxCompressionRatio lims of
+          NONE => NONE
+        | SOME maxR =>
+            let
+              val minB = if IntInf.< (#ratioMinBytes lims, IntInf.fromInt 0) then IntInf.fromInt 0 else #ratioMinBytes lims
+              val denom = if IntInf.<= (srcSz, IntInf.fromInt 0) then IntInf.fromInt 1 else srcSz
+              val cap = if maxR <= 0 then minB else IntInf.max (minB, IntInf.* (IntInf.fromInt maxR, denom))
+            in SOME cap end
+      val (effMaxStream, ratioTighter) =
+        case (#maxStreamBytes lims, ratioCapOpt) of
+          (NONE, NONE) => (NONE, false)
+        | (SOME m, NONE) => (SOME m, false)
+        | (NONE, SOME rCap) => (SOME rCap, true)
+        | (SOME m, SOME rCap) =>
+            if IntInf.< (rCap, m) then (SOME rCap, true) else (SOME m, false)
       val dec = TarCodec.newDecoder {
         compression = comp,
         limits = {
-          maxStreamBytes = #maxStreamBytes lims,
+          maxStreamBytes = effMaxStream,
           maxDictSize = #maxDictSize lims,
           maxLz4BlockSize = #maxLz4BlockSize lims
         }
@@ -300,7 +315,7 @@ struct
         else
           let
             val rem = IntInf.- (srcSz, off)
-            val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
+            val take = if IntInf.< (rem, IntInf.fromInt 16384) then IntInf.toInt rem else 16384
             val chunk = ByteSource.readExact (src, off, take)
             val () = compIn := IntInf.+ (!compIn, IntInf.fromInt take)
             val {out, ...} = TarCodec.decodeChunk (dec, Word8VectorSlice.full chunk)
@@ -313,7 +328,13 @@ struct
           in
             loop (IntInf.+ (off, IntInf.fromInt take))
           end
-      val () = loop (IntInf.fromInt 0) handle ex => mapFormatError (NONE, NONE) ex
+      val () =
+        loop (IntInf.fromInt 0)
+        handle ex as Deflate.CompressError {code = "OUTPUT-LIMIT", ...} =>
+          if ratioTighter then
+            raiseErr (RatioLimitExceeded, NONE, NONE, "tarball compression ratio exceeds maxCompressionRatio")
+          else mapFormatError (NONE, NONE) ex
+             | ex => mapFormatError (NONE, NONE) ex
     in
       ByteSource.fromBytes (ByteBuf.toVector outBuf)
     end
@@ -357,12 +378,50 @@ struct
         | _ => (decodeOuterSource (comp, lims, src), SOME src)
 
       val rawSize = ByteSource.size rawSrc
-      val globalPax = ref ([] : (string * string) list)
+      val globalPaxMap = ref (StringMap.empty : (int * string) StringMap.map)
+      val globalPaxSeq = ref 0
+      val globalPaxList = ref ([] : (string * string) list)
+      val globalBlockCount = ref 0
+      val maxGlobalBlocks = Int.max (64, Option.getOpt (#maxEntries lims, 65536))
       val sawGlobal = ref false
       val seenNames = ref (StringSet.empty)
       val totalLogical = ref (IntInf.fromInt 0)
       val entriesAcc = ref ([] : entry list)
       val eoaPosRef = ref rawSize
+
+      fun preservesEmptyPaxKey k =
+        k = "GNU.sparse.map" orelse
+        String.isPrefix "SCHILY.xattr." k orelse
+        String.isPrefix "LIBARCHIVE.xattr." k
+
+      fun mergeGlobalPax (recs : (string * string) list, off : IntInf.int) : unit =
+        let
+          val () = globalBlockCount := !globalBlockCount + 1
+          val () =
+            if !globalBlockCount > maxGlobalBlocks then
+              raiseErr (HeaderLimitExceeded, NONE, SOME off, "too many PAX global header blocks")
+            else ()
+          fun applyOne (k, v) =
+            if v = "" andalso not (preservesEmptyPaxKey k) then
+              globalPaxMap := StringMap.remove (!globalPaxMap, k)
+            else
+              let val seq = !globalPaxSeq
+              in
+                globalPaxSeq := seq + 1;
+                globalPaxMap := StringMap.insert (!globalPaxMap, k, (seq, v));
+                if StringMap.size (!globalPaxMap) > #maxPaxRecords lims then
+                  raiseErr (HeaderLimitExceeded, NONE, SOME off,
+                            "cumulative PAX global records exceed maxPaxRecords")
+                else ()
+              end
+          val () = List.app applyOne recs
+          val ordered =
+            List.map (fn (k, (_, v)) => (k, v))
+              (ListSort.sort (fn ((_, (s1, _)), (_, (s2, _))) => Int.compare (s1, s2))
+                (StringMap.toList (!globalPaxMap)))
+        in
+          globalPaxList := ordered
+        end
 
       fun readMetaPayload (pos : IntInf.int, sz : IntInf.int, what : string) : Word8Vector.vector * IntInf.int =
         let
@@ -400,7 +459,11 @@ struct
               TarFormat.parsePaxSparse10Prefix {data = chunk, maxEntries = #maxSparseEntries lims}
               handle ex as TarFormat.FormatError {kind, message} =>
                 if kind = "CorruptSparse" andalso String.isSubstring "truncated" message andalso curLen < maxRead then
-                  growBlocks (Int.min (maxRead, curLen + 512))
+                  let
+                    val nextLen = if curLen > maxRead div 2 then maxRead else curLen * 2
+                  in
+                    growBlocks nextLen
+                  end
                 else mapFormatError (SOME pos, SOME entryName) ex
             end
         in
@@ -410,10 +473,10 @@ struct
             growBlocks 512
         end
 
-      fun scan (pos : IntInf.int, idx : int, localPax : (string * string) list,
-                longName : string option, longLink : string option, pendingStart : IntInf.int option) : unit =
+      fun scan (pos : IntInf.int, idx : int, localPaxRev : (string * string) list, localPaxCount : int,
+                metaRun : int, longName : string option, longLink : string option, pendingStart : IntInf.int option) : unit =
         if IntInf.>= (pos, rawSize) then
-          (if not (null localPax) orelse Option.isSome longName orelse Option.isSome longLink then
+          (if not (null localPaxRev) orelse Option.isSome longName orelse Option.isSome longLink then
              raiseErr (Truncated, NONE, SOME pos, "dangling TAR metadata header at EOF")
            else if #requireTwoZeroBlocks lims then
              raiseErr (Truncated, NONE, SOME pos, "TAR archive missing two zero EOA blocks")
@@ -431,7 +494,7 @@ struct
               TarFormat.ZeroBlock =>
                 let
                   val () =
-                    if not (null localPax) orelse Option.isSome longName orelse Option.isSome longLink then
+                    if not (null localPaxRev) orelse Option.isSome longName orelse Option.isSome longLink then
                       raiseErr (Truncated, NONE, SOME pos, "dangling TAR metadata header before EOA")
                     else ()
                   val () = eoaPosRef := pos
@@ -479,30 +542,51 @@ struct
                     TarFormat.parsePaxRecords {data = payload, maxRecords = #maxPaxRecords lims}
                     handle ex => mapFormatError (SOME nextPos, NONE) ex
                   val () = sawGlobal := true
-                  val () = globalPax := (!globalPax) @ recs
+                  val () = mergeGlobalPax (recs, nextPos)
                 in
-                  scan (afterPos, idx, localPax, longName, longLink, pendingStart)
+                  scan (afterPos, idx, localPaxRev, localPaxCount, metaRun, longName, longLink, pendingStart)
                 end
             | TarFormat.PaxLocalBlock {size} =>
                 let
+                  val () =
+                    if metaRun >= 64 then
+                      raiseErr (HeaderLimitExceeded, NONE, SOME pos, "too many consecutive TAR metadata blocks")
+                    else ()
                   val (payload, afterPos) = readMetaPayload (nextPos, size, "PAX extended header")
                   val recs =
                     TarFormat.parsePaxRecords {data = payload, maxRecords = #maxPaxRecords lims}
                     handle ex => mapFormatError (SOME nextPos, NONE) ex
+                  val newCnt = localPaxCount + List.length recs
+                  val () =
+                    if newCnt > #maxPaxRecords lims then
+                      raiseErr (HeaderLimitExceeded, NONE, SOME nextPos,
+                                "cumulative local PAX records exceed maxPaxRecords")
+                    else ()
                 in
-                  scan (afterPos, idx, localPax @ recs, longName, longLink, SOME startOff)
+                  scan (afterPos, idx, List.revAppend (recs, localPaxRev), newCnt, metaRun + 1,
+                        longName, longLink, SOME startOff)
                 end
             | TarFormat.GnuLongNameBlock {size} =>
                 let
+                  val () =
+                    if metaRun >= 64 then
+                      raiseErr (HeaderLimitExceeded, NONE, SOME pos, "too many consecutive TAR metadata blocks")
+                    else ()
                   val (payload, afterPos) = readMetaPayload (nextPos, size, "GNU longname header")
                 in
-                  scan (afterPos, idx, localPax, SOME (trimTrailingNuls payload), longLink, SOME startOff)
+                  scan (afterPos, idx, localPaxRev, localPaxCount, metaRun + 1,
+                        SOME (trimTrailingNuls payload), longLink, SOME startOff)
                 end
             | TarFormat.GnuLongLinkBlock {size} =>
                 let
+                  val () =
+                    if metaRun >= 64 then
+                      raiseErr (HeaderLimitExceeded, NONE, SOME pos, "too many consecutive TAR metadata blocks")
+                    else ()
                   val (payload, afterPos) = readMetaPayload (nextPos, size, "GNU longlink header")
                 in
-                  scan (afterPos, idx, localPax, longName, SOME (trimTrailingNuls payload), SOME startOff)
+                  scan (afterPos, idx, localPaxRev, localPaxCount, metaRun + 1,
+                        longName, SOME (trimTrailingNuls payload), SOME startOff)
                 end
             | TarFormat.EntryBlock {header = baseHdr, oldGnuSparse, oldGnuSparseExtended, oldGnuRealSize} =>
                 let
@@ -535,8 +619,8 @@ struct
                   val (hdr0, {isPaxSparse10}) =
                     TarFormat.applyMetadata {
                       base = baseHdr,
-                      globalPax = !globalPax,
-                      localPax = localPax,
+                      globalPax = !globalPaxList,
+                      localPax = List.rev localPaxRev,
                       longName = longName,
                       longLink = longLink,
                       oldGnuSparse = allOldSparse,
@@ -641,17 +725,23 @@ struct
                   }
                   val () = entriesAcc := ent :: !entriesAcc
                 in
-                  scan (rawDataEnd, idx + 1, [], NONE, NONE, NONE)
+                  scan (rawDataEnd, idx + 1, [], 0, 0, NONE, NONE, NONE)
                 end
           end
 
-      val () = scan (IntInf.fromInt 0, 0, [], NONE, NONE, NONE)
+      val () = scan (IntInf.fromInt 0, 0, [], 0, 0, NONE, NONE, NONE)
+      val entryList = List.rev (!entriesAcc)
+      val nameMap =
+        List.foldr (fn (e : entry, m) =>
+          let val prev = case StringMap.find (m, #name e) of SOME xs => xs | NONE => []
+          in StringMap.insert (m, #name e, e :: prev) end) StringMap.empty entryList
     in
       {rawSrc = rawSrc,
        ownedOuterSrc = ownedOuter,
        comp = comp,
        limits = lims,
-       entriesVec = Vector.fromList (List.rev (!entriesAcc)),
+       entriesVec = Vector.fromList entryList,
+       nameMap = nameMap,
        hasGlobal = !sawGlobal,
        eoaPos = !eoaPosRef}
     end
@@ -698,17 +788,15 @@ struct
     else Vector.sub (#entriesVec a, i)
 
   fun findAll (a : archive, name : string) : entry list =
-    List.filter (fn e => #name e = name) (entries a)
+    case StringMap.find (#nameMap a, name) of SOME xs => xs | NONE => []
 
   fun find (a : archive, name : string) : entry option =
     let
-      fun go i =
-        if i < 0 then NONE
-        else
-          let val e = Vector.sub (#entriesVec a, i)
-          in if #name e = name then SOME e else go (i - 1) end
+      fun last [] = NONE
+        | last [x] = SOME x
+        | last (_ :: xs) = last xs
     in
-      go (Vector.length (#entriesVec a) - 1)
+      last (findAll (a, name))
     end
 
   fun validate (a : archive) : validation_report =
@@ -717,14 +805,22 @@ struct
       fun addIssue (sev, k, nm, msg) =
         issues := {severity = sev, kind = k, entry = SOME nm, message = msg} :: !issues
       val seen = ref StringSet.empty
+      val seenColl = ref StringSet.empty
       val () =
         Vector.app (fn e =>
           let
             val nm = #name e
+            val key = ArchivePath.collisionKey nm
+            val isExactDup = StringSet.member (!seen, nm)
             val () =
-              if StringSet.member (!seen, nm) then
+              if isExactDup then
                 addIssue (SeverityWarning, DuplicateEntry, nm, "duplicate entry name")
               else seen := StringSet.add (!seen, nm)
+            val () =
+              if not isExactDup andalso key <> "" andalso StringSet.member (!seenColl, key) then
+                addIssue (SeverityWarning, DuplicateEntry, nm, "case- or path-colliding entry name")
+              else if key <> "" then seenColl := StringSet.add (!seenColl, key)
+              else ()
             val () =
               if #entryType e = TarFormat.TypeDirectory andalso TarFormat.isRootDotPath nm then ()
               else

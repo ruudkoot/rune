@@ -21,9 +21,10 @@ structure SgmlPath :> SGML_PATH
 | --- | --- | --- |
 | [`SgmlPath`](../str/SgmlPath.md) | Structural addressing over SGML trees: \#id, /gi\[n\]/@attr, ^(dtd)/..., and 1-based HyTime treeloc coordinates. | [lib/sgml/sgml\_path.sml](../../../../lib/sgml/sgml_path.sml) |
 
-Structural addressing over SGML trees and lossless CST documents: `#id`
-(`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based
-integer `treeloc` coordinates for future HyTime/DSSSL alignment.
+Structural addressing over SGML trees and lossless CST documents.
+
+Supports `#id` (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`,
+and 1-based integer `treeloc` coordinates for future HyTime/DSSSL alignment.
 
 ## Interface
 

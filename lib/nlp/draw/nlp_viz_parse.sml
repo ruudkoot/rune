@@ -128,6 +128,36 @@ struct
           String.concatWith "|" (List.map fmtPair top)
         end
 
+  val maxTreeDepth : int = 256
+
+  fun safeOptWidth (reqOpt : real option, fallback : real, minW : real) : real =
+    case reqOpt of
+      SOME req => if Real.isFinite req andalso req > 0.0 then Real.max (minW, req) else fallback
+    | NONE => fallback
+
+  fun mergeSort leq xs =
+    let
+      fun splitAt (0, ys, acc) = (List.rev acc, ys)
+        | splitAt (_, [], acc) = (List.rev acc, [])
+        | splitAt (k, y :: ys, acc) = splitAt (k - 1, ys, y :: acc)
+      fun merge ([], ys, acc) = List.revAppend (acc, ys)
+        | merge (xs', [], acc) = List.revAppend (acc, xs')
+        | merge (x :: xs', y :: ys', acc) =
+            if leq (x, y) then merge (xs', y :: ys', x :: acc)
+            else merge (x :: xs', ys', y :: acc)
+      fun sort (ys, n) =
+        if n <= 1 then ys
+        else
+          let
+            val mid = n div 2
+            val (l, r) = splitAt (mid, ys, [])
+          in
+            merge (sort (l, mid), sort (r, n - mid), [])
+          end
+    in
+      sort (xs, List.length xs)
+    end
+
   (* ---- Dependency arc diagram ---- *)
 
   fun depArcsToDraw (cfg : dep_config) (doc : NlpDoc.t) : Draw.scene =
@@ -156,7 +186,7 @@ struct
     in
       if nToks = 0 then
         let
-          val w = Option.getOpt (#widthPt cfg, 320.0)
+          val w = safeOptWidth (#widthPt cfg, 320.0, 120.0)
           val h = 72.0 + titleH
           val titleNodes =
             case #title cfg of
@@ -215,7 +245,7 @@ struct
           val contentW = Vector.foldl (fn (ti, acc) => acc + #slotW ti) 0.0 tokInfos
                          + Real.fromInt (Int.max (0, nToks - 1)) * tokGap
           val rawW = contentW + 2.0 * padX
-          val w = case #widthPt cfg of SOME req => Real.max (req, rawW) | NONE => rawW
+          val w = safeOptWidth (#widthPt cfg, rawW, rawW)
           val startX = 0.5 * (w - contentW)
 
           val centers =
@@ -233,19 +263,46 @@ struct
               build (0, startX, [])
             end
 
+          (* Pre-sorted (id, firstIdx) index for O(log N) head resolution *)
+          val idIndex : (int * int) vector =
+            let
+              val pairs = List.tabulate (nToks, fn i => (#id (Vector.sub (toks, i)), i))
+              val sorted = mergeSort (fn ((idA, iA), (idB, iB)) =>
+                idA < idB orelse (idA = idB andalso iA <= iB)) pairs
+              fun dedup ([], acc) = Vector.fromList (List.rev acc)
+                | dedup ((k, idx) :: rest, []) = dedup (rest, [(k, idx)])
+                | dedup ((k, idx) :: rest, acc as ((pk, _) :: _)) =
+                    if k = pk then dedup (rest, acc)
+                    else dedup (rest, (k, idx) :: acc)
+            in
+              dedup (sorted, [])
+            end
+
+          fun lookupById (target : int) : int option =
+            let
+              fun bsearch (lo, hi) =
+                if lo > hi then NONE
+                else
+                  let
+                    val mid = lo + (hi - lo) div 2
+                    val (k, idx) = Vector.sub (idIndex, mid)
+                  in
+                    if target = k then SOME idx
+                    else if target < k then bsearch (lo, mid - 1)
+                    else bsearch (mid + 1, hi)
+                  end
+            in
+              bsearch (0, Vector.length idIndex - 1)
+            end
+
           fun resolveHeadIdx (h : int) : int option =
-            if h = 0 then NONE
+            if h <= 0 then NONE
+            else if h <= nToks andalso #id (Vector.sub (toks, h - 1)) = h then
+              SOME (h - 1)
             else
-              let
-                fun findById i =
-                  if i >= nToks then NONE
-                  else if #id (Vector.sub (toks, i)) = h then SOME i
-                  else findById (i + 1)
-              in
-                case findById 0 of
-                  SOME idx => SOME idx
-                | NONE => if h >= 1 andalso h <= nToks then SOME (h - 1) else NONE
-              end
+              case lookupById h of
+                SOME idx => SOME idx
+              | NONE => if h >= 1 andalso h <= nToks then SOME (h - 1) else NONE
 
           (* Collect arcs: (isRoot, headIdx, depIdx, label) *)
           val arcs =
@@ -274,12 +331,8 @@ struct
           fun spanOf (isRoot, hi, di, _) =
             if isRoot then 0 else Int.abs (hi - di)
 
-          (* Simple insertion sort by span ascending so inner arcs draw cleanly inside outer arcs *)
-          fun insertArc (a, []) = [a]
-            | insertArc (a, b :: bs) =
-                if spanOf a <= spanOf b then a :: b :: bs
-                else b :: insertArc (a, bs)
-          val sortedArcs = List.foldl insertArc [] arcs
+          (* Stable O(N log N) sort by span ascending so inner arcs draw cleanly inside outer arcs *)
+          val sortedArcs = mergeSort (fn (a, b) => spanOf a <= spanOf b) arcs
 
           val maxSpan = List.foldl (fn (a, mx) => Int.max (mx, spanOf a)) 1 sortedArcs
           val baseArchH = if #compact cfg then 24.0 else 30.0
@@ -492,7 +545,8 @@ struct
   datatype layout_node =
       LNode of {
         label : string,
-        word : string option,
+        labelP : FontLayout.paragraph,
+        wordP : FontLayout.paragraph option,
         isLeaf : bool,
         depth : int,
         xCenter : real,
@@ -514,72 +568,108 @@ struct
       val titleH = case #title cfg of SOME _ => 26.0 | NONE => 0.0
       val nodeSize = 8.8
       val wordSize = 9.5
-      val sibGap = Real.max (6.0, #siblingGapPt cfg)
-      val lvlGap = Real.max (26.0, #levelGapPt cfg)
+      val sibGap = if Real.isFinite (#siblingGapPt cfg) then Real.max (6.0, #siblingGapPt cfg) else 14.0
+      val lvlGap = if Real.isFinite (#levelGapPt cfg) then Real.max (26.0, #levelGapPt cfg) else 44.0
 
       val leafX = ref 0.0
       val maxDepthRef = ref 0
+      val minNodeXRef = ref 0.0
+      val maxNodeXRef = ref 0.0
+
+      fun trackSpan (cx : real, halfW : real) : unit =
+        let
+          val lo = cx - halfW
+          val hi = cx + halfW
+        in
+          if lo < !minNodeXRef then minNodeXRef := lo else ();
+          if hi > !maxNodeXRef then maxNodeXRef := hi else ()
+        end
 
       fun measureLayout (depth : int, t : NlpParse.tree) : layout_node =
         let
           val () = if depth > !maxDepthRef then maxDepthRef := depth else ()
         in
-          case t of
-            NlpParse.Leaf (pos, word) =>
-              let
-                val posP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, pos)
-                val wordP = layoutLabel (book, base, wordSize, false, FontLayout.AlignCenter, word)
-                val bw = Real.max (26.0, #widthPt posP + 10.0)
-                val bh = #heightPt posP + 5.0
-                val ww = Real.max (bw, #widthPt wordP + 6.0)
-                val x0 = !leafX
-                val cx = x0 + 0.5 * ww
-                val () = leafX := x0 + ww + sibGap
-              in
-                LNode {
-                  label = pos, word = SOME word, isLeaf = true, depth = depth,
-                  xCenter = cx, boxW = bw, boxH = bh, wordW = ww, children = []
-                }
-              end
-          | NlpParse.Node (lbl, kids) =>
-              let
-                val lblP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, lbl)
-                val bw = Real.max (28.0, #widthPt lblP + 12.0)
-                val bh = #heightPt lblP + 6.0
-              in
-                case kids of
-                  [] =>
-                    let
-                      val x0 = !leafX
-                      val cx = x0 + 0.5 * bw
-                      val () = leafX := x0 + bw + sibGap
-                    in
-                      LNode {
-                        label = lbl, word = NONE, isLeaf = true, depth = depth,
-                        xCenter = cx, boxW = bw, boxH = bh, wordW = bw, children = []
-                      }
-                    end
-                | _ =>
-                    let
-                      val laidKids = List.map (fn k => measureLayout (depth + 1, k)) kids
-                      fun xOf (LNode r) = #xCenter r
-                      val firstX = xOf (List.hd laidKids)
-                      val lastX = xOf (List.last laidKids)
-                      val cx = 0.5 * (firstX + lastX)
-                    in
-                      LNode {
-                        label = lbl, word = NONE, isLeaf = false, depth = depth,
-                        xCenter = cx, boxW = bw, boxH = bh, wordW = bw, children = laidKids
-                      }
-                    end
-              end
+          if depth >= maxTreeDepth then
+            let
+              val lbl = case t of NlpParse.Leaf (pos, _) => pos | NlpParse.Node (l, _) => l
+              val lblP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, lbl)
+              val wordP = layoutLabel (book, base, wordSize, false, FontLayout.AlignCenter, "...")
+              val bw = Real.max (26.0, #widthPt lblP + 10.0)
+              val bh = #heightPt lblP + 5.0
+              val ww = Real.max (bw, #widthPt wordP + 6.0)
+              val x0 = !leafX
+              val cx = x0 + 0.5 * ww
+              val () = leafX := x0 + ww + sibGap
+              val () = trackSpan (cx, 0.5 * ww)
+            in
+              LNode {
+                label = lbl, labelP = lblP, wordP = SOME wordP, isLeaf = true, depth = depth,
+                xCenter = cx, boxW = bw, boxH = bh, wordW = ww, children = []
+              }
+            end
+          else
+            case t of
+              NlpParse.Leaf (pos, word) =>
+                let
+                  val posP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, pos)
+                  val wordP = layoutLabel (book, base, wordSize, false, FontLayout.AlignCenter, word)
+                  val bw = Real.max (26.0, #widthPt posP + 10.0)
+                  val bh = #heightPt posP + 5.0
+                  val ww = Real.max (bw, #widthPt wordP + 6.0)
+                  val x0 = !leafX
+                  val cx = x0 + 0.5 * ww
+                  val () = leafX := x0 + ww + sibGap
+                  val () = trackSpan (cx, 0.5 * ww)
+                in
+                  LNode {
+                    label = pos, labelP = posP, wordP = SOME wordP, isLeaf = true, depth = depth,
+                    xCenter = cx, boxW = bw, boxH = bh, wordW = ww, children = []
+                  }
+                end
+            | NlpParse.Node (lbl, kids) =>
+                let
+                  val lblP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, lbl)
+                  val bw = Real.max (28.0, #widthPt lblP + 12.0)
+                  val bh = #heightPt lblP + 6.0
+                in
+                  case kids of
+                    [] =>
+                      let
+                        val x0 = !leafX
+                        val cx = x0 + 0.5 * bw
+                        val () = leafX := x0 + bw + sibGap
+                        val () = trackSpan (cx, 0.5 * bw)
+                      in
+                        LNode {
+                          label = lbl, labelP = lblP, wordP = NONE, isLeaf = true, depth = depth,
+                          xCenter = cx, boxW = bw, boxH = bh, wordW = bw, children = []
+                        }
+                      end
+                  | _ =>
+                      let
+                        val laidKids = List.map (fn k => measureLayout (depth + 1, k)) kids
+                        fun xOf (LNode r) = #xCenter r
+                        val firstX = xOf (List.hd laidKids)
+                        val lastX = xOf (List.last laidKids)
+                        val cx = 0.5 * (firstX + lastX)
+                        val () = trackSpan (cx, 0.5 * bw)
+                      in
+                        LNode {
+                          label = lbl, labelP = lblP, wordP = NONE, isLeaf = false, depth = depth,
+                          xCenter = cx, boxW = bw, boxH = bh, wordW = bw, children = laidKids
+                        }
+                      end
+                end
         end
 
       val laid = measureLayout (0, tree)
-      val treeSpanW = Real.max (80.0, !leafX - sibGap)
+      val leafSpanW = Real.max (0.0, !leafX - sibGap)
+      val spanMin = Real.min (0.0, !minNodeXRef)
+      val spanMax = Real.max (leafSpanW, !maxNodeXRef)
+      val treeSpanW = Real.max (80.0, spanMax - spanMin)
       val rawW = treeSpanW + 2.0 * padX
-      val w = case #widthPt cfg of SOME req => Real.max (req, rawW) | NONE => rawW
-      val offX = 0.5 * (w - treeSpanW)
+      val w = safeOptWidth (#widthPt cfg, rawW, rawW)
+      val offX = 0.5 * (w - treeSpanW) - spanMin
 
       val maxD = !maxDepthRef
       val topY = padY + titleH + 8.0
@@ -633,7 +723,7 @@ struct
               (#tokenFill th, SOME (#tokenBorder th, 0.85), fg)
 
           val pill = drawPill (box, 4.0, fillCol, strokeOpt)
-          val lblP = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, #label r)
+          val lblP = #labelP r
           val lblN = Draw.Paragraph {
             origin = G.pt (cx - 0.5 * #widthPt lblP, cy + 0.5 * (bh - #heightPt lblP)),
             paragraph = lblP,
@@ -641,9 +731,9 @@ struct
           }
           val () = nodesAcc := lblN :: pill :: (!nodesAcc)
         in
-          case #word r of
+          case #wordP r of
             NONE => ()
-          | SOME wStr =>
+          | SOME wordP =>
               let
                 val wy = cy + bh + leafConnectorH
                 val stem = Draw.Stroke {
@@ -651,7 +741,6 @@ struct
                   style = {widthPt = 0.9, cap = DP.CapButt, join = DP.JoinRound, dash = [2.5, 2.0], dashOffset = 0.0},
                   paint = Draw.Solid (#tokenBorder th)
                 }
-                val wordP = layoutLabel (book, base, wordSize, false, FontLayout.AlignCenter, wStr)
                 val wordN = Draw.Paragraph {
                   origin = G.pt (cx - 0.5 * #widthPt wordP, wy),
                   paragraph = wordP,

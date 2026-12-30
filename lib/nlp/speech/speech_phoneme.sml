@@ -275,9 +275,9 @@ struct
       val n = String.size s
       fun trimLeft (i, st) =
         if i >= n then (i, st)
-        else if String.isSubstring "\203\136" s andalso i + 2 <= n andalso String.substring (s, i, 2) = "\203\136" then
+        else if i + 2 <= n andalso String.sub (s, i) = #"\203" andalso String.sub (s, i + 1) = #"\136" then
           trimLeft (i + 2, Primary)
-        else if i + 2 <= n andalso String.substring (s, i, 2) = "\203\140" then
+        else if i + 2 <= n andalso String.sub (s, i) = #"\203" andalso String.sub (s, i + 1) = #"\140" then
           trimLeft (i + 2, Secondary)
         else (i, st)
       val (i0, st) = trimLeft (0, stAcc)
@@ -332,18 +332,28 @@ struct
   fun lookupXsampa (sym : string) : phoneme option =
     StringMap.find (xsampaMap, sym)
 
-  val ipaKeysDesc : string list =
+  val ipaEntriesDesc : (string * phoneme) list =
     let
-      val ks = StringMap.foldli (fn (k, _, acc) => k :: acc) [] ipaMap
+      val ks = StringMap.foldli (fn (k, p, acc) => (k, p) :: acc) [] ipaMap
     in
-      ListSort.sort (fn (a, b) => Int.compare (String.size b, String.size a)) ks
+      ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) ks
     end
 
-  val xsampaKeysDesc : string list =
+  val xsampaEntriesDesc : (string * phoneme) list =
     let
-      val ks = StringMap.foldli (fn (k, _, acc) => k :: acc) [] xsampaMap
+      val ks = StringMap.foldli (fn (k, p, acc) => (k, p) :: acc) [] xsampaMap
     in
-      ListSort.sort (fn (a, b) => Int.compare (String.size b, String.size a)) ks
+      ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) ks
+    end
+
+  fun prefixMatchAt (s : string, n : int, i : int, k : string) : bool =
+    let
+      val kl = String.size k
+      fun cmp j =
+        if j >= kl then true
+        else String.sub (s, i + j) = String.sub (k, j) andalso cmp (j + 1)
+    in
+      i + kl <= n andalso cmp 0
     end
 
   fun isIgnorableSep (c : char) : bool =
@@ -352,16 +362,12 @@ struct
   fun parseIpa (s : string) : phoneme list =
     let
       val n = String.size s
-      fun matchAt (i : int, keys : string list) : (string * phoneme) option =
-        case keys of
+      fun matchAt (i : int, entries : (string * phoneme) list) : (string * phoneme) option =
+        case entries of
           [] => NONE
-        | k :: ks =>
-            let val kl = String.size k
-            in
-              if i + kl <= n andalso String.substring (s, i, kl) = k then
-                SOME (k, valOf (StringMap.find (ipaMap, k)))
-              else matchAt (i, ks)
-            end
+        | (k, p) :: rest =>
+            if prefixMatchAt (s, n, i, k) then SOME (k, p)
+            else matchAt (i, rest)
 
       fun loop (i : int, pendingStress : stress option, acc : phoneme list) : phoneme list =
         if i >= n then List.rev acc
@@ -370,18 +376,18 @@ struct
           in
             if isIgnorableSep c then
               loop (i + 1, NONE, acc)
-            else if i + 2 <= n andalso String.substring (s, i, 2) = "\203\136" then
+            else if c = #"\203" andalso i + 2 <= n andalso String.sub (s, i + 1) = #"\136" then
               loop (i + 2, SOME Primary, acc)
-            else if i + 2 <= n andalso String.substring (s, i, 2) = "\203\140" then
+            else if c = #"\203" andalso i + 2 <= n andalso String.sub (s, i + 1) = #"\140" then
               loop (i + 2, SOME Secondary, acc)
-            else if i + 2 <= n andalso String.substring (s, i, 2) = "\203\144" then
+            else if c = #"\203" andalso i + 2 <= n andalso String.sub (s, i + 1) = #"\144" then
               (* Length diacritic on previous phoneme; skip gracefully. *)
               loop (i + 2, pendingStress, acc)
-            else if i + 2 <= n andalso String.substring (s, i, 2) = "\202\176" then
+            else if c = #"\202" andalso i + 2 <= n andalso String.sub (s, i + 1) = #"\176" then
               (* Aspiration diacritic; skip gracefully. *)
               loop (i + 2, pendingStress, acc)
             else
-              case matchAt (i, ipaKeysDesc) of
+              case matchAt (i, ipaEntriesDesc) of
                 SOME (k, p) =>
                   let
                     val isVowel = #syllabic (#features p)
@@ -417,16 +423,12 @@ struct
   fun parseXsampa (s : string) : phoneme list =
     let
       val n = String.size s
-      fun matchAt (i : int, keys : string list) : (string * phoneme) option =
-        case keys of
+      fun matchAt (i : int, entries : (string * phoneme) list) : (string * phoneme) option =
+        case entries of
           [] => NONE
-        | k :: ks =>
-            let val kl = String.size k
-            in
-              if i + kl <= n andalso String.substring (s, i, kl) = k then
-                SOME (k, valOf (StringMap.find (xsampaMap, k)))
-              else matchAt (i, ks)
-            end
+        | (k, p) :: rest =>
+            if prefixMatchAt (s, n, i, k) then SOME (k, p)
+            else matchAt (i, rest)
 
       fun loop (i : int, pendingStress : stress option, acc : phoneme list) : phoneme list =
         if i >= n then List.rev acc
@@ -442,7 +444,7 @@ struct
             else if c = #":" then
               loop (i + 1, pendingStress, acc)
             else
-              case matchAt (i, xsampaKeysDesc) of
+              case matchAt (i, xsampaEntriesDesc) of
                 SOME (k, p) =>
                   let
                     val isVowel = #syllabic (#features p)

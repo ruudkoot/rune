@@ -84,17 +84,74 @@ struct
   fun pathExists (p : string) : bool =
     (OS.FileSys.isLink p; true) handle OS.SysErr _ => OS.FileSys.access (p, [])
 
+  fun stripTrailingSlashes (p : string) : string =
+    let
+      fun go k =
+        if k <= 1 then k
+        else if String.sub (p, k - 1) = #"/" then go (k - 1)
+        else k
+      val n = String.size p
+    in
+      if n = 0 then ""
+      else String.substring (p, 0, go n)
+    end
+
   fun isContained {rootReal : string, canonicalPath : string} : bool =
-    canonicalPath = rootReal orelse
-    (if rootReal = "/" then String.isPrefix "/" canonicalPath
-     else String.isPrefix (rootReal ^ "/") canonicalPath)
+    if String.size rootReal = 0 orelse String.size canonicalPath = 0 then false
+    else
+      let
+        val r = stripTrailingSlashes rootReal
+        val c = stripTrailingSlashes canonicalPath
+      in
+        c = r orelse
+        (if r = "/" then String.isPrefix "/" c
+         else String.isPrefix (r ^ "/") c)
+      end
 
   fun ensureDestRoot (destDir : string) : string =
     let
-      val () = if pathExists destDir then () else OS.FileSys.mkDir destDir
+      val () =
+        if pathExists destDir then
+          if (OS.FileSys.isDir destDir handle OS.SysErr _ => false) then ()
+          else raise Fail ("destination root is not a directory: " ^ destDir)
+        else OS.FileSys.mkDir destDir
     in
       OS.FileSys.fullPath destDir
     end
+
+  fun hasDrivePrefix (s : string) : bool =
+    String.size s >= 2
+    andalso String.sub (s, 1) = #":"
+    andalso Ascii.isAlpha (String.sub (s, 0))
+
+  fun isSafeSingleSegment (seg : string) : bool =
+    let val n = String.size seg
+    in
+      if n = 0 orelse seg = "." orelse seg = ".." then false
+      else
+        let
+          val last = String.sub (seg, n - 1)
+          fun scan i =
+            if i >= n then true
+            else
+              let
+                val ch = String.sub (seg, i)
+                val code = Char.ord ch
+              in
+                if code < 32 orelse code = 127 orelse ch = #"/" orelse ch = #"\\" then false
+                else scan (i + 1)
+              end
+        in
+          last <> #"." andalso last <> #" " andalso scan 0
+        end
+    end
+
+  fun validateSegments (segs : string list) : string option =
+    case segs of
+      [] => NONE
+    | seg0 :: _ =>
+        if hasDrivePrefix seg0 then SOME seg0
+        else List.find (fn s => not (isSafeSingleSegment s)) segs
 
   fun splitParentAndLeaf (segs : string list) : string list * string =
     case List.rev segs of
@@ -103,6 +160,12 @@ struct
 
   fun mkdirsSafe {rootReal : string, relSegments : string list, onError : fs_error -> 'a} : string * int =
     let
+      val () =
+        case validateSegments relSegments of
+          NONE => ()
+        | SOME bad =>
+            (ignore (onError (EscapedRoot bad));
+             raise Fail ("unsafe directory segment: " ^ bad))
       fun verifyContained (p : string) =
         let val canon = OS.FileSys.fullPath p
         in
@@ -114,9 +177,9 @@ struct
             let val next = OS.Path.concat (cur, seg)
             in
               if pathExists next then
-                if OS.FileSys.isLink next then
+                if (OS.FileSys.isLink next handle OS.SysErr _ => false) then
                   (ignore (onError (SymlinkTraversal next)); raise Fail ("symlink traversal: " ^ next))
-                else if OS.FileSys.isDir next then
+                else if (OS.FileSys.isDir next handle OS.SysErr _ => false) then
                   (verifyContained next; step (rest, next, created))
                 else
                   (ignore (onError (BlockedByFile next)); raise Fail ("blocked by non-directory: " ^ next))
@@ -154,11 +217,33 @@ struct
             else (OS.FileSys.remove targetPath; Proceed)
           end
 
+  fun sameRegularInode (p1 : string, p2 : string) : bool =
+    let
+      val s1 = Posix.FileSys.lstat p1
+      val s2 = Posix.FileSys.lstat p2
+    in
+      not (Posix.FileSys.ST.isLink s1)
+      andalso not (Posix.FileSys.ST.isLink s2)
+      andalso Posix.FileSys.ST.dev s1 = Posix.FileSys.ST.dev s2
+      andalso Posix.FileSys.ST.ino s1 = Posix.FileSys.ST.ino s2
+    end
+    handle OS.SysErr _ => false
+
   fun createHardlinkSafe {rootReal : string, entrySegments : string list,
                           targetRaw : string, overwrite : overwrite_policy,
                           onError : hardlink_error -> 'a}
       : {dirsCreated : int, created : bool} =
     let
+      val () =
+        if null entrySegments then
+          (ignore (onError (HardlinkFsError (EscapedRoot "")));
+           raise Fail "empty hardlink entry path")
+        else
+          case validateSegments entrySegments of
+            NONE => ()
+          | SOME bad =>
+              (ignore (onError (HardlinkFsError (EscapedRoot bad)));
+               raise Fail ("unsafe hardlink entry segment: " ^ bad))
       val targetClean =
         case ArchivePath.validateSafePath targetRaw of
           ArchivePath.SafePath p => p
@@ -166,8 +251,31 @@ struct
             (ignore (onError (UnsafeTargetPath (iss, targetRaw)));
              raise Fail ("unsafe hardlink target: " ^ targetRaw))
       val targetSegs = ArchivePath.splitSegments targetClean
-      val targetPath =
-        List.foldl (fn (seg, acc) => OS.Path.concat (acc, seg)) rootReal targetSegs
+      val (targetParentSegs, targetLeaf) = splitParentAndLeaf targetSegs
+      fun checkTargetParents ([], cur) = cur
+        | checkTargetParents (seg :: rest, cur) =
+            let val next = OS.Path.concat (cur, seg)
+            in
+              if not (pathExists next) then
+                (ignore (onError (MissingTarget targetClean));
+                 raise Fail ("hardlink target does not exist: " ^ targetClean))
+              else if (OS.FileSys.isLink next handle OS.SysErr _ => false) then
+                let
+                  val escaped =
+                    not (isContained {rootReal = rootReal, canonicalPath = OS.FileSys.fullPath next})
+                    handle OS.SysErr _ => true
+                in
+                  if escaped then
+                    (ignore (onError (EscapedTarget targetClean));
+                     raise Fail ("hardlink target escaped root: " ^ targetClean))
+                  else
+                    (ignore (onError (HardlinkFsError (SymlinkTraversal next)));
+                     raise Fail ("hardlink target traverses symlink: " ^ next))
+                end
+              else checkTargetParents (rest, next)
+            end
+      val targetParentDir = checkTargetParents (targetParentSegs, rootReal)
+      val targetPath = OS.Path.concat (targetParentDir, targetLeaf)
       val () =
         if not (pathExists targetPath) then
           (ignore (onError (MissingTarget targetClean));
@@ -191,12 +299,15 @@ struct
                     onError = fn fe => onError (HardlinkFsError fe)}
       val destPath = OS.Path.concat (parentDir, leaf)
     in
-      case checkExisting {overwrite = overwrite, targetPath = destPath,
-                          onError = fn ee => onError (HardlinkExistingError ee)} of
-        Skip => {dirsCreated = dirsCreated, created = false}
-      | Proceed =>
-          (Posix.FileSys.link {old = targetPath, new = destPath};
-           {dirsCreated = dirsCreated, created = true})
+      if overwrite = Overwrite andalso pathExists destPath andalso sameRegularInode (targetPath, destPath) then
+        {dirsCreated = dirsCreated, created = false}
+      else
+        case checkExisting {overwrite = overwrite, targetPath = destPath,
+                            onError = fn ee => onError (HardlinkExistingError ee)} of
+          Skip => {dirsCreated = dirsCreated, created = false}
+        | Proceed =>
+            (Posix.FileSys.link {old = targetPath, new = destPath};
+             {dirsCreated = dirsCreated, created = true})
     end
 
   fun modeBitsToPosix {mode : Word32.word, stripSpecial : bool} : Posix.FileSys.S.mode =
@@ -227,6 +338,8 @@ struct
       fun has f = Posix.FileSys.S.anySet (f, m)
       fun b (f, v) = if has f then v else 0w0 : Word32.word
     in
+      Word32.orb (b (Posix.FileSys.S.isuid, 0wx0800),
+      Word32.orb (b (Posix.FileSys.S.isgid, 0wx0400),
       Word32.orb (b (Posix.FileSys.S.irusr, 0wx0100),
       Word32.orb (b (Posix.FileSys.S.iwusr, 0wx0080),
       Word32.orb (b (Posix.FileSys.S.ixusr, 0wx0040),
@@ -235,16 +348,20 @@ struct
       Word32.orb (b (Posix.FileSys.S.ixgrp, 0wx0008),
       Word32.orb (b (Posix.FileSys.S.iroth, 0wx0004),
       Word32.orb (b (Posix.FileSys.S.iwoth, 0wx0002),
-                  b (Posix.FileSys.S.ixoth, 0wx0001)))))))))
+                  b (Posix.FileSys.S.ixoth, 0wx0001)))))))))))
     end
 
   fun applyUnixMode {path : string, mode : Word32.word, stripSpecial : bool} : unit =
-    (Posix.FileSys.chmod (path, modeBitsToPosix {mode = mode, stripSpecial = stripSpecial}))
-    handle _ => ()
+    if (OS.FileSys.isLink path handle OS.SysErr _ => false) then ()
+    else
+      (Posix.FileSys.chmod (path, modeBitsToPosix {mode = mode, stripSpecial = stripSpecial}))
+      handle _ => ()
 
   fun applyMtime {path : string, instant : DateTime.instant} : unit =
-    (OS.FileSys.setTime (path, SOME (DateTime.instantToBasisTime instant)))
-    handle _ => ()
+    if (OS.FileSys.isLink path handle OS.SysErr _ => false) then ()
+    else
+      (OS.FileSys.setTime (path, SOME (DateTime.instantToBasisTime instant)))
+      handle _ => ()
 
   fun statToMeta (st : Posix.FileSys.ST.stat) : stat_meta = {
     size = Position.toLarge (Posix.FileSys.ST.size st),
@@ -265,12 +382,19 @@ struct
                          onError : symlink_error -> 'a}
       : {dirsCreated : int, created : bool} =
     let
+      val () =
+        case validateSegments entrySegments of
+          NONE => ()
+        | SOME bad =>
+            (ignore (onError (SymlinkFsError (EscapedRoot bad)));
+             raise Fail ("unsafe symlink entry segment: " ^ bad))
       val entryPath = String.concatWith "/" entrySegments
       val () =
         if null entrySegments orelse not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = entryPath, linkTarget = targetRaw}) then
           (ignore (onError (UnsafeLinkTarget targetRaw));
            raise Fail ("unsafe symlink target: " ^ targetRaw))
         else ()
+      val normTarget = ArchivePath.normalizeSeparators targetRaw
       val (parentSegs, leaf) = splitParentAndLeaf entrySegments
       val (parentDir, dirsCreated) =
         mkdirsSafe {rootReal = rootReal, relSegments = parentSegs,
@@ -281,7 +405,7 @@ struct
                           onError = fn ee => onError (SymlinkExistingError ee)} of
         Skip => {dirsCreated = dirsCreated, created = false}
       | Proceed =>
-          (Posix.FileSys.symlink {old = targetRaw, new = destPath};
+          (Posix.FileSys.symlink {old = normTarget, new = destPath};
            {dirsCreated = dirsCreated, created = true})
     end
 
@@ -293,6 +417,16 @@ struct
                        onExistingError : existing_error -> 'b}
       : {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int} =
     let
+      val () =
+        if null entrySegments then
+          (ignore (onFsError (EscapedRoot ""));
+           raise Fail "empty file entry path")
+        else
+          case validateSegments entrySegments of
+            NONE => ()
+          | SOME bad =>
+              (ignore (onFsError (EscapedRoot bad));
+               raise Fail ("unsafe file entry segment: " ^ bad))
       val (parentSegs, leaf) = splitParentAndLeaf entrySegments
       val (parentDir, dirsCreated) =
         mkdirsSafe {rootReal = rootReal, relSegments = parentSegs, onError = onFsError}
@@ -346,7 +480,9 @@ struct
       fun loop acc =
         case OS.FileSys.readDir ds of
           NONE => (OS.FileSys.closeDir ds; ListSort.sort String.compare acc)
-        | SOME nm => loop (nm :: acc)
+        | SOME nm =>
+            if nm = "." orelse nm = ".." then loop acc
+            else loop (nm :: acc)
     in
       loop []
       handle ex => (OS.FileSys.closeDir ds; raise ex)
@@ -361,8 +497,12 @@ struct
         | SOME f => f relPath
       val acc = ref ([] : walk_item list)
       fun emit it = acc := it :: !acc
+      fun statOpt p = SOME (Posix.FileSys.stat p) handle OS.SysErr _ => NONE
+      fun dirIdOf st = (Posix.FileSys.ST.dev st, Posix.FileSys.ST.ino st)
+      fun isAncestor (id, ancestors) =
+        List.exists (fn a => a = id) ancestors
 
-      fun walk (diskDir, relPrefix) =
+      fun walk (diskDir, relPrefix, ancestors : (Posix.FileSys.dev * Posix.FileSys.ino) list) =
         let
           val names = readSortedNames diskDir
           val () =
@@ -374,7 +514,7 @@ struct
             let
               val full = OS.Path.concat (diskDir, nm)
               val rel = if relPrefix = "" then nm else relPrefix ^ "/" ^ nm
-              val isLnk = OS.FileSys.isLink full handle _ => false
+              val isLnk = OS.FileSys.isLink full handle OS.SysErr _ => false
             in
               if isLnk then
                 case symlinks of
@@ -384,18 +524,39 @@ struct
                       emit (WalkSymlink {relPath = rel, fullPath = full, target = OS.FileSys.readLink full})
                     else ()
                 | PackFollow =>
-                    if OS.FileSys.isDir full then walk (full, rel)
-                    else if allowed rel then emit (WalkFile {relPath = rel, fullPath = full})
+                    (case statOpt full of
+                       NONE => () (* skip dangling symlink safely *)
+                     | SOME st =>
+                         if Posix.FileSys.ST.isDir st then
+                           let val id = dirIdOf st
+                           in
+                             if isAncestor (id, ancestors) then ()
+                             else walk (full, rel, id :: ancestors)
+                           end
+                         else if allowed rel then
+                           emit (WalkFile {relPath = rel, fullPath = full})
+                         else ())
+              else
+                case statOpt full of
+                  NONE => ()
+                | SOME st =>
+                    if Posix.FileSys.ST.isDir st then
+                      let val id = dirIdOf st
+                      in
+                        if isAncestor (id, ancestors) then ()
+                        else walk (full, rel, id :: ancestors)
+                      end
+                    else if allowed rel then
+                      emit (WalkFile {relPath = rel, fullPath = full})
                     else ()
-              else if OS.FileSys.isDir full then
-                walk (full, rel)
-              else if allowed rel then
-                emit (WalkFile {relPath = rel, fullPath = full})
-              else ()
             end) names
         end
+      val initAnc =
+        case statOpt rootDir of
+          SOME st => [dirIdOf st]
+        | NONE => []
     in
-      walk (rootDir, "");
+      walk (rootDir, "", initAnc);
       List.rev (!acc)
     end
 end

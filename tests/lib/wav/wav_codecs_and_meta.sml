@@ -147,10 +147,171 @@ struct
              andalso boundedRej)
     end
 
+  fun testAuditRegressions () =
+    let
+      val clip = Audio.tabulate {frames = 64, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved}
+        (fn (i, c) => 0.5 * Math.sin (Real.fromInt (i + c * 7) * 0.1))
+
+      (* 1. RF64 updateMetadata shrinking AND growing metadata must strictly pass Wav.strictLimits *)
+      val bigInfo : Riff.info = {
+        name = SOME "Initial Long Broadcast Title", artist = SOME "Studio", product = NONE, created = NONE,
+        comment = SOME (CharVector.tabulate (1024, fn _ => #"X")), genre = NONE, software = NONE, copyright = NONE,
+        engineer = NONE, technician = NONE, source = NONE, subject = NONE, keywords = NONE, medium = NONE,
+        track = NONE, commissioned = NONE, extra = []
+      }
+      val rf64Big = Wav.encodeWith {
+        container = SOME Wav.Rf64Wave, encoding = Wav.Pcm, extensible = NONE, blockAlign = NONE, emitPeak = false,
+        metadata = {
+          info = SOME bigInfo, bext = NONE, cues = [], sampler = NONE, instrument = NONE,
+          peak = NONE, ixml = NONE, axml = NONE, xmp = NONE, id3 = NONE, rawChunks = []
+        }
+      } clip
+      val rf64Shrunk = Wav.updateMetadata {bytes = rf64Big, metadata = Wav.defaultMetadata}
+      val rf64Grown = Wav.updateMetadata {
+        bytes = rf64Shrunk,
+        metadata = {
+          info = SOME bigInfo, bext = NONE, cues = [], sampler = NONE, instrument = NONE,
+          peak = NONE, ixml = SOME (CharVector.tabulate (2048, fn _ => #"Y")), axml = NONE, xmp = NONE, id3 = NONE, rawChunks = []
+        }
+      }
+      val shrunkDoc = Wav.decodeDocumentWithLimits Wav.strictLimits rf64Shrunk
+      val grownDoc = Wav.decodeDocumentWithLimits Wav.strictLimits rf64Grown
+
+      (* 2. Non-byte-multiple WAVEFORMATEXTENSIBLE 12-bit-in-16 masks dirty LSB padding bits *)
+      val fmt12 = ByteBuf.new 40
+      val () = (
+        ByteBuf.pushU16LE (fmt12, 0xFFFE); ByteBuf.pushU16LE (fmt12, 1);
+        ByteBuf.pushU32LE (fmt12, 0w16000); ByteBuf.pushU32LE (fmt12, 0w32000);
+        ByteBuf.pushU16LE (fmt12, 2); ByteBuf.pushU16LE (fmt12, 16); ByteBuf.pushU16LE (fmt12, 22);
+        ByteBuf.pushU16LE (fmt12, 12); ByteBuf.pushU32LE (fmt12, 0wx4);
+        ByteBuf.pushU16LE (fmt12, 1);
+        ByteBuf.pushBytes (fmt12, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0wx10, 0w0, 0wx80, 0w0, 0w0, 0wxAA, 0w0, 0wx38, 0wx9B, 0wx71])
+      )
+      (* Low 4 bits set to 0xF (garbage padding) on +0.5 (0x4000) and -0.5 (0xC000) *)
+      val wav12Dirty = Riff.encode {kind = Riff.Riff32, formType = "WAVE", ds64 = NONE, chunks = [
+        {fourcc = "fmt ", data = ByteBuf.toVector fmt12},
+        {fourcc = "data", data = Word8Vector.fromList [0wx0F, 0wx40, 0wx0F, 0wxC0]}
+      ]}
+      val dec12 = Wav.decodeWithLimits Wav.strictLimits wav12Dirty
+      val dirty12Masked =
+        Real.abs (Audio.getSampleF64 (dec12, 0, 0) - 0.5) < 1e~9
+        andalso Real.abs (Audio.getSampleF64 (dec12, 1, 0) - ~0.5) < 1e~9
+
+      (* 3. BWF bext v2 undefined loudness sentinel (0x7FFF <-> NONE) *)
+      val bextV2None : Wav.bext = {
+        description = "v2 undef", originator = "Rune", originatorReference = "R2",
+        originationDate = "2026-12-28", originationTime = "00:00:00",
+        timeReference = IntInf.fromInt 0, version = 2,
+        umid = Word8Vector.tabulate (64, fn _ => 0w0),
+        loudnessValue = SOME ~1400, loudnessRange = NONE, maxTruePeakLevel = NONE,
+        maxMomentaryLoudness = NONE, maxShortTermLoudness = NONE, codingHistory = ""
+      }
+      val bextWav = Wav.encodeWith {
+        container = NONE, encoding = Wav.Pcm, extensible = NONE, blockAlign = NONE, emitPeak = false,
+        metadata = {
+          info = NONE, bext = SOME bextV2None, cues = [], sampler = NONE, instrument = NONE,
+          peak = NONE, ixml = NONE, axml = NONE, xmp = NONE, id3 = NONE, rawChunks = []
+        }
+      } clip
+      val bextDoc = Wav.decodeDocumentWithLimits Wav.strictLimits bextWav
+
+      (* 4. ADPCM forged samplesPerBlock bomb, fact=0 bypass, bad blockAlign, and RIFX rejection *)
+      val imaSpbBomb = Riff.encode {kind = Riff.Riff32, formType = "WAVE", ds64 = NONE, chunks = [
+        {fourcc = "fmt ", data = Word8Vector.fromList [
+          0wx11, 0w0, 0w1, 0w0, 0wx40, 0wx1F, 0w0, 0w0, 0wx40, 0wx1F, 0w0, 0w0,
+          0w4, 0w0, 0w4, 0w0, 0w2, 0w0, 0wxFF, 0wxFF
+        ]},
+        {fourcc = "data", data = Word8Vector.tabulate (40, fn _ => 0w0)}
+      ]}
+      val imaSpbRej =
+        (ignore (Wav.decode imaSpbBomb); false)
+        handle Wav.WavError {code = Wav.InvalidFmt, ...} => true | _ => false
+
+      val imaFactZero = Riff.encode {kind = Riff.Riff32, formType = "WAVE", ds64 = NONE, chunks = [
+        {fourcc = "fmt ", data = Word8Vector.fromList [
+          0wx11, 0w0, 0w1, 0w0, 0wx40, 0wx1F, 0w0, 0w0, 0wx40, 0wx1F, 0w0, 0w0,
+          0w8, 0w0, 0w4, 0w0, 0w2, 0w0, 0w9, 0w0
+        ]},
+        {fourcc = "fact", data = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]},
+        {fourcc = "data", data = Word8Vector.tabulate (80, fn _ => 0w0)}
+      ]}
+      val factZeroDec = Wav.decode imaFactZero
+
+      val badImaOptsRej =
+        (ignore (Wav.encodeWith {container = NONE, encoding = Wav.ImaAdpcm, extensible = NONE, blockAlign = SOME 7, emitPeak = false, metadata = Wav.defaultMetadata} clip); false)
+        handle Wav.WavError {code = Wav.InvalidFmt, ...} => true | _ => false
+
+      val rifxWave = Riff.encode {kind = Riff.Rifx32, formType = "WAVE", ds64 = NONE, chunks = []}
+      val rifxRej =
+        (ignore (Wav.decode rifxWave); false)
+        handle Wav.WavError {code = Wav.InvalidHeader, ...} => true | _ => false
+
+      (* 5. Strict unaligned PCM rejected; WavStream strict rejects truncated data & lenient clamps *)
+      val unalignedPcm = Riff.encode {kind = Riff.Riff32, formType = "WAVE", ds64 = NONE, chunks = [
+        {fourcc = "fmt ", data = Word8Vector.fromList [0w1,0w0, 0w2,0w0, 0wx80,0wxBB,0w0,0w0, 0w0,0wxEE,0w2,0w0, 0w4,0w0, 0w16,0w0]},
+        {fourcc = "data", data = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]}
+      ]}
+      val unalignedRej =
+        (ignore (Wav.decodeWithLimits Wav.strictLimits unalignedPcm); false)
+        handle Wav.WavError {code = Wav.TruncatedData, ...} => true | _ => false
+
+      val pTrunc = OS.FileSys.tmpName () ^ "_trunc.wav"
+      val forged4G = Word8Vector.fromList [
+        0wx52, 0wx49, 0wx46, 0wx46, 0wxFF, 0wxFF, 0wxFF, 0wxFF, 0wx57, 0wx41, 0wx56, 0wx45,
+        0wx66, 0wx6D, 0wx74, 0wx20, 0wx10, 0wx00, 0wx00, 0wx00,
+        0wx01, 0wx00, 0wx02, 0wx00, 0wx80, 0wxBB, 0wx00, 0wx00, 0wx00, 0wxEE, 0wx02, 0wx00, 0wx04, 0wx00, 0wx10, 0wx00,
+        0wx64, 0wx61, 0wx74, 0wx61, 0wxFF, 0wxFF, 0wxFF, 0wxFF, 0wx00, 0wx00, 0wx00, 0wx00
+      ]
+      val () =
+        let val os = BinIO.openOut pTrunc
+        in (BinIO.output (os, forged4G); BinIO.closeOut os) handle ex => ((BinIO.closeOut os handle _ => ()); raise ex) end
+      val streamStrictTruncRej =
+        (let val r = WavStream.openReader Wav.strictLimits pTrunc in WavStream.closeReader r; false end)
+        handle Wav.WavError {code = Wav.TruncatedData, ...} => true | _ => false
+      val streamLenientClamped =
+        let
+          val r = WavStream.openReader Wav.defaultLimits pTrunc
+          val rem = WavStream.framesRemaining r
+          val () = WavStream.closeReader r
+        in rem = IntInf.fromInt 1 end
+      val () = (OS.FileSys.remove pTrunc handle _ => ())
+
+      (* 6. Many cues + adtl O(C+S) merge roundtrip *)
+      val manyCues : Wav.cue_point list =
+        List.tabulate (256, fn i => {
+          id = i + 1, position = i * 4, dataChunkId = "data",
+          chunkStart = 0, blockStart = 0, sampleOffset = i * 4,
+          label = SOME ("M" ^ Int.toString i), note = SOME ("N" ^ Int.toString i), sampleLength = SOME 4
+        })
+      val cueWav = Wav.encodeWith {
+        container = NONE, encoding = Wav.Pcm, extensible = NONE, blockAlign = NONE, emitPeak = false,
+        metadata = {
+          info = NONE, bext = NONE, cues = manyCues, sampler = NONE, instrument = NONE,
+          peak = NONE, ixml = NONE, axml = NONE, xmp = NONE, id3 = NONE, rawChunks = []
+        }
+      } clip
+      val cueDoc = Wav.decodeDocumentWithLimits Wav.strictLimits cueWav
+    in
+      check ("RF64 updateMetadata shrinking and growing passes strictLimits with bit-exact audio",
+             #container (#header shrunkDoc) = Wav.Rf64Wave
+             andalso #container (#header grownDoc) = Wav.Rf64Wave
+             andalso Audio.toCompactBytes (#audio shrunkDoc) = Audio.toCompactBytes clip
+             andalso Audio.toCompactBytes (#audio grownDoc) = Audio.toCompactBytes clip);
+      check ("WAVEFORMATEXTENSIBLE 12-bit-in-16 masks dirty LSB padding bits and BWF v2 preserves NONE loudness",
+             dirty12Masked andalso #bext (#metadata bextDoc) = SOME bextV2None);
+      check ("ADPCM samplesPerBlock bomb, fact=0 cap, invalid encode blockAlign, and RIFX are handled safely",
+             imaSpbRej andalso Audio.frameCount factZeroDec = 0 andalso badImaOptsRej andalso rifxRej);
+      check ("Strict unaligned PCM rejected; WavStream enforces truncation in strict mode and clamps in lenient mode",
+             unalignedRej andalso streamStrictTruncRej andalso streamLenientClamped);
+      check ("256 cue points + LIST/adtl O(C+S) merge roundtrips losslessly",
+             #cues (#metadata cueDoc) = manyCues)
+    end
+
   val tests =
     Test.describe "wav/wav_codecs_and_meta"
       [Test.it "all-encodings-and-extensible" testAllEncodingsAndExtensible,
-       Test.it "full-metadata-surgical-update-and-stream" testFullMetadataSurgicalUpdateAndStream]
+       Test.it "full-metadata-surgical-update-and-stream" testFullMetadataSurgicalUpdateAndStream,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure WavCodecsAndMetaMain = Main (struct val name = "wav/wav_codecs_and_meta" val tests = WavCodecsAndMetaTests.tests end)

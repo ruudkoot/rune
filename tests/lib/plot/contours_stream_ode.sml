@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math/float stats/core image font draw plot *)
+(* libraries: test/unit color geom2d math/float stats/core image font draw viz plot *)
 (* Unit tests for asymptotic-decider Marching Squares saddle disambiguation
    (f(x, y) = x * y), filled contours with inline labels and colorbar,
    quiver2d, Jobard-Lefer streamlines, ODE direction fields & phase portraits,
@@ -253,11 +253,189 @@ struct
           end
     end
 
+  fun testEdgeCasesSaddleScaleStreamQuiverAndComplex () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+
+      (* 1. Shift/scale-invariant asymptotic decider:
+            1e12 + clamp(x*y, -0.25, 0.25) on 3x3 grid [-1.5, 1.5]^2.
+            With levels = 3 (2 interior dividing lines at 1e12 - 1/12 and 1e12 + 1/12),
+            the center cell [-0.5, 0.5]^2 must contain segments in BOTH x*y > 0 AND x*y < 0
+            (catastrophic cancellation in naive f00*f11 - f10*f01 put all center segments in x*y > 0). *)
+      val cfOffsetSaddle = Plot.compile book (Plot.single (
+        Plot.withXLim (~1.5, 1.5) (
+          Plot.withYLim (~1.5, 1.5) (
+            Plot.plot2d [
+              Plot.contour2d ({
+                xRange = (~1.5, 1.5), yRange = (~1.5, 1.5),
+                grid = (3, 3), levels = 3, filled = false, showLabels = false
+              }, fn (x, y) => 1.0e12 + Real.max (~0.25, Real.min (0.25, x * y)))
+            ]))))
+      val pvOff = Vector.sub (#panels2d cfOffsetSaddle, 0)
+      fun collectClippedSegs (n : Draw.node) : (G2.point * G2.point) list =
+        case n of
+          Draw.Clip {child, ...} => collectCurveSegments child
+        | Draw.Tagged {child, ...} => collectClippedSegs child
+        | Draw.Group ns => List.concat (List.map collectClippedSegs ns)
+        | Draw.Transform (_, c) => collectClippedSegs c
+        | Draw.Opacity (_, c) => collectClippedSegs c
+        | _ => []
+      val offSegs = collectClippedSegs (#root (#scene cfOffsetSaddle))
+      val (posCenter, negCenter) = List.foldl (fn ((a, b), (pc, nc)) =>
+        let val mid = G2.lerpPt 0.5 (a, b)
+        in
+          case #screenToData pvOff mid of
+            SOME (x, y) =>
+              if Real.abs x < 0.5 andalso Real.abs y < 0.5 then
+                if x * y > 0.0 then (pc + 1, nc)
+                else if x * y < 0.0 then (pc, nc + 1)
+                else (pc, nc)
+              else (pc, nc)
+          | NONE => (pc, nc)
+        end) (0, 0) offSegs
+
+      (* Extreme-scale implicit saddles at 1e-20 and 1e20 *)
+      val cfTinySaddle = Plot.compile book (Plot.single (
+        Plot.withXLim (~1.5, 1.5) (
+          Plot.withYLim (~1.5, 1.5) (
+            Plot.plot2d [
+              Plot.implicit2d ({xRange = (~1.5, 1.5), yRange = (~1.5, 1.5), grid = (3, 3)},
+                fn (x, y) => 1.0e~20 * (x * y - 0.1))
+            ]))))
+      val pvTinyS = Vector.sub (#panels2d cfTinySaddle, 0)
+      val tinySaddleSegs = collectTaggedCurveSegs (#root (#scene cfTinySaddle))
+      val tinySaddleOk =
+        not (List.null tinySaddleSegs) andalso
+        List.all (fn (a, b) =>
+          case #screenToData pvTinyS (G2.lerpPt 0.5 (a, b)) of
+            SOME (x, y) => x * y > 0.0
+          | NONE => false) tinySaddleSegs
+
+      val cfHugeSaddle = Plot.compile book (Plot.single (
+        Plot.withXLim (~1.5, 1.5) (
+          Plot.withYLim (~1.5, 1.5) (
+            Plot.plot2d [
+              Plot.implicit2d ({xRange = (~1.5, 1.5), yRange = (~1.5, 1.5), grid = (3, 3)},
+                fn (x, y) => 1.0e20 * (x * y + 0.1))
+            ]))))
+      val pvHugeS = Vector.sub (#panels2d cfHugeSaddle, 0)
+      val hugeSaddleSegs = collectTaggedCurveSegs (#root (#scene cfHugeSaddle))
+      val hugeSaddleOk =
+        not (List.null hugeSaddleSegs) andalso
+        List.all (fn (a, b) =>
+          case #screenToData pvHugeS (G2.lerpPt 0.5 (a, b)) of
+            SOME (x, y) => x * y < 0.0
+          | NONE => false) hugeSaddleSegs
+
+      (* 2. NaN-masked contour cells, flat plateau, and inverted ranges *)
+      val cfNanContour = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.contour2d ({
+          xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+          grid = (20, 20), levels = 6, filled = true, showLabels = false
+        }, fn (x, y) => if x * x + y * y < 0.3 then nan else x * x + y * y)
+      ]))
+      val cfFlatContour = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.contour2d ({
+          xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+          grid = (12, 12), levels = 5, filled = true, showLabels = true
+        }, fn _ => 5.0)
+      ]))
+      val cfInvContour = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.contour2d ({
+          xRange = (2.0, ~2.0), yRange = (2.0, ~2.0),
+          grid = (16, 16), levels = 4, filled = false, showLabels = false
+        }, fn (x, y) => x * x + y * y)
+      ]))
+
+      (* 3. Streamlines on extreme scales (1e-15, 1e20), sink (-x,-y), zero field *)
+      val cfStreamTiny = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.stream2d ({xRange = (~2.0, 2.0), yRange = (~2.0, 2.0), density = 0.8},
+          fn (x, y) => (~1.0e~15 * y, 1.0e~15 * x))
+      ]))
+      val cfStreamHuge = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.stream2d ({xRange = (~2.0, 2.0), yRange = (~2.0, 2.0), density = 0.8},
+          fn (x, y) => (~1.0e20 * y, 1.0e20 * x))
+      ]))
+      val cfStreamSink = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.stream2d ({xRange = (~2.0, 2.0), yRange = (~2.0, 2.0), density = 0.8},
+          fn (x, y) => (~x, ~y))
+      ]))
+      val cfStreamZero = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.stream2d ({xRange = (~2.0, 2.0), yRange = (~2.0, 2.0), density = 0.8},
+          fn _ => (0.0, 0.0))
+      ]))
+
+      (* 4. Quiver on extreme scales (1e-15, 1e20), zero/NaN mix, and Log10 scale *)
+      val cfQuivExtreme = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.quiver2d ({xRange = (~1.0, 1.0), yRange = (~1.0, 1.0), grid = (6, 6)},
+          fn (x, y) =>
+            if Real.abs x < 0.25 then (nan, 0.0)
+            else (~1.0e~15 * y, 1.0e~15 * x))
+      ]))
+      val cfQuivLog = Plot.compile book (Plot.single (
+        Plot.withXScale VizScale.Log10 (
+          Plot.withYScale VizScale.Log10 (
+            Plot.plot2d [
+              Plot.quiver2d ({xRange = (1.0, 100.0), yRange = (1.0, 100.0), grid = (6, 6)},
+                fn (x, y) => (x, y))
+            ]))))
+
+      (* 5. Complex domain overflow (1.5e308, 1.5e308) and Reverse X orientation *)
+      val cfDomOverflow = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.complexDomain ({
+          reRange = (~1.0, 1.0), imRange = (~1.0, 1.0),
+          grid = (9, 9), phaseContours = true, modContours = true
+        }, fn _ => Complex.rect (1.5e308, 1.5e308))
+      ]))
+      val cfDomRev = Plot.compile book (Plot.single (
+        Plot.withXScale (VizScale.Reverse VizScale.Linear) (
+          Plot.plot2d [
+            Plot.complexDomain ({
+              reRange = (~3.0, 3.0), imRange = (~3.0, 3.0),
+              grid = (61, 61), phaseContours = false, modContours = false
+            }, fn z => Complex.sub (z, Complex.one))
+          ])))
+      val revDomOk =
+        case findFirstRaster (#root (#scene cfDomRev)) of
+          NONE => false
+        | SOME im =>
+            let
+              fun oklchL (px, py) =
+                let val (r, g, b, _) = Image.getRgba8 (im, px, py)
+                in #l (Color.toOklch (Color.fromRgb8 (Word8.toInt r, Word8.toInt g, Word8.toInt b))) end
+            in
+              (* Under Reverse X, z = +1 is on the LEFT (px = 20), z = -1 on the RIGHT (px = 40) *)
+              oklchL (20, 30) < 0.25 andalso oklchL (40, 30) > 0.45
+            end
+    in
+      check ("Large-offset 1e12 saddle resolves both Q1/Q3 and Q2/Q4 branches without cancellation",
+        posCenter >= 2 andalso negCenter >= 2);
+      check ("Extreme-scale 1e-20 and 1e20 saddles resolve exact topology",
+        tinySaddleOk andalso hugeSaddleOk);
+      check ("NaN-masked, flat-plateau, and inverted-range contours compile cleanly",
+        Vector.length (#panels2d cfNanContour) = 1
+        andalso Vector.length (#panels2d cfFlatContour) = 1
+        andalso not (List.null (collectClippedSegs (#root (#scene cfInvContour)))));
+      check ("Streamlines handle 1e-15, 1e20, sink (-x,-y), and zero-velocity fields cleanly",
+        List.length (collectClippedSegs (#root (#scene cfStreamTiny))) >= 30
+        andalso List.length (collectClippedSegs (#root (#scene cfStreamHuge))) >= 30
+        andalso List.length (collectClippedSegs (#root (#scene cfStreamSink))) >= 20
+        andalso List.null (collectClippedSegs (#root (#scene cfStreamZero))));
+      check ("Quiver handles 1e-15 mixed with NaN and Log10 axes cleanly",
+        List.length (collectClippedSegs (#root (#scene cfQuivExtreme))) >= 20
+        andalso List.length (collectClippedSegs (#root (#scene cfQuivLog))) >= 20);
+      check ("Complex domain handles 1.5e308 overflow without Overflow exception and obeys Reverse X",
+        Option.isSome (findFirstRaster (#root (#scene cfDomOverflow)))
+        andalso revDomOk)
+    end
+
   val tests =
     Test.describe "plot/contours-stream-ode"
       [Test.it "asymptotic-decider-saddle-topology" testAsymptoticDeciderSaddleTopology,
        Test.it "filled-contours-streamlines-and-ode" testFilledContoursStreamlinesAndOde,
-       Test.it "complex-oklch-domain-coloring" testComplexDomainColoring]
+       Test.it "complex-oklch-domain-coloring" testComplexDomainColoring,
+       Test.it "edge-cases-saddle-scale-stream-quiver-complex" testEdgeCasesSaddleScaleStreamQuiverAndComplex]
 end
 
 structure PlotContoursStreamOdeTestsMain =

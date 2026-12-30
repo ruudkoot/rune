@@ -11,7 +11,7 @@ numbers and lengths, adversarial resource limits, and `ByteBuf` wire encoding.
 
 | Signature |  |
 | --- | --- |
-| [`PROTO_WIRE`](sig/PROTO_WIRE.md) | Bounded pure-SML Protobuf v2/v3 wire-format codec supporting in-memory slices, O(1)-memory `ByteSource` streaming, ZigZag signed integers, packed repeated fields, 31-bit-safe `IntInf.int` tags/lengths, and wire encoding. |
+| [`PROTO_WIRE`](sig/PROTO_WIRE.md) | Bounded pure-SML Protobuf v2/v3 wire-format codec over slices and streams. |
 
 ---
 

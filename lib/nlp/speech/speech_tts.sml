@@ -263,6 +263,8 @@ struct
       val itemVec = Vector.fromList items
       val frameMs = 5.0
       val totalDurRef = ref 0.0
+      val sr = #sampleRate v
+      val frameLen = Int.max (1, (sr * 5) div 1000)
       val itemFrames =
         Vector.tabulate (nItems, fn idx =>
           let
@@ -273,7 +275,8 @@ struct
                 SpeechPhoneme.Primary => 1.12
               | SpeechPhoneme.Secondary => 1.05
               | SpeechPhoneme.Unstressed => 1.0
-            val rate = Real.max (0.1, #speakingRate v * #rateMul it)
+            val rawRateMul = if Real.isFinite (#rateMul it) then #rateMul it else 1.0
+            val rate = Real.max (0.1, #speakingRate v * rawRateMul)
             val durMs = (#durMs tgt * stressDurMul) / rate
             val nF = Int.max (2, Real.round (durMs / frameMs))
           in
@@ -281,7 +284,10 @@ struct
             nF
           end)
 
-      val totalFrames = Vector.foldl op + 0 itemFrames
+      val totalFramesInf = Vector.foldl (fn (nf, acc) => IntInf.+ (acc, IntInf.fromInt nf)) (IntInf.fromInt 0) itemFrames
+      val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+        IntInf.* (totalFramesInf, IntInf.fromInt frameLen))
+      val totalFrames = IntInf.toInt totalFramesInf
       val framesArr = Array.array (Int.max (1, totalFrames), {
         f0 = #basePitchHz v, av = 0.0, af = 0.0, ah = 0.0,
         f1 = 500.0, b1 = 100.0, f2 = 1500.0, b2 = 120.0, f3 = 2500.0, b3 = 160.0,
@@ -301,15 +307,21 @@ struct
             val nF = Vector.sub (itemFrames, idx)
             val baseF0 =
               case #pitchHzOverride it of
-                SOME hz => hz
+                SOME hz => if Real.isFinite hz then Real.max (40.0, Real.min (500.0, hz)) else #basePitchHz v
               | NONE => #basePitchHz v
-            val semiMul = Math.pow (2.0, #pitchSemitones it / 12.0)
+            val pitchSemiSafe =
+              if Real.isFinite (#pitchSemitones it) then Real.max (~48.0, Real.min (48.0, #pitchSemitones it))
+              else 0.0
+            val semiMul = Math.pow (2.0, pitchSemiSafe / 12.0)
             val stressBoost =
               case #stress ph of
                 SpeechPhoneme.Primary => 0.16 * #pitchRange v
               | SpeechPhoneme.Secondary => 0.08 * #pitchRange v
               | SpeechPhoneme.Unstressed => 0.0
-            val volLin = Math.pow (10.0, #volumeDb it / 20.0)
+            val volDbSafe =
+              if Real.isFinite (#volumeDb it) then Real.max (~96.0, Real.min (40.0, #volumeDb it))
+              else 0.0
+            val volLin = Math.pow (10.0, volDbSafe / 20.0)
             val isStop = #manner (#features ph) = SpeechPhoneme.Stop
                          orelse #manner (#features ph) = SpeechPhoneme.Affricate
 
@@ -418,8 +430,9 @@ struct
       val srR = Real.fromInt sr
       val frameLen = Int.max (1, (sr * 5) div 1000)
       val nFrames = Vector.length frames
-      val totalSamples = nFrames * frameLen
-      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalSamples)
+      val totalSamplesInf = IntInf.* (IntInf.fromInt nFrames, IntInf.fromInt frameLen)
+      val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default), totalSamplesInf)
+      val totalSamples = IntInf.toInt totalSamplesInf
 
       val outArr = RealArray.array (totalSamples, 0.0)
       val epochsRev = ref ([] : int list)
@@ -651,6 +664,16 @@ struct
       case StringMap.find (!(#units bank), key) of
         SOME u =>
           if Audio.sampleRate (#audio u) = sr then u
+          else if Audio.frameCount (#audio u) = 0 then
+            let
+              val emptyA = Audio.silence {
+                frames = 0, sampleRate = sr, format = Audio.F32,
+                layout = Audio.Mono, packing = Audio.Interleaved
+              }
+            in
+              {leftIpa = #leftIpa u, rightIpa = #rightIpa u, audio = emptyA,
+               epochFrames = Vector.fromList [], boundaryFrame = 0}
+            end
           else
             let
               val oldSr = Audio.sampleRate (#audio u)
@@ -676,6 +699,7 @@ struct
       val inN = Audio.frameCount inAudio
       val inSamples = RealVector.tabulate (inN, fn i => Audio.getSampleF64 (inAudio, i, 0))
       val outN = Int.max (16, Real.round (Real.fromInt inN / speakingRate))
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, outN)
       val outArr = RealArray.array (outN, 0.0)
       val weightArr = RealArray.array (outN, 0.0)
       val epochs = #epochFrames u
@@ -874,12 +898,23 @@ struct
 
       (* Crossfade adjacent diphone chunks over a short 8 ms overlap. *)
       val fadeN = Int.max (1, (sr * 8) div 1000)
-      val totalLen =
-        case renderedChunks of
-          [] => 0
-        | c :: cs =>
-            RealVector.length c + List.foldl (fn (x, acc) => acc + Int.max (1, RealVector.length x - fadeN)) 0 cs
-      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalLen)
+      val totalLenInf =
+        let
+          fun calc ([], offsetInf, _) = offsetInf
+            | calc (c :: rest, offsetInf, isFirst) =
+                let
+                  val cnInf = IntInf.fromInt (RealVector.length c)
+                  val ovInf =
+                    if isFirst then IntInf.fromInt 0
+                    else IntInf.min (IntInf.fromInt fadeN, IntInf.min (offsetInf, cnInf))
+                in
+                  calc (rest, IntInf.+ (IntInf.- (offsetInf, ovInf), cnInf), false)
+                end
+        in
+          calc (renderedChunks, IntInf.fromInt 0, true)
+        end
+      val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default), totalLenInf)
+      val totalLen = IntInf.toInt totalLenInf
       val outArr = RealArray.array (Int.max (1, totalLen), 0.0)
 
       fun concatChunks (chunks : RealVector.vector list, offset : int, isFirst : bool) =
@@ -948,12 +983,19 @@ struct
       val lex = SpeechG2p.defaultLexicon ()
       val sil = valOf (SpeechPhoneme.lookupIpa "_")
 
+      fun isFemaleVoice (voiceOpt : SpeechSsml.voice_attrs option) : bool =
+        case Option.mapPartial #gender voiceOpt of
+          SOME g => String.map Char.toLower g = "female"
+        | NONE => false
+
       fun segToItems (seg : SpeechSsml.segment) : synth_item list =
         case seg of
           SpeechSsml.PauseSegment {durationMs} =>
             if durationMs <= 0 then []
             else
               let
+                val estSamplesInf = IntInf.div (IntInf.* (IntInf.fromInt durationMs, IntInf.fromInt (#sampleRate v)), IntInf.fromInt 1000)
+                val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default), estSamplesInf)
                 val count = Int.max (1, (durationMs + 70) div 140)
                 val baseDur = 140.0 * Real.fromInt count
                 val rateAdj = (baseDur / Real.fromInt durationMs) / #speakingRate v
@@ -969,9 +1011,8 @@ struct
         | SpeechSsml.PhonemeSegment {phonemes, prosody} =>
             let
               val pitchAdj =
-                case Option.mapPartial #gender (#voice prosody) of
-                  SOME "female" => #pitchSemitones prosody + 7.0
-                | _ => #pitchSemitones prosody
+                if isFemaleVoice (#voice prosody) then #pitchSemitones prosody + 7.0
+                else #pitchSemitones prosody
             in
               makeItems (phonemes, #rate prosody, pitchAdj, #pitchHz prosody, #volumeDb prosody)
             end
@@ -979,9 +1020,8 @@ struct
             let
               val ps = SpeechG2p.textToPhonemes lex text
               val pitchAdj =
-                case Option.mapPartial #gender (#voice prosody) of
-                  SOME "female" => #pitchSemitones prosody + 7.0
-                | _ => #pitchSemitones prosody
+                if isFemaleVoice (#voice prosody) then #pitchSemitones prosody + 7.0
+                else #pitchSemitones prosody
             in
               makeItems (ps, #rate prosody, pitchAdj, #pitchHz prosody, #volumeDb prosody)
             end

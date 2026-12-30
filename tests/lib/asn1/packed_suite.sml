@@ -236,12 +236,127 @@ struct
         Asn1Codec.equal (Asn1Jer.decode tgt jerOut, v))
     end
 
+  fun testOerPerAuditRegressions () =
+    let
+      fun raisesAny f = (ignore (f ()); false) handle Asn1Pos.Asn1Error _ => true
+      val sch = Asn1Schema.compileString Asn1Config.der (
+        "AuditMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n" ^
+        "  U8 ::= INTEGER (0..255)\n" ^
+        "  S8 ::= INTEGER (-128..127)\n" ^
+        "  Color ::= ENUMERATED { red(0), green(1), blue(2) }\n" ^
+        "  TwoChars ::= SEQUENCE { flag BOOLEAN, code IA5String (SIZE (2)) }\n" ^
+        "  FixedOct ::= OCTET STRING (SIZE (4))\n" ^
+        "  FixedBits ::= BIT STRING (SIZE (5))\n" ^
+        "  NamedFlags ::= BIT STRING { a(0), b(1), c(2) }\n" ^
+        "  BoundedNamedFlags ::= BIT STRING { a(0), b(1) } (SIZE (4..8))\n" ^
+        "  BigBits ::= BIT STRING\n" ^
+        "  BigIa5 ::= IA5String\n" ^
+        "  BigBools ::= SEQUENCE OF BOOLEAN\n" ^
+        "  WithDef ::= SEQUENCE { a INTEGER (0..15) DEFAULT 3, b BOOLEAN }\n" ^
+        "  SetU8 ::= SET OF U8\n" ^
+        "  ExtGrp ::= SEQUENCE { base INTEGER (0..15), ..., [[ g1 INTEGER (0..255), g2 BOOLEAN OPTIONAL ]] }\n" ^
+        "  NoM ::= IA5String (FROM (\"A\"..\"Z\" EXCEPT \"M\") ^ SIZE (1..4))\n" ^
+        "  BmpT ::= BMPString (SIZE (1))\n" ^
+        "  TimeT ::= TIME\n" ^
+        "END\n"
+      )
+      fun t nm = {schema = sch, typeName = nm}
+      (* OER/COER fixed-width range checks & canonical rejections *)
+      val () = check ("COER rejects U8 = 300 on encode",
+                      raisesAny (fn () => Asn1Codec.encodeCoer (t "U8") (Asn1Codec.VInt (IntInf.fromInt 300))))
+      val () = check ("COER rejects S8 = 200 and ~200 on encode",
+                      raisesAny (fn () => Asn1Codec.encodeCoer (t "S8") (Asn1Codec.VInt (IntInf.fromInt 200)))
+                      andalso raisesAny (fn () => Asn1Codec.encodeCoer (t "S8") (Asn1Codec.VInt (IntInf.fromInt ~200))))
+      val () = check ("COER rejects non-minimal long ENUMERATED 81 01",
+                      raisesAny (fn () => Asn1Codec.decodeCoer (t "Color") (valOf (Hex.decode "8101"))))
+      val () = check ("COER rejects out-of-order SET OF (01 02 14 0A)",
+                      raisesAny (fn () => Asn1Codec.decodeCoer (t "SetU8") (valOf (Hex.decode "0102140A"))))
+      val () = check ("COER rejects non-zero preamble pad bits in WithDef",
+                      raisesAny (fn () => Asn1Codec.decodeCoer (t "WithDef") (valOf (Hex.decode "01FF"))))
+      val () = check ("COER rejects explicitly encoded DEFAULT in WithDef",
+                      raisesAny (fn () => Asn1Codec.decodeCoer (t "WithDef") (valOf (Hex.decode "8003FF"))))
+      val () = check ("COER rejects non-zero trailing pad bits in FixedBits",
+                      raisesAny (fn () => Asn1Codec.decodeCoer (t "FixedBits") (valOf (Hex.decode "A9"))))
+
+      (* APER X.691 s30.5.7(a): IA5String(SIZE(2)) has ub*b2 = 16 <= 16 -> NOT octet aligned! *)
+      val twoVal = Asn1Codec.VSequence {
+        fields = [("flag", Asn1Codec.VBool true), ("code", Asn1Codec.VString "AB")],
+        unknownExtensions = []
+      }
+      val twoAper = Asn1Codec.encodeAper (t "TwoChars") twoVal
+      (* 1 bit (1) + 16 bits (0x41, 0x42) = 17 bits -> 3 bytes (NOT 4 bytes with 7-bit alignment pad)! *)
+      val () = check ("APER IA5String(SIZE(2)) is NOT aligned (17 bits = 3 bytes) and roundtrips",
+                      Word8Vector.length twoAper = 3
+                      andalso Asn1Codec.equal (Asn1Codec.decodeAper (t "TwoChars") twoAper, twoVal))
+
+      (* PER fixed-size validation on encode *)
+      val () = check ("UPER rejects wrong-length fixed OCTET STRING and BIT STRING",
+                      raisesAny (fn () => Asn1Codec.encodeUper (t "FixedOct") (Asn1Codec.VOctetString (valOf (Hex.decode "AABB"))))
+                      andalso raisesAny (fn () => Asn1Codec.encodeUper (t "FixedBits")
+                                           (Asn1Codec.VBitString {bytes = Word8Vector.fromList [0wx80], unusedBits = 5})))
+
+      (* PER & COER extension addition group [[ g1, g2 ]] roundtrip *)
+      val egVal = Asn1Codec.VSequence {
+        fields = [("base", Asn1Codec.VInt (IntInf.fromInt 5)),
+                  ("g1", Asn1Codec.VInt (IntInf.fromInt 42)),
+                  ("g2", Asn1Codec.VBool true)],
+        unknownExtensions = []
+      }
+      val () = check ("COER/UPER/APER extension addition group [[ g1, g2 ]] roundtrips",
+                      Asn1Codec.equal (Asn1Codec.decodeCoer (t "ExtGrp") (Asn1Codec.encodeCoer (t "ExtGrp") egVal), egVal)
+                      andalso Asn1Codec.equal (Asn1Codec.decodeUper (t "ExtGrp") (Asn1Codec.encodeUper (t "ExtGrp") egVal), egVal)
+                      andalso Asn1Codec.equal (Asn1Codec.decodeAper (t "ExtGrp") (Asn1Codec.encodeAper (t "ExtGrp") egVal), egVal))
+
+      (* PER 16K fragmentation on BIT STRING, IA5String, and SEQUENCE OF *)
+      val bigBitVal = Asn1Codec.VBitString {
+        bytes = Word8Vector.tabulate (2500, fn i =>
+          if i = 2499 then Word8.andb (Word8.fromInt (i mod 256), 0wxF8)
+          else Word8.fromInt (i mod 256)),
+        unusedBits = 3
+      }
+      val bigIa5Val = Asn1Codec.VString (CharVector.tabulate (18000, fn i => chr (65 + (i mod 26))))
+      val bigBoolList = Asn1Codec.VSequenceOf (List.tabulate (17000, fn i => Asn1Codec.VBool (i mod 3 = 0)))
+      val () = check ("UPER & APER 20,000-bit fragmented BIT STRING roundtrips",
+                      Asn1Codec.equal (Asn1Codec.decodeUper (t "BigBits") (Asn1Codec.encodeUper (t "BigBits") bigBitVal), bigBitVal)
+                      andalso Asn1Codec.equal (Asn1Codec.decodeAper (t "BigBits") (Asn1Codec.encodeAper (t "BigBits") bigBitVal), bigBitVal))
+      val () = check ("UPER & APER 18,000-char fragmented IA5String roundtrips",
+                      Asn1Codec.equal (Asn1Codec.decodeUper (t "BigIa5") (Asn1Codec.encodeUper (t "BigIa5") bigIa5Val), bigIa5Val)
+                      andalso Asn1Codec.equal (Asn1Codec.decodeAper (t "BigIa5") (Asn1Codec.encodeAper (t "BigIa5") bigIa5Val), bigIa5Val))
+      val () = check ("UPER 17,000-elem fragmented SEQUENCE OF roundtrips",
+                      Asn1Codec.equal (Asn1Codec.decodeUper (t "BigBools") (Asn1Codec.encodeUper (t "BigBools") bigBoolList), bigBoolList))
+
+      (* PER FROM with EXCEPT + intersection, CPER DEFAULT rejection, BMPString surrogate rejection, TIME *)
+      val () = check ("UPER FROM (A..Z EXCEPT M) ^ SIZE(1..4) roundtrips 'AZ' and rejects 'AM'",
+                      Asn1Codec.equal (Asn1Codec.decodeUper (t "NoM") (Asn1Codec.encodeUper (t "NoM") (Asn1Codec.VString "AZ")),
+                                       Asn1Codec.VString "AZ")
+                      andalso raisesAny (fn () => Asn1Codec.encodeUper (t "NoM") (Asn1Codec.VString "AM")))
+      val () = check ("CUPER rejects explicitly encoded DEFAULT value",
+                      raisesAny (fn () => Asn1Codec.decodeCuper (t "WithDef")
+                                   (Asn1Codec.encodeUper (t "WithDef")
+                                     (Asn1Codec.VSequence {fields = [("a", Asn1Codec.VInt (IntInf.fromInt 3)), ("b", Asn1Codec.VBool true)],
+                                                           unknownExtensions = []}))))
+      val () = check ("UPER rejects surrogate U+D800 in BMPString",
+                      raisesAny (fn () => Asn1Codec.decodeUper (t "BmpT") (valOf (Hex.decode "D800"))))
+      val () = check ("UPER NamedBitList SIZE (4..8) strips trailing zeros only down to lower bound 4",
+                      let
+                        val bnfIn = Asn1Codec.VBitString {bytes = Word8Vector.fromList [0wx80], unusedBits = 2}
+                        val bnfExp = Asn1Codec.VBitString {bytes = Word8Vector.fromList [0wx80], unusedBits = 4}
+                        val enc = Asn1Codec.encodeUper (t "BoundedNamedFlags") bnfIn
+                      in Asn1Codec.equal (Asn1Codec.decodeUper (t "BoundedNamedFlags") enc, bnfExp) end)
+      val () = check ("COER & UPER handle TIME (Universal 14)",
+                      Asn1Codec.equal (Asn1Codec.decodeCoer (t "TimeT") (Asn1Codec.encodeCoer (t "TimeT") (Asn1Codec.VString "2026-12-12")),
+                                       Asn1Codec.VString "2026-12-12")
+                      andalso Asn1Codec.equal (Asn1Codec.decodeUper (t "TimeT") (Asn1Codec.encodeUper (t "TimeT") (Asn1Codec.VString "2026-12-12")),
+                                               Asn1Codec.VString "2026-12-12"))
+    in () end
+
   val suite = Test.describe "asn1/packed" [
     Test.it "all-12-transfer-syntaxes-and-transcode" testAllTransferSyntaxesAndTranscode,
     Test.it "oer-fixed-width-and-quantity" testOerFixedWidthAndQuantity,
     Test.it "per-fragmentation-and-extensions" testPerFragmentationAndExtChoice,
     Test.it "jer-xer-real-strict-formatting" testJerXerRealStrictFormatting,
-    Test.it "xer-jer-31bit-overflow-guards" testXerJerHugeTagAndBitBound
+    Test.it "xer-jer-31bit-overflow-guards" testXerJerHugeTagAndBitBound,
+    Test.it "oer-per-audit-regressions" testOerPerAuditRegressions
   ]
 end
 

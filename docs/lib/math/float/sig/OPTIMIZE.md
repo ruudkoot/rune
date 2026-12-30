@@ -21,8 +21,9 @@ structure Optimize :> OPTIMIZE
 | --- | --- | --- |
 | [`Optimize`](../str/Optimize.md) |  | [lib/math/float/optimize.sml](../../../../../lib/math/float/optimize.sml) |
 
-Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate
-nonlinear optimization over [`real`](../../../basis/sig/REAL.md#val-fromint) and `real vector`, unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
+1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.
+
+Zero-tensor algorithms over [`real`](../../../basis/sig/REAL.md#val-fromint) and `real vector`, unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
 
 **Equivalents** SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,
 `minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`.

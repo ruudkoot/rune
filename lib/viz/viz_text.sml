@@ -96,13 +96,21 @@ struct
         val ay = if Real.isFinite anchorY then anchorY else 0.0
         val pos = G2.pt (#x origin - ax * w, #y origin - ay * h)
       in
-        Draw.Paragraph {
-          origin = pos,
-          paragraph = para,
-          paint = Draw.Solid color
-        }
+        if not (G2.isFinitePoint pos) then Draw.Empty
+        else
+          Draw.Paragraph {
+            origin = pos,
+            paragraph = para,
+            paint = Draw.Solid color
+          }
       end
 
   fun haloNode {haloColor : Color.t, haloWidthPt : real, node : Draw.node} : Draw.node =
-    Draw.labelHalo {haloColor = haloColor, haloWidthPt = haloWidthPt, node = node}
+    let
+      val safeW =
+        if Real.isFinite haloWidthPt then Real.min (1000.0, haloWidthPt)
+        else haloWidthPt
+    in
+      Draw.labelHalo {haloColor = haloColor, haloWidthPt = safeW, node = node}
+    end
 end

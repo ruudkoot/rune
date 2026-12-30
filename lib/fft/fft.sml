@@ -252,9 +252,16 @@ struct
 
   (* ---- Unboxed 1-D Axis Passes over RealArray (C128 / F64) ---- *)
 
-  fun c128ArrayAxisPass (ctx : string, forward : bool, nOpt : int option, ax : int,
-                         nm : norm, lim : FftError.limits)
-                        (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
+  fun toKernelNorm (nm : norm) : K.norm =
+    case nm of
+      Backward => K.Backward
+    | Ortho => K.Ortho
+    | Forward => K.Forward
+    | Unnormalized => K.Unnormalized
+
+  fun c128ArrayAxisPassPrebuilt (ctx : string, forward : bool, nOpt : int option, ax : int,
+                                 nm : norm, lim : FftError.limits, prebuilt : K.c128_plan option)
+                                (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
     let
       val (outerProd, inLen, innerProd) = splitShapeAround (shp, ax)
       val n = case nOpt of SOME v => v | NONE => inLen
@@ -270,7 +277,10 @@ struct
       val planOpt =
         case hookOpt of
           SOME _ => (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
-        | NONE => SOME (FftPlan.planC128WithLimits lim n)
+        | NONE =>
+            (case prebuilt of
+               SOME pl => SOME pl
+             | NONE => SOME (K.planC128WithLimits lim n))
     in
       if outElems = 0 then (outShp, RealVector.fromList [])
       else
@@ -361,14 +371,14 @@ struct
           | NONE =>
               let
                 val pl = valOf planOpt
-                val sc = FftPlan.allocScratch pl
-                val execOpts = {forward = forward, norm = nm}
+                val sc = K.allocScratch pl
+                val execOpts = {forward = forward, norm = toKernelNorm nm}
               in
                 if outerProd = 1 andalso innerProd = 1 then
                   let
                     val outArr = RealArray.array (2 * n, 0.0)
                     val () = copyRealsFromVec (srcVec, 0, outArr, 0, 2 * copyLen)
-                    val () = FftPlan.execC128InPlace (pl, sc) execOpts outArr
+                    val () = K.execC128InPlace (pl, sc) execOpts outArr
                   in
                     (outShp, RealArray.vector outArr)
                   end
@@ -385,7 +395,7 @@ struct
                         in
                           copyRealsFromVec (srcVec, srcBase, fiberArr, 0, 2 * copyLen);
                           zeroReals (fiberArr, 2 * copyLen, 2 * (n - copyLen));
-                          FftPlan.execC128InPlace (pl, sc) execOpts fiberArr;
+                          K.execC128InPlace (pl, sc) execOpts fiberArr;
                           copyRealsArr (fiberArr, 0, outArr, dstBase, 2 * n);
                           loopOuter (oIdx + 1)
                         end
@@ -407,7 +417,7 @@ struct
                                     end
                                 val () = gather 0
                                 val () = zeroReals (fiberArr, 2 * copyLen, 2 * (n - copyLen))
-                                val () = FftPlan.execC128InPlace (pl, sc) execOpts fiberArr
+                                val () = K.execC128InPlace (pl, sc) execOpts fiberArr
                                 fun scatter j =
                                   if j >= n then ()
                                   else
@@ -434,9 +444,13 @@ struct
         end
     end
 
-  fun rfftArrayAxisPass (ctx : string, conjOutput : bool, nOpt : int option, ax : int,
-                         nm : norm, lim : FftError.limits)
-                        (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
+  fun c128ArrayAxisPass (ctx : string, forward : bool, nOpt : int option, ax : int,
+                         nm : norm, lim : FftError.limits) =
+    c128ArrayAxisPassPrebuilt (ctx, forward, nOpt, ax, nm, lim, NONE)
+
+  fun rfftArrayAxisPassPrebuilt (ctx : string, conjOutput : bool, nOpt : int option, ax : int,
+                                 nm : norm, lim : FftError.limits, prebuilt : K.rfft_plan option)
+                                (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
     let
       val (outerProd, inLen, innerProd) = splitShapeAround (shp, ax)
       val n = case nOpt of SOME v => v | NONE => inLen
@@ -453,7 +467,10 @@ struct
       val planOpt =
         case hookOpt of
           SOME _ => (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
-        | NONE => SOME (FftPlan.planRfftWithLimits lim n)
+        | NONE =>
+            (case prebuilt of
+               SOME pl => SOME pl
+             | NONE => SOME (K.planRfftWithLimits lim n))
     in
       if outElems = 0 then (outShp, RealVector.fromList [])
       else
@@ -542,13 +559,13 @@ struct
           | NONE =>
               let
                 val pl = valOf planOpt
-                val sc = FftPlan.allocRfftScratch pl
-                val execOpts = {norm = nm}
+                val sc = K.allocRfftScratch pl
+                val execOpts = {norm = toKernelNorm nm}
               in
                 if outerProd = 1 andalso innerProd = 1 andalso n = inLen then
                   let
                     val outArr = RealArray.array (2 * half, 0.0)
-                    val () = FftPlan.execRfftInto (pl, sc) execOpts {src = srcVec, dst = outArr}
+                    val () = K.execRfftInto (pl, sc) execOpts {src = srcVec, dst = outArr}
                     val () = if conjOutput then conjRealArr (outArr, half) else ()
                   in
                     (outShp, RealArray.vector outArr)
@@ -567,8 +584,8 @@ struct
                         in
                           copyRealsFromVec (srcVec, srcBase, fiberArr, 0, copyLen);
                           zeroReals (fiberArr, copyLen, n - copyLen);
-                          FftPlan.execRfftInto (pl, sc) execOpts
-                            {src = RealArray.vector fiberArr, dst = dstFiber};
+                          K.execRfftArrayInto (pl, sc) execOpts
+                            {src = fiberArr, dst = dstFiber};
                           if conjOutput then conjRealArr (dstFiber, half) else ();
                           copyRealsArr (dstFiber, 0, outArr, dstBase, 2 * half);
                           loopOuter (oIdx + 1)
@@ -588,8 +605,8 @@ struct
                                   )
                                 val () = gather 0
                                 val () = zeroReals (fiberArr, copyLen, n - copyLen)
-                                val () = FftPlan.execRfftInto (pl, sc) execOpts
-                                           {src = RealArray.vector fiberArr, dst = dstFiber}
+                                val () = K.execRfftArrayInto (pl, sc) execOpts
+                                           {src = fiberArr, dst = dstFiber}
                                 val () = if conjOutput then conjRealArr (dstFiber, half) else ()
                                 fun scatter j =
                                   if j >= half then ()
@@ -617,9 +634,13 @@ struct
         end
     end
 
-  fun irfftArrayAxisPass (ctx : string, conjInput : bool, nOpt : int option, ax : int,
-                          nm : norm, lim : FftError.limits)
-                         (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
+  fun rfftArrayAxisPass (ctx : string, conjOutput : bool, nOpt : int option, ax : int,
+                         nm : norm, lim : FftError.limits) =
+    rfftArrayAxisPassPrebuilt (ctx, conjOutput, nOpt, ax, nm, lim, NONE)
+
+  fun irfftArrayAxisPassPrebuilt (ctx : string, conjInput : bool, nOpt : int option, ax : int,
+                                  nm : norm, lim : FftError.limits, prebuilt : K.rfft_plan option)
+                                 (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
     let
       val (outerProd, inLen, innerProd) = splitShapeAround (shp, ax)
       val () =
@@ -641,7 +662,10 @@ struct
       val planOpt =
         case hookOpt of
           SOME _ => (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
-        | NONE => SOME (FftPlan.planRfftWithLimits lim n)
+        | NONE =>
+            (case prebuilt of
+               SOME pl => SOME pl
+             | NONE => SOME (K.planRfftWithLimits lim n))
     in
       if outElems = 0 then (outShp, RealVector.fromList [])
       else
@@ -741,13 +765,13 @@ struct
           | NONE =>
               let
                 val pl = valOf planOpt
-                val sc = FftPlan.allocRfftScratch pl
-                val execOpts = {norm = nm}
+                val sc = K.allocRfftScratch pl
+                val execOpts = {norm = toKernelNorm nm}
               in
                 if outerProd = 1 andalso innerProd = 1 andalso half = inLen andalso not conjInput then
                   let
                     val outArr = RealArray.array (n, 0.0)
-                    val () = FftPlan.execIrfftInto (pl, sc) execOpts {src = srcVec, dst = outArr}
+                    val () = K.execIrfftInto (pl, sc) execOpts {src = srcVec, dst = outArr}
                   in
                     (outShp, RealArray.vector outArr)
                   end
@@ -777,8 +801,8 @@ struct
                           val dstBase = oIdx * n
                         in
                           loadContig srcBase;
-                          FftPlan.execIrfftInto (pl, sc) execOpts
-                            {src = RealArray.vector fiberArr, dst = dstFiber};
+                          K.execIrfftArrayInto (pl, sc) execOpts
+                            {src = fiberArr, dst = dstFiber};
                           copyRealsArr (dstFiber, 0, outArr, dstBase, n);
                           loopOuter (oIdx + 1)
                         end
@@ -800,8 +824,8 @@ struct
                                     end
                                 val () = gather 0
                                 val () = zeroReals (fiberArr, 2 * copyLen, 2 * (half - copyLen))
-                                val () = FftPlan.execIrfftInto (pl, sc) execOpts
-                                           {src = RealArray.vector fiberArr, dst = dstFiber}
+                                val () = K.execIrfftArrayInto (pl, sc) execOpts
+                                           {src = fiberArr, dst = dstFiber}
                                 fun scatter j =
                                   if j >= n then ()
                                   else (
@@ -824,6 +848,10 @@ struct
               end
         end
     end
+
+  fun irfftArrayAxisPass (ctx : string, conjInput : bool, nOpt : int option, ax : int,
+                          nm : norm, lim : FftError.limits) =
+    irfftArrayAxisPassPrebuilt (ctx, conjInput, nOpt, ax, nm, lim, NONE)
 
   (* ---- Byte-Level Backend Dispatch Passes (C64 / F32) ---- *)
 
@@ -1140,9 +1168,11 @@ struct
       if null specs then Tensor.copy x
       else
         let
-          (* Pre-validate all intermediate & final shapes + limits before transforming. *)
-          fun precheck ([], curShp) = ()
-            | precheck ((ax, nOpt) :: rest, curShp) =
+          val b = FftBackend.currentBackend ()
+          val hasHook = Option.isSome (#fftC128 b)
+          (* Pre-validate all intermediate & final shapes + limits and build pure-SML plans once. *)
+          fun precheck ([], _, acc) = List.rev acc
+            | precheck ((ax, nOpt) :: rest, curShp, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1153,16 +1183,19 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 0)
-                  val _ = FftPlan.planC128WithLimits lim n
+                  val plOpt =
+                    if hasHook andalso n >= #minSize b then
+                      (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
                 in
-                  precheck (rest, nextShp)
+                  precheck (rest, nextShp, (ax, SOME n, plOpt) :: acc)
                 end
-          val () = precheck (specs, shp)
+          val plannedSpecs = precheck (specs, shp, [])
           val initVec = Tensor.toComplex128RealVector x
           val (finalShp, finalVec) =
-            List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-              c128ArrayAxisPass (ctx, forward, nOpt, ax, #norm opts, lim) (curShp, curVec))
-              (shp, initVec) specs
+            List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+              c128ArrayAxisPassPrebuilt (ctx, forward, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+              (shp, initVec) plannedSpecs
         in
           Tensor.fromComplex128RealVector (finalShp, finalVec)
         end
@@ -1252,8 +1285,9 @@ struct
         let
           val b = FftBackend.currentBackend ()
           val hasHook = Option.isSome (#fftC64 b)
-          fun precheck ([], curShp, anyHookHit) = (curShp, anyHookHit)
-            | precheck ((ax, nOpt) :: rest, curShp, anyHookHit) =
+          val hasC128Hook = Option.isSome (#fftC128 b)
+          fun precheck ([], curShp, anyHookHit, acc) = (curShp, anyHookHit, List.rev acc)
+            | precheck ((ax, nOpt) :: rest, curShp, anyHookHit, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1264,12 +1298,16 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 8)
-                  val _ = FftPlan.planC128WithLimits lim n
-                  val hit = anyHookHit orelse (hasHook andalso n >= #minSize b)
+                  val axisC64Hook = hasHook andalso n >= #minSize b
+                  val plOpt =
+                    if axisC64Hook then (checkPlanLimitsOnly (ctx, lim, n, 8); NONE)
+                    else if hasC128Hook andalso n >= #minSize b then (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
+                  val hit = anyHookHit orelse axisC64Hook
                 in
-                  precheck (rest, nextShp, hit)
+                  precheck (rest, nextShp, hit, (ax, SOME n, plOpt) :: acc)
                 end
-          val (finalShp, useBytePath) = precheck (specs, shp, false)
+          val (finalShp, useBytePath, plannedSpecs) = precheck (specs, shp, false, [])
           val finalElems = checkOutShapeLimits (ctx, lim, finalShp, 2, 8)
         in
           if finalElems = 0 then Tensor.zeros TensorDtype.c64 finalShp
@@ -1277,7 +1315,7 @@ struct
             let
               val initBytes = Tensor.toCompactBytes z
               val (_, outBytes) =
-                List.foldl (fn ((ax, nOpt), (curShp, curBytes)) =>
+                List.foldl (fn ((ax, nOpt, plOpt), (curShp, curBytes)) =>
                   let
                     val n = case nOpt of SOME v => v | NONE => List.nth (curShp, ax)
                   in
@@ -1288,7 +1326,7 @@ struct
                           let
                             val curElems = prodShapeInf curShp
                             val inReals = RealArray.vector (unpackF32BytesToRealArr (curBytes, 2 * IntInf.toInt curElems))
-                            val (nShp, nReals) = c128ArrayAxisPass (ctx, forward, SOME n, ax, #norm opts, lim) (curShp, inReals)
+                            val (nShp, nReals) = c128ArrayAxisPassPrebuilt (ctx, forward, SOME n, ax, #norm opts, lim, plOpt) (curShp, inReals)
                             val nArr = RealArray.array (RealVector.length nReals, 0.0)
                             val () = RealArray.copyVec {src = nReals, dst = nArr, di = 0}
                           in
@@ -1298,13 +1336,13 @@ struct
                       let
                         val curElems = prodShapeInf curShp
                         val inReals = RealArray.vector (unpackF32BytesToRealArr (curBytes, 2 * IntInf.toInt curElems))
-                        val (nShp, nReals) = c128ArrayAxisPass (ctx, forward, SOME n, ax, #norm opts, lim) (curShp, inReals)
+                        val (nShp, nReals) = c128ArrayAxisPassPrebuilt (ctx, forward, SOME n, ax, #norm opts, lim, plOpt) (curShp, inReals)
                         val nArr = RealArray.array (RealVector.length nReals, 0.0)
                         val () = RealArray.copyVec {src = nReals, dst = nArr, di = 0}
                       in
                         (nShp, packRealArrToF32Bytes (nArr, RealVector.length nReals))
                       end
-                  end) (shp, initBytes) specs
+                  end) (shp, initBytes) plannedSpecs
             in
               Tensor.fromBytes TensorDtype.c64 {shape = finalShp, order = Tensor.COrder, bytes = outBytes}
             end
@@ -1313,9 +1351,9 @@ struct
               val inBytes = Tensor.toCompactBytes z
               val initVec = RealArray.vector (unpackF32BytesToRealArr (inBytes, 2 * Tensor.size z))
               val (_, finalVec) =
-                List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-                  c128ArrayAxisPass (ctx, forward, nOpt, ax, #norm opts, lim) (curShp, curVec))
-                  (shp, initVec) specs
+                List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+                  c128ArrayAxisPassPrebuilt (ctx, forward, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+                  (shp, initVec) plannedSpecs
               val outArr = RealArray.array (2 * finalElems, 0.0)
               val () = RealArray.copyVec {src = finalVec, dst = outArr, di = 0}
               val outBytes = packRealArrToF32Bytes (outArr, 2 * finalElems)
@@ -1397,6 +1435,9 @@ struct
           val initSpecs = List.rev (List.tl revSpecs)
           (* Pre-validate rfft on lastSpec followed by fft on initSpecs *)
           val (lastAx, lastNOpt) = lastSpec
+          val b = FftBackend.currentBackend ()
+          val hasRfftHook = Option.isSome (#rfftF64 b)
+          val hasC128Hook = Option.isSome (#fftC128 b)
           val lastInLen = List.nth (shp, lastAx)
           val lastN = case lastNOpt of SOME v => v | NONE => lastInLen
           val () =
@@ -1407,9 +1448,12 @@ struct
           val lastHalf = lastN div 2 + 1
           val shpAfterRfft = replaceAt (shp, lastAx, lastHalf)
           val _ = checkOutShapeLimits (ctx, lim, shpAfterRfft, 2, 0)
-          val _ = FftPlan.planRfftWithLimits lim lastN
-          fun precheckC ([], curShp) = ()
-            | precheckC ((ax, nOpt) :: rest, curShp) =
+          val rfftPlOpt =
+            if hasRfftHook andalso lastN >= #minSize b then
+              (checkPlanLimitsOnly (ctx, lim, lastN, 16); NONE)
+            else SOME (K.planRfftWithLimits lim lastN)
+          fun precheckC ([], _, acc) = List.rev acc
+            | precheckC ((ax, nOpt) :: rest, curShp, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1420,18 +1464,21 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 0)
-                  val _ = FftPlan.planC128WithLimits lim n
+                  val plOpt =
+                    if hasC128Hook andalso n >= #minSize b then
+                      (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
                 in
-                  precheckC (rest, nextShp)
+                  precheckC (rest, nextShp, (ax, SOME n, plOpt) :: acc)
                 end
-          val () = precheckC (initSpecs, shpAfterRfft)
+          val plannedInit = precheckC (initSpecs, shpAfterRfft, [])
           val srcVec = Tensor.toRealVector x
           val (shp1, vec1) =
-            rfftArrayAxisPass (ctx, false, SOME lastN, lastAx, #norm opts, lim) (shp, srcVec)
+            rfftArrayAxisPassPrebuilt (ctx, false, SOME lastN, lastAx, #norm opts, lim, rfftPlOpt) (shp, srcVec)
           val (finalShp, finalVec) =
-            List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-              c128ArrayAxisPass (ctx, true, nOpt, ax, #norm opts, lim) (curShp, curVec))
-              (shp1, vec1) initSpecs
+            List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+              c128ArrayAxisPassPrebuilt (ctx, true, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+              (shp1, vec1) plannedInit
         in
           Tensor.fromComplex128RealVector (finalShp, finalVec)
         end
@@ -1449,11 +1496,14 @@ struct
       if null specs then Tensor.realPartC128 z
       else
         let
+          val b = FftBackend.currentBackend ()
+          val hasC128Hook = Option.isSome (#fftC128 b)
+          val hasIrfftHook = Option.isSome (#irfftF64 b)
           val revSpecs = List.rev specs
           val lastSpec = List.hd revSpecs
           val initSpecs = List.rev (List.tl revSpecs)
-          fun precheckC ([], curShp) = curShp
-            | precheckC ((ax, nOpt) :: rest, curShp) =
+          fun precheckC ([], curShp, acc) = (curShp, List.rev acc)
+            | precheckC ((ax, nOpt) :: rest, curShp, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1464,11 +1514,14 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 0)
-                  val _ = FftPlan.planC128WithLimits lim n
+                  val plOpt =
+                    if hasC128Hook andalso n >= #minSize b then
+                      (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
                 in
-                  precheckC (rest, nextShp)
+                  precheckC (rest, nextShp, (ax, SOME n, plOpt) :: acc)
                 end
-          val shpBeforeIrfft = precheckC (initSpecs, shp)
+          val (shpBeforeIrfft, plannedInit) = precheckC (initSpecs, shp, [])
           val (lastAx, lastNOpt) = lastSpec
           val lastInLen = List.nth (shpBeforeIrfft, lastAx)
           val () =
@@ -1484,14 +1537,17 @@ struct
             else ()
           val finalShpCheck = replaceAt (shpBeforeIrfft, lastAx, lastN)
           val _ = checkOutShapeLimits (ctx, lim, finalShpCheck, 1, 0)
-          val _ = FftPlan.planRfftWithLimits lim lastN
+          val irfftPlOpt =
+            if hasIrfftHook andalso lastN >= #minSize b then
+              (checkPlanLimitsOnly (ctx, lim, lastN, 16); NONE)
+            else SOME (K.planRfftWithLimits lim lastN)
           val srcVec = Tensor.toComplex128RealVector z
           val (shp1, vec1) =
-            List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-              c128ArrayAxisPass (ctx, false, nOpt, ax, #norm opts, lim) (curShp, curVec))
-              (shp, srcVec) initSpecs
+            List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+              c128ArrayAxisPassPrebuilt (ctx, false, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+              (shp, srcVec) plannedInit
           val (finalShp, finalVec) =
-            irfftArrayAxisPass (ctx, false, SOME lastN, lastAx, #norm opts, lim) (shp1, vec1)
+            irfftArrayAxisPassPrebuilt (ctx, false, SOME lastN, lastAx, #norm opts, lim, irfftPlOpt) (shp1, vec1)
         in
           Tensor.fromRealVector (finalShp, finalVec)
         end
@@ -1655,6 +1711,8 @@ struct
       else
         let
           val b = FftBackend.currentBackend ()
+          val hasRfftF64Hook = Option.isSome (#rfftF64 b)
+          val hasC128Hook = Option.isSome (#fftC128 b)
           val revSpecs = List.rev specs
           val (lastAx, lastNOpt) = List.hd revSpecs
           val initSpecs = List.rev (List.tl revSpecs)
@@ -1668,10 +1726,13 @@ struct
           val lastHalf = lastN div 2 + 1
           val shpAfterRfft = replaceAt (shp, lastAx, lastHalf)
           val _ = checkOutShapeLimits (ctx, lim, shpAfterRfft, 2, 8)
-          val _ = FftPlan.planRfftWithLimits lim lastN
           val rfftHookHit = Option.isSome (#rfftF32 b) andalso lastN >= #minSize b
-          fun precheckC ([], curShp, hit) = (curShp, hit)
-            | precheckC ((ax, nOpt) :: rest, curShp, hit) =
+          val rfftPlOpt =
+            if rfftHookHit then (checkPlanLimitsOnly (ctx, lim, lastN, 8); NONE)
+            else if hasRfftF64Hook andalso lastN >= #minSize b then (checkPlanLimitsOnly (ctx, lim, lastN, 16); NONE)
+            else SOME (K.planRfftWithLimits lim lastN)
+          fun precheckC ([], curShp, hit, acc) = (curShp, hit, List.rev acc)
+            | precheckC ((ax, nOpt) :: rest, curShp, hit, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1682,12 +1743,16 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 8)
-                  val _ = FftPlan.planC128WithLimits lim n
-                  val hit' = hit orelse (Option.isSome (#fftC64 b) andalso n >= #minSize b)
+                  val axisC64Hook = Option.isSome (#fftC64 b) andalso n >= #minSize b
+                  val plOpt =
+                    if axisC64Hook then (checkPlanLimitsOnly (ctx, lim, n, 8); NONE)
+                    else if hasC128Hook andalso n >= #minSize b then (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
+                  val hit' = hit orelse axisC64Hook
                 in
-                  precheckC (rest, nextShp, hit')
+                  precheckC (rest, nextShp, hit', (ax, SOME n, plOpt) :: acc)
                 end
-          val (finalShp, c64HookHit) = precheckC (initSpecs, shpAfterRfft, false)
+          val (finalShp, c64HookHit, plannedInit) = precheckC (initSpecs, shpAfterRfft, false, [])
           val finalElems = checkOutShapeLimits (ctx, lim, finalShp, 2, 8)
         in
           if finalElems = 0 then Tensor.zeros TensorDtype.c64 finalShp
@@ -1705,11 +1770,11 @@ struct
               val inBytes = Tensor.toCompactBytes x
               val initVec = RealArray.vector (unpackF32BytesToRealArr (inBytes, Tensor.size x))
               val (shp1, vec1) =
-                rfftArrayAxisPass (ctx, false, SOME lastN, lastAx, #norm opts, lim) (shp, initVec)
+                rfftArrayAxisPassPrebuilt (ctx, false, SOME lastN, lastAx, #norm opts, lim, rfftPlOpt) (shp, initVec)
               val (_, finalVec) =
-                List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-                  c128ArrayAxisPass (ctx, true, nOpt, ax, #norm opts, lim) (curShp, curVec))
-                  (shp1, vec1) initSpecs
+                List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+                  c128ArrayAxisPassPrebuilt (ctx, true, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+                  (shp1, vec1) plannedInit
               val outArr = RealArray.array (2 * finalElems, 0.0)
               val () = RealArray.copyVec {src = finalVec, dst = outArr, di = 0}
               val outBytes = packRealArrToF32Bytes (outArr, 2 * finalElems)
@@ -1733,11 +1798,13 @@ struct
       else
         let
           val b = FftBackend.currentBackend ()
+          val hasC128Hook = Option.isSome (#fftC128 b)
+          val hasIrfftF64Hook = Option.isSome (#irfftF64 b)
           val revSpecs = List.rev specs
           val (lastAx, lastNOpt) = List.hd revSpecs
           val initSpecs = List.rev (List.tl revSpecs)
-          fun precheckC ([], curShp, hit) = (curShp, hit)
-            | precheckC ((ax, nOpt) :: rest, curShp, hit) =
+          fun precheckC ([], curShp, hit, acc) = (curShp, hit, List.rev acc)
+            | precheckC ((ax, nOpt) :: rest, curShp, hit, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -1748,12 +1815,16 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 2, 8)
-                  val _ = FftPlan.planC128WithLimits lim n
-                  val hit' = hit orelse (Option.isSome (#fftC64 b) andalso n >= #minSize b)
+                  val axisC64Hook = Option.isSome (#fftC64 b) andalso n >= #minSize b
+                  val plOpt =
+                    if axisC64Hook then (checkPlanLimitsOnly (ctx, lim, n, 8); NONE)
+                    else if hasC128Hook andalso n >= #minSize b then (checkPlanLimitsOnly (ctx, lim, n, 16); NONE)
+                    else SOME (K.planC128WithLimits lim n)
+                  val hit' = hit orelse axisC64Hook
                 in
-                  precheckC (rest, nextShp, hit')
+                  precheckC (rest, nextShp, hit', (ax, SOME n, plOpt) :: acc)
                 end
-          val (shpBeforeIrfft, c64HookHit) = precheckC (initSpecs, shp, false)
+          val (shpBeforeIrfft, c64HookHit, plannedInit) = precheckC (initSpecs, shp, false, [])
           val lastInLen = List.nth (shpBeforeIrfft, lastAx)
           val () =
             if lastInLen <= 0 then
@@ -1768,8 +1839,11 @@ struct
             else ()
           val finalShp = replaceAt (shpBeforeIrfft, lastAx, lastN)
           val finalElems = checkOutShapeLimits (ctx, lim, finalShp, 1, 4)
-          val _ = FftPlan.planRfftWithLimits lim lastN
           val irfftHookHit = Option.isSome (#irfftF32 b) andalso lastN >= #minSize b
+          val irfftPlOpt =
+            if irfftHookHit then (checkPlanLimitsOnly (ctx, lim, lastN, 8); NONE)
+            else if hasIrfftF64Hook andalso lastN >= #minSize b then (checkPlanLimitsOnly (ctx, lim, lastN, 16); NONE)
+            else SOME (K.planRfftWithLimits lim lastN)
         in
           if finalElems = 0 then Tensor.zeros TensorDtype.f32 finalShp
           else if c64HookHit orelse irfftHookHit then
@@ -1787,11 +1861,11 @@ struct
               val inBytes = Tensor.toCompactBytes z
               val initVec = RealArray.vector (unpackF32BytesToRealArr (inBytes, 2 * Tensor.size z))
               val (shp1, vec1) =
-                List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-                  c128ArrayAxisPass (ctx, false, nOpt, ax, #norm opts, lim) (curShp, curVec))
-                  (shp, initVec) initSpecs
+                List.foldl (fn ((ax, nOpt, plOpt), (curShp, curVec)) =>
+                  c128ArrayAxisPassPrebuilt (ctx, false, nOpt, ax, #norm opts, lim, plOpt) (curShp, curVec))
+                  (shp, initVec) plannedInit
               val (_, finalVec) =
-                irfftArrayAxisPass (ctx, false, SOME lastN, lastAx, #norm opts, lim) (shp1, vec1)
+                irfftArrayAxisPassPrebuilt (ctx, false, SOME lastN, lastAx, #norm opts, lim, irfftPlOpt) (shp1, vec1)
               val outArr = RealArray.array (finalElems, 0.0)
               val () = RealArray.copyVec {src = finalVec, dst = outArr, di = 0}
               val outBytes = packRealArrToF32Bytes (outArr, finalElems)

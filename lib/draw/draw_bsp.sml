@@ -81,13 +81,60 @@ struct
   (* ---- Numeric and Geometry Helpers ---- *)
 
   fun clamp01 (x : real) : real =
-    if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
+    if x > 0.0 then (if x < 1.0 then x else 1.0) else 0.0
+
+  fun clampFloor (v : real, lo : int, hi : int) : int =
+    if v > Real.fromInt lo then
+      if v < Real.fromInt hi then Real.floor v else hi
+    else lo
+
+  fun clampCeil (v : real, lo : int, hi : int) : int =
+    if v > Real.fromInt lo then
+      if v < Real.fromInt hi then Real.ceil v else hi
+    else lo
 
   fun isFinitePt3 ({x, y, z} : G3.point3) : bool =
     Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
 
   fun isFiniteVec3 ({dx, dy, dz} : G3.vec3) : bool =
     Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz
+
+  fun isFiniteMat4 (m : G3.mat4) : bool =
+    isFinitePt3 (G3.transformPoint4 (m, G3.origin3))
+    andalso isFiniteVec3 (G3.transformVec4 (m, G3.unitX))
+    andalso isFiniteVec3 (G3.transformVec4 (m, G3.unitY))
+    andalso isFiniteVec3 (G3.transformVec4 (m, G3.unitZ))
+
+  fun makeNormalTransform (m : G3.mat4) : G3.vec3 -> G3.vec3 =
+    let
+      val c0 = G3.transformVec4 (m, G3.unitX)
+      val c1 = G3.transformVec4 (m, G3.unitY)
+      val c2 = G3.transformVec4 (m, G3.unitZ)
+      val b0 = G3.cross3 (c1, c2)
+      val b1 = G3.cross3 (c2, c0)
+      val b2 = G3.cross3 (c0, c1)
+      val det = G3.dot3 (c0, b0)
+      val sign = if det < 0.0 then ~1.0 else 1.0
+      val n0 = G3.scale3 (sign, b0)
+      val n1 = G3.scale3 (sign, b1)
+      val n2 = G3.scale3 (sign, b2)
+      val validCof =
+        Real.isFinite det andalso Real.abs det > 1.0e~24
+        andalso isFiniteVec3 n0 andalso isFiniteVec3 n1 andalso isFiniteVec3 n2
+    in
+      fn v =>
+        let
+          val w =
+            if validCof then
+              G3.addVec3 (G3.scale3 (#dx v, n0),
+                G3.addVec3 (G3.scale3 (#dy v, n1), G3.scale3 (#dz v, n2)))
+            else
+              G3.transformVec4 (m, v)
+        in
+          if isFiniteVec3 w andalso G3.norm3 w > 1.0e~12 then G3.normalize3 w
+          else G3.unitZ
+        end
+    end
 
   fun normalizeLight (v : G3.vec3) : G3.vec3 =
     if isFiniteVec3 v andalso G3.norm3 v > 1.0e~9 then G3.normalize3 v
@@ -275,11 +322,21 @@ struct
   (* Deterministic stable sort back-to-front (higher NDC z first; coplanar tie by rank) *)
   fun painterSort (vp : G3.mat4, prims : prim list) : prim list =
     let
-      val keyed = List.map (fn p => (primDepth (vp, p), primSortRank p, p)) prims
-      fun cmp ((z1, r1, _), (z2, r2, _)) =
-        if Real.abs (z1 - z2) > 1.0e~9 then
-          if z1 > z2 then LESS else GREATER
-        else Int.compare (r1, r2)
+      fun depthBucket (z : real) : int =
+        let
+          val zc =
+            if not (Real.isFinite z) then 2.0
+            else if z < ~2.0 then ~2.0
+            else if z > 2.0 then 2.0
+            else z
+        in
+          Real.round (zc * 1.0e7)
+        end
+      val keyed = List.map (fn p => (depthBucket (primDepth (vp, p)), primSortRank p, p)) prims
+      fun cmp ((zb1, r1, _), (zb2, r2, _)) =
+        case Int.compare (zb2, zb1) of
+          EQUAL => Int.compare (r1, r2)
+        | ord => ord
     in
       List.map #3 (ListSort.sort cmp keyed)
     end
@@ -404,9 +461,8 @@ struct
                     NONE => NONE
                   | SOME ns =>
                       if Vector.length ns = nV then
-                        SOME (Vector.tabulate (nV, fn i =>
-                          let val v = G3.transformVec4 (m, Vector.sub (ns, i))
-                          in if G3.norm3 v > 1.0e~12 then G3.normalize3 v else G3.unitZ end))
+                        let val xformNorm = makeNormalTransform m
+                        in SOME (Vector.tabulate (nV, fn i => xformNorm (Vector.sub (ns, i)))) end
                       else NONE
                 fun triBaseColor (ti, i0, i1, i2) =
                   if nC = nV then
@@ -522,7 +578,8 @@ struct
           | Group3d ns =>
               List.app (fn c => walk (depth + 1, m, tags, c)) ns
           | Transform3d (tm, child) =>
-              walk (depth + 1, G3.mul4 (m, tm), tags, child)
+              if isFiniteMat4 tm then walk (depth + 1, G3.mul4 (m, tm), tags, child)
+              else ()
 
       val () = walk (0, G3.identity4, [], #root sc)
     in
@@ -705,7 +762,10 @@ struct
   fun traverseBsp (cam : G3.camera, vp : G3.mat4, tree : bsp_tree) : prim list =
     let
       val isPersp = case #projection cam of G3.Perspective _ => true | _ => false
-      val viewToEye = G3.normalize3 (G3.diff3 (#eye cam, #target cam))
+      val viewDiff = G3.diff3 (#eye cam, #target cam)
+      val viewToEye =
+        if isFiniteVec3 viewDiff andalso G3.norm3 viewDiff > 1.0e~12 then G3.normalize3 viewDiff
+        else G3.unitZ
       val eye = #eye cam
 
       fun eyeSide (pl : G3.plane3) : real =
@@ -914,26 +974,32 @@ struct
             | step (cur :: rest, prev, prevD, acc) =
                 let
                   val curD = clipPlaneDist (planeIdx, cur)
-                  val prevIn = prevD >= ~1.0e~9
-                  val curIn = curD >= ~1.0e~9
-                  val acc' =
-                    if prevIn andalso curIn then
-                      cur :: acc
-                    else if prevIn andalso not curIn then
-                      let val denom = prevD - curD
-                          val t = if Real.abs denom <= 1.0e~15 then 0.0 else prevD / denom
-                      in lerpClipVert (prev, cur, clamp01 t) :: acc end
-                    else if not prevIn andalso curIn then
-                      let val denom = prevD - curD
-                          val t = if Real.abs denom <= 1.0e~15 then 0.0 else prevD / denom
-                      in cur :: lerpClipVert (prev, cur, clamp01 t) :: acc end
-                    else
-                      acc
                 in
-                  step (rest, cur, curD, acc')
+                  if not (Real.isFinite prevD andalso Real.isFinite curD) then []
+                  else
+                    let
+                      val prevIn = prevD >= ~1.0e~9
+                      val curIn = curD >= ~1.0e~9
+                      val acc' =
+                        if prevIn andalso curIn then
+                          cur :: acc
+                        else if prevIn andalso not curIn then
+                          let val denom = prevD - curD
+                              val t = if Real.abs denom <= 1.0e~15 then 0.0 else prevD / denom
+                          in lerpClipVert (prev, cur, clamp01 t) :: acc end
+                        else if not prevIn andalso curIn then
+                          let val denom = prevD - curD
+                              val t = if Real.abs denom <= 1.0e~15 then 0.0 else prevD / denom
+                          in cur :: lerpClipVert (prev, cur, clamp01 t) :: acc end
+                        else
+                          acc
+                    in
+                      step (rest, cur, curD, acc')
+                    end
                 end
         in
-          step (poly, initPrev, initPrevD, [])
+          if not (Real.isFinite initPrevD) then []
+          else step (poly, initPrev, initPrevD, [])
         end
 
   fun clipPolyFrustum4d (poly : clip_vert list) : clip_vert list =
@@ -953,22 +1019,27 @@ struct
           let
             val da = clipPlaneDist (pIdx, a)
             val db = clipPlaneDist (pIdx, b)
-            val d0 = da + t0 * (db - da)
-            val d1 = da + t1 * (db - da)
           in
-            if d0 < ~1.0e~9 andalso d1 < ~1.0e~9 then NONE
-            else if d0 >= ~1.0e~9 andalso d1 >= ~1.0e~9 then loop (pIdx + 1, t0, t1)
+            if not (Real.isFinite da andalso Real.isFinite db) then NONE
             else
               let
-                val denom = da - db
-                val tHit = if Real.abs denom <= 1.0e~15 then t0 else clamp01 (da / denom)
+                val d0 = da + t0 * (db - da)
+                val d1 = da + t1 * (db - da)
               in
-                if d0 < ~1.0e~9 then
-                  let val nt0 = Real.max (t0, tHit)
-                  in if nt0 > t1 + 1.0e~9 then NONE else loop (pIdx + 1, nt0, t1) end
+                if d0 < ~1.0e~9 andalso d1 < ~1.0e~9 then NONE
+                else if d0 >= ~1.0e~9 andalso d1 >= ~1.0e~9 then loop (pIdx + 1, t0, t1)
                 else
-                  let val nt1 = Real.min (t1, tHit)
-                  in if t0 > nt1 + 1.0e~9 then NONE else loop (pIdx + 1, t0, nt1) end
+                  let
+                    val denom = da - db
+                    val tHit = if Real.abs denom <= 1.0e~15 then t0 else clamp01 (da / denom)
+                  in
+                    if d0 < ~1.0e~9 then
+                      let val nt0 = Real.max (t0, tHit)
+                      in if nt0 > t1 + 1.0e~9 then NONE else loop (pIdx + 1, nt0, t1) end
+                    else
+                      let val nt1 = Real.min (t1, tHit)
+                      in if t0 > nt1 + 1.0e~9 then NONE else loop (pIdx + 1, t0, nt1) end
+                  end
               end
           end
     in
@@ -1025,10 +1096,12 @@ struct
           let
             val sw = outW * s
             val sh = outH * s
+            val pix = IntInf.* (IntInf.fromInt sw, IntInf.fromInt sh)
           in
             if sw <= #maxWidthPx S.defaultLimits
                andalso sh <= #maxHeightPx S.defaultLimits
-               andalso sw <= Int.quot (#maxPixels S.defaultLimits, sh)
+               andalso IntInf.<= (pix, IntInf.fromInt (#maxPixels S.defaultLimits))
+               andalso IntInf.<= (IntInf.* (IntInf.fromInt 4, pix), IntInf.fromInt Array.maxLen)
             then s
             else fitSs (s - 1)
           end
@@ -1070,10 +1143,10 @@ struct
           else
             let
               val invArea = 1.0 / area
-              val minX = Int.max (0, Real.floor (Real.min (x0, Real.min (x1, x2))))
-              val maxX = Int.min (ssW - 1, Real.ceil (Real.max (x0, Real.max (x1, x2))))
-              val minY = Int.max (0, Real.floor (Real.min (y0, Real.min (y1, y2))))
-              val maxY = Int.min (ssH - 1, Real.ceil (Real.max (y0, Real.max (y1, y2))))
+              val minX = clampFloor (Real.min (x0, Real.min (x1, x2)), 0, ssW)
+              val maxX = clampCeil (Real.max (x0, Real.max (x1, x2)), ~1, ssW - 1)
+              val minY = clampFloor (Real.min (y0, Real.min (y1, y2)), 0, ssH)
+              val maxY = clampCeil (Real.max (y0, Real.max (y1, y2)), ~1, ssH - 1)
 
               fun row py =
                 if py > maxY then ()
@@ -1097,14 +1170,27 @@ struct
                             in
                               if z < Array.sub (zBuf, idx) then
                                 let
-                                  val ww0 = w0 * iw0
-                                  val ww1 = w1 * iw1
-                                  val ww2 = w2 * iw2
-                                  val invW = 1.0 / (ww0 + ww1 + ww2)
-                                  val r = clamp01 ((ww0 * #r0 t + ww1 * #r1 t + ww2 * #r2 t) * invW)
-                                  val g = clamp01 ((ww0 * #g0 t + ww1 * #g1 t + ww2 * #g2 t) * invW)
-                                  val b = clamp01 ((ww0 * #b0 t + ww1 * #b1 t + ww2 * #b2 t) * invW)
-                                  val a = clamp01 ((ww0 * #a0 t + ww1 * #a1 t + ww2 * #a2 t) * invW)
+                                  val c0 = Real.max (0.0, w0)
+                                  val c1 = Real.max (0.0, w1)
+                                  val c2 = Real.max (0.0, w2)
+                                  val ww0 = c0 * iw0
+                                  val ww1 = c1 * iw1
+                                  val ww2 = c2 * iw2
+                                  val wSum = ww0 + ww1 + ww2
+                                  val (r, g, b, a) =
+                                    if Real.isFinite wSum andalso wSum > 1.0e~30 then
+                                      let val invW = 1.0 / wSum
+                                      in
+                                        (clamp01 ((ww0 * #r0 t + ww1 * #r1 t + ww2 * #r2 t) * invW),
+                                         clamp01 ((ww0 * #g0 t + ww1 * #g1 t + ww2 * #g2 t) * invW),
+                                         clamp01 ((ww0 * #b0 t + ww1 * #b1 t + ww2 * #b2 t) * invW),
+                                         clamp01 ((ww0 * #a0 t + ww1 * #a1 t + ww2 * #a2 t) * invW))
+                                      end
+                                    else
+                                      (clamp01 (c0 * #r0 t + c1 * #r1 t + c2 * #r2 t),
+                                       clamp01 (c0 * #g0 t + c1 * #g1 t + c2 * #g2 t),
+                                       clamp01 (c0 * #b0 t + c1 * #b1 t + c2 * #b2 t),
+                                       clamp01 (c0 * #a0 t + c1 * #a1 t + c2 * #a2 t))
                                 in
                                   if writeZ then
                                     (Array.update (zBuf, idx, z);
@@ -1185,10 +1271,10 @@ struct
                      val dx = x1 - x0
                      val dy = y1 - y0
                      val lenSq = dx * dx + dy * dy
-                     val minX = Int.max (0, Real.floor (Real.min (x0, x1) - halfR))
-                     val maxX = Int.min (ssW - 1, Real.ceil (Real.max (x0, x1) + halfR))
-                     val minY = Int.max (0, Real.floor (Real.min (y0, y1) - halfR))
-                     val maxY = Int.min (ssH - 1, Real.ceil (Real.max (y0, y1) + halfR))
+                     val minX = clampFloor (Real.min (x0, x1) - halfR, 0, ssW)
+                     val maxX = clampCeil (Real.max (x0, x1) + halfR, ~1, ssW - 1)
+                     val minY = clampFloor (Real.min (y0, y1) - halfR, 0, ssH)
+                     val maxY = clampCeil (Real.max (y0, y1) + halfR, ~1, ssH - 1)
                      val bias = 2.0e~4
 
                      fun row py =
@@ -1260,10 +1346,10 @@ struct
                   val rad = Real.max (0.5, radiusPt * scalePx)
                   val rad2 = rad * rad
                   val z = cz - 2.0e~4
-                  val minX = Int.max (0, Real.floor (cx - rad))
-                  val maxX = Int.min (ssW - 1, Real.ceil (cx + rad))
-                  val minY = Int.max (0, Real.floor (cy - rad))
-                  val maxY = Int.min (ssH - 1, Real.ceil (cy + rad))
+                  val minX = clampFloor (cx - rad, 0, ssW)
+                  val maxX = clampCeil (cx + rad, ~1, ssW - 1)
+                  val minY = clampFloor (cy - rad, 0, ssH)
+                  val maxY = clampCeil (cy + rad, ~1, ssH - 1)
                   val r = #r cv; val g = #g cv; val b = #b cv; val a = #a cv
                   fun row py =
                     if py > maxY then ()
@@ -1405,9 +1491,8 @@ struct
                     NONE => NONE
                   | SOME ns =>
                       if Vector.length ns = nV then
-                        SOME (Vector.tabulate (nV, fn i =>
-                          let val v = G3.transformVec4 (m, Vector.sub (ns, i))
-                          in if G3.norm3 v > 1.0e~12 then G3.normalize3 v else G3.unitZ end))
+                        let val xformNorm = makeNormalTransform m
+                        in SOME (Vector.tabulate (nV, fn i => xformNorm (Vector.sub (ns, i)))) end
                       else NONE
                 fun vertBaseCol (ti, vi) =
                   if nC = nV then Vector.sub (colors, vi)
@@ -1539,7 +1624,8 @@ struct
               end
           | Tagged3d {child, ...} => walk (depth + 1, m, child)
           | Group3d ns => List.app (fn c => walk (depth + 1, m, c)) ns
-          | Transform3d (tm, child) => walk (depth + 1, G3.mul4 (m, tm), child)
+          | Transform3d (tm, child) =>
+              if isFiniteMat4 tm then walk (depth + 1, G3.mul4 (m, tm), child) else ()
 
       val () = walk (0, G3.identity4, #root sc)
 

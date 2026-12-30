@@ -1,6 +1,5 @@
-(* The terminal as the line editor uses it: the standard input and output,
-   put in raw mode and read key by key, the window's size, and how the
-   terminal measures what it draws.
+(* The terminal as the line editor uses it: raw-mode standard I/O, window
+   size, resize notifications, and grapheme display width policy.
 
    `Device` is Rune's, over the Basis's `Terminal`: the runtime puts the
    terminal back however the program ends, counts the window's changes of

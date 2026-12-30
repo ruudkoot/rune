@@ -271,29 +271,49 @@ struct
     let
       val maxSceneDepth = #maxSceneDepth (MeshIoLimits.core lim)
       val maxDepth = Int.max (10, maxSceneDepth)
-      fun walk (depth : int, elem : Xml.element) : unit =
-        if depth > maxDepth then
-          MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_DEPTH",
-            "3MF XML element nesting depth (" ^ Int.toString depth
-            ^ ") exceeds maxSceneDepth (" ^ Int.toString maxSceneDepth ^ ")")
-        else
-          List.app (fn node =>
-            case node of
-              Xml.Element child => walk (depth + 1, child)
-            | Xml.UnexpandedEntity ent =>
-                MeshError.fail (MeshError.ExternalRef, "THREEMF_UNEXPANDED_ENTITY",
-                  label ^ ": unexpanded XML entity '" ^ ent ^ "'")
-            | _ => ())
-            (#children elem)
+      fun loop [] = ()
+        | loop ((depth, elem : Xml.element) :: rest) =
+            if depth > maxDepth then
+              MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_DEPTH",
+                "3MF XML element nesting depth (" ^ Int.toString depth
+                ^ ") exceeds maxSceneDepth (" ^ Int.toString maxSceneDepth ^ ")")
+            else
+              let
+                fun pushChildren ([], acc) = acc
+                  | pushChildren (node :: ns, acc) =
+                      case node of
+                        Xml.Element child => pushChildren (ns, (depth + 1, child) :: acc)
+                      | Xml.UnexpandedEntity ent =>
+                          MeshError.fail (MeshError.ExternalRef, "THREEMF_UNEXPANDED_ENTITY",
+                            label ^ ": unexpanded XML entity '" ^ ent ^ "'")
+                      | _ => pushChildren (ns, acc)
+              in
+                loop (pushChildren (#children elem, rest))
+              end
     in
-      walk (1, root)
+      loop [(1, root)]
     end
 
   fun parseXmlBytesBounded (lim : MeshIoLimits.limits, label : string, bytes : Word8Vector.vector) : Xml.document =
     let
       val () = MeshIoLimits.checkDecompressedBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+      val maxDepth = Int.max (10, #maxSceneDepth (MeshIoLimits.core lim))
+      val maxExpInf = IntInf.min (#maxDecompressedBytes lim, IntInf.fromInt 16777216)
+      val maxExp = IntInf.toInt (IntInf.min (MeshIoUtil.maxIntInf, maxExpInf))
+      val baseXmlLim = XmlConfig.defaultLimits
+      val xmlLim : XmlConfig.limits = {
+        maxInputBytes = SOME (Word8Vector.length bytes),
+        maxElementDepth = SOME maxDepth,
+        maxEntityDepth = #maxEntityDepth baseXmlLim,
+        maxEntityExpansions = #maxEntityExpansions baseXmlLim,
+        maxExpandedBytes = SOME maxExp,
+        maxAttributes = #maxAttributes baseXmlLim,
+        maxTokenBytes = #maxTokenBytes baseXmlLim,
+        maxDtdStates = #maxDtdStates baseXmlLim
+      }
+      val xmlCfg = XmlConfig.withLimits xmlLim XmlConfig.default
       val doc =
-        Xml.parseBytes XmlConfig.default bytes
+        Xml.parseBytes xmlCfg bytes
         handle XmlPos.XmlError {category, code, message, ...} =>
           (case category of
              XmlPos.Limit =>
@@ -352,19 +372,22 @@ struct
   (* ---- Numeric and color parsing ---- *)
 
   fun parseReal (what : string, s : string) : real =
-    case Real.fromString (asciiTrim s) of
-      SOME r =>
-        if Real.isFinite r then r
-        else MeshError.fail (MeshError.Degenerate, "THREEMF_NONFINITE",
+    case MeshIoUtil.parseStrictReal (asciiTrim s) of
+      MeshIoUtil.RealOk r => r
+    | MeshIoUtil.RealNonFinite =>
+        MeshError.fail (MeshError.Degenerate, "THREEMF_NONFINITE",
           what ^ " is non-finite: '" ^ s ^ "'")
-    | NONE =>
+    | MeshIoUtil.RealInvalid =>
         MeshError.fail (MeshError.Syntax, "THREEMF_BAD_REAL",
           "invalid real in " ^ what ^ ": '" ^ s ^ "'")
 
   fun parseInt (what : string, s : string) : int =
-    case Int.fromString (asciiTrim s) of
-      SOME k => k
-    | NONE =>
+    case MeshIoUtil.parseStrictInt (asciiTrim s) of
+      MeshIoUtil.IntOk k => k
+    | MeshIoUtil.IntOverflow =>
+        MeshError.fail (MeshError.LimitExceeded, "THREEMF_INT_OVERFLOW",
+          "integer overflow in " ^ what ^ ": '" ^ s ^ "'")
+    | MeshIoUtil.IntInvalid =>
         MeshError.fail (MeshError.Syntax, "THREEMF_BAD_INT",
           "invalid integer in " ^ what ^ ": '" ^ s ^ "'")
 
@@ -417,32 +440,39 @@ struct
         let
           val v = Vector.fromList (List.map (fn tok => parseReal ("transform", tok)) toks)
           fun g i = Vector.sub (v, i)
+          val tx = g 9 * scaleFactor
+          val ty = g 10 * scaleFactor
+          val tz = g 11 * scaleFactor
+          val () =
+            if Real.isFinite tx andalso Real.isFinite ty andalso Real.isFinite tz then ()
+            else MeshError.fail (MeshError.Degenerate, "THREEMF_NONFINITE",
+                   "scaled 3MF transform translation is non-finite")
         in
           Geom3d.fromCols4 (Vector.fromList [
             g 0, g 1, g 2, 0.0,
             g 3, g 4, g 5, 0.0,
             g 6, g 7, g 8, 0.0,
-            g 9 * scaleFactor, g 10 * scaleFactor, g 11 * scaleFactor, 1.0
+            tx, ty, tz, 1.0
           ])
         end
     end
 
   (* ---- Texture decoding ---- *)
 
-  fun decodeTextureBytes (lim : MeshIoLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
+  fun decodeTextureBytes (maxTexBytes : IntInf.int, path : string, bytes : Word8Vector.vector) : Image.t option =
     let
       val n = Word8Vector.length bytes
       val () =
-        if IntInf.fromInt n > #maxTextureBytes lim then
+        if IntInf.<= (maxTexBytes, IntInf.fromInt 0) orelse IntInf.> (IntInf.fromInt n, maxTexBytes) then
           MeshError.fail (MeshError.LimitExceeded, "LIMIT_TEXTURE_BYTES",
             "3MF texture '" ^ path ^ "' exceeds maxTextureBytes")
         else ()
       val maxPixels =
         let
-          val mp = IntInf.toInt (#maxTextureBytes lim div IntInf.fromInt 4)
+          val mp = IntInf.toInt (IntInf.div (maxTexBytes, IntInf.fromInt 4))
                    handle Overflow => 67108864
         in
-          Int.min (67108864, Int.max (1024, mp))
+          Int.min (67108864, Int.max (1, mp))
         end
       val isPng =
         n >= 8
@@ -613,6 +643,7 @@ struct
 
           val totalVertsRef = ref 0
           val totalTrisRef = ref 0
+          val totalDecodedTexBytesRef = ref (IntInf.fromInt 0)
           val rootUnitRef = ref (NONE : unit_3mf option)
           val modelCache : parsed_model StringTable.table = StringTable.new 4
 
@@ -637,10 +668,26 @@ struct
                                 "missing 3MF texture entry '" ^ normPath ^ "'")
                           | SOME entry =>
                               let
+                                val remBudget = IntInf.- (#maxTextureBytes lim, !totalDecodedTexBytesRef)
                                 val texBytes =
-                                  readEntryBounded (lim, totalInflatedRef, #maxTextureBytes lim, arch, entry)
+                                  readEntryBounded (lim, totalInflatedRef, IntInf.max (IntInf.fromInt 0, remBudget), arch, entry)
+                                val imOpt = decodeTextureBytes (remBudget, normPath, texBytes)
+                                val () =
+                                  case imOpt of
+                                    NONE => ()
+                                  | SOME im =>
+                                      let
+                                        val sz = IntInf.* (IntInf.fromInt (Image.width im),
+                                                   IntInf.* (IntInf.fromInt (Image.height im), IntInf.fromInt 4))
+                                        val nextTot = IntInf.+ (!totalDecodedTexBytesRef, sz)
+                                      in
+                                        if IntInf.> (nextTot, #maxTextureBytes lim) then
+                                          MeshError.fail (MeshError.LimitExceeded, "LIMIT_TEXTURE_BYTES",
+                                            "cumulative decoded 3MF texture bytes exceed maxTextureBytes")
+                                        else totalDecodedTexBytesRef := nextTot
+                                      end
                               in
-                                decodeTextureBytes (lim, normPath, texBytes)
+                                imOpt
                               end
                       val () = StringTable.insert (imagePathMap, normPath, idx)
                       val () = DynArray.push (imagesDyn, {
@@ -885,18 +932,42 @@ struct
                       (* Pre-allocation limit checks on raw vertex & triangle counts *)
                       val nV = List.length vertNodes
                       val nT = List.length triNodes
-                      val () = totalVertsRef := !totalVertsRef + nV
-                      val () = MeshIoLimits.checkVertices (lim, !totalVertsRef)
-                      val () = totalTrisRef := !totalTrisRef + nT
-                      val () = MeshIoLimits.checkTriangles (lim, !totalTrisRef)
+                      val nextTotV = IntInf.+ (IntInf.fromInt (!totalVertsRef), IntInf.fromInt nV)
+                      val maxVInf = IntInf.fromInt (#maxVertices (MeshIoLimits.core lim))
+                      val () =
+                        if IntInf.> (nextTotV, maxVInf) then
+                          MeshError.fail (MeshError.LimitExceeded, "LIMIT_VERTICES",
+                            "3MF vertex count (" ^ IntInf.toString nextTotV ^ ") exceeds limit ("
+                            ^ IntInf.toString maxVInf ^ ")")
+                        else totalVertsRef := IntInf.toInt nextTotV
+                      val nextTotT = IntInf.+ (IntInf.fromInt (!totalTrisRef), IntInf.fromInt nT)
+                      val maxTInf = IntInf.fromInt (#maxTriangles (MeshIoLimits.core lim))
+                      val () =
+                        if IntInf.> (nextTotT, maxTInf) then
+                          MeshError.fail (MeshError.LimitExceeded, "LIMIT_TRIANGLES",
+                            "3MF triangle count (" ^ IntInf.toString nextTotT ^ ") exceeds limit ("
+                            ^ IntInf.toString maxTInf ^ ")")
+                        else totalTrisRef := IntInf.toInt nextTotT
 
                       val rawPosArr = RealArray.array (3 * nV, 0.0)
+                      fun reqCoord (vElem, attrName) =
+                        case attrLocal (vElem, attrName) of
+                          SOME s =>
+                            let val v = parseReal ("vertex " ^ attrName, s) * scaleFactor
+                            in
+                              if Real.isFinite v then v
+                              else MeshError.fail (MeshError.Degenerate, "THREEMF_NONFINITE",
+                                     "scaled vertex " ^ attrName ^ " is non-finite")
+                            end
+                        | NONE =>
+                            MeshError.fail (MeshError.Format, "THREEMF_MISSING_COORD",
+                              "<vertex> missing required '" ^ attrName ^ "' attribute")
                       fun fillVert (i, []) = ()
                         | fillVert (i, vElem :: rest) =
                             let
-                              val x = parseReal ("vertex x", Option.getOpt (attrLocal (vElem, "x"), "0")) * scaleFactor
-                              val y = parseReal ("vertex y", Option.getOpt (attrLocal (vElem, "y"), "0")) * scaleFactor
-                              val z = parseReal ("vertex z", Option.getOpt (attrLocal (vElem, "z"), "0")) * scaleFactor
+                              val x = reqCoord (vElem, "x")
+                              val y = reqCoord (vElem, "y")
+                              val z = reqCoord (vElem, "z")
                             in
                               RealArray.update (rawPosArr, 3 * i, x);
                               RealArray.update (rawPosArr, 3 * i + 1, y);
@@ -921,10 +992,12 @@ struct
                       val triCol1 = Array.array (nT, (1.0, 1.0, 1.0, 1.0))
                       val triCol2 = Array.array (nT, (1.0, 1.0, 1.0, 1.0))
                       val triCol3 = Array.array (nT, (1.0, 1.0, 1.0, 1.0))
-                      (* Key integer IDs per corner for corner deduplication when UV/color present *)
+                      (* Key (pid, index) pairs per corner so multiple colorgroups / texture2dgroups never collide *)
+                      val triUvPid = Array.array (nT, ~1)
                       val triUvKey1 = Array.array (nT, ~1)
                       val triUvKey2 = Array.array (nT, ~1)
                       val triUvKey3 = Array.array (nT, ~1)
+                      val triColPid = Array.array (nT, ~1)
                       val triColKey1 = Array.array (nT, ~1)
                       val triColKey2 = Array.array (nT, ~1)
                       val triColKey3 = Array.array (nT, ~1)
@@ -991,6 +1064,7 @@ struct
                                             Array.update (triCol1, f, getC p1);
                                             Array.update (triCol2, f, getC p2);
                                             Array.update (triCol3, f, getC p3);
+                                            Array.update (triColPid, f, pid);
                                             Array.update (triColKey1, f, p1);
                                             Array.update (triColKey2, f, p2);
                                             Array.update (triColKey3, f, p3)
@@ -1010,6 +1084,7 @@ struct
                                             Array.update (triUv1, f, getUv p1);
                                             Array.update (triUv2, f, getUv p2);
                                             Array.update (triUv3, f, getUv p3);
+                                            Array.update (triUvPid, f, pid);
                                             Array.update (triUvKey1, f, p1);
                                             Array.update (triUvKey2, f, p2);
                                             Array.update (triUvKey3, f, p3)
@@ -1041,10 +1116,11 @@ struct
                             val colDyn = DynArray.new (Int.max (16, 4 * nV), 1.0)
                             val newIdxArr = Array.array (3 * nT, 0)
                             val outVCount = ref 0
-                            fun getOrAddCorner (origV, uvK, colK, (u, v), (r, g, b, a)) : int =
+                            fun getOrAddCorner (origV, uvPid, uvK, colPid, colK, (u, v), (r, g, b, a)) : int =
                               let
                                 val key =
-                                  Int.toString origV ^ ":" ^ Int.toString uvK ^ ":" ^ Int.toString colK
+                                  Int.toString origV ^ ":" ^ Int.toString uvPid ^ ":" ^ Int.toString uvK
+                                  ^ ":" ^ Int.toString colPid ^ ":" ^ Int.toString colK
                               in
                                 case StringTable.find (cornerMap, key) of
                                   SOME vid => vid
@@ -1079,14 +1155,16 @@ struct
                               if f >= nT then ()
                               else
                                 let
+                                  val uPid = Array.sub (triUvPid, f)
+                                  val cPid = Array.sub (triColPid, f)
                                   val j0 = getOrAddCorner (Array.sub (triV1, f),
-                                    Array.sub (triUvKey1, f), Array.sub (triColKey1, f),
+                                    uPid, Array.sub (triUvKey1, f), cPid, Array.sub (triColKey1, f),
                                     Array.sub (triUv1, f), Array.sub (triCol1, f))
                                   val j1 = getOrAddCorner (Array.sub (triV2, f),
-                                    Array.sub (triUvKey2, f), Array.sub (triColKey2, f),
+                                    uPid, Array.sub (triUvKey2, f), cPid, Array.sub (triColKey2, f),
                                     Array.sub (triUv2, f), Array.sub (triCol2, f))
                                   val j2 = getOrAddCorner (Array.sub (triV3, f),
-                                    Array.sub (triUvKey3, f), Array.sub (triColKey3, f),
+                                    uPid, Array.sub (triUvKey3, f), cPid, Array.sub (triColKey3, f),
                                     Array.sub (triUv3, f), Array.sub (triCol3, f))
                                 in
                                   Array.update (newIdxArr, 3 * f, j0);
@@ -1225,79 +1303,107 @@ struct
           fun isCycle (key : string * int, stack : (string * int) list) : bool =
             List.exists (fn (p, oid) => p = #1 key andalso oid = #2 key) stack
 
-          fun buildNode (curModelPath : string, depth : int, stack : (string * int) list,
-                         cref : comp_ref) : int =
+          fun buildNodeIter (initModelPath : string, initRef : comp_ref) : int =
             let
-              val () = MeshIoLimits.checkSceneDepth (lim, depth)
-              val targetPath = Option.getOpt (#subPath cref, curModelPath)
-              val targetOid = #objectId cref
-              val () =
-                if isCycle ((targetPath, targetOid), stack) then
-                  MeshError.fail (MeshError.Topology, "THREEMF_COMPONENT_CYCLE",
-                    "cyclic 3MF component reference to object " ^ Int.toString targetOid
-                    ^ " in '" ^ targetPath ^ "'")
-                else ()
-              val targetModel = loadModel targetPath
-              val obj =
-                case IntTable.find (#objects targetModel, targetOid) of
-                  SOME ob => ob
-                | NONE =>
-                    MeshError.fail (MeshError.InvalidIndex, "THREEMF_UNKNOWN_OBJECT",
-                      "reference to unknown objectid " ^ Int.toString targetOid
-                      ^ " in '" ^ targetPath ^ "'")
-              val nodeXform =
-                case #transform cref of
-                  NONE => MeshScene.identityTransform
-                | SOME m4 => MeshScene.TransformMatrix m4
-              val nodeIdx = DynArray.length nodesDyn
               val maxSceneNodes = #maxSceneNodes (MeshIoLimits.core lim)
-              val () =
-                if nodeIdx >= maxSceneNodes then
-                  MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_NODES",
-                    "3MF scene node count exceeds maxSceneNodes ("
-                    ^ Int.toString maxSceneNodes ^ ")")
-                else ()
+              fun enterNode (curModelPath : string, depth : int, activeStack : (string * int) list, cref : comp_ref)
+                  : int * (string * int * (string * int) list * string option * MeshScene.node_transform * comp_ref list) option =
+                let
+                  val () = MeshIoLimits.checkSceneDepth (lim, depth)
+                  val targetPath = Option.getOpt (#subPath cref, curModelPath)
+                  val targetOid = #objectId cref
+                  val () =
+                    if isCycle ((targetPath, targetOid), activeStack) then
+                      MeshError.fail (MeshError.Topology, "THREEMF_COMPONENT_CYCLE",
+                        "cyclic 3MF component reference to object " ^ Int.toString targetOid
+                        ^ " in '" ^ targetPath ^ "'")
+                    else ()
+                  val targetModel = loadModel targetPath
+                  val obj =
+                    case IntTable.find (#objects targetModel, targetOid) of
+                      SOME ob => ob
+                    | NONE =>
+                        MeshError.fail (MeshError.InvalidIndex, "THREEMF_UNKNOWN_OBJECT",
+                          "reference to unknown objectid " ^ Int.toString targetOid
+                          ^ " in '" ^ targetPath ^ "'")
+                  val nodeXform =
+                    case #transform cref of
+                      NONE => MeshScene.identityTransform
+                    | SOME m4 => MeshScene.TransformMatrix m4
+                  val nodeIdx = DynArray.length nodesDyn
+                  val () =
+                    if nodeIdx >= maxSceneNodes then
+                      MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_NODES",
+                        "3MF scene node count exceeds maxSceneNodes ("
+                        ^ Int.toString maxSceneNodes ^ ")")
+                    else ()
+                in
+                  case obj of
+                    ObjMesh mi =>
+                      (DynArray.push (nodesDyn, {
+                         name = Mesh.name (DynArray.sub (meshesDyn, mi)),
+                         transform = nodeXform,
+                         children = Vector.fromList [],
+                         meshIndex = SOME mi,
+                         skinIndex = NONE,
+                         cameraIndex = NONE,
+                         lightIndex = NONE,
+                         morphWeights = NONE,
+                         instanceTransforms = NONE
+                       });
+                       (nodeIdx, NONE))
+                  | ObjComponents {name, comps} =>
+                      (DynArray.push (nodesDyn, dummyNode);
+                       (nodeIdx, SOME (targetPath, depth + 1, (targetPath, targetOid) :: activeStack, name, nodeXform, comps)))
+                end
+
+              (* Explicit frame stack for stack-safe iterative DFS over arbitrary component depth *)
+              fun stepFrames [] = ~1
+                | stepFrames ((nodeIdx, modelPath, childDepth, activeStack, name, xform, remComps, revChildIds) :: frames) =
+                    case remComps of
+                      [] =>
+                        let
+                          val () = DynArray.update (nodesDyn, nodeIdx, {
+                            name = name,
+                            transform = xform,
+                            children = Vector.fromList (List.rev revChildIds),
+                            meshIndex = NONE,
+                            skinIndex = NONE,
+                            cameraIndex = NONE,
+                            lightIndex = NONE,
+                            morphWeights = NONE,
+                            instanceTransforms = NONE
+                          })
+                        in
+                          case frames of
+                            [] => nodeIdx
+                          | (pIdx, pPath, pDepth, pActive, pName, pXf, pRem, pChildren) :: pRest =>
+                              stepFrames ((pIdx, pPath, pDepth, pActive, pName, pXf, pRem, nodeIdx :: pChildren) :: pRest)
+                        end
+                    | c :: cs =>
+                        let
+                          val (cIdx, compOpt) = enterNode (modelPath, childDepth, activeStack, c)
+                        in
+                          case compOpt of
+                            NONE =>
+                              stepFrames ((nodeIdx, modelPath, childDepth, activeStack, name, xform, cs, cIdx :: revChildIds) :: frames)
+                          | SOME (cPath, cDepth, cActive, cName, cXf, cComps) =>
+                              stepFrames (
+                                (cIdx, cPath, cDepth, cActive, cName, cXf, cComps, [])
+                                :: (nodeIdx, modelPath, childDepth, activeStack, name, xform, cs, revChildIds)
+                                :: frames)
+                        end
+              val (rootIdx, compOpt) = enterNode (initModelPath, 0, [], initRef)
             in
-              case obj of
-                ObjMesh mi =>
-                  (DynArray.push (nodesDyn, {
-                     name = Mesh.name (DynArray.sub (meshesDyn, mi)),
-                     transform = nodeXform,
-                     children = Vector.fromList [],
-                     meshIndex = SOME mi,
-                     skinIndex = NONE,
-                     cameraIndex = NONE,
-                     lightIndex = NONE,
-                     morphWeights = NONE,
-                     instanceTransforms = NONE
-                   });
-                   nodeIdx)
-              | ObjComponents {name, comps} =>
-                  let
-                    val () = DynArray.push (nodesDyn, dummyNode)
-                    val stack' = (targetPath, targetOid) :: stack
-                    val childIds =
-                      Vector.fromList (List.map (fn c =>
-                        buildNode (targetPath, depth + 1, stack', c)) comps)
-                    val () = DynArray.update (nodesDyn, nodeIdx, {
-                      name = name,
-                      transform = nodeXform,
-                      children = childIds,
-                      meshIndex = NONE,
-                      skinIndex = NONE,
-                      cameraIndex = NONE,
-                      lightIndex = NONE,
-                      morphWeights = NONE,
-                      instanceTransforms = NONE
-                    })
-                  in
-                    nodeIdx
-                  end
+              case compOpt of
+                NONE => rootIdx
+              | SOME (cPath, cDepth, cActive, cName, cXf, cComps) =>
+                  stepFrames [(rootIdx, cPath, cDepth, cActive, cName, cXf, cComps, [])]
             end
 
           val rootNodeIndices =
             Vector.fromList (List.map (fn item =>
-              buildNode (rootModelPath, 0, [], item))
+              buildNodeIter (rootModelPath, item))
               (#buildItems rootParsed))
 
           val matsVec =
@@ -1345,6 +1451,7 @@ struct
     let
       val mdl = decode opts bytes
       val sc = #scene mdl
+      val () = MeshIoUtil.checkFlattenedSceneLimits (MeshIoLimits.core (#limits opts), sc)
       val pose = MeshScene.restPose sc
     in
       MeshScene.flattenToMesh pose sc
@@ -1473,7 +1580,6 @@ struct
 
       (* Export textures from model.images *)
       val extraZipSpecsRev = ref ([] : Zip.entry_spec list)
-      val nImgs = Vector.length (#images sc)
       val imgModelLen = Vector.length (#images model)
       val tex2dIdByTexIdx = Array.array (Vector.length (#textures sc), NONE : int option)
 
@@ -1702,11 +1808,11 @@ struct
 
       val () = Vector.appi exportMesh (#meshes sc)
 
-      (* Emit component-assembly objects for scene nodes that have children or instancing *)
+      (* Emit component-assembly objects iteratively (post-order) for scene nodes *)
       val nNodes = Vector.length (#nodes sc)
       val nodeObjIds = Array.array (nNodes, NONE : int option)
 
-      fun ensureNodeObject (ni : int) : int =
+      fun emitNodeFinished (ni : int) : int =
         case Array.sub (nodeObjIds, ni) of
           SOME oid => oid
         | NONE =>
@@ -1721,8 +1827,7 @@ struct
                     let val oid = Array.sub (meshObjIds, mi)
                     in Array.update (nodeObjIds, ni, SOME oid); oid end
                 | NONE =>
-                    let
-                      val oid = allocId ()
+                    let val oid = allocId ()
                     in
                       CharBuf.pushString (buf,
                         "    <object id=\"" ^ Int.toString oid ^ "\" type=\"model\"><components/></object>\n");
@@ -1747,7 +1852,7 @@ struct
                     Vector.app (fn ci =>
                       let
                         val cNode = Vector.sub (#nodes sc, ci)
-                        val cOid = ensureNodeObject ci
+                        val cOid = valOf (Array.sub (nodeObjIds, ci))
                         val cMat = MeshScene.nodeToMat4 (#transform cNode)
                         val cXformOpt = if isIdentityMat4 cMat then NONE else SOME cMat
                       in
@@ -1779,6 +1884,27 @@ struct
                   oid
                 end
             end
+
+      fun ensureNodeObject (startNi : int) : int =
+        let
+          fun loop [] = valOf (Array.sub (nodeObjIds, startNi))
+            | loop ((ni, expanded) :: rest) =
+                if Option.isSome (Array.sub (nodeObjIds, ni)) then loop rest
+                else if expanded then
+                  (ignore (emitNodeFinished ni); loop rest)
+                else
+                  let
+                    val nd = Vector.sub (#nodes sc, ni)
+                    val nextStack =
+                      Vector.foldr (fn (ci, acc) => (ci, false) :: acc)
+                        ((ni, true) :: rest)
+                        (#children nd)
+                  in
+                    loop nextStack
+                  end
+        in
+          loop [(startNi, false)]
+        end
 
       (* Prepare build items before closing <resources> *)
       val buildItemsList : (int * Geom3d.mat4 option) list =
@@ -1829,10 +1955,15 @@ struct
         ^ "</Relationships>\n")
 
       val zipMethod = zipMethodOf (#compressLevel opts)
+      val deflateLvl =
+        if #compressLevel opts <= 0 then Deflate.Store
+        else if #compressLevel opts <= 3 then Deflate.Fast
+        else if #compressLevel opts >= 8 then Deflate.Best
+        else Deflate.Default
       val baseWOpts = Zip.reproducibleWriteOptions
       val zipWOpts : Zip.write_options = {
         defaultMethod = zipMethod,
-        deflateLevel = #deflateLevel baseWOpts,
+        deflateLevel = deflateLvl,
         bzip2BlockSize = #bzip2BlockSize baseWOpts,
         lzmaProps = #lzmaProps baseWOpts,
         zstdOptions = #zstdOptions baseWOpts,
@@ -1879,12 +2010,8 @@ struct
   fun readFile (opts : read_options) (path : string) : model_3mf =
     let
       val lim = #limits opts
+      val () = MeshIoLimits.validate lim
       val maxBytes = #maxBufferBytes lim
-      val () =
-        if maxBytes < 0 then
-          MeshError.fail (MeshError.LimitExceeded, "LIMIT_BUFFER_BYTES",
-            "negative maxBufferBytes limit")
-        else ()
       val ins =
         BinIO.openIn path
         handle IO.Io {name, function, ...} =>

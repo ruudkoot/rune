@@ -59,6 +59,22 @@ struct
 
   (* ---- Hash tables and internal helpers ---- *)
 
+  structure IntTable = HashTableFn (
+    struct
+      type hash_key = int
+      val hash = Hash.int
+      fun same (a, b) = a = b
+    end
+  )
+
+  structure BytesTable = HashTableFn (
+    struct
+      type hash_key = Word8Vector.vector
+      fun hash v = Hash.bytes v
+      fun same (a, b) = Word8Vector.collate Word8.compare (a, b) = EQUAL
+    end
+  )
+
   structure IntPairTable = HashTableFn (
     struct
       type hash_key = int * int
@@ -156,24 +172,6 @@ struct
       loop (0, 0.0)
     end
 
-  fun signedVolume (m : Mesh.t) : real =
-    signedVolumeShifted (m, Geom3d.origin3)
-
-  fun subexpr (w0 : real, w1 : real, w2 : real) : real * real * real * real * real * real =
-    let
-      val temp0 = w0 + w1
-      val f1 = temp0 + w2
-      val temp1 = w0 * w0
-      val temp2 = temp1 + w1 * temp0
-      val f2 = temp2 + w2 * f1
-      val f3 = w0 * temp1 + w1 * temp2 + w2 * f2
-      val g0 = f2 + w0 * (f1 + w0)
-      val g1 = f2 + w1 * (f1 + w1)
-      val g2 = f2 + w2 * (f1 + w2)
-    in
-      (f1, f2, f3, g0, g1, g2)
-    end
-
   fun isClosedMesh (m : Mesh.t) : bool =
     let
       val tCount = Mesh.triangleCount m
@@ -182,18 +180,21 @@ struct
       if tCount = 0 then false
       else
         let
-          val edgeCounts : int ref IntPairTable.table = IntPairTable.new (Int.max (16, 3 * tCount))
+          val edgeCounts : (int ref * int ref) IntPairTable.table =
+            IntPairTable.new (Int.max (16, 3 * tCount))
           val keys = DynArray.new (Int.max (16, 3 * tCount), (0, 0))
           fun addEdge (a, b) =
             if a = b then ()
             else
-              let val k = orderedPair (a, b)
+              let
+                val (u, v, fwd) = if a < b then (a, b, true) else (b, a, false)
               in
-                case IntPairTable.find (edgeCounts, k) of
+                case IntPairTable.find (edgeCounts, (u, v)) of
                   NONE =>
-                    let val r = ref 1
-                    in IntPairTable.insert (edgeCounts, k, r); DynArray.push (keys, k) end
-                | SOME r => r := !r + 1
+                    let val r = if fwd then (ref 1, ref 0) else (ref 0, ref 1)
+                    in IntPairTable.insert (edgeCounts, (u, v), r); DynArray.push (keys, (u, v)) end
+                | SOME (rf, rb) =>
+                    if fwd then rf := !rf + 1 else rb := !rb + 1
               end
           fun loopT f =
             if f >= tCount then ()
@@ -212,15 +213,58 @@ struct
           val nKeys = DynArray.length keys
           fun checkAll i =
             if i >= nKeys then true
-            else if !(IntPairTable.lookup (edgeCounts, DynArray.sub (keys, i))) = 2 then
-              checkAll (i + 1)
-            else false
+            else
+              let val (rf, rb) = IntPairTable.lookup (edgeCounts, DynArray.sub (keys, i))
+              in
+                if !rf = !rb then checkAll (i + 1) else false
+              end
         in
-          checkAll 0
+          nKeys > 0 andalso checkAll 0
         end
     end
 
-  fun eberlyIntegrals (m : Mesh.t, shift : Geom3d.point3) =
+  fun signedVolume (m : Mesh.t) : real =
+    if Mesh.triangleCount m = 0 orelse Mesh.vertexCount m = 0 then 0.0
+    else if isClosedMesh m then
+      signedVolumeShifted (m, vertexPoint (Mesh.positions m, 0))
+    else
+      signedVolumeShifted (m, Geom3d.origin3)
+
+  fun subexpr (w0 : real, w1 : real, w2 : real) : real * real * real * real * real * real =
+    let
+      val temp0 = w0 + w1
+      val f1 = temp0 + w2
+      val temp1 = w0 * w0
+      val temp2 = temp1 + w1 * temp0
+      val f2 = temp2 + w2 * f1
+      val f3 = w0 * temp1 + w1 * temp2 + w2 * f2
+      val g0 = f2 + w0 * (f1 + w0)
+      val g1 = f2 + w1 * (f1 + w1)
+      val g2 = f2 + w2 * (f1 + w2)
+    in
+      (f1, f2, f3, g0, g1, g2)
+    end
+
+  fun maxExtentFrom (pos : RealVector.vector, vCount : int, shift : Geom3d.point3) : real =
+    let
+      val sx = #x shift
+      val sy = #y shift
+      val sz = #z shift
+      fun loop (v, m) =
+        if v >= vCount then m
+        else
+          let
+            val m1 = Real.max (m, Real.abs (RealVector.sub (pos, 3 * v) - sx))
+            val m2 = Real.max (m1, Real.abs (RealVector.sub (pos, 3 * v + 1) - sy))
+            val m3 = Real.max (m2, Real.abs (RealVector.sub (pos, 3 * v + 2) - sz))
+          in
+            loop (v + 1, m3)
+          end
+    in
+      loop (0, 0.0)
+    end
+
+  fun eberlyIntegralsScaled (m : Mesh.t, shift : Geom3d.point3, scale : real) =
     let
       val tCount = Mesh.triangleCount m
       val pos = Mesh.positions m
@@ -228,6 +272,9 @@ struct
       val sx = #x shift
       val sy = #y shift
       val sz = #z shift
+      val invS = 1.0 / scale
+      val useInv = Real.isFinite invS andalso invS > 0.0
+      fun normCoord (c, s) = if useInv then (c - s) * invS else (c - s) / scale
       fun loop (f, areaAcc, i0Acc, ix, iy, iz, ixx, iyy, izz, ixy, iyz, izx) =
         if f >= tCount then
           (areaAcc,
@@ -238,15 +285,15 @@ struct
         else
           let
             val (p0, p1, p2) = triPositionsAt (pos, idxs, f)
-            val x0 = #x p0 - sx
-            val y0 = #y p0 - sy
-            val z0 = #z p0 - sz
-            val x1 = #x p1 - sx
-            val y1 = #y p1 - sy
-            val z1 = #z p1 - sz
-            val x2 = #x p2 - sx
-            val y2 = #y p2 - sy
-            val z2 = #z p2 - sz
+            val x0 = normCoord (#x p0, sx)
+            val y0 = normCoord (#y p0, sy)
+            val z0 = normCoord (#z p0, sz)
+            val x1 = normCoord (#x p1, sx)
+            val y1 = normCoord (#y p1, sy)
+            val z1 = normCoord (#z p1, sz)
+            val x2 = normCoord (#x p2, sx)
+            val y2 = normCoord (#y p2, sy)
+            val z2 = normCoord (#z p2, sz)
             val a1 = x1 - x0
             val b1 = y1 - y0
             val c1 = z1 - z0
@@ -293,95 +340,119 @@ struct
         else ()
       val vCount = Mesh.vertexCount m
       val tCount = Mesh.triangleCount m
+      val zeroProps : mass_properties = {
+        surfaceArea = 0.0,
+        signedVolume = 0.0,
+        centerOfMass = Geom3d.origin3,
+        inertiaOrigin = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        inertiaCentroid = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        principalMoments = (0.0, 0.0, 0.0),
+        principalAxes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
+      }
     in
-      if vCount = 0 orelse tCount = 0 then
-        {
-          surfaceArea = 0.0,
-          signedVolume = 0.0,
-          centerOfMass = Geom3d.origin3,
-          inertiaOrigin = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-          inertiaCentroid = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-          principalMoments = (0.0, 0.0, 0.0),
-          principalAxes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
-        }
+      if vCount = 0 orelse tCount = 0 then zeroProps
       else
         let
           val closed = isClosedMesh m
+          val pos = Mesh.positions m
           val shift =
-            if closed then vertexPoint (Mesh.positions m, 0)
+            if closed then vertexPoint (pos, 0)
             else Geom3d.origin3
-          val (area, vol, ix, iy, iz, ixx0, iyy0, izz0, ixy0, iyz0, izx0) =
-            eberlyIntegrals (m, shift)
+          val scale = maxExtentFrom (pos, vCount, shift)
         in
-          if Real.abs vol <= 1.0e~30 then
-            {
-              surfaceArea = area,
-              signedVolume = vol,
-              centerOfMass = Geom3d.origin3,
-              inertiaOrigin = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-              inertiaCentroid = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-              principalMoments = (0.0, 0.0, 0.0),
-              principalAxes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
-            }
+          if scale <= 0.0 orelse not (Real.isFinite scale) then zeroProps
           else
             let
-              val cx = #x shift + ix / vol
-              val cy = #y shift + iy / vol
-              val cz = #z shift + iz / vol
-              val com : Geom3d.point3 = {x = cx, y = cy, z = cz}
-              val mass = density * vol
-              (* Recompute centered integrals around COM directly when closed for maximum precision *)
-              val (cxx, cyy, czz, cxy, cyz, czx) =
-                if closed then
-                  let val (_, _, _, _, _, xx, yy, zz, xy, yz, zx) = eberlyIntegrals (m, com)
-                  in (xx, yy, zz, xy, yz, zx) end
-                else
-                  (ixx0 - vol * cx * cx,
-                   iyy0 - vol * cy * cy,
-                   izz0 - vol * cz * cz,
-                   ixy0 - vol * cx * cy,
-                   iyz0 - vol * cy * cz,
-                   izx0 - vol * cz * cx)
-              val icXX = density * (cyy + czz)
-              val icYY = density * (cxx + czz)
-              val icZZ = density * (cxx + cyy)
-              val icXY = ~density * cxy
-              val icYZ = ~density * cyz
-              val icXZ = ~density * czx
-              val inertiaCentroid = makeSymMat3 (icXX, icYY, icZZ, icXY, icYZ, icXZ)
-              val c2 = cx * cx + cy * cy + cz * cz
-              val ioXX = icXX + mass * (c2 - cx * cx)
-              val ioYY = icYY + mass * (c2 - cy * cy)
-              val ioZZ = icZZ + mass * (c2 - cz * cz)
-              val ioXY = icXY - mass * cx * cy
-              val ioYZ = icYZ - mass * cy * cz
-              val ioXZ = icXZ - mass * cx * cz
-              val inertiaOrigin = makeSymMat3 (ioXX, ioYY, ioZZ, ioXY, ioYZ, ioXZ)
-              val {values = (m0, m1, m2),
-                   vectors = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))} =
-                Geom3d.symEigen3x3 inertiaCentroid
-              fun colVec c : Geom3d.vec3 =
-                case c of
-                  0 => {dx = v00, dy = v10, dz = v20}
-                | 1 => {dx = v01, dy = v11, dz = v21}
-                | _ => {dx = v02, dy = v12, dz = v22}
-              val a0 = Geom3d.normalize3 (colVec 0)
-              val a1 = Geom3d.normalize3 (colVec 1)
-              val a2Raw = Geom3d.normalize3 (colVec 2)
-              val a2 =
-                if Geom3d.dot3 (Geom3d.cross3 (a0, a1), a2Raw) < 0.0 then
-                  Geom3d.negVec3 a2Raw
-                else a2Raw
+              val (areaN, volN, ixN, iyN, izN, ixx0N, iyy0N, izz0N, ixy0N, iyz0N, izx0N) =
+                eberlyIntegralsScaled (m, shift, scale)
+              val s2 = scale * scale
+              val s3 = s2 * scale
+              val area = areaN * s2
+              val vol = volN * s3
             in
-              {
-                surfaceArea = area,
-                signedVolume = vol,
-                centerOfMass = com,
-                inertiaOrigin = inertiaOrigin,
-                inertiaCentroid = inertiaCentroid,
-                principalMoments = (m0, m1, m2),
-                principalAxes = (a0, a1, a2)
-              }
+              if Real.abs volN <= 1.0e~30 then
+                {
+                  surfaceArea = area,
+                  signedVolume = vol,
+                  centerOfMass = Geom3d.origin3,
+                  inertiaOrigin = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                  inertiaCentroid = makeSymMat3 (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                  principalMoments = (0.0, 0.0, 0.0),
+                  principalAxes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
+                }
+              else
+                let
+                  val cxN = ixN / volN
+                  val cyN = iyN / volN
+                  val czN = izN / volN
+                  val cx = #x shift + scale * cxN
+                  val cy = #y shift + scale * cyN
+                  val cz = #z shift + scale * czN
+                  val com : Geom3d.point3 = {x = cx, y = cy, z = cz}
+                  val mass = density * vol
+                  (* Recompute centered integrals around COM directly when closed for maximum precision *)
+                  val (cxxN, cyyN, czzN, cxyN, cyzN, czxN) =
+                    if closed then
+                      let val (_, _, _, _, _, xx, yy, zz, xy, yz, zx) =
+                            eberlyIntegralsScaled (m, com, scale)
+                      in (xx, yy, zz, xy, yz, zx) end
+                    else
+                      (ixx0N - volN * cxN * cxN,
+                       iyy0N - volN * cyN * cyN,
+                       izz0N - volN * czN * czN,
+                       ixy0N - volN * cxN * cyN,
+                       iyz0N - volN * cyN * czN,
+                       izx0N - volN * czN * cxN)
+                  val inXX = cyyN + czzN
+                  val inYY = cxxN + czzN
+                  val inZZ = cxxN + cyyN
+                  val inXY = ~cxyN
+                  val inYZ = ~cyzN
+                  val inXZ = ~czxN
+                  val normInertia = makeSymMat3 (inXX, inYY, inZZ, inXY, inYZ, inXZ)
+                  val s5 = s3 * s2
+                  val factor = density * s5
+                  val icXX = factor * inXX
+                  val icYY = factor * inYY
+                  val icZZ = factor * inZZ
+                  val icXY = factor * inXY
+                  val icYZ = factor * inYZ
+                  val icXZ = factor * inXZ
+                  val inertiaCentroid = makeSymMat3 (icXX, icYY, icZZ, icXY, icYZ, icXZ)
+                  val c2 = cx * cx + cy * cy + cz * cz
+                  val ioXX = icXX + mass * (c2 - cx * cx)
+                  val ioYY = icYY + mass * (c2 - cy * cy)
+                  val ioZZ = icZZ + mass * (c2 - cz * cz)
+                  val ioXY = icXY - mass * cx * cy
+                  val ioYZ = icYZ - mass * cy * cz
+                  val ioXZ = icXZ - mass * cx * cz
+                  val inertiaOrigin = makeSymMat3 (ioXX, ioYY, ioZZ, ioXY, ioYZ, ioXZ)
+                  val {values = (m0N, m1N, m2N),
+                       vectors = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))} =
+                    Geom3d.symEigen3x3 normInertia
+                  fun colVec c : Geom3d.vec3 =
+                    case c of
+                      0 => {dx = v00, dy = v10, dz = v20}
+                    | 1 => {dx = v01, dy = v11, dz = v21}
+                    | _ => {dx = v02, dy = v12, dz = v22}
+                  val a0 = Geom3d.normalize3 (colVec 0)
+                  val a1 = Geom3d.normalize3 (colVec 1)
+                  val a2Raw = Geom3d.normalize3 (colVec 2)
+                  val a2 =
+                    if Geom3d.dot3 (Geom3d.cross3 (a0, a1), a2Raw) < 0.0 then
+                      Geom3d.negVec3 a2Raw
+                    else a2Raw
+                in
+                  {
+                    surfaceArea = area,
+                    signedVolume = vol,
+                    centerOfMass = com,
+                    inertiaOrigin = inertiaOrigin,
+                    inertiaCentroid = inertiaCentroid,
+                    principalMoments = (factor * m0N, factor * m1N, factor * m2N),
+                    principalAxes = (a0, a1, a2)
+                  }
+                end
             end
         end
     end
@@ -931,6 +1002,17 @@ struct
 
   (* ---- Vertex welding using Geom3dSpatial ---- *)
 
+  fun pt3ExactKey (p : Geom3d.point3) : Word8Vector.vector =
+    let
+      val buf = Word8Array.array (24, 0w0)
+      fun nz r = if Real.== (r, 0.0) then 0.0 else r
+    in
+      PackRealLittle.update (buf, 0, nz (#x p));
+      PackRealLittle.update (buf, 1, nz (#y p));
+      PackRealLittle.update (buf, 2, nz (#z p));
+      Word8Array.vector buf
+    end
+
   fun weldVertices {tolerance : real, preserveAttributes : bool} (m : Mesh.t) : Mesh.t =
     let
       val () =
@@ -945,18 +1027,6 @@ struct
         let
           val raw = Mesh.toRaw m
           val pos = #positions raw
-          val pts = Vector.tabulate (vCount, fn i => (i, vertexPoint (pos, i)))
-          val cellSize =
-            case Mesh.bounds m of
-              Geom3d.EmptyBox3 => 1.0
-            | Geom3d.Box3 b =>
-                let
-                  val span = Real.max (#maxX b - #minX b,
-                             Real.max (#maxY b - #minY b, #maxZ b - #minZ b))
-                in
-                  Real.max (tolerance, Real.max (1.0e~6, span / 1.0e5))
-                end
-          val grid = Geom3dSpatial.buildCellGrid cellSize pts
 
           fun realSliceMatch (rv : RealVector.vector, stride : int, i : int, j : int, eps : real) : bool =
             let
@@ -983,6 +1053,9 @@ struct
               loop 0
             end
 
+          fun isZeroVec3 ({dx, dy, dz} : Geom3d.vec3) =
+            Real.== (dx, 0.0) andalso Real.== (dy, 0.0) andalso Real.== (dz, 0.0)
+
           fun attrsMatch (i : int, j : int) : bool =
             if not preserveAttributes then true
             else
@@ -1004,12 +1077,14 @@ struct
                           Real.== (nx1, nx2) andalso Real.== (ny1, ny2) andalso Real.== (nz1, nz2)
                         else
                           let
-                            val l1 = Math.sqrt (nx1 * nx1 + ny1 * ny1 + nz1 * nz1)
-                            val l2 = Math.sqrt (nx2 * nx2 + ny2 * ny2 + nz2 * nz2)
+                            val u1 = Geom3d.normalize3 {dx = nx1, dy = ny1, dz = nz1}
+                            val u2 = Geom3d.normalize3 {dx = nx2, dy = ny2, dz = nz2}
+                            val z1 = isZeroVec3 u1
+                            val z2 = isZeroVec3 u2
                           in
-                            if l1 <= 1.0e~12 andalso l2 <= 1.0e~12 then true
-                            else if l1 <= 1.0e~12 orelse l2 <= 1.0e~12 then false
-                            else (nx1 * nx2 + ny1 * ny2 + nz1 * nz2) / (l1 * l2) >= 0.999
+                            if z1 andalso z2 then true
+                            else if z1 orelse z2 then false
+                            else Geom3d.dot3 (u1, u2) >= 0.999
                           end
                       end
                 val okT = case #tangents raw of NONE => true | SOME ts => realSliceMatch (ts, 4, i, j, eps)
@@ -1025,30 +1100,96 @@ struct
           val remap = Array.array (vCount, ~1)
           val clusters = DynArray.new (vCount, [0])
 
-          fun buildClusters i =
-            if i >= vCount then ()
-            else if Array.sub (remap, i) >= 0 then buildClusters (i + 1)
+          val () =
+            if Real.== (tolerance, 0.0) then
+              (* Exact coordinate hashing: O(V) at any scale and translation. *)
+              let
+                val buckets : int list ref BytesTable.table = BytesTable.new (Int.max (16, vCount))
+                fun insertV v =
+                  if v < 0 then ()
+                  else
+                    let val key = pt3ExactKey (vertexPoint (pos, v))
+                    in
+                      (case BytesTable.find (buckets, key) of
+                         NONE => BytesTable.insert (buckets, key, ref [v])
+                       | SOME r => r := v :: (!r));
+                      insertV (v - 1)
+                    end
+                val () = insertV (vCount - 1)
+                fun buildExact i =
+                  if i >= vCount then ()
+                  else if Array.sub (remap, i) >= 0 then buildExact (i + 1)
+                  else
+                    let
+                      val cid = DynArray.length clusters
+                      val key = pt3ExactKey (vertexPoint (pos, i))
+                      val cands =
+                        case BytesTable.find (buckets, key) of
+                          NONE => [i]
+                        | SOME r => !r
+                      fun gather ([], acc) = acc
+                        | gather (j :: rest, acc) =
+                            if Array.sub (remap, j) >= 0 then gather (rest, acc)
+                            else if j = i orelse attrsMatch (i, j) then
+                              (Array.update (remap, j, cid); gather (rest, j :: acc))
+                            else gather (rest, acc)
+                      val members = gather (cands, [])
+                      val finalMembers =
+                        if Array.sub (remap, i) < 0 then
+                          (Array.update (remap, i, cid); i :: members)
+                        else members
+                    in
+                      DynArray.push (clusters, finalMembers);
+                      buildExact (i + 1)
+                    end
+              in
+                buildExact 0
+              end
             else
               let
-                val cid = DynArray.length clusters
-                val pi = #2 (Vector.sub (pts, i))
-                val cands = Geom3dSpatial.queryRadius (grid, pi, tolerance)
-                fun gather ([], acc) = acc
-                  | gather ((j, _) :: rest, acc) =
-                      if Array.sub (remap, j) >= 0 then gather (rest, acc)
-                      else if j = i orelse attrsMatch (i, j) then
-                        (Array.update (remap, j, cid); gather (rest, j :: acc))
-                      else gather (rest, acc)
-                val members = gather (cands, [])
-                val finalMembers =
-                  if Array.sub (remap, i) < 0 then
-                    (Array.update (remap, i, cid); i :: members)
-                  else members
+                val (ox, oy, oz, span) =
+                  case Mesh.bounds m of
+                    Geom3d.EmptyBox3 => (0.0, 0.0, 0.0, 1.0)
+                  | Geom3d.Box3 b =>
+                      (#minX b, #minY b, #minZ b,
+                       Real.max (#maxX b - #minX b,
+                         Real.max (#maxY b - #minY b, #maxZ b - #minZ b)))
+                val shiftedPts = Vector.tabulate (vCount, fn i =>
+                  let val p = vertexPoint (pos, i)
+                  in (i, {x = #x p - ox, y = #y p - oy, z = #z p - oz}) end)
+                val cellSize =
+                  if Real.isFinite span andalso span > 0.0 then
+                    Real.max (tolerance, span / 1.0e5)
+                  else tolerance
+                val grid = Geom3dSpatial.buildCellGrid cellSize shiftedPts
+
+                fun buildClusters i =
+                  if i >= vCount then ()
+                  else if Array.sub (remap, i) >= 0 then buildClusters (i + 1)
+                  else
+                    let
+                      val cid = DynArray.length clusters
+                      val pi = #2 (Vector.sub (shiftedPts, i))
+                      val cands = Geom3dSpatial.queryRadius (grid, pi, tolerance)
+                      fun gather ([], acc) = acc
+                        | gather ((j, _) :: rest, acc) =
+                            if Array.sub (remap, j) >= 0 then gather (rest, acc)
+                            else if j = i orelse attrsMatch (i, j) then
+                              (Array.update (remap, j, cid); gather (rest, j :: acc))
+                            else gather (rest, acc)
+                      val members = gather (cands, [])
+                      val finalMembers =
+                        if Array.sub (remap, i) < 0 then
+                          (Array.update (remap, i, cid); i :: members)
+                        else members
+                    in
+                      DynArray.push (clusters, finalMembers);
+                      buildClusters (i + 1)
+                    end
               in
-                DynArray.push (clusters, finalMembers);
-                buildClusters (i + 1)
+                buildClusters 0
               end
-          val () = buildClusters 0
+
           val newV = DynArray.length clusters
         in
           if newV = vCount then m
@@ -1062,17 +1203,21 @@ struct
                 else
                   let
                     val members = DynArray.sub (clusters, cid)
+                    val rep = Array.sub (repArr, cid)
+                    val x0 = RealVector.sub (pos, 3 * rep)
+                    val y0 = RealVector.sub (pos, 3 * rep + 1)
+                    val z0 = RealVector.sub (pos, 3 * rep + 2)
                     val k = Real.fromInt (List.length members)
-                    val (sx, sy, sz) =
+                    val (dx, dy, dz) =
                       List.foldl (fn (vi, (ax, ay, az)) =>
-                        (ax + RealVector.sub (pos, 3 * vi),
-                         ay + RealVector.sub (pos, 3 * vi + 1),
-                         az + RealVector.sub (pos, 3 * vi + 2)))
+                        (ax + (RealVector.sub (pos, 3 * vi) - x0),
+                         ay + (RealVector.sub (pos, 3 * vi + 1) - y0),
+                         az + (RealVector.sub (pos, 3 * vi + 2) - z0)))
                         (0.0, 0.0, 0.0) members
                   in
-                    RealArray.update (newPos, 3 * cid, sx / k);
-                    RealArray.update (newPos, 3 * cid + 1, sy / k);
-                    RealArray.update (newPos, 3 * cid + 2, sz / k);
+                    RealArray.update (newPos, 3 * cid, x0 + dx / k);
+                    RealArray.update (newPos, 3 * cid + 1, y0 + dy / k);
+                    RealArray.update (newPos, 3 * cid + 2, z0 + dz / k);
                     fillPos (cid + 1)
                   end
               val () = fillPos 0
@@ -1331,13 +1476,15 @@ struct
                   if not orientOutward then nFlipped > compSize - nFlipped
                   else
                     let
-                      (* Compute signed volume shifted to component centroid *)
+                      (* Compute scale-normalized signed volume shifted to component anchor *)
+                      val pAnchor = vertexPoint (pos, Vector.sub (idxs, 3 * Array.sub (bfsQ, 0)))
                       val (sx, sy, sz) =
                         let
+                          val a0x = #x pAnchor val a0y = #y pAnchor val a0z = #z pAnchor
                           fun sumC (i, ax, ay, az) =
                             if i >= compSize then
                               let val k = 3.0 * Real.fromInt compSize
-                              in (ax / k, ay / k, az / k) end
+                              in (a0x + ax / k, a0y + ay / k, a0z + az / k) end
                             else
                               let
                                 val f = Array.sub (bfsQ, i)
@@ -1346,13 +1493,35 @@ struct
                                 val p2 = vertexPoint (pos, Vector.sub (idxs, 3 * f + 2))
                               in
                                 sumC (i + 1,
-                                  ax + #x p0 + #x p1 + #x p2,
-                                  ay + #y p0 + #y p1 + #y p2,
-                                  az + #z p0 + #z p1 + #z p2)
+                                  ax + (#x p0 - a0x) + (#x p1 - a0x) + (#x p2 - a0x),
+                                  ay + (#y p0 - a0y) + (#y p1 - a0y) + (#y p2 - a0y),
+                                  az + (#z p0 - a0z) + (#z p1 - a0z) + (#z p2 - a0z))
                               end
                         in
                           sumC (0, 0.0, 0.0, 0.0)
                         end
+                      fun findCompScale (i, m) =
+                        if i >= compSize then m
+                        else
+                          let
+                            val f = Array.sub (bfsQ, i)
+                            fun updP (vi, acc) =
+                              let val p = vertexPoint (pos, vi)
+                              in
+                                Real.max (acc,
+                                  Real.max (Real.abs (#x p - sx),
+                                    Real.max (Real.abs (#y p - sy), Real.abs (#z p - sz))))
+                              end
+                            val m1 = updP (Vector.sub (idxs, 3 * f), m)
+                            val m2 = updP (Vector.sub (idxs, 3 * f + 1), m1)
+                            val m3 = updP (Vector.sub (idxs, 3 * f + 2), m2)
+                          in
+                            findCompScale (i + 1, m3)
+                          end
+                      val compScale = findCompScale (0, 0.0)
+                      val invS = if compScale > 0.0 then 1.0 / compScale else 0.0
+                      val useInv = Real.isFinite invS andalso invS > 0.0
+                      fun nc (c, s) = if useInv then (c - s) * invS else (c - s) / compScale
                       fun sumVol (i, acc6) =
                         if i >= compSize then acc6 / 6.0
                         else
@@ -1367,19 +1536,21 @@ struct
                             val p0 = vertexPoint (pos, i0)
                             val p1 = vertexPoint (pos, i1)
                             val p2 = vertexPoint (pos, i2)
-                            val ax0 = #x p0 - sx val ay0 = #y p0 - sy val az0 = #z p0 - sz
-                            val ax1 = #x p1 - sx val ay1 = #y p1 - sy val az1 = #z p1 - sz
-                            val ax2 = #x p2 - sx val ay2 = #y p2 - sy val az2 = #z p2 - sz
+                            val ax0 = nc (#x p0, sx) val ay0 = nc (#y p0, sy) val az0 = nc (#z p0, sz)
+                            val ax1 = nc (#x p1, sx) val ay1 = nc (#y p1, sy) val az1 = nc (#z p1, sz)
+                            val ax2 = nc (#x p2, sx) val ay2 = nc (#y p2, sy) val az2 = nc (#z p2, sz)
                             val d = ax0 * (ay1 * az2 - az1 * ay2)
                                   + ay0 * (az1 * ax2 - ax1 * az2)
                                   + az0 * (ax1 * ay2 - ay1 * ax2)
                           in
                             sumVol (i + 1, acc6 + d)
                           end
-                      val compVol = sumVol (0, 0.0)
+                      val compVolNorm =
+                        if compScale <= 0.0 orelse not (Real.isFinite compScale) then 0.0
+                        else sumVol (0, 0.0)
                     in
-                      if compVol < ~1.0e~15 then true
-                      else if compVol > 1.0e~15 then false
+                      if compVolNorm < ~1.0e~15 then true
+                      else if compVolNorm > 1.0e~15 then false
                       else nFlipped > compSize - nFlipped
                     end
                 val () =
@@ -1464,13 +1635,37 @@ struct
                       upd 0;
                       SOME (RealArray.vector arr)
                     end
+              val newTangents =
+                case #tangents raw of
+                  NONE => NONE
+                | SOME ts =>
+                    let
+                      val arr = RealArray.array (4 * vCount, 0.0)
+                      fun upd v =
+                        if v >= vCount then ()
+                        else
+                          let
+                            val s = if Array.sub (vertTotCnt, v) > 0
+                                       andalso Array.sub (vertFlipCnt, v) = Array.sub (vertTotCnt, v)
+                                    then ~1.0 else 1.0
+                          in
+                            RealArray.update (arr, 4 * v, RealVector.sub (ts, 4 * v));
+                            RealArray.update (arr, 4 * v + 1, RealVector.sub (ts, 4 * v + 1));
+                            RealArray.update (arr, 4 * v + 2, RealVector.sub (ts, 4 * v + 2));
+                            RealArray.update (arr, 4 * v + 3, s * RealVector.sub (ts, 4 * v + 3));
+                            upd (v + 1)
+                          end
+                    in
+                      upd 0;
+                      SOME (RealArray.vector arr)
+                    end
             in
               Mesh.fromRaw {
                 name = #name raw,
                 positions = #positions raw,
                 indices = Array.vector newIdxs,
                 normals = newNormals,
-                tangents = #tangents raw,
+                tangents = newTangents,
                 texcoords0 = #texcoords0 raw,
                 texcoords1 = #texcoords1 raw,
                 colors = #colors raw,
@@ -1488,7 +1683,12 @@ struct
   (* ---- Liepa (2003) minimum-dihedral hole filling + optional fairing ---- *)
 
   fun triUnitNormal (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3) : Geom3d.vec3 =
-    Geom3d.normalize3 (Geom3d.triangleNormal3 (a, b, c))
+    let
+      val e1 = Geom3d.normalize3 (Geom3d.diff3 (b, a))
+      val e2 = Geom3d.normalize3 (Geom3d.diff3 (c, a))
+    in
+      Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
+    end
 
   fun dihedralPenalty (n1 : Geom3d.vec3, n2 : Geom3d.vec3) : real =
     if Real.== (Geom3d.normSq3 n1, 0.0) orelse Real.== (Geom3d.normSq3 n2, 0.0) then 10.0
@@ -1594,25 +1794,24 @@ struct
                     else
                       let
                         val () = Array.update (usedBnd, e0, true)
-                        fun walk (curV, acc) =
-                          if curV = startV then SOME (List.rev acc)
-                          else if List.length acc > maxHoleEdges then NONE
+                        (* Always trace the full connected boundary cycle so oversized loops
+                           mark all their edges visited instead of leaving partial stubs. *)
+                        fun walk (curV, len, acc) =
+                          if curV = startV then SOME (len, List.rev acc)
                           else
                             case List.find (fn (eid, _, _) => not (Array.sub (usedBnd, eid))) (Array.sub (bndOut, curV)) of
                               NONE => NONE
                             | SOME (eid, dstV, nAdj) =>
                                 (Array.update (usedBnd, eid, true);
-                                 walk (dstV, (curV, nAdj) :: acc))
+                                 walk (dstV, len + 1,
+                                   if len < maxHoleEdges then (curV, nAdj) :: acc else acc))
                       in
-                        (case walk (nextV, [(startV, n0)]) of
+                        (case walk (nextV, 1, [(startV, n0)]) of
                            NONE => ()
-                         | SOME lp =>
-                             let val len = List.length lp
-                             in
-                               if len >= 3 andalso len <= maxHoleEdges then
-                                 DynArray.push (loopsDyn, lp)
-                               else ()
-                             end);
+                         | SOME (len, lp) =>
+                             if len >= 3 andalso len <= maxHoleEdges then
+                               DynArray.push (loopsDyn, lp)
+                             else ());
                         traceAll (i + 1)
                       end
                   end
@@ -1711,6 +1910,9 @@ struct
                                         else
                                           let
                                             val pk = Vector.sub (loopP, k)
+                                            val vi = Vector.sub (loopV, i)
+                                            val vk = Vector.sub (loopV, k)
+                                            val vj = Vector.sub (loopV, j)
                                             val nTri = triUnitNormal (pi, pk, pj)
                                             val areaTri = Geom3d.triangleArea3 (pi, pk, pj)
                                             val dihL = dihedralPenalty (nTri, spanNormal (i, k))
@@ -1719,10 +1921,17 @@ struct
                                               if i = 0 andalso j = n - 1 then
                                                 dihedralPenalty (nTri, Vector.sub (adjN, n - 1))
                                               else 0.0
+                                            val chordPenL =
+                                              if k > i + 1 andalso IntPairTable.member (edgeMap, orderedPair (vi, vk))
+                                              then 1000.0 else 0.0
+                                            val chordPenR =
+                                              if j > k + 1 andalso IntPairTable.member (edgeMap, orderedPair (vk, vj))
+                                              then 1000.0 else 0.0
                                             val ang =
                                               Real.max (Array.sub (dpAngle, idx (i, k)),
                                                 Real.max (Array.sub (dpAngle, idx (k, j)),
                                                   Real.max (dihL, Real.max (dihR, dihRoot))))
+                                              + chordPenL + chordPenR
                                             val area =
                                               Array.sub (dpArea, idx (i, k))
                                               + Array.sub (dpArea, idx (k, j))
@@ -1735,7 +1944,7 @@ struct
                                             if better then tryK (k + 1, ang, area, k)
                                             else tryK (k + 1, bestAng, bestArea, bestK)
                                           end
-                                      val (ba, barea, bk) = tryK (i + 1, 1.0e30, 1.0e30, ~1)
+                                      val (ba, barea, bk) = tryK (i + 1, Real.posInf, Real.posInf, ~1)
                                     in
                                       Array.update (dpAngle, idx (i, j), ba);
                                       Array.update (dpArea, idx (i, j), barea);
@@ -1773,12 +1982,13 @@ struct
                       else
                         let
                           val loopVerts = List.map #1 lp
+                          val loopVec = Vector.fromList loopVerts
                           fun loopLen (i, acc) =
                             if i >= n then acc / Real.fromInt n
                             else
                               let
-                                val u = List.nth (loopVerts, i)
-                                val v = List.nth (loopVerts, (i + 1) mod n)
+                                val u = Vector.sub (loopVec, i)
+                                val v = Vector.sub (loopVec, (i + 1) mod n)
                               in
                                 loopLen (i + 1, acc + Geom3d.dist3 (getPtGlobal u, getPtGlobal v))
                               end
@@ -1877,35 +2087,59 @@ struct
                             DynArray.app (fn t => DynArray.push (fillTrisDyn, t)) patchTris
                           else
                             let
-                              (* Build local vertex-to-neighbor map for patch interior & boundary vertices *)
-                              val allPatchVerts = loopVerts @ DynArray.toList patchIntVerts
-                              val totalVertsNow = vCount + (DynArray.length extraPosDyn div 3)
-                              val patchNbs = Array.array (totalVertsNow, [] : int list)
-                              fun addPNb (u, v) =
-                                let val cur = Array.sub (patchNbs, u)
-                                in if List.exists (fn x => x = v) cur then () else Array.update (patchNbs, u, v :: cur) end
-                              val () = DynArray.app (fn (a, b, c) =>
-                                (addPNb (a, b); addPNb (a, c);
-                                 addPNb (b, a); addPNb (b, c);
-                                 addPNb (c, a); addPNb (c, b))) patchTris
+                              (* Compact local vertex indexing so fairing is O(holeSize) per hole *)
+                              val allPatchGlobal = loopVerts @ DynArray.toList patchIntVerts
+                              val gToL : int IntTable.table = IntTable.new (Int.max (16, 4 * n))
+                              val lToG = DynArray.new (Int.max (16, 4 * n), 0)
+                              fun internV gv =
+                                case IntTable.find (gToL, gv) of
+                                  SOME lv => lv
+                                | NONE =>
+                                    let val lv = DynArray.length lToG
+                                    in
+                                      IntTable.insert (gToL, gv, lv);
+                                      DynArray.push (lToG, gv);
+                                      lv
+                                    end
+                              val allPatchLocal = List.map internV allPatchGlobal
+                              val intLocal = Vector.tabulate (nInt, fn i => internV (DynArray.sub (patchIntVerts, i)))
                               val () =
                                 List.app (fn b =>
-                                  List.app (fn nb => addPNb (b, nb)) (Array.sub (origNbs, b))) loopVerts
+                                  List.app (fn nb => ignore (internV nb)) (Array.sub (origNbs, b))) loopVerts
+                              val localN = DynArray.length lToG
+                              val patchNbs = Array.array (localN, [] : int list)
+                              fun addPNb (lu, lv) =
+                                let val cur = Array.sub (patchNbs, lu)
+                                in if List.exists (fn x => x = lv) cur then () else Array.update (patchNbs, lu, lv :: cur) end
+                              val () = DynArray.app (fn (a, b, c) =>
+                                let
+                                  val la = internV a
+                                  val lb = internV b
+                                  val lc = internV c
+                                in
+                                  addPNb (la, lb); addPNb (la, lc);
+                                  addPNb (lb, la); addPNb (lb, lc);
+                                  addPNb (lc, la); addPNb (lc, lb)
+                                end) patchTris
+                              val () =
+                                List.app (fn b =>
+                                  let val lb = internV b
+                                  in List.app (fn nb => addPNb (lb, internV nb)) (Array.sub (origNbs, b)) end) loopVerts
 
                               (* Current mutable positions for biharmonic fairing *)
-                              val curPos = Array.tabulate (totalVertsNow, fn v => getPtGlobal v)
-                              val lapVec = Array.array (totalVertsNow, Geom3d.zeroVec3)
-                              val bboxScale = Real.max (1.0e~6, meanLen * Real.fromInt n)
+                              val curPos = Array.tabulate (localN, fn lv => getPtGlobal (DynArray.sub (lToG, lv)))
+                              val lapVec = Array.array (localN, Geom3d.zeroVec3)
+                              val bboxScale = Real.max (Real.minNormalPos, meanLen * Real.fromInt n)
 
-                              fun computeLap v =
+                              fun computeLap lv =
                                 let
-                                  val nbs = Array.sub (patchNbs, v)
+                                  val nbs = Array.sub (patchNbs, lv)
                                   val k = List.length nbs
                                 in
                                   if k = 0 then Geom3d.zeroVec3
                                   else
                                     let
-                                      val pv = Array.sub (curPos, v)
+                                      val pv = Array.sub (curPos, lv)
                                       val sum = List.foldl (fn (w, acc) =>
                                         Geom3d.addVec3 (acc, Geom3d.diff3 (Array.sub (curPos, w), pv)))
                                         Geom3d.zeroVec3 nbs
@@ -1917,17 +2151,17 @@ struct
                               fun fairIter iter =
                                 if iter >= 24 then ()
                                 else
-                                  (List.app (fn v => Array.update (lapVec, v, computeLap v)) allPatchVerts;
-                                   DynArray.app (fn iv =>
+                                  (List.app (fn lv => Array.update (lapVec, lv, computeLap lv)) allPatchLocal;
+                                   Vector.app (fn liv =>
                                      let
-                                       val nbs = Array.sub (patchNbs, iv)
+                                       val nbs = Array.sub (patchNbs, liv)
                                        val k = List.length nbs
                                      in
                                        if k = 0 then ()
                                        else
                                          let
                                            val invK = 1.0 / Real.fromInt k
-                                           val pv = Array.sub (curPos, iv)
+                                           val pv = Array.sub (curPos, liv)
                                            val (sumP, sumL) = List.foldl (fn (w, (ap, al)) =>
                                              let val pw = Array.sub (curPos, w)
                                              in
@@ -1941,23 +2175,24 @@ struct
                                            val dNorm = Geom3d.norm3 delta
                                          in
                                            if Real.isFinite dNorm andalso dNorm <= bboxScale then
-                                             Array.update (curPos, iv, Geom3d.lerp3 (pv, target, 0.35))
+                                             Array.update (curPos, liv, Geom3d.lerp3 (pv, target, 0.35))
                                            else ()
                                          end
-                                     end) patchIntVerts;
+                                     end) intLocal;
                                    fairIter (iter + 1))
                               val () = fairIter 0
 
                               (* Write faired positions back into extraPosDyn *)
-                              val () = DynArray.app (fn iv =>
+                              val () = Vector.app (fn liv =>
                                 let
-                                  val p = Array.sub (curPos, iv)
-                                  val off = 3 * (iv - vCount)
+                                  val gv = DynArray.sub (lToG, liv)
+                                  val p = Array.sub (curPos, liv)
+                                  val off = 3 * (gv - vCount)
                                 in
                                   DynArray.update (extraPosDyn, off, #x p);
                                   DynArray.update (extraPosDyn, off + 1, #y p);
                                   DynArray.update (extraPosDyn, off + 2, #z p)
-                                end) patchIntVerts
+                                end) intLocal
                             in
                               DynArray.app (fn t => DynArray.push (fillTrisDyn, t)) patchTris
                             end

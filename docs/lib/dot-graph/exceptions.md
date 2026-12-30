@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `DotError.DotError`: [`toGraphWithMap`](sig/DOT_GRAPH.md#val-tographwithmap) of DOT_GRAPH, [`toGraphWithLimits`](sig/DOT_GRAPH.md#val-tographwithlimits) of DOT_GRAPH
+- `DotError.DotError`: [`toGraphWithMap`](sig/DOT_GRAPH.md#val-tographwithmap) of DOT_GRAPH, [`toGraphWithLimits`](sig/DOT_GRAPH.md#val-tographwithlimits) of DOT_GRAPH, [`toGraph`](sig/DOT_GRAPH.md#val-tograph) of DOT_GRAPH
 
 ---
 

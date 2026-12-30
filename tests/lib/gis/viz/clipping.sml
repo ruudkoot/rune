@@ -244,12 +244,71 @@ struct
         W.worldSphereClipped {lon0Deg = 0.0, lat0Deg = 95.0, radiusDeg = 80.0})
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val eq = C.fromProjString "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m +no_defs"
+      val ortho = C.fromProjString "+proj=ortho +lat_0=20 +lon_0=10 +datum=WGS84 +units=m +no_defs"
+      val badLine = G.lineString (Vector.fromList [
+        G.xy (~20.0, 10.0), G.xy (0.0, 15.0), G.xy (nan, 20.0), G.xy (15.0, 25.0), G.xy (30.0, 30.0)
+      ])
+      val badPoly = G.polygon {
+        exterior = Vector.fromList [
+          G.xy (~10.0, ~10.0), G.xy (nan, ~10.0), G.xy (10.0, 10.0), G.xy (~10.0, 10.0), G.xy (~10.0, ~10.0)
+        ],
+        holes = Vector.fromList []
+      }
+      val basePoly = G.polygon {
+        exterior = Vector.fromList [
+          G.xy (0.0, 0.0), G.xy (10.0, 0.0), G.xy (10.0, 10.0), G.xy (0.0, 10.0), G.xy (0.0, 0.0)
+        ],
+        holes = Vector.fromList []
+      }
+      fun nestGc (0, g) = g
+        | nestGc (k, g) = nestGc (k - 1, G.geometryCollection (Vector.fromList [g]))
+      val deepGc = nestGc (80, basePoly)
+      val lineSty = {
+        color = Color.black, widthPt = 1.0, dash = [],
+        cap = DrawPath.CapRound, join = DrawPath.JoinRound
+      }
+      val polySty = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.5, dash = []}
+      fun checkFiniteContours (n : Draw.node) : bool =
+        let
+          val {fills, strokes} = collectSceneContours n
+          fun segOk s = G2.isFinitePoint (segStart s) andalso G2.isFinitePoint (segEnd s)
+        in
+          List.all (List.all segOk) fills andalso List.all (List.all segOk) strokes
+        end
+      val mEq =
+        GM.addPolygons {id = "deep", features = [{id = "gc", geometry = deepGc, style = NONE}], defaultStyle = polySty}
+          (GM.addPolygons {id = "bp", features = [{id = "p", geometry = badPoly, style = NONE}], defaultStyle = polySty}
+            (GM.addLines {id = "bl", features = [{id = "l", geometry = badLine, style = NONE}], defaultStyle = lineSty}
+              (GM.withSize (240.0, 140.0) (GM.withCrs eq GM.empty))))
+      val mOr =
+        GM.addPolygons {id = "bp", features = [{id = "p", geometry = badPoly, style = NONE}], defaultStyle = polySty}
+          (GM.addLines {id = "bl", features = [{id = "l", geometry = badLine, style = NONE}], defaultStyle = lineSty}
+            (GM.withSize (200.0, 200.0) (GM.withCrs ortho GM.empty)))
+      val scEq = GM.toDraw mEq
+      val scOr = GM.toDraw mOr
+    in
+      raises ("makeSyntheticDem rejects excessive grid size via IntInf cap", isErr E.InvalidGeometry, fn () =>
+        W.makeSyntheticDem {
+          cols = 100000, rows = 100000,
+          bounds = {minX = ~10.0, minY = ~10.0, maxX = 10.0, maxY = 10.0}
+        });
+      check ("Non-finite line/poly and deep GeometryCollection clip safely under EqualEarth",
+        checkFiniteContours (#root scEq));
+      check ("Non-finite line/poly clip safely under Orthographic small-circle",
+        checkFiniteContours (#root scOr))
+    end
+
   val tests =
     Test.describe "gis/viz/clipping"
       [Test.it "geoworld-validity" testGeoWorldValidity,
        Test.it "adaptive-resampling" testAdaptiveResampling,
        Test.it "antimeridian-zero-streaks" testAntimeridianClippingZeroStreaks,
-       Test.it "horizon-globes" testHorizonClippingGlobes]
+       Test.it "horizon-globes" testHorizonClippingGlobes,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizClippingMain = Main (struct val name = "gis/viz/clipping" val tests = GisVizClippingTests.tests end)

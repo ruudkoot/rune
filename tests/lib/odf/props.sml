@@ -70,6 +70,44 @@ struct
           in
             Prop.holds (ok30 andalso got = txt)
           end))
+
+      val () = propOk ("OdfOdsStream & OdfOds whitespace roundtrip inverse",
+        Prop.forAll wsStrArb (fn txt =>
+          let
+            val (sw, done) = OdfOdsStream.writeToBytes {
+              version = OdfNs.V1_3,
+              zipOptions = #zipOptions OdfPackage.defaultWriteOptions
+            }
+            val shw = OdfOdsStream.beginSheet sw "S"
+            val () = OdfOdsStream.writeRow shw [OdfOds.CellString txt]
+            val () = OdfOdsStream.endSheet shw
+            val () = OdfOdsStream.finishWriter sw
+            val p = OdfPackage.openBytes (done ())
+            val gotStream =
+              OdfOdsStream.foldRows OdfOds.defaultReadLimits p
+                (fn (r, _) => case #cells r of c :: _ => #displayText c | [] => "") ""
+            val gotDom =
+              case OdfOds.readCell (OdfOds.fromPackage p, "S", 1, 1) of
+                SOME c => #displayText c
+              | NONE => ""
+            val () = OdfPackage.close p
+          in
+            Prop.holds (gotStream = txt andalso gotDom = txt)
+          end))
+
+      val () = propOk ("OdfOdp & OdfDraw slide whitespace roundtrip inverse",
+        Prop.forAll wsStrArb (fn txt =>
+          let
+            val ed = OdfOdp.createPresentationEditor {version = OdfNs.V1_3}
+            val _ = OdfOdp.addTitleAndBodySlide ed {name = "P1", title = txt, bullets = [], notes = NONE}
+            val bv = OdfOdp.commitToBytes OdfPackage.defaultWriteOptions ed
+            val () = OdfOdp.closeEditor ed
+            val d = OdfOdp.openBytes bv
+            val got = OdfOdp.extractText d
+            val () = OdfOdp.close d
+          in
+            Prop.holds (got = txt)
+          end))
     in () end
 
   val tests =

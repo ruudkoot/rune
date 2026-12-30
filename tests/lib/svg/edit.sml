@@ -302,13 +302,70 @@ struct
              | _ => false)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. flattenTransforms non-uniform scale on <rect rx="2"/> (omitted ry) sets rx'=6, ry'=4 *)
+      val dRounded =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"rr\" transform=\"scale(3 2)\" x=\"1\" y=\"2\" width=\"20\" height=\"10\" rx=\"2\"/></svg>"
+      val flatRounded = SvgEdit.flattenTransforms dRounded
+      val roundedOk =
+        case SvgEdit.findById (flatRounded, "rr") of
+          SOME (Svg.Shape {shape = Svg.Rect {rx = SOME (CssValue.DimLen (rxv, CssValue.Px)),
+                                             ry = SOME (CssValue.DimLen (ryv, CssValue.Px)), ...},
+                           common, ...}) =>
+            List.null (#transform common)
+            andalso approx (1.0e~9, rxv, 6.0)
+            andalso approx (1.0e~9, ryv, 4.0)
+        | _ => false
+
+      (* 2. pruneUnusedDefs preserves a <defs> filter whose primitive ID is referenced *)
+      val dFilterPrimRef =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\">",
+          "<defs><filter id=\"fKeep\"><feGaussianBlur id=\"blurPrim\" stdDeviation=\"1\"/></filter></defs>",
+          "<a href=\"#blurPrim\"><rect width=\"10\" height=\"10\"/></a>",
+          "</svg>"
+        ])
+      val prunedF = SvgEdit.pruneUnusedDefs dFilterPrimRef
+
+      (* 3. 1600-deep <g> tree works iteratively in findById, mapNodes, filterNodes *)
+      fun buildDeepG (0, acc) = acc
+        | buildDeepG (k, acc) =
+            buildDeepG (k - 1, Svg.Group {common = Svg.emptyCommon, children = [acc]})
+      val deepDoc =
+        SvgBuild.doc {width = 50.0, height = 50.0} [
+          buildDeepG (1600, SvgBuild.rect [SvgBuild.id "leafId"] {x = 0.0, y = 0.0, width = 5.0, height = 5.0})
+        ]
+      val foundDeep = Option.isSome (SvgEdit.findById (deepDoc, "leafId"))
+      val mappedDeep =
+        SvgEdit.mapNodes (fn n =>
+          case n of
+            Svg.Shape {shape = Svg.Rect r, common, children} =>
+              Svg.Shape {shape = Svg.Rect r, common = SvgBuild.cls "hit" common, children = children}
+          | other => other) deepDoc
+      val mappedHit =
+        case SvgEdit.findById (mappedDeep, "leafId") of
+          SOME (Svg.Shape {common, ...}) => List.exists (fn c => c = "hit") (#classes common)
+        | _ => false
+      val filteredDeep =
+        SvgEdit.filterNodes (fn Svg.Shape _ => false | _ => true) deepDoc
+      val filteredGone = not (Option.isSome (SvgEdit.findById (filteredDeep, "leafId")))
+    in
+      check ("flattenTransforms scales omitted ry alongside rx under non-uniform scale", roundedOk);
+      check ("pruneUnusedDefs tracks IDs defined on filter primitives",
+             Option.isSome (SvgEdit.findById (prunedF, "fKeep")));
+      check ("1600-deep <g> tree supports findById, mapNodes, and filterNodes iteratively",
+             foundDeep andalso mappedHit andalso filteredGone)
+    end
+
   val tests =
     Test.describe "svg/edit"
       [Test.it "huet-zipper" testZipper,
        Test.it "queries-and-traversals" testQueriesAndTraversals,
        Test.it "inline-stylesheets" testInlineStylesheets,
        Test.it "shapes-paths-and-flatten" testShapesPathsAndFlatten,
-       Test.it "prune-defs-and-prefix-ids" testPruneDefsAndPrefixIds]
+       Test.it "prune-defs-and-prefix-ids" testPruneDefsAndPrefixIds,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SvgEditTestsMain = Main (struct val name = "svg/edit" val tests = SvgEditTests.tests end)

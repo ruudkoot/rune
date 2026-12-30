@@ -103,11 +103,15 @@ struct
     end
 
   fun wrapPiVal r =
-    let
-      val w = wrap2PiVal (r + pi) - pi
-    in
-      if w >= pi then w - twoPi else if w < ~pi then w + twoPi else w
-    end
+    if r >= ~pi andalso r < pi then
+      if Real.== (r, 0.0) then 0.0 else r
+    else
+      let
+        val x = Real.rem (r, twoPi)
+        val w = if x >= pi then x - twoPi else if x < ~pi then x + twoPi else x
+      in
+        if Real.== (w, 0.0) then 0.0 else w
+      end
 
   fun wrap2Pi a = wrap2PiVal a
   fun wrapPi a = wrapPiVal a
@@ -166,6 +170,25 @@ struct
       Substring.string ss
     end
 
+  fun normalizeRealLiteral str =
+    let
+      val n = size str
+      fun findDot i =
+        if i >= n then ~1
+        else if String.sub (str, i) = #"." then i
+        else findDot (i + 1)
+      val d = findDot 0
+    in
+      if d < 0 then str
+      else if d + 1 = n then str ^ "0"
+      else
+        let val nextC = String.sub (str, d + 1) in
+          if nextC = #"e" orelse nextC = #"E" then
+            String.substring (str, 0, d + 1) ^ "0" ^ String.extract (str, d + 1, NONE)
+          else str
+        end
+    end
+
   fun parseNonNegReal str =
     let
       val n = size str
@@ -181,9 +204,44 @@ struct
       if not (hasInt orelse hasFrac) then NONE
       else if i2 <> n then NONE
       else
-        case Real.fromString str of
+        case Real.fromString (normalizeRealLiteral str) of
           SOME r => if Real.isFinite r andalso r >= 0.0 then SOME r else NONE
         | NONE => NONE
+    end
+
+  fun parseNonNegSciReal str =
+    let
+      val n = size str
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (str, i)) then scanDigs (i + 1) else i
+      val i1 = scanDigs 0
+      val hasInt = i1 > 0
+      val (i2, hasFrac) =
+        if i1 < n andalso String.sub (str, i1) = #"." then
+          let val j = scanDigs (i1 + 1) in (j, j > i1 + 1) end
+        else (i1, false)
+      val i3 =
+        if i2 < n andalso (String.sub (str, i2) = #"e" orelse String.sub (str, i2) = #"E") then
+          let
+            val e0 = i2 + 1
+            val e1 =
+              if e0 < n andalso (String.sub (str, e0) = #"+" orelse String.sub (str, e0) = #"-" orelse String.sub (str, e0) = #"~")
+              then e0 + 1 else e0
+            val e2 = scanDigs e1
+          in
+            if e2 > e1 then e2 else ~1
+          end
+        else i2
+    in
+      if not (hasInt orelse hasFrac) orelse i3 <> n then NONE
+      else
+        let
+          val norm = String.map (fn #"-" => #"~" | c => c) (normalizeRealLiteral str)
+        in
+          case Real.fromString norm of
+            SOME r => if Real.isFinite r andalso r >= 0.0 then SOME r else NONE
+          | NONE => NONE
+        end
     end
 
   fun parseNonNegInt str =
@@ -206,113 +264,142 @@ struct
         | _ => (false, s0)
       val _ = if s1 = "" then formatErr (ctx, "missing digits after sign") else ()
       val n = size s1
-      fun isSep c =
-        c = #":" orelse c = #" " orelse c = #"\t"
-        orelse (if isHms then c = #"h" orelse c = #"H"
-                else c = #"d" orelse c = #"D")
+      fun isWs c = c = #" " orelse c = #"\t"
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun skipWs i = if i < n andalso isWs (String.sub (s1, i)) then skipWs (i + 1) else i
+      fun isUnitSep c =
+        c = #":" orelse c = #"h" orelse c = #"H"
+        orelse c = #"d" orelse c = #"D"
         orelse c = #"m" orelse c = #"M"
         orelse c = #"s" orelse c = #"S"
         orelse c = #"'" orelse c = #"\""
-      fun isNumChar c =
-        (c >= #"0" andalso c <= #"9") orelse c = #"."
-        orelse c = #"e" orelse c = #"E" orelse c = #"+" orelse c = #"-"
-      (* Split into numeric tokens separated by valid delimiters, ensuring no garbage *)
-      fun tokenize (i, curKind, accToks, accSeps) =
-        if i >= n then (List.rev accToks, List.rev accSeps)
+      fun isPrimaryUnit c =
+        if isHms then c = #"h" orelse c = #"H" else c = #"d" orelse c = #"D"
+      fun isMinUnit c =
+        c = #"m" orelse c = #"M" orelse (not isHms andalso c = #"'")
+      fun isSecUnit c =
+        c = #"s" orelse c = #"S" orelse (not isHms andalso c = #"\"")
+
+      (* Scan a numeric token starting at i (at most one decimal point; optional exponent if allowExp). *)
+      fun scanNum (i, allowExp) =
+        let
+          fun scanDigs j = if j < n andalso isDig (String.sub (s1, j)) then scanDigs (j + 1) else j
+          val j1 = scanDigs i
+          val (j2, hasDot) =
+            if j1 < n andalso String.sub (s1, j1) = #"." then (scanDigs (j1 + 1), true)
+            else (j1, false)
+          val hasDigits = (j1 > i) orelse (hasDot andalso j2 > j1 + 1)
+          val j3 =
+            if allowExp andalso hasDigits andalso j2 < n
+               andalso (String.sub (s1, j2) = #"e" orelse String.sub (s1, j2) = #"E") then
+              let
+                val e0 = j2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (s1, e0) = #"+" orelse String.sub (s1, e0) = #"-" orelse String.sub (s1, e0) = #"~")
+                  then e0 + 1 else e0
+                val e2 = scanDigs e1
+              in
+                if e2 > e1 then e2 else formatErr (ctx, "malformed exponent in angle: " ^ s0)
+              end
+            else j2
+        in
+          if not hasDigits then formatErr (ctx, "expected number in angle: " ^ s0)
+          else (String.substring (s1, i, j3 - i), j3)
+        end
+
+      (* Scan a separator starting at i: either optional ws + non-space unit sep + optional ws,
+         or one or more whitespace chars. *)
+      fun scanSep i =
+        let
+          val j0 = skipWs i
+        in
+          if j0 >= n then (NONE, j0)
+          else
+            let val c = String.sub (s1, j0) in
+              if isUnitSep c then
+                (SOME c, skipWs (j0 + 1))
+              else if j0 > i then
+                (SOME #" ", j0)
+              else
+                formatErr (ctx, "invalid delimiter in angle: " ^ s0)
+            end
+        end
+
+      val (t1, p1) = scanNum (0, true)
+      val mag =
+        if p1 >= n then
+          case parseNonNegSciReal t1 of
+            SOME v => v
+          | NONE => formatErr (ctx, "invalid decimal angle: " ^ s0)
         else
           let
-            val c = String.sub (s1, i)
+            val (sep1Opt, p2) = scanSep p1
+            val sep1 =
+              case sep1Opt of
+                SOME c => c
+              | NONE => formatErr (ctx, "unexpected end of angle: " ^ s0)
           in
-            if isSep c then
-              if curKind = 0 andalso (c = #" " orelse c = #"\t") then
-                tokenize (i + 1, 0, accToks, accSeps)
-              else
-                let
-                  fun skipWs j =
-                    if j < n andalso (String.sub (s1, j) = #" " orelse String.sub (s1, j) = #"\t")
-                    then skipWs (j + 1) else j
-                  val j = skipWs (i + 1)
-                in
-                  tokenize (j, 0, accToks, c :: accSeps)
-                end
-            else if (c >= #"0" andalso c <= #"9") orelse c = #"." then
-              let
-                fun scanToken j =
-                  if j >= n then j
-                  else
-                    let val ch = String.sub (s1, j) in
-                      if (ch >= #"0" andalso ch <= #"9") orelse ch = #"." then
-                        scanToken (j + 1)
-                      else if (ch = #"e" orelse ch = #"E") andalso curKind = 0 then
-                        (* Allow scientific notation only if single decimal number *)
-                        let
-                          val j1 = j + 1
-                          val j2 =
-                            if j1 < n andalso (String.sub (s1, j1) = #"+" orelse String.sub (s1, j1) = #"-" orelse String.sub (s1, j1) = #"~")
-                            then j1 + 1 else j1
-                          fun scanExp k =
-                            if k < n andalso String.sub (s1, k) >= #"0" andalso String.sub (s1, k) <= #"9"
-                            then scanExp (k + 1) else k
-                          val j3 = scanExp j2
-                        in
-                          if j3 > j2 then j3 else j
-                        end
-                      else j
-                    end
-                val j = scanToken i
-                val tok = String.substring (s1, i, j - i)
-              in
-                if j = i then formatErr (ctx, "unexpected token in angle: " ^ s0)
-                else tokenize (j, 1, tok :: accToks, accSeps)
-              end
-            else
-              formatErr (ctx, "invalid character in angle: " ^ s0)
-          end
-      val (toks, seps) = tokenize (0, 0, [], [])
-      val _ =
-        if List.exists (fn sep =>
-          (sep = #"h" orelse sep = #"H") andalso not isHms
-          orelse (sep = #"d" orelse sep = #"D") andalso isHms) seps
-        then formatErr (ctx, "wrong unit designator in angle: " ^ s0)
-        else ()
-      val mag =
-        case toks of
-          [t1] =>
-            let
-              (* Single decimal value, optionally suffixed by d/h *)
-              val okSep =
-                case seps of
-                  [] => true
-                | [c] => (if isHms then c = #"h" orelse c = #"H" else c = #"d" orelse c = #"D")
-                | _ => false
-              val _ = if okSep then () else formatErr (ctx, "malformed single-component angle: " ^ s0)
-              val r =
-                case Real.fromString t1 of
-                  SOME v => if Real.isFinite v andalso v >= 0.0 then v else formatErr (ctx, "non-finite angle: " ^ s0)
+            if p2 >= n then
+              if isPrimaryUnit sep1 then
+                case parseNonNegSciReal t1 of
+                  SOME v => v
                 | NONE => formatErr (ctx, "invalid decimal angle: " ^ s0)
-            in
-              r
-            end
-        | [t1, t2] =>
-            let
-              val u = case parseNonNegInt t1 of SOME v => v | NONE => formatErr (ctx, "invalid units in angle: " ^ s0)
-              val m = case parseNonNegReal t2 of SOME v => v | NONE => formatErr (ctx, "invalid minutes in angle: " ^ s0)
-              val _ = if m >= 60.0 then formatErr (ctx, "minutes out of range [0, 60): " ^ s0) else ()
-            in
-              Real.fromInt u + m / 60.0
-            end
-        | [t1, t2, t3] =>
-            let
-              val u = case parseNonNegInt t1 of SOME v => v | NONE => formatErr (ctx, "invalid units in angle: " ^ s0)
-              val m = case parseNonNegInt t2 of SOME v => v | NONE => formatErr (ctx, "invalid minutes in angle: " ^ s0)
-              val _ = if m >= 60 then formatErr (ctx, "minutes out of range [0, 59]: " ^ s0) else ()
-              val sec = case parseNonNegReal t3 of SOME v => v | NONE => formatErr (ctx, "invalid seconds in angle: " ^ s0)
-              val _ = if sec >= 60.0 then formatErr (ctx, "seconds out of range [0, 60): " ^ s0) else ()
-            in
-              Real.fromInt u + Real.fromInt m / 60.0 + sec / 3600.0
-            end
-        | _ => formatErr (ctx, "expected 1 to 3 numeric components in angle: " ^ s0)
-      val _ = ignore isNumChar
+              else
+                formatErr (ctx, "malformed single-component angle: " ^ s0)
+            else
+              let
+                val (t2, p3) = scanNum (p2, false)
+              in
+                if p3 >= n then
+                  let
+                    val ok2 = sep1 = #":" orelse sep1 = #" " orelse isPrimaryUnit sep1
+                    val _ = if ok2 then () else formatErr (ctx, "invalid delimiter in angle: " ^ s0)
+                    val u = case parseNonNegInt t1 of SOME v => v | NONE => formatErr (ctx, "invalid units in angle: " ^ s0)
+                    val m = case parseNonNegReal t2 of SOME v => v | NONE => formatErr (ctx, "invalid minutes in angle: " ^ s0)
+                    val _ = if m >= 60.0 then formatErr (ctx, "minutes out of range [0, 60): " ^ s0) else ()
+                  in
+                    Real.fromInt u + m / 60.0
+                  end
+                else
+                  let
+                    val (sep2Opt, p4) = scanSep p3
+                    val sep2 =
+                      case sep2Opt of
+                        SOME c => c
+                      | NONE => formatErr (ctx, "unexpected end of angle: " ^ s0)
+                  in
+                    if p4 >= n then
+                      let
+                        val ok2u = isPrimaryUnit sep1 andalso isMinUnit sep2
+                        val _ = if ok2u then () else formatErr (ctx, "malformed two-component angle: " ^ s0)
+                        val u = case parseNonNegInt t1 of SOME v => v | NONE => formatErr (ctx, "invalid units in angle: " ^ s0)
+                        val m = case parseNonNegReal t2 of SOME v => v | NONE => formatErr (ctx, "invalid minutes in angle: " ^ s0)
+                        val _ = if m >= 60.0 then formatErr (ctx, "minutes out of range [0, 60): " ^ s0) else ()
+                      in
+                        Real.fromInt u + m / 60.0
+                      end
+                    else
+                      let
+                        val (t3, p5) = scanNum (p4, false)
+                        val (sep3Opt, p6) = if p5 >= n then (NONE, p5) else scanSep p5
+                        val _ = if p6 < n then formatErr (ctx, "trailing characters in angle: " ^ s0) else ()
+                        val ok3 =
+                          (sep1 = #":" andalso sep2 = #":" andalso sep3Opt = NONE)
+                          orelse (sep1 = #" " andalso sep2 = #" " andalso sep3Opt = NONE)
+                          orelse (isPrimaryUnit sep1 andalso isMinUnit sep2
+                                  andalso (case sep3Opt of NONE => true | SOME c3 => isSecUnit c3))
+                        val _ = if ok3 then () else formatErr (ctx, "inconsistent delimiters in angle: " ^ s0)
+                        val u = case parseNonNegInt t1 of SOME v => v | NONE => formatErr (ctx, "invalid units in angle: " ^ s0)
+                        val m = case parseNonNegInt t2 of SOME v => v | NONE => formatErr (ctx, "invalid minutes in angle: " ^ s0)
+                        val _ = if m >= 60 then formatErr (ctx, "minutes out of range [0, 59]: " ^ s0) else ()
+                        val sec = case parseNonNegReal t3 of SOME v => v | NONE => formatErr (ctx, "invalid seconds in angle: " ^ s0)
+                        val _ = if sec >= 60.0 then formatErr (ctx, "seconds out of range [0, 60): " ^ s0) else ()
+                      in
+                        Real.fromInt u + Real.fromInt m / 60.0 + sec / 3600.0
+                      end
+                  end
+              end
+          end
       val signed = if neg then ~mag else mag
       val factor = if isHms then 15.0 * degToRad else degToRad
     in
@@ -330,11 +417,19 @@ struct
       else CharVector.tabulate (width - n, fn _ => #"0") ^ s
     end
 
-  fun formatSexagesimal {isHms, precision, sep, alwaysSign, neg, totalSec} =
+  fun formatSexagesimal {ctx, isHms, precision, sep, alwaysSign, neg, totalSec} =
     let
       val prec = if precision < 0 then 0 else if precision > 15 then 15 else precision
       val scale = Math.pow (10.0, Real.fromInt prec)
       val ticksReal = Real.realRound (totalSec * scale)
+      val _ =
+        if not (Real.isFinite ticksReal) then
+          raise AstroError.Error {
+            code = AstroError.OutOfRange,
+            context = ctx,
+            message = "angle magnitude overflows sexagesimal formatter"
+          }
+        else ()
       val totalTicks = Real.toLargeInt IEEEReal.TO_NEAREST ticksReal
       val p10 = IntInf.pow (10, prec)
       val fracTicks = totalTicks mod p10
@@ -371,6 +466,7 @@ struct
       val totalSec = Real.abs d * 3600.0
     in
       formatSexagesimal {
+        ctx = "AstroConst.formatDms",
         isHms = false,
         precision = precision,
         sep = sep,
@@ -386,6 +482,7 @@ struct
       val totalSec = (w / twoPi) * 86400.0
     in
       formatSexagesimal {
+        ctx = "AstroConst.formatHms",
         isHms = true,
         precision = precision,
         sep = sep,
@@ -414,16 +511,25 @@ struct
       val decDeg = toDeg dec
       val decSign = if decDeg < 0.0 then "-" else "+"
       val decArcsecTotal = Real.abs decDeg * 3600.0
-      val decDecisec = Real.toLargeInt IEEEReal.TO_NEGINF (decArcsecTotal * 10.0 + 1.0e~7)
+      val decScaled = decArcsecTotal * 10.0 + 1.0e~7
+      val _ =
+        if not (Real.isFinite decScaled) then
+          raise AstroError.Error {
+            code = AstroError.OutOfRange,
+            context = "AstroConst.formatIauDesignation",
+            message = "declination magnitude overflows IAU designation formatter"
+          }
+        else ()
+      val decDecisec = Real.toLargeInt IEEEReal.TO_NEGINF decScaled
       val decDsec = IntInf.toInt (decDecisec mod 10)
       val decWhole = decDecisec div 10
       val decS = IntInf.toInt (decWhole mod 60)
       val decMinTot = decWhole div 60
       val decM = IntInf.toInt (decMinTot mod 60)
-      val decD = IntInf.toInt (decMinTot div 60)
+      val decD = decMinTot div 60
       val decStr =
         decSign ^
-        padZero (2, Int.toString decD) ^
+        padZero (2, IntInf.toString decD) ^
         padZero (2, Int.toString decM) ^
         padZero (2, Int.toString decS) ^ "." ^
         Int.toString decDsec

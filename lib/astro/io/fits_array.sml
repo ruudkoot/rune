@@ -327,13 +327,19 @@ struct
         let
           val v = BinaryFloat.getF32LE (bytes, off)
         in
-          if Real.isNan v then NONE else SOME (#bzero sc + #bscale sc * v)
+          if Real.isNan v then NONE
+          else
+            let val phys = #bzero sc + #bscale sc * v
+            in if Real.isNan phys then NONE else SOME phys end
         end
     | F64 =>
         let
           val v = BinaryFloat.getF64LE (bytes, off)
         in
-          if Real.isNan v then NONE else SOME (#bzero sc + #bscale sc * v)
+          if Real.isNan v then NONE
+          else
+            let val phys = #bzero sc + #bscale sc * v
+            in if Real.isNan phys then NONE else SOME phys end
         end
 
   fun readPhysicalRealAt (bp : bitpix, sc : scaling, bytes : Word8Vector.vector, off : int) : real =
@@ -590,12 +596,17 @@ struct
       end
     else
       let
+        val ctx = "FitsArray.toCompact"
         val elemBytes = bytesPerElement (#bitpix a)
-        val totalBytes = #length a * elemBytes
+        val (strides, _, totalBytesInf) =
+          computeCompactLayout (AstroError.InvalidArgument, ctx, #bitpix a, #shape a)
+        val () =
+          if totalBytesInf > IntInf.fromInt Word8Array.maxLen then
+            fail (AstroError.LimitExceeded, ctx, "compact array byte size exceeds Word8Array.maxLen")
+          else ()
+        val totalBytes = IntInf.toInt totalBytesInf
         val dst = Word8Array.array (totalBytes, 0w0)
         val src = #bytes a
-        val (strides, _, _) =
-          computeCompactLayout (AstroError.InvalidArgument, "FitsArray.toCompact", #bitpix a, #shape a)
         fun copyOne (linIdx, srcOff) =
           let
             val dstOff = linIdx * elemBytes
@@ -753,12 +764,48 @@ struct
             if j <= lo then lo
             else if Array.sub (vals, j - 1) > thresh then retreatHi (lo, j - 1, thresh)
             else j
+          fun sortedSliceStats (lo : int, hi : int) : {mean : real, median : real, stdDev : real} =
+            let
+              val m = hi - lo
+              val med =
+                if m mod 2 = 1 then Array.sub (vals, lo + m div 2)
+                else 0.5 * Array.sub (vals, lo + m div 2 - 1) + 0.5 * Array.sub (vals, lo + m div 2)
+              val maxAbs = Real.max (Real.abs (Array.sub (vals, lo)), Real.abs (Array.sub (vals, hi - 1)))
+            in
+              if Real.== (maxAbs, 0.0) then
+                {mean = 0.0, median = med, stdDev = 0.0}
+              else
+                let
+                  val (devScale, invDevScale) =
+                    if maxAbs > 1.0e150 then (1.3407807929942597e154, 7.458340731200207e~155)
+                    else (1.0, 1.0)
+                  fun welford (i, cnt, meanAcc, m2Acc) =
+                    if i >= hi then (meanAcc, m2Acc)
+                    else
+                      let
+                        val x = Array.sub (vals, i) * invDevScale
+                        val cnt' = cnt + 1
+                        val delta = x - meanAcc
+                        val mean' = meanAcc + delta / Real.fromInt cnt'
+                        val delta2 = x - mean'
+                      in
+                        welford (i + 1, cnt', mean', m2Acc + delta * delta2)
+                      end
+                  val (mScaled, m2Scaled) = welford (lo, 0, 0.0, 0.0)
+                  val mean = mScaled * devScale
+                  val sd =
+                    if m <= 1 then 0.0
+                    else Math.sqrt (Real.max (0.0, m2Scaled / Real.fromInt (m - 1))) * devScale
+                in
+                  {mean = mean, median = med, stdDev = sd}
+                end
+            end
           fun iterate (iter, lo, hi) =
             if lo >= hi then
               {mean = nanReal, median = nanReal, stdDev = nanReal, count = 0}
             else
               let
-                val st = sliceSummary (vals, lo, hi)
+                val st = sortedSliceStats (lo, hi)
                 val med = #median st
                 val mn = #mean st
                 val sd = #stdDev st
@@ -819,13 +866,21 @@ struct
       fail (AstroError.InvalidArgument, ctx, "cannot convert non-finite real to integer BITPIX")
     else
       let
-        val rounded = Real.toLargeInt IEEEReal.TO_NEAREST r
-        val clamped =
-          if IntInf.< (rounded, lo) then lo
-          else if IntInf.> (rounded, hi) then hi
-          else rounded
+        val loReal = Real.fromLargeInt lo
+        val hiReal = Real.fromLargeInt hi
       in
-        Int64.fromLarge clamped
+        if r <= loReal then Int64.fromLarge lo
+        else if r >= hiReal then Int64.fromLarge hi
+        else
+          let
+            val rounded = Real.toLargeInt IEEEReal.TO_NEAREST r
+            val clamped =
+              if IntInf.< (rounded, lo) then lo
+              else if IntInf.> (rounded, hi) then hi
+              else rounded
+          in
+            Int64.fromLarge clamped
+          end
       end
 
   val minI8Inf = IntInf.fromInt 0

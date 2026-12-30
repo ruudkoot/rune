@@ -1127,6 +1127,95 @@ struct
         fn () => MatCtx.solveMod (sq, Vector.fromList [z 12, z 0], Vector.fromList [z 1, z 2], false))
     end
 
+  (* ---- 5. Audit regression tests ---- *)
+  fun testAuditRegressions () =
+    let
+      (* IntMat edge cases: 0x0, 0x3, 3x0, 1x1 negative, wide rank-deficient SNF, tall matrixQz *)
+      val m00 = IntMat.zero (0, 0)
+      val m03 = IntMat.zero (0, 3)
+      val m30 = IntMat.zero (3, 0)
+      val mNeg1 = intMatFromList [[~5]]
+      val {h = hNeg1, u = uNeg1} = IntMat.hnfWithTransform mNeg1
+      val {u = suNeg1, v = svNeg1, d = sdNeg1} = IntMat.snfWithTransforms mNeg1
+      val mWideRankDef = intMatFromList [[2, 4, 6, 8, 10], [0, 0, 0, 0, 0]]
+      val snfWide = IntMat.snf mWideRankDef
+      val {d = snfWideFull, ...} = IntMat.snfWithTransforms mWideRankDef
+      val mTall = intMatFromList [[2, 0], [0, 6], [0, 0]]
+      val qzTall2 = IntMat.matrixQz (mTall, z 2)
+      val qzTall0 = IntMat.matrixQz (mTall, z 0)
+
+      (* RatMat solveDixon k = 0 on 18x18 nonsingular and singular *)
+      val n18 = 18
+      val id18 = RatMat.identity n18
+      val sing18 = RatMat.fromIntMat (IntMat.tabulate (n18, n18, fn (i, j) =>
+        if i = j andalso i < n18 - 1 then z 1 else z 0))
+      val rhs18Zero = RatMat.fromIntMat (IntMat.zero (n18, 0))
+      val wideZeroQ = RatMat.fromIntMat (IntMat.zero (2, 10))
+      val kerWideQ = RatMat.ker wideZeroQ
+
+      (* MatCtx solveMod m = 0 with uniform modulus dl = 1, d = 1 edge cases, large matReduce *)
+      val m03Z = IntMat.zero (0, 3)
+      val emptyB = Vector.fromList []
+      val dUnif = Vector.fromList [z 5]
+      val sq2 = intMatFromList [[2, 1], [1, 3]]
+      val bigPairs =
+        List.tabulate (4000, fn i =>
+          if i mod 2 = 0 then (i div 4, z 3) else (i div 4, z ~3))
+        @ [(7, z 11), (2, z 5), (7, z ~4)]
+      val reducedBig = MatCtx.matReduce Int.compare bigPairs
+    in
+      Expect.eq IntInf.toString ("reg-intmat-0x0-det", z 1, fn () => IntMat.det m00);
+      Expect.eq Int.toString ("reg-intmat-0x3-rank", 0, fn () => IntMat.rank m03);
+      Expect.eq Int.toString ("reg-intmat-3x0-rank", 0, fn () => IntMat.rank m30);
+      Expect.eq Int.toString ("reg-intmat-0x3-ker-cols", 3, fn () => IntMat.cols (IntMat.kerInt m03));
+      Expect.eq Int.toString ("reg-intmat-3x0-ker-cols", 0, fn () => IntMat.cols (IntMat.kerInt m30));
+      Expect.eq IntInf.toString ("reg-intmat-1x1-neg-hnf", z 5, fn () => IntMat.sub (hNeg1, 0, 0));
+      Expect.eq (fn x => x) ("reg-intmat-1x1-neg-hnf-au=h",
+        intMatShow hNeg1, fn () => intMatShow (IntMat.mul (mNeg1, uNeg1)));
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("reg-intmat-1x1-neg-snf",
+        Vector.fromList [z 5], fn () => sdNeg1);
+      Expect.eq IntInf.toString ("reg-intmat-1x1-neg-snf-uav", z 5,
+        fn () => IntMat.sub (IntMat.mul (suNeg1, IntMat.mul (mNeg1, svNeg1)), 0, 0));
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("reg-intmat-wide-rankdef-snf",
+        snfWideFull, fn () => snfWide);
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("reg-intmat-wide-rankdef-snf-val",
+        Vector.fromList [z 0, z 2], fn () => snfWide);
+      Expect.eq (fn x => x) ("reg-intmat-tall-matrixQz-2",
+        intMatShow (intMatFromList [[1, 0], [0, 3], [0, 0]]),
+        fn () => intMatShow qzTall2);
+      Expect.eq (fn x => x) ("reg-intmat-tall-matrixQz-0",
+        intMatShow (intMatFromList [[1, 0], [0, 1], [0, 0]]),
+        fn () => intMatShow qzTall0);
+
+      (case RatMat.solveOpt (id18, rhs18Zero) of
+         NONE => Expect.fail "reg-ratmat-dixon-k0-nonsing"
+       | SOME s =>
+           Expect.that ("reg-ratmat-dixon-k0-nonsing-dims",
+             RatMat.rows s = n18 andalso RatMat.cols s = 0));
+      Expect.that ("reg-ratmat-dixon-k0-sing-NONE",
+        RatMat.solveOpt (sing18, rhs18Zero) = NONE);
+      Expect.eq Int.toString ("reg-ratmat-ker-wide-10", 10, fn () => RatMat.cols kerWideQ);
+
+      (case MatCtx.solveMod (m03Z, dUnif, emptyB, true) of
+         NONE => Expect.fail "reg-matctx-solveMod-m0-dl1-all"
+       | SOME (x0, kb) =>
+           Expect.that ("reg-matctx-solveMod-m0-dl1-all-ok",
+             Vector.length x0 = 3 andalso IntMat.rows kb = 3 andalso IntMat.cols kb = 3));
+      (case MatCtx.solveMod (m03Z, dUnif, emptyB, false) of
+         NONE => Expect.fail "reg-matctx-solveMod-m0-dl1-one"
+       | SOME (x0, kb) =>
+           Expect.that ("reg-matctx-solveMod-m0-dl1-one-ok",
+             Vector.length x0 = 3 andalso IntMat.rows kb = 3 andalso IntMat.cols kb = 0));
+      expectMathError ("reg-matctx-solveMod-m0-dl1-bad-d", MathError.Domain,
+        fn () => MatCtx.solveMod (m03Z, Vector.fromList [z 0], emptyB, false));
+      Expect.eq IntInf.toString ("reg-matctx-detMod-d1", z 0, fn () => MatCtx.detMod (sq2, z 1));
+      Expect.that ("reg-matctx-invMod-d1", MatCtx.invMod (sq2, z 1) = SOME (IntMat.zero (2, 2)));
+      Expect.eq Int.toString ("reg-matctx-modHnf-d1-cols", 0, fn () => IntMat.cols (MatCtx.modHnf (sq2, z 1)));
+      Expect.eq Int.toString ("reg-matctx-kerMod-d1-cols", 0, fn () => IntMat.cols (MatCtx.kerMod (sq2, z 1)));
+      Expect.that ("reg-matctx-matReduce-large",
+        reducedBig = [(2, z 5), (7, z 7)])
+    end
+
   val tests =
     Test.describe "math/linalg/linalg_part1"
       [Test.it "int-mat-basics" testIntMatBasics,
@@ -1140,7 +1229,8 @@ struct
        Test.it "matctx-f9" (fn () => (testMatCtxField ("F9", f9FieldCtx); testMatCtxF9Specific ())),
        Test.it "matctx-mod-basics" testMatCtxModBasics,
        Test.it "matctx-solvemod" testMatCtxSolveMod,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LinalgPart1TestMain =

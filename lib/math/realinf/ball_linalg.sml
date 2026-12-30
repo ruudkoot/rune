@@ -93,6 +93,16 @@ struct
         Mag.sqrt (Mag.add (Mag.sqr reU, Mag.sqr imU))
       end
 
+  (* Exact Mag lower bound on |x| for RealBall.t *)
+  fun realPivotLower (x : RealBall.t) : Mag.t =
+    if not (RealBall.isFinite x) then Mag.zero
+    else Mag.subLower (BigFloat.magLower (RealBall.mid x), RealBall.rad x)
+
+  (* Exact Mag lower bound on max(|Re z|, |Im z|) <= |z| for ComplexBall.t *)
+  fun complexPivotLower (z : ComplexBall.t) : Mag.t =
+    if not (ComplexBall.isFinite z) then Mag.zero
+    else Mag.max (realPivotLower (ComplexBall.re z), realPivotLower (ComplexBall.im z))
+
   (* ---- Generic array/vector matrix helpers ---- *)
 
   fun matFromRows (rows : 'a vector vector) : int * int * 'a vector =
@@ -725,9 +735,9 @@ struct
           end
       end
 
-  (* Approximate BigFloat LU with partial pivoting, solving A * X = B *)
-  fun bfLuSolve (wp : int, n : int, aMid : BigFloat.t vector, m : int, bMid : BigFloat.t vector)
-      : BigFloat.t array option =
+  (* Approximate BigFloat LU factorization with partial pivoting *)
+  fun bfLuFactor (wp : int, n : int, aMid : BigFloat.t vector)
+      : (BigFloat.t array * int array) option =
     let
       val lu = matToArr aMid
       val perm = Array.tabulate (n, fn i => i)
@@ -799,63 +809,66 @@ struct
           end
     in
       if not (factor 0) then NONE
-      else
-        let
-          val x = Array.array (Int.* (n, m), BigFloat.zero)
-          fun solveCol c =
-            if Int.>= (c, m) then ()
-            else
-              let
-                fun fwd i =
-                  if Int.>= (i, n) then ()
-                  else
-                    let
-                      val pi = Array.sub (perm, i)
-                      val rhs = Vector.sub (bMid, idx (m, pi, c))
-                      fun sumL (j, acc) =
-                        if Int.>= (j, i) then acc
-                        else sumL (Int.+ (j, 1),
-                               BigFloat.sub (wp, BigFloat.ToNearestEven, acc,
-                                 BigFloat.mul (wp, BigFloat.ToNearestEven,
-                                   Array.sub (lu, idx (n, i, j)),
-                                   Array.sub (x, idx (m, j, c)))))
-                    in
-                      Array.update (x, idx (m, i, c), sumL (0, rhs));
-                      fwd (Int.+ (i, 1))
-                    end
-                fun bwd i =
-                  if Int.< (i, 0) then ()
-                  else
-                    let
-                      val rhs = Array.sub (x, idx (m, i, c))
-                      fun sumU (j, acc) =
-                        if Int.>= (j, n) then acc
-                        else sumU (Int.+ (j, 1),
-                               BigFloat.sub (wp, BigFloat.ToNearestEven, acc,
-                                 BigFloat.mul (wp, BigFloat.ToNearestEven,
-                                   Array.sub (lu, idx (n, i, j)),
-                                   Array.sub (x, idx (m, j, c)))))
-                      val num = sumU (Int.+ (i, 1), rhs)
-                      val uii = Array.sub (lu, idx (n, i, i))
-                    in
-                      Array.update (x, idx (m, i, c),
-                        BigFloat.divide (wp, BigFloat.ToNearestEven, num, uii));
-                      bwd (Int.- (i, 1))
-                    end
-              in
-                fwd 0;
-                bwd (Int.- (n, 1));
-                solveCol (Int.+ (c, 1))
-              end
-        in
-          solveCol 0;
-          SOME x
-        end
+      else SOME (lu, perm)
     end
 
-  (* Approximate complex BigFloat LU with partial pivoting, solving A * X = B *)
-  fun bfcLuSolve (wp : int, n : int, aMid : bfc vector, m : int, bMid : bfc vector)
-      : bfc array option =
+  fun bfLuApply (wp : int, n : int, lu : BigFloat.t array, perm : int array,
+                 m : int, bMid : BigFloat.t vector) : BigFloat.t array =
+    let
+      val x = Array.array (Int.* (n, m), BigFloat.zero)
+      fun solveCol c =
+        if Int.>= (c, m) then ()
+        else
+          let
+            fun fwd i =
+              if Int.>= (i, n) then ()
+              else
+                let
+                  val pi = Array.sub (perm, i)
+                  val rhs = Vector.sub (bMid, idx (m, pi, c))
+                  fun sumL (j, acc) =
+                    if Int.>= (j, i) then acc
+                    else sumL (Int.+ (j, 1),
+                           BigFloat.sub (wp, BigFloat.ToNearestEven, acc,
+                             BigFloat.mul (wp, BigFloat.ToNearestEven,
+                               Array.sub (lu, idx (n, i, j)),
+                               Array.sub (x, idx (m, j, c)))))
+                in
+                  Array.update (x, idx (m, i, c), sumL (0, rhs));
+                  fwd (Int.+ (i, 1))
+                end
+            fun bwd i =
+              if Int.< (i, 0) then ()
+              else
+                let
+                  val rhs = Array.sub (x, idx (m, i, c))
+                  fun sumU (j, acc) =
+                    if Int.>= (j, n) then acc
+                    else sumU (Int.+ (j, 1),
+                           BigFloat.sub (wp, BigFloat.ToNearestEven, acc,
+                             BigFloat.mul (wp, BigFloat.ToNearestEven,
+                               Array.sub (lu, idx (n, i, j)),
+                               Array.sub (x, idx (m, j, c)))))
+                  val num = sumU (Int.+ (i, 1), rhs)
+                  val uii = Array.sub (lu, idx (n, i, i))
+                in
+                  Array.update (x, idx (m, i, c),
+                    BigFloat.divide (wp, BigFloat.ToNearestEven, num, uii));
+                  bwd (Int.- (i, 1))
+                end
+          in
+            fwd 0;
+            bwd (Int.- (n, 1));
+            solveCol (Int.+ (c, 1))
+          end
+    in
+      solveCol 0;
+      x
+    end
+
+  (* Approximate complex BigFloat LU factorization with partial pivoting *)
+  fun bfcLuFactor (wp : int, n : int, aMid : bfc vector)
+      : (bfc array * int array) option =
     let
       val lu = matToArr aMid
       val perm = Array.tabulate (n, fn i => i)
@@ -924,55 +937,58 @@ struct
           end
     in
       if not (factor 0) then NONE
-      else
-        let
-          val x = Array.array (Int.* (n, m), bfcZero)
-          fun solveCol c =
-            if Int.>= (c, m) then ()
-            else
-              let
-                fun fwd i =
-                  if Int.>= (i, n) then ()
-                  else
-                    let
-                      val pi = Array.sub (perm, i)
-                      val rhs = Vector.sub (bMid, idx (m, pi, c))
-                      fun sumL (j, acc) =
-                        if Int.>= (j, i) then acc
-                        else sumL (Int.+ (j, 1),
-                               bfcSub (wp, acc,
-                                 bfcMul (wp, Array.sub (lu, idx (n, i, j)),
-                                   Array.sub (x, idx (m, j, c)))))
-                    in
-                      Array.update (x, idx (m, i, c), sumL (0, rhs));
-                      fwd (Int.+ (i, 1))
-                    end
-                fun bwd i =
-                  if Int.< (i, 0) then ()
-                  else
-                    let
-                      val rhs = Array.sub (x, idx (m, i, c))
-                      fun sumU (j, acc) =
-                        if Int.>= (j, n) then acc
-                        else sumU (Int.+ (j, 1),
-                               bfcSub (wp, acc,
-                                 bfcMul (wp, Array.sub (lu, idx (n, i, j)),
-                                   Array.sub (x, idx (m, j, c)))))
-                      val num = sumU (Int.+ (i, 1), rhs)
-                      val uii = Array.sub (lu, idx (n, i, i))
-                    in
-                      Array.update (x, idx (m, i, c), bfcDiv (wp, num, uii));
-                      bwd (Int.- (i, 1))
-                    end
-              in
-                fwd 0;
-                bwd (Int.- (n, 1));
-                solveCol (Int.+ (c, 1))
-              end
-        in
-          solveCol 0;
-          SOME x
-        end
+      else SOME (lu, perm)
+    end
+
+  fun bfcLuApply (wp : int, n : int, lu : bfc array, perm : int array,
+                  m : int, bMid : bfc vector) : bfc array =
+    let
+      val x = Array.array (Int.* (n, m), bfcZero)
+      fun solveCol c =
+        if Int.>= (c, m) then ()
+        else
+          let
+            fun fwd i =
+              if Int.>= (i, n) then ()
+              else
+                let
+                  val pi = Array.sub (perm, i)
+                  val rhs = Vector.sub (bMid, idx (m, pi, c))
+                  fun sumL (j, acc) =
+                    if Int.>= (j, i) then acc
+                    else sumL (Int.+ (j, 1),
+                           bfcSub (wp, acc,
+                             bfcMul (wp, Array.sub (lu, idx (n, i, j)),
+                               Array.sub (x, idx (m, j, c)))))
+                in
+                  Array.update (x, idx (m, i, c), sumL (0, rhs));
+                  fwd (Int.+ (i, 1))
+                end
+            fun bwd i =
+              if Int.< (i, 0) then ()
+              else
+                let
+                  val rhs = Array.sub (x, idx (m, i, c))
+                  fun sumU (j, acc) =
+                    if Int.>= (j, n) then acc
+                    else sumU (Int.+ (j, 1),
+                           bfcSub (wp, acc,
+                             bfcMul (wp, Array.sub (lu, idx (n, i, j)),
+                               Array.sub (x, idx (m, j, c)))))
+                  val num = sumU (Int.+ (i, 1), rhs)
+                  val uii = Array.sub (lu, idx (n, i, i))
+                in
+                  Array.update (x, idx (m, i, c), bfcDiv (wp, num, uii));
+                  bwd (Int.- (i, 1))
+                end
+          in
+            fwd 0;
+            bwd (Int.- (n, 1));
+            solveCol (Int.+ (c, 1))
+          end
+    in
+      solveCol 0;
+      x
     end
 
   (* ---- Partial-pivot LU factorization ---- *)
@@ -985,121 +1001,128 @@ struct
       val c = #cols a
       val () = checkSquare (r, c, "realLu")
       val n = r
-      val wp = workPrec (prec, n)
-      val arr = Array.tabulate (Int.* (n, n), fn i => Vector.sub (#data a, i))
-      val lArr = Array.array (Int.* (n, n), RealBall.zero)
-      val perm = Array.tabulate (n, fn i => i)
-      val signRef = ref 1
-      fun factor k =
-        if Int.>= (k, n) then true
-        else
-          let
-            fun findPivot (row, bestR, bestMag) =
-              if Int.>= (row, n) then bestR
-              else
-                let val x = Array.sub (arr, idx (n, row, k))
-                in
-                  if RealBall.containsZero x then findPivot (Int.+ (row, 1), bestR, bestMag)
-                  else
-                    let val m = BigFloat.magLower (RealBall.mid x)
-                    in
-                      if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
-                        findPivot (Int.+ (row, 1), SOME row, m)
-                      else findPivot (Int.+ (row, 1), bestR, bestMag)
-                    end
-                end
-          in
-            case findPivot (k, NONE, Mag.zero) of
-              NONE => false
-            | SOME p =>
-                let
-                  val () =
-                    if op <> (p, k) then
-                      let
-                        val tp = Array.sub (perm, k)
-                        val () = Array.update (perm, k, Array.sub (perm, p))
-                        val () = Array.update (perm, p, tp)
-                        val () = signRef := Int.~ (!signRef)
-                        fun swapU col =
-                          if Int.>= (col, n) then ()
-                          else
-                            let val t = Array.sub (arr, idx (n, k, col))
-                            in
-                              Array.update (arr, idx (n, k, col), Array.sub (arr, idx (n, p, col)));
-                              Array.update (arr, idx (n, p, col), t);
-                              swapU (Int.+ (col, 1))
-                            end
-                        fun swapL col =
-                          if Int.>= (col, k) then ()
-                          else
-                            let val t = Array.sub (lArr, idx (n, k, col))
-                            in
-                              Array.update (lArr, idx (n, k, col), Array.sub (lArr, idx (n, p, col)));
-                              Array.update (lArr, idx (n, p, col), t);
-                              swapL (Int.+ (col, 1))
-                            end
-                      in
-                        swapU k;
-                        swapL 0
-                      end
-                    else ()
-                  val () = Array.update (lArr, idx (n, k, k), RealBall.one)
-                  val piv = Array.sub (arr, idx (n, k, k))
-                  fun elimRow i =
-                    if Int.>= (i, n) then ()
-                    else
-                      let
-                        val factorVal = RealBall.divide wp (Array.sub (arr, idx (n, i, k)), piv)
-                        val () = Array.update (lArr, idx (n, i, k), factorVal)
-                        val () = Array.update (arr, idx (n, i, k), RealBall.zero)
-                        fun elimCol j =
-                          if Int.>= (j, n) then ()
-                          else
-                            let
-                              val uij = Array.sub (arr, idx (n, i, j))
-                              val ukj = Array.sub (arr, idx (n, k, j))
-                            in
-                              Array.update (arr, idx (n, i, j),
-                                RealBall.sub wp (uij, RealBall.mul wp (factorVal, ukj)));
-                              elimCol (Int.+ (j, 1))
-                            end
-                      in
-                        elimCol (Int.+ (k, 1));
-                        elimRow (Int.+ (i, 1))
-                      end
-                in
-                  elimRow (Int.+ (k, 1));
-                  factor (Int.+ (k, 1))
-                end
-          end
+      val d = #data a
     in
-      if not (factor 0) then NONE
+      if not (Vector.all RealBall.isFinite d) then NONE
       else
         let
-          val lVec = Vector.tabulate (Int.* (n, n), fn k =>
-            let
-              val row = Int.div (k, n)
-              val col = Int.mod (k, n)
-            in
-              if row = col then RealBall.one
-              else if Int.< (row, col) then RealBall.zero
-              else realRoundBall (prec, Array.sub (lArr, k))
-            end)
-          val uVec = Vector.tabulate (Int.* (n, n), fn k =>
-            let
-              val row = Int.div (k, n)
-              val col = Int.mod (k, n)
-            in
-              if Int.> (row, col) then RealBall.zero
-              else realRoundBall (prec, Array.sub (arr, k))
-            end)
+          val wp = workPrec (prec, n)
+          val arr = Array.tabulate (Int.* (n, n), fn i => Vector.sub (d, i))
+          val lArr = Array.array (Int.* (n, n), RealBall.zero)
+          val perm = Array.tabulate (n, fn i => i)
+          val signRef = ref 1
+          fun factor k =
+            if Int.>= (k, n) then true
+            else
+              let
+                fun findPivot (row, bestR, bestMag) =
+                  if Int.>= (row, n) then bestR
+                  else
+                    let val x = Array.sub (arr, idx (n, row, k))
+                    in
+                      if not (RealBall.isFinite x) orelse RealBall.containsZero x then
+                        findPivot (Int.+ (row, 1), bestR, bestMag)
+                      else
+                        let val m = realPivotLower x
+                        in
+                          if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
+                            findPivot (Int.+ (row, 1), SOME row, m)
+                          else findPivot (Int.+ (row, 1), bestR, bestMag)
+                        end
+                    end
+              in
+                case findPivot (k, NONE, Mag.zero) of
+                  NONE => false
+                | SOME p =>
+                    let
+                      val () =
+                        if op <> (p, k) then
+                          let
+                            val tp = Array.sub (perm, k)
+                            val () = Array.update (perm, k, Array.sub (perm, p))
+                            val () = Array.update (perm, p, tp)
+                            val () = signRef := Int.~ (!signRef)
+                            fun swapU col =
+                              if Int.>= (col, n) then ()
+                              else
+                                let val t = Array.sub (arr, idx (n, k, col))
+                                in
+                                  Array.update (arr, idx (n, k, col), Array.sub (arr, idx (n, p, col)));
+                                  Array.update (arr, idx (n, p, col), t);
+                                  swapU (Int.+ (col, 1))
+                                end
+                            fun swapL col =
+                              if Int.>= (col, k) then ()
+                              else
+                                let val t = Array.sub (lArr, idx (n, k, col))
+                                in
+                                  Array.update (lArr, idx (n, k, col), Array.sub (lArr, idx (n, p, col)));
+                                  Array.update (lArr, idx (n, p, col), t);
+                                  swapL (Int.+ (col, 1))
+                                end
+                          in
+                            swapU k;
+                            swapL 0
+                          end
+                        else ()
+                      val () = Array.update (lArr, idx (n, k, k), RealBall.one)
+                      val piv = Array.sub (arr, idx (n, k, k))
+                      fun elimRow i =
+                        if Int.>= (i, n) then ()
+                        else
+                          let
+                            val factorVal = RealBall.divide wp (Array.sub (arr, idx (n, i, k)), piv)
+                            val () = Array.update (lArr, idx (n, i, k), factorVal)
+                            val () = Array.update (arr, idx (n, i, k), RealBall.zero)
+                            fun elimCol j =
+                              if Int.>= (j, n) then ()
+                              else
+                                let
+                                  val uij = Array.sub (arr, idx (n, i, j))
+                                  val ukj = Array.sub (arr, idx (n, k, j))
+                                in
+                                  Array.update (arr, idx (n, i, j),
+                                    RealBall.sub wp (uij, RealBall.mul wp (factorVal, ukj)));
+                                  elimCol (Int.+ (j, 1))
+                                end
+                          in
+                            elimCol (Int.+ (k, 1));
+                            elimRow (Int.+ (i, 1))
+                          end
+                    in
+                      elimRow (Int.+ (k, 1));
+                      factor (Int.+ (k, 1))
+                    end
+              end
         in
-          SOME {
-            perm = List.tabulate (n, fn i => Array.sub (perm, i)),
-            l = {rows = n, cols = n, data = lVec},
-            u = {rows = n, cols = n, data = uVec},
-            sign = !signRef
-          }
+          if not (factor 0) then NONE
+          else
+            let
+              val lVec = Vector.tabulate (Int.* (n, n), fn k =>
+                let
+                  val row = Int.div (k, n)
+                  val col = Int.mod (k, n)
+                in
+                  if row = col then RealBall.one
+                  else if Int.< (row, col) then RealBall.zero
+                  else realRoundBall (prec, Array.sub (lArr, k))
+                end)
+              val uVec = Vector.tabulate (Int.* (n, n), fn k =>
+                let
+                  val row = Int.div (k, n)
+                  val col = Int.mod (k, n)
+                in
+                  if Int.> (row, col) then RealBall.zero
+                  else realRoundBall (prec, Array.sub (arr, k))
+                end)
+            in
+              SOME {
+                perm = List.tabulate (n, fn i => Array.sub (perm, i)),
+                l = {rows = n, cols = n, data = lVec},
+                u = {rows = n, cols = n, data = uVec},
+                sign = !signRef
+              }
+            end
         end
     end
 
@@ -1111,123 +1134,128 @@ struct
       val c = #cols a
       val () = checkSquare (r, c, "complexLu")
       val n = r
-      val wp = workPrec (prec, n)
-      val arr = Array.tabulate (Int.* (n, n), fn i => Vector.sub (#data a, i))
-      val lArr = Array.array (Int.* (n, n), ComplexBall.zero)
-      val perm = Array.tabulate (n, fn i => i)
-      val signRef = ref 1
-      fun factor k =
-        if Int.>= (k, n) then true
-        else
-          let
-            fun findPivot (row, bestR, bestMag) =
-              if Int.>= (row, n) then bestR
-              else
-                let val z = Array.sub (arr, idx (n, row, k))
-                in
-                  if ComplexBall.containsZero z then findPivot (Int.+ (row, 1), bestR, bestMag)
-                  else
-                    let
-                      val m = Mag.max (BigFloat.magLower (RealBall.mid (ComplexBall.re z)),
-                                       BigFloat.magLower (RealBall.mid (ComplexBall.im z)))
-                    in
-                      if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
-                        findPivot (Int.+ (row, 1), SOME row, m)
-                      else findPivot (Int.+ (row, 1), bestR, bestMag)
-                    end
-                end
-          in
-            case findPivot (k, NONE, Mag.zero) of
-              NONE => false
-            | SOME p =>
-                let
-                  val () =
-                    if op <> (p, k) then
-                      let
-                        val tp = Array.sub (perm, k)
-                        val () = Array.update (perm, k, Array.sub (perm, p))
-                        val () = Array.update (perm, p, tp)
-                        val () = signRef := Int.~ (!signRef)
-                        fun swapU col =
-                          if Int.>= (col, n) then ()
-                          else
-                            let val t = Array.sub (arr, idx (n, k, col))
-                            in
-                              Array.update (arr, idx (n, k, col), Array.sub (arr, idx (n, p, col)));
-                              Array.update (arr, idx (n, p, col), t);
-                              swapU (Int.+ (col, 1))
-                            end
-                        fun swapL col =
-                          if Int.>= (col, k) then ()
-                          else
-                            let val t = Array.sub (lArr, idx (n, k, col))
-                            in
-                              Array.update (lArr, idx (n, k, col), Array.sub (lArr, idx (n, p, col)));
-                              Array.update (lArr, idx (n, p, col), t);
-                              swapL (Int.+ (col, 1))
-                            end
-                      in
-                        swapU k;
-                        swapL 0
-                      end
-                    else ()
-                  val () = Array.update (lArr, idx (n, k, k), ComplexBall.one)
-                  val piv = Array.sub (arr, idx (n, k, k))
-                  fun elimRow i =
-                    if Int.>= (i, n) then ()
-                    else
-                      let
-                        val factorVal = ComplexBall.divide wp (Array.sub (arr, idx (n, i, k)), piv)
-                        val () = Array.update (lArr, idx (n, i, k), factorVal)
-                        val () = Array.update (arr, idx (n, i, k), ComplexBall.zero)
-                        fun elimCol j =
-                          if Int.>= (j, n) then ()
-                          else
-                            let
-                              val uij = Array.sub (arr, idx (n, i, j))
-                              val ukj = Array.sub (arr, idx (n, k, j))
-                            in
-                              Array.update (arr, idx (n, i, j),
-                                ComplexBall.sub wp (uij, ComplexBall.mul wp (factorVal, ukj)));
-                              elimCol (Int.+ (j, 1))
-                            end
-                      in
-                        elimCol (Int.+ (k, 1));
-                        elimRow (Int.+ (i, 1))
-                      end
-                in
-                  elimRow (Int.+ (k, 1));
-                  factor (Int.+ (k, 1))
-                end
-          end
+      val d = #data a
     in
-      if not (factor 0) then NONE
+      if not (Vector.all ComplexBall.isFinite d) then NONE
       else
         let
-          val lVec = Vector.tabulate (Int.* (n, n), fn k =>
-            let
-              val row = Int.div (k, n)
-              val col = Int.mod (k, n)
-            in
-              if row = col then ComplexBall.one
-              else if Int.< (row, col) then ComplexBall.zero
-              else complexRoundBall (prec, Array.sub (lArr, k))
-            end)
-          val uVec = Vector.tabulate (Int.* (n, n), fn k =>
-            let
-              val row = Int.div (k, n)
-              val col = Int.mod (k, n)
-            in
-              if Int.> (row, col) then ComplexBall.zero
-              else complexRoundBall (prec, Array.sub (arr, k))
-            end)
+          val wp = workPrec (prec, n)
+          val arr = Array.tabulate (Int.* (n, n), fn i => Vector.sub (d, i))
+          val lArr = Array.array (Int.* (n, n), ComplexBall.zero)
+          val perm = Array.tabulate (n, fn i => i)
+          val signRef = ref 1
+          fun factor k =
+            if Int.>= (k, n) then true
+            else
+              let
+                fun findPivot (row, bestR, bestMag) =
+                  if Int.>= (row, n) then bestR
+                  else
+                    let val z = Array.sub (arr, idx (n, row, k))
+                    in
+                      if not (ComplexBall.isFinite z) orelse ComplexBall.containsZero z then
+                        findPivot (Int.+ (row, 1), bestR, bestMag)
+                      else
+                        let val m = complexPivotLower z
+                        in
+                          if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
+                            findPivot (Int.+ (row, 1), SOME row, m)
+                          else findPivot (Int.+ (row, 1), bestR, bestMag)
+                        end
+                    end
+              in
+                case findPivot (k, NONE, Mag.zero) of
+                  NONE => false
+                | SOME p =>
+                    let
+                      val () =
+                        if op <> (p, k) then
+                          let
+                            val tp = Array.sub (perm, k)
+                            val () = Array.update (perm, k, Array.sub (perm, p))
+                            val () = Array.update (perm, p, tp)
+                            val () = signRef := Int.~ (!signRef)
+                            fun swapU col =
+                              if Int.>= (col, n) then ()
+                              else
+                                let val t = Array.sub (arr, idx (n, k, col))
+                                in
+                                  Array.update (arr, idx (n, k, col), Array.sub (arr, idx (n, p, col)));
+                                  Array.update (arr, idx (n, p, col), t);
+                                  swapU (Int.+ (col, 1))
+                                end
+                            fun swapL col =
+                              if Int.>= (col, k) then ()
+                              else
+                                let val t = Array.sub (lArr, idx (n, k, col))
+                                in
+                                  Array.update (lArr, idx (n, k, col), Array.sub (lArr, idx (n, p, col)));
+                                  Array.update (lArr, idx (n, p, col), t);
+                                  swapL (Int.+ (col, 1))
+                                end
+                          in
+                            swapU k;
+                            swapL 0
+                          end
+                        else ()
+                      val () = Array.update (lArr, idx (n, k, k), ComplexBall.one)
+                      val piv = Array.sub (arr, idx (n, k, k))
+                      fun elimRow i =
+                        if Int.>= (i, n) then ()
+                        else
+                          let
+                            val factorVal = ComplexBall.divide wp (Array.sub (arr, idx (n, i, k)), piv)
+                            val () = Array.update (lArr, idx (n, i, k), factorVal)
+                            val () = Array.update (arr, idx (n, i, k), ComplexBall.zero)
+                            fun elimCol j =
+                              if Int.>= (j, n) then ()
+                              else
+                                let
+                                  val uij = Array.sub (arr, idx (n, i, j))
+                                  val ukj = Array.sub (arr, idx (n, k, j))
+                                in
+                                  Array.update (arr, idx (n, i, j),
+                                    ComplexBall.sub wp (uij, ComplexBall.mul wp (factorVal, ukj)));
+                                  elimCol (Int.+ (j, 1))
+                                end
+                          in
+                            elimCol (Int.+ (k, 1));
+                            elimRow (Int.+ (i, 1))
+                          end
+                    in
+                      elimRow (Int.+ (k, 1));
+                      factor (Int.+ (k, 1))
+                    end
+              end
         in
-          SOME {
-            perm = List.tabulate (n, fn i => Array.sub (perm, i)),
-            l = {rows = n, cols = n, data = lVec},
-            u = {rows = n, cols = n, data = uVec},
-            sign = !signRef
-          }
+          if not (factor 0) then NONE
+          else
+            let
+              val lVec = Vector.tabulate (Int.* (n, n), fn k =>
+                let
+                  val row = Int.div (k, n)
+                  val col = Int.mod (k, n)
+                in
+                  if row = col then ComplexBall.one
+                  else if Int.< (row, col) then ComplexBall.zero
+                  else complexRoundBall (prec, Array.sub (lArr, k))
+                end)
+              val uVec = Vector.tabulate (Int.* (n, n), fn k =>
+                let
+                  val row = Int.div (k, n)
+                  val col = Int.mod (k, n)
+                in
+                  if Int.> (row, col) then ComplexBall.zero
+                  else complexRoundBall (prec, Array.sub (arr, k))
+                end)
+            in
+              SOME {
+                perm = List.tabulate (n, fn i => Array.sub (perm, i)),
+                l = {rows = n, cols = n, data = lVec},
+                u = {rows = n, cols = n, data = uVec},
+                sign = !signRef
+              }
+            end
         end
     end
 
@@ -1279,68 +1307,71 @@ struct
           val bMid = Vector.map RealBall.mid bData
           val idMid = Vector.tabulate (Int.* (n, n), fn k =>
             if Int.div (k, n) = Int.mod (k, n) then BigFloat.one else BigFloat.zero)
+          val aExact = Vector.all RealBall.isExact aData
           val initWp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (64, Int.* (4, n))))
           val maxTryWp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (512, Int.* (12, n))))
+          val refineThresh = Mag.from2Exp (IntInf.fromInt ~16)
           fun attempt wp =
-            case bfLuSolve (wp, n, aMid, n, idMid) of
+            case bfLuFactor (wp, n, aMid) of
               NONE => NONE
-            | SOME rArr =>
+            | SOME (lu, perm) =>
                 let
+                  val rArr = bfLuApply (wp, n, lu, perm, n, idMid)
                   val wp2 = Int.min (BigFloat.maxPrecBits, Int.+ (wp, 48))
                   val rBall : real_mat = {rows = n, cols = n, data = Vector.map RealBall.fromBigFloat (arrToVec rArr)}
-                  val aMidBall : real_mat = {rows = n, cols = n, data = Vector.map RealBall.fromBigFloat aMid}
-                  (* First check midpoint residual ||I - R * A_mid||_inf *)
-                  val raMid = realMul wp2 (rBall, aMidBall)
-                  val eMid = realSubMat wp2 (realIdentity n, raMid)
-                  val alphaMid = realInfNormMag (n, n, #data eMid)
+                  val ra = realMul wp2 (rBall, a)
+                  val eMat = realSubMat wp2 (realIdentity n, ra)
+                  val alpha = realInfNormMag (n, n, #data eMat)
+                  val shouldRetry =
+                    Int.< (wp, maxTryWp) andalso
+                    Mag.compare (alpha, refineThresh) <> LESS andalso
+                    (aExact orelse
+                     let
+                       val aMidBall : real_mat = {rows = n, cols = n, data = Vector.map RealBall.fromBigFloat aMid}
+                       val eMid = realSubMat wp2 (realIdentity n, realMul wp2 (rBall, aMidBall))
+                       val alphaMid = realInfNormMag (n, n, #data eMid)
+                     in
+                       Mag.compare (alphaMid, refineThresh) <> LESS
+                     end)
                 in
-                  if Mag.compare (alphaMid, Mag.fromReal 0.25) <> LESS andalso Int.< (wp, maxTryWp) then
+                  if shouldRetry then
                     attempt (Int.min (maxTryWp, Int.* (2, wp)))
+                  else if Mag.compare (alpha, Mag.one) <> LESS then NONE
                   else
                     let
-                      val ra = realMul wp2 (rBall, a)
-                      val eMat = realSubMat wp2 (realIdentity n, ra)
-                      val alpha = realInfNormMag (n, n, #data eMat)
+                      val xArr = bfLuApply (wp, n, lu, perm, m, bMid)
+                      val xTilde : real_mat = {rows = n, cols = m,
+                        data = Vector.map RealBall.fromBigFloat (arrToVec xArr)}
+                      val ax = realMul wp2 (a, xTilde)
+                      val res = realSubMat wp2 (b, ax)
+                      val fMat = realMul wp2 (rBall, res)
+                      val fData = #data fMat
+                      val xData = #data xTilde
+                      val oneMinusAlpha = Mag.subLower (Mag.one, alpha)
                     in
-                      if Mag.compare (alpha, Mag.one) <> LESS then NONE
+                      if Mag.isZero oneMinusAlpha then NONE
                       else
-                        case bfLuSolve (wp, n, aMid, m, bMid) of
-                          NONE => NONE
-                        | SOME xArr =>
+                        let
+                          val colErr = Vector.tabulate (m, fn j =>
                             let
-                              val xTilde : real_mat = {rows = n, cols = m,
-                                data = Vector.map RealBall.fromBigFloat (arrToVec xArr)}
-                              val ax = realMul wp2 (a, xTilde)
-                              val res = realSubMat wp2 (b, ax)
-                              val fMat = realMul wp2 (rBall, res)
-                              val fData = #data fMat
-                              val xData = #data xTilde
-                              val oneMinusAlpha = Mag.subLower (Mag.one, alpha)
+                              fun maxRow (i, acc) =
+                                if Int.>= (i, n) then acc
+                                else maxRow (Int.+ (i, 1),
+                                       Mag.max (acc, realMagUpper (Vector.sub (fData, idx (m, i, j)))))
+                              val fj = maxRow (0, Mag.zero)
                             in
-                              if Mag.isZero oneMinusAlpha then NONE
-                              else
-                                let
-                                  val colErr = Vector.tabulate (m, fn j =>
-                                    let
-                                      fun maxRow (i, acc) =
-                                        if Int.>= (i, n) then acc
-                                        else maxRow (Int.+ (i, 1),
-                                               Mag.max (acc, realMagUpper (Vector.sub (fData, idx (m, i, j)))))
-                                      val fj = maxRow (0, Mag.zero)
-                                    in
-                                      Mag.divide (Mag.mul (alpha, fj), oneMinusAlpha)
-                                    end)
-                                  val outData = Vector.tabulate (Int.* (n, m), fn k =>
-                                    let
-                                      val j = Int.mod (k, m)
-                                      val s = RealBall.add wp2 (Vector.sub (xData, k), Vector.sub (fData, k))
-                                    in
-                                      realRoundBall (prec, RealBall.addError (s, Vector.sub (colErr, j)))
-                                    end)
-                                in
-                                  SOME {rows = n, cols = m, data = outData}
-                                end
-                            end
+                              Mag.divide (Mag.mul (alpha, fj), oneMinusAlpha)
+                            end)
+                          val outData = Vector.tabulate (Int.* (n, m), fn k =>
+                            let
+                              val j = Int.mod (k, m)
+                              val s = RealBall.add wp2 (Vector.sub (xData, k), Vector.sub (fData, k))
+                            in
+                              realRoundBall (prec, RealBall.addError (s, Vector.sub (colErr, j)))
+                            end)
+                        in
+                          SOME {rows = n, cols = m, data = outData}
+                        end
                     end
                 end
         in
@@ -1357,7 +1388,7 @@ struct
       if n = 1 then
         let val x = Vector.sub (#data a, 0)
         in
-          if RealBall.containsZero x then NONE
+          if not (RealBall.isFinite x) orelse RealBall.containsZero x then NONE
           else SOME {rows = 1, cols = 1, data = Vector.fromList [RealBall.inv prec x]}
         end
       else realSolve prec (a, realIdentity n)
@@ -1387,67 +1418,71 @@ struct
           val bMid = Vector.map cbMid bData
           val idMid = Vector.tabulate (Int.* (n, n), fn k =>
             if Int.div (k, n) = Int.mod (k, n) then bfcOne else bfcZero)
+          val aExact = Vector.all ComplexBall.isExact aData
           val initWp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (64, Int.* (4, n))))
           val maxTryWp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (512, Int.* (12, n))))
+          val refineThresh = Mag.from2Exp (IntInf.fromInt ~16)
           fun attempt wp =
-            case bfcLuSolve (wp, n, aMid, n, idMid) of
+            case bfcLuFactor (wp, n, aMid) of
               NONE => NONE
-            | SOME rArr =>
+            | SOME (lu, perm) =>
                 let
+                  val rArr = bfcLuApply (wp, n, lu, perm, n, idMid)
                   val wp2 = Int.min (BigFloat.maxPrecBits, Int.+ (wp, 48))
                   val rBall : complex_mat = {rows = n, cols = n, data = Vector.map cbFromBfc (arrToVec rArr)}
-                  val aMidBall : complex_mat = {rows = n, cols = n, data = Vector.map cbFromBfc aMid}
-                  val raMid = complexMul wp2 (rBall, aMidBall)
-                  val eMid = complexSubMat wp2 (complexIdentity n, raMid)
-                  val alphaMid = complexInfNormMag (n, n, #data eMid)
+                  val ra = complexMul wp2 (rBall, a)
+                  val eMat = complexSubMat wp2 (complexIdentity n, ra)
+                  val alpha = complexInfNormMag (n, n, #data eMat)
+                  val shouldRetry =
+                    Int.< (wp, maxTryWp) andalso
+                    Mag.compare (alpha, refineThresh) <> LESS andalso
+                    (aExact orelse
+                     let
+                       val aMidBall : complex_mat = {rows = n, cols = n, data = Vector.map cbFromBfc aMid}
+                       val eMid = complexSubMat wp2 (complexIdentity n, complexMul wp2 (rBall, aMidBall))
+                       val alphaMid = complexInfNormMag (n, n, #data eMid)
+                     in
+                       Mag.compare (alphaMid, refineThresh) <> LESS
+                     end)
                 in
-                  if Mag.compare (alphaMid, Mag.fromReal 0.25) <> LESS andalso Int.< (wp, maxTryWp) then
+                  if shouldRetry then
                     attempt (Int.min (maxTryWp, Int.* (2, wp)))
+                  else if Mag.compare (alpha, Mag.one) <> LESS then NONE
                   else
                     let
-                      val ra = complexMul wp2 (rBall, a)
-                      val eMat = complexSubMat wp2 (complexIdentity n, ra)
-                      val alpha = complexInfNormMag (n, n, #data eMat)
+                      val xArr = bfcLuApply (wp, n, lu, perm, m, bMid)
+                      val xTilde : complex_mat = {rows = n, cols = m,
+                        data = Vector.map cbFromBfc (arrToVec xArr)}
+                      val ax = complexMul wp2 (a, xTilde)
+                      val res = complexSubMat wp2 (b, ax)
+                      val fMat = complexMul wp2 (rBall, res)
+                      val fData = #data fMat
+                      val xData = #data xTilde
+                      val oneMinusAlpha = Mag.subLower (Mag.one, alpha)
                     in
-                      if Mag.compare (alpha, Mag.one) <> LESS then NONE
+                      if Mag.isZero oneMinusAlpha then NONE
                       else
-                        case bfcLuSolve (wp, n, aMid, m, bMid) of
-                          NONE => NONE
-                        | SOME xArr =>
+                        let
+                          val colErr = Vector.tabulate (m, fn j =>
                             let
-                              val xTilde : complex_mat = {rows = n, cols = m,
-                                data = Vector.map cbFromBfc (arrToVec xArr)}
-                              val ax = complexMul wp2 (a, xTilde)
-                              val res = complexSubMat wp2 (b, ax)
-                              val fMat = complexMul wp2 (rBall, res)
-                              val fData = #data fMat
-                              val xData = #data xTilde
-                              val oneMinusAlpha = Mag.subLower (Mag.one, alpha)
+                              fun maxRow (i, acc) =
+                                if Int.>= (i, n) then acc
+                                else maxRow (Int.+ (i, 1),
+                                       Mag.max (acc, complexMagUpper (Vector.sub (fData, idx (m, i, j)))))
+                              val fj = maxRow (0, Mag.zero)
                             in
-                              if Mag.isZero oneMinusAlpha then NONE
-                              else
-                                let
-                                  val colErr = Vector.tabulate (m, fn j =>
-                                    let
-                                      fun maxRow (i, acc) =
-                                        if Int.>= (i, n) then acc
-                                        else maxRow (Int.+ (i, 1),
-                                               Mag.max (acc, complexMagUpper (Vector.sub (fData, idx (m, i, j)))))
-                                      val fj = maxRow (0, Mag.zero)
-                                    in
-                                      Mag.divide (Mag.mul (alpha, fj), oneMinusAlpha)
-                                    end)
-                                  val outData = Vector.tabulate (Int.* (n, m), fn k =>
-                                    let
-                                      val j = Int.mod (k, m)
-                                      val s = ComplexBall.add wp2 (Vector.sub (xData, k), Vector.sub (fData, k))
-                                    in
-                                      complexRoundBall (prec, ComplexBall.addError (s, Vector.sub (colErr, j)))
-                                    end)
-                                in
-                                  SOME {rows = n, cols = m, data = outData}
-                                end
-                            end
+                              Mag.divide (Mag.mul (alpha, fj), oneMinusAlpha)
+                            end)
+                          val outData = Vector.tabulate (Int.* (n, m), fn k =>
+                            let
+                              val j = Int.mod (k, m)
+                              val s = ComplexBall.add wp2 (Vector.sub (xData, k), Vector.sub (fData, k))
+                            in
+                              complexRoundBall (prec, ComplexBall.addError (s, Vector.sub (colErr, j)))
+                            end)
+                        in
+                          SOME {rows = n, cols = m, data = outData}
+                        end
                     end
                 end
         in
@@ -1464,7 +1499,7 @@ struct
       if n = 1 then
         let val z = Vector.sub (#data a, 0)
         in
-          if ComplexBall.containsZero z then NONE
+          if not (ComplexBall.isFinite z) orelse ComplexBall.containsZero z then NONE
           else SOME {rows = 1, cols = 1, data = Vector.fromList [ComplexBall.inv prec z]}
         end
       else complexSolve prec (a, complexIdentity n)
@@ -1615,6 +1650,7 @@ struct
         in
           realRoundBall (prec, RealBall.sub wp (t1, t2))
         end
+      else if not (Vector.all RealBall.isFinite d) then RealBall.indeterminate
       else
         let
           val wp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (64, Int.* (6, n))))
@@ -1631,7 +1667,12 @@ struct
                 end
               fun prodCols (j, acc) =
                 if Int.>= (j, n) then acc
-                else prodCols (Int.+ (j, 1), Mag.mul (acc, colNorm j))
+                else
+                  let val cn = colNorm j
+                  in
+                    if Mag.isInf cn orelse Mag.isInf acc then Mag.posInf
+                    else prodCols (Int.+ (j, 1), Mag.mul (acc, cn))
+                  end
             in
               prodCols (k, Mag.one)
             end
@@ -1645,9 +1686,10 @@ struct
                   else
                     let val x = Array.sub (arr, idx (n, row, k))
                     in
-                      if RealBall.containsZero x then findPivot (Int.+ (row, 1), bestR, bestMag)
+                      if not (RealBall.isFinite x) orelse RealBall.containsZero x then
+                        findPivot (Int.+ (row, 1), bestR, bestMag)
                       else
-                        let val m = BigFloat.magLower (RealBall.mid x)
+                        let val m = realPivotLower x
                         in
                           if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
                             findPivot (Int.+ (row, 1), SOME row, m)
@@ -1660,9 +1702,12 @@ struct
                     let
                       val remBound = hadamardRem k
                       val magProd = realMagUpper prod
-                      val err = Mag.mul (magProd, remBound)
+                      val err =
+                        if Mag.isInf remBound orelse Mag.isInf magProd then Mag.posInf
+                        else Mag.mul (magProd, remBound)
                     in
-                      if Mag.isZero err then RealBall.zero
+                      if Mag.isInf err then RealBall.indeterminate
+                      else if Mag.isZero err then RealBall.zero
                       else RealBall.fromMidRad (BigFloat.zero, err)
                     end
                 | SOME p =>
@@ -1753,6 +1798,7 @@ struct
         in
           complexRoundBall (prec, ComplexBall.sub wp (t1, t2))
         end
+      else if not (Vector.all ComplexBall.isFinite d) then ComplexBall.indeterminate
       else
         let
           val wp = Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.max (64, Int.* (6, n))))
@@ -1769,7 +1815,12 @@ struct
                 end
               fun prodCols (j, acc) =
                 if Int.>= (j, n) then acc
-                else prodCols (Int.+ (j, 1), Mag.mul (acc, colNorm j))
+                else
+                  let val cn = colNorm j
+                  in
+                    if Mag.isInf cn orelse Mag.isInf acc then Mag.posInf
+                    else prodCols (Int.+ (j, 1), Mag.mul (acc, cn))
+                  end
             in
               prodCols (k, Mag.one)
             end
@@ -1783,11 +1834,10 @@ struct
                   else
                     let val z = Array.sub (arr, idx (n, row, k))
                     in
-                      if ComplexBall.containsZero z then findPivot (Int.+ (row, 1), bestR, bestMag)
+                      if not (ComplexBall.isFinite z) orelse ComplexBall.containsZero z then
+                        findPivot (Int.+ (row, 1), bestR, bestMag)
                       else
-                        let
-                          val m = Mag.max (BigFloat.magLower (RealBall.mid (ComplexBall.re z)),
-                                           BigFloat.magLower (RealBall.mid (ComplexBall.im z)))
+                        let val m = complexPivotLower z
                         in
                           if case bestR of NONE => true | SOME _ => Mag.compare (m, bestMag) = GREATER then
                             findPivot (Int.+ (row, 1), SOME row, m)
@@ -1800,9 +1850,12 @@ struct
                     let
                       val remBound = hadamardRem k
                       val magProd = complexMagUpper prod
-                      val err = Mag.mul (magProd, remBound)
+                      val err =
+                        if Mag.isInf remBound orelse Mag.isInf magProd then Mag.posInf
+                        else Mag.mul (magProd, remBound)
                     in
-                      if Mag.isZero err then ComplexBall.zero
+                      if Mag.isInf err then ComplexBall.indeterminate
+                      else if Mag.isZero err then ComplexBall.zero
                       else ComplexBall.addError (ComplexBall.zero, err)
                     end
                 | SOME p =>
@@ -2011,8 +2064,6 @@ struct
       val qArr = Array.tabulate (Int.* (m, m), fn k =>
         if Int.div (k, m) = Int.mod (k, m) then ComplexBall.one else ComplexBall.zero)
       val steps = Int.min (Int.- (m, 1), n)
-      val pmOne = RealBall.fromMidRad (BigFloat.zero, Mag.one)
-      val unitDisk = ComplexBall.rect (pmOne, pmOne)
       fun step k =
         if Int.>= (k, steps) then ()
         else
@@ -2031,38 +2082,19 @@ struct
                   else sumSq (Int.+ (i, 1), RealBall.add wp (acc, ComplexBall.absSq wp (Array.sub (rArr, idx (n, i, k)))))
                 val sigma = sumSq (k, RealBall.zero)
                 val x0 = Array.sub (rArr, idx (n, k, k))
-                val (v0, newDiag) =
-                  if ComplexBall.isZero x0 then
-                    let val cbSigma = ComplexBall.fromRealBall sigma
-                    in (cbSigma, ComplexBall.neg cbSigma) end
-                  else if not (ComplexBall.containsZero x0) then
-                    let
-                      val ax0 = ComplexBall.abs wp x0
-                      val factor = RealBall.add wp (RealBall.one, RealBall.divide wp (sigma, ax0))
-                      val v0' = ComplexBall.scale wp (factor, x0)
-                      val phase = ComplexBall.divide wp (x0, ComplexBall.fromRealBall ax0)
-                    in
-                      (v0', ComplexBall.neg (ComplexBall.scale wp (sigma, phase)))
-                    end
-                  else if RealBall.isZero (ComplexBall.im x0) then
-                    let
-                      val s = if BigFloat.ge (RealBall.mid (ComplexBall.re x0), BigFloat.zero) then 1 else ~1
-                      val sSigma = if s > 0 then sigma else RealBall.neg sigma
-                    in
-                      (ComplexBall.add wp (x0, ComplexBall.fromRealBall sSigma),
-                       ComplexBall.fromRealBall (RealBall.neg sSigma))
-                    end
-                  else
-                    (ComplexBall.add wp (x0, ComplexBall.scale wp (sigma, unitDisk)),
-                     ComplexBall.scale wp (sigma, unitDisk))
+                (* LAPACK-style unitary Householder reflector H = I - tau * v * v^H:
+                   maps x -> -s * sigma * e_0 (real diagonal, no phase singularity at x0 = 0). *)
+                val s = if BigFloat.ge (RealBall.mid (ComplexBall.re x0), BigFloat.zero) then 1 else ~1
+                val sSigma = if s > 0 then sigma else RealBall.neg sigma
+                val v0 = ComplexBall.add wp (x0, ComplexBall.fromRealBall sSigma)
+                val newDiag = ComplexBall.fromRealBall (RealBall.neg sSigma)
                 val v = Vector.tabulate (len, fn j =>
                   if j = 0 then v0 else Array.sub (rArr, idx (n, Int.+ (k, j), k)))
-                fun vNormSq (j, acc) =
-                  if Int.>= (j, len) then acc
-                  else vNormSq (Int.+ (j, 1), RealBall.add wp (acc, ComplexBall.absSq wp (Vector.sub (v, j))))
-                val v2 = vNormSq (0, RealBall.zero)
-                val beta = RealBall.divide wp (RealBall.fromInt 2, v2)
-                (* Left multiply R[:, k+1..n-1] by I - beta * v * v^H *)
+                val sx0 = if s > 0 then x0 else ComplexBall.neg x0
+                val vhx = ComplexBall.scale wp (sigma, ComplexBall.add wp (ComplexBall.fromRealBall sigma, sx0))
+                val tau = ComplexBall.inv wp vhx
+                val tauConj = ComplexBall.conj tau
+                (* Left multiply R[:, k+1..n-1] by H = I - tau * v * v^H *)
                 fun updRCol c =
                   if Int.>= (c, n) then ()
                   else
@@ -2077,7 +2109,7 @@ struct
                             if ComplexBall.isZero vj orelse ComplexBall.isZero rc then dot (Int.+ (j, 1), acc)
                             else dot (Int.+ (j, 1), ComplexBall.add wp (acc, ComplexBall.mul wp (ComplexBall.conj vj, rc)))
                           end
-                      val t = ComplexBall.scale wp (beta, dot (0, ComplexBall.zero))
+                      val t = ComplexBall.mul wp (tau, dot (0, ComplexBall.zero))
                       fun subLoop j =
                         if Int.>= (j, len) then ()
                         else
@@ -2091,7 +2123,7 @@ struct
                       subLoop 0;
                       updRCol (Int.+ (c, 1))
                     end
-                (* Right multiply Q[0..m-1, k..m-1] by I - beta * v * v^H *)
+                (* Right multiply Q[0..m-1, k..m-1] by H^H = I - conj(tau) * v * v^H *)
                 fun updQRow r =
                   if Int.>= (r, m) then ()
                   else
@@ -2106,7 +2138,7 @@ struct
                             if ComplexBall.isZero vj orelse ComplexBall.isZero qr then dot (Int.+ (j, 1), acc)
                             else dot (Int.+ (j, 1), ComplexBall.add wp (acc, ComplexBall.mul wp (qr, vj)))
                           end
-                      val t = ComplexBall.scale wp (beta, dot (0, ComplexBall.zero))
+                      val t = ComplexBall.mul wp (tauConj, dot (0, ComplexBall.zero))
                       fun subLoop j =
                         if Int.>= (j, len) then ()
                         else
@@ -2168,7 +2200,7 @@ struct
             checkCol 0
           end
     in
-      if not (checkSym 0) then NONE
+      if not (Vector.all RealBall.isFinite d) orelse not (checkSym 0) then NONE
       else
         let
           val wp = workPrec (prec, n)
@@ -2254,7 +2286,7 @@ struct
               end
           end
     in
-      if not (checkHerm 0) then NONE
+      if not (Vector.all ComplexBall.isFinite d) orelse not (checkHerm 0) then NONE
       else
         let
           val wp = workPrec (prec, n)
@@ -2358,7 +2390,7 @@ struct
                     let val shift = IntInf.+ (exp, IntInf.fromInt kTarget)
                     in if IntInf.compare (shift, z0) = GREATER then shift else z0 end
             in
-              if IntInf.compare (sInf, IntInf.fromInt 1000000) = GREATER then indetVec ()
+              if IntInf.compare (sInf, IntInf.fromInt 4096) = GREATER then indetVec ()
               else
                 let
                   val s = IntInf.toInt sInf
@@ -2499,7 +2531,6 @@ struct
         end
       val thresh = BigFloat.mul2Exp (maxMat, IntInf.fromInt (Int.~ (Int.- (wp, 4))))
       val maxSweeps = Int.+ (20, Int.* (2, IntInf.log2 (IntInf.fromInt (Int.max (2, wp)))))
-      val half = BigFloat.fromManExp (z1, IntInf.fromInt ~1)
       fun sweep s =
         if Int.>= (s, maxSweeps) orelse BigFloat.isZero maxMat then ()
         else
@@ -2599,7 +2630,6 @@ struct
             if BigFloat.le (!maxOff, thresh) then ()
             else sweep (Int.+ (s, 1))
           end
-      val _ = half
     in
       sweep 0;
       v
@@ -2611,6 +2641,7 @@ struct
       val n = #rows a
       val () = checkSquare (n, #cols a, "realEigenvaluesSym")
       val d = #data a
+      val wp = Int.min (BigFloat.maxPrecBits, Int.max (128, Int.+ (prec, Int.max (64, Int.* (4, n)))))
       (* Symmetrize via intersection and reject provably non-symmetric matrices *)
       val symData = Vector.tabulate (Int.* (n, n), fn k =>
         let
@@ -2623,7 +2654,7 @@ struct
               val a1 = Vector.sub (d, k)
               val a2 = Vector.sub (d, idx (n, c, r))
             in
-              case RealBall.intersect prec (a1, a2) of
+              case RealBall.intersect wp (a1, a2) of
                 SOME v => v
               | NONE => MathError.raiseError (MathError.Domain, "BallLinAlg.realEigenvaluesSym",
                           "matrix is not symmetric")
@@ -2636,7 +2667,6 @@ struct
       else
         let
           val symMat : real_mat = {rows = n, cols = n, data = symData}
-          val wp = Int.min (BigFloat.maxPrecBits, Int.max (128, Int.+ (prec, Int.max (64, Int.* (4, n)))))
           val aMid = Vector.map RealBall.mid symData
           val vArr = bfSymJacobi (wp, n, aMid)
           val vMat : real_mat = {rows = n, cols = n, data = Vector.map RealBall.fromBigFloat (arrToVec vArr)}
@@ -2668,24 +2698,30 @@ struct
             in
               (RealBall.lower wp eigA, RealBall.upper wp eigA)
             end)
-          val sorted = ListSort.sort (fn ((l1, _), (l2, _)) => BigFloat.compare (l1, l2)) rawIntervals
-          fun mergeComps ([], acc) = List.rev acc
-            | mergeComps ((lo, hi) :: rest, acc) =
-                let
-                  fun extend (cLo, cHi, cnt, []) = (cLo, cHi, cnt, [])
-                    | extend (cLo, cHi, cnt, (l, h) :: tl) =
-                        if BigFloat.le (l, cHi) then
-                          extend (cLo, BigFloat.max (cHi, h), Int.+ (cnt, 1), tl)
-                        else (cLo, cHi, cnt, (l, h) :: tl)
-                  val (cLo, cHi, cnt, rem) = extend (lo, hi, 1, rest)
-                  val b = realRoundBall (prec, RealBall.fromInterval wp (cLo, cHi))
-                  fun emit (0, xs) = xs
-                    | emit (k, xs) = emit (Int.- (k, 1), b :: xs)
-                in
-                  mergeComps (rem, emit (cnt, acc))
-                end
         in
-          mergeComps (sorted, [])
+          if not (List.all (fn (l, h) => BigFloat.isFinite l andalso BigFloat.isFinite h) rawIntervals) then
+            List.tabulate (n, fn _ => RealBall.indeterminate)
+          else
+            let
+              val sorted = ListSort.sort (fn ((l1, _), (l2, _)) => BigFloat.compare (l1, l2)) rawIntervals
+              fun mergeComps ([], acc) = List.rev acc
+                | mergeComps ((lo, hi) :: rest, acc) =
+                    let
+                      fun extend (cLo, cHi, cnt, []) = (cLo, cHi, cnt, [])
+                        | extend (cLo, cHi, cnt, (l, h) :: tl) =
+                            if BigFloat.le (l, cHi) then
+                              extend (cLo, BigFloat.max (cHi, h), Int.+ (cnt, 1), tl)
+                            else (cLo, cHi, cnt, (l, h) :: tl)
+                      val (cLo, cHi, cnt, rem) = extend (lo, hi, 1, rest)
+                      val b = realRoundBall (prec, RealBall.fromInterval wp (cLo, cHi))
+                      fun emit (0, xs) = xs
+                        | emit (k, xs) = emit (Int.- (k, 1), b :: xs)
+                    in
+                      mergeComps (rem, emit (cnt, acc))
+                    end
+            in
+              mergeComps (sorted, [])
+            end
         end
     end
 
@@ -2797,12 +2833,22 @@ struct
       val epsShift = IntInf.fromInt (Int.~ (Int.- (wp, 6)))
       val maxIters = Int.* (Int.max (80, wp), n)
       val half = BigFloat.fromManExp (z1, IntInf.fromInt ~1)
+      val hMaxNorm =
+        let
+          fun scanMax (i, acc) =
+            if Int.>= (i, Int.* (n, n)) then acc
+            else scanMax (Int.+ (i, 1), BigFloat.max (acc, bfcAbs (wp, Array.sub (h, i))))
+        in
+          scanMax (0, BigFloat.zero)
+        end
       fun isSmallSubdiag k =
         let
           val hSub = bfcAbs (wp, Array.sub (h, idx (n, k, Int.- (k, 1))))
           val d1 = bfcAbs (wp, Array.sub (h, idx (n, Int.- (k, 1), Int.- (k, 1))))
           val d2 = bfcAbs (wp, Array.sub (h, idx (n, k, k)))
-          val bound = BigFloat.mul2Exp (BigFloat.add (wp, BigFloat.ToNearestEven, d1, d2), epsShift)
+          val scale0 = BigFloat.add (wp, BigFloat.ToNearestEven, d1, d2)
+          val scale = if BigFloat.isZero scale0 then hMaxNorm else scale0
+          val bound = BigFloat.mul2Exp (scale, epsShift)
         in
           BigFloat.le (hSub, bound)
         end
@@ -2820,6 +2866,10 @@ struct
                qrLoop (Int.- (m, 1), 0, totalIters))
             else
               let
+                val () =
+                  if Int.> (l, 0) then
+                    Array.update (h, idx (n, l, Int.- (l, 1)), bfcZero)
+                  else ()
                 (* Wilkinson shift on trailing 2x2 block [m-1..m, m-1..m] *)
                 val mu =
                   if Int.mod (iter, 10) = 9 then
@@ -2879,8 +2929,9 @@ struct
                           end
                       val cs = bfcConj s
                       val () = Array.update (csList, Int.- (k, l), (c, s))
+                      (* Apply left rotation across ALL columns k .. n-1 to preserve U^H * A * U = T *)
                       fun applyLeft col =
-                        if Int.> (col, m) then ()
+                        if Int.>= (col, n) then ()
                         else
                           let
                             val a = Array.sub (h, idx (n, k, col))
@@ -2940,116 +2991,129 @@ struct
       (h, u)
     end
 
-  fun bfcSchurEigvecs (wp : int, n : int, t : bfc array, u : bfc array) : bfc vector option =
+  fun bfcSchurEigvecCol (wp : int, n : int, t : bfc array, u : bfc array, k : int) : bfc vector option =
     let
-      val y = Array.array (Int.* (n, n), bfcZero)
-      fun solveCol k =
+      val y = Array.array (n, bfcZero)
+      val lam = Array.sub (t, idx (n, k, k))
+      val () = Array.update (y, k, bfcOne)
+      fun back i =
+        if Int.< (i, 0) then true
+        else
+          let
+            fun sumR (j, acc) =
+              if Int.> (j, k) then acc
+              else sumR (Int.+ (j, 1),
+                     bfcAdd (wp, acc, bfcMul (wp, Array.sub (t, idx (n, i, j)), Array.sub (y, j))))
+            val rhs = bfcNeg (sumR (Int.+ (i, 1), bfcZero))
+            val denom = bfcSub (wp, Array.sub (t, idx (n, i, i)), lam)
+          in
+            if not (bfcIsFinite denom) orelse bfcIsZero denom then false
+            else (
+              Array.update (y, i, bfcDiv (wp, rhs, denom));
+              back (Int.- (i, 1)))
+          end
+    in
+      if not (back (Int.- (k, 1))) then NONE
+      else
         let
-          val lam = Array.sub (t, idx (n, k, k))
-          val () = Array.update (y, idx (n, k, k), bfcOne)
-          fun back i =
-            if Int.< (i, 0) then true
-            else
-              let
-                fun sumR (j, acc) =
-                  if Int.> (j, k) then acc
-                  else sumR (Int.+ (j, 1),
-                         bfcAdd (wp, acc, bfcMul (wp, Array.sub (t, idx (n, i, j)), Array.sub (y, idx (n, j, k)))))
-                val rhs = bfcNeg (sumR (Int.+ (i, 1), bfcZero))
-                val denom = bfcSub (wp, Array.sub (t, idx (n, i, i)), lam)
-              in
-                if bfcIsZero denom then false
-                else (
-                  Array.update (y, idx (n, i, k), bfcDiv (wp, rhs, denom));
-                  back (Int.- (i, 1)))
-              end
+          fun normSq (i, acc) =
+            if Int.> (i, k) then BigFloat.sqrt (wp, BigFloat.ToNearestEven, acc)
+            else normSq (Int.+ (i, 1), BigFloat.add (wp, BigFloat.ToNearestEven, acc,
+                                        bfcAbsSq (wp, Array.sub (y, i))))
+          val nrm = normSq (0, BigFloat.zero)
         in
-          if not (back (Int.- (k, 1))) then false
+          if not (BigFloat.isFinite nrm) orelse BigFloat.isZero nrm then NONE
           else
             let
-              fun normSq (i, acc) =
-                if Int.> (i, k) then BigFloat.sqrt (wp, BigFloat.ToNearestEven, acc)
-                else normSq (Int.+ (i, 1), BigFloat.add (wp, BigFloat.ToNearestEven, acc,
-                                            bfcAbsSq (wp, Array.sub (y, idx (n, i, k)))))
-              val nrm = normSq (0, BigFloat.zero)
-            in
-              if BigFloat.isZero nrm then false
-              else
+              val invN = BigFloat.inv (wp, BigFloat.ToNearestEven, nrm)
+              val w = Vector.tabulate (n, fn row =>
                 let
-                  val invN = BigFloat.inv (wp, BigFloat.ToNearestEven, nrm)
-                  fun scale i =
-                    if Int.> (i, k) then ()
-                    else (
-                      Array.update (y, idx (n, i, k), bfcScale (wp, invN, Array.sub (y, idx (n, i, k))));
-                      scale (Int.+ (i, 1)))
+                  fun dot (j, acc) =
+                    if Int.> (j, k) then bfcScale (wp, invN, acc)
+                    else dot (Int.+ (j, 1),
+                           bfcAdd (wp, acc, bfcMul (wp, Array.sub (u, idx (n, row, j)), Array.sub (y, j))))
                 in
-                  scale 0;
-                  true
-                end
+                  dot (0, bfcZero)
+                end)
+            in
+              SOME w
             end
         end
+    end
+
+  fun bfcSchurEigvecs (wp : int, n : int, t : bfc array, u : bfc array) : bfc vector option =
+    let
+      val cols = Array.array (n, Vector.fromList [])
       fun allCols k =
         if Int.>= (k, n) then true
-        else if solveCol k then allCols (Int.+ (k, 1))
-        else false
+        else
+          case bfcSchurEigvecCol (wp, n, t, u, k) of
+            NONE => false
+          | SOME v => (Array.update (cols, k, v); allCols (Int.+ (k, 1)))
     in
       if not (allCols 0) then NONE
       else
-        let
-          val w = matMulArr (fn p => fn (a1, a2) => bfcAdd (p, a1, a2),
-                             fn p => fn (a1, a2) => bfcMul (p, a1, a2),
-                             bfcIsZero, bfcZero) (wp, n, n, u, n, y)
-        in
-          SOME (arrToVec w)
-        end
+        SOME (Vector.tabulate (Int.* (n, n), fn pos =>
+          let
+            val r = Int.div (pos, n)
+            val c = Int.mod (pos, n)
+          in
+            Vector.sub (Array.sub (cols, c), r)
+          end))
     end
 
   fun mergeComplexGershgorin (prec : int, disks : ComplexBall.t list) : ComplexBall.t list =
     let
       val n = List.length disks
-      val arr = Vector.fromList disks
-      val visited = Array.array (n, false)
-      fun bfs (queue, comp) =
-        case queue of
-          [] => comp
-        | u :: rest =>
-            let
-              val bu = Vector.sub (arr, u)
-              fun scan (v, q, c) =
-                if Int.>= (v, n) then (q, c)
-                else if Array.sub (visited, v) then scan (Int.+ (v, 1), q, c)
-                else if ComplexBall.overlaps (bu, Vector.sub (arr, v)) then
-                  (Array.update (visited, v, true);
-                   scan (Int.+ (v, 1), v :: q, Vector.sub (arr, v) :: c))
-                else scan (Int.+ (v, 1), q, c)
-              val (q', c') = scan (0, rest, comp)
-            in
-              bfs (q', c')
-            end
-      fun collect (i, acc) =
-        if Int.>= (i, n) then acc
-        else if Array.sub (visited, i) then collect (Int.+ (i, 1), acc)
-        else
-          let
-            val () = Array.update (visited, i, true)
-            val comp = bfs ([i], [Vector.sub (arr, i)])
-            val cnt = List.length comp
-            val box =
-              case comp of
-                [] => ComplexBall.zero
-              | b0 :: tl => List.foldl (fn (b, u) => ComplexBall.union prec (u, b)) b0 tl
-            fun emit (0, xs) = xs
-              | emit (k, xs) = emit (Int.- (k, 1), box :: xs)
-          in
-            collect (Int.+ (i, 1), emit (cnt, acc))
-          end
-      val merged = collect (0, [])
-      fun cmpComplex (z1, z2) =
-        case BigFloat.compare (RealBall.mid (ComplexBall.re z1), RealBall.mid (ComplexBall.re z2)) of
-          EQUAL => BigFloat.compare (RealBall.mid (ComplexBall.im z1), RealBall.mid (ComplexBall.im z2))
-        | ord => ord
     in
-      ListSort.sort cmpComplex merged
+      if not (List.all ComplexBall.isFinite disks) then
+        List.tabulate (n, fn _ => ComplexBall.indeterminate)
+      else
+        let
+          val arr = Vector.fromList disks
+          val visited = Array.array (n, false)
+          fun bfs (queue, comp) =
+            case queue of
+              [] => comp
+            | u :: rest =>
+                let
+                  val bu = Vector.sub (arr, u)
+                  fun scan (v, q, c) =
+                    if Int.>= (v, n) then (q, c)
+                    else if Array.sub (visited, v) then scan (Int.+ (v, 1), q, c)
+                    else if ComplexBall.overlaps (bu, Vector.sub (arr, v)) then
+                      (Array.update (visited, v, true);
+                       scan (Int.+ (v, 1), v :: q, Vector.sub (arr, v) :: c))
+                    else scan (Int.+ (v, 1), q, c)
+                  val (q', c') = scan (0, rest, comp)
+                in
+                  bfs (q', c')
+                end
+          fun collect (i, acc) =
+            if Int.>= (i, n) then acc
+            else if Array.sub (visited, i) then collect (Int.+ (i, 1), acc)
+            else
+              let
+                val () = Array.update (visited, i, true)
+                val comp = bfs ([i], [Vector.sub (arr, i)])
+                val cnt = List.length comp
+                val box =
+                  case comp of
+                    [] => ComplexBall.zero
+                  | b0 :: tl => List.foldl (fn (b, u) => ComplexBall.union prec (u, b)) b0 tl
+                fun emit (0, xs) = xs
+                  | emit (k, xs) = emit (Int.- (k, 1), box :: xs)
+              in
+                collect (Int.+ (i, 1), emit (cnt, acc))
+              end
+          val merged = collect (0, [])
+          fun cmpComplex (z1, z2) =
+            case BigFloat.compare (RealBall.mid (ComplexBall.re z1), RealBall.mid (ComplexBall.re z2)) of
+              EQUAL => BigFloat.compare (RealBall.mid (ComplexBall.im z1), RealBall.mid (ComplexBall.im z2))
+            | ord => ord
+        in
+          ListSort.sort cmpComplex merged
+        end
     end
 
   fun complexEigenvalues (prec : int) (a : complex_mat) : ComplexBall.t list =
@@ -3265,64 +3329,135 @@ struct
             in
               RealBall.mul wp (eigD, congFactor)
             end)
-
-          val avMat = realMul wp (symMat, vMat)
-          val vecErrs = Vector.tabulate (n, fn j =>
+        in
+          if not (Vector.all RealBall.isFinite rawEigs) then
+            {values = Vector.tabulate (n, fn _ => RealBall.indeterminate),
+             vectors = {rows = n, cols = n, data = Vector.tabulate (Int.* (n, n), fn _ => RealBall.indeterminate)}}
+          else
             let
-              val lamJ = Vector.sub (rawEigs, j)
-              fun gap (i, cur) =
-                if Int.>= (i, n) then cur
-                else if i = j then gap (Int.+ (i, 1), cur)
+              (* Merge overlapping Gershgorin intervals into certified connected components *)
+              val rawBounds = Vector.tabulate (n, fn i =>
+                let val b = Vector.sub (rawEigs, i)
+                in (RealBall.lower wp b, RealBall.upper wp b) end)
+              val visited = Array.array (n, false)
+              val mergedArr = Array.array (n, RealBall.zero)
+              fun fillComps i =
+                if Int.>= (i, n) then ()
+                else if Array.sub (visited, i) then fillComps (Int.+ (i, 1))
                 else
                   let
-                    val d = RealBall.abs (RealBall.sub wp (lamJ, Vector.sub (rawEigs, i)))
-                    val dLo = RealBall.lower wp d
+                    val () = Array.update (visited, i, true)
+                    val (l0, h0) = Vector.sub (rawBounds, i)
+                    fun bfs ([], cLo, cHi, members) = (cLo, cHi, members)
+                      | bfs (u :: rest, cLo, cHi, members) =
+                          let
+                            val (ul, uh) = Vector.sub (rawBounds, u)
+                            fun scan (v, q, loAcc, hiAcc, mems) =
+                              if Int.>= (v, n) then (q, loAcc, hiAcc, mems)
+                              else if Array.sub (visited, v) then scan (Int.+ (v, 1), q, loAcc, hiAcc, mems)
+                              else
+                                let val (vl, vh) = Vector.sub (rawBounds, v)
+                                in
+                                  if BigFloat.le (vl, uh) andalso BigFloat.le (ul, vh) then
+                                    (Array.update (visited, v, true);
+                                     scan (Int.+ (v, 1), v :: q, BigFloat.min (loAcc, vl),
+                                           BigFloat.max (hiAcc, vh), v :: mems))
+                                  else scan (Int.+ (v, 1), q, loAcc, hiAcc, mems)
+                                end
+                            val (q', lo', hi', mems') = scan (0, rest, cLo, cHi, members)
+                          in
+                            bfs (q', lo', hi', mems')
+                          end
+                    val (cLo, cHi, mems) = bfs ([i], l0, h0, [i])
+                    val compBall = RealBall.fromInterval wp (cLo, cHi)
+                    val () = List.app (fn idxM => Array.update (mergedArr, idxM, compBall)) mems
                   in
-                    case cur of
-                      NONE => SOME dLo
-                    | SOME m => SOME (BigFloat.min (m, dLo))
+                    fillComps (Int.+ (i, 1))
                   end
-              val resSq =
+              val () = fillComps 0
+              val mergedEigs = Array.vector mergedArr
+
+              val avMat = realMul wp (symMat, vMat)
+              val sqrt2Up = BigFloat.fromRealExact 1.4142135623730954
+              val vecErrs = Vector.tabulate (n, fn j =>
                 let
-                  fun go (i, acc) =
-                    if Int.>= (i, n) then acc
+                  val lamJ = Vector.sub (mergedEigs, j)
+                  fun gap (i, cur) =
+                    if Int.>= (i, n) then cur
+                    else if i = j then gap (Int.+ (i, 1), cur)
                     else
                       let
-                        val diff = RealBall.sub wp (realSub (avMat, i, j),
-                                     RealBall.mul wp (lamJ, realSub (vMat, i, j)))
+                        val d = RealBall.abs (RealBall.sub wp (lamJ, Vector.sub (mergedEigs, i)))
+                        val dLo = RealBall.lower wp d
                       in
-                        go (Int.+ (i, 1), RealBall.add wp (acc, RealBall.sqr wp diff))
+                        case cur of
+                          NONE => SOME dLo
+                        | SOME m => SOME (BigFloat.min (m, dLo))
                       end
-                in
-                  safeSumSqSqrt (wp, wp, go (0, RealBall.zero))
-                end
-              val resUp = RealBall.upper wp resSq
-              val fallbackMag = Mag.from2Exp (IntInf.fromInt (Int.~ prec))
-            in
-              case gap (0, NONE) of
-                NONE => fallbackMag
-              | SOME gLo =>
-                  if BigFloat.gt (gLo, BigFloat.zero) then
+                  val vNorm =
                     let
-                      val dk = BigFloat.divide (wp, BigFloat.ToPosInf, resUp, gLo)
-                      val tot = BigFloat.add (wp, BigFloat.ToPosInf, dk, RealBall.upper wp eta)
+                      fun go (i, acc) =
+                        if Int.>= (i, n) then acc
+                        else go (Int.+ (i, 1), RealBall.add wp (acc, RealBall.sqr wp (realSub (vMat, i, j))))
                     in
-                      Mag.max (fallbackMag, BigFloat.magUpper tot)
+                      safeSumSqSqrt (wp, wp, go (0, RealBall.zero))
                     end
-                  else fallbackMag
-            end)
+                  val resSq =
+                    let
+                      fun go (i, acc) =
+                        if Int.>= (i, n) then acc
+                        else
+                          let
+                            val diff = RealBall.sub wp (realSub (avMat, i, j),
+                                         RealBall.mul wp (lamJ, realSub (vMat, i, j)))
+                          in
+                            go (Int.+ (i, 1), RealBall.add wp (acc, RealBall.sqr wp diff))
+                          end
+                    in
+                      safeSumSqSqrt (wp, wp, go (0, RealBall.zero))
+                    end
+                in
+                  if RealBall.isZero resSq andalso
+                     RealBall.eq (vNorm, RealBall.one) = RealBall.SurelyTrue then
+                    SOME Mag.zero
+                  else
+                    let
+                      val resUp = RealBall.upper wp resSq
+                      val vNormLo = RealBall.lower wp vNorm
+                      val vNormErr = realMagUpper (RealBall.sub wp (vNorm, RealBall.one))
+                    in
+                      case gap (0, NONE) of
+                        NONE => NONE
+                      | SOME gLo =>
+                          if BigFloat.gt (gLo, BigFloat.zero) andalso
+                             BigFloat.gt (vNormLo, BigFloat.zero) andalso
+                             BigFloat.isFinite resUp then
+                            let
+                              val num = BigFloat.mul (wp, BigFloat.ToPosInf, sqrt2Up, resUp)
+                              val den = BigFloat.mul (wp, BigFloat.ToNegInf, vNormLo, gLo)
+                            in
+                              if BigFloat.gt (den, BigFloat.zero) then
+                                let
+                                  val dk = BigFloat.divide (wp, BigFloat.ToPosInf, num, den)
+                                in
+                                  SOME (Mag.add (vNormErr, BigFloat.magUpper dk))
+                                end
+                              else NONE
+                            end
+                          else NONE
+                    end
+                end)
 
-          val certVecs = realFromRows (Vector.tabulate (n, fn i =>
-            Vector.tabulate (n, fn j =>
-              let
-                val b = realSub (vMat, i, j)
-                val bWid = RealBall.addError (b, Vector.sub (vecErrs, j))
-              in
-                realRoundBall (prec, bWid)
-              end)))
-          val certVals = Vector.map (fn b => realRoundBall (prec, b)) rawEigs
-        in
-          {values = certVals, vectors = certVecs}
+              val unitReal = RealBall.fromInterval prec (BigFloat.negOne, BigFloat.one)
+              val certVecs = realFromRows (Vector.tabulate (n, fn i =>
+                Vector.tabulate (n, fn j =>
+                  case Vector.sub (vecErrs, j) of
+                    SOME err => realRoundBall (prec, RealBall.addError (realSub (vMat, i, j), err))
+                  | NONE => unitReal)))
+              val certVals = Vector.map (fn b => realRoundBall (prec, b)) mergedEigs
+            in
+              {values = certVals, vectors = certVecs}
+            end
         end
     end
 
@@ -3343,6 +3478,239 @@ struct
       complexMul prec (complexConjTranspose qFactor, rhs)
     end
 
+  (* Approximate unit null vector of A - lam * I via complete-pivoting elimination *)
+  fun bfcNullVec (wp : int, n : int, aMid : bfc vector, lamMid : bfc) : bfc vector =
+    let
+      val b = Array.tabulate (Int.* (n, n), fn pos =>
+        let
+          val r = Int.div (pos, n)
+          val c = Int.mod (pos, n)
+          val v = Vector.sub (aMid, pos)
+        in
+          if r = c then bfcSub (wp, v, lamMid) else v
+        end)
+      val colPerm = Array.tabulate (n, fn i => i)
+      val maxB =
+        let
+          fun scan (i, acc) =
+            if Int.>= (i, Int.* (n, n)) then acc
+            else scan (Int.+ (i, 1), BigFloat.max (acc, bfcAbs (wp, Array.sub (b, i))))
+        in
+          scan (0, BigFloat.zero)
+        end
+      val tol = BigFloat.mul2Exp (maxB, IntInf.fromInt (Int.~ (Int.- (wp, 16))))
+      fun elim k =
+        if Int.>= (k, Int.- (n, 1)) then k
+        else
+          let
+            fun findBest (r, c, bestR, bestC, bestSq) =
+              if Int.>= (r, n) then (bestR, bestC, bestSq)
+              else if Int.>= (c, n) then findBest (Int.+ (r, 1), k, bestR, bestC, bestSq)
+              else
+                let val sq = bfcAbsSq (wp, Array.sub (b, idx (n, r, c)))
+                in
+                  if BigFloat.gt (sq, bestSq) then findBest (r, Int.+ (c, 1), r, c, sq)
+                  else findBest (r, Int.+ (c, 1), bestR, bestC, bestSq)
+                end
+            val (pR, pC, pivSq) = findBest (k, k, k, k, BigFloat.zero)
+            val pivAbs = BigFloat.sqrt (wp, BigFloat.ToNearestEven, pivSq)
+          in
+            if BigFloat.isZero pivAbs orelse not (BigFloat.isFinite pivAbs) orelse
+               BigFloat.le (pivAbs, tol) then k
+            else
+              let
+                val () =
+                  if op <> (pR, k) then
+                    let
+                      fun swapRow col =
+                        if Int.>= (col, n) then ()
+                        else
+                          let val t = Array.sub (b, idx (n, k, col))
+                          in
+                            Array.update (b, idx (n, k, col), Array.sub (b, idx (n, pR, col)));
+                            Array.update (b, idx (n, pR, col), t);
+                            swapRow (Int.+ (col, 1))
+                          end
+                    in swapRow k end
+                  else ()
+                val () =
+                  if op <> (pC, k) then
+                    let
+                      val tc = Array.sub (colPerm, k)
+                      val () = Array.update (colPerm, k, Array.sub (colPerm, pC))
+                      val () = Array.update (colPerm, pC, tc)
+                      fun swapCol row =
+                        if Int.>= (row, n) then ()
+                        else
+                          let val t = Array.sub (b, idx (n, row, k))
+                          in
+                            Array.update (b, idx (n, row, k), Array.sub (b, idx (n, row, pC)));
+                            Array.update (b, idx (n, row, pC), t);
+                            swapCol (Int.+ (row, 1))
+                          end
+                    in swapCol 0 end
+                  else ()
+                val piv = Array.sub (b, idx (n, k, k))
+                fun elimRow i =
+                  if Int.>= (i, n) then ()
+                  else
+                    let
+                      val fac = bfcDiv (wp, Array.sub (b, idx (n, i, k)), piv)
+                      fun elimCol j =
+                        if Int.>= (j, n) then ()
+                        else
+                          (Array.update (b, idx (n, i, j),
+                             bfcSub (wp, Array.sub (b, idx (n, i, j)),
+                               bfcMul (wp, fac, Array.sub (b, idx (n, k, j)))));
+                           elimCol (Int.+ (j, 1)))
+                    in
+                      elimCol (Int.+ (k, 1));
+                      elimRow (Int.+ (i, 1))
+                    end
+              in
+                elimRow (Int.+ (k, 1));
+                elim (Int.+ (k, 1))
+              end
+          end
+      val rank = elim 0
+      val y = Array.array (n, bfcZero)
+      val () = Array.update (y, rank, bfcOne)
+      fun backSub i =
+        if Int.< (i, 0) then ()
+        else
+          let
+            fun sumR (j, acc) =
+              if Int.> (j, rank) then acc
+              else sumR (Int.+ (j, 1), bfcAdd (wp, acc, bfcMul (wp, Array.sub (b, idx (n, i, j)), Array.sub (y, j))))
+            val rhs = bfcNeg (sumR (Int.+ (i, 1), bfcZero))
+            val piv = Array.sub (b, idx (n, i, i))
+          in
+            Array.update (y, i, if bfcIsZero piv then bfcZero else bfcDiv (wp, rhs, piv));
+            backSub (Int.- (i, 1))
+          end
+      val () = backSub (Int.- (rank, 1))
+      val out = Array.array (n, bfcZero)
+      fun unperm i =
+        if Int.>= (i, n) then ()
+        else (Array.update (out, Array.sub (colPerm, i), Array.sub (y, i)); unperm (Int.+ (i, 1)))
+      val () = unperm 0
+      val nrm =
+        let
+          fun go (i, acc) =
+            if Int.>= (i, n) then BigFloat.sqrt (wp, BigFloat.ToNearestEven, acc)
+            else go (Int.+ (i, 1), BigFloat.add (wp, BigFloat.ToNearestEven, acc, bfcAbsSq (wp, Array.sub (out, i))))
+        in
+          go (0, BigFloat.zero)
+        end
+    in
+      if not (BigFloat.isFinite nrm) orelse BigFloat.isZero nrm then
+        Vector.tabulate (n, fn i => if i = 0 then bfcOne else bfcZero)
+      else
+        let val invN = BigFloat.inv (wp, BigFloat.ToNearestEven, nrm)
+        in Vector.tabulate (n, fn i => bfcScale (wp, invN, Array.sub (out, i))) end
+    end
+
+  (* Rump's Brouwer fixed-point certified simple eigenpair verification for A * x = lam * x *)
+  fun rumpVerifyEigenpair (wp : int, n : int, a : complex_mat, lamMid : bfc, xMid : bfc vector)
+      : (ComplexBall.t * ComplexBall.t vector) option =
+    let
+      fun cbMid z = (RealBall.mid (ComplexBall.re z), RealBall.mid (ComplexBall.im z))
+      fun cbFromBfc (r, i) = ComplexBall.rect (RealBall.fromBigFloat r, RealBall.fromBigFloat i)
+      fun findMaxK (i, bestK, bestSq) =
+        if Int.>= (i, n) then (bestK, bestSq)
+        else
+          let val sq = bfcAbsSq (wp, Vector.sub (xMid, i))
+          in
+            if BigFloat.gt (sq, bestSq) then findMaxK (Int.+ (i, 1), i, sq)
+            else findMaxK (Int.+ (i, 1), bestK, bestSq)
+          end
+      val (k, maxSq) = findMaxK (0, 0, BigFloat.zero)
+    in
+      if not (bfcIsFinite lamMid) orelse not (Vector.all bfcIsFinite xMid) orelse
+         BigFloat.isZero maxSq orelse not (BigFloat.isFinite maxSq) then NONE
+      else
+        let
+          val xk = Vector.sub (xMid, k)
+          val xNorm = Vector.tabulate (n, fn i =>
+            if i = k then bfcOne else bfcDiv (wp, Vector.sub (xMid, i), xk))
+          val lamBall = cbFromBfc lamMid
+          val mBall : complex_mat = {
+            rows = n, cols = n,
+            data = Vector.tabulate (Int.* (n, n), fn pos =>
+              let
+                val r = Int.div (pos, n)
+                val c = Int.mod (pos, n)
+              in
+                if c = k then ComplexBall.neg (cbFromBfc (Vector.sub (xNorm, r)))
+                else if r = c then ComplexBall.sub wp (Vector.sub (#data a, pos), lamBall)
+                else Vector.sub (#data a, pos)
+              end)
+          }
+          val mMid = Vector.map cbMid (#data mBall)
+        in
+          case bfcLuFactor (wp, n, mMid) of
+            NONE => NONE
+          | SOME (lu, perm) =>
+              let
+                val idMid = Vector.tabulate (Int.* (n, n), fn pos =>
+                  if Int.div (pos, n) = Int.mod (pos, n) then bfcOne else bfcZero)
+                val rArr = bfcLuApply (wp, n, lu, perm, n, idMid)
+                val rBall : complex_mat = {rows = n, cols = n, data = Vector.map cbFromBfc (arrToVec rArr)}
+                val xCol : complex_mat = {rows = n, cols = 1, data = Vector.map cbFromBfc xNorm}
+                val resCol = complexSubMat wp (complexMul wp (a, xCol), complexScale wp (lamBall, xCol))
+                val zCol = complexMul wp (rBall, complexScale wp (ComplexBall.neg ComplexBall.one, resCol))
+                val cMat = complexSubMat wp (complexIdentity n, complexMul wp (rBall, mBall))
+                val zeta = complexInfNormMag (n, 1, #data zCol)
+                val gamma = complexInfNormMag (n, n, #data cMat)
+                val rho = complexInfNormMag (n, n, #data rBall)
+                val rCertOpt =
+                  if Mag.compare (gamma, Mag.one) <> LESS orelse
+                     not (Mag.isFinite zeta) orelse not (Mag.isFinite rho) then NONE
+                  else if Mag.isZero zeta then SOME Mag.zero
+                  else
+                    let
+                      val omGLo = Mag.subLower (Mag.one, gamma)
+                      fun verifies r =
+                        Mag.isFinite r andalso
+                        Mag.compare (Mag.add (zeta, Mag.add (Mag.mul (gamma, r), Mag.mul (rho, Mag.sqr r))), r) = LESS
+                    in
+                      if Mag.isZero omGLo then NONE
+                      else
+                        let
+                          val r1 = Mag.mul (Mag.divide (zeta, omGLo), Mag.fromReal 1.25)
+                          val r2 = Mag.mul (Mag.divide (Mag.mul2Exp (zeta, z1), omGLo), Mag.fromReal 1.0625)
+                        in
+                          if verifies r1 then SOME r1
+                          else if verifies r2 then SOME r2
+                          else NONE
+                        end
+                    end
+              in
+                case rCertOpt of
+                  NONE => NONE
+                | SOME rCert =>
+                    let
+                      val lamCert = ComplexBall.addError (lamBall, rCert)
+                      val xRaw = Vector.tabulate (n, fn i =>
+                        if i = k then ComplexBall.one
+                        else ComplexBall.addError (cbFromBfc (Vector.sub (xNorm, i)), rCert))
+                      val xNormSq = Vector.foldl (fn (z, acc) => RealBall.add wp (acc, ComplexBall.absSq wp z))
+                                      RealBall.zero xRaw
+                      val xLen = safeSumSqSqrt (wp, wp, xNormSq)
+                    in
+                      if RealBall.isPositive xLen then
+                        let
+                          val xLenC = ComplexBall.fromRealBall xLen
+                          val xUnit = Vector.map (fn z => ComplexBall.divide wp (z, xLenC)) xRaw
+                        in
+                          SOME (lamCert, xUnit)
+                        end
+                      else NONE
+                    end
+              end
+        end
+    end
+
   fun matEigen (prec : int) (a : complex_mat) : {values : ComplexBall.t list, vectors : complex_mat} =
     let
       val () = checkPrec prec
@@ -3358,75 +3726,124 @@ struct
          vectors = {rows = n, cols = n, data = Vector.tabulate (Int.* (n, n), fn _ => ComplexBall.indeterminate)}}
       else
         let
+          fun cbMid z = (RealBall.mid (ComplexBall.re z), RealBall.mid (ComplexBall.im z))
+          fun cbFromBfc (r, i) = ComplexBall.rect (RealBall.fromBigFloat r, RealBall.fromBigFloat i)
           val wp = Int.min (BigFloat.maxPrecBits, Int.max (128, Int.+ (prec, Int.+ (64, Int.* (4, n)))))
           val valArr = Vector.fromList values
+          val aMid = Vector.map cbMid (#data a)
+          val (tArr, uArr) = bfcSchurQr (wp, n, aMid)
+          val usedT = Array.array (n, false)
+          val unitReal = RealBall.fromInterval prec (BigFloat.negOne, BigFloat.one)
+          val unitBox = ComplexBall.rect (unitReal, unitReal)
 
-          fun eigVecFor (j : int, lam : ComplexBall.t) : ComplexBall.t vector =
+          fun isExactUnitEigvec (lam : ComplexBall.t, vBfc : bfc vector) : ComplexBall.t vector option =
             let
-              val lamMid = ComplexBall.rect (RealBall.fromBigFloat (RealBall.mid (ComplexBall.re lam)),
-                                            RealBall.fromBigFloat (RealBall.mid (ComplexBall.im lam)))
-              val shifted = complexFromRows (Vector.tabulate (n, fn r =>
-                Vector.tabulate (n, fn col =>
-                  let val z = complexSub (a, r, col) in
-                    if r = col then ComplexBall.sub wp (z, lamMid) else z
-                  end)))
-              val {q, ...} = complexQr wp (complexConjTranspose shifted)
-              val rawV = Vector.tabulate (n, fn r => complexSub (q, r, Int.- (n, 1)))
-              fun minGap (i, cur) =
-                if Int.>= (i, n) then cur
-                else if i = j then minGap (Int.+ (i, 1), cur)
-                else
-                  let
-                    val d = ComplexBall.abs wp (ComplexBall.sub wp (lam, Vector.sub (valArr, i)))
-                  in
-                    if RealBall.containsZero d then SOME BigFloat.zero
-                    else
-                      let val dLo = RealBall.lower wp d in
-                        case cur of
-                          NONE => SOME dLo
-                        | SOME m => SOME (BigFloat.min (m, dLo))
-                      end
-                  end
-              val resNorm =
+              val vRaw = Vector.map cbFromBfc vBfc
+              val nSq = Vector.foldl (fn (z, acc) => RealBall.add wp (acc, ComplexBall.absSq wp z)) RealBall.zero vRaw
+              val len = safeSumSqSqrt (wp, wp, nSq)
+            in
+              if not (RealBall.isPositive len) then NONE
+              else
                 let
-                  fun sumR (r, acc) =
-                    if Int.>= (r, n) then safeSumSqSqrt (wp, wp, acc)
+                  val lenC = ComplexBall.fromRealBall len
+                  val vUnit = Vector.map (fn z => ComplexBall.divide wp (z, lenC)) vRaw
+                  fun checkRow r =
+                    if Int.>= (r, n) then true
                     else
                       let
-                        fun dot (col, s) =
-                          if Int.>= (col, n) then s
-                          else dot (Int.+ (col, 1), ComplexBall.add wp (s, ComplexBall.mul wp (
-                            complexSub (a, r, col), Vector.sub (rawV, col))))
-                        val diff = ComplexBall.sub wp (dot (0, ComplexBall.zero),
-                                     ComplexBall.mul wp (lam, Vector.sub (rawV, r)))
+                        fun dot (col, acc) =
+                          if Int.>= (col, n) then acc
+                          else dot (Int.+ (col, 1), ComplexBall.add wp (acc, ComplexBall.mul wp (
+                            complexSub (a, r, col), Vector.sub (vUnit, col))))
+                        val res = ComplexBall.sub wp (dot (0, ComplexBall.zero),
+                                    ComplexBall.mul wp (lam, Vector.sub (vUnit, r)))
                       in
-                        sumR (Int.+ (r, 1), RealBall.add wp (acc, ComplexBall.absSq wp diff))
+                        ComplexBall.isZero res andalso checkRow (Int.+ (r, 1))
                       end
                 in
-                  sumR (0, RealBall.zero)
+                  if checkRow 0 then SOME (Vector.map (fn z => complexRoundBall (prec, z)) vUnit)
+                  else NONE
                 end
-              val fallback = Mag.from2Exp (IntInf.fromInt (Int.~ prec))
-              val errMag =
-                case minGap (0, NONE) of
-                  NONE => fallback
-                | SOME gLo =>
-                    if BigFloat.gt (gLo, BigFloat.zero) then
-                      Mag.max (fallback, BigFloat.magUpper (BigFloat.divide (wp, BigFloat.ToPosInf, RealBall.upper wp resNorm, gLo)))
-                    else fallback
-            in
-              Vector.map (fn z =>
-                let
-                  val zw = ComplexBall.addError (z, errMag)
-                in
-                  complexRoundBall (prec, zw)
-                end) rawV
             end
 
-          val cols = Vector.tabulate (n, fn j => eigVecFor (j, Vector.sub (valArr, j)))
+          fun eigPairFor (lam : ComplexBall.t) : ComplexBall.t * ComplexBall.t vector =
+            let
+              val lamMid = cbMid lam
+              (* Match closest unused Schur diagonal entry *)
+              fun findClosest (k, bestK, bestD) =
+                if Int.>= (k, n) then bestK
+                else if Array.sub (usedT, k) then findClosest (Int.+ (k, 1), bestK, bestD)
+                else
+                  let
+                    val d = bfcAbsSq (wp, bfcSub (wp, Array.sub (tArr, idx (n, k, k)), lamMid))
+                  in
+                    if case bestK of NONE => true | SOME _ => BigFloat.lt (d, bestD) then
+                      findClosest (Int.+ (k, 1), SOME k, d)
+                    else findClosest (Int.+ (k, 1), bestK, bestD)
+                  end
+              val schurCandOpt =
+                case findClosest (0, NONE, BigFloat.zero) of
+                  NONE => NONE
+                | SOME k =>
+                    let
+                      val () = Array.update (usedT, k, true)
+                      val tkk = Array.sub (tArr, idx (n, k, k))
+                    in
+                      case bfcSchurEigvecCol (wp, n, tArr, uArr, k) of
+                        SOME v => SOME (tkk, v)
+                      | NONE =>
+                          SOME (tkk, Vector.tabulate (n, fn row => Array.sub (uArr, idx (n, row, k))))
+                    end
+              fun tryRump (lCand, vCand) =
+                case rumpVerifyEigenpair (wp, n, a, lCand, vCand) of
+                  SOME (lamCert, xUnit) =>
+                    if ComplexBall.overlaps (lamCert, lam) then
+                      let
+                        val lamRefined =
+                          case ComplexBall.intersect wp (lam, lamCert) of
+                            SOME b => complexRoundBall (prec, b)
+                          | NONE => lam
+                      in
+                        SOME (lamRefined, Vector.map (fn z => complexRoundBall (prec, z)) xUnit)
+                      end
+                    else NONE
+                | NONE => NONE
+            in
+              case schurCandOpt of
+                SOME (lC, vC) =>
+                  (case tryRump (lC, vC) of
+                     SOME res => res
+                   | NONE =>
+                       let val vNull = bfcNullVec (wp, n, aMid, lamMid)
+                       in
+                         case tryRump (lamMid, vNull) of
+                           SOME res => res
+                         | NONE =>
+                             (case isExactUnitEigvec (lam, vC) of
+                                SOME ev => (lam, ev)
+                              | NONE =>
+                                  (case isExactUnitEigvec (lam, vNull) of
+                                     SOME ev => (lam, ev)
+                                   | NONE => (lam, Vector.tabulate (n, fn _ => unitBox))))
+                       end)
+              | NONE =>
+                  let val vNull = bfcNullVec (wp, n, aMid, lamMid)
+                  in
+                    case tryRump (lamMid, vNull) of
+                      SOME res => res
+                    | NONE =>
+                        (case isExactUnitEigvec (lam, vNull) of
+                           SOME ev => (lam, ev)
+                         | NONE => (lam, Vector.tabulate (n, fn _ => unitBox)))
+                  end
+            end
+
+          val pairs = Vector.tabulate (n, fn j => eigPairFor (Vector.sub (valArr, j)))
+          val refinedVals = List.tabulate (n, fn j => #1 (Vector.sub (pairs, j)))
           val vecMat = complexFromRows (Vector.tabulate (n, fn i =>
-            Vector.tabulate (n, fn j => Vector.sub (Vector.sub (cols, j), i))))
+            Vector.tabulate (n, fn j => Vector.sub (#2 (Vector.sub (pairs, j)), i))))
         in
-          {values = values, vectors = vecMat}
+          {values = refinedVals, vectors = vecMat}
         end
     end
 
@@ -3479,39 +3896,53 @@ struct
                 val absVec = Vector.tabulate (n, fn i => ComplexBall.abs wp (Vector.sub (xs, i)))
                 val maxA = Vector.foldl (fn (a, acc) => RealBall.max wp (acc, a)) RealBall.zero absVec
               in
-                if RealBall.isZero maxA then RealBall.zero
+                if not (RealBall.isFinite maxA) then RealBall.indeterminate
+                else if RealBall.isZero maxA then RealBall.zero
                 else
                   let
                     val invP = RealBall.inv wp p
-                    fun powSafe a =
-                      if RealBall.isZero a then RealBall.zero
-                      else if RealBall.isPositive a then RealElem.pow wp (a, p)
+                    fun powNonNeg (a : RealBall.t, q : RealBall.t) : RealBall.t =
+                      if not (RealBall.isFinite a) then RealBall.indeterminate
+                      else if RealBall.isZero a then RealBall.zero
+                      else if RealBall.isPositive a then RealElem.pow wp (a, q)
                       else
                         let
-                          val up = RealBall.fromBigFloat (RealBall.upper wp a)
-                          val upPow = RealElem.pow wp (up, p)
+                          val upBf = RealBall.upper wp a
                         in
-                          RealBall.fromInterval wp (BigFloat.zero, RealBall.upper wp upPow)
+                          if not (BigFloat.isFinite upBf) then RealBall.indeterminate
+                          else if BigFloat.le (upBf, BigFloat.zero) then RealBall.zero
+                          else
+                            let
+                              val upPow = RealElem.pow wp (RealBall.fromBigFloat upBf, q)
+                            in
+                              RealBall.fromInterval wp (BigFloat.zero, RealBall.upper wp upPow)
+                            end
                         end
                     val sumP =
                       if RealBall.isPositive maxA then
                         let
+                          val midMax = RealBall.mid maxA
+                          val scaleExp =
+                            case BigFloat.toManExp midMax of
+                              SOME {exp, ...} => IntInf.+ (exp, IntInf.fromInt (BigFloat.bitLength midMax))
+                            | NONE => z0
+                          val negScaleExp = IntInf.~ scaleExp
                           fun go (i, acc) =
                             if Int.>= (i, n) then acc
                             else
-                              let val r = RealBall.divide wp (Vector.sub (absVec, i), maxA) in
-                                go (Int.+ (i, 1), RealBall.add wp (acc, powSafe r))
+                              let val r = RealBall.mul2Exp (Vector.sub (absVec, i), negScaleExp) in
+                                go (Int.+ (i, 1), RealBall.add wp (acc, powNonNeg (r, p)))
                               end
                         in
-                          RealBall.mul wp (maxA, RealElem.pow wp (go (0, RealBall.zero), invP))
+                          RealBall.mul2Exp (powNonNeg (go (0, RealBall.zero), invP), scaleExp)
                         end
                       else
                         let
                           fun go (i, acc) =
                             if Int.>= (i, n) then acc
-                            else go (Int.+ (i, 1), RealBall.add wp (acc, powSafe (Vector.sub (absVec, i))))
+                            else go (Int.+ (i, 1), RealBall.add wp (acc, powNonNeg (Vector.sub (absVec, i), p)))
                         in
-                          RealElem.pow wp (go (0, RealBall.zero), invP)
+                          powNonNeg (go (0, RealBall.zero), invP)
                         end
                   in
                     realRoundBall (prec, sumP)

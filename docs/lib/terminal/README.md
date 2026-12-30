@@ -11,7 +11,7 @@ editor draws one line or many.
 
 | Signature |  |
 | --- | --- |
-| [`DEVICE`](sig/DEVICE.md) | The terminal as the line editor uses it: the standard input and output, put in raw mode and read key by key, the window's size, and how the terminal measures what it draws. |
+| [`DEVICE`](sig/DEVICE.md) | The terminal as the line editor uses it: raw-mode standard I/O, window size, resize notifications, and grapheme display width policy. |
 | [`EMULATOR`](sig/EMULATOR.md) | A terminal emulated in memory: what a screen shows after a program has written to it, for testing what a program draws without a terminal. |
 | [`KEY`](sig/KEY.md) | Keys: the bytes a terminal sends turned into the keys that were pressed. |
 | [`LINE_EDIT`](sig/LINE_EDIT.md) | A line editor: what is typed at a prompt, edited with Emacs's keys, drawn on a terminal, of one line or many. |

@@ -33,7 +33,14 @@ struct
     FactorInt.lcm (a, b)
 
   fun gcdInt (a : int, b : int) : int =
-    IntInf.toInt (gcdInf (IntInf.fromInt a, IntInf.fromInt b))
+    if a < 0 orelse b < 0 then
+      IntInf.toInt (gcdInf (IntInf.fromInt a, IntInf.fromInt b))
+    else
+      let
+        fun go (x, y) = if y = 0 then x else go (y, x mod y)
+      in
+        go (a, b)
+      end
 
   fun invMod (a : IntInf.int, m : IntInf.int) : IntInf.int =
     let
@@ -133,26 +140,91 @@ struct
         end
     end
 
-  fun psiIndex (n : int) : int =
+  val maxCosetsBudget : IntInf.int = IntInf.fromInt 200000
+  val maxManinVarsBudget : IntInf.int = IntInf.fromInt 50000
+  val maxTermsBudget : int = 1000000
+  val maxTwistDiscBudget : IntInf.int = IntInf.fromInt 500000
+  val maxMomentsBudget : int = 1024
+
+  fun psiIndexInf (n : IntInf.int) : IntInf.int =
     let
-      val {factors, ...} = FactorInt.factorInt (IntInf.fromInt n)
-      val res =
-        List.foldl (fn ((p, e), acc) =>
-          let
-            val pPe1 = powInf (p, e - 1)
-          in
-            IntInf.* (acc, IntInf.* (pPe1, IntInf.+ (p, i1)))
-          end) i1 factors
+      val {factors, ...} = FactorInt.factorInt n
     in
-      IntInf.toInt res
+      List.foldl (fn ((p, e), acc) =>
+        let
+          val pPe1 = powInf (p, e - 1)
+        in
+          IntInf.* (acc, IntInf.* (pPe1, IntInf.+ (p, i1)))
+        end) i1 factors
     end
 
   fun sturmBoundGamma0 (n : int, k : int) : int =
     let
-      val idx = psiIndex n
+      val idx = psiIndexInf (IntInf.fromInt n)
+      val bInf = IntInf.+ (IntInf.div (IntInf.* (IntInf.fromInt k, idx), IntInf.fromInt 12), i2)
     in
-      (k * idx) div 12 + 2
+      IntInf.toInt bInf
+      handle Overflow =>
+        MathError.raiseError (MathError.Budget, "ModSym.sturmBound", "Sturm bound exceeds integer range")
     end
+
+  fun vpFact (n : int, p : IntInf.int) : int =
+    if n <= 1 then 0
+    else
+      let
+        fun go (cur, acc) =
+          if IntInf.< (cur, p) then acc
+          else
+            let val q = IntInf.quot (cur, p) in
+              go (q, acc + IntInf.toInt q)
+            end
+      in
+        go (IntInf.fromInt n, 0)
+      end
+
+  fun valInf (n : IntInf.int, p : IntInf.int) : int =
+    case MathBits.valuation (n, p) of
+      NONE => 0
+    | SOME (v, _) => v
+
+  fun valRat (r : Rational.t, p : IntInf.int) : int option =
+    if Rational.isZero r then NONE
+    else
+      SOME (valInf (Rational.num r, p) - valInf (Rational.den r, p))
+
+  fun capRelPrec (f : Padic.field, x : Padic.t, rp : int) : Padic.t =
+    if Padic.isZero x then x
+    else if Padic.relPrec x > rp then Padic.changePrec (f, x, rp)
+    else x
+
+  (* Convert an integer residue y mod p^absP into Padic.t with exact absPrec = absP
+     (never fabricating zero high digits when v_p(y) > 0). *)
+  fun padicFromModInt (f : Padic.field, y : IntInf.int, absP : int) : Padic.t =
+    if y = i0 then Padic.zero (f, absP)
+    else
+      case MathBits.valuation (y, Padic.prime f) of
+        NONE => Padic.zero (f, absP)
+      | SOME (v, _) =>
+          if v >= absP then Padic.zero (f, absP)
+          else Padic.fromInt (f, y, absP - v)
+
+  (* Lower bound on min_{n >= mLim} v_p(coeff_{w^n}(binom(u(w), m))). *)
+  fun seriesTailBound (p : IntInf.int, mLim : int, m : int) : int =
+    if m <= 0 then 1000000
+    else
+      let
+        val d = mLim - m
+      in
+        if d <= 0 then ~(vpFact (m, p))
+        else if p = i2 then d - vpFact (m, p)
+        else
+          let
+            val pInt = IntInf.toInt p
+            val pm1 = pInt - 1
+          in
+            (d - ((d + pm1 - 1) div pm1)) - vpFact (m, p)
+          end
+      end
 
   (* ---- SL_2(Z) and GL_2(Z) matrix helpers ---- *)
 
@@ -362,11 +434,11 @@ struct
         if (w - j) mod 2 = 1 then Rational.~ c else c
       end)
 
-  (* S = [0, -1; 1, 0]: S . P(X, Y) = P(-Y, X) -> c_j (-1)^{w-j} x^{w-j} *)
+  (* S = [0, -1; 1, 0]: S . P(X, Y) = P(-Y, X) -> c_{w-j} (-1)^{w-j} x^j *)
   fun vActS (w : int, v : vpoly) : vpoly =
     Vector.tabulate (w + 1, fn j =>
       let val c = Vector.sub (v, w - j) in
-        if j mod 2 = 1 then Rational.~ c else c
+        if (w - j) mod 2 = 1 then Rational.~ c else c
       end)
 
   (* SL_2(Z)-invariant pairing on V_w: sum_i (-1)^i / binom(w, i) * a_i * b_{w-i} *)
@@ -554,11 +626,12 @@ struct
     level : int,
     numCosets : int,
     reps : sl2 vector,
-    (* Fast lookup: given (c, d) with gcd(c, d, N) = 1, returns coset index in [0, numCosets) *)
+    (* Fast O(1) lookup: given (c, d) with gcd(c, d, N) = 1, returns coset index in [0, numCosets) *)
     divs : int vector,
     divIndex : int vector, (* N+1 -> index into divs, ~1 if not divisor *)
     offsets : int vector,  (* starting index in reps for each divisor d | N *)
     mults : int vector,    (* m = N / d for each divisor *)
+    cMap : int vector vector,
     permS : int vector,
     permU : int vector,
     permU2 : int vector,
@@ -566,7 +639,9 @@ struct
   }
 
   fun buildCosetTable (n : int) : coset_table =
-    if n = 1 then
+    if n < 1 then
+      MathError.raiseError (MathError.Domain, "ModSym.cosets", "level must be >= 1")
+    else if n = 1 then
       {
         level = 1,
         numCosets = 1,
@@ -575,6 +650,7 @@ struct
         divIndex = Vector.fromList [~1, 0],
         offsets = Vector.fromList [0],
         mults = Vector.fromList [1],
+        cMap = Vector.fromList [Vector.fromList [0]],
         permS = Vector.fromList [0],
         permU = Vector.fromList [0],
         permU2 = Vector.fromList [0],
@@ -583,6 +659,11 @@ struct
     else
       let
         val nInf = IntInf.fromInt n
+        val () =
+          if IntInf.> (nInf, maxCosetsBudget) orelse IntInf.> (psiIndexInf nInf, maxCosetsBudget) then
+            MathError.raiseError (MathError.Budget, "ModSym.cosets",
+              "level exceeds Gamma_0(N) coset table budget")
+          else ()
         val divsVec = FactorInt.divisors nInf
         val divs = Vector.map IntInf.toInt divsVec
         val numDivs = Vector.length divs
@@ -635,7 +716,7 @@ struct
         val numCosets = !countRef
         val offsets = Array.vector offArr
         (* Lookup table within each divisor block:
-           for each di, array of size m mapping c -> coset idx (~1 if invalid) *)
+           for each di, vector of size m mapping c -> coset idx (~1 if invalid) *)
         val cMap = Vector.tabulate (numDivs, fn di =>
           let
             val d = Vector.sub (divs, di)
@@ -692,6 +773,7 @@ struct
           divIndex = divIndex,
           offsets = offsets,
           mults = mults,
+          cMap = cMap,
           permS = permS,
           permU = permU,
           permU2 = permU2,
@@ -716,16 +798,8 @@ struct
             val d0 = IntInf.fromInt (dMod div d')
             val u = invMod (d0, mInf)
             val c' = IntInf.toInt (modPos (IntInf.* (#u10 g, u), mInf))
-            val d = Vector.sub (#divs ct, di)
-            val gdm = gcdInt (d, m)
-            (* Count valid residues < c' in O(c')? Even faster: binary or direct scan;
-               wait: store cMap? We can store cMap inside coset_table! Let's check: *)
-            fun countBefore (x, acc) =
-              if x >= c' then acc
-              else if gcdInt (x, gdm) = 1 then countBefore (x + 1, acc + 1)
-              else countBefore (x + 1, acc)
           in
-            Vector.sub (#offsets ct, di) + countBefore (0, 0)
+            Vector.sub (Vector.sub (#cMap ct, di), c')
           end
       end
 
@@ -803,6 +877,11 @@ struct
     else
       let
         val nInf = IntInf.fromInt n
+        val () =
+          if IntInf.> (nInf, maxCosetsBudget) orelse IntInf.> (psiIndexInf nInf, maxCosetsBudget) then
+            MathError.raiseError (MathError.Budget, "ModSym.farey",
+              "level exceeds Farey polygon budget")
+          else ()
         (* Each open/closed interval in [0, 1] *)
         datatype iv_status = Open | ClosedEven | ClosedOdd | ClosedPair of int
         type iv = {
@@ -815,21 +894,42 @@ struct
         datatype iv_tree = Leaf of int | Node of iv_tree * iv_tree * IntInf.int * IntInf.int * IntInf.int * IntInf.int * IntInf.int * IntInf.int
         val nextId = ref 1
         val ivList : iv list ref = ref []
-        val treeMap : (int * iv_tree ref) list ref = ref []
+        val treeArrRef : iv_tree ref option array ref = ref (Array.array (64, NONE))
+        fun ensureTreeCap (id : int) : unit =
+          let
+            val arr = !treeArrRef
+            val cap = Array.length arr
+          in
+            if id < cap then ()
+            else
+              let
+                fun nextCap c = if id < c then c else nextCap (c * 2)
+                val newCap = nextCap (cap * 2)
+                val newArr = Array.array (newCap, NONE)
+                val () = Array.copy {src = arr, dst = newArr, di = 0}
+              in
+                treeArrRef := newArr
+              end
+          end
         fun newIv (p1, q1, p2, q2) : iv =
           let
             val id = !nextId
             val () = nextId := id + 1
             val v = {id = id, p1 = p1, q1 = q1, p2 = p2, q2 = q2, status = ref Open}
           in
+            ensureTreeCap id;
+            Array.update (!treeArrRef, id, SOME (ref (Leaf id)));
             ivList := v :: !ivList;
-            treeMap := (id, ref (Leaf id)) :: !treeMap;
             v
           end
-        fun getTreeRef id =
-          case List.find (fn (k, _) => k = id) (!treeMap) of
-            SOME (_, r) => r
-          | NONE => MathError.raiseError (MathError.Domain, "ModSym.farey", "internal tree ref missing")
+        fun getTreeRef (id : int) : iv_tree ref =
+          let val arr = !treeArrRef in
+            if id >= 0 andalso id < Array.length arr then
+              case Array.sub (arr, id) of
+                SOME r => r
+              | NONE => MathError.raiseError (MathError.Domain, "ModSym.farey", "internal tree ref missing")
+            else MathError.raiseError (MathError.Domain, "ModSym.farey", "internal tree ref out of range")
+          end
         val rootIv = newIv (i0, i1, i1, i1)
         val rootTreeRef = getTreeRef (#id rootIv)
 
@@ -894,58 +994,37 @@ struct
           end
         val () = step ()
 
-        (* Collect leaves in left-to-right order *)
-        fun flatten (trRef : iv_tree ref) : iv list =
-          case !trRef of
-            Leaf id =>
-              (case List.find (fn v => #id v = id) (!ivList) of
-                SOME v => [v]
-              | NONE => [])
-          | Node (lt, rt, _, _, _, _, _, _) =>
-              let
-                fun findLeafNodes (Leaf id) =
-                      (case List.find (fn v => #id v = id) (!ivList) of
-                        SOME v => [v] | NONE => [])
-                  | findLeafNodes (Node (l, r, _, _, _, _, _, _)) =
-                      findLeafNodes l @ findLeafNodes r
-              in
-                findLeafNodes lt @ findLeafNodes rt
-              end
-        (* Wait: flatten using treeMap directly because iv_tree captured !ltRef at split time!
-           Let's traverse via iv id lookup in treeMap so sub-splits are seen! *)
-        fun flattenId (id : int) : iv list =
-          let val tr = !(getTreeRef id) in
-            case tr of
-              Leaf lid =>
-                (case List.find (fn v => #id v = lid) (!ivList) of
-                  SOME v => [v] | NONE => [])
-            | Node _ => []
-          end
-        (* Actually, ivList contains ONLY the final closed leaf intervals! Just sort ivList by p1/q1 < p1'/q1'! *)
+        (* ivList contains ONLY the final closed leaf intervals; merge-sort by p1/q1 *)
         fun cmpIv (a : iv, b : iv) : order =
           IntInf.compare (IntInf.* (#p1 a, #q1 b), IntInf.* (#p1 b, #q1 a))
+        fun mergeIvs ([], ys) = ys
+          | mergeIvs (xs, []) = xs
+          | mergeIvs (x :: xs, y :: ys) =
+              if cmpIv (x, y) <> GREATER then x :: mergeIvs (xs, y :: ys)
+              else y :: mergeIvs (x :: xs, ys)
         fun sortIvs [] = []
-          | sortIvs (x :: xs) =
+          | sortIvs [x] = [x]
+          | sortIvs xs =
               let
-                val (ls, rs) = List.partition (fn y => cmpIv (y, x) = LESS) xs
+                fun split ([], a, b) = (a, b)
+                  | split (y :: rest, a, b) = split (rest, b, y :: a)
+                val (a, b) = split (xs, [], [])
               in
-                sortIvs ls @ [x] @ sortIvs rs
+                mergeIvs (sortIvs a, sortIvs b)
               end
         val sortedLeaves = sortIvs (!ivList)
         val numZeroOne = List.length sortedLeaves
         val totalEdges = 2 + numZeroOne
-        (* Edge index mapping from iv.id -> edge index in [2, totalEdges) *)
-        val idToEdge =
+        (* O(1) edge index lookup from iv.id -> edge index in [2, totalEdges) *)
+        val idToEdgeArr = Array.array (!nextId, 0)
+        val () =
           let
-            fun build (_, []) = []
-              | build (idx, v :: vs) = (#id v, idx) :: build (idx + 1, vs)
+            fun fill (_, []) = ()
+              | fill (idx, v :: vs) = (Array.update (idToEdgeArr, #id v, idx); fill (idx + 1, vs))
           in
-            build (2, sortedLeaves)
+            fill (2, sortedLeaves)
           end
-        fun findEdgeById id =
-          case List.find (fn (k, _) => k = id) idToEdge of
-            SOME (_, idx) => idx
-          | NONE => 0
+        fun findEdgeById (id : int) : int = Array.sub (idToEdgeArr, id)
 
         (* Build sb_node matching final tree *)
         fun buildSb (tr : iv_tree) : sb_node =
@@ -1123,7 +1202,6 @@ struct
       val edges = #edges fd
       val numE = Vector.length edges
       val genInfo = #genInfo fd
-      val numG = Vector.length genInfo
       (* Map edge index i -> signed 1-based generator index k (or ~k if partner j < i) *)
       val edgeToSignedGen = Array.array (numE, 0)
       val () = Vector.appi (fn (gi, (ei, _, _)) =>
@@ -1139,6 +1217,7 @@ struct
       val rHalf = Rational.make (i1, i2)
       val rNegHalf = Rational.make (IntInf.fromInt (~1), i2)
       val tau0 : qcomplex = (if n = 1 then r0 else rHalf, r2)
+      val maxWordLen : int = 50000
 
       (* Check if z lies in the exterior half-plane of edge i *)
       fun inExterior (i : int, (x, y) : qcomplex) : bool =
@@ -1161,9 +1240,7 @@ struct
             Rational.< (Rational.+ (Rational.* (v1, v2), Rational.* (Rational.* (rq1, rq2), Rational.* (y, y))), r0)
           end
 
-      (* For each edge i, precompute the matrix h_i in {g_i, g_i^-1} that pulls exterior z BACK into interior!
-         Specifically, if h_i maps exterior of e_i into P, then h_i(z) for z just outside e_i is NOT in exterior,
-         or wait: let z_test be a point in exterior of e_i, test which of g_i or g_i^-1 moves z_test out of exterior! *)
+      (* For every paired or even edge i, g_i^{-1} maps ext(e_i) directly into int(P). *)
       val pullBackMat : (sl2 * int) vector = Vector.tabulate (numE, fn i =>
         let
           val sg = Array.sub (edgeToSignedGen, i)
@@ -1174,118 +1251,141 @@ struct
             else (sl2T, sg)
           else if i = 0 then (sl2TInv, sg)
           else if i = 1 then (sl2T, sg)
-          else
-            let
-              val e = Vector.sub (edges, i)
-              val xMid = Rational./ (Rational.+ (Rational.make (#p1 e, #q1 e), Rational.make (#p2 e, #q2 e)), r2)
-              val yTiny = Rational.make (i1, IntInf.* (IntInf.fromInt 4, IntInf.* (#q1 e, #q2 e)))
-              val zTest = (xMid, yTiny)
-              val gInv = matInvSl2 g
-            in
-              if Rational.< (qcDist (qcAct (g, zTest), tau0), qcDist (qcAct (gInv, zTest), tau0)) then
-                (g, ~sg)
-              else
-                (gInv, sg)
-            end
+          else (matInvSl2 g, sg)
         end)
 
       (* Note for N=1: g0 = [0,1;-1,0] (S), g1 = [0,-1;1,-1].
          g0 * g1 = [1, -1; 0, 1] = T^-1, so T = g1^-1 * g0^-1. *)
-      fun reduceN1 (cur : sl2, acc : int list) : int list =
+      fun reduceN1 (cur : sl2, acc : int list, wLen : int, fuel : int) : int list =
         if isPslId cur then List.rev acc
+        else if fuel <= 0 orelse wLen >= maxWordLen then
+          MathError.raiseError (MathError.Budget, "ModSym.pathLog",
+            "pathLog word length exceeded budget")
         else
           let
             val z = qcAct (cur, tau0)
             val (x, y) = z
           in
             if Rational.< (Rational.+ (Rational.* (x, x), Rational.* (y, y)), r1) then
-              reduceN1 (matMul (sl2S, cur), 1 :: acc)
+              reduceN1 (matMul (sl2S, cur), 1 :: acc, wLen + 1, fuel - 1)
             else if Rational.> (x, rHalf) orelse Rational.< (x, rNegHalf) then
               let
-                val k = IntInf.toInt (Rational.round x)
+                val kInf = Rational.round x
+                val kAbsInf = IntInf.abs kInf
+                val () =
+                  if IntInf.> (IntInf.* (i2, kAbsInf), IntInf.fromInt (maxWordLen - wLen)) then
+                    MathError.raiseError (MathError.Budget, "ModSym.pathLog",
+                      "pathLog shift count exceeds word-length budget")
+                  else ()
+                val k = IntInf.toInt kInf
+                val kAbs = Int.abs k
                 val stepG = if k > 0 then sl2TInv else sl2T
                 val wordStep = if k > 0 then [~1, ~2] else [2, 1]
-                fun applyK (0, c, w) = reduceN1 (c, w)
+                fun applyK (0, c, w) = reduceN1 (c, w, wLen + 2 * kAbs, fuel - 1)
                   | applyK (m, c, w) = applyK (m - 1, matMul (stepG, c), wordStep @ w)
               in
-                applyK (Int.abs k, cur, acc)
+                applyK (kAbs, cur, acc)
               end
-            else List.rev acc
+            else
+              MathError.raiseError (MathError.Domain, "ModSym.pathLog",
+                "failed to reduce matrix in PSL_2(Z)")
           end
 
-      fun reduceGeneral (cur : sl2, acc : int list, fuel : int) : int list =
-        if isPslId cur orelse fuel <= 0 then List.rev acc
+      (* Binary search for edge i in [2, numE) containing x in [p1/q1, p2/q2] with z in exterior *)
+      fun findExteriorEdge (z as (x, _) : qcomplex) : int option =
+        if numE <= 2 then NONE
         else
           let
-            val z as (x, y) = qcAct (cur, tau0)
+            fun bsearch (lo, hi) =
+              if lo > hi then NONE
+              else
+                let
+                  val mid = lo + (hi - lo) div 2
+                  val e = Vector.sub (edges, mid)
+                  val l = Rational.make (#p1 e, #q1 e)
+                  val r = Rational.make (#p2 e, #q2 e)
+                in
+                  if Rational.< (x, l) then bsearch (lo, mid - 1)
+                  else if Rational.> (x, r) then bsearch (mid + 1, hi)
+                  else if inExterior (mid, z) then SOME mid
+                  else if mid + 1 < numE andalso x = r andalso inExterior (mid + 1, z) then SOME (mid + 1)
+                  else if mid - 1 >= 2 andalso x = l andalso inExterior (mid - 1, z) then SOME (mid - 1)
+                  else NONE
+                end
+          in
+            bsearch (2, numE - 1)
+          end
+
+      fun reduceGeneral (cur : sl2, acc : int list, wLen : int, fuel : int) : int list =
+        if isPslId cur then List.rev acc
+        else if fuel <= 0 orelse wLen >= maxWordLen then
+          MathError.raiseError (MathError.Budget, "ModSym.pathLog",
+            "pathLog reduction exceeded step budget")
+        else
+          let
+            val z as (x, _) = qcAct (cur, tau0)
           in
             if Rational.> (x, r1) then
               let
-                val k = IntInf.toInt (Rational.floor x)
-                fun rep (0, c, w) = reduceGeneral (c, w, fuel - 1)
+                val kInf = Rational.floor x
+                val () =
+                  if IntInf.> (kInf, IntInf.fromInt (maxWordLen - wLen)) then
+                    MathError.raiseError (MathError.Budget, "ModSym.pathLog",
+                      "pathLog translation count exceeds word-length budget")
+                  else ()
+                val k = IntInf.toInt kInf
+                fun rep (0, c, w) = reduceGeneral (c, w, wLen + k, fuel - 1)
                   | rep (m, c, w) = rep (m - 1, matMul (sl2TInv, c), 1 :: w)
               in
                 rep (k, cur, acc)
               end
             else if Rational.< (x, r0) then
               let
-                val k = IntInf.toInt (Rational.ceil (Rational.~ x))
-                fun rep (0, c, w) = reduceGeneral (c, w, fuel - 1)
+                val kInf = Rational.ceil (Rational.~ x)
+                val () =
+                  if IntInf.> (kInf, IntInf.fromInt (maxWordLen - wLen)) then
+                    MathError.raiseError (MathError.Budget, "ModSym.pathLog",
+                      "pathLog translation count exceeds word-length budget")
+                  else ()
+                val k = IntInf.toInt kInf
+                fun rep (0, c, w) = reduceGeneral (c, w, wLen + k, fuel - 1)
                   | rep (m, c, w) = rep (m - 1, matMul (sl2T, c), ~1 :: w)
               in
                 rep (k, cur, acc)
               end
             else
-              (* Find edge i >= 2 covering x in [p1/q1, p2/q2] *)
-              let
-                fun findEdge i =
-                  if i >= numE then NONE
-                  else
-                    let
-                      val e = Vector.sub (edges, i)
-                      val l = Rational.make (#p1 e, #q1 e)
-                      val r = Rational.make (#p2 e, #q2 e)
-                    in
-                      if Rational.>= (x, l) andalso Rational.<= (x, r) andalso inExterior (i, z)
-                      then SOME i
-                      else findEdge (i + 1)
-                    end
-              in
-                case findEdge 2 of
-                  NONE => List.rev acc
-                | SOME ei =>
-                    let
-                      val e = Vector.sub (edges, ei)
-                    in
-                      case #kind e of
-                        EdgeOdd g =>
-                          let
-                            val sg = Array.sub (edgeToSignedGen, ei)
-                            val gInv = matInvSl2 g
-                            val d1 = qcDist (qcAct (g, z), tau0)
-                            val d2 = qcDist (qcAct (gInv, z), tau0)
-                          in
-                            if Rational.< (d1, d2) then
-                              reduceGeneral (matMul (g, cur), ~sg :: acc, fuel - 1)
-                            else
-                              reduceGeneral (matMul (gInv, cur), sg :: acc, fuel - 1)
-                          end
-                      | _ =>
-                          let
-                            val (h, sg) = Vector.sub (pullBackMat, ei)
-                            (* If h * cur pulls z back, then h^-1 is the factor on the left of cur:
-                               Wait: cur = h^-1 * (h * cur), and sg was the generator for h!
-                               Wait: check T: pullBackMat(0) = (T^-1, +1) where +1 is g0 = T!
-                               So cur = T * (T^-1 * cur) -> word has +1 = T! *)
-                          in
-                            reduceGeneral (matMul (h, cur), sg :: acc, fuel - 1)
-                          end
-                    end
-              end
+              case findExteriorEdge z of
+                NONE =>
+                  MathError.raiseError (MathError.Domain, "ModSym.pathLog",
+                    "failed to reduce matrix inside Farey polygon")
+              | SOME ei =>
+                  let
+                    val e = Vector.sub (edges, ei)
+                  in
+                    case #kind e of
+                      EdgeOdd g =>
+                        let
+                          val sg = Array.sub (edgeToSignedGen, ei)
+                          val gInv = matInvSl2 g
+                          val d1 = qcDist (qcAct (g, z), tau0)
+                          val d2 = qcDist (qcAct (gInv, z), tau0)
+                        in
+                          if Rational.< (d1, d2) then
+                            reduceGeneral (matMul (g, cur), ~sg :: acc, wLen + 1, fuel - 1)
+                          else
+                            reduceGeneral (matMul (gInv, cur), sg :: acc, wLen + 1, fuel - 1)
+                        end
+                    | _ =>
+                        let
+                          val (h, sg) = Vector.sub (pullBackMat, ei)
+                        in
+                          reduceGeneral (matMul (h, cur), sg :: acc, wLen + 1, fuel - 1)
+                        end
+                  end
           end
     in
-      if n = 1 then reduceN1 (gamma, [])
-      else reduceGeneral (gamma, [], 10000)
+      if n = 1 then reduceN1 (gamma, [], 0, 10000)
+      else reduceGeneral (gamma, [], 0, 10000)
     end
 
   (* ---- Continued fraction unimodular path decomposition ---- *)
@@ -1383,7 +1483,8 @@ struct
     cuspCache : RatMat.t option ref, (* dim x dimS in space coords *)
     eisCache : RatMat.t option ref,  (* dim x dimE in space coords *)
     newCache : RatMat.t option ref,  (* dim x dimNew in space coords *)
-    fareyCache : farey_data option ref
+    fareyCache : farey_data option ref,
+    m0CuspEisCache : (RatMat.t * RatMat.t * (int * int) vector * RatMat.t) option ref
   }
 
   type space = space_rec
@@ -1427,8 +1528,6 @@ struct
 
   fun maninToCoords (m : space, qVec : vpoly vector) : Rational.t vector option =
     let
-      val w = #weight m - 2
-      val dv = w + 1
       val d = RatMat.cols (#basisFull m)
     in
       if d = 0 then SOME (Vector.fromList [])
@@ -1454,11 +1553,8 @@ struct
       if d = 0 then (Vector.fromList [], RatMat.fromRows (Vector.fromList []))
       else
         let
-          (* Row-selection to find d linearly independent rows of bMat *)
-          val curRows : (int * Rational.t vector) list ref = ref []
-          val matArr = Array.tabulate (d, fn _ => Array.array (d, r0))
-          val selected : int list ref = ref []
           (* Greedy pivot row search via incremental Gaussian elimination on transposed rows *)
+          val selected : int list ref = ref []
           val redRows = Array.array (d, Array.array (d, r0))
           val pivOfCol = Array.array (d, false)
           fun tryRow i =
@@ -1527,55 +1623,49 @@ struct
       val r = #numCosets ct
       val dv = w + 1
       val totalVars = r * dv
-      (* Build equations:
-         1) For each S-orbit {u, uS}:
-            - If u = uS: (I + S) Q_u = 0
-            - If u < uS: Q_u + S Q_{uS} = 0 (we can include all S-equations + U-equations)
-         2) For each U-orbit {u, uU, uU^2}:
-            Q_u + U Q_{uU} + U^2 Q_{uU^2} = 0
-            (or if u = uU = uU^2, (I + U + U^2) Q_u = 0) *)
-      val sMat = vActionMat (w, #u00 sl2S, #u01 sl2S, #u10 sl2S, #u11 sl2S)
-      val uMat = vActionMat (w, #u00 sl2U, #u01 sl2U, #u10 sl2U, #u11 sl2U)
-      val u2Mat = vActionMat (w, #u00 sl2U2, #u01 sl2U2, #u10 sl2U2, #u11 sl2U2)
-      val eqList : Rational.t array list ref = ref []
+      (* Eliminate S-pairs up front (w is even, so S^2 = I on V_w):
+         - For u < uS: Q_{uS} = -S Q_u (keep only u)
+         - For u = uS and w = 0: 2 Q_u = 0 => Q_u = 0 (eliminate u)
+         - For u = uS and w > 0: keep u and add (I + S) Q_u = 0. *)
+      val repIdx = Array.array (r, ~1)
+      val repCount = ref 0
       val () =
         let
-          fun loopS u =
+          fun assign u =
             if u >= r then ()
             else
               let val us = Vector.sub (#permS ct, u) in
-                if u <= us then
-                  let
-                    fun addRow j =
-                      if j >= dv then ()
-                      else
-                        let
-                          val row = Array.array (totalVars, r0)
-                          val () = Array.update (row, u * dv + j, r1)
-                          val sRow = Array.sub (sMat, j)
-                          fun fill l =
-                            if l >= dv then ()
-                            else
-                              let val sv = Array.sub (sRow, l) in
-                                if not (Rational.isZero sv) then
-                                  let val idx = us * dv + l in
-                                    Array.update (row, idx, Rational.+ (Array.sub (row, idx), sv))
-                                  end
-                                else ();
-                                fill (l + 1)
-                              end
-                          val () = fill 0
-                        in
-                          eqList := row :: !eqList;
-                          addRow (j + 1)
-                        end
-                  in
-                    addRow 0
-                  end
+                if u < us orelse (u = us andalso w > 0) then
+                  (Array.update (repIdx, u, !repCount);
+                   repCount := !repCount + 1)
                 else ();
-                loopS (u + 1)
+                assign (u + 1)
               end
+        in
+          assign 0
+        end
+      val numReps = !repCount
+      val redVars = numReps * dv
+    in
+      if redVars = 0 then
+        RatMat.fromRows (Vector.tabulate (totalVars, fn _ => Vector.fromList []))
+      else if w = 0 then
+        (* Fast weight-2 path: S, U, U^2 all act as +1 on V_0 = Q *)
+        let
+          val eqList : Rational.t array list ref = ref []
           val seenU = Array.array (r, false)
+          fun addTerm (row : Rational.t array, v : int) =
+            let val vs = Vector.sub (#permS ct, v) in
+              if v = vs then ()
+              else if v < vs then
+                let val k = Array.sub (repIdx, v) in
+                  Array.update (row, k, Rational.+ (Array.sub (row, k), r1))
+                end
+              else
+                let val k = Array.sub (repIdx, vs) in
+                  Array.update (row, k, Rational.- (Array.sub (row, k), r1))
+                end
+            end
           fun loopU u =
             if u >= r then ()
             else if Array.sub (seenU, u) then loopU (u + 1)
@@ -1586,47 +1676,189 @@ struct
                 val () = (Array.update (seenU, u, true);
                           Array.update (seenU, u1, true);
                           Array.update (seenU, u2, true))
-                fun addRow j =
-                  if j >= dv then ()
-                  else
-                    let
-                      val row = Array.array (totalVars, r0)
-                      val () = Array.update (row, u * dv + j, r1)
-                      val r1 = Array.sub (uMat, j)
-                      val r2 = Array.sub (u2Mat, j)
-                      fun fill (targetU, mRow, l) =
-                        if l >= dv then ()
-                        else
-                          let val v = Array.sub (mRow, l) in
-                            if not (Rational.isZero v) then
-                              let val idx = targetU * dv + l in
-                                Array.update (row, idx, Rational.+ (Array.sub (row, idx), v))
-                              end
-                            else ();
-                            fill (targetU, mRow, l + 1)
-                          end
-                    in
-                      fill (u1, r1, 0);
-                      fill (u2, r2, 0);
-                      eqList := row :: !eqList;
-                      addRow (j + 1)
-                    end
+                val row = Array.array (redVars, r0)
+                val () = (addTerm (row, u); addTerm (row, u1); addTerm (row, u2))
+                fun isZeroRow i =
+                  if i >= redVars then true
+                  else Rational.isZero (Array.sub (row, i)) andalso isZeroRow (i + 1)
               in
-                addRow 0;
+                if not (isZeroRow 0) then eqList := row :: !eqList else ();
                 loopU (u + 1)
               end
+          val () = loopU 0
+          val eqArr = Array.fromList (List.rev (!eqList))
+          val kerCols = nullspaceRowsInPlace (Array.length eqArr, redVars, eqArr)
+          val nKer = Vector.length kerCols
         in
-          loopS 0;
-          loopU 0
+          if nKer = 0 then
+            RatMat.fromRows (Vector.tabulate (totalVars, fn _ => Vector.fromList []))
+          else
+            RatMat.fromRows (Vector.tabulate (r, fn u =>
+              let val us = Vector.sub (#permS ct, u) in
+                if u = us then Vector.tabulate (nKer, fn _ => r0)
+                else if u < us then
+                  let val k = Array.sub (repIdx, u) in
+                    Vector.tabulate (nKer, fn c => Vector.sub (Vector.sub (kerCols, c), k))
+                  end
+                else
+                  let val k = Array.sub (repIdx, us) in
+                    Vector.tabulate (nKer, fn c => Rational.~ (Vector.sub (Vector.sub (kerCols, c), k)))
+                  end
+              end))
         end
-      val eqArr = Array.fromList (List.rev (!eqList))
-      val kerCols = nullspaceRowsInPlace (Array.length eqArr, totalVars, eqArr)
-    in
-      if Vector.length kerCols = 0 then
-        RatMat.fromRows (Vector.tabulate (totalVars, fn _ => Vector.fromList []))
       else
-        RatMat.fromRows (Vector.tabulate (totalVars, fn i =>
-          Vector.tabulate (Vector.length kerCols, fn j => Vector.sub (Vector.sub (kerCols, j), i))))
+        let
+          val sMat = vActionMat (w, #u00 sl2S, #u01 sl2S, #u10 sl2S, #u11 sl2S)
+          val negSMat = Array.tabulate (dv, fn i =>
+            Array.tabulate (dv, fn j => Rational.~ (Array.sub (Array.sub (sMat, i), j))))
+          val idMat = Array.tabulate (dv, fn i =>
+            Array.tabulate (dv, fn j => if i = j then r1 else r0))
+          val uMat = vActionMat (w, #u00 sl2U, #u01 sl2U, #u10 sl2U, #u11 sl2U)
+          val u2Mat = vActionMat (w, #u00 sl2U2, #u01 sl2U2, #u10 sl2U2, #u11 sl2U2)
+          fun mulMatArr (a : Rational.t array array, b : Rational.t array array) =
+            Array.tabulate (dv, fn i =>
+              Array.tabulate (dv, fn j =>
+                let
+                  fun sum k acc =
+                    if k >= dv then acc
+                    else sum (k + 1) (Rational.+ (acc, Rational.* (Array.sub (Array.sub (a, i), k),
+                                                                   Array.sub (Array.sub (b, k), j))))
+                in
+                  sum 0 r0
+                end))
+          val uNegSMat = mulMatArr (uMat, negSMat)
+          val u2NegSMat = mulMatArr (u2Mat, negSMat)
+          val eqList : Rational.t array list ref = ref []
+          val () =
+            let
+              (* Fixed-point S equations: (I + S) Q_u = 0 for u = uS *)
+              fun loopFix u =
+                if u >= r then ()
+                else
+                  let val us = Vector.sub (#permS ct, u) in
+                    if u = us then
+                      let
+                        val k = Array.sub (repIdx, u)
+                        fun addRow j =
+                          if j >= dv then ()
+                          else
+                            let
+                              val row = Array.array (redVars, r0)
+                              val () = Array.update (row, k * dv + j, r1)
+                              val sRow = Array.sub (sMat, j)
+                              fun fill l =
+                                if l >= dv then ()
+                                else
+                                  let val sv = Array.sub (sRow, l) in
+                                    if not (Rational.isZero sv) then
+                                      let val idx = k * dv + l in
+                                        Array.update (row, idx, Rational.+ (Array.sub (row, idx), sv))
+                                      end
+                                    else ();
+                                    fill (l + 1)
+                                  end
+                              val () = fill 0
+                            in
+                              eqList := row :: !eqList;
+                              addRow (j + 1)
+                            end
+                      in
+                        addRow 0
+                      end
+                    else ();
+                    loopFix (u + 1)
+                  end
+              fun addMatBlock (row : Rational.t array, j : int, v : int,
+                               mDirect : Rational.t array array, mNegS : Rational.t array array) =
+                let
+                  val vs = Vector.sub (#permS ct, v)
+                  val (k, matUse) =
+                    if v <= vs then (Array.sub (repIdx, v), mDirect)
+                    else (Array.sub (repIdx, vs), mNegS)
+                  val mRow = Array.sub (matUse, j)
+                  fun fill l =
+                    if l >= dv then ()
+                    else
+                      let val mv = Array.sub (mRow, l) in
+                        if not (Rational.isZero mv) then
+                          let val idx = k * dv + l in
+                            Array.update (row, idx, Rational.+ (Array.sub (row, idx), mv))
+                          end
+                        else ();
+                        fill (l + 1)
+                      end
+                in
+                  fill 0
+                end
+              val seenU = Array.array (r, false)
+              fun loopU u =
+                if u >= r then ()
+                else if Array.sub (seenU, u) then loopU (u + 1)
+                else
+                  let
+                    val u1 = Vector.sub (#permU ct, u)
+                    val u2 = Vector.sub (#permU2 ct, u)
+                    val () = (Array.update (seenU, u, true);
+                              Array.update (seenU, u1, true);
+                              Array.update (seenU, u2, true))
+                    fun addRow j =
+                      if j >= dv then ()
+                      else
+                        let
+                          val row = Array.array (redVars, r0)
+                          val () = addMatBlock (row, j, u, idMat, negSMat)
+                          val () = addMatBlock (row, j, u1, uMat, uNegSMat)
+                          val () = addMatBlock (row, j, u2, u2Mat, u2NegSMat)
+                        in
+                          eqList := row :: !eqList;
+                          addRow (j + 1)
+                        end
+                  in
+                    addRow 0;
+                    loopU (u + 1)
+                  end
+            in
+              loopFix 0;
+              loopU 0
+            end
+          val eqArr = Array.fromList (List.rev (!eqList))
+          val kerCols = nullspaceRowsInPlace (Array.length eqArr, redVars, eqArr)
+          val nKer = Vector.length kerCols
+        in
+          if nKer = 0 then
+            RatMat.fromRows (Vector.tabulate (totalVars, fn _ => Vector.fromList []))
+          else
+            RatMat.fromRows (Vector.tabulate (totalVars, fn idx =>
+              let
+                val u = idx div dv
+                val j = idx mod dv
+                val us = Vector.sub (#permS ct, u)
+              in
+                if u <= us then
+                  let val k = Array.sub (repIdx, u) in
+                    Vector.tabulate (nKer, fn c => Vector.sub (Vector.sub (kerCols, c), k * dv + j))
+                  end
+                else
+                  let
+                    val k = Array.sub (repIdx, us)
+                    val nsRow = Array.sub (negSMat, j)
+                  in
+                    Vector.tabulate (nKer, fn c =>
+                      let
+                        val kc = Vector.sub (kerCols, c)
+                        fun dot l acc =
+                          if l >= dv then acc
+                          else
+                            let val v = Array.sub (nsRow, l) in
+                              if Rational.isZero v then dot (l + 1) acc
+                              else dot (l + 1) (Rational.+ (acc, Rational.* (v, Vector.sub (kc, k * dv + l))))
+                            end
+                      in
+                        dot 0 r0
+                      end)
+                  end
+              end))
+        end
     end
 
   (* Apply star involution to a Manin vector Q *)
@@ -1644,8 +1876,7 @@ struct
       if d0 = 0 then RatMat.fromRows (Vector.fromList [])
       else
         let
-          val (_, pivInv) = findPivotsAndInv (basisM0, w)
-          val (pivCoords, _) = findPivotsAndInv (basisM0, w)
+          val (pivCoords, pivInv) = findPivotsAndInv (basisM0, w)
           val cols = Vector.tabulate (d0, fn c =>
             let
               val col = Vector.tabulate (RatMat.rows basisM0, fn i => RatMat.sub (basisM0, i, c))
@@ -1672,6 +1903,17 @@ struct
       MathError.raiseError (MathError.Domain, "ModSym.init", "sign must be ~1, 0, or 1")
     else
       let
+        val () =
+          let
+            val nInf = IntInf.fromInt level
+            val wInf = IntInf.fromInt (weight - 1)
+          in
+            if IntInf.> (IntInf.* (nInf, wInf), maxManinVarsBudget) orelse
+               IntInf.> (IntInf.* (psiIndexInf nInf, wInf), maxManinVarsBudget) then
+              MathError.raiseError (MathError.Budget, "ModSym.init",
+                "level and weight exceed modular symbol space dimension budget")
+            else ()
+          end
         val ct = buildCosetTable level
         val r = #numCosets ct
         val w = weight - 2
@@ -1712,7 +1954,8 @@ struct
           cuspCache = ref NONE,
           eisCache = ref NONE,
           newCache = ref NONE,
-          fareyCache = ref NONE
+          fareyCache = ref NONE,
+          m0CuspEisCache = ref NONE
         }
       end
 
@@ -1827,7 +2070,15 @@ struct
     end
 
   fun fromCusp (m : space, cusp : Rational.t option) : sym =
-    {level = #level m, weight = #weight m, manin = fromCuspManin (#ct m, #weight m - 2, cusp)}
+    let
+      val w = #weight m - 2
+    in
+      if #weight m mod 2 = 1 then
+        {level = #level m, weight = #weight m,
+         manin = Vector.tabulate (#numCosets (#ct m), fn _ => vZero w)}
+      else
+        {level = #level m, weight = #weight m, manin = fromCuspManin (#ct m, w, cusp)}
+    end
 
   fun eval (m : space, s : sym, pathOpt : (Rational.t option * Rational.t option) option) : RatPoly.t =
     if #level s <> #level m orelse #weight s <> #weight m then
@@ -1939,11 +2190,19 @@ struct
           val () = Vector.app (fn (u, _) =>
             if List.exists (fn x => x = u) (!uniqueCosets) then ()
             else uniqueCosets := u :: !uniqueCosets) pivCoords
-          (* For each unique coset u, compute the linear map from M_d -> V_w! *)
-          val resArr = Array.tabulate (d, fn _ => Array.array (d, r0))
           (* Precompute Q_u for each basis column c in 0..d-1 *)
           val basisQs = Vector.tabulate (d, fn c =>
             unpackManin (r, w, Vector.tabulate (r * dv, fn idx => RatMat.sub (bFull, idx, c))))
+          fun matMulArr (a : Rational.t array array, b : Rational.t array array) =
+            Array.tabulate (dv, fn i =>
+              Array.tabulate (dv, fn j =>
+                let
+                  fun sum k accS =
+                    if k >= dv then accS
+                    else sum (k + 1) (Rational.+ (accS, Rational.* (Array.sub (Array.sub (a, i), k), Array.sub (Array.sub (b, k), j))))
+                in
+                  sum 0 r0
+                end))
           (* For a given coset u and alpha, precompute the steps for am0 and amInf ONCE,
              then accumulate over all d basis vectors! *)
           val uRes = List.map (fn u =>
@@ -1952,88 +2211,111 @@ struct
               val mUInv = matInvSl2 mU
               val mUInvMat = if w = 0 then NONE else SOME (vActionMat (w, #u00 mUInv, #u01 mUInv, #u10 mUInv, #u11 mUInv))
               val accByCol = Array.tabulate (d, fn _ => Array.array (dv, r0))
-              val () = List.app (fn alpha =>
-                let
-                  val am0 = actCusp (alpha, actCusp (mU, (i0, i1)))
-                  val amInf = actCusp (alpha, actCusp (mU, (i1, i0)))
-                  val steps0 = unimodularStepsToInf am0
-                  val stepsInf = unimodularStepsToInf amInf
-                  (* Total operator M_u^-1 * alpha^* * sum (+/- g_t) * Q_{coset(g_t)} *)
-                  val comb : (int * Rational.t array array) list =
+              val () =
+                if w = 0 then
+                  List.app (fn alpha =>
                     let
-                      fun addSteps (steps, signR, acc) =
-                        List.foldl (fn (g, a) =>
+                      val am0 = actCusp (alpha, actCusp (mU, (i0, i1)))
+                      val amInf = actCusp (alpha, actCusp (mU, (i1, i0)))
+                      val steps0 = unimodularStepsToInf am0
+                      val stepsInf = unimodularStepsToInf amInf
+                      fun applyStep (signNeg : bool, g : sl2) =
+                        let val ug = lookupCoset (ct, g) in
                           let
-                            val ug = lookupCoset (ct, g)
-                            (* Action matrix = mUInv * alpha^* * g (actually -(g) for am0, +(g) for amInf) *)
-                            val gMat = vActionMat (w, #u00 g, #u01 g, #u10 g, #u11 g)
-                            val alphaAdjMat = vActionMat (w, #u11 alpha, IntInf.~ (#u01 alpha), IntInf.~ (#u10 alpha), #u00 alpha)
-                            (* Multiply matrices: total = mUInv * alphaAdj * g * signR *)
-                            fun matMulArr (a : Rational.t array array, b : Rational.t array array) =
-                              Array.tabulate (dv, fn i =>
-                                Array.tabulate (dv, fn j =>
-                                  let
-                                    fun sum k accS =
-                                      if k >= dv then accS
-                                      else sum (k + 1) (Rational.+ (accS, Rational.* (Array.sub (Array.sub (a, i), k), Array.sub (Array.sub (b, k), j))))
-                                  in
-                                    sum 0 r0
-                                  end))
-                            val ag = matMulArr (alphaAdjMat, gMat)
-                            val tot = case mUInvMat of NONE => ag | SOME mMat => matMulArr (mMat, ag)
-                            val () =
-                              if signR = IntInf.fromInt (~1) then
-                                Array.app (fn row =>
-                                  let fun neg j = if j >= dv then () else (Array.update (row, j, Rational.~ (Array.sub (row, j))); neg (j + 1))
-                                  in neg 0 end) tot
-                              else ()
-                          in
-                            (ug, tot) :: a
-                          end) acc steps
-                    in
-                      addSteps (stepsInf, i1, addSteps (steps0, IntInf.fromInt (~1), []))
-                    end
-                in
-                  List.app (fn (ug, opMat) =>
-                    let
-                      fun addCol c =
-                        if c >= d then ()
-                        else
-                          let
-                            val qUg = Vector.sub (Vector.sub (basisQs, c), ug)
-                          in
-                            if not (vIsZero qUg) then
-                              let
-                                val dst = Array.sub (accByCol, c)
-                                fun loopI i =
-                                  if i >= dv then ()
-                                  else
-                                    let
-                                      val opRow = Array.sub (opMat, i)
-                                      fun loopJ j accV =
-                                        if j >= dv then accV
-                                        else
-                                          let val qj = Vector.sub (qUg, j) in
-                                            if Rational.isZero qj then loopJ (j + 1) accV
-                                            else loopJ (j + 1) (Rational.+ (accV, Rational.* (Array.sub (opRow, j), qj)))
-                                          end
-                                      val contrib = loopJ 0 r0
-                                    in
-                                      if not (Rational.isZero contrib) then
-                                        Array.update (dst, i, Rational.+ (Array.sub (dst, i), contrib))
-                                      else ();
-                                      loopI (i + 1)
+                            fun addCol c =
+                              if c >= d then ()
+                              else
+                                let val q0 = Vector.sub (Vector.sub (Vector.sub (basisQs, c), ug), 0) in
+                                  if not (Rational.isZero q0) then
+                                    let val dst = Array.sub (accByCol, c) in
+                                      Array.update (dst, 0,
+                                        if signNeg then Rational.- (Array.sub (dst, 0), q0)
+                                        else Rational.+ (Array.sub (dst, 0), q0))
                                     end
-                              in
-                                loopI 0
-                              end
-                            else ();
-                            addCol (c + 1)
+                                  else ();
+                                  addCol (c + 1)
+                                end
+                          in
+                            addCol 0
                           end
+                        end
                     in
-                      addCol 0
-                    end) comb
-                end) alphas
+                      List.app (fn g => applyStep (true, g)) steps0;
+                      List.app (fn g => applyStep (false, g)) stepsInf
+                    end) alphas
+                else
+                  List.app (fn alpha =>
+                    let
+                      val am0 = actCusp (alpha, actCusp (mU, (i0, i1)))
+                      val amInf = actCusp (alpha, actCusp (mU, (i1, i0)))
+                      val steps0 = unimodularStepsToInf am0
+                      val stepsInf = unimodularStepsToInf amInf
+                      val alphaAdjMat = vActionMat (w, #u11 alpha, IntInf.~ (#u01 alpha), IntInf.~ (#u10 alpha), #u00 alpha)
+                      val mAlphaMat =
+                        case mUInvMat of
+                          NONE => alphaAdjMat
+                        | SOME mMat => matMulArr (mMat, alphaAdjMat)
+                      val comb : (int * Rational.t array array) list =
+                        let
+                          fun addSteps (steps, negSign, acc) =
+                            List.foldl (fn (g, a) =>
+                              let
+                                val ug = lookupCoset (ct, g)
+                                val gMat = vActionMat (w, #u00 g, #u01 g, #u10 g, #u11 g)
+                                val tot = matMulArr (mAlphaMat, gMat)
+                                val () =
+                                  if negSign then
+                                    Array.app (fn row =>
+                                      let fun neg j = if j >= dv then () else (Array.update (row, j, Rational.~ (Array.sub (row, j))); neg (j + 1))
+                                      in neg 0 end) tot
+                                  else ()
+                              in
+                                (ug, tot) :: a
+                              end) acc steps
+                        in
+                          addSteps (stepsInf, false, addSteps (steps0, true, []))
+                        end
+                    in
+                      List.app (fn (ug, opMat) =>
+                        let
+                          fun addCol c =
+                            if c >= d then ()
+                            else
+                              let
+                                val qUg = Vector.sub (Vector.sub (basisQs, c), ug)
+                              in
+                                if not (vIsZero qUg) then
+                                  let
+                                    val dst = Array.sub (accByCol, c)
+                                    fun loopI i =
+                                      if i >= dv then ()
+                                      else
+                                        let
+                                          val opRow = Array.sub (opMat, i)
+                                          fun loopJ j accV =
+                                            if j >= dv then accV
+                                            else
+                                              let val qj = Vector.sub (qUg, j) in
+                                                if Rational.isZero qj then loopJ (j + 1) accV
+                                                else loopJ (j + 1) (Rational.+ (accV, Rational.* (Array.sub (opRow, j), qj)))
+                                              end
+                                          val contrib = loopJ 0 r0
+                                        in
+                                          if not (Rational.isZero contrib) then
+                                            Array.update (dst, i, Rational.+ (Array.sub (dst, i), contrib))
+                                          else ();
+                                          loopI (i + 1)
+                                        end
+                                  in
+                                    loopI 0
+                                  end
+                                else ();
+                                addCol (c + 1)
+                              end
+                        in
+                          addCol 0
+                        end) comb
+                    end) alphas
             in
               (u, accByCol)
             end) (!uniqueCosets)
@@ -2139,18 +2421,48 @@ struct
                 val scaleInv = Rational.inv (Rational.fromIntInf (powInf (qInf, w div 2)))
                 val bFull = #basisFull m
                 val pivCoords = #pivots m
-                val cols = Vector.tabulate (d, fn c =>
+                val uniqueCosets : int list ref = ref []
+                val () = Vector.app (fn (u, _) =>
+                  if List.exists (fn x => x = u) (!uniqueCosets) then ()
+                  else uniqueCosets := u :: !uniqueCosets) pivCoords
+                val basisQs = Vector.tabulate (d, fn c =>
+                  unpackManin (r, w, Vector.tabulate (r * dv, fn idx => RatMat.sub (bFull, idx, c))))
+                val uRes = List.map (fn u =>
                   let
-                    val qVec = unpackManin (r, w, Vector.tabulate (r * dv, fn idx => RatMat.sub (bFull, idx, c)))
-                    val wqVec = Vector.tabulate (r, fn u =>
-                      vScale (scaleInv, applyGL2ToManinAtCoset (ct, w, qVec, wq, u)))
+                    val mU = Vector.sub (#reps ct, u)
+                    val am0 = actCusp (wq, actCusp (mU, (i0, i1)))
+                    val amInf = actCusp (wq, actCusp (mU, (i1, i0)))
+                    val steps0 = unimodularStepsToInf am0
+                    val stepsInf = unimodularStepsToInf amInf
+                    val uSteps0 = List.map (fn g => (lookupCoset (ct, g), g)) steps0
+                    val uStepsInf = List.map (fn g => (lookupCoset (ct, g), g)) stepsInf
+                    val mUInv = matInvSl2 mU
+                    val colsAtU = Vector.tabulate (d, fn c =>
+                      let
+                        val qVec = Vector.sub (basisQs, c)
+                        val v0 = List.foldl (fn ((ug, g), acc) =>
+                          let val qu = Vector.sub (qVec, ug) in
+                            if vIsZero qu then acc else vSub (acc, vAct (w, g, qu))
+                          end) (vZero w) uSteps0
+                        val vInf = List.foldl (fn ((ug, g), acc) =>
+                          let val qu = Vector.sub (qVec, ug) in
+                            if vIsZero qu then acc else vSub (acc, vAct (w, g, qu))
+                          end) (vZero w) uStepsInf
+                        val valPath = vSub (v0, vInf)
+                        val acted = vAct (w, mUInv, vActAdj (w, wq, valPath))
+                      in
+                        vScale (scaleInv, acted)
+                      end)
                   in
-                    Vector.tabulate (d, fn i =>
-                      let val (u, j) = Vector.sub (pivCoords, i)
-                      in Vector.sub (Vector.sub (wqVec, u), j) end)
-                  end)
-                val pivValsMat = RatMat.fromRows (Vector.tabulate (d, fn i =>
-                  Vector.tabulate (d, fn c => Vector.sub (Vector.sub (cols, c), i))))
+                    (u, colsAtU)
+                  end) (!uniqueCosets)
+                val pivValsMat = RatMat.fromRows (Vector.tabulate (d, fn rowI =>
+                  let
+                    val (u, j) = Vector.sub (pivCoords, rowI)
+                    val colsAtU = #2 (valOf (List.find (fn (uu, _) => uu = u) uRes))
+                  in
+                    Vector.tabulate (d, fn c => Vector.sub (Vector.sub (colsAtU, c), j))
+                  end))
               in
                 RatMat.mul (#pivotInv m, pivValsMat)
               end
@@ -2204,7 +2516,7 @@ struct
                 else findPrime1ModN (p + n)
               val p1 = findPrime1ModN (n + 1)
               val (eisMat, cuspMat) =
-                if p1 <= 250 then
+                if p1 <= 19 then
                   let
                     val tp = heckePrimeOnSpace (m, p1)
                     val eigE = Rational.fromIntInf (IntInf.+ (powInf (IntInf.fromInt p1, k - 1), i1))
@@ -2217,7 +2529,8 @@ struct
                 else
                   let
                     (* Compute Eisenstein directly from fromCusp projected to sign eigenspace,
-                       then use smallest prime q not dividing N to separate S *)
+                       then separate S using smallest prime q not dividing N with q^(k-1) >= 7
+                       (Deligne bound guarantees q^(k-1) - 1 > 2*q^((k-1)/2), so zero collision). *)
                     val cuspsList = allCusps n
                     val eisVecs = List.map (fn (pc, qc) =>
                       let
@@ -2239,10 +2552,11 @@ struct
                       Vector.fromList (List.map (fn v => Vector.sub (v, i)) eisVecs)))
                     val eis = matImageRat eisRaw
                     val dimE = RatMat.cols eis
+                    val qStart = if k = 2 then 7 else 2
                     fun findPrimeNotDiv q =
                       if n mod q <> 0 andalso Prime.isPrime (IntInf.fromInt q) then q
                       else findPrimeNotDiv (q + 1)
-                    val q = findPrimeNotDiv 2
+                    val q = findPrimeNotDiv qStart
                     val tq = heckePrimeOnSpace (m, q)
                     val tqE = restrictOp (tq, eis)
                     val pe = if dimE = 0 then RatPoly.one else RatMat.charPoly tqE
@@ -2462,11 +2776,15 @@ struct
                 outPlus @ outMinus
               end
           val bound = Int.max (10, sturmBoundGamma0 (#level m, #weight m))
-          (* Primes p not dividing N first, then primes dividing N *)
+          (* Primes p not dividing N first, then ALL primes dividing N *)
           val n = #level m
           val allPrimes = Vector.foldr op:: [] (Prime.primesInRange (i2, IntInf.fromInt bound))
-          val (goodP, badP) = List.partition (fn p => n mod IntInf.toInt p <> 0) allPrimes
-          val primeList = List.map IntInf.toInt (goodP @ badP)
+          val (goodP, badPInRange) = List.partition (fn p => n mod IntInf.toInt p <> 0) allPrimes
+          val {factors = nFactors, ...} = FactorInt.factorInt (IntInf.fromInt n)
+          val extraBadP =
+            List.foldr (fn ((pInf, _), acc) =>
+              if IntInf.> (pInf, IntInf.fromInt bound) then pInf :: acc else acc) [] nFactors
+          val primeList = List.map IntInf.toInt (goodP @ badPInRange @ extraBadP)
 
           fun refineList ([], parts) = parts
             | refineList (p :: ps, parts) =
@@ -2541,6 +2859,10 @@ struct
 
   fun fromHecke (m : space, constraints : (int * IntPoly.t) list) : subspace =
     let
+      val () = List.app (fn (p, _) =>
+        if p < 1 then
+          MathError.raiseError (MathError.Domain, "ModSym.fromHecke", "Hecke index must be >= 1")
+        else ()) constraints
       val d = dim m
       fun loop ([], v) = v
         | loop ((p, poly) :: rest, v) =
@@ -2564,6 +2886,8 @@ struct
   fun qExpansion (m : space, sub : subspace, maxTerms : int) : RatPoly.t vector =
     if maxTerms < 0 then
       MathError.raiseError (MathError.Domain, "ModSym.qExpansion", "maxTerms must be >= 0")
+    else if maxTerms > maxTermsBudget then
+      MathError.raiseError (MathError.Budget, "ModSym.qExpansion", "maxTerms exceeds q-expansion budget")
     else
       let
         val b = checkSubspace (m, sub, "ModSym.qExpansion")
@@ -2648,11 +2972,18 @@ struct
                     if PolyFactor.isIrreducibleRat cpTp then (tp, cpTp)
                     else
                       let
-                        val cand = RatMat.add (RatMat.scale (r2, curMat), tp)
-                        val cpCand = RatMat.charPoly cand
+                        fun tryCoeffs [] =
+                              findPrim (ps, RatMat.add (RatMat.scale (r2, curMat), tp))
+                          | tryCoeffs (cInt :: cs) =
+                              let
+                                val cand = RatMat.add (RatMat.scale (Rational.fromInt cInt, curMat), tp)
+                                val cpCand = RatMat.charPoly cand
+                              in
+                                if PolyFactor.isIrreducibleRat cpCand then (cand, cpCand)
+                                else tryCoeffs cs
+                              end
                       in
-                        if PolyFactor.isIrreducibleRat cpCand then (cand, cpCand)
-                        else findPrim (ps, cand)
+                        tryCoeffs [1, 2, 3, 5, 7]
                       end
                   end
             val (primMat, minPoly) = findPrim (searchPrimes, RatMat.scale (r0, RatMat.identity d))
@@ -2737,54 +3068,59 @@ struct
       if d0 = 0 then #manin s
       else
         let
-          (* Project s onto M_0 (in case s was fromCusp, it lies in M_0), then project out E_0 via (T_p - (p^(k-1)+1)I) *)
-          val m0Space : space =
-            if #sign m = 0 then m
-            else
-              let
-                val (piv0, pivInv0) = findPivotsAndInv (#basisM0 m, w)
-              in
-                {
-                  level = n, weight = k, sign = 0, ct = ct,
-                  basisM0 = #basisM0 m,
-                  basisSignInM0 = RatMat.identity d0,
-                  basisFull = #basisM0 m,
-                  pivots = piv0,
-                  pivotInv = pivInv0,
-                  cuspCache = ref NONE,
-                  eisCache = ref NONE,
-                  newCache = ref NONE,
-                  fareyCache = ref NONE
-                }
+          val (eisM0, cuspM0, piv0, pivInv0) =
+            if #sign m = 0 then
+              let val (e, c) = computeEisAndCusp m in
+                (e, c, #pivots m, #pivotInv m)
               end
-          val (_, cuspM0) = computeEisAndCusp m0Space
-          val (eisM0, _) = computeEisAndCusp m0Space
-          val fullM0 =
-            let
-              val coords = valOf (maninToCoords (m0Space, #manin s))
-              val dimS = RatMat.cols cuspM0
-              val dimE = RatMat.cols eisM0
-            in
-              if dimS = 0 then Vector.tabulate (r, fn _ => vZero w)
-              else if dimE = 0 then #manin s
-              else
-                let
-                  val combSE = RatMat.fromRows (Vector.tabulate (d0, fn i =>
-                    Vector.tabulate (dimS + dimE, fn j =>
-                      if j < dimS then RatMat.sub (cuspM0, i, j)
-                      else RatMat.sub (eisM0, i, j - dimS))))
-                  val rhs = RatMat.fromRows (Vector.tabulate (d0, fn i =>
-                    Vector.fromList [Vector.sub (coords, i)]))
-                  val sol = expressInBasis (combSE, rhs)
-                  val sCoords = RatMat.mul (cuspM0, RatMat.fromRows (Vector.tabulate (dimS, fn i =>
-                    Vector.fromList [RatMat.sub (sol, i, 0)])))
-                  val maninVec = RatMat.mul (#basisM0 m, sCoords)
-                in
-                  unpackManin (r, w, Vector.tabulate (r * dv, fn i => RatMat.sub (maninVec, i, 0)))
-                end
-            end
+            else
+              case !(#m0CuspEisCache m) of
+                SOME cached => cached
+              | NONE =>
+                  let
+                    val (p0, pi0) = findPivotsAndInv (#basisM0 m, w)
+                    val m0Space : space = {
+                      level = n, weight = k, sign = 0, ct = ct,
+                      basisM0 = #basisM0 m,
+                      basisSignInM0 = RatMat.identity d0,
+                      basisFull = #basisM0 m,
+                      pivots = p0,
+                      pivotInv = pi0,
+                      cuspCache = ref NONE,
+                      eisCache = ref NONE,
+                      newCache = ref NONE,
+                      fareyCache = ref (!(#fareyCache m)),
+                      m0CuspEisCache = ref NONE
+                    }
+                    val (e, c) = computeEisAndCusp m0Space
+                    val res = (e, c, p0, pi0)
+                  in
+                    #m0CuspEisCache m := SOME res;
+                    res
+                  end
+          val dimS = RatMat.cols cuspM0
+          val dimE = RatMat.cols eisM0
         in
-          fullM0
+          if dimS = 0 then Vector.tabulate (r, fn _ => vZero w)
+          else if dimE = 0 then #manin s
+          else
+            let
+              val pivVals = Vector.tabulate (d0, fn i =>
+                let val (u, j) = Vector.sub (piv0, i)
+                in Vector.sub (Vector.sub (#manin s, u), j) end)
+              val coordsMat = RatMat.mul (pivInv0, RatMat.fromRows (Vector.tabulate (d0, fn i =>
+                Vector.fromList [Vector.sub (pivVals, i)])))
+              val combSE = RatMat.fromRows (Vector.tabulate (d0, fn i =>
+                Vector.tabulate (dimS + dimE, fn j =>
+                  if j < dimS then RatMat.sub (cuspM0, i, j)
+                  else RatMat.sub (eisM0, i, j - dimS))))
+              val sol = expressInBasis (combSE, coordsMat)
+              val sCoords = RatMat.mul (cuspM0, RatMat.fromRows (Vector.tabulate (dimS, fn i =>
+                Vector.fromList [RatMat.sub (sol, i, 0)])))
+              val maninVec = RatMat.mul (#basisM0 m, sCoords)
+            in
+              unpackManin (r, w, Vector.tabulate (r * dv, fn i => RatMat.sub (maninVec, i, 0)))
+            end
         end
     end
 
@@ -2923,6 +3259,11 @@ struct
     else
       let
         val dAbs = IntInf.abs d
+        val () =
+          if IntInf.> (dAbs, maxTwistDiscBudget) then
+            MathError.raiseError (MathError.Budget, "ModSym.twistedEval",
+              "twist discriminant exceeds budget")
+          else ()
         val dInt = IntInf.toInt dAbs
         fun loop (a, acc) =
           if a >= dInt then acc
@@ -2947,9 +3288,9 @@ struct
   fun computeExactEllScale (m : space, eMin : Ell.curve_q, psi : sym, wantPlus : bool) : Rational.t =
     let
       val nInf = IntInf.fromInt (#level m)
-      val prec = 128
-      val (omPlus, omMinus) = omegaPlusMinus (prec, eMin)
-      val om = if wantPlus then omPlus else omMinus
+      val precFast = 64
+      val (omPlusFast, omMinusFast) = omegaPlusMinus (precFast, eMin)
+      val omFast = if wantPlus then omPlusFast else omMinusFast
       fun findNonZeroTwist (k : int) : IntInf.int * Rational.t =
         if k >= 500 then
           MathError.raiseError (MathError.Domain, "ModSym.fromEll",
@@ -2967,19 +3308,47 @@ struct
                 else
                   let
                     val eTw = if dCand = i1 then eMin else Ell.twist (eMin, dCand)
-                    val lVal = #value (Ell.l1 prec (eTw, 0))
+                    val lVal64 = #value (Ell.l1 precFast (eTw, 0))
+                    val fastOpt =
+                      if RealBall.containsZero lVal64 then NONE
+                      else
+                        let
+                          val sqrtD = RealBall.sqrt precFast (RealBall.fromIntInf (IntInf.abs dCand))
+                          val lhs = RealBall.divide precFast (RealBall.mul precFast (sqrtD, lVal64), omFast)
+                          val ratioBall = RealBall.divide precFast (lhs, RealBall.fromRational precFast sv)
+                          val approxRat = BallAnalysis.bestAppr (ratioBall, IntInf.fromInt 1000000)
+                          val tightEnough =
+                            case RealBall.absAccuracyBits ratioBall of
+                              SOME bits => bits >= 48
+                            | NONE => false
+                        in
+                          if not (Rational.isZero approxRat) andalso tightEnough andalso
+                             RealBall.containsZero (RealBall.sub precFast (ratioBall, RealBall.fromRational precFast approxRat)) then
+                            SOME approxRat
+                          else NONE
+                        end
                   in
-                    if RealBall.containsZero lVal then findNonZeroTwist (k + 1)
-                    else
-                      let
-                        val sqrtD = RealBall.sqrt prec (RealBall.fromIntInf (IntInf.abs dCand))
-                        val lhs = RealBall.divide prec (RealBall.mul prec (sqrtD, lVal), om)
-                        val ratioBall = RealBall.divide prec (lhs, RealBall.fromRational prec sv)
-                        val approxRat = BallAnalysis.bestAppr (ratioBall, IntInf.fromInt 1000000)
-                      in
-                        if Rational.isZero approxRat then findNonZeroTwist (k + 1)
-                        else (dCand, approxRat)
-                      end
+                    case fastOpt of
+                      SOME r => (dCand, r)
+                    | NONE =>
+                        let
+                          val prec = 128
+                          val (omPlus, omMinus) = omegaPlusMinus (prec, eMin)
+                          val om = if wantPlus then omPlus else omMinus
+                          val lVal = #value (Ell.l1 prec (eTw, 0))
+                        in
+                          if RealBall.containsZero lVal then findNonZeroTwist (k + 1)
+                          else
+                            let
+                              val sqrtD = RealBall.sqrt prec (RealBall.fromIntInf (IntInf.abs dCand))
+                              val lhs = RealBall.divide prec (RealBall.mul prec (sqrtD, lVal), om)
+                              val ratioBall = RealBall.divide prec (lhs, RealBall.fromRational prec sv)
+                              val approxRat = BallAnalysis.bestAppr (ratioBall, IntInf.fromInt 1000000)
+                            in
+                              if Rational.isZero approxRat then findNonZeroTwist (k + 1)
+                              else (dCand, approxRat)
+                            end
+                        end
                   end
               end
             else findNonZeroTwist (k + 1)
@@ -2989,6 +3358,20 @@ struct
       approxRat
     end
 
+  fun conductorAsInt (cond : IntInf.int, oper : string) : int =
+    if IntInf.> (cond, maxManinVarsBudget) orelse IntInf.> (psiIndexInf cond, maxManinVarsBudget) then
+      MathError.raiseError (MathError.Budget, oper, "elliptic curve conductor exceeds modular symbol budget")
+    else
+      IntInf.toInt cond
+      handle Overflow =>
+        MathError.raiseError (MathError.Budget, oper, "elliptic curve conductor exceeds integer range")
+
+  fun extractEllCol (m : space, vEig : RatMat.t, oper : string) : Rational.t vector =
+    if RatMat.cols vEig <> 1 then
+      MathError.raiseError (MathError.Domain, oper, "failed to isolate unique 1-dimensional elliptic curve eigenspace")
+    else
+      Vector.tabulate (dim m, fn i => RatMat.sub (vEig, i, 0))
+
   fun fromEll (e : Ell.curve_q, sign : int) : space * sym =
     if sign <> ~1 andalso sign <> 0 andalso sign <> 1 then
       MathError.raiseError (MathError.Domain, "ModSym.fromEll", "sign must be ~1, 0, or 1")
@@ -2996,19 +3379,19 @@ struct
       let
         val (eMin, _) = Ell.minimalModel e
         val gr = Ell.globalRed eMin
-        val n = IntInf.toInt (#conductor gr)
+        val n = conductorAsInt (#conductor gr, "ModSym.fromEll")
         val m = init {level = n, weight = 2, sign = sign}
       in
         if sign = 0 then
           let
             val mPlus = init {level = n, weight = 2, sign = 1}
             val vPlus = locateEllEigenspace (mPlus, eMin)
-            val psiPlus = makePrimitiveSym (mPlus, Vector.tabulate (dim mPlus, fn i => RatMat.sub (vPlus, i, 0)))
+            val psiPlus = makePrimitiveSym (mPlus, extractEllCol (mPlus, vPlus, "ModSym.fromEll"))
             val cPlus = computeExactEllScale (mPlus, eMin, psiPlus, true)
             val phiPlus = scaleSym (cPlus, psiPlus)
             val mMinus = init {level = n, weight = 2, sign = ~1}
             val vMinus = locateEllEigenspace (mMinus, eMin)
-            val psiMinus = makePrimitiveSym (mMinus, Vector.tabulate (dim mMinus, fn i => RatMat.sub (vMinus, i, 0)))
+            val psiMinus = makePrimitiveSym (mMinus, extractEllCol (mMinus, vMinus, "ModSym.fromEll"))
             val cMinus = computeExactEllScale (mMinus, eMin, psiMinus, false)
             val phiMinus = scaleSym (cMinus, psiMinus)
             val comb = Vector.tabulate (#numCosets (#ct m), fn u =>
@@ -3019,7 +3402,7 @@ struct
         else
           let
             val vEig = locateEllEigenspace (m, eMin)
-            val psi = makePrimitiveSym (m, Vector.tabulate (dim m, fn i => RatMat.sub (vEig, i, 0)))
+            val psi = makePrimitiveSym (m, extractEllCol (m, vEig, "ModSym.fromEll"))
             val cScale = computeExactEllScale (m, eMin, psi, sign = 1)
           in
             (m, scaleSym (cScale, psi))
@@ -3031,15 +3414,15 @@ struct
     let
       val (eMin, _) = Ell.minimalModel e
       val gr = Ell.globalRed eMin
-      val n = IntInf.toInt (#conductor gr)
+      val n = conductorAsInt (#conductor gr, "ModSym.ellWeilCurve")
       val mPlus = init {level = n, weight = 2, sign = 1}
       val mMinus = init {level = n, weight = 2, sign = ~1}
       val vPlus = locateEllEigenspace (mPlus, eMin)
-      val psiPlus = makePrimitiveSym (mPlus, Vector.tabulate (dim mPlus, fn i => RatMat.sub (vPlus, i, 0)))
+      val psiPlus = makePrimitiveSym (mPlus, extractEllCol (mPlus, vPlus, "ModSym.ellWeilCurve"))
       val cPlus = computeExactEllScale (mPlus, eMin, psiPlus, true)
       val phiPlus = scaleSym (cPlus, psiPlus)
       val vMinus = locateEllEigenspace (mMinus, eMin)
-      val psiMinus = makePrimitiveSym (mMinus, Vector.tabulate (dim mMinus, fn i => RatMat.sub (vMinus, i, 0)))
+      val psiMinus = makePrimitiveSym (mMinus, extractEllCol (mMinus, vMinus, "ModSym.ellWeilCurve"))
       val cMinus = computeExactEllScale (mMinus, eMin, psiMinus, false)
       val phiMinus = scaleSym (cMinus, psiMinus)
       (* Compute H_1(X_0(N), Z) cycles from Kulkarni Farey polygon *)
@@ -3371,7 +3754,7 @@ struct
     in
       Array.tabulate (mLim, fn n =>
         let val row = Array.sub (intMat, n) in
-          Array.tabulate (mLim, fn r => Padic.fromInt (f, Array.sub (row, r), wp))
+          Array.tabulate (mLim, fn r => padicFromModInt (f, Array.sub (row, r), wp))
         end)
     end
 
@@ -3668,6 +4051,8 @@ struct
     ec : ext_ctx,
     alpha : qp_ext,
     ap : Rational.t,
+    slope2 : int,
+    convPrec : int,
     edgeVals : dist vector (* length = numEdges(fdNp) *)
   }
 
@@ -3676,6 +4061,9 @@ struct
   type padic_moments_rec = {
     ctx : padic_ctx,
     ec : ext_ctx,
+    alpha : qp_ext,
+    slope2 : int,
+    convPrec : int,
     twistDisc : IntInf.int,
     (* Branch distributions: for odd p, a = 1..p-1 (length p-1); for p=2, a in {1, 3} (length 2) *)
     branches : (IntInf.int * dist) vector
@@ -3693,6 +4081,52 @@ struct
       loop (i1, 0)
     end
 
+  fun extMinValOpt (a : qp_ext) : int option =
+    case a of
+      Qp1 x => if Padic.isZero x then NONE else SOME (Padic.valuation x)
+    | Qp2 (x0, x1) =>
+        (case (Padic.isZero x0, Padic.isZero x1) of
+          (true, true) => NONE
+        | (false, true) => SOME (Padic.valuation x0)
+        | (true, false) => SOME (Padic.valuation x1)
+        | (false, false) => SOME (Int.min (Padic.valuation x0, Padic.valuation x1)))
+
+  fun extZeroMod (a : qp_ext, prec : int) : bool =
+    case a of
+      Qp1 x => Padic.isZero x orelse Padic.valuation x >= prec
+    | Qp2 (x0, x1) =>
+        (Padic.isZero x0 orelse Padic.valuation x0 >= prec) andalso
+        (Padic.isZero x1 orelse Padic.valuation x1 >= prec)
+
+  fun extCapAbsPrec (ec : ext_ctx, a : qp_ext, absP : int) : qp_ext =
+    let
+      val f = #field ec
+      val zCap = Padic.zero (f, absP)
+    in
+      case a of
+        Qp1 x => Qp1 (Padic.add (f, x, zCap))
+      | Qp2 (x0, x1) => Qp2 (Padic.add (f, x0, zCap), Padic.add (f, x1, zCap))
+    end
+
+  fun branchesMinVal (branches : (IntInf.int * dist) vector) : int =
+    let
+      val minV = ref 0
+      val () = Vector.app (fn (_, d) =>
+        Vector.app (fn q =>
+          case extMinValOpt q of
+            SOME v => if v < !minV then minV := v else ()
+          | NONE => ()) d) branches
+    in
+      !minV
+    end
+
+  fun momLossFor (p : IntInf.int, slope2 : int) : int =
+    if p = i2 then slope2 else (slope2 + 1) div 2
+
+  fun lTailBound (p : IntInf.int, mLim : int) : int =
+    if p = i2 then mLim
+    else mLim - vpFact (mLim, p)
+
   fun padicInit (m : space, p : IntInf.int, relPrec : int, slopeOpt : int option) : padic_ctx =
     if not (Prime.isPrime p) then
       MathError.raiseError (MathError.NotPrime, "ModSym.padicInit", "p must be prime")
@@ -3700,13 +4134,31 @@ struct
       MathError.raiseError (MathError.Precision, "ModSym.padicInit", "relPrec must be >= 1")
     else if (case slopeOpt of SOME s => s < 0 | NONE => false) then
       MathError.raiseError (MathError.Domain, "ModSym.padicInit", "slope bound must be >= 0")
+    else if IntInf.> (p, maxCosetsBudget) then
+      MathError.raiseError (MathError.Budget, "ModSym.padicInit",
+        "prime exceeds p-adic modular symbol coset budget")
     else
       let
+        val nInf = IntInf.fromInt (#level m)
+        val levelNpInf = if IntInf.mod (nInf, p) = i0 then nInf else IntInf.* (nInf, p)
+        val () =
+          if IntInf.> (levelNpInf, maxCosetsBudget) orelse
+             IntInf.> (psiIndexInf levelNpInf, maxCosetsBudget) then
+            MathError.raiseError (MathError.Budget, "ModSym.padicInit",
+              "p-stabilized level exceeds modular symbol coset budget")
+          else ()
         val field = Padic.makeField p
         val pInt = IntInf.toInt p
-        val n = #level m
-        val levelNp = if n mod pInt = 0 then n else n * pInt
-        val mMoments = Int.max (relPrec + relPrec div Int.max (1, pInt - 1) + ceilLogP (relPrec + 4, p) + 2, 5)
+        val levelNp = IntInf.toInt levelNpInf
+        val w = #weight m - 2
+        val mMoments =
+          Int.max (w + 3,
+            w + relPrec + relPrec div Int.max (1, pInt - 1) + ceilLogP (relPrec + 4, p) + 2)
+        val () =
+          if mMoments > maxMomentsBudget then
+            MathError.raiseError (MathError.Budget, "ModSym.padicInit",
+              "requested p-adic precision exceeds moment budget")
+          else ()
         val workPrec = relPrec + ceilLogP (mMoments + 2, p) + 5
         val ctNp = buildCosetTable levelNp
         val fdNp = computeFareyData levelNp
@@ -3736,7 +4188,6 @@ struct
       val p = #p ctx
       val pInt = IntInf.toInt p
       val f = #field ctx
-      val wp = #workPrec ctx
       val mLim = #mMoments ctx
       val () =
         if #level eigSym <> n orelse #weight eigSym <> k then
@@ -3783,82 +4234,196 @@ struct
               if verify 0 then apCand
               else MathError.raiseError (MathError.Domain, "ModSym.toOms", "symbol is not a Hecke eigensymbol for T_p")
             end
-      (* 2. Solve alpha^2 - ap * alpha + p^(k-1) = 0 (or alpha = ap if p | N) *)
-      val (ec, alpha) : ext_ctx * qp_ext =
+      (* 2. Solve alpha^2 - ap * alpha + p^(k-1) = 0 (or alpha = ap if p | N) and determine slope *)
+      val pk1Inf = powInf (p, k - 1)
+      fun henselAlpha (wpTarget : int) : Padic.t =
+        let
+          val wpH = wpTarget + 2
+          val apP = Padic.fromRat (f, ap, wpH)
+          val pk1P = Padic.fromInt (f, pk1Inf, wpH)
+          val twoP = Padic.fromInt (f, i2, wpH)
+          fun log2Steps (x, acc) = if x <= 1 then acc else log2Steps ((x + 1) div 2, acc + 1)
+          val steps = log2Steps (wpH, 3)
+          fun go (aCur, iter) =
+            if iter <= 0 then aCur
+            else
+              let
+                val fx = Padic.add (f, Padic.sub (f, Padic.mul (f, aCur, aCur), Padic.mul (f, apP, aCur)), pk1P)
+                val dfx = Padic.sub (f, Padic.mul (f, twoP, aCur), apP)
+              in
+                go (Padic.sub (f, aCur, Padic.divF (f, fx, dfx)), iter - 1)
+              end
+        in
+          capRelPrec (f, go (apP, steps), wpTarget)
+        end
+      val (isExt, slope2, computeAlphaPadic) : bool * int * (int -> Padic.t) =
         if n mod pInt = 0 then
           if Rational.isZero ap then
             MathError.raiseError (MathError.Domain, "ModSym.toOms", "critical/zero U_p eigenvalue")
           else
             let
-              val ec0 : ext_ctx = {field = f, p = p, workPrec = wp, isExt = false,
-                                   tr = Padic.zero (f, wp), norm = Padic.zero (f, wp)}
+              val vAp = case valRat (ap, p) of SOME v => v | NONE => 0
             in
-              (ec0, extFromRat (ec0, ap))
+              if vAp < 0 then
+                MathError.raiseError (MathError.Domain, "ModSym.toOms", "a_p is not p-integral")
+              else
+                (false, 2 * vAp, fn wpTarget => Padic.fromRat (f, ap, wpTarget))
             end
         else
           let
-            val apP = Padic.fromRat (f, ap, wp)
-            val pk1 = Padic.fromInt (f, powInf (p, k - 1), wp)
-            val discP = Padic.sub (f, Padic.mul (f, apP, apP), Padic.mul (f, Padic.fromInt (f, i4, wp), pk1))
-            val apVal = Padic.valuation apP
+            val apValOpt = valRat (ap, p)
+            val () =
+              case apValOpt of
+                SOME v =>
+                  if v < 0 then
+                    MathError.raiseError (MathError.Domain, "ModSym.toOms", "a_p is not p-integral")
+                  else ()
+              | NONE => ()
+            val discRat = Rational.- (Rational.* (ap, ap), Rational.fromIntInf (IntInf.* (i4, pk1Inf)))
           in
-            if apVal < 0 then
-              MathError.raiseError (MathError.Domain, "ModSym.toOms", "a_p is not p-integral")
-            else if apVal = 0 andalso p > i2 then
-              (* Ordinary odd prime: Hensel lift alpha = ap mod p *)
+            if Rational.isZero discRat then
               let
-                fun hensel (aCur, iter) =
-                  if iter <= 0 then aCur
-                  else
-                    let
-                      val fx = Padic.add (f, Padic.sub (f, Padic.mul (f, aCur, aCur), Padic.mul (f, apP, aCur)), pk1)
-                      val dfx = Padic.sub (f, Padic.mul (f, Padic.fromInt (f, i2, wp), aCur), apP)
-                    in
-                      hensel (Padic.sub (f, aCur, Padic.divF (f, fx, dfx)), iter - 1)
-                    end
-                val alphaP = hensel (apP, wp + 4)
-                val ec0 : ext_ctx = {field = f, p = p, workPrec = wp, isExt = false,
-                                     tr = Padic.zero (f, wp), norm = Padic.zero (f, wp)}
+                val halfAp = Rational./ (ap, Rational.fromInt 2)
+                val vHalf = case valRat (halfAp, p) of SOME v => v | NONE => 0
               in
-                (ec0, Qp1 alphaP)
+                (false, 2 * vHalf, fn wpTarget => Padic.fromRat (f, halfAp, wpTarget))
               end
+            else if apValOpt = SOME 0 andalso IntInf.> (p, i2) then
+              (false, 0, henselAlpha)
             else
-              case Padic.sqrtOpt (f, discP) of
-                SOME sq =>
+              case Padic.sqrtOpt (f, Padic.fromRat (f, discRat, 6)) of
+                SOME _ =>
                   let
-                    val twoP = Padic.fromInt (f, i2, wp)
-                    val r1 = Padic.divF (f, Padic.add (f, apP, sq), twoP)
-                    val r2 = Padic.divF (f, Padic.sub (f, apP, sq), twoP)
-                    val alphaP = if Padic.valuation r1 <= Padic.valuation r2 then r1 else r2
-                    val ec0 : ext_ctx = {field = f, p = p, workPrec = wp, isExt = false,
-                                         tr = Padic.zero (f, wp), norm = Padic.zero (f, wp)}
+                    fun quadAlpha (wpTarget : int) : Padic.t =
+                      let
+                        val wpQ = wpTarget + 6
+                        val apP = Padic.fromRat (f, ap, wpQ)
+                        val discP = Padic.fromRat (f, discRat, wpQ)
+                        val sq = valOf (Padic.sqrtOpt (f, discP))
+                        val twoP = Padic.fromInt (f, i2, wpQ)
+                        val r1 = Padic.divF (f, Padic.add (f, apP, sq), twoP)
+                        val r2 = Padic.divF (f, Padic.sub (f, apP, sq), twoP)
+                        val best = if Padic.valuation r1 <= Padic.valuation r2 then r1 else r2
+                      in
+                        capRelPrec (f, best, wpTarget)
+                      end
+                    val vRoot = Padic.valuation (quadAlpha 8)
                   in
-                    (ec0, Qp1 alphaP)
+                    (false, 2 * vRoot, quadAlpha)
                   end
               | NONE =>
-                  let
-                    val ec2 : ext_ctx = {field = f, p = p, workPrec = wp, isExt = true,
-                                         tr = apP, norm = pk1}
-                    val alpha2 = Qp2 (Padic.zero (f, wp), Padic.fromInt (f, i1, wp))
-                  in
-                    (ec2, alpha2)
-                  end
+                  (true, k - 1, fn wpTarget => Padic.zero (f, wpTarget))
           end
-      (* Validate slopeOpt: PARI/GP v_p(alpha) <= s *)
+      (* Reject critical or excessive slope and validate slopeOpt (v_p(alpha) <= s) *)
       val () =
-        case #slopeOpt ctx of
-          NONE => ()
-        | SOME s =>
-            if s < 0 then
-              MathError.raiseError (MathError.Domain, "ModSym.toOms", "slope bound must be >= 0")
-            else if #isExt ec then
-              if k - 1 > 2 * s then
+        if slope2 >= 2 * (k - 1) then
+          MathError.raiseError (MathError.Domain, "ModSym.toOms", "symbol has critical or excessive slope")
+        else
+          case #slopeOpt ctx of
+            NONE => ()
+          | SOME s =>
+              if s < 0 then
+                MathError.raiseError (MathError.Domain, "ModSym.toOms", "slope bound must be >= 0")
+              else if slope2 > 2 * s then
                 MathError.raiseError (MathError.Domain, "ModSym.toOms", "symbol slope exceeds bound")
               else ()
-            else if Padic.valuation (extProj0 alpha) > s then
-              MathError.raiseError (MathError.Domain, "ModSym.toOms", "symbol slope exceeds bound")
-            else ()
-      (* 3. Evaluate p-stabilized classical symbol phi_alpha on Farey edge [a, b] *)
+
+      (* 3. Probe best generator for w+1 moment boundary lifting and size working precision *)
+      val fdNp = #fdNp ctx
+      val levelNp = #levelNp ctx
+      val edgesNp = #edges fdNp
+      val numENp = Vector.length edgesNp
+      val ctNp = #ctNp ctx
+      val genInfoNp = #genInfo fdNp
+      val bestGenProbe : (int * int * int) option =
+        if levelNp >= 2 andalso w + 1 < mLim then
+          let
+            val nMom = w + 1
+            val maxCol = Int.min (mLim - 1, w + 6)
+            val wpProbe = Int.max (16, #relPrec ctx + 6)
+            val pPowProbe = powInf (p, wpProbe)
+            fun scanGen (gi, bestOpt) =
+              if gi >= Vector.length genInfoNp then bestOpt
+              else
+                let
+                  val (_, g, ord) = Vector.sub (genInfoNp, gi)
+                  val h = if ord = 0 then matInvSl2 g else g
+                  val intMat = distActionMatInt (p, wpProbe, w, maxCol + 1, h)
+                  val row = Array.sub (intMat, nMom)
+                  fun scanCol (rIdx, curBest) =
+                    if rIdx > maxCol then curBest
+                    else
+                      let
+                        val rawEntry = Array.sub (row, rIdx)
+                        val cInt =
+                          modPos (if rIdx = nMom then IntInf.- (i1, rawEntry) else IntInf.~ rawEntry, pPowProbe)
+                      in
+                        if cInt = i0 then scanCol (rIdx + 1, curBest)
+                        else
+                          let
+                            val v = valInf (cInt, p)
+                            val nextBest =
+                              case curBest of
+                                NONE => SOME (gi, rIdx, v)
+                              | SOME (_, br, bv) =>
+                                  if v < bv orelse (v = bv andalso rIdx < br) then SOME (gi, rIdx, v)
+                                  else curBest
+                          in
+                            scanCol (rIdx + 1, nextBest)
+                          end
+                      end
+                in
+                  scanGen (gi + 1, scanCol (nMom, bestOpt))
+                end
+          in
+            scanGen (0, NONE)
+          end
+        else NONE
+      val vSymDen =
+        let
+          val maxDenV = ref 0
+          val () = Vector.app (fn v =>
+            Vector.app (fn q =>
+              case valRat (q, p) of
+                SOME vq => if ~vq > !maxDenV then maxDenV := ~vq else ()
+              | NONE => ()) v) (#manin eigSym)
+        in
+          !maxDenV
+        end
+      val vpBest = case bestGenProbe of SOME (_, _, v) => v | NONE => 0
+      val vpEll = if p = i2 orelse p = i3 then 1 else 0
+      val momLoss = momLossFor (p, slope2)
+      val convPrec = #relPrec ctx + momLoss + ceilLogP (#relPrec ctx + 2, p) + 3
+      val gain2 = 2 * (k - 1) - slope2
+      val initLossBound =
+        vSymDen + vpFact (w, p) + ceilLogP (mLim, p) + vpBest + vpEll +
+        (if isExt then k - 1 else (slope2 + 1) div 2) + 2
+      val numItersBound = (2 * (convPrec + initLossBound) + gain2 - 1) div gain2 + 3
+      val iterLossBound = (numItersBound * slope2 + 1) div 2
+      val wp = Int.max (#workPrec ctx, convPrec + initLossBound + iterLossBound + (if isExt then k - 1 else 0) + 4)
+      val (ec, alpha) : ext_ctx * qp_ext =
+        if isExt then
+          let
+            val ec2 : ext_ctx = {
+              field = f, p = p, workPrec = wp, isExt = true,
+              tr = Padic.fromRat (f, ap, wp),
+              norm = Padic.fromInt (f, pk1Inf, wp)
+            }
+            val alpha2 = Qp2 (Padic.zero (f, wp), Padic.fromInt (f, i1, wp))
+          in
+            (ec2, alpha2)
+          end
+        else
+          let
+            val ec0 : ext_ctx = {
+              field = f, p = p, workPrec = wp, isExt = false,
+              tr = Padic.zero (f, wp), norm = Padic.zero (f, wp)
+            }
+          in
+            (ec0, Qp1 (computeAlphaPadic wp))
+          end
+
+      (* 4. Evaluate p-stabilized classical symbol phi_alpha on Farey edges and build initial lift *)
       val ctN = #ct m
       val maninN = #manin eigSym
       val invAlpha = extInv (ec, alpha)
@@ -3866,14 +4431,14 @@ struct
       fun evalPhiAlpha (aOpt : Rational.t option, bOpt : Rational.t option) : vpoly * qp_ext vector =
         let
           val v1 = evalManinPath (ctN, w, maninN, aOpt, bOpt)
-          fun toExtVec (v : vpoly) = Vector.map (fn r => extFromRat (ec, r)) v
+          fun toExtVec (v : vpoly) = Vector.map (fn q => extFromRat (ec, q)) v
         in
           if n mod pInt = 0 then
             (v1, toExtVec v1)
           else
             let
               fun mulP NONE = NONE
-                | mulP (SOME r) = SOME (Rational.* (Rational.fromIntInf pInf, r))
+                | mulP (SOME q) = SOME (Rational.* (Rational.fromIntInf pInf, q))
               val vOld = evalManinPath (ctN, w, maninN, mulP aOpt, mulP bOpt)
               val alphaInf : sl2 = {u00 = pInf, u01 = i0, u10 = i0, u11 = i1}
               val vOldAct = vActAdj (w, alphaInf, vOld)
@@ -3885,17 +4450,6 @@ struct
               (v1, combined)
             end
         end
-      (* 4. Lift phi_alpha to initial D_{k-2}/Fil^M cocycle on Farey edges of Gamma_0(levelNp) *)
-      val fdNp = #fdNp ctx
-      val levelNp = #levelNp ctx
-      val edgesNp = #edges fdNp
-      val numENp = Vector.length edgesNp
-      val ctNp = #ctNp ctx
-      val polyNp = #poly fdNp
-      (* Precompute classical moments m_0..m_{w}:
-         phi_alpha = sum_{j=0}^w c_j X^{w-j} Y^j (wait: in vpoly, coeff j is X^j Y^{w-j}!
-         And specialization of mu is int (X + z Y)^w dmu(z) = sum_{j=0}^w binom(w, j) m_{w-j} X^j Y^{w-j}
-         so c_j = binom(w, j) * m_{w-j} => m_r = c_{w-r} / binom(w, r)!) *)
       fun classicalToDist (coeffs : qp_ext vector) : dist =
         Vector.tabulate (mLim, fn rIdx =>
           if rIdx <= w then
@@ -3912,24 +4466,46 @@ struct
         in
           classicalToDist clsCoeffs
         end)
+      (* Fast action of g in Gamma_0(N') on a classical initial distribution supported on 0..w *)
+      fun distActClassical (g : sl2, mu : dist) : dist =
+        if w > 0 then distAct (ec, w, g, mu)
+        else
+          let
+            val mu0 = Vector.sub (mu, 0)
+          in
+            if extIsZero mu0 then Vector.tabulate (mLim, fn _ => extZero ec)
+            else if #u01 g = i0 then
+              Vector.tabulate (mLim, fn idx => if idx = 0 then mu0 else extZero ec)
+            else
+              let
+                val step = Padic.fromRat (f, Rational.make (#u01 g, #u11 g), wp)
+                val out = Array.array (mLim, extZero ec)
+                val () = Array.update (out, 0, mu0)
+                fun fill (idx, curP) =
+                  if idx >= mLim then ()
+                  else
+                    (Array.update (out, idx, extScalePadic (ec, curP, mu0));
+                     if idx + 1 < mLim then fill (idx + 1, Padic.mul (f, curP, step)) else ())
+              in
+                if mLim > 1 then fill (1, step) else ();
+                Array.vector out
+              end
+          end
       (* Enforce paired & elliptic constraints on initial lift *)
-      val genInfoNp = #genInfo fdNp
       val () = Vector.app (fn (ei, g, ord) =>
         if ord = 2 then
-          (* (1 - g) / 2 *)
           let
             val mu = Array.sub (edgeArr, ei)
-            val gMu = distAct (ec, w, g, mu)
+            val gMu = distActClassical (g, mu)
             val half = extFromRat (ec, Rational.make (i1, i2))
           in
             Array.update (edgeArr, ei, distScale (ec, half, distSub (ec, mu, gMu)))
           end
         else if ord = 3 then
-          (* (2 - g - g^2) / 3 *)
           let
             val mu = Array.sub (edgeArr, ei)
-            val gMu = distAct (ec, w, g, mu)
-            val g2Mu = distAct (ec, w, g, gMu)
+            val gMu = distActClassical (g, mu)
+            val g2Mu = distActClassical (matMul (g, g), mu)
             val third = extFromRat (ec, Rational.make (i1, i3))
             val num = distSub (ec, distScale (ec, extFromInt (ec, i2), mu), distAdd (ec, gMu, g2Mu))
           in
@@ -3938,21 +4514,14 @@ struct
         else
           case #kind (Vector.sub (edgesNp, ei)) of
             EdgePaired (ej, _) =>
-              (* g maps e_ei -> -e_ej, so Phi(e_ej) = -g^-1 . Phi(e_ei) (wait: e_ej = -g^-1 e_ei or -g e_ei?
-                 Recall g_i = M_i S^-1 M_j^-1 => g_i M_j S = M_i => g_i(-e_j) = e_i => -g_i(e_j) = e_i => g_i^-1(e_i) = -e_j!
-                 Let's check: for e_0=[1,oo], e_1=[oo,0], g_0=T, T(e_1)=[1, oo]? No, T([oo,0])=[oo,1]=-e_0, so -T(e_1)=e_0!) *)
               let
                 val muI = Array.sub (edgeArr, ei)
                 val gInv = matInvSl2 g
               in
-                Array.update (edgeArr, ej, distScale (ec, extFromInt (ec, IntInf.fromInt (~1)), distAct (ec, w, gInv, muI)))
+                Array.update (edgeArr, ej, distScale (ec, extFromInt (ec, IntInf.fromInt (~1)), distActClassical (gInv, muI)))
               end
           | _ => ()) genInfoNp
-      (* Fix boundary relation sum_{ei in polygon} Phi(e_ei) = 0 in moments w+1 .. mLim-1!
-         Recall around the boundary of P, the polygon edges e_0..e_{numENp-1} form a closed cycle!
-         Specifically, sum_{ei} Phi(e_ei) MUST equal 0 in D_w!
-         And changing Phi(e_{gen_r}) by nu changes Phi(e_{partner}) by -g_r^-1 . nu,
-         so total boundary changes by (1 - g_r^-1) . nu (or (1 - g) for paired)! *)
+      (* Fix boundary relation sum_{ei} Phi(e_ei) = 0 in moments w+1 .. mLim-1 *)
       val boundarySum =
         let
           fun sumEdges i acc =
@@ -3961,68 +4530,47 @@ struct
         in
           sumEdges 0 (Vector.tabulate (mLim, fn _ => extZero ec))
         end
-      (* Moment w+1 (e.g. moment 1 when k=2) adjustment via a paired generator e_k (k >= 1) with smallest v_p(1 - a^{w+1}/d) *)
       val deltaRef = ref boundarySum
       val () =
         if w + 1 < mLim then
           let
             val nMom = w + 1
-            (* Find best generator ei with non-zero coefficient of m_{w+1} in (1 - g_i^-1) *)
-            fun findBestGen (gi, bestOpt) =
-              if gi >= Vector.length genInfoNp then bestOpt
-              else
-                let val (ei, g, ord) = Vector.sub (genInfoNp, gi) in
-                  if ord <> 0 orelse levelNp = 1 then findBestGen (gi + 1, bestOpt)
-                  else
-                    let
-                      val gInv = matInvSl2 g
-                      val gInvMat = distActionMat (ec, w, mLim, gInv)
-                      (* Coefficient of m_{w+1} in (1 - g^-1) is 1 - gInvMat[w+1][w+1] *)
-                      val cDiag = Padic.sub (f, Padic.fromInt (f, i1, wp), Array.sub (Array.sub (gInvMat, nMom), nMom))
-                    in
-                      if Padic.isZero cDiag then findBestGen (gi + 1, bestOpt)
-                      else
-                        let val v = Padic.valuation cDiag in
-                          case bestOpt of
-                            NONE => findBestGen (gi + 1, SOME (ei, g, gInv, cDiag, v))
-                          | SOME (_, _, _, _, bv) =>
-                              if v < bv then findBestGen (gi + 1, SOME (ei, g, gInv, cDiag, v))
-                              else findBestGen (gi + 1, bestOpt)
-                        end
-                    end
-                end
+            val dMom = Vector.sub (!deltaRef, nMom)
           in
-            case findBestGen (0, NONE) of
-              NONE => ()
-            | SOME (ei, _, gInv, cDiag, _) =>
-                let
-                  val dMom = Vector.sub (!deltaRef, nMom)
-                in
-                  if not (extIsZero dMom) then
-                    let
-                      val cDiagExt = if #isExt ec then Qp2 (cDiag, Padic.zero (f, wp)) else Qp1 cDiag
-                      val nuVal = extDiv (ec, extNeg (ec, dMom), cDiagExt)
-                      val nuVec = Vector.tabulate (mLim, fn idx => if idx = nMom then nuVal else extZero ec)
-                      val gInvNu = distAct (ec, w, gInv, nuVec)
-                      val diff = distSub (ec, nuVec, gInvNu)
-                    in
-                      Array.update (edgeArr, ei, distAdd (ec, Array.sub (edgeArr, ei), nuVec));
-                      (case #kind (Vector.sub (edgesNp, ei)) of
-                        EdgePaired (ej, _) =>
-                          Array.update (edgeArr, ej, distSub (ec, Array.sub (edgeArr, ej), gInvNu))
-                      | _ => ());
-                      deltaRef := distAdd (ec, !deltaRef, diff)
-                    end
-                  else ()
-                end
+            if extIsZero dMom then ()
+            else
+              case bestGenProbe of
+                NONE =>
+                  MathError.raiseError (MathError.Domain, "ModSym.toOms",
+                    "unable to lift moment w+1 boundary relation")
+              | SOME (bestGi, rIdx, _) =>
+                  let
+                    val (ei, g, ord) = Vector.sub (genInfoNp, bestGi)
+                    val h = if ord = 0 then matInvSl2 g else g
+                    val hMat = distActionMat (ec, w, mLim, h)
+                    val cDiag =
+                      if rIdx = nMom then
+                        Padic.sub (f, Padic.fromInt (f, i1, wp), Array.sub (Array.sub (hMat, nMom), nMom))
+                      else
+                        Padic.neg (f, Array.sub (Array.sub (hMat, nMom), rIdx))
+                    val cDiagExt = if #isExt ec then Qp2 (cDiag, Padic.zero (f, wp)) else Qp1 cDiag
+                    val nuVal = extDiv (ec, extNeg (ec, dMom), cDiagExt)
+                    val nuVec = Vector.tabulate (mLim, fn idx => if idx = rIdx then nuVal else extZero ec)
+                    val hNu = distApplyPadicMat (ec, hMat, nuVec)
+                    val diff = distSub (ec, nuVec, hNu)
+                  in
+                    if ord = 0 then
+                      (Array.update (edgeArr, ei, distAdd (ec, Array.sub (edgeArr, ei), nuVec));
+                       case #kind (Vector.sub (edgesNp, ei)) of
+                         EdgePaired (ej, _) =>
+                           Array.update (edgeArr, ej, distSub (ec, Array.sub (edgeArr, ej), hNu))
+                       | _ => ())
+                    else
+                      Array.update (edgeArr, ei, distAdd (ec, Array.sub (edgeArr, ei), diff));
+                    deltaRef := distAdd (ec, !deltaRef, diff)
+                  end
           end
         else ()
-      (* Moments w+2 .. mLim-1 adjustment via T = g_0 on e_0/e_1:
-         Note e_0 = [1, oo], e_1 = [oo, 0], g_0 = T maps e_1 -> -e_0 (or g_1 = T^-1 maps e_0 -> -e_1).
-         Adding nu (supported at moment r) to e_0 changes boundary by (1 - T) . nu (wait: check!).
-         For T = [1, 1; 0, 1], T . z^n = (z + 1)^n, so ((1 - T) nu)(z^n) = - sum_{r < n} binom(n, r) nu_r.
-         Wait: in e_0/e_1, e_0 = [1, oo] and e_1 = [oo, 0], and T(oo, 0) = (oo, 1) = -e_0, so e_0 + e_1 = (1 - T) e_1!
-         Adding nu to e_1 and -T . nu to e_0 changes (e_0 + e_1) by (1 - T) nu, whose (r+1)-th moment is -(r+1)*nu_r! *)
       val () =
         if levelNp >= 2 andalso w + 2 < mLim then
           let
@@ -4032,7 +4580,6 @@ struct
               else
                 let
                   val rIdx = nMom - 1
-                  (* delta[nMom] - sum_{j < rIdx} binom(nMom, j) nu_j = (nMom) * nu_{rIdx} *)
                   fun sumPrev (j, acc) =
                     if j >= rIdx then acc
                     else
@@ -4053,30 +4600,29 @@ struct
           end
         else ()
 
-      (* 5. Precompute U_p action combs + hashed h matrices on Farey edges! *)
+      (* 5. Precompute collapsed integer U_p operator on Farey edges (used for ordinary, positive-slope, and supersingular) *)
       val cosetDecomp = #cosetDecomp ctx
       fun sameSl2 (a : sl2, b : sl2) =
         #u00 a = #u00 b andalso #u01 a = #u01 b andalso #u10 a = #u10 b andalso #u11 a = #u11 b
-      val useIntFast = not (#isExt ec) andalso Padic.valuation (extProj0 invAlpha) >= 0
-      val shift =
-        if not useIntFast then 0
-        else
-          let
-            val minV = ref 0
-            val () = Array.app (fn d =>
-              Vector.app (fn q =>
-                case q of
-                  Qp1 x =>
-                    if not (Padic.isZero x) then
-                      let val vx = Padic.valuation x in
-                        if vx < !minV then minV := vx else ()
-                      end
-                    else ()
-                | Qp2 _ => ()) d) edgeArr
-          in
-            Int.max (0, ~(!minV))
-          end
-      val wpWork = wp + shift
+      val actualMinVal =
+        let
+          val mv = ref 0
+          val () = Array.app (fn d =>
+            Vector.app (fn q =>
+              case extMinValOpt q of
+                SOME v => if v < !mv then mv := v else ()
+              | NONE => ()) d) edgeArr
+        in
+          !mv
+        end
+      val actualInitLoss = Int.max (0, ~actualMinVal)
+      val numIters = Int.min (numItersBound, (2 * (convPrec + actualInitLoss) + gain2 - 1) div gain2 + 3)
+      val iterLoss = (numIters * slope2 + 1) div 2
+      val shiftExtra =
+        if slope2 = 0 then 0
+        else ((slope2 * ceilLogP (mLim, p) + 1) div 2) + (if isExt then k - 1 else slope2 div 2) + 2
+      val shift = actualInitLoss + shiftExtra
+      val wpWork = convPrec + shift + iterLoss + (if isExt then k - 1 else 0) + 3
       val pPowWork = powInf (p, wpWork)
       val hashCap = 16384
       val hashMod = IntInf.fromInt hashCap
@@ -4103,66 +4649,431 @@ struct
                   SOME mat
                 end
           end
-      val hTablePadic : (sl2 * Padic.t array array) list array = Array.array (hashCap, [])
-      fun getHMatPadic (h : sl2) : Padic.t array array option =
-        if sameSl2 (h, sl2Id) then NONE
-        else
-          let
-            val idx = hashSl2 h
-            val bucket = Array.sub (hTablePadic, idx)
-          in
-            case List.find (fn (hh, _) => sameSl2 (hh, h)) bucket of
-              SOME (_, mat) => SOME mat
-            | NONE =>
-                let
-                  val intMat = distActionMatInt (p, wp, w, mLim, h)
-                  val mat = Array.tabulate (mLim, fn rowIdx =>
-                    let val row = Array.sub (intMat, rowIdx) in
-                      Array.tabulate (mLim, fn colIdx => Padic.fromInt (f, Array.sub (row, colIdx), wp))
-                    end)
-                in
-                  Array.update (hTablePadic, idx, (h, mat) :: bucket);
-                  SOME mat
-                end
-          end
 
-      (* 6. Iterate Phi <- alpha^{-1} U_p(Phi) until convergence *)
-      val slopeApprox =
-        if #isExt ec then 1
-        else Int.max (0, Padic.valuation (extProj0 alpha))
-      val numIters = (#relPrec ctx + 2) * (if #isExt ec then 2 else slopeApprox + 1) + 2
+      (* 6. Iterate Phi <- alpha^{-1} U_p(Phi) until convergence via collapsed integer matrices *)
+      val pShift = powInf (p, shift)
+      fun ratToIntMod (q : Rational.t, pMod : IntInf.int) : IntInf.int =
+        let
+          val num = Rational.num q
+          val denMod = modPos (Rational.den q, pMod)
+          val invDen = #u (FactorInt.gcdExt (denMod, pMod))
+        in
+          modPos (IntInf.* (num, modPos (invDen, pMod)), pMod)
+        end
+      fun padicToIntShifted (x : Padic.t) : IntInf.int =
+        if Padic.isZero x then i0
+        else
+          let val effV = Padic.valuation x + shift in
+            if effV >= wpWork then i0
+            else ratToIntMod (Rational.* (Padic.lift (f, x), Rational.fromIntInf pShift), pPowWork)
+          end
+      fun padicZeroValToInt (x : Padic.t) : IntInf.int =
+        if Padic.isZero x then i0
+        else if Padic.valuation x >= wpWork then i0
+        else ratToIntMod (Padic.lift (f, x), pPowWork)
+      fun intShiftedToPadic (y : IntInf.int, wpCur : int) : Padic.t =
+        let val outAbs = wpCur - shift in
+          if y = i0 then Padic.zero (f, outAbs)
+          else
+            case MathBits.valuation (y, p) of
+              NONE => Padic.zero (f, outAbs)
+            | SOME (v, _) =>
+                if v >= wpCur then Padic.zero (f, outAbs)
+                else
+                  let val rp = wpCur - v in
+                    if shift = 0 then Padic.fromInt (f, y, rp)
+                    else Padic.fromRat (f, Rational.make (y, pShift), rp)
+                  end
+        end
+      val pPowsInt = Array.array (mLim, i1)
       val () =
-        if useIntFast then
+        let fun fill i = if i >= mLim then () else (Array.update (pPowsInt, i, modPos (IntInf.* (Array.sub (pPowsInt, i - 1), pInf), pPowWork)); fill (i + 1))
+        in fill 1 end
+      val jShiftTables = Vector.tabulate (pInt, fn j =>
+        let
+          val jInf = IntInf.fromInt j
+          val jPows = Array.array (mLim, i1)
+          fun fill i = if i >= mLim then () else (Array.update (jPows, i, modPos (IntInf.* (Array.sub (jPows, i - 1), jInf), pPowWork)); fill (i + 1))
+          val () = fill 1
+        in
+          Array.tabulate (mLim, fn nIdx =>
+            Array.tabulate (nIdx + 1, fn rIdx =>
+              modPos (IntInf.* (binomInf (nIdx, rIdx), IntInf.* (Array.sub (jPows, nIdx - rIdx), Array.sub (pPowsInt, rIdx))), pPowWork)))
+        end)
+      val jTargetAcc : IntInf.int array array option array = Array.array (numENp, NONE)
+      val gTargetAcc : IntInf.int array array option array = Array.array (numENp, NONE)
+      val genOpsRaw : (int * (int * IntInf.int array array) list) vector =
+        Vector.map (fn (ei, _, _) =>
           let
-            val pShift = powInf (p, shift)
-            fun padicToIntShifted (x : Padic.t) : IntInf.int =
-              if Padic.isZero x then i0
-              else
-                let val effV = Padic.valuation x + shift in
-                  if effV >= wpWork then i0
+            val edge = Vector.sub (edgesNp, ei)
+            val p1 = pairToCusp (#p1 edge, #q1 edge)
+            val p2 = pairToCusp (#p2 edge, #q2 edge)
+            val gTouched : int list ref = ref []
+            val () =
+              let
+                fun loopJ j =
+                  if j >= pInt then ()
                   else
                     let
-                      val qShifted = Rational.* (Padic.lift (f, x), Rational.fromIntInf pShift)
-                      val num = Rational.num qShifted
-                      val denMod = modPos (Rational.den qShifted, pPowWork)
-                      val invDen = #u (FactorInt.gcdExt (denMod, pPowWork))
+                      fun actPt NONE = NONE
+                        | actPt (SOME q) =
+                            SOME (Rational./ (Rational.- (q, Rational.fromInt j), Rational.fromIntInf pInf))
+                      val comb = evalPathAsEdgeComb (ctNp, cosetDecomp, actPt p1, actPt p2)
+                      val jTouched : int list ref = ref []
+                      val () = List.app (fn (s, h, targetEi) =>
+                        let
+                          val sInf = IntInf.fromInt s
+                          val mAcc =
+                            case Array.sub (jTargetAcc, targetEi) of
+                              SOME mMat => mMat
+                            | NONE =>
+                                let val mMat = Array.tabulate (mLim, fn _ => Array.array (mLim, i0)) in
+                                  Array.update (jTargetAcc, targetEi, SOME mMat);
+                                  jTouched := targetEi :: !jTouched;
+                                  mMat
+                                end
+                        in
+                          case getHMatInt h of
+                            NONE =>
+                              let
+                                fun addId rIdx =
+                                  if rIdx >= mLim then ()
+                                  else
+                                    let val row = Array.sub (mAcc, rIdx) in
+                                      Array.update (row, rIdx, IntInf.+ (Array.sub (row, rIdx), sInf));
+                                      addId (rIdx + 1)
+                                    end
+                              in
+                                addId 0
+                              end
+                          | SOME hMat =>
+                              let
+                                fun addRow rIdx =
+                                  if rIdx >= mLim then ()
+                                  else
+                                    let
+                                      val dst = Array.sub (mAcc, rIdx)
+                                      val src = Array.sub (hMat, rIdx)
+                                      fun addCol c =
+                                        if c >= mLim then ()
+                                        else
+                                          let val v = Array.sub (src, c) in
+                                            if v <> i0 then
+                                              Array.update (dst, c, IntInf.+ (Array.sub (dst, c), IntInf.* (sInf, v)))
+                                            else ();
+                                            addCol (c + 1)
+                                          end
+                                    in
+                                      addCol 0;
+                                      addRow (rIdx + 1)
+                                    end
+                              in
+                                addRow 0
+                              end
+                        end) comb
+                      val shiftTbl = Vector.sub (jShiftTables, j)
+                      val () = List.app (fn targetEi =>
+                        let
+                          val rawM = valOf (Array.sub (jTargetAcc, targetEi))
+                          val () = Array.update (jTargetAcc, targetEi, NONE)
+                          val () =
+                            let
+                              fun redR rIdx =
+                                if rIdx >= mLim then ()
+                                else
+                                  let
+                                    val row = Array.sub (rawM, rIdx)
+                                    fun redC c =
+                                      if c >= mLim then ()
+                                      else (Array.update (row, c, modPos (Array.sub (row, c), pPowWork)); redC (c + 1))
+                                  in
+                                    redC 0; redR (rIdx + 1)
+                                  end
+                            in
+                              redR 0
+                            end
+                          val dstM =
+                            case Array.sub (gTargetAcc, targetEi) of
+                              SOME mMat => mMat
+                            | NONE =>
+                                let val mMat = Array.tabulate (mLim, fn _ => Array.array (mLim, i0)) in
+                                  Array.update (gTargetAcc, targetEi, SOME mMat);
+                                  gTouched := targetEi :: !gTouched;
+                                  mMat
+                                end
+                          fun mulRow nIdx =
+                            if nIdx >= mLim then ()
+                            else
+                              let
+                                val sRow = Array.sub (shiftTbl, nIdx)
+                                val dRow = Array.sub (dstM, nIdx)
+                                fun mulK kIdx =
+                                  if kIdx > nIdx then ()
+                                  else
+                                    let val sk = Array.sub (sRow, kIdx) in
+                                      if sk = i0 then mulK (kIdx + 1)
+                                      else
+                                        let
+                                          val rRow = Array.sub (rawM, kIdx)
+                                          fun mulC c =
+                                            if c >= mLim then ()
+                                            else
+                                              let val rc = Array.sub (rRow, c) in
+                                                if rc <> i0 then
+                                                  Array.update (dRow, c, IntInf.+ (Array.sub (dRow, c), IntInf.* (sk, rc)))
+                                                else ();
+                                                mulC (c + 1)
+                                              end
+                                        in
+                                          mulC 0;
+                                          mulK (kIdx + 1)
+                                        end
+                                    end
+                              in
+                                mulK 0;
+                                mulRow (nIdx + 1)
+                              end
+                        in
+                          mulRow 0
+                        end) (!jTouched)
                     in
-                      modPos (IntInf.* (num, modPos (invDen, pPowWork)), pPowWork)
+                      loopJ (j + 1)
                     end
-                end
-            fun padicZeroValToInt (x : Padic.t) : IntInf.int =
-              if Padic.isZero x then i0
-              else if Padic.valuation x >= wpWork then i0
-              else
+              in
+                loopJ 0
+              end
+            val ops =
+              List.foldl (fn (targetEi, accOps) =>
                 let
-                  val q = Padic.lift (f, x)
-                  val num = Rational.num q
-                  val denMod = modPos (Rational.den q, pPowWork)
-                  val invDen = #u (FactorInt.gcdExt (denMod, pPowWork))
+                  val dstM = valOf (Array.sub (gTargetAcc, targetEi))
+                  val () = Array.update (gTargetAcc, targetEi, NONE)
+                  val anyNz = ref false
+                  val () =
+                    let
+                      fun redR rIdx =
+                        if rIdx >= mLim then ()
+                        else
+                          let
+                            val row = Array.sub (dstM, rIdx)
+                            fun redC c =
+                              if c >= mLim then ()
+                              else
+                                let val v = modPos (Array.sub (row, c), pPowWork) in
+                                  if v <> i0 then anyNz := true else ();
+                                  Array.update (row, c, v);
+                                  redC (c + 1)
+                                end
+                          in
+                            redC 0; redR (rIdx + 1)
+                          end
+                    in
+                      redR 0
+                    end
                 in
-                  modPos (IntInf.* (num, modPos (invDen, pPowWork)), pPowWork)
-                end
-            val invAlphaInt = padicZeroValToInt (extProj0 invAlpha)
+                  if !anyNz then (targetEi, dstM) :: accOps else accOps
+                end) [] (!gTouched)
+          in
+            (ei, ops)
+          end) genInfoNp
+      val pairedWithMatsInt =
+        Vector.map (fn (ei, _, _) =>
+          case #kind (Vector.sub (edgesNp, ei)) of
+            EdgePaired (ej, g) => SOME (ei, ej, getHMatInt (matInvSl2 g))
+          | _ => NONE) genInfoNp
+      fun applyGenOpsInt (ops : (int * IntInf.int array array) list, srcArr : IntInf.int array array) : IntInf.int array =
+        let
+          val acc = Array.array (mLim, i0)
+          val () = List.app (fn (targetEi, mat) =>
+            let
+              val dRaw = Array.sub (srcArr, targetEi)
+              fun upd nIdx =
+                if nIdx >= mLim then ()
+                else
+                  let
+                    val row = Array.sub (mat, nIdx)
+                    fun dot rIdx dotAcc =
+                      if rIdx >= mLim then dotAcc
+                      else
+                        let val mr = Array.sub (dRaw, rIdx) in
+                          if mr = i0 then dot (rIdx + 1) dotAcc
+                          else
+                            let val c = Array.sub (row, rIdx) in
+                              if c = i0 then dot (rIdx + 1) dotAcc
+                              else dot (rIdx + 1) (IntInf.+ (dotAcc, IntInf.* (c, mr)))
+                            end
+                        end
+                    val valN = dot 0 i0
+                  in
+                    if valN <> i0 then
+                      Array.update (acc, nIdx, IntInf.+ (Array.sub (acc, nIdx), valN))
+                    else ();
+                    upd (nIdx + 1)
+                  end
+            in
+              upd 0
+            end) ops
+        in
+          acc
+        end
+      fun updatePairedInt (dstArr : IntInf.int array array, newGenVals : (int * IntInf.int array) vector, pMod : IntInf.int) : unit =
+        Vector.appi (fn (gi, (ei, newD)) =>
+          (Array.update (dstArr, ei, newD);
+           case Vector.sub (pairedWithMatsInt, gi) of
+             SOME (_, ej, gInvMatOpt) =>
+               let
+                 val partner =
+                   case gInvMatOpt of
+                     NONE => Array.tabulate (mLim, fn nIdx => modPos (IntInf.~ (Array.sub (newD, nIdx)), pMod))
+                   | SOME gInvMat =>
+                       Array.tabulate (mLim, fn nIdx =>
+                         let
+                           val row = Array.sub (gInvMat, nIdx)
+                           fun dot rIdx dAcc =
+                             if rIdx >= mLim then modPos (IntInf.~ dAcc, pMod)
+                             else
+                               let val mr = Array.sub (newD, rIdx) in
+                                 if mr = i0 then dot (rIdx + 1) dAcc
+                                 else dot (rIdx + 1) (IntInf.+ (dAcc, IntInf.* (Array.sub (row, rIdx), mr)))
+                               end
+                         in
+                           dot 0 i0
+                         end)
+               in
+                 Array.update (dstArr, ej, partner)
+               end
+           | NONE => ())) newGenVals
+      fun runPadicFallback () : unit =
+        let
+          val hTablePadic : (sl2 * Padic.t array array) list array = Array.array (hashCap, [])
+          fun getHMatPadic (h : sl2) : Padic.t array array option =
+            if sameSl2 (h, sl2Id) then NONE
+            else
+              let
+                val idx = hashSl2 h
+                val bucket = Array.sub (hTablePadic, idx)
+              in
+                case List.find (fn (hh, _) => sameSl2 (hh, h)) bucket of
+                  SOME (_, mat) => SOME mat
+                | NONE =>
+                    let
+                      val intMat = distActionMatInt (p, wp, w, mLim, h)
+                      val mat = Array.tabulate (mLim, fn rowIdx =>
+                        let val row = Array.sub (intMat, rowIdx) in
+                          Array.tabulate (mLim, fn colIdx => padicFromModInt (f, Array.sub (row, colIdx), wp))
+                        end)
+                    in
+                      Array.update (hTablePadic, idx, (h, mat) :: bucket);
+                      SOME mat
+                    end
+              end
+          val genEdgeAction =
+            Vector.map (fn (ei, _, _) =>
+              let
+                val edge = Vector.sub (edgesNp, ei)
+                val p1 = pairToCusp (#p1 edge, #q1 edge)
+                val p2 = pairToCusp (#p2 edge, #q2 edge)
+                val jCombs = List.tabulate (pInt, fn j =>
+                  let
+                    fun actPt NONE = NONE
+                      | actPt (SOME q) =
+                          SOME (Rational./ (Rational.- (q, Rational.fromInt j), Rational.fromIntInf pInf))
+                    val comb = evalPathAsEdgeComb (ctNp, cosetDecomp, actPt p1, actPt p2)
+                    val combWithMats = List.map (fn (s, h, targetEi) =>
+                      (s, getHMatPadic h, targetEi)) comb
+                  in
+                    (j, combWithMats)
+                  end)
+              in
+                (ei, jCombs)
+              end) genInfoNp
+          val pairedWithMats =
+            Vector.map (fn (ei, _, _) =>
+              case #kind (Vector.sub (edgesNp, ei)) of
+                EdgePaired (ej, g) => SOME (ei, ej, getHMatPadic (matInvSl2 g))
+              | _ => NONE) genInfoNp
+          val needStreak = if #isExt ec then 2 else 1
+          val checkPrec = convPrec + 2
+          fun iterUp (stepIdx : int, streak : int) =
+            if stepIdx >= numIters then ()
+            else
+              let
+                val allConv = ref true
+                val newGenVals = Vector.map (fn (ei, jCombs) =>
+                  let
+                    val acc = Array.array (mLim, extZero ec)
+                    val () = List.app (fn (j, combWithMats) =>
+                      let
+                        val sumJ = Array.array (mLim, extZero ec)
+                        val () = List.app (fn (s, hMatOpt, targetEi) =>
+                          let
+                            val dRaw = Array.sub (edgeArr, targetEi)
+                            val dH = case hMatOpt of NONE => dRaw | SOME mat => distApplyPadicMat (ec, mat, dRaw)
+                            val absS = Int.abs s
+                            val sExt = extFromInt (ec, IntInf.fromInt s)
+                          in
+                            if absS = 1 then
+                              Vector.appi (fn (i, v) =>
+                                let val term = if s > 0 then v else extNeg (ec, v) in
+                                  Array.update (sumJ, i, extAdd (ec, Array.sub (sumJ, i), term))
+                                end) dH
+                            else
+                              Vector.appi (fn (i, v) =>
+                                Array.update (sumJ, i, extAdd (ec, Array.sub (sumJ, i), extMul (ec, sExt, v)))) dH
+                          end) combWithMats
+                        val shifted = distActAlphaJ (ec, mLim, j, pInf, Array.vector sumJ)
+                      in
+                        Vector.appi (fn (i, v) =>
+                          Array.update (acc, i, extAdd (ec, Array.sub (acc, i), v))) shifted
+                      end) jCombs
+                    val newD = distScale (ec, invAlpha, Array.vector acc)
+                    val oldD = Array.sub (edgeArr, ei)
+                    val () =
+                      if !allConv then
+                        let
+                          fun chk idx =
+                            if idx >= mLim then ()
+                            else if not (extZeroMod (extSub (ec, Vector.sub (newD, idx), Vector.sub (oldD, idx)), checkPrec)) then
+                              allConv := false
+                            else chk (idx + 1)
+                        in
+                          chk 0
+                        end
+                      else ()
+                  in
+                    (ei, newD)
+                  end) genEdgeAction
+                val () = Vector.appi (fn (gi, (ei, newD)) =>
+                  (Array.update (edgeArr, ei, newD);
+                   case Vector.sub (pairedWithMats, gi) of
+                     SOME (_, ej, gInvMatOpt) =>
+                       let
+                         val acted = case gInvMatOpt of NONE => newD | SOME mat => distApplyPadicMat (ec, mat, newD)
+                       in
+                         Array.update (edgeArr, ej, distScale (ec, extFromInt (ec, IntInf.fromInt (~1)), acted))
+                       end
+                   | NONE => ())) newGenVals
+                val nextStreak = if !allConv then streak + 1 else 0
+              in
+                if nextStreak >= needStreak then ()
+                else iterUp (stepIdx + 1, nextStreak)
+              end
+        in
+          iterUp (0, 0)
+        end
+      val () =
+        if not (#isExt ec) andalso slope2 = 0 then
+          let
+            val invAlphaPrec =
+              if wpWork + 2 <= wp then extProj0 invAlpha
+              else Padic.inv (f, computeAlphaPadic (wpWork + 2))
+            val invAlphaInt = padicZeroValToInt invAlphaPrec
+            val genOpsScaled = Vector.map (fn (ei, ops) =>
+              (ei, List.map (fn (targetEi, mat) =>
+                (targetEi, Array.tabulate (mLim, fn rIdx =>
+                  let val row = Array.sub (mat, rIdx) in
+                    Array.tabulate (mLim, fn c =>
+                      modPos (IntInf.* (invAlphaInt, Array.sub (row, c)), pPowWork))
+                  end))) ops)) genOpsRaw
             val edgeArrInt = Array.tabulate (numENp, fn ei =>
               let val d = Array.sub (edgeArr, ei) in
                 Array.tabulate (mLim, fn idx =>
@@ -4170,359 +5081,191 @@ struct
                     Qp1 x => padicToIntShifted x
                   | Qp2 _ => i0)
               end)
-            val pPowsInt = Array.array (mLim, i1)
-            val () =
-              let fun fill i = if i >= mLim then () else (Array.update (pPowsInt, i, modPos (IntInf.* (Array.sub (pPowsInt, i - 1), pInf), pPowWork)); fill (i + 1))
-              in fill 1 end
-            val jShiftTables = Vector.tabulate (pInt, fn j =>
-              let
-                val jInf = IntInf.fromInt j
-                val jPows = Array.array (mLim, i1)
-                fun fill i = if i >= mLim then () else (Array.update (jPows, i, modPos (IntInf.* (Array.sub (jPows, i - 1), jInf), pPowWork)); fill (i + 1))
-                val () = fill 1
-              in
-                Array.tabulate (mLim, fn n =>
-                  Array.tabulate (n + 1, fn r =>
-                    modPos (IntInf.* (binomInf (n, r), IntInf.* (Array.sub (jPows, n - r), Array.sub (pPowsInt, r))), pPowWork)))
-              end)
-            (* Collapse (j, s, h, targetEi) per generator into sparse [(targetEi, combinedMat)]! *)
-            val jTargetAcc : IntInf.int array array option array = Array.array (numENp, NONE)
-            val gTargetAcc : IntInf.int array array option array = Array.array (numENp, NONE)
-            val genOps : (int * (int * IntInf.int array array) list) vector =
-              Vector.map (fn (ei, _, _) =>
-                let
-                  val edge = Vector.sub (edgesNp, ei)
-                  val p1 = pairToCusp (#p1 edge, #q1 edge)
-                  val p2 = pairToCusp (#p2 edge, #q2 edge)
-                  val gTouched : int list ref = ref []
-                  val () =
-                    let
-                      fun loopJ j =
-                        if j >= pInt then ()
-                        else
-                          let
-                            fun actPt NONE = NONE
-                              | actPt (SOME r) =
-                                  SOME (Rational./ (Rational.- (r, Rational.fromInt j), Rational.fromIntInf pInf))
-                            val comb = evalPathAsEdgeComb (ctNp, cosetDecomp, actPt p1, actPt p2)
-                            val jTouched : int list ref = ref []
-                            val () = List.app (fn (s, h, targetEi) =>
-                              let
-                                val sInf = IntInf.fromInt s
-                                val mAcc =
-                                  case Array.sub (jTargetAcc, targetEi) of
-                                    SOME m => m
-                                  | NONE =>
-                                      let val m = Array.tabulate (mLim, fn _ => Array.array (mLim, i0)) in
-                                        Array.update (jTargetAcc, targetEi, SOME m);
-                                        jTouched := targetEi :: !jTouched;
-                                        m
-                                      end
-                              in
-                                case getHMatInt h of
-                                  NONE =>
-                                    let
-                                      fun addId r =
-                                        if r >= mLim then ()
-                                        else
-                                          let val row = Array.sub (mAcc, r) in
-                                            Array.update (row, r, IntInf.+ (Array.sub (row, r), sInf));
-                                            addId (r + 1)
-                                          end
-                                    in
-                                      addId 0
-                                    end
-                                | SOME hMat =>
-                                    let
-                                      fun addRow r =
-                                        if r >= mLim then ()
-                                        else
-                                          let
-                                            val dst = Array.sub (mAcc, r)
-                                            val src = Array.sub (hMat, r)
-                                            fun addCol c =
-                                              if c >= mLim then ()
-                                              else
-                                                let val v = Array.sub (src, c) in
-                                                  if v <> i0 then
-                                                    Array.update (dst, c, IntInf.+ (Array.sub (dst, c), IntInf.* (sInf, v)))
-                                                  else ();
-                                                  addCol (c + 1)
-                                                end
-                                          in
-                                            addCol 0;
-                                            addRow (r + 1)
-                                          end
-                                    in
-                                      addRow 0
-                                    end
-                              end) comb
-                            val shiftTbl = Vector.sub (jShiftTables, j)
-                            val () = List.app (fn targetEi =>
-                              let
-                                val rawM = valOf (Array.sub (jTargetAcc, targetEi))
-                                val () = Array.update (jTargetAcc, targetEi, NONE)
-                                (* Reduce rawM mod pPowWork first *)
-                                val () =
-                                  let
-                                    fun redR r =
-                                      if r >= mLim then ()
-                                      else
-                                        let
-                                          val row = Array.sub (rawM, r)
-                                          fun redC c =
-                                            if c >= mLim then ()
-                                            else (Array.update (row, c, modPos (Array.sub (row, c), pPowWork)); redC (c + 1))
-                                        in
-                                          redC 0; redR (r + 1)
-                                        end
-                                  in
-                                    redR 0
-                                  end
-                                val dstM =
-                                  case Array.sub (gTargetAcc, targetEi) of
-                                    SOME m => m
-                                  | NONE =>
-                                      let val m = Array.tabulate (mLim, fn _ => Array.array (mLim, i0)) in
-                                        Array.update (gTargetAcc, targetEi, SOME m);
-                                        gTouched := targetEi :: !gTouched;
-                                        m
-                                      end
-                                (* Accumulate shiftTbl * rawM into dstM *)
-                                fun mulRow n =
-                                  if n >= mLim then ()
-                                  else
-                                    let
-                                      val sRow = Array.sub (shiftTbl, n)
-                                      val dRow = Array.sub (dstM, n)
-                                      fun mulK k =
-                                        if k > n then ()
-                                        else
-                                          let val sk = Array.sub (sRow, k) in
-                                            if sk = i0 then mulK (k + 1)
-                                            else
-                                              let
-                                                val rRow = Array.sub (rawM, k)
-                                                fun mulC c =
-                                                  if c >= mLim then ()
-                                                  else
-                                                    let val rc = Array.sub (rRow, c) in
-                                                      if rc <> i0 then
-                                                        Array.update (dRow, c, IntInf.+ (Array.sub (dRow, c), IntInf.* (sk, rc)))
-                                                      else ();
-                                                      mulC (c + 1)
-                                                    end
-                                              in
-                                                mulC 0;
-                                                mulK (k + 1)
-                                              end
-                                          end
-                                    in
-                                      mulK 0;
-                                      mulRow (n + 1)
-                                    end
-                              in
-                                mulRow 0
-                              end) (!jTouched)
-                          in
-                            loopJ (j + 1)
-                          end
-                    in
-                      loopJ 0
-                    end
-                  val ops =
-                    List.foldl (fn (targetEi, accOps) =>
-                      let
-                        val dstM = valOf (Array.sub (gTargetAcc, targetEi))
-                        val () = Array.update (gTargetAcc, targetEi, NONE)
-                        val anyNz = ref false
-                        val () =
-                          let
-                            fun scR r =
-                              if r >= mLim then ()
-                              else
-                                let
-                                  val row = Array.sub (dstM, r)
-                                  fun scC c =
-                                    if c >= mLim then ()
-                                    else
-                                      let val v = modPos (IntInf.* (invAlphaInt, modPos (Array.sub (row, c), pPowWork)), pPowWork) in
-                                        if v <> i0 then anyNz := true else ();
-                                        Array.update (row, c, v);
-                                        scC (c + 1)
-                                      end
-                                in
-                                  scC 0; scR (r + 1)
-                                end
-                          in
-                            scR 0
-                          end
-                      in
-                        if !anyNz then (targetEi, dstM) :: accOps else accOps
-                      end) [] (!gTouched)
-                in
-                  (ei, ops)
-                end) genInfoNp
-            val pairedWithMats =
-              Vector.map (fn (ei, _, _) =>
-                case #kind (Vector.sub (edgesNp, ei)) of
-                  EdgePaired (ej, g) => SOME (ei, ej, getHMatInt (matInvSl2 g))
-                | _ => NONE) genInfoNp
-            fun iterUpInt (stepIdx : int) =
+            val pPowConv = powInf (p, Int.min (wpWork, convPrec + shift + 1))
+            fun iterUpOrd (stepIdx : int) =
               if stepIdx >= numIters then ()
               else
                 let
+                  val allConv = ref true
                   val newGenVals = Vector.map (fn (ei, ops) =>
                     let
-                      val acc = Array.array (mLim, i0)
-                      val () = List.app (fn (targetEi, mat) =>
-                        let
-                          val dRaw = Array.sub (edgeArrInt, targetEi)
-                          fun upd n =
-                            if n >= mLim then ()
-                            else
-                              let
-                                val row = Array.sub (mat, n)
-                                fun dot r dotAcc =
-                                  if r >= mLim then dotAcc
-                                  else
-                                    let val mr = Array.sub (dRaw, r) in
-                                      if mr = i0 then dot (r + 1) dotAcc
-                                      else
-                                        let val c = Array.sub (row, r) in
-                                          if c = i0 then dot (r + 1) dotAcc
-                                          else dot (r + 1) (IntInf.+ (dotAcc, IntInf.* (c, mr)))
-                                        end
-                                    end
-                                val valN = dot 0 i0
-                              in
-                                if valN <> i0 then
-                                  Array.update (acc, n, IntInf.+ (Array.sub (acc, n), valN))
-                                else ();
-                                upd (n + 1)
-                              end
-                        in
-                          upd 0
-                        end) ops
-                      val red = Array.tabulate (mLim, fn n => modPos (Array.sub (acc, n), pPowWork))
+                      val acc = applyGenOpsInt (ops, edgeArrInt)
+                      val oldD = Array.sub (edgeArrInt, ei)
+                      val red = Array.tabulate (mLim, fn nIdx =>
+                        let val v = modPos (Array.sub (acc, nIdx), pPowWork) in
+                          if !allConv andalso
+                             IntInf.rem (IntInf.- (v, Array.sub (oldD, nIdx)), pPowConv) <> i0 then
+                            allConv := false
+                          else ();
+                          v
+                        end)
                     in
                       (ei, red)
-                    end) genOps
-                  val () = Vector.appi (fn (gi, (ei, newD)) =>
-                    (Array.update (edgeArrInt, ei, newD);
-                     case Vector.sub (pairedWithMats, gi) of
-                       SOME (_, ej, gInvMatOpt) =>
-                         let
-                           val partner =
-                             case gInvMatOpt of
-                               NONE => Array.tabulate (mLim, fn n => modPos (IntInf.~ (Array.sub (newD, n)), pPowWork))
-                             | SOME gInvMat =>
-                                 Array.tabulate (mLim, fn n =>
-                                   let
-                                     val row = Array.sub (gInvMat, n)
-                                     fun dot r dAcc =
-                                       if r >= mLim then modPos (IntInf.~ dAcc, pPowWork)
-                                       else
-                                         let val mr = Array.sub (newD, r) in
-                                           if mr = i0 then dot (r + 1) dAcc
-                                           else dot (r + 1) (IntInf.+ (dAcc, IntInf.* (Array.sub (row, r), mr)))
-                                         end
-                                   in
-                                     dot 0 i0
-                                   end)
-                         in
-                           Array.update (edgeArrInt, ej, partner)
-                         end
-                     | NONE => ())) newGenVals
+                    end) genOpsScaled
+                  val () = updatePairedInt (edgeArrInt, newGenVals, pPowWork)
                 in
-                  iterUpInt (stepIdx + 1)
+                  if !allConv then ()
+                  else iterUpOrd (stepIdx + 1)
                 end
-            val () = iterUpInt 0
-            fun intShiftedToPadic (y : IntInf.int) : Padic.t =
-              if y = i0 then Padic.zero (f, wp)
-              else if shift = 0 then Padic.fromInt (f, y, wp)
-              else Padic.fromRat (f, Rational.make (y, pShift), wp)
+            val () = iterUpOrd 0
             val () = Array.appi (fn (ei, arr) =>
-              Array.update (edgeArr, ei, Vector.tabulate (mLim, fn n => Qp1 (intShiftedToPadic (Array.sub (arr, n)))))) edgeArrInt
+              Array.update (edgeArr, ei, Vector.tabulate (mLim, fn nIdx =>
+                Qp1 (intShiftedToPadic (Array.sub (arr, nIdx), wpWork))))) edgeArrInt
           in
             ()
           end
-        else
+        else if not (#isExt ec) then
+          (* Positive integer slope s = slope2 / 2 > 0 in Q_p *)
           let
-            val genEdgeAction : (int * (int * (int * Padic.t array array option * int) list) list) vector =
-              Vector.map (fn (ei, _, _) =>
-                let
-                  val edge = Vector.sub (edgesNp, ei)
-                  val p1 = pairToCusp (#p1 edge, #q1 edge)
-                  val p2 = pairToCusp (#p2 edge, #q2 edge)
-                  val jCombs = List.tabulate (pInt, fn j =>
-                    let
-                      fun actPt NONE = NONE
-                        | actPt (SOME r) =
-                            SOME (Rational./ (Rational.- (r, Rational.fromInt j), Rational.fromIntInf pInf))
-                      val comb = evalPathAsEdgeComb (ctNp, cosetDecomp, actPt p1, actPt p2)
-                      val combWithMats = List.map (fn (s, h, targetEi) =>
-                        (s, getHMatPadic h, targetEi)) comb
-                    in
-                      (j, combWithMats)
-                    end)
-                in
-                  (ei, jCombs)
-                end) genInfoNp
-            val pairedWithMats =
-              Vector.map (fn (ei, _, _) =>
-                case #kind (Vector.sub (edgesNp, ei)) of
-                  EdgePaired (ej, g) => SOME (ei, ej, getHMatPadic (matInvSl2 g))
-                | _ => NONE) genInfoNp
-            fun iterUp (stepIdx : int) =
-              if stepIdx >= numIters then ()
+            val s = slope2 div 2
+            val pPowS = powInf (p, s)
+            val alphaP = computeAlphaPadic (wpWork + 2)
+            val uAlphaP = Padic.mul (f, alphaP, Padic.fromRat (f, Rational.make (i1, pPowS), wpWork + 2))
+            val invUInt = padicZeroValToInt (Padic.inv (f, uAlphaP))
+            val edgeArrInt = Array.tabulate (numENp, fn ei =>
+              let val d = Array.sub (edgeArr, ei) in
+                Array.tabulate (mLim, fn idx =>
+                  case Vector.sub (d, idx) of
+                    Qp1 x => padicToIntShifted x
+                  | Qp2 _ => i0)
+              end)
+            val okRef = ref true
+            fun iterUpPos (stepIdx : int, curWp : int) : int =
+              if stepIdx >= numIters orelse curWp - s < convPrec + shift + 1 then curWp
               else
                 let
-                  val newGenVals = Vector.map (fn (ei, jCombs) =>
+                  val pPowCur = powInf (p, curWp)
+                  val nextWp = curWp - s
+                  val pPowNext = powInf (p, nextWp)
+                  val pPowConv = powInf (p, Int.min (nextWp, convPrec + shift + 1))
+                  val allConv = ref true
+                  val newGenVals = Vector.map (fn (ei, ops) =>
                     let
-                      val acc = Array.array (mLim, extZero ec)
-                      val () = List.app (fn (j, combWithMats) =>
+                      val acc = applyGenOpsInt (ops, edgeArrInt)
+                      val oldD = Array.sub (edgeArrInt, ei)
+                      val red = Array.tabulate (mLim, fn nIdx =>
                         let
-                          val sumJ = Array.array (mLim, extZero ec)
-                          val () = List.app (fn (s, hMatOpt, targetEi) =>
-                            let
-                              val dRaw = Array.sub (edgeArr, targetEi)
-                              val dH = case hMatOpt of NONE => dRaw | SOME mat => distApplyPadicMat (ec, mat, dRaw)
-                              val absS = Int.abs s
-                              val sExt = extFromInt (ec, IntInf.fromInt s)
-                            in
-                              if absS = 1 then
-                                Vector.appi (fn (i, v) =>
-                                  let val term = if s > 0 then v else extNeg (ec, v) in
-                                    Array.update (sumJ, i, extAdd (ec, Array.sub (sumJ, i), term))
-                                  end) dH
-                              else
-                                Vector.appi (fn (i, v) =>
-                                  Array.update (sumJ, i, extAdd (ec, Array.sub (sumJ, i), extMul (ec, sExt, v)))) dH
-                            end) combWithMats
-                          val shifted = distActAlphaJ (ec, mLim, j, pInf, Array.vector sumJ)
+                          val sc = modPos (IntInf.* (invUInt, modPos (Array.sub (acc, nIdx), pPowCur)), pPowCur)
+                          val () = if IntInf.rem (sc, pPowS) <> i0 then okRef := false else ()
+                          val v = IntInf.quot (sc, pPowS)
                         in
-                          Vector.appi (fn (i, v) =>
-                            Array.update (acc, i, extAdd (ec, Array.sub (acc, i), v))) shifted
-                        end) jCombs
+                          if !allConv andalso
+                             IntInf.rem (IntInf.- (v, Array.sub (oldD, nIdx)), pPowConv) <> i0 then
+                            allConv := false
+                          else ();
+                          v
+                        end)
                     in
-                      (ei, distScale (ec, invAlpha, Array.vector acc))
-                    end) genEdgeAction
-                  val () = Vector.appi (fn (gi, (ei, newD)) =>
-                    (Array.update (edgeArr, ei, newD);
-                     case Vector.sub (pairedWithMats, gi) of
-                       SOME (_, ej, gInvMatOpt) =>
-                         let
-                           val acted = case gInvMatOpt of NONE => newD | SOME mat => distApplyPadicMat (ec, mat, newD)
-                         in
-                           Array.update (edgeArr, ej, distScale (ec, extFromInt (ec, IntInf.fromInt (~1)), acted))
-                         end
-                     | NONE => ())) newGenVals
+                      (ei, red)
+                    end) genOpsRaw
                 in
-                  iterUp (stepIdx + 1)
+                  if not (!okRef) then curWp
+                  else
+                    (updatePairedInt (edgeArrInt, newGenVals, pPowNext);
+                     if !allConv then nextWp
+                     else iterUpPos (stepIdx + 1, nextWp))
                 end
+            val finalWp = iterUpPos (0, wpWork)
           in
-            iterUp 0
+            if !okRef then
+              Array.appi (fn (ei, arr) =>
+                Array.update (edgeArr, ei, Vector.tabulate (mLim, fn nIdx =>
+                  Qp1 (intShiftedToPadic (Array.sub (arr, nIdx), finalWp))))) edgeArrInt
+            else runPadicFallback ()
+          end
+        else
+          (* Supersingular Q_p(alpha) with alpha^2 - ap * alpha + p^(k-1) = 0 *)
+          let
+            val apMod = ratToIntMod (ap, pPowWork)
+            val vAp = case valRat (ap, p) of SOME v => v | NONE => wpWork
+            val edgeArr0 = Array.tabulate (numENp, fn ei =>
+              let val d = Array.sub (edgeArr, ei) in
+                Array.tabulate (mLim, fn idx =>
+                  case Vector.sub (d, idx) of
+                    Qp2 (x0, _) => padicToIntShifted x0
+                  | Qp1 x => padicToIntShifted x)
+              end)
+            val edgeArr1 = Array.tabulate (numENp, fn ei =>
+              let val d = Array.sub (edgeArr, ei) in
+                Array.tabulate (mLim, fn idx =>
+                  case Vector.sub (d, idx) of
+                    Qp2 (_, x1) => padicToIntShifted x1
+                  | Qp1 _ => i0)
+              end)
+            val okRef = ref true
+            fun iterUpQp2 (stepIdx : int, p0Wp : int, p1Wp : int, streak : int) : int * int =
+              if stepIdx >= numIters then (p0Wp, p1Wp)
+              else
+                let
+                  val p0Next = Int.min (p0Wp - (k - 1) + vAp, p1Wp)
+                  val p1Next = p0Wp - (k - 1)
+                in
+                  if p0Next < convPrec + shift + 1 orelse p1Next < convPrec + shift + 1 then (p0Wp, p1Wp)
+                  else
+                    let
+                      val pPow0 = powInf (p, p0Wp)
+                      val pPow1 = powInf (p, p1Wp)
+                      val pPow0Next = powInf (p, p0Next)
+                      val pPow1Next = powInf (p, p1Next)
+                      val pPowConv = powInf (p, Int.min (Int.min (p0Next, p1Next), convPrec + shift + 2))
+                      val allConv = ref true
+                      val newVals = Vector.map (fn (ei, ops) =>
+                        let
+                          val u0 = applyGenOpsInt (ops, edgeArr0)
+                          val u1 = applyGenOpsInt (ops, edgeArr1)
+                          val old0 = Array.sub (edgeArr0, ei)
+                          val old1 = Array.sub (edgeArr1, ei)
+                          val new0 = Array.array (mLim, i0)
+                          val new1 = Array.array (mLim, i0)
+                          fun fill nIdx =
+                            if nIdx >= mLim then ()
+                            else
+                              let
+                                val u0M = modPos (Array.sub (u0, nIdx), pPow0)
+                                val u1M = modPos (Array.sub (u1, nIdx), pPow1)
+                                val () = if IntInf.rem (u0M, pk1Inf) <> i0 then okRef := false else ()
+                                val q0 = IntInf.quot (u0M, pk1Inf)
+                                val c0 = modPos (IntInf.+ (IntInf.* (apMod, q0), u1M), pPow0Next)
+                                val c1 = modPos (IntInf.~ q0, pPow1Next)
+                              in
+                                Array.update (new0, nIdx, c0);
+                                Array.update (new1, nIdx, c1);
+                                if !allConv andalso
+                                   (IntInf.rem (IntInf.- (c0, Array.sub (old0, nIdx)), pPowConv) <> i0 orelse
+                                    IntInf.rem (IntInf.- (c1, Array.sub (old1, nIdx)), pPowConv) <> i0) then
+                                  allConv := false
+                                else ();
+                                fill (nIdx + 1)
+                              end
+                          val () = fill 0
+                        in
+                          (ei, new0, new1)
+                        end) genOpsRaw
+                    in
+                      if not (!okRef) then (p0Wp, p1Wp)
+                      else
+                        let
+                          val new0Vec = Vector.map (fn (ei, n0, _) => (ei, n0)) newVals
+                          val new1Vec = Vector.map (fn (ei, _, n1) => (ei, n1)) newVals
+                          val () = updatePairedInt (edgeArr0, new0Vec, pPow0Next)
+                          val () = updatePairedInt (edgeArr1, new1Vec, pPow1Next)
+                          val nextStreak = if !allConv then streak + 1 else 0
+                        in
+                          if nextStreak >= 2 then (p0Next, p1Next)
+                          else iterUpQp2 (stepIdx + 1, p0Next, p1Next, nextStreak)
+                        end
+                    end
+                end
+            val (finalP0, finalP1) = iterUpQp2 (0, wpWork, wpWork, 0)
+          in
+            if !okRef then
+              Array.appi (fn (ei, arr0) =>
+                let val arr1 = Array.sub (edgeArr1, ei) in
+                  Array.update (edgeArr, ei, Vector.tabulate (mLim, fn nIdx =>
+                    Qp2 (intShiftedToPadic (Array.sub (arr0, nIdx), finalP0),
+                         intShiftedToPadic (Array.sub (arr1, nIdx), finalP1))))
+                end) edgeArr0
+            else runPadicFallback ()
           end
     in
       {
@@ -4530,6 +5273,8 @@ struct
         ec = ec,
         alpha = alpha,
         ap = ap,
+        slope2 = slope2,
+        convPrec = convPrec,
         edgeVals = Array.vector edgeArr
       }
     end
@@ -4562,41 +5307,84 @@ struct
       val distVec = evalOmsRaw (phi, #1 path, #2 path)
       val f = #field ctx
       val rp = #relPrec ctx
+      val zCap = Padic.zero (f, #convPrec phi)
     in
-      Vector.map (fn v => Padic.changePrec (f, extProj0 v, rp)) distVec
+      Vector.map (fn v => capRelPrec (f, Padic.add (f, extProj0 v, zCap), rp)) distVec
     end
 
   fun padicMoments (ctx : padic_ctx, eigSym : sym, twistDiscOpt : IntInf.int option) : padic_moments =
     let
       val dTwist = case twistDiscOpt of NONE => i1 | SOME d => d
+      val dAbs = IntInf.abs dTwist
       val p = #p ctx
       val f = #field ctx
-      val wp = #workPrec ctx
       val pInt = IntInf.toInt p
       val () =
         if dTwist = i0 orelse IntInf.mod (dTwist, p) = i0 then
           MathError.raiseError (MathError.Domain, "ModSym.padicMoments", "twist discriminant cannot be divisible by p")
+        else if IntInf.> (dAbs, maxTwistDiscBudget) then
+          MathError.raiseError (MathError.Budget, "ModSym.padicMoments", "twist discriminant exceeds budget")
         else if dTwist <> i1 andalso not (isFundamentalDisc dTwist) then
           MathError.raiseError (MathError.Domain, "ModSym.padicMoments", "twist discriminant must be fundamental")
         else ()
       val phi = toOms (ctx, eigSym)
       val ec = #ec phi
+      val wp = #workPrec ec
       val mLim = #mMoments ctx
       val w = #weight (#space ctx) - 2
+      val edgeVals = #edgeVals phi
       val invAlpha = extInv (ec, #alpha phi)
       val invAlpha2 = extMul (ec, invAlpha, invAlpha)
-      val dAbs = IntInf.abs dTwist
       val dInt = IntInf.toInt dAbs
-      (* Evaluate twisted restriction to (a + p^e Z_p):
-         Phi^D([oo, 0]) | (a + p^e Z_p) = (1/alpha^e) * sum_{b mod |D|} (D/b) * (1, -b; 0, |D|)^* . Phi([oo, -a/p^e - b/|D|])
-         Wait: verify sign of b/|D|:
-         For D = 1, b = 0: (1/alpha) * alpha_a^* . Phi([oo, -a/p]),
-         where alpha_a = [1, -a; 0, p] maps oo -> oo, 0 -> -a/p, and alpha_a^* . z^n = (a + p z)^n! *)
-      fun evalBranch (eMod : IntInf.int, invPowAlpha : qp_ext, a : IntInf.int) : dist =
+      (* Local cache for distActionMat across all twisted branch evaluations *)
+      val hCap = 2048
+      val hMod = IntInf.fromInt hCap
+      val hCache : (sl2 * Padic.t array array) list array = Array.array (hCap, [])
+      fun sameSl2 (a : sl2, b : sl2) =
+        #u00 a = #u00 b andalso #u01 a = #u01 b andalso #u10 a = #u10 b andalso #u11 a = #u11 b
+      fun getHMatCached (h : sl2) : Padic.t array array option =
+        if sameSl2 (h, sl2Id) then NONE
+        else
+          let
+            val s = IntInf.+ (IntInf.+ (#u00 h, IntInf.* (i3, #u01 h)),
+                              IntInf.+ (IntInf.* (IntInf.fromInt 7, #u10 h), IntInf.* (IntInf.fromInt 11, #u11 h)))
+            val idx = IntInf.toInt (modPos (s, hMod))
+            val bucket = Array.sub (hCache, idx)
+          in
+            case List.find (fn (hh, _) => sameSl2 (hh, h)) bucket of
+              SOME (_, mat) => SOME mat
+            | NONE =>
+                let val mat = distActionMat (ec, w, mLim, h) in
+                  Array.update (hCache, idx, (h, mat) :: bucket);
+                  SOME mat
+                end
+          end
+      fun evalOmsCached (pt : Rational.t) : dist =
+        let
+          val comb = evalPathAsEdgeComb (#ctNp ctx, #cosetDecomp ctx, NONE, SOME pt)
+          val acc = Array.array (mLim, extZero ec)
+          val () = List.app (fn (s, h, ei) =>
+            let
+              val raw = Vector.sub (edgeVals, ei)
+              val mu = case getHMatCached h of NONE => raw | SOME mat => distApplyPadicMat (ec, mat, raw)
+              val muS =
+                if s = 1 then mu
+                else if s = ~1 then distScale (ec, extFromInt (ec, IntInf.fromInt (~1)), mu)
+                else distScale (ec, extFromInt (ec, IntInf.fromInt s), mu)
+            in
+              Vector.appi (fn (i, v) => Array.update (acc, i, extAdd (ec, Array.sub (acc, i), v))) muS
+            end) comb
+        in
+          Array.vector acc
+        end
+      (* Evaluate twisted restriction to (-a + p^powExp Z_p).
+         The U_p^powExp eigenvalue on Phi^D is (chi_D(p) * alpha)^powExp, so we scale by
+         chi_D(p)^powExp / alpha^powExp (at p = 2, powExp = 2 so chi_D(2)^2 = +1). *)
+      fun evalBranch (eMod : IntInf.int, powExp : int, invPowAlpha : qp_ext, a : IntInf.int) : dist =
         if dTwist = i1 then
           let
             val pt = Rational.make (IntInf.~ a, eMod)
-            val muRaw = evalOmsRaw (phi, NONE, SOME pt)
+            val muRaw = evalOmsCached pt
           in
             distScale (ec, invPowAlpha, muRaw)
           end
@@ -4613,8 +5401,7 @@ struct
                       val bInf = IntInf.fromInt b
                       val bRat = Rational.make (bInf, dAbs)
                       val pt = Rational.- (bRat, Rational.make (a, eMod))
-                      val muRaw = evalOmsRaw (phi, NONE, SOME pt)
-                      (* Shift variable w -> w - b/|D| for T_{b/|D|}^{-1} *)
+                      val muRaw = evalOmsCached pt
                       val shiftX = Padic.fromRat (f, Rational.~ bRat, wp)
                       val muShifted =
                         if mLim <= 1 then muRaw
@@ -4627,16 +5414,16 @@ struct
                               else (Array.update (xPows, i, Padic.mul (f, Array.sub (xPows, i - 1), shiftX)); fillX (i + 1))
                             val () = fillX 1
                           in
-                            Vector.tabulate (mLim, fn n =>
+                            Vector.tabulate (mLim, fn nIdx =>
                               let
-                                fun sum r acc =
-                                  if r > n then acc
+                                fun sum rIdx sAcc =
+                                  if rIdx > nIdx then sAcc
                                   else
                                     let
-                                      val binP = Padic.fromInt (f, binomInf (n, r), wp)
-                                      val coef = Padic.mul (f, binP, Array.sub (xPows, n - r))
+                                      val binP = Padic.fromInt (f, binomInf (nIdx, rIdx), wp)
+                                      val coef = Padic.mul (f, binP, Array.sub (xPows, nIdx - rIdx))
                                     in
-                                      sum (r + 1) (extAdd (ec, acc, extScalePadic (ec, coef, Vector.sub (muRaw, r))))
+                                      sum (rIdx + 1) (extAdd (ec, sAcc, extScalePadic (ec, coef, Vector.sub (muRaw, rIdx))))
                                     end
                               in
                                 sum 0 (extZero ec)
@@ -4651,8 +5438,8 @@ struct
                     end
                 end
             val () = loopB 1
-            val chiP = kronecker (dTwist, p)
-            val factor = if chiP = 1 then invPowAlpha else extNeg (ec, invPowAlpha)
+            val chiPow = if powExp mod 2 = 0 then 1 else kronecker (dTwist, p)
+            val factor = if chiPow = 1 then invPowAlpha else extNeg (ec, invPowAlpha)
           in
             distScale (ec, factor, Array.vector acc)
           end
@@ -4660,16 +5447,24 @@ struct
       val branches =
         if p = i2 then
           Vector.fromList [
-            (i1, evalBranch (i4, invAlpha2, i1)),
-            (i3, evalBranch (i4, invAlpha2, i3))
+            (i1, evalBranch (i4, 2, invAlpha2, i1)),
+            (i3, evalBranch (i4, 2, invAlpha2, i3))
           ]
         else
           Vector.tabulate (pInt - 1, fn idx =>
             let val a = IntInf.fromInt (idx + 1) in
-              (a, evalBranch (p, invAlpha, a))
+              (a, evalBranch (p, 1, invAlpha, a))
             end)
     in
-      {ctx = ctx, ec = ec, twistDisc = dTwist, branches = branches}
+      {
+        ctx = ctx,
+        ec = ec,
+        alpha = #alpha phi,
+        slope2 = #slope2 phi,
+        convPrec = #convPrec phi,
+        twistDisc = dTwist,
+        branches = branches
+      }
     end
 
   (* Compute L_p(f, omega^i, T) in Z_p[[T]] (using Q_p projection if supersingular) *)
@@ -4679,7 +5474,7 @@ struct
       val ec = #ec pm
       val f = #field ctx
       val p = #p ctx
-      val wp = #workPrec ctx
+      val wp = #workPrec ec
       val mLim = #mMoments ctx
       val rp = #relPrec ctx
       val numTerms = rp + 1
@@ -4688,14 +5483,13 @@ struct
       val invLogGamma = Padic.inv (f, logGamma)
       val pZero = Padic.zero (f, wp)
       val pOne = Padic.fromInt (f, i1, wp)
-      (* Series multiplication mod w^mLim over Padic.t *)
       fun wMul (s1 : Padic.t array, s2 : Padic.t array) : Padic.t array =
-        Array.tabulate (mLim, fn k =>
+        Array.tabulate (mLim, fn kIdx =>
           let
             fun sum j acc =
-              if j > k then acc
+              if j > kIdx then acc
               else
-                let val v1 = Array.sub (s1, j) and v2 = Array.sub (s2, k - j) in
+                let val v1 = Array.sub (s1, j) and v2 = Array.sub (s2, kIdx - j) in
                   if Padic.isZero v1 orelse Padic.isZero v2 then sum (j + 1) acc
                   else sum (j + 1) (Padic.add (f, acc, Padic.mul (f, v1, v2)))
                 end
@@ -4715,9 +5509,8 @@ struct
             if p = i2 then
               if aInf = i1 then pOne else Padic.fromInt (f, IntInf.fromInt (~1), wp)
             else Padic.teichmuller (f, aP)
-          (* Branch (a, distA) holds the (-a + p Z_p) branch, so Teichmuller weight is omega(-a). *)
+          (* Branch (a, distA) holds the (-a + pStep Z_p) branch, so Teichmuller weight is omega(-a). *)
           val omegaPow = Padic.pow (f, Padic.neg (f, omegaA), IntInf.fromInt iNorm)
-          (* u(w) = (log_p(a) + sum_{n=1}^{mLim-1} (-1)^{n-1} (pStep/a)^n / n * w^n) / log_p(gamma) *)
           val pStep = if p = i2 then i4 else p
           val pOverA = Padic.divF (f, Padic.fromInt (f, pStep, wp), aP)
           val logA = Padic.log (f, aP)
@@ -4725,45 +5518,43 @@ struct
           val () = Array.update (uArr, 0, Padic.mul (f, logA, invLogGamma))
           val () =
             let
-              fun fillU (n, powVal) =
-                if n >= mLim then ()
+              fun fillU (nIdx, powVal) =
+                if nIdx >= mLim then ()
                 else
                   let
-                    val term = Padic.divF (f, powVal, Padic.fromInt (f, IntInf.fromInt n, wp))
-                    val signed = if (n - 1) mod 2 = 1 then Padic.neg (f, term) else term
+                    val term = Padic.divF (f, powVal, Padic.fromInt (f, IntInf.fromInt nIdx, wp))
+                    val signed = if (nIdx - 1) mod 2 = 1 then Padic.neg (f, term) else term
                   in
-                    Array.update (uArr, n, Padic.mul (f, signed, invLogGamma));
-                    fillU (n + 1, Padic.mul (f, powVal, pOverA))
+                    Array.update (uArr, nIdx, Padic.mul (f, signed, invLogGamma));
+                    fillU (nIdx + 1, Padic.mul (f, powVal, pOverA))
                   end
             in
               fillU (1, pOverA)
             end
-          (* Compute binom(u(w), m) = prod_{j=0}^{m-1} (u(w) - j) / m! *)
-          val binomCur = Array.tabulate (mLim, fn k => if k = 0 then pOne else pZero)
+          val binomCur = Array.tabulate (mLim, fn kIdx => if kIdx = 0 then pOne else pZero)
           fun loopM (mIdx, curS) =
             if mIdx >= numTerms then ()
             else
               let
-                (* Integrate curS(w) against distA *)
-                fun integrate k acc =
-                  if k >= mLim then acc
+                fun integrate kIdx acc =
+                  if kIdx >= mLim then acc
                   else
-                    let val ck = Array.sub (curS, k) and mk = Vector.sub (distA, k) in
-                      if Padic.isZero ck orelse extIsZero mk then integrate (k + 1) acc
-                      else integrate (k + 1) (extAdd (ec, acc, extScalePadic (ec, ck, mk)))
+                    let val ck = Array.sub (curS, kIdx) and mk = Vector.sub (distA, kIdx) in
+                      if Padic.isZero ck orelse extIsZero mk then integrate (kIdx + 1) acc
+                      else integrate (kIdx + 1) (extAdd (ec, acc, extScalePadic (ec, ck, mk)))
                     end
                 val contrib = extScalePadic (ec, omegaPow, integrate 0 (extZero ec))
                 val () = Array.update (outCoeffs, mIdx, extAdd (ec, Array.sub (outCoeffs, mIdx), contrib))
               in
                 if mIdx + 1 < numTerms then
                   let
-                    val uMinusM = Array.tabulate (mLim, fn k =>
-                      if k = 0 then Padic.sub (f, Array.sub (uArr, 0), Padic.fromInt (f, IntInf.fromInt mIdx, wp))
-                      else Array.sub (uArr, k))
+                    val uMinusM = Array.tabulate (mLim, fn kIdx =>
+                      if kIdx = 0 then Padic.sub (f, Array.sub (uArr, 0), Padic.fromInt (f, IntInf.fromInt mIdx, wp))
+                      else Array.sub (uArr, kIdx))
                     val invM1 = Padic.inv (f, Padic.fromInt (f, IntInf.fromInt (mIdx + 1), wp))
                     val nextS = wMul (curS, uMinusM)
                     val () =
-                      let fun sc k = if k >= mLim then () else (Array.update (nextS, k, Padic.mul (f, Array.sub (nextS, k), invM1)); sc (k + 1))
+                      let fun sc kIdx = if kIdx >= mLim then () else (Array.update (nextS, kIdx, Padic.mul (f, Array.sub (nextS, kIdx), invM1)); sc (kIdx + 1))
                       in sc 0 end
                   in
                     loopM (mIdx + 1, nextS)
@@ -4777,6 +5568,16 @@ struct
       Array.vector outCoeffs
     end
 
+  fun seriesCoeffTruncPrec (pm : padic_moments, minMomVal : int, mIdx : int) : int =
+    let
+      val ctx = #ctx pm
+      val p = #p ctx
+      val convBound = #convPrec pm - momLossFor (p, #slope2 pm) - vpFact (mIdx, p)
+      val tail = seriesTailBound (p, #mMoments ctx, mIdx) + Int.min (0, minMomVal)
+    in
+      Int.min (convBound, tail)
+    end
+
   fun padicSeries (pm : padic_moments, iComp : int) : Padic.t PowerSeries.ser =
     let
       val ctx = #ctx pm
@@ -4785,7 +5586,14 @@ struct
       val vCtx = Padic.valuedFieldCtx (f, rp)
       val rCtx = #ring (#field vCtx)
       val coeffsExt = padicSeriesExt (pm, iComp)
-      val coeffs = Vector.map (fn v => Padic.changePrec (f, extProj0 v, rp)) coeffsExt
+      val minMomVal = branchesMinVal (#branches pm)
+      val coeffs = Vector.mapi (fn (mIdx, v) =>
+        let
+          val absCap = seriesCoeffTruncPrec (pm, minMomVal, mIdx)
+          val capped = Padic.add (f, extProj0 v, Padic.zero (f, absCap))
+        in
+          capRelPrec (f, capped, rp)
+        end) coeffsExt
     in
       PowerSeries.fromCoeffs rCtx {valuation = 0, coeffs = coeffs}
     end
@@ -4799,7 +5607,7 @@ struct
         val ec = #ec pm
         val f = #field ctx
         val p = #p ctx
-        val wp = #workPrec ctx
+        val wp = #workPrec ec
         val mLim = #mMoments ctx
         val sVal = case charOpt of NONE => 0 | SOME s => s
         val iComp =
@@ -4810,12 +5618,12 @@ struct
         val pZero = Padic.zero (f, wp)
         val pOne = Padic.fromInt (f, i1, wp)
         fun wMul (s1 : Padic.t array, s2 : Padic.t array) : Padic.t array =
-          Array.tabulate (mLim, fn k =>
+          Array.tabulate (mLim, fn kIdx =>
             let
               fun sum j acc =
-                if j > k then acc
+                if j > kIdx then acc
                 else
-                  let val v1 = Array.sub (s1, j) and v2 = Array.sub (s2, k - j) in
+                  let val v1 = Array.sub (s1, j) and v2 = Array.sub (s2, kIdx - j) in
                     if Padic.isZero v1 orelse Padic.isZero v2 then sum (j + 1) acc
                     else sum (j + 1) (Padic.add (f, acc, Padic.mul (f, v1, v2)))
                   end
@@ -4823,17 +5631,17 @@ struct
               sum 0 pZero
             end)
         fun wPow (s1 : Padic.t array, e : int) : Padic.t array =
-          if e = 0 then Array.tabulate (mLim, fn k => if k = 0 then pOne else pZero)
+          if e = 0 then Array.tabulate (mLim, fn kIdx => if kIdx = 0 then pOne else pZero)
           else if e = 1 then s1
           else
             let
-              fun go (base, k, acc) =
-                if k = 0 then acc
+              fun go (base, kExp, acc) =
+                if kExp = 0 then acc
                 else
-                  let val acc' = if k mod 2 = 1 then wMul (acc, base) else acc
-                  in go (wMul (base, base), k div 2, acc') end
+                  let val acc' = if kExp mod 2 = 1 then wMul (acc, base) else acc
+                  in go (wMul (base, base), kExp div 2, acc') end
             in
-              go (s1, e, Array.tabulate (mLim, fn k => if k = 0 then pOne else pZero))
+              go (s1, e, Array.tabulate (mLim, fn kIdx => if kIdx = 0 then pOne else pZero))
             end
         val sInf = IntInf.fromInt sVal
         val pStep = if p = i2 then i4 else p
@@ -4845,45 +5653,48 @@ struct
               if p = i2 then
                 if aInf = i1 then pOne else Padic.fromInt (f, IntInf.fromInt (~1), wp)
               else Padic.teichmuller (f, aP)
-            (* Branch (a, distA) holds the (-a + p Z_p) branch, so Teichmuller weight is omega(-a). *)
             val omegaPow = Padic.pow (f, Padic.neg (f, omegaA), IntInf.fromInt iComp)
             val pOverA = Padic.divF (f, Padic.fromInt (f, pStep, wp), aP)
             val logA = Padic.log (f, aP)
-            (* log_p(a + pStep*w) *)
             val logArr = Array.array (mLim, pZero)
             val () = Array.update (logArr, 0, logA)
             val () =
               let
-                fun fill (n, powV) =
-                  if n >= mLim then ()
+                fun fill (nIdx, powV) =
+                  if nIdx >= mLim then ()
                   else
                     let
-                      val term = Padic.divF (f, powV, Padic.fromInt (f, IntInf.fromInt n, wp))
-                      val signed = if (n - 1) mod 2 = 1 then Padic.neg (f, term) else term
+                      val term = Padic.divF (f, powV, Padic.fromInt (f, IntInf.fromInt nIdx, wp))
+                      val signed = if (nIdx - 1) mod 2 = 1 then Padic.neg (f, term) else term
                     in
-                      Array.update (logArr, n, signed);
-                      fill (n + 1, Padic.mul (f, powV, pOverA))
+                      Array.update (logArr, nIdx, signed);
+                      fill (nIdx + 1, Padic.mul (f, powV, pOverA))
                     end
               in
                 fill (1, pOverA)
               end
-            (* <a + pStep*w>^s = <a>^s * (1 + pStep/a * w)^s *)
             val brA = Padic.divF (f, aP, omegaA)
             val brAPowS = Padic.pow (f, brA, sInf)
             val powSeries = Array.array (mLim, pZero)
             val () =
               let
-                fun fillS (n, binomCur, pPow) =
-                  if n >= mLim then ()
+                fun fillS (nIdx, binomCur, pPow) =
+                  if nIdx >= mLim then ()
                   else
-                    (Array.update (powSeries, n, Padic.mul (f, brAPowS, Padic.mul (f, binomCur, pPow)));
-                     if n + 1 < mLim then
+                    (Array.update (powSeries, nIdx, Padic.mul (f, brAPowS, Padic.mul (f, binomCur, pPow)));
+                     if nIdx + 1 < mLim then
                        let
-                         val nextBin = Padic.divF (f,
-                           Padic.mul (f, binomCur, Padic.fromInt (f, IntInf.- (sInf, IntInf.fromInt n), wp)),
-                           Padic.fromInt (f, IntInf.fromInt (n + 1), wp))
+                         val diffS = IntInf.- (sInf, IntInf.fromInt nIdx)
                        in
-                         fillS (n + 1, nextBin, Padic.mul (f, pPow, pOverA))
+                         if diffS = i0 then ()
+                         else
+                           let
+                             val nextBin = Padic.divF (f,
+                               Padic.mul (f, binomCur, Padic.fromInt (f, diffS, wp)),
+                               Padic.fromInt (f, IntInf.fromInt (nIdx + 1), wp))
+                           in
+                             fillS (nIdx + 1, nextBin, Padic.mul (f, pPow, pOverA))
+                           end
                        end
                      else ())
               in
@@ -4892,12 +5703,12 @@ struct
             val integrand =
               if derivOrder = 0 then powSeries
               else wMul (wPow (logArr, derivOrder), powSeries)
-            fun integrate k acc =
-              if k >= mLim then acc
+            fun integrate kIdx acc =
+              if kIdx >= mLim then acc
               else
-                let val ck = Array.sub (integrand, k) and mk = Vector.sub (distA, k) in
-                  if Padic.isZero ck orelse extIsZero mk then integrate (k + 1) acc
-                  else integrate (k + 1) (extAdd (ec, acc, extScalePadic (ec, ck, mk)))
+                let val ck = Array.sub (integrand, kIdx) and mk = Vector.sub (distA, kIdx) in
+                  if Padic.isZero ck orelse extIsZero mk then integrate (kIdx + 1) acc
+                  else integrate (kIdx + 1) (extAdd (ec, acc, extScalePadic (ec, ck, mk)))
                 end
             val contrib = extScalePadic (ec, omegaPow, integrate 0 (extZero ec))
           in
@@ -4907,32 +5718,58 @@ struct
         Array.sub (total, 0)
       end
 
+  fun padicLValidPrec (pm : padic_moments, charOpt : int option, derivOrder : int) : int =
+    let
+      val ctx = #ctx pm
+      val p = #p ctx
+      val convBound = #convPrec pm - momLossFor (p, #slope2 pm)
+      val sVal = case charOpt of NONE => 0 | SOME s => s
+    in
+      if derivOrder = 0 andalso sVal = 0 then convBound
+      else
+        let val minMomVal = branchesMinVal (#branches pm) in
+          Int.min (convBound, lTailBound (p, #mMoments ctx) + Int.min (0, minMomVal))
+        end
+    end
+
   fun padicL (pm : padic_moments, charOpt : int option, derivOrder : int) : Padic.t =
     let
+      val vExt = padicLExt (pm, charOpt, derivOrder)
       val ctx = #ctx pm
       val f = #field ctx
       val rp = #relPrec ctx
-      val v = extProj0 (padicLExt (pm, charOpt, derivOrder))
+      val absCap = padicLValidPrec (pm, charOpt, derivOrder)
+      val capped = Padic.add (f, extProj0 vExt, Padic.zero (f, absCap))
     in
-      Padic.changePrec (f, v, rp)
+      capRelPrec (f, capped, rp)
     end
 
   (* ---- Elliptic Curve p-adic L-functions, Lambda/Mu, and p-adic BSD ---- *)
 
+  fun validateEllPadicArgs (oper : string, p : IntInf.int, relPrec : int, twistDiscOpt : IntInf.int option) : IntInf.int =
+    let
+      val dTwist = case twistDiscOpt of NONE => i1 | SOME d => d
+      val dAbs = IntInf.abs dTwist
+      val () =
+        if not (Prime.isPrime p) then
+          MathError.raiseError (MathError.NotPrime, oper, "p must be prime")
+        else if relPrec < 1 then
+          MathError.raiseError (MathError.Precision, oper, "relPrec must be >= 1")
+        else if dTwist = i0 orelse IntInf.mod (dTwist, p) = i0 then
+          MathError.raiseError (MathError.Domain, oper, "twist discriminant cannot be divisible by p")
+        else if IntInf.> (dAbs, maxTwistDiscBudget) then
+          MathError.raiseError (MathError.Budget, oper, "twist discriminant exceeds budget")
+        else if dTwist <> i1 andalso not (isFundamentalDisc dTwist) then
+          MathError.raiseError (MathError.Domain, oper, "twist discriminant must be fundamental")
+        else ()
+    in
+      dTwist
+    end
+
   fun ellPadicMomentsInternal (e : Ell.curve_q, p : IntInf.int, relPrec : int, twistDiscOpt : IntInf.int option)
         : padic_moments * Ell.curve_q * IntInf.int =
     let
-      val dTwist = case twistDiscOpt of NONE => i1 | SOME d => d
-      val () =
-        if not (Prime.isPrime p) then
-          MathError.raiseError (MathError.NotPrime, "ModSym.ellPadic", "p must be prime")
-        else if relPrec < 1 then
-          MathError.raiseError (MathError.Precision, "ModSym.ellPadic", "relPrec must be >= 1")
-        else if dTwist = i0 orelse IntInf.mod (dTwist, p) = i0 then
-          MathError.raiseError (MathError.Domain, "ModSym.ellPadic", "twist discriminant cannot be divisible by p")
-        else if dTwist <> i1 andalso not (isFundamentalDisc dTwist) then
-          MathError.raiseError (MathError.Domain, "ModSym.ellPadic", "twist discriminant must be fundamental")
-        else ()
+      val dTwist = validateEllPadicArgs ("ModSym.ellPadic", p, relPrec, twistDiscOpt)
       val (eMin, _) = Ell.minimalModel e
       val signNeed = if IntInf.< (dTwist, i0) then ~1 else 1
       val (m, phi) = fromEll (eMin, signNeed)
@@ -4944,59 +5781,96 @@ struct
 
   fun ellPadicL (e : Ell.curve_q, p : IntInf.int, relPrec : int, derivOrder : int,
                  twistDiscOpt : IntInf.int option) : Padic.t =
-    let
-      val (pm, _, _) = ellPadicMomentsInternal (e, p, relPrec, twistDiscOpt)
-    in
-      padicL (pm, NONE, derivOrder)
-    end
+    if derivOrder < 0 then
+      MathError.raiseError (MathError.Domain, "ModSym.ellPadicL", "derivOrder must be >= 0")
+    else
+      let
+        val (pm, _, _) = ellPadicMomentsInternal (e, p, relPrec, twistDiscOpt)
+      in
+        padicL (pm, NONE, derivOrder)
+      end
 
   fun ellPadicLambdaMu (e : Ell.curve_q, p : IntInf.int, twistDiscOpt : IntInf.int option) : int * int =
     let
-      val rp = 8
-      val (pm, _, _) = ellPadicMomentsInternal (e, p, rp, twistDiscOpt)
-      val ctx = #ctx pm
-      val f = #field ctx
-      val coeffs = padicSeriesExt (pm, 0)
-      val n = Vector.length coeffs
-      fun coeffVal c =
-        case c of
-          Qp1 x => if Padic.isZero x then NONE else SOME (Padic.valuation x)
-        | Qp2 (x0, x1) =>
-            if Padic.isZero x0 andalso Padic.isZero x1 then NONE
-            else if Padic.isZero x0 then SOME (Padic.valuation x1)
-            else if Padic.isZero x1 then SOME (Padic.valuation x0)
-            else SOME (Int.min (Padic.valuation x0, Padic.valuation x1))
-      fun findMu (i, muOpt) =
-        if i >= n then muOpt
-        else
-          case coeffVal (Vector.sub (coeffs, i)) of
-            NONE => findMu (i + 1, muOpt)
-          | SOME v =>
-              let val mu' = case muOpt of NONE => v | SOME m0 => Int.min (v, m0)
-              in findMu (i + 1, SOME mu') end
-    in
-      case findMu (0, NONE) of
-        NONE => (0, 0)
-      | SOME mu =>
-          let
-            fun findLam i =
-              if i >= n then 0
+      val dTwist = validateEllPadicArgs ("ModSym.ellPadicLambdaMu", p, 8, twistDiscOpt)
+      val (eMin, _) = Ell.minimalModel e
+      val signNeed = if IntInf.< (dTwist, i0) then ~1 else 1
+      val (mSpace, phiSym) = fromEll (eMin, signNeed)
+      val dOpt = if dTwist = i1 then NONE else SOME dTwist
+      fun solve (rp : int, triesLeft : int) : int * int =
+        let
+          val ctx = padicInit (mSpace, p, rp, NONE)
+          val pm = padicMoments (ctx, phiSym, dOpt)
+          val ec = #ec pm
+          val () =
+            if #isExt ec then
+              MathError.raiseError (MathError.Domain, "ModSym.ellPadicLambdaMu",
+                "classical Iwasawa (lambda, mu) invariants are undefined at supersingular primes")
+            else ()
+          val f = #field ctx
+          val coeffsExt = padicSeriesExt (pm, 0)
+          val minMomVal = branchesMinVal (#branches pm)
+          val n = Vector.length coeffsExt
+          val reliable = Vector.tabulate (n, fn i =>
+            let
+              val absCap = seriesCoeffTruncPrec (pm, minMomVal, i)
+              val c = Padic.add (f, extProj0 (Vector.sub (coeffsExt, i)), Padic.zero (f, absCap))
+            in
+              if Padic.isZero c then NONE else SOME (Padic.valuation c)
+            end)
+          fun findMu (i, muOpt) =
+            if i >= n then muOpt
+            else
+              case Vector.sub (reliable, i) of
+                NONE => findMu (i + 1, muOpt)
+              | SOME v =>
+                  let val mu' = case muOpt of NONE => v | SOME m0 => Int.min (v, m0)
+                  in findMu (i + 1, SOME mu') end
+        in
+          case findMu (0, NONE) of
+            NONE =>
+              if triesLeft > 0 then solve (rp + 5, triesLeft - 1)
               else
-                case coeffVal (Vector.sub (coeffs, i)) of
-                  SOME v => if v = mu then i else findLam (i + 1)
-                | NONE => findLam (i + 1)
-          in
-            (findLam 0, mu)
-          end
+                MathError.raiseError (MathError.Precision, "ModSym.ellPadicLambdaMu",
+                  "failed to locate non-vanishing Iwasawa series coefficient")
+          | SOME mu =>
+              let
+                fun findLam i =
+                  if i >= n then 0
+                  else
+                    case Vector.sub (reliable, i) of
+                      SOME v => if v = mu then i else findLam (i + 1)
+                    | NONE => findLam (i + 1)
+                val lam = findLam 0
+                val checkLimit = Int.min (n - 1, Int.max (lam, 2))
+                fun needsMorePrec i =
+                  if i > checkLimit then false
+                  else if seriesCoeffTruncPrec (pm, minMomVal, i) <= mu then true
+                  else needsMorePrec (i + 1)
+              in
+                if triesLeft > 0 andalso mu > 0 andalso needsMorePrec 0 then
+                  solve (rp + 5, triesLeft - 1)
+                else (lam, mu)
+              end
+        end
+    in
+      solve (if p = i2 then 6 else 5, 2)
     end
 
   (* Compute Tate parameter q_E in p Z_p from j(E) via series reversion of 1/j(q) *)
   fun computeTateQ (f : Padic.field, jRat : Rational.t, workPrec : int) : Padic.t =
     let
+      val x0 = Padic.inv (f, Padic.fromRat (f, jRat, workPrec))
+      val vX = Padic.valuation x0
+      val () =
+        if vX <= 0 then
+          MathError.raiseError (MathError.Domain, "ModSym.computeTateQ",
+            "expected negative j-invariant valuation for Tate curve")
+        else ()
+      val numTerms = (workPrec + vX - 1) div vX + 1
+      val maxN = numTerms + 2
       val qField = RingCtx.ratFieldCtx
       val qRing = #ring qField
-      val maxN = workPrec + 4
-      (* E_4(q) = 1 + 240 * sum_{n>=1} sigma_3(n) q^n, Delta(q) = q * prod_{n>=1} (1 - q^n)^24 *)
       fun sigma3 n =
         let
           val divs = FactorInt.divisors (IntInf.fromInt n)
@@ -5008,7 +5882,6 @@ struct
         else Rational.fromIntInf (IntInf.* (IntInf.fromInt 240, sigma3 n)))
       val e4Ser = PowerSeries.fromCoeffs qRing {valuation = 0, coeffs = e4Coeffs}
       val e4Cube = PowerSeries.mul qRing (e4Ser, PowerSeries.mul qRing (e4Ser, e4Ser))
-      (* prod_{m=1}^{maxN} (1 - q^m)^24 *)
       val eta24 =
         let
           val arr = Array.array (maxN, r0)
@@ -5036,23 +5909,19 @@ struct
           mulFactor (1, 24);
           PowerSeries.fromCoeffs qRing {valuation = 0, coeffs = Array.vector arr}
         end
-      (* 1/j(q) = q * eta24(q) / E_4(q)^3 *)
       val invJCore = PowerSeries.divF qField (eta24, e4Cube)
       val invJCoeffs = Vector.tabulate (maxN, fn n => PowerSeries.coeff qRing (invJCore, n))
       val invJSer = PowerSeries.fromCoeffs qRing {valuation = 1, coeffs = invJCoeffs}
       val qFromInvJ = PowerSeries.reverse qField invJSer
-      val x0 = Padic.inv (f, Padic.fromRat (f, jRat, workPrec))
-      val vX = Padic.valuation x0
-      val numTerms = Int.min (maxN - 1, (workPrec + vX - 1) div Int.max (1, vX) + 1)
-      fun evalSeries (k, xPow, acc) =
-        if k > numTerms then acc
+      fun evalSeries (kIdx, xPow, acc) =
+        if kIdx > numTerms then acc
         else
           let
-            val ck = PowerSeries.coeff qRing (qFromInvJ, k)
+            val ck = PowerSeries.coeff qRing (qFromInvJ, kIdx)
             val ckP = Padic.fromRat (f, ck, workPrec)
             val term = Padic.mul (f, ckP, xPow)
           in
-            evalSeries (k + 1, Padic.mul (f, xPow, x0), Padic.add (f, acc, term))
+            evalSeries (kIdx + 1, Padic.mul (f, xPow, x0), Padic.add (f, acc, term))
           end
     in
       evalSeries (1, x0, Padic.zero (f, workPrec))
@@ -5061,14 +5930,29 @@ struct
   fun ellPadicBsd (e : Ell.curve_q, p : IntInf.int, relPrec : int, twistDiscOpt : IntInf.int option)
         : {rank : int, leadingTerm : Padic.t} =
     let
-      val (pm, eMin, dTwist) = ellPadicMomentsInternal (e, p, relPrec, twistDiscOpt)
+      val dTwist = validateEllPadicArgs ("ModSym.ellPadicBsd", p, relPrec, twistDiscOpt)
+      val (eMin, _) = Ell.minimalModel e
+      val condE = #conductor (Ell.globalRed eMin)
       val eTw = if dTwist = i1 then eMin else Ell.twist (eMin, dTwist)
       val (eTwMin, _) = Ell.minimalModel eTw
-      val omegaRatio = r1
-      val ctx = #ctx pm
-      val ec = #ec pm
-      val f = #field ctx
-      val wp = #workPrec ctx
+      (* Exact rational period ratio: Omega^+(E^D_min) * sqrt(|D|) / Omega^{sgn(D)}(E) *)
+      val omegaRatio =
+        if dTwist = i1 then r1
+        else
+          let
+            val omPrec = 64
+            val (omPlusE, omMinusE) = omegaPlusMinus (omPrec, eMin)
+            val omE = if IntInf.< (dTwist, i0) then omMinusE else omPlusE
+            val (omPlusTw, _) = omegaPlusMinus (omPrec, eTwMin)
+            val sqrtD = RealBall.sqrt omPrec (RealBall.fromIntInf (IntInf.abs dTwist))
+            val ratioBall = RealBall.divide omPrec (RealBall.mul omPrec (omPlusTw, sqrtD), omE)
+            val approxRat = BallAnalysis.bestAppr (ratioBall, IntInf.fromInt 1000000)
+          in
+            if Rational.isZero approxRat then
+              MathError.raiseError (MathError.Precision, "ModSym.ellPadicBsd",
+                "failed to determine twisted period ratio")
+            else approxRat
+          end
       val grTw = Ell.globalRed eTwMin
       val nTw = #conductor grTw
       val wqTw = Ell.modelQ eTwMin
@@ -5077,106 +5961,82 @@ struct
       val cInf = if Rational.> (discTw, r0) then i2 else i1
       val tamTotal = IntInf.* (cInf, #tamagawaProd grTw)
       val torsCard = AbelianGroup.order (#group (Ell.torsQ eTwMin))
-      val rAlg = Rational.make (tamTotal, IntInf.* (torsCard, torsCard))
-      val rAlgExt = extFromRat (ec, Rational.* (rAlg, omegaRatio))
-      (* Find analytic p-adic rank r >= 0 and L_p^(r)(E, D, 1) *)
-      val (rankFound, lDeriv) =
-        let
-          fun findR r =
-            if r > 12 then (r, extZero ec)
-            else
-              let
-                val v = padicLExt (pm, NONE, r)
-                val isZeroPrec =
-                  case v of
-                    Qp1 x => Padic.isZero x orelse Padic.valuation x >= relPrec
-                  | Qp2 (x0, x1) =>
-                      (Padic.isZero x0 orelse Padic.valuation x0 >= relPrec) andalso
-                      (Padic.isZero x1 orelse Padic.valuation x1 >= relPrec)
-              in
-                if not isZeroPrec then (r, v)
-                else findR (r + 1)
-              end
-        in
-          findR 0
-        end
-      (* Compute r! *)
+      val rAlg = Rational.* (Rational.make (tamTotal, IntInf.* (torsCard, torsCard)), omegaRatio)
+      val signNeed = if IntInf.< (dTwist, i0) then ~1 else 1
+      val (mSpace, phiSym) = fromEll (eMin, signNeed)
+      val dOpt = if dTwist = i1 then NONE else SOME dTwist
       fun factInf 0 = i1 | factInf n = IntInf.* (IntInf.fromInt n, factInf (n - 1))
-      val lOverFact = extDiv (ec, lDeriv, extFromInt (ec, factInf rankFound))
-      (* Compute Euler factor E_p *)
-      val (eMin, _) = Ell.minimalModel e
-      val condE = #conductor (Ell.globalRed eMin)
-      val epFactor =
-        if IntInf.mod (condE, p) <> i0 then
-          (* Good reduction (ordinary or supersingular): (1 - chi_D(p) / alpha)^2 *)
-          let
-            val ap = Ell.ap (eMin, p)
-            val apP = Padic.fromInt (f, ap, wp)
-            val pP = Padic.fromInt (f, p, wp)
-            val alpha =
-              if #isExt ec then Qp2 (Padic.zero (f, wp), Padic.fromInt (f, i1, wp))
+      fun attempt (reqPrec : int, allowRetry : bool) : {rank : int, leadingTerm : Padic.t} =
+        let
+          val ctx = padicInit (mSpace, p, reqPrec, NONE)
+          val pm = padicMoments (ctx, phiSym, dOpt)
+          val ec = #ec pm
+          val f = #field ctx
+          val rAlgExt = extFromRat (ec, rAlg)
+          val (rankFound, lDeriv) =
+            let
+              fun findR r =
+                if r > 12 then (r, extZero ec)
+                else
+                  let
+                    val vRaw = padicLExt (pm, NONE, r)
+                    val validPrec = padicLValidPrec (pm, NONE, r)
+                    val v = extCapAbsPrec (ec, vRaw, validPrec)
+                    val zeroThresh = Int.min (validPrec - 1, reqPrec + 2)
+                  in
+                    if not (extZeroMod (v, zeroThresh)) then (r, v)
+                    else findR (r + 1)
+                  end
+            in
+              findR 0
+            end
+        in
+          if rankFound > 12 then
+            if allowRetry then attempt (reqPrec + 8, false)
+            else {rank = rankFound, leadingTerm = Padic.zero (f, relPrec)}
+          else
+            let
+              val lOverFact = extDiv (ec, lDeriv, extFromInt (ec, factInf rankFound))
+              val epFactor =
+                if IntInf.mod (condE, p) <> i0 then
+                  let
+                    val chiP = extFromInt (ec, IntInf.fromInt (kronecker (dTwist, p)))
+                    val oneMinus = extSub (ec, extFromInt (ec, i1), extDiv (ec, chiP, #alpha pm))
+                  in
+                    extMul (ec, oneMinus, oneMinus)
+                  end
+                else if IntInf.mod (nTw, IntInf.* (p, p)) <> i0 then
+                  let
+                    val apTw = Ell.ap (eTwMin, p)
+                  in
+                    if apTw = i1 then
+                      let
+                        val jTw = #j invTw
+                        val vJ = case valRat (jTw, p) of SOME v => ~v | NONE => 1
+                        val tatePrec = reqPrec + valInf (IntInf.fromInt (Int.max (1, vJ)), p) + 6
+                        val qE = computeTateQ (f, jTw, tatePrec)
+                        val ordQ = Padic.valuation qE
+                        val logQ = Padic.log (f, qE)
+                        val lInv = Padic.divF (f, logQ, Padic.fromInt (f, IntInf.fromInt ordQ, tatePrec))
+                      in
+                        if #isExt ec then Qp2 (lInv, Padic.zero (f, tatePrec)) else Qp1 lInv
+                      end
+                    else
+                      extFromInt (ec, i2)
+                  end
+                else
+                  extFromInt (ec, i1)
+              val leadExt = extDiv (ec, lOverFact, extMul (ec, epFactor, rAlgExt))
+              val leadRaw = extProj0 leadExt
+              val validRel = if Padic.isZero leadRaw then 0 else Padic.relPrec leadRaw
+            in
+              if allowRetry andalso validRel < relPrec then
+                attempt (reqPrec + Int.max (6, relPrec - validRel + 4), false)
               else
-                let
-                  val discP = Padic.sub (f, Padic.mul (f, apP, apP), Padic.mul (f, Padic.fromInt (f, i4, wp), pP))
-                  val apV = Padic.valuation apP
-                in
-                  if apV = 0 andalso p > i2 then
-                    let
-                      fun hensel (aCur, iter) =
-                        if iter <= 0 then aCur
-                        else
-                          let
-                            val fx = Padic.add (f, Padic.sub (f, Padic.mul (f, aCur, aCur), Padic.mul (f, apP, aCur)), pP)
-                            val dfx = Padic.sub (f, Padic.mul (f, Padic.fromInt (f, i2, wp), aCur), apP)
-                          in
-                            hensel (Padic.sub (f, aCur, Padic.divF (f, fx, dfx)), iter - 1)
-                          end
-                    in
-                      Qp1 (hensel (apP, wp + 4))
-                    end
-                  else
-                    case Padic.sqrtOpt (f, discP) of
-                      SOME sq =>
-                        let
-                          val twoP = Padic.fromInt (f, i2, wp)
-                          val r1 = Padic.divF (f, Padic.add (f, apP, sq), twoP)
-                          val r2 = Padic.divF (f, Padic.sub (f, apP, sq), twoP)
-                        in
-                          Qp1 (if Padic.valuation r1 <= Padic.valuation r2 then r1 else r2)
-                        end
-                    | NONE => Qp2 (Padic.zero (f, wp), Padic.fromInt (f, i1, wp))
-                end
-            val chiP = extFromInt (ec, IntInf.fromInt (kronecker (dTwist, p)))
-            val oneMinus = extSub (ec, extFromInt (ec, i1), extDiv (ec, chiP, alpha))
-          in
-            extMul (ec, oneMinus, oneMinus)
-          end
-        else if IntInf.mod (nTw, IntInf.* (p, p)) <> i0 then
-          (* Multiplicative reduction at p for E^D *)
-          let
-            val apTw = Ell.ap (eTwMin, p)
-          in
-            if apTw = i1 then
-              (* Split multiplicative: L_p = log_p(q_E) / ord_p(q_E) *)
-              let
-                val jTw = #j invTw
-                val qE = computeTateQ (f, jTw, wp)
-                val ordQ = Padic.valuation qE
-                val logQ = Padic.log (f, qE)
-                val lInv = Padic.divF (f, logQ, Padic.fromInt (f, IntInf.fromInt ordQ, wp))
-              in
-                if #isExt ec then Qp2 (lInv, Padic.zero (f, wp)) else Qp1 lInv
-              end
-            else
-              (* Non-split multiplicative: 1 - a_p = 2 *)
-              extFromInt (ec, i2)
-          end
-        else
-          (* Additive reduction *)
-          extFromInt (ec, i1)
-      val leadExt = extDiv (ec, lOverFact, extMul (ec, epFactor, rAlgExt))
-      val leadPadic = Padic.changePrec (f, extProj0 leadExt, relPrec)
+                {rank = rankFound, leadingTerm = capRelPrec (f, leadRaw, relPrec)}
+            end
+        end
     in
-      {rank = rankFound, leadingTerm = leadPadic}
+      attempt (relPrec + (if p = i2 then 3 else 1), true)
     end
 end

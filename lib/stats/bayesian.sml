@@ -535,7 +535,7 @@ struct
         val logMl =
           ~0.5 * fnObs * Math.ln (twoPi * obsVar)
           - 0.5 * ss / obsVar
-          - 0.5 * Math.ln (1.0 + fnObs * priorVar / obsVar)
+          - 0.5 * Special.log1p (fnObs * priorVar / obsVar)
           - 0.5 * (fnObs * diff * diff) / denom
       in
         {
@@ -791,7 +791,7 @@ struct
           else NONE
 
         val logMl =
-          ~0.5 * Real.fromInt (n * d) * lnPi
+          ~0.5 * fnObs * fd * lnPi
           + multiGammaLog (d, 0.5 * nuN)
           - multiGammaLog (d, 0.5 * nu0)
           + 0.5 * nu0 * logDetPsi0
@@ -1305,6 +1305,11 @@ struct
 
         val (finalLp, finalGrad) = BayesModel.evalUnconstrained model modeU
         val gNorm = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} finalGrad)
+        val () =
+          if not (Real.isFinite finalLp) orelse not (Real.isFinite gNorm) then
+            StatsError.fail (StatsError.ConvergenceFailure,
+              "Bayesian.fitMap: optimization converged to non-finite objective or gradient")
+          else ()
         val cParams = BayesModel.constrain model modeU
       in
         {
@@ -1496,8 +1501,17 @@ struct
         val () = validateAdviConfig (d, cfg)
 
         val isFullRank = case #kind cfg of AdviMeanField => false | AdviFullRank => true
-        val nLower = if isFullRank then d * (d - 1) div 2 else 0
-        val pTotal = 2 * d + nLower
+        val nLowerInf =
+          if isFullRank then
+            IntInf.div (IntInf.* (IntInf.fromInt d, IntInf.fromInt (d - 1)), IntInf.fromInt 2)
+          else IntInf.fromInt 0
+        val pTotalInf = IntInf.+ (IntInf.* (IntInf.fromInt 2, IntInf.fromInt d), nLowerInf)
+        val () =
+          if IntInf.> (pTotalInf, IntInf.fromInt (#maxFeatures lim)) then
+            StatsError.fail (StatsError.LimitExceeded,
+              "Bayesian.fitAdvi: variational parameter count exceeds maxFeatures limit")
+          else ()
+        val pTotal = IntInf.toInt pTotalInf
 
         val rng0 = Random.fromSeed (#seed cfg)
         val (muInitVec, rng1) = findFiniteStart (model, d, #init cfg, rng0)
@@ -1532,10 +1546,10 @@ struct
         val tol = #tol cfg
         val fdReal = Real.fromInt d
 
-        fun mapEta (eta : RealVector.vector) : RealVector.vector =
+        fun mapEtaWith (phiArr : RealArray.array, eta : RealVector.vector) : RealVector.vector =
           if not isFullRank then
             RealVector.tabulate (d, fn i =>
-              RealArray.sub (phi, i) + Math.exp (RealArray.sub (phi, d + i)) * RealVector.sub (eta, i))
+              RealArray.sub (phiArr, i) + Math.exp (RealArray.sub (phiArr, d + i)) * RealVector.sub (eta, i))
           else
             let
               val out = RealArray.array (d, 0.0)
@@ -1547,11 +1561,11 @@ struct
                       if j >= i then (curOff, acc)
                       else
                         colLoop (j + 1, curOff + 1,
-                                 acc + RealArray.sub (phi, curOff) * RealVector.sub (eta, j))
+                                 acc + RealArray.sub (phiArr, curOff) * RealVector.sub (eta, j))
                     val (nextOff, subSum) = colLoop (0, off, 0.0)
-                    val diagTerm = Math.exp (RealArray.sub (phi, d + i)) * RealVector.sub (eta, i)
+                    val diagTerm = Math.exp (RealArray.sub (phiArr, d + i)) * RealVector.sub (eta, i)
                   in
-                    RealArray.update (out, i, RealArray.sub (phi, i) + subSum + diagTerm);
+                    RealArray.update (out, i, RealArray.sub (phiArr, i) + subSum + diagTerm);
                     rowLoop (i + 1, nextOff)
                   end
               val () = rowLoop (0, 2 * d)
@@ -1559,13 +1573,19 @@ struct
               RealArray.vector out
             end
 
-        fun sumOmega () : real =
+        fun mapEta (eta : RealVector.vector) : RealVector.vector =
+          mapEtaWith (phi, eta)
+
+        fun sumOmegaWith (phiArr : RealArray.array) : real =
           let
             fun lp (i, acc) =
-              if i >= d then acc else lp (i + 1, acc + RealArray.sub (phi, d + i))
+              if i >= d then acc else lp (i + 1, acc + RealArray.sub (phiArr, d + i))
           in
             lp (0, 0.0)
           end
+
+        fun sumOmega () : real =
+          sumOmegaWith phi
 
         fun logQ (eta : RealVector.vector, sOmega : real) : real =
           let
@@ -1739,19 +1759,20 @@ struct
                       let
                         val cnt = !avgCountRef + 1
                         val () = avgCountRef := cnt
-                        val invC = 1.0 / Real.fromInt cnt
-                        fun updAvg k =
+                        fun updEma k =
                           if k >= pTotal then ()
                           else
                             let
-                              val a = RealArray.sub (phiAvg, k)
                               val x = RealArray.sub (phi, k)
+                              val nextA =
+                                if cnt = 1 then x
+                                else 0.95 * RealArray.sub (phiAvg, k) + 0.05 * x
                             in
-                              RealArray.update (phiAvg, k, a + (x - a) * invC);
-                              updAvg (k + 1)
+                              RealArray.update (phiAvg, k, nextA);
+                              updEma (k + 1)
                             end
                       in
-                        updAvg 0
+                        updEma 0
                       end
                     else ()
 
@@ -1783,16 +1804,58 @@ struct
             end
 
         val (itersRun, converged, rng2) = optimLoop (1, rng1, 1.0, 1.0)
-        val () =
+        val rng2' =
           if !avgCountRef >= 10 then
             let
-              fun copyAvg k =
-                if k >= pTotal then ()
-                else (RealArray.update (phi, k, RealArray.sub (phiAvg, k)); copyAvg (k + 1))
+              val nCmp = 32
+              val cmpEtas = Array.array (nCmp, RealVector.tabulate (d, fn _ => 0.0))
+              fun fillCmp (m, r) =
+                if m >= nCmp then r
+                else
+                  let
+                    val (eta, r') = randnVec (d, r)
+                    val negEta = RealVector.map ~ eta
+                  in
+                    Array.update (cmpEtas, m, eta);
+                    Array.update (cmpEtas, m + 1, negEta);
+                    fillCmp (m + 2, r')
+                  end
+              val rAfterCmp = fillCmp (0, rng2)
+              fun evalElboAt (phiCand : RealArray.array) : real option =
+                let
+                  val sOm = sumOmegaWith phiCand
+                  fun lp (m, acc) =
+                    if m >= nCmp then SOME (acc / Real.fromInt nCmp)
+                    else
+                      let
+                        val eta = Array.sub (cmpEtas, m)
+                        val uVec = mapEtaWith (phiCand, eta)
+                      in
+                        case safeEvalUnconstrained (model, d, T.fromRealVector ([d], uVec)) of
+                          NONE => NONE
+                        | SOME (lpVal, _) =>
+                            lp (m + 1, acc + (lpVal - logQ (eta, sOm)))
+                      end
+                in
+                  lp (0, 0.0)
+                end
+              val () =
+                case (evalElboAt phi, evalElboAt phiAvg) of
+                  (SOME eLast, SOME eAvg) =>
+                    if eAvg > eLast then
+                      let
+                        fun copyAvg k =
+                          if k >= pTotal then ()
+                          else (RealArray.update (phi, k, RealArray.sub (phiAvg, k)); copyAvg (k + 1))
+                      in
+                        copyAvg 0
+                      end
+                    else ()
+                | _ => ()
             in
-              copyAvg 0
+              rAfterCmp
             end
-          else ()
+          else rng2
         val elboHistory = Vector.fromList (List.rev (!elboHistRef))
 
         val nDraws = #nDraws cfg
@@ -1822,7 +1885,7 @@ struct
                     evalDiagSamples (s + 1, ratioSum + ratio, r')
                   end
             end
-        val (ratioSum, rng3) = evalDiagSamples (0, 0.0, rng2)
+        val (ratioSum, rng3) = evalDiagSamples (0, 0.0, rng2')
 
         val finalElbo = ratioSum / Real.fromInt sDiag
         val paretoK = McmcDiag.psisParetoK (T.fromRealVector ([sDiag], RealArray.vector logRatiosArr))

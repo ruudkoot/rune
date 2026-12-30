@@ -1,6 +1,7 @@
-(* Structural path expressions for addressing and updating both untyped TLV
-   trees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees
-   (`/tbsCertificate/validity/notAfter`).
+(* Structural path expressions for addressing and updating ASN.1 trees.
+
+   Addresses both untyped TLV trees (`[0]/[3]/@ctx(1)`) and schema-resolved
+   ASN.1 trees (`/tbsCertificate/validity/notAfter`).
 
    Area: Data formats *)
 signature ASN1_PATH =

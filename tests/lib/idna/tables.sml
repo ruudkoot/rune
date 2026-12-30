@@ -46,7 +46,23 @@ struct
             | _ => false);
      check ("out of range disallowed",
             IdnaTable.uts46Status ~1 = IdnaTable.Disallowed
-            andalso IdnaTable.uts46Status 0x110000 = IdnaTable.Disallowed))
+            andalso IdnaTable.uts46Status 0x110000 = IdnaTable.Disallowed
+            andalso not (IdnaTable.isNv8 ~1)
+            andalso not (IdnaTable.isNv8 0x110000)
+            andalso not (IdnaTable.isXv8 ~1)
+            andalso not (IdnaTable.isXv8 0x110000));
+     check ("ASCII isNv8/isXv8 fast path exact for 0..127",
+            List.all (fn c =>
+              let
+                val isLdhOrDotOrUpper =
+                  c = 0x2D orelse c = 0x2E
+                  orelse (c >= 0x30 andalso c <= 0x39)
+                  orelse (c >= 0x41 andalso c <= 0x5A)
+                  orelse (c >= 0x61 andalso c <= 0x7A)
+              in
+                IdnaTable.isNv8 c = not isLdhOrDotOrUpper
+                andalso not (IdnaTable.isXv8 c)
+              end) (List.tabulate (128, fn i => i))))
 
   fun idna2008Checks () =
     (check ("ASCII LDH PValid",

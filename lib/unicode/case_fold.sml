@@ -115,9 +115,8 @@ struct
     else
       let val x = Vector.sub (cs, i)
       in
-        if isCased x then true
-        else if isCaseIgnorable x then hasCasedAfter (cs, i + 1, n)
-        else false
+        if isCaseIgnorable x then hasCasedAfter (cs, i + 1, n)
+        else isCased x
       end
 
   fun lowerOne (cs, i, n, seenCased, c) =
@@ -184,7 +183,7 @@ struct
           let
             val c = Vector.sub (cs, i)
             val mapped = lowerOne (cs, i, n, seenCased, c)
-            val nextSeen = isCased c orelse (seenCased andalso isCaseIgnorable c)
+            val nextSeen = if isCaseIgnorable c then seenCased else isCased c
           in
             go (i + 1, nextSeen, pushList (mapped, acc))
           end
@@ -196,22 +195,24 @@ struct
     let
       val () = checkAll cs
       val n = Vector.length cs
-      fun go (i, inWord, acc) =
+      fun go (i, inWord, seenCased, acc) =
         if i >= n then Vector.fromList (List.rev acc)
         else
-          let val c = Vector.sub (cs, i)
+          let
+            val c = Vector.sub (cs, i)
+            val nextSeen = if isCaseIgnorable c then seenCased else isCased c
           in
             if isCased c then
               let
-                val mapped = if inWord then lowerOne (cs, i, n, true, c) else titleOne c
+                val mapped = if inWord then lowerOne (cs, i, n, seenCased, c) else titleOne c
               in
-                go (i + 1, true, pushList (mapped, acc))
+                go (i + 1, true, nextSeen, pushList (mapped, acc))
               end
             else
-              go (i + 1, inWord andalso isCaseIgnorable c, c :: acc)
+              go (i + 1, inWord andalso isCaseIgnorable c, nextSeen, c :: acc)
           end
     in
-      go (0, false, [])
+      go (0, false, false, [])
     end
 
   fun decodeString s = Vector.fromList (Utf8.explode s)
@@ -363,12 +364,13 @@ struct
 
   fun normalizeRanges (rs : (int * int) list) : (int * int) list =
     let
+      val valid = List.filter (fn (lo, hi) => lo <= hi) rs
       val sorted = sortBy (fn ((a1, b1), (a2, b2)) =>
-        a1 < a2 orelse (a1 = a2 andalso b1 <= b2)) rs
+        a1 < a2 orelse (a1 = a2 andalso b1 <= b2)) valid
       fun merge ([], acc) = List.rev acc
         | merge ((lo, hi) :: rest, []) = merge (rest, [(lo, hi)])
         | merge ((lo, hi) :: rest, (plo, phi) :: acc) =
-            if lo <= phi + 1 then merge (rest, (plo, Int.max (phi, hi)) :: acc)
+            if lo <= phi orelse lo - 1 <= phi then merge (rest, (plo, Int.max (phi, hi)) :: acc)
             else merge (rest, (lo, hi) :: (plo, phi) :: acc)
     in
       merge (sorted, [])
@@ -407,7 +409,9 @@ struct
                   let
                     val a' =
                       case lookupEquivByCanon canon of
-                        SOME ms => List.foldl (fn (c, x) => (c, c) :: x) a ms
+                        SOME ms =>
+                          List.foldl (fn (c, x) =>
+                            if c >= lo andalso c <= hi then x else (c, c) :: x) a ms
                       | NONE => a
                   in
                     scan (i + 1, a')

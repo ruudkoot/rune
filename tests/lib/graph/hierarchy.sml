@@ -85,18 +85,57 @@ struct
         clusterParents = parents,
         nodeClusters = nodes
       }
+      val lvls = GraphHierarchy.coarseningLevels h
+      val hRound = GraphHierarchy.fromCoarseningChain lvls
     in
       check ("deep chain depth and lca",
         GraphHierarchy.depth (h, d - 1) = d - 1
         andalso GraphHierarchy.lca (h, d - 1, d div 2) = d div 2
-        andalso GraphHierarchy.leaves (h, 0) = [0])
+        andalso GraphHierarchy.leaves (h, 0) = [0]);
+      check ("deep chain coarseningLevels iterative O(depth) and round-trips",
+        length lvls = d
+        andalso GraphHierarchy.nodeCount hRound = 1
+        andalso GraphHierarchy.clusterCount hRound = d)
+    end
+
+  fun testValidationAndEdgeCases () =
+    let
+      val hZeroNodes = GraphHierarchy.fromParentArray {
+        clusterCount = 3,
+        clusterParents = Vector.fromList [NONE, SOME 0, SOME 1],
+        nodeClusters = Vector.fromList []
+      }
+      val hSingleLeaf = GraphHierarchy.fromDendrogram {leafCount = 1, merges = []}
+    in
+      check ("fromParentArray negative clusterCount raises InvalidArgument (not Size)",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphHierarchy.fromParentArray {
+            clusterCount = ~1,
+            clusterParents = Vector.fromList [],
+            nodeClusters = Vector.fromList []
+          }));
+      check ("fromParentArray zero clusters with non-empty clusterParents raises InvalidArgument",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphHierarchy.fromParentArray {
+            clusterCount = 0,
+            clusterParents = Vector.fromList [NONE],
+            nodeClusters = Vector.fromList []
+          }));
+      check ("fromDendrogram single leaf succeeds and wrong merge count raises InvalidArgument",
+        GraphHierarchy.clusterCount hSingleLeaf = 1
+        andalso GraphHierarchy.nodeCount hSingleLeaf = 1
+        andalso raisesCode GraphError.InvalidArgument (fn () =>
+          GraphHierarchy.fromDendrogram {leafCount = 3, merges = [{left = 0, right = 1, height = 1.0}]}));
+      check ("coarseningLevels on 0-node multi-level hierarchy returns valid empty chain",
+        null (GraphHierarchy.coarseningLevels hZeroNodes))
     end
 
   val tests =
     Test.describe "graph/hierarchy"
       [Test.it "tree-lca-and-cut" testTreeLcaAndCut,
        Test.it "coarsening-and-dendrogram" testCoarseningAndDendrogram,
-       Test.it "deep-chain-5k" testDeepChainIterative]
+       Test.it "deep-chain-5k" testDeepChainIterative,
+       Test.it "validation-and-edge-cases" testValidationAndEdgeCases]
 end
 
 structure GraphHierarchyTestsMain =

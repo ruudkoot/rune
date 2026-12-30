@@ -84,7 +84,24 @@ struct
       Int.min (maxTermNodes, Term.maxTermNodes)
 
   fun termWithinLimit (maxNodes : int, tm : Term.t) : bool =
-    Term.size tm <= maxNodes andalso Term.depth tm <= Term.maxTermDepth
+    if maxNodes <= 0 then false
+    else
+      let
+        fun loop ([], _) = true
+          | loop ((_, []) :: stack, cnt) = loop (stack, cnt)
+          | loop ((d, node :: xs) :: stack, cnt) =
+              let
+                val cnt1 = cnt + 1
+              in
+                if cnt1 > maxNodes orelse d > Term.maxTermDepth then false
+                else
+                  case node of
+                    Term.Var _ => loop ((d, xs) :: stack, cnt1)
+                  | Term.App (_, args) => loop ((d + 1, args) :: (d, xs) :: stack, cnt1)
+              end
+      in
+        loop ([(0, [tm])], 0)
+      end
 
   fun eqWithinLimit (maxNodes : int, (s, t) : Term.equation) : bool =
     termWithinLimit (maxNodes, s) andalso termWithinLimit (maxNodes, t)
@@ -103,10 +120,27 @@ struct
 
   fun renamePairApart (avoidVars : Term.var list, lhs : Term.t, rhs : Term.t) : Term.t * Term.t =
     let
-      val (lhs', renSub) = Term.renameApart (avoidVars, lhs)
-      val rhs' = Term.applySubst (renSub, rhs)
+      val pairVars = VarSet.toList (VarSet.fromList (Term.vars lhs @ Term.vars rhs))
     in
-      (lhs', rhs')
+      case pairVars of
+        [] => (lhs, rhs)
+      | _ =>
+          let
+            val maxAvoid = List.foldl (fn (v, m) => Int.max (#index v, m)) 0 avoidVars
+            val maxAll = List.foldl (fn (v, m) => Int.max (#index v, m)) maxAvoid pairVars
+            val (renSub, _) =
+              List.foldl
+                (fn (v, (subAcc, nextIdx)) =>
+                   let
+                     val fresh : Term.var = {name = #name v, index = nextIdx, sort = #sort v}
+                   in
+                     (Term.extendSubst (subAcc, v, Term.Var fresh), nextIdx + 1)
+                   end)
+                (Term.emptySubst, maxAll + 1)
+                pairVars
+          in
+            (Term.applySubst (renSub, lhs), Term.applySubst (renSub, rhs))
+          end
     end
 
   fun canonVarsPair (s : Term.t, t : Term.t) : Term.equation =
@@ -276,7 +310,10 @@ struct
           let
             val fSort = #resultSort (Signature.symbolInfo (sig0, f))
             val maxIdx =
-              List.foldl (fn (v, m) => Int.max (#index v, m)) 0 (Term.vars (#lhs r))
+              List.foldl
+                (fn (v, m) => Int.max (#index v, m))
+                0
+                (Term.vars (#lhs r) @ Term.vars (#rhs r))
             val zVar : Term.var = {name = "_ext", index = maxIdx + 1, sort = fSort}
             val zTm = Term.Var zVar
           in
@@ -289,18 +326,64 @@ struct
         else NONE
     | _ => NONE
 
-  fun nonEmptyProperSplits (xs : Term.t list) : (Term.t list * Term.t list) list =
+  fun groupSortedTerms (ts : Term.t list) : (Term.t * int) list =
     let
-      fun allSplits [] = [([], [])]
-        | allSplits (a :: rest) =
-            let
-              val subs = allSplits rest
-            in
-              List.map (fn (c, r) => (a :: c, r)) subs
-              @ List.map (fn (c, r) => (c, a :: r)) subs
-            end
+      val sorted = ListSort.sort Term.compare ts
+      fun go ([], revAcc) = List.rev revAcc
+        | go (x :: rest, []) = go (rest, [(x, 1)])
+        | go (x :: rest, (cur, cnt) :: more) =
+            if Term.equal (x, cur) then go (rest, (cur, cnt + 1) :: more)
+            else go (rest, (x, 1) :: (cur, cnt) :: more)
     in
-      List.filter (fn (c, r) => not (List.null c) andalso not (List.null r)) (allSplits xs)
+      go (sorted, [])
+    end
+
+  fun replicateTerm (tm : Term.t, n : int, acc : Term.t list) : Term.t list =
+    if n <= 0 then acc else replicateTerm (tm, n - 1, tm :: acc)
+
+  fun nonEmptyProperSplitsBounded (maxSplits : int, xs : Term.t list)
+        : (Term.t list * Term.t list) list option =
+    let
+      val groups = groupSortedTerms xs
+      fun countCombos ([], prod) = SOME prod
+        | countCombos ((_, cnt) :: rest, prod) =
+            if cnt > maxSplits + 2 then NONE
+            else
+              let
+                val next = prod * (cnt + 1)
+              in
+                if next - 2 > maxSplits then NONE
+                else countCombos (rest, next)
+              end
+    in
+      case countCombos (groups, 1) of
+        NONE => NONE
+      | SOME _ =>
+          let
+            fun build [] = [([], [])]
+              | build ((tm, cnt) :: rest) =
+                  let
+                    val subs = build rest
+                    fun forK (k : int, acc : (Term.t list * Term.t list) list) =
+                      if k > cnt then acc
+                      else
+                        let
+                          val ext =
+                            List.map
+                              (fn (c, r) =>
+                                 (replicateTerm (tm, k, c),
+                                  replicateTerm (tm, cnt - k, r)))
+                              subs
+                        in
+                          forK (k + 1, ext @ acc)
+                        end
+                  in
+                    forK (0, [])
+                  end
+            val all = build groups
+          in
+            SOME (List.filter (fn (c, r) => not (List.null c) andalso not (List.null r)) all)
+          end
     end
 
   fun hasBareVar (ts : Term.t list) : bool =
@@ -317,14 +400,18 @@ struct
         emitCp : Term.t * Term.t * Term.t -> unit
       } : unit =
     let
-      val (l1, rhs1) = renamePairApart (Term.vars (#lhs r2), #lhs r1, #rhs r1)
+      val (l1, rhs1) =
+        renamePairApart (Term.vars (#lhs r2) @ Term.vars (#rhs r2), #lhs r1, #rhs r1)
       val l2 = #lhs r2
       val rhs2 = #rhs r2
       val flat1 = flattenAc (f, l1, [])
       val flat2 = flattenAc (f, l2, [])
       val fSort = #resultSort (Signature.symbolInfo (sig0, f))
       val maxIdx =
-        List.foldl (fn (v, m) => Int.max (#index v, m)) 0 (Term.vars l1 @ Term.vars l2)
+        List.foldl
+          (fn (v, m) => Int.max (#index v, m))
+          0
+          (Term.vars l1 @ Term.vars rhs1 @ Term.vars l2 @ Term.vars rhs2)
       val freshY = Term.Var {name = "_y", index = maxIdx + 1, sort = fSort}
 
       fun wrapRem (tm : Term.t, rem : Term.t list) : Term.t =
@@ -341,11 +428,9 @@ struct
              handle Signature.LogicError _ => ())
           (solveUnify eq)
     in
-      if List.length flat1 <= 5 andalso List.length flat2 <= 5 then
-        let
-          val splits1 = nonEmptyProperSplits flat1
-          val splits2 = nonEmptyProperSplits flat2
-        in
+      case (nonEmptyProperSplitsBounded (62, flat1),
+            nonEmptyProperSplitsBounded (62, flat2)) of
+        (SOME splits1, SOME splits2) =>
           List.app
             (fn (s1, rem1) =>
                let
@@ -385,7 +470,6 @@ struct
                    splits2
                end)
             splits1
-        end
-      else ()
+      | _ => ()
     end
 end

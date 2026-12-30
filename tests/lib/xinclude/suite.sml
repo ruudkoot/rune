@@ -674,6 +674,181 @@ struct
           "<d " ^ xi ^ "><xi:include href=\"fffe.txt\" parse=\"text\"><xi:fallback>no</xi:fallback></xi:include></d>"))))
     end
 
+  fun testSecurityAndAuditRegressions () =
+    let
+      (* 1. Diamond exponential inclusion bomb (depth 10 -> 2^10 * 120 > 100,000 nodes, well under maxDepth=64) *)
+      val bigLeaf = "<leaf>" ^ String.concat (List.tabulate (120, fn _ => "<i/>")) ^ "</leaf>"
+      fun mkLevel i =
+        if i = 10 then ("http://ex.org/b10.xml", xmlRes bigLeaf)
+        else
+          let val nxt = "b" ^ Int.toString (i + 1) ^ ".xml"
+          in
+            ("http://ex.org/b" ^ Int.toString i ^ ".xml",
+             xmlRes ("<n " ^ xi ^ "><xi:include href=\"" ^ nxt ^ "\"/><xi:include href=\"" ^ nxt ^ "\"/></n>"))
+          end
+      val bombEntries = List.tabulate (11, mkLevel)
+      val bombCfg = XInclude.withBaseFixup false (XInclude.withResolver (memResolver bombEntries) XInclude.default)
+      val bombDoc = parseAt ("http://ex.org/main.xml",
+        "<m " ^ xi ^ "><xi:include href=\"b0.xml\"><xi:fallback><safe/></xi:fallback></xi:include></m>")
+
+      (* 2. Intra-document diamond bomb (no external resolver needed!) *)
+      val intraBombDoc = Xml.parse (
+        "<m " ^ xi ^ ">" ^
+        "<a xml:id=\"L0\"><xi:include xpointer=\"L1\"/><xi:include xpointer=\"L1\"/></a>" ^
+        "<a xml:id=\"L1\"><xi:include xpointer=\"L2\"/><xi:include xpointer=\"L2\"/></a>" ^
+        "<a xml:id=\"L2\"><xi:include xpointer=\"L3\"/><xi:include xpointer=\"L3\"/></a>" ^
+        "<a xml:id=\"L3\"><xi:include xpointer=\"L4\"/><xi:include xpointer=\"L4\"/></a>" ^
+        "<a xml:id=\"L4\"><xi:include xpointer=\"L5\"/><xi:include xpointer=\"L5\"/></a>" ^
+        "<a xml:id=\"L5\"><leaf/></a>" ^
+        "</m>")
+
+      (* 3. Expanded byte budget on repeated text inclusions *)
+      val chunk200 = String.implode (List.tabulate (200, fn _ => #"a"))
+      val byteRes = memResolver [("http://ex.org/chunk.txt", textRes chunk200)]
+      val byteCfg = XInclude.withMaxExpandedBytes (SOME 500) (XInclude.withResolver byteRes XInclude.default)
+      val byteDoc = parseAt ("http://ex.org/m.xml",
+        "<d " ^ xi ^ ">" ^
+        "<xi:include href=\"chunk.txt\" parse=\"text\"/>" ^
+        "<xi:include href=\"chunk.txt\" parse=\"text\"/>" ^
+        "<xi:include href=\"chunk.txt\" parse=\"text\"><xi:fallback>no</xi:fallback></xi:include>" ^
+        "</d>")
+
+      (* 4. Redirect circular inclusion (baseUri differs from requested targetUri) *)
+      val redirRes =
+        fn req =>
+          let val u = Uri.toString (#uri req)
+          in
+            if u = "http://ex.org/alias.xml" then
+              SOME (XInclude.XmlBytes {
+                bytes = Byte.stringToBytes ("<a " ^ xi ^ "><xi:include href=\"real.xml\"/></a>"),
+                encoding = NONE,
+                baseUri = SOME (Uri.parse (Uri.Rfc3987, "http://ex.org/real.xml"))
+              })
+            else if u = "http://ex.org/real.xml" then
+              SOME (XInclude.XmlBytes {
+                bytes = Byte.stringToBytes ("<a " ^ xi ^ "><xi:include href=\"real.xml\"/></a>"),
+                encoding = NONE,
+                baseUri = SOME (Uri.parse (Uri.Rfc3987, "http://ex.org/real.xml"))
+              })
+            else NONE
+          end
+      val redirCfg = XInclude.withBaseFixup false (XInclude.withResolver redirRes XInclude.default)
+
+      (* 5. Whole-doc include of ancestor currently included via xpointer *)
+      val wholeLoopRes = memResolver [
+        ("http://ex.org/a.xml", xmlRes ("<a " ^ xi ^ "><p xml:id=\"p1\"><xi:include href=\"b.xml\"/></p></a>")),
+        ("http://ex.org/b.xml", xmlRes ("<b " ^ xi ^ "><xi:include href=\"a.xml\"/></b>"))
+      ]
+      val wholeLoopCfg = XInclude.withBaseFixup false (XInclude.withResolver wholeLoopRes XInclude.default)
+
+      (* 6. Strict parse attribute checks (case-sensitive xml/text, no params on shorthand) *)
+      val okRes = memResolver [("http://ex.org/ok.xml", xmlRes "<ok/>"), ("http://ex.org/ok.txt", textRes "ok")]
+      val strictCfg = XInclude.withBaseFixup false (XInclude.withResolver okRes XInclude.default)
+
+      (* 7. Illegal XML 1.0 control characters (0x01, 0x0B, 0x1F) in parse=text *)
+      val ctrlRes = memResolver [
+        ("http://ex.org/c1.txt", XInclude.TextBytes {bytes = Word8Vector.fromList [0wx41, 0wx01, 0wx42], encoding = NONE}),
+        ("http://ex.org/c1f.txt", XInclude.TextBytes {bytes = Word8Vector.fromList [0wx41, 0wx1F, 0wx42], encoding = NONE})
+      ]
+      val ctrlCfg = XInclude.withResolver ctrlRes XInclude.default
+
+      (* 8. Custom XPointer scheme inherits ancestor xmlns/xml:base/xml:lang *)
+      val customRes = memResolver [
+        ("http://ex.org/nsdoc.xml",
+         xmlRes "<wrap xmlns:p=\"urn:p\" xml:base=\"sub/\" xml:lang=\"de\"><p:item>hallo</p:item></wrap>")
+      ]
+      val pickFirstChild : XInclude.scheme_handler = {
+        scheme = "pick",
+        select = fn (d, _, _) => #children (#root d)
+      }
+      val customCfg =
+        XInclude.withSchemeHandlers [pickFirstChild]
+          (XInclude.withResolver customRes XInclude.default)
+      val customOut = XInclude.process customCfg (parseAt ("http://ex.org/m.xml",
+        "<r " ^ xi ^ "><xi:include href=\"nsdoc.xml\" xpointer=\"pick(first)\"/></r>"))
+      val customRoundTrip = Xml.parse (Xml.toString customOut)
+
+      (* 9. Relativize URI with colon in directory segment *)
+      val colonRes = memResolver [
+        ("http://ex.org/dir/foo:bar/item.xml", xmlRes "<item/>")
+      ]
+      val colonOut = XInclude.process (XInclude.withResolver colonRes XInclude.default)
+        (parseAt ("http://ex.org/dir/main.xml",
+          "<r " ^ xi ^ "><xi:include href=\"./foo:bar/item.xml\"/></r>"))
+      val colonBase =
+        case #children (#root colonOut) of
+          Xml.Element e :: _ =>
+            Option.map #value
+              (List.find (fn a => #uri (#name a) = SOME XmlName.xmlNamespace andalso #localName (#name a) = "base") (#attributes e))
+        | _ => NONE
+
+      (* 10. Deeply nested non-XInclude XML (stack safety) *)
+      fun mkDeep (0, acc) = acc
+        | mkDeep (k, acc) =
+            mkDeep (k - 1, Xml.Element {
+              name = {uri = NONE, localName = "n", prefix = NONE},
+              namespaces = [],
+              attributes = [],
+              children = [acc]
+            })
+      val deepRoot =
+        case mkDeep (3000, Xml.Text "ok") of
+          Xml.Element e => e
+        | _ => raise Domain
+      val deepDoc : Xml.document = {
+        version = XmlName.V1_0,
+        encoding = NONE,
+        standalone = NONE,
+        baseUri = NONE,
+        prolog = [],
+        doctype = NONE,
+        root = deepRoot,
+        epilog = []
+      }
+      val deepOut = XInclude.process XInclude.default deepDoc
+    in
+      raisesCode ("diamond bomb hits default maxNodes (fatal despite fallback)", "XI-LIMIT-EXCEEDED", fn () =>
+        ignore (XInclude.process bombCfg bombDoc));
+      raisesCode ("diamond bomb hits custom maxNodes=200", "XI-LIMIT-EXCEEDED", fn () =>
+        ignore (XInclude.process (XInclude.withMaxNodes (SOME 200) bombCfg) bombDoc));
+      raisesCode ("intra-document diamond bomb hits maxNodes=50", "XI-LIMIT-EXCEEDED", fn () =>
+        ignore (XInclude.process (XInclude.withMaxNodes (SOME 50) XInclude.default) intraBombDoc));
+      raisesCode ("repeated text inclusion hits maxExpandedBytes (fatal despite fallback)", "XI-LIMIT-EXCEEDED", fn () =>
+        ignore (XInclude.process byteCfg byteDoc));
+      raisesCode ("redirected baseUri loop caught", "XI-LOOP", fn () =>
+        ignore (XInclude.process redirCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"alias.xml\"/></m>"))));
+      raisesCode ("whole-document include of active xpointer ancestor caught", "XI-LOOP", fn () =>
+        ignore (XInclude.process wholeLoopCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"a.xml\" xpointer=\"p1\"/></m>"))));
+      raisesCode ("uppercase parse=\"XML\" rejected (fatal despite fallback)", "XI-BAD-PARSE", fn () =>
+        ignore (XInclude.process strictCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"ok.xml\" parse=\"XML\"><xi:fallback>no</xi:fallback></xi:include></m>"))));
+      raisesCode ("shorthand parse=\"xml; charset=utf-8\" rejected", "XI-BAD-PARSE", fn () =>
+        ignore (XInclude.process strictCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"ok.xml\" parse=\"xml; charset=utf-8\"/></m>"))));
+      raisesCode ("shorthand parse=\"text; charset=utf-8\" rejected", "XI-BAD-PARSE", fn () =>
+        ignore (XInclude.process strictCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"ok.txt\" parse=\"text; charset=utf-8\"/></m>"))));
+      raisesCode ("XML 1.0 control char 0x01 in text is fatal despite fallback", "XI-INVALID-XML-CHAR", fn () =>
+        ignore (XInclude.process ctrlCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"c1.txt\" parse=\"text\"><xi:fallback>no</xi:fallback></xi:include></m>"))));
+      raisesCode ("XML 1.0 control char 0x1F in text is fatal", "XI-INVALID-XML-CHAR", fn () =>
+        ignore (XInclude.process ctrlCfg (parseAt ("http://ex.org/m.xml",
+          "<m " ^ xi ^ "><xi:include href=\"c1f.txt\" parse=\"text\"/></m>"))));
+      check ("custom XPointer scheme preserves ancestor xmlns, xml:base, xml:lang on round-trip",
+        case #children (#root customRoundTrip) of
+          [Xml.Element e] =>
+            #uri (#name e) = SOME "urn:p"
+            andalso Option.map #value (List.find (fn a => #localName (#name a) = "lang") (#attributes e)) = SOME "de"
+            andalso Option.map #value (List.find (fn a => #localName (#name a) = "base") (#attributes e)) = SOME "sub/"
+        | _ => false);
+      check ("relativizeUri prefixes ./ when directory segment contains colon",
+        colonBase = SOME "./foo:bar/item.xml");
+      check ("3000-level deep XML processes cleanly without stack overflow",
+        #localName (#name (#root deepOut)) = "n")
+    end
+
   val tests =
     Test.describe "xinclude"
       [Test.it "basic-xml-and-media-types" testBasicXmlAndMediaTypes,
@@ -685,7 +860,8 @@ struct
        Test.it "base-lang-and-namespace-fixup" testBaseLangAndNamespaceFixup,
        Test.it "xpointer-framework" testXPointerFramework,
        Test.it "differential-xmllint" testDifferentialXmllint,
-       Test.it "self-contained-w3c-catalog" testSelfContainedW3cCatalog]
+       Test.it "self-contained-w3c-catalog" testSelfContainedW3cCatalog,
+       Test.it "security-and-audit-regressions" testSecurityAndAuditRegressions]
 end
 
 structure XIncludeSuiteMain = Main (struct val name = "xinclude" val tests = XIncludeSuite.tests end)

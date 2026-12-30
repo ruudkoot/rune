@@ -33,11 +33,18 @@ struct
      Expect.eq R.toString ("add-cancel", R.zero, fn () => R.+ (q (7, 12), q (~7, 12)));
      Expect.eq R.toString ("add-common-factor", q (7, 12), fn () => R.+ (q (1, 4), q (1, 3)));
      Expect.eq R.toString ("add-reduce-g", q (1, 2), fn () => R.+ (q (1, 6), q (1, 3)));
+     Expect.eq R.toString ("add-int-frac", q (11, 3), fn () => R.+ (R.fromInt 3, q (2, 3)));
+     Expect.eq R.toString ("add-frac-int", q (~7, 3), fn () => R.+ (q (2, 3), R.fromInt ~3));
+     Expect.eq R.toString ("add-int-int-cancel", R.zero, fn () => R.+ (R.fromInt 5, R.fromInt ~5));
      Expect.eq R.toString ("sub-basic", q (1, 6), fn () => R.- (q (1, 2), q (1, 3)));
      Expect.eq R.toString ("mul-basic", q (3, 2), fn () => R.* (q (2, 3), q (9, 4)));
+     Expect.eq R.toString ("mul-int-frac-reduce", q (3, 2), fn () => R.* (R.fromInt 6, q (1, 4)));
+     Expect.eq R.toString ("mul-frac-int-reduce", q (~3, 2), fn () => R.* (q (1, 4), R.fromInt ~6));
+     Expect.eq R.toString ("mul-int-frac-coprime", q (10, 7), fn () => R.* (R.fromInt 5, q (2, 7)));
      Expect.eq R.toString ("mul-zero", R.zero, fn () => R.* (q (5, 7), R.zero));
      Expect.eq R.toString ("div-basic", q (3, 2), fn () => R./ (q (2, 3), q (4, 9)));
      Expect.raises ("div-by-zero", fn R.DivByZero => true | _ => false, fn () => R./ (R.one, R.zero));
+     Expect.raises ("div-zero-by-zero", fn R.DivByZero => true | _ => false, fn () => R./ (R.zero, R.zero));
      Expect.eq R.toString ("neg", q (~3, 5), fn () => R.~ (q (3, 5)));
      Expect.eq R.toString ("abs-neg", q (3, 5), fn () => R.abs (q (~3, 5)));
      Expect.eq R.toString ("abs-pos", q (3, 5), fn () => R.abs (q (3, 5)));
@@ -48,6 +55,13 @@ struct
      Expect.eq R.toString ("pow-0-0", R.one, fn () => R.pow (R.zero, 0));
      Expect.eq R.toString ("pow-0-pos", R.zero, fn () => R.pow (R.zero, 5));
      Expect.raises ("pow-0-neg", fn R.DivByZero => true | _ => false, fn () => R.pow (R.zero, ~1));
+     Expect.eq R.toString ("pow-1", q (~2, 3), fn () => R.pow (q (~2, 3), 1));
+     Expect.eq R.toString ("pow-neg1", q (~3, 2), fn () => R.pow (q (~2, 3), ~1));
+     Expect.eq R.toString ("pow-unit-num", q (1, 8), fn () => R.pow (q (1, 2), 3));
+     Expect.eq R.toString ("pow-neg-unit-num-odd", q (~1, 8), fn () => R.pow (q (~1, 2), 3));
+     Expect.eq R.toString ("pow-neg-unit-num-even", q (1, 16), fn () => R.pow (q (~1, 2), 4));
+     Expect.eq R.toString ("pow-int-neg-exp", q (1, 8), fn () => R.pow (R.fromInt 2, ~3));
+     Expect.eq R.toString ("pow-neg-int-neg-exp", q (~1, 8), fn () => R.pow (R.fromInt ~2, ~3));
      Expect.eq R.toString ("pow-pos", q (8, 27), fn () => R.pow (q (2, 3), 3));
      Expect.eq R.toString ("pow-neg", q (9, 4), fn () => R.pow (q (2, 3), ~2));
      Expect.eq R.toString ("pow-neg-odd", q (~27, 8), fn () => R.pow (q (~2, 3), ~3));
@@ -55,7 +69,8 @@ struct
         SOME m =>
           (Expect.eq R.toString ("pow-1-minInt", R.one, fn () => R.pow (R.one, m));
            Expect.eq R.toString ("pow-m1-minInt", if Int.rem (m, 2) = 0 then R.one else R.fromInt ~1,
-                                 fn () => R.pow (R.fromInt ~1, m)))
+                                 fn () => R.pow (R.fromInt ~1, m));
+           Expect.raises ("pow-0-minInt", fn R.DivByZero => true | _ => false, fn () => R.pow (R.zero, m)))
       | NONE => ()))
 
   fun testOrdering () =
@@ -90,7 +105,18 @@ struct
      Expect.eq IntInf.toString ("round-0.75", z 1, fn () => R.round (q (3, 4)));
      Expect.eq IntInf.toString ("round-~0.75", z ~1, fn () => R.round (q (~3, 4)));
      Expect.eq IntInf.toString ("round-0.25", z 0, fn () => R.round (q (1, 4)));
-     Expect.eq IntInf.toString ("round-~0.25", z 0, fn () => R.round (q (~1, 4))))
+     Expect.eq IntInf.toString ("round-~0.25", z 0, fn () => R.round (q (~1, 4)));
+     Expect.eq IntInf.toString ("round-int-zero", z 0, fn () => R.round R.zero);
+     Expect.eq IntInf.toString ("round-int-neg", z ~42, fn () => R.round (R.fromInt ~42));
+     let
+       val b100 = IntInf.<< (z 1, 0w100)
+       val b99 = IntInf.<< (z 1, 0w99)
+     in
+       Expect.eq IntInf.toString ("round-big-neg-tie-even-up", IntInf.~ b99,
+         fn () => R.round (R.make (IntInf.~ (IntInf.+ (b100, z 1)), z 2)));
+       Expect.eq IntInf.toString ("round-big-neg-tie-even-down", IntInf.- (IntInf.~ b99, z 2),
+         fn () => R.round (R.make (IntInf.~ (IntInf.+ (b100, z 3)), z 2)))
+     end)
 
   fun testReals () =
     let
@@ -116,6 +142,17 @@ struct
       val tieEvenUp32 = R.make (IntInf.+ (IntInf.<< (z 1, 0w24), z 3), IntInf.<< (z 1, 0w24))
       val onePlusUlp32 = r32 (1.0 + Math.pow (2.0, ~23.0))
       val onePlus2Ulp32 = r32 (1.0 + Math.pow (2.0, ~22.0))
+      val tieMax64 = R.fromIntInf (IntInf.<< (IntInf.- (IntInf.<< (z 1, 0w54), z 1), 0w970))
+      val justBelowTie64 = R.fromIntInf (IntInf.- (IntInf.<< (IntInf.- (IntInf.<< (z 1, 0w54), z 1), 0w970), z 1))
+      val e0Over1024Finite = R.make (IntInf.+ (IntInf.<< (z 1, 0w1025), z 1), z 3)
+      val subnormToNorm64 = R.make (IntInf.- (IntInf.<< (z 1, 0w53), z 1), IntInf.<< (z 1, 0w1075))
+      val oneHalfMinPos64 = R.make (z 3, IntInf.<< (z 1, 0w1075))
+      val twoHalfMinPos64 = R.make (z 5, IntInf.<< (z 1, 0w1075))
+      val negUnderflow64 = R.make (z ~1, IntInf.<< (z 1, 0w2000))
+      val e0Over128Finite32 = R.make (IntInf.+ (IntInf.<< (z 1, 0w129), z 1), z 3)
+      val subnormToNorm32 = R.make (IntInf.- (IntInf.<< (z 1, 0w24), z 1), IntInf.<< (z 1, 0w150))
+      val subnormNoDoubleRound32 =
+        R.- (R.make (z 3, IntInf.<< (z 1, 0w150)), R.make (z 1, IntInf.<< (z 1, 0w220)))
       val finiteCases =
         [0.0, ~0.0, 1.0, ~1.0, 0.5, ~3.75, 0.1, ~0.3, 3.141592653589793,
          Real.minPos, Real.~ Real.minPos,
@@ -152,7 +189,18 @@ struct
       Expect.equal (Real32.==, Real32.toString) ("toReal32-below-tie-maxFinite", Real32.maxFinite, fn () => R.toReal32 justBelowTie32);
       Expect.equal (Real32.==, Real32.toString) ("toReal32-no-double-rounding", onePlusUlp32, fn () => R.toReal32 noDoubleRound);
       Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-even-down", r32 1.0, fn () => R.toReal32 tieEvenDown32);
-      Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-even-up", onePlus2Ulp32, fn () => R.toReal32 tieEvenUp32)
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-even-up", onePlus2Ulp32, fn () => R.toReal32 tieEvenUp32);
+      Expect.equal (Real.==, Real.toString) ("toReal-tie-to-inf", Real.posInf, fn () => R.toReal tieMax64);
+      Expect.equal (Real.==, Real.toString) ("toReal-below-tie-maxFinite", Real.maxFinite, fn () => R.toReal justBelowTie64);
+      Expect.that ("toReal-e0-1024-finite", Real.isFinite (R.toReal e0Over1024Finite));
+      Expect.equal (Real.==, Real.toString) ("toReal-subnorm-to-norm", Real.minNormalPos, fn () => R.toReal subnormToNorm64);
+      Expect.equal (Real.==, Real.toString) ("toReal-1.5-minPos-even", 2.0 * Real.minPos, fn () => R.toReal oneHalfMinPos64);
+      Expect.equal (Real.==, Real.toString) ("toReal-2.5-minPos-even", 2.0 * Real.minPos, fn () => R.toReal twoHalfMinPos64);
+      (let val r = R.toReal negUnderflow64
+       in Expect.that ("toReal-neg-underflow-negZero", Real.== (r, 0.0) andalso Real.signBit r) end);
+      Expect.that ("toReal32-e0-128-finite", Real32.isFinite (R.toReal32 e0Over128Finite32));
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-subnorm-to-norm", Real32.minNormalPos, fn () => R.toReal32 subnormToNorm32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-subnorm-no-double-round", Real32.minPos, fn () => R.toReal32 subnormNoDoubleRound32)
     end
 
   fun testGcdLcm () =
@@ -200,12 +248,18 @@ struct
       val fibRat = R.make (f200, f199)
       val fibTiny = R.make (z 1, IntInf.<< (z 1, 0w500))
       val fibCoarse = R.make (z 1, IntInf.pow (z 10, 20))
+      val (f1999, f2000) = fibPair (1999, z 0, z 1)
+      val deepFibRat = R.make (f2000, f1999)
+      val deepFibTiny = R.make (z 1, IntInf.<< (z 1, 0w5000))
+      val deepFibCoarse = R.make (z 1, IntInf.pow (z 10, 40))
     in
       eqOpt ("3/10-1/10", SOME (q (1, 3)), fn () => R.rationalizeExact (q (3, 10), q (1, 10)));
       eqOpt ("neg-3/10-1/10", SOME (q (~1, 3)), fn () => R.rationalizeExact (q (~3, 10), q (1, 10)));
       eqOpt ("neg-5/7-1/20", SOME (q (~2, 3)), fn () => R.rationalizeExact (q (~5, 7), q (1, 20)));
       eqOpt ("neg-int-boundary", SOME (R.fromInt ~1), fn () => R.rationalizeExact (q (~3, 2), q (1, 2)));
       eqOpt ("pos-int-boundary", SOME (R.fromInt 1), fn () => R.rationalizeExact (q (3, 2), q (1, 2)));
+      eqOpt ("pos-int-tie-smaller-abs", SOME (R.fromInt 2), fn () => R.rationalizeExact (q (5, 2), q (1, 2)));
+      eqOpt ("neg-int-tie-smaller-abs", SOME (R.fromInt ~2), fn () => R.rationalizeExact (q (~5, 2), q (1, 2)));
       eqOpt ("neg-int-upper", SOME (R.fromInt ~2), fn () => R.rationalizeExact (q (~5, 3), q (1, 3)));
       eqOpt ("pos-int-lower", SOME (R.fromInt 2), fn () => R.rationalizeExact (q (5, 3), q (1, 3)));
       eqOpt ("neg-eps", NONE, fn () => R.rationalizeExact (q (3, 10), q (~1, 10)));
@@ -224,32 +278,68 @@ struct
       eqOpt ("huge-int-plus", SOME (R.+ (R.fromIntInf big, q (1, 3))),
              fn () => R.rationalizeExact (hugeIntPlus, q (1, 10)));
       eqOpt ("fib-tiny-eps", SOME fibRat, fn () => R.rationalizeExact (fibRat, fibTiny));
+      eqOpt ("deep-fib-2000-tiny", SOME deepFibRat, fn () => R.rationalizeExact (deepFibRat, deepFibTiny));
       (case R.rationalizeExact (fibRat, fibCoarse) of
          NONE => Expect.fail "fib-coarse: expected SOME"
        | SOME r =>
            (Expect.that ("fib-coarse-bounds",
                          R.<= (R.- (fibRat, fibCoarse), r) andalso R.<= (r, R.+ (fibRat, fibCoarse)));
-            Expect.that ("fib-coarse-simpler", IntInf.< (R.den r, R.den fibRat))))
+            Expect.that ("fib-coarse-simpler", IntInf.< (R.den r, R.den fibRat))));
+      (case R.rationalizeExact (deepFibRat, deepFibCoarse) of
+         NONE => Expect.fail "deep-fib-coarse: expected SOME"
+       | SOME r =>
+           (Expect.that ("deep-fib-coarse-bounds",
+                         R.<= (R.- (deepFibRat, deepFibCoarse), r) andalso R.<= (r, R.+ (deepFibRat, deepFibCoarse)));
+            Expect.that ("deep-fib-coarse-simpler", IntInf.< (R.den r, R.den deepFibRat))))
     end
 
   fun testText () =
-    (Expect.eq (fn s => s) ("toString-int", "42", fn () => R.toString (R.fromInt 42));
-     Expect.eq (fn s => s) ("toString-neg-int", "-42", fn () => R.toString (R.fromInt ~42));
-     Expect.eq (fn s => s) ("toString-frac", "-3/4", fn () => R.toString (q (~3, 4)));
-     Expect.eq R.toString ("fromString-int", R.fromInt 42, fn () => Option.valOf (R.fromString "42"));
-     Expect.eq R.toString ("fromString-plus", R.fromInt 42, fn () => Option.valOf (R.fromString " +42 "));
-     Expect.eq R.toString ("fromString-minus", R.fromInt ~7, fn () => Option.valOf (R.fromString "-7"));
-     Expect.eq R.toString ("fromString-tilde", R.fromInt ~7, fn () => Option.valOf (R.fromString "~7"));
-     Expect.eq R.toString ("fromString-slash", q (~3, 2), fn () => Option.valOf (R.fromString "-6/4"));
-     Expect.eq R.toString ("fromString-tilde-slash", q (~3, 2), fn () => Option.valOf (R.fromString "~6/4"));
-     Expect.eq R.toString ("fromString-r", q (1, 3), fn () => Option.valOf (R.fromString "1r3"));
-     Expect.eq R.toString ("fromString-r-spaces", q (~1, 3), fn () => Option.valOf (R.fromString " -2 r 6 "));
-     Expect.eq R.toString ("fromString-neg-den", q (1, 2), fn () => Option.valOf (R.fromString "-2/-4"));
-     Expect.that ("fromString-empty", not (Option.isSome (R.fromString "")));
-     Expect.that ("fromString-zero-den", not (Option.isSome (R.fromString "1/0")));
-     Expect.that ("fromString-r-zero-den", not (Option.isSome (R.fromString "1r0")));
-     Expect.that ("fromString-trailing", not (Option.isSome (R.fromString "1/2x")));
-     Expect.that ("fromString-double-slash", not (Option.isSome (R.fromString "1/2/3"))))
+    let
+      val bigNum = IntInf.+ (IntInf.pow (z 10, 2000), z 123456789)
+      val bigDen = IntInf.+ (IntInf.pow (z 10, 1500), z 987654321)
+      val bigRat = R.make (IntInf.~ bigNum, bigDen)
+      val bigZeroDenStr = CharVector.tabulate (5000, fn _ => #"9") ^ "/0000"
+      val chunk9 = R.fromInt 999999999
+      val chunk10 = R.fromIntInf (IntInf.pow (z 10, 9))
+      val chunk18 = R.fromIntInf (IntInf.- (IntInf.pow (z 10, 18), z 1))
+      val chunk19 = R.fromIntInf (IntInf.pow (z 10, 18))
+      val chunk27 = R.fromIntInf (IntInf.- (IntInf.pow (z 10, 27), z 1))
+    in
+      Expect.eq (fn s => s) ("toString-int", "42", fn () => R.toString (R.fromInt 42));
+      Expect.eq (fn s => s) ("toString-neg-int", "-42", fn () => R.toString (R.fromInt ~42));
+      Expect.eq (fn s => s) ("toString-frac", "-3/4", fn () => R.toString (q (~3, 4)));
+      Expect.eq R.toString ("fromString-int", R.fromInt 42, fn () => Option.valOf (R.fromString "42"));
+      Expect.eq R.toString ("fromString-plus", R.fromInt 42, fn () => Option.valOf (R.fromString " +42 "));
+      Expect.eq R.toString ("fromString-minus", R.fromInt ~7, fn () => Option.valOf (R.fromString "-7"));
+      Expect.eq R.toString ("fromString-tilde", R.fromInt ~7, fn () => Option.valOf (R.fromString "~7"));
+      Expect.eq R.toString ("fromString-neg-zero", R.zero, fn () => Option.valOf (R.fromString "-0000"));
+      Expect.eq R.toString ("fromString-leading-zeros", R.fromInt 3, fn () => Option.valOf (R.fromString "00042/00014"));
+      Expect.eq R.toString ("fromString-zero-num", R.zero, fn () => Option.valOf (R.fromString "000/-5"));
+      Expect.eq R.toString ("fromString-slash", q (~3, 2), fn () => Option.valOf (R.fromString "-6/4"));
+      Expect.eq R.toString ("fromString-tilde-slash", q (~3, 2), fn () => Option.valOf (R.fromString "~6/4"));
+      Expect.eq R.toString ("fromString-r", q (1, 3), fn () => Option.valOf (R.fromString "1r3"));
+      Expect.eq R.toString ("fromString-r-spaces", q (~1, 3), fn () => Option.valOf (R.fromString " -2 r 6 "));
+      Expect.eq R.toString ("fromString-neg-den", q (1, 2), fn () => Option.valOf (R.fromString "-2/-4"));
+      Expect.eq R.toString ("fromString-chunk-9", chunk9, fn () => Option.valOf (R.fromString "999999999"));
+      Expect.eq R.toString ("fromString-chunk-10", chunk10, fn () => Option.valOf (R.fromString "1000000000"));
+      Expect.eq R.toString ("fromString-chunk-18", chunk18, fn () => Option.valOf (R.fromString "999999999999999999"));
+      Expect.eq R.toString ("fromString-chunk-19", chunk19, fn () => Option.valOf (R.fromString "1000000000000000000"));
+      Expect.eq R.toString ("fromString-chunk-27", chunk27, fn () => Option.valOf (R.fromString "999999999999999999999999999"));
+      Expect.eq R.toString ("fromString-big-2000-roundtrip", bigRat, fn () => Option.valOf (R.fromString (R.toString bigRat)));
+      Expect.that ("fromString-empty", not (Option.isSome (R.fromString "")));
+      Expect.that ("fromString-spaces", not (Option.isSome (R.fromString "   ")));
+      Expect.that ("fromString-sign-only", not (Option.isSome (R.fromString "-")));
+      Expect.that ("fromString-space-after-sign", not (Option.isSome (R.fromString "- 1")));
+      Expect.that ("fromString-zero-den", not (Option.isSome (R.fromString "1/0")));
+      Expect.that ("fromString-neg-zero-den", not (Option.isSome (R.fromString "1/-0")));
+      Expect.that ("fromString-tilde-zero-den", not (Option.isSome (R.fromString "1/~000")));
+      Expect.that ("fromString-big-zero-den", not (Option.isSome (R.fromString bigZeroDenStr)));
+      Expect.that ("fromString-r-zero-den", not (Option.isSome (R.fromString "1r0")));
+      Expect.that ("fromString-trailing", not (Option.isSome (R.fromString "1/2x")));
+      Expect.that ("fromString-double-slash", not (Option.isSome (R.fromString "1/2/3")));
+      Expect.that ("fromString-decimal-rejected", not (Option.isSome (R.fromString "1.5")));
+      Expect.that ("fromString-upper-R-rejected", not (Option.isSome (R.fromString "1R2")))
+    end
 
   val tests =
     Test.describe "rational/unit"

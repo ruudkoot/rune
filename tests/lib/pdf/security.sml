@@ -188,11 +188,125 @@ struct
                                        (PdfCos.emptyStore, ccittBombDict, Word8Vector.fromList [0w0]))
     in () end
 
+  fun testDagFormXObjectAndXmpHardening () =
+    let
+      (* 1. Exponential /Pages diamond DAG bomb (height 25, 0 leaf pages, 2^25 paths) *)
+      val dagObjs =
+        (1, "<< /Type /Catalog /Pages 2 0 R >>") ::
+        List.tabulate (25, fn i =>
+          let
+            val n = i + 2
+            val nxt = Int.toString (n + 1) ^ " 0 R"
+          in
+            (n, "<< /Type /Pages /Kids [" ^ nxt ^ " " ^ nxt ^ "] /Count 0 >>")
+          end)
+        @ [(27, "<< /Type /Pages /Kids [] /Count 0 >>")]
+      val dagPdf = buildClassicPdf (dagObjs, 1, "")
+      val () = expectError ("exponential /Pages diamond DAG -> CyclicReference",
+                            PdfCos.CyclicReference,
+                            fn () => Pdf.parse dagPdf)
+
+      (* 2. Self-cyclic Form XObject /Do recursion in extractPageText -> CyclicReference *)
+      val cycFormPdf = buildClassicPdf ([
+        (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+            ^ "/Resources << /XObject << /F0 4 0 R >> >> /Contents 5 0 R >>"),
+        (4, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] "
+            ^ "/Resources << /XObject << /F0 4 0 R >> >> /Length 6 >>\nstream\n/F0 Do\nendstream"),
+        (5, "<< /Length 6 >>\nstream\n/F0 Do\nendstream")
+      ], 1, "")
+      val cycFormDoc = Pdf.parse cycFormPdf
+      val () = expectError ("cyclic Form XObject /Do -> CyclicReference",
+                            PdfCos.CyclicReference,
+                            fn () => Pdf.extractPageText (cycFormDoc, 0))
+
+      (* 3. Exponential Form XObject /Do DAG (> 1024 invocations) -> LimitExceeded *)
+      val tenF2 = "/F2 Do /F2 Do /F2 Do /F2 Do /F2 Do /F2 Do /F2 Do /F2 Do /F2 Do /F2 Do"
+      val tenF3 = "/F3 Do /F3 Do /F3 Do /F3 Do /F3 Do /F3 Do /F3 Do /F3 Do /F3 Do /F3 Do"
+      val tenF4 = "/F4 Do /F4 Do /F4 Do /F4 Do /F4 Do /F4 Do /F4 Do /F4 Do /F4 Do /F4 Do"
+      val tenF5 = "/F5 Do /F5 Do /F5 Do /F5 Do /F5 Do /F5 Do /F5 Do /F5 Do /F5 Do /F5 Do"
+      val formBombPdf = buildClassicPdf ([
+        (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+            ^ "/Resources << /XObject << /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R >> >> /Contents 8 0 R >>"),
+        (4, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Length "
+            ^ Int.toString (String.size tenF3) ^ " >>\nstream\n" ^ tenF3 ^ "\nendstream"),
+        (5, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Length "
+            ^ Int.toString (String.size tenF4) ^ " >>\nstream\n" ^ tenF4 ^ "\nendstream"),
+        (6, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Length "
+            ^ Int.toString (String.size tenF5) ^ " >>\nstream\n" ^ tenF5 ^ "\nendstream"),
+        (7, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Length 12 >>\nstream\nBT (X) Tj ET\nendstream"),
+        (8, "<< /Length " ^ Int.toString (String.size tenF2) ^ " >>\nstream\n" ^ tenF2 ^ "\nendstream")
+      ], 1, "")
+      val formBombDoc = Pdf.parse formBombPdf
+      val () = expectError ("Form XObject /Do DAG > 1024 invocations -> LimitExceeded",
+                            PdfCos.LimitExceeded,
+                            fn () => Pdf.extractPageText (formBombDoc, 0))
+
+      (* 4. XMP pdfaid:part overflow and negative tilde handled safely without Overflow *)
+      val ovXmp = Byte.stringToBytes (
+        "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
+        ^ "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+        ^ "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+        ^ "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\""
+        ^ " pdfaid:part=\"999999999999999999999999999999999999\"/>"
+        ^ "</rdf:RDF></x:xmpmeta><?xpacket end=\"r\"?>"
+      )
+      val () = check ("XMP pdfaid:part huge int -> NONE (no Overflow)",
+                      not (Option.isSome (#pdfaPart (Pdf.parseXmpPacket ovXmp))))
+      val tildeXmp = Byte.stringToBytes (
+        "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
+        ^ "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+        ^ "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+        ^ "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\""
+        ^ " pdfaid:part=\"~4\"/>"
+        ^ "</rdf:RDF></x:xmpmeta><?xpacket end=\"r\"?>"
+      )
+      val () = check ("XMP pdfaid:part ~4 rejected as NONE",
+                      not (Option.isSome (#pdfaPart (Pdf.parseXmpPacket tildeXmp))))
+
+      (* 5. StructElem negative and huge MCID rejected before array allocation *)
+      val (dOne, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4)
+      val () = expectError ("negative MCID -> SyntaxError", PdfCos.SyntaxError,
+                            fn () => Pdf.withStructTree (Pdf.StructElem {
+                              role = "P", lang = NONE, altText = NONE,
+                              pageIndex = SOME 0, mcid = SOME ~1, children = []
+                            }) dOne)
+      val () = expectError ("huge MCID -> LimitExceeded", PdfCos.LimitExceeded,
+                            fn () => Pdf.withStructTree (Pdf.StructElem {
+                              role = "P", lang = NONE, altText = NONE,
+                              pageIndex = SOME 0, mcid = SOME 50000000, children = []
+                            }) dOne)
+
+      (* 6. Cumulative decoded page content stream limit across distinct pages *)
+      val bigPay = CharVector.tabulate (900, fn _ => #" ")
+      fun addBigPages (0, d) = d
+        | addBigPages (k, d) =
+            let
+              val (d1, idx) = Pdf.addBlankPage (d, PdfPage.a4)
+              val d2 = Pdf.updatePage (d1, idx, PdfPage.withContents [
+                PdfContent.ShowText (Byte.stringToBytes bigPay)
+              ])
+            in addBigPages (k - 1, d2) end
+      val doc6 = addBigPages (6, Pdf.empty ())
+      val doc6Bytes = Pdf.write doc6
+      val cumLim : Pdf.limits = {
+        maxObjects = 1000, maxPages = 100,
+        maxStreamBytes = 1024, maxFilterDepth = 8, maxRefDepth = 64
+      }
+      val () = expectError ("cumulative decoded content across 6 pages > 4*maxStreamBytes -> LimitExceeded",
+                            PdfCos.LimitExceeded,
+                            fn () => Pdf.parseWithLimits cumLim doc6Bytes)
+    in () end
+
   val tests =
     Test.describe "pdf/security"
       [Test.it "encryption-rejection" testEncryptionRejection,
        Test.it "cycle-guards" testCycleGuards,
-       Test.it "decompression-and-nesting-bombs" testDecompressionAndNestingBombs]
+       Test.it "decompression-and-nesting-bombs" testDecompressionAndNestingBombs,
+       Test.it "dag-form-xobject-and-xmp-hardening" testDagFormXObjectAndXmpHardening]
 end
 
 structure PdfSecurityTestsMain =

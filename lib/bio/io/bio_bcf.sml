@@ -25,8 +25,9 @@ struct
     | BcfChar
 
   type header_dicts = {
-    contigs : string vector,
+    contigByRid : string IntMap.map,
     contigToRid : int StringMap.map,
+    maxContigRid : int,
     filterByIdx : string IntMap.map,
     infoByIdx : BioVcf.field_meta IntMap.map,
     formatByIdx : BioVcf.field_meta IntMap.map,
@@ -36,13 +37,14 @@ struct
   }
 
   type bin_acc = {
-    loffset : BioBgzf.voffset,
+    minVoff : BioBgzf.voffset,
     chunks : BioIndex.chunk list ref
   }
 
   type ref_csi_acc = {
     bins : bin_acc IntMap.map ref,
-    activeSpans : (Int64.int * BioBgzf.voffset) list ref,
+    tileMin : BioBgzf.voffset IntMap.map ref,
+    longSpans : (IntInf.int * IntInf.int * BioBgzf.voffset) list ref,
     firstVoff : BioBgzf.voffset option ref,
     lastVoff : BioBgzf.voffset ref,
     mappedCount : Word64.word ref
@@ -193,15 +195,41 @@ struct
   fun buildHeaderDicts (hdr : BioVcf.header) : header_dicts =
     let
       val contigsVec = #contigs hdr
-      val nContigs = Vector.length contigsVec
-      val contigNames = Vector.tabulate (nContigs, fn i => #id (Vector.sub (contigsVec, i)))
-      fun addContigs (i, m) =
-        if i >= nContigs then m
-        else
-          let val cid = #id (Vector.sub (contigsVec, i)) in
-            addContigs (i + 1, StringMap.insertIfAbsent (m, cid, i))
-          end
-      val contigToRid = addContigs (0, StringMap.empty)
+      val contigByRidRef = ref (IntMap.empty : string IntMap.map)
+      val contigToRidRef = ref (StringMap.empty : int StringMap.map)
+      val usedContigIdx = ref IntSet.empty
+      val nextContigAuto = ref 0
+      val maxContigRidRef = ref ~1
+
+      fun allocContigIdx () : int =
+        let
+          fun loop k =
+            if IntSet.member (!usedContigIdx, k) then loop (k + 1)
+            else (usedContigIdx := IntSet.add (!usedContigIdx, k); nextContigAuto := k + 1; k)
+        in
+          loop (!nextContigAuto)
+        end
+
+      val () = Vector.app (fn (c : BioVcf.contig_meta) =>
+        case findAttr (#extra c, "IDX") of
+          NONE => ()
+        | SOME idxStr =>
+            let val idx = parseNonNegIdx (idxStr, "contig:" ^ #id c) in
+              usedContigIdx := IntSet.add (!usedContigIdx, idx);
+              contigByRidRef := IntMap.insert (!contigByRidRef, idx, #id c);
+              contigToRidRef := StringMap.insertIfAbsent (!contigToRidRef, #id c, idx);
+              if idx > !maxContigRidRef then maxContigRidRef := idx else ()
+            end) contigsVec
+
+      val () = Vector.app (fn (c : BioVcf.contig_meta) =>
+        case findAttr (#extra c, "IDX") of
+          SOME _ => ()
+        | NONE =>
+            let val idx = allocContigIdx () in
+              contigByRidRef := IntMap.insert (!contigByRidRef, idx, #id c);
+              contigToRidRef := StringMap.insertIfAbsent (!contigToRidRef, #id c, idx);
+              if idx > !maxContigRidRef then maxContigRidRef := idx else ()
+            end) contigsVec
 
       val nameToIdx = ref (StringMap.insert (StringMap.empty, "PASS", 0))
       val usedIdx = ref (IntSet.singleton 0)
@@ -268,8 +296,9 @@ struct
           formatTypesRef := StringMap.insert (!formatTypesRef, #id m, #fieldType m)
         end) (#formats hdr)
     in
-      {contigs = contigNames,
-       contigToRid = contigToRid,
+      {contigByRid = !contigByRidRef,
+       contigToRid = !contigToRidRef,
+       maxContigRid = !maxContigRidRef,
        filterByIdx = !filterMap,
        infoByIdx = !infoMap,
        formatByIdx = !formatMap,
@@ -310,9 +339,16 @@ struct
            extra = setAttr ("IDX", idxOf (#id m), #extra m)}) (#formats hdr)
       val contigs' =
         Vector.mapi (fn (i, c : BioVcf.contig_meta) =>
-          {id = #id c,
-           length = #length c,
-           extra = setAttr ("IDX", Int.toString i, #extra c)}) (#contigs hdr)
+          let
+            val cid =
+              case StringMap.find (#contigToRid dicts, #id c) of
+                SOME r => r
+              | NONE => i
+          in
+            {id = #id c,
+             length = #length c,
+             extra = setAttr ("IDX", Int.toString cid, #extra c)}
+          end) (#contigs hdr)
       val ff = if #fileFormat hdr = "" then "VCFv4.2" else #fileFormat hdr
     in
       {fileFormat = ff,
@@ -597,7 +633,7 @@ struct
     let
       val clean = stripTrailingNul s
     in
-      if clean = "" then
+      if clean = "" orelse clean = "\007" then
         case ftOpt of
           SOME BioVcf.TypeCharacter => BioVcf.ValChars [NONE]
         | _ => BioVcf.ValStrings [NONE]
@@ -608,12 +644,12 @@ struct
           case ftOpt of
             SOME BioVcf.TypeCharacter =>
               BioVcf.ValChars (List.map (fn p =>
-                if p = "." orelse p = "" then NONE
+                if p = "." orelse p = "" orelse p = "\007" then NONE
                 else if String.size p = 1 then SOME (String.sub (p, 0))
                 else failBio (BioError.Format, "INVALID_BCF_CHAR",
                               "expected single character in " ^ label ^ ", got '" ^ p ^ "'", NONE)) parts)
           | _ =>
-              BioVcf.ValStrings (List.map (fn p => if p = "." then NONE else SOME p) parts)
+              BioVcf.ValStrings (List.map (fn p => if p = "." orelse p = "\007" then NONE else SOME p) parts)
         end
     end
 
@@ -660,8 +696,7 @@ struct
     let
       fun loop (i : int, cur : ByteReader.t, ended : bool, sawMissingSentinel : bool, acc : BioVcf.gt_allele list) =
         if i >= cnt then
-          if ended then (List.rev acc, cur)
-          else if null acc andalso sawMissingSentinel then ([{allele = NONE, phased = false}], cur)
+          if null acc andalso sawMissingSentinel then ([{allele = NONE, phased = false}], cur)
           else (List.rev acc, cur)
         else
           let val (d, cur') = readOneIntElem (cur, typ, "GT") in
@@ -669,7 +704,19 @@ struct
             else
               case d of
                 DecIntEnd => loop (i + 1, cur', true, sawMissingSentinel, acc)
-              | DecIntMissing => loop (i + 1, cur', false, true, acc)
+              | DecIntMissing =>
+                  if null acc andalso not sawMissingSentinel then
+                    loop (i + 1, cur', false, true, acc)
+                  else
+                    let
+                      val acc' =
+                        if null acc andalso sawMissingSentinel then
+                          [{allele = NONE, phased = false}, {allele = NONE, phased = false}]
+                        else
+                          {allele = NONE, phased = false} :: acc
+                    in
+                      loop (i + 1, cur', false, true, acc')
+                    end
               | DecIntVal v =>
                   if v < 0 then
                     failBio (BioError.Format, "INVALID_BCF_GT",
@@ -678,9 +725,13 @@ struct
                     let
                       val phased = (v mod 2) = 1
                       val allele = if v < 2 then NONE else SOME ((v div 2) - 1)
+                      val baseAcc =
+                        if null acc andalso sawMissingSentinel then
+                          [{allele = NONE, phased = false}]
+                        else acc
                     in
                       loop (i + 1, cur', false, sawMissingSentinel,
-                            {allele = allele, phased = phased} :: acc)
+                            {allele = allele, phased = phased} :: baseAcc)
                     end
           end
     in
@@ -703,11 +754,11 @@ struct
 
       val rid = word32ToIntChecked (ridW, "chrom")
       val chrom =
-        if rid < 0 orelse rid >= Vector.length (#contigs dicts) then
-          failBio (BioError.Format, "INVALID_BCF_RID",
-                   "BCF contig index " ^ Int.toString rid ^ " out of header bounds", NONE)
-        else
-          Vector.sub (#contigs dicts, rid)
+        case IntMap.find (#contigByRid dicts, rid) of
+          SOME name => name
+        | NONE =>
+            failBio (BioError.Format, "INVALID_BCF_RID",
+                     "BCF contig index " ^ Int.toString rid ^ " out of header bounds", NONE)
 
       val pos32 = Binary.word32ToInt32 posW
       val pos64 = Int64.fromLarge (Int32.toLarge pos32)
@@ -817,6 +868,15 @@ struct
                              "unknown BCF FORMAT IDX " ^ Int.toString keyIdx, NONE)
           val () = formatKeysRev := keyName :: !formatKeysRev
           val (typ, cnt, cur2) = readTypedHeader (cur1, "FORMAT." ^ keyName)
+          val () =
+            if typ = BcfVoid andalso cnt <> 0 then
+              failBio (BioError.Format, "INVALID_BCF_VOID_LEN",
+                       "BCF Void FORMAT field '" ^ keyName ^ "' must have length 0", NONE)
+            else if keyName = "GT" andalso typ <> BcfVoid andalso typ <> BcfInt8
+                    andalso typ <> BcfInt16 andalso typ <> BcfInt32 then
+              failBio (BioError.Format, "INVALID_BCF_GT_TYPE",
+                       "BCF FORMAT GT must have integer type", NONE)
+            else ()
           val totalElems =
             IntInf.toInt (IntInf.* (IntInf.fromInt nSample, IntInf.fromInt cnt))
             handle Overflow =>
@@ -826,13 +886,15 @@ struct
           fun loopSamples (sIdx : int, c : ByteReader.t) : ByteReader.t =
             if sIdx >= nSample then c
             else if keyName = "GT" then
-              let
-                val (gt, c') = decodeGtForSample (c, typ, cnt)
-              in
-                (if null gt then ()
-                 else Array.update (sampleAcc, sIdx, (keyName, BioVcf.ValGenotype gt) :: Array.sub (sampleAcc, sIdx)));
-                loopSamples (sIdx + 1, c')
-              end
+              if typ = BcfVoid then loopSamples (sIdx + 1, c)
+              else
+                let
+                  val (gt, c') = decodeGtForSample (c, typ, cnt)
+                in
+                  (if null gt then ()
+                   else Array.update (sampleAcc, sIdx, (keyName, BioVcf.ValGenotype gt) :: Array.sub (sampleAcc, sIdx)));
+                  loopSamples (sIdx + 1, c')
+                end
             else
               case typ of
                 BcfVoid => loopSamples (sIdx + 1, c)
@@ -865,7 +927,7 @@ struct
                     val (bv, c') = ByteReader.readBytes (c, cnt)
                     val s = stripTrailingNul (Byte.bytesToString bv)
                   in
-                    (if s = "" then ()
+                    (if s = "" orelse s = "\007" then ()
                      else
                        let val fv = decodeCharStrings (ftOpt, s, keyName) in
                          Array.update (sampleAcc, sIdx, (keyName, fv) :: Array.sub (sampleAcc, sIdx))
@@ -902,6 +964,10 @@ struct
 
   (* ---- Typed BCF Vector Primitives (Encoder) ---- *)
 
+  val i32MinValidInf : IntInf.int =
+    IntInf.+ (IntInf.fromLarge (Int32.toLarge (valOf Int32.minInt)), IntInf.fromInt 8)
+  val i32MaxValidInf : IntInf.int = IntInf.fromLarge (Int32.toLarge (valOf Int32.maxInt))
+
   fun pushI8 (buf : ByteBuf.t, v : int) : unit =
     ByteBuf.pushIntByte (buf, v)
 
@@ -909,7 +975,16 @@ struct
     ByteBuf.pushU16LE (buf, v)
 
   fun pushI32LE (buf : ByteBuf.t, v : int) : unit =
-    ByteBuf.pushU32LE (buf, Binary.int32ToWord32 (Int32.fromInt v))
+    let
+      val vi = IntInf.fromInt v
+    in
+      if IntInf.< (vi, i32MinValidInf) orelse IntInf.> (vi, i32MaxValidInf) then
+        failBio (BioError.Coordinate, "BCF_INT32_RANGE",
+                 "BCF int32 value " ^ IntInf.toString vi ^ " outside valid [-2147483640, 2147483647]",
+                 NONE)
+      else
+        ByteBuf.pushU32LE (buf, Binary.int32ToWord32 (Int32.fromLarge vi))
+    end
 
   fun pushTypedScalarInt (buf : ByteBuf.t, v : int) : unit =
     if v >= i8MinValid andalso v <= i8MaxValid then
@@ -1025,15 +1100,24 @@ struct
     | BioVcf.AltSpanningDel => "*"
     | BioVcf.AltNonRef => "<NON_REF>"
 
+  fun tildeToMinus (s : string) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) s
+
+  fun formatRealAscii (r : real) : string =
+    if Real.isNan r then "nan"
+    else if not (Real.isFinite r) then
+      if r < 0.0 then "-inf" else "inf"
+    else tildeToMinus (Real.toString r)
+
   fun formatFieldAsString (fv : BioVcf.field_value) : string =
     case fv of
       BioVcf.ValFlag => ""
     | BioVcf.ValInts [] => "."
-    | BioVcf.ValInts xs => String.concatWith "," (List.map (fn NONE => "." | SOME v => Int.toString v) xs)
+    | BioVcf.ValInts xs => String.concatWith "," (List.map (fn NONE => "." | SOME v => tildeToMinus (Int.toString v)) xs)
     | BioVcf.ValFloats [] => "."
-    | BioVcf.ValFloats xs => String.concatWith "," (List.map (fn NONE => "." | SOME r => Real.toString r) xs)
+    | BioVcf.ValFloats xs => String.concatWith "," (List.map (fn NONE => "." | SOME r => formatRealAscii r) xs)
     | BioVcf.ValChars [] => "."
-    | BioVcf.ValChars xs => String.concatWith "," (List.map (fn NONE => "." | SOME c => Char.toString c) xs)
+    | BioVcf.ValChars xs => String.concatWith "," (List.map (fn NONE => "." | SOME c => String.str c) xs)
     | BioVcf.ValStrings [] => "."
     | BioVcf.ValStrings xs => String.concatWith "," (List.map (fn NONE => "." | SOME s => s) xs)
     | BioVcf.ValGenotype gt => BioVcf.formatGenotype gt
@@ -1071,9 +1155,23 @@ struct
         if Vector.length (#samples item) <> nSamples then
           failBio (BioError.Format, "SAMPLE_COUNT_MISMATCH",
                    "record samples count <> header samples count", NONE)
+        else if nInfo > 65535 then
+          failBio (BioError.Format, "BCF_TOO_MANY_INFO",
+                   "BCF record INFO count exceeds uint16 limit (65535)", NONE)
+        else if nAllele > 65535 then
+          failBio (BioError.Format, "BCF_TOO_MANY_ALLELES",
+                   "BCF record allele count exceeds uint16 limit (65535)", NONE)
+        else if nSamples > 16777215 then
+          failBio (BioError.Format, "BCF_TOO_MANY_SAMPLES",
+                   "BCF record sample count exceeds 24-bit limit (16777215)", NONE)
         else ()
       val fks = #formatKeys item
       val nFmt = if nSamples = 0 then 0 else List.length fks
+      val () =
+        if nFmt > 255 then
+          failBio (BioError.Format, "BCF_TOO_MANY_FORMAT",
+                   "BCF record FORMAT count exceeds uint8 limit (255)", NONE)
+        else ()
 
       val sharedBuf = ByteBuf.new 128
       val () = pushI32LE (sharedBuf, rid)
@@ -1123,7 +1221,15 @@ struct
           | BioVcf.ValGenotype gt => pushTypedString (sharedBuf, BioVcf.formatGenotype gt)
         end) (#info item)
 
-      val indivBuf = ByteBuf.new (if nFmt = 0 then 0 else nSamples * nFmt * 4)
+      val indivHint =
+        if nFmt = 0 orelse nSamples = 0 then 0
+        else
+          let
+            val prod = IntInf.* (IntInf.fromInt nSamples, IntInf.fromInt (nFmt * 4))
+          in
+            IntInf.toInt (IntInf.min (prod, IntInf.fromInt 65536))
+          end
+      val indivBuf = ByteBuf.new indivHint
       fun encodeGtAllele ({allele, phased} : BioVcf.gt_allele) : int =
         let
           val base = case allele of NONE => 0 | SOME k => (k + 1) * 2
@@ -1313,9 +1419,18 @@ struct
     let
       val _ = BioIndex.reg2bin {minShift = minShift, depth = depth}
                 (BioCoord.fromZeroHalfOpen {start = Int64.fromInt 0, stop = Int64.fromInt 1})
+      val () =
+        case maxBins of
+          SOME m =>
+            if nContigs > m + 1024 andalso nContigs > 65536 then
+              failBio (BioError.LimitExceeded, "CSI_CONTIG_LIMIT",
+                       "BCF contig index table exceeds limit for .csi", NONE)
+            else ()
+        | NONE => ()
       val refs = Vector.tabulate (nContigs, fn _ =>
         {bins = ref IntMap.empty,
-         activeSpans = ref [],
+         tileMin = ref IntMap.empty,
+         longSpans = ref [],
          firstVoff = ref NONE,
          lastVoff = ref (BioBgzf.voffsetFromWord64 0w0),
          mappedCount = ref 0w0})
@@ -1350,11 +1465,34 @@ struct
       val () = (#prevRefId cb := refId; #prevPos cb := start)
 
       val rAcc = Vector.sub (#refs cb, refId)
-      val active = List.filter (fn (spStop, _) => Int64.> (spStop, start)) (!(#activeSpans rAcc))
-      val minActive =
-        List.foldl (fn ((_, v), best) =>
-          if BioBgzf.compareVoffset (v, best) = LESS then v else best) recStart active
-      val () = #activeSpans rAcc := (stop, recStart) :: active
+      val tileSizeInf = IntInf.<< (IntInf.fromInt 1, Word.fromInt (#minShift cb))
+      val effEnd =
+        if Int64.> (stop, start) then stop
+        else Int64.+ (start, Int64.fromInt 1)
+      val wStartInf = IntInf.div (Int64.toLarge start, tileSizeInf)
+      val wEndInf = IntInf.div (Int64.toLarge (Int64.- (effEnd, Int64.fromInt 1)), tileSizeInf)
+      val () =
+        if IntInf.<= (IntInf.- (wEndInf, wStartInf), IntInf.fromInt 4096)
+           andalso IntInf.<= (wEndInf, hostMaxIntInf) then
+          let
+            val ws = IntInf.toInt wStartInf
+            val we = IntInf.toInt wEndInf
+            fun markTile w =
+              if w > we then ()
+              else
+                (case IntMap.find (!(#tileMin rAcc), w) of
+                   SOME prev =>
+                     if BioBgzf.compareVoffset (recStart, prev) = LESS then
+                       #tileMin rAcc := IntMap.insert (!(#tileMin rAcc), w, recStart)
+                     else ()
+                 | NONE =>
+                     #tileMin rAcc := IntMap.insert (!(#tileMin rAcc), w, recStart);
+                 markTile (w + 1))
+          in
+            markTile ws
+          end
+        else
+          #longSpans rAcc := (wStartInf, wEndInf, recStart) :: !(#longSpans rAcc)
 
       val () =
         case !(#firstVoff rAcc) of
@@ -1386,18 +1524,55 @@ struct
            | NONE => ();
            #totalBins cb := !(#totalBins cb) + 1;
            #bins rAcc := IntMap.insert (!(#bins rAcc), binKey,
-             {loffset = minActive,
+             {minVoff = recStart,
               chunks = ref [{start = recStart, stop = recStop}]}))
+    end
+
+  fun csiBinFirstTile (depth : int, binIdW : Word32.word) : IntInf.int =
+    let
+      val b64 = Word64.fromLargeInt (Word32.toLargeInt binIdW)
+      fun findLevel (l : int, offset : Word64.word) : int * Word64.word =
+        if l >= depth then (depth, Word64.- (b64, offset))
+        else
+          let val nextOff = Word64.+ (offset, Word64.<< (0w1, Word.fromInt (3 * l))) in
+            if Word64.< (b64, nextOff) then (l, Word64.- (b64, offset))
+            else findLevel (l + 1, nextOff)
+          end
+      val (lvl, idxInLevel) = findLevel (0, 0w0)
+      val tile64 = Word64.<< (idxInLevel, Word.fromInt (3 * (depth - lvl)))
+    in
+      Word64.toLargeInt tile64
     end
 
   fun csiFinish (cb : csi_builder) : BioIndex.csi =
     let
+      val depth = #depth cb
       val refs = Vector.map (fn (rAcc : ref_csi_acc) =>
         let
+          val tm = !(#tileMin rAcc)
+          val longs = !(#longSpans rAcc)
+          fun computeLoff (binIdW : Word32.word, fallback : BioBgzf.voffset) : BioBgzf.voffset =
+            let
+              val firstTile = csiBinFirstTile (depth, binIdW)
+              val best1 =
+                if IntInf.<= (firstTile, hostMaxIntInf) then
+                  case IntMap.find (tm, IntInf.toInt firstTile) of
+                    SOME v =>
+                      if BioBgzf.compareVoffset (v, fallback) = LESS then v else fallback
+                  | NONE => fallback
+                else fallback
+            in
+              List.foldl (fn ((ws, we, v), best) =>
+                if IntInf.<= (ws, firstTile) andalso IntInf.<= (firstTile, we)
+                   andalso BioBgzf.compareVoffset (v, best) = LESS then v
+                else best) best1 longs
+            end
           val binList = IntMap.foldli (fn (k, ba : bin_acc, acc) =>
-            {binId = Word32.fromInt k,
-             loffset = SOME (#loffset ba),
-             chunks = Vector.fromList (List.rev (!(#chunks ba)))} :: acc) [] (!(#bins rAcc))
+            let val bid = Word32.fromInt k in
+              {binId = bid,
+               loffset = SOME (computeLoff (bid, #minVoff ba)),
+               chunks = Vector.fromList (List.rev (!(#chunks ba)))} :: acc
+            end) [] (!(#bins rAcc))
           val sortedBins = Vector.fromList (List.rev binList)
           val meta =
             case !(#firstVoff rAcc) of
@@ -1442,9 +1617,10 @@ struct
         let
           val magic = BioBgzf.readExact (bgzf, 5)
           val () =
-            if magic <> Byte.stringToBytes "BCF\002\002" then
+            if magic <> Byte.stringToBytes "BCF\002\002"
+               andalso magic <> Byte.stringToBytes "BCF\002\001" then
               failBio (BioError.Format, "BAD_BCF_MAGIC",
-                       "invalid BCF magic header (expected BCF\\2\\2)", NONE)
+                       "invalid BCF magic header (expected BCF\\2\\2 or BCF\\2\\1)", NONE)
             else ()
           val lTextVec = BioBgzf.readExact (bgzf, 4)
           val lTextW = Binary.getU32LE (lTextVec, 0)
@@ -1550,26 +1726,48 @@ struct
       | SOME rid =>
           let
             val chunks = BioIndex.queryCsi (csi, rid, span)
+            val {start = qStart, stop = qStop} = BioCoord.toZeroHalfOpen span
             val acc = ref ([] : BioVcf.record list)
-            fun readChunk ({start, stop} : BioIndex.chunk) : unit =
+            val lastVoff = ref (NONE : BioBgzf.voffset option)
+            fun readChunk ({start, stop} : BioIndex.chunk) : bool =
               let
                 val () = BioBgzf.seekVoffset (#bgzf r, start)
-                fun loop () =
-                  if BioBgzf.compareVoffset (BioBgzf.currentVoffset (#bgzf r), stop) <> LESS then ()
-                  else
-                    case nextRecord r of
-                      NONE => ()
-                    | SOME recItem =>
-                        (if #chrom recItem = chrom
-                            andalso BioCoord.regionOverlaps {strandAware = false} (BioVcf.recordRegion recItem, reg) then
-                           acc := recItem :: !acc
-                         else ();
-                         loop ())
+                fun loop () : bool =
+                  let
+                    val cur = BioBgzf.currentVoffset (#bgzf r)
+                  in
+                    if BioBgzf.compareVoffset (cur, stop) <> LESS then true
+                    else
+                      case nextRecord r of
+                        NONE => false
+                      | SOME recItem =>
+                          let
+                            val alreadySeen =
+                              case !lastVoff of
+                                NONE => false
+                              | SOME prev => BioBgzf.compareVoffset (cur, prev) <> GREATER
+                            val () = if not alreadySeen then lastVoff := SOME cur else ()
+                            val p0 = BioCoord.posToZero (#pos recItem)
+                          in
+                            if #chrom recItem = chrom
+                               andalso (Int64.> (p0, qStop)
+                                        orelse (Int64.< (qStart, qStop) andalso p0 = qStop)) then
+                              false
+                            else
+                              (if not alreadySeen andalso #chrom recItem = chrom
+                                  andalso BioCoord.regionOverlaps {strandAware = false} (BioVcf.recordRegion recItem, reg) then
+                                 acc := recItem :: !acc
+                               else ();
+                               loop ())
+                          end
+                  end
               in
                 loop ()
               end
+            fun runChunks [] = ()
+              | runChunks (c :: cs) = if readChunk c then runChunks cs else ()
           in
-            List.app readChunk chunks;
+            runChunks chunks;
             List.rev (!acc)
           end
     end
@@ -1594,7 +1792,7 @@ struct
         case #buildCsi cfg of
           NONE => NONE
         | SOME {minShift, depth} =>
-            SOME (newCsiBuilder (minShift, depth, NONE, Vector.length (#contigs hdrOut)))
+            SOME (newCsiBuilder (minShift, depth, NONE, Int.max (Vector.length (#contigs hdrOut), #maxContigRid dicts + 1)))
       val bgzf = BioBgzf.openWriter {level = #level cfg, buildGzi = false} sink
       val () =
         let
@@ -1673,7 +1871,8 @@ struct
       fun run () =
         let
           val hdr = headerOf r
-          val cb = newCsiBuilder (minShift, depth, #maxIndexBins (#limits cfg), Vector.length (#contigs hdr))
+          val nCsiRefs = Int.max (Vector.length (#contigs hdr), #maxContigRid (#dicts r) + 1)
+          val cb = newCsiBuilder (minShift, depth, #maxIndexBins (#limits cfg), nCsiRefs)
           val contigMap = #contigToRid (#dicts r)
           fun loop () =
             let

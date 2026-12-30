@@ -182,15 +182,22 @@ struct
         val cy = #y center
         val kx = K.kappa * rx
         val ky = K.kappa * ry
-        val p0 = G.pt (cx + rx, cy)
-        val p1 = G.pt (cx, cy + ry)
-        val p2 = G.pt (cx - rx, cy)
-        val p3 = G.pt (cx, cy - ry)
       in
-        [[G.SegCubic (p0, G.pt (cx + rx, cy + ky), G.pt (cx + kx, cy + ry), p1),
-          G.SegCubic (p1, G.pt (cx - kx, cy + ry), G.pt (cx - rx, cy + ky), p2),
-          G.SegCubic (p2, G.pt (cx - rx, cy - ky), G.pt (cx - kx, cy - ry), p3),
-          G.SegCubic (p3, G.pt (cx + kx, cy - ry), G.pt (cx + rx, cy - ky), p0)]]
+        if not (Real.isFinite (cx + rx) andalso Real.isFinite (cx - rx)
+                andalso Real.isFinite (cy + ry) andalso Real.isFinite (cy - ry))
+        then []
+        else
+          let
+            val p0 = G.pt (cx + rx, cy)
+            val p1 = G.pt (cx, cy + ry)
+            val p2 = G.pt (cx - rx, cy)
+            val p3 = G.pt (cx, cy - ry)
+          in
+            [[G.SegCubic (p0, G.pt (cx + rx, cy + ky), G.pt (cx + kx, cy + ry), p1),
+              G.SegCubic (p1, G.pt (cx - kx, cy + ry), G.pt (cx - rx, cy + ky), p2),
+              G.SegCubic (p2, G.pt (cx - rx, cy - ky), G.pt (cx - kx, cy - ry), p3),
+              G.SegCubic (p3, G.pt (cx + kx, cy - ry), G.pt (cx + rx, cy - ky), p0)]]
+          end
       end
 
   fun circle (center : G.point, r : real) : G.segment list list =
@@ -243,7 +250,7 @@ struct
     let
       val n = Vector.length pts
     in
-      if n < 2 then []
+      if n < 2 orelse not (Vector.all K.isFinitePt pts) then []
       else if n = 2 then
         let
           val a = Vector.sub (pts, 0)
@@ -274,7 +281,7 @@ struct
 
           fun dt (a : G.point, b : G.point) : real =
             let val d = G.dist (a, b)
-            in if d <= 1.0e~12 then 1.0e~6 else Math.sqrt d end
+            in if not (Real.isFinite d) orelse d <= 1.0e~12 then 1.0e~6 else Math.sqrt d end
 
           fun segmentFor (p0 : G.point, p1 : G.point, p2 : G.point, p3 : G.point) : G.segment =
             let
@@ -305,7 +312,8 @@ struct
               val c1 = G.pt (#x p1 + #dx m1 / 3.0, #y p1 + #dy m1 / 3.0)
               val c2 = G.pt (#x p2 - #dx m2 / 3.0, #y p2 - #dy m2 / 3.0)
             in
-              G.SegCubic (p1, c1, c2, p2)
+              if K.isFinitePt c1 andalso K.isFinitePt c2 then G.SegCubic (p1, c1, c2, p2)
+              else G.SegLine (p1, p2)
             end
 
           val segCount = if closed then n else n - 1

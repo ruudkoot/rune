@@ -43,11 +43,19 @@ struct
         if i >= n then NONE
         else if String.sub (content, i) = q then SOME i
         else findChar (q, i + 1)
+      fun isCharsetAt i =
+        String.sub (lower, i) = #"c" andalso
+        String.sub (lower, i + 1) = #"h" andalso
+        String.sub (lower, i + 2) = #"a" andalso
+        String.sub (lower, i + 3) = #"r" andalso
+        String.sub (lower, i + 4) = #"s" andalso
+        String.sub (lower, i + 5) = #"e" andalso
+        String.sub (lower, i + 6) = #"t"
       fun loop pos =
         let
           fun find i =
             if i + 7 > n then NONE
-            else if String.substring (lower, i, 7) = "charset" then SOME i
+            else if isCharsetAt i then SOME i
             else find (i + 1)
         in
           case find pos of
@@ -124,7 +132,7 @@ struct
                               SOME m =>
                                 if m <> #"\"" andalso m <> #"'" then NONE
                                 else
-                                  (case findFrom (str m, q + 1, n) of
+                                  (case findFrom (str m, q + 1, declEnd) of
                                        NONE => NONE
                                      | SOME endQ =>
                                          let val pot = String.substring (raw, q + 1, endQ - q - 1) in
@@ -168,12 +176,13 @@ struct
           if charAt i = #">" then (NONE, i)
           else
             let
-              fun name (i, acc) =
+              fun finish s = String.implode (List.rev s)
+              fun name (i, accRev) =
                 let val c = charAt i in
-                  if c = #"=" andalso acc <> "" then value (i + 1, acc)
-                  else if isWs c then spaces (i, acc)
-                  else if c = #"/" orelse c = #">" then (SOME (acc, ""), i)
-                  else name (i + 1, acc ^ str (lowerAscii c))
+                  if c = #"=" andalso not (List.null accRev) then value (i + 1, finish accRev)
+                  else if isWs c then spaces (i, finish accRev)
+                  else if c = #"/" orelse c = #">" then (SOME (finish accRev, ""), i)
+                  else name (i + 1, lowerAscii c :: accRev)
                 end
               and spaces (i, acc) =
                 let val c = charAt i in
@@ -184,22 +193,22 @@ struct
               and value (i, acc) =
                 let val c = charAt i in
                   if isWs c then value (i + 1, acc)
-                  else if c = #"\"" orelse c = #"'" then quoted (c, i + 1, acc, "")
+                  else if c = #"\"" orelse c = #"'" then quoted (c, i + 1, acc, [])
                   else if c = #">" then (SOME (acc, ""), i)
-                  else unquoted (i, acc, "")
+                  else unquoted (i, acc, [])
                 end
-              and quoted (q, i, acc, v) =
+              and quoted (q, i, acc, vRev) =
                 let val c = charAt i in
-                  if c = q then (SOME (acc, v), i + 1)
-                  else quoted (q, i + 1, acc, v ^ str (lowerAscii c))
+                  if c = q then (SOME (acc, finish vRev), i + 1)
+                  else quoted (q, i + 1, acc, lowerAscii c :: vRev)
                 end
-              and unquoted (i, acc, v) =
+              and unquoted (i, acc, vRev) =
                 let val c = charAt i in
-                  if isWs c orelse c = #">" then (SOME (acc, v), i)
-                  else unquoted (i + 1, acc, v ^ str (lowerAscii c))
+                  if isWs c orelse c = #">" then (SOME (acc, finish vRev), i)
+                  else unquoted (i + 1, acc, lowerAscii c :: vRev)
                 end
             in
-              name (i, "")
+              name (i, [])
             end
         end
 
@@ -207,7 +216,7 @@ struct
          the position after its attributes *)
       fun metaAttributes (i0 : int) : Encoding.scheme option * int =
         let
-          fun go (i, seen, gotPragma, needPragma, charset) =
+          fun go (i, seen, gotPragma, needPragma, charset : Encoding.scheme option) =
             case getAttribute i of
                 (NONE, i') => (i', gotPragma, needPragma, charset)
               | (SOME (name, v), i') =>
@@ -217,22 +226,27 @@ struct
                       if name = "http-equiv" then
                         go (i', seen', gotPragma orelse v = "content-type", needPragma, charset)
                       else if name = "content" then
-                        (case extractCharsetFromContent v of
-                             SOME lbl =>
-                               (case charset of
-                                    NONE => go (i', seen', gotPragma, SOME true, SOME (Encoding.fromWhatwgLabel lbl))
-                                  | SOME _ => go (i', seen', gotPragma, needPragma, charset))
-                           | NONE => go (i', seen', gotPragma, needPragma, charset))
+                        (case charset of
+                             NONE =>
+                               (case extractCharsetFromContent v of
+                                    SOME lbl =>
+                                      (case Encoding.fromWhatwgLabel lbl of
+                                           SOME enc => go (i', seen', gotPragma, SOME true, SOME enc)
+                                         | NONE => go (i', seen', gotPragma, needPragma, charset))
+                                  | NONE => go (i', seen', gotPragma, needPragma, charset))
+                           | SOME _ => go (i', seen', gotPragma, needPragma, charset))
                       else if name = "charset" then
-                        go (i', seen', gotPragma, SOME false, SOME (Encoding.fromWhatwgLabel v))
+                        (case Encoding.fromWhatwgLabel v of
+                             SOME enc => go (i', seen', gotPragma, SOME false, SOME enc)
+                           | NONE => go (i', seen', gotPragma, needPragma, charset))
                       else go (i', seen', gotPragma, needPragma, charset)
                     end
           val (pos, gotPragma, needPragma, charset) = go (i0, [], false, NONE, NONE)
           val result =
             case needPragma of
                 NONE => NONE
-              | SOME true => if not gotPragma then NONE else (case charset of SOME (SOME e) => SOME e | _ => NONE)
-              | SOME false => (case charset of SOME (SOME e) => SOME e | _ => NONE)
+              | SOME true => if gotPragma then charset else NONE
+              | SOME false => charset
           val mapped =
             case result of
                 SOME Encoding.Utf16BE => SOME Encoding.Utf8

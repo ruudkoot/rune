@@ -20,8 +20,16 @@ struct
 
   (* the helpers and the real constants the functions name, for the image *)
   val helpers : string list ref = ref []
+  val helperSet : unit StringMap.map ref = ref StringMap.empty
   val reals : int list ref = ref []
-  fun note (r, x) = if List.exists (fn y => y = x) (!r) then () else r := x :: !r
+  val realSet : unit IntMap.map ref = ref IntMap.empty
+  fun fresh () = (helpers := []; helperSet := StringMap.empty; reals := []; realSet := IntMap.empty)
+  fun noteHelper x =
+    if StringMap.member (!helperSet, x) then ()
+    else (helperSet := StringMap.insert (!helperSet, x, ()); helpers := x :: !helpers)
+  fun noteReal x =
+    if IntMap.member (!realSet, x) then ()
+    else (realSet := IntMap.insert (!realSet, x, ()); reals := x :: !reals)
 
   val slotSize = NativeLayout.VALUE_SIZE
   val syncTop = IntInf.pow (2, M.syncTopBits)
@@ -169,8 +177,8 @@ struct
          by the item before: one access after another makes it once *)
       val rawsMade = ref false
       fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
-      fun helperOp name = (note (helpers, name); M.place ("H" ^ name))
-      fun real (ix, d) = (note (reals, ix); M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
+      fun helperOp name = (noteHelper name; M.place ("H" ^ name))
+      fun real (ix, d) = (noteReal ix; M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
       (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
       val fidWord = IntInf.* (IntInf.fromInt fid, syncTop)
       fun syncCode (sp, mask : IntInf.int, pc) =
@@ -387,16 +395,19 @@ struct
      (NativeObject), and where each stub is and its size *)
   fun layout (outs : M.fixup fnOut list) =
     let
-      fun align16 k = (k + 15) div 16 * 16
-      val starts = List.foldl (fn (f : M.fixup fnOut, (at, acc)) => (align16 at + Word8Vector.length (#code f), (align16 at, f) :: acc))
+      fun align16 k = let val r = k mod 16 in if r = 0 then k else k + (16 - r) end
+      fun align8 k = let val r = k mod 8 in if r = 0 then k else k + (8 - r) end
+      val starts = List.foldl (fn (f : M.fixup fnOut, (at, acc)) =>
+                                 let val s = align16 at in (s + Word8Vector.length (#code f), (s, f) :: acc) end)
                               (0, []) outs
       val (fend, placed) = (#1 starts, List.rev (#2 starts))
       val stubs = List.map (fn (name, code) =>
                               let val sb = N.new ()
                               in code (fn i => N.emit (sb, i)); (name, #code (M.finish sb)) end) M.stubs
       val (stubEnd, stubAt) =
-        List.foldl (fn ((name, c), (at, acc)) => (align16 at + Word8Vector.length c, (name, align16 at, c) :: acc)) (fend, []) stubs
-      val slotBase = (stubEnd + 7) div 8 * 8
+        List.foldl (fn ((name, c), (at, acc)) =>
+                      let val s = align16 at in (s + Word8Vector.length c, (name, s, c) :: acc) end) (fend, []) stubs
+      val slotBase = align8 stubEnd
       val hs = List.rev (!helpers)
       val rs = List.rev (!reals)
       val helperAt = ListPair.zip (hs, List.tabulate (List.length hs, fn k => slotBase + 8 * k))
@@ -406,6 +417,8 @@ struct
       val out = Word8Array.array (total, 0w0)
       fun put (at, v) = Word8Array.copyVec {src = v, dst = out, di = at}
       val funcAt = List.foldl (fn ((at, f : M.fixup fnOut), m) => IntMap.insert (m, #fid f, at + #regEntry f)) IntMap.empty placed
+      val helperMap = List.foldl (fn ((h, a), m) => StringMap.insert (m, h, a)) StringMap.empty helperAt
+      val realMap = List.foldl (fn ((r, a), m) => IntMap.insert (m, r, a)) IntMap.empty realAt
       (* F<g>, a function's entry for a known call; H<name>, a helper's
          slot; R<ix>, a real constant's; and the stubs *)
       fun symAt s =
@@ -415,8 +428,8 @@ struct
         in
           case String.sub (s, 0) of
             #"F" => IntMap.find (funcAt, number ())
-          | #"H" => let val name = tail () in Option.map #2 (List.find (fn (h, _) => h = name) helperAt) end
-          | #"R" => let val ix = number () in Option.map #2 (List.find (fn (r, _) => r = ix) realAt) end
+          | #"H" => StringMap.find (helperMap, tail ())
+          | #"R" => IntMap.find (realMap, number ())
           | _ => Option.map #2 (List.find (fn (n, _, _) => n = s) stubAt)
         end
       (* (a place is often named by two fixups, one after the other) *)
@@ -445,4 +458,6 @@ struct
        helpers = List.map (fn (h, a) => (a, h)) helperAt, reals = List.map (fn (r, a) => (a, r)) realAt,
        slotBase = slotBase, slotRefs = List.rev (!slotRefs)}
     end
+    handle Overflow => raise TooLarge "native code size overflows int"
+         | Size => raise TooLarge "native code exceeds maximum array size"
 end

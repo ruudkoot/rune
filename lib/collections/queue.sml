@@ -26,6 +26,9 @@ struct
 
   fun fromList xs = Q (List.length xs, xs, [])
 
+  fun revAppend ([], acc) = acc
+    | revAppend (x :: xs, acc) = revAppend (xs, x :: acc)
+
   fun toList (Q (_, front, [])) = front
-    | toList (Q (_, front, rearRev)) = front @ List.rev rearRev
+    | toList (Q (_, front, rearRev)) = revAppend (List.rev front, List.rev rearRev)
 end

@@ -113,14 +113,6 @@ struct
             in
               loop (startIdx, acc)
             end
-        fun fromEach i =
-          if i + n > len then []
-          else
-            let
-              val maxEnd = Int.min (len - 1, i + n - 1 + k)
-            in
-              choose (i + 1, maxEnd, n - 1, [Vector.sub (v, i)], [])
-            end
         fun collect (i, acc) =
           if i + n > len then List.rev acc
           else
@@ -131,7 +123,6 @@ struct
               collect (i + 1, acc')
             end
       in
-        ignore fromEach;
         collect (0, [])
       end
 
@@ -194,6 +185,8 @@ struct
         if numDocs = 0 then 0
         else if #maxDf opts <= 1.0 then
           Real.floor (#maxDf opts * Real.fromInt numDocs + 1.0e~9)
+        else if #maxDf opts >= Real.fromInt numDocs then
+          numDocs
         else
           Real.floor (#maxDf opts + 1.0e~9)
 
@@ -412,12 +405,12 @@ struct
   fun buildBm25 (opts : bm25_options) (docs : string list list) : bm25_index =
     let
       val () =
-        if Real.isNan (#k1 opts) orelse #k1 opts < 0.0 then
-          NlpError.fail (NlpError.Format, "BM25 k1 must be >= 0.0")
-        else if Real.isNan (#b opts) orelse #b opts < 0.0 orelse #b opts > 1.0 then
+        if not (Real.isFinite (#k1 opts)) orelse #k1 opts < 0.0 then
+          NlpError.fail (NlpError.Format, "BM25 k1 must be finite and >= 0.0")
+        else if not (Real.isFinite (#b opts)) orelse #b opts < 0.0 orelse #b opts > 1.0 then
           NlpError.fail (NlpError.Format, "BM25 b must be in [0.0, 1.0]")
-        else if Real.isNan (#delta opts) orelse #delta opts < 0.0 then
-          NlpError.fail (NlpError.Format, "BM25 delta must be >= 0.0")
+        else if not (Real.isFinite (#delta opts)) orelse #delta opts < 0.0 then
+          NlpError.fail (NlpError.Format, "BM25 delta must be finite and >= 0.0")
         else ()
 
       fun addDocs ([], docId, lenAcc, totLen, postMap) =
@@ -531,7 +524,9 @@ struct
   fun collocationScore (metric : collocation_metric) ({c12, c1, c2, n} : {c12 : int, c1 : int, c2 : int, n : int}) : real =
     let
       val () =
-        if n <= 0 orelse c12 < 0 orelse c1 < c12 orelse c2 < c12 orelse c1 > n orelse c2 > n then
+        if n <= 0 orelse c12 < 0 orelse c1 < c12 orelse c2 < c12
+           orelse c1 > n orelse c2 > n orelse c1 - c12 > n - c2
+        then
           NlpError.fail (NlpError.Format, "invalid collocation contingency counts")
         else ()
       val rn = Real.fromInt n
@@ -541,7 +536,7 @@ struct
       val o11 = rc12
       val o12 = rc1 - rc12
       val o21 = rc2 - rc12
-      val o22 = Real.fromInt (Int.max (0, n - c1 - c2 + c12))
+      val o22 = Real.fromInt ((n - c2) - (c1 - c12))
       val tot = o11 + o12 + o21 + o22
     in
       case metric of

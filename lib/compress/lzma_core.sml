@@ -12,6 +12,8 @@ struct
 
   val kTopValue : Word32.word = 0wx01000000
   val kProbInit = 1024
+  val kReqInputMax = 28
+  val kFastLimitCap = 1073741823
 
   fun fail (code, message, byteOffset) =
     raise Deflate.CompressError {code = code, message = message, byteOffset = byteOffset}
@@ -65,6 +67,10 @@ struct
 
   fun checkDictCapInf (rawInf : IntInf.int, maxDictOpt : int option, errOff : int) : int =
     let
+      val () =
+        if IntInf.< (rawInf, 0) then
+          fail ("LZMA-PARAM", "negative LZMA dictionary size", errOff)
+        else ()
       val maxDictInf =
         case maxDictOpt of
           SOME m => IntInf.fromInt m
@@ -97,10 +103,11 @@ struct
   }
 
   type dec_state = {
-    dict : Word8Array.array,
+    dict : Word8Array.array ref,
     dictSize : int,
     dictPos : int ref,
-    dictTotal : IntInf.int ref,
+    dictFilled : int ref,
+    posLo : int ref,
     lc : int ref,
     lp : int ref,
     pb : int ref,
@@ -139,10 +146,11 @@ struct
     (fillInit (#choice lp); fillInit (#low lp); fillInit (#mid lp); fillInit (#high lp))
 
   fun newDecState (dictSize : int) : dec_state = {
-    dict = Word8Array.array (dictSize, 0w0),
+    dict = ref (Word8Array.array (0, 0w0)),
     dictSize = dictSize,
     dictPos = ref 0,
-    dictTotal = ref (IntInf.fromInt 0),
+    dictFilled = ref 0,
+    posLo = ref 0,
     lc = ref 3,
     lp = ref 0,
     pb = ref 2,
@@ -165,9 +173,38 @@ struct
     litProbs = ref (Array.array (0x300 * 8, kProbInit))
   }
 
+  fun ensureDictGrow (ds : dec_state, needEnd : int) : Word8Array.array =
+    let
+      val arr = !(#dict ds)
+      val cap = Word8Array.length arr
+      val dSize = #dictSize ds
+    in
+      if cap >= dSize orelse needEnd <= cap then arr
+      else
+        let
+          val target = Int.min (dSize, needEnd)
+          fun nextCap c = if c >= target then Int.min (dSize, c) else nextCap (c * 2)
+          val startCap = if cap = 0 then Int.min (dSize, 4096) else cap * 2
+          val newCap = nextCap startCap
+          val newArr = Word8Array.array (newCap, 0w0)
+          val () =
+            if cap > 0 then
+              Word8ArraySlice.copy {
+                src = Word8ArraySlice.slice (arr, 0, SOME cap),
+                dst = newArr,
+                di = 0
+              }
+            else ()
+        in
+          #dict ds := newArr;
+          newArr
+        end
+    end
+
   fun resetDict (ds : dec_state) : unit =
     (#dictPos ds := 0;
-     #dictTotal ds := IntInf.fromInt 0)
+     #dictFilled ds := 0;
+     #posLo ds := 0)
 
   fun resetState (ds : dec_state) : unit =
     (#st ds := 0;
@@ -204,214 +241,300 @@ struct
       else ()
     end
 
-  fun feedUncompressed (ds : dec_state, srcVec : Word8Vector.vector, baseOff : int, len : int) : unit =
+  fun advanceDictFilled (ds : dec_state, addN : int) : unit =
     let
-      val dict = #dict ds
-      val dictSize = #dictSize ds
-      val dpR = #dictPos ds
-      fun lp i =
-        if i >= len then ()
-        else
-          let val dp = !dpR
-          in
-            Word8Array.update (dict, dp, Word8Vector.sub (srcVec, baseOff + i));
-            dpR := (if dp + 1 >= dictSize then 0 else dp + 1);
-            lp (i + 1)
-          end
+      val dfR = #dictFilled ds
+      val cur = !dfR
+      val dSize = #dictSize ds
     in
-      lp 0;
-      #dictTotal ds := IntInf.+ (!(#dictTotal ds), IntInf.fromInt len)
+      if cur < dSize then
+        dfR := (if addN >= dSize - cur then dSize else cur + addN)
+      else ()
     end
 
-  (* Decode one raw LZMA1 stream or LZMA2 LZMA-chunk into `ds`, calling `emitByte` or buffering to `out`.
-     When `exactChunkLen` is SOME u, decodes exactly `u` bytes from `sliceLen` bytes.
-     When `requireExactEnd` is true (LZMA2 chunks), asserts `code = 0` and exact `sliceLen` consumed. *)
-  fun decodeChunkInto (ds : dec_state,
-                       srcVec : Word8Vector.vector, baseOff : int, sliceLen : int,
-                       uncompOpt : IntInf.int option,
-                       maxOut : IntInf.int option,
-                       totalProducedSoFar : IntInf.int,
-                       requireExactEnd : bool)
-      : {data : Word8Vector.vector, consumed : int} =
-    if uncompOpt = SOME (IntInf.fromInt 0) andalso not requireExactEnd then
-      {data = Word8Vector.fromList [], consumed = Int.min (sliceLen, 0)}
+  fun feedUncompressed (ds : dec_state, srcVec : Word8Vector.vector, baseOff : int, len : int) : unit =
+    if len <= 0 then ()
     else
       let
-        val () =
-          if sliceLen < 5 then
-            fail ("TRUNCATED", "truncated LZMA range coder header", baseOff)
-          else ()
-        val () =
-          if Word8Vector.sub (srcVec, baseOff) <> 0w0 then
-            fail ("LZMA-STREAM", "non-zero LZMA range coder lead byte", baseOff)
-          else ()
-
-        val stopOff = baseOff + sliceLen
-        val pos = ref (baseOff + 5)
-        val range = ref (0wxFFFFFFFF : Word32.word)
-        val code = ref (Binary.getU32BE (srcVec, baseOff + 1))
-
-        fun nextByte () : Word32.word =
-          if !pos >= stopOff then
-            fail ("TRUNCATED", "unexpected end of LZMA stream", !pos - baseOff)
-          else
-            let val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (srcVec, !pos)))
-            in pos := !pos + 1; b end
-
-        fun normalize () =
-          if Word32.< (!range, kTopValue) then
-            (range := Word32.<< (!range, 0w8);
-             code := Word32.orb (Word32.<< (!code, 0w8), nextByte ()))
-          else ()
-
-        fun decodeBit (probs : int array, idx : int) : int =
-          let
-            val p = Array.sub (probs, idx)
-            val bound = Word32.* (Word32.>> (!range, 0w11), Word32.fromInt p)
-          in
-            if Word32.< (!code, bound) then
-              (range := bound;
-               Array.update (probs, idx, p + ((2048 - p) div 32));
-               normalize ();
-               0)
-            else
-              (range := Word32.- (!range, bound);
-               code := Word32.- (!code, bound);
-               Array.update (probs, idx, p - (p div 32));
-               normalize ();
-               1)
-          end
-
-        fun decodeBitTree (probs : int array, base : int, numBits : int) : int =
-          let
-            fun go (0, m) = m - pow2 numBits
-              | go (k, m) = go (k - 1, m * 2 + decodeBit (probs, base + m))
-          in go (numBits, 1) end
-
-        fun decodeReverseBitTree (probs : int array, base : int, numBits : int) : int =
-          let
-            fun go (i, m, sym) =
-              if i >= numBits then sym
-              else
-                let val b = decodeBit (probs, base + m)
-                    val sym' = if b = 1 then sym + pow2 i else sym
-                in go (i + 1, m * 2 + b, sym') end
-          in go (0, 1, 0) end
-
-        fun decodeDirectBits n : Word32.word =
-          let
-            fun go (0, acc) = acc
-              | go (k, acc) =
-                  let
-                    val r = Word32.>> (!range, 0w1)
-                    val () = range := r
-                    val bit =
-                      if Word32.>= (!code, r) then (code := Word32.- (!code, r); 0w1 : Word32.word)
-                      else 0w0
-                    val () = normalize ()
-                  in go (k - 1, Word32.orb (Word32.<< (acc, 0w1), bit)) end
-          in go (n, 0w0) end
-
-        fun decodeLen (lp : len_probs, posState : int) : int =
-          if decodeBit (#choice lp, 0) = 0 then
-            2 + decodeBitTree (#low lp, posState * 8, 3)
-          else if decodeBit (#choice lp, 1) = 0 then
-            10 + decodeBitTree (#mid lp, posState * 8, 3)
-          else
-            18 + decodeBitTree (#high lp, 0, 8)
-
-        val lc = !(#lc ds)
-        val lp = !(#lp ds)
-        val pb = !(#pb ds)
-        val lpMod = pow2 lp
-        val pbMod = pow2 pb
-        val litProbs = !(#litProbs ds)
-        val isMatch = #isMatch ds
-        val isRep = #isRep ds
-        val isRepG0 = #isRepG0 ds
-        val isRepG1 = #isRepG1 ds
-        val isRepG2 = #isRepG2 ds
-        val isRep0Long = #isRep0Long ds
-        val posSlot = #posSlot ds
-        val specPos = #specPos ds
-        val alignProbs = #alignProbs ds
-        val lenProbs = #lenProbs ds
-        val repLenProbs = #repLenProbs ds
-        val dict = #dict ds
         val dictSize = #dictSize ds
-        val dictPos = #dictPos ds
-        val dictTotal = #dictTotal ds
+        val dpR = #dictPos ds
+        val dArr = ensureDictGrow (ds, !dpR + len)
+        fun copyChunks (srcOff, rem) =
+          if rem <= 0 then ()
+          else
+            let
+              val dp = !dpR
+              val take = Int.min (rem, dictSize - dp)
+              val () =
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.slice (srcVec, srcOff, SOME take),
+                  dst = dArr,
+                  di = dp
+                }
+              val dp' = dp + take
+            in
+              dpR := (if dp' >= dictSize then 0 else dp');
+              copyChunks (srcOff + take, rem - take)
+            end
+      in
+        copyChunks (baseOff, len);
+        advanceDictFilled (ds, len);
+        #posLo ds := Word.toInt (Word.andb (Word.fromInt (!(#posLo ds) + len), 0w15))
+      end
 
-        val chunkOut = ref (IntInf.fromInt 0)
+  (* Read-only dry-run of ONE LZMA1 symbol to check whether `src[p0 .. stop - 1]`
+     contains enough bytes to decode one symbol without hitting EOF.
+     Never mutates probability tables or dictionary state (valid because no
+     probability entry is accessed twice within a single LZMA1 symbol). *)
+  fun tryOneSymbolWith (ds : dec_state, getByte : int -> Word8.word,
+                        p0 : int, stop : int,
+                        range0 : Word32.word, code0 : Word32.word,
+                        expectEopm : bool) : bool =
+    let
+      exception NeedMoreInput
+      val pos = ref p0
+      val range = ref range0
+      val code = ref code0
 
-        val initCap =
-          case uncompOpt of
-            SOME u => Int.max (64, IntInf.toInt (IntInf.min (u, IntInf.fromInt 1048576)))
-          | NONE => Int.max (64, Int.min (65536, sliceLen * 4))
-        val out = ByteBuf.new initCap
+      fun norm () =
+        if Word32.< (!range, kTopValue) then
+          if !pos >= stop then raise NeedMoreInput
+          else
+            let val b = Word32.fromInt (Word8.toInt (getByte (!pos)))
+            in
+              pos := !pos + 1;
+              range := Word32.<< (!range, 0w8);
+              code := Word32.orb (Word32.<< (!code, 0w8), b)
+            end
+        else ()
 
-        fun checkOutLimit addN =
+      fun decBit (probs : int array, idx : int) : int =
+        let
+          val p = Array.sub (probs, idx)
+          val bound = Word32.* (Word32.>> (!range, 0w11), Word32.fromInt p)
+        in
+          if Word32.< (!code, bound) then (range := bound; norm (); 0)
+          else (range := Word32.- (!range, bound); code := Word32.- (!code, bound); norm (); 1)
+        end
+
+      fun decTree (probs, base, numBits) =
+        let fun go (0, m) = m - pow2 numBits
+              | go (k, m) = go (k - 1, m * 2 + decBit (probs, base + m))
+        in go (numBits, 1) end
+
+      fun decRevTree (probs, base, numBits) =
+        let fun go (0, _) = ()
+              | go (k, m) = go (k - 1, m * 2 + decBit (probs, base + m))
+        in go (numBits, 1) end
+
+      fun decDirect n =
+        let
+          fun go 0 = ()
+            | go k =
+                let val r = Word32.>> (!range, 0w1)
+                in
+                  range := r;
+                  if Word32.>= (!code, r) then code := Word32.- (!code, r) else ();
+                  norm ();
+                  go (k - 1)
+                end
+        in go n end
+
+      fun decLen (lpRec : len_probs, posState : int) : int =
+        if decBit (#choice lpRec, 0) = 0 then 2 + decTree (#low lpRec, posState * 8, 3)
+        else if decBit (#choice lpRec, 1) = 0 then 10 + decTree (#mid lpRec, posState * 8, 3)
+        else 18 + decTree (#high lpRec, 0, 8)
+
+      val st = !(#st ds)
+      val pbMask = Word.fromInt (pow2 (!(#pb ds)) - 1)
+      val posState = Word.toInt (Word.andb (Word.fromInt (!(#posLo ds)), pbMask))
+      val stPos = st * 16 + posState
+      val filled = !(#dictFilled ds)
+    in
+      (if decBit (#isMatch ds, stPos) = 0 then
+         if expectEopm then true
+         else
+           let
+             val lc = !(#lc ds)
+             val lpMask = Word.fromInt (pow2 (!(#lp ds)) - 1)
+             val outLo = Word.toInt (Word.andb (Word.fromInt (!(#posLo ds)), lpMask))
+             val dArr = !(#dict ds)
+             val dp = !(#dictPos ds)
+             val dSize = #dictSize ds
+             fun getDict dist =
+               let val idx = dp - dist - 1
+               in Word8.toInt (Word8Array.sub (dArr, if idx < 0 then idx + dSize else idx)) end
+             val prevB = if filled = 0 then 0 else getDict 0
+             val litState =
+               Word.toInt (Word.orb (Word.<< (Word.fromInt outLo, Word.fromInt lc),
+                                     Word.>> (Word.fromInt prevB, Word.fromInt (8 - lc))))
+             val base = litState * 0x300
+             val litProbs = !(#litProbs ds)
+             fun normalLoop sym =
+               if sym >= 0x100 then ()
+               else normalLoop (sym * 2 + decBit (litProbs, base + sym))
+             fun matchLoop (sym, mb) =
+               if sym >= 0x100 then ()
+               else
+                 let
+                   val matchBit = (mb div 128) mod 2
+                   val mb' = (mb * 2) mod 256
+                   val bit = decBit (litProbs, base + (1 + matchBit) * 256 + sym)
+                   val sym' = sym * 2 + bit
+                 in
+                   if bit <> matchBit then normalLoop sym'
+                   else matchLoop (sym', mb')
+                 end
+           in
+             if st < 7 then (normalLoop 1; true)
+             else if !(#rep0 ds) >= filled then true
+             else (matchLoop (1, getDict (!(#rep0 ds))); true)
+           end
+       else if decBit (#isRep ds, st) = 1 then
+         if expectEopm then true
+         else if decBit (#isRepG0 ds, st) = 0 then
+           if decBit (#isRep0Long ds, stPos) = 0 then true
+           else (ignore (decLen (#repLenProbs ds, posState)); true)
+         else
+           (if decBit (#isRepG1 ds, st) = 0 then ()
+            else ignore (decBit (#isRepG2 ds, st));
+            ignore (decLen (#repLenProbs ds, posState));
+            true)
+       else
+         let
+           val len = decLen (#lenProbs ds, posState)
+           val ps = decTree (#posSlot ds, lenToPosState len * 64, 6)
+         in
+           if ps >= 4 then
+             let val numBits = (ps div 2) - 1
+             in
+               if ps < 14 then
+                 let val baseDist = Word.toInt (Word.<< (Word.fromInt (2 + (ps mod 2)), Word.fromInt numBits))
+                 in decRevTree (#specPos ds, baseDist - ps, numBits) end
+               else (decDirect (numBits - 4); decRevTree (#alignProbs ds, 0, 4))
+             end
+           else ();
+           true
+         end)
+      handle NeedMoreInput => false
+    end
+
+  (* Decode one complete LZMA1 symbol (or optional EOPM marker when `expectEopm = true`)
+     from `getByte` starting at `!posR` up to `stopOff`.
+     Returns `true` if EOPM was decoded and stream is finished, `false` otherwise. *)
+  fun decodeOneSymbol (ds : dec_state,
+                       getByte : int -> Word8.word,
+                       posR : int ref, stopOff : int, baseErrOff : int,
+                       rangeR : Word32.word ref, codeR : Word32.word ref,
+                       expectEopm : bool, requireExactEnd : bool,
+                       onLit : Word8.word -> unit,
+                       onMatch : int * int -> unit) : bool =
+    let
+      fun nextByte () : Word32.word =
+        if !posR >= stopOff then
+          fail ("TRUNCATED", "unexpected end of LZMA stream", !posR - baseErrOff)
+        else
+          let val b = Word32.fromInt (Word8.toInt (getByte (!posR)))
+          in posR := !posR + 1; b end
+
+      fun normalize () =
+        if Word32.< (!rangeR, kTopValue) then
+          (rangeR := Word32.<< (!rangeR, 0w8);
+           codeR := Word32.orb (Word32.<< (!codeR, 0w8), nextByte ()))
+        else ()
+
+      fun decodeBit (probs : int array, idx : int) : int =
+        let
+          val p = Array.sub (probs, idx)
+          val bound = Word32.* (Word32.>> (!rangeR, 0w11), Word32.fromInt p)
+        in
+          if Word32.< (!codeR, bound) then
+            (rangeR := bound;
+             Array.update (probs, idx, p + ((2048 - p) div 32));
+             normalize ();
+             0)
+          else
+            (rangeR := Word32.- (!rangeR, bound);
+             codeR := Word32.- (!codeR, bound);
+             Array.update (probs, idx, p - (p div 32));
+             normalize ();
+             1)
+        end
+
+      fun decodeBitTree (probs : int array, base : int, numBits : int) : int =
+        let
+          fun go (0, m) = m - pow2 numBits
+            | go (k, m) = go (k - 1, m * 2 + decodeBit (probs, base + m))
+        in go (numBits, 1) end
+
+      fun decodeReverseBitTree (probs : int array, base : int, numBits : int) : int =
+        let
+          fun go (i, m, sym) =
+            if i >= numBits then sym
+            else
+              let val b = decodeBit (probs, base + m)
+                  val sym' = if b = 1 then sym + pow2 i else sym
+              in go (i + 1, m * 2 + b, sym') end
+        in go (0, 1, 0) end
+
+      fun decodeDirectBits n : Word32.word =
+        let
+          fun go (0, acc) = acc
+            | go (k, acc) =
+                let
+                  val r = Word32.>> (!rangeR, 0w1)
+                  val () = rangeR := r
+                  val bit =
+                    if Word32.>= (!codeR, r) then (codeR := Word32.- (!codeR, r); 0w1 : Word32.word)
+                    else 0w0
+                  val () = normalize ()
+                in go (k - 1, Word32.orb (Word32.<< (acc, 0w1), bit)) end
+        in go (n, 0w0) end
+
+      fun decodeLen (lpRec : len_probs, posState : int) : int =
+        if decodeBit (#choice lpRec, 0) = 0 then
+          2 + decodeBitTree (#low lpRec, posState * 8, 3)
+        else if decodeBit (#choice lpRec, 1) = 0 then
+          10 + decodeBitTree (#mid lpRec, posState * 8, 3)
+        else
+          18 + decodeBitTree (#high lpRec, 0, 8)
+
+      val st = !(#st ds)
+      val rep0 = !(#rep0 ds)
+      val rep1 = !(#rep1 ds)
+      val rep2 = !(#rep2 ds)
+      val rep3 = !(#rep3 ds)
+      val filled = !(#dictFilled ds)
+      val pbMask = Word.fromInt (pow2 (!(#pb ds)) - 1)
+      val posState = Word.toInt (Word.andb (Word.fromInt (!(#posLo ds)), pbMask))
+      val stPos = st * 16 + posState
+      val dSize = #dictSize ds
+
+      fun getDictByte (dist : int) : Word8.word =
+        let val dArr = !(#dict ds)
+            val idx = !(#dictPos ds) - dist - 1
+            val idx' = if idx < 0 then idx + dSize else idx
+        in Word8Array.sub (dArr, idx') end
+
+      fun checkDistValid (distW : Word32.word) : int =
+        if Word32.>= (distW, Word32.fromInt filled) then
+          fail ("LZMA-DIST", "LZMA match distance exceeds output/dictionary", !posR - baseErrOff)
+        else Word32.toInt distW
+    in
+      if decodeBit (#isMatch ds, stPos) = 0 then
+        if expectEopm then
+          fail ("LZMA-SIZE", "LZMA stream has extra literal past declared uncompressedSize", !posR - baseErrOff)
+        else
           let
-            val nextChunk = IntInf.+ (!chunkOut, IntInf.fromInt addN)
-            val nextGlobal = IntInf.+ (totalProducedSoFar, nextChunk)
-            val () =
-              case maxOut of
-                NONE => ()
-              | SOME lim =>
-                  if IntInf.> (nextGlobal, lim) then
-                    fail ("OUTPUT-LIMIT", "LZMA decompressed output exceeds maxOutput limit", !pos - baseOff)
-                  else ()
-            val () =
-              case uncompOpt of
-                NONE => ()
-              | SOME u =>
-                  if IntInf.> (nextChunk, u) then
-                    fail ("LZMA-SIZE", "LZMA match exceeds declared uncompressedSize", !pos - baseOff)
-                  else ()
-          in () end
-
-        fun getDictByte (dist : int) : Word8.word =
-          let val idx = !dictPos - dist - 1
-              val idx' = if idx < 0 then idx + dictSize else idx
-          in Word8Array.sub (dict, idx') end
-
-        fun putByte (b : Word8.word) =
-          let
-            val () = checkOutLimit 1
-            val dp = !dictPos
-          in
-            Word8Array.update (dict, dp, b);
-            dictPos := (if dp + 1 >= dictSize then 0 else dp + 1);
-            dictTotal := IntInf.+ (!dictTotal, 1);
-            ByteBuf.pushByte (out, b);
-            chunkOut := IntInf.+ (!chunkOut, 1)
-          end
-
-        fun copyMatch (dist : int, len : int) =
-          let
-            val () = checkOutLimit len
-            fun go 0 = ()
-              | go k =
-                  let val b = getDictByte dist
-                      val dp = !dictPos
-                  in
-                    Word8Array.update (dict, dp, b);
-                    dictPos := (if dp + 1 >= dictSize then 0 else dp + 1);
-                    dictTotal := IntInf.+ (!dictTotal, 1);
-                    ByteBuf.pushByte (out, b);
-                    chunkOut := IntInf.+ (!chunkOut, 1);
-                    go (k - 1)
-                  end
-          in go len end
-
-        fun decodeLiteral (st : int, rep0 : int) : Word8.word =
-          let
-            val outLo = IntInf.toInt (IntInf.rem (!dictTotal, IntInf.fromInt lpMod))
-            val prevB = if !dictTotal = 0 then 0 else Word8.toInt (getDictByte 0)
+            val lc = !(#lc ds)
+            val lpMask = Word.fromInt (pow2 (!(#lp ds)) - 1)
+            val outLo = Word.toInt (Word.andb (Word.fromInt (!(#posLo ds)), lpMask))
+            val prevB = if filled = 0 then 0 else Word8.toInt (getDictByte 0)
             val litState =
               Word.toInt (Word.orb (Word.<< (Word.fromInt outLo, Word.fromInt lc),
                                     Word.>> (Word.fromInt prevB, Word.fromInt (8 - lc))))
             val base = litState * 0x300
+            val litProbs = !(#litProbs ds)
             fun normalLoop sym =
               if sym >= 0x100 then Word8.fromInt (sym - 0x100)
               else normalLoop (sym * 2 + decodeBit (litProbs, base + sym))
@@ -427,104 +550,546 @@ struct
                   if bit <> matchBit then normalLoop sym'
                   else matchLoop (sym', mb')
                 end
+            val b =
+              if st < 7 then normalLoop 1
+              else
+                let val _ = checkDistValid (Word32.fromInt rep0)
+                in matchLoop (1, Word8.toInt (getDictByte rep0)) end
           in
-            if st < 7 then normalLoop 1
-            else matchLoop (1, Word8.toInt (getDictByte rep0))
+            onLit b;
+            #st ds := stateAfterLit st;
+            false
           end
-
-        fun checkDistValid (distW : Word32.word) : int =
-          let val dInf = Word32.toLargeInt distW
-          in
-            if IntInf.>= (dInf, !dictTotal) orelse IntInf.>= (dInf, IntInf.fromInt dictSize) then
-              fail ("LZMA-DIST", "LZMA match distance exceeds output/dictionary", !pos - baseOff)
-            else IntInf.toInt dInf
-          end
-
-        fun loop (st : int, rep0 : int, rep1 : int, rep2 : int, rep3 : int) =
+      else if decodeBit (#isRep ds, st) = 1 then
+        if expectEopm then
+          fail ("LZMA-SIZE", "LZMA stream has extra match past declared uncompressedSize", !posR - baseErrOff)
+        else if decodeBit (#isRepG0 ds, st) = 0 then
+          if decodeBit (#isRep0Long ds, stPos) = 0 then
+            let val _ = checkDistValid (Word32.fromInt rep0)
+            in
+              onLit (getDictByte rep0);
+              #st ds := stateAfterShortRep st;
+              false
+            end
+          else
+            let val len = decodeLen (#repLenProbs ds, posState)
+                val _ = checkDistValid (Word32.fromInt rep0)
+            in
+              onMatch (rep0, len);
+              #st ds := stateAfterRep st;
+              false
+            end
+        else
           let
-            val doneBySize =
-              case uncompOpt of
-                NONE => false
-              | SOME u => IntInf.>= (!chunkOut, u)
+            val (r0, r1, r2, r3) =
+              if decodeBit (#isRepG1 ds, st) = 0 then (rep1, rep0, rep2, rep3)
+              else if decodeBit (#isRepG2 ds, st) = 0 then (rep2, rep0, rep1, rep3)
+              else (rep3, rep0, rep1, rep2)
+            val len = decodeLen (#repLenProbs ds, posState)
+            val _ = checkDistValid (Word32.fromInt r0)
           in
-            if doneBySize then
-              (#st ds := st; #rep0 ds := rep0; #rep1 ds := rep1; #rep2 ds := rep2; #rep3 ds := rep3)
+            onMatch (r0, len);
+            #st ds := stateAfterRep st;
+            #rep0 ds := r0; #rep1 ds := r1; #rep2 ds := r2; #rep3 ds := r3;
+            false
+          end
+      else
+        let
+          val len = decodeLen (#lenProbs ds, posState)
+          val ps = decodeBitTree (#posSlot ds, lenToPosState len * 64, 6)
+          val distW : Word32.word =
+            if ps < 4 then Word32.fromInt ps
             else
               let
-                val posState = IntInf.toInt (IntInf.rem (!dictTotal, IntInf.fromInt pbMod))
-                val stPos = st * 16 + posState
+                val numBits = (ps div 2) - 1
+                val baseDist = Word32.<< (Word32.fromInt (2 + (ps mod 2)), Word.fromInt numBits)
               in
-                if decodeBit (isMatch, stPos) = 0 then
-                  let val b = decodeLiteral (st, rep0)
-                  in putByte b; loop (stateAfterLit st, rep0, rep1, rep2, rep3) end
-                else if decodeBit (isRep, st) = 1 then
-                  if decodeBit (isRepG0, st) = 0 then
-                    if decodeBit (isRep0Long, stPos) = 0 then
-                      let val _ = checkDistValid (Word32.fromInt rep0)
-                      in putByte (getDictByte rep0); loop (stateAfterShortRep st, rep0, rep1, rep2, rep3) end
-                    else
-                      let val len = decodeLen (repLenProbs, posState)
-                          val _ = checkDistValid (Word32.fromInt rep0)
-                      in copyMatch (rep0, len); loop (stateAfterRep st, rep0, rep1, rep2, rep3) end
-                  else
-                    let
-                      val (r0, r1, r2, r3) =
-                        if decodeBit (isRepG1, st) = 0 then (rep1, rep0, rep2, rep3)
-                        else if decodeBit (isRepG2, st) = 0 then (rep2, rep0, rep1, rep3)
-                        else (rep3, rep0, rep1, rep2)
-                      val len = decodeLen (repLenProbs, posState)
-                      val _ = checkDistValid (Word32.fromInt r0)
-                    in copyMatch (r0, len); loop (stateAfterRep st, r0, r1, r2, r3) end
+                if ps < 14 then
+                  Word32.+ (baseDist,
+                    Word32.fromInt (decodeReverseBitTree (#specPos ds, Word32.toInt baseDist - ps, numBits)))
                 else
                   let
-                    val len = decodeLen (lenProbs, posState)
-                    val ps = decodeBitTree (posSlot, lenToPosState len * 64, 6)
-                    val distW : Word32.word =
-                      if ps < 4 then Word32.fromInt ps
-                      else
-                        let
-                          val numBits = (ps div 2) - 1
-                          val baseDist = Word32.<< (Word32.fromInt (2 + (ps mod 2)), Word.fromInt numBits)
-                        in
-                          if ps < 14 then
-                            Word32.+ (baseDist,
-                              Word32.fromInt (decodeReverseBitTree (specPos, Word32.toInt baseDist - ps, numBits)))
-                          else
-                            let
-                              val direct = decodeDirectBits (numBits - 4)
-                              val align = Word32.fromInt (decodeReverseBitTree (alignProbs, 0, 4))
-                            in Word32.+ (baseDist, Word32.+ (Word32.<< (direct, 0w4), align)) end
-                        end
+                    val direct = decodeDirectBits (numBits - 4)
+                    val align = Word32.fromInt (decodeReverseBitTree (#alignProbs ds, 0, 4))
+                  in Word32.+ (baseDist, Word32.+ (Word32.<< (direct, 0w4), align)) end
+              end
+        in
+          if distW = 0wxFFFFFFFF then
+            if requireExactEnd then
+              fail ("LZMA-STREAM", "unexpected EOPM marker inside LZMA2 chunk", !posR - baseErrOff)
+            else if !codeR <> 0w0 then
+              fail ("LZMA-STREAM", "non-zero LZMA range coder state after EOPM", !posR - baseErrOff)
+            else true
+          else if expectEopm then
+            fail ("LZMA-SIZE", "LZMA stream has extra match past declared uncompressedSize", !posR - baseErrOff)
+          else
+            let val dist = checkDistValid distW
+            in
+              onMatch (dist, len);
+              #st ds := stateAfterMatch st;
+              #rep0 ds := dist; #rep1 ds := rep0; #rep2 ds := rep1; #rep3 ds := rep2;
+              false
+            end
+        end
+    end
+
+  (* Decode one raw LZMA1 stream or LZMA2 LZMA-chunk into `ds`, returning decoded bytes
+     and exact consumed input length.
+     When `uncompOpt` is SOME u, validates exact `u` bytes (plus optional EOPM if `not requireExactEnd`).
+     When `requireExactEnd` is true (LZMA2 chunks), forbids EOPM and asserts `code = 0` and exact `sliceLen` consumed. *)
+  fun decodeChunkInto (ds : dec_state,
+                       srcVec : Word8Vector.vector, baseOff : int, sliceLen : int,
+                       uncompOpt : IntInf.int option,
+                       maxOut : IntInf.int option,
+                       totalProducedSoFar : IntInf.int,
+                       requireExactEnd : bool)
+      : {data : Word8Vector.vector, consumed : int} =
+    let
+      val () =
+        if sliceLen < 5 then
+          fail ("TRUNCATED", "truncated LZMA range coder header", baseOff)
+        else ()
+      val () =
+        if Word8Vector.sub (srcVec, baseOff) <> 0w0 then
+          fail ("LZMA-STREAM", "non-zero LZMA range coder lead byte", baseOff)
+        else ()
+
+      val stopOff = baseOff + sliceLen
+      val pos = ref (baseOff + 5)
+      val range = ref (0wxFFFFFFFF : Word32.word)
+      val code = ref (Binary.getU32BE (srcVec, baseOff + 1))
+
+      val dictSize = #dictSize ds
+      val dictPos = #dictPos ds
+      val dictFilled = #dictFilled ds
+      val posLo = #posLo ds
+      val chunkOut = ref (IntInf.fromInt 0)
+
+      val maxRemFast = ref (
+        case maxOut of
+          NONE => ~1
+        | SOME lim =>
+            let val r = IntInf.- (lim, totalProducedSoFar)
+            in if IntInf.<= (r, 0) then 0 else IntInf.toInt (IntInf.min (r, IntInf.fromInt kFastLimitCap)) end)
+
+      val uncompRemFast = ref (
+        case uncompOpt of
+          NONE => ~1
+        | SOME u =>
+            if IntInf.<= (u, 0) then 0 else IntInf.toInt (IntInf.min (u, IntInf.fromInt kFastLimitCap)))
+
+      val initCap =
+        let
+          val fromIn = Int.min (65536, Int.max (64, sliceLen * 8 + 64))
+          val c1 =
+            case uncompOpt of
+              SOME u => Int.min (fromIn, IntInf.toInt (IntInf.min (u, IntInf.fromInt 65536)))
+            | NONE => fromIn
+        in Int.max (16, c1) end
+      val out = ByteBuf.new initCap
+
+      fun checkAndAdvanceOut (addN : int) =
+        let
+          val fm = !maxRemFast
+          val () =
+            if fm < 0 then ()
+            else if addN <= fm then maxRemFast := fm - addN
+            else
+              case maxOut of
+                NONE => ()
+              | SOME lim =>
+                  let val nextGlobal = IntInf.+ (IntInf.+ (totalProducedSoFar, !chunkOut), IntInf.fromInt addN)
                   in
-                    if distW = 0wxFFFFFFFF then
-                      (#st ds := st; #rep0 ds := rep0; #rep1 ds := rep1; #rep2 ds := rep2; #rep3 ds := rep3)
+                    if IntInf.> (nextGlobal, lim) then
+                      fail ("OUTPUT-LIMIT", "LZMA decompressed output exceeds maxOutput limit", !pos - baseOff)
                     else
-                      let val dist = checkDistValid distW
-                      in copyMatch (dist, len); loop (stateAfterMatch st, dist, rep0, rep1, rep2) end
+                      let val rem = IntInf.- (lim, nextGlobal)
+                      in maxRemFast := IntInf.toInt (IntInf.min (rem, IntInf.fromInt kFastLimitCap)) end
                   end
+          val fu = !uncompRemFast
+          val () =
+            if fu < 0 then ()
+            else if addN <= fu then uncompRemFast := fu - addN
+            else
+              case uncompOpt of
+                NONE => ()
+              | SOME u =>
+                  let val nextChunk = IntInf.+ (!chunkOut, IntInf.fromInt addN)
+                  in
+                    if IntInf.> (nextChunk, u) then
+                      fail ("LZMA-SIZE", "LZMA match exceeds declared uncompressedSize", !pos - baseOff)
+                    else
+                      let val rem = IntInf.- (u, nextChunk)
+                      in uncompRemFast := IntInf.toInt (IntInf.min (rem, IntInf.fromInt kFastLimitCap)) end
+                  end
+        in
+          chunkOut := IntInf.+ (!chunkOut, IntInf.fromInt addN)
+        end
+
+      fun onLit (b : Word8.word) =
+        let
+          val () = checkAndAdvanceOut 1
+          val dp = !dictPos
+          val dArr = ensureDictGrow (ds, dp + 1)
+          val dp' = dp + 1
+        in
+          Word8Array.update (dArr, dp, b);
+          dictPos := (if dp' >= dictSize then 0 else dp');
+          if !dictFilled < dictSize then dictFilled := !dictFilled + 1 else ();
+          posLo := Word.toInt (Word.andb (Word.fromInt (!posLo + 1), 0w15));
+          ByteBuf.pushByte (out, b)
+        end
+
+      fun onMatch (dist : int, len : int) =
+        let
+          val () = checkAndAdvanceOut len
+          val dArr = ensureDictGrow (ds, !dictPos + len)
+          fun go (0, dp) = dictPos := dp
+            | go (k, dp) =
+                let
+                  val idx = dp - dist - 1
+                  val b = Word8Array.sub (dArr, if idx < 0 then idx + dictSize else idx)
+                  val dp' = dp + 1
+                in
+                  Word8Array.update (dArr, dp, b);
+                  ByteBuf.pushByte (out, b);
+                  go (k - 1, if dp' >= dictSize then 0 else dp')
+                end
+        in
+          go (len, !dictPos);
+          advanceDictFilled (ds, len);
+          posLo := Word.toInt (Word.andb (Word.fromInt (!posLo + len), 0w15))
+        end
+
+      fun getVecByte idx = Word8Vector.sub (srcVec, idx)
+
+      fun loop () =
+        let
+          val atTargetSize =
+            case uncompOpt of
+              NONE => false
+            | SOME u =>
+                if !uncompRemFast > 0 then false
+                else IntInf.>= (!chunkOut, u)
+        in
+          if atTargetSize then
+            if !code = 0w0 then ()
+            else if requireExactEnd then
+              fail ("LZMA-STREAM", "LZMA2 chunk did not terminate with zero range coder state", !pos - baseOff)
+            else
+              let val gotEopm = decodeOneSymbol (ds, getVecByte, pos, stopOff, baseOff, range, code, true, false, onLit, onMatch)
+              in if gotEopm then () else fail ("LZMA-STREAM", "expected EOPM at end of LZMA stream", !pos - baseOff) end
+          else
+            let val gotEopm = decodeOneSymbol (ds, getVecByte, pos, stopOff, baseOff, range, code, false, requireExactEnd, onLit, onMatch)
+            in if gotEopm then () else loop () end
+        end
+
+      val () = loop ()
+      val () =
+        case uncompOpt of
+          SOME u =>
+            if !chunkOut <> u then
+              fail ("LZMA-SIZE", "LZMA decoded size disagrees with header", !pos - baseOff)
+            else ()
+        | NONE =>
+            if !code <> 0w0 then
+              fail ("LZMA-STREAM", "non-zero LZMA range coder state after EOPM", !pos - baseOff)
+            else ()
+      val () =
+        if requireExactEnd then
+          if !code <> 0w0 orelse !pos <> stopOff then
+            fail ("LZMA-STREAM", "LZMA2 chunk did not terminate cleanly at exact packSize", !pos - baseOff)
+          else ()
+        else ()
+    in
+      {data = ByteBuf.toVector out, consumed = !pos - baseOff}
+    end
+
+  (* ===================================================================== *)
+  (* Constant-Memory Incremental Streaming LZMA1 Decoder                   *)
+  (* ===================================================================== *)
+
+  type stream_dec = {
+    ds : dec_state,
+    uncompOpt : IntInf.int option,
+    maxOut : IntInf.int option,
+    rcInit : bool ref,
+    range : Word32.word ref,
+    code : Word32.word ref,
+    produced : IntInf.int ref,
+    finished : bool ref,
+    inBuf : Word8Array.array,
+    inLen : int ref,
+    outBuf : Word8Array.array
+  }
+
+  val kStreamOutCap = 8192
+
+  fun newStreamDec (ds : dec_state, uncompOpt : IntInf.int option, maxOut : IntInf.int option) : stream_dec = {
+    ds = ds,
+    uncompOpt = uncompOpt,
+    maxOut = maxOut,
+    rcInit = ref false,
+    range = ref (0wxFFFFFFFF : Word32.word),
+    code = ref (0w0 : Word32.word),
+    produced = ref (IntInf.fromInt 0),
+    finished = ref false,
+    inBuf = Word8Array.array (64, 0w0),
+    inLen = ref 0,
+    outBuf = Word8Array.array (kStreamOutCap, 0w0)
+  }
+
+  fun streamDecFinished (sd : stream_dec) : bool = !(#finished sd)
+
+  fun feedStreamDec (sd : stream_dec,
+                     srcVec : Word8Vector.vector, baseOff : int, sliceLen : int,
+                     emit : Word8VectorSlice.slice -> unit)
+      : {consumed : int, emitted : IntInf.int, finished : bool} =
+    if !(#finished sd) then {consumed = 0, emitted = IntInf.fromInt 0, finished = true}
+    else
+      let
+        val ds = #ds sd
+        val uncompOpt = #uncompOpt sd
+        val maxOut = #maxOut sd
+        val rangeR = #range sd
+        val codeR = #code sd
+        val prodR = #produced sd
+        val finR = #finished sd
+        val inBuf = #inBuf sd
+        val inLenR = #inLen sd
+        val outBuf = #outBuf sd
+        val outPos = ref 0
+        val emittedHere = ref (IntInf.fromInt 0)
+        val stopOff = baseOff + sliceLen
+        val srcPos = ref baseOff
+
+        val dictSize = #dictSize ds
+        val dictPos = #dictPos ds
+        val dictFilled = #dictFilled ds
+        val posLo = #posLo ds
+
+        fun flushOut () =
+          let val n = !outPos
+          in
+            if n > 0 then
+              let val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
+              in outPos := 0; emit (Word8VectorSlice.full vec) end
+            else ()
+          end
+
+        fun checkAndAdvanceOut (addN : int) =
+          let
+            val nextProd = IntInf.+ (!prodR, IntInf.fromInt addN)
+            val () =
+              case maxOut of
+                NONE => ()
+              | SOME lim =>
+                  if IntInf.> (nextProd, lim) then
+                    fail ("OUTPUT-LIMIT", "LZMA decompressed output exceeds maxOutput limit", !srcPos - baseOff)
+                  else ()
+            val () =
+              case uncompOpt of
+                NONE => ()
+              | SOME u =>
+                  if IntInf.> (nextProd, u) then
+                    fail ("LZMA-SIZE", "LZMA match exceeds declared uncompressedSize", !srcPos - baseOff)
+                  else ()
+          in
+            prodR := nextProd;
+            emittedHere := IntInf.+ (!emittedHere, IntInf.fromInt addN)
+          end
+
+        fun pushOutByte b =
+          let
+            val () = if !outPos >= kStreamOutCap then flushOut () else ()
+            val op0 = !outPos
+          in
+            Word8Array.update (outBuf, op0, b);
+            outPos := op0 + 1
+          end
+
+        fun onLit (b : Word8.word) =
+          let
+            val () = checkAndAdvanceOut 1
+            val dp = !dictPos
+            val dArr = ensureDictGrow (ds, dp + 1)
+            val dp' = dp + 1
+          in
+            Word8Array.update (dArr, dp, b);
+            dictPos := (if dp' >= dictSize then 0 else dp');
+            if !dictFilled < dictSize then dictFilled := !dictFilled + 1 else ();
+            posLo := Word.toInt (Word.andb (Word.fromInt (!posLo + 1), 0w15));
+            pushOutByte b
+          end
+
+        fun onMatch (dist : int, len : int) =
+          let
+            val () = checkAndAdvanceOut len
+            val dArr = ensureDictGrow (ds, !dictPos + len)
+            fun go (0, dp) = dictPos := dp
+              | go (k, dp) =
+                  let
+                    val idx = dp - dist - 1
+                    val b = Word8Array.sub (dArr, if idx < 0 then idx + dictSize else idx)
+                    val dp' = dp + 1
+                  in
+                    Word8Array.update (dArr, dp, b);
+                    pushOutByte b;
+                    go (k - 1, if dp' >= dictSize then 0 else dp')
+                  end
+          in
+            go (len, !dictPos);
+            advanceDictFilled (ds, len);
+            posLo := Word.toInt (Word.andb (Word.fromInt (!posLo + len), 0w15))
+          end
+
+        fun checkAtTarget () : bool =
+          case uncompOpt of
+            NONE => false
+          | SOME u => IntInf.>= (!prodR, u)
+
+        (* Step 1: initialize 5-byte range coder header *)
+        val () =
+          if not (!(#rcInit sd)) then
+            let
+              val cur = !inLenR
+              val take = Int.min (5 - cur, stopOff - !srcPos)
+              val () =
+                if take > 0 then
+                  (Word8ArraySlice.copyVec {
+                     src = Word8VectorSlice.slice (srcVec, !srcPos, SOME take),
+                     dst = inBuf,
+                     di = cur
+                   };
+                   srcPos := !srcPos + take;
+                   inLenR := cur + take)
+                else ()
+            in
+              if !inLenR = 5 then
+                (if Word8Array.sub (inBuf, 0) <> 0w0 then
+                   fail ("LZMA-STREAM", "non-zero LZMA range coder lead byte", 0)
+                 else ();
+                 codeR := Binary.getU32BEArr (inBuf, 1);
+                 rangeR := (0wxFFFFFFFF : Word32.word);
+                 #rcInit sd := true;
+                 inLenR := 0;
+                 if checkAtTarget () andalso !codeR = 0w0 then finR := true else ())
+              else ()
+            end
+          else ()
+
+        fun getArrByte idx = Word8Array.sub (inBuf, idx)
+        fun getVecByte idx = Word8Vector.sub (srcVec, idx)
+
+        (* Step 2: decode symbols across inBuf and srcVec *)
+        fun stepOne (getB, curPosR, endPos, errBase) : bool =
+          if !finR then false
+          else if checkAtTarget () then
+            if !codeR = 0w0 then (finR := true; false)
+            else
+              let val gotEopm = decodeOneSymbol (ds, getB, curPosR, endPos, errBase, rangeR, codeR, true, false, onLit, onMatch)
+              in
+                if gotEopm then (finR := true; false)
+                else fail ("LZMA-STREAM", "expected EOPM at end of LZMA stream", !curPosR - errBase)
+              end
+          else
+            let val gotEopm = decodeOneSymbol (ds, getB, curPosR, endPos, errBase, rangeR, codeR, false, false, onLit, onMatch)
+            in
+              if gotEopm then
+                (case uncompOpt of
+                   SOME u =>
+                     if !prodR <> u then
+                       fail ("LZMA-SIZE", "LZMA decoded size disagrees with header", !curPosR - errBase)
+                     else ()
+                 | NONE => ();
+                 finR := true;
+                 false)
+              else if checkAtTarget () andalso !codeR = 0w0 then (finR := true; false)
+              else true
+            end
+
+        fun drainInBuf () =
+          let
+            val oldLen = !inLenR
+            val pulled = Int.min (64 - oldLen, stopOff - !srcPos)
+            val () =
+              if pulled > 0 then
+                (Word8ArraySlice.copyVec {
+                   src = Word8VectorSlice.slice (srcVec, !srcPos, SOME pulled),
+                   dst = inBuf,
+                   di = oldLen
+                 };
+                 srcPos := !srcPos + pulled)
+              else ()
+            val bufLen = oldLen + pulled
+            val cur = ref 0
+            fun lp () =
+              if !finR then ()
+              else if !cur >= oldLen andalso !srcPos < stopOff then ()
+              else
+                let
+                  val rem = bufLen - !cur
+                  val expectEopm = checkAtTarget () andalso !codeR <> 0w0
+                  val canRun =
+                    if checkAtTarget () andalso !codeR = 0w0 then true
+                    else if rem >= kReqInputMax then true
+                    else tryOneSymbolWith (ds, getArrByte, !cur, bufLen, !rangeR, !codeR, expectEopm)
+                in
+                  if canRun then
+                    (ignore (stepOne (getArrByte, cur, bufLen, 0)); lp ())
+                  else ()
+                end
+            val () = lp ()
+            val c = !cur
+          in
+            if !finR then
+              let
+                val usedFromPulled = Int.max (0, c - oldLen)
+                val unusedFromPulled = pulled - usedFromPulled
+              in
+                srcPos := !srcPos - unusedFromPulled;
+                inLenR := 0
+              end
+            else if c >= oldLen andalso !srcPos < stopOff then
+              let val rem = bufLen - c
+              in
+                srcPos := !srcPos - rem;
+                inLenR := 0
+              end
+            else
+              let val rem = bufLen - c
+              in
+                if rem > 0 andalso c > 0 then
+                  Word8ArraySlice.copy {
+                    src = Word8ArraySlice.slice (inBuf, c, SOME rem),
+                    dst = inBuf,
+                    di = 0
+                  }
+                else ();
+                inLenR := rem
               end
           end
 
-        val () = loop (!(#st ds), !(#rep0 ds), !(#rep1 ds), !(#rep2 ds), !(#rep3 ds))
+        fun fastPath () =
+          if !finR orelse stopOff - !srcPos < kReqInputMax then ()
+          else (ignore (stepOne (getVecByte, srcPos, stopOff, baseOff)); fastPath ())
+
         val () =
-          case uncompOpt of
-            SOME u =>
-              if !chunkOut <> u then
-                fail ("LZMA-SIZE", "LZMA decoded size disagrees with header", !pos - baseOff)
-              else ()
-          | NONE =>
-              if !code <> 0w0 then
-                fail ("LZMA-STREAM", "non-zero LZMA range coder state after EOPM", !pos - baseOff)
-              else ()
-        val () =
-          if requireExactEnd then
-            if !code <> 0w0 orelse !pos <> stopOff then
-              fail ("LZMA-STREAM", "LZMA2 chunk did not terminate cleanly at exact packSize", !pos - baseOff)
-            else ()
+          if !(#rcInit sd) andalso not (!finR) then
+            (if !inLenR > 0 then drainInBuf () else ();
+             if not (!finR) andalso !inLenR = 0 then
+               (fastPath ();
+                if not (!finR) then drainInBuf () else ())
+             else ())
           else ()
+        val () = flushOut ()
       in
-        {data = ByteBuf.toVector out, consumed = !pos - baseOff}
+        {consumed = !srcPos - baseOff, emitted = !emittedHere, finished = !finR}
       end
+
+  fun finishStreamDec (sd : stream_dec) : unit =
+    if !(#finished sd) then ()
+    else fail ("TRUNCATED", "incomplete LZMA stream at EOF", 0)
 
   (* ===================================================================== *)
   (* LZMA1 Encoder (supports both full raw stream and sliding-history block)*)
@@ -657,6 +1222,8 @@ struct
       val litProbs = Array.array (0x300 * numLitStates, kProbInit)
       val lpMod = pow2 lp
       val pbMod = pow2 pb
+      val lpMaskW = Word.fromInt (lpMod - 1)
+      val pbMaskW = Word.fromInt (pbMod - 1)
       val biasLp = IntInf.toInt (IntInf.rem (posBias, IntInf.fromInt lpMod))
       val biasPb = IntInf.toInt (IntInf.rem (posBias, IntInf.fromInt pbMod))
 
@@ -664,7 +1231,7 @@ struct
         let
           val b = Word8.toInt (Word8Vector.sub (input, p))
           val prevB = if p = 0 then 0 else Word8.toInt (Word8Vector.sub (input, p - 1))
-          val outLo = (biasLp + p) mod lpMod
+          val outLo = Word.toInt (Word.andb (Word.fromInt (biasLp + p), lpMaskW))
           val litState =
             Word.toInt (Word.orb (Word.<< (Word.fromInt outLo, Word.fromInt lc),
                                   Word.>> (Word.fromInt prevB, Word.fromInt (8 - lc))))
@@ -698,12 +1265,18 @@ struct
         | Deflate.Default => (32, 128)
         | Deflate.Best => (128, 273)
 
-      val hashSize = 65536
-      val prevMask =
-        let fun p2 k = if k >= dictSize orelse k >= 1048576 then k else p2 (k * 2)
-        in p2 4096 end
+      val useHash = maxChain > 0 andalso inputLen >= 3
+      val hashSize = if useHash then 65536 else 0
+      val prevCap =
+        if not useHash then 0
+        else
+          let
+            val capLim = Int.min (dictSize, Int.min (1048576, Int.max (4096, inputLen)))
+            fun p2 k = if k >= capLim orelse k >= 1048576 then k else p2 (k * 2)
+          in p2 4096 end
+      val prevMaskW = Word.fromInt (if prevCap > 0 then prevCap - 1 else 0)
       val head = Array.array (hashSize, ~1)
-      val prev = Array.array (prevMask, ~1)
+      val prev = Array.array (prevCap, ~1)
 
       fun hash3 p =
         let
@@ -714,15 +1287,15 @@ struct
         in Word.toInt (Word.andb (h, 0w65535)) end
 
       fun insertPos p =
-        if maxChain = 0 orelse p + 2 >= inputLen then ()
+        if not useHash orelse p + 2 >= inputLen then ()
         else
           let val h = hash3 p
-              val slot = p mod prevMask
+              val slot = Word.toInt (Word.andb (Word.fromInt p, prevMaskW))
           in Array.update (prev, slot, Array.sub (head, h)); Array.update (head, h, p) end
 
       (* Pre-index any sliding history before startPos *)
       val () =
-        if maxChain > 0 andalso startPos > 0 then
+        if useHash andalso startPos > 0 then
           let
             val histBegin = Int.max (0, startPos - dictSize)
             fun pre i = if i >= startPos then () else (insertPos i; pre (i + 1))
@@ -734,7 +1307,7 @@ struct
         in go 0 end
 
       fun findBestMatch p =
-        if maxChain = 0 orelse p + 2 >= inputLen then (0, 0)
+        if not useHash orelse p + 2 >= inputLen then (0, 0)
         else
           let
             val h = hash3 p
@@ -746,7 +1319,7 @@ struct
               if cand < 0 orelse steps >= maxChain orelse p - cand > dictSize then (bl, bd)
               else
                 let
-                  val nextCand = Array.sub (prev, cand mod prevMask)
+                  val nextCand = Array.sub (prev, Word.toInt (Word.andb (Word.fromInt cand, prevMaskW)))
                   val (bl', bd') =
                     if bl >= 3 andalso Word8Vector.sub (input, cand + bl) <> Word8Vector.sub (input, p + bl) then (bl, bd)
                     else if Word8Vector.sub (input, cand) = b0 andalso
@@ -787,7 +1360,7 @@ struct
         if p >= inputLen then st
         else
           let
-            val posState = (biasPb + p) mod pbMod
+            val posState = Word.toInt (Word.andb (Word.fromInt (biasPb + p), pbMaskW))
             val stPos = st * 16 + posState
             val maxL = Int.min (273, inputLen - p)
             fun repMatchLen r =
@@ -849,7 +1422,7 @@ struct
       val () =
         if writeEndMarker then
           let
-            val posState = (biasPb + inputLen) mod pbMod
+            val posState = Word.toInt (Word.andb (Word.fromInt (biasPb + inputLen), pbMaskW))
             val stPos = finalSt * 16 + posState
           in
             encodeBit (isMatch, stPos, 1);

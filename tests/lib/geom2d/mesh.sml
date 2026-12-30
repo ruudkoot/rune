@@ -920,6 +920,330 @@ struct
              | NONE => false)
     end
 
+  fun ringSignedAreaExact (pts : G.point vector) : real =
+    let val n = Vector.length pts
+    in
+      if n < 3 then 0.0
+      else
+        let
+          val p0 = Vector.sub (pts, 0)
+          fun loop (i, acc) =
+            if i + 1 >= n then 0.5 * acc
+            else loop (i + 1, acc + M.orient2d (p0, Vector.sub (pts, i), Vector.sub (pts, i + 1)))
+        in
+          loop (1, 0.0)
+        end
+    end
+
+  fun polyListAreaExact (ps : M.polygon_with_holes list) : real =
+    List.foldl (fn ({exterior, holes}, acc) =>
+      let
+        val extA = Real.abs (ringSignedAreaExact exterior)
+        val holeA = Vector.foldl (fn (h, a) => a + Real.abs (ringSignedAreaExact h)) 0.0 holes
+      in
+        acc + (extA - holeA)
+      end) 0.0 ps
+
+  fun noAdjacentDupVerts (pts : G.point vector) : bool =
+    let
+      val n = Vector.length pts
+      fun sameP (a : G.point, b : G.point) = Real.== (#x a, #x b) andalso Real.== (#y a, #y b)
+      fun go i =
+        if i >= n then true
+        else not (sameP (Vector.sub (pts, i), Vector.sub (pts, (i + 1) mod n))) andalso go (i + 1)
+    in
+      go 0
+    end
+
+  fun auditRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      fun sameP (a : G.point, b : G.point) = Real.== (#x a, #x b) andalso Real.== (#y a, #y b)
+
+      (* 1. incircle subnormal cross-product * huge lift exact sign *)
+      val icIn = M.incircle (G.pt (0.0, 0.0), G.pt (1.0e150, 0.0), G.pt (0.0, 1.0e~160), G.pt (1.0e~160, 1.0e~160))
+      val icOut = M.incircle (G.pt (0.0, 0.0), G.pt (1.0e150, 0.0), G.pt (0.0, 1.0e~160), G.pt (~1.0e~160, 1.0e~160))
+
+      (* 2. Delaunay: skinny hull triangles, extreme scales, collinear prefix, cocircular ring *)
+      val skinny3 = M.delaunay (Vector.fromList [G.pt (0.0, 0.0), G.pt (1.0, 0.0), G.pt (0.5, 1.0e~9)])
+      val trapPts = Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (1.0, 0.0), G.pt (0.5, 1.0e~10), G.pt (0.2, 1.0), G.pt (0.8, 1.0)
+      ]
+      val trapDel = M.delaunay trapPts
+      val trapArea = Vector.foldl (fn ((a, b, c), s) =>
+        s + 0.5 * M.orient2d (Vector.sub (#points trapDel, a), Vector.sub (#points trapDel, b), Vector.sub (#points trapDel, c)))
+        0.0 (#triangles trapDel)
+      val trapEmptyOk =
+        Vector.foldl (fn ((a, b, c), ok) =>
+          let
+            val pa = Vector.sub (#points trapDel, a)
+            val pb = Vector.sub (#points trapDel, b)
+            val pc = Vector.sub (#points trapDel, c)
+          in
+            ok andalso M.orient2d (pa, pb, pc) > 0.0
+            andalso Vector.all (fn p => M.incircle (pa, pb, pc, p) <= 0.0) (#points trapDel)
+          end) true (#triangles trapDel)
+
+      val hugeDel = M.delaunay (Vector.fromList [
+        G.pt (~1.0e300, ~1.0e300), G.pt (1.0e300, ~1.0e300), G.pt (1.0e300, 1.0e300), G.pt (~1.0e300, 1.0e300)
+      ])
+      val tinyDel = M.delaunay (Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (1.0e~300, 0.0), G.pt (1.0e~300, 1.0e~300), G.pt (0.0, 1.0e~300)
+      ])
+      val colPrefixDel = M.delaunay (Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (0.0, 1.0), G.pt (0.0, 2.0), G.pt (0.0, 3.0), G.pt (1.0, 1.5)
+      ])
+      val cocirc20 = Vector.tabulate (20, fn i =>
+        let val ang = 2.0 * Math.pi * Real.fromInt i / 20.0
+        in G.pt (Math.cos ang, Math.sin ang) end)
+      val cocircDel = M.delaunay cocirc20
+      val cocircArea = Vector.foldl (fn ((a, b, c), s) =>
+        s + 0.5 * M.orient2d (Vector.sub (#points cocircDel, a), Vector.sub (#points cocircDel, b), Vector.sub (#points cocircDel, c)))
+        0.0 (#triangles cocircDel)
+
+      (* 3. clipPolygonBox: last-outside/first-inside bug & NaN rejection *)
+      val clipBox : G.box = {minX = 0.0, minY = 0.0, maxX = 4.0, maxY = 4.0}
+      val clipTri = Vector.fromList [G.pt (1.0, 1.0), G.pt (3.0, 1.0), G.pt (5.0, 6.0)]
+      val clippedTri = M.clipPolygonBox (clipBox, clipTri)
+      val clippedNan = M.clipPolygonBox (clipBox, Vector.fromList [G.pt (nan, 0.0), G.pt (2.0, 0.0), G.pt (1.0, 2.0)])
+
+      (* 4. Voronoi: 4x4 cocircular grid (no zero-length edges!), tiny 1e-10 scale, outside collinear sites, zero bounds *)
+      val grid16 = Vector.tabulate (16, fn i => G.pt (Real.fromInt (i mod 4), Real.fromInt (i div 4)))
+      val vorGrid = M.voronoi {minX = 0.0, minY = 0.0, maxX = 3.0, maxY = 3.0} grid16
+      val gridNoZeroEdges = Vector.all (fn (p, q) => not (sameP (p, q))) (#edges vorGrid)
+      val gridCellsClean = Vector.all (fn c => Vector.length c >= 3 andalso noAdjacentDupVerts c) (#cells vorGrid)
+      val gridCellAreaSum = Vector.foldl (fn (c, s) => s + Real.abs (ringSignedAreaExact c)) 0.0 (#cells vorGrid)
+
+      val tinyVor = M.voronoi {minX = 0.0, minY = 0.0, maxX = 1.0e~10, maxY = 1.0e~10} (Vector.fromList [
+        G.pt (0.25e~10, 0.25e~10), G.pt (0.75e~10, 0.25e~10),
+        G.pt (0.75e~10, 0.75e~10), G.pt (0.25e~10, 0.75e~10)
+      ])
+      val tinyVorSum = Vector.foldl (fn (c, s) => s + Real.abs (ringSignedAreaExact c)) 0.0 (#cells tinyVor)
+
+      val farColVor = M.voronoi {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0} (Vector.fromList [
+        G.pt (~100.0, 0.0), G.pt (~100.0, 10.0)
+      ])
+      val zeroBoundsVor = M.voronoi {minX = 1.0, minY = 1.0, maxX = 1.0, maxY = 5.0} (Vector.fromList [G.pt (0.0, 0.0)])
+
+      (* 5. 1e8-shifted polygon booleans & offsetPolygon + over-shrink collapse *)
+      val off = 1.0e8
+      val sh1 = mkRect (off, off, 4.0, 4.0)
+      val sh2 = mkRect (off + 2.0, off + 1.0, 4.0, 2.0)
+      val shUnion = M.polygonUnion ([sh1], [sh2])
+      val shInter = M.polygonIntersect ([sh1], [sh2])
+      val shDiff = M.polygonDiff ([sh1], [sh2])
+      val shXor = M.polygonXor ([sh1], [sh2])
+      val shSq = Vector.fromList [
+        G.pt (off, off), G.pt (off + 4.0, off), G.pt (off + 4.0, off + 4.0), G.pt (off, off + 4.0)
+      ]
+      val shOut = M.offsetPolygon (1.0, shSq)
+      val shIn = M.offsetPolygon (~1.0, shSq)
+      val overShrinkSq = M.offsetPolygon (~3.0, Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (4.0, 0.0), G.pt (4.0, 4.0), G.pt (0.0, 4.0)
+      ])
+      val overShrinkRect = M.offsetPolygon (~1.5, Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (10.0, 0.0), G.pt (10.0, 2.0), G.pt (0.0, 2.0)
+      ])
+      val overShrinkTri = M.offsetPolygon (~2.5, Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (6.0, 0.0), G.pt (3.0, 3.0 * Math.sqrt 3.0)
+      ])
+
+      (* 6. rayIntersectShape: tiny segment, collinear quad, 1e18 arc, non-hitting large cubic *)
+      val tinyHit = M.rayIntersectShape {
+        origin = G.pt (0.0, 0.0), dir = G.vec (1.0, 0.0),
+        contours = [[G.SegLine (G.pt (5.0, ~1.0e~16), G.pt (5.0, 1.0e~16))]]
+      }
+      val colQuadHit = M.rayIntersectShape {
+        origin = G.pt (0.0, 0.0), dir = G.vec (1.0, 0.0),
+        contours = [[G.SegQuad (G.pt (2.0, 0.0), G.pt (4.0, 0.0), G.pt (6.0, 0.0))]]
+      }
+      val hugeArcHit = M.rayIntersectShape {
+        origin = G.pt (0.0, 0.0), dir = G.vec (1.0, 0.0),
+        contours = [[G.SegArc {
+          from = G.pt (0.0, ~1.0e18), rx = 1.0e18, ry = 1.0e18,
+          xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = G.pt (0.0, 1.0e18)
+        }]]
+      }
+      val missCubicHit = M.rayIntersectShape {
+        origin = G.pt (0.0, 0.0), dir = G.vec (1.0, 0.0),
+        contours = [[G.SegCubic (G.pt (10.0, 1.0e14), G.pt (10.0, ~0.3e14), G.pt (20.0, ~0.3e14), G.pt (20.0, 1.0e14))]]
+      }
+
+      (* 7. visibilityGraph tiny obstacle & funnelShortestPath NaN portal *)
+      val tinyObs = Vector.fromList [
+        G.pt (4.0e~12, ~1.0e~12), G.pt (6.0e~12, ~1.0e~12),
+        G.pt (6.0e~12, 1.0e~12), G.pt (4.0e~12, 1.0e~12)
+      ]
+      val visTiny = M.visibilityGraph {
+        obstacles = Vector.fromList [tinyObs],
+        terminals = Vector.fromList [G.pt (0.0, 0.0), G.pt (1.0e~11, 0.0)]
+      }
+      val tinyBlocked = not (Vector.foldl (fn ((u, v, _), seen) =>
+        seen orelse (u = 0 andalso v = 1) orelse (u = 1 andalso v = 0)
+             orelse (u = 2 andalso v = 4) orelse (u = 4 andalso v = 2)) false (#edges visTiny))
+      val tinyBoundaryVisible = Vector.foldl (fn ((u, v, _), seen) =>
+        seen orelse (u = 2 andalso v = 3) orelse (u = 3 andalso v = 2)) false (#edges visTiny)
+      val nanFunnel = M.funnelShortestPath {
+        corridor = Vector.fromList [(G.pt (nan, 0.0), G.pt (1.0, 1.0))],
+        start = G.pt (0.0, 0.0), goal = G.pt (2.0, 0.0)
+      }
+
+      (* 8. VPSC tiny gap & tiny-weight active-set split *)
+      val vpscGap = M.vpscSolve {
+        vars = Vector.fromList [{desired = 0.0, weight = 1.0}, {desired = 0.0, weight = 1.0}],
+        sepConstraints = [{left = 0, right = 1, gap = 1.0e~12}]
+      }
+      val vpscSplit = M.vpscSolve {
+        vars = Vector.fromList [
+          {desired = 10.0, weight = 1.0e~12},
+          {desired = 10.0, weight = 1.0e~12},
+          {desired = 0.0, weight = 1.0e~12}
+        ],
+        sepConstraints = [
+          {left = 0, right = 1, gap = 1.0},
+          {left = 0, right = 2, gap = 1.0}
+        ]
+      }
+
+      (* 9. PIP with NaN ring vertex *)
+      val nanRing : M.polygon_with_holes = {
+        exterior = Vector.fromList [G.pt (nan, 0.0), G.pt (10.0, 0.0), G.pt (10.0, 10.0), G.pt (0.0, 10.0)],
+        holes = Vector.fromList []
+      }
+      val pipNanNotBoundary =
+        case M.pointInPolygonWithHoles (nanRing, G.pt (5.0, 0.0)) of M.Boundary => false | _ => true
+
+      (* 10. DP extreme tol=1e200 & iterative 4001-point tent / 4000-point spike polylines *)
+      val tentPoly = Vector.tabulate (4001, fn i =>
+        G.pt (Real.fromInt i, 5.0 * (1.0 - Real.abs (Real.fromInt (i - 2000)) / 2000.0)))
+      val spikePoly = Vector.tabulate (4000, fn i =>
+        G.pt (Real.fromInt i, if i = 2000 then 5.0 else 0.0))
+      val dpTent = M.simplifyDouglasPeucker (0.5, tentPoly)
+      val dpSpike = M.simplifyDouglasPeucker (0.5, spikePoly)
+      val dpHugeTol = M.simplifyDouglasPeucker (1.0e200, tentPoly)
+
+      (* 11. MBC tiny 1e-16 triangle *)
+      val mbcTiny = M.minBoundingCircle (Vector.fromList [
+        G.pt (0.0, 0.0), G.pt (2.0e~16, 0.0), G.pt (1.0e~16, 1.0e~16)
+      ])
+
+      (* 12. Segment intersections: 1e-12 scale, 4-way exact rational (1/3,1/3), 1e200 extreme scale *)
+      val s12 = 1.0e~12
+      val tinySegsA = Vector.fromList [
+        (G.pt (0.0, 0.0), G.pt (4.0 * s12, 4.0 * s12)),
+        (G.pt (0.0, 2.0 * s12), G.pt (4.0 * s12, 2.0 * s12)),
+        (G.pt (1.0 * s12, 0.0), G.pt (3.0 * s12, 4.0 * s12)),
+        (G.pt (2.0 * s12, 0.0), G.pt (2.0 * s12, 4.0 * s12))
+      ]
+      val tinySegsB = Vector.fromList [
+        (G.pt (0.0, 4.0 * s12), G.pt (4.0 * s12, 0.0)),
+        (G.pt (0.0, 1.0 * s12), G.pt (4.0 * s12, 3.0 * s12)),
+        (G.pt (1.0 * s12, 3.0 * s12), G.pt (3.0 * s12, 1.0 * s12)),
+        (G.pt (3.0 * s12, 0.0), G.pt (1.0 * s12, 4.0 * s12))
+      ]
+      val tinyGot = M.segmentIntersections (tinySegsA, tinySegsB)
+      val tinyExp = bruteForceSegIntersections (tinySegsA, tinySegsB)
+
+      val concA = Vector.fromList [
+        (G.pt (0.0, 0.0), G.pt (1.0, 1.0)),
+        (G.pt (0.0, 1.0), G.pt (0.5, 0.0)),
+        (G.pt (0.0, 0.5), G.pt (1.0, 0.0))
+      ]
+      val concB = Vector.fromList [
+        (G.pt (0.0, 1.0 / 3.0), G.pt (1.0, 1.0 / 3.0)),
+        (G.pt (1.0 / 3.0, 0.0), G.pt (1.0 / 3.0, 1.0)),
+        (G.pt (0.0, 0.25), G.pt (1.0, 0.75))
+      ]
+      val concGot = M.segmentIntersections (concA, concB)
+      val concExp = bruteForceSegIntersections (concA, concB)
+
+      val hugeIx = M.segmentIntersections (
+        Vector.fromList [(G.pt (0.0, 0.0), G.pt (2.0e200, 2.0e200))],
+        Vector.fromList [(G.pt (0.0, 2.0e200), G.pt (2.0e200, 0.0))]
+      )
+    in
+      check ("incircle subnormal cross * huge lift exact inside/outside",
+             icIn > 0.0 andalso icOut < 0.0);
+      check ("delaunay 3-point skinny triangle yields 1 triangle & 3 edges",
+             Vector.length (#triangles skinny3) = 1 andalso Vector.length (#edges skinny3) = 3);
+      check ("delaunay skinny hull trapezoid yields 4 valid triangles, exact area 0.8",
+             Vector.length (#triangles trapDel) = 4 andalso trapEmptyOk andalso approx 1.0e~12 (trapArea, 0.8));
+      check ("delaunay at +-1e300 and 1e-300 scales yields 2 triangles",
+             Vector.length (#triangles hugeDel) = 2 andalso Vector.length (#triangles tinyDel) = 2);
+      check ("delaunay collinear prefix + off-line point yields 3 triangles & 7 edges",
+             Vector.length (#triangles colPrefixDel) = 3 andalso Vector.length (#edges colPrefixDel) = 7);
+      check ("delaunay 20 cocircular points yields 18 triangles & exact 20-gon area",
+             Vector.length (#triangles cocircDel) = 18
+             andalso approx 1.0e~11 (cocircArea, 10.0 * Math.sin (Math.pi / 10.0)));
+      check ("clipPolygonBox last-outside/first-inside yields 5 clean verts, area 4.15",
+             Vector.length clippedTri = 5 andalso noAdjacentDupVerts clippedTri
+             andalso approx 1.0e~11 (Real.abs (ringSignedAreaExact clippedTri), 4.15));
+      check ("clipPolygonBox rejects NaN polygon", Vector.length clippedNan = 0);
+      check ("voronoi 4x4 cocircular grid has no zero-length edges, clean cells, area 9.0",
+             gridNoZeroEdges andalso gridCellsClean andalso approx 1.0e~9 (gridCellAreaSum, 9.0));
+      check ("voronoi tiny 1e-10 scale partitions box area 1e-20",
+             Vector.all (fn c => Vector.length c >= 3) (#cells tinyVor)
+             andalso approx 1.0e~30 (tinyVorSum, 1.0e~20));
+      check ("voronoi collinear sites outside bounds still bisect bounds",
+             Vector.length (#edges farColVor) = 1
+             andalso approx 1.0e~9 (Real.abs (ringSignedAreaExact (Vector.sub (#cells farColVor, 0))), 50.0)
+             andalso approx 1.0e~9 (Real.abs (ringSignedAreaExact (Vector.sub (#cells farColVor, 1))), 50.0));
+      check ("voronoi zero-area bounds returns empty cells and edges",
+             Vector.length (#edges zeroBoundsVor) = 0
+             andalso Vector.length (Vector.sub (#cells zeroBoundsVor, 0)) = 0);
+      check ("polygon booleans on 1e8-shifted squares preserve exact areas",
+             approx 1.0e~8 (polyListAreaExact shUnion, 20.0)
+             andalso approx 1.0e~8 (polyListAreaExact shInter, 4.0)
+             andalso approx 1.0e~8 (polyListAreaExact shDiff, 12.0)
+             andalso approx 1.0e~8 (polyListAreaExact shXor, 16.0));
+      check ("offsetPolygon on 1e8-shifted square expands/shrinks accurately",
+             approx 1.0e~8 (ringSignedAreaExact shOut, 36.0)
+             andalso approx 1.0e~8 (ringSignedAreaExact shIn, 4.0));
+      check ("offsetPolygon over-shrinking inward past collapse returns empty (sq/rect/tri)",
+             Vector.length overShrinkSq = 0
+             andalso Vector.length overShrinkRect = 0
+             andalso Vector.length overShrinkTri = 0);
+      check ("rayIntersectShape hits tiny 1e-16 segment",
+             case tinyHit of SOME p => approxPt 1.0e~12 (p, G.pt (5.0, 0.0)) | NONE => false);
+      check ("rayIntersectShape hits collinear quadratic at near end (2, 0)",
+             case colQuadHit of SOME p => approxPt 1.0e~11 (p, G.pt (2.0, 0.0)) | NONE => false);
+      check ("rayIntersectShape hits 1e18-radius arc at (1e18, 0)",
+             case hugeArcHit of SOME p => approxPt 1.0e6 (p, G.pt (1.0e18, 0.0)) | NONE => false);
+      check ("rayIntersectShape does not false-hit large non-intersecting cubic",
+             not (isSome missCubicHit));
+      check ("visibilityGraph tiny 1e-12 obstacle blocks terminal and interior diagonal, keeps boundary",
+             tinyBlocked andalso tinyBoundaryVisible);
+      check ("funnelShortestPath rejects NaN portal", Vector.length nanFunnel = 0);
+      check ("vpscSolve enforces tiny 1e-12 gap",
+             Vector.sub (vpscGap, 1) - Vector.sub (vpscGap, 0) >= 1.0e~12 - 1.0e~22);
+      check ("vpscSolve splits tiny-weight 1e-12 block to exact QP optimum (4.5, 10, 5.5)",
+             approx 1.0e~10 (Vector.sub (vpscSplit, 0), 4.5)
+             andalso approx 1.0e~10 (Vector.sub (vpscSplit, 1), 10.0)
+             andalso approx 1.0e~10 (Vector.sub (vpscSplit, 2), 5.5));
+      check ("pointInPolygonWithHoles with NaN vertex does not falsely report Boundary", pipNanNotBoundary);
+      check ("simplifyDouglasPeucker handles 4001-pt tent, 4000-pt spike & extreme tol=1e200",
+             Vector.length dpTent = 3
+             andalso approxPt 1.0e~12 (Vector.sub (dpTent, 1), G.pt (2000.0, 5.0))
+             andalso Vector.length dpSpike = 5
+             andalso approxPt 1.0e~12 (Vector.sub (dpSpike, 2), G.pt (2000.0, 5.0))
+             andalso Vector.length dpHugeTol = 2);
+      check ("minBoundingCircle at 1e-16 scale has exact center & radius",
+             case mbcTiny of
+               SOME {center, radius} =>
+                 approxPt 1.0e~27 (center, G.pt (1.0e~16, 0.0)) andalso approx 1.0e~27 (radius, 1.0e~16)
+             | NONE => false);
+      check ("segmentIntersections at 1e-12 scale matches brute force 100%",
+             List.length tinyGot = List.length tinyExp
+             andalso ListPair.all (fn (a, b) =>
+               #segA a = #segA b andalso #segB a = #segB b andalso #proper a = #proper b
+               andalso approxPt 1.0e~24 (#point a, #point b)) (tinyGot, tinyExp));
+      check ("segmentIntersections 4-way rational (1/3,1/3) matches brute force 100%", segIxsMatch (concGot, concExp));
+      check ("segmentIntersections at 1e200 finds midpoint (1e200, 1e200) without overflow",
+             case hugeIx of
+               [{point, proper = true, ...}] => approxPt 1.0e188 (point, G.pt (1.0e200, 1.0e200))
+             | _ => false)
+    end
+
   val tests =
     Test.describe "geom2d/mesh"
       [Test.it "predicates-exact" predicatesExactTests,
@@ -931,7 +1255,8 @@ struct
        Test.it "polygon-booleans" polygonBooleanTests,
        Test.it "segment-intersections" segmentIntersectionTests,
        Test.it "simplification" simplificationTests,
-       Test.it "pip-and-bounding-shapes" pipAndBoundingShapeTests]
+       Test.it "pip-and-bounding-shapes" pipAndBoundingShapeTests,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom2dMeshTestsMain = Main (struct val name = "geom2d/mesh" val tests = Geom2dMeshTests.tests end)

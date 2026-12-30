@@ -207,6 +207,7 @@ struct
       val () = Expect.eq Int.toString ("the window, 64 KiB each side", 131072, fn () => written)
       val () = Expect.eq Int.toString ("the write that timed out moved nothing", 0, fn () => moved)
       val _ = at (w, b) (fn () => NetConn.read (s, Word8ArraySlice.full (Word8Array.array (1000, 0w0))))
+      val () = at (w, a) (fn () => NetConn.setWriteDeadline (c, NetDeadline.never))
     in
       Expect.eq Int.toString ("a read opens the window by what it read", 1000,
                               fn () => at (w, a) (fn () => NetConn.write (c, [chunk])));
@@ -531,7 +532,89 @@ struct
       expectKind ("binding an address of another host", E.AddressNotAvailable,
                   fn () => at (w, a) (fn () => Tcp.listen (SockAddr.ip (ip "10.0.0.2", 80))));
       expectKind ("a family the host has not", E.NetworkUnreachable,
-                  fn () => at (w, host (w, "v4", ["10.0.0.9"])) (fn () => Tcp.connect (SockAddr.ip (ip "fd00::2", 80))))
+                  fn () => at (w, host (w, "v4", ["10.0.0.9"])) (fn () => Tcp.connect (SockAddr.ip (ip "fd00::2", 80))));
+      expectKind ("duplicate addresses on one host rejected", E.AddressInUse,
+                  fn () => host (w, "dup", ["10.0.0.50", "10.0.0.50"]))
+    end
+
+  fun edgeCases () =
+    let
+      (* 1. Already-expired deadline raises TimedOut even when unread data is already buffered *)
+      val (w, a, b) = two ()
+      val (l, c, s) = connected (w, a, b)
+      val () = at (w, b) (fn () => NetConn.writeString (s, "ready"))
+      val () = SimNet.advance (w, ms 10)
+      val buf = Word8Array.array (8, 0wxEE)
+      val () = at (w, a) (fn () => NetConn.setReadDeadline (c, NetDeadline.now ()))
+      val () = expectKind ("past deadline fails even with buffered data", E.TimedOut,
+                           fn () => at (w, a) (fn () => NetConn.read (c, Word8ArraySlice.full buf)))
+      val () = Expect.that ("buffer untouched on expired deadline", Word8Array.all (fn x => x = 0wxEE) buf)
+      val () = at (w, a) (fn () => NetConn.setReadDeadline (c, NetDeadline.never))
+      val () = Expect.eq (fn x => x) ("buffered data still readable after clearing deadline", "ready",
+                                      fn () => readText (w, a, c, 5))
+      (* Past deadline on connect and echo raises TimedOut immediately *)
+      val tBefore = SimNet.now w
+      val () = expectKind ("past deadline connect fails immediately", E.TimedOut,
+                           fn () => at (w, a) (fn () => Tcp.connect' {remote = SockAddr.ip (ip "10.0.0.2", 80),
+                                                                       source = NONE, deadline = NetDeadline.now (), settings = []}))
+      val () = expectKind ("past deadline echo fails immediately", E.TimedOut,
+                           fn () => at (w, a) (fn () => Icmp.echo {to = ip "10.0.0.2", payload = Word8Vector.fromList [],
+                                                                   deadline = NetDeadline.now ()}))
+      val () = Expect.check ("clock did not advance on expired connect/echo", fn () => SimNet.now w = tBefore)
+
+      (* 2. Chained 0ms -> delayed timer in NetLoop does not falsely raise Stuck *)
+      val lp = SimNet.loop w
+      val _ = at (w, a) (fn () =>
+        NetLoop.after (lp, Time.zeroTime, fn () =>
+          ignore (NetLoop.after (lp, ms 25, fn () => NetConn.writeString (s, "wake")))))
+      val () = Expect.eq (fn x => x) ("0ms timer chaining delayed write wakes blocking read", "wake",
+                                      fn () => readText (w, a, c, 4))
+
+      (* 3. Zero sendBuffer/receiveBuffer clamps cleanly rather than deadlocking *)
+      val () = at (w, a) (fn () => NetConn.set (c, SockOpt.sendBuffer, 0))
+      val () = at (w, b) (fn () => NetConn.set (s, SockOpt.receiveBuffer, 0))
+      val () = at (w, a) (fn () => NetConn.writeString (c, "ok"))
+      val () = Expect.eq (fn x => x) ("clamped buffers still deliver", "ok", fn () => readText (w, b, s, 2))
+      val () = List.app NetConn.close [c, s]
+      val () = NetConn.closeListener l
+
+      (* 4. Low MTU (< 40) Tcp.info does not underflow segmentSize, and high-byte bandwidth does not overflow *)
+      val wLow = SimNet.world {seed = 0w1, latency = (ms 5, ms 5), loss = 0.0, reorder = 0.0, mtu = 20}
+      val ha = host (wLow, "a", ["10.0.0.1"])
+      val hb = host (wLow, "b", ["10.0.0.2"])
+      val () = SimNet.link (wLow, ha, hb, {latency = ms 5, loss = 0.0, bandwidth = SOME 10000000})
+      val (ll, cl, sl) = connected (wLow, ha, hb)
+      val () = Expect.eq Int.toString ("low MTU clamps MSS to 0", 0, fn () => #segmentSize (valOf (Tcp.info cl)))
+      val () = List.app NetConn.close [cl, sl]
+      val () = NetConn.closeListener ll
+
+      (* 5. Poller closed, max <= 0, and fairness rotation when more sockets ready than max *)
+      val (wp, pa, pb) = two ()
+      val dp = SimNet.driver (wp, pa)
+      val pol = #poller dp ()
+      val h1 = #socket dp (NetDriver.Inet, NetDriver.Dgram, 17)
+      val h2 = #socket dp (NetDriver.Inet, NetDriver.Dgram, 17)
+      val () = #update pol (h1, NetDriver.writable, 101)
+      val () = #update pol (h2, NetDriver.writable, 102)
+      val () = Expect.that ("poller max <= 0 returns empty",
+                            null (#wait pol (NetDeadline.now (), 0)) andalso null (#wait pol (NetDeadline.now (), ~3)))
+      val first1 = #wait pol (NetDeadline.now (), 1)
+      val second1 = #wait pol (NetDeadline.now (), 1)
+      val () = Expect.that ("poller rotates fairly when truncated at max",
+                            List.length first1 = 1 andalso List.length second1 = 1
+                            andalso #1 (hd first1) <> #1 (hd second1))
+      val () = #close pol ()
+      val () = expectKind ("closed poller update raises Closed", E.Closed, fn () => #update pol (h1, NetDriver.readable, 1))
+      val () = expectKind ("closed poller wait raises Closed", E.Closed, fn () => #wait pol (NetDeadline.now (), 1))
+      val () = (#close dp h1; #close dp h2; ignore pb)
+
+      (* 6. Virtual clock advance saturates safely without Time.Time overflow *)
+      val wMax = fixed ()
+      val huge = Time.fromMicroseconds (IntInf.fromInt (valOf Int.maxInt))
+      val () = SimNet.advance (wMax, ms 100)
+      val () = SimNet.advance (wMax, huge)
+    in
+      Expect.that ("virtual clock saturated cleanly", SimNet.now wMax = huge)
     end
 
   val tests =
@@ -540,7 +623,8 @@ struct
        Test.it "back-pressure" backPressure, Test.it "bandwidth" bandwidth, Test.it "loss" lossTrace,
        Test.it "partitions" partitions,
        Test.it "datagrams" datagrams, Test.it "udp" udp, Test.it "happy eyeballs" happyEyeballs,
-       Test.it "many clients" manyClients, Test.it "backlog" backlog, Test.it "local" local', Test.it "names" names]
+       Test.it "many clients" manyClients, Test.it "backlog" backlog, Test.it "local" local', Test.it "names" names,
+       Test.it "edge-cases" edgeCases]
 end
 
 structure SimMain = Main (struct val name = "net/sim" val tests = SimTest.tests end)

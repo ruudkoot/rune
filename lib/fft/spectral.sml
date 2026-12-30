@@ -1304,34 +1304,51 @@ struct
                 val () =
                   if doFTest then
                     let
-                      fun sumMu (k, mr, mi) =
-                        if k >= kmax then (mr / u0SqSum, mi / u0SqSum)
+                      fun findMaxEig (k, mx) =
+                        if k >= kmax then mx
                         else
                           let
-                            val u = RealVector.sub (u0Vec, k)
                             val idx = 2 * (k * nBins + j)
+                            val ar = Real.abs (RealArray.sub (eigenCplx, idx))
+                            val ai = Real.abs (RealArray.sub (eigenCplx, idx + 1))
                           in
-                            sumMu (k + 1,
-                                   mr + u * RealArray.sub (eigenCplx, idx),
-                                   mi + u * RealArray.sub (eigenCplx, idx + 1))
+                            findMaxEig (k + 1, Real.max (mx, Real.max (ar, ai)))
                           end
-                      val (muRe, muIm) = sumMu (0, 0.0, 0.0)
-                      fun sumRes (k, acc) =
-                        if k >= kmax then acc
-                        else
-                          let
-                            val u = RealVector.sub (u0Vec, k)
-                            val idx = 2 * (k * nBins + j)
-                            val dr = RealArray.sub (eigenCplx, idx) - muRe * u
-                            val di = RealArray.sub (eigenCplx, idx + 1) - muIm * u
-                          in
-                            sumRes (k + 1, acc + dr * dr + di * di)
-                          end
-                      val resSum = sumRes (0, 0.0)
-                      val num = (muRe * muRe + muIm * muIm) * u0SqSum
+                      val maxEig = findMaxEig (0, 0.0)
                       val fVal =
-                        if resSum <= 1.0e~300 then 0.0
-                        else Real.fromInt (kmax - 1) * num / resSum
+                        if maxEig <= 0.0 then 0.0
+                        else
+                          let
+                            val invM = 1.0 / maxEig
+                            fun sumMu (k, mr, mi) =
+                              if k >= kmax then (mr / u0SqSum, mi / u0SqSum)
+                              else
+                                let
+                                  val u = RealVector.sub (u0Vec, k)
+                                  val idx = 2 * (k * nBins + j)
+                                in
+                                  sumMu (k + 1,
+                                         mr + u * (RealArray.sub (eigenCplx, idx) * invM),
+                                         mi + u * (RealArray.sub (eigenCplx, idx + 1) * invM))
+                                end
+                            val (muRe, muIm) = sumMu (0, 0.0, 0.0)
+                            fun sumRes (k, acc) =
+                              if k >= kmax then acc
+                              else
+                                let
+                                  val u = RealVector.sub (u0Vec, k)
+                                  val idx = 2 * (k * nBins + j)
+                                  val dr = RealArray.sub (eigenCplx, idx) * invM - muRe * u
+                                  val di = RealArray.sub (eigenCplx, idx + 1) * invM - muIm * u
+                                in
+                                  sumRes (k + 1, acc + dr * dr + di * di)
+                                end
+                            val resSum = sumRes (0, 0.0)
+                            val num = (muRe * muRe + muIm * muIm) * u0SqSum
+                          in
+                            if resSum <= 1.0e~300 then 0.0
+                            else Real.fromInt (kmax - 1) * num / resSum
+                          end
                     in
                       RealArray.update (outFTest, outBase + j * innerProd, fVal)
                     end
@@ -1774,9 +1791,13 @@ struct
 
   fun floorMod (x : real, m : real) : real =
     let
-      val r = x - m * Real.realFloor (x / m)
+      val r = Real.rem (x, m)
     in
-      if r >= m then r - m else if r < 0.0 then r + m else r
+      if r < 0.0 then
+        let val r' = r + m
+        in if r' >= m then 0.0 else r' end
+      else if r >= m then 0.0
+      else r
     end
 
   fun unwrapArrSlice (buf : RealArray.array, len : int, discont : real, period : real) : unit =
@@ -2446,68 +2467,108 @@ struct
                   FftError.fail (FftError.InvalidLength, ctx,
                     "nFreqs must be positive, got " ^ Int.toString nFreqs)
                 else ()
+              val _ = checkOutElemsLim (ctx, FftError.defaultLimits, [nFreqs], 1)
               val span = if whole then fs else 0.5 * fs
               val step = span / Real.fromInt nFreqs
             in
               RealVector.tabulate (nFreqs, fn k => Real.fromInt k * step)
             end
 
-      val lc = lb + la - 1
+      val lcInf = IntInf.+ (IntInf.fromInt lb, IntInf.fromInt (la - 1))
+      val () =
+        if IntInf.> (lcInf, #maxElements FftError.defaultLimits)
+           orelse IntInf.> (lcInf, maxIntInf)
+           orelse IntInf.> (lcInf, maxRealArrInf)
+           orelse IntInf.> (lcInf, maxRealVecInf) then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "filter convolution length " ^ IntInf.toString lcInf ^ " exceeds limits")
+        else ()
+      val lc = IntInf.toInt lcInf
+      fun maxAbsVec (v : RealVector.vector) : real =
+        let
+          val n = RealVector.length v
+          fun lp (i, mx) =
+            if i >= n then mx
+            else lp (i + 1, Real.max (mx, Real.abs (RealVector.sub (v, i))))
+        in
+          lp (0, 0.0)
+        end
+      val bMax = maxAbsVec bVec
+      val aMax = maxAbsVec aVec
       val cArr = RealArray.array (lc, 0.0)
-      fun convB i =
-        if i >= lb then ()
-        else
+      val () =
+        if bMax > 0.0 andalso aMax > 0.0 then
           let
-            val bi = RealVector.sub (bVec, i)
-            fun convA j =
-              if j >= la then ()
+            fun convB i =
+              if i >= lb then ()
               else
                 let
-                  val aj = RealVector.sub (aVec, la - 1 - j)
-                  val idx = i + j
+                  val bi = RealVector.sub (bVec, i) / bMax
+                  fun convA j =
+                    if j >= la then ()
+                    else
+                      let
+                        val aj = RealVector.sub (aVec, la - 1 - j) / aMax
+                        val idx = i + j
+                      in
+                        RealArray.update (cArr, idx, RealArray.sub (cArr, idx) + bi * aj);
+                        convA (j + 1)
+                      end
                 in
-                  RealArray.update (cArr, idx, RealArray.sub (cArr, idx) + bi * aj);
-                  convA (j + 1)
+                  convA 0;
+                  convB (i + 1)
                 end
           in
-            convA 0;
-            convB (i + 1)
+            convB 0
           end
-      val () = convB 0
-      val cVec = RealArray.vector cArr
+        else ()
+      val cMax =
+        let
+          fun lp (i, mx) =
+            if i >= lc then mx
+            else lp (i + 1, Real.max (mx, Real.abs (RealArray.sub (cArr, i))))
+        in
+          lp (0, 0.0)
+        end
+      val cVec =
+        if cMax > 0.0 then
+          RealVector.tabulate (lc, fn i => RealArray.sub (cArr, i) / cMax)
+        else RealArray.vector cArr
       val aOff = Real.fromInt (la - 1)
       val m = RealVector.length fVec
 
       fun evalDelay q =
-        let
-          val w = twoPi * RealVector.sub (fVec, q) / fs
-          val zr = Math.cos (~w)
-          val zi = Math.sin (~w)
-          (* Horner evaluation of sum_{k=0}^{lc-1} c[k] z^k and sum k*c[k] z^k *)
-          fun horner (k, nr, ni, dr, di) =
-            if k < 0 then (nr, ni, dr, di)
+        if cMax <= 0.0 then 0.0
+        else
+          let
+            val w = twoPi * RealVector.sub (fVec, q) / fs
+            val zr = Math.cos (~w)
+            val zi = Math.sin (~w)
+            (* Horner evaluation of sum_{k=0}^{lc-1} c[k] z^k and sum k*c[k] z^k *)
+            fun horner (k, nr, ni, dr, di) =
+              if k < 0 then (nr, ni, dr, di)
+              else
+                let
+                  val ck = RealVector.sub (cVec, k)
+                  val rck = Real.fromInt k * ck
+                  val nr' = rck + nr * zr - ni * zi
+                  val ni' = nr * zi + ni * zr
+                  val dr' = ck + dr * zr - di * zi
+                  val di' = dr * zi + di * zr
+                in
+                  horner (k - 1, nr', ni', dr', di')
+                end
+            val (nr, ni, dr, di) = horner (lc - 1, 0.0, 0.0, 0.0, 0.0)
+            val denSq = dr * dr + di * di
+          in
+            if denSq <= 1.0e~300 then 0.0
             else
               let
-                val ck = RealVector.sub (cVec, k)
-                val rck = Real.fromInt k * ck
-                val nr' = rck + nr * zr - ni * zi
-                val ni' = nr * zi + ni * zr
-                val dr' = ck + dr * zr - di * zi
-                val di' = dr * zi + di * zr
+                val gd = (nr * dr + ni * di) / denSq - aOff
               in
-                horner (k - 1, nr', ni', dr', di')
+                if Real.isFinite gd then gd else 0.0
               end
-          val (nr, ni, dr, di) = horner (lc - 1, 0.0, 0.0, 0.0, 0.0)
-          val denSq = dr * dr + di * di
-        in
-          if denSq <= 1.0e~300 then 0.0
-          else
-            let
-              val gd = (nr * dr + ni * di) / denSq - aOff
-            in
-              if Real.isFinite gd then gd else 0.0
-            end
-        end
+          end
     in
       {
         freqs = Tensor.fromRealVector ([m], fVec),

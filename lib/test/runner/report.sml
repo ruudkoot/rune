@@ -24,28 +24,28 @@ struct
                  all : (string * string * string * string * real) list ref}
 
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
-  fun seconds t = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal t)
+  fun cleanReal r = if Real.isFinite r andalso r >= 0.0 then r else 0.0
+  fun fix (d, r) = Real.fmt (StringCvt.FIX (SOME d)) (cleanReal r)
+  fun seconds t = fix (1, Time.toReal t)
+  fun elapsed (now, startT) = if Time.>= (now, startT) then Time.- (now, startT) else Time.zeroTime
 
-  fun json s =
-    let
-      fun esc #"\"" = "\\\""
-        | esc #"\\" = "\\\\"
-        | esc #"\n" = "\\n"
-        | esc #"\t" = "\\t"
-        | esc c = if Char.ord c < 32 then "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c)) else str c
-    in "\"" ^ String.translate esc s ^ "\"" end
+  fun json s = Json.encode (Json.String s)
 
   fun start {reader, events, total, about} =
     let
-      val r = {reader = reader, events = TextIO.openOut events, eventsPath = events, total = total,
-               started = Runtime.clock (), done = ref 0, failed = ref 0, counts = ref StringMap.empty, cpu = ref Time.zeroTime,
-               slowest = ref [], lastDraw = ref Time.zeroTime, lastBeat = ref (Runtime.clock ()), running = ref 0,
+      val out = TextIO.openOut events
+      val now = Runtime.clock ()
+      val r = {reader = reader, events = out, eventsPath = events, total = total,
+               started = now, done = ref 0, failed = ref 0, counts = ref StringMap.empty, cpu = ref Time.zeroTime,
+               slowest = ref [], lastDraw = ref Time.zeroTime, lastBeat = ref now, running = ref 0,
                color = reader = Terminal andalso Style.enabled (Style.Auto, true), failures = ref [], all = ref []}
-      val () = case about of
-                 [] => ()
-               | _ => (TextIO.output (#events r, "{\"run\":{" ^ String.concatWith "," (List.map (fn (k, v) => json k ^ ":" ^ json v) about)
-                                                 ^ "}}\n");
-                       TextIO.flushOut (#events r))
+      val () =
+        (case about of
+           [] => ()
+         | _ => (TextIO.output (out, "{\"run\":{" ^ String.concatWith "," (List.map (fn (k, v) => json k ^ ":" ^ json v) about)
+                                     ^ "}}\n");
+                 TextIO.flushOut out))
+        handle e => (TextIO.closeOut out handle _ => (); raise e)
     in
       (case reader of
          Agent => say ("rune-test: " ^ Int.toString total ^ " tests; events in " ^ events
@@ -56,7 +56,7 @@ struct
 
   fun status (r : report) =
     Int.toString (!(#done r)) ^ "/" ^ Int.toString (#total r) ^ " done, " ^ Int.toString (!(#failed r)) ^ " failed, "
-    ^ Int.toString (!(#running r)) ^ " running, " ^ seconds (Time.- (Runtime.clock (), #started r)) ^ " s"
+    ^ Int.toString (!(#running r)) ^ " running, " ^ seconds (elapsed (Runtime.clock (), #started r)) ^ " s"
 
   fun clear (r : report) = if #reader r = Terminal then say "\r\027[K" else ()
 
@@ -66,10 +66,10 @@ struct
       #running r := running;
       case #reader r of
         Terminal =>
-          if Time.> (Time.- (now, !(#lastDraw r)), Time.fromMilliseconds 100)
+          if Time.> (elapsed (now, !(#lastDraw r)), Time.fromMilliseconds 100)
           then (#lastDraw r := now; clear r; say (status r)) else ()
       | _ =>
-          if Time.> (Time.- (now, !(#lastBeat r)), Time.fromSeconds 30)
+          if Time.> (elapsed (now, !(#lastBeat r)), Time.fromSeconds 30)
           then (#lastBeat r := now; say ("... " ^ status r ^ "\n")) else ()
     end
 
@@ -93,14 +93,14 @@ struct
       #counts r := StringMap.insert (!(#counts r), verdict, prevCount + 1);
       #cpu r := Time.+ (!(#cpu r), Time.+ (user, system));
       #slowest r := top5 ((wall, path), !(#slowest r));
-      #all r := (suite, path, verdict, reason, Time.toReal wall) :: !(#all r);
+      #all r := (suite, path, verdict, reason, cleanReal (Time.toReal wall)) :: !(#all r);
       TextIO.output (#events r,
                      "{\"path\":" ^ json path ^ ",\"suite\":" ^ json suite
                      ^ ",\"tags\":[" ^ String.concatWith "," (List.map json tags) ^ "]"
                      ^ ",\"verdict\":" ^ json verdict ^ ",\"reason\":" ^ json reason
-                     ^ ",\"wall\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal wall)
-                     ^ ",\"user\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal user)
-                     ^ ",\"system\":" ^ Real.fmt (StringCvt.FIX (SOME 3)) (Time.toReal system)
+                     ^ ",\"wall\":" ^ fix (3, Time.toReal wall)
+                     ^ ",\"user\":" ^ fix (3, Time.toReal user)
+                     ^ ",\"system\":" ^ fix (3, Time.toReal system)
                      ^ ",\"peakResidentKB\":" ^ Int.toString peakResident
                      ^ ",\"outputBytes\":" ^ Int.toString outputBytes
                      ^ ",\"kept\":[" ^ String.concatWith "," (List.map json kept) ^ "]}\n");
@@ -126,42 +126,55 @@ struct
     let
       (* the reason's first lines, on one *)
       fun firstLine s =
-        let val l = String.concatWith "; " (List.take (String.fields (fn c => c = #"\n") s, Int.min (3, length (String.fields (fn c => c = #"\n") s))))
+        let
+          val ls = String.fields (fn c => c = #"\n") s
+          val l = String.concatWith "; " (List.take (ls, Int.min (3, length ls)))
         in if size l > 300 then String.substring (l, 0, 300) ^ "..." else l end
-      fun cell s = String.translate (fn #"|" => "\\|" | c => str c) s
+      fun cell s = String.translate (fn #"|" => "\\|" | #"\n" => " " | #"\r" => "" | c => str c) s
       val failures = rev (!(#failures r))
     in
       "# rune-test\n\n" ^ result ^ "\n\n"
       ^ (if null failures then ""
          else "| Test | Verdict | Why | Kept |\n|---|---|---|---|\n"
               ^ String.concat (List.map (fn (p, v, why, kept) =>
-                                           "| " ^ cell p ^ " | " ^ v ^ " | " ^ cell (firstLine why) ^ " | "
+                                           "| " ^ cell p ^ " | " ^ cell v ^ " | " ^ cell (firstLine why) ^ " | "
                                            ^ cell (String.concatWith " " kept) ^ " |\n") failures)
               ^ "\n")
       ^ "Slowest: " ^ slowest ^ "\n"
     end
 
   fun append (file, text) =
-    let val s = TextIO.openAppend file in TextIO.output (s, text); TextIO.closeOut s end
+    let
+      val s = TextIO.openAppend file
+      val () = TextIO.output (s, text) handle e => (TextIO.closeOut s handle _ => (); raise e)
+      val () = TextIO.closeOut s
+    in () end
     handle IO.Io _ => ()
 
   (* the run as JUnit's XML, which CI's tools read: a test case for each
      test, its class the test's suite *)
-  fun xml s = String.translate (fn #"&" => "&amp;" | #"<" => "&lt;" | #">" => "&gt;" | #"\"" => "&quot;"
-                                  | c => if Char.ord c < 32 andalso c <> #"\n" andalso c <> #"\t" then "?" else str c) s
+  fun xml s =
+    String.translate
+      (fn #"&" => "&amp;" | #"<" => "&lt;" | #">" => "&gt;" | #"\"" => "&quot;" | #"'" => "&apos;"
+        | c =>
+            let val o' = Char.ord c
+            in if (o' < 32 andalso c <> #"\n" andalso c <> #"\t") orelse o' = 127 then "?" else str c end)
+      s
+
   fun junit (r : report) =
     let
       val tests = rev (!(#all r))
       fun case' (suite, p, v, why, secs) =
         "    <testcase classname=\"" ^ xml suite ^ "\" name=\"" ^ xml p ^ "\" time=\""
-        ^ Real.fmt (StringCvt.FIX (SOME 3)) secs ^ "\""
+        ^ fix (3, secs) ^ "\""
         ^ (case v of
              "PASS" => "/>\n"
            | "SKIP" => "><skipped message=\"" ^ xml why ^ "\"/></testcase>\n"
            | "ACCEPTED" => "/>\n"
            | "FLAKY" => "><system-out>" ^ xml why ^ "</system-out></testcase>\n"
            | "QUARANTINED" => "><skipped message=\"" ^ xml ("quarantined: " ^ why) ^ "\"/></testcase>\n"
-           | _ => "><failure type=\"" ^ v ^ "\" message=\"" ^ xml (case String.fields (fn c => c = #"\n") why of l :: _ => l | [] => why)
+           | _ => "><failure type=\"" ^ xml v ^ "\" message=\""
+                  ^ xml (case String.fields (fn c => c = #"\n") why of l :: _ => l | [] => why)
                   ^ "\">" ^ xml why ^ "</failure></testcase>\n")
       val failures = length (List.filter (fn (_, _, v, _, _) => not (List.exists (fn x => x = v) ["PASS", "SKIP", "ACCEPTED", "FLAKY", "QUARANTINED"])) tests)
       val skipped = length (List.filter (fn (_, _, v, _, _) => v = "SKIP" orelse v = "QUARANTINED") tests)
@@ -175,8 +188,11 @@ struct
 
   fun finish (r : report, {cpus, freed, keptBytes}) =
     let
-      val wall = Time.- (Runtime.clock (), #started r)
-      val busy = if Time.toReal wall > 0.0 then 100.0 * Time.toReal (!(#cpu r)) / (Time.toReal wall * real cpus) else 0.0
+      val wall = elapsed (Runtime.clock (), #started r)
+      val busy =
+        if Time.toReal wall > 0.0 andalso cpus > 0
+        then 100.0 * Time.toReal (!(#cpu r)) / (Time.toReal wall * real cpus)
+        else 0.0
       val counts = String.concatWith ", " (List.map (fn (v, n) => Int.toString n ^ " " ^ v) (StringMap.toList (!(#counts r))))
       (* a run that was interrupted did not pass, whatever it ran *)
       val incomplete = !(#done r) < #total r
@@ -184,7 +200,7 @@ struct
       val slowest = String.concatWith ", " (List.map (fn (w, p) => p ^ " " ^ seconds w ^ " s") (!(#slowest r)))
       val result = "RESULT: " ^ (if ok then "PASS" else if !(#failed r) = 0 then "INCOMPLETE" else "FAIL") ^ " " ^ Int.toString (!(#done r)) ^ " of "
                    ^ Int.toString (#total r) ^ " tests (" ^ counts ^ "), " ^ seconds wall ^ " s wall, "
-                   ^ seconds (!(#cpu r)) ^ " s CPU (" ^ Real.fmt (StringCvt.FIX (SOME 0)) busy ^ "% of "
+                   ^ seconds (!(#cpu r)) ^ " s CPU (" ^ fix (0, busy) ^ "% of "
                    ^ Int.toString cpus ^ ")"
       val summaryPath = OS.Path.concat (OS.Path.dir (#eventsPath r), "summary.md")
     in

@@ -125,8 +125,8 @@ struct
   fun interval (lo : real, hi : real, d : int) : t =
     (checkFiniteReal ("Bijector.interval.lo", lo);
      checkFiniteReal ("Bijector.interval.hi", hi);
-     if lo >= hi then
-       StatsError.fail (StatsError.InvalidInput, "Bijector.interval requires lo < hi")
+     if lo >= hi orelse not (Real.isFinite (hi - lo)) then
+       StatsError.fail (StatsError.InvalidInput, "Bijector.interval requires finite lo < hi with finite width")
      else ();
      checkDim ("Bijector.interval", d, 1);
      BInterval (lo, hi, d))
@@ -149,11 +149,17 @@ struct
 
   fun corrCholesky (k : int) : t =
     (checkDim ("Bijector.corrCholesky", k, 2);
-     BCorrCholesky k)
+     if IntInf.> (IntInf.* (IntInf.fromInt k, IntInf.fromInt k),
+                  IntInf.fromInt (#maxFeatures StatsLimits.default)) then
+       StatsError.fail (StatsError.LimitExceeded, "Bijector.corrCholesky matrix size exceeds maxFeatures limit")
+     else BCorrCholesky k)
 
   fun choleskyCov (k : int) : t =
     (checkDim ("Bijector.choleskyCov", k, 1);
-     BCholeskyCov k)
+     if IntInf.> (IntInf.* (IntInf.fromInt k, IntInf.fromInt k),
+                  IntInf.fromInt (#maxFeatures StatsLimits.default)) then
+       StatsError.fail (StatsError.LimitExceeded, "Bijector.choleskyCov matrix size exceeds maxFeatures limit")
+     else BCholeskyCov k)
 
   fun affine {shift : T.f64, scale : T.f64} : t =
     translateBoundary (fn () =>
@@ -199,15 +205,24 @@ struct
       StatsError.fail (StatsError.InvalidInput, "Bijector.block requires at least one named bijector")
     else
       let
-        fun checkNames ([], _, accU, accC) = (accU, accC)
+        val maxFeatI = IntInf.fromInt (#maxFeatures StatsLimits.default)
+        fun checkNames ([], _, accU, accC) = (IntInf.toInt accU, IntInf.toInt accC)
           | checkNames ((nm, b) :: rest, seen, accU, accC) =
               if nm = "" then
                 StatsError.fail (StatsError.InvalidInput, "Bijector.block names must be non-empty")
               else if List.exists (fn s => s = nm) seen then
                 StatsError.fail (StatsError.InvalidInput, "Bijector.block duplicate name: " ^ nm)
               else
-                checkNames (rest, nm :: seen, accU + unconstrainedDimRep b, accC + prodShape (constrainedShapeRep b))
-        val (totalU, totalC) = checkNames (named, [], 0, 0)
+                let
+                  val nextU = IntInf.+ (accU, IntInf.fromInt (unconstrainedDimRep b))
+                  val nextC = IntInf.+ (accC, IntInf.fromInt (prodShape (constrainedShapeRep b)))
+                in
+                  if IntInf.> (nextU, maxFeatI) orelse IntInf.> (nextC, maxFeatI) then
+                    StatsError.fail (StatsError.LimitExceeded, "Bijector.block total dimension exceeds maxFeatures limit")
+                  else
+                    checkNames (rest, nm :: seen, nextU, nextC)
+                end
+        val (totalU, totalC) = checkNames (named, [], IntInf.fromInt 0, IntInf.fromInt 0)
       in
         BBlock {totalU = totalU, totalC = totalC, items = named}
       end
@@ -246,7 +261,12 @@ struct
       | BInterval (lo, hi, d) =>
           let
             val w = hi - lo
-            val out = RealVector.tabulate (d, fn i => lo + w * Special.expit (RealVector.sub (uv, i)))
+            val out = RealVector.tabulate (d, fn i =>
+              let val ui = RealVector.sub (uv, i)
+              in
+                if ui >= 0.0 then hi - w * Special.expit (~ui)
+                else lo + w * Special.expit ui
+              end)
           in
             T.fromRealVector ([d], out)
           end
@@ -259,11 +279,13 @@ struct
               else
                 let
                   val shift = Math.ln (Real.fromInt (k - 1 - i))
-                  val zi = Special.expit (RealVector.sub (uv, i) - shift)
+                  val shifted = RealVector.sub (uv, i) - shift
+                  val zi = Special.expit shifted
+                  val omzi = Special.expit (~shifted)
                   val xi = rem * zi
                 in
                   RealArray.update (arr, i, xi);
-                  loop (i + 1, rem * (1.0 - zi))
+                  loop (i + 1, rem * omzi)
                 end
             val () = loop (0, 1.0)
           in
@@ -435,7 +457,6 @@ struct
           end
       | BInterval (lo, hi, d) =>
           let
-            val w = hi - lo
             val out = RealVector.tabulate (d, fn i =>
               let
                 val xi = RealVector.sub (xv, i)
@@ -443,8 +464,7 @@ struct
                 if xi <= lo orelse xi >= hi then
                   StatsError.fail (StatsError.InvalidInput, "Bijector.interval inverse requires lo < x < hi")
                 else
-                  let val p = (xi - lo) / w
-                  in Special.logit p end
+                  Math.ln (xi - lo) - Math.ln (hi - xi)
               end)
           in
             T.fromRealVector ([d], out)
@@ -474,13 +494,12 @@ struct
             val out = RealVector.tabulate (k - 1, fn i =>
               let
                 val xi = RealVector.sub (xv, i)
-                val ri = RealArray.sub (remArr, i)
-                val zi = xi / ri
+                val remNext = RealArray.sub (remArr, i + 1)
                 val shift = Math.ln (Real.fromInt (k - 1 - i))
               in
-                if zi <= 0.0 orelse zi >= 1.0 then
+                if xi <= 0.0 orelse remNext <= 0.0 then
                   StatsError.fail (StatsError.InvalidInput, "Bijector.stickBreaking inverse simplex out of interior")
-                else Special.logit zi + shift
+                else Math.ln xi - Math.ln remNext + shift
               end)
           in
             T.fromRealVector ([k - 1], out)
@@ -550,35 +569,47 @@ struct
                       StatsError.fail (StatsError.InvalidInput, "Bijector.corrCholesky inverse requires lower triangular matrix")
                     else chkUpper (j + 1)
                   val () = chkUpper (i + 1)
-                  fun rowSumSq (j, acc) =
-                    if j > i then acc
-                    else
-                      let val v = RealVector.sub (xv, i * k + j)
-                      in rowSumSq (j + 1, acc + v * v) end
-                  val rsq = rowSumSq (0, 0.0)
                   val lii = RealVector.sub (xv, i * k + i)
+                  val remSqArr = RealArray.array (i + 1, 0.0)
+                  val () = RealArray.update (remSqArr, i, lii * lii)
+                  fun buildRemSq j =
+                    if j < 0 then ()
+                    else
+                      let val lij = RealVector.sub (xv, i * k + j)
+                      in
+                        RealArray.update (remSqArr, j, lij * lij + RealArray.sub (remSqArr, j + 1));
+                        buildRemSq (j - 1)
+                      end
+                  val () = buildRemSq (i - 1)
+                  val rsq = RealArray.sub (remSqArr, 0)
                   val () =
                     if lii <= 0.0 orelse Real.abs (rsq - 1.0) > 1.0e~5 then
                       StatsError.fail (StatsError.InvalidInput, "Bijector.corrCholesky inverse requires unit-norm rows with L_ii > 0")
                     else ()
-                  fun fillCols (j, remSq, curIdx) =
+                  fun fillCols (j, curIdx) =
                     if j >= i then curIdx
                     else
                       let
                         val lij = RealVector.sub (xv, i * k + j)
-                        val rem = Math.sqrt (Real.max (0.0, remSq))
-                        val zij = if rem > 0.0 then lij / rem else 0.0
+                        val remSq = RealArray.sub (remSqArr, j)
+                        val remNextSq = RealArray.sub (remSqArr, j + 1)
+                        val rem = Math.sqrt remSq
+                        val absL = Real.abs lij
+                        val yij =
+                          if absL <= 0.5 * rem then
+                            atanhReal (lij / rem)
+                          else
+                            let val mag = Math.ln (rem + absL) - 0.5 * Math.ln remNextSq
+                            in if lij < 0.0 then ~mag else mag end
                         val () =
-                          if zij <= ~1.0 orelse zij >= 1.0 then
+                          if not (Real.isFinite yij) then
                             StatsError.fail (StatsError.InvalidInput, "Bijector.corrCholesky inverse partial correlation out of (-1, 1)")
                           else ()
-                        val yij = atanhReal zij
-                        val nextRemSq = remSq - lij * lij
                       in
                         RealArray.update (outArr, curIdx, yij);
-                        fillCols (j + 1, nextRemSq, curIdx + 1)
+                        fillCols (j + 1, curIdx + 1)
                       end
-                  val nextIdx = fillCols (0, 1.0, idx)
+                  val nextIdx = fillCols (0, idx)
                 in
                   processRow (i + 1, nextIdx)
                 end
@@ -856,6 +887,11 @@ struct
           end
       | BUnitVector _ =>
           let
+            val normP = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} pu)
+            val () =
+              if normP <= 0.0 orelse not (Real.isFinite normP) then
+                StatsError.fail (StatsError.InvalidInput, "Bijector.unitVector: zero or non-finite norm")
+              else ()
             val norm = A.sqrt (A.sum {axes = NONE, keepdims = false} (A.mul (u, u)))
           in
             A.divOp (u, norm)

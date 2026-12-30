@@ -20,8 +20,9 @@ struct
   fun modPos (x : real, m : real) : real =
     let
       val r = Real.rem (x, m)
+      val r' = if r < 0.0 then r + m else r
     in
-      if r < 0.0 then r + m else r
+      if r' >= m orelse Real.== (r', 0.0) then 0.0 else r'
     end
 
   fun mod360 (deg : real) : real = modPos (deg, 360.0)

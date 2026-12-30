@@ -569,13 +569,96 @@ struct
         fn () => ignore (UnitAutograd.gradTensor (fn v => v) xUT))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* Regression 1: exact 1/N linear conversion (35.0 cm -> 0.35 m bit-exact!) *)
+      val cm35 = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [35.0, 9.0]), SiUnits.centimeter)
+      val mExact = UnitTensor.convert (cm35, SiUnits.meter)
+      val mVals = Tensor.toList (UnitTensor.values mExact)
+      val f32Cm = UnitTensor.make (
+        Tensor.fromList TensorDtype.f32 ([1], [Real32.fromLarge IEEEReal.TO_NEAREST 35.0]),
+        SiUnits.centimeter)
+      val f32M = UnitTensor.convertF32 (f32Cm, SiUnits.meter)
+
+      (* Regression 2: odd-denominator powRat on negative values ((~8 m^3)^(1/3) = ~2 m, ^(2/3) = 4 m^2) *)
+      val negVol = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [~8.0, ~27.0]), Unit.pow (SiUnits.meter, 3))
+      val cbrtNeg = UnitTensor.powRat (negVol, Rational.make (1, 3))
+      val pow23Neg = UnitTensor.powRat (negVol, Rational.make (2, 3))
+
+      (* Regression 3: logarithmic dBm quantity rejected by UnitAutograd entry points *)
+      val dbmQty = Quantity.make (10.0, SiUnits.dBm)
+
+      (* Regression 4: NaN/Inf rejected in dualScale/hyperScale/dualSqrt/dualLn/hyperSqrt/hyperLn *)
+      val dOne = UnitAutograd.dualVar (Quantity.make (1.0, Unit.dimensionless))
+      val hOne = UnitAutograd.hyperConst (Quantity.make (1.0, Unit.dimensionless))
+      val nanVal = 0.0 / 0.0
+      val infVal = 1.0 / 0.0
+      val dOverflow = UnitAutograd.dualPow (UnitAutograd.dualConst (Quantity.make (1.0e200, Unit.dimensionless)), 2)
+      val hOverflow = UnitAutograd.hyperPow (UnitAutograd.hyperConst (Quantity.make (1.0e200, Unit.dimensionless)), 2)
+
+      (* Regression 5: empty tensor mean/sum/norm & 0x0 det *)
+      val emptyM = UnitTensor.make (Tensor.zeros TensorDtype.f64 [0], SiUnits.meter)
+      val sumEmpty = UnitTensor.sum emptyM
+      val normEmpty = UnitTensor.norm (emptyM, Tensor.NormL2)
+      val det0 = UnitTensor.det (UnitTensor.make (Tensor.zeros TensorDtype.f64 [0, 0], SiUnits.meter))
+
+      (* Regression 6: constant loss in gradTensor yields zero gradient with exact unit *)
+      val xVec = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [3.0, 4.0]), SiUnits.meter)
+      val constLoss = UnitTensor.fromScalar (Quantity.make (5.0, SiUnits.joule))
+      val {loss = cLoss, grad = cGrad} =
+        UnitAutograd.gradTensor (fn _ => UnitAutograd.varConst constLoss) xVec
+    in
+      check ("convert 35 cm -> 0.35 m is bit-exact via exact division",
+        Real.== (List.nth (mVals, 0), 0.35)
+        andalso Real.== (List.nth (mVals, 1), 0.09)
+        andalso Real32.== (Tensor.item (UnitTensor.values f32M), Real32.fromLarge IEEEReal.TO_NEAREST 0.35));
+      check ("powRat handles negative values for odd denominators (1/3 and 2/3)",
+        approxList (1e~12, Tensor.toList (UnitTensor.values cbrtNeg), [~2.0, ~3.0])
+        andalso Dimension.equal (UnitTensor.dimension cbrtNeg, Dimension.length)
+        andalso approxList (1e~12, Tensor.toList (UnitTensor.values pow23Neg), [4.0, 9.0])
+        andalso Dimension.equal (UnitTensor.dimension pow23Neg, Dimension.area));
+      check ("empty tensor sum/norm = 0 and 0x0 det = 1 dimensionless",
+        Real.== (Quantity.value sumEmpty, 0.0)
+        andalso Real.== (Quantity.value normEmpty, 0.0)
+        andalso Real.== (Quantity.value det0, 1.0)
+        andalso Dimension.isPlainDimensionless (Quantity.dimension det0));
+      check ("gradTensor with constant loss gives zero gradient with J/m unit",
+        approx (1e~12, Quantity.value cLoss, 5.0)
+        andalso approxList (1e~12, Tensor.toList (UnitTensor.values cGrad), [0.0, 0.0])
+        andalso Dimension.compatible (UnitTensor.dimension cGrad, Dimension.force));
+
+      Expect.raises ("UnitTensor.mean rejects empty tensor", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitTensor.mean emptyM));
+      Expect.raises ("dualVar rejects logarithmic dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitAutograd.dualVar dbmQty));
+      Expect.raises ("dualConst rejects logarithmic dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitAutograd.dualConst dbmQty));
+      Expect.raises ("hyperConst rejects logarithmic dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitAutograd.hyperConst dbmQty));
+      Expect.raises ("hyperDiff2 rejects logarithmic dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitAutograd.hyperDiff2 (fn (a, _) => a) (dbmQty, Quantity.make (1.0, SiUnits.meter))));
+      Expect.raises ("dualScale rejects NaN", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.dualScale (nanVal, dOne)));
+      Expect.raises ("hyperScale rejects Inf", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.hyperScale (infVal, hOne)));
+      Expect.raises ("dualSqrt rejects non-finite primal", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.dualSqrt dOverflow));
+      Expect.raises ("dualLn rejects non-finite primal", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.dualLn dOverflow));
+      Expect.raises ("hyperSqrt rejects non-finite primal", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.hyperSqrt hOverflow));
+      Expect.raises ("hyperLn rejects non-finite primal", isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitAutograd.hyperLn hOverflow))
+    end
+
   val suite = Test.describe "units/tensor" [
     Test.it "UnitTensor core, conversions, views" testUnitTensorCoreAndViews,
     Test.it "UnitTensor broadcast & elementary" testUnitTensorBroadcastAndElem,
     Test.it "UnitTensor linear algebra & eigen" testUnitTensorLinalg,
     Test.it "UnitAutograd forward dual" testUnitAutogradDual,
     Test.it "UnitAutograd hyper-dual" testUnitAutogradHyper,
-    Test.it "UnitAutograd reverse tape" testUnitAutogradReverse
+    Test.it "UnitAutograd reverse tape" testUnitAutogradReverse,
+    Test.it "audit regressions (exact 1/N, odd-root powRat, log/NaN AD)" testAuditRegressions
   ]
 end
 

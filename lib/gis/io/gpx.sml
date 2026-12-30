@@ -189,34 +189,67 @@ struct
           mapped
       end
 
+  fun isAllDigits (s : string, i : int, stop : int) : bool =
+    i < stop andalso
+    let fun loop k = k >= stop orelse (Char.isDigit (String.sub (s, k)) andalso loop (k + 1))
+    in loop i end
+
   fun parseRealStrict (label : string, raw : string) : real =
     let
       val s = Ascii.trim raw
       val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDig i = if dig i then skipDig (i + 1) else i
     in
       if n = 0 then failFmtDet ("empty numeric value", label)
       else
         let
-          val hasTilde =
-            let
-              fun loop i =
-                if i >= n then false
-                else if String.sub (s, i) = #"~" then true
-                else loop (i + 1)
-            in
-              loop 0
-            end
-          val _ = if hasTilde then failFmtDet ("invalid '~' in numeric literal", label) else ()
-          val smlStr =
-            CharVector.tabulate (n, fn i =>
-              let val c = String.sub (s, i)
-              in if c = #"-" then #"~" else c end)
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val iIntEnd = skipDig i0
+          val hasInt = iIntEnd > i0
+          val (hasDot, iFracStart, iFracEnd) =
+            if iIntEnd < n andalso String.sub (s, iIntEnd) = #"." then
+              (true, iIntEnd + 1, skipDig (iIntEnd + 1))
+            else
+              (false, iIntEnd, iIntEnd)
+          val hasFrac = iFracEnd > iFracStart
         in
-          case Real.fromString smlStr of
-            NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
-          | SOME v =>
-              if Real.isFinite v then v
-              else failFmtDet ("non-finite numeric value", label)
+          if not hasInt andalso not hasFrac then
+            failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, iIntEnd - i0) else "0"
+              val fracPart =
+                if hasDot then
+                  "." ^ (if hasFrac then String.substring (s, iFracStart, iFracEnd - iFracStart) else "0")
+                else ""
+              val expPart =
+                if iFracEnd = n then ""
+                else if String.sub (s, iFracEnd) = #"e" orelse String.sub (s, iFracEnd) = #"E" then
+                  let
+                    val (eNeg, eStart) =
+                      if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"-" then (true, iFracEnd + 2)
+                      else if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"+" then (false, iFracEnd + 2)
+                      else (false, iFracEnd + 1)
+                    val eEnd = skipDig eStart
+                  in
+                    if eEnd > eStart andalso eEnd = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (s, eStart, eEnd - eStart)
+                    else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+                  end
+                else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+              val smlStr = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+            in
+              case Real.scan Substring.getc (Substring.full smlStr) of
+                SOME (v, rest) =>
+                  if Substring.isEmpty rest andalso Real.isFinite v then v
+                  else failFmtDet ("non-finite numeric value", label)
+              | NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+            end
         end
     end
 
@@ -228,18 +261,23 @@ struct
       if n = 0 then failFmtDet ("empty integer value", label)
       else
         let
-          val smlStr =
-            if String.sub (s, 0) = #"~" then
-              failFmtDet ("invalid '~' in integer literal", label)
-            else if String.sub (s, 0) = #"-" then
-              "~" ^ String.extract (s, 1, NONE)
-            else if String.sub (s, 0) = #"+" then
-              String.extract (s, 1, NONE)
-            else s
+          val (neg, start) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
         in
-          case Int.fromString smlStr of
-            SOME v => v
-          | NONE => failFmtDet ("malformed integer value", label ^ ": " ^ s)
+          if not (isAllDigits (s, start, n)) then
+            failFmtDet ("malformed integer value", label ^ ": " ^ s)
+          else
+            let
+              val digits = String.extract (s, start, NONE)
+              val smlStr = if neg then "~" ^ digits else digits
+            in
+              case Int.fromString smlStr of
+                SOME v => v
+              | NONE => failFmtDet ("malformed integer value", label ^ ": " ^ s)
+            end
         end
         handle Overflow => failFmtDet ("integer overflow", label)
     end
@@ -403,6 +441,7 @@ struct
     in
       validateLatLon (minLat, minLon);
       validateLatLon (maxLat, maxLon);
+      if minLat > maxLat then failFmt "GPX <bounds> minlat exceeds maxlat" else ();
       {minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon}
     end
 
@@ -522,6 +561,9 @@ struct
 
   fun parseTrack (lim : L.limits, coordCount : int ref, partCount : int ref, ver : version) (elem : Xml.element) : track =
     let
+      val nextP = !partCount + 1
+      val () = L.checkParts (lim, nextP)
+      val () = partCount := nextP
       val segs = List.map (parseTrackSeg (lim, coordCount, partCount, ver)) (findChildrenLocal (elem, "trkseg"))
     in
       {name = childTextOpt (elem, "name"),
@@ -891,14 +933,19 @@ struct
         case #m c of
           NONE => NONE
         | SOME secs =>
-            if not (Real.isFinite secs) then
-              failFmt "non-finite M timestamp in GeoGeom coordinate"
-            else
-              let
-                val ms = Real.toLargeInt IEEEReal.TO_NEAREST (secs * 1000.0)
-              in
-                SOME (DateTime.instantFromEpochMillis ms)
-              end
+            let val scaled = secs * 1000.0 in
+              if not (Real.isFinite secs) orelse not (Real.isFinite scaled) then
+                failFmt "non-finite M timestamp in GeoGeom coordinate"
+              else
+                let
+                  val ms =
+                    Real.toLargeInt IEEEReal.TO_NEAREST scaled
+                    handle Overflow => failFmt "M timestamp out of range in GeoGeom coordinate"
+                in
+                  SOME (DateTime.instantFromEpochMillis ms
+                    handle CivilDate.CalendarError msg => failFmtDet ("invalid M timestamp", msg))
+                end
+            end
     in
       {lat = lat,
        lon = lon,

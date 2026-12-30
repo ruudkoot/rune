@@ -175,12 +175,82 @@ struct
              | _ => false)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. <use> -> <symbol> with width=0 or negative width produces EmptyBox *)
+      val dUseZeroSym =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+          "<defs><symbol id=\"s1\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></symbol></defs>",
+          "<use href=\"#s1\" width=\"0\" height=\"10\"/>",
+          "</svg>"
+        ])
+      val dUseNegSym =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+          "<defs><symbol id=\"s1\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></symbol></defs>",
+          "<use href=\"#s1\" width=\"-5\" height=\"10\"/>",
+          "</svg>"
+        ])
+
+      (* 2. <use> -> nested <svg> overrides width/height *)
+      val dUseSvg =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+          "<defs><svg id=\"inner\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg></defs>",
+          "<use href=\"#inner\" x=\"5\" y=\"10\" width=\"40\" height=\"20\"/>",
+          "</svg>"
+        ])
+      val dUseSvgZero =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+          "<defs><svg id=\"inner\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg></defs>",
+          "<use href=\"#inner\" width=\"0\" height=\"20\"/>",
+          "</svg>"
+        ])
+
+      (* 3. fitViewBox rejects NaN and +inf padding *)
+      val baseDoc =
+        SvgBuild.doc {width = 50.0, height = 50.0} [
+          SvgBuild.rect [] {x = 1.0, y = 2.0, width = 10.0, height = 20.0}
+        ]
+      val nanRejected =
+        (ignore (SvgEdit.fitViewBox {padding = 0.0 / 0.0, config = SvgEdit.defaultBoundsConfig} baseDoc); false)
+        handle Svg.SvgError {code = "NON-FINITE-NUMBER", ...} => true
+      val infRejected =
+        (ignore (SvgEdit.fitViewBox {padding = Real.posInf, config = SvgEdit.defaultBoundsConfig} baseDoc); false)
+        handle Svg.SvgError {code = "NON-FINITE-NUMBER", ...} => true
+
+      (* 4. 1600-deep <g> tree computes exact bounds iteratively *)
+      fun buildDeepG (0, acc) = acc
+        | buildDeepG (k, acc) =
+            buildDeepG (k - 1, Svg.Group {common = Svg.emptyCommon, children = [acc]})
+      val deepDoc =
+        SvgBuild.doc {width = 100.0, height = 100.0} [
+          buildDeepG (1600, SvgBuild.rect [] {x = 3.0, y = 4.0, width = 10.0, height = 20.0})
+        ]
+    in
+      check ("<use> to <symbol> with width=0 returns EmptyBox",
+             case SvgEdit.bounds dUseZeroSym of Geom2d.EmptyBox => true | Geom2d.Box _ => false);
+      check ("<use> to <symbol> with negative width returns EmptyBox",
+             case SvgEdit.bounds dUseNegSym of Geom2d.EmptyBox => true | Geom2d.Box _ => false);
+      checkBox ("<use> to nested <svg> overrides width/height (xMidYMid meet scales 10x10 into 40x20 -> 20x20 centered at x=15..35)",
+                1.0e~9, SvgEdit.bounds dUseSvg, 15.0, 10.0, 35.0, 30.0);
+      check ("<use> to nested <svg> with width=0 returns EmptyBox",
+             case SvgEdit.bounds dUseSvgZero of Geom2d.EmptyBox => true | Geom2d.Box _ => false);
+      check ("fitViewBox rejects NaN padding", nanRejected);
+      check ("fitViewBox rejects +inf padding", infRejected);
+      checkBox ("1600-deep <g> tree bounds matches leaf rect",
+                1.0e~9, SvgEdit.bounds deepDoc, 3.0, 4.0, 13.0, 24.0)
+    end
+
   val tests =
     Test.describe "svg/bounds"
       [Test.it "exact-transformed-curves" testExactTransformedCurves,
        Test.it "stroke-and-nested-viewbox" testStrokeAndNestedViewBox,
        Test.it "non-rendered-use-cycles-and-bomb" testNonRenderedUseCyclesAndBomb,
-       Test.it "text-measurer-and-fit-viewbox" testTextMeasurerAndFitViewBox]
+       Test.it "text-measurer-and-fit-viewbox" testTextMeasurerAndFitViewBox,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SvgBoundsTestsMain = Main (struct val name = "svg/bounds" val tests = SvgBoundsTests.tests end)

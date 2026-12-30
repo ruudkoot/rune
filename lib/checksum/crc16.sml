@@ -1,5 +1,6 @@
 (* 16-bit CRC-16 checksums:
-   - Crc16Ibm: CRC-16-IBM/ARC/MODBUS (reflected 0xA001, init 0, Check = 0xBB3D)
+   - Crc16Ibm: CRC-16-IBM/ARC/LHA (reflected 0xA001, init 0, Check = 0xBB3D;
+     MODBUS uses the same polynomial with initial state 0xFFFF, Check = 0x4B37)
    - Crc16Ccitt: CRC-16-CCITT/XMODEM (MSB-first 0x1021, init 0, Check = 0x31C3)
    - Crc16Buypass: CRC-16-BUYPASS/UMTS/FLAC (MSB-first 0x8005, init 0, Check = 0xFEE8) *)
 
@@ -28,19 +29,26 @@ struct
 
   fun updateByte (crc : value, b : Word8.word) : value =
     let
+      val c = Word32.andb (crc, 0wxFFFF)
       val bw = Word32.fromInt (Word8.toInt b)
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (crc, bw), 0wxFF))
+      val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
     in
-      Word32.andb (Word32.xorb (Word32.>> (crc, 0w8), Vector.sub (table, idx)), 0wxFFFF)
+      Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx))
     end
 
   fun updateSlice (crc0 : value, sl : Word8VectorSlice.slice) : value =
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Vector.sub (v, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
+          in
+            lp (i + 1, Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end
@@ -52,9 +60,15 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Array.sub (arr, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
+          in
+            lp (i + 1, Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end
@@ -96,19 +110,26 @@ struct
 
   fun updateByte (crc : value, b : Word8.word) : value =
     let
+      val c = Word32.andb (crc, 0wxFFFF)
       val bw = Word32.fromInt (Word8.toInt b)
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w8), bw), 0wxFF))
+      val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
     in
-      Word32.andb (Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table, idx)), 0wxFFFF)
+      Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx))
     end
 
   fun updateSlice (crc0 : value, sl : Word8VectorSlice.slice) : value =
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Vector.sub (v, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
+          in
+            lp (i + 1, Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end
@@ -120,9 +141,15 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Array.sub (arr, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
+          in
+            lp (i + 1, Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end
@@ -164,19 +191,26 @@ struct
 
   fun updateByte (crc : value, b : Word8.word) : value =
     let
+      val c = Word32.andb (crc, 0wxFFFF)
       val bw = Word32.fromInt (Word8.toInt b)
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w8), bw), 0wxFF))
+      val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
     in
-      Word32.andb (Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table, idx)), 0wxFFFF)
+      Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx))
     end
 
   fun updateSlice (crc0 : value, sl : Word8VectorSlice.slice) : value =
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Vector.sub (v, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
+          in
+            lp (i + 1, Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end
@@ -188,9 +222,15 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun lp (i, crc) =
-        if i >= stop then crc
-        else lp (i + 1, updateByte (crc, Word8Array.sub (arr, i)))
+      fun lp (i, c) =
+        if i >= stop then c
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w8), bw))
+          in
+            lp (i + 1, Word32.xorb (Word32.<< (Word32.andb (c, 0wxFF), 0w8), Vector.sub (table, idx)))
+          end
     in
       lp (start, Word32.andb (crc0, 0wxFFFF))
     end

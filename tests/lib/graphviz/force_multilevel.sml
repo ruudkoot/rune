@@ -290,12 +290,64 @@ struct
         limRaised)
     end
 
+  fun testMultilevelOverflowHardeningAndManyClusters () =
+    let
+      val g = mkCycle 10
+      val base = GF.defaultOptions
+      val extremeSfdpOpts : GF.options = {
+        algorithm = GF.YifanHuSfdp,
+        maxIterations = 25,
+        tol = #tol base, seed = #seed base, edgeWeight = #edgeWeight base,
+        defaultNodeSize = #defaultNodeSize base, defaultNodeShape = #defaultNodeShape base,
+        nodeSize = #nodeSize base, nodeShape = #nodeShape base,
+        initialPositions = NONE, warmStart = NONE,
+        pinned = fn _ => false, pinnedPositions = [], hierarchy = NONE,
+        limits = GraphVizLimits.defaultLimits,
+        stress = #stress base, pivotMds = #pivotMds base, cola = #cola base,
+        spectral = #spectral base, fr = #fr base,
+        sfdp = {
+          idealLengthPt = 50.0,
+          coarsenTargetNodes = 2,
+          coarsenMaxLevels = 500,
+          barnesHutTheta = 0.8,
+          repulsionExponent = 300.0,
+          adaptiveStep = 0.9,
+          stepFactor = 1.0
+        },
+        fmmm = #fmmm base, forceAtlas2 = #forceAtlas2 base,
+        openOrd = #openOrd base, clusterOrganic = #clusterOrganic base
+      }
+      val laySfdp = GF.layout extremeSfdpOpts g
+
+      (* 140 clusters (> 128 threshold) exercises Barnes-Hut + X-sweep cluster repulsion path *)
+      val nClus = 140
+      val gClus = Graph.fromEdges Graph.Undirected {
+        nodes = List.tabulate (nClus, fn i => i),
+        edges = List.tabulate (nClus - 1, fn i => (i, i + 1, ()))
+      }
+      val hMany = GraphHierarchy.fromParentArray {
+        clusterCount = nClus + 1,
+        clusterParents = Vector.tabulate (nClus + 1, fn c => if c = 0 then NONE else SOME 0),
+        nodeClusters = Vector.tabulate (nClus, fn i => i + 1)
+      }
+      val optsMany = withOverrides (GF.ClusterOrganic, 12, true, true, NONE, NONE, [], SOME hMany, GraphVizLimits.defaultLimits)
+      val layMany = GF.layout optsMany gClus
+    in
+      check ("YifanHuSfdp clamps extreme repulsionExponent and coarsenMaxLevels without NaN/Inf",
+        allFiniteLayout laySfdp andalso Vector.length (#nodes laySfdp) = 10);
+      check ("ClusterOrganic handles > 128 clusters cleanly via Barnes-Hut and sweep-line separation",
+        allFiniteLayout layMany
+        andalso Vector.length (#nodes layMany) = nClus
+        andalso Vector.length (#clusters layMany) = nClus + 1)
+    end
+
   val tests =
     Test.describe "graphviz/force-multilevel"
       [Test.it "fr-and-multilevel" testFrAndMultilevel,
        Test.it "openord-stages-and-clustering" testOpenOrdStagesAndClustering,
        Test.it "cluster-aware-organic" testClusterAwareOrganic,
-       Test.it "steppable-pinning-coincident-and-limits" testSteppablePinningCoincidentAndLimits]
+       Test.it "steppable-pinning-coincident-and-limits" testSteppablePinningCoincidentAndLimits,
+       Test.it "multilevel-overflow-hardening-and-many-clusters" testMultilevelOverflowHardeningAndManyClusters]
 end
 
 structure GraphForceMultilevelTestsMain =

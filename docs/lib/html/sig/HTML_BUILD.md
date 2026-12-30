@@ -659,7 +659,8 @@ val comment : string -> Html.node
 
 `comment text` constructs an HTML comment node.
 
-Raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) if `text` contains `-->` or `--!>`.
+Raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) if `text` starts with `>` or `->`, contains
+`<!--`, `-->`, or `--!>`, or ends with `<!-`.
 
 ### <a name="val-processinginstruction"></a>`processingInstruction`
 

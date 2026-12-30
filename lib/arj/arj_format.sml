@@ -347,9 +347,20 @@ struct
   val ownerNumId  : Word8.word = 0wx6F (* 'o' *)
   val os2EaId     : Word8.word = 0wx45 (* 'E' *)
 
+  val maxU32 : IntInf.int = Word32.toLargeInt 0wxFFFFFFFF
+  val zeroInf : IntInf.int = IntInf.fromInt 0
+
+  fun checkU32 (label : string, v : IntInf.int) : Word32.word =
+    if IntInf.< (v, zeroInf) orelse IntInf.> (v, maxU32) then
+      raise Fail ("ArjFormat: " ^ label ^ " out of 32-bit unsigned range")
+    else Word32.fromLargeInt v
+
   fun encodeUxBlock (uxId : int, payload : Word8Vector.vector) : Word8Vector.vector =
     let
       val n = Word8Vector.length payload
+      val () =
+        if n > 65535 then raise Fail "ArjFormat: UNIX special payload exceeds 65535 bytes"
+        else ()
       val out = ByteBuf.new (n + 3)
       val idShifted = Word8.<< (Word8.fromInt uxId, 0w5)
       val () =
@@ -415,7 +426,9 @@ struct
           val uxId = Word8.toInt (Word8.>> (b0, 0w5))
           val sz0 = Word8.toInt (Word8.andb (b0, 0w31))
           val (dOff, dLen) =
-            if sz0 = 31 andalso n >= 3 then (3, Binary.getU16LE (payload, 1))
+            if sz0 = 31 then
+              if n >= 3 then (3, Binary.getU16LE (payload, 1))
+              else (n + 1, 0)
             else (1, sz0)
         in
           if dOff + dLen <= n then
@@ -542,6 +555,10 @@ struct
       val firstHdrSz =
         let val base = Int.max (minFirstHeaderSize, #firstHeaderSize header)
         in Int.max (base, if base >= extendedMainFirstHeaderSize then 34 + Word8Vector.length extra else 30 + Word8Vector.length extra) end
+      val () =
+        if firstHdrSz > 255 then
+          raise Fail "ArjFormat: main header firstHeaderSize exceeds 255 bytes"
+        else ()
       val basic = ByteBuf.new (firstHdrSz + Word8Vector.length nameBytes + Word8Vector.length commBytes + 4)
       val () = ByteBuf.pushIntByte (basic, firstHdrSz)
       val () = ByteBuf.pushIntByte (basic, #archiverVer header)
@@ -553,8 +570,8 @@ struct
       val () = ByteBuf.pushByte (basic, #reserved header)
       val () = ByteBuf.pushU32LE (basic, #rawCreatedTime header)
       val () = ByteBuf.pushU32LE (basic, #rawModifiedTime header)
-      val () = ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#archiveSize header))
-      val () = ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#securityEnvelopePos header))
+      val () = ByteBuf.pushU32LE (basic, checkU32 ("archiveSize", #archiveSize header))
+      val () = ByteBuf.pushU32LE (basic, checkU32 ("securityEnvelopePos", #securityEnvelopePos header))
       val () = ByteBuf.pushU16LE (basic, #filespecPos header)
       val () = ByteBuf.pushU16LE (basic, #securityEnvelopeLen header)
       val () = ByteBuf.pushIntByte (basic, encryptionToCode (#encryption header))
@@ -576,6 +593,10 @@ struct
       val () = ByteBuf.pushBytes (basic, commBytes)
       val () = ByteBuf.pushIntByte (basic, 0)
       val basicVec = ByteBuf.toVector basic
+      val () =
+        if Word8Vector.length basicVec > maxBasicHeaderSize then
+          raise Fail "ArjFormat: encoded main basic header exceeds 2600 bytes"
+        else ()
       val crc = Crc32.compute basicVec
       val out = ByteBuf.new (4 + Word8Vector.length basicVec + 8)
       val () = ByteBuf.pushU16LE (out, headerId)
@@ -607,6 +628,10 @@ struct
           Int.max (34, 34 + Word8Vector.length extra)
         else
           Int.max (minFirstHeaderSize, 30 + Word8Vector.length extra)
+      val () =
+        if wantFirst > 255 then
+          raise Fail "ArjFormat: local header firstHeaderSize exceeds 255 bytes"
+        else ()
 
       fun encodeOptTime (dosOpt, utcOpt) : Word32.word =
         if isUnix then
@@ -634,8 +659,8 @@ struct
       val () = ByteBuf.pushIntByte (basic, fileTypeToCode (#fileType header))
       val () = ByteBuf.pushByte (basic, #passwordModifier header)
       val () = ByteBuf.pushU32LE (basic, #rawMtime header)
-      val () = ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#compressedSize header))
-      val () = ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#uncompressedSize header))
+      val () = ByteBuf.pushU32LE (basic, checkU32 ("compressedSize", #compressedSize header))
+      val () = ByteBuf.pushU32LE (basic, checkU32 ("uncompressedSize", #uncompressedSize header))
       val () = ByteBuf.pushU32LE (basic, #crc32 header)
       val () = ByteBuf.pushU16LE (basic, #filespecPos header)
       val () = ByteBuf.pushU16LE (basic, Word32.toInt (Word32.andb (#fileMode header, 0wxFFFF)))
@@ -643,13 +668,13 @@ struct
       val () = ByteBuf.pushIntByte (basic, #lastChapter header)
       val () =
         if wantFirst >= r9LocalFirstHeaderSize then
-          (ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#extFilePos header));
+          (ByteBuf.pushU32LE (basic, checkU32 ("extFilePos", #extFilePos header));
            ByteBuf.pushU32LE (basic, encodeOptTime (#atimeDos header, #atimeUtc header));
            ByteBuf.pushU32LE (basic, encodeOptTime (#ctimeDos header, #ctimeUtc header));
-           ByteBuf.pushU32LE (basic, Word32.fromLargeInt (Option.getOpt (#origSizeFull header, IntInf.fromInt 0)));
+           ByteBuf.pushU32LE (basic, checkU32 ("origSizeFull", Option.getOpt (#origSizeFull header, zeroInf)));
            ByteBuf.pushBytes (basic, extra))
-        else if wantFirst >= 34 andalso (#extFile (#flags header) orelse IntInf.> (#extFilePos header, 0)) then
-          (ByteBuf.pushU32LE (basic, Word32.fromLargeInt (#extFilePos header));
+        else if wantFirst >= 34 andalso (#extFile (#flags header) orelse IntInf.> (#extFilePos header, zeroInf)) then
+          (ByteBuf.pushU32LE (basic, checkU32 ("extFilePos", #extFilePos header));
            ByteBuf.pushBytes (basic, extra))
         else
           ByteBuf.pushBytes (basic, extra)
@@ -661,6 +686,10 @@ struct
       val () = ByteBuf.pushBytes (basic, commBytes)
       val () = ByteBuf.pushIntByte (basic, 0)
       val basicVec = ByteBuf.toVector basic
+      val () =
+        if Word8Vector.length basicVec > maxBasicHeaderSize then
+          raise Fail "ArjFormat: encoded local basic header exceeds 2600 bytes"
+        else ()
       val crc = Crc32.compute basicVec
       val out = ByteBuf.new (4 + Word8Vector.length basicVec + 8)
       val () = ByteBuf.pushU16LE (out, headerId)
@@ -674,7 +703,16 @@ struct
 
   fun parseMainHeaderBasic {basicBytes, headerCrc32, extendedHeaders, encodingOverride, textErrorMode} : main_header =
     let
+      val bLen = Word8Vector.length basicBytes
+      val () =
+        if bLen < minFirstHeaderSize + 2 orelse bLen > maxBasicHeaderSize then
+          raise Fail "ArjFormat: main basic header length out of bounds"
+        else ()
       val firstHdrSz = Word8.toInt (Word8Vector.sub (basicBytes, 0))
+      val () =
+        if firstHdrSz < minFirstHeaderSize orelse firstHdrSz > bLen - 2 then
+          raise Fail "ArjFormat: main firstHeaderSize out of bounds"
+        else ()
       val archVer = Word8.toInt (Word8Vector.sub (basicBytes, 1))
       val minVer = Word8.toInt (Word8Vector.sub (basicBytes, 2))
       val os = hostOsFromCode (Word8.toInt (Word8Vector.sub (basicBytes, 3)))
@@ -750,7 +788,16 @@ struct
   fun parseLocalHeaderBasic {basicBytes, headerCrc32, extendedHeaders, mainAnsiCodepage,
                              mainDualName, encodingOverride, textErrorMode} : local_header =
     let
+      val bLen = Word8Vector.length basicBytes
+      val () =
+        if bLen < minFirstHeaderSize + 2 orelse bLen > maxBasicHeaderSize then
+          raise Fail "ArjFormat: local basic header length out of bounds"
+        else ()
       val firstHdrSz = Word8.toInt (Word8Vector.sub (basicBytes, 0))
+      val () =
+        if firstHdrSz < minFirstHeaderSize orelse firstHdrSz > bLen - 2 then
+          raise Fail "ArjFormat: local firstHeaderSize out of bounds"
+        else ()
       val archVer = Word8.toInt (Word8Vector.sub (basicBytes, 1))
       val minVer = Word8.toInt (Word8Vector.sub (basicBytes, 2))
       val os = hostOsFromCode (Word8.toInt (Word8Vector.sub (basicBytes, 3)))

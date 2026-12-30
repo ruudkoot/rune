@@ -1,10 +1,11 @@
-(* ITU-T T.81 (SOF0, SOF1 8/12-bit, SOF2 Progressive decode and encode, SOF3
-   Lossless DPCM), JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14
-   (RGB, YCbCr, inverted CMYK, inverted YCCK) codec.
+(* ITU-T T.81 JPEG, JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14
+   image codec.
 
-   Provides O(1) header inspection, bounded decoding with pre-allocation limits,
-   scaled 63-bit integer Loeffler-Ligtenberg-Moschytz and IEEE-754 float 8x8
-   FDCT/IDCT, fancy triangle chroma upsampling, and 2-pass Annex K.2 16-bit
+   Supports SOF0 Baseline, SOF1 Extended 8/12-bit, SOF2 Progressive decode and
+   encode, and SOF3 Lossless DPCM across RGB, YCbCr, inverted CMYK, and inverted
+   YCCK. Provides O(1) header inspection, bounded decoding with pre-allocation
+   limits, scaled 63-bit integer Loeffler-Ligtenberg-Moschytz and IEEE-754 float
+   8x8 FDCT/IDCT, fancy triangle chroma upsampling, and 2-pass Annex K.2 16-bit
    length-limited optimal Huffman coding.
 
    Area: Graphics *)
@@ -249,7 +250,9 @@ sig
   (* `writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
   val writeAtomicWith : encode_options -> string -> Image.t -> unit
 
-  (* `updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f` without decoding or re-encoding DCT coefficients or Huffman scan data.
+  (* `updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f`.
+
+     Rewrites metadata segments losslessly without decoding or re-encoding DCT coefficients or Huffman scan data.
 
      Raises: `JpegError` if `bytes` has invalid header markers or the updated metadata exceeds marker segment limits.
 

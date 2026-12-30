@@ -109,7 +109,9 @@ sig
   (* `setMetadata ed (name, patch)` queues updating metadata on `name` (raw copy when compression method is unchanged). *)
   val setMetadata : editor -> string * metadata_patch -> unit
 
-  (* `setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name`'s raw compressed bytes without decompressing (mirroring `arj g`). *)
+  (* `setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name` raw without decompressing.
+
+     Mirrors `arj g` semantics. *)
   val setEncryption : editor -> {
     name : string,
     oldPassword : string option,

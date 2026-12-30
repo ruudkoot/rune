@@ -151,11 +151,96 @@ struct
         serXml = "<a/>|<b/>")
     end
 
+  fun testPrologValidationAndModuleIsolation () =
+    let
+      val cModSrc =
+        "module namespace c = \"urn:demo:c\"; " ^
+        "declare function c:base() as xs:integer { 10 };"
+      val aModSrc =
+        "module namespace a = \"urn:demo:a\"; " ^
+        "import module namespace c = \"urn:demo:c\"; " ^
+        "declare function a:val() as xs:integer { c:base() + 5 };"
+      val bModSrc =
+        "module namespace b = \"urn:demo:b\"; " ^
+        "import module namespace c = \"urn:demo:c\"; " ^
+        "declare function b:val() as xs:integer { c:base() + 5 };"
+
+      val cycASrc =
+        "module namespace ca = \"urn:cyc:a\"; " ^
+        "import module namespace cb = \"urn:cyc:b\"; " ^
+        "declare function ca:even($n as xs:integer) as xs:boolean { if ($n eq 0) then true() else cb:odd($n - 1) };"
+      val cycBSrc =
+        "module namespace cb = \"urn:cyc:b\"; " ^
+        "import module namespace ca = \"urn:cyc:a\"; " ^
+        "declare function cb:odd($n as xs:integer) as xs:boolean { if ($n eq 0) then false() else ca:even($n - 1) };"
+
+      val isoModSrc =
+        "module namespace iso = \"urn:demo:iso\"; " ^
+        "declare namespace priv = \"urn:demo:priv\"; " ^
+        "declare base-uri \"https://lib.example/iso.xqm\"; " ^
+        "declare function iso:make() as element() { element { 'priv:item' } { static-base-uri() } };"
+
+      val badCtxModSrc =
+        "module namespace bc = \"urn:demo:badctx\"; " ^
+        "declare context item := 1;"
+
+      fun resolver (targetNs, _) =
+        if targetNs = "urn:demo:c" then SOME cModSrc
+        else if targetNs = "urn:demo:a" then SOME aModSrc
+        else if targetNs = "urn:demo:b" then SOME bModSrc
+        else if targetNs = "urn:cyc:a" then SOME cycASrc
+        else if targetNs = "urn:cyc:b" then SOME cycBSrc
+        else if targetNs = "urn:demo:iso" then SOME isoModSrc
+        else if targetNs = "urn:demo:badctx" then SOME badCtxModSrc
+        else NONE
+
+      val cfg = XQuery.withModuleResolver resolver XQuery.defaultConfig
+      val doc = Xdm.fromDocument (Xml.parse "<r>ok</r>")
+      val dcDoc = XPath.withContextItem (Xdm.Node doc) XPath.defaultDynamic
+    in
+      expectError ("declare namespace p = '' unbinds prefix p (XPST0081)",
+        cfg, XPath.defaultDynamic, "declare namespace p = \"\"; <p:a/>", "XPST0081");
+      expectError ("declare namespace xml to wrong URI raises XQST0070",
+        cfg, XPath.defaultDynamic, "declare namespace xml = \"urn:bad\"; 1", "XQST0070");
+      expectError ("declare default element namespace to xmlns URI raises XQST0070",
+        cfg, XPath.defaultDynamic, "declare default element namespace \"http://www.w3.org/2000/xmlns/\"; 1", "XQST0070");
+      expectError ("duplicate default element namespace raises XQST0066",
+        cfg, XPath.defaultDynamic, "declare default element namespace \"urn:a\"; declare default element namespace \"urn:b\"; 1", "XQST0066");
+      expectError ("duplicate boundary-space declaration raises XQST0068",
+        cfg, XPath.defaultDynamic, "declare boundary-space preserve; declare boundary-space strip; 1", "XQST0068");
+      expectError ("duplicate namespace prefix declaration raises XQST0033",
+        cfg, XPath.defaultDynamic, "declare namespace a = \"urn:a\"; declare namespace a = \"urn:b\"; 1", "XQST0033");
+      expectError ("duplicate module import target namespace raises XQST0047",
+        cfg, XPath.defaultDynamic, "import module namespace m1 = \"urn:demo:c\"; import module namespace m2 = \"urn:demo:c\"; 1", "XQST0047");
+      expectError ("context item value in library module raises XQST0113",
+        cfg, XPath.defaultDynamic, "import module namespace bc = \"urn:demo:badctx\"; 1", "XQST0113");
+      check ("diamond module import (A, B -> C) loads cleanly once",
+        evalStrCfg (cfg, XPath.defaultDynamic,
+          "import module namespace a = \"urn:demo:a\"; " ^
+          "import module namespace b = \"urn:demo:b\"; " ^
+          "a:val() + b:val()") = "30");
+      check ("circular module import (A <-> B) terminates and supports mutual recursion",
+        evalStrCfg (cfg, XPath.defaultDynamic,
+          "import module namespace ca = \"urn:cyc:a\"; ca:even(6)") = "true");
+      check ("library module preserves isolated namespaces and static-base-uri",
+        evalStrCfg (cfg, XPath.defaultDynamic,
+          "import module namespace iso = \"urn:demo:iso\"; " ^
+          "let $e := iso:make() return namespace-uri($e) || '|' || local-name($e) || '|' || string($e)") =
+          "urn:demo:priv|item|https://lib.example/iso.xqm");
+      expectError ("focus is absent inside user function body (XPDY0002 on '.')",
+        cfg, dcDoc, "declare function local:f() { . }; local:f()", "XPDY0002");
+      expectError ("focus is absent inside user function body (XPDY0002 on position())",
+        cfg, dcDoc, "declare function local:g() { position() }; local:g()", "XPDY0002");
+      expectError ("focus is absent inside inline function body (XPDY0002)",
+        cfg, dcDoc, "(function() { . })()", "XPDY0002")
+    end
+
   val tests =
     Test.describe "xquery/modules"
       [Test.it "prolog-and-mutual-recursion" testPrologAndMutualRecursion,
        Test.it "library-modules-and-visibility" testLibraryModulesAndVisibility,
-       Test.it "serialization-options" testSerializationOptions]
+       Test.it "serialization-options" testSerializationOptions,
+       Test.it "prolog-validation-and-module-isolation" testPrologValidationAndModuleIsolation]
 end
 
 structure XQueryModulesTestsMain = Main (struct val name = "xquery/modules" val tests = XQueryModulesTests.tests end)

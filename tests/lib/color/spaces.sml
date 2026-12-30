@@ -216,13 +216,57 @@ struct
              andalso Color.toHex (Color.bestTextColor yellow) = "#000000")
     end
 
+  fun numericEdgeCases () =
+    let
+      val nanVal = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val negInf = ~1.0 / 0.0
+      (* Catastrophic cancellation near l=0 and l=1 in toHsl *)
+      val tinyRed = Color.fromSrgb {r = 1e~17, g = 0.0, b = 0.0, a = 1.0}
+      val nearWhite = Color.fromSrgb {r = 1.0, g = 1.0, b = 1.0 - 1.1102230246251565e~16, a = 1.0}
+      val hTiny = Color.toHsl tinyRed
+      val hNearW = Color.toHsl nearWhite
+      (* Overflow-safe fromHwb with huge w and b *)
+      val hugeHwb = Color.fromHwb {h = 0.0, w = 1e308, b = 1e308, a = 1.0}
+      val hugeHwbS = Color.toSrgb hugeHwb
+      (* Negative zero normalization *)
+      val negZero = Color.fromSrgb {r = ~0.0, g = ~0.0, b = ~0.0, a = ~0.0}
+      val negZeroS = Color.toSrgb negZero
+      (* Overflow-safe LCH / Oklch chroma on extreme extended sRGB *)
+      val extreme = Color.fromSrgb {r = 1e100, g = 0.0, b = 0.0, a = 1.0}
+      val exLch = Color.toLch extreme
+      val exOk = Color.toOklch extreme
+    in
+      check ("toHsl tiny red saturation = 1.0 (no cancellation near l=0)",
+             near 1e~12 (#s hTiny, 1.0) andalso nearHue 1e~9 (#h hTiny, 0.0));
+      check ("toHsl near-white saturation = 1.0 (no cancellation near l=1)",
+             near 1e~12 (#s hNearW, 1.0) andalso nearHue 1e~9 (#h hNearW, 60.0));
+      check ("fromHwb huge w=1e308, b=1e308 produces mid-gray 0.5",
+             near 1e~12 (#r hugeHwbS, 0.5)
+             andalso near 1e~12 (#g hugeHwbS, 0.5)
+             andalso near 1e~12 (#b hugeHwbS, 0.5));
+      check ("withAlpha clamps +inf to 1.0, -inf and NaN to 0.0",
+             Real.== (Color.alpha (Color.withAlpha posInf Color.black), 1.0)
+             andalso Real.== (Color.alpha (Color.withAlpha negInf Color.white), 0.0)
+             andalso Real.== (Color.alpha (Color.withAlpha nanVal Color.white), 0.0));
+      check ("fromSrgb normalizes -0.0 to +0.0",
+             not (Real.signBit (#r negZeroS))
+             andalso not (Real.signBit (#g negZeroS))
+             andalso not (Real.signBit (#b negZeroS))
+             andalso not (Real.signBit (#a negZeroS)));
+      check ("toLch/toOklch stay finite on extreme extended sRGB",
+             Real.isFinite (#l exLch) andalso Real.isFinite (#c exLch) andalso Real.isFinite (#h exLch)
+             andalso Real.isFinite (#l exOk) andalso Real.isFinite (#c exOk) andalso Real.isFinite (#h exOk))
+    end
+
   val tests =
     Test.describe "color/spaces"
       [Test.it "srgb-and-linear" srgbAndLinear,
        Test.it "hsl-and-hwb" hslAndHwb,
        Test.it "xyz-lab-lch" xyzLabLch,
        Test.it "oklab-oklch-cmyk" oklabOklchCmyk,
-       Test.it "wcag-contrast" wcagContrast]
+       Test.it "wcag-contrast" wcagContrast,
+       Test.it "numeric-edge-cases" numericEdgeCases]
 end
 
 structure ColorSpacesTestsMain =

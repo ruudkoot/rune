@@ -13,12 +13,16 @@ struct
   structure C = NnContext
   structure PT = ParamTree
   structure B = NnBackend
+  structure E = NnError
   structure A = Autograd
   structure GC = GradCheck
   structure T = Tensor
   structure D = TensorDtype
 
   val check = Expect.that
+
+  fun isErr (expected : E.error_code) (E.NnError {code, ...}) = code = expected
+    | isErr _ _ = false
 
   fun approx (eps, a, b) =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
@@ -145,7 +149,14 @@ struct
       check ("Rnn multi-layer parameter gradients populated",
         PT.size gRnnTree = PT.size pRnn
         andalso PT.size gLstmTree = PT.size pLstm
-        andalso PT.size gGruTree = PT.size pGru)
+        andalso PT.size gGruTree = PT.size pGru);
+      Expect.raises ("Rnn.rnnCell bad bias shape raises ShapeMismatch", isErr E.ShapeMismatch,
+        fn () => ignore (Rnn.rnnCell {nonlinearity = Rnn.RnnTanh}
+                           {input = A.const xCell, hx = A.const hxCell,
+                            weightIh = A.const (mkMat (hidSz, inSz, 1)),
+                            weightHh = A.const (mkMat (hidSz, hidSz, 2)),
+                            biasIh = SOME (A.const (T.zeros D.f64 [hidSz + 1])),
+                            biasHh = NONE}))
     end
 
   fun testSdpaRopeAlibiAndKvCache () =
@@ -292,12 +303,46 @@ struct
         wtLoss (Att.sdpaNaive {scale = NONE, causal = false, slidingWindow = NONE}
           {q = vq, k = vk, v = vv, mask = SOME allInfMask})
         | _ => raise Fail "arity") [qInf, kInf, vInf]
+      val (yInfTiledLoss, gsInfTiled) = A.valueAndGradList (fn [vq, vk, vv] =>
+        wtLoss (Att.sdpa Att.defaultSdpaOpts
+          {q = vq, k = vk, v = vv, mask = SOME allInfMask})
+        | _ => raise Fail "arity") [qInf, kInf, vInf]
+      val nanRowMask = T.fromList D.f64 ([1, 1, 2, 2], [0.0, 0.0, 0.0 / 0.0, 0.0 / 0.0])
+      val yNanTiled = A.primal (Att.sdpa Att.defaultSdpaOpts
+        {q = A.const qInf, k = A.const kInf, v = A.const vInf, mask = SOME nanRowMask})
+      val yNanNaive = A.primal (Att.sdpaNaive {scale = NONE, causal = false, slidingWindow = NONE}
+        {q = A.const qInf, k = A.const kInf, v = A.const vInf, mask = SOME nanRowMask})
     in
       check ("SDPA backend hook & dropout", !sdpaCalls = 1 andalso A.shape yDropSdpa = [1, 2, 3, 4]);
-      check ("sdpaNaive all -Inf row produces zero NaNs in forward & backward",
+      check ("sdpa & sdpaNaive all -Inf row zero NaNs; NaN mask propagates NaN",
         List.all Real.isFinite (T.toList yInfFwd)
         andalso Real.isFinite (T.item yInfLoss)
-        andalso List.all (fn g => List.all Real.isFinite (T.toList g)) gsInf);
+        andalso List.all (fn g => List.all Real.isFinite (T.toList g)) gsInf
+        andalso Real.isFinite (T.item yInfTiledLoss)
+        andalso List.all (fn g => List.all Real.isFinite (T.toList g)) gsInfTiled
+        andalso Real.isNan (T.get (yNanTiled, [0, 0, 1, 0]))
+        andalso Real.isNan (T.get (yNanNaive, [0, 0, 1, 0])));
+      checkGrad64 ("SDPA tiled with dropout GradCheck",
+        fn [vq, vk, vv] =>
+          wtLoss (#1 (Att.sdpaWithCtx {scale = NONE, causal = false, slidingWindow = NONE,
+                                       dropoutP = 0.3, blockSizeQ = SOME 2, blockSizeKv = SOME 2}
+                                      ctxTrain {q = vq, k = vk, v = vv, mask = NONE}))
+         | _ => raise Fail "arity",
+        [qSmall, kSmall, vSmall]);
+      Expect.raises ("ropeCache Llama3 non-positive lowFreqFactor raises InvalidArgument",
+        isErr E.InvalidArgument,
+        fn () => ignore (Att.ropeCache {
+          headDim = 4, rotaryDim = NONE, maxSeqLen = 16, base = 10000.0,
+          layout = Att.Interleaved,
+          scaling = Att.Llama3 {factor = 2.0, lowFreqFactor = 0.0, highFreqFactor = 4.0, origMaxPos = 8}
+        }));
+      Expect.raises ("MHA mismatched query/key rank raises ShapeMismatch", isErr E.ShapeMismatch,
+        fn () => ignore (#apply mha (vtMha, NONE, ctxEval, {
+          query = A.const (T.zeros D.f64 [3, 8]),
+          key = A.const (T.zeros D.f64 [1, 3, 8]),
+          value = A.const (T.zeros D.f64 [1, 3, 8]),
+          mask = NONE, posOffset = 0
+        })));
       checkGrad64 ("SDPA tiled GradCheck",
         fn [vq, vk, vv] =>
           wtLoss (Att.sdpa {scale = NONE, causal = true, slidingWindow = NONE,
@@ -409,7 +454,13 @@ struct
       checkGrad64 ("LoRA input GradCheck",
         fn [vx] => wtLoss (#1 (#apply loraMod (PT.constVarTree pLora, (), ctxEval, vx)))
          | _ => raise Fail "arity",
-        [xLo])
+        [xLo]);
+      Expect.raises ("LoRA loraApply mismatched rank raises ShapeMismatch", isErr E.ShapeMismatch,
+        fn () => ignore (Lora.loraApply {rank = 3, alpha = 4.0, dropout = 0.0}
+                           (PT.constVarTree pLora, ctxEval, A.const xLo)));
+      Expect.raises ("LoRA mergeWeights orphan lora_B raises MissingParameter", isErr E.MissingParameter,
+        fn () => ignore (Lora.mergeWeights {rank = 2, alpha = 4.0}
+                           (PT.remove (pLora, "lora_A"))))
     end
 
   fun testQuickCheckEquivarianceLaws () =

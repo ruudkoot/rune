@@ -1,6 +1,8 @@
-(* Immutable persistent unit registries, unit systems (SI, CGS/Gaussian/ESU/EMU,
-   Imperial, US Customary, Astronomical, Atomic, Planck, Typography, IEC),
-   Pint/Astropy-style domain equivalency contexts, and declarative registry DSL.
+(* Immutable persistent unit registries, unit systems, and equivalency contexts.
+
+   Covers 13 built-in unit systems (SI, CGS/Gaussian/ESU/EMU, Imperial,
+   US Customary, Nautical, Astronomical, Atomic, Planck, Typography, IEC),
+   Pint/Astropy-style domain equivalency contexts, and a declarative DSL.
 
    Area: Science and engineering *)
 signature UNIT_REGISTRY =

@@ -105,10 +105,41 @@ struct
         | _ => false)
     end
 
+  fun testHardeningAndScale () =
+    let
+      val nan = Real.posInf - Real.posInf
+      val badBox = {minX = nan, minY = 0.0, maxX = 40.0, maxY = 20.0}
+      val hugeBox = {minX = 0.0, minY = 0.0, maxX = 1.0e200, maxY = 1.0e200}
+      val pBadBox = P.resolveCompassBox (badBox, P.CompassE)
+      val pBadShape = P.resolveCompassShape (GraphShape.Ellipse, badBox, P.CompassN)
+      val pHugeShape = P.resolveCompassShape (GraphShape.Box, hugeBox, P.CompassNE)
+      val manySpecs = List.tabulate (200, fn i => {
+        id = "p" ^ Int.toString i,
+        side = P.PortWest,
+        order = i,
+        ratio = NONE,
+        borderOffsetPt = 0.0,
+        localOffset = NONE,
+        size = {width = 0.0, height = 0.0}
+      })
+      val distMany = P.distributeSidePortsShape (GraphShape.Box,
+        {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 400.0},
+        P.PortWest, manySpecs)
+    in
+      check ("non-finite and huge-coordinate port resolution stays finite without overflow",
+        G.isFinitePoint pBadBox
+        andalso G.isFinitePoint pBadShape
+        andalso G.isFinitePoint pHugeShape);
+      check ("distributeSidePortsShape handles 200 ports in O(n) with monotonic Y ordering",
+        List.length distMany = 200
+        andalso #y (#2 (List.hd distMany)) < #y (#2 (List.last distMany)))
+    end
+
   val tests =
     Test.describe "graphviz/ports"
       [Test.it "compass-resolution" testCompassResolution,
-       Test.it "port-specs-and-distribution" testPortSpecsAndDistribution]
+       Test.it "port-specs-and-distribution" testPortSpecsAndDistribution,
+       Test.it "hardening-and-scale" testHardeningAndScale]
 end
 
 structure GraphPortTestsMain =

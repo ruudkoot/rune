@@ -17,7 +17,16 @@ struct
        [Compiler.PrettyString "..."])
 
   fun effWidth (opts : StatsPretty.print_options) : int =
-    Int.max (20, Int.min (#maxWidth opts, !Compiler.lineLength))
+    Int.max (20, Int.min (10000, Int.min (#maxWidth opts, !Compiler.lineLength)))
+
+  fun sanitizeName (s : string) : string =
+    String.translate (fn c =>
+      let val k = Char.ord c
+      in
+        if k = 9 orelse k = 10 orelse k = 13 then " "
+        else if k < 32 orelse k = 127 then ""
+        else String.str c
+      end) s
 
   fun renderDoc (doc : unit Pretty.doc) : Compiler.pretty =
     PrettyRepl.unitDocToPrettyWith (effWidth (!replOptions)) doc
@@ -114,7 +123,7 @@ struct
             val shp = Bijector.constrainedShape bijector
             val shpStr = "[" ^ String.concatWith "," (List.map Int.toString shp) ^ "]"
           in
-            name ^ ":" ^ shpStr
+            sanitizeName name ^ ":" ^ shpStr
           end
         val pList = String.concatWith ", " (List.map fmtSpec specs)
         val txt =

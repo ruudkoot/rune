@@ -433,6 +433,86 @@ struct
                       andalso vecApprox (1.0e~12, gb1, sumAx0))
         end))
 
+  fun testAuditRegressions () =
+    let
+      (* 1. 0 * Inf and 0 / 0 masking in whereOp with sqrt/ln/divOp/pow *)
+      val xZero = T.fromList D.f64 ([2], [0.0, 4.0])
+      val posMask = T.fromList D.bool ([2], [false, true])
+      val gSqrtMask = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.whereOp (posMask, A.sqrt vx, A.const (T.zerosLike xZero)))) xZero
+      val gLnMask = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.whereOp (posMask, A.ln vx, A.const (T.zerosLike xZero)))) xZero
+      val gDivMask = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.whereOp (posMask, A.divOp (A.const (T.onesLike xZero), vx), A.const (T.zerosLike xZero)))) xZero
+      val gPowMask = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.whereOp (posMask, A.pow (vx, A.const (T.full D.f64 ([2], 0.5))), A.const (T.zerosLike xZero)))) xZero
+
+      (* 2. NaN propagation through relu, clip, maximum, minimum *)
+      val nanVal = Real.posInf - Real.posInf
+      val xNan = T.fromList D.f64 ([2], [nanVal, 1.5])
+      val gReluNan = A.grad (fn vx => A.sum {axes = NONE, keepdims = false} (A.relu vx)) xNan
+      val gClipNan = A.grad (fn vx => A.sum {axes = NONE, keepdims = false}
+        (A.clip {min = SOME 0.0, max = SOME 2.0} vx)) xNan
+      val gMaxNan = A.grad (fn vx => A.sum {axes = NONE, keepdims = false}
+        (A.maximum (vx, A.const (T.fromList D.f64 ([2], [1.0, 1.0]))))) xNan
+      val gMinNan = A.grad (fn vx => A.sum {axes = NONE, keepdims = false}
+        (A.minimum (vx, A.const (T.fromList D.f64 ([2], [1.0, 1.0]))))) xNan
+
+      (* 3. Cancellation-free tanh / sigmoid / gelu / silu at large |x| *)
+      val gTanh25 = T.item (A.grad A.tanh (T.scalar D.f64 25.0))
+      val expTanh25 = 4.0 * Math.exp (~50.0)
+      val gSig35 = T.item (A.grad A.sigmoid (T.scalar D.f64 35.0))
+      val expSig35 = Math.exp (~35.0)
+      val gGeluNeg12 = T.item (A.grad A.gelu (T.scalar D.f64 (~12.0)))
+
+      (* 4. Deep 2000-node tape backward (iterative tail-recursive) & diamond / reuse DAGs *)
+      val gDeep = A.grad (fn vx =>
+        let
+          fun loop (0, acc) = acc
+            | loop (k, acc) = loop (k - 1, A.add (acc, A.scale (0.001, vx)))
+        in
+          loop (2000, vx)
+        end) (T.scalar D.f64 1.5)
+      val mSq = T.fromList D.f64 ([2, 2], [1.0, 2.0, 3.0, 4.0])
+      val gMatReuse = GC.check GC.defaultOpts (fn [va] =>
+        A.sum {axes = NONE, keepdims = false} (A.matmul (va, va)) | _ => raise Fail "arity") [mSq]
+      val gPowSelf = GC.check GC.defaultOpts (fn [vx] =>
+        A.sum {axes = NONE, keepdims = false} (A.pow (vx, vx)) | _ => raise Fail "arity")
+        [T.fromList D.f64 ([2], [1.5, 2.2])]
+    in
+      check ("0*Inf / 0/0 masking in whereOp(sqrt/ln/divOp/pow)",
+        vecApprox (1.0e~12, gSqrtMask, T.fromList D.f64 ([2], [0.0, 0.25]))
+        andalso vecApprox (1.0e~12, gLnMask, T.fromList D.f64 ([2], [0.0, 0.25]))
+        andalso vecApprox (1.0e~12, gDivMask, T.fromList D.f64 ([2], [0.0, ~0.0625]))
+        andalso vecApprox (1.0e~12, gPowMask, T.fromList D.f64 ([2], [0.0, 0.25])));
+      check ("NaN propagation in relu/clip/maximum/minimum",
+        Real.isNan (T.get (gReluNan, [0])) andalso approx (1.0e~12, T.get (gReluNan, [1]), 1.0)
+        andalso Real.isNan (T.get (gClipNan, [0])) andalso approx (1.0e~12, T.get (gClipNan, [1]), 1.0)
+        andalso Real.isNan (T.get (gMaxNan, [0])) andalso approx (1.0e~12, T.get (gMaxNan, [1]), 1.0)
+        andalso Real.isNan (T.get (gMinNan, [0])) andalso approx (1.0e~12, T.get (gMinNan, [1]), 0.0));
+      check ("cancellation-free tanh/sigmoid/gelu at large |x|",
+        gTanh25 > 0.0 andalso Real.abs (gTanh25 - expTanh25) / expTanh25 < 1.0e~12
+        andalso gSig35 > 0.0 andalso Real.abs (gSig35 - expSig35) / expSig35 < 1.0e~12
+        andalso Real.isFinite gGeluNeg12);
+      check ("deep 2000-node tape & same-variable reuse matmul(A,A) / pow(x,x)",
+        approx (1.0e~9, T.item gDeep, 3.0)
+        andalso #ok gMatReuse andalso #maxAbsErr gMatReuse < 1.0e~7
+        andalso #ok gPowSelf andalso #maxAbsErr gPowSelf < 1.0e~7);
+      Expect.raises ("permute rejects duplicate axis", isErr E.InvalidArgument,
+        fn () => ignore (A.permute (A.const mSq, [0, 0])));
+      Expect.raises ("permute rejects wrong axis count", isErr E.InvalidArgument,
+        fn () => ignore (A.permute (A.const mSq, [0])));
+      Expect.raises ("indexSelect rejects out-of-bounds axis", isErr E.InvalidArgument,
+        fn () => ignore (A.indexSelect {axis = 5} (A.const mSq, Vector.fromList [0])));
+      Expect.raises ("GradCheck.checkSecondOrder rejects eps <= 0", isErr E.InvalidArgument,
+        fn () => ignore (GC.checkSecondOrder {eps = 0.0, rtol = 1.0e~3, atol = 1.0e~4, nondetTol = 1.0e~12}
+          (fn v => A.sum {axes = NONE, keepdims = false} (A.mul (v, v))) xZero))
+    end
+
   val tests =
     Test.describe "autograd/ops"
       [Test.it "tape-lifecycle-nograd-errors" testTapeLifecycleNoGradAndErrors,
@@ -440,7 +520,8 @@ struct
        Test.it "reductions-and-softmax" testReductionsAndSoftmax,
        Test.it "views-indexing-conv-linalg" testViewsIndexingConvAndLinalg,
        Test.it "customvjp-cast-and-half-dtypes" testCustomVjpCastAndHalfDtypes,
-       Test.it "quickcheck-vjp-linearity" testQuickCheckVjpAndUnbroadcast]
+       Test.it "quickcheck-vjp-linearity" testQuickCheckVjpAndUnbroadcast,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure AutogradOpsTestsMain =

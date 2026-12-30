@@ -1,8 +1,7 @@
 # Pretty REPL
 
 Shared bridge converting `Pretty.doc` layouts into Rune `Compiler.pretty`
-trees with exact Unicode `DisplayWidth.columns` measurement for library
-REPL printers.
+trees with Unicode `DisplayWidth.columns` measurement for REPL printers.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -10,7 +9,7 @@ REPL printers.
 
 | Signature |  |
 | --- | --- |
-| [`PRETTY_REPL`](sig/PRETTY_REPL.md) | Shared bridge converting `Pretty.doc` layouts into Rune `Compiler.pretty` trees with exact Unicode `DisplayWidth.columns` measurement, shared by all library `*Repl` modules (`TensorRepl`, `SparseRepl`, `StatsRepl`, `MlRepl`, `NnRepl`, `FftRepl`, `AutogradRepl`, `RelRepl`, `CubeRepl`, `ChemRepl`, `MeshRepl`, `NlpRepl`, `UnitsRepl`, and `MathRepl`). |
+| [`PRETTY_REPL`](sig/PRETTY_REPL.md) | Bridge converting `Pretty.doc` layouts into `Compiler.pretty` trees with Unicode `DisplayWidth.columns` measurement. |
 
 ---
 

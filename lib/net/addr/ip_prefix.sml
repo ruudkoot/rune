@@ -32,18 +32,21 @@ struct
   fun toString (P (a, len)) = IpAddr.toString a ^ "/" ^ Int.toString len
 
   fun read loose s =
-    case NetAddrText.splitLast (s, #"/") of
-      NONE => NONE
-    | SOME (text, digits) =>
-        case (IpAddr.fromString text, NetAddrText.decimal digits) of
-          (SOME a, SOME n) =>
-            if String.size digits > 1 andalso String.sub (digits, 0) = #"0" then NONE
-            else if IntInf.> (n, IntInf.fromInt 128) then NONE
-            else
-              (case make (a, IntInf.toInt n) of
-                 SOME (p as P (a', _)) => if loose orelse a = a' then SOME p else NONE
-               | NONE => NONE)
-        | _ => NONE
+    if String.size s > 49 then NONE
+    else
+      case NetAddrText.splitLast (s, #"/") of
+        NONE => NONE
+      | SOME (text, digits) =>
+          if String.size digits = 0 orelse String.size digits > 3
+             orelse (String.size digits > 1 andalso String.sub (digits, 0) = #"0")
+          then NONE
+          else
+            case (IpAddr.fromString text, NetAddrText.decimalUpTo 128 digits) of
+              (SOME a, SOME n) =>
+                (case make (a, n) of
+                   SOME (p as P (a', _)) => if loose orelse a = a' then SOME p else NONE
+                 | NONE => NONE)
+            | _ => NONE
 
   val fromString = read false
   val fromStringLoose = read true
@@ -100,7 +103,7 @@ struct
             val fits = if gap = B.mask (128, 128) then 128 else B.log2 (#1 (B.add (gap, B.one)))
             val k = Int.min (B.trailing (x, width), fits)
             val acc = P (ofBits (width, x), width - k) :: acc
-            val top = #1 (B.add (x, B.sub (B.pow2 k, B.one)))
+            val top = B.orb (x, B.hostMask (width, width - k))
           in if top = y then List.rev acc else go (#1 (B.add (top, B.one)), acc) end
       in go (x, []) end
 
@@ -111,13 +114,16 @@ struct
       fun outer ([], acc) = List.rev acc
         | outer (p :: rest, acc as q :: _) = outer (rest, if subsumes (q, p) then acc else p :: acc)
         | outer (p :: rest, []) = outer (rest, [p])
-      (* whether `q` and `p` are the lower and the upper half of a prefix *)
-      fun halves (q, p) =
-        case Option.mapPartial split (supernet q) of
-          SOME (lo, hi) => compare (lo, q) = EQUAL andalso compare (hi, p) = EQUAL
-        | NONE => false
-      fun push (p, q :: stack) =
-            if halves (q, p) then push (valOf (supernet q), stack) else p :: q :: stack
+      (* `q` precedes `p` and is disjoint from it; they are sibling halves iff
+         they have the same non-zero length `l` and agree on their first `l - 1`
+         bits (bit `l - 1` of `q` is then 0 and of `p` is 1). *)
+      fun push (p as P (ap, lp), (q as P (aq, lq)) :: stack) =
+            if lq = lp andalso lq > 0
+               andalso let val (xq, width) = bitsOf aq
+                           val (xp, _) = bitsOf ap
+                       in B.common (xq, xp, width) = lq - 1 end
+            then push (P (aq, lq - 1), stack)
+            else p :: q :: stack
         | push (p, []) = [p]
     in List.rev (List.foldl push [] (outer (B.sort compare ps, []))) end
 

@@ -176,11 +176,85 @@ struct
         GraphCsr.nodeCount erHuge = 20000 andalso GraphCsr.edgeCount erHuge > 80000 andalso GraphCsr.edgeCount erHuge < 120000)
     end
 
+  fun testGeneratorAuditRegressions () =
+    let
+      val r0 = Random.fromSeed 0w31415
+      (* 1. rgg torus with radius = 0.4 must be simple (no wrapped duplicate cells) *)
+      val (rgTorus4, r1) = GraphGen.rgg {n = 60, radius = 0.4, torus = true} r0
+
+      (* 2. erdosRenyiGnp tiny p = 1e-20 on n = 10000 emits 0 edges without Overflow *)
+      val (erTinyP, r2) = GraphGen.erdosRenyiGnp {
+        direction = GraphCsr.Undirected, n = 10000, p = 1.0e~20, selfLoops = false
+      } r1
+
+      (* 3. hyperbolic with large gamma = 200.0 avoids exp overflow / NaN *)
+      val (hypLargeGamma, r3) = GraphGen.hyperbolic {
+        n = 50, avgDegree = 4.0, gamma = 200.0, temp = 0.1
+      } r2
+
+      (* 4. lfrWithTruth with avgDegree = 0.0 emits 0 edges *)
+      val ({graph = lfrZero, communities = lfrZeroC}, r4) = GraphGen.lfrWithTruth {
+        n = 20, tau1 = 2.5, tau2 = 1.5, mu = 0.2, avgDegree = 0.0,
+        maxDegree = 10, minComm = 5, maxComm = 10
+      } r3
+
+      (* 5. lfrWithTruth with mu = 1.0 emits only inter-community edges *)
+      val ({graph = lfrInter, communities = lfrInterC}, _) = GraphGen.lfrWithTruth {
+        n = 40, tau1 = 2.5, tau2 = 1.5, mu = 1.0, avgDegree = 4.0,
+        maxDegree = 10, minComm = 8, maxComm = 15
+      } r4
+      val allInterOk =
+        let
+          val m = GraphCsr.edgeCount lfrInter
+          fun chk e =
+            if e >= m then true
+            else
+              let val (u, v) = GraphCsr.edgeEndpoints (lfrInter, e)
+              in
+                Vector.sub (lfrInterC, u) <> Vector.sub (lfrInterC, v)
+                andalso chk (e + 1)
+              end
+        in chk 0 end
+    in
+      check ("rgg torus radius=0.4 produces simple graph with no duplicate edges",
+        GraphCsr.nodeCount rgTorus4 = 60
+        andalso GraphCsr.edgeCount rgTorus4 > 0
+        andalso not (GraphCsr.isMulti rgTorus4)
+        andalso not (GraphCsr.hasSelfLoops rgTorus4));
+      check ("erdosRenyiGnp p=1e-20 n=10000 emits 0 edges cleanly",
+        GraphCsr.nodeCount erTinyP = 10000 andalso GraphCsr.edgeCount erTinyP = 0);
+      check ("hyperbolic large gamma=200.0 succeeds cleanly",
+        GraphCsr.nodeCount hypLargeGamma = 50
+        andalso not (GraphCsr.isMulti hypLargeGamma)
+        andalso not (GraphCsr.hasSelfLoops hypLargeGamma));
+      check ("wattsStrogatz rejects n=0 with k=2",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphGen.wattsStrogatz {direction = GraphCsr.Undirected, n = 0, k = 2, beta = 0.2} r0));
+      check ("lfrWithTruth avgDegree=0.0 emits 0 edges with valid communities",
+        GraphCsr.nodeCount lfrZero = 20 andalso GraphCsr.edgeCount lfrZero = 0
+        andalso Vector.length lfrZeroC = 20);
+      check ("lfrWithTruth mu=1.0 emits strictly inter-community edges",
+        GraphCsr.edgeCount lfrInter > 0 andalso allInterOk);
+      check ("complete(10000) fails upfront with LimitExceeded",
+        raisesCode GraphError.LimitExceeded (fn () =>
+          GraphGen.complete (GraphCsr.Undirected, 10000)));
+      check ("completeBipartite(5000,5000) fails upfront with LimitExceeded",
+        raisesCode GraphError.LimitExceeded (fn () =>
+          GraphGen.completeBipartite (GraphCsr.Undirected, 5000, 5000)));
+      check ("grid(5000,5000) fails upfront with LimitExceeded",
+        raisesCode GraphError.LimitExceeded (fn () =>
+          GraphGen.grid (GraphCsr.Undirected, {rows = 5000, cols = 5000})));
+      check ("hypercube(Directed,20) fails upfront with LimitExceeded",
+        raisesCode GraphError.LimitExceeded (fn () =>
+          GraphGen.hypercube (GraphCsr.Directed, 20)))
+    end
+
   val tests =
     Test.describe "graph/generators"
       [Test.it "classic-generators" testClassicGenerators,
        Test.it "tree-dag-sp-planar" testTreeDagSpPlanar,
        Test.it "random-and-community-models" testRandomAndCommunityModels,
+       Test.it "audit-regressions" testGeneratorAuditRegressions,
        Test.it "huge-scale-100k-edges" testHugeScale100kEdges]
 end
 

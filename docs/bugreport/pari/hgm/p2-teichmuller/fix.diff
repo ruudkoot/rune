@@ -1,0 +1,33 @@
+--- a/src/basemath/hgm.c
++++ b/src/basemath/hgm.c
+@@ -641,7 +641,10 @@
+     if (VPOLGA[N])
+     {
+       long N0; (void)z_lvalrem(N, p, &N0);
+-      gel(v,N) = Qp_sqrtn(gdivsg(N0, teich(gaddsg(N0,ZP))), Q, NULL);
++      GEN w = teich(gaddsg(N0,ZP));
++      GEN r = Qp_sqrtn(gdivsg(N0, w), Q, NULL);
++      if (p == 2 && (N0 & 3) == 3) r = gneg(r);
++      gel(v,N) = r;
+     }
+   return v;
+ }
+@@ -816,8 +819,7 @@
+   GEN q = powuu(p, dfp), z;
+   long n;
+   (void)Q_lvalrem(t, p, &t);
+-  z = Rg_to_Fp(t, q);
+-  z = Zp_teichmuller(z, utoipos(p), dfp, q);
++  z = (p == 2)? gen_1: Zp_teichmuller(Rg_to_Fp(t, q), utoipos(p), dfp, q);
+   z = FpX_eval(C, z, q);
+   n = dfp / f; if (!(dfp % f)) n--;
+   z = Fp_mulu(z, inv(upowuu(p,f), n), q);
+@@ -1153,7 +1155,7 @@
+   dfp = get_dfp(hgm, p, f);
+   C = hgmCall(hgm, p, f, dfp, V);
+   ZP = zeropadic_shallow(utoipos(p), dfp);
+-  T = teich(gadd(t0, ZP)); P = pol_1(0);
++  T = (p == 2)? gaddgs(ZP, 1): teich(gadd(t0, ZP)); P = pol_1(0);
+   for (j = 1; j < lg(V); j++)
+   {
+     GEN Q, c = gmul(gpowgs(T, V[j]), gel(C,j));

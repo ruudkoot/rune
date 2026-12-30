@@ -655,64 +655,98 @@ struct
       val s4 = 4 * s
       val s3 = 3 * s
       val sin3 = sign * halfSqrt3
-      fun loopQ q =
-        if q >= m then ()
-        else
-          let
-            val inBase = 2 * q * s
-            val outBase = 2 * q * s3
-            fun loopC c =
-              if c >= s then ()
-              else
-                let
-                  val c2 = 2 * c
-                  val i0 = inBase + c2
-                  val i1 = i0 + 2 * ms
-                  val i2 = i0 + 2 * ms2
-                  val z0r = RealArray.sub (src, i0)
-                  val z0i = RealArray.sub (src, i0 + 1)
-                  val x1r = RealArray.sub (src, i1)
-                  val x1i = RealArray.sub (src, i1 + 1)
-                  val x2r = RealArray.sub (src, i2)
-                  val x2i = RealArray.sub (src, i2 + 1)
-                  val (z1r, z1i, z2r, z2i) =
-                    if s = 1 then (x1r, x1i, x2r, x2i)
-                    else
-                      let
-                        val tw1 = c * m
-                        val tw2 = 2 * tw1
-                        val w1r = RealVector.sub (cosTab, tw1)
-                        val w1i = sign * RealVector.sub (sinTab, tw1)
-                        val w2r = RealVector.sub (cosTab, tw2)
-                        val w2i = sign * RealVector.sub (sinTab, tw2)
-                      in
-                        (w1r * x1r - w1i * x1i, w1r * x1i + w1i * x1r,
-                         w2r * x2r - w2i * x2i, w2r * x2i + w2i * x2r)
-                      end
-                  val t1r = z1r + z2r
-                  val t1i = z1i + z2i
-                  val t2r = z0r - 0.5 * t1r
-                  val t2i = z0i - 0.5 * t1i
-                  val t3r = sin3 * (z1r - z2r)
-                  val t3i = sin3 * (z1i - z2i)
-                  val o0 = outBase + c2
-                  val o1 = o0 + s2
-                  val o2 = o0 + s4
-                in
-                  RealArray.update (dst, o0, z0r + t1r);
-                  RealArray.update (dst, o0 + 1, z0i + t1i);
-                  RealArray.update (dst, o1, t2r - t3i);
-                  RealArray.update (dst, o1 + 1, t2i + t3r);
-                  RealArray.update (dst, o2, t2r + t3i);
-                  RealArray.update (dst, o2 + 1, t2i - t3r);
-                  loopC (c + 1)
-                end
-          in
-            loopC 0;
-            loopQ (q + 1)
-          end
     in
-      loopQ 0
+      if s = 1 then
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val i0 = 2 * q
+                val i1 = i0 + 2 * ms
+                val i2 = i0 + 2 * ms2
+                val z0r = RealArray.sub (src, i0)
+                val z0i = RealArray.sub (src, i0 + 1)
+                val z1r = RealArray.sub (src, i1)
+                val z1i = RealArray.sub (src, i1 + 1)
+                val z2r = RealArray.sub (src, i2)
+                val z2i = RealArray.sub (src, i2 + 1)
+                val t1r = z1r + z2r
+                val t1i = z1i + z2i
+                val t2r = z0r - 0.5 * t1r
+                val t2i = z0i - 0.5 * t1i
+                val t3r = sin3 * (z1r - z2r)
+                val t3i = sin3 * (z1i - z2i)
+                val o0 = 6 * q
+              in
+                RealArray.update (dst, o0, z0r + t1r);
+                RealArray.update (dst, o0 + 1, z0i + t1i);
+                RealArray.update (dst, o0 + 2, t2r - t3i);
+                RealArray.update (dst, o0 + 3, t2i + t3r);
+                RealArray.update (dst, o0 + 4, t2r + t3i);
+                RealArray.update (dst, o0 + 5, t2i - t3r);
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
+      else
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val inBase = 2 * q * s
+                val outBase = 2 * q * s3
+                fun loopC c =
+                  if c >= s then ()
+                  else
+                    let
+                      val c2 = 2 * c
+                      val i0 = inBase + c2
+                      val i1 = i0 + 2 * ms
+                      val i2 = i0 + 2 * ms2
+                      val z0r = RealArray.sub (src, i0)
+                      val z0i = RealArray.sub (src, i0 + 1)
+                      val x1r = RealArray.sub (src, i1)
+                      val x1i = RealArray.sub (src, i1 + 1)
+                      val x2r = RealArray.sub (src, i2)
+                      val x2i = RealArray.sub (src, i2 + 1)
+                      val tw1 = c * m
+                      val tw2 = 2 * tw1
+                      val w1r = RealVector.sub (cosTab, tw1)
+                      val w1i = sign * RealVector.sub (sinTab, tw1)
+                      val w2r = RealVector.sub (cosTab, tw2)
+                      val w2i = sign * RealVector.sub (sinTab, tw2)
+                      val z1r = w1r * x1r - w1i * x1i
+                      val z1i = w1r * x1i + w1i * x1r
+                      val z2r = w2r * x2r - w2i * x2i
+                      val z2i = w2r * x2i + w2i * x2r
+                      val t1r = z1r + z2r
+                      val t1i = z1i + z2i
+                      val t2r = z0r - 0.5 * t1r
+                      val t2i = z0i - 0.5 * t1i
+                      val t3r = sin3 * (z1r - z2r)
+                      val t3i = sin3 * (z1i - z2i)
+                      val o0 = outBase + c2
+                      val o1 = o0 + s2
+                      val o2 = o0 + s4
+                    in
+                      RealArray.update (dst, o0, z0r + t1r);
+                      RealArray.update (dst, o0 + 1, z0i + t1i);
+                      RealArray.update (dst, o1, t2r - t3i);
+                      RealArray.update (dst, o1 + 1, t2i + t3r);
+                      RealArray.update (dst, o2, t2r + t3i);
+                      RealArray.update (dst, o2 + 1, t2i - t3r);
+                      loopC (c + 1)
+                    end
+              in
+                loopC 0;
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
     end
 
   fun stockhamRadix4 (src : RealArray.array, dst : RealArray.array,
@@ -725,76 +759,118 @@ struct
       val s2 = 2 * s
       val s4 = 4 * s
       val s6 = 6 * s
-      fun loopQ q =
-        if q >= m then ()
-        else
-          let
-            val inBase = 2 * q * s
-            val outBase = 2 * q * s4
-            fun loopC c =
-              if c >= s then ()
-              else
-                let
-                  val c2 = 2 * c
-                  val i0 = inBase + c2
-                  val i1 = i0 + 2 * ms
-                  val i2 = i0 + 2 * ms2
-                  val i3 = i0 + 2 * ms3
-                  val z0r = RealArray.sub (src, i0)
-                  val z0i = RealArray.sub (src, i0 + 1)
-                  val x1r = RealArray.sub (src, i1)
-                  val x1i = RealArray.sub (src, i1 + 1)
-                  val x2r = RealArray.sub (src, i2)
-                  val x2i = RealArray.sub (src, i2 + 1)
-                  val x3r = RealArray.sub (src, i3)
-                  val x3i = RealArray.sub (src, i3 + 1)
-                  val (z1r, z1i, z2r, z2i, z3r, z3i) =
-                    if s = 1 then (x1r, x1i, x2r, x2i, x3r, x3i)
-                    else
-                      let
-                        val tw1 = c * m
-                        val tw2 = 2 * tw1
-                        val tw3 = 3 * tw1
-                        val w1r = RealVector.sub (cosTab, tw1)
-                        val w1i = sign * RealVector.sub (sinTab, tw1)
-                        val w2r = RealVector.sub (cosTab, tw2)
-                        val w2i = sign * RealVector.sub (sinTab, tw2)
-                        val w3r = RealVector.sub (cosTab, tw3)
-                        val w3i = sign * RealVector.sub (sinTab, tw3)
-                      in
-                        (w1r * x1r - w1i * x1i, w1r * x1i + w1i * x1r,
-                         w2r * x2r - w2i * x2i, w2r * x2i + w2i * x2r,
-                         w3r * x3r - w3i * x3i, w3r * x3i + w3i * x3r)
-                      end
-                  val t0r = z0r + z2r
-                  val t0i = z0i + z2i
-                  val t1r = z0r - z2r
-                  val t1i = z0i - z2i
-                  val t2r = z1r + z3r
-                  val t2i = z1i + z3i
-                  val t3r = z1r - z3r
-                  val t3i = z1i - z3i
-                  val o0 = outBase + c2
-                  val o1 = o0 + s2
-                  val o2 = o0 + s4
-                  val o3 = o0 + s6
-                in
-                  RealArray.update (dst, o0, t0r + t2r);
-                  RealArray.update (dst, o0 + 1, t0i + t2i);
-                  RealArray.update (dst, o1, t1r - sign * t3i);
-                  RealArray.update (dst, o1 + 1, t1i + sign * t3r);
-                  RealArray.update (dst, o2, t0r - t2r);
-                  RealArray.update (dst, o2 + 1, t0i - t2i);
-                  RealArray.update (dst, o3, t1r + sign * t3i);
-                  RealArray.update (dst, o3 + 1, t1i - sign * t3r);
-                  loopC (c + 1)
-                end
-          in
-            loopC 0;
-            loopQ (q + 1)
-          end
     in
-      loopQ 0
+      if s = 1 then
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val i0 = 2 * q
+                val i1 = i0 + 2 * ms
+                val i2 = i0 + 2 * ms2
+                val i3 = i0 + 2 * ms3
+                val z0r = RealArray.sub (src, i0)
+                val z0i = RealArray.sub (src, i0 + 1)
+                val z1r = RealArray.sub (src, i1)
+                val z1i = RealArray.sub (src, i1 + 1)
+                val z2r = RealArray.sub (src, i2)
+                val z2i = RealArray.sub (src, i2 + 1)
+                val z3r = RealArray.sub (src, i3)
+                val z3i = RealArray.sub (src, i3 + 1)
+                val t0r = z0r + z2r
+                val t0i = z0i + z2i
+                val t1r = z0r - z2r
+                val t1i = z0i - z2i
+                val t2r = z1r + z3r
+                val t2i = z1i + z3i
+                val t3r = z1r - z3r
+                val t3i = z1i - z3i
+                val o0 = 8 * q
+              in
+                RealArray.update (dst, o0, t0r + t2r);
+                RealArray.update (dst, o0 + 1, t0i + t2i);
+                RealArray.update (dst, o0 + 2, t1r - sign * t3i);
+                RealArray.update (dst, o0 + 3, t1i + sign * t3r);
+                RealArray.update (dst, o0 + 4, t0r - t2r);
+                RealArray.update (dst, o0 + 5, t0i - t2i);
+                RealArray.update (dst, o0 + 6, t1r + sign * t3i);
+                RealArray.update (dst, o0 + 7, t1i - sign * t3r);
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
+      else
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val inBase = 2 * q * s
+                val outBase = 2 * q * s4
+                fun loopC c =
+                  if c >= s then ()
+                  else
+                    let
+                      val c2 = 2 * c
+                      val i0 = inBase + c2
+                      val i1 = i0 + 2 * ms
+                      val i2 = i0 + 2 * ms2
+                      val i3 = i0 + 2 * ms3
+                      val z0r = RealArray.sub (src, i0)
+                      val z0i = RealArray.sub (src, i0 + 1)
+                      val x1r = RealArray.sub (src, i1)
+                      val x1i = RealArray.sub (src, i1 + 1)
+                      val x2r = RealArray.sub (src, i2)
+                      val x2i = RealArray.sub (src, i2 + 1)
+                      val x3r = RealArray.sub (src, i3)
+                      val x3i = RealArray.sub (src, i3 + 1)
+                      val tw1 = c * m
+                      val tw2 = 2 * tw1
+                      val tw3 = 3 * tw1
+                      val w1r = RealVector.sub (cosTab, tw1)
+                      val w1i = sign * RealVector.sub (sinTab, tw1)
+                      val w2r = RealVector.sub (cosTab, tw2)
+                      val w2i = sign * RealVector.sub (sinTab, tw2)
+                      val w3r = RealVector.sub (cosTab, tw3)
+                      val w3i = sign * RealVector.sub (sinTab, tw3)
+                      val z1r = w1r * x1r - w1i * x1i
+                      val z1i = w1r * x1i + w1i * x1r
+                      val z2r = w2r * x2r - w2i * x2i
+                      val z2i = w2r * x2i + w2i * x2r
+                      val z3r = w3r * x3r - w3i * x3i
+                      val z3i = w3r * x3i + w3i * x3r
+                      val t0r = z0r + z2r
+                      val t0i = z0i + z2i
+                      val t1r = z0r - z2r
+                      val t1i = z0i - z2i
+                      val t2r = z1r + z3r
+                      val t2i = z1i + z3i
+                      val t3r = z1r - z3r
+                      val t3i = z1i - z3i
+                      val o0 = outBase + c2
+                      val o1 = o0 + s2
+                      val o2 = o0 + s4
+                      val o3 = o0 + s6
+                    in
+                      RealArray.update (dst, o0, t0r + t2r);
+                      RealArray.update (dst, o0 + 1, t0i + t2i);
+                      RealArray.update (dst, o1, t1r - sign * t3i);
+                      RealArray.update (dst, o1 + 1, t1i + sign * t3r);
+                      RealArray.update (dst, o2, t0r - t2r);
+                      RealArray.update (dst, o2 + 1, t0i - t2i);
+                      RealArray.update (dst, o3, t1r + sign * t3i);
+                      RealArray.update (dst, o3 + 1, t1i - sign * t3r);
+                      loopC (c + 1)
+                    end
+              in
+                loopC 0;
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
     end
 
   fun stockhamRadix5 (src : RealArray.array, dst : RealArray.array,
@@ -812,100 +888,162 @@ struct
       val s5 = 5 * s
       val s1 = sign * sin2Pi5
       val s2c = sign * sin4Pi5
-      fun loopQ q =
-        if q >= m then ()
-        else
-          let
-            val inBase = 2 * q * s
-            val outBase = 2 * q * s5
-            fun loopC c =
-              if c >= s then ()
-              else
-                let
-                  val c2 = 2 * c
-                  val i0 = inBase + c2
-                  val i1 = i0 + 2 * ms
-                  val i2 = i0 + 2 * ms2
-                  val i3 = i0 + 2 * ms3
-                  val i4 = i0 + 2 * ms4
-                  val z0r = RealArray.sub (src, i0)
-                  val z0i = RealArray.sub (src, i0 + 1)
-                  val x1r = RealArray.sub (src, i1)
-                  val x1i = RealArray.sub (src, i1 + 1)
-                  val x2r = RealArray.sub (src, i2)
-                  val x2i = RealArray.sub (src, i2 + 1)
-                  val x3r = RealArray.sub (src, i3)
-                  val x3i = RealArray.sub (src, i3 + 1)
-                  val x4r = RealArray.sub (src, i4)
-                  val x4i = RealArray.sub (src, i4 + 1)
-                  val (z1r, z1i, z2r, z2i, z3r, z3i, z4r, z4i) =
-                    if s = 1 then (x1r, x1i, x2r, x2i, x3r, x3i, x4r, x4i)
-                    else
-                      let
-                        val tw1 = c * m
-                        val tw2 = 2 * tw1
-                        val tw3 = 3 * tw1
-                        val tw4 = 4 * tw1
-                        val w1r = RealVector.sub (cosTab, tw1)
-                        val w1i = sign * RealVector.sub (sinTab, tw1)
-                        val w2r = RealVector.sub (cosTab, tw2)
-                        val w2i = sign * RealVector.sub (sinTab, tw2)
-                        val w3r = RealVector.sub (cosTab, tw3)
-                        val w3i = sign * RealVector.sub (sinTab, tw3)
-                        val w4r = RealVector.sub (cosTab, tw4)
-                        val w4i = sign * RealVector.sub (sinTab, tw4)
-                      in
-                        (w1r * x1r - w1i * x1i, w1r * x1i + w1i * x1r,
-                         w2r * x2r - w2i * x2i, w2r * x2i + w2i * x2r,
-                         w3r * x3r - w3i * x3i, w3r * x3i + w3i * x3r,
-                         w4r * x4r - w4i * x4i, w4r * x4i + w4i * x4r)
-                      end
-                  val t1r = z1r + z4r
-                  val t1i = z1i + z4i
-                  val t2r = z2r + z3r
-                  val t2i = z2i + z3i
-                  val t3r = z1r - z4r
-                  val t3i = z1i - z4i
-                  val t4r = z2r - z3r
-                  val t4i = z2i - z3i
-                  val sum12r = t1r + t2r
-                  val sum12i = t1i + t2i
-                  val m1r = ~0.25 * sum12r
-                  val m1i = ~0.25 * sum12i
-                  val m2r = quarterSqrt5 * (t1r - t2r)
-                  val m2i = quarterSqrt5 * (t1i - t2i)
-                  val r1r = z0r + m1r + m2r
-                  val r1i = z0i + m1i + m2i
-                  val r2r = z0r + m1r - m2r
-                  val r2i = z0i + m1i - m2i
-                  val u1r = s1 * t3r + s2c * t4r
-                  val u1i = s1 * t3i + s2c * t4i
-                  val u2r = s2c * t3r - s1 * t4r
-                  val u2i = s2c * t3i - s1 * t4i
-                  val o0 = outBase + c2
-                  val o1 = o0 + s2
-                  val o2 = o0 + s4
-                  val o3 = o0 + s6
-                  val o4 = o0 + s8
-                in
-                  RealArray.update (dst, o0, z0r + sum12r);
-                  RealArray.update (dst, o0 + 1, z0i + sum12i);
-                  RealArray.update (dst, o1, r1r - u1i);
-                  RealArray.update (dst, o1 + 1, r1i + u1r);
-                  RealArray.update (dst, o4, r1r + u1i);
-                  RealArray.update (dst, o4 + 1, r1i - u1r);
-                  RealArray.update (dst, o2, r2r - u2i);
-                  RealArray.update (dst, o2 + 1, r2i + u2r);
-                  RealArray.update (dst, o3, r2r + u2i);
-                  RealArray.update (dst, o3 + 1, r2i - u2r);
-                  loopC (c + 1)
-                end
-          in
-            loopC 0;
-            loopQ (q + 1)
-          end
     in
-      loopQ 0
+      if s = 1 then
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val i0 = 2 * q
+                val i1 = i0 + 2 * ms
+                val i2 = i0 + 2 * ms2
+                val i3 = i0 + 2 * ms3
+                val i4 = i0 + 2 * ms4
+                val z0r = RealArray.sub (src, i0)
+                val z0i = RealArray.sub (src, i0 + 1)
+                val z1r = RealArray.sub (src, i1)
+                val z1i = RealArray.sub (src, i1 + 1)
+                val z2r = RealArray.sub (src, i2)
+                val z2i = RealArray.sub (src, i2 + 1)
+                val z3r = RealArray.sub (src, i3)
+                val z3i = RealArray.sub (src, i3 + 1)
+                val z4r = RealArray.sub (src, i4)
+                val z4i = RealArray.sub (src, i4 + 1)
+                val t1r = z1r + z4r
+                val t1i = z1i + z4i
+                val t2r = z2r + z3r
+                val t2i = z2i + z3i
+                val t3r = z1r - z4r
+                val t3i = z1i - z4i
+                val t4r = z2r - z3r
+                val t4i = z2i - z3i
+                val sum12r = t1r + t2r
+                val sum12i = t1i + t2i
+                val m1r = ~0.25 * sum12r
+                val m1i = ~0.25 * sum12i
+                val m2r = quarterSqrt5 * (t1r - t2r)
+                val m2i = quarterSqrt5 * (t1i - t2i)
+                val r1r = z0r + m1r + m2r
+                val r1i = z0i + m1i + m2i
+                val r2r = z0r + m1r - m2r
+                val r2i = z0i + m1i - m2i
+                val u1r = s1 * t3r + s2c * t4r
+                val u1i = s1 * t3i + s2c * t4i
+                val u2r = s2c * t3r - s1 * t4r
+                val u2i = s2c * t3i - s1 * t4i
+                val o0 = 10 * q
+              in
+                RealArray.update (dst, o0, z0r + sum12r);
+                RealArray.update (dst, o0 + 1, z0i + sum12i);
+                RealArray.update (dst, o0 + 2, r1r - u1i);
+                RealArray.update (dst, o0 + 3, r1i + u1r);
+                RealArray.update (dst, o0 + 8, r1r + u1i);
+                RealArray.update (dst, o0 + 9, r1i - u1r);
+                RealArray.update (dst, o0 + 4, r2r - u2i);
+                RealArray.update (dst, o0 + 5, r2i + u2r);
+                RealArray.update (dst, o0 + 6, r2r + u2i);
+                RealArray.update (dst, o0 + 7, r2i - u2r);
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
+      else
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val inBase = 2 * q * s
+                val outBase = 2 * q * s5
+                fun loopC c =
+                  if c >= s then ()
+                  else
+                    let
+                      val c2 = 2 * c
+                      val i0 = inBase + c2
+                      val i1 = i0 + 2 * ms
+                      val i2 = i0 + 2 * ms2
+                      val i3 = i0 + 2 * ms3
+                      val i4 = i0 + 2 * ms4
+                      val z0r = RealArray.sub (src, i0)
+                      val z0i = RealArray.sub (src, i0 + 1)
+                      val x1r = RealArray.sub (src, i1)
+                      val x1i = RealArray.sub (src, i1 + 1)
+                      val x2r = RealArray.sub (src, i2)
+                      val x2i = RealArray.sub (src, i2 + 1)
+                      val x3r = RealArray.sub (src, i3)
+                      val x3i = RealArray.sub (src, i3 + 1)
+                      val x4r = RealArray.sub (src, i4)
+                      val x4i = RealArray.sub (src, i4 + 1)
+                      val tw1 = c * m
+                      val tw2 = 2 * tw1
+                      val tw3 = 3 * tw1
+                      val tw4 = 4 * tw1
+                      val w1r = RealVector.sub (cosTab, tw1)
+                      val w1i = sign * RealVector.sub (sinTab, tw1)
+                      val w2r = RealVector.sub (cosTab, tw2)
+                      val w2i = sign * RealVector.sub (sinTab, tw2)
+                      val w3r = RealVector.sub (cosTab, tw3)
+                      val w3i = sign * RealVector.sub (sinTab, tw3)
+                      val w4r = RealVector.sub (cosTab, tw4)
+                      val w4i = sign * RealVector.sub (sinTab, tw4)
+                      val z1r = w1r * x1r - w1i * x1i
+                      val z1i = w1r * x1i + w1i * x1r
+                      val z2r = w2r * x2r - w2i * x2i
+                      val z2i = w2r * x2i + w2i * x2r
+                      val z3r = w3r * x3r - w3i * x3i
+                      val z3i = w3r * x3i + w3i * x3r
+                      val z4r = w4r * x4r - w4i * x4i
+                      val z4i = w4r * x4i + w4i * x4r
+                      val t1r = z1r + z4r
+                      val t1i = z1i + z4i
+                      val t2r = z2r + z3r
+                      val t2i = z2i + z3i
+                      val t3r = z1r - z4r
+                      val t3i = z1i - z4i
+                      val t4r = z2r - z3r
+                      val t4i = z2i - z3i
+                      val sum12r = t1r + t2r
+                      val sum12i = t1i + t2i
+                      val m1r = ~0.25 * sum12r
+                      val m1i = ~0.25 * sum12i
+                      val m2r = quarterSqrt5 * (t1r - t2r)
+                      val m2i = quarterSqrt5 * (t1i - t2i)
+                      val r1r = z0r + m1r + m2r
+                      val r1i = z0i + m1i + m2i
+                      val r2r = z0r + m1r - m2r
+                      val r2i = z0i + m1i - m2i
+                      val u1r = s1 * t3r + s2c * t4r
+                      val u1i = s1 * t3i + s2c * t4i
+                      val u2r = s2c * t3r - s1 * t4r
+                      val u2i = s2c * t3i - s1 * t4i
+                      val o0 = outBase + c2
+                      val o1 = o0 + s2
+                      val o2 = o0 + s4
+                      val o3 = o0 + s6
+                      val o4 = o0 + s8
+                    in
+                      RealArray.update (dst, o0, z0r + sum12r);
+                      RealArray.update (dst, o0 + 1, z0i + sum12i);
+                      RealArray.update (dst, o1, r1r - u1i);
+                      RealArray.update (dst, o1 + 1, r1i + u1r);
+                      RealArray.update (dst, o4, r1r + u1i);
+                      RealArray.update (dst, o4 + 1, r1i - u1r);
+                      RealArray.update (dst, o2, r2r - u2i);
+                      RealArray.update (dst, o2 + 1, r2i + u2r);
+                      RealArray.update (dst, o3, r2r + u2i);
+                      RealArray.update (dst, o3 + 1, r2i - u2r);
+                      loopC (c + 1)
+                    end
+              in
+                loopC 0;
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
     end
 
   fun stockhamRadix7 (src : RealArray.array, dst : RealArray.array,
@@ -923,84 +1061,132 @@ struct
       val s1v = sign * sin2Pi7
       val s2v = sign * sin4Pi7
       val s3v = sign * sin6Pi7
-      fun mulTw (k, x, y) =
-        if s = 1 then (x, y)
-        else
-          let
-            val tw = k * m
-            val wr = RealVector.sub (cosTab, tw)
-            val wi = sign * RealVector.sub (sinTab, tw)
-          in
-            (wr * x - wi * y, wr * y + wi * x)
-          end
-      fun loopQ q =
-        if q >= m then ()
-        else
-          let
-            val inBase = 2 * q * s
-            val outBase = 2 * q * s7
-            fun loopC c =
-              if c >= s then ()
-              else
-                let
-                  val c2 = 2 * c
-                  val i0 = inBase + c2
-                  val z0r = RealArray.sub (src, i0)
-                  val z0i = RealArray.sub (src, i0 + 1)
-                  val (z1r, z1i) = mulTw (c, RealArray.sub (src, i0 + 2 * ms), RealArray.sub (src, i0 + 2 * ms + 1))
-                  val (z2r, z2i) = mulTw (2 * c, RealArray.sub (src, i0 + 4 * ms), RealArray.sub (src, i0 + 4 * ms + 1))
-                  val (z3r, z3i) = mulTw (3 * c, RealArray.sub (src, i0 + 6 * ms), RealArray.sub (src, i0 + 6 * ms + 1))
-                  val (z4r, z4i) = mulTw (4 * c, RealArray.sub (src, i0 + 8 * ms), RealArray.sub (src, i0 + 8 * ms + 1))
-                  val (z5r, z5i) = mulTw (5 * c, RealArray.sub (src, i0 + 10 * ms), RealArray.sub (src, i0 + 10 * ms + 1))
-                  val (z6r, z6i) = mulTw (6 * c, RealArray.sub (src, i0 + 12 * ms), RealArray.sub (src, i0 + 12 * ms + 1))
-                  val t1r = z1r + z6r
-                  val t1i = z1i + z6i
-                  val t2r = z2r + z5r
-                  val t2i = z2i + z5i
-                  val t3r = z3r + z4r
-                  val t3i = z3i + z4i
-                  val d1r = z1r - z6r
-                  val d1i = z1i - z6i
-                  val d2r = z2r - z5r
-                  val d2i = z2i - z5i
-                  val d3r = z3r - z4r
-                  val d3i = z3i - z4i
-                  val r1r = z0r + cos2Pi7 * t1r + cos4Pi7 * t2r + cos6Pi7 * t3r
-                  val r1i = z0i + cos2Pi7 * t1i + cos4Pi7 * t2i + cos6Pi7 * t3i
-                  val r2r = z0r + cos4Pi7 * t1r + cos6Pi7 * t2r + cos2Pi7 * t3r
-                  val r2i = z0i + cos4Pi7 * t1i + cos6Pi7 * t2i + cos2Pi7 * t3i
-                  val r3r = z0r + cos6Pi7 * t1r + cos2Pi7 * t2r + cos4Pi7 * t3r
-                  val r3i = z0i + cos6Pi7 * t1i + cos2Pi7 * t2i + cos4Pi7 * t3i
-                  val u1r = s1v * d1r + s2v * d2r + s3v * d3r
-                  val u1i = s1v * d1i + s2v * d2i + s3v * d3i
-                  val u2r = s2v * d1r - s3v * d2r - s1v * d3r
-                  val u2i = s2v * d1i - s3v * d2i - s1v * d3i
-                  val u3r = s3v * d1r - s1v * d2r + s2v * d3r
-                  val u3i = s3v * d1i - s1v * d2i + s2v * d3i
-                  val o0 = outBase + c2
-                in
-                  RealArray.update (dst, o0, z0r + t1r + t2r + t3r);
-                  RealArray.update (dst, o0 + 1, z0i + t1i + t2i + t3i);
-                  RealArray.update (dst, o0 + s2, r1r - u1i);
-                  RealArray.update (dst, o0 + s2 + 1, r1i + u1r);
-                  RealArray.update (dst, o0 + s12, r1r + u1i);
-                  RealArray.update (dst, o0 + s12 + 1, r1i - u1r);
-                  RealArray.update (dst, o0 + s4, r2r - u2i);
-                  RealArray.update (dst, o0 + s4 + 1, r2i + u2r);
-                  RealArray.update (dst, o0 + s10, r2r + u2i);
-                  RealArray.update (dst, o0 + s10 + 1, r2i - u2r);
-                  RealArray.update (dst, o0 + s6, r3r - u3i);
-                  RealArray.update (dst, o0 + s6 + 1, r3i + u3r);
-                  RealArray.update (dst, o0 + s8, r3r + u3i);
-                  RealArray.update (dst, o0 + s8 + 1, r3i - u3r);
-                  loopC (c + 1)
-                end
-          in
-            loopC 0;
-            loopQ (q + 1)
-          end
+      fun emit7 (o0, z0r, z0i, z1r, z1i, z2r, z2i, z3r, z3i, z4r, z4i, z5r, z5i, z6r, z6i) =
+        let
+          val t1r = z1r + z6r
+          val t1i = z1i + z6i
+          val t2r = z2r + z5r
+          val t2i = z2i + z5i
+          val t3r = z3r + z4r
+          val t3i = z3i + z4i
+          val d1r = z1r - z6r
+          val d1i = z1i - z6i
+          val d2r = z2r - z5r
+          val d2i = z2i - z5i
+          val d3r = z3r - z4r
+          val d3i = z3i - z4i
+          val r1r = z0r + cos2Pi7 * t1r + cos4Pi7 * t2r + cos6Pi7 * t3r
+          val r1i = z0i + cos2Pi7 * t1i + cos4Pi7 * t2i + cos6Pi7 * t3i
+          val r2r = z0r + cos4Pi7 * t1r + cos6Pi7 * t2r + cos2Pi7 * t3r
+          val r2i = z0i + cos4Pi7 * t1i + cos6Pi7 * t2i + cos2Pi7 * t3i
+          val r3r = z0r + cos6Pi7 * t1r + cos2Pi7 * t2r + cos4Pi7 * t3r
+          val r3i = z0i + cos6Pi7 * t1i + cos2Pi7 * t2i + cos4Pi7 * t3i
+          val u1r = s1v * d1r + s2v * d2r + s3v * d3r
+          val u1i = s1v * d1i + s2v * d2i + s3v * d3i
+          val u2r = s2v * d1r - s3v * d2r - s1v * d3r
+          val u2i = s2v * d1i - s3v * d2i - s1v * d3i
+          val u3r = s3v * d1r - s1v * d2r + s2v * d3r
+          val u3i = s3v * d1i - s1v * d2i + s2v * d3i
+        in
+          RealArray.update (dst, o0, z0r + t1r + t2r + t3r);
+          RealArray.update (dst, o0 + 1, z0i + t1i + t2i + t3i);
+          RealArray.update (dst, o0 + s2, r1r - u1i);
+          RealArray.update (dst, o0 + s2 + 1, r1i + u1r);
+          RealArray.update (dst, o0 + s12, r1r + u1i);
+          RealArray.update (dst, o0 + s12 + 1, r1i - u1r);
+          RealArray.update (dst, o0 + s4, r2r - u2i);
+          RealArray.update (dst, o0 + s4 + 1, r2i + u2r);
+          RealArray.update (dst, o0 + s10, r2r + u2i);
+          RealArray.update (dst, o0 + s10 + 1, r2i - u2r);
+          RealArray.update (dst, o0 + s6, r3r - u3i);
+          RealArray.update (dst, o0 + s6 + 1, r3i + u3r);
+          RealArray.update (dst, o0 + s8, r3r + u3i);
+          RealArray.update (dst, o0 + s8 + 1, r3i - u3r)
+        end
     in
-      loopQ 0
+      if s = 1 then
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val i0 = 2 * q
+              in
+                emit7 (14 * q,
+                  RealArray.sub (src, i0), RealArray.sub (src, i0 + 1),
+                  RealArray.sub (src, i0 + 2 * ms), RealArray.sub (src, i0 + 2 * ms + 1),
+                  RealArray.sub (src, i0 + 4 * ms), RealArray.sub (src, i0 + 4 * ms + 1),
+                  RealArray.sub (src, i0 + 6 * ms), RealArray.sub (src, i0 + 6 * ms + 1),
+                  RealArray.sub (src, i0 + 8 * ms), RealArray.sub (src, i0 + 8 * ms + 1),
+                  RealArray.sub (src, i0 + 10 * ms), RealArray.sub (src, i0 + 10 * ms + 1),
+                  RealArray.sub (src, i0 + 12 * ms), RealArray.sub (src, i0 + 12 * ms + 1));
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
+      else
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val inBase = 2 * q * s
+                val outBase = 2 * q * s7
+                fun loopC c =
+                  if c >= s then ()
+                  else
+                    let
+                      val c2 = 2 * c
+                      val i0 = inBase + c2
+                      val tw1 = c * m
+                      val tw2 = 2 * tw1
+                      val tw3 = 3 * tw1
+                      val tw4 = 4 * tw1
+                      val tw5 = 5 * tw1
+                      val tw6 = 6 * tw1
+                      val w1r = RealVector.sub (cosTab, tw1)
+                      val w1i = sign * RealVector.sub (sinTab, tw1)
+                      val w2r = RealVector.sub (cosTab, tw2)
+                      val w2i = sign * RealVector.sub (sinTab, tw2)
+                      val w3r = RealVector.sub (cosTab, tw3)
+                      val w3i = sign * RealVector.sub (sinTab, tw3)
+                      val w4r = RealVector.sub (cosTab, tw4)
+                      val w4i = sign * RealVector.sub (sinTab, tw4)
+                      val w5r = RealVector.sub (cosTab, tw5)
+                      val w5i = sign * RealVector.sub (sinTab, tw5)
+                      val w6r = RealVector.sub (cosTab, tw6)
+                      val w6i = sign * RealVector.sub (sinTab, tw6)
+                      val x1r = RealArray.sub (src, i0 + 2 * ms)
+                      val x1i = RealArray.sub (src, i0 + 2 * ms + 1)
+                      val x2r = RealArray.sub (src, i0 + 4 * ms)
+                      val x2i = RealArray.sub (src, i0 + 4 * ms + 1)
+                      val x3r = RealArray.sub (src, i0 + 6 * ms)
+                      val x3i = RealArray.sub (src, i0 + 6 * ms + 1)
+                      val x4r = RealArray.sub (src, i0 + 8 * ms)
+                      val x4i = RealArray.sub (src, i0 + 8 * ms + 1)
+                      val x5r = RealArray.sub (src, i0 + 10 * ms)
+                      val x5i = RealArray.sub (src, i0 + 10 * ms + 1)
+                      val x6r = RealArray.sub (src, i0 + 12 * ms)
+                      val x6i = RealArray.sub (src, i0 + 12 * ms + 1)
+                    in
+                      emit7 (outBase + c2,
+                        RealArray.sub (src, i0), RealArray.sub (src, i0 + 1),
+                        w1r * x1r - w1i * x1i, w1r * x1i + w1i * x1r,
+                        w2r * x2r - w2i * x2i, w2r * x2i + w2i * x2r,
+                        w3r * x3r - w3i * x3i, w3r * x3i + w3i * x3r,
+                        w4r * x4r - w4i * x4i, w4r * x4i + w4i * x4r,
+                        w5r * x5r - w5i * x5i, w5r * x5i + w5i * x5r,
+                        w6r * x6r - w6i * x6i, w6r * x6i + w6i * x6r);
+                      loopC (c + 1)
+                    end
+              in
+                loopC 0;
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
     end
 
   fun stockhamRadix8 (src : RealArray.array, dst : RealArray.array,
@@ -1016,104 +1202,159 @@ struct
       val s12 = 12 * s
       val s14 = 14 * s
       val s8e = 8 * s
-      fun mulTw (k, x, y) =
-        if s = 1 then (x, y)
-        else
-          let
-            val tw = k * m
-            val wr = RealVector.sub (cosTab, tw)
-            val wi = sign * RealVector.sub (sinTab, tw)
-          in
-            (wr * x - wi * y, wr * y + wi * x)
-          end
-      fun loopQ q =
-        if q >= m then ()
-        else
-          let
-            val inBase = 2 * q * s
-            val outBase = 2 * q * s8e
-            fun loopC c =
-              if c >= s then ()
-              else
-                let
-                  val c2 = 2 * c
-                  val i0 = inBase + c2
-                  val z0r = RealArray.sub (src, i0)
-                  val z0i = RealArray.sub (src, i0 + 1)
-                  val (z1r, z1i) = mulTw (c, RealArray.sub (src, i0 + 2 * ms), RealArray.sub (src, i0 + 2 * ms + 1))
-                  val (z2r, z2i) = mulTw (2 * c, RealArray.sub (src, i0 + 4 * ms), RealArray.sub (src, i0 + 4 * ms + 1))
-                  val (z3r, z3i) = mulTw (3 * c, RealArray.sub (src, i0 + 6 * ms), RealArray.sub (src, i0 + 6 * ms + 1))
-                  val (z4r, z4i) = mulTw (4 * c, RealArray.sub (src, i0 + 8 * ms), RealArray.sub (src, i0 + 8 * ms + 1))
-                  val (z5r, z5i) = mulTw (5 * c, RealArray.sub (src, i0 + 10 * ms), RealArray.sub (src, i0 + 10 * ms + 1))
-                  val (z6r, z6i) = mulTw (6 * c, RealArray.sub (src, i0 + 12 * ms), RealArray.sub (src, i0 + 12 * ms + 1))
-                  val (z7r, z7i) = mulTw (7 * c, RealArray.sub (src, i0 + 14 * ms), RealArray.sub (src, i0 + 14 * ms + 1))
-                  (* Even radix-4: z0, z2, z4, z6 *)
-                  val a0r = z0r + z4r
-                  val a0i = z0i + z4i
-                  val a1r = z0r - z4r
-                  val a1i = z0i - z4i
-                  val a2r = z2r + z6r
-                  val a2i = z2i + z6i
-                  val a3r = z2r - z6r
-                  val a3i = z2i - z6i
-                  val e0r = a0r + a2r
-                  val e0i = a0i + a2i
-                  val e2r = a0r - a2r
-                  val e2i = a0i - a2i
-                  val e1r = a1r - sign * a3i
-                  val e1i = a1i + sign * a3r
-                  val e3r = a1r + sign * a3i
-                  val e3i = a1i - sign * a3r
-                  (* Odd radix-4: z1, z3, z5, z7 *)
-                  val b0r = z1r + z5r
-                  val b0i = z1i + z5i
-                  val b1r = z1r - z5r
-                  val b1i = z1i - z5i
-                  val b2r = z3r + z7r
-                  val b2i = z3i + z7i
-                  val b3r = z3r - z7r
-                  val b3i = z3i - z7i
-                  val o0r = b0r + b2r
-                  val o0i = b0i + b2i
-                  val o2r = b0r - b2r
-                  val o2i = b0i - b2i
-                  val o1r = b1r - sign * b3i
-                  val o1i = b1i + sign * b3r
-                  val o3r = b1r + sign * b3i
-                  val o3i = b1i - sign * b3r
-                  (* Twiddles W_8^k *)
-                  val t1r = halfSqrt2 * (o1r - sign * o1i)
-                  val t1i = halfSqrt2 * (o1i + sign * o1r)
-                  val t2r = ~sign * o2i
-                  val t2i = sign * o2r
-                  val t3r = halfSqrt2 * (~o3r - sign * o3i)
-                  val t3i = halfSqrt2 * (~o3i + sign * o3r)
-                  val out0 = outBase + c2
-                in
-                  RealArray.update (dst, out0, e0r + o0r);
-                  RealArray.update (dst, out0 + 1, e0i + o0i);
-                  RealArray.update (dst, out0 + s8, e0r - o0r);
-                  RealArray.update (dst, out0 + s8 + 1, e0i - o0i);
-                  RealArray.update (dst, out0 + s2, e1r + t1r);
-                  RealArray.update (dst, out0 + s2 + 1, e1i + t1i);
-                  RealArray.update (dst, out0 + s10, e1r - t1r);
-                  RealArray.update (dst, out0 + s10 + 1, e1i - t1i);
-                  RealArray.update (dst, out0 + s4, e2r + t2r);
-                  RealArray.update (dst, out0 + s4 + 1, e2i + t2i);
-                  RealArray.update (dst, out0 + s12, e2r - t2r);
-                  RealArray.update (dst, out0 + s12 + 1, e2i - t2i);
-                  RealArray.update (dst, out0 + s6, e3r + t3r);
-                  RealArray.update (dst, out0 + s6 + 1, e3i + t3i);
-                  RealArray.update (dst, out0 + s14, e3r - t3r);
-                  RealArray.update (dst, out0 + s14 + 1, e3i - t3i);
-                  loopC (c + 1)
-                end
-          in
-            loopC 0;
-            loopQ (q + 1)
-          end
+      fun emit8 (out0, z0r, z0i, z1r, z1i, z2r, z2i, z3r, z3i,
+                 z4r, z4i, z5r, z5i, z6r, z6i, z7r, z7i) =
+        let
+          (* Even radix-4: z0, z2, z4, z6 *)
+          val a0r = z0r + z4r
+          val a0i = z0i + z4i
+          val a1r = z0r - z4r
+          val a1i = z0i - z4i
+          val a2r = z2r + z6r
+          val a2i = z2i + z6i
+          val a3r = z2r - z6r
+          val a3i = z2i - z6i
+          val e0r = a0r + a2r
+          val e0i = a0i + a2i
+          val e2r = a0r - a2r
+          val e2i = a0i - a2i
+          val e1r = a1r - sign * a3i
+          val e1i = a1i + sign * a3r
+          val e3r = a1r + sign * a3i
+          val e3i = a1i - sign * a3r
+          (* Odd radix-4: z1, z3, z5, z7 *)
+          val b0r = z1r + z5r
+          val b0i = z1i + z5i
+          val b1r = z1r - z5r
+          val b1i = z1i - z5i
+          val b2r = z3r + z7r
+          val b2i = z3i + z7i
+          val b3r = z3r - z7r
+          val b3i = z3i - z7i
+          val o0r = b0r + b2r
+          val o0i = b0i + b2i
+          val o2r = b0r - b2r
+          val o2i = b0i - b2i
+          val o1r = b1r - sign * b3i
+          val o1i = b1i + sign * b3r
+          val o3r = b1r + sign * b3i
+          val o3i = b1i - sign * b3r
+          (* Twiddles W_8^k *)
+          val t1r = halfSqrt2 * (o1r - sign * o1i)
+          val t1i = halfSqrt2 * (o1i + sign * o1r)
+          val t2r = ~sign * o2i
+          val t2i = sign * o2r
+          val t3r = halfSqrt2 * (~o3r - sign * o3i)
+          val t3i = halfSqrt2 * (~o3i + sign * o3r)
+        in
+          RealArray.update (dst, out0, e0r + o0r);
+          RealArray.update (dst, out0 + 1, e0i + o0i);
+          RealArray.update (dst, out0 + s8, e0r - o0r);
+          RealArray.update (dst, out0 + s8 + 1, e0i - o0i);
+          RealArray.update (dst, out0 + s2, e1r + t1r);
+          RealArray.update (dst, out0 + s2 + 1, e1i + t1i);
+          RealArray.update (dst, out0 + s10, e1r - t1r);
+          RealArray.update (dst, out0 + s10 + 1, e1i - t1i);
+          RealArray.update (dst, out0 + s4, e2r + t2r);
+          RealArray.update (dst, out0 + s4 + 1, e2i + t2i);
+          RealArray.update (dst, out0 + s12, e2r - t2r);
+          RealArray.update (dst, out0 + s12 + 1, e2i - t2i);
+          RealArray.update (dst, out0 + s6, e3r + t3r);
+          RealArray.update (dst, out0 + s6 + 1, e3i + t3i);
+          RealArray.update (dst, out0 + s14, e3r - t3r);
+          RealArray.update (dst, out0 + s14 + 1, e3i - t3i)
+        end
     in
-      loopQ 0
+      if s = 1 then
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val i0 = 2 * q
+              in
+                emit8 (16 * q,
+                  RealArray.sub (src, i0), RealArray.sub (src, i0 + 1),
+                  RealArray.sub (src, i0 + 2 * ms), RealArray.sub (src, i0 + 2 * ms + 1),
+                  RealArray.sub (src, i0 + 4 * ms), RealArray.sub (src, i0 + 4 * ms + 1),
+                  RealArray.sub (src, i0 + 6 * ms), RealArray.sub (src, i0 + 6 * ms + 1),
+                  RealArray.sub (src, i0 + 8 * ms), RealArray.sub (src, i0 + 8 * ms + 1),
+                  RealArray.sub (src, i0 + 10 * ms), RealArray.sub (src, i0 + 10 * ms + 1),
+                  RealArray.sub (src, i0 + 12 * ms), RealArray.sub (src, i0 + 12 * ms + 1),
+                  RealArray.sub (src, i0 + 14 * ms), RealArray.sub (src, i0 + 14 * ms + 1));
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
+      else
+        let
+          fun loopQ q =
+            if q >= m then ()
+            else
+              let
+                val inBase = 2 * q * s
+                val outBase = 2 * q * s8e
+                fun loopC c =
+                  if c >= s then ()
+                  else
+                    let
+                      val c2 = 2 * c
+                      val i0 = inBase + c2
+                      val tw1 = c * m
+                      val tw2 = 2 * tw1
+                      val tw3 = 3 * tw1
+                      val tw4 = 4 * tw1
+                      val tw5 = 5 * tw1
+                      val tw6 = 6 * tw1
+                      val tw7 = 7 * tw1
+                      val w1r = RealVector.sub (cosTab, tw1)
+                      val w1i = sign * RealVector.sub (sinTab, tw1)
+                      val w2r = RealVector.sub (cosTab, tw2)
+                      val w2i = sign * RealVector.sub (sinTab, tw2)
+                      val w3r = RealVector.sub (cosTab, tw3)
+                      val w3i = sign * RealVector.sub (sinTab, tw3)
+                      val w4r = RealVector.sub (cosTab, tw4)
+                      val w4i = sign * RealVector.sub (sinTab, tw4)
+                      val w5r = RealVector.sub (cosTab, tw5)
+                      val w5i = sign * RealVector.sub (sinTab, tw5)
+                      val w6r = RealVector.sub (cosTab, tw6)
+                      val w6i = sign * RealVector.sub (sinTab, tw6)
+                      val w7r = RealVector.sub (cosTab, tw7)
+                      val w7i = sign * RealVector.sub (sinTab, tw7)
+                      val x1r = RealArray.sub (src, i0 + 2 * ms)
+                      val x1i = RealArray.sub (src, i0 + 2 * ms + 1)
+                      val x2r = RealArray.sub (src, i0 + 4 * ms)
+                      val x2i = RealArray.sub (src, i0 + 4 * ms + 1)
+                      val x3r = RealArray.sub (src, i0 + 6 * ms)
+                      val x3i = RealArray.sub (src, i0 + 6 * ms + 1)
+                      val x4r = RealArray.sub (src, i0 + 8 * ms)
+                      val x4i = RealArray.sub (src, i0 + 8 * ms + 1)
+                      val x5r = RealArray.sub (src, i0 + 10 * ms)
+                      val x5i = RealArray.sub (src, i0 + 10 * ms + 1)
+                      val x6r = RealArray.sub (src, i0 + 12 * ms)
+                      val x6i = RealArray.sub (src, i0 + 12 * ms + 1)
+                      val x7r = RealArray.sub (src, i0 + 14 * ms)
+                      val x7i = RealArray.sub (src, i0 + 14 * ms + 1)
+                    in
+                      emit8 (outBase + c2,
+                        RealArray.sub (src, i0), RealArray.sub (src, i0 + 1),
+                        w1r * x1r - w1i * x1i, w1r * x1i + w1i * x1r,
+                        w2r * x2r - w2i * x2i, w2r * x2i + w2i * x2r,
+                        w3r * x3r - w3i * x3i, w3r * x3i + w3i * x3r,
+                        w4r * x4r - w4i * x4i, w4r * x4i + w4i * x4r,
+                        w5r * x5r - w5i * x5i, w5r * x5i + w5i * x5r,
+                        w6r * x6r - w6i * x6i, w6r * x6i + w6i * x6r,
+                        w7r * x7r - w7i * x7i, w7r * x7i + w7i * x7r);
+                      loopC (c + 1)
+                    end
+              in
+                loopC 0;
+                loopQ (q + 1)
+              end
+        in
+          loopQ 0
+        end
     end
 
   (* ---- Scaling & Copy Helpers ---- *)
@@ -1585,7 +1826,7 @@ struct
             else
               let
                 val m = nextFastLen (2 * n - 1)
-                val n2Inf = IntInf.fromInt (2 * n)
+                val n2Inf = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
                 val dn = Real.fromInt n
                 val chirpArr = RealArray.array (2 * n, 0.0)
                 fun fillChirp k =
@@ -1746,7 +1987,7 @@ struct
 
   fun checkScratchBuf (ctx : string, pl : c128_plan, sc : c128_scratch) : unit =
     let
-      val Scratch {bufA, bufB, subBuf, ...} = sc
+      val Scratch {bufA, bufB, subBuf, subScratch} = sc
       val n = #length (#info pl)
     in
       if RealArray.length bufA < #maxSubWork pl
@@ -1755,7 +1996,41 @@ struct
       then
         FftError.fail (FftError.ShapeMismatch, ctx,
           "scratch workspace is smaller than required for plan length " ^ Int.toString n)
-      else ()
+      else
+        case #kind pl of
+          KTrivial => ()
+        | KSplitRadix _ => ()
+        | KRader {subPlan, ...} =>
+            (case subScratch of
+               NONE =>
+                 FftError.fail (FftError.ShapeMismatch, ctx,
+                   "scratch workspace is missing Rader sub-scratch for plan length " ^ Int.toString n)
+             | SOME subSc => checkScratchBuf (ctx, subPlan, subSc))
+        | KBluestein {subPlan, ...} =>
+            (case subScratch of
+               NONE =>
+                 FftError.fail (FftError.ShapeMismatch, ctx,
+                   "scratch workspace is missing Bluestein sub-scratch for plan length " ^ Int.toString n)
+             | SOME subSc => checkScratchBuf (ctx, subPlan, subSc))
+        | KStockham {stages, ...} =>
+            let
+              val numStages = Vector.length stages
+              fun checkStage i =
+                if i >= numStages then ()
+                else
+                  (case #opKind (Vector.sub (stages, i)) of
+                     OpPrime subPl =>
+                       (case subScratch of
+                          NONE =>
+                            FftError.fail (FftError.ShapeMismatch, ctx,
+                              "scratch workspace is missing prime stage sub-scratch for plan length "
+                              ^ Int.toString n)
+                        | SOME subSc => checkScratchBuf (ctx, subPl, subSc))
+                   | _ => ();
+                   checkStage (i + 1))
+            in
+              checkStage 0
+            end
     end
 
   fun execC128InPlace (pl : c128_plan, sc : c128_scratch)
@@ -2023,6 +2298,207 @@ struct
     end
 
   (* ---- Additional Internal Helpers for Fft (M4), Dct (M5), Harmonic (M6) ---- *)
+
+  (* Zero-copy variants of `execRfftInto` and `execIrfftInto` reading directly
+     from a caller-owned `RealArray.array` without intermediate `RealVector` copy. *)
+  fun execRfftArrayInto (pl : rfft_plan, sc : c128_scratch)
+                        ({norm : norm})
+                        {src : RealArray.array, dst : RealArray.array} : unit =
+    let
+      val n = #length (#info pl)
+      val half = n div 2 + 1
+      val () =
+        if RealArray.length src < n then
+          FftError.fail (FftError.ShapeMismatch, "FftKernels.execRfftArrayInto",
+            "expected src RealArray of length >= " ^ Int.toString n
+            ^ ", got " ^ Int.toString (RealArray.length src))
+        else if RealArray.length dst < 2 * half then
+          FftError.fail (FftError.ShapeMismatch, "FftKernels.execRfftArrayInto",
+            "expected dst RealArray of length >= " ^ Int.toString (2 * half)
+            ^ ", got " ^ Int.toString (RealArray.length dst))
+        else checkScratchBuf ("FftKernels.execRfftArrayInto", #subPlan pl, sc)
+      val scFac = scaleFactor (n, true, norm)
+    in
+      if n = 1 then
+        (RealArray.update (dst, 0, scFac * RealArray.sub (src, 0));
+         RealArray.update (dst, 1, 0.0))
+      else if #isEven pl then
+        let
+          val m = n div 2
+          val Scratch {bufB = work, ...} = sc
+          val cosT = #unpackCos pl
+          val sinT = #unpackSin pl
+          fun pack i =
+            if i >= n then ()
+            else (RealArray.update (work, i, RealArray.sub (src, i)); pack (i + 1))
+          val () = pack 0
+          val () = execC128Unnormalized (#subPlan pl, true, work, sc)
+          val z0r = RealArray.sub (work, 0)
+          val z0i = RealArray.sub (work, 1)
+          val () = (
+            RealArray.update (dst, 0, scFac * (z0r + z0i));
+            RealArray.update (dst, 1, 0.0);
+            RealArray.update (dst, 2 * m, scFac * (z0r - z0i));
+            RealArray.update (dst, 2 * m + 1, 0.0)
+          )
+          val kMax = m div 2
+          fun unpack k =
+            if k > kMax then ()
+            else
+              let
+                val k2 = 2 * k
+                val mk2 = 2 * (m - k)
+                val ar = RealArray.sub (work, k2)
+                val ai = RealArray.sub (work, k2 + 1)
+                val br = RealArray.sub (work, mk2)
+                val bi = RealArray.sub (work, mk2 + 1)
+                val er = 0.5 * (ar + br)
+                val ei = 0.5 * (ai - bi)
+                val or_ = 0.5 * (ai + bi)
+                val oi = 0.5 * (br - ar)
+                val c = RealVector.sub (cosT, k)
+                val s = RealVector.sub (sinT, k)
+                val tr = c * or_ + s * oi
+                val ti = c * oi - s * or_
+              in
+                RealArray.update (dst, k2, scFac * (er + tr));
+                RealArray.update (dst, k2 + 1, scFac * (ei + ti));
+                if k < m - k then (
+                  RealArray.update (dst, mk2, scFac * (er - tr));
+                  RealArray.update (dst, mk2 + 1, scFac * (ti - ei))
+                ) else ();
+                unpack (k + 1)
+              end
+        in
+          unpack 1
+        end
+      else
+        let
+          val Scratch {bufB = work, ...} = sc
+          fun pack i =
+            if i >= n then ()
+            else (
+              RealArray.update (work, 2 * i, RealArray.sub (src, i));
+              RealArray.update (work, 2 * i + 1, 0.0);
+              pack (i + 1)
+            )
+          val () = pack 0
+          val () = execC128Unnormalized (#subPlan pl, true, work, sc)
+          fun copyOut k =
+            if k >= half then ()
+            else (
+              RealArray.update (dst, 2 * k, scFac * RealArray.sub (work, 2 * k));
+              RealArray.update (dst, 2 * k + 1, scFac * RealArray.sub (work, 2 * k + 1));
+              copyOut (k + 1)
+            )
+        in
+          copyOut 0
+        end
+    end
+
+  fun execIrfftArrayInto (pl : rfft_plan, sc : c128_scratch)
+                         ({norm : norm})
+                         {src : RealArray.array, dst : RealArray.array} : unit =
+    let
+      val n = #length (#info pl)
+      val half = n div 2 + 1
+      val () =
+        if RealArray.length src < 2 * half then
+          FftError.fail (FftError.ShapeMismatch, "FftKernels.execIrfftArrayInto",
+            "expected src RealArray of length >= " ^ Int.toString (2 * half)
+            ^ ", got " ^ Int.toString (RealArray.length src))
+        else if RealArray.length dst < n then
+          FftError.fail (FftError.ShapeMismatch, "FftKernels.execIrfftArrayInto",
+            "expected dst RealArray of length >= " ^ Int.toString n
+            ^ ", got " ^ Int.toString (RealArray.length dst))
+        else checkScratchBuf ("FftKernels.execIrfftArrayInto", #subPlan pl, sc)
+    in
+      if n = 1 then
+        RealArray.update (dst, 0, RealArray.sub (src, 0))
+      else if #isEven pl then
+        let
+          val m = n div 2
+          val Scratch {bufB = work, ...} = sc
+          val cosT = #unpackCos pl
+          val sinT = #unpackSin pl
+          val x0r = RealArray.sub (src, 0)
+          val xmr = RealArray.sub (src, 2 * m)
+          val () = (
+            RealArray.update (work, 0, 0.5 * (x0r + xmr));
+            RealArray.update (work, 1, 0.5 * (x0r - xmr))
+          )
+          val kMax = m div 2
+          fun pack k =
+            if k > kMax then ()
+            else
+              let
+                val k2 = 2 * k
+                val mk2 = 2 * (m - k)
+                val ar = RealArray.sub (src, k2)
+                val ai = RealArray.sub (src, k2 + 1)
+                val br = RealArray.sub (src, mk2)
+                val bi = RealArray.sub (src, mk2 + 1)
+                val er = 0.5 * (ar + br)
+                val ei = 0.5 * (ai - bi)
+                val dr = 0.5 * (ar - br)
+                val di = 0.5 * (ai + bi)
+                val c = RealVector.sub (cosT, k)
+                val s = RealVector.sub (sinT, k)
+                val or_ = c * dr - s * di
+                val oi = c * di + s * dr
+              in
+                RealArray.update (work, k2, er - oi);
+                RealArray.update (work, k2 + 1, ei + or_);
+                if k < m - k then (
+                  RealArray.update (work, mk2, er + oi);
+                  RealArray.update (work, mk2 + 1, or_ - ei)
+                ) else ();
+                pack (k + 1)
+              end
+          val () = pack 1
+          val () = execC128Unnormalized (#subPlan pl, false, work, sc)
+          val scFac =
+            case norm of
+              Backward => 1.0 / Real.fromInt m
+            | Ortho => 2.0 / Math.sqrt (Real.fromInt n)
+            | Forward => 2.0
+            | Unnormalized => 2.0
+          fun writeOut i =
+            if i >= n then ()
+            else (RealArray.update (dst, i, scFac * RealArray.sub (work, i)); writeOut (i + 1))
+        in
+          writeOut 0
+        end
+      else
+        let
+          val Scratch {bufB = work, ...} = sc
+          val () = (
+            RealArray.update (work, 0, RealArray.sub (src, 0));
+            RealArray.update (work, 1, 0.0)
+          )
+          fun pack k =
+            if k >= half then ()
+            else
+              let
+                val re = RealArray.sub (src, 2 * k)
+                val im = RealArray.sub (src, 2 * k + 1)
+              in
+                RealArray.update (work, 2 * k, re);
+                RealArray.update (work, 2 * k + 1, im);
+                RealArray.update (work, 2 * (n - k), re);
+                RealArray.update (work, 2 * (n - k) + 1, ~im);
+                pack (k + 1)
+              end
+          val () = pack 1
+          val () = execC128Unnormalized (#subPlan pl, false, work, sc)
+          val scFac = scaleFactor (n, false, norm)
+          fun writeOut j =
+            if j >= n then ()
+            else (RealArray.update (dst, j, scFac * RealArray.sub (work, 2 * j)); writeOut (j + 1))
+        in
+          writeOut 0
+        end
+    end
 
   fun execC128Offset (pl : c128_plan, sc : c128_scratch)
                      ({forward : bool, norm : norm})

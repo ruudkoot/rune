@@ -217,12 +217,89 @@ struct
       PmTiles.closeReader rfBomb
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Self-referential leaf directory cycle *)
+      val leafBuf = ByteBuf.new 32
+      val () = (
+        Leb128.pushUnsigned (leafBuf, IntInf.fromInt 1);
+        Leb128.pushUnsigned (leafBuf, IntInf.fromInt 0);
+        Leb128.pushUnsigned (leafBuf, IntInf.fromInt 0);  (* runLength=0 -> leaf *)
+        Leb128.pushUnsigned (leafBuf, IntInf.fromInt 5);  (* length=5 (self!) *)
+        Leb128.pushUnsigned (leafBuf, IntInf.fromInt 1)   (* offset=0 => encoded 1 *)
+      )
+      val leafDirBytes = ByteBuf.toVector leafBuf
+      val hCyc = Word8Array.array (127, 0w0)
+      val () = (
+        Word8Array.copyVec {src = Byte.stringToBytes "PMTiles", dst = hCyc, di = 0};
+        Binary.setU8 (hCyc, 7, 3);
+        Binary.setU64LE (hCyc, 8, IntInf.fromInt 127);
+        Binary.setU64LE (hCyc, 16, IntInf.fromInt (Word8Vector.length leafDirBytes));
+        Binary.setU64LE (hCyc, 40, IntInf.fromInt 127);
+        Binary.setU64LE (hCyc, 48, IntInf.fromInt (Word8Vector.length leafDirBytes));
+        Binary.setU8 (hCyc, 97, 1);
+        Binary.setU8 (hCyc, 98, 1);
+        Binary.setU8 (hCyc, 99, 1)
+      )
+      val cycArchive = Word8Vector.concat [Word8Array.vector hCyc, leafDirBytes]
+      val rCyc = PmTiles.openReader PmTiles.defaultReadOptions (ByteSource.fromBytes cycArchive)
+
+      (* 2. Tile entry extending past declared tileDataBytes section *)
+      val dBuf = ByteBuf.new 32
+      val () = (
+        Leb128.pushUnsigned (dBuf, IntInf.fromInt 1);
+        Leb128.pushUnsigned (dBuf, IntInf.fromInt 0);
+        Leb128.pushUnsigned (dBuf, IntInf.fromInt 1);
+        Leb128.pushUnsigned (dBuf, IntInf.fromInt 10);  (* length=10 > tileDataBytes=2 *)
+        Leb128.pushUnsigned (dBuf, IntInf.fromInt 1)    (* offset=0 *)
+      )
+      val dBytes = ByteBuf.toVector dBuf
+      val hSec = Word8Array.array (127, 0w0)
+      val () = (
+        Word8Array.copyVec {src = Byte.stringToBytes "PMTiles", dst = hSec, di = 0};
+        Binary.setU8 (hSec, 7, 3);
+        Binary.setU64LE (hSec, 8, IntInf.fromInt 127);
+        Binary.setU64LE (hSec, 16, IntInf.fromInt (Word8Vector.length dBytes));
+        Binary.setU64LE (hSec, 56, IntInf.fromInt (127 + Word8Vector.length dBytes));
+        Binary.setU64LE (hSec, 64, IntInf.fromInt 2);   (* tileDataBytes = 2 *)
+        Binary.setU8 (hSec, 97, 1);
+        Binary.setU8 (hSec, 98, 1);
+        Binary.setU8 (hSec, 99, 1)
+      )
+      val secArchive = Word8Vector.concat [Word8Array.vector hSec, dBytes, Word8Vector.tabulate (16, fn _ => 0wx42)]
+      val rSec = PmTiles.openReader PmTiles.defaultReadOptions (ByteSource.fromBytes secArchive)
+    in
+      raises ("rejects cyclic leaf directory on getTile", isCode E.FormatError, fn () =>
+        ignore (PmTiles.getTile (rCyc, {z = 0, x = 0, y = 0})));
+      raises ("rejects cyclic leaf directory on foldTiles", isCode E.FormatError, fn () =>
+        ignore (PmTiles.foldTiles rCyc (fn (_, n) => n + 1) 0));
+      PmTiles.closeReader rCyc;
+      raises ("rejects tile payload extending past tileDataBytes", isCode E.FormatError, fn () =>
+        ignore (PmTiles.getTile (rSec, {z = 0, x = 0, y = 0})));
+      PmTiles.closeReader rSec;
+      raises ("rejects minZoom > maxZoom on encode", isCode E.FormatError, fn () =>
+        ignore (PmTiles.encode {
+          internalCompression = PmTiles.None, tileCompression = PmTiles.None,
+          tileType = PmTiles.Mvt, metadataJson = "{}", clustered = true,
+          maxRootDirBytes = 16384, minZoom = SOME 5, maxZoom = SOME 2,
+          bounds = NONE, center = NONE
+        } []));
+      raises ("rejects non-finite header bounds on encode", isCode E.FormatError, fn () =>
+        ignore (PmTiles.encode {
+          internalCompression = PmTiles.None, tileCompression = PmTiles.None,
+          tileType = PmTiles.Mvt, metadataJson = "{}", clustered = true,
+          maxRootDirBytes = 16384, minZoom = NONE, maxZoom = NONE,
+          bounds = SOME {minX = Real.posInf, minY = 0.0, maxX = 1.0, maxY = 1.0}, center = NONE
+        } []))
+    end
+
   val tests =
     Test.describe "gis/io/pmtiles"
       [Test.it "hilbert-tile-id" testHilbertTileId,
        Test.it "compressions-and-dedup" testCompressionsAndDedup,
        Test.it "leaf-dirs-and-ologn-reads" testLeafDirsAndOlogNReads,
-       Test.it "bombs-and-malformed" testBombsAndMalformed]
+       Test.it "bombs-and-malformed" testBombsAndMalformed,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisPmTilesMain = Main (struct val name = "gis/io/pmtiles" val tests = GisPmTilesTests.tests end)

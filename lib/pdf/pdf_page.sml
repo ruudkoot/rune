@@ -51,6 +51,7 @@ sig
 
   val boxToObj : box -> PdfCos.obj
   val objToBox : PdfCos.store * PdfCos.obj -> box option
+  val objToBoxMax : int * PdfCos.store * PdfCos.obj -> box option
 end =
 struct
   type box = {llx : real, lly : real, urx : real, ury : real}
@@ -225,20 +226,26 @@ struct
       PdfCos.Real llx, PdfCos.Real lly, PdfCos.Real urx, PdfCos.Real ury
     ])
 
-  fun objToBox (st : PdfCos.store, ob : PdfCos.obj) : box option =
-    case PdfCos.resolve (st, ob) of
+  fun objToBoxMax (maxDepth : int, st : PdfCos.store, ob : PdfCos.obj) : box option =
+    case PdfCos.resolveMax maxDepth (st, ob) of
       PdfCos.Array arr =>
         if Vector.length arr = 4 then
           let
-            fun numAt i = PdfCos.asReal (PdfCos.resolve (st, Vector.sub (arr, i)))
+            fun numAt i = PdfCos.asReal (PdfCos.resolveMax maxDepth (st, Vector.sub (arr, i)))
           in
             case (numAt 0, numAt 1, numAt 2, numAt 3) of
               (SOME x0, SOME y0, SOME x1, SOME y1) =>
-                SOME {llx = x0, lly = y0, urx = x1, ury = y1}
+                if Real.isFinite x0 andalso Real.isFinite y0
+                   andalso Real.isFinite x1 andalso Real.isFinite y1
+                then SOME {llx = x0, lly = y0, urx = x1, ury = y1}
+                else NONE
             | _ => NONE
           end
         else NONE
     | _ => NONE
+
+  fun objToBox (st : PdfCos.store, ob : PdfCos.obj) : box option =
+    objToBoxMax (64, st, ob)
 end
 
 (* Implements: PDF_PAGE *)

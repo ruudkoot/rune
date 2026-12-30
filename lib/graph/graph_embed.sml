@@ -52,6 +52,7 @@ struct
       val () = GraphLimits.checkEdges (GraphLimits.defaultLimits, dCount div 2)
       val prevArr = Array.array (dCount, ~1)
       val vRepArr = Array.array (n, ~1)
+      val vDegArr = Array.array (n, 0)
       fun checkLoop d =
         if d >= dCount then ()
         else
@@ -73,9 +74,40 @@ struct
             else
               (Array.update (prevArr, nx, d);
                if Array.sub (vRepArr, u) < 0 then Array.update (vRepArr, u, d) else ();
+               Array.update (vDegArr, u, Array.sub (vDegArr, u) + 1);
                checkLoop (d + 1))
           end
       val () = checkLoop 0
+      (* Verify each non-isolated vertex has a single cyclic rotation orbit under twin o prev. *)
+      fun checkVertexOrbits u =
+        if u >= n then ()
+        else
+          let val start = Array.sub (vRepArr, u)
+          in
+            if start < 0 then checkVertexOrbits (u + 1)
+            else
+              let
+                val deg = Array.sub (vDegArr, u)
+                fun walkOrbit (cur, steps) =
+                  let
+                    val nxt = Vector.sub (twinVec, Array.sub (prevArr, cur))
+                    val steps' = steps + 1
+                  in
+                    if nxt = start then steps'
+                    else if steps' >= deg then
+                      GraphError.fail (GraphError.NotPlanar,
+                        "corrupted vertex rotation orbit at node " ^ Int.toString u)
+                    else walkOrbit (nxt, steps')
+                  end
+                val orbitLen = walkOrbit (start, 0)
+              in
+                if orbitLen <> deg then
+                  GraphError.fail (GraphError.NotPlanar,
+                    "disconnected vertex rotation cycle at node " ^ Int.toString u)
+                else checkVertexOrbits (u + 1)
+              end
+          end
+      val () = checkVertexOrbits 0
       val faceArr = Array.array (dCount, ~1)
       val faceRepDyn = DynArray.new (16, 0)
       fun traceFaces (d, fid) =
@@ -129,7 +161,13 @@ struct
 
   fun fromDarts {nodeCount = n, darts = ds, outerFace = outerOpt} : t =
     let
+      val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, n)
       val dCount = List.length ds
+      val () =
+        if dCount mod 2 <> 0 then
+          GraphError.fail (GraphError.NotPlanar, "odd dart count in DCEL")
+        else ()
+      val () = GraphLimits.checkEdges (GraphLimits.defaultLimits, dCount div 2)
       val originArr = Array.array (dCount, 0)
       val twinArr = Array.array (dCount, 0)
       val nextArr = Array.array (dCount, 0)
@@ -288,9 +326,7 @@ struct
       else
         let
           val twinArr = #twinArr emb
-          val nextArr = #nextArr emb
-          (* Next CCW outgoing dart around u from d is prev (twin ...)? No:
-             since next(twin(d)) = prev_CCW(d), iterating twin(prev(d)) walks CCW! *)
+          (* Since next(twin(d)) = prev_CCW(d), iterating twin(prev(d)) walks CCW. *)
           val prevArr = #prevArr emb
           fun walk (cur, acc) =
             let val nxt = Vector.sub (twinArr, Vector.sub (prevArr, cur))

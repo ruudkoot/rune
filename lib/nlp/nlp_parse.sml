@@ -177,9 +177,9 @@ struct
               (String.substring (input, i, j - i), j)
           end
 
-      fun openFrame (i : int, stack : parse_frame list) : parse_frame list * int =
+      fun openFrame (i : int, stack : parse_frame list, curDepth : int) : parse_frame list * int * int =
         let
-          val depth = List.length stack + 1
+          val depth = curDepth + 1
           val () =
             if depth > maxDepth then
               NlpError.fail (NlpError.LimitExceeded,
@@ -197,18 +197,18 @@ struct
               if c = #")" then
                 NlpError.fail (NlpError.Syntax, "empty '()' S-expression is invalid")
               else if c = #"(" then
-                (FNode ("ROOT", []) :: stack, j)
+                (FNode ("ROOT", []) :: stack, j, depth)
               else
                 let
                   val (lbl, j') = readAtom j
                   val () = bumpTokens ()
                 in
-                  (FPending lbl :: stack, j')
+                  (FPending lbl :: stack, j', depth)
                 end
             end
         end
 
-      fun parseLoop (i : int, stack : parse_frame list) : tree * int =
+      fun parseLoop (i : int, stack : parse_frame list, curDepth : int) : tree * int =
         let val j = skipWs i
         in
           if j >= n then
@@ -225,9 +225,9 @@ struct
                         NlpError.fail (NlpError.Syntax, "unexpected '(' inside leaf expression")
                     | FPending lbl :: rest => FNode (lbl, []) :: rest
                     | FNode _ :: _ => stack
-                  val (stack1, j1) = openFrame (j, stack0)
+                  val (stack1, j1, depth1) = openFrame (j, stack0, curDepth)
                 in
-                  parseLoop (j1, stack1)
+                  parseLoop (j1, stack1, depth1)
                 end
               else if c = #")" then
                 let
@@ -237,13 +237,14 @@ struct
                     | FPending lbl :: rest => (Node (lbl, []), rest)
                     | FLeaf (pos, word) :: rest => (Leaf (pos, word), rest)
                     | FNode (lbl, revCs) :: rest => (Node (lbl, List.rev revCs), rest)
+                  val nextDepth = curDepth - 1
                 in
                   case restStack of
                     [] => (completed, j + 1)
                   | FPending plbl :: outer =>
-                      parseLoop (j + 1, FNode (plbl, [completed]) :: outer)
+                      parseLoop (j + 1, FNode (plbl, [completed]) :: outer, nextDepth)
                   | FNode (plbl, revCs) :: outer =>
-                      parseLoop (j + 1, FNode (plbl, completed :: revCs) :: outer)
+                      parseLoop (j + 1, FNode (plbl, completed :: revCs) :: outer, nextDepth)
                   | FLeaf _ :: _ =>
                       NlpError.fail (NlpError.Syntax, "unexpected constituent inside leaf")
                 end
@@ -260,7 +261,7 @@ struct
                         NlpError.fail (NlpError.Syntax, "unexpected bare word after constituent child")
                     | [] => NlpError.fail (NlpError.Syntax, "unexpected atom outside S-expression")
                 in
-                  parseLoop (j1, stack1)
+                  parseLoop (j1, stack1, curDepth)
                 end
             end
         end
@@ -270,8 +271,8 @@ struct
         if i0 >= n orelse String.sub (input, i0) <> #"(" then
           NlpError.fail (NlpError.Syntax, "S-expression must begin with '('")
         else ()
-      val (initStack, i1) = openFrame (i0, [])
-      val (res, iEnd) = parseLoop (i1, initStack)
+      val (initStack, i1, d1) = openFrame (i0, [], 0)
+      val (res, iEnd) = parseLoop (i1, initStack, d1)
       val iTrail = skipWs iEnd
       val () =
         if iTrail < n then
@@ -573,14 +574,13 @@ struct
         collect (0, [])
       end
 
-  (* ---- Epsilon elimination + CNF binarization + unary closure + CKY ---- *)
+  (* ---- CNF binarization + polynomial epsilon elimination + unary closure + CKY ---- *)
 
   datatype cky_bp =
       CkyLeaf of string * string
     | CkyBin of int * int * int
     | CkyUnary of int list * int
-    | CkyUnaryStep of int * (int * tree) list
-    | CkyEpsRemoved of cky_bp * (int * tree) list
+    | CkyUnaryOmit of int * tree list * tree list
 
   (* Compute maximum-probability epsilon derivation tree for every nullable symbol. *)
   fun computeNullables (g : pcfg) : (real * tree) option vector =
@@ -635,10 +635,10 @@ struct
       val n = Vector.length sent
       val () = NlpLimits.checkCap ("chartLen", #maxChartLen lim, n)
       val () = NlpLimits.checkCap ("tokens", #maxTokens lim, n)
-      val nullables = computeNullables g
     in
       if n = 0 then
         let
+          val nullables = computeNullables g
           val best = ref (NONE : (tree * real) option)
           fun tryStart (sid, sLp) =
             case Vector.sub (nullables, sid) of
@@ -656,160 +656,180 @@ struct
         end
       else
         let
-          val numOrig = Vector.length (#symNames g)
-          val hasAnyEps = Vector.exists (fn r => Vector.length (#rhs r) = 0) (#rules g)
+          val symNames = #symNames g
+          val numOrig = Vector.length symNames
 
-          (* Expand nullable RHS positions when epsilon rules exist. *)
-          type expanded_rule = {
+          (* Step 1: Binarize all original rules FIRST (Lange-Leiss polynomial CNF),
+             preventing O(2^k) exponential blowup on rules with many nullable RHS symbols. *)
+          type eps_rule = {
             lhs : int,
-            rhs : int vector,
-            logProb : real,
-            omitted : (int * tree) list
+            logProb : real
           }
-
-          val expandedRules : expanded_rule list =
-            let
-              fun expandRule (r : internal_rule) : expanded_rule list =
-                let
-                  val rhs = #rhs r
-                  val m = Vector.length rhs
-                in
-                  if m = 0 then []
-                  else if not hasAnyEps then
-                    [{lhs = #lhs r, rhs = rhs, logProb = #logProb r, omitted = []}]
-                  else
-                    let
-                      fun gen (idx, keptCount, keptRev, omRev, lpAcc) =
-                        if idx >= m then
-                          if keptCount = 0 then []
-                          else [{
-                            lhs = #lhs r,
-                            rhs = Vector.fromList (List.rev keptRev),
-                            logProb = lpAcc,
-                            omitted = List.rev omRev
-                          }]
-                        else
-                          let
-                            val s = Vector.sub (rhs, idx)
-                            val keepBranch = gen (idx + 1, keptCount + 1, s :: keptRev, omRev, lpAcc)
-                          in
-                            case Vector.sub (nullables, s) of
-                              NONE => keepBranch
-                            | SOME (epsLp, epsT) =>
-                                let
-                                  val skipBranch =
-                                    gen (idx + 1, keptCount, keptRev, (idx, epsT) :: omRev, lpAcc + epsLp)
-                                in
-                                  keepBranch @ skipBranch
-                                end
-                          end
-                    in
-                      gen (0, 0, [], [], #logProb r)
-                    end
-                end
-            in
-              Vector.foldr (fn (r, acc) => expandRule r @ acc) [] (#rules g)
-            end
-
-          (* Binarize all expanded rules with |rhs| >= 3 into right-branching binary rules. *)
+          type pure_unary = {
+            lhs : int,
+            rhs : int,
+            logProb : real
+          }
           type bin_rule = {
             lhs : int,
             left : int,
             right : int,
-            logProb : real,
-            omitted : (int * tree) list
+            logProb : real
           }
-
-          type unary_edge = {
+          type eps_unary = {
             lhs : int,
             rhs : int,
             logProb : real,
-            omitted : (int * tree) list
+            leftOmit : tree list,
+            rightOmit : tree list
           }
 
+          val maxSymsCap = Int.max (4096, #maxVocabSize lim)
           val nextAuxId = ref numOrig
+          val epsRulesRev : eps_rule list ref = ref []
+          val pureUnaryRev : pure_unary list ref = ref []
           val binListRev : bin_rule list ref = ref []
-          val unaryListRev : unary_edge list ref = ref []
 
-          fun addExpanded (er : expanded_rule) : unit =
+          fun binarizeRule (r : internal_rule) : unit =
             let
-              val rhs = #rhs er
+              val rhs = #rhs r
               val m = Vector.length rhs
             in
-              if m = 1 then
-                unaryListRev := {
-                  lhs = #lhs er,
+              if m = 0 then
+                epsRulesRev := {lhs = #lhs r, logProb = #logProb r} :: !epsRulesRev
+              else if m = 1 then
+                pureUnaryRev := {
+                  lhs = #lhs r,
                   rhs = Vector.sub (rhs, 0),
-                  logProb = #logProb er,
-                  omitted = #omitted er
-                } :: !unaryListRev
+                  logProb = #logProb r
+                } :: !pureUnaryRev
               else if m = 2 then
                 binListRev := {
-                  lhs = #lhs er,
+                  lhs = #lhs r,
                   left = Vector.sub (rhs, 0),
                   right = Vector.sub (rhs, 1),
-                  logProb = #logProb er,
-                  omitted = #omitted er
+                  logProb = #logProb r
                 } :: !binListRev
               else
                 let
-                  fun chain (curLhs, idx, lp, om) =
+                  fun chain (curLhs, idx, lp) =
                     if idx + 2 = m then
                       binListRev := {
                         lhs = curLhs,
                         left = Vector.sub (rhs, idx),
                         right = Vector.sub (rhs, idx + 1),
-                        logProb = lp,
-                        omitted = om
+                        logProb = lp
                       } :: !binListRev
                     else
                       let
                         val auxId = !nextAuxId
+                        val () = NlpLimits.checkCap ("cnfSyms", maxSymsCap, auxId + 1)
                         val () = nextAuxId := auxId + 1
                       in
                         binListRev := {
                           lhs = curLhs,
                           left = Vector.sub (rhs, idx),
                           right = auxId,
-                          logProb = lp,
-                          omitted = om
+                          logProb = lp
                         } :: !binListRev;
-                        chain (auxId, idx + 1, 0.0, [])
+                        chain (auxId, idx + 1, 0.0)
                       end
                 in
-                  chain (#lhs er, 0, #logProb er, #omitted er)
+                  chain (#lhs r, 0, #logProb r)
                 end
             end
 
-          val () = List.app addExpanded expandedRules
+          val () = Vector.app binarizeRule (#rules g)
           val totalSyms = !nextAuxId
           val binRules = Vector.fromList (List.rev (!binListRev))
+          val pureUnaryEdges = List.rev (!pureUnaryRev)
+          val epsRules = List.rev (!epsRulesRev)
 
-          (* Precompute max-probability unary chains A ->+ B among original symbols (length <= numOrig).
-             Note: unary rules with omitted nullable daughters (from epsilon elimination) are stored as
-             single-step edges too, wrapping their omitted trees cleanly on reconstruction. *)
+          fun wrapSym (sym : int, cs : tree list) : tree list =
+            if sym < numOrig then [Node (Vector.sub (symNames, sym), cs)]
+            else cs
+
+          (* Step 2: Compute nullables over original + auxiliary symbols and emit at most
+             two unary epsilon-short-circuit edges per binary rule (O(|G|) total). *)
+          val epsUnaryEdges : eps_unary list =
+            if List.null epsRules then []
+            else
+              let
+                val bestLp = Array.array (totalSyms, negInf)
+                val bestTs : tree list option array = Array.array (totalSyms, NONE)
+
+                fun relax () =
+                  let
+                    val changed = ref false
+                    fun updateSym (sym, candLp, ts) =
+                      if candLp > Array.sub (bestLp, sym) + 1e~12 then (
+                        Array.update (bestLp, sym, candLp);
+                        Array.update (bestTs, sym, SOME ts);
+                        changed := true
+                      ) else ()
+                    val () = List.app (fn (er : eps_rule) =>
+                      updateSym (#lhs er, #logProb er, wrapSym (#lhs er, []))) epsRules
+                    val () = List.app (fn (u : pure_unary) =>
+                      case Array.sub (bestTs, #rhs u) of
+                        NONE => ()
+                      | SOME rTs =>
+                          updateSym (#lhs u, #logProb u + Array.sub (bestLp, #rhs u),
+                            wrapSym (#lhs u, rTs))) pureUnaryEdges
+                    val () = Vector.app (fn (br : bin_rule) =>
+                      case (Array.sub (bestTs, #left br), Array.sub (bestTs, #right br)) of
+                        (SOME lTs, SOME rTs) =>
+                          updateSym (#lhs br,
+                            #logProb br + Array.sub (bestLp, #left br) + Array.sub (bestLp, #right br),
+                            wrapSym (#lhs br, lTs @ rTs))
+                      | _ => ()) binRules
+                  in
+                    if !changed then relax () else ()
+                  end
+                val () = relax ()
+                val outRev : eps_unary list ref = ref []
+                val () = Vector.app (fn (br : bin_rule) => (
+                  (case Array.sub (bestTs, #left br) of
+                     NONE => ()
+                   | SOME lTs =>
+                       outRev := {
+                         lhs = #lhs br,
+                         rhs = #right br,
+                         logProb = #logProb br + Array.sub (bestLp, #left br),
+                         leftOmit = lTs,
+                         rightOmit = []
+                       } :: !outRev);
+                  (case Array.sub (bestTs, #right br) of
+                     NONE => ()
+                   | SOME rTs =>
+                       outRev := {
+                         lhs = #lhs br,
+                         rhs = #left br,
+                         logProb = #logProb br + Array.sub (bestLp, #right br),
+                         leftOmit = [],
+                         rightOmit = rTs
+                       } :: !outRev)
+                )) binRules
+              in
+                List.rev (!outRev)
+              end
+
+          (* Precompute max-probability unary chains A ->+ B among original symbols (length <= numOrig). *)
           type unary_path = {
             target : int,
             chain : int list,
             logProb : real
           }
 
-          (* Store direct unary edges keyed by rhs so closure only inspects reachable base symbols.
-             First compute simple all-pairs max-product unary chains for pure unary edges (omitted = []),
-             and also handle unary rules with omitted daughters in iterative closure per cell. *)
-          val pureUnaryEdges = List.filter (fn (u : unary_edge) => List.null (#omitted u)) (!unaryListRev)
-          val epsUnaryEdges = List.filter (fn (u : unary_edge) => not (List.null (#omitted u))) (!unaryListRev)
-
-          val pureOutByRhs : unary_edge list vector =
+          val pureOutByRhs : pure_unary list vector =
             let
               val arr = Array.array (numOrig, [])
-              val () = List.app (fn (u : unary_edge) =>
+              val () = List.app (fn (u : pure_unary) =>
                 Array.update (arr, #rhs u, u :: Array.sub (arr, #rhs u))) pureUnaryEdges
             in
               Array.vector arr
             end
 
-          (* For each base symbol `b` (`0 <= b < numOrig`), Dijkstra / Bellman-Ford for best paths A ->+ b. *)
+          (* For each base symbol `b` (`0 <= b < numOrig`), Bellman-Ford for best paths A ->+ b. *)
           val unaryClosureByRhs : unary_path list vector =
             let
               fun closureForBase (b : int) : unary_path list =
@@ -817,7 +837,7 @@ struct
                   val dist = Array.array (numOrig, negInf)
                   val chainArr : int list array = Array.array (numOrig, [])
                   val queue : (int * real * int list) list ref = ref []
-                  val () = List.app (fn (u : unary_edge) =>
+                  val () = List.app (fn (u : pure_unary) =>
                     let val a = #lhs u
                     in
                       if #logProb u > Array.sub (dist, a) then (
@@ -838,7 +858,7 @@ struct
                         else
                           let
                             fun expand (mid, midLp, midChain) =
-                              List.app (fn (u : unary_edge) =>
+                              List.app (fn (u : pure_unary) =>
                                 let
                                   val a = #lhs u
                                   val candLp = midLp + #logProb u
@@ -869,8 +889,7 @@ struct
               Vector.tabulate (numOrig, closureForBase)
             end
 
-          (* Index binary rules by (left, right)? Even simpler: group binary rules by `left` or keep
-             a sparse list of active symbols in each cell `[i, j]` so CKY skips empty cells! *)
+          (* Index binary rules by `left` and keep active symbol lists per cell. *)
           val binByLeft : bin_rule list vector =
             let
               val arr = Array.array (totalSyms, [])
@@ -884,7 +903,6 @@ struct
              plus active symbol list for sparse split iteration. *)
           val chartSize = (n + 1) * (n + 1)
           val cellScores : real array option array = Array.array (chartSize, NONE)
-          val cellBaseScores : real array option array = Array.array (chartSize, NONE)
           val cellBaseBps : cky_bp option array option array = Array.array (chartSize, NONE)
           val cellBps : cky_bp option array option array = Array.array (chartSize, NONE)
           val cellActives : int list array = Array.array (chartSize, [])
@@ -944,7 +962,7 @@ struct
                     fun step () =
                       let
                         val any = ref false
-                        val () = List.app (fn (u : unary_edge) =>
+                        val () = List.app (fn (u : eps_unary) =>
                           let val rhsLp = Array.sub (sc, #rhs u)
                           in
                             if isFiniteNegLp rhsLp then
@@ -952,21 +970,21 @@ struct
                               in
                                 if candLp > Array.sub (sc, #lhs u) + 1e~12 then (
                                   setScore (#lhs u, candLp,
-                                    CkyUnaryStep (#rhs u, #omitted u));
+                                    CkyUnaryOmit (#rhs u, #leftOmit u, #rightOmit u));
                                   any := true
                                 ) else ()
                               end
                             else ()
                           end) epsUnaryEdges
                         val () =
-                          List.app (fn (u : unary_edge) =>
+                          List.app (fn (u : pure_unary) =>
                             let val rhsLp = Array.sub (sc, #rhs u)
                             in
                               if isFiniteNegLp rhsLp then
                                 let val candLp = rhsLp + #logProb u
                                 in
                                   if candLp > Array.sub (sc, #lhs u) + 1e~12 then (
-                                    setScore (#lhs u, candLp, CkyUnaryStep (#rhs u, []));
+                                    setScore (#lhs u, candLp, CkyUnaryOmit (#rhs u, [], []));
                                     any := true
                                   ) else ()
                                 end
@@ -984,7 +1002,6 @@ struct
             in
               if List.null (!activeRev) then ()
               else (
-                Array.update (cellBaseScores, cid, SOME baseSc);
                 Array.update (cellBaseBps, cid, SOME baseBp);
                 Array.update (cellScores, cid, SOME sc);
                 Array.update (cellBps, cid, SOME bp);
@@ -1050,13 +1067,8 @@ struct
                                            in
                                              if candLp > Array.sub (baseSc, #lhs br) then (
                                                Array.update (baseSc, #lhs br, candLp);
-                                               let val b0 = CkyBin (k, #left br, #right br)
-                                                   val b =
-                                                     if List.null (#omitted br) then b0
-                                                     else CkyEpsRemoved (b0, #omitted br)
-                                               in
-                                                 Array.update (baseBp, #lhs br, SOME b)
-                                               end;
+                                               Array.update (baseBp, #lhs br,
+                                                 SOME (CkyBin (k, #left br, #right br)));
                                                anyFound := true
                                              ) else ()
                                            end
@@ -1077,82 +1089,36 @@ struct
               end
           val () = fillSpanLen 2
 
-          (* Reconstruct lossless tree from CKY backpointers. *)
-          val symNames = #symNames g
-          fun insertOmitted ([], children) = children
-            | insertOmitted (omitted, children) =
-                let
-                  fun merge (idx, cs, om) =
-                    case om of
-                      (pos, t) :: restOm =>
-                        if pos = idx then t :: merge (idx + 1, cs, restOm)
-                        else
-                          (case cs of
-                             c :: restCs => c :: merge (idx + 1, restCs, om)
-                           | [] => t :: merge (idx + 1, [], restOm))
-                    | [] => cs
-                in
-                  merge (0, children, omitted)
-                end
-
-          fun buildFromBp (i : int, j : int, sym : int, b : cky_bp) : tree =
+          (* Reconstruct lossless tree from CKY backpointers, flattening aux symbols. *)
+          fun buildTreesFromBp (i : int, j : int, sym : int, b : cky_bp) : tree list =
             case b of
-              CkyLeaf (pos, word) => Leaf (pos, word)
+              CkyLeaf (pos, word) => [Leaf (pos, word)]
             | CkyUnary (chain, baseSym) =>
                 let
                   val cid = idx2 (i, j)
                   val baseBpArr = valOf (Array.sub (cellBaseBps, cid))
-                  val childTree = buildFromBp (i, j, baseSym, valOf (Array.sub (baseBpArr, baseSym)))
-                  fun wrap [] = childTree
-                    | wrap (s :: rest) = Node (Vector.sub (symNames, s), [wrap rest])
+                  val baseTrees =
+                    buildTreesFromBp (i, j, baseSym, valOf (Array.sub (baseBpArr, baseSym)))
+                  fun wrapChain [] = baseTrees
+                    | wrapChain (s :: rest) = wrapSym (s, wrapChain rest)
                 in
-                  wrap chain
+                  wrapChain chain
                 end
-            | CkyUnaryStep (rhsSym, omitted) =>
-                let val childTree = buildCell (i, j, rhsSym)
-                in
-                  Node (Vector.sub (symNames, sym), insertOmitted (omitted, [childTree]))
-                end
+            | CkyUnaryOmit (rhsSym, leftOmit, rightOmit) =>
+                wrapSym (sym, leftOmit @ buildTrees (i, j, rhsSym) @ rightOmit)
             | CkyBin (k, lSym, rSym) =>
-                let
-                  val leftTree = buildCell (i, k, lSym)
-                  val rightTrees =
-                    if rSym >= numOrig then collectAux (k, j, rSym)
-                    else [buildCell (k, j, rSym)]
-                in
-                  Node (Vector.sub (symNames, sym), leftTree :: rightTrees)
-                end
-            | CkyEpsRemoved (inner, omitted) =>
-                (case buildFromBp (i, j, sym, inner) of
-                   Node (lbl, cs) => Node (lbl, insertOmitted (omitted, cs))
-                 | Leaf _ =>
-                     Node (Vector.sub (symNames, sym), insertOmitted (omitted, [])))
+                wrapSym (sym, buildTrees (i, k, lSym) @ buildTrees (k, j, rSym))
 
-          and collectAux (i : int, j : int, auxSym : int) : tree list =
+          and buildTrees (i : int, j : int, sym : int) : tree list =
             let
               val cid = idx2 (i, j)
               val bpArr = valOf (Array.sub (cellBps, cid))
             in
-              case valOf (Array.sub (bpArr, auxSym)) of
-                CkyBin (k, lSym, rSym) =>
-                  let
-                    val leftTree = buildCell (i, k, lSym)
-                    val rightTrees =
-                      if rSym >= numOrig then collectAux (k, j, rSym)
-                      else [buildCell (k, j, rSym)]
-                  in
-                    leftTree :: rightTrees
-                  end
-              | _ => []
+              buildTreesFromBp (i, j, sym, valOf (Array.sub (bpArr, sym)))
             end
 
-          and buildCell (i : int, j : int, sym : int) : tree =
-            let
-              val cid = idx2 (i, j)
-              val bpArr = valOf (Array.sub (cellBps, cid))
-            in
-              buildFromBp (i, j, sym, valOf (Array.sub (bpArr, sym)))
-            end
+          fun buildCell (i : int, j : int, sym : int) : tree =
+            hd (buildTrees (i, j, sym))
 
           val topCid = idx2 (0, n)
         in
@@ -1279,11 +1245,14 @@ struct
               in r := sid :: !r end
             )
 
+          val maxEarleyStates = Int.max (65536, #maxTokens lim)
+
           fun addOrRelax (col : int, rid : int, dot : int, start : int, gamma : real, bp : earley_bp) : unit =
             case findState (col, rid, dot, start) of
               NONE =>
                 let
                   val sid = DynArray.length stRule
+                  val () = NlpLimits.checkCap ("earleyStates", maxEarleyStates, sid + 1)
                   val () = DynArray.push (stRule, rid)
                   val () = DynArray.push (stDot, dot)
                   val () = DynArray.push (stStart, start)

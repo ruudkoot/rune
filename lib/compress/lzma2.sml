@@ -153,12 +153,20 @@ struct
 
         fun takeBufBytes n =
           let
-            val full = ByteBuf.toVector buf
             val p = !bufPos
-            val out = Word8VectorSlice.vector (Word8VectorSlice.slice (full, p, SOME n))
-            val () = bufPos := p + n
-            val () = compactIfEmpty ()
-          in out end
+            val bl = ByteBuf.length buf
+          in
+            if p = 0 andalso n = bl then
+              let val out = ByteBuf.toVector buf
+              in ByteBuf.clear buf; out end
+            else
+              let
+                val full = ByteBuf.toVector buf
+                val out = Word8VectorSlice.vector (Word8VectorSlice.slice (full, p, SOME n))
+                val () = bufPos := p + n
+                val () = compactIfEmpty ()
+              in out end
+          end
 
         fun checkOut addN =
           let val next = IntInf.+ (!totalOutR, IntInf.fromInt addN)
@@ -207,7 +215,8 @@ struct
                         val h = takeBufBytes 2
                         val uSize = Binary.getU16BE (h, 0) + 1
                       in
-                        if resetDict then (LzmaCore.resetDict ds; needDictR := false) else ();
+                        checkOut uSize;
+                        if resetDict then (LzmaCore.resetDict ds; needDictR := false; needPropsR := true) else ();
                         state := StUncompBody {rem = uSize};
                         true
                       end
@@ -245,10 +254,16 @@ struct
                           val uSize = uHi * 65536 + uLo + 1
                           val pSize = Binary.getU16BE (h, 2) + 1
                           val action = (ctrl div 32) mod 4
+                          val () = checkOut uSize
                           val () = if action = 3 then (LzmaCore.resetDict ds; needDictR := false) else ()
                           val () =
                             if needProps then
-                              let val props = LzmaCore.decodePropsByte (Word8Vector.sub (h, 4))
+                              let
+                                val props = LzmaCore.decodePropsByte (Word8Vector.sub (h, 4))
+                                val () =
+                                  if #lc props + #lp props > 4 then
+                                    fail ("LZMA2-STREAM", "invalid LZMA2 properties (lc + lp > 4)", 0)
+                                  else ()
                               in LzmaCore.setProps (ds, props); needPropsR := false end
                             else ()
                           val () = if action >= 1 then LzmaCore.resetState ds else ()
@@ -330,6 +345,10 @@ struct
   fun newDeflater (opts : encode_options) : deflater * Word8.word =
     let
       val d = LzmaCore.validateEncodeProps (#props opts)
+      val () =
+        if #lc (#props opts) + #lp (#props opts) > 4 then
+          fail ("LZMA-PARAM", "LZMA2 requires lc + lp <= 4", 0)
+        else ()
       val dp = encodeDictSizeProp d
       val effDict = IntInf.toInt (decodeDictSizeProp dp)
       val effProps : Lzma.props = {

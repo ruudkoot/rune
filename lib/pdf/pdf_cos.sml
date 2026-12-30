@@ -10,7 +10,8 @@ sig
   type orig_info = {
     origStartXref : int,
     origSize : int,
-    wasXrefStream : bool
+    wasXrefStream : bool,
+    headerOffset : int
   }
 
   val emptyStore : store
@@ -29,6 +30,7 @@ sig
   val getOrigInfo : store -> orig_info option
   val dirtyRefs : store -> PdfLex.obj_ref list
   val removedObjNums : store -> int list
+  val removedRefs : store -> PdfLex.obj_ref list
   val markClean : store -> store
   val insertWithRef : store * PdfLex.obj_ref * PdfLex.obj -> store
   val fromEntriesWithMeta : {
@@ -50,7 +52,8 @@ struct
   type orig_info = {
     origStartXref : int,
     origSize : int,
-    wasXrefStream : bool
+    wasXrefStream : bool,
+    headerOffset : int
   }
 
   (* ---- Store representation ---- *)
@@ -59,7 +62,7 @@ struct
     entries : (int * PdfLex.obj) IntMap.map,
     nextNum : int,
     dirty : IntSet.set,
-    removed : IntSet.set,
+    removed : int IntMap.map,
     origInfo : orig_info option
   }
 
@@ -67,7 +70,7 @@ struct
     entries = IntMap.empty,
     nextNum = 1,
     dirty = IntSet.empty,
-    removed = IntSet.empty,
+    removed = IntMap.empty,
     origInfo = NONE
   }
 
@@ -86,13 +89,10 @@ struct
       PdfLex.fail PdfLex.CyclicReference NONE "maximum reference resolution depth exceeded"
     else
       let
-        fun sameRef (a : PdfLex.obj_ref, b : PdfLex.obj_ref) =
-          #objNum a = #objNum b andalso #gen a = #gen b
-
-        fun go (visited, depth, cur) =
+        fun go (visited : IntSet.set, depth : int, cur : PdfLex.obj) : PdfLex.obj =
           case cur of
             PdfLex.Ref r =>
-              if List.exists (fn v => sameRef (v, r)) visited then
+              if IntSet.member (visited, #objNum r) then
                 PdfLex.fail PdfLex.CyclicReference NONE
                   ("cyclic indirect reference " ^ PdfLex.formatInt (#objNum r)
                    ^ " " ^ PdfLex.formatInt (#gen r) ^ " R")
@@ -102,10 +102,10 @@ struct
               else
                 (case lookup (st, r) of
                    NONE => PdfLex.Null
-                 | SOME target => go (r :: visited, depth + 1, target))
+                 | SOME target => go (IntSet.add (visited, #objNum r), depth + 1, target))
           | other => other
       in
-        go ([], 0, ob)
+        go (IntSet.empty, 0, ob)
       end
 
   fun resolve (st : store, ob : PdfLex.obj) : PdfLex.obj =
@@ -113,29 +113,32 @@ struct
 
   fun alloc ({entries, nextNum, dirty, removed, origInfo} : store, ob : PdfLex.obj)
       : store * PdfLex.obj_ref =
-    let
-      val r : PdfLex.obj_ref = {objNum = nextNum, gen = 0}
-      val st' : store = {
-        entries = IntMap.insert (entries, nextNum, (0, ob)),
-        nextNum = nextNum + 1,
-        dirty = IntSet.add (dirty, nextNum),
-        removed = IntSet.remove (removed, nextNum),
-        origInfo = origInfo
-      }
-    in
-      (st', r)
-    end
+    if nextNum <= 0 orelse nextNum > PdfLex.maxSafeObjNum then
+      PdfLex.fail PdfLex.LimitExceeded NONE "PDF object number space exhausted"
+    else
+      let
+        val r : PdfLex.obj_ref = {objNum = nextNum, gen = 0}
+        val st' : store = {
+          entries = IntMap.insert (entries, nextNum, (0, ob)),
+          nextNum = nextNum + 1,
+          dirty = IntSet.add (dirty, nextNum),
+          removed = IntMap.remove (removed, nextNum),
+          origInfo = origInfo
+        }
+      in
+        (st', r)
+      end
 
   fun update ({entries, nextNum, dirty, removed, origInfo} : store,
               {objNum, gen} : PdfLex.obj_ref, ob : PdfLex.obj) : store =
-    if objNum <= 0 orelse gen < 0 then
-      PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0 or gen < 0)"
+    if objNum <= 0 orelse gen < 0 orelse objNum > PdfLex.maxSafeObjNum then
+      PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0, gen < 0, or overflow)"
     else
       {
         entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
         dirty = IntSet.add (dirty, objNum),
-        removed = IntSet.remove (removed, objNum),
+        removed = IntMap.remove (removed, objNum),
         origInfo = origInfo
       }
 
@@ -148,7 +151,7 @@ struct
             entries = IntMap.remove (entries, objNum),
             nextNum = nextNum,
             dirty = IntSet.remove (dirty, objNum),
-            removed = IntSet.add (removed, objNum),
+            removed = IntMap.insert (removed, objNum, g),
             origInfo = origInfo
           }
         else st
@@ -173,36 +176,43 @@ struct
       | NONE => acc) [] dirty
 
   fun removedObjNums ({removed, ...} : store) : int list =
-    IntSet.toList removed
+    IntMap.keys removed
+
+  fun removedRefs ({removed, ...} : store) : PdfLex.obj_ref list =
+    IntMap.foldri (fn (num, g, acc) => {objNum = num, gen = g} :: acc) [] removed
 
   fun markClean ({entries, nextNum, origInfo, ...} : store) : store =
-    {entries = entries, nextNum = nextNum, dirty = IntSet.empty, removed = IntSet.empty, origInfo = origInfo}
+    {entries = entries, nextNum = nextNum, dirty = IntSet.empty, removed = IntMap.empty, origInfo = origInfo}
 
   fun insertWithRef ({entries, nextNum, dirty, removed, origInfo} : store,
                      {objNum, gen} : PdfLex.obj_ref, ob : PdfLex.obj) : store =
-    if objNum <= 0 orelse gen < 0 then
-      PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0 or gen < 0)"
+    if objNum <= 0 orelse gen < 0 orelse objNum > PdfLex.maxSafeObjNum then
+      PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0, gen < 0, or overflow)"
     else
       {
         entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
         dirty = dirty,
-        removed = IntSet.remove (removed, objNum),
+        removed = IntMap.remove (removed, objNum),
         origInfo = origInfo
       }
 
   fun fromEntriesWithMeta {entries = listEntries, nextNum, origInfo} : store =
     let
+      val safeInit = Int.min (PdfLex.maxSafeObjNum, Int.max (1, nextNum))
       val (tree, maxN) =
         List.foldl (fn (({objNum, gen}, ob), (t, m)) =>
-          (IntMap.insert (t, objNum, (gen, ob)), Int.max (m, objNum + 1)))
-          (IntMap.empty, Int.max (1, nextNum)) listEntries
+          if objNum <= 0 orelse gen < 0 orelse objNum > PdfLex.maxSafeObjNum then
+            PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference in store"
+          else
+            (IntMap.insert (t, objNum, (gen, ob)), Int.max (m, objNum + 1)))
+          (IntMap.empty, safeInit) listEntries
     in
       {
         entries = tree,
         nextNum = maxN,
         dirty = IntSet.empty,
-        removed = IntSet.empty,
+        removed = IntMap.empty,
         origInfo = origInfo
       }
     end
@@ -224,7 +234,7 @@ struct
           if pred ({objNum = num, gen = g}, ob) then
             (IntMap.insert (t, num, (g, ob)), rem)
           else
-            (t, IntSet.add (rem, num)))
+            (t, IntMap.insert (rem, num, g)))
           (IntMap.empty, removed) entries
       val dirty' = IntSet.filter (fn num => IntMap.member (entries', num)) dirty
     in

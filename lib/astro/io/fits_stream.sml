@@ -40,9 +40,6 @@ struct
   fun smlNumToFits s =
     String.map (fn #"~" => #"-" | #"e" => #"E" | c => c) s
 
-  fun fitsNumToSml s =
-    String.map (fn #"-" => #"~" | #"D" => #"E" | #"d" => #"E" | c => c) s
-
   fun parseFitsIntInf s =
     let
       val t = trimSpaces s
@@ -79,15 +76,63 @@ struct
   fun parseFitsReal s =
     let
       val t = trimSpaces s
+      val n = String.size t
     in
-      if String.size t = 0 then NONE
+      if n = 0 then NONE
       else
         let
-          val t' = if String.sub (t, 0) = #"+" then String.extract (t, 1, NONE) else t
+          fun isDig c = c >= #"0" andalso c <= #"9"
+          fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+          val (neg, i0) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigs i0
+          val intDigs = i1 - i0
+          val (hasDot, i2, fracDigs) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigs (i1 + 1) in (true, j, j - (i1 + 1)) end
+            else (false, i1, 0)
         in
-          case Real.fromString (fitsNumToSml t') of
-            SOME r => if Real.isFinite r then SOME r else NONE
-          | NONE => NONE
+          if intDigs = 0 andalso fracDigs = 0 then NONE
+          else
+            let
+              val intPart = if intDigs = 0 then "0" else String.substring (t, i0, intDigs)
+              val fracPart =
+                if hasDot then
+                  if fracDigs = 0 then ".0" else "." ^ String.substring (t, i1 + 1, fracDigs)
+                else ""
+              val expOpt =
+                if i2 = n then SOME ""
+                else
+                  let val ec = String.sub (t, i2) in
+                    if ec = #"e" orelse ec = #"E" orelse ec = #"d" orelse ec = #"D" then
+                      let
+                        val (eNeg, e0) =
+                          if i2 + 1 < n andalso String.sub (t, i2 + 1) = #"-" then (true, i2 + 2)
+                          else if i2 + 1 < n andalso String.sub (t, i2 + 1) = #"+" then (false, i2 + 2)
+                          else (false, i2 + 1)
+                        val e1 = scanDigs e0
+                      in
+                        if e1 > e0 andalso e1 = n then
+                          SOME ("e" ^ (if eNeg then "~" else "") ^ String.substring (t, e0, e1 - e0))
+                        else NONE
+                      end
+                    else NONE
+                  end
+            in
+              case expOpt of
+                NONE => NONE
+              | SOME expPart =>
+                  let
+                    val sml = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+                  in
+                    case Real.fromString sml of
+                      SOME r => if Real.isFinite r then SOME r else NONE
+                    | NONE => NONE
+                  end
+            end
         end
     end
 
@@ -207,11 +252,22 @@ struct
       SOME (Fits.ValInt n, _) => n
     | _ => fail (AstroError.FormatError, ctx, "missing or invalid integer keyword " ^ key)
 
-  fun scalingFromHeader (hdr : Fits.header) : FitsArray.scaling = {
-    bscale = getOpt (Fits.getReal (hdr, "BSCALE"), 1.0),
-    bzero = getOpt (Fits.getReal (hdr, "BZERO"), 0.0),
-    blank = Fits.getInt64 (hdr, "BLANK")
-  }
+  fun scalingFromHeader (hdr : Fits.header) : FitsArray.scaling =
+    let
+      val ctx = "FitsStream.scalingFromHeader"
+      val bscale = getOpt (Fits.getReal (hdr, "BSCALE"), 1.0)
+      val bzero = getOpt (Fits.getReal (hdr, "BZERO"), 0.0)
+      val () =
+        if not (Real.isFinite bscale) orelse not (Real.isFinite bzero) then
+          fail (AstroError.FormatError, ctx, "non-finite BSCALE or BZERO in FITS header")
+        else ()
+    in
+      {
+        bscale = bscale,
+        bzero = bzero,
+        blank = Fits.getInt64 (hdr, "BLANK")
+      }
+    end
 
   fun binElemByteSize (ct : FitsTable.col_type) : int =
     case ct of
@@ -227,13 +283,16 @@ struct
     | FitsTable.ColComplex32 => 8
     | FitsTable.ColComplex64 => 16
 
-  fun binFieldByteSize (ct : FitsTable.col_type, rep : FitsTable.repeat) : int =
+  fun binFieldByteSizeInf (ct : FitsTable.col_type, rep : FitsTable.repeat) : IntInf.int =
     case rep of
       FitsTable.Fixed r =>
-        if ct = FitsTable.ColBit then (r + 7) div 8
-        else r * binElemByteSize ct
+        if ct = FitsTable.ColBit then IntInf.div (IntInf.+ (IntInf.fromInt r, 7), 8)
+        else IntInf.* (IntInf.fromInt r, IntInf.fromInt (binElemByteSize ct))
     | FitsTable.VarArray32 _ => 8
     | FitsTable.VarArray64 _ => 16
+
+  fun binFieldByteSize (ct : FitsTable.col_type, rep : FitsTable.repeat) : int =
+    IntInf.toInt (binFieldByteSizeInf (ct, rep))
 
   fun parseTdim (ctx : string, s : string) : int list =
     let
@@ -259,10 +318,19 @@ struct
 
   fun readBinTableMeta (ctx : string, lim : AstroLimits.t, hdr : Fits.header) =
     let
-      val rowBytes = requireInt (ctx, hdr, "NAXIS1")
+      val rowBytesInf = requireIntInf (ctx, hdr, "NAXIS1")
+      val () =
+        if rowBytesInf < 0 then
+          fail (AstroError.FormatError, ctx, "negative NAXIS1")
+        else if not (intInfFitsInt rowBytesInf) then
+          fail (AstroError.LimitExceeded, ctx, "NAXIS1 overflows Int.int")
+        else ()
+      val rowBytes = IntInf.toInt rowBytesInf
       val nrowsInf = requireIntInf (ctx, hdr, "NAXIS2")
       val () =
-        if not (intInfFitsInt nrowsInf) then
+        if nrowsInf < 0 then
+          fail (AstroError.FormatError, ctx, "negative NAXIS2")
+        else if not (intInfFitsInt nrowsInf) then
           fail (AstroError.LimitExceeded, ctx, "NAXIS2 overflows Int.int")
         else ()
       val nrows = IntInf.toInt nrowsInf
@@ -277,7 +345,7 @@ struct
           NONE => 0
         | SOME (Fits.ValInt n, _) => n
         | _ => fail (AstroError.FormatError, ctx, "invalid PCOUNT")
-      val mainBytes = IntInf.* (IntInf.fromInt rowBytes, IntInf.fromInt nrows)
+      val mainBytes = IntInf.* (rowBytesInf, nrowsInf)
       val theap =
         case Fits.getCard (hdr, "THEAP") of
           NONE => mainBytes
@@ -291,8 +359,8 @@ struct
         if gap > pcount then fail (AstroError.FormatError, ctx, "THEAP exceeds PCOUNT")
         else ()
       val heapBytes = IntInf.- (pcount, gap)
-      fun buildSpecs (k, acc, offAcc) =
-        if k > tfields then (List.rev acc, offAcc)
+      fun buildSpecs (k, acc, offAccInf : IntInf.int) =
+        if k > tfields then (List.rev acc, offAccInf)
         else
           let
             val ks = Int.toString k
@@ -301,7 +369,7 @@ struct
                 SOME s => s
               | NONE => fail (AstroError.FormatError, ctx, "missing TFORM" ^ ks)
             val (ct, rep) = FitsTable.parseTform tformStr
-            val fsz = binFieldByteSize (ct, rep)
+            val fszInf = binFieldByteSizeInf (ct, rep)
             val sp : FitsTable.column_spec = {
               name = getOpt (Fits.getString (hdr, "TTYPE" ^ ks), "COL" ^ ks),
               colType = ct,
@@ -314,12 +382,15 @@ struct
               tdisp = Fits.getString (hdr, "TDISP" ^ ks),
               comment = NONE
             }
+            val offInt =
+              if offAccInf <= rowBytesInf then IntInf.toInt offAccInf
+              else fail (AstroError.FormatError, ctx, "BINTABLE TFORM sizes exceed NAXIS1")
           in
-            buildSpecs (k + 1, (sp, offAcc) :: acc, offAcc + fsz)
+            buildSpecs (k + 1, (sp, offInt) :: acc, IntInf.+ (offAccInf, fszInf))
           end
-      val (colSpecsWithOff, expectedRowBytes) = buildSpecs (1, [], 0)
+      val (colSpecsWithOff, expectedRowBytesInf) = buildSpecs (1, [], 0)
       val () =
-        if expectedRowBytes <> rowBytes then
+        if expectedRowBytesInf <> rowBytesInf then
           fail (AstroError.FormatError, ctx, "BINTABLE NAXIS1 mismatch")
         else ()
     in
@@ -407,8 +478,12 @@ struct
               else findParam (k + 1, target)
       fun pInt (nm, def) =
         case findParam (1, nm) of
-          SOME (Fits.ValInt n, _) => if intInfFitsInt n then IntInf.toInt n else def
-        | SOME (Fits.ValReal r, _) => Real.round r
+          SOME (Fits.ValInt n, _) =>
+            if intInfFitsInt n then IntInf.toInt n
+            else fail (AstroError.FormatError, ctx, "ZVAL parameter " ^ nm ^ " overflows Int.int")
+        | SOME (Fits.ValReal r, _) =>
+            if Real.isFinite r andalso Real.abs r <= 2147483647.0 then Real.round r
+            else fail (AstroError.FormatError, ctx, "ZVAL parameter " ^ nm ^ " out of integer range")
         | _ => def
       fun pReal (nm, def) =
         case findParam (1, nm) of
@@ -651,7 +726,13 @@ struct
               val zblankCol = findCol "ZBLANK"
               val hdrZscale = Fits.getReal (hdr, "ZSCALE")
               val hdrZzero = Fits.getReal (hdr, "ZZERO")
-              val hdrZblank = Option.map (fn x => Int32.fromLarge (Int64.toLarge x)) (Fits.getInt64 (hdr, "ZBLANK"))
+              val hdrZblank =
+                case Fits.getCard (hdr, "ZBLANK") of
+                  NONE => NONE
+                | SOME (Fits.ValInt n, _) =>
+                    SOME (Int32.fromLarge n
+                          handle Overflow => fail (AstroError.FormatError, ctx, "ZBLANK header value out of 32-bit signed range"))
+                | SOME _ => fail (AstroError.FormatError, ctx, "ZBLANK header value must be an integer")
 
               fun readColCell (colOpt, mainBuf, rowLocal) : FitsTable.cell option =
                 case colOpt of
@@ -690,7 +771,13 @@ struct
                       val a = Word8Array.array (n * 2, 0w0)
                       fun lp i = if i >= n then () else (Binary.setI16BE (a, i * 2, Vector.sub (v, i)); lp (i + 1))
                     in lp 0; SOME (Word8Array.vector a) end
-                | _ => NONE
+                | SOME (FitsTable.Int32Cell v) =>
+                    let
+                      val n = Vector.length v
+                      val a = Word8Array.array (n * 4, 0w0)
+                      fun lp i = if i >= n then () else (Binary.setI32BE (a, i * 4, Vector.sub (v, i)); lp (i + 1))
+                    in lp 0; SOME (Word8Array.vector a) end
+                | _ => fail (AstroError.FormatError, ctx, "unexpected cell type in ZIMAGE compressed data column")
 
               fun cellToReal cOpt =
                 case cOpt of
@@ -702,6 +789,11 @@ struct
                 case cOpt of
                   SOME (FitsTable.Int32Cell v) => if Vector.length v > 0 then SOME (Vector.sub (v, 0)) else NONE
                 | SOME (FitsTable.Int16Cell v) => if Vector.length v > 0 then SOME (Int32.fromInt (Vector.sub (v, 0))) else NONE
+                | SOME (FitsTable.Int64Cell v) =>
+                    if Vector.length v > 0 then
+                      SOME (Int32.fromLarge (Int64.toLarge (Vector.sub (v, 0)))
+                            handle Overflow => fail (AstroError.FormatError, ctx, "ZBLANK column value out of 32-bit signed range"))
+                    else NONE
                 | _ => NONE
 
               val rowSizeBytes = width * elemBytes
@@ -868,6 +960,28 @@ struct
             val mainBuf =
               if mainBytes = 0 then Word8Vector.fromList []
               else ByteSource.readExact (src, mainOff, mainBytes)
+            val vlaBudgetRef : IntInf.int ref = ref 0
+            fun readBudgetedVla (ct, cnt, hOff) =
+              let
+                val () =
+                  if cnt > 0 then
+                    let
+                      val costInf =
+                        if ct = FitsTable.ColBit then cnt
+                        else IntInf.* (cnt, IntInf.fromInt (binElemByteSize ct))
+                      val next = IntInf.+ (!vlaBudgetRef, costInf)
+                    in
+                      if cnt > #maxElements lim then
+                        fail (AstroError.LimitExceeded, ctx, "VLA cell element count exceeds limits.maxElements")
+                      else if next > #maxHeapBytes lim orelse next > #maxFileBytes lim then
+                        fail (AstroError.LimitExceeded, ctx, "materialized VLA chunk data exceeds limits")
+                      else
+                        vlaBudgetRef := next
+                    end
+                  else ()
+              in
+                readVlaSlice (ctx, lim, src, heapBase, heapSize, ct, cnt, hOff)
+              end
             val cols =
               List.map (fn (sp : FitsTable.column_spec, colOff) =>
                 let
@@ -885,14 +999,14 @@ struct
                               val cnt = Int32.toLarge (Binary.getI32BE (mainBuf, off))
                               val hOff = Int32.toLarge (Binary.getI32BE (mainBuf, off + 4))
                             in
-                              readVlaSlice (ctx, lim, src, heapBase, heapSize, ct, cnt, hOff)
+                              readBudgetedVla (ct, cnt, hOff)
                             end
                         | FitsTable.VarArray64 _ =>
                             let
                               val cnt = Binary.getI64BE (mainBuf, off)
                               val hOff = Binary.getI64BE (mainBuf, off + 8)
                             in
-                              readVlaSlice (ctx, lim, src, heapBase, heapSize, ct, cnt, hOff)
+                              readBudgetedVla (ct, cnt, hOff)
                             end
                       end)
                 in
@@ -935,10 +1049,11 @@ struct
             if String.size t < 2 then fail (AstroError.FormatError, ctx, "invalid ASCII TABLE TFORM: " ^ text)
             else ()
           val code = String.sub (t, 0)
-          val wStr =
+          val (wStr, decStrOpt) =
             case String.fields (fn c => c = #".") (String.extract (t, 1, NONE)) of
-              w :: _ => w
-            | [] => ""
+              [w] => (w, NONE)
+            | [w, d] => (w, SOME d)
+            | _ => fail (AstroError.FormatError, ctx, "invalid ASCII TABLE TFORM: " ^ text)
           val w =
             case parseFitsIntInf wStr of
               SOME iv =>
@@ -946,6 +1061,19 @@ struct
                   fail (AstroError.FormatError, ctx, "invalid width in ASCII TABLE TFORM: " ^ text)
                 else IntInf.toInt iv
             | NONE => fail (AstroError.FormatError, ctx, "invalid width in ASCII TABLE TFORM: " ^ text)
+          val () =
+            case decStrOpt of
+              NONE => ()
+            | SOME d =>
+                if code = #"A" orelse code = #"I" then
+                  fail (AstroError.FormatError, ctx, "decimal precision not allowed in ASCII TABLE TFORM: " ^ text)
+                else
+                  (case parseFitsIntInf d of
+                     SOME dv =>
+                       if dv < 0 then
+                         fail (AstroError.FormatError, ctx, "negative precision in ASCII TABLE TFORM: " ^ text)
+                       else ()
+                   | NONE => fail (AstroError.FormatError, ctx, "invalid precision in ASCII TABLE TFORM: " ^ text))
           val ct =
             case code of
               #"A" => FitsTable.ColAscii
@@ -965,13 +1093,25 @@ struct
               case Fits.getString (hdr, "TFORM" ^ ks) of
                 SOME v => v
               | NONE => fail (AstroError.FormatError, ctx, "missing TFORM" ^ ks)
-            val tbcol = requireInt (ctx, hdr, "TBCOL" ^ ks)
+            val tbcolInf = requireIntInf (ctx, hdr, "TBCOL" ^ ks)
             val (ct, w) = parseTformAscii tf
             val () =
-              if tbcol < 1 orelse tbcol - 1 + w > rowBytes then
+              if tbcolInf < 1 orelse IntInf.+ (IntInf.- (tbcolInf, 1), IntInf.fromInt w) > IntInf.fromInt rowBytes then
                 fail (AstroError.FormatError, ctx, "TBCOL" ^ ks ^ " + width exceeds NAXIS1")
               else ()
+            val tbcol = IntInf.toInt tbcolInf
             val tnullOpt = Fits.getString (hdr, "TNULL" ^ ks)
+            val tnullInt =
+              case (ct, tnullOpt) of
+                (FitsTable.ColInt32, SOME s) =>
+                  (case parseFitsIntInf s of
+                     SOME iv => (SOME (Int64.fromLarge iv) handle Overflow => NONE)
+                   | NONE => NONE)
+              | (FitsTable.ColInt64, SOME s) =>
+                  (case parseFitsIntInf s of
+                     SOME iv => (SOME (Int64.fromLarge iv) handle Overflow => NONE)
+                   | NONE => NONE)
+              | _ => NONE
             val sp : FitsTable.column_spec = {
               name = getOpt (Fits.getString (hdr, "TTYPE" ^ ks), "COL" ^ ks),
               colType = ct,
@@ -980,7 +1120,7 @@ struct
               unit = Fits.getString (hdr, "TUNIT" ^ ks),
               tscale = Fits.getReal (hdr, "TSCAL" ^ ks),
               tzero = Fits.getReal (hdr, "TZERO" ^ ks),
-              tnull = NONE,
+              tnull = tnullInt,
               tdisp = Fits.getString (hdr, "TDISP" ^ ks),
               comment = NONE
             }
@@ -1015,11 +1155,25 @@ struct
                           case ct of
                             FitsTable.ColInt32 =>
                               (case parseFitsIntInf fieldTrim of
-                                 SOME iv => FitsTable.Int32Cell (Vector.fromList [Int32.fromLarge iv])
+                                 SOME iv =>
+                                   let
+                                     val v32 = Int32.fromLarge iv
+                                       handle Overflow =>
+                                         fail (AstroError.FormatError, ctx, "int32 overflow in ASCII TABLE: " ^ fieldTrim)
+                                   in
+                                     FitsTable.Int32Cell (Vector.fromList [v32])
+                                   end
                                | NONE => fail (AstroError.FormatError, ctx, "invalid integer in ASCII TABLE: " ^ fieldTrim))
                           | FitsTable.ColInt64 =>
                               (case parseFitsIntInf fieldTrim of
-                                 SOME iv => FitsTable.Int64Cell (Vector.fromList [Int64.fromLarge iv])
+                                 SOME iv =>
+                                   let
+                                     val v64 = Int64.fromLarge iv
+                                       handle Overflow =>
+                                         fail (AstroError.FormatError, ctx, "int64 overflow in ASCII TABLE: " ^ fieldTrim)
+                                   in
+                                     FitsTable.Int64Cell (Vector.fromList [v64])
+                                   end
                                | NONE => fail (AstroError.FormatError, ctx, "invalid integer in ASCII TABLE: " ^ fieldTrim))
                           | _ =>
                               (case parseFitsReal fieldTrim of
@@ -1208,17 +1362,9 @@ struct
         else if !(#active w) then fail (AstroError.InvalidArgument, ctx, "an active HDU stream is open")
         else ()
       val hdu = Fits.primaryHdu (hdr, NONE)
-      val bytes = Fits.writeBytes (#opts w) (Vector.fromList [hdu])
+      val raw = Fits.writeBytes {writeChecksums = #writeChecksums (#opts w), gzipOutput = false} (Vector.fromList [hdu])
     in
-      if #gzipOutput (#opts w) then
-        let
-          (* Extract raw FITS bytes without double-gzipping *)
-          val raw = Fits.writeBytes {writeChecksums = #writeChecksums (#opts w), gzipOutput = false} (Vector.fromList [hdu])
-        in
-          writeRawToWriter (w, raw)
-        end
-      else
-        writeRawToWriter (w, bytes)
+      writeRawToWriter (w, raw)
     end
 
   fun findCardOffset (hdrBytes : Word8Vector.vector, key8 : string) : int option =
@@ -1281,52 +1427,57 @@ struct
         | _ => List.foldl (fn (d, acc) =>
             if d < 0 then fail (AstroError.InvalidArgument, ctx, "negative axis dimension")
             else IntInf.* (acc, IntInf.fromInt d)) 1 shape
-      fun stripStaleNaxis h =
-        Fits.headerFromCards (List.filter (fn c =>
-          case c of
-            Fits.KeyCard {keyword, ...} =>
-              let
-                val k = Ascii.toUpper (trimSpaces keyword)
-              in
-                not (Ascii.startsWith {prefix = "NAXIS", text = k}
-                     andalso String.size k > 5
-                     andalso CharVector.all Ascii.isDigit (String.extract (k, 5, NONE)))
-              end
-          | _ => true) (Fits.headerCards h))
-      fun setIf (h, k, v) = Fits.setCard (h, k, v, NONE)
-      val cleanHdr = stripStaleNaxis header
-      val h0 =
-        if isPrimary then
-          setIf (Fits.removeCard (cleanHdr, "XTENSION"), "SIMPLE", Fits.ValLogical true)
-        else
-          setIf (Fits.removeCard (cleanHdr, "SIMPLE"), "XTENSION", Fits.ValString "IMAGE")
-      val h1 = setIf (h0, "BITPIX", Fits.ValInt (IntInf.fromInt bpInt))
-      val h2 = setIf (h1, "NAXIS", Fits.ValInt (IntInf.fromInt (List.length shape)))
-      val h3 =
-        ListPair.foldl (fn (k, d, acc) =>
-          setIf (acc, "NAXIS" ^ Int.toString k, Fits.ValInt (IntInf.fromInt d)))
-          h2 (List.tabulate (List.length shape, fn i => i + 1), shape)
-      val h4 =
-        if isPrimary then setIf (h3, "EXTEND", Fits.ValLogical true)
-        else setIf (setIf (h3, "PCOUNT", Fits.ValInt 0), "GCOUNT", Fits.ValInt 1)
-      val h5 =
-        case extname of
-          SOME nm => setIf (h4, "EXTNAME", Fits.ValString nm)
-        | NONE => h4
-      val h6 =
-        if Real.!= (#bscale scaling, 1.0) then setIf (h5, "BSCALE", Fits.ValReal (#bscale scaling))
-        else Fits.removeCard (h5, "BSCALE")
-      val h7 =
-        if Real.!= (#bzero scaling, 0.0) then setIf (h6, "BZERO", Fits.ValReal (#bzero scaling))
-        else Fits.removeCard (h6, "BZERO")
-      val h8 =
-        case #blank scaling of
-          SOME b => setIf (h7, "BLANK", Fits.ValInt (Int64.toLarge b))
-        | NONE => Fits.removeCard (h7, "BLANK")
+      val structuralSet =
+        ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT",
+         "BSCALE", "BZERO", "BLANK", "CHECKSUM", "DATASUM"]
+        @ (case extname of SOME _ => ["EXTNAME"] | NONE => [])
+      val userCards = List.filter (fn c =>
+        case c of
+          Fits.KeyCard {keyword, ...} =>
+            let
+              val k = Ascii.toUpper (trimSpaces keyword)
+              val isNaxisN =
+                Ascii.startsWith {prefix = "NAXIS", text = k}
+                andalso String.size k > 5
+                andalso CharVector.all Ascii.isDigit (String.extract (k, 5, NONE))
+            in
+              not isNaxisN andalso not (List.exists (fn s => s = k) structuralSet)
+            end
+        | _ => true) (Fits.headerCards header)
+      val naxisCards =
+        ListPair.map (fn (k, d) =>
+          Fits.KeyCard {keyword = "NAXIS" ^ Int.toString k, value = Fits.ValInt (IntInf.fromInt d), comment = NONE})
+          (List.tabulate (List.length shape, fn i => i + 1), shape)
+      val leadCards =
+        (if isPrimary then
+           [Fits.KeyCard {keyword = "SIMPLE", value = Fits.ValLogical true, comment = NONE}]
+         else
+           [Fits.KeyCard {keyword = "XTENSION", value = Fits.ValString "IMAGE", comment = NONE}])
+        @ [Fits.KeyCard {keyword = "BITPIX", value = Fits.ValInt (IntInf.fromInt bpInt), comment = NONE},
+           Fits.KeyCard {keyword = "NAXIS", value = Fits.ValInt (IntInf.fromInt (List.length shape)), comment = NONE}]
+        @ naxisCards
+        @ (if isPrimary then
+             [Fits.KeyCard {keyword = "EXTEND", value = Fits.ValLogical true, comment = NONE}]
+           else
+             [Fits.KeyCard {keyword = "PCOUNT", value = Fits.ValInt 0, comment = NONE},
+              Fits.KeyCard {keyword = "GCOUNT", value = Fits.ValInt 1, comment = NONE}])
+        @ (case extname of
+             SOME nm => [Fits.KeyCard {keyword = "EXTNAME", value = Fits.ValString nm, comment = NONE}]
+           | NONE => [])
+        @ (if Real.!= (#bscale scaling, 1.0) then
+             [Fits.KeyCard {keyword = "BSCALE", value = Fits.ValReal (#bscale scaling), comment = NONE}]
+           else [])
+        @ (if Real.!= (#bzero scaling, 0.0) then
+             [Fits.KeyCard {keyword = "BZERO", value = Fits.ValReal (#bzero scaling), comment = NONE}]
+           else [])
+        @ (case #blank scaling of
+             SOME b => [Fits.KeyCard {keyword = "BLANK", value = Fits.ValInt (Int64.toLarge b), comment = NONE}]
+           | NONE => [])
+      val h8 = Fits.headerFromCards (leadCards @ userCards)
       val h9 =
         if #writeChecksums (#opts writer) then
-          setIf (setIf (h8, "DATASUM", Fits.ValString "         0"),
-                 "CHECKSUM", Fits.ValString "0000000000000000")
+          Fits.setCard (Fits.setCard (h8, "DATASUM", Fits.ValString "         0", NONE),
+                        "CHECKSUM", Fits.ValString "0000000000000000", NONE)
         else
           Fits.removeCard (Fits.removeCard (h8, "CHECKSUM"), "DATASUM")
       val hdrVec = serializeFixedHeader h9
@@ -1446,8 +1597,13 @@ struct
         else if not (Option.isSome expectedRows) andalso not seekable then
           fail (AstroError.InvalidArgument, ctx, "expectedRows = NONE requires a seekable non-gzip sink")
         else ()
-      val rowBytes = List.foldl (fn (sp : FitsTable.column_spec, acc) =>
-        acc + binFieldByteSize (#colType sp, #repeat sp)) 0 schema
+      val rowBytesInf = List.foldl (fn (sp : FitsTable.column_spec, acc) =>
+        IntInf.+ (acc, binFieldByteSizeInf (#colType sp, #repeat sp))) 0 schema
+      val () =
+        if not (intInfFitsInt rowBytesInf) then
+          fail (AstroError.LimitExceeded, ctx, "BINTABLE row byte size overflows Int.int")
+        else ()
+      val rowBytes = IntInf.toInt rowBytesInf
       val initRows = getOpt (expectedRows, 0)
       val () =
         if initRows < 0 then fail (AstroError.InvalidArgument, ctx, "expectedRows must be >= 0") else ()
@@ -1499,21 +1655,29 @@ struct
       }
     end
 
-  fun encodeBinCellBytes (ctx : string, ct : FitsTable.col_type, count : int, c : FitsTable.cell) : Word8Vector.vector =
+  fun encodeBinCellBytes (ctx : string, ct : FitsTable.col_type, tnullOpt : Int64.int option, count : int, c : FitsTable.cell) : Word8Vector.vector =
+    let
+      fun checkLen actual =
+        if actual = count then ()
+        else fail (AstroError.InvalidArgument, ctx,
+                   "table chunk cell length (" ^ Int.toString actual ^ ") does not match column repeat (" ^ Int.toString count ^ ")")
+    in
     case (ct, c) of
       (FitsTable.ColLogical, FitsTable.NullCell) => Word8Vector.tabulate (count, fn _ => 0w0)
     | (FitsTable.ColLogical, FitsTable.LogicalCell v) =>
-        Word8Vector.tabulate (count, fn k =>
-          if k < Vector.length v andalso Vector.sub (v, k) then Word8.fromInt (Char.ord #"T")
-          else Word8.fromInt (Char.ord #"F"))
+        (checkLen (Vector.length v);
+         Word8Vector.tabulate (count, fn k =>
+           if Vector.sub (v, k) then Word8.fromInt (Char.ord #"T")
+           else Word8.fromInt (Char.ord #"F")))
     | (FitsTable.ColBit, FitsTable.BitCell v) =>
         let
+          val () = checkLen (Vector.length v)
           val nbytes = (count + 7) div 8
           val arr = Word8Array.array (nbytes, 0w0)
           fun setBit k =
             if k >= count then ()
             else (
-              if k < Vector.length v andalso Vector.sub (v, k) then
+              if Vector.sub (v, k) then
                 let
                   val bi = k div 8
                   val cur = Word8.toInt (Word8Array.sub (arr, bi))
@@ -1528,19 +1692,23 @@ struct
           setBit 0;
           Word8Array.vector arr
         end
-    | (FitsTable.ColByte, FitsTable.ByteCell v) => v
+    | (FitsTable.ColByte, FitsTable.ByteCell v) =>
+        (checkLen (Word8Vector.length v); v)
     | (FitsTable.ColInt16, FitsTable.Int16Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 2, 0w0)
           fun loop k = if k >= count then () else (Binary.setI16BE (arr, k * 2, Vector.sub (v, k)); loop (k + 1))
         in loop 0; Word8Array.vector arr end
     | (FitsTable.ColInt32, FitsTable.Int32Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 4, 0w0)
           fun loop k = if k >= count then () else (Binary.setI32BE (arr, k * 4, Vector.sub (v, k)); loop (k + 1))
         in loop 0; Word8Array.vector arr end
     | (FitsTable.ColInt64, FitsTable.Int64Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 8, 0w0)
           fun loop k = if k >= count then () else (Binary.setI64BE (arr, k * 8, Int64.toLarge (Vector.sub (v, k))); loop (k + 1))
         in loop 0; Word8Array.vector arr end
@@ -1550,16 +1718,19 @@ struct
         end
     | (FitsTable.ColFloat32, FitsTable.Float32Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 4, 0w0)
           fun loop k = if k >= count then () else (BinaryFloat.setF32BE (arr, k * 4, Vector.sub (v, k)); loop (k + 1))
         in loop 0; Word8Array.vector arr end
     | (FitsTable.ColFloat64, FitsTable.Float64Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 8, 0w0)
           fun loop k = if k >= count then () else (BinaryFloat.setF64BE (arr, k * 8, Vector.sub (v, k)); loop (k + 1))
         in loop 0; Word8Array.vector arr end
     | (FitsTable.ColComplex32, FitsTable.Complex32Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 8, 0w0)
           fun loop k =
             if k >= count then ()
@@ -1569,6 +1740,7 @@ struct
         in loop 0; Word8Array.vector arr end
     | (FitsTable.ColComplex64, FitsTable.Complex64Cell v) =>
         let
+          val () = checkLen (Vector.length v)
           val arr = Word8Array.array (count * 16, 0w0)
           fun loop k =
             if k >= count then ()
@@ -1577,10 +1749,58 @@ struct
                   loop (k + 1))
         in loop 0; Word8Array.vector arr end
     | (_, FitsTable.NullCell) =>
-        let val nbytes = if ct = FitsTable.ColBit then (count + 7) div 8 else count * binElemByteSize ct in
-          Word8Vector.tabulate (nbytes, fn _ => 0w0)
+        let
+          val nanV = 0.0 / 0.0
+        in
+          case ct of
+            FitsTable.ColFloat32 =>
+              let
+                val arr = Word8Array.array (count * 4, 0w0)
+                fun lp k = if k >= count then () else (BinaryFloat.setF32BE (arr, k * 4, nanV); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColFloat64 =>
+              let
+                val arr = Word8Array.array (count * 8, 0w0)
+                fun lp k = if k >= count then () else (BinaryFloat.setF64BE (arr, k * 8, nanV); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColComplex32 =>
+              let
+                val arr = Word8Array.array (count * 8, 0w0)
+                fun lp k = if k >= count then () else (BinaryFloat.setF32BE (arr, k * 8, nanV); BinaryFloat.setF32BE (arr, k * 8 + 4, nanV); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColComplex64 =>
+              let
+                val arr = Word8Array.array (count * 16, 0w0)
+                fun lp k = if k >= count then () else (BinaryFloat.setF64BE (arr, k * 16, nanV); BinaryFloat.setF64BE (arr, k * 16 + 8, nanV); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColByte =>
+              let val b = case tnullOpt of SOME tn => Word8.fromLargeInt (Int64.toLarge tn) | NONE => 0w0
+              in Word8Vector.tabulate (count, fn _ => b) end
+          | FitsTable.ColInt16 =>
+              let
+                val v = case tnullOpt of SOME tn => (Int64.toInt tn handle Overflow => 0) | NONE => 0
+                val arr = Word8Array.array (count * 2, 0w0)
+                fun lp k = if k >= count then () else (Binary.setI16BE (arr, k * 2, v); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColInt32 =>
+              let
+                val v = case tnullOpt of SOME tn => (Int32.fromLarge (Int64.toLarge tn) handle Overflow => 0) | NONE => 0
+                val arr = Word8Array.array (count * 4, 0w0)
+                fun lp k = if k >= count then () else (Binary.setI32BE (arr, k * 4, v); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | FitsTable.ColInt64 =>
+              let
+                val v = case tnullOpt of SOME tn => Int64.toLarge tn | NONE => 0
+                val arr = Word8Array.array (count * 8, 0w0)
+                fun lp k = if k >= count then () else (Binary.setI64BE (arr, k * 8, v); lp (k + 1))
+              in lp 0; Word8Array.vector arr end
+          | _ =>
+              let val nbytes = if ct = FitsTable.ColBit then (count + 7) div 8 else count * binElemByteSize ct in
+                Word8Vector.tabulate (nbytes, fn _ => 0w0)
+              end
         end
     | _ => fail (AstroError.InvalidArgument, ctx, "table chunk cell type mismatch")
+    end
 
   fun cellElementCount (c : FitsTable.cell) : int =
     case c of
@@ -1644,14 +1864,14 @@ struct
                   in
                     (case rep of
                        FitsTable.Fixed cnt =>
-                         let val b = encodeBinCellBytes (ctx, ct, cnt, cell) in
+                         let val b = encodeBinCellBytes (ctx, ct, #tnull sp, cnt, cell) in
                            Word8Array.copyVec {src = b, dst = mainArr, di = dstOff}
                          end
                      | FitsTable.VarArray32 _ =>
                          let
                            val cnt = cellElementCount cell
                            val hOff = ByteBuf.length heapBuf
-                           val b = encodeBinCellBytes (ctx, ct, cnt, cell)
+                           val b = encodeBinCellBytes (ctx, ct, #tnull sp, cnt, cell)
                          in
                            (ByteBuf.pushBytes (heapBuf, b)
                             handle ByteBuf.CapacityExceeded =>
@@ -1663,7 +1883,7 @@ struct
                          let
                            val cnt = cellElementCount cell
                            val hOff = ByteBuf.length heapBuf
-                           val b = encodeBinCellBytes (ctx, ct, cnt, cell)
+                           val b = encodeBinCellBytes (ctx, ct, #tnull sp, cnt, cell)
                          in
                            (ByteBuf.pushBytes (heapBuf, b)
                             handle ByteBuf.CapacityExceeded =>

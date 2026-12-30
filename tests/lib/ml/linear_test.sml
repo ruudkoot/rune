@@ -628,6 +628,294 @@ struct
           in Tensor.shape p = [150] end) clfSpecs)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Sparse vs Dense SGD exact parity for L1, L2, ElasticNet (including zeros & decay >= 1) *)
+      val xSpData = Tensor.fromList TensorDtype.f64 ([12, 4], [
+        2.0, 0.0, ~1.0, 0.0,
+        0.0, 1.5, 0.0, ~2.0,
+        ~1.5, 0.0, 2.0, 0.0,
+        0.0, ~2.0, 0.0, 1.5,
+        1.8, 0.0, 0.0, ~1.0,
+        0.0, 2.2, ~1.2, 0.0,
+        ~2.0, 0.0, 1.0, 0.0,
+        0.0, ~1.5, 0.0, 2.0,
+        1.5, 0.0, ~2.0, 0.0,
+        0.0, 2.0, 0.0, ~1.5,
+        ~1.8, 0.0, 0.0, 1.0,
+        0.0, ~2.2, 1.2, 0.0
+      ])
+      val xSpCsr = SparseMat.fromTensor {tol = 0.0} xSpData
+      val ySpCls = Tensor.fromList TensorDtype.i64 ([12],
+        List.map Int64.fromInt [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0])
+      val ySpReg = Tensor.fromList TensorDtype.f64 ([12], [
+        3.0, 2.0, ~2.5, ~1.8, 2.2, 3.1, ~3.0, ~2.0, 2.5, 1.8, ~2.2, ~3.1
+      ])
+      val sgdPenalties = [
+        MlLinear.PenaltyL1,
+        MlLinear.PenaltyL2,
+        MlLinear.PenaltyElasticNet 0.5
+      ]
+      val sgdClsParity = List.all (fn pen =>
+        let
+          val cfg = {
+            loss = MlLinear.SgdLogLoss, penalty = pen, alpha = 0.05,
+            eta0 = 0.05, learningRate = "constant", fitIntercept = true,
+            maxIter = 20, tol = 0.0, seed = 0w17
+          }
+          val mD = MlLinear.fitSgdClassifier cfg (MlMatrix.Dense xSpData, ySpCls)
+          val mS = MlLinear.fitSgdClassifier cfg (MlMatrix.Sparse xSpCsr, ySpCls)
+          val pD = MlLinear.sgdClassifierParams mD
+          val pS = MlLinear.sgdClassifierParams mS
+        in
+          Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (#coef pD, #coef pS)
+          andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (#intercept pD, #intercept pS)
+        end) sgdPenalties
+      val sgdHighDecayCfg = {
+        loss = MlLinear.SgdHinge, penalty = MlLinear.PenaltyElasticNet 0.25, alpha = 2.0,
+        eta0 = 1.0, learningRate = "constant", fitIntercept = true,
+        maxIter = 5, tol = 0.0, seed = 0w19
+      }
+      val mHdD = MlLinear.fitSgdClassifier sgdHighDecayCfg (MlMatrix.Dense xSpData, ySpCls)
+      val mHdS = MlLinear.fitSgdClassifier sgdHighDecayCfg (MlMatrix.Sparse xSpCsr, ySpCls)
+      val sgdRegParity = List.all (fn pen =>
+        let
+          val cfg = {
+            loss = MlLinear.SgdSquaredError, penalty = pen, alpha = 0.05,
+            eta0 = 0.02, learningRate = "constant", fitIntercept = true,
+            maxIter = 20, tol = 0.0, seed = 0w23
+          }
+          val mD = MlLinear.fitSgdRegressor cfg (MlMatrix.Dense xSpData, ySpReg)
+          val mS = MlLinear.fitSgdRegressor cfg (MlMatrix.Sparse xSpCsr, ySpReg)
+          val pD = MlLinear.sgdRegressorParams mD
+          val pS = MlLinear.sgdRegressorParams mS
+        in
+          Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (#coef pD, #coef pS)
+          andalso approx (1.0e~10, #intercept pD, #intercept pS)
+        end) sgdPenalties
+
+      (* 2. Perceptron L2 alpha > 0 regularization: dense/sparse parity and norm shrinkage *)
+      val p0D = MlLinear.fitPerceptron {alpha = 0.0, fitIntercept = true, maxIter = 15, tol = 0.0, seed = 0w5}
+                  (MlMatrix.Dense xSpData, ySpCls)
+      val pRegD = MlLinear.fitPerceptron {alpha = 0.5, fitIntercept = true, maxIter = 15, tol = 0.0, seed = 0w5}
+                    (MlMatrix.Dense xSpData, ySpCls)
+      val pRegS = MlLinear.fitPerceptron {alpha = 0.5, fitIntercept = true, maxIter = 15, tol = 0.0, seed = 0w5}
+                    (MlMatrix.Sparse xSpCsr, ySpCls)
+      val wNorm0 = Tensor.item (Tensor.norm {kind = Tensor.NormL2, axes = NONE, keepdims = false}
+                     (#coef (MlLinear.sgdClassifierParams p0D)))
+      val wNormReg = Tensor.item (Tensor.norm {kind = Tensor.NormL2, axes = NONE, keepdims = false}
+                       (#coef (MlLinear.sgdClassifierParams pRegD)))
+
+      (* 3. LARS with duplicate/collinear feature continues to remaining informative features *)
+      val xCol = Tensor.fromList TensorDtype.f64 ([8, 3], [
+        1.0, 1.0, 0.0,
+        2.0, 2.0, 1.0,
+        ~1.0, ~1.0, 2.0,
+        0.5, 0.5, ~1.5,
+        3.0, 3.0, 0.5,
+        ~2.0, ~2.0, ~1.0,
+        1.5, 1.5, 2.5,
+        ~0.5, ~0.5, 1.0
+      ])
+      val yCol = Tensor.fromList TensorDtype.f64 ([8], [
+        3.0, 2.0, ~7.0, 6.5, 5.5, 0.0, ~3.5, ~3.0
+      ])
+      val mLarsCol = MlLinear.fitLars {nNonZeroCoefs = NONE, fitIntercept = true} (xCol, yCol)
+      val r2LarsCol = MlMetrics.r2 {
+        yTrue = yCol, yPred = MlLinear.predictLasso mLarsCol xCol, sampleWeight = NONE
+      }
+
+      (* 4. HuberRegressor on exact noiseless line (box-constrained eta via lbfgsB) *)
+      val xClean = Tensor.tabulate TensorDtype.f64 ([10, 1], fn [i, _] => Real.fromInt i | _ => 0.0)
+      val yClean = Tensor.tabulate TensorDtype.f64 ([10], fn [i] => 2.0 * Real.fromInt i + 1.0 | _ => 0.0)
+      val mHuberClean = MlLinear.fitHuber {
+        epsilon = 1.35, alpha = 0.0, fitIntercept = true, maxIter = 200, tol = 1.0e~6
+      } (xClean, yClean)
+      val hpClean = MlLinear.huberParams mHuberClean
+
+      (* 5. Binary Logistic on large-scale features (100 * X, PenaltyNone): no inf - inf = NaN *)
+      val xBigLog = Tensor.mul (xSpData, Tensor.scalar TensorDtype.f64 100.0)
+      val mBigLog = MlLinear.fitLogistic {
+        penalty = MlLinear.PenaltyNone, c = 1.0, fitIntercept = true, tol = 1.0e~6, maxIter = 200
+      } (MlMatrix.Dense xBigLog, ySpCls)
+      val pBigLog = MlLinear.predictProbaLogistic mBigLog (MlMatrix.Dense xBigLog)
+
+      (* 6. Unpenalized intercept shift invariance & huge-offset Lasso/ElasticNet dualGap *)
+      val xFull = Tensor.fromList TensorDtype.f64 ([8, 2], [
+        1.0,  0.0,
+        2.0,  1.0,
+        ~1.0, 2.0,
+        0.5, ~1.5,
+        3.0,  0.5,
+        ~2.0, ~1.0,
+        1.5,  2.5,
+        ~0.5, 1.0
+      ])
+      val yShift = Tensor.add (yCol, Tensor.scalar TensorDtype.f64 1.0e6)
+      val mRBase = MlLinear.fitRidge {alpha = 2.0, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
+                     (MlMatrix.Dense xFull, yCol)
+      val mRShift = MlLinear.fitRidge {alpha = 2.0, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
+                      (MlMatrix.Dense xFull, yShift)
+      val mLBase = MlLinear.fitLasso {alpha = 0.5, fitIntercept = true, tol = 1.0e~8, maxIter = 5000, positive = false}
+                     (xFull, yCol)
+      val mLShift = MlLinear.fitLasso {alpha = 0.5, fitIntercept = true, tol = 1.0e~8, maxIter = 5000, positive = false}
+                      (xFull, yShift)
+      val mEnBase = MlLinear.fitElasticNet {alpha = 0.5, l1Ratio = 0.5, fitIntercept = true, tol = 1.0e~8, maxIter = 5000, positive = false}
+                      (xFull, yCol)
+      val mEnShift = MlLinear.fitElasticNet {alpha = 0.5, l1Ratio = 0.5, fitIntercept = true, tol = 1.0e~8, maxIter = 5000, positive = false}
+                       (xFull, yShift)
+      (* Huge-scale y without intercept to exercise cancellation-free computeDualGap *)
+      val xHugeNoInt = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 1.0,  1.0, 2.0,  1.0, 3.0,
+        1.0, 4.0,  1.0, 5.0,  1.0, 6.0
+      ])
+      val yHugeNoInt = Tensor.fromList TensorDtype.f64 ([6], [
+        1.0e6 + 2.0, 1.0e6 + 4.0, 1.0e6 + 6.0,
+        1.0e6 + 8.0, 1.0e6 + 10.0, 1.0e6 + 12.0
+      ])
+      val mLHugeNoInt = MlLinear.fitLasso {
+        alpha = 1.0, fitIntercept = false, tol = 1.0e~10, maxIter = 5000, positive = false
+      } (xHugeNoInt, yHugeNoInt)
+
+      (* 7. Lasso/ElasticNet edge cases: zero-variance column, alpha=0, l1Ratio=0, p > n *)
+      val xZeroVar = Tensor.fromList TensorDtype.f64 ([6, 3], [
+        1.0, 5.0, 0.0,
+        2.0, 5.0, 1.0,
+        3.0, 5.0, ~1.0,
+        4.0, 5.0, 2.0,
+        5.0, 5.0, ~2.0,
+        6.0, 5.0, 0.5
+      ])
+      val yZeroVar = Tensor.fromList TensorDtype.f64 ([6], [2.0, 5.0, 5.0, 10.0, 8.0, 12.5])
+      val mZeroCol = MlLinear.fitLasso {alpha = 0.1, fitIntercept = true, tol = 1.0e~8, maxIter = 2000, positive = false}
+                       (xZeroVar, yZeroVar)
+      val mAlpha0 = MlLinear.fitLasso {alpha = 0.0, fitIntercept = true, tol = 1.0e~8, maxIter = 2000, positive = false}
+                      (xZeroVar, yZeroVar)
+      val mL1Zero = MlLinear.fitElasticNet {alpha = 0.5, l1Ratio = 0.0, fitIntercept = true, tol = 1.0e~8, maxIter = 2000, positive = false}
+                      (xZeroVar, yZeroVar)
+      val wideReg = MlDataset.makeRegression {
+        nSamples = 10, nFeatures = 25, nInformative = 4, nTargets = 1,
+        bias = 1.0, noise = 0.05, seed = 0w911
+      }
+      val mWideLasso = MlLinear.fitLasso {alpha = 15.0, fitIntercept = true, tol = 1.0e~10, maxIter = 5000, positive = false}
+                         (#x wideReg, #y wideReg)
+      val wideNnz =
+        RealVector.foldl (fn (v, acc) => if Real.abs v > 1.0e~12 then acc + 1 else acc) 0
+          (Tensor.toRealVector (#coef (MlLinear.lassoParams mWideLasso)))
+
+      (* 8. LDA LdaLsqr zero within-class variance & QDA singleton class *)
+      val xSingLda = Tensor.fromList TensorDtype.f64 ([3, 2], [
+        0.0, 0.0,
+        1.0, 0.0,
+        0.0, 1.0
+      ])
+      val ySingLda = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, 1, 2])
+      val xSingQda = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        0.0, 0.0,
+        0.2, 0.1,
+        ~0.1, 0.2,
+        5.0, 5.0
+      ])
+      val ySingQda = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 0, 1])
+      val qdaReg = MlLinear.fitQda {regParam = 0.2, tol = 1.0e~4} (xSingQda, ySingQda)
+      val pQdaReg = MlLinear.predictProbaQda qdaReg xSingQda
+
+      (* 9. Small maxIter in fitQuantile *)
+      val mQSmallIter = MlLinear.fitQuantile {
+        quantile = 0.5, alpha = 0.0, fitIntercept = true, maxIter = 10, tol = 1.0e~4
+      } (xClean, yClean)
+
+      (* 10. Negative sample weight rejection via MlPipe adapters *)
+      val negW = Tensor.fromList TensorDtype.f64 ([8], [1.0, ~0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+      val zeroW = Tensor.zeros TensorDtype.f64 [8]
+      val yBin8 = Tensor.fromList TensorDtype.i64 ([8], List.map Int64.fromInt [0, 0, 0, 0, 1, 1, 1, 1])
+    in
+      check ("Sparse vs dense SGD exact parity for L1, L2, ElasticNet (clf & reg) and decay >= 1",
+        sgdClsParity andalso sgdRegParity
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+                  (#coef (MlLinear.sgdClassifierParams mHdD),
+                   #coef (MlLinear.sgdClassifierParams mHdS))
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+                  (#intercept (MlLinear.sgdClassifierParams mHdD),
+                   #intercept (MlLinear.sgdClassifierParams mHdS)));
+      check ("Perceptron alpha > 0 shrinks weight norm and matches dense/sparse",
+        wNormReg < wNorm0
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+                  (#coef (MlLinear.sgdClassifierParams pRegD),
+                   #coef (MlLinear.sgdClassifierParams pRegS)));
+      check ("LARS skips duplicate collinear column and recovers remaining features",
+        r2LarsCol > 0.999999);
+      check ("HuberRegressor converges accurately on exact noiseless line",
+        approx (1.0e~3, Tensor.get (#coef hpClean, [0]), 2.0)
+        andalso approx (1.0e~3, #intercept hpClean, 1.0)
+        andalso Real.isFinite (#scale hpClean) andalso #scale hpClean > 0.0);
+      check ("Binary Logistic on 100*X with PenaltyNone avoids inf-inf NaN",
+        rowsSumToOne (pBigLog, 1.0e~10)
+        andalso MlMetrics.accuracy {
+          yTrue = ySpCls,
+          yPred = MlLinear.predictLogistic mBigLog (MlMatrix.Dense xBigLog),
+          sampleWeight = NONE
+        } >= 0.99);
+      check ("Unpenalized intercept shift invariance and huge-offset cancellation-free dualGap",
+        Tensor.allClose {rtol = 1.0e~6, atol = 1.0e~6, equalNan = false}
+          (#coef (MlLinear.ridgeParams mRBase), #coef (MlLinear.ridgeParams mRShift))
+        andalso approx (1.0e~4, Tensor.get (#intercept (MlLinear.ridgeParams mRShift), [0]) -
+                                Tensor.get (#intercept (MlLinear.ridgeParams mRBase), [0]), 1.0e6)
+        andalso #dualGap (MlLinear.lassoParams mLShift) <= 1.0e~6
+        andalso #dualGap (MlLinear.lassoParams mEnShift) <= 1.0e~6
+        andalso Real.isFinite (#dualGap (MlLinear.lassoParams mLHugeNoInt))
+        andalso #dualGap (MlLinear.lassoParams mLHugeNoInt) <= 1.0e~2
+        andalso Tensor.allClose {rtol = 1.0e~5, atol = 1.0e~5, equalNan = false}
+                  (#coef (MlLinear.lassoParams mLBase), #coef (MlLinear.lassoParams mLShift))
+        andalso Tensor.allClose {rtol = 1.0e~5, atol = 1.0e~5, equalNan = false}
+                  (#coef (MlLinear.lassoParams mEnBase), #coef (MlLinear.lassoParams mEnShift)));
+      check ("Lasso/ElasticNet zero-variance column, alpha=0, l1Ratio=0, and p > n work cleanly",
+        approx (1.0e~12, Tensor.get (#coef (MlLinear.lassoParams mZeroCol), [1]), 0.0)
+        andalso MlMetrics.r2 {yTrue = yZeroVar, yPred = MlLinear.predictLasso mAlpha0 xZeroVar, sampleWeight = NONE} > 0.99
+        andalso MlMetrics.r2 {yTrue = yZeroVar, yPred = MlLinear.predictLasso mL1Zero xZeroVar, sampleWeight = NONE} > 0.95
+        andalso #dualGap (MlLinear.lassoParams mWideLasso) <= 1.0e~5
+        andalso wideNnz <= 10);
+      Expect.raises ("fitLda LdaLsqr NONE raises SingularCovariance on zero within-class variance",
+        isMlErr MlError.SingularCovariance,
+        fn () => MlLinear.fitLda {solver = MlLinear.LdaLsqr NONE, nComponents = NONE, tol = 1.0e~4}
+                   (xSingLda, ySingLda));
+      Expect.raises ("fitLda LdaLsqr SOME raises SingularCovariance on zero within-class variance",
+        isMlErr MlError.SingularCovariance,
+        fn () => MlLinear.fitLda {solver = MlLinear.LdaLsqr (SOME 0.5), nComponents = NONE, tol = 1.0e~4}
+                   (xSingLda, ySingLda));
+      Expect.raises ("fitQda raises SingularCovariance for singleton class with regParam = 0",
+        isMlErr MlError.SingularCovariance,
+        fn () => MlLinear.fitQda {regParam = 0.0, tol = 1.0e~4} (xSingQda, ySingQda));
+      check ("fitQda succeeds for singleton class with regParam > 0",
+        rowsSumToOne (pQdaReg, 1.0e~10));
+      check ("fitQuantile respects small maxIter = 10 cleanly",
+        Tensor.shape (MlLinear.predictQuantile mQSmallIter xClean) = [10]);
+      Expect.raises ("fitKernelRidge rejects unknown kernel name with InvalidConfig",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlLinear.fitKernelRidge {
+          alpha = 1.0, kernel = "unknown_kernel", gamma = NONE, degree = 3, coef0 = 0.0
+        } (xCol, yCol));
+      Expect.raises ("fitKernelRidge rejects degree < 1",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlLinear.fitKernelRidge {
+          alpha = 1.0, kernel = "poly", gamma = NONE, degree = 0, coef0 = 0.0
+        } (xCol, yCol));
+      Expect.raises ("fitRidge rejects maxIter exceeding maxIter limit",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlLinear.fitRidge {
+          alpha = 1.0, fitIntercept = true, tol = 1.0e~6,
+          maxIter = #maxIter MlError.defaultLimits + 1
+        } (MlMatrix.Dense xCol, yCol));
+      Expect.raises ("asRidge rejects negative sampleWeight",
+        isMlErr MlError.InvalidInput,
+        fn () => #fit (MlLinear.asRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~6, maxIter = 100})
+                   (xCol, yCol, SOME negW));
+      Expect.raises ("asLogistic rejects zero-sum sampleWeight",
+        isMlErr MlError.InvalidInput,
+        fn () => #fit (MlLinear.asLogistic MlLinear.defaultLogisticConfig)
+                   (xCol, yBin8, SOME zeroW))
+    end
+
   val tests =
     Test.describe "ml/linear"
       [Test.it "linear-regression" testLinearRegression,
@@ -637,7 +925,8 @@ struct
        Test.it "robust-and-kernel" testRobustAndKernel,
        Test.it "sgd-perceptron-pa" testSgdPerceptronPassiveAggressive,
        Test.it "lda-qda-naive-bayes" testLdaQdaAndNaiveBayes,
-       Test.it "validation-and-pipes" testValidationAndPipes]
+       Test.it "validation-and-pipes" testValidationAndPipes,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlLinearTestsMain =

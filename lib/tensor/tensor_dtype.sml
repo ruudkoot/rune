@@ -462,21 +462,72 @@ struct
         else let val r = bb / aa in aa * Math.sqrt (1.0 + r * r) end
     end
 
+  fun ldexp (x : real, e : int) : real =
+    Real.fromManExp {man = x, exp = e}
+
   fun c128Div ({re = a, im = b} : complex128, {re = c, im = d} : complex128) : complex128 =
-    if Real.abs d <= Real.abs c then
-      let
-        val r = d / c
-        val den = c + d * r
-      in
-        {re = (a + b * r) / den, im = (b - a * r) / den}
-      end
-    else
-      let
-        val r = c / d
-        val den = d + c * r
-      in
-        {re = (a * r + b) / den, im = (b * r - a) / den}
-      end
+    let
+      val ac = Real.abs c
+      val ad = Real.abs d
+      val cInf = not (Real.isFinite c) andalso not (Real.isNan c)
+      val dInf = not (Real.isFinite d) andalso not (Real.isNan d)
+    in
+      if (cInf orelse dInf) andalso Real.isFinite a andalso Real.isFinite b then
+        let
+          val sc = if cInf then Real.copySign (1.0, c) else 0.0
+          val sd = if dInf then Real.copySign (1.0, d) else 0.0
+        in
+          {re = 0.0 * (a * sc + b * sd), im = 0.0 * (b * sc - a * sd)}
+        end
+      else if Real.== (c, 0.0) andalso Real.== (d, 0.0) then
+        if Real.isNan a andalso Real.isNan b then {re = a, im = b}
+        else
+          let
+            val sc = Real.copySign (Real.posInf, c)
+          in
+            {re = sc * a, im = sc * b}
+          end
+      else if Real.isNan a orelse Real.isNan b orelse Real.isNan c orelse Real.isNan d then
+        let val qn = 0.0 / 0.0 in {re = qn, im = qn} end
+      else
+        let
+          val mc = Real.max (ac, ad)
+          val (c', d', ec) =
+            if Real.isFinite mc andalso (mc > 1.0e150 orelse (mc > 0.0 andalso mc < 1.0e~150)) then
+              let val e = #exp (Real.toManExp mc)
+              in (ldexp (c, ~e), ldexp (d, ~e), e) end
+            else (c, d, 0)
+          val (a', b', ea) =
+            if Real.isFinite a andalso Real.isFinite b then
+              let
+                val ma = Real.max (Real.abs a, Real.abs b)
+              in
+                if ma > 1.0e150 orelse (ma > 0.0 andalso ma < 1.0e~150) then
+                  let val e = #exp (Real.toManExp ma)
+                  in (ldexp (a, ~e), ldexp (b, ~e), e) end
+                else (a, b, 0)
+              end
+            else (a, b, 0)
+          val (qr, qi) =
+            if Real.abs d' <= Real.abs c' then
+              let
+                val r = d' / c'
+                val den = c' + d' * r
+              in
+                ((a' + b' * r) / den, (b' - a' * r) / den)
+              end
+            else
+              let
+                val r = c' / d'
+                val den = d' + c' * r
+              in
+                ((a' * r + b') / den, (b' * r - a') / den)
+              end
+        in
+          if ea = ec then {re = qr, im = qi}
+          else {re = ldexp (qr, ea - ec), im = ldexp (qi, ea - ec)}
+        end
+    end
 
   fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST x
 
@@ -489,7 +540,35 @@ struct
     end
 
   fun r64ToIntInf (x : real) : IntInf.int =
-    Real.toLargeInt IEEEReal.TO_ZERO x
+    if not (Real.isFinite x) then
+      TensorError.fail (TensorError.NonFiniteInput,
+        "cannot convert non-finite real to integer")
+    else
+      Real.toLargeInt IEEEReal.TO_ZERO x
+
+  val pow2_64 = IntInf.<< (IntInf.fromInt 1, 0w64)
+  val pow2_63 = IntInf.<< (IntInf.fromInt 1, 0w63)
+  fun wrapI64 (z : IntInf.int) : Int64.int =
+    let val u = IntInf.mod (z, pow2_64)
+    in Int64.fromLarge (if IntInf.>= (u, pow2_63) then IntInf.- (u, pow2_64) else u) end
+
+  val pow2_32 = IntInf.<< (IntInf.fromInt 1, 0w32)
+  val pow2_31 = IntInf.<< (IntInf.fromInt 1, 0w31)
+  fun wrapI32 (z : IntInf.int) : Int32.int =
+    let val u = IntInf.mod (z, pow2_32)
+    in Int32.fromLarge (if IntInf.>= (u, pow2_31) then IntInf.- (u, pow2_32) else u) end
+
+  val pow2_16 = IntInf.<< (IntInf.fromInt 1, 0w16)
+  val pow2_15 = IntInf.<< (IntInf.fromInt 1, 0w15)
+  fun wrapI16 (z : IntInf.int) : Int16.int =
+    let val u = IntInf.mod (z, pow2_16)
+    in Int16.fromLarge (if IntInf.>= (u, pow2_15) then IntInf.- (u, pow2_16) else u) end
+
+  val pow2_8 = IntInf.<< (IntInf.fromInt 1, 0w8)
+  val pow2_7 = IntInf.<< (IntInf.fromInt 1, 0w7)
+  fun wrapI8 (z : IntInf.int) : Int8.int =
+    let val u = IntInf.mod (z, pow2_8)
+    in Int8.fromLarge (if IntInf.>= (u, pow2_7) then IntInf.- (u, pow2_8) else u) end
 
   (* ---- Built-In Dtype Witnesses ---- *)
 
@@ -643,7 +722,7 @@ struct
     add = fn (a, b) => Float16.fromReal (Float16.toReal a + Float16.toReal b),
     sub = fn (a, b) => Float16.fromReal (Float16.toReal a - Float16.toReal b),
     mul = fn (a, b) => Float16.fromReal (Float16.toReal a * Float16.toReal b),
-    neg = fn a => Float16.fromReal (~ (Float16.toReal a)),
+    neg = fn a => Float16.fromBits (Word16.xorb (Float16.toBits a, 0wx8000)),
     eq = fn (a, b) => Real.== (Float16.toReal a, Float16.toReal b),
     toString = Float16.toString
   }
@@ -710,7 +789,7 @@ struct
     add = fn (a, b) => BFloat16.fromReal (BFloat16.toReal a + BFloat16.toReal b),
     sub = fn (a, b) => BFloat16.fromReal (BFloat16.toReal a - BFloat16.toReal b),
     mul = fn (a, b) => BFloat16.fromReal (BFloat16.toReal a * BFloat16.toReal b),
-    neg = fn a => BFloat16.fromReal (~ (BFloat16.toReal a)),
+    neg = fn a => BFloat16.fromBits (Word16.xorb (BFloat16.toBits a, 0wx8000)),
     eq = fn (a, b) => Real.== (BFloat16.toReal a, BFloat16.toReal b),
     toString = BFloat16.toString
   }
@@ -979,15 +1058,15 @@ struct
     subArr = getI64Arr, updateArr = setI64Arr, freezeArr = freezeBytes, thawVec = thawBytes,
     packBoxed = noBoxedVec, unpackBoxed = noUnpack, packBoxedArr = noBoxedVec, unpackBoxedArr = noUnpack,
     toReal = SOME (Real.fromLargeInt o Int64.toLarge),
-    fromReal = SOME (Int64.fromLarge o r64ToIntInf),
+    fromReal = SOME (wrapI64 o r64ToIntInf),
     toC128 = SOME (fn x => {re = Real.fromLargeInt (Int64.toLarge x), im = 0.0}),
-    fromC128 = SOME (fn {re, ...} => Int64.fromLarge (r64ToIntInf re)),
+    fromC128 = SOME (fn {re, ...} => wrapI64 (r64ToIntInf re)),
     toIntInf = SOME Int64.toLarge,
-    fromIntInf = SOME Int64.fromLarge,
+    fromIntInf = SOME wrapI64,
     toBool = SOME (fn x => x <> Int64.fromInt 0),
     fromBool = SOME (fn b => Int64.fromInt (if b then 1 else 0)),
     toRational = SOME (Rational.fromIntInf o Int64.toLarge),
-    fromRational = SOME (Int64.fromLarge o Rational.trunc)
+    fromRational = SOME (wrapI64 o Rational.trunc)
   }
 
   (* 8. I32 *)
@@ -1020,15 +1099,15 @@ struct
     subArr = getI32Arr, updateArr = setI32Arr, freezeArr = freezeBytes, thawVec = thawBytes,
     packBoxed = noBoxedVec, unpackBoxed = noUnpack, packBoxedArr = noBoxedVec, unpackBoxedArr = noUnpack,
     toReal = SOME (Real.fromLargeInt o Int32.toLarge),
-    fromReal = SOME (Int32.fromLarge o r64ToIntInf),
+    fromReal = SOME (wrapI32 o r64ToIntInf),
     toC128 = SOME (fn x => {re = Real.fromLargeInt (Int32.toLarge x), im = 0.0}),
-    fromC128 = SOME (fn {re, ...} => Int32.fromLarge (r64ToIntInf re)),
+    fromC128 = SOME (fn {re, ...} => wrapI32 (r64ToIntInf re)),
     toIntInf = SOME Int32.toLarge,
-    fromIntInf = SOME Int32.fromLarge,
+    fromIntInf = SOME wrapI32,
     toBool = SOME (fn x => x <> Int32.fromInt 0),
     fromBool = SOME (fn b => Int32.fromInt (if b then 1 else 0)),
     toRational = SOME (Rational.fromIntInf o Int32.toLarge),
-    fromRational = SOME (Int32.fromLarge o Rational.trunc)
+    fromRational = SOME (wrapI32 o Rational.trunc)
   }
 
   (* 9. I16 *)
@@ -1061,15 +1140,15 @@ struct
     subArr = getI16Arr, updateArr = setI16Arr, freezeArr = freezeBytes, thawVec = thawBytes,
     packBoxed = noBoxedVec, unpackBoxed = noUnpack, packBoxedArr = noBoxedVec, unpackBoxedArr = noUnpack,
     toReal = SOME (Real.fromLargeInt o Int16.toLarge),
-    fromReal = SOME (Int16.fromLarge o r64ToIntInf),
+    fromReal = SOME (wrapI16 o r64ToIntInf),
     toC128 = SOME (fn x => {re = Real.fromLargeInt (Int16.toLarge x), im = 0.0}),
-    fromC128 = SOME (fn {re, ...} => Int16.fromLarge (r64ToIntInf re)),
+    fromC128 = SOME (fn {re, ...} => wrapI16 (r64ToIntInf re)),
     toIntInf = SOME Int16.toLarge,
-    fromIntInf = SOME Int16.fromLarge,
+    fromIntInf = SOME wrapI16,
     toBool = SOME (fn x => x <> Int16.fromInt 0),
     fromBool = SOME (fn b => Int16.fromInt (if b then 1 else 0)),
     toRational = SOME (Rational.fromIntInf o Int16.toLarge),
-    fromRational = SOME (Int16.fromLarge o Rational.trunc)
+    fromRational = SOME (wrapI16 o Rational.trunc)
   }
 
   (* 10. I8 *)
@@ -1102,15 +1181,15 @@ struct
     subArr = getI8Arr, updateArr = setI8Arr, freezeArr = freezeBytes, thawVec = thawBytes,
     packBoxed = noBoxedVec, unpackBoxed = noUnpack, packBoxedArr = noBoxedVec, unpackBoxedArr = noUnpack,
     toReal = SOME (Real.fromLargeInt o Int8.toLarge),
-    fromReal = SOME (Int8.fromLarge o r64ToIntInf),
+    fromReal = SOME (wrapI8 o r64ToIntInf),
     toC128 = SOME (fn x => {re = Real.fromLargeInt (Int8.toLarge x), im = 0.0}),
-    fromC128 = SOME (fn {re, ...} => Int8.fromLarge (r64ToIntInf re)),
+    fromC128 = SOME (fn {re, ...} => wrapI8 (r64ToIntInf re)),
     toIntInf = SOME Int8.toLarge,
-    fromIntInf = SOME Int8.fromLarge,
+    fromIntInf = SOME wrapI8,
     toBool = SOME (fn x => x <> Int8.fromInt 0),
     fromBool = SOME (fn b => Int8.fromInt (if b then 1 else 0)),
     toRational = SOME (Rational.fromIntInf o Int8.toLarge),
-    fromRational = SOME (Int8.fromLarge o Rational.trunc)
+    fromRational = SOME (wrapI8 o Rational.trunc)
   }
 
   (* 11. U64 *)

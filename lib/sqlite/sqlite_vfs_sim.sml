@@ -43,6 +43,7 @@ struct
 
   type volatile_entry =
     {path : string,
+     shmKey : string,
      exists : bool ref,
      createdVolatile : bool ref,
      unlinked : bool ref,
@@ -108,8 +109,9 @@ struct
      tearSectorOnCrash = true,
      reorderUnflushed = true}
 
-  fun makeVolatileEntry (path : string, ex : bool, createdVol : bool, sz : Position.int) : volatile_entry =
+  fun makeVolatileEntry (path : string, shmKey : string, ex : bool, createdVol : bool, sz : Position.int) : volatile_entry =
     {path = path,
+     shmKey = shmKey,
      exists = ref ex,
      createdVolatile = ref createdVol,
      unlinked = ref false,
@@ -267,7 +269,9 @@ struct
         else
           let
             val curOff = Position.+ (offset, Position.fromInt pos)
-            val secIdx = Position.toInt (Position.quot (curOff, secSzPos))
+            val secIdx =
+              Position.toInt (Position.quot (curOff, secSzPos))
+              handle Overflow => raise VfsError (IoWrite, "sector index overflow")
             val inSec = Position.toInt (Position.rem (curOff, secSzPos))
             val take = Int.min (totalLen - pos, secSz - inSec)
             val baseSec =
@@ -300,8 +304,9 @@ struct
       val excl = hasFlag Exclusive flags
       val isAnon = (path = "" orelse path = ":memory:")
       val canon = fullPath path
+      val hid = allocId e
       val ve =
-        if isAnon then makeVolatileEntry (canon, true, true, Position.fromInt 0)
+        if isAnon then makeVolatileEntry (canon, "anon:" ^ Int.toString hid, true, true, Position.fromInt 0)
         else
           case StringMap.find (!(#volatileFiles e), canon) of
             SOME existing =>
@@ -324,14 +329,13 @@ struct
           | NONE =>
               if create then
                 let
-                  val fresh = makeVolatileEntry (canon, true, true, Position.fromInt 0)
+                  val fresh = makeVolatileEntry (canon, canon, true, true, Position.fromInt 0)
                   val () = #volatileFiles e := StringMap.insert (!(#volatileFiles e), canon, fresh)
                 in
                   fresh
                 end
               else
                 raise VfsError (IoOther "noent", "no such file: " ^ canon)
-      val hid = allocId e
       val validRef = ref true
       val () = #openHandles e := IntMap.insert (!(#openHandles e), hid, validRef)
     in
@@ -387,7 +391,9 @@ struct
             else
               let
                 val curOff = Position.+ (offset, Position.fromInt pos)
-                val secIdx = Position.toInt (Position.quot (curOff, secSzPos))
+                val secIdx =
+                  Position.toInt (Position.quot (curOff, secSzPos))
+                  handle Overflow => raise VfsError (IoRead, "sector index overflow")
                 val inSec = Position.toInt (Position.rem (curOff, secSzPos))
                 val take = Int.min (avail - pos, secSz - inSec)
                 val sec = getVolatileSector (e, ve, secIdx, secSz)
@@ -464,7 +470,9 @@ struct
       val secSzPos = Position.fromInt secSz
       val lastKeepIdx =
         if Position.<= (newSize, Position.fromInt 0) then ~1
-        else Position.toInt (Position.quot (Position.- (newSize, Position.fromInt 1), secSzPos))
+        else
+          Position.toInt (Position.quot (Position.- (newSize, Position.fromInt 1), secSzPos))
+          handle Overflow => raise VfsError (IoTruncate, "truncate size overflow")
       val remInLast =
         if Position.<= (newSize, Position.fromInt 0) then 0
         else Position.toInt (Position.rem (newSize, secSzPos))
@@ -512,30 +520,49 @@ struct
           val secSzPos = Position.fromInt secSz
           val lastKeepIdx =
             if Position.<= (newSize, Position.fromInt 0) then ~1
-            else Position.toInt (Position.quot (Position.- (newSize, Position.fromInt 1), secSzPos))
-          val oldLastIdx =
-            Position.toInt (Position.quot (Position.- (oldSz, Position.fromInt 1), secSzPos))
+            else
+              Position.toInt (Position.quot (Position.- (newSize, Position.fromInt 1), secSzPos))
+              handle Overflow => raise VfsError (IoTruncate, "truncate size overflow")
+          val remInLast =
+            if Position.<= (newSize, Position.fromInt 0) then 0
+            else Position.toInt (Position.rem (newSize, secSzPos))
           val zeroSec = Word8Vector.tabulate (secSz, fn _ => 0w0)
-          fun clearTail (idx, m) =
-            if idx > oldLastIdx then m
-            else if idx = lastKeepIdx then
-              let
-                val rem = Position.toInt (Position.rem (newSize, secSzPos))
-              in
-                if rem = 0 then clearTail (idx + 1, m)
-                else
-                  let
-                    val base = getVolatileSector (e, ve, idx, secSz)
-                    val z = Word8Vector.tabulate (secSz, fn j =>
-                      if j < rem then Word8Vector.sub (base, j) else 0w0)
-                  in
-                    clearTail (idx + 1, IntMap.insert (m, idx, z))
-                  end
-              end
-            else clearTail (idx + 1, IntMap.insert (m, idx, zeroSec))
-          val startIdx = if lastKeepIdx < 0 then 0 else lastKeepIdx
+          val durSectorsOpt =
+            if !(#createdVolatile ve) then NONE
+            else Option.map #sectors (StringMap.find (!(#durableFiles e), #path ve))
+          fun hasDurable idx =
+            case durSectorsOpt of
+              NONE => false
+            | SOME dm => Option.isSome (IntMap.find (dm, idx))
+          val dirty1 =
+            IntMap.foldli (fn (idx, sec, acc) =>
+              if idx > lastKeepIdx then
+                if hasDurable idx then IntMap.insert (acc, idx, zeroSec) else acc
+              else if idx = lastKeepIdx andalso remInLast > 0 then
+                let
+                  val z = Word8Vector.tabulate (secSz, fn j =>
+                    if j < remInLast then Word8Vector.sub (sec, j) else 0w0)
+                in
+                  IntMap.insert (acc, idx, z)
+                end
+              else IntMap.insert (acc, idx, sec)) IntMap.empty (!(#dirtySectors ve))
+          val dirty2 =
+            case durSectorsOpt of
+              NONE => dirty1
+            | SOME dm =>
+                IntMap.foldli (fn (idx, sec, acc) =>
+                  if idx > lastKeepIdx then
+                    IntMap.insert (acc, idx, zeroSec)
+                  else if idx = lastKeepIdx andalso remInLast > 0 andalso not (Option.isSome (IntMap.find (acc, idx))) then
+                    let
+                      val z = Word8Vector.tabulate (secSz, fn j =>
+                        if j < remInLast then Word8Vector.sub (sec, j) else 0w0)
+                    in
+                      IntMap.insert (acc, idx, z)
+                    end
+                  else acc) dirty1 dm
         in
-          #dirtySectors ve := clearTail (startIdx, !(#dirtySectors ve));
+          #dirtySectors ve := dirty2;
           #size ve := newSize;
           #dirtyTruncate ve := SOME newSize
         end
@@ -632,10 +659,13 @@ struct
              in
                if okNext then true
                else
-                 (if !(#lockLevel f) = LockShared then
-                    (decLockCount (ve, LockShared); #lockLevel f := LockNone)
-                  else ();
-                  false)
+                 let val now = !(#lockLevel f)
+                 in
+                   if now <> LockNone then
+                     (decLockCount (ve, now); #lockLevel f := LockNone)
+                   else ();
+                   false
+                 end
              end)
       else
         case target of
@@ -730,7 +760,10 @@ struct
       if needed <= curCap then ()
       else
         let
-          fun grow c = if c >= needed then c else grow (c * 2)
+          fun grow c =
+            if c >= needed then c
+            else if c >= needed - c then needed
+            else grow (c * 2)
           val newCap = grow (if curCap < 256 then 256 else curCap)
           val newArr = Word8Array.array (newCap, 0w0)
           val () = Word8Array.copy {src = arr, dst = newArr, di = 0}
@@ -764,8 +797,14 @@ struct
         if regionIdx < 0 orelse regionSize <= 0 then
           raise VfsError (IoShmMap, "invalid region index or size")
         else ()
+      val offInt =
+        Position.toInt (Position.* (Position.fromInt regionIdx, Position.fromInt regionSize))
+        handle Overflow => raise VfsError (IoShmMap, "shm region offset overflow")
+      val needed =
+        Position.toInt (Position.* (Position.fromInt (regionIdx + 1), Position.fromInt regionSize))
+        handle Overflow => raise VfsError (IoShmMap, "shm region size overflow")
       val e = #env f
-      val dbKey = #path (#ve f)
+      val dbKey = #shmKey (#ve f)
       val st =
         case StringMap.find (!(#shms e), dbKey) of
           SOME existing => existing
@@ -786,23 +825,22 @@ struct
                 fresh
               end
       val () =
-        if not (!(#hasShm f)) then
-          (#hasShm f := true; #nRef st := !(#nRef st) + 1)
-        else ()
-      val needed = (regionIdx + 1) * regionSize
-      val () =
         if !(#size st) < needed then
           if not extend then
             raise VfsError (IoShmMap, "shm shorter than requested region")
           else
             (ensureCap (#buf st, needed); #size st := needed)
         else ()
+      val () =
+        if not (!(#hasShm f)) then
+          (#hasShm f := true; #nRef st := !(#nRef st) + 1)
+        else ()
     in
       ShmRegion
         {state = st,
-         offset = regionIdx * regionSize,
+         offset = offInt,
          length = regionSize,
-         writable = not (#readOnly f)}
+         writable = true}
     end
 
   fun shmUnmap (fl as File f : file, deleteFlag : bool) : unit =
@@ -810,7 +848,7 @@ struct
     else
       let
         val e = #env f
-        val dbKey = #path (#ve f)
+        val dbKey = #shmKey (#ve f)
       in
         case StringMap.find (!(#shms e), dbKey) of
           NONE => #hasShm f := false
@@ -837,7 +875,7 @@ struct
         if offset < 0 orelse count <= 0 orelse offset + count > 8 then
           raise VfsError (IoShmLock, "shmLock slot range out of bounds")
         else ()
-      val dbKey = #path (#ve f)
+      val dbKey = #shmKey (#ve f)
       val fid = #id f
     in
       case StringMap.find (!(#shms e), dbKey) of
@@ -1161,7 +1199,7 @@ struct
       (* Rebuild volatile state strictly from durable state; invalidate existing handles *)
       val rebuiltVolatile =
         StringMap.foldli (fn (path, dur, acc) =>
-          StringMap.insert (acc, path, makeVolatileEntry (path, true, false, #size dur)))
+          StringMap.insert (acc, path, makeVolatileEntry (path, path, true, false, #size dur)))
           StringMap.empty nextDurable
       val () =
         StringMap.app (fn ve =>
@@ -1181,7 +1219,9 @@ struct
     in
       StringMap.foldri (fn (path, dur, acc) =>
         let
-          val szInt = Position.toInt (#size dur)
+          val szInt =
+            Position.toInt (#size dur)
+            handle Overflow => raise VfsError (IoOther "snapshot", "file too large for snapshot")
           val buf = Word8Array.array (szInt, 0w0)
           val () =
             IntMap.appi (fn (secIdx, sec) =>

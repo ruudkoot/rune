@@ -46,6 +46,9 @@ struct
 
   fun macString {key, message} =
     mac {key = Byte.stringToBytes key, message = Byte.stringToBytes message}
+
+  fun verify {key, message, tag} =
+    ConstantTime.equalBytes (mac {key = key, message = message}, tag)
 end
 
 (* HmacSha1: HMAC-SHA-1, the code RFC 2202's vectors check.

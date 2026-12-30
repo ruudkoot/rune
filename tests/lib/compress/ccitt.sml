@@ -283,7 +283,25 @@ struct
           mode = Ccitt.ModifiedHuffman1D, columns = 16, rows = SOME 1,
           blackIs1 = true, endOfLine = false, encodedByteAlign = false,
           endOfBlock = false, lsbFirst = false, maxOutput = SOME 1024
-        } (Word8Vector.fromList [0wxDC, 0wx00]))
+        } (Word8Vector.fromList [0wxDC, 0wx00]));
+      (* rows = NONE with maxOutput = SOME 0 allows empty / EOFB-only stream, rejects 1-row stream *)
+      let
+        val pZeroCap : Ccitt.params = {
+          mode = Ccitt.Group4, columns = 16, rows = NONE,
+          blackIs1 = false, endOfLine = false, encodedByteAlign = false,
+          endOfBlock = true, lsbFirst = false, maxOutput = SOME 0
+        }
+        val eofbOnly = Word8Vector.fromList [0wx00, 0wx10, 0wx01]
+        val oneRowStream = Ccitt.encode (Ccitt.defaultGroup4 {columns = 16, rows = SOME 1})
+          (Word8Vector.fromList [0wxFF, 0wxFF])
+      in
+        check ("rows=NONE maxOutput=SOME 0 accepts empty input",
+          Ccitt.decode pZeroCap (Word8Vector.fromList []) = Word8Vector.fromList []);
+        check ("rows=NONE maxOutput=SOME 0 accepts Group 4 EOFB-only stream",
+          Ccitt.decode pZeroCap eofbOnly = Word8Vector.fromList []);
+        expectCode ("rows=NONE maxOutput=SOME 0 rejects 1-row stream", "OUTPUT-LIMIT",
+          fn () => Ccitt.decode pZeroCap oneRowStream)
+      end
     end
 
   fun testProperties () =

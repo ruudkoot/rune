@@ -201,7 +201,16 @@ struct
         Expect.that ("hyperU(-1,1/2,10) encloses 9.5", CB.contains (uPoly1, CB.fromRational P (q (19, 2))));
         Expect.that ("hyperU(-2,1/2,10) encloses 70.75", CB.contains (uPoly2, CB.fromRational P (q (283, 4))));
         expectCBMatch ("hyperU-LHP-asymp-128", 95, uLhp, uLhp_re, uLhp_im);
-        expectCBMatch ("hyperU-strad-b1-128", 80, uStrad, uStrad_re, uStrad_im)
+        expectCBMatch ("hyperU-strad-b1-128", 80, uStrad, uStrad_re, uStrad_im);
+        (* Regressions: exact integer b jet truncation error bound *)
+        expectCBMatch ("hyperU-exact-b1-real-128", 100,
+          SB.hyperU P128 (CB.fromRational P128 (q (1, 2)), CB.one, CB.fromInt 2),
+          "0.64569414838203466601201932303748309245113375288374427846470233000368643895545628593411945145199727143734915802936299682823073570193173875512",
+          "0.0");
+        expectCBMatch ("hyperU-exact-b1-complex-128", 100,
+          SB.hyperU P128 (cbRat (P128, 3, 2, 2, 1), CB.one, CB.fromInt 2),
+          "-0.33616733865231209467036932825896078323834215237236784366804789099800728648570262181505047202206573791951735125414358951494079925865234613556",
+          "-0.020101596837968746830564781236160130399369811487951503806299131614807716119154846981563641148216921548960658330712477421379151201545537882038")
       end
     end
 
@@ -342,7 +351,24 @@ struct
         RB.sub P (SB.besselYZero P (RB.fromRational P (q (~1, 2)), 2), RC.tau P), ~220);
       expectRBZero ("Y_{1/2} 2nd zero = 3*pi/2",
         RB.sub P (SB.besselYZero P (RB.fromRational P (q (1, 2)), 2),
-          RB.mul P (RB.fromRational P (q (3, 2)), RC.pi P)), ~220)
+          RB.mul P (RB.fromRational P (q (3, 2)), RC.pi P)), ~220);
+
+      (* Regressions: Y_nu zeros for -1 < nu < -1/2 (k >= 2) and McMahon Pade pole near nu ~ 1.078 / 1.11325 *)
+      expectRBMatch ("besselYZero(-0.9,2)-128", 105,
+        SB.besselYZero P128 (RB.fromRational P128 (q (~9, 10)), 2),
+        "5.6055896679628208550260787053594583256084342747534796253913805688332883148991962642292251913293990980233509517358576064712388986593724692743");
+      expectRBMatch ("besselYZero(-0.6,2)-128", 105,
+        SB.besselYZero P128 (RB.fromRational P128 (q (~3, 5)), 2),
+        "6.11722482064816550139280859724540770580151621673445446385697722927846403435427558880438884072334826747062225816884380681278262530402867133");
+      expectRBMatch ("besselYZero(-0.51,3)-128", 105,
+        SB.besselYZero P128 (RB.fromRational P128 (q (~51, 100)), 3),
+        "9.4085361828180674648929146468359882463065513294537305077781017937506911295821530397521392393972254904592336664520846437270734615671975607673");
+      expectRBMatch ("besselJZero(1.078,1)-pade-pole-128", 105,
+        SB.besselJZero P128 (RB.fromRational P128 (q (539, 500)), 1),
+        "3.9365094944920114889756933233429806211545836036796675885906368350333677511973572290173533704644993516453072880776831037193273912361548538316");
+      expectRBMatch ("besselYZero(1.11325,1)-pade-pole-128", 105,
+        SB.besselYZero P128 (RB.fromRational P128 (q (4453, 4000)), 1),
+        "2.3350501714850309283347433792150867172473949721498018811619169339858215399775363561693184851650090489052323415559857965606026130534305862784")
     end
 
   (* ---- 4. lerchPhi, lerchZeta, polylogMult, zetaMult, zetaMultAll, zetaMultConvert, zetaMultDual ---- *)
@@ -478,6 +504,17 @@ struct
         pm1_re, pm1_im);
       expectCBMatch ("lerchPhi-strad-s2-128", 70, lpStrad, lpStrad_re, "0");
       Expect.that ("lerchPhi-negA-2005-indet", not (CB.isFinite lpNegA));
+      (* Regressions: polylogMultDirect depth-3 binomial tail bound, lerchContour integer-s tail bound *)
+      expectCBMatch ("polylogMult-211-depth3-128", 105,
+        SB.polylogMult P128 ([2, 1, 1], [CB.fromRational P128 (q (1, 2)),
+                                         CB.fromRational P128 (q (1, 2)),
+                                         CB.fromRational P128 (q (1, 2))]),
+        "0.0014099632973110944162499686501483912309359046433807832638389555194802334831986372683805858678662324163801989726844800794956284742889269835578",
+        "0.0");
+      expectCBMatch ("lerchPhi-m2-5-1.5-contour-128", 105,
+        SB.lerchPhi P128 (CB.fromInt ~2, CB.fromInt 5, CB.fromRational P128 (q (3, 2))),
+        "0.11623871823742953038742189986793092920244884252319634595832086286791141736166488240411246869022072564323626919533478919999631691704189289391",
+        "0.0");
       expectCBZero ("polylogMult stuffle identity", CB.sub P (stuffleLhs, stuffleRhs), ~210);
       expectCBZero ("polylogMult([2,1],[1,1]) = zetaMult([2,1])",
         CB.sub P (SB.polylogMult P ([2, 1], [CB.one, CB.one]), CB.fromRealBall zm21), ~210);

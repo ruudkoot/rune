@@ -191,13 +191,63 @@ struct
         ignore (GJ.encodeGeom (G.point (G.xy (Real.posInf, 0.0)))))
     end
 
+  fun testAuditRegressions () =
+    let
+      val ringLim : L.limits = {
+        maxCoords = 100, maxRings = 2, maxParts = 10, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 8192, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+      val ringOpts : GJ.options = {
+        limits = ringLim, normalizeWinding = false, splitAntimeridian = false,
+        emitBbox = false, precision = NONE
+      }
+      val sq = "[[[0,0],[1,0],[1,1],[0,1],[0,0]]]"
+      val threePolys = "{\"type\":\"MultiPolygon\",\"coordinates\":[" ^ sq ^ "," ^ sq ^ "," ^ sq ^ "]}"
+      val mixedFc =
+        "{\"type\":\"FeatureCollection\",\"features\":[" ^
+        "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[0,0]},\"properties\":{}}," ^
+        "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[1,2,3]},\"properties\":{}}]}"
+      val mixedGeom = GJ.decodeGeom mixedFc
+    in
+      raises ("rejects unclosed Polygon LinearRing", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[1,1],[0,1]]]}"));
+      raises ("rejects <4-coord Polygon LinearRing", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[0,0]]]}"));
+      raises ("rejects 1-point LineString", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"LineString\",\"coordinates\":[[0,0]]}"));
+      raises ("rejects 1-coord Position", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Point\",\"coordinates\":[0]}"));
+      raises ("rejects non-numeric 3rd/6th element in 6-element bbox", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Point\",\"coordinates\":[0,0],\"bbox\":[0,0,\"bad\",1,1,2]}"));
+      raises ("rejects inverted minY > maxY bbox", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Point\",\"coordinates\":[0,0],\"bbox\":[0,5,1,2]}"));
+      raises ("rejects duplicate structural GeoJSON key", isCode E.FormatError, fn () =>
+        ignore (GJ.decode "{\"type\":\"Point\",\"type\":\"LineString\",\"coordinates\":[0,0]}"));
+      raises ("enforces cumulative maxRings across MultiPolygon", isCode E.LimitExceeded, fn () =>
+        ignore (GJ.decodeWith ringOpts threePolys));
+      raises ("rejects non-RFC number 1.e5 in direct fromJson", isCode E.FormatError, fn () =>
+        ignore (GJ.fromJson GJ.defaultOptions (Json.Object [
+          ("type", Json.String "Point"),
+          ("coordinates", Json.Array [Json.Number "1.e5", Json.Number "2"])
+        ])));
+      check ("mixed 2D/3D FeatureCollection preserves XYZ dim in decodeGeom",
+        #dim mixedGeom = G.XYZ);
+      raises ("rejects trailing garbage in streaming FeatureCollection", isCode E.FormatError, fn () =>
+        let
+          val r = GJ.openFeatureCollectionReader GJ.defaultOptions
+            (ByteSource.fromBytes (Byte.stringToBytes "{\"type\":\"FeatureCollection\",\"features\":[]} 123"))
+          fun drain () = case GJ.nextFeature r of NONE => () | SOME _ => drain ()
+        in drain () end)
+    end
+
   val tests =
     Test.describe "gis/io/geojson"
       [Test.it "all-geometry-types" testAllGeometryTypes,
        Test.it "feature-foreign-and-bbox" testFeatureForeignAndBbox,
        Test.it "strict-rfc7946-winding-and-antimeridian" testStrictRfc7946WindingAndAntimeridian,
        Test.it "streaming-seq-ndjson-and-fc" testStreamingSeqNdjsonAndFc,
-       Test.it "limits-and-errors" testLimitsAndErrors]
+       Test.it "limits-and-errors" testLimitsAndErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisGeoJsonMain = Main (struct val name = "gis/io/geojson" val tests = GisGeoJsonTests.tests end)

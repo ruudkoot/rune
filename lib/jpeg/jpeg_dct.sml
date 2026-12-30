@@ -90,18 +90,19 @@ struct
       val maxVal = if precision = 12 then 4095 else 255
 
       (* Pass 1: columns c = 0..7 *)
+      fun clampCoef x = JpegBits.clampInt (~32768, 32767, x)
       fun pass1 c =
         if c >= 8 then ()
         else
           let
-            val d0 = Array.sub (coeffs, coff + c) * Vector.sub (quant, c)
-            val d1 = Array.sub (coeffs, coff + 8 + c) * Vector.sub (quant, 8 + c)
-            val d2 = Array.sub (coeffs, coff + 16 + c) * Vector.sub (quant, 16 + c)
-            val d3 = Array.sub (coeffs, coff + 24 + c) * Vector.sub (quant, 24 + c)
-            val d4 = Array.sub (coeffs, coff + 32 + c) * Vector.sub (quant, 32 + c)
-            val d5 = Array.sub (coeffs, coff + 40 + c) * Vector.sub (quant, 40 + c)
-            val d6 = Array.sub (coeffs, coff + 48 + c) * Vector.sub (quant, 48 + c)
-            val d7 = Array.sub (coeffs, coff + 56 + c) * Vector.sub (quant, 56 + c)
+            val d0 = clampCoef (Array.sub (coeffs, coff + c)) * Vector.sub (quant, c)
+            val d1 = clampCoef (Array.sub (coeffs, coff + 8 + c)) * Vector.sub (quant, 8 + c)
+            val d2 = clampCoef (Array.sub (coeffs, coff + 16 + c)) * Vector.sub (quant, 16 + c)
+            val d3 = clampCoef (Array.sub (coeffs, coff + 24 + c)) * Vector.sub (quant, 24 + c)
+            val d4 = clampCoef (Array.sub (coeffs, coff + 32 + c)) * Vector.sub (quant, 32 + c)
+            val d5 = clampCoef (Array.sub (coeffs, coff + 40 + c)) * Vector.sub (quant, 40 + c)
+            val d6 = clampCoef (Array.sub (coeffs, coff + 48 + c)) * Vector.sub (quant, 48 + c)
+            val d7 = clampCoef (Array.sub (coeffs, coff + 56 + c)) * Vector.sub (quant, 56 + c)
           in
             if d1 = 0 andalso d2 = 0 andalso d3 = 0 andalso d4 = 0
                andalso d5 = 0 andalso d6 = 0 andalso d7 = 0 then
@@ -400,6 +401,7 @@ struct
     let
       val levelShift = if precision = 12 then 2048.0 else 128.0
       val maxVal = if precision = 12 then 4095 else 255
+      val maxValR = Real.fromInt maxVal
 
       (* Pass 1: columns (ws[8*r + c] = sum_u cosM[8*u + r] * deq[8*u + c]) *)
       fun pass1 r =
@@ -415,7 +417,8 @@ struct
                     else
                       let
                         val idx = u * 8 + c
-                        val deq = Real.fromInt (Array.sub (coeffs, coff + idx) * Vector.sub (quant, idx))
+                        val coef = JpegBits.clampInt (~32768, 32767, Array.sub (coeffs, coff + idx))
+                        val deq = Real.fromInt (coef * Vector.sub (quant, idx))
                       in
                         sumU (u + 1, acc + Vector.sub (cosM, u * 8 + r) * deq)
                       end
@@ -443,9 +446,12 @@ struct
                     if v >= 8 then acc
                     else sumV (v + 1, acc + Array.sub (ws, wBase + v) * Vector.sub (cosM, v * 8 + x))
                   val s = sumV (0, 0.0) + levelShift
-                  val iv = Real.floor (s + 0.5)
+                  val iv =
+                    if not (Real.isFinite s) orelse s <= 0.0 then 0
+                    else if s >= maxValR then maxVal
+                    else JpegBits.clampInt (0, maxVal, Real.floor (s + 0.5))
                 in
-                  Array.update (out, oBase + x, JpegBits.clampInt (0, maxVal, iv));
+                  Array.update (out, oBase + x, iv);
                   col (x + 1)
                 end
           in

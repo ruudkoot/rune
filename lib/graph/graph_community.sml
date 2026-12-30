@@ -366,12 +366,33 @@ struct
         else if not (Real.isFinite res) orelse res < 0.0 then
           GraphError.fail (GraphError.InvalidArgument, "modularity: resolution must be finite and non-negative")
         else ()
-      val maxC = Vector.foldl Int.max ~1 comm
+      val denseComm = Array.array (n, ~1)
+      val commTbl = IntTable.new 16
+      val numCRef = ref 0
+      fun remapC u =
+        if u >= n then ()
+        else
+          let val c = Vector.sub (comm, u)
+          in
+            if c >= 0 then
+              case IntTable.find (commTbl, c) of
+                SOME dc => Array.update (denseComm, u, dc)
+              | NONE =>
+                  let val dc = !numCRef
+                  in
+                    numCRef := dc + 1;
+                    IntTable.insert (commTbl, c, dc);
+                    Array.update (denseComm, u, dc)
+                  end
+            else ();
+            remapC (u + 1)
+          end
+      val () = remapC 0
+      val numC = !numCRef
     in
-      if maxC < 0 then 0.0
+      if numC = 0 then 0.0
       else
         let
-          val numC = maxC + 1
           val intra = Array.array (numC, 0.0)
           val sigOut = Array.array (numC, 0.0)
           val sigIn = Array.array (numC, 0.0)
@@ -384,8 +405,8 @@ struct
                  let
                    val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
                    val w = if weighted then GraphCsr.viewEdgeWeight (vw, e) else 1.0
-                   val cu = Vector.sub (comm, u)
-                   val cv = Vector.sub (comm, v)
+                   val cu = Array.sub (denseComm, u)
+                   val cv = Array.sub (denseComm, v)
                    val isD = (not isUndirView) andalso GraphCsr.viewEdgeDirected (vw, e)
                  in
                    checkNonNegWeight w;
@@ -582,6 +603,7 @@ struct
                               end
                           val () = accumNeighbors lo
                           val stayGain = Array.sub (wTo, cOld) - gamma * kv * Array.sub (sigTot, cOld) * inv2m
+                          val gainTol = 1.0e~12 * #total2m cg
                           val bestC = ref cOld
                           val bestGain = ref stayGain
                           val nCand = DynArray.length candList
@@ -592,14 +614,14 @@ struct
                                 val c = DynArray.sub (candList, i)
                                 val g = Array.sub (wTo, c) - gamma * kv * Array.sub (sigTot, c) * inv2m
                               in
-                                if g > !bestGain + 1.0e~12 * Real.max (1.0, #total2m cg) then
+                                if g > !bestGain + gainTol then
                                   (bestGain := g; bestC := c)
                                 else ();
                                 pick (i + 1)
                               end
                           val () = pick 0
                           val cTarget =
-                            if !bestGain < 0.0 - 1.0e~12 * Real.max (1.0, #total2m cg)
+                            if !bestGain < ~gainTol
                                andalso Array.sub (cSize, cOld) > 0
                                andalso DynArray.length freeComm > 0
                             then
@@ -795,7 +817,15 @@ struct
               val wTo = Array.array (n, 0.0)
               val candList = DynArray.new (16, 0)
               val stampRef = ref 0
-              val visitBudget = Int.max (n, maxIter * n)
+              val visitBudget =
+                if maxIter = 0 then 0
+                else
+                  let
+                    val prod = IntInf.* (IntInf.fromInt maxIter, IntInf.fromInt n)
+                    val cap = IntInf.fromInt 1000000000
+                  in
+                    IntInf.toInt (if IntInf.> (prod, cap) then cap else prod)
+                  end
               val visits = ref 0
               val anyMoved = ref false
 
@@ -838,6 +868,7 @@ struct
                             end
                         val () = scanNbr lo
                         val stayGain = Array.sub (wTo, cOld) - gamma * kv * Array.sub (sigTot, cOld) * inv2m
+                        val gainTol = 1.0e~12 * total2m
                         val bestC = ref cOld
                         val bestGain = ref stayGain
                         val nCand = DynArray.length candList
@@ -848,14 +879,14 @@ struct
                               val c = DynArray.sub (candList, i)
                               val g = Array.sub (wTo, c) - gamma * kv * Array.sub (sigTot, c) * inv2m
                             in
-                              if g > !bestGain + 1.0e~12 * Real.max (1.0, total2m) then
+                              if g > !bestGain + gainTol then
                                 (bestGain := g; bestC := c)
                               else ();
                               pick (i + 1)
                             end
                         val () = pick 0
                         val cTarget =
-                          if !bestGain < ~1.0e~12 * Real.max (1.0, total2m)
+                          if !bestGain < ~gainTol
                              andalso Array.sub (cSize, cOld) > 0
                              andalso DynArray.length freeComm > 0
                           then
@@ -954,7 +985,8 @@ struct
                             if Array.sub (refSize, rv) = 1 then
                               let
                                 val kv = Vector.sub (deg, v)
-                                val reqV = gamma * kv * (cVol - kv) * inv2m - 1.0e~12
+                                val refTol = 1.0e~12 * total2m
+                                val reqV = gamma * kv * (cVol - kv) * inv2m - refTol
                               in
                                 if Array.sub (extInC, v) >= reqV then
                                   let
@@ -985,21 +1017,21 @@ struct
                                     val () = collect lo
                                     val nC = DynArray.length refCands
                                     val validRev = ref ([] : (int * real) list)
-                                    val maxDQ = ref ~1.0e100
+                                    val maxDQ = ref Real.negInf
                                     fun evalCand j =
                                       if j >= nC then ()
                                       else
                                         let
                                           val s = DynArray.sub (refCands, j)
                                           val rs = Array.sub (refDeg, s)
-                                          val reqS = gamma * rs * (cVol - rs) * inv2m - 1.0e~12
+                                          val reqS = gamma * rs * (cVol - rs) * inv2m - refTol
                                         in
                                           if Array.sub (subExt, s) >= reqS then
                                             let
                                               val ws = Array.sub (wToRef, s)
                                               val dq = ws - gamma * kv * rs * inv2m
                                             in
-                                              if dq >= ~1.0e~12 then
+                                              if dq >= ~refTol then
                                                 (validRev := (s, dq) :: !validRev;
                                                  if dq > !maxDQ then maxDQ := dq else ())
                                               else ()
@@ -1013,7 +1045,7 @@ struct
                                       [] => ()
                                     | cands =>
                                         let
-                                          val scale = Real.max (1.0e~12, theta * Real.max (1.0, total2m * 0.5))
+                                          val scale = Real.max (1.0e~300, theta * total2m * 0.5)
                                           val mDQ = !maxDQ
                                           val weights = List.map (fn (s, dq) =>
                                             let val x = Real.min (50.0, Real.max (~50.0, (dq - mDQ) / scale))
@@ -1262,10 +1294,11 @@ struct
                               let
                                 val l = DynArray.sub (cands, i)
                                 val s = Array.sub (scores, l)
+                                val tolTie = 1.0e~12 * Real.max (!bestW, s)
                               in
-                                if s > !bestW + 1.0e~12 then
+                                if !bestW < 0.0 orelse s > !bestW + tolTie then
                                   (bestW := s; ties := [l])
-                                else if Real.abs (s - !bestW) <= 1.0e~12 then
+                                else if Real.abs (s - !bestW) <= tolTie then
                                   ties := l :: !ties
                                 else ();
                                 pick (i + 1)
@@ -1764,10 +1797,9 @@ struct
 
   (* ---- Triangles & Clustering Coefficient (Chiba-Nishizeki) ---- *)
 
-  fun triangles (vw : GraphCsr.view) : {total : int, perNode : int vector} =
+  fun trianglesFromSimple (n : int, denseToOrig : int array, nAct : int,
+                           adj : int vector vector, deg : int vector) : {total : int, perNode : int vector} =
     let
-      val n = GraphCsr.viewNodeCount vw
-      val (_, denseToOrig, nAct, adj, deg, _) = buildSimpleUndir vw
       val perNode = Array.array (n, 0)
     in
       if nAct < 3 then {total = 0, perNode = Array.vector perNode}
@@ -1817,14 +1849,22 @@ struct
         end
     end
 
+  fun triangles (vw : GraphCsr.view) : {total : int, perNode : int vector} =
+    let
+      val n = GraphCsr.viewNodeCount vw
+      val (_, denseToOrig, nAct, adj, deg, _) = buildSimpleUndir vw
+    in
+      trianglesFromSimple (n, denseToOrig, nAct, adj, deg)
+    end
+
   fun clusteringCoeff (vw : GraphCsr.view) =
     let
       val n = GraphCsr.viewNodeCount vw
-      val (active, denseToOrig, nAct, _, deg, _) = buildSimpleUndir vw
-      val {total, perNode} = triangles vw
+      val (_, denseToOrig, nAct, adj, deg, _) = buildSimpleUndir vw
+      val {total, perNode} = trianglesFromSimple (n, denseToOrig, nAct, adj, deg)
       val localArr = Array.array (n, 0.0)
       val sumLocal = ref 0.0
-      val totalWedges = ref 0
+      val totalWedges = ref 0.0
       fun calc i =
         if i >= nAct then ()
         else
@@ -1834,9 +1874,10 @@ struct
           in
             if d >= 2 then
               let
-                val wedges = d * (d - 1) div 2
+                val rd = Real.fromInt d
+                val wedges = rd * (rd - 1.0) * 0.5
                 val tri = Vector.sub (perNode, u)
-                val lc = Real.fromInt tri / Real.fromInt wedges
+                val lc = Real.fromInt tri / wedges
               in
                 totalWedges := !totalWedges + wedges;
                 Array.update (localArr, u, lc);
@@ -1847,7 +1888,7 @@ struct
           end
       val () = calc 0
       val avg = if nAct = 0 then 0.0 else !sumLocal / Real.fromInt nAct
-      val trans = if !totalWedges = 0 then 0.0 else 3.0 * Real.fromInt total / Real.fromInt (!totalWedges)
+      val trans = if !totalWedges <= 0.0 then 0.0 else 3.0 * Real.fromInt total / !totalWedges
     in
       {localCoeff = Array.vector localArr, average = avg, transitivity = trans}
     end
@@ -1889,51 +1930,62 @@ struct
                degScan (e + 1))
         in degScan 0 end
       val sumW = ref 0.0
-      val sumXY = ref 0.0
       val sumX = ref 0.0
       val sumY = ref 0.0
-      val sumX2 = ref 0.0
-      val sumY2 = ref 0.0
-      fun addPair (x, y, w) =
+      fun forEachPair (f : real * real * real -> unit) =
+        let
+          fun edgeScan e =
+            if e >= m then ()
+            else
+              (if GraphCsr.viewHasEdge (vw, e) then
+                 let
+                   val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
+                   val w = if weighted then GraphCsr.viewEdgeWeight (vw, e) else 1.0
+                   val isD = (not isUndir) andalso GraphCsr.viewEdgeDirected (vw, e)
+                 in
+                   if w > 0.0 then
+                     if not isD then
+                       (f (Array.sub (outDeg, u), Array.sub (inDeg, v), w);
+                        if u <> v then f (Array.sub (outDeg, v), Array.sub (inDeg, u), w) else ())
+                     else
+                       f (Array.sub (outDeg, u), Array.sub (inDeg, v), w)
+                   else ()
+                 end
+               else ();
+               edgeScan (e + 1))
+        in edgeScan 0 end
+      val () = forEachPair (fn (x, y, w) =>
         (sumW := !sumW + w;
-         sumXY := !sumXY + w * x * y;
          sumX := !sumX + w * x;
-         sumY := !sumY + w * y;
-         sumX2 := !sumX2 + w * x * x;
-         sumY2 := !sumY2 + w * y * y)
-      fun edgeScan e =
-        if e >= m then ()
-        else
-          (if GraphCsr.viewHasEdge (vw, e) then
-             let
-               val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
-               val w = if weighted then GraphCsr.viewEdgeWeight (vw, e) else 1.0
-               val isD = (not isUndir) andalso GraphCsr.viewEdgeDirected (vw, e)
-             in
-               if w > 0.0 then
-                 if not isD then
-                   (addPair (Array.sub (outDeg, u), Array.sub (inDeg, v), w);
-                    if u <> v then addPair (Array.sub (outDeg, v), Array.sub (inDeg, u), w) else ())
-                 else
-                   addPair (Array.sub (outDeg, u), Array.sub (inDeg, v), w)
-               else ()
-             end
-           else ();
-           edgeScan (e + 1))
-      val () = edgeScan 0
+         sumY := !sumY + w * y))
       val tw = !sumW
     in
-      if tw <= 0.0 then 0.0
+      if tw <= 0.0 orelse not (Real.isFinite tw) then 0.0
       else
         let
           val mx = !sumX / tw
           val my = !sumY / tw
-          val cov = !sumXY / tw - mx * my
-          val vx = Real.max (0.0, !sumX2 / tw - mx * mx)
-          val vy = Real.max (0.0, !sumY2 / tw - my * my)
-          val denom = Math.sqrt (vx * vy)
+          val sumCov = ref 0.0
+          val sumVx = ref 0.0
+          val sumVy = ref 0.0
+          val () = forEachPair (fn (x, y, w) =>
+            let
+              val dx = x - mx
+              val dy = y - my
+            in
+              sumCov := !sumCov + w * dx * dy;
+              sumVx := !sumVx + w * dx * dx;
+              sumVy := !sumVy + w * dy * dy
+            end)
+          val vx = !sumVx
+          val vy = !sumVy
+          val zeroTolX = 1.0e~24 * tw * Real.max (1.0, mx * mx)
+          val zeroTolY = 1.0e~24 * tw * Real.max (1.0, my * my)
         in
-          if denom <= 1.0e~15 then 0.0 else cov / denom
+          if vx <= zeroTolX orelse vy <= zeroTolY then 0.0
+          else
+            let val r = !sumCov / Math.sqrt (vx * vy)
+            in Real.min (1.0, Real.max (~1.0, r)) end
         end
     end
 
@@ -2012,26 +2064,35 @@ struct
       else
         let
           val degs = Array.tabulate (nAct, fn i => Vector.sub (deg, Array.sub (denseToOrig, i)))
+          val () = ArraySort.sort Int.compare degs
           val uniqDegs = ListSort.sortUnique Int.compare (Array.foldr op:: [] degs)
           val mSimp = Vector.length simpleEdges
-          fun evalK ([], acc) = List.rev acc
-            | evalK (k :: ks, acc) =
+          val edgeMinDeg = Array.tabulate (mSimp, fn e =>
+            let val (u, v) = Vector.sub (simpleEdges, e)
+            in Int.min (Vector.sub (deg, u), Vector.sub (deg, v)) end)
+          val () = ArraySort.sort Int.compare edgeMinDeg
+          fun advanceDeg (vi, k) =
+            if vi < nAct andalso Array.sub (degs, vi) <= k then advanceDeg (vi + 1, k) else vi
+          fun advanceEdge (ei, k) =
+            if ei < mSimp andalso Array.sub (edgeMinDeg, ei) <= k then advanceEdge (ei + 1, k) else ei
+          fun evalK ([], _, _, acc) = List.rev acc
+            | evalK (k :: ks, vi0, ei0, acc) =
                 let
-                  val nk = Array.foldl (fn (d, c) => if d > k then c + 1 else c) 0 degs
+                  val vi = advanceDeg (vi0, k)
+                  val nk = nAct - vi
                 in
                   if nk < 2 then List.rev acc
                   else
                     let
-                      val ek = Vector.foldl (fn ((u, v), c) =>
-                        if Vector.sub (deg, u) > k andalso Vector.sub (deg, v) > k then c + 1 else c)
-                        0 simpleEdges
+                      val ei = advanceEdge (ei0, k)
+                      val ek = mSimp - ei
                       val phi = (2.0 * Real.fromInt ek) / (Real.fromInt nk * Real.fromInt (nk - 1))
                     in
-                      evalK (ks, (k, phi) :: acc)
+                      evalK (ks, vi, ei, (k, phi) :: acc)
                     end
                 end
         in
-          evalK (uniqDegs, [])
+          evalK (uniqDegs, 0, 0, [])
         end
     end
 
@@ -2137,21 +2198,22 @@ struct
       if nEff <= 1 then 1.0
       else
         let
-          fun comb2 (x : int) : real =
+          fun comb2 (x : int) : IntInf.int =
             let val xi = IntInf.fromInt x
-            in Real.fromLargeInt (IntInf.div (IntInf.* (xi, IntInf.- (xi, 1)), 2)) end
-          val sumNij = List.foldl (fn ((_, _, nij), acc) => acc + comb2 nij) 0.0 joint
-          val sumA = List.foldl (fn ((_, c), acc) => acc + comb2 c) 0.0 countsA
-          val sumB = List.foldl (fn ((_, c), acc) => acc + comb2 c) 0.0 countsB
+            in IntInf.div (IntInf.* (xi, IntInf.- (xi, 1)), 2) end
+          val sumNij = List.foldl (fn ((_, _, nij), acc) => IntInf.+ (acc, comb2 nij)) 0 joint
+          val sumA = List.foldl (fn ((_, c), acc) => IntInf.+ (acc, comb2 c)) 0 countsA
+          val sumB = List.foldl (fn ((_, c), acc) => IntInf.+ (acc, comb2 c)) 0 countsB
           val totComb = comb2 nEff
-          val expected = (sumA * sumB) / totComb
-          val maxIdx = 0.5 * (sumA + sumB)
-          val denom = maxIdx - expected
+          val ab = IntInf.* (sumA, sumB)
+          val sumAB = IntInf.+ (sumA, sumB)
+          val denom = IntInf.- (IntInf.* (totComb, sumAB), IntInf.* (2, ab))
         in
-          if Real.abs denom <= 1.0e~15 then
-            if Real.abs (sumNij - maxIdx) <= 1.0e~15 then 1.0 else 0.0
+          if denom = 0 then
+            if IntInf.* (2, sumNij) = sumAB then 1.0 else 0.0
           else
-            (sumNij - expected) / denom
+            let val num = IntInf.* (2, IntInf.- (IntInf.* (totComb, sumNij), ab))
+            in Real.fromLargeInt num / Real.fromLargeInt denom end
         end
     end
 
@@ -2265,14 +2327,15 @@ struct
                       val acc = ref ([] : int list)
                       val () = GraphCsr.viewFoldIn (fn (x, _, ()) =>
                         if x <> u then acc := x :: !acc else ()) () (vw, u)
-                    in Vector.fromList (!acc) end)
+                    in Vector.fromList (ListSort.sortUnique Int.compare (!acc)) end)
                 val trials = 200
                 fun scorePair (u, v) =
                   if u = v then (if GraphCsr.viewHasNode (vw, u) then 1.0 else 0.0)
                   else
                     let
-                      val seed0 = Word64.+ (Word64.* (Word64.fromInt (u + 1), 0wx9E3779B97F4A7C15),
-                                            Word64.fromInt (v + 17))
+                      val (a0, b0) = if u < v then (u, v) else (v, u)
+                      val seed0 = Word64.+ (Word64.* (Word64.fromInt (a0 + 1), 0wx9E3779B97F4A7C15),
+                                            Word64.fromInt (b0 + 17))
                       fun runTrial (t, acc, rng) =
                         if t >= trials then acc / Real.fromInt trials
                         else
@@ -2299,7 +2362,7 @@ struct
                                       else walk (x', y', stepIdx + 1, cPow', g2)
                                     end
                                 end
-                            val (sc, rng') = walk (u, v, 0, 1.0, rng)
+                            val (sc, rng') = walk (a0, b0, 0, 1.0, rng)
                           in
                             runTrial (t + 1, acc + sc, rng')
                           end
@@ -2445,7 +2508,7 @@ struct
                 }
             end
 
-          fun matchStep (g : GraphCsr.t, nodeMass : int array, rng : Random.gen)
+          fun matchStep (lvl : int, g : GraphCsr.t, nodeMass : int array, rng : Random.gen)
               : int vector * int * int array * Random.gen =
             let
               val n = GraphCsr.nodeCount g
@@ -2465,11 +2528,12 @@ struct
               (* For AlgebraicDistance, compute 4-vector relaxed coordinates *)
               val algCoordsOpt =
                 case strategy of
-                  AlgebraicDistance {rounds, omega, ...} =>
+                  AlgebraicDistance {rounds, omega, seed} =>
                     let
                       val rK = 4
+                      val lvlSalt = Word64.+ (seed, Word64.* (Word64.fromInt (lvl + 1), 0wx9E3779B97F4A7C15))
                       val x = Array.tabulate (n * rK, fn idx =>
-                        let val h = Random.hash (Word64.fromInt idx)
+                        let val h = Random.hash (Word64.xorb (lvlSalt, Word64.fromInt idx))
                         in Real.fromInt (Word64.toInt (Word64.mod (h, 0w1000))) / 1000.0 - 0.5 end)
                       val xNext = Array.array (n * rK, 0.0)
                       fun doRound r =
@@ -2630,7 +2694,7 @@ struct
                 (List.rev levelsRev, List.rev graphsRev)
               else
                 let
-                  val (f2c, coarseN, nextMass, rng') = matchStep (gCur, mass, rng)
+                  val (f2c, coarseN, nextMass, rng') = matchStep (lvl, gCur, mass, rng)
                   val ratio = Real.fromInt coarseN / Real.fromInt nCur
                 in
                   if coarseN >= nCur orelse ratio > minRatio then

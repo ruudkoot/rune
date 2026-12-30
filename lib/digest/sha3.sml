@@ -12,21 +12,19 @@ struct
     "8000000000008002", "8000000000000080", "000000000000800a", "800000008000000a",
     "8000000080008081", "8000000000008080", "0000000080000001", "8000000080008008"])
 
-  val rhoOffsets : int vector = Vector.fromList [
-     0,  1, 62, 28, 27,
-    36, 44,  6, 55, 20,
-     3, 10, 43, 25, 39,
-    41, 45, 15, 21,  8,
-    18,  2, 61, 56, 14]
+  val rhoOffsets : Word.word vector = Vector.fromList [
+     0w0,  0w1, 0w62, 0w28, 0w27,
+    0w36, 0w44,  0w6, 0w55, 0w20,
+     0w3, 0w10, 0w43, 0w25, 0w39,
+    0w41, 0w45, 0w15, 0w21,  0w8,
+    0w18,  0w2, 0w61, 0w56, 0w14]
 
-  fun rotl64 (x : Word64.word, n : int) : Word64.word =
-    if n = 0 then x
-    else Word64.orb (Word64.<< (x, Word.fromInt n), Word64.>> (x, Word.fromInt (64 - n)))
+  fun rotl64 (x : Word64.word, n : Word.word) : Word64.word =
+    if n = 0w0 then x
+    else Word64.orb (Word64.<< (x, n), Word64.>> (x, Word.- (0w64, n)))
 
-  fun permute (st : Word64.word array) : unit =
+  fun permute (st : Word64.word array, c : Word64.word array, b : Word64.word array) : unit =
     let
-      val c = Array.array (5, 0w0 : Word64.word)
-      val b = Array.array (25, 0w0 : Word64.word)
       fun round r =
         if r = 24 then ()
         else
@@ -46,7 +44,7 @@ struct
               if x = 5 then ()
               else
                 let
-                  val d = Word64.xorb (Array.sub (c, (x + 4) mod 5), rotl64 (Array.sub (c, (x + 1) mod 5), 1))
+                  val d = Word64.xorb (Array.sub (c, (x + 4) mod 5), rotl64 (Array.sub (c, (x + 1) mod 5), 0w1))
                   fun col y =
                     if y = 25 then ()
                     else (Array.update (st, x + y, Word64.xorb (Array.sub (st, x + y), d)); col (y + 5))
@@ -93,100 +91,119 @@ struct
   type context = {
     rate : int,
     state : Word64.word vector,
-    pending : Word8Vector.vector
+    pending : string
   }
 
   val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
   val zeroState : Word64.word vector = Vector.tabulate (25, fn _ => 0w0 : Word64.word)
 
   fun initContext (rate : int) : context =
-    {rate = rate, state = zeroState, pending = emptyBytes}
+    {rate = rate, state = zeroState, pending = ""}
 
-  fun xorBlockInto (st : Word64.word array, rate : int, getByte : int -> Word8.word) : unit =
+  fun packLe64 (s : string, off : int) : Word64.word =
+    let
+      fun byte k = Word64.fromInt (Char.ord (String.sub (s, off + k)))
+    in
+      Word64.orb (
+        Word64.orb (Word64.orb (byte 0, Word64.<< (byte 1, 0w8)),
+                    Word64.orb (Word64.<< (byte 2, 0w16), Word64.<< (byte 3, 0w24))),
+        Word64.orb (Word64.orb (Word64.<< (byte 4, 0w32), Word64.<< (byte 5, 0w40)),
+                    Word64.orb (Word64.<< (byte 6, 0w48), Word64.<< (byte 7, 0w56))))
+    end
+
+  fun xorSubstrInto (st : Word64.word array, c : Word64.word array, b : Word64.word array,
+                     rate : int, s : string, off : int) : unit =
     let
       val lanes = rate div 8
       fun loadLane i =
         if i = lanes then ()
         else
-          let
-            val base = 8 * i
-            fun b k = Word64.<< (Word64.fromInt (Word8.toInt (getByte (base + k))), Word.fromInt (8 * k))
-            val w =
-              Word64.orb (Word64.orb (Word64.orb (b 0, b 1), Word64.orb (b 2, b 3)),
-                          Word64.orb (Word64.orb (b 4, b 5), Word64.orb (b 6, b 7)))
-          in
-            Array.update (st, i, Word64.xorb (Array.sub (st, i), w));
-            loadLane (i + 1)
-          end
+          (Array.update (st, i, Word64.xorb (Array.sub (st, i), packLe64 (s, off + 8 * i)));
+           loadLane (i + 1))
     in
       loadLane 0;
-      permute st
+      permute (st, c, b)
     end
 
-  fun absorbSlice (c as {rate, state, pending} : context, sl : Word8VectorSlice.slice) : context =
+  fun absorbSubstr (c as {rate, state, pending} : context, s : string, start : int, n : int) : context =
+    if n = 0 then c
+    else
+      let
+        val plen = String.size pending
+      in
+        if n < rate - plen then
+          let
+            val chunk =
+              if start = 0 andalso n = String.size s then s
+              else String.substring (s, start, n)
+          in
+            {rate = rate, state = state,
+             pending = if plen = 0 then chunk else pending ^ chunk}
+          end
+        else
+          let
+            val st = Array.tabulate (25, fn i => Vector.sub (state, i))
+            val cArr = Array.array (5, 0w0 : Word64.word)
+            val bArr = Array.array (25, 0w0 : Word64.word)
+            val (pos, rem) =
+              if plen = 0 then (start, n)
+              else
+                let
+                  val take = rate - plen
+                  val blk = pending ^ String.substring (s, start, take)
+                  val () = xorSubstrInto (st, cArr, bArr, rate, blk, 0)
+                in (start + take, n - take) end
+            val blocks = rem div rate
+            val limit = pos + blocks * rate
+            fun go off =
+              if off = limit then ()
+              else (xorSubstrInto (st, cArr, bArr, rate, s, off); go (off + rate))
+            val () = go pos
+            val tailLen = rem - blocks * rate
+            val pending' =
+              if tailLen = 0 then ""
+              else String.substring (s, limit, tailLen)
+          in
+            {rate = rate, state = Array.vector st, pending = pending'}
+          end
+      end
+
+  fun absorbSlice (c : context, sl : Word8VectorSlice.slice) : context =
     let
       val (v, start, n) = Word8VectorSlice.base sl
     in
-      if n = 0 then c
-      else
-        let
-          val plen = Word8Vector.length pending
-        in
-          if n < rate - plen then
-            {rate = rate, state = state,
-             pending = Word8Vector.tabulate (plen + n, fn i =>
-               if i < plen then Word8Vector.sub (pending, i)
-               else Word8Vector.sub (v, start + i - plen))}
-          else
-            let
-              val st = Array.tabulate (25, fn i => Vector.sub (state, i))
-              val (pos, rem) =
-                if plen = 0 then (start, n)
-                else
-                  let
-                    val take = rate - plen
-                    val () = xorBlockInto (st, rate, fn i =>
-                      if i < plen then Word8Vector.sub (pending, i)
-                      else Word8Vector.sub (v, start + i - plen))
-                  in (start + take, n - take) end
-              val blocks = rem div rate
-              fun go j =
-                if j = blocks then ()
-                else
-                  let val off = pos + j * rate
-                  in xorBlockInto (st, rate, fn i => Word8Vector.sub (v, off + i)); go (j + 1) end
-              val () = go 0
-              val tailStart = pos + blocks * rate
-              val tailLen = rem - blocks * rate
-              val pending' =
-                if tailLen = 0 then emptyBytes
-                else Word8Vector.tabulate (tailLen, fn i => Word8Vector.sub (v, tailStart + i))
-            in
-              {rate = rate, state = Array.vector st, pending = pending'}
-            end
-        end
+      absorbSubstr (c, Byte.bytesToString v, start, n)
     end
 
   fun absorbBytes (c : context, v : Word8Vector.vector) : context =
-    absorbSlice (c, Word8VectorSlice.full v)
+    let
+      val s = Byte.bytesToString v
+    in
+      absorbSubstr (c, s, 0, String.size s)
+    end
 
   fun absorbStr (c : context, s : string) : context =
-    absorbBytes (c, Byte.stringToBytes s)
+    absorbSubstr (c, s, 0, String.size s)
 
-  fun squeezeBytes (domainSep : Word8.word) (c as {rate, state, pending} : context, outLen : int) : Word8Vector.vector =
-    if outLen < 0 then raise Size
+  fun squeezeBytes (domainSep : Word8.word) ({rate, state, pending} : context, outLen : int) : Word8Vector.vector =
+    if outLen < 0 orelse outLen > Word8Array.maxLen then raise Size
+    else if outLen = 0 then emptyBytes
     else
       let
         val st = Array.tabulate (25, fn i => Vector.sub (state, i))
-        val plen = Word8Vector.length pending
-        val blk = Word8Array.array (rate, 0w0)
-        fun copyP i =
-          if i = plen then ()
-          else (Word8Array.update (blk, i, Word8Vector.sub (pending, i)); copyP (i + 1))
-        val () = copyP 0
-        val () = Word8Array.update (blk, plen, Word8.xorb (Word8Array.sub (blk, plen), domainSep))
-        val () = Word8Array.update (blk, rate - 1, Word8.xorb (Word8Array.sub (blk, rate - 1), 0wx80))
-        val () = xorBlockInto (st, rate, fn i => Word8Array.sub (blk, i))
+        val cArr = Array.array (5, 0w0 : Word64.word)
+        val bArr = Array.array (25, 0w0 : Word64.word)
+        val plen = String.size pending
+        val padLast =
+          if plen = rate - 1 then Char.chr (Word8.toInt (Word8.xorb (domainSep, 0wx80)))
+          else Char.chr 0x80
+        val domChar = Char.chr (Word8.toInt domainSep)
+        val finalBlk = CharVector.tabulate (rate, fn i =>
+          if i < plen then String.sub (pending, i)
+          else if i = rate - 1 then padLast
+          else if i = plen then domChar
+          else #"\000")
+        val () = xorSubstrInto (st, cArr, bArr, rate, finalBlk, 0)
         val out = Word8Array.array (outLen, 0w0)
         fun extract pos =
           if pos >= outLen then ()
@@ -199,14 +216,14 @@ struct
                   let
                     val w = Array.sub (st, i div 8)
                     val sh = Word.fromInt ((i mod 8) * 8)
-                    val b = Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, sh), 0wxFF)))
+                    val byteVal = Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, sh), 0wxFF)))
                   in
-                    Word8Array.update (out, pos + i, b);
+                    Word8Array.update (out, pos + i, byteVal);
                     cp (i + 1)
                   end
               val () = cp 0
             in
-              if pos + take < outLen then (permute st; extract (pos + take))
+              if pos + take < outLen then (permute (st, cArr, bArr); extract (pos + take))
               else ()
             end
         val () = extract 0

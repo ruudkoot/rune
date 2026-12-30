@@ -1,7 +1,7 @@
-(* Consolidated pure-lookup hooks for optional external PARI/GP mathematical
-   data packages (`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`,
-   `nftables`), bridging `MathData` (`lib/math/data`) to pure
-   `lib/math/{poly,nf,curve}`.
+(* Consolidated pure-lookup hooks for external PARI/GP math data packages.
+
+   Bridges `MathData` (`lib/math/data`) to pure `lib/math/{poly,nf,curve}` for
+   `seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, and `nftables`.
 
    Area: Mathematics
 

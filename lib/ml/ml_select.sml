@@ -103,6 +103,14 @@ struct
                 MlError.fail (MlError.ShapeMismatch,
                   "predictProba must return 2-D [n, K], got rank " ^
                   Int.toString (List.length s))
+          val expectedRows = Tensor.dim (xIn, 0)
+          val () =
+            if m <> expectedRows then
+              MlError.fail (MlError.ShapeMismatch,
+                "predictProba returned " ^ Int.toString m ^
+                " rows, expected " ^ Int.toString expectedRows)
+            else
+              ()
           val k = Vector.length globalClasses
           val fcCv = Tensor.toVector (#classes fitted)
           val () =

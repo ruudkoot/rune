@@ -81,12 +81,24 @@ struct
 
   (* ---- Small CST source scanner (runs only on already-validated XML) ---- *)
 
-  fun isWs b =
-    b = 0x20 orelse b = 0x09 orelse b = 0x0A orelse b = 0x0D
+  fun wsStepAt (ver : XmlName.version, s : string, i : int, n : int) : int =
+    if i >= n then 0
+    else
+      let val b = Char.ord (String.sub (s, i))
+      in
+        if b = 0x20 orelse b = 0x09 orelse b = 0x0A orelse b = 0x0D then 1
+        else if ver = XmlName.V1_1 andalso b = 0xC2 andalso i + 1 < n
+                andalso Char.ord (String.sub (s, i + 1)) = 0x85 then 2
+        else if ver = XmlName.V1_1 andalso b = 0xE2 andalso i + 2 < n
+                andalso Char.ord (String.sub (s, i + 1)) = 0x80
+                andalso Char.ord (String.sub (s, i + 2)) = 0xA8 then 3
+        else 0
+      end
 
-  fun skipWs (s, i, n) =
-    if i < n andalso isWs (Char.ord (String.sub (s, i))) then skipWs (s, i + 1, n)
-    else i
+  fun skipWs (ver, s, i, n) =
+    case wsStepAt (ver, s, i, n) of
+      0 => i
+    | step => skipWs (ver, s, i + step, n)
 
   fun isPrefixAt (s, i, pfx) =
     let
@@ -116,13 +128,13 @@ struct
     else if String.sub (s, i) = q then i + 1
     else scanQuoted (s, i + 1, n, q)
 
-  fun scanName (s, i, n) =
+  fun scanName (ver, s, i, n) =
     if i >= n then i
     else
       let val c = String.sub (s, i)
       in
-        if isWs (Char.ord c) orelse c = #"=" orelse c = #">" orelse c = #"/" then i
-        else scanName (s, i + 1, n)
+        if wsStepAt (ver, s, i, n) > 0 orelse c = #"=" orelse c = #">" orelse c = #"/" then i
+        else scanName (ver, s, i + 1, n)
       end
 
   fun skipDoctype (s, i, n) =
@@ -157,11 +169,11 @@ struct
       outer (i + 9)
     end
 
-  fun skipProlog (s : string) : int =
+  fun skipProlog (ver : XmlName.version, s : string) : int =
     let
       val n = size s
       fun loop i =
-        let val i1 = skipWs (s, i, n)
+        let val i1 = skipWs (ver, s, i, n)
         in
           if i1 >= n then i1
           else if isPrefixAt (s, i1, "<!--") then
@@ -195,119 +207,191 @@ struct
           in case cpOpt of SOME cp => Utf8.encode cp | NONE => "&" ^ body ^ ";" end
       fun loop (i, seg) =
         if i >= n then (slice (seg, n); String.concat (List.rev (!out)))
-        else if String.sub (raw, i) = #"&" then
-          let
-            fun findSemi k =
-              if k >= n then n
-              else if String.sub (raw, k) = #";" then k
-              else findSemi (k + 1)
-            val sc = findSemi (i + 1)
+        else
+          let val c = String.sub (raw, i)
           in
-            if sc >= n then loop (i + 1, seg)
-            else
+            if c = #"\r" then
               let
-                val name = String.substring (raw, i + 1, sc - (i + 1))
-                val rep =
-                  case name of
-                    "lt" => "<"
-                  | "gt" => ">"
-                  | "amp" => "&"
-                  | "apos" => "'"
-                  | "quot" => "\""
-                  | _ =>
-                      if size name > 0 andalso String.sub (name, 0) = #"#" then
-                        parseCharRef (String.extract (name, 1, NONE))
-                      else "&" ^ name ^ ";"
+                val nextI =
+                  if i + 1 < n andalso String.sub (raw, i + 1) = #"\n" then i + 2
+                  else if ver = XmlName.V1_1 andalso i + 2 < n
+                          andalso Char.ord (String.sub (raw, i + 1)) = 0xC2
+                          andalso Char.ord (String.sub (raw, i + 2)) = 0x85 then i + 3
+                  else i + 1
               in
-                slice (seg, i);
-                emit rep;
-                loop (sc + 1, sc + 1)
+                slice (seg, i); emit " "; loop (nextI, nextI)
               end
+            else if c = #"\n" orelse c = #"\t" then
+              (slice (seg, i); emit " "; loop (i + 1, i + 1))
+            else if ver = XmlName.V1_1 andalso Char.ord c = 0xC2 andalso i + 1 < n
+                    andalso Char.ord (String.sub (raw, i + 1)) = 0x85 then
+              (slice (seg, i); emit " "; loop (i + 2, i + 2))
+            else if ver = XmlName.V1_1 andalso Char.ord c = 0xE2 andalso i + 2 < n
+                    andalso Char.ord (String.sub (raw, i + 1)) = 0x80
+                    andalso Char.ord (String.sub (raw, i + 2)) = 0xA8 then
+              (slice (seg, i); emit " "; loop (i + 3, i + 3))
+            else if c = #"&" then
+              let
+                fun findSemi k =
+                  if k >= n then n
+                  else if String.sub (raw, k) = #";" then k
+                  else findSemi (k + 1)
+                val sc = findSemi (i + 1)
+              in
+                if sc >= n then loop (i + 1, seg)
+                else
+                  let
+                    val name = String.substring (raw, i + 1, sc - (i + 1))
+                    val rep =
+                      case name of
+                        "lt" => "<"
+                      | "gt" => ">"
+                      | "amp" => "&"
+                      | "apos" => "'"
+                      | "quot" => "\""
+                      | _ =>
+                          if size name > 0 andalso String.sub (name, 0) = #"#" then
+                            parseCharRef (String.extract (name, 1, NONE))
+                          else "&" ^ name ^ ";"
+                  in
+                    slice (seg, i);
+                    emit rep;
+                    loop (sc + 1, sc + 1)
+                  end
+              end
+            else loop (i + 1, seg)
           end
-        else loop (i + 1, seg)
-      val _ = ver
     in
       loop (0, 0)
     end
 
-  fun resolveAttrQName (namespaces : XmlStream.ns_decl list, inherited : (string option * string) list, rawName : string)
-      : bool * XmlName.qname =
+  fun lookupNs (ns : (string option * string) list, pOpt : string option) : string option =
     let
-      val _ = namespaces
-      fun lookup pOpt =
-        let
-          fun find [] = NONE
-            | find ((p, u) :: rest) = if p = pOpt then SOME u else find rest
-        in
-          find inherited
-        end
+      fun find [] = NONE
+        | find ((p, u) :: rest) = if p = pOpt then SOME u else find rest
     in
-      if rawName = "xmlns" then
-        (true, {uri = NONE, localName = "xmlns", prefix = NONE})
-      else if isPrefixAt (rawName, 0, "xmlns:") then
-        (true, {uri = NONE, localName = String.extract (rawName, 6, NONE), prefix = SOME "xmlns"})
-      else
-        case XmlName.splitQName rawName of
-          SOME (SOME "xml", loc) =>
-            (false, {uri = SOME XmlName.xmlNamespace, localName = loc, prefix = SOME "xml"})
-        | SOME (SOME p, loc) =>
-            (false, {uri = lookup (SOME p), localName = loc, prefix = SOME p})
-        | _ =>
-            (false, {uri = NONE, localName = rawName, prefix = NONE})
+      find ns
     end
 
-  fun scanCstElem (ver : XmlName.version, s : string, startIdx : int, xmlElem : Xml.element,
+  fun applyNsDecls (inherited : (string option * string) list, decls : XmlStream.ns_decl list)
+      : (string option * string) list =
+    let
+      val dummy : Xml.element = {
+        name = {uri = NONE, localName = "x", prefix = NONE},
+        namespaces = decls,
+        attributes = [],
+        children = []
+      }
+    in
+      Xml.inScopeNamespaces (inherited, dummy)
+    end
+
+  fun resolveElemQName (useNs : bool, inScope : (string option * string) list, rawTag : string) : XmlName.qname =
+    if not useNs then {uri = NONE, localName = rawTag, prefix = NONE}
+    else
+      case XmlName.splitQName rawTag of
+        SOME (NONE, loc) => {uri = lookupNs (inScope, NONE), localName = loc, prefix = NONE}
+      | SOME (SOME "xml", loc) => {uri = SOME XmlName.xmlNamespace, localName = loc, prefix = SOME "xml"}
+      | SOME (SOME p, loc) => {uri = lookupNs (inScope, SOME p), localName = loc, prefix = SOME p}
+      | NONE => {uri = NONE, localName = rawTag, prefix = NONE}
+
+  fun resolveAttrQName (useNs : bool, inherited : (string option * string) list, rawName : string)
+      : bool * XmlName.qname =
+    if not useNs then
+      (false, {uri = NONE, localName = rawName, prefix = NONE})
+    else if rawName = "xmlns" then
+      (true, {uri = NONE, localName = "xmlns", prefix = NONE})
+    else if isPrefixAt (rawName, 0, "xmlns:") then
+      (true, {uri = NONE, localName = String.extract (rawName, 6, NONE), prefix = SOME "xmlns"})
+    else
+      case XmlName.splitQName rawName of
+        SOME (SOME "xml", loc) =>
+          (false, {uri = SOME XmlName.xmlNamespace, localName = loc, prefix = SOME "xml"})
+      | SOME (SOME p, loc) =>
+          (false, {uri = lookupNs (inherited, SOME p), localName = loc, prefix = SOME p})
+      | _ =>
+          (false, {uri = NONE, localName = rawName, prefix = NONE})
+
+  fun scanCstElem (cfg : XmlConfig.config, ver : XmlName.version, s : string, startIdx : int,
+                   xmlElemOpt : Xml.element option,
                    inheritedNs : (string option * string) list) : cst_elem * int =
     let
       val n = size s
+      val useNs = XmlConfig.namespacesOf cfg
       (* startIdx points to '<' *)
       val nameStart = startIdx + 1
-      val nameEnd = scanName (s, nameStart, n)
+      val nameEnd = scanName (ver, s, nameStart, n)
       val rawTag = String.substring (s, nameStart, nameEnd - nameStart)
-      val nextNs = Xml.inScopeNamespaces (inheritedNs, xmlElem)
 
-      fun scanAttrs (i, accRev) =
+      (* Scan raw attribute tokens first so source-level xmlns declarations are
+         known even when entity-expanded siblings shifted xmlElemOpt. *)
+      fun scanRawAttrs (i, accRev, nsRev) =
         let
           val wsStart = i
-          val j = skipWs (s, i, n)
+          val j = skipWs (ver, s, i, n)
         in
           if j >= n orelse String.sub (s, j) = #">" orelse isPrefixAt (s, j, "/>") then
-            (List.rev accRev, j, wsStart)
+            (List.rev accRev, List.rev nsRev, j)
           else
             let
-              val aNameEnd = scanName (s, j, n)
+              val aNameEnd = scanName (ver, s, j, n)
               val rawAttr = String.substring (s, j, aNameEnd - j)
-              val k = skipWs (s, aNameEnd, n)
+              val k = skipWs (ver, s, aNameEnd, n)
               val kEq = if k < n andalso String.sub (s, k) = #"=" then k + 1 else k
-              val kQ = skipWs (s, kEq, n)
+              val kQ = skipWs (ver, s, kEq, n)
               val quoteChar = if kQ < n then String.sub (s, kQ) else #"\""
               val vStart = if kQ < n then kQ + 1 else kQ
               val aEnd = scanQuoted (s, vStart, n, quoteChar)
               val vEnd = if aEnd > vStart then aEnd - 1 else vStart
               val rawVal = String.substring (s, vStart, vEnd - vStart)
-              val (isNs, aQName) = resolveAttrQName (#namespaces xmlElem, nextNs, rawAttr)
-              val attrRec : cst_attr = {
-                rawName = rawAttr,
-                qname = aQName,
-                value = unescapeEntity (ver, rawVal),
-                quote = quoteChar,
-                valSpan = SOME (vStart, vEnd),
-                fullSpan = SOME (wsStart, aEnd),
-                isNsDecl = isNs
-              }
+              val unescVal = unescapeEntity (ver, rawVal)
+              val nsRev' =
+                if not useNs then nsRev
+                else if rawAttr = "xmlns" then {prefix = NONE, uri = unescVal} :: nsRev
+                else if isPrefixAt (rawAttr, 0, "xmlns:") then
+                  {prefix = SOME (String.extract (rawAttr, 6, NONE)), uri = unescVal} :: nsRev
+                else nsRev
             in
-              scanAttrs (aEnd, attrRec :: accRev)
+              scanRawAttrs (aEnd, (rawAttr, unescVal, quoteChar, (vStart, vEnd), (wsStart, aEnd)) :: accRev, nsRev')
             end
         end
 
-      val (attrs, delimIdx, trailingWsStart) = scanAttrs (nameEnd, [])
+      val (rawAttrList, sourceNsDecls, delimIdx) = scanRawAttrs (nameEnd, [], [])
+      val nextNs =
+        case xmlElemOpt of
+          SOME xe => Xml.inScopeNamespaces (inheritedNs, xe)
+        | NONE => applyNsDecls (inheritedNs, sourceNsDecls)
+      val elemQName =
+        case xmlElemOpt of
+          SOME xe => #name xe
+        | NONE => resolveElemQName (useNs, nextNs, rawTag)
+
+      val attrs : cst_attr list =
+        List.map
+          (fn (rawAttr, unescVal, quoteChar, vSpan, fSpan) =>
+            let val (isNs, aQName) = resolveAttrQName (useNs, nextNs, rawAttr)
+            in
+              {rawName = rawAttr, qname = aQName, value = unescVal, quote = quoteChar,
+               valSpan = SOME vSpan, fullSpan = SOME fSpan, isNsDecl = isNs}
+            end)
+          rawAttrList
+
       val (selfClosing, openEnd) =
         if isPrefixAt (s, delimIdx, "/>") then (true, delimIdx + 2)
         else if delimIdx < n andalso String.sub (s, delimIdx) = #">" then (false, delimIdx + 1)
         else (false, delimIdx)
 
       val childXmlElems =
-        List.mapPartial (fn Xml.Element e => SOME e | _ => NONE) (#children xmlElem)
+        case xmlElemOpt of
+          SOME xe => List.mapPartial (fn Xml.Element e => SOME e | _ => NONE) (#children xe)
+        | NONE => []
+
+      fun matchChildXml (subRawTag : string, rem : Xml.element list) : Xml.element option * Xml.element list =
+        case rem of
+          [] => (NONE, [])
+        | e :: es =>
+            if XmlName.qualifiedName (#name e) = subRawTag then (SOME e, es)
+            else matchChildXml (subRawTag, es)
 
       fun scanChildren (i, remXmlElems, accRev) =
         if selfClosing orelse i >= n then
@@ -343,11 +427,10 @@ struct
           end
         else if String.sub (s, i) = #"<" then
           let
-            val (subXmlElem, restXml) =
-              case remXmlElems of
-                e :: es => (e, es)
-              | [] => (xmlElem, []) (* unreachable on valid XML *)
-            val (subCst, subEnd) = scanCstElem (ver, s, i, subXmlElem, nextNs)
+            val subTagEnd = scanName (ver, s, i + 1, n)
+            val subRawTag = String.substring (s, i + 1, subTagEnd - (i + 1))
+            val (subXmlOpt, restXml) = matchChildXml (subRawTag, remXmlElems)
+            val (subCst, subEnd) = scanCstElem (cfg, ver, s, i, subXmlOpt, nextNs)
           in
             scanChildren (subEnd, restXml, CstElem subCst :: accRev)
           end
@@ -362,7 +445,6 @@ struct
           end
 
       val (children, closeSpanOpt, elemEnd) = scanChildren (openEnd, childXmlElems, [])
-      val _ = trailingWsStart
     in
       ({
          origSpan = SOME (startIdx, elemEnd),
@@ -371,7 +453,7 @@ struct
          tailDelimSpan = SOME (delimIdx, openEnd),
          closeSpan = closeSpanOpt,
          rawTag = rawTag,
-         qname = #name xmlElem,
+         qname = elemQName,
          attrs = attrs,
          selfClosing = selfClosing,
          openDirty = false,
@@ -384,12 +466,13 @@ struct
   fun buildDoc (cfg : XmlConfig.config, src : string, xmlDoc : Xml.document,
                 origBytes : Word8Vector.vector option, bom : Encoding.bom option, scheme : Encoding.scheme) : doc =
     let
-      val rootStart = skipProlog src
-      val (rootCst, rootEnd) = scanCstElem (#version xmlDoc, src, rootStart, #root xmlDoc, [])
+      val ver = #version xmlDoc
+      val rootStart = skipProlog (ver, src)
+      val (rootCst, rootEnd) = scanCstElem (cfg, ver, src, rootStart, SOME (#root xmlDoc), [])
     in
       {
         cfg = cfg,
-        ver = #version xmlDoc,
+        ver = ver,
         origSource = src,
         prologSpan = (0, rootStart),
         epilogSpan = (rootEnd, size src),
@@ -423,10 +506,23 @@ struct
   fun parseBytes (cfg : XmlConfig.config) (bytes : Word8Vector.vector) : doc =
     let
       val xmlDoc = Xml.parseBytes cfg bytes
+      val sniffAllowed =
+        case XmlConfig.encodingOf cfg of
+          NONE => true
+        | SOME Encoding.Utf8 => true
+        | SOME Encoding.Utf16 => true
+        | SOME Encoding.Utf16BE => true
+        | SOME Encoding.Utf16LE => true
+        | SOME Encoding.Utf32 => true
+        | SOME Encoding.Utf32BE => true
+        | SOME Encoding.Utf32LE => true
+        | SOME _ => false
       val (bomOpt, bomLen) =
-        case Encoding.sniffBom (Word8VectorSlice.full bytes) of
-          SOME (b, n) => (SOME b, n)
-        | NONE => (NONE, 0)
+        if sniffAllowed then
+          case Encoding.sniffBom (Word8VectorSlice.full bytes) of
+            SOME (b, n) => (SOME b, n)
+          | NONE => (NONE, 0)
+        else (NONE, 0)
       val encScheme =
         case XmlConfig.encodingOf cfg of
           SOME s => s
@@ -482,29 +578,91 @@ struct
 
   fun escapeAttrVal (ver : XmlName.version, quote : char, v : string) : string =
     let
-      val () = ignore (Xml.writeFragment Xml.defaultWriteConfig ver [Xml.Text v])
       val n = size v
       val acc = ref ([] : string list)
       fun emitSlice (a, b) = if b > a then acc := String.substring (v, a, b - a) :: !acc else ()
       fun emit s = acc := s :: !acc
+      val qOrd = Char.ord quote
+      val qEsc = if quote = #"\"" then "&quot;" else "&apos;"
       fun loop (i, seg) =
-        if i >= n then (emitSlice (seg, n); String.concat (List.rev (!acc)))
+        if i >= n then
+          if seg = 0 andalso null (!acc) then v
+          else (emitSlice (seg, n); String.concat (List.rev (!acc)))
         else
-          let val c = String.sub (v, i)
+          let val b = Char.ord (String.sub (v, i))
           in
-            if c = #"<" then (emitSlice (seg, i); emit "&lt;"; loop (i + 1, i + 1))
-            else if c = #"&" then (emitSlice (seg, i); emit "&amp;"; loop (i + 1, i + 1))
-            else if c = quote then
-              (emitSlice (seg, i);
-               emit (if quote = #"\"" then "&quot;" else "&apos;");
-               loop (i + 1, i + 1))
-            else if c = #"\t" then (emitSlice (seg, i); emit "&#x9;"; loop (i + 1, i + 1))
-            else if c = #"\n" then (emitSlice (seg, i); emit "&#xA;"; loop (i + 1, i + 1))
-            else if c = #"\r" then (emitSlice (seg, i); emit "&#xD;"; loop (i + 1, i + 1))
-            else loop (i + 1, seg)
+            if b < 0x80 then
+              if b >= 0x20 andalso b < 0x7F andalso b <> 0x3C andalso b <> 0x26 andalso b <> qOrd then
+                loop (i + 1, seg)
+              else if b = 0x3C then (emitSlice (seg, i); emit "&lt;"; loop (i + 1, i + 1))
+              else if b = 0x26 then (emitSlice (seg, i); emit "&amp;"; loop (i + 1, i + 1))
+              else if b = qOrd then (emitSlice (seg, i); emit qEsc; loop (i + 1, i + 1))
+              else if b = 0x09 then (emitSlice (seg, i); emit "&#x9;"; loop (i + 1, i + 1))
+              else if b = 0x0A then (emitSlice (seg, i); emit "&#xA;"; loop (i + 1, i + 1))
+              else if b = 0x0D then (emitSlice (seg, i); emit "&#xD;"; loop (i + 1, i + 1))
+              else if not (XmlName.isChar (ver, b)) then
+                raise XmlStreamCore.serError "SER-CHAR" ("illegal XML character U+" ^ Int.fmt StringCvt.HEX b)
+              else if XmlStreamCore.isXml11SpecialEscape (ver, b) then
+                (emitSlice (seg, i); emit (XmlStreamCore.hexRef b); loop (i + 1, i + 1))
+              else
+                loop (i + 1, seg)
+            else
+              case Utf8.decode (v, i) of
+                NONE => raise XmlStreamCore.serError "SER-UTF8" "invalid UTF-8 string in attribute"
+              | SOME (cp, len) =>
+                  if not (XmlName.isChar (ver, cp)) then
+                    raise XmlStreamCore.serError "SER-CHAR" ("illegal XML character U+" ^ Int.fmt StringCvt.HEX cp)
+                  else if XmlStreamCore.isXml11SpecialEscape (ver, cp) then
+                    (emitSlice (seg, i); emit (XmlStreamCore.hexRef cp); loop (i + len, i + len))
+                  else
+                    loop (i + len, seg)
           end
     in
       loop (0, 0)
+    end
+
+  fun trailingBrackets (prevBr : int, s : string) : int =
+    let val k = size s
+    in
+      if k = 0 then prevBr
+      else if String.sub (s, k - 1) <> #"]" then 0
+      else if k >= 2 then
+        if String.sub (s, k - 2) = #"]" then 2 else 1
+      else
+        if prevBr >= 1 then 2 else 1
+    end
+
+  fun nextVerbatimTextPrefix (src : string, rest : cst_node list) : string =
+    case rest of
+      CstLeaf {span = SOME sp, freshText = NONE, kind = LeafText} :: _ =>
+        let
+          val (lo, hi) = sp
+          val avail = Int.min (2, hi - lo)
+        in
+          if avail <= 0 then "" else String.substring (src, lo, avail)
+        end
+    | _ => ""
+
+  fun fixFreshTextBoundary (prevBr : int, nextPfx : string, t : string) : string * int =
+    let
+      val n = size t
+      val t1 =
+        if prevBr >= 2 andalso n >= 1 andalso String.sub (t, 0) = #">" then
+          "&gt;" ^ String.extract (t, 1, NONE)
+        else if prevBr = 1 andalso n >= 2 andalso String.sub (t, 0) = #"]" andalso String.sub (t, 1) = #">" then
+          "]&gt;" ^ String.extract (t, 2, NONE)
+        else t
+      val br1 = trailingBrackets (prevBr, t1)
+      val needBreakTail =
+        (br1 >= 2 andalso size nextPfx >= 1 andalso String.sub (nextPfx, 0) = #">")
+        orelse (br1 = 1 andalso size nextPfx >= 2
+                andalso String.sub (nextPfx, 0) = #"]" andalso String.sub (nextPfx, 1) = #">")
+      val (t2, br2) =
+        if needBreakTail andalso size t1 >= 1 andalso String.sub (t1, size t1 - 1) = #"]" then
+          (String.substring (t1, 0, size t1 - 1) ^ "&#x5D;", 0)
+        else (t1, br1)
+    in
+      (t2, br2)
     end
 
   fun renderElem (ver : XmlName.version, src : string, e : cst_elem, emitVerbatim : string -> unit, emitFresh : string -> unit) : unit =
@@ -550,14 +708,47 @@ struct
                              SOME sp => emitVerbatim (sliceSpan (src, sp))
                            | NONE => emitFresh ">")
                       end
-                  fun emitChild ch =
-                    case ch of
-                      CstElem sub => renderElem (ver, src, sub, emitVerbatim, emitFresh)
-                    | CstLeaf {span = SOME sp, freshText = NONE, ...} =>
-                        emitVerbatim (sliceSpan (src, sp))
-                    | CstLeaf {freshText = SOME t, ...} => emitFresh t
-                    | CstLeaf {span = NONE, freshText = NONE, ...} => ()
-                  val () = List.app emitChild (#children e)
+                  fun emitChildren ([], _) = ()
+                    | emitChildren (ch :: rest, prevBr) =
+                        (case ch of
+                           CstElem sub =>
+                             (renderElem (ver, src, sub, emitVerbatim, emitFresh);
+                              emitChildren (rest, 0))
+                         | CstLeaf {span = SOME sp, freshText = NONE, kind} =>
+                             let
+                               val txt = sliceSpan (src, sp)
+                               val k = size txt
+                               val nextBr =
+                                 if kind = LeafText then
+                                   if prevBr >= 2 andalso k >= 1 andalso String.sub (txt, 0) = #">" then
+                                     (emitFresh "&gt;";
+                                      if k > 1 then emitVerbatim (String.extract (txt, 1, NONE)) else ();
+                                      trailingBrackets (0, String.extract (txt, 1, NONE)))
+                                   else if prevBr = 1 andalso k >= 2
+                                           andalso String.sub (txt, 0) = #"]" andalso String.sub (txt, 1) = #">" then
+                                     (emitVerbatim "]";
+                                      emitFresh "&gt;";
+                                      if k > 2 then emitVerbatim (String.extract (txt, 2, NONE)) else ();
+                                      trailingBrackets (0, String.extract (txt, 2, NONE)))
+                                   else (emitVerbatim txt; trailingBrackets (prevBr, txt))
+                                 else (emitVerbatim txt; 0)
+                             in
+                               emitChildren (rest, nextBr)
+                             end
+                         | CstLeaf {freshText = SOME t, kind, ...} =>
+                             if kind = LeafText then
+                               let
+                                 val nextPfx = nextVerbatimTextPrefix (src, rest)
+                                 val (safeT, nextBr) = fixFreshTextBoundary (prevBr, nextPfx, t)
+                               in
+                                 emitFresh safeT;
+                                 emitChildren (rest, nextBr)
+                               end
+                             else
+                               (emitFresh t; emitChildren (rest, 0))
+                         | CstLeaf {span = NONE, freshText = NONE, ...} =>
+                             emitChildren (rest, prevBr))
+                  val () = emitChildren (#children e, 0)
                 in
                   if not (#selfClosing e) then
                     case #closeSpan e of
@@ -631,60 +822,7 @@ struct
   fun toDocument (d : doc) : Xml.document =
     Xml.parseWith (#cfg d) (toString d)
 
-  (* ---- Queries ---- *)
-
-  fun elemHasId (e : cst_elem, target : string) : bool =
-    List.exists
-      (fn a =>
-        not (#isNsDecl a)
-        andalso #value a = target
-        andalso (#localName (#qname a) = "id"
-                 andalso (#uri (#qname a) = NONE orelse #uri (#qname a) = SOME XmlName.xmlNamespace)
-                 orelse #rawName a = "xml:id"))
-      (#attrs e)
-
-  fun findById (d : doc, id : string) : path option =
-    let
-      fun search (e : cst_elem, revPath : int list) : path option =
-        if elemHasId (e, id) then SOME (List.rev revPath)
-        else
-          let
-            fun loop ([], _) = NONE
-              | loop (CstElem sub :: rest, idx) =
-                  (case search (sub, idx :: revPath) of
-                     SOME p => SOME p
-                   | NONE => loop (rest, idx + 1))
-              | loop (_ :: rest, idx) = loop (rest, idx)
-          in
-            loop (#children e, 0)
-          end
-    in
-      search (#root d, [])
-    end
-
-  fun findElements (d : doc, {uri, localName} : {uri : string option, localName : string}) : path list =
-    let
-      val accRev = ref ([] : path list)
-      fun walk (e : cst_elem, revPath : int list) =
-        let
-          val q = #qname e
-          val () =
-            if #uri q = uri andalso #localName q = localName then
-              accRev := List.rev revPath :: !accRev
-            else ()
-          fun loop ([], _) = ()
-            | loop (CstElem sub :: rest, idx) =
-                (walk (sub, idx :: revPath); loop (rest, idx + 1))
-            | loop (_ :: rest, idx) = loop (rest, idx)
-        in
-          loop (#children e, 0)
-        end
-    in
-      walk (#root d, []);
-      List.rev (!accRev)
-    end
-
-  (* ---- Surgical minimal-diff updates along element path ---- *)
+  (* ---- Queries & CST materialization ---- *)
 
   fun sameQName (a : XmlName.qname, b : XmlName.qname) : bool =
     #uri a = #uri b andalso #localName a = #localName b
@@ -710,7 +848,25 @@ struct
           children = [],
           freshElem = SOME xe
         }
-    | _ =>
+    | Xml.Text _ =>
+        CstLeaf {
+          span = NONE,
+          freshText = SOME (Xml.writeFragment Xml.defaultWriteConfig ver [node]),
+          kind = LeafText
+        }
+    | Xml.Comment _ =>
+        CstLeaf {
+          span = NONE,
+          freshText = SOME (Xml.writeFragment Xml.defaultWriteConfig ver [node]),
+          kind = LeafComment
+        }
+    | Xml.PI _ =>
+        CstLeaf {
+          span = NONE,
+          freshText = SOME (Xml.writeFragment Xml.defaultWriteConfig ver [node]),
+          kind = LeafPI
+        }
+    | Xml.UnexpandedEntity _ =>
         CstLeaf {
           span = NONE,
           freshText = SOME (Xml.writeFragment Xml.defaultWriteConfig ver [node]),
@@ -759,6 +915,71 @@ struct
             freshElem = NONE
           }
         end
+
+  fun elemHasId (e : cst_elem, target : string) : bool =
+    List.exists
+      (fn a =>
+        not (#isNsDecl a)
+        andalso
+        let
+          val isXmlId =
+            #rawName a = "xml:id"
+            orelse (#uri (#qname a) = SOME XmlName.xmlNamespace andalso #localName (#qname a) = "id")
+          val isPlainId = #localName (#qname a) = "id" andalso #uri (#qname a) = NONE
+        in
+          if isXmlId then XmlDtdParse.collapseSpaces (#value a) = target
+          else isPlainId andalso #value a = target
+        end)
+      (#attrs e)
+
+  fun findById (d : doc, id : string) : path option =
+    let
+      val ver = #ver d
+      fun search (e0 : cst_elem, revPath : int list) : path option =
+        let val e = materializeElem (ver, e0)
+        in
+          if elemHasId (e, id) then SOME (List.rev revPath)
+          else
+            let
+              fun loop ([], _) = NONE
+                | loop (CstElem sub :: rest, idx) =
+                    (case search (sub, idx :: revPath) of
+                       SOME p => SOME p
+                     | NONE => loop (rest, idx + 1))
+                | loop (_ :: rest, idx) = loop (rest, idx)
+            in
+              loop (#children e, 0)
+            end
+        end
+    in
+      search (#root d, [])
+    end
+
+  fun findElements (d : doc, {uri, localName} : {uri : string option, localName : string}) : path list =
+    let
+      val ver = #ver d
+      val accRev = ref ([] : path list)
+      fun walk (e0 : cst_elem, revPath : int list) =
+        let
+          val e = materializeElem (ver, e0)
+          val q = #qname e
+          val () =
+            if #uri q = uri andalso #localName q = localName then
+              accRev := List.rev revPath :: !accRev
+            else ()
+          fun loop ([], _) = ()
+            | loop (CstElem sub :: rest, idx) =
+                (walk (sub, idx :: revPath); loop (rest, idx + 1))
+            | loop (_ :: rest, idx) = loop (rest, idx)
+        in
+          loop (#children e, 0)
+        end
+    in
+      walk (#root d, []);
+      List.rev (!accRev)
+    end
+
+  (* ---- Surgical minimal-diff updates along element path ---- *)
 
   fun mapAtElem (ver : XmlName.version, e : cst_elem, p : path, f : cst_elem -> cst_elem) : cst_elem =
     case p of
@@ -845,6 +1066,12 @@ struct
 
   fun setAttr (d : doc, p : path, q : XmlName.qname, v : string) : doc =
     let
+      val rawAttrName = XmlStreamCore.validateQName q
+      val () =
+        if rawAttrName = "xmlns" orelse isPrefixAt (rawAttrName, 0, "xmlns:") orelse #prefix q = SOME "xmlns" then
+          docErr ("DOC-ATTR-XMLNS", "cannot set namespace declaration '" ^ rawAttrName ^ "' via setAttr")
+        else ()
+      val () = XmlStreamCore.validateTextChars (#ver d, v)
       val rewrittenDelta = ref 0
       val insertedDelta = ref 0
       val root' =
@@ -863,9 +1090,16 @@ struct
             val attrs2 =
               if !found then attrs1
               else
-                (insertedDelta := 1;
-                 attrs1 @ [{rawName = rawQNameStr q, qname = q, value = v, quote = #"\"",
-                            valSpan = NONE, fullSpan = NONE, isNsDecl = false}])
+                let
+                  val () =
+                    if List.exists (fn a => #rawName a = rawAttrName) attrs1 then
+                      docErr ("DOC-DUP-ATTR", "duplicate attribute name '" ^ rawAttrName ^ "'")
+                    else ()
+                in
+                  insertedDelta := 1;
+                  attrs1 @ [{rawName = rawAttrName, qname = q, value = v, quote = #"\"",
+                             valSpan = NONE, fullSpan = NONE, isNsDecl = false}]
+                end
           in
             {
               origSpan = NONE,

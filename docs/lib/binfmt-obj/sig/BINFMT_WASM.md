@@ -21,8 +21,8 @@ structure BinfmtWasm :> BINFMT_WASM
 | --- | --- | --- |
 | [`BinfmtWasm`](../str/BinfmtWasm.md) | WebAssembly binary module and LLVM relocatable object codec (docs/plans/lib/binfmt.md, M8). | [lib/binfmt/obj/binfmt\_wasm.sml](../../../../lib/binfmt/obj/binfmt_wasm.sml) |
 
-WebAssembly binary module and LLVM relocatable object (linking / reloc
-custom sections) reader and writer (docs/plans/lib/binfmt.md, M8).
+WebAssembly binary module and LLVM relocatable object codec
+(docs/plans/lib/binfmt.md, M8).
 
 ## Interface
 
@@ -96,7 +96,7 @@ Parsed WebAssembly import entry (`section 2`).
 | --- | --- | --- |
 | <a name="fld-import_entry.modulename"></a>`moduleName` | `string` |  |
 | <a name="fld-import_entry.fieldname"></a>`fieldName` | `string` |  |
-| <a name="fld-import_entry.kind"></a>`kind` | `int` | `0`\=func, `1`\=table, `2`\=mem, `3`\=global |
+| <a name="fld-import_entry.kind"></a>`kind` | `int` | `0`\=func, `1`\=table, `2`\=mem, `3`\=global, `4`\=tag |
 
 ### <a name="type-export_entry"></a>`export_entry`
 
@@ -174,6 +174,8 @@ val parse : BinfmtLimits.limits -> Word8Vector.vector -> wasm
 
 `parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object.
 
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) on invalid magic, truncated sections, malformed ULEB128, or exceeded limits.
+
 ### <a name="val-encode"></a>`encode`
 
 ```sml
@@ -181,6 +183,8 @@ val encode : section list -> Word8Vector.vector
 ```
 
 `encode sections` encodes a WebAssembly v1 binary module from section definitions.
+
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) if any section id is outside `0..255`.
 
 ## See also
 

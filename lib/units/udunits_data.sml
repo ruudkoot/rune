@@ -235,7 +235,7 @@ struct
     ex1 ("rad_dose", "rad_dose", [], true, "1", "100", dDose, "AbsorbedDose"),
     ex1 ("rem", "rem", [], true, "1", "100", dDose, "EquivalentDose"),
     ex1 ("sverdrup", "Sv_ocean", ["sverdrup", "sverdrups"], false, "1000000", "1", dFlow, ""),
-    ex1 ("dobson", "DU", ["dobson", "dobson_unit"], false, "44615", "1000000000", [("N", 1, 1), ("L", ~2, 1)], ""),
+    ex1 ("dobson", "DU", ["dobson", "dobson_unit"], false, "44615", "100000000", [("N", 1, 1), ("L", ~2, 1)], ""),
 
     (* ---- US Customary & Imperial ---- *)
     ex1 ("inch", "in", ["inch", "inches"], false, "254", "10000", dLen, ""),

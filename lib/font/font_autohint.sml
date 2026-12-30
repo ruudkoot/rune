@@ -1,7 +1,8 @@
 (* FreeType-style horizontal blue-zone and stem auto-hinter (HintAutoGrid).
    Extracts baseline, x-height, cap-height, and descender alignment zones from
    reference glyphs (H, O, x, o, p), snaps zones to integer pixel boundaries,
-   and piecewise-linearly warps outline Y coordinates while preserving proportions. *)
+   and piecewise-linearly warps outline Y coordinates while preserving contour
+   closure and proportions. *)
 structure FontAutohint =
 struct
   structure G = Geom2d
@@ -57,7 +58,7 @@ struct
     end
 
   fun roundReal (x : real) : real =
-    Real.fromInt (Real.round x)
+    if Real.isFinite x then Real.realRound x else 0.0
 
   (* Build piecewise-linear Y-axis grid-fitting transform in pixel units (Y-up). *)
   fun makeYMapper (zones : blue_zones, scale : real) : real -> real =
@@ -77,49 +78,82 @@ struct
         else t0 + (y - a0) * (t1 - t0) / (a1 - a0)
     in
       fn y =>
-        if y <= d0 then d1 + (y - d0)
+        if not (Real.isFinite y) then 0.0
+        else if y <= d0 then d1 + (y - d0)
         else if y <= b0 then lerp (y, d0, b0, d1, b1)
         else if y <= x0 then lerp (y, b0, x0, b1, x1)
         else if y <= c0 then lerp (y, x0, c0, x1, c1)
         else c1 + (y - c0)
     end
 
+  (* Snap horizontal stems in a contour while updating matching adjacent segment
+     endpoints so every closed contour remains strictly watertight. *)
+  fun snapContourHorizStems (segs : G.segment list) : G.segment list =
+    let
+      val eps = 1.0e~5
+      fun collectStems ([], acc) = acc
+        | collectStems (G.SegLine (p0, p1) :: rest, acc) =
+            if Real.abs (#y p0 - #y p1) < 0.08 andalso Real.abs (#x p0 - #x p1) > eps then
+              let val sy = roundReal ((#y p0 + #y p1) * 0.5)
+              in collectStems (rest, (p0, sy) :: (p1, sy) :: acc) end
+            else collectStems (rest, acc)
+        | collectStems (_ :: rest, acc) = collectStems (rest, acc)
+      val snaps = collectStems (segs, [])
+    in
+      if List.null snaps then segs
+      else
+        let
+          fun snapEndpoint (p : G.point) : G.point =
+            let
+              fun find [] = p
+                | find ((q : G.point, sy) :: rest) =
+                    if Real.abs (#x p - #x q) < eps andalso Real.abs (#y p - #y q) < eps then
+                      G.pt (#x p, sy)
+                    else find rest
+            in find snaps end
+          fun snapSeg (G.SegLine (p0, p1)) =
+                G.SegLine (snapEndpoint p0, snapEndpoint p1)
+            | snapSeg (G.SegQuad (p0, p1, p2)) =
+                G.SegQuad (snapEndpoint p0, p1, snapEndpoint p2)
+            | snapSeg (G.SegCubic (p0, p1, p2, p3)) =
+                G.SegCubic (snapEndpoint p0, p1, p2, snapEndpoint p3)
+            | snapSeg s = s
+        in
+          List.map snapSeg segs
+        end
+    end
+
   (* Hint scaled pixel-space contours (Y-up) by snapping blue zones and horizontal stems. *)
   fun hintContoursPx (font : OpenType.font, sizePx : real, contours : G.segment list list)
       : G.segment list list =
-    let
-      val m = OpenType.metrics font
-      val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
-      val scale = sizePx / upm
-      val zones = extractBlueZones font
-      val mapY = makeYMapper (zones, scale)
+    if not (Real.isFinite sizePx) orelse sizePx <= 0.0 then contours
+    else
+      let
+        val m = OpenType.metrics font
+        val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
+        val scale = sizePx / upm
+        val zones = extractBlueZones font
+        val mapY = makeYMapper (zones, scale)
 
-      fun mapPt (p : G.point) : G.point =
-        G.pt (#x p, mapY (#y p))
+        fun mapPt (p : G.point) : G.point =
+          G.pt (#x p, mapY (#y p))
 
-      fun mapSeg (G.SegLine (p0, p1)) =
-            let
-              val q0 = mapPt p0
-              val q1 = mapPt p1
-            in
-              (* Snap pure horizontal stems tightly to integer pixel boundaries *)
-              if Real.abs (#y q0 - #y q1) < 0.08 then
-                let val sy = roundReal ((#y q0 + #y q1) * 0.5)
-                in G.SegLine (G.pt (#x q0, sy), G.pt (#x q1, sy)) end
-              else G.SegLine (q0, q1)
-            end
-        | mapSeg (G.SegQuad (p0, p1, p2)) =
-            G.SegQuad (mapPt p0, mapPt p1, mapPt p2)
-        | mapSeg (G.SegCubic (p0, p1, p2, p3)) =
-            G.SegCubic (mapPt p0, mapPt p1, mapPt p2, mapPt p3)
-        | mapSeg (G.SegArc a) =
-            let val cubics = G.arcToCubics a
-            in
-              case cubics of
-                (p0, p1, p2, p3) :: _ => G.SegCubic (mapPt p0, mapPt p1, mapPt p2, mapPt p3)
-              | [] => G.SegLine (mapPt (#from a), mapPt (#to a))
-            end
-    in
-      List.map (List.map mapSeg) contours
-    end
+        fun mapSeg (G.SegLine (p0, p1)) =
+              [G.SegLine (mapPt p0, mapPt p1)]
+          | mapSeg (G.SegQuad (p0, p1, p2)) =
+              [G.SegQuad (mapPt p0, mapPt p1, mapPt p2)]
+          | mapSeg (G.SegCubic (p0, p1, p2, p3)) =
+              [G.SegCubic (mapPt p0, mapPt p1, mapPt p2, mapPt p3)]
+          | mapSeg (G.SegArc a) =
+              (case G.arcToCubics a of
+                 [] => [G.SegLine (mapPt (#from a), mapPt (#to a))]
+               | cubics =>
+                   List.map (fn (p0, p1, p2, p3) =>
+                     G.SegCubic (mapPt p0, mapPt p1, mapPt p2, mapPt p3)) cubics)
+
+        fun hintOne (contour : G.segment list) : G.segment list =
+          snapContourHorizStems (List.concat (List.map mapSeg contour))
+      in
+        List.map hintOne contours
+      end
 end

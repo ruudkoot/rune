@@ -40,11 +40,20 @@ struct
   fun asciiHexEncode (v : Word8Vector.vector) : Word8Vector.vector =
     Byte.stringToBytes (Hex.encodeUpper v ^ ">")
 
+  fun initCapFor (est : int, maxOut : int option) : int =
+    let
+      val capped = Int.min (65536, Int.max (16, est))
+    in
+      case maxOut of
+        NONE => capped
+      | SOME cap => Int.min (capped, Int.max (16, cap))
+    end
+
   fun asciiHexDecode (maxOut : int option) (v : Word8Vector.vector) : Word8Vector.vector =
     let
       val () = validateLimitOpt maxOut
       val n = Word8Vector.length v
-      val b = PdfLex.mkBuf (Int.max (16, n div 2))
+      val b = PdfLex.mkBuf (initCapFor (n div 2, maxOut))
       fun pushChecked (byteVal : int, off : int) = (
         checkMaxOut (maxOut, PdfLex.bufLength b + 1, off);
         PdfLex.bufPushIntByte (b, byteVal)
@@ -85,7 +94,8 @@ struct
   fun ascii85Encode (v : Word8Vector.vector) : Word8Vector.vector =
     let
       val n = Word8Vector.length v
-      val b = PdfLex.mkBuf ((n * 5) div 4 + 8)
+      val est = if n > 65536 then 65536 else n + (n div 4) + 8
+      val b = PdfLex.mkBuf est
       val w85 = Word32.fromInt 85
 
       fun emit5 (w : Word32.word, count : int) : unit =
@@ -143,7 +153,7 @@ struct
     let
       val () = validateLimitOpt maxOut
       val n = Word8Vector.length v
-      val b = PdfLex.mkBuf (Int.max (16, (n * 4) div 5))
+      val b = PdfLex.mkBuf (initCapFor (n - (n div 5), maxOut))
       (* 0xFFFFFFFF = 85 * 50529027 + 0; fits safely in 31-bit signed int *)
       val maxAcc3 = 50529027
 
@@ -271,6 +281,8 @@ struct
           val predCode = resolveDictInt (st, d, "Predictor", 1)
         in
           if predCode = 1 then data
+          else if predCode <> 2 andalso (predCode < 10 orelse predCode > 15) then
+            failFilter NONE ("unsupported /Predictor " ^ PdfLex.formatInt predCode)
           else
             case Predictor.fromPdfCode predCode of
               NONE => failFilter NONE ("unsupported /Predictor " ^ PdfLex.formatInt predCode)
@@ -352,9 +364,13 @@ struct
             case parmsOpt of
               NONE => 1
             | SOME d => resolveDictInt (st, d, "EarlyChange", 1)
+          val () =
+            if ec <> 0 andalso ec <> 1 then
+              failFilter NONE ("invalid /EarlyChange " ^ PdfLex.formatInt ec ^ " in LZWDecode")
+            else ()
           val out =
             mapCompressError (fn () =>
-              Lzw.decompress {earlyChange = (ec <> 0), maxOutput = SOME maxOut} data)
+              Lzw.decompress {earlyChange = (ec = 1), maxOutput = SOME maxOut} data)
         in
           applyPredictorIfAny (st, parmsOpt, out)
         end
@@ -364,9 +380,13 @@ struct
             case parmsOpt of
               NONE => 1
             | SOME d => resolveDictInt (st, d, "EarlyChange", 1)
+          val () =
+            if ec <> 0 andalso ec <> 1 then
+              failFilter NONE ("invalid /EarlyChange " ^ PdfLex.formatInt ec ^ " in LZWDecode")
+            else ()
           val out =
             mapCompressError (fn () =>
-              Lzw.decompress {earlyChange = (ec <> 0), maxOutput = SOME maxOut} data)
+              Lzw.decompress {earlyChange = (ec = 1), maxOutput = SOME maxOut} data)
         in
           applyPredictorIfAny (st, parmsOpt, out)
         end
@@ -444,7 +464,8 @@ struct
             (case PdfCos.resolve (st, raw) of
                PdfCos.Null => noneList nFilters
              | PdfCos.Dict d =>
-                 SOME d :: noneList (nFilters - 1)
+                 if nFilters = 1 then [SOME d]
+                 else failFilter NONE "/DecodeParms must be an array when multiple filters are specified"
              | PdfCos.Array arr =>
                  let
                    val m = Vector.length arr

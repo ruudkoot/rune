@@ -152,7 +152,6 @@ struct
 
   fun failSyn msg = GraphIoError.fail (GraphIoError.SyntaxError, "GraphML", msg)
   fun failVal msg = GraphIoError.fail (GraphIoError.ValidationError, "GraphML", msg)
-  fun failLim msg = GraphIoError.fail (GraphIoError.LimitExceeded, "GraphML", msg)
 
   fun mapXmlExn (XmlPos.XmlError err) =
         let
@@ -727,23 +726,128 @@ struct
       SOME (DataText s) => SOME s
     | _ => NONE
 
+  fun trimWS (s : string) : string =
+    let
+      val n = size s
+      fun isWS c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
+      fun lo i = if i >= n orelse not (isWS (String.sub (s, i))) then i else lo (i + 1)
+      fun hi i = if i <= 0 orelse not (isWS (String.sub (s, i - 1))) then i else hi (i - 1)
+      val a = lo 0
+      val b = hi n
+    in
+      if b <= a then "" else String.substring (s, a, b - a)
+    end
+
+  fun isStrictIntLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun allDigits i =
+            if i >= n then true
+            else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+        in
+          i0 < n andalso allDigits i0
+        end
+    end
+
+  fun isStrictRealLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun skipDigits i =
+            if i < n andalso Char.isDigit (String.sub (s, i)) then skipDigits (i + 1) else i
+          val i1 = skipDigits i0
+          val hasIntDigits = i1 > i0
+          val (i2, hasFracDigits) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = skipDigits (i1 + 1)
+              in (j, j > i1 + 1) end
+            else (i1, false)
+        in
+          if not (hasIntDigits orelse hasFracDigits) then false
+          else if i2 = n then true
+          else
+            let val ce = String.sub (s, i2)
+            in
+              if ce = #"e" orelse ce = #"E" then
+                let
+                  val e0 = i2 + 1
+                  val e1 =
+                    if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-") then e0 + 1
+                    else e0
+                  val e2 = skipDigits e1
+                in
+                  e2 > e1 andalso e2 = n
+                end
+              else false
+            end
+        end
+    end
+
+  fun normRealForSml (s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 2)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (if c = #"-" then CharBuf.pushChar (buf, #"~")
+             else if c = #"+" then ()
+             else CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.toString buf
+    end
+
   fun getInt keys entries keyId =
     case getString keys entries keyId of
-      SOME s => Int.fromString s
+      SOME raw =>
+        let val s = trimWS raw
+        in
+          if not (isStrictIntLexeme s) then NONE
+          else
+            let
+              val sml =
+                if String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
+                else if String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
+                else s
+            in
+              (case IntInf.fromString sml of
+                 SOME v => (SOME (IntInf.toInt v) handle Overflow => NONE)
+               | NONE => NONE)
+            end
+        end
     | NONE => NONE
 
   fun getReal keys entries keyId =
     case getString keys entries keyId of
-      SOME s =>
-        (case Real.fromString s of
-           SOME x => if Real.isFinite x then SOME x else NONE
-         | NONE => NONE)
+      SOME raw =>
+        let val s = trimWS raw
+        in
+          if not (isStrictRealLexeme s) then NONE
+          else
+            (case Real.fromString (normRealForSml s) of
+               SOME x => if Real.isFinite x then SOME x else NONE
+             | NONE => NONE)
+        end
     | NONE => NONE
 
   fun getBool keys entries keyId =
     case getString keys entries keyId of
-      SOME s =>
-        let val low = String.map Char.toLower s
+      SOME raw =>
+        let val low = String.map Char.toLower (trimWS raw)
         in
           if low = "true" orelse low = "1" then SOME true
           else if low = "false" orelse low = "0" then SOME false
@@ -765,18 +869,21 @@ struct
       val () = DynArray.push (clusterParents, NONE)
       val () = DynArray.push (clusterIds, case #graphs doc of (GraphDef g) :: _ => #id g | [] => NONE)
 
-      val edgesAcc = DynArray.new (32, (0, 0, true, {mlId = NONE, desc = NONE, srcPort = NONE, dstPort = NONE, data = []} : edge_payload))
+      val rawEdgesAcc = DynArray.new (32, ({id = NONE, source = "", target = "", sourcePort = NONE, targetPort = NONE, directed = NONE, desc = NONE, data = []} : edge_def, true))
       val hyperAcc = DynArray.new (8, {id = NONE, desc = NONE, endpoints = [], data = []} : hyperedge_def)
       val seenDir = ref false
       val seenUndir = ref false
+      val seenDefaultDir = ref false
+      val seenDefaultUndir = ref false
 
-      fun collectGraph (parentCluster : int, GraphDef g) =
+      fun collectGraph (depth : int, parentCluster : int, GraphDef g) =
         let
+          val () = GraphIoLimits.checkDepth (lim, depth)
           val defDir =
             case #edgeDefault g of
-              Undirected => false
-            | Directed => true
-            | DefaultDir => true
+              Undirected => (seenDefaultUndir := true; false)
+            | Directed => (seenDefaultDir := true; true)
+            | DefaultDir => (seenDefaultDir := true; true)
           fun collectNode (NodeDef n) =
             let
               val mlId = #id n
@@ -804,35 +911,15 @@ struct
                     val () = DynArray.push (clusterParents, SOME parentCluster)
                     val () = DynArray.push (clusterIds, SOME mlId)
                   in
-                    collectGraph (cid, GraphDef sg)
+                    collectGraph (depth + 1, cid, GraphDef sg)
                   end
             end
           val () = List.app collectNode (#nodes g)
           val () = List.app (fn he => DynArray.push (hyperAcc, he)) (#hyperedges g)
-          fun collectEdge (e : edge_def) =
-            let
-              val dir = case #directed e of SOME d => d | NONE => defDir
-            in
-              if dir then seenDir := true else seenUndir := true;
-              (case (StringTable.find (nodeMap, #source e), StringTable.find (nodeMap, #target e)) of
-                 (SOME (u, _), SOME (v, _)) =>
-                   let
-                     val eid = DynArray.length edgesAcc
-                     val () = GraphIoLimits.checkEdges (lim, eid + 1)
-                     val payload : edge_payload = {
-                       mlId = #id e,
-                       desc = #desc e,
-                       srcPort = #sourcePort e,
-                       dstPort = #targetPort e,
-                       data = #data e
-                     }
-                   in
-                     DynArray.push (edgesAcc, (u, v, dir, payload))
-                   end
-               | (NONE, _) => failVal ("edge references unknown source node: " ^ #source e)
-               | (_, NONE) => failVal ("edge references unknown target node: " ^ #target e))
-            end
-          val () = List.app collectEdge (#edges g)
+          val () =
+            List.app (fn (e : edge_def) =>
+              (GraphIoLimits.checkEdges (lim, DynArray.length rawEdgesAcc + 1);
+               DynArray.push (rawEdgesAcc, (e, defDir)))) (#edges g)
         in
           ()
         end
@@ -840,7 +927,7 @@ struct
       val () =
         case #graphs doc of
           [] => ()
-        | [g0] => collectGraph (rootCluster, g0)
+        | [g0] => collectGraph (1, rootCluster, g0)
         | gs =>
             List.app (fn (GraphDef g) =>
               let
@@ -848,12 +935,39 @@ struct
                 val () = DynArray.push (clusterParents, SOME rootCluster)
                 val () = DynArray.push (clusterIds, #id g)
               in
-                collectGraph (cid, GraphDef g)
+                collectGraph (2, cid, GraphDef g)
               end) gs
+
+      (* Pass 2: resolve edge endpoints after all nodes across all nested/sibling graphs are registered. *)
+      val edgesAcc = DynArray.new (32, (0, 0, true, {mlId = NONE, desc = NONE, srcPort = NONE, dstPort = NONE, data = []} : edge_payload))
+      val () =
+        DynArray.app (fn (e : edge_def, defDir : bool) =>
+          let
+            val dir = case #directed e of SOME d => d | NONE => defDir
+          in
+            if dir then seenDir := true else seenUndir := true;
+            case (StringTable.find (nodeMap, #source e), StringTable.find (nodeMap, #target e)) of
+              (SOME (u, _), SOME (v, _)) =>
+                let
+                  val payload : edge_payload = {
+                    mlId = #id e,
+                    desc = #desc e,
+                    srcPort = #sourcePort e,
+                    dstPort = #targetPort e,
+                    data = #data e
+                  }
+                in
+                  DynArray.push (edgesAcc, (u, v, dir, payload))
+                end
+            | (NONE, _) => failVal ("edge references unknown source node: " ^ #source e)
+            | (_, NONE) => failVal ("edge references unknown target node: " ^ #target e)
+          end) rawEdgesAcc
 
       val dirMode =
         if !seenDir andalso !seenUndir then GraphCsr.Mixed
         else if !seenUndir then GraphCsr.Undirected
+        else if !seenDir then GraphCsr.Directed
+        else if !seenDefaultUndir andalso not (!seenDefaultDir) then GraphCsr.Undirected
         else GraphCsr.Directed
 
       val gLim = GraphIoLimits.toGraphLimits lim
@@ -861,14 +975,14 @@ struct
       val graph =
         if dirMode = GraphCsr.Mixed then
           let
-            val g0 = Graph.emptyWithLimits gLim GraphCsr.Mixed
-            val g1 = List.foldl (fn (nl, acc) => #1 (Graph.addNode (acc, nl))) g0 nList
-            val g2 =
-              DynArray.foldl (fn ((u, v, d, ed), acc) =>
-                if d then #1 (Graph.addDirectedEdge (acc, {src = u, dst = v, data = ed}))
-                else #1 (Graph.addUndirectedEdge (acc, {src = u, dst = v, data = ed}))) g1 edgesAcc
+            val b = GraphBuilder.newWithLimits gLim GraphCsr.Mixed
+            val () = List.app (fn nl => ignore (GraphBuilder.addNode (b, nl))) nList
+            val () =
+              DynArray.app (fn (u, v, d, ed) =>
+                ignore (if d then GraphBuilder.addDirectedEdge (b, {src = u, dst = v, data = ed})
+                        else GraphBuilder.addUndirectedEdge (b, {src = u, dst = v, data = ed}))) edgesAcc
           in
-            g2
+            GraphBuilder.freeze b
           end
         else
           let
@@ -1007,7 +1121,24 @@ struct
               }
             else
               let
-                fun buildCluster (c : GraphHierarchy.cluster_id, isRoot : bool) : node_def list =
+                val usedIds : unit StringTable.table = StringTable.new 64
+                val () =
+                  Graph.foldNodes (fn (_, nl : node_payload, ()) =>
+                    StringTable.insert (usedIds, #mlId nl, ())) () graph
+                fun freshClusterId (ch : int) : string =
+                  let
+                    val base = "cluster_" ^ Int.toString ch
+                    fun pick k =
+                      let val cand = if k = 0 then base else base ^ "_" ^ Int.toString k
+                      in
+                        case StringTable.find (usedIds, cand) of
+                          NONE => (StringTable.insert (usedIds, cand, ()); cand)
+                        | SOME () => pick (k + 1)
+                      end
+                  in
+                    pick 0
+                  end
+                fun buildCluster (c : GraphHierarchy.cluster_id) : node_def list =
                   let
                     val direct =
                       List.mapPartial (fn u =>
@@ -1016,18 +1147,19 @@ struct
                     val subClusters =
                       map (fn ch =>
                         let
+                          val cidStr = freshClusterId ch
                           val sg = GraphDef {
-                            id = SOME ("cluster_" ^ Int.toString ch),
+                            id = SOME cidStr,
                             edgeDefault = edgeDefault,
                             desc = NONE,
                             data = [],
-                            nodes = buildCluster (ch, false),
-                            edges = if isRoot then [] else [],
+                            nodes = buildCluster ch,
+                            edges = [],
                             hyperedges = []
                           }
                         in
                           NodeDef {
-                            id = "cluster_" ^ Int.toString ch,
+                            id = cidStr,
                             desc = NONE,
                             data = [],
                             ports = [],
@@ -1044,7 +1176,7 @@ struct
                   edgeDefault = edgeDefault,
                   desc = NONE,
                   data = [],
-                  nodes = buildCluster (r, true),
+                  nodes = buildCluster r,
                   edges = List.rev edgesOut,
                   hyperedges = []
                 }

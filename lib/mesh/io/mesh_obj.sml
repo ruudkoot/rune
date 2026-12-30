@@ -93,8 +93,9 @@ struct
       String.substring (s, 0, endIdx)
     end
 
-  fun logicalLines (text : string) : (int * string) list =
+  fun logicalLines (rawText : string) : (int * string) list =
     let
+      val text = MeshIoUtil.stripUtf8Bom rawText
       val n = String.size text
       fun splitRaw (startIdx, i, lineNo, acc) =
         if i >= n then
@@ -123,44 +124,51 @@ struct
       fun endsWithBackslash (s : string) : string option =
         let
           val m = String.size s
-          val m2 = if m > 0 andalso String.sub (s, m - 1) = #"\r" then m - 1 else m
         in
-          if m2 > 0 andalso String.sub (s, m2 - 1) = #"\\" then
-            SOME (String.substring (s, 0, m2 - 1))
+          if m > 0 andalso String.sub (s, m - 1) = #"\\" then
+            SOME (String.substring (s, 0, m - 1))
           else NONE
         end
       fun merge ([], curOpt, outRev) =
             (case curOpt of
                NONE => List.rev outRev
-             | SOME (ln, s) => List.rev ((ln, stripCommentAndCr s) :: outRev))
-        | merge ((ln, line) :: rest, curOpt, outRev) =
-            case endsWithBackslash line of
-              SOME prefix =>
-                (case curOpt of
-                   NONE => merge (rest, SOME (ln, prefix ^ " "), outRev)
-                 | SOME (ln0, s0) => merge (rest, SOME (ln0, s0 ^ prefix ^ " "), outRev))
-            | NONE =>
-                (case curOpt of
-                   NONE => merge (rest, NONE, (ln, stripCommentAndCr line) :: outRev)
-                 | SOME (ln0, s0) => merge (rest, NONE, (ln0, stripCommentAndCr (s0 ^ line)) :: outRev))
+             | SOME (ln, fragsRev) => List.rev ((ln, String.concat (List.rev fragsRev)) :: outRev))
+        | merge ((ln, rawLine) :: rest, curOpt, outRev) =
+            let
+              val line = stripCommentAndCr rawLine
+            in
+              case endsWithBackslash line of
+                SOME prefix =>
+                  (case curOpt of
+                     NONE => merge (rest, SOME (ln, [" ", prefix]), outRev)
+                   | SOME (ln0, fragsRev) => merge (rest, SOME (ln0, " " :: prefix :: fragsRev), outRev))
+              | NONE =>
+                  (case curOpt of
+                     NONE => merge (rest, NONE, (ln, line) :: outRev)
+                   | SOME (ln0, fragsRev) =>
+                       merge (rest, NONE, (ln0, String.concat (List.rev (line :: fragsRev))) :: outRev))
+            end
     in
       merge (raw, NONE, [])
     end
 
   fun parseRealAt (lineNo : int, s : string) : real =
-    case Real.fromString s of
-      SOME r =>
-        if Real.isFinite r then r
-        else MeshIoError.failAt (MeshError.Degenerate, "OBJ_NONFINITE_FLOAT", lineSpan lineNo,
+    case MeshIoUtil.parseStrictReal s of
+      MeshIoUtil.RealOk r => r
+    | MeshIoUtil.RealNonFinite =>
+        MeshIoError.failAt (MeshError.Degenerate, "OBJ_NONFINITE_FLOAT", lineSpan lineNo,
           "non-finite floating-point value '" ^ s ^ "'")
-    | NONE =>
+    | MeshIoUtil.RealInvalid =>
         MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FLOAT", lineSpan lineNo,
           "invalid floating-point value '" ^ s ^ "'")
 
   fun parseIntAt (lineNo : int, s : string) : int =
-    case Int.fromString s of
-      SOME k => k
-    | NONE =>
+    case MeshIoUtil.parseStrictInt s of
+      MeshIoUtil.IntOk k => k
+    | MeshIoUtil.IntOverflow =>
+        MeshIoError.failAt (MeshError.InvalidIndex, "OBJ_INT_OVERFLOW", lineSpan lineNo,
+          "integer value out of range '" ^ s ^ "'")
+    | MeshIoUtil.IntInvalid =>
         MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_INT", lineSpan lineNo,
           "invalid integer value '" ^ s ^ "'")
 
@@ -219,8 +227,9 @@ struct
                   else
                     case xs of
                       x :: ys =>
-                        if Option.isSome (Real.fromString x) then dropNums (k + 1, ys)
-                        else xs
+                        (case MeshIoUtil.parseStrictReal x of
+                           MeshIoUtil.RealOk _ => dropNums (k + 1, ys)
+                         | _ => xs)
                     | [] => []
               in
                 skip (dropNums (0, rest))
@@ -244,27 +253,31 @@ struct
         case curOpt of
           NONE => NONE
         | SOME m => SOME (f m)
-      fun step ([], curOpt, revAcc) =
+      val maxMtls = #maxBuffers (MeshIoLimits.core limits)
+      fun step ([], curOpt, revAcc, _) =
             (case curOpt of
                NONE => List.rev revAcc
              | SOME m => List.rev (m :: revAcc))
-        | step ((ln, line) :: rest, curOpt, revAcc) =
+        | step ((ln, line) :: rest, curOpt, revAcc, matCount) =
             case splitSpaceTokens line of
-              [] => step (rest, curOpt, revAcc)
+              [] => step (rest, curOpt, revAcc, matCount)
             | kw :: args =>
                 let val kwl = Ascii.toLower kw
                 in
                   if kwl = "newmtl" then
                     let
                       val name = joinRestTokens args
-                      val nextRev = case curOpt of NONE => revAcc | SOME m => m :: revAcc
+                      val (nextRev, nextCount) =
+                        case curOpt of
+                          NONE => (revAcc, matCount)
+                        | SOME m => (m :: revAcc, matCount + 1)
                       val () =
-                        if List.length nextRev >= #maxBuffers (MeshIoLimits.core limits) then
+                        if nextCount >= maxMtls then
                           MeshError.fail (MeshError.LimitExceeded, "LIMIT_MTL_COUNT",
                             "MTL material count exceeds limit")
                         else ()
                     in
-                      step (rest, SOME (emptyMtl name), nextRev)
+                      step (rest, SOME (emptyMtl name), nextRev, nextCount)
                     end
                   else if kwl = "ka" then
                     let val rgb = parseRgbTokens (ln, args)
@@ -277,7 +290,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "kd" then
                     let val rgb = parseRgbTokens (ln, args)
@@ -290,7 +303,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "ks" then
                     let val rgb = parseRgbTokens (ln, args)
@@ -303,7 +316,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "ke" then
                     let val rgb = parseRgbTokens (ln, args)
@@ -316,7 +329,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "ns" then
                     (case args of
@@ -331,9 +344,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "d" then
                     (case args of
                        vS :: _ =>
@@ -347,9 +360,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "tr" then
                     (case args of
                        vS :: _ =>
@@ -363,9 +376,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "ni" then
                     (case args of
                        vS :: _ =>
@@ -379,9 +392,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "pm" then
                     (case args of
                        vS :: _ =>
@@ -395,9 +408,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "pr" then
                     (case args of
                        vS :: _ =>
@@ -411,9 +424,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "illum" then
                     (case args of
                        vS :: _ =>
@@ -427,9 +440,9 @@ struct
                               mapBump = #mapBump m, mapNormal = #mapNormal m,
                               mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                               mapEmissive = #mapEmissive m
-                            }), revAcc)
+                            }), revAcc, matCount)
                          end
-                     | [] => step (rest, curOpt, revAcc))
+                     | [] => step (rest, curOpt, revAcc, matCount))
                   else if kwl = "map_kd" then
                     let val mp = extractMapFilename args
                     in step (rest, updateMat (curOpt, fn m => {
@@ -441,7 +454,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "map_bump" orelse kwl = "bump" then
                     let val mp = extractMapFilename args
@@ -454,7 +467,7 @@ struct
                          mapBump = mp, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "norm" orelse kwl = "map_kn" then
                     let val mp = extractMapFilename args
@@ -467,7 +480,7 @@ struct
                          mapBump = #mapBump m, mapNormal = mp,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "map_pm" then
                     let val mp = extractMapFilename args
@@ -480,7 +493,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = mp, mapRoughness = #mapRoughness m,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "map_pr" then
                     let val mp = extractMapFilename args
@@ -493,7 +506,7 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = mp,
                          mapEmissive = #mapEmissive m
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else if kwl = "map_ke" then
                     let val mp = extractMapFilename args
@@ -506,13 +519,13 @@ struct
                          mapBump = #mapBump m, mapNormal = #mapNormal m,
                          mapMetallic = #mapMetallic m, mapRoughness = #mapRoughness m,
                          mapEmissive = mp
-                       }), revAcc)
+                       }), revAcc, matCount)
                     end
                   else
-                    step (rest, curOpt, revAcc)
+                    step (rest, curOpt, revAcc, matCount)
                 end
     in
-      step (lines, NONE, [])
+      step (lines, NONE, [], 0)
     end
 
   (* ---- OBJ parser ---- *)
@@ -631,7 +644,17 @@ struct
                         val w = parseRealAt (ln, ws)
                       in
                         if Real.abs w > 1.0e~12 andalso not (Real.== (w, 1.0)) then
-                          (x / w, y / w, z / w, NONE)
+                          let
+                            val px = x / w
+                            val py = y / w
+                            val pz = z / w
+                          in
+                            if Real.isFinite px andalso Real.isFinite py andalso Real.isFinite pz then
+                              (px, py, pz, NONE)
+                            else
+                              MeshIoError.failAt (MeshError.Degenerate, "OBJ_NONFINITE_FLOAT", lineSpan ln,
+                                "homogeneous vertex division produced non-finite coordinate")
+                          end
                         else (x, y, z, NONE)
                       end
                   | [xs, ys, zs, rs, gs, bs] =>
@@ -734,7 +757,11 @@ struct
                    let val al = Ascii.toLower a
                    in
                      if al = "off" orelse al = "0" then curSmooth := 0
-                     else curSmooth := (case Int.fromString a of SOME k => k | NONE => 1)
+                     else
+                       curSmooth :=
+                         (case MeshIoUtil.parseStrictInt a of
+                            MeshIoUtil.IntOk k => k
+                          | _ => 1)
                    end)
             else ()
 
@@ -863,6 +890,196 @@ struct
         end
     end
 
+  (* Compact PolyMesh builder for a single object's face subset, remapping only
+     referenced positions/texcoords/normals to avoid O(numObjects * totalVertices). *)
+  fun buildCompactPolyFromFaces (parsed : parsed_obj,
+                                 faceIndices : int vector,
+                                 matIdOf : string option -> int,
+                                 hasMats : bool,
+                                 nameOpt : string option) : PolyMesh.t =
+    let
+      val nFaces = Vector.length faceIndices
+    in
+      if nFaces = 0 then PolyMesh.empty
+      else
+        let
+          val facesArr = #faces parsed
+          val posSrc = #positions parsed
+          val colSrc = #colors parsed
+          val vtSrc = #texcoords parsed
+          val vnSrc = #normals parsed
+          val hasCols = #hasColors parsed
+
+          val posMap : int IntTable.table = IntTable.new 32
+          val vtMap : int IntTable.table = IntTable.new 32
+          val vnMap : int IntTable.table = IntTable.new 32
+          val posOut = DynArray.new (64, 0.0)
+          val colOut = DynArray.new (if hasCols then 64 else 1, 1.0)
+          val vtOut = DynArray.new (32, 0.0)
+          val vnOut = DynArray.new (32, 0.0)
+
+          val hasObjVt = ref false
+          val hasObjVn = ref false
+          val needFallbackVt = ref false
+          val needFallbackVn = ref false
+          val totalCorners = ref 0
+          val () =
+            Vector.app (fn fi =>
+              let val Face {corners, ...} = DynArray.sub (facesArr, fi)
+              in
+                totalCorners := !totalCorners + List.length corners;
+                List.app (fn (_, vtOpt, vnOpt) =>
+                  (if Option.isSome vtOpt then hasObjVt := true else ();
+                   if Option.isSome vnOpt then hasObjVn := true else ()))
+                  corners
+              end) faceIndices
+          val () =
+            if !hasObjVt orelse !hasObjVn then
+              Vector.app (fn fi =>
+                let val Face {corners, ...} = DynArray.sub (facesArr, fi)
+                in
+                  List.app (fn (_, vtOpt, vnOpt) =>
+                    (if !hasObjVt andalso not (Option.isSome vtOpt) then needFallbackVt := true else ();
+                     if !hasObjVn andalso not (Option.isSome vnOpt) then needFallbackVn := true else ()))
+                    corners
+                end) faceIndices
+            else ()
+
+          fun mapPos origV =
+            case IntTable.find (posMap, origV) of
+              SOME nv => nv
+            | NONE =>
+                let val nv = DynArray.length posOut div 3
+                in
+                  IntTable.insert (posMap, origV, nv);
+                  DynArray.push (posOut, DynArray.sub (posSrc, 3 * origV));
+                  DynArray.push (posOut, DynArray.sub (posSrc, 3 * origV + 1));
+                  DynArray.push (posOut, DynArray.sub (posSrc, 3 * origV + 2));
+                  if hasCols then
+                    (DynArray.push (colOut, DynArray.sub (colSrc, 4 * origV));
+                     DynArray.push (colOut, DynArray.sub (colSrc, 4 * origV + 1));
+                     DynArray.push (colOut, DynArray.sub (colSrc, 4 * origV + 2));
+                     DynArray.push (colOut, DynArray.sub (colSrc, 4 * origV + 3)))
+                  else ();
+                  nv
+                end
+
+          fun mapVt origT =
+            case IntTable.find (vtMap, origT) of
+              SOME nt => nt
+            | NONE =>
+                let val nt = DynArray.length vtOut div 2
+                in
+                  IntTable.insert (vtMap, origT, nt);
+                  DynArray.push (vtOut, DynArray.sub (vtSrc, 2 * origT));
+                  DynArray.push (vtOut, DynArray.sub (vtSrc, 2 * origT + 1));
+                  nt
+                end
+
+          fun mapVn origN =
+            case IntTable.find (vnMap, origN) of
+              SOME nn => nn
+            | NONE =>
+                let val nn = DynArray.length vnOut div 3
+                in
+                  IntTable.insert (vnMap, origN, nn);
+                  DynArray.push (vnOut, DynArray.sub (vnSrc, 3 * origN));
+                  DynArray.push (vnOut, DynArray.sub (vnSrc, 3 * origN + 1));
+                  DynArray.push (vnOut, DynArray.sub (vnSrc, 3 * origN + 2));
+                  nn
+                end
+
+          val cc = !totalCorners
+          val offsArr = Array.array (nFaces + 1, 0)
+          val fpArr = Array.array (cc, 0)
+          val ftOptArr = if !hasObjVt then SOME (Array.array (cc, ~1)) else NONE
+          val fnOptArr = if !hasObjVn then SOME (Array.array (cc, ~1)) else NONE
+          val fcOptArr = if hasCols then SOME (Array.array (cc, 0)) else NONE
+          val fmOptArr = if hasMats then SOME (Array.array (nFaces, 0)) else NONE
+          val fsArr = Array.array (nFaces, 0)
+          val hasAnySmooth = ref false
+          val cursor = ref 0
+          val () =
+            Vector.appi (fn (fiOut, fiIn) =>
+              let
+                val Face {matName, smoothGroup, corners, ...} = DynArray.sub (facesArr, fiIn)
+                val () = if smoothGroup <> 0 then hasAnySmooth := true else ()
+                val () = Array.update (fsArr, fiOut, smoothGroup)
+                val () =
+                  case fmOptArr of
+                    NONE => ()
+                  | SOME a => Array.update (a, fiOut, matIdOf matName)
+              in
+                List.app (fn (vi, vtOpt, vnOpt) =>
+                  let
+                    val c = !cursor
+                    val nv = mapPos vi
+                  in
+                    Array.update (fpArr, c, nv);
+                    (case (ftOptArr, vtOpt) of
+                       (SOME a, SOME vt) => Array.update (a, c, mapVt vt)
+                     | _ => ());
+                    (case (fnOptArr, vnOpt) of
+                       (SOME a, SOME vn) => Array.update (a, c, mapVn vn)
+                     | _ => ());
+                    (case fcOptArr of
+                       NONE => ()
+                     | SOME a => Array.update (a, c, nv));
+                    cursor := c + 1
+                  end) corners;
+                Array.update (offsArr, fiOut + 1, !cursor)
+              end) faceIndices
+
+          val () =
+            case ftOptArr of
+              NONE => ()
+            | SOME a =>
+                if !needFallbackVt then
+                  let
+                    val fb = DynArray.length vtOut div 2
+                    val () = (DynArray.push (vtOut, 0.0); DynArray.push (vtOut, 0.0))
+                    fun patch i =
+                      if i >= cc then ()
+                      else (if Array.sub (a, i) < 0 then Array.update (a, i, fb) else (); patch (i + 1))
+                  in
+                    patch 0
+                  end
+                else ()
+          val () =
+            case fnOptArr of
+              NONE => ()
+            | SOME a =>
+                if !needFallbackVn then
+                  let
+                    val fb = DynArray.length vnOut div 3
+                    val () = (DynArray.push (vnOut, 0.0); DynArray.push (vnOut, 0.0); DynArray.push (vnOut, 0.0))
+                    fun patch i =
+                      if i >= cc then ()
+                      else (if Array.sub (a, i) < 0 then Array.update (a, i, fb) else (); patch (i + 1))
+                  in
+                    patch 0
+                  end
+                else ()
+
+          fun dynToRv da = RealVector.tabulate (DynArray.length da, fn i => DynArray.sub (da, i))
+        in
+          PolyMesh.fromRaw {
+            name = nameOpt,
+            positions = dynToRv posOut,
+            normals = if !hasObjVn then SOME (dynToRv vnOut) else NONE,
+            texcoords = if !hasObjVt then SOME (dynToRv vtOut) else NONE,
+            colors = if hasCols then SOME (dynToRv colOut) else NONE,
+            faceOffsets = Array.vector offsArr,
+            facePositions = Array.vector fpArr,
+            faceNormals = Option.map Array.vector fnOptArr,
+            faceTexcoords = Option.map Array.vector ftOptArr,
+            faceColors = Option.map Array.vector fcOptArr,
+            faceMaterialIds = Option.map Array.vector fmOptArr,
+            faceSmoothingGroups = if !hasAnySmooth then SOME (Array.vector fsArr) else NONE
+          }
+        end
+    end
+
   fun decodePoly (opts : read_options) (text : string) : PolyMesh.t =
     let
       val parsed = parseObjText (opts, text)
@@ -877,18 +1094,18 @@ struct
 
   (* ---- Texture & Scene assembly ---- *)
 
-  fun decodeImageBytes (limits : MeshIoLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
+  fun decodeImageBytes (maxTexBytes : IntInf.int, path : string, bytes : Word8Vector.vector) : Image.t option =
     let
       val n = Word8Vector.length bytes
       val () =
-        if IntInf.fromInt n > #maxTextureBytes limits then
+        if IntInf.<= (maxTexBytes, IntInf.fromInt 0) orelse IntInf.> (IntInf.fromInt n, maxTexBytes) then
           MeshError.fail (MeshError.LimitExceeded, "LIMIT_TEXTURE_BYTES",
             "texture '" ^ path ^ "' size exceeds maxTextureBytes")
         else ()
       val maxPixels =
-        let val mp = IntInf.toInt (#maxTextureBytes limits div IntInf.fromInt 4)
+        let val mp = IntInf.toInt (IntInf.div (maxTexBytes, IntInf.fromInt 4))
                      handle Overflow => 67108864
-        in Int.min (67108864, Int.max (1024, mp)) end
+        in Int.min (67108864, Int.max (1, mp)) end
       fun isPng () =
         n >= 8
         andalso Word8Vector.sub (bytes, 0) = 0wx89
@@ -944,22 +1161,40 @@ struct
       val lim = #limits opts
       val parsed = parseObjText (opts, text)
       (* Deduplicate mtllibs while preserving order *)
+      val maxMtls = #maxBuffers (MeshIoLimits.core lim)
       val seenMtlLib : unit StringTable.table = StringTable.new 8
+      val mtlLibCount = ref 0
       val loadedMtlsRev = ref ([] : mtl_material list)
+      val loadedMtlCount = ref 0
       val () =
         List.app (fn libPath =>
           if StringTable.member (seenMtlLib, libPath) then ()
           else
-            (StringTable.insert (seenMtlLib, libPath, ());
-             case #resolver opts libPath of
-               NONE => ()
-             | SOME bytes =>
-                 let
-                   val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
-                   val mats = decodeMtl lim (Byte.bytesToString bytes)
-                 in
-                   loadedMtlsRev := List.revAppend (mats, !loadedMtlsRev)
-                 end))
+            let
+              val () = mtlLibCount := !mtlLibCount + 1
+              val () =
+                if !mtlLibCount > maxMtls then
+                  MeshError.fail (MeshError.LimitExceeded, "LIMIT_MTLLIB_COUNT",
+                    "OBJ mtllib count exceeds maxBuffers")
+                else ()
+            in
+              StringTable.insert (seenMtlLib, libPath, ());
+              case #resolver opts libPath of
+                NONE => ()
+              | SOME bytes =>
+                  let
+                    val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+                    val mats = decodeMtl lim (Byte.bytesToString bytes)
+                    val nextMtlCnt = !loadedMtlCount + List.length mats
+                    val () =
+                      if nextMtlCnt > maxMtls then
+                        MeshError.fail (MeshError.LimitExceeded, "LIMIT_MTL_COUNT",
+                          "cumulative MTL material count exceeds limit")
+                      else loadedMtlCount := nextMtlCnt
+                  in
+                    loadedMtlsRev := List.revAppend (mats, !loadedMtlsRev)
+                  end
+            end)
           (#mtllibs parsed)
       val mtls = List.rev (!loadedMtlsRev)
       val matTable : int StringTable.table = StringTable.new 16
@@ -982,7 +1217,13 @@ struct
                 | SOME nm =>
                     (hasUsedMats := true;
                      if not (StringTable.member (matTable, nm)) then
-                       let val idx = DynArray.length matsDyn
+                       let
+                         val idx = DynArray.length matsDyn
+                         val () =
+                           if idx >= maxMtls then
+                             MeshError.fail (MeshError.LimitExceeded, "LIMIT_MTL_COUNT",
+                               "OBJ material count exceeds limit")
+                           else ()
                        in
                          StringTable.insert (matTable, nm, idx);
                          DynArray.push (matsDyn, emptyMtl nm)
@@ -1002,6 +1243,7 @@ struct
       val imgSlotsDyn = DynArray.new (8, {name = NONE, uri = NONE, mimeType = NONE} : MeshScene.image_slot)
       val texSlotsDyn = DynArray.new (8, {name = NONE, imageIndex = 0, samplerIndex = SOME 0} : MeshScene.texture_slot)
       val decodedImgsDyn = DynArray.new (8, NONE : Image.t option)
+      val totalTexBytesRef = ref (IntInf.fromInt 0)
 
       fun registerTexture (pathOpt : string option) : MeshScene.texture_info option =
         case pathOpt of
@@ -1019,7 +1261,27 @@ struct
                         else
                           case #resolver opts path of
                             NONE => NONE
-                          | SOME bytes => decodeImageBytes (lim, path, bytes)
+                          | SOME bytes =>
+                              let
+                                val remBudget = IntInf.- (#maxTextureBytes lim, !totalTexBytesRef)
+                                val imOpt = decodeImageBytes (remBudget, path, bytes)
+                                val () =
+                                  case imOpt of
+                                    NONE => ()
+                                  | SOME im =>
+                                      let
+                                        val sz = IntInf.* (IntInf.fromInt (Image.width im),
+                                                   IntInf.* (IntInf.fromInt (Image.height im), IntInf.fromInt 4))
+                                        val nextTotal = IntInf.+ (!totalTexBytesRef, sz)
+                                      in
+                                        if IntInf.> (nextTotal, #maxTextureBytes lim) then
+                                          MeshError.fail (MeshError.LimitExceeded, "LIMIT_TEXTURE_BYTES",
+                                            "cumulative decoded OBJ texture bytes exceed maxTextureBytes")
+                                        else totalTexBytesRef := nextTotal
+                                      end
+                              in
+                                imOpt
+                              end
                       val () = StringTable.insert (imgIdxMap, path, idx)
                       val () = DynArray.push (imgSlotsDyn, {
                         name = SOME path,
@@ -1100,7 +1362,9 @@ struct
       val hasMats = not (null matList)
 
       (* Group faces by object name preserving first-seen order *)
+      val maxSceneNodes = #maxSceneNodes (MeshIoLimits.core lim)
       val objOrderRev = ref ([] : string list)
+      val objCountRef = ref 0
       val objBuckets : int DynArray.t StringTable.table = StringTable.new 8
       val () =
         let
@@ -1113,7 +1377,14 @@ struct
                   case StringTable.find (objBuckets, objName) of
                     SOME d => d
                   | NONE =>
-                      let val d = DynArray.new (32, 0)
+                      let
+                        val nextObjCnt = !objCountRef + 1
+                        val () =
+                          if nextObjCnt > maxSceneNodes then
+                            MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_NODES",
+                              "OBJ object count exceeds maxSceneNodes (" ^ Int.toString maxSceneNodes ^ ")")
+                          else objCountRef := nextObjCnt
+                        val d = DynArray.new (32, 0)
                       in
                         objOrderRev := objName :: (!objOrderRev);
                         StringTable.insert (objBuckets, objName, d);
@@ -1126,10 +1397,11 @@ struct
         in
           loop 0
         end
-      val objNames = List.rev (!objOrderRev)
+      val objNamesVec = Vector.fromList (List.rev (!objOrderRev))
+      val nObjs = Vector.length objNamesVec
 
       val (meshesVec, nodesVec, rootsVec) =
-        if null objNames then
+        if nObjs = 0 then
           let
             val m = PolyMesh.toMesh (#triangulateMode opts)
               (buildPolyFromFaces (parsed, Vector.fromList [], matIdOf, hasMats, #firstObjName parsed))
@@ -1153,16 +1425,16 @@ struct
           end
         else
           let
-            val meshes = Vector.fromList (List.map (fn nm =>
+            val meshes = Vector.tabulate (nObjs, fn i =>
               let
+                val nm = Vector.sub (objNamesVec, i)
                 val da = StringTable.lookup (objBuckets, nm)
-                val pm = buildPolyFromFaces (parsed, DynArray.toVector da, matIdOf, hasMats, SOME nm)
-                val rawTri = PolyMesh.toMesh (#triangulateMode opts) pm
+                val pm = buildCompactPolyFromFaces (parsed, DynArray.toVector da, matIdOf, hasMats, SOME nm)
               in
-                MeshRepair.removeUnreferencedVertices rawTri
-              end) objNames)
-            val nodes = Vector.tabulate (List.length objNames, fn i => {
-              name = SOME (List.nth (objNames, i)),
+                PolyMesh.toMesh (#triangulateMode opts) pm
+              end)
+            val nodes = Vector.tabulate (nObjs, fn i => {
+              name = SOME (Vector.sub (objNamesVec, i)),
               transform = MeshScene.identityTransform,
               children = Vector.fromList [],
               meshIndex = SOME i,
@@ -1172,7 +1444,7 @@ struct
               morphWeights = NONE,
               instanceTransforms = NONE
             })
-            val roots = Vector.tabulate (Vector.length nodes, fn i => i)
+            val roots = Vector.tabulate (nObjs, fn i => i)
           in
             (meshes, nodes, roots)
           end
@@ -1224,7 +1496,11 @@ struct
       val raw = PolyMesh.toRaw pm
       val pos = #positions raw
       val vc = PolyMesh.vertexCount pm
-      val hasCols = #writeVertexColors opts andalso Option.isSome (#colors raw)
+      val hasCols =
+        #writeVertexColors opts
+        andalso (case #colors raw of
+                   SOME cs => RealVector.length cs >= 4 * vc
+                 | NONE => false)
       val () =
         let
           fun loopV i =
@@ -1323,7 +1599,7 @@ struct
                         if !lastSmooth <> SOME sg then
                           (lastSmooth := SOME sg;
                            CharBuf.pushString (buf,
-                             "s " ^ (if sg = 0 then "off" else Int.toString sg) ^ "\n"))
+                             "s " ^ (if sg = 0 then "off" else MeshIoUtil.fmtInt sg) ^ "\n"))
                         else ()
                       end
                 val a = Vector.sub (offs, f)
@@ -1379,7 +1655,7 @@ struct
          CharBuf.pushString (buf, "Ns " ^ fmtReal (#shininess m) ^ "\n");
          CharBuf.pushString (buf, "d " ^ fmtReal (#opacity m) ^ "\n");
          CharBuf.pushString (buf, "Ni " ^ fmtReal (#ior m) ^ "\n");
-         CharBuf.pushString (buf, "illum " ^ Int.toString (#illumModel m) ^ "\n");
+         CharBuf.pushString (buf, "illum " ^ MeshIoUtil.fmtInt (#illumModel m) ^ "\n");
          Option.app (fn pm => CharBuf.pushString (buf, "Pm " ^ fmtReal pm ^ "\n")) (#metallic m);
          Option.app (fn pr => CharBuf.pushString (buf, "Pr " ^ fmtReal pr ^ "\n")) (#roughness m);
          pushOptMap ("map_Kd", #mapDiffuse m);
@@ -1410,7 +1686,12 @@ struct
       val baseDir = if dir = "" then "." else dir
       val opts' : read_options = {
         limits = lim,
-        resolver = sandboxDirResolver baseDir,
+        resolver = MeshIoUtil.sandboxDirResolverBounded {
+          prefix = "OBJ",
+          percentDecode = false,
+          rejectUriScheme = false,
+          maxBytes = SOME (IntInf.max (#maxBufferBytes lim, #maxTextureBytes lim))
+        } baseDir,
         triangulateMode = #triangulateMode opts,
         flipV = #flipV opts,
         loadTextures = #loadTextures opts

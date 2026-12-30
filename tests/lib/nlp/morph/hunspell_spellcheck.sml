@@ -533,6 +533,7 @@ struct
       check ("Unified checker + addUserWords + checkDoc",
         Sp.check chk "Hello"
         andalso Sp.check chk "Rune"
+        andalso Sp.check chk "RUNE"
         andalso Sp.check chk "SML"
         andalso not (Sp.check chk "wrld")
         andalso Sp.suggest chk {maxSuggestions = 2} "wrld" = ["world"]
@@ -544,6 +545,130 @@ struct
         andalso #token (hd diagsTok) = "wrld")
     end
 
+  fun repeatStr (s : string, k : int) : string =
+    String.concat (List.tabulate (k, fn _ => s))
+
+  fun testAuditRegressions () =
+    let
+      (* 1. FORBIDDENWORD overrides affixed & compound derivations *)
+      val dForb = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nFORBIDDENWORD F\nSFX S Y 1\nSFX S 0 s .\nCOMPOUNDFLAG C\nCOMPOUNDMIN 2\n",
+        dic = "5\ncat/S\ncats/F\nbook/C\nworm/C\nbookworm/F\n"
+      }
+
+      (* 2. AF / AM alias tables + 4-token SFX + ICONV longest-match + multi-word REP *)
+      val dAlias = H.loadStrings {
+        limits = L.strict,
+        aff = String.concat [
+          "SET UTF-8 # inline comment\n",
+          "AF 2\nAF S\nAF P\n",
+          "AM 1\nAM po:noun\n",
+          "ICONV 2\nICONV q x\nICONV qq y\n",
+          "SFX S Y 1\nSFX S 0 s\n",
+          "PFX P Y 1\nPFX P 0 un .\n",
+          "REP 1\nREP alot a_lot\n"
+        ],
+        dic = "6\ncat/1 1\ndo/2\ny\na\nlot\nNew York po:propn\n"
+      }
+      val anCat = H.analyze dAlias "cats"
+      val sugsAlot = H.suggest dAlias {maxSuggestions = 5} "alot"
+
+      (* 3. Prefix+suffix continuation respects crossProduct (N vs Y) *)
+      val dContNoCross = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nPFX P N 1\nPFX P 0 un/S .\nSFX S N 1\nSFX S 0 ed .\n",
+        dic = "1\nwalk/P\n"
+      }
+      val dContCross = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nPFX P Y 1\nPFX P 0 un/S .\nSFX S Y 1\nSFX S 0 ed .\n",
+        dic = "1\nwalk/P\n"
+      }
+
+      (* 4. .dic without count line starting with digit word *)
+      val dNoCount = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nFLAG num\nSFX 10 Y 1\nSFX 10 0 th .\n",
+        dic = "1/10\n2/10\n"
+      }
+
+      (* 5. CHECKCOMPOUNDDUP alternative split with different prev part *)
+      val dDupMemo = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nCOMPOUNDFLAG C\nCOMPOUNDMIN 1\nCOMPOUNDWORDMAX 4\nCHECKCOMPOUNDDUP\n",
+        dic = "4\nx/C\nxy/C\na/C\nya/C\n"
+      }
+
+      (* 6. COMPOUNDRULE rejects unpermitted inner affixes *)
+      val dRuleInner = H.loadStrings {
+        limits = L.strict,
+        aff = "SET UTF-8\nCOMPOUNDMIN 2\nCOMPOUNDRULE 1\nCOMPOUNDRULE AB\nSFX S Y 1\nSFX S 0 s .\n",
+        dic = "2\ncat/AS\ndog/B\n"
+      }
+
+      (* 7. Long-word suggest DoS boundedness *)
+      val longWord = repeatStr ("a", 500)
+      val longSugs = H.suggest dAlias {maxSuggestions = 5} longWord
+
+      (* 8. Spellcheck long query + OSA BK-tree triangle inequality + merged ranking *)
+      val ss = Sp.buildSymSpell {maxEditDistance = 2, prefixLength = 7} [("hello", 100), ("Wxxd", 50), ("world", 400)]
+      val longQueryHits = Sp.lookupSymSpell ss {maxEditDistance = 2, maxSuggestions = 5} ("hello" ^ repeatStr ("x", 5000))
+      val zeroMiss = Sp.lookupSymSpell ss {maxEditDistance = 0, maxSuggestions = 5} "helo"
+      val bkOsaMulti = Sp.buildBkTree Sp.Osa ["ca1ca2ca", "abc1abc2abc"]
+      val osaHits = Sp.lookupBkTree bkOsaMulti {maxDistance = 3, maxSuggestions = 5} "ac1ac2ac"
+      val chkRank = Sp.addUserWords ["Wrl"]
+        (Sp.fromFrequencyList {maxEditDistance = 2, prefixLength = 7} [("Wxxd", 50), ("world", 400)])
+      val rankSugs = Sp.suggest chkRank {maxSuggestions = 2} "Wrld"
+    in
+      check ("FORBIDDENWORD blocks affixed and compound matches",
+        H.check dForb "cat"
+        andalso not (H.check dForb "cats")
+        andalso not (H.check dForb "Cats")
+        andalso not (H.check dForb "CATS")
+        andalso not (H.check dForb "bookworm")
+        andalso not (H.check dForb "Bookworm"));
+      check ("AF/AM aliases, 4-token SFX, ICONV longest-match, multi-word dic & REP",
+        H.check dAlias "cats"
+        andalso H.check dAlias "undo"
+        andalso H.check dAlias "qq"
+        andalso not (H.check dAlias "q")
+        andalso H.check dAlias "New York"
+        andalso List.exists (fn a => List.exists (fn (k, v) => k = "po" andalso v = "noun") (#fields a)) anCat
+        andalso List.exists (fn s => s = "a lot") sugsAlot);
+      check ("prefix+suffix continuation requires cross-product",
+        H.check dContNoCross "unwalk"
+        andalso not (H.check dContNoCross "unwalked")
+        andalso H.check dContCross "unwalked");
+      check ("dic without count line keeps digit-prefixed entry",
+        H.check dNoCount "1th" andalso H.check dNoCount "2th");
+      check ("CHECKCOMPOUNDDUP does not poison alternative split via prev-agnostic memo",
+        H.check dDupMemo "xyaya");
+      check ("COMPOUNDRULE rejects unpermitted inner suffix",
+        H.check dRuleInner "catdog"
+        andalso not (H.check dRuleInner "catsdog"));
+      check ("long-word suggest completes cleanly",
+        List.length longSugs <= 5);
+      raises ("overflow PFX count raises LimitExceeded", isErr E.LimitExceeded, fn () =>
+        H.loadStrings {limits = L.strict, aff = "PFX A Y 9999999999999999999999999999\n", dic = "0\n"});
+      raises ("overflow dic count raises LimitExceeded", isErr E.LimitExceeded, fn () =>
+        H.loadStrings {limits = L.strict, aff = "", dic = "9999999999999999999999999999\n"});
+      raises ("AF count bomb raises LimitExceeded", isErr E.LimitExceeded, fn () =>
+        H.loadStrings {limits = L.strict, aff = "AF 999999999\n", dic = "0\n"});
+      raises ("AM count bomb raises LimitExceeded", isErr E.LimitExceeded, fn () =>
+        H.loadStrings {limits = L.strict, aff = "AM 999999999\n", dic = "0\n"});
+      raises ("FLAG num overflow raises Affix", isErr E.Affix, fn () =>
+        H.loadStrings {limits = L.strict, aff = "FLAG num\nSFX 1 Y 1\nSFX 1 0 s .\n", dic = "1\ncat/9999999999999999999999999\n"});
+      check ("SymSpell long query returns empty without LimitExceeded",
+        null longQueryHits andalso null zeroMiss);
+      raises ("SymSpell delete explosion bomb raises LimitExceeded", isErr E.LimitExceeded, fn () =>
+        Sp.buildSymSpell {maxEditDistance = 12, prefixLength = 24} [("abcdefghijklmnopqrstuvwx", 1)]);
+      check ("BK-tree OSA finds multi-transposition match without false negative",
+        List.exists (fn h => #term h = "abc1abc2abc" andalso #distance h = 3) osaHits);
+      check ("Spellcheck.suggest merges lowerHits and userHits by distance",
+        rankSugs = ["world", "Wrl"])
+    end
+
   val tests =
     Test.describe "nlp/hunspell_spellcheck"
       [Test.it "similarity" testSimilarity,
@@ -553,7 +678,8 @@ struct
        Test.it "hunspell-compound-affix-and-break" testHunspellCompoundAffixAndBreakRegressions,
        Test.it "hunspell-charsets-gzip-bombs" testHunspellCharsetsGzipAndBombs,
        Test.it "hunspell-en-US" testHunspellLiveEnUs,
-       Test.it "spellcheck" testSpellcheck]
+       Test.it "spellcheck" testSpellcheck,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure NlpHunspellSpellcheckMain =

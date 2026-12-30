@@ -375,7 +375,7 @@ struct
                      lim : BioLimits.limits, strict : bool) : BioSam.aux_tag list =
     let
       val maxTags = #maxAuxTags lim
-      fun loop (pos : int, cnt : int, acc : BioSam.aux_tag list) : BioSam.aux_tag list =
+      fun loop (pos : int, cnt : int, seenTags : StringSet.set, acc : BioSam.aux_tag list) : BioSam.aux_tag list =
         if pos >= limit then List.rev acc
         else
           let
@@ -391,13 +391,26 @@ struct
                   else ()
             val () = checkAuxBytesAvailable (pos, IntInf.fromInt 3, limit, "tag header")
             val tag = Byte.unpackStringVec (Word8VectorSlice.slice (v, pos, SOME 2))
+            val () =
+              if strict andalso StringSet.member (seenTags, tag) then
+                failBio (BioError.Format, "DUPLICATE_BAM_AUX_TAG",
+                         "duplicate BAM auxiliary tag '" ^ tag ^ "'", NONE)
+              else ()
             val ty = Byte.byteToChar (Word8Vector.sub (v, pos + 2))
             val p = pos + 3
             val (value, nextPos) =
               case ty of
                 #"A" =>
                   (checkAuxBytesAvailable (p, IntInf.fromInt 1, limit, "A tag");
-                   (BioSam.AuxChar (Byte.byteToChar (Word8Vector.sub (v, p))), p + 1))
+                   let
+                     val ch = Byte.byteToChar (Word8Vector.sub (v, p))
+                     val ord = Char.ord ch
+                   in
+                     if strict andalso (ord < 33 orelse ord > 126) then
+                       failBio (BioError.Format, "INVALID_BAM_AUX_CHAR",
+                                "BAM A: tag char out of printable ASCII range", NONE)
+                     else (BioSam.AuxChar ch, p + 1)
+                   end)
               | #"c" =>
                   (checkAuxBytesAvailable (p, IntInf.fromInt 1, limit, "c tag");
                    (BioSam.AuxInt (Int64.fromInt (Binary.getI8 (v, p))), p + 1))
@@ -478,12 +491,11 @@ struct
               | _ =>
                   failBio (BioError.Format, "INVALID_BAM_AUX_TYPE",
                            "unsupported BAM auxiliary tag type '" ^ Char.toString ty ^ "'", NONE)
-            val _ = strict
           in
-            loop (nextPos, nextCnt, (tag, value) :: acc)
+            loop (nextPos, nextCnt, StringSet.add (seenTags, tag), (tag, value) :: acc)
           end
     in
-      loop (startPos, 0, [])
+      loop (startPos, 0, StringSet.empty, [])
     end
 
   fun resolveLongCigar (cigar : BioSam.cigar_op list, lSeq : int, aux : BioSam.aux_tag list, strict : bool)
@@ -603,11 +615,17 @@ struct
       val qname =
         stripTrailingNul (Word8VectorSlice.vector (Word8VectorSlice.slice (recBytes, qnameOff, SOME lReadName)),
                           strict, "BAM read_name")
+      val () =
+        if strict andalso qname = "" then
+          failBio (BioError.Format, "EMPTY_BAM_QNAME",
+                   "BAM read_name must not be empty", NONE)
+        else ()
+      val allowDummyZero = (nCigarOp = 2)
       fun readCigar (i, acc) =
         if i >= nCigarOp then List.rev acc
         else
           let val w = Binary.getU32LE (recBytes, cigarOff + 4 * i) in
-            readCigar (i + 1, decodeCigarWord (w, strict) :: acc)
+            readCigar (i + 1, decodeCigarWord (w, strict andalso not allowDummyZero) :: acc)
           end
       val rawCigar = readCigar (0, [])
       val seq =
@@ -636,6 +654,29 @@ struct
           end
       val rawAux = decodeAuxTags (recBytes, auxOff, blockSize, lim, strict)
       val (cigar, aux) = resolveLongCigar (rawCigar, lSeq, rawAux, strict)
+      val () =
+        if strict andalso allowDummyZero then
+          List.app (fn op1 =>
+            let
+              val len =
+                case op1 of
+                  BioSam.Match n => n
+                | BioSam.Ins n => n
+                | BioSam.Del n => n
+                | BioSam.RefSkip n => n
+                | BioSam.SoftClip n => n
+                | BioSam.HardClip n => n
+                | BioSam.Pad n => n
+                | BioSam.SeqMatch n => n
+                | BioSam.SeqDiff n => n
+            in
+              if len <= 0 then
+                failBio (BioError.Format, "NON_POSITIVE_CIGAR_LEN",
+                         "BAM CIGAR operation length must be positive, got " ^ Int.toString len,
+                         NONE)
+              else ()
+            end) cigar
+        else ()
       val () =
         case (strict, cigar, seq) of
           (true, _ :: _, SOME s) =>
@@ -824,6 +865,7 @@ struct
     bins : bin_accum W32Map.map ref,
     linear : BioBgzf.voffset DynArray.t,
     hasLinear : bool,
+    linOverflowed : bool ref,
     minOff : BioBgzf.voffset option ref,
     maxOff : BioBgzf.voffset ref,
     mappedCount : Word64.word ref,
@@ -851,6 +893,7 @@ struct
         bins = ref W32Map.empty,
         linear = DynArray.new (if isCsi then 1 else 16, zeroVoff),
         hasLinear = not isCsi,
+        linOverflowed = ref false,
         minOff = ref NONE,
         maxOff = ref zeroVoff,
         mappedCount = ref 0w0,
@@ -989,7 +1032,8 @@ struct
                         ensureLen we;
                         fillRange ws
                       end
-                    else ()
+                    else
+                      #linOverflowed ra := true
                 in
                   ()
                 end
@@ -1014,7 +1058,8 @@ struct
     end
 
   fun csiBinLoffset (minShift : int, depth : int, binId : Word32.word,
-                     linVec : BioBgzf.voffset vector, fallback : BioBgzf.voffset) : BioBgzf.voffset =
+                     linVec : BioBgzf.voffset vector, linOverflowed : bool,
+                     fallback : BioBgzf.voffset) : BioBgzf.voffset =
     let
       val _ = minShift
       val b64 = Word64.fromLargeInt (Word32.toLargeInt binId)
@@ -1036,6 +1081,8 @@ struct
           if v <> zeroVoff andalso BioBgzf.compareVoffset (v, fallback) = LESS then v
           else fallback
         end
+      else if linOverflowed then
+        zeroVoff
       else
         fallback
     end
@@ -1043,11 +1090,12 @@ struct
   fun finalizeRefIndex (isCsi : bool, minShift : int, depth : int, ra : ref_accum) : BioIndex.ref_index =
     let
       val linVec = finalizeLinearVector (#linear ra)
+      val ovf = !(#linOverflowed ra)
       val binList = W32Map.foldri (fn (bid, ba, acc) =>
         let
           val loff =
             if isCsi then
-              SOME (csiBinLoffset (minShift, depth, bid, linVec, !(#minVoff ba)))
+              SOME (csiBinLoffset (minShift, depth, bid, linVec, ovf, !(#minVoff ba)))
             else NONE
           val b : BioIndex.bin = {
             binId = bid,
@@ -1183,9 +1231,21 @@ struct
           (ByteBuf.pushByte (buf, Byte.charToByte #"f");
            ByteBuf.pushF32LE (buf, x))
       | BioSam.AuxString s =>
-          (ByteBuf.pushByte (buf, Byte.charToByte #"Z");
-           ByteBuf.pushString (buf, s);
-           ByteBuf.pushByte (buf, 0w0))
+          let
+            val slen = String.size s
+            fun hasNul i =
+              if i >= slen then false
+              else String.sub (s, i) = #"\000" orelse hasNul (i + 1)
+            val () =
+              if hasNul 0 then
+                failBio (BioError.Format, "INVALID_BAM_AUX_STRING",
+                         "BAM Z: tag contains embedded NUL byte", NONE)
+              else ()
+          in
+            ByteBuf.pushByte (buf, Byte.charToByte #"Z");
+            ByteBuf.pushString (buf, s);
+            ByteBuf.pushByte (buf, 0w0)
+          end
       | BioSam.AuxHex bv =>
           (ByteBuf.pushByte (buf, Byte.charToByte #"H");
            ByteBuf.pushString (buf, Hex.encodeUpper bv);
@@ -1196,7 +1256,10 @@ struct
              BioSam.ArrI8 v =>
                (ByteBuf.pushByte (buf, Byte.charToByte #"c");
                 ByteBuf.pushU32LE (buf, Word32.fromInt (Vector.length v));
-                Vector.app (fn x => ByteBuf.pushIntByte (buf, x)) v)
+                Vector.app (fn x =>
+                  if x < ~128 orelse x > 127 then
+                    failBio (BioError.Format, "BAM_AUX_RANGE", "B:c element out of int8 range", NONE)
+                  else ByteBuf.pushIntByte (buf, x)) v)
            | BioSam.ArrU8 v =>
                (ByteBuf.pushByte (buf, Byte.charToByte #"C");
                 ByteBuf.pushU32LE (buf, Word32.fromInt (Word8Vector.length v));
@@ -1204,11 +1267,17 @@ struct
            | BioSam.ArrI16 v =>
                (ByteBuf.pushByte (buf, Byte.charToByte #"s");
                 ByteBuf.pushU32LE (buf, Word32.fromInt (Vector.length v));
-                Vector.app (fn x => ByteBuf.pushU16LE (buf, x)) v)
+                Vector.app (fn x =>
+                  if x < ~32768 orelse x > 32767 then
+                    failBio (BioError.Format, "BAM_AUX_RANGE", "B:s element out of int16 range", NONE)
+                  else ByteBuf.pushU16LE (buf, x)) v)
            | BioSam.ArrU16 v =>
                (ByteBuf.pushByte (buf, Byte.charToByte #"S");
                 ByteBuf.pushU32LE (buf, Word32.fromInt (Vector.length v));
-                Vector.app (fn x => ByteBuf.pushU16LE (buf, x)) v)
+                Vector.app (fn x =>
+                  if x < 0 orelse x > 65535 then
+                    failBio (BioError.Format, "BAM_AUX_RANGE", "B:S element out of uint16 range", NONE)
+                  else ByteBuf.pushU16LE (buf, x)) v)
            | BioSam.ArrI32 v =>
                (ByteBuf.pushByte (buf, Byte.charToByte #"i");
                 ByteBuf.pushU32LE (buf, Word32.fromInt (Vector.length v));
@@ -1244,12 +1313,29 @@ struct
        ByteBuf.pushU32LE (hdrBuf, Word32.fromInt nRef);
        Vector.app (fn (rs : BioSam.ref_seq) =>
          let
-           val nameLen = String.size (#name rs) + 1
+           val nm = #name rs
+           val nmLen = String.size nm
+           fun hasNul i =
+             if i >= nmLen then false
+             else String.sub (nm, i) = #"\000" orelse hasNul (i + 1)
+           val () =
+             if nmLen = 0 orelse hasNul 0 then
+               failBio (BioError.Format, "INVALID_BAM_REF_NAME",
+                        "BAM reference name must be non-empty without NUL bytes", NONE)
+             else ()
+           val lenInf = Int64.toLarge (#length rs)
+           val maxU32Inf = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+           val () =
+             if IntInf.< (lenInf, IntInf.fromInt 0) orelse IntInf.> (lenInf, maxU32Inf) then
+               failBio (BioError.Coordinate, "INVALID_BAM_REF_LEN",
+                        "BAM reference length out of uint32 range", NONE)
+             else ()
+           val nameLen = nmLen + 1
          in
            ByteBuf.pushU32LE (hdrBuf, Word32.fromInt nameLen);
-           ByteBuf.pushString (hdrBuf, #name rs);
+           ByteBuf.pushString (hdrBuf, nm);
            ByteBuf.pushByte (hdrBuf, 0w0);
-           ByteBuf.pushU32LE (hdrBuf, Word32.fromLargeInt (Int64.toLarge (#length rs)))
+           ByteBuf.pushU32LE (hdrBuf, Word32.fromLargeInt lenInf)
          end) refs;
        BioBgzf.writeBytes (bw, ByteBuf.toVector hdrBuf);
        {cfg = cfg, hdr = hdr, bw = bw, idx = idxOpt, closed = ref false})
@@ -1292,11 +1378,18 @@ struct
         val qname = #qname item
         val lReadName = String.size qname + 1
         val () =
-          if lReadName < 2 orelse lReadName > 255 then
-            failBio (BioError.Format, "INVALID_BAM_QNAME",
-                     "BAM qname length must be in 1..254, got " ^ Int.toString (String.size qname),
-                     NONE)
-          else ()
+          let
+            fun hasNul i =
+              if i >= String.size qname then false
+              else String.sub (qname, i) = #"\000" orelse hasNul (i + 1)
+          in
+            if lReadName < 2 orelse lReadName > 255 orelse hasNul 0 then
+              failBio (BioError.Format, "INVALID_BAM_QNAME",
+                       "BAM qname length must be in 1..254 without NUL bytes, got " ^
+                       Int.toString (String.size qname),
+                       NONE)
+            else ()
+          end
         val mapqInt =
           case #mapq item of
             NONE => 255
@@ -1337,6 +1430,11 @@ struct
                   handle Overflow =>
                     failBio (BioError.Coordinate, "BAM_LONG_CIGAR_OVERFLOW",
                              "long CIGAR reference length overflows BAM 28-bit op_len", NONE)
+                val () =
+                  if lSeq > maxCigarOpLen28 orelse rlenInt < 0 orelse rlenInt > maxCigarOpLen28 then
+                    failBio (BioError.Coordinate, "BAM_LONG_CIGAR_OVERFLOW",
+                             "long CIGAR dummy length exceeds BAM 28-bit op_len", NONE)
+                  else ()
                 val dummy0 = Word32.orb (Word32.<< (Word32.fromInt lSeq, 0w4), 0w4)
                 val dummy1 = Word32.orb (Word32.<< (Word32.fromInt rlenInt, 0w4), 0w3)
                 val auxClean = List.filter (fn (k, _) => k <> "CG") (#aux item)
@@ -1356,8 +1454,9 @@ struct
                     BioCoord.fromZeroHalfOpen {start = p0, stop = Int64.+ (p0, rlen64)}
                   else
                     BioCoord.pointZero p0
+                val bw = BioIndex.reg2bin {minShift = 14, depth = 5} span
               in
-                Word32.toInt (BioIndex.reg2bin {minShift = 14, depth = 5} span)
+                Word32.toInt (Word32.andb (bw, 0wxFFFF : Word32.word))
               end
           | _ => 4680
 
@@ -1508,11 +1607,11 @@ struct
                    if BioSam.hasFlag (f, BioSam.flagRead1) then inc read1 else ();
                    if BioSam.hasFlag (f, BioSam.flagRead2) then inc read2 else ();
                    if not isUnmap then
-                     (if BioSam.hasFlag (f, BioSam.flagProperPair) then inc properlyPaired else ();
-                      if BioSam.hasFlag (f, BioSam.flagMateUnmapped) then
+                     (if BioSam.hasFlag (f, BioSam.flagMateUnmapped) then
                         inc singletons
                       else
-                        (inc withBoth;
+                        (if BioSam.hasFlag (f, BioSam.flagProperPair) then inc properlyPaired else ();
+                         inc withBoth;
                          case (#refId item, #mateRefId item) of
                            (SOME rid, SOME mrid) =>
                              if rid <> mrid then inc mateDiffChr else ()

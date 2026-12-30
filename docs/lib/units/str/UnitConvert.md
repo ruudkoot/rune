@@ -16,10 +16,8 @@
 structure UnitConvert :> UNIT_CONVERT
 ```
 
-Unit conversion planning and execution across linear, affine (Point vs
-Delta), logarithmic, UCUM special, and context-equivalent units, plus
-smart simplification, auto-prefixing, system conversion, and mixed-unit
-decomposition.
+Unit conversion planning and execution across linear, affine, and non-linear
+scales, plus simplification, auto-prefixing, and mixed-unit decomposition.
 
 ## Members
 

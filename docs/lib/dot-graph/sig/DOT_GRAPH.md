@@ -101,7 +101,7 @@ Expands chained edges (`a -> b -> c`), subgraph endpoints (`{a b} -> {c d}`),
 scoped `node`/`edge`/`graph` default attributes, port/compass suffixes, and
 `strict` edge deduplication.
 
-**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) on exceeded limits or invalid attribute values.
+**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) on exceeded limits, mismatched edge operators, or invalid attribute values.
 
 ### <a name="val-tographwithlimits"></a>`toGraphWithLimits`
 
@@ -111,7 +111,7 @@ val toGraphWithLimits : DotLimits.limits -> DotAst.graph -> conversion
 
 `toGraphWithLimits lim g` converts `g` while enforcing `lim`.
 
-**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) on exceeded limits or invalid attribute values.
+**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) on invalid limits, exceeded limits, mismatched edge operators, or invalid attribute values.
 
 ### <a name="val-tograph"></a>`toGraph`
 
@@ -120,6 +120,8 @@ val toGraph : DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t *
 ```
 
 `toGraph g` converts `g` into `(graph, hierarchy)`.
+
+**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) on exceeded limits, mismatched edge operators, or invalid attribute values.
 
 **Example** `let val (gr, _) = DotGraph.toGraph (DotParse.parse "digraph G { a -> b; }") val r = DotGraph.toGraphWithMap (DotParse.parse "digraph G { a -> b; }") in Vector.length (#nodeNames r) = 2 end`
 
@@ -140,8 +142,9 @@ val fromGraph : {
 } -> ('n, 'e) Graph.t -> DotAst.graph
 ```
 
-`fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a [`DotAst.graph`](../../dot/sig/DOT_AST.md#type-graph)
-using the provided node naming, attribute, and optional cluster hierarchy callbacks.
+`fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a [`DotAst.graph`](../../dot/sig/DOT_AST.md#type-graph).
+
+Uses the provided node naming, attribute, and optional cluster hierarchy callbacks.
 
 | Field | Type | Description |
 | --- | --- | --- |

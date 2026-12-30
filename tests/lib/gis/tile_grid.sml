@@ -98,11 +98,44 @@ struct
         approx (#lonDeg dSpW, ~45.0, 1.0e~4) andalso approx (#latDeg dSpW, ~85.0, 1.0e~4))
     end
 
+  fun testBoundaryAndValidationRegressions () =
+    let
+      val tEq = {z = 2, x = 2, y = 1}
+      val covEq = TG.tilesForBounds 2 (TG.tileToBounds tEq)
+      val tHi = {z = 10, x = 512, y = 300}
+      val covHi = TG.tilesForBounds 10 (TG.tileToBounds tHi)
+      val t29 = TG.lonLatToTile 29 (0.0, 0.0)
+      val b29 = TG.tileToBounds t29
+      val edgeMgrs = TG.fromUtm 5 {zone = 31, isNorth = true, easting = 499999.9, northing = 0.0}
+    in
+      check ("tilesForBounds excludes exact south boundary y=0.0",
+        Vector.length covEq = 1 andalso Vector.sub (covEq, 0) = tEq);
+      check ("tilesForBounds roundtrips single tile without north/south 1-ULP drift",
+        Vector.length covHi = 1 andalso Vector.sub (covHi, 0) = tHi);
+      check ("zoom 29 succeeds without 31-bit overflow",
+        #z t29 = 29 andalso #minX b29 <= 0.0 andalso 0.0 <= #maxX b29);
+      raises ("zoom 30 rejected", isErr E.InvalidGridCell, fn () => TG.lonLatToTile 30 (0.0, 0.0));
+      check ("OLC rejects odd-aligned padding and padded codes with suffix",
+        not (TG.isValidOlc "8FV00000+")
+        andalso not (TG.isFullOlc "8FV00000+")
+        andalso not (TG.isValidOlc "8FVC0000+6X")
+        andalso not (TG.isFullOlc "8FVC0000+6X"));
+      raises ("decodeOlc odd-aligned padding raises InvalidGridCell not Subscript",
+        isErr E.InvalidGridCell, fn () => TG.decodeOlc "8FV00000+");
+      raises ("decodeOlc padded suffix raises InvalidGridCell",
+        isErr E.InvalidGridCell, fn () => TG.decodeOlc "8FVC0000+6X");
+      eq ("MGRS 100km boundary consistency for 499999.9m", edgeMgrs, "31NDA9999900000");
+      raises ("fromUtm huge easting raises InvalidGridCell not Overflow",
+        isErr E.InvalidGridCell, fn () =>
+          TG.fromUtm 5 {zone = 31, isNorth = true, easting = 1.0e20, northing = 5000000.0})
+    end
+
   val tests =
     Test.describe "gis/tile_grid"
       [Test.it "slippy-tms-quadkey" testSlippyTmsQuadkey,
        Test.it "open-location-code" testOpenLocationCode,
-       Test.it "mgrs-utm-ups-exceptions" testMgrsUtmUpsExceptions]
+       Test.it "mgrs-utm-ups-exceptions" testMgrsUtmUpsExceptions,
+       Test.it "boundary-and-validation-regressions" testBoundaryAndValidationRegressions]
 end
 
 structure GisTileGridMain = Main (struct val name = "gis/tile_grid" val tests = GisTileGridTests.tests end)

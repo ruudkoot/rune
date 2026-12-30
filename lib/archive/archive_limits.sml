@@ -63,24 +63,33 @@ struct
     case maxRatio of
       NONE => false
     | SOME r =>
-        if r <= 0 then false
-        else if IntInf.<= (uncompressed, ratioMinBytes) then false
+        if IntInf.< (uncompressed, zero) orelse IntInf.< (compressed, zero) then true
         else
           let
-            val denom = if IntInf.<= (compressed, zero) then one else compressed
-            val cap = IntInf.* (IntInf.fromInt r, denom)
+            val minB = if IntInf.< (ratioMinBytes, zero) then zero else ratioMinBytes
           in
-            IntInf.> (uncompressed, cap)
+            if IntInf.<= (uncompressed, minB) then false
+            else if r <= 0 then true
+            else
+              let
+                val denom = if IntInf.<= (compressed, zero) then one else compressed
+                val cap = IntInf.* (IntInf.fromInt r, denom)
+              in
+                IntInf.> (uncompressed, cap)
+              end
           end
 
   fun checkEntryCount {maxEntries, count, onExceeded} : unit =
-    case maxEntries of
-      NONE => ()
-    | SOME m =>
-        if count > m then
-          (ignore (onExceeded ("entry count " ^ Int.toString count ^ " exceeds maxEntries " ^ Int.toString m));
-           raise Fail "entry count limit exceeded")
-        else ()
+    if count < 0 then
+      (ignore (onExceeded "negative entry count"); raise Fail "negative entry count")
+    else
+      case maxEntries of
+        NONE => ()
+      | SOME m =>
+          if count > m then
+            (ignore (onExceeded ("entry count " ^ Int.toString count ^ " exceeds maxEntries " ^ Int.toString m));
+             raise Fail "entry count limit exceeded")
+          else ()
 
   fun checkEntrySize {maxEntryUncompressed, size, onExceeded} : unit =
     if IntInf.< (size, zero) then

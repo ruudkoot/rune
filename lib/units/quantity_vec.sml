@@ -1,5 +1,6 @@
-(* Lightweight unboxed `RealVector`-backed bulk physical quantity arrays
-   storing one shared `Unit.t` per vector with O(1) dimensional checks,
+(* Lightweight unboxed `RealVector`-backed bulk physical quantity arrays.
+
+   Stores one shared `Unit.t` per vector with O(1) dimensional checks,
    Neumaier-compensated reductions, and zero `lib/tensor` dependency.
 
    Implements: QUANTITY_VEC *)
@@ -84,6 +85,70 @@ struct
               end
         in
           loop (0, 0.0, 0.0)
+        end
+    end
+
+  fun neumaierRms (v : RealVector.vector) : real =
+    let
+      val n = RealVector.length v
+      fun findMax (i, m) =
+        if i >= n then m
+        else findMax (i + 1, Real.max (m, Real.abs (RealVector.sub (v, i))))
+      val maxAbs = findMax (0, 0.0)
+    in
+      if n = 0 orelse Real.== (maxAbs, 0.0) then 0.0
+      else
+        let
+          fun loop (i, s, c) =
+            if i >= n then
+              ensureFiniteReal ("QuantityVec.toCompact",
+                maxAbs * Math.sqrt (Real.max (0.0, (s + c) / Real.fromInt n)))
+            else
+              let
+                val r = RealVector.sub (v, i) / maxAbs
+                val x = r * r
+                val t = s + x
+                val c' =
+                  if Real.abs s >= Real.abs x then c + ((s - t) + x)
+                  else c + ((x - t) + s)
+              in
+                loop (i + 1, t, c')
+              end
+        in
+          loop (0, 0.0, 0.0)
+        end
+    end
+
+  fun neumaierMean (v : RealVector.vector) : real =
+    let
+      val n = RealVector.length v
+      val nf = Real.fromInt n
+    in
+      let
+        val total = neumaierSum v
+      in
+        ensureFiniteReal ("QuantityVec.mean", total / nf)
+      end
+      handle UnitError.Error {code = UnitError.Overflow, ...} =>
+        let
+          fun findMax (i, m) =
+            if i >= n then m
+            else findMax (i + 1, Real.max (m, Real.abs (RealVector.sub (v, i))))
+          val maxAbs = findMax (0, 0.0)
+          fun loop (i, s, c) =
+            if i >= n then ensureFiniteReal ("QuantityVec.mean", maxAbs * ((s + c) / nf))
+            else
+              let
+                val x = RealVector.sub (v, i) / maxAbs
+                val t = s + x
+                val c' =
+                  if Real.abs s >= Real.abs x then c + ((s - t) + x)
+                  else c + ((x - t) + s)
+              in
+                loop (i + 1, t, c')
+              end
+        in
+          if Real.== (maxAbs, 0.0) then 0.0 else loop (0, 0.0, 0.0)
         end
     end
 
@@ -194,7 +259,7 @@ struct
     let
       val n = RealVector.length (#vec v)
     in
-      if start < 0 orelse len < 0 orelse start + len > n then
+      if start < 0 orelse len < 0 orelse start > n orelse len > n - start then
         UnitError.fail (UnitError.InvalidArgument,
           "QuantityVec.slice bounds (" ^ Int.toString start ^ ", "
           ^ Int.toString len ^ ") invalid for length " ^ Int.toString n)
@@ -250,7 +315,7 @@ struct
       if n = 0 then v
       else
         let
-          val rms = neumaierNorm2 (#vec v) / Math.sqrt (Real.fromInt n)
+          val rms = neumaierRms (#vec v)
           val {value = _, unit = compactU} =
             UnitConvert.toCompactPrefix {value = rms, unit = #unit v, binary = binary}
         in
@@ -402,7 +467,7 @@ struct
       if n = 0 then
         UnitError.fail (UnitError.InvalidArgument, "QuantityVec.mean on empty vector")
       else
-        Quantity.make (neumaierSum (#vec v) / Real.fromInt n, #unit v)
+        Quantity.make (neumaierMean (#vec v), #unit v)
     end
 
   fun norm2 (v : t) : Quantity.t =

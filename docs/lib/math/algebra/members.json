@@ -927,7 +927,7 @@
      "kind": "val",
      "name": "checkDegree",
      "spec": "val checkDegree : t * string * int -> unit",
-     "doc": "`checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg > #maxDegree b`.\n\n**Raises** `MathError.Error` when `deg` exceeds `#maxDegree b`.\n\n",
+     "doc": "`checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg < 0` or `deg > #maxDegree b`.\n\n**Raises** `MathError.Error` when `deg` is negative or exceeds `#maxDegree b`.\n\n",
      "page": "sig/MATH_BUDGET.md#val-checkdegree"
     },
     {
@@ -948,7 +948,7 @@
      "kind": "val",
      "name": "checkDataBytes",
      "spec": "val checkDataBytes : t * string * int -> unit",
-     "doc": "`checkDataBytes (b, oper, n)` raises `MathError.Error` if `n > #maxDataBytes b`.\n\n**Raises** `MathError.Error` when a data file exceeds `#maxDataBytes b`.\n\n",
+     "doc": "`checkDataBytes (b, oper, n)` raises `MathError.Error` with `Budget` if `n < 0` or `n > #maxDataBytes b`.\n\n**Raises** `MathError.Error` when a data size is negative or exceeds `#maxDataBytes b`.\n\n",
      "page": "sig/MATH_BUDGET.md#val-checkdatabytes"
     }
    ]

@@ -71,13 +71,15 @@ struct
     @ [(".init_array", 3), (".fini_array", 3), (".data.rel.ro", 3), (".dynamic", 3), (".got", 3),
        (".data", 4), (".bss", 4)] @ (if tdata then [] else [(".tbss", 4)])
 
-  val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4 val shfCompressed = 0x800
+  val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4 val shfTls = 0x400 val shfCompressed = 0x800
 
   fun outName (name, flags, shType) =
-    let fun of' p = String.isPrefix p name
+    let
+      fun of' p = String.isPrefix p name
+      fun ofDot p = name = p orelse String.isPrefix (p ^ ".") name
     in
       if not (has (flags, shfAlloc)) orelse of' ".note" then NONE
-      else if List.exists (fn n => n = name) [".init", ".fini", ".preinit_array", ".ctors", ".dtors"] then
+      else if List.exists ofDot [".init", ".fini", ".preinit_array", ".ctors", ".dtors"] then
         err ("a section " ^ name ^ ", which a link without the C start files has no use for")
       else if name = ".eh_frame" then SOME name
       else if of' ".text" then SOME ".text"
@@ -88,6 +90,7 @@ struct
       else if of' ".fini_array" then SOME ".fini_array"
       else if of' ".data.rel.ro" then SOME ".data.rel.ro"
       else if of' ".data" then SOME ".data"
+      else if has (flags, shfTls) then SOME (if shType = E.shtNobits then ".tbss" else ".tdata")
       else if shType = E.shtNobits then SOME ".bss"
       else if has (flags, shfExec) then SOME ".text"
       else if has (flags, shfWrite) then SOME ".data"
@@ -131,21 +134,24 @@ struct
 
   (* The build-id's hash: two polynomials modulo 2^32 over the bytes, four
      at a time and then those left with the length, begun from the hash of
-     what came before. Sums, products and shifts to the left alone, so that a
-     word wider than 32 bits gives the same. *)
-  fun hash (v, (h, g)) =
+     what came before. Uses Word32 explicitly so 31-bit Word hosts match. *)
+  fun hash (v, (h : Word32.word, g : Word32.word)) =
     let
-      val s = Byte.bytesToString v
-      val n = size s
-      fun b i = Word.fromInt (Char.ord (String.sub (s, i)))
+      val n = Word8Vector.length v
+      fun b i = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+      fun step (w, h, g) =
+        (Word32.+ (Word32.* (h, 0wx01000193), w), Word32.+ (Word32.* (g, 0wx5BD1E995), w))
       fun go (i, h, g) =
-        let
-          val (w, next) =
-            if i + 4 <= n then (b i + Word.<< (b (i + 1), 0w8) + Word.<< (b (i + 2), 0w16) + Word.<< (b (i + 3), 0w24), i + 4)
-            else if i < n then (b i, i + 1)
-            else (Word.fromInt n, n + 1)
-          val h = h * 0wx01000193 + w and g = g * 0wx5BD1E995 + w
-        in if next > n then (h, g) else go (next, h, g) end
+        if i <= n - 4 then
+          let
+            val w = Word32.+ (Word32.+ (b i, Word32.<< (b (i + 1), 0w8)),
+                              Word32.+ (Word32.<< (b (i + 2), 0w16), Word32.<< (b (i + 3), 0w24)))
+            val (h', g') = step (w, h, g)
+          in go (i + 4, h', g') end
+        else if i < n then
+          let val (h', g') = step (b i, h, g)
+          in go (i + 1, h', g') end
+        else step (Word32.fromInt n, h, g)
     in go (0, h, g) end
 
   (* ---- the bytes of notes and unwind tables ---- *)
@@ -161,25 +167,56 @@ struct
   fun features (featureAnd, secs : E.section vector) =
     case Vector.find (fn s : E.section => #name s = ".note.gnu.property") secs of
       NONE => 0w0 : Word32.word
-    | SOME {data, ...} =>
+    | SOME {data, addrAlign, ...} =>
         let
           val n = Word8Vector.length data
+          val noteAlign = if addrAlign = I 4 then 4 else 8
+          fun isGnu at =
+            Word8Vector.sub (data, at) = 0wx47 andalso Word8Vector.sub (data, at + 1) = 0wx4E
+            andalso Word8Vector.sub (data, at + 2) = 0wx55 andalso Word8Vector.sub (data, at + 3) = 0w0
           (* a note: its name's size, its description's, its type, "GNU\0", the properties, each at a multiple of 8 *)
           fun properties (at, stop) =
-            if at + 8 > stop then 0w0
+            if stop - at < 8 then 0w0
             else
               let val size = u32Int ("a property's size", data, at + 4)
-              in if u32 (data, at) = featureAnd andalso size = 4 andalso at + 12 <= stop then u32 (data, at + 8)
-                 else properties (at + 8 + alignUp (size, 8), stop)
+              in
+                if size > stop - at - 8 then 0w0
+                else if u32 (data, at) = featureAnd andalso size = 4 then u32 (data, at + 8)
+                else
+                  let
+                    val rem = size mod 8
+                    val pad = if rem = 0 then 0 else 8 - rem
+                  in if pad > stop - at - 8 - size then 0w0 else properties (at + 8 + size + pad, stop) end
               end
           fun notes at =
-            if at + 16 > n then 0w0
+            if n - at < 12 then 0w0
             else
-              let val size = u32Int ("a note's size", data, at + 4)
-              in if u32 (data, at) = 0w4 andalso u32 (data, at + 8) = Word32.fromInt ntGnuProperty
-                    andalso at + 16 + size <= n
-                 then properties (at + 16, at + 16 + size)
-                 else notes (at + 12 + alignUp (u32Int ("a note's name", data, at), 4) + alignUp (size, 8))
+              let
+                val namesz = u32Int ("a note's name", data, at)
+                val descsz = u32Int ("a note's size", data, at + 4)
+                val ntyp = u32 (data, at + 8)
+              in
+                if namesz > n - at - 12 then 0w0
+                else
+                  let
+                    val nameEnd = at + 12 + namesz
+                    val rem = (12 + namesz) mod noteAlign
+                    val pad = if rem = 0 then 0 else noteAlign - rem
+                  in
+                    if pad > n - nameEnd then 0w0
+                    else
+                      let val descAt = nameEnd + pad
+                      in
+                        if descsz > n - descAt then 0w0
+                        else if namesz = 4 andalso ntyp = Word32.fromInt ntGnuProperty andalso isGnu (at + 12) then
+                          properties (descAt, descAt + descsz)
+                        else
+                          let
+                            val drem = descsz mod noteAlign
+                            val dpad = if drem = 0 then 0 else noteAlign - drem
+                          in if dpad > n - descAt - descsz then 0w0 else notes (descAt + descsz + dpad) end
+                      end
+                  end
               end
         in notes 0 end
 
@@ -191,33 +228,41 @@ struct
     let
       val n = Word8Vector.length v
       fun bad why = err (name ^ ": .eh_frame: " ^ why)
-      fun byte i = if i < n then Word8Vector.sub (v, i) else bad "cut short"
-      fun leb i = if Word8.>= (byte i, 0w128) then leb (i + 1) else i + 1     (* the place after one *)
-      fun string i = if byte i = 0w0 then i else string (i + 1)
+      fun byte (i, stop) = if i < stop then Word8Vector.sub (v, i) else bad "cut short"
+      fun leb (i, stop) = if Word8.>= (byte (i, stop), 0w128) then leb (i + 1, stop) else i + 1     (* the place after one *)
+      fun string (i, stop) = if byte (i, stop) = 0w0 then i else string (i + 1, stop)
       (* a common record: its augmentation names what its data hold, in order *)
-      fun common at =
+      fun common (at, stop) =
         let
-          val z = string (at + 9)
+          val ver = byte (at + 8, stop)
+          val () = if ver = 0w1 orelse ver = 0w3 then ()
+                   else bad ("a CIE of version " ^ Int.toString (Word8.toInt ver))
+          val z = string (at + 9, stop)
           val aug = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, at + 9, SOME (z - at - 9))))
-          val ra = leb (leb (z + 1))
-          val data = leb (if byte (at + 8) = 0w1 then ra + 1 else leb ra)
+          val ra = leb (leb (z + 1, stop), stop)
+          val data = leb (if ver = 0w1 then ra + 1 else leb (ra, stop), stop)
         in
-          if (String.isPrefix "zR" aug orelse String.isPrefix "zSR" aug) andalso byte data = pcrelSdata4 then ()
+          if (String.isPrefix "zR" aug orelse String.isPrefix "zSR" aug) andalso byte (data, stop) = pcrelSdata4 then ()
           else bad ("a description of another form (augmentation " ^ aug ^ ")")
         end
       fun go (at, acc) =
-        if at + 4 > n then acc
+        if n - at < 4 then acc
         else
           let val size = u32 (v, at)
           in
             if size = 0w0 then bad "a terminator, which would end those of the inputs after it"
             else if size = Word32.notb 0w0 then bad "a record of 64 bits"
             else
-              let val next = at + 4 + u32Int ("a record's size", v, at)
+              let val sz = u32Int ("a record's size", v, at)
               in
-                if next > n orelse next < at + 8 then bad "cut short"
-                else if u32 (v, at + 4) = 0w0 then (common at; go (next, acc))
-                else go (next, at :: acc)
+                if sz > n - at - 4 orelse sz < 4 then bad "cut short"
+                else
+                  let val next = at + 4 + sz
+                  in
+                    if u32 (v, at + 4) = 0w0 then (common (at, next); go (next, acc))
+                    else if sz < 12 then bad "cut short"
+                    else go (next, at :: acc)
+                  end
               end
           end
     in List.rev (go (0, [])) end
@@ -265,7 +310,11 @@ struct
       val gt : gsym StringTable.table = StringTable.new 8192
       val names = dyn ()
       fun obj i : obj = dynSub (objs, i)
-      fun symOf (i, j) = Vector.sub (#syms (obj i), j)
+      fun symOf (i, j) =
+        let val syms = #syms (obj i)
+        in if j >= 0 andalso j < Vector.length syms then Vector.sub (syms, j)
+           else err (#name (obj i) ^ ": a relocation of no symbol")
+        end
       fun setG (name, g) =
         (case StringTable.find (gt, name) of NONE => ignore (dynPush (names, name)) | SOME _ => ();
          StringTable.insert (gt, name, g))
@@ -275,6 +324,8 @@ struct
       fun addObject (name, elf : E.elf) =
         let
           val () = if #elfType (#header elf) = E.EtRel then () else err (name ^ ": not a relocatable object")
+          val () = if #width (#header elf) = width andalso #endian (#header elf) = order then ()
+                   else err (name ^ ": not a 64-bit little-endian object")
           val arch = #arch (#header elf)
           val () =
             case !machineOf of
@@ -371,7 +422,9 @@ struct
       val outs = Vector.fromList (List.map #1 layout)
       val segs = Vector.fromList (List.map #2 layout)
       val nout = Vector.length outs
-      fun outIndex nm = case Vector.findi (fn (_, n) => n = nm) outs of SOME (i, _) => i | NONE => err nm
+      val outIx : int StringTable.table = StringTable.new 64
+      val () = Vector.appi (fn (i, nm) => StringTable.insert (outIx, nm, i)) outs
+      fun outIndex nm = case StringTable.find (outIx, nm) of SOME i => i | NONE => err nm
       fun segOf i = Vector.sub (segs, i)
       val osize = Array.array (nout, 0)
       val oalign = Array.array (nout, 1)
@@ -390,8 +443,11 @@ struct
                    let
                      val k = outIndex on
                      val size = toInt ("a section size", size)
+                     val rawAl = toInt ("an alignment", addrAlign)
+                     val () = if rawAl = 0 orelse isPow2 rawAl then ()
+                              else err (#name (obj oi) ^ ": alignment " ^ Int.toString rawAl ^ " is not a power of two")
                      (* .eh_frame's records follow each other with nothing between, which would end them *)
-                     val al = if k = ehIx then 4 else Int.max (toInt ("an alignment", addrAlign), 1)
+                     val al = if k = ehIx then 4 else Int.max (rawAl, 1)
                      val off = alignUp (Array.sub (osize, k), al)
                    in
                      Array.update (osize, k, off + size);
@@ -413,14 +469,18 @@ struct
          0; each input section's place in them, as places. An object that
          has them compressed goes without: joined, they would be read as one. *)
       val debugNames = dyn ()
-      val debugSize = Array.array (64, 0)
-      val debugAlign = Array.array (64, 1)
-      val debugParts : (int * int * int) list array = Array.array (64, [])
+      val debugSize = dyn ()
+      val debugAlign = dyn ()
+      val debugParts = dyn ()
+      val debugIxTable : int StringTable.table = StringTable.new 32
       fun debugIndex nm =
-        case List.find (fn k => dynSub (debugNames, k) = nm) (List.tabulate (dynLen debugNames, fn k => k)) of
+        case StringTable.find (debugIxTable, nm) of
           SOME k => k
-        | NONE => if dynLen debugNames < Array.length debugSize then dynPush (debugNames, nm)
-                  else err "more kinds of debug section than an executable has room for"
+        | NONE =>
+            let val k = dynPush (debugNames, nm)
+            in ignore (dynPush (debugSize, 0)); ignore (dynPush (debugAlign, 1)); ignore (dynPush (debugParts, [] : (int * int * int) list));
+               StringTable.insert (debugIxTable, nm, k); k
+            end
       fun isDebug (s : E.section) = String.isPrefix ".debug_" (#name s) andalso not (has (#flags s, shfAlloc))
       val debugPlaces =
         Vector.tabulate (nobjs, fn oi =>
@@ -433,12 +493,15 @@ struct
                             else
                               let
                                 val k = debugIndex name
-                                val al = Int.max (toInt ("an alignment", addrAlign), 1)
-                                val off = alignUp (Array.sub (debugSize, k), al)
+                                val rawAl = toInt ("an alignment", addrAlign)
+                                val () = if rawAl = 0 orelse isPow2 rawAl then ()
+                                         else err (#name (obj oi) ^ ": alignment " ^ Int.toString rawAl ^ " is not a power of two")
+                                val al = Int.max (rawAl, 1)
+                                val off = alignUp (dynSub (debugSize, k), al)
                               in
-                                Array.update (debugSize, k, off + toInt ("a section size", size));
-                                Array.update (debugAlign, k, Int.max (Array.sub (debugAlign, k), al));
-                                Array.update (debugParts, k, (oi, index, off) :: Array.sub (debugParts, k));
+                                dynUpdate (debugSize, k, off + toInt ("a section size", size));
+                                dynUpdate (debugAlign, k, Int.max (dynSub (debugAlign, k), al));
+                                dynUpdate (debugParts, k, (oi, index, off) :: dynSub (debugParts, k));
                                 SOME (k, off)
                               end) secs
           end)
@@ -493,7 +556,11 @@ struct
                  | SOME GGot => TGot
                  | NONE => err ("lost symbol " ^ #name s))
             (#syms (obj oi)))
-      fun targetOf (oi, j) = Vector.sub (Vector.sub (targets, oi), j)
+      fun targetOf (oi, j) =
+        let val ts = Vector.sub (targets, oi)
+        in if j >= 0 andalso j < Vector.length ts then Vector.sub (ts, j)
+           else err (#name (obj oi) ^ ": a relocation of no symbol")
+        end
 
       (* A load of the address of what the link itself places, through a slot
          the compiler could not do without, done directly instead (the
@@ -510,12 +577,16 @@ struct
             then
               let
                 val code = #data (Vector.sub (#secs (obj oi), si))
-                val opc = Word8Vector.sub (code, offset - 2) and modrm = Word8Vector.sub (code, offset - 1)
               in
-                if opc = 0wx8B andalso Word8.andb (modrm, 0wxC7) = 0wx05 then Lea
-                else if opc = 0wxFF andalso modrm = 0wx15 then Call
-                else if opc = 0wxFF andalso modrm = 0wx25 then Jmp
-                else Through
+                if offset > Word8Vector.length code - 4 then Through
+                else
+                  let val opc = Word8Vector.sub (code, offset - 2) and modrm = Word8Vector.sub (code, offset - 1)
+                  in
+                    if opc = 0wx8B andalso Word8.andb (modrm, 0wxC7) = 0wx05 then Lea
+                    else if opc = 0wxFF andalso modrm = 0wx15 then Call
+                    else if opc = 0wxFF andalso modrm = 0wx25 then Jmp
+                    else Through
+                  end
               end
             else Through
         | _ => Through
@@ -552,31 +623,65 @@ struct
       fun fixed t = case t of TZero => true | TDef (o', j') => #shndx (symOf (o', j')) = E.shnAbs | _ => false
 
       val hasTls = Array.sub (osize, outIndex ".tdata") + Array.sub (osize, outIndex ".tbss") > 0
+      val a64Prel64 = A64.fixkindCode A64.PREL64
+      fun relocWidth (u, typ) =
+        case u of
+          Word => 8
+        | Direct => if (arch = A.X86_64 andalso typ = R_PC64) orelse (arch = A.AArch64 andalso typ = a64Prel64) then 8 else 4
+        | _ => 4
+      fun checkBounds (oi, si, offset, width) =
+        let val len = Word8Vector.length (#data (Vector.sub (#secs (obj oi), si)))
+        in if offset < 0 orelse offset > len - width then err (#name (obj oi) ^ ": a relocation past its section's end") else () end
 
       val () =
         appRelas
-          (fn (oi, r as {si, typ, sym = j, ...} : rel) =>
+          (fn (oi, r as {si, offset, typ, sym = j, addend} : rel) =>
              let
                val t = targetOf (oi, j)
                fun refuse why = err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " " ^ why ^ " " ^ #name (symOf (oi, j)))
+               val u = case use typ of SOME u => u | NONE => refuse "is not supported, to"
              in
+               checkBounds (oi, si, offset, relocWidth (u, typ));
                nrel := !nrel + 1;
-               case use typ of
-                 SOME Slot => (case gotWay (oi, r, t) of Through => ignore (got t) | _ => nrelaxed := !nrelaxed + 1)
-               | SOME Branch => (case t of TImport k => plt k | _ => ())
-               | SOME Direct =>
+               case u of
+                 Slot =>
+                   (if arch = A.AArch64 andalso addend <> zero then refuse "has a non-zero addend on a GOT slot:" else ();
+                    case gotWay (oi, r, t) of Through => ignore (got t) | _ => nrelaxed := !nrelaxed + 1)
+               | Branch =>
+                   (case t of
+                      TImport k => if #function (Vector.sub (imports, k)) then plt k
+                                   else refuse "calls what is a shared library's data:"
+                    | _ => ())
+               | Direct =>
                    (case t of TImport _ => refuse "reaches what is a shared library's directly (compile it with -fPIC):" | _ => ())
-               | SOME Word =>
+               | Word =>
                    (case t of TImport k => ignore (dynSym k) | _ => ();
                     if fixed t then ()
                     else if segOf (#1 (valOf (placeOf (oi, si)))) >= 3 then nabs := !nabs + 1
                     else refuse "of a word that cannot be written, to")
-               | SOME Thread => if hasTls then () else refuse "without thread-local storage, to"
-               | NONE => refuse "is not supported, to";
-               Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1)
+               | Thread =>
+                   if not hasTls then refuse "without thread-local storage, to"
+                   else
+                     (case t of
+                        TDef (o', j') =>
+                          (case placeOf (o', #shndx (symOf (o', j'))) of
+                             SOME (k, _) =>
+                               if Vector.sub (outs, k) = ".tdata" orelse Vector.sub (outs, k) = ".tbss" then ()
+                               else refuse "to a non-TLS symbol:"
+                           | NONE => refuse "to a non-TLS symbol:")
+                      | _ => refuse "to a non-TLS symbol:");
+               if typ >= 0 andalso typ < Array.length typeCounts then Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1) else ()
              end)
 
       (* ---------------------------------------- the dynamic tables' sizes *)
+      val needed =
+        let
+          val seen : unit StringTable.table = StringTable.new 32
+          fun add (l, acc) =
+            case StringTable.find (seen, l) of
+              SOME () => acc
+            | NONE => (StringTable.insert (seen, l, ()); l :: acc)
+        in List.rev (List.foldl add [] needed) end
       val ndyn = dynLen dynSyms + 1
       (* the versions needed: (library, version) -> index from 2 *)
       val verIx : int StringTable.table = StringTable.new 64
@@ -663,11 +768,25 @@ struct
       val () = setSize (".dynamic", 16 * (List.length dynEntries + 2), 8)
 
       (* ----------------------------------------------------------- layout *)
+      val () =
+        if Array.sub (osize, outIndex ".tdata") > 0 andalso Array.sub (osize, outIndex ".tbss") > 0 then
+          Array.update (oalign, outIndex ".tdata", Int.max (Array.sub (oalign, outIndex ".tdata"), Array.sub (oalign, outIndex ".tbss")))
+        else ()
       val present = Vector.tabulate (nout, fn i => Array.sub (osize, i) > 0)
       fun presentName nm = Vector.sub (present, outIndex nm)
       val nph = 10 + (if propertySize > 0 then 2 else 0) + (if nframes > 0 then 1 else 0) + (if hasTls then 1 else 0)
       val headerEnd = 64 + 56 * nph
       val nseg = 5
+      val segAlign = Array.array (nseg, page)
+      val () =
+        Vector.appi
+          (fn (i, _) =>
+             if Vector.sub (present, i) then
+               let val s = segOf i
+               in Array.update (segAlign, s, Int.max (Array.sub (segAlign, s), Array.sub (oalign, i))) end
+             else ()) outs
+      val rwAlign = Int.max (Array.sub (segAlign, 3), Array.sub (segAlign, 4))
+      val () = Array.update (segAlign, 3, rwAlign)
       val segStart = Array.array (nseg, 0)
       val segEnd = Array.array (nseg, 0)      (* file end *)
       val segMemEnd = Array.array (nseg, 0)
@@ -680,7 +799,7 @@ struct
         List.app
           (fn seg =>
              let
-               val () = if seg > 0 then off := alignUp (!off, page) else ()
+               val () = if seg > 0 then off := alignUp (!off, Array.sub (segAlign, seg)) else ()
                val () = Array.update (segStart, seg, if seg = 0 then 0 else !off)
                val memOff = ref (!off)
                val () =
@@ -710,6 +829,7 @@ struct
              end)
           [0, 1, 2, 3, 4]
       val () = Array.app reaches segMemEnd
+      val () = if hasTls then reaches (!tlsMemEnd) else ()
       val fileEnd = !off
       fun out nm = Array.sub (ooff, outIndex nm)
       (* the addresses are the offsets: the loader picks where the file goes *)
@@ -759,10 +879,10 @@ struct
       val shstrName = shname ".shstrtab"
 
       (* ---- after the segments, what is not loaded: the debug sections, the symbols, the names ---- *)
-      val debugOff = Array.array (Array.length debugSize, 0)
+      val debugOff = Array.array (ndebug, 0)
       val debugEnd = List.foldl (fn (k, o') =>
-                                   let val a = alignUp (o', Array.sub (debugAlign, k))
-                                   in Array.update (debugOff, k, a); a + Array.sub (debugSize, k) end) fileEnd debugIx
+                                   let val a = alignUp (o', dynSub (debugAlign, k))
+                                   in Array.update (debugOff, k, a); a + dynSub (debugSize, k) end) fileEnd debugIx
       (* .symtab: every symbol the inputs define in the sections linked but
          the sections' own, each object's locals, then the others, each once *)
       val symtab = ByteBuf.new 65536
@@ -824,7 +944,7 @@ struct
                     List.app (fn (oi, si, o') =>
                                 let val s = Vector.sub (#secs (obj oi), si)
                                 in if #shType s = E.shtNobits then () else putVec (image, Array.sub (debugOff, k) + o', #data s) end)
-                             (Array.sub (debugParts, k))) debugIx
+                             (dynSub (debugParts, k))) debugIx
       val () = putVec (image, symtabOff, ByteBuf.toVector symtab)
       val () = putVec (image, strtabOff, ByteBuf.toVector strtab)
 
@@ -847,7 +967,9 @@ struct
           gotSlots
       (* a word of an AArch64 instruction or a datum with a field filled, as
          the kind of the relocation says: at an offset of the file *)
-      fun fill (at, kind, w, value) = Binary.setU32LE (image, at, A64.relocate (kind, w, addrAt at, value))
+      fun fill (at, kind, w, value) =
+        Binary.setU32LE (image, at, A64.relocate (kind, w, addrAt at, value))
+        handle A64.Encode why => err why
       (* the stubs: jmp *slot(%rip); xchg %ax,%ax; or adrp x16, slot;
          ldr x17, [x16, #slot]; br x17; nop *)
       val () =
@@ -892,7 +1014,7 @@ struct
               TImport k => looked := (addrAt at, #word types, dynSym k, addend) :: !looked
             | _ => addressAt (at, t, IntInf.+ (valueOf t, addend))
           fun distance64 () = put (image, at, IntInf.- (IntInf.+ (valueOf t, addend), addrAt at), 8)
-          fun field v = fill (at, valOf (A64.fixkindOfCode typ), Binary.getU32LEArr (image, at), v)
+          fun field v = Binary.setU32LE (image, at, A64.relocate (valOf (A64.fixkindOfCode typ), Binary.getU32LEArr (image, at), addrAt at, v))
                         handle A64.Encode why => err (#name (obj oi) ^ ": to " ^ #name (symOf (oi, j)) ^ ", " ^ why)
         in
           if arch = A.AArch64 then
@@ -919,8 +1041,13 @@ struct
       val maxU32 = IntInf.- (IntInf.pow (I 2, 32), I 1)
       val () =
         appDebugRelas
-          (fn (oi, (k, o'), {offset, typ, sym = j, addend, ...} : rel) =>
+          (fn (oi, (k, o'), {si, offset, typ, sym = j, addend} : rel) =>
              let
+               val u = case debugUse typ of
+                         SOME u => u
+                       | NONE => err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " in a debug section is not supported")
+               val rwidth = case u of Address => 8 | Offset => 4 | BlockPlace size => size
+               val () = checkBounds (oi, si, offset, rwidth)
                val at = Array.sub (debugOff, k) + o' + offset
                fun definedAt (o'', j') =
                  let val s = symOf (o'', j')
@@ -934,14 +1061,20 @@ struct
                val value = case targetOf (oi, j) of TDef d => definedAt d | _ => NONE
                val v = case value of SOME s => IntInf.+ (s, addend) | NONE => zero
              in
-               Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1); nrel := !nrel + 1;
-               case debugUse typ of
-                 SOME Address => put (image, at, v, 8)
-               | SOME Offset =>
+               if typ >= 0 andalso typ < Array.length typeCounts then Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1) else ();
+               nrel := !nrel + 1;
+               case u of
+                 Address => put (image, at, v, 8)
+               | Offset =>
                    if IntInf.< (v, zero) orelse IntInf.> (v, maxU32) then err (#name (obj oi) ^ ": " ^ relocName typ ^ " out of range in a debug section")
                    else put (image, at, v, 4)
-               | SOME (BlockPlace size) => put (image, at, if isSome value then IntInf.- (v, addrAt (!tlsStart)) else zero, size)
-               | NONE => err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " in a debug section is not supported")
+               | BlockPlace size =>
+                   let val d = if isSome value then IntInf.- (v, addrAt (!tlsStart)) else zero
+                   in
+                     if size = 4 andalso (IntInf.< (d, min32) orelse IntInf.> (d, maxU32)) then
+                       err (#name (obj oi) ^ ": " ^ relocName typ ^ " out of range in a debug section")
+                     else put (image, at, d, size)
+                   end
              end)
 
       (* .interp *)
@@ -1002,21 +1135,24 @@ struct
         else
           let
             val hdr = out ".eh_frame_hdr" and eh = out ".eh_frame"
-            fun s32 at = IntInf.toInt (Word32.toLargeIntX
-                           (Binary.getU32LE (Word8ArraySlice.vector (Word8ArraySlice.slice (image, at, SOME 4)), 0)))
-            fun begins at = at + 8 + s32 (at + 8)
-            fun lastOnly ((a as (begins, _)) :: (rest as (begins', _) :: _)) =
-                  if begins = begins' then lastOnly rest else a :: lastOnly rest
+            fun s32 at = Word32.toLargeIntX (Binary.getU32LEArr (image, at))
+            fun begins at = IntInf.+ (I (at + 8), s32 (at + 8))
+            fun lastOnly ((a as (b, _)) :: (rest as (b', _) :: _)) =
+                  if b = b' then lastOnly rest else a :: lastOnly rest
               | lastOnly xs = xs
             val table = lastOnly
-                          (ListSort.sort (fn ((a, p), (b, q)) => case Int.compare (a, b) of EQUAL => Int.compare (p, q) | c => c)
+                          (ListSort.sort (fn ((a, p), (b, q)) => case IntInf.compare (a, b) of EQUAL => Int.compare (p, q) | c => c)
                             (List.tabulate (nframes, fn i => let val at = eh + dynSub (frames, i) in (begins at, at) end)))
+            fun putS32 (at, v) =
+              if IntInf.< (v, min32) orelse IntInf.> (v, max32) then err ".eh_frame_hdr out of range"
+              else put (image, at, v, 4)
           in
             putInt (image, hdr, 1, 1);
             putInt (image, hdr + 1, 0x1B, 1); putInt (image, hdr + 2, 0x03, 1); putInt (image, hdr + 3, 0x3B, 1);
-            putInt (image, hdr + 4, eh - (hdr + 4), 4);
+            putS32 (hdr + 4, IntInf.- (I eh, I (hdr + 4)));
             putInt (image, hdr + 8, List.length table, 4);
-            ignore (List.foldl (fn ((b, at), o') => (putInt (image, o', b - hdr, 4); putInt (image, o' + 4, at - hdr, 4); o' + 8))
+            ignore (List.foldl (fn ((b, at), o') =>
+                                  (putS32 (o', IntInf.- (b, I hdr)); putS32 (o' + 4, IntInf.- (I at, I hdr)); o' + 8))
                                (hdr + 12) table)
           end
 
@@ -1040,10 +1176,10 @@ struct
       fun load (pType, flags, a, b, align) =
         let val s = Array.sub (segStart, a)
         in phdr (pType, flags, s, Array.sub (segEnd, b) - s, Array.sub (segMemEnd, b) - s, align) end
-      val () = load (E.ptLoad, E.pfR, 0, 0, page)
-      val () = load (E.ptLoad, Word32.orb (E.pfR, E.pfX), 1, 1, page)
-      val () = load (E.ptLoad, E.pfR, 2, 2, page)
-      val () = load (E.ptLoad, rw, 3, 4, page)
+      val () = load (E.ptLoad, E.pfR, 0, 0, Array.sub (segAlign, 0))
+      val () = load (E.ptLoad, Word32.orb (E.pfR, E.pfX), 1, 1, Array.sub (segAlign, 1))
+      val () = load (E.ptLoad, E.pfR, 2, 2, Array.sub (segAlign, 2))
+      val () = load (E.ptLoad, rw, 3, 4, rwAlign)
       val () = phOut (E.ptDynamic, rw, ".dynamic", 8)
       val () = if propertySize = 0 then ()
                else (phOut (E.ptNote, E.pfR, ".note.gnu.property", 8); phOut (E.ptGnuProperty, E.pfR, ".note.gnu.property", 8))
@@ -1098,7 +1234,7 @@ struct
         ListPair.app (fn (k, nm) =>
                         sh (nsh - 3 - ndebug + k,
                             {nameOff = nm, shType = E.shtProgbits, flags = zero, addr = zero, offset = I (Array.sub (debugOff, k)),
-                             size = I (Array.sub (debugSize, k)), link = 0, info = 0, addrAlign = I (Array.sub (debugAlign, k)),
+                             size = I (dynSub (debugSize, k)), link = 0, info = 0, addrAlign = I (dynSub (debugAlign, k)),
                              entSize = zero})) (debugIx, debugNamesAt)
       val () = sh (nsh - 3, {nameOff = symtabName, shType = E.shtSymtab, flags = zero, addr = zero, offset = I symtabOff,
                              size = I (ByteBuf.length symtab), link = nsh - 2, info = nlocal, addrAlign = I 8, entSize = I 24})
@@ -1120,11 +1256,11 @@ struct
         let
           fun table (off, len) = Word8ArraySlice.vector (Word8ArraySlice.slice (image, off, SOME len))
           val hg = List.foldl (fn ({bytes, digest, ...} : input, hg) =>
-                                 hash (case digest of SOME d => Byte.stringToBytes d | NONE => bytes, hg)) (0w0, 0w0) inputs
+                                 hash (case digest of SOME d => Byte.stringToBytes d | NONE => bytes, hg)) (0w0 : Word32.word, 0w0 : Word32.word) inputs
           val (h, g) = hash (table (shoff, 64 * nsh), hash (table (0, headerEnd), hg))
           val b = ByteBuf.new buildIdSize
         in
-          List.app (fn w => ByteBuf.pushU32LE (b, Word32.fromLarge (Word.toLarge w))) [h, g];
+          List.app (fn w => ByteBuf.pushU32LE (b, w)) [h, g];
           putVec (image, out ".note.gnu.build-id", E.encodeNote {name = "GNU", noteType = 0w3, desc = ByteBuf.toVector b})
         end
     in

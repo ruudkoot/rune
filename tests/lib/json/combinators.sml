@@ -91,11 +91,82 @@ struct
       check ("streaming writer rejects invalid event sequence", badWrite)
     end
 
+  fun testAuditStreamAndBuildRegressions () =
+    let
+      fun raisesCat (cat, f) =
+        (ignore (f ()); false) handle JsonPos.JsonError e => #category e = cat
+      (* O(N log N) JsonBuild.object on 1200 keys *)
+      val bigFrags = List.tabulate (1200, fn i => JsonBuild.field ("k" ^ Int.toString i, JsonBuild.int i))
+      val builtBig = JsonBuild.object bigFrags
+      (* Streaming writer negative indent, trailingComma, comment validation, pre-sink UTF-8 validation *)
+      val negOpts : JsonConfig.emit_config = {
+        indent = SOME ~2, width = 80, sortKeys = false, asciiOnly = false,
+        canonical = false, trailingComma = true, lineEnding = "\n"
+      }
+      val chunks = ref []
+      val w = JsonStream.writerToSink negOpts (fn s => chunks := s :: (!chunks))
+      val () = List.app (fn ev => JsonStream.writeEvent (w, ev))
+        [JsonStream.ObjectStart, JsonStream.ObjectKey "a", JsonStream.ArrayStart,
+         JsonStream.NumberVal "1", JsonStream.ArrayEnd, JsonStream.ObjectEnd]
+      val () = JsonStream.finishWriter w
+      val negWritten = String.concat (List.rev (!chunks))
+      (* Invalid UTF-8 in ObjectKey must not emit stray comma/indent before failing *)
+      val badKeyChunks = ref []
+      val wBadKey = JsonStream.writerToSink JsonConfig.compactEmit (fn s => badKeyChunks := s :: (!badKeyChunks))
+      val () = JsonStream.writeEvent (wBadKey, JsonStream.ObjectStart)
+      val () = JsonStream.writeEvent (wBadKey, JsonStream.ObjectKey "ok")
+      val () = JsonStream.writeEvent (wBadKey, JsonStream.NullVal)
+      val badKeyRejected = raisesCat (JsonPos.Utf8, fn () => JsonStream.writeEvent (wBadKey, JsonStream.ObjectKey "\255"))
+      val badKeyPrefix = String.concat (List.rev (!badKeyChunks))
+      (* Comment validation in streaming writer *)
+      val wCan = JsonStream.writerToSink JsonConfig.canonicalEmit (fn _ => ())
+      val wCom = JsonStream.writerToSink JsonConfig.compactEmit (fn _ => ())
+      (* Eager lone high surrogate rejection during incremental push feed before EOF *)
+      val eagerSurrogate =
+        let
+          val d0 = JsonStream.pushDecoder JsonConfig.rfc8259
+          val sl = Word8VectorSlice.full (Byte.stringToBytes "\"\\uD800\"")
+        in
+          raisesCat (JsonPos.Utf8, fn () => JsonStream.feed (d0, sl))
+        end
+      (* asciiOnly encoding escapes BMP and supplementary emoji cleanly *)
+      val asciiOpts : JsonConfig.emit_config = {
+        indent = NONE, width = 80, sortKeys = false, asciiOnly = true,
+        canonical = false, trailingComma = false, lineEnding = "\n"
+      }
+      val asciiEnc = Json.encodeWith asciiOpts (Json.String "a\226\130\172\240\159\152\128\n")
+    in
+      check ("JsonBuild.object builds 1200-key object and detects late duplicate",
+             List.length (Json.keys builtBig) = 1200
+             andalso raisesCat (JsonPos.DuplicateKey, fn () =>
+               JsonBuild.object (bigFrags @ [JsonBuild.field ("k0", JsonBuild.int 99)])));
+      check ("streaming writer handles negative indent & trailingComma",
+             String.isSubstring "1," negWritten
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc negWritten,
+                                 Json.Object [("a", Json.Array [Json.int 1])]));
+      check ("streaming writer validates key UTF-8 before emitting comma",
+             badKeyRejected andalso badKeyPrefix = "{\"ok\":null");
+      check ("streaming writer rejects comments in canonical mode and unsafe comment text",
+             raisesCat (JsonPos.Serialization, fn () =>
+               JsonStream.writeEvent (wCan, JsonStream.Comment {kind = JsonStream.LineComment, text = "x"}))
+             andalso raisesCat (JsonPos.Serialization, fn () =>
+               JsonStream.writeEvent (wCom, JsonStream.Comment {kind = JsonStream.LineComment, text = "a\nb"}))
+             andalso raisesCat (JsonPos.Serialization, fn () =>
+               JsonStream.writeEvent (wCom, JsonStream.Comment {kind = JsonStream.BlockComment, text = "a*/b"}))
+             andalso raisesCat (JsonPos.Utf8, fn () =>
+               JsonStream.writeEvent (wCom, JsonStream.Comment {kind = JsonStream.LineComment, text = "\255"})));
+      check ("1-byte/incremental push rejects lone high surrogate eagerly before EOF", eagerSurrogate);
+      check ("asciiOnly escape handles ASCII, BMP, and surrogate pairs",
+             asciiEnc = "\"a\\u20AC\\uD83D\\uDE00\\n\""
+             andalso Json.parse asciiEnc = Json.String "a\226\130\172\240\159\152\128\n")
+    end
+
   val tests =
     Test.describe "json/combinators"
       [Test.it "json-build" testJsonBuild,
        Test.it "pretty-and-roles" testPrettyAndRoles,
-       Test.it "stream-push-and-writer" testStreamPushAndWriter]
+       Test.it "stream-push-and-writer" testStreamPushAndWriter,
+       Test.it "audit-stream-and-build-regressions" testAuditStreamAndBuildRegressions]
 end
 
 structure JsonCombinatorsTestMain = Main (struct val name = "json/combinators" val tests = JsonCombinatorsTest.tests end)

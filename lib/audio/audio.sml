@@ -112,7 +112,15 @@ struct
   fun timeToFrame (rate : int, sec : real) : int =
     if rate <= 0 then fail (InvalidSampleRate, "sampleRate must be positive")
     else if Real.isNan sec orelse sec <= 0.0 then 0
-    else Real.round (sec * Real.fromInt rate)
+    else
+      let val prod = sec * Real.fromInt rate
+      in
+        if not (Real.isFinite prod) then
+          fail (InvalidFrameCount, "timeToFrame result overflows integer range")
+        else
+          Real.round prod
+          handle Overflow => fail (InvalidFrameCount, "timeToFrame result overflows integer range")
+      end
 
   fun frameToTime (rate : int, fr : int) : real =
     if rate <= 0 then fail (InvalidSampleRate, "sampleRate must be positive")
@@ -360,28 +368,42 @@ struct
         val bpf = ch * bps
         val planeLen = fr * bps
         val src = #bytes a
+        val srcOff = #offset a
+        val srcStride = #planeStride a
         val out = Word8Array.array (fr * bpf, 0w0)
         fun copyBytes (sOff, dOff, k) =
           if k >= bps then ()
           else (Word8Array.update (out, dOff + k, Word8Vector.sub (src, sOff + k)); copyBytes (sOff, dOff, k + 1))
         val () =
-          let
-            fun lpF i =
-              if i >= fr then ()
-              else
-                let
-                  fun lpC c =
-                    if c >= ch then ()
-                    else
-                      let
-                        val sOff = sampleByteOffset (a, i, c)
-                        val dOff =
-                          case dstPack of
-                            Interleaved => i * bpf + c * bps
-                          | Planar => c * planeLen + i * bps
-                      in copyBytes (sOff, dOff, 0); lpC (c + 1) end
-                in lpC 0; lpF (i + 1) end
-          in lpF 0 end
+          case dstPack of
+            Planar =>
+              (* Source is Interleaved, destination is Planar *)
+              let
+                fun lpF i =
+                  if i >= fr then ()
+                  else
+                    let
+                      val sRow = srcOff + i * bpf
+                      val dFrOff = i * bps
+                      fun lpC c =
+                        if c >= ch then ()
+                        else (copyBytes (sRow + c * bps, c * planeLen + dFrOff, 0); lpC (c + 1))
+                    in lpC 0; lpF (i + 1) end
+              in lpF 0 end
+          | Interleaved =>
+              (* Source is Planar, destination is Interleaved *)
+              let
+                fun lpF i =
+                  if i >= fr then ()
+                  else
+                    let
+                      val sFrOff = srcOff + i * bps
+                      val dRow = i * bpf
+                      fun lpC c =
+                        if c >= ch then ()
+                        else (copyBytes (sFrOff + c * srcStride, dRow + c * bps, 0); lpC (c + 1))
+                    in lpC 0; lpF (i + 1) end
+              in lpF 0 end
       in {
         bytes = Word8Array.vector out, offset = 0,
         planeStride = case dstPack of Interleaved => 0 | Planar => planeLen,
@@ -402,8 +424,13 @@ struct
               fail (IncompatibleSpec, "concat clips must share sampleRate, sampleFormat, and channelCount")
             else ()) rest
           val all = first :: rest
-          val totFrames = List.foldl (fn (c, acc) => acc + #frames c) 0 all
-          val bps = bytesPerSample fmt
+          val totFramesInf = List.foldl (fn (c, acc) => IntInf.+ (acc, IntInf.fromInt (#frames c))) (IntInf.fromInt 0) all
+          val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+          val totFrames =
+            if IntInf.> (totFramesInf, maxI) then
+              fail (InvalidFrameCount, "concat total frame count overflows integer range")
+            else IntInf.toInt totFramesInf
+          val (_, bps, _, planeLen, totalBytes) = validateSpec (totFrames, sr, fmt, lay)
         in
           case pk of
             Interleaved =>
@@ -411,20 +438,19 @@ struct
               in fromBytes {frames = totFrames, sampleRate = sr, format = fmt, layout = lay, packing = Interleaved, bytes = Word8Vector.concat vecs} end
           | Planar =>
               let
-                val planeLen = totFrames * bps
-                val out = Word8Array.array (ch * planeLen, 0w0)
+                val planarAll = List.map (repack Planar) all
+                val out = Word8Array.array (totalBytes, 0w0)
                 fun fillCh c =
                   if c >= ch then ()
                   else
                     let
                       fun cpList ([], _) = ()
-                        | cpList (clip :: cs, dstFr) =
+                        | cpList (pl :: cs, dstFr) =
                             let
-                              val pl = repack Planar clip
                               val srcSl = channelPlaneSlice (pl, c)
                               val () = Word8ArraySlice.copyVec {src = srcSl, dst = out, di = c * planeLen + dstFr * bps}
                             in cpList (cs, dstFr + #frames pl) end
-                    in cpList (all, 0); fillCh (c + 1) end
+                    in cpList (planarAll, 0); fillCh (c + 1) end
                 val () = fillCh 0
               in {
                 bytes = Word8Array.vector out, offset = 0, planeStride = planeLen,
@@ -528,10 +554,8 @@ struct
             if #channels c <> 1 orelse #frames c <> fr orelse #sampleRate c <> sr orelse #format c <> fmt then
               fail (IncompatibleSpec, "mergeChannels inputs must be matching single-channel clips")
             else ()) channels
-          val bps = bytesPerSample fmt
-          val bpf = ch * bps
-          val planeLen = fr * bps
-          val out = Word8Array.array (fr * bpf, 0w0)
+          val (_, bps, bpf, planeLen, totalBytes) = validateSpec (fr, sr, fmt, layout)
+          val out = Word8Array.array (totalBytes, 0w0)
           val () =
             case pk of
               Planar =>
@@ -593,12 +617,18 @@ struct
         if i >= fr then pk
         else if c >= ch then lp (i + 1, 0, pk)
         else
-          let val x = Real.abs (getSampleF64 (a, i, c))
-          in lp (i, c + 1, if x > pk then x else pk) end
+          let val x = getSampleF64 (a, i, c)
+          in
+            if Real.isNan x then x
+            else
+              let val ax = Real.abs x
+              in lp (i, c + 1, if ax > pk then ax else pk) end
+          end
     in lp (0, 0, 0.0) end
 
   fun toDbfs amp =
-    if amp <= 0.0 then Real.negInf
+    if Real.isNan amp then amp
+    else if amp <= 0.0 then Real.negInf
     else 20.0 * Math.log10 amp
 
   fun peakDbfs a = toDbfs (peakAmplitude a)
@@ -607,18 +637,25 @@ struct
     let
       val fr = #frames a
       val ch = #channels a
-      val n = fr * ch
     in
-      if n = 0 then 0.0
+      if fr = 0 orelse ch = 0 then 0.0
       else
         let
-          fun lp (i, c, sumSq) =
-            if i >= fr then Math.sqrt (sumSq / Real.fromInt n)
-            else if c >= ch then lp (i + 1, 0, sumSq)
-            else
-              let val x = getSampleF64 (a, i, c)
-              in lp (i, c + 1, sumSq + x * x) end
-        in lp (0, 0, 0.0) end
+          val pk = peakAmplitude a
+        in
+          if Real.isNan pk orelse not (Real.isFinite pk) orelse pk <= 0.0 then pk
+          else
+            let
+              val invPk = 1.0 / pk
+              val nR = Real.fromInt fr * Real.fromInt ch
+              fun lp (i, c, sumSq) =
+                if i >= fr then pk * Math.sqrt (sumSq / nR)
+                else if c >= ch then lp (i + 1, 0, sumSq)
+                else
+                  let val y = getSampleF64 (a, i, c) * invPk
+                  in lp (i, c + 1, sumSq + y * y) end
+            in lp (0, 0, 0.0) end
+        end
     end
 
   fun rmsDbfs a = toDbfs (rms a)
@@ -632,7 +669,9 @@ struct
         fun lp (i, s) = if i >= fr then s / Real.fromInt fr else lp (i + 1, s + getSampleF64 (a, i, ch))
       in lp (0, 0.0) end
 
-  fun isSilent {threshold} a = peakAmplitude a <= threshold
+  fun isSilent {threshold} a =
+    let val pk = peakAmplitude a
+    in not (Real.isNan pk) andalso pk <= threshold end
 
   fun clippedCount (a : t) : int =
     let
@@ -646,6 +685,7 @@ struct
         | S16 => let val s = Binary.getI16LE (#bytes a, sampleByteOffset (a, i, c)) in s = ~32768 orelse s = 32767 end
         | S24 => let val s = Binary.getI24LE (#bytes a, sampleByteOffset (a, i, c)) in s = ~8388608 orelse s = 8388607 end
         | S24In32 => let val s = Binary.getI24LE (#bytes a, sampleByteOffset (a, i, c) + 1) in s = ~8388608 orelse s = 8388607 end
+        | S32 => let val w = Binary.getU32LE (#bytes a, sampleByteOffset (a, i, c)) in w = 0wx80000000 orelse w = 0wx7FFFFFFF end
         | _ => Real.abs (getSampleF64 (a, i, c)) >= 1.0
       fun lp (i, c, acc) =
         if i >= fr then acc
@@ -665,7 +705,8 @@ struct
       val ch = #channels refClip
       fun lp (i, c, sigSq, errSq) =
         if i >= fr then
-          if errSq <= 0.0 then Real.posInf
+          if Real.isNan sigSq orelse Real.isNan errSq then sigSq + errSq
+          else if errSq <= 0.0 then Real.posInf
           else if sigSq <= 0.0 then Real.negInf
           else 10.0 * Math.log10 (sigSq / errSq)
         else if c >= ch then lp (i + 1, 0, sigSq, errSq)
@@ -681,15 +722,16 @@ struct
       val () = checkSameShape (refClip, testClip)
       val fr = #frames refClip
       val ch = #channels refClip
-      val n = fr * ch
     in
-      if n = 0 then Real.posInf
+      if fr = 0 orelse ch = 0 then Real.posInf
       else
         let
+          val nR = Real.fromInt fr * Real.fromInt ch
           fun lp (i, c, errSq) =
             if i >= fr then
-              if errSq <= 0.0 then Real.posInf
-              else 10.0 * Math.log10 (Real.fromInt n / errSq)
+              if Real.isNan errSq then errSq
+              else if errSq <= 0.0 then Real.posInf
+              else 10.0 * Math.log10 (nR / errSq)
             else if c >= ch then lp (i + 1, 0, errSq)
             else
               let val d = getSampleF64 (refClip, i, c) - getSampleF64 (testClip, i, c)
@@ -707,7 +749,10 @@ struct
         else if c >= ch then lp (i + 1, 0, mx)
         else
           let val d = Real.abs (getSampleF64 (a, i, c) - getSampleF64 (b, i, c))
-          in lp (i, c + 1, if d > mx then d else mx) end
+          in
+            if Real.isNan d then d
+            else lp (i, c + 1, if d > mx then d else mx)
+          end
     in lp (0, 0, 0.0) end
 
   val outerGetSampleF64 = getSampleF64

@@ -47,24 +47,55 @@ struct
       }
     end
 
+  fun validateLogicalName (name : string) : unit =
+    let
+      val n = String.size name
+      fun hasBadChar () =
+        CharVector.exists (fn c => c = #"\000" orelse c = #"\\") name
+      fun hasDotDotSeg () =
+        List.exists (fn seg => seg = "..") (String.fields (fn c => c = #"/") name)
+    in
+      if n = 0 then
+        TensorError.fail (TensorError.InvalidFormat, "npz: empty tensor name")
+      else if String.sub (name, 0) = #"/" orelse hasBadChar () orelse hasDotDotSeg () then
+        TensorError.fail (TensorError.InvalidFormat,
+          "npz: invalid archive entry name '" ^ name ^ "'")
+      else ()
+    end
+
   fun stripNpySuffix (name : string) : string =
     if String.isSuffix ".npy" name then
-      String.substring (name, 0, String.size name - 4)
+      let
+        val logical = String.substring (name, 0, String.size name - 4)
+        val () = validateLogicalName logical
+      in
+        logical
+      end
     else
       TensorError.fail (TensorError.InvalidFormat,
         "npz: archive entry '" ^ name ^ "' does not end with '.npy'")
 
   fun addNpySuffix (name : string) : string =
-    if String.size name = 0 then
-      TensorError.fail (TensorError.InvalidFormat, "npz: empty tensor name")
-    else if String.isSuffix ".npy" name then name
-    else name ^ ".npy"
+    if String.isSuffix ".npy" name then
+      let
+        val logical = String.substring (name, 0, String.size name - 4)
+        val () = validateLogicalName logical
+      in
+        name
+      end
+    else
+      let
+        val () = validateLogicalName name
+      in
+        name ^ ".npy"
+      end
 
   fun fileEntries (arch : Zip.archive) : Zip.entry list =
     List.filter (fn e => #kind e = ZipFormat.File) (Zip.entries arch)
 
   fun listNames (lim : TensorError.limits) (bytes : Word8Vector.vector) : string list =
     let
+      val () = TensorLimits.validate lim
       val arch =
         Zip.openBytesWith (makeZipReadOpts lim) bytes
         handle ex => raise mapZipError ex
@@ -125,6 +156,7 @@ struct
 
   fun decode (lim : TensorError.limits) (bytes : Word8Vector.vector) : (string * DynTensor.t) list =
     let
+      val () = TensorLimits.validate lim
       val arch =
         Zip.openBytesWith (makeZipReadOpts lim) bytes
         handle ex => raise mapZipError ex
@@ -136,6 +168,7 @@ struct
 
   fun readFile (lim : TensorError.limits) (path : string) : (string * DynTensor.t) list =
     let
+      val () = TensorLimits.validate lim
       val arch =
         Zip.openFileWith (makeZipReadOpts lim) path
         handle ex => raise mapZipError ex
@@ -145,24 +178,46 @@ struct
       res
     end
 
+  fun sortStrings (xs : string list) : string list =
+    let
+      fun merge ([], ys) = ys
+        | merge (xs, []) = xs
+        | merge (x :: xs', y :: ys') =
+            if String.compare (x, y) <> GREATER then x :: merge (xs', y :: ys')
+            else y :: merge (x :: xs', ys')
+      fun msort [] = []
+        | msort [x] = [x]
+        | msort ys =
+            let val mid = List.length ys div 2
+            in merge (msort (List.take (ys, mid)), msort (List.drop (ys, mid))) end
+    in
+      msort xs
+    end
+
+  fun checkNoDuplicateNames (names : string list) : unit =
+    let
+      val sorted = sortStrings names
+      fun scan (a :: (rest as b :: _)) =
+            if a = b then
+              TensorError.fail (TensorError.InvalidFormat,
+                "npz: duplicate tensor name '" ^ a ^ "'")
+            else scan rest
+        | scan _ = ()
+    in
+      scan sorted
+    end
+
   fun buildEntrySpecs (named : (string * DynTensor.t) list) : Zip.entry_spec list =
     let
-      fun go ([], _, acc) = List.rev acc
-        | go ((nm, dyn) :: rest, seen, acc) =
-            let
-              val entryName = addNpySuffix nm
-              val () =
-                if List.exists (fn s => s = entryName) seen then
-                  TensorError.fail (TensorError.InvalidFormat,
-                    "npz: duplicate tensor name '" ^ nm ^ "'")
-                else ()
-              val npyBytes = TensorNpy.encode dyn
-              val spec = {header = Zip.makeEntryHeader entryName, data = npyBytes}
-            in
-              go (rest, entryName :: seen, spec :: acc)
-            end
+      val entryNames = List.map (fn (nm, _) => addNpySuffix nm) named
+      val () = checkNoDuplicateNames entryNames
     in
-      go (named, [], [])
+      ListPair.map (fn (entryName, (_, dyn)) =>
+        let
+          val npyBytes = TensorNpy.encode dyn
+        in
+          {header = Zip.makeEntryHeader entryName, data = npyBytes}
+        end) (entryNames, named)
     end
 
   fun writeOpts ({compress : bool} : {compress : bool}) : Zip.write_options =

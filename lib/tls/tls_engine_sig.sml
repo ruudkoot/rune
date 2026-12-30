@@ -60,6 +60,9 @@ sig
   (* `peerSentCloseNotify e` is `true` iff the peer delivered a clean TLS `close_notify` alert. *)
   val peerSentCloseNotify : engine -> bool
 
+  (* `hasPartialData e` is `true` iff incomplete record or handshake bytes remain buffered in `e`. *)
+  val hasPartialData : engine -> bool
+
   (* `connectionInfo e` returns `SOME info` once established, or `NONE` during handshake. *)
   val connectionInfo : engine -> TlsTypes.connection_info option
 

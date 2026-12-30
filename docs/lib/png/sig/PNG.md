@@ -769,7 +769,9 @@ val decodeDocument : Word8Vector.vector -> document
 val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document
 ```
 
-`decodeDocumentWithLimits limits bytes` decodes a full PNG-3 / APNG document enforcing `limits` on `IHDR`, every `fcTL` frame, frame count, and ancillary metadata.
+`decodeDocumentWithLimits limits bytes` decodes a full PNG-3 / APNG document enforcing `limits`.
+
+Checks `IHDR`, every `fcTL` frame, APNG frame count, and ancillary metadata budgets before allocating buffers.
 
 **Raises** [`PngError`](#exn-pngerror) with [`LimitExceeded`](#con-limitexceeded) if any limit is exceeded, or on any PNG/APNG decoding error.
 

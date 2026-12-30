@@ -17,7 +17,9 @@ sig
      Raises: `IO.Io` if `path` cannot be opened or is not seekable. *)
   val fromFile : string -> source
 
-  (* `fromReader {size, readAt, close}` wraps a custom random-access reader. *)
+  (* `fromReader {size, readAt, close}` wraps a custom random-access reader.
+
+     Raises: `Subscript` if `size < 0`. *)
   val fromReader : {
     size : IntInf.int,
     readAt : IntInf.int * int -> Word8Vector.vector,

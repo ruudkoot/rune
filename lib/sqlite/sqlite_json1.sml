@@ -14,11 +14,83 @@ struct
 
   (* ---- JSON5 & Strict RFC 8259 parsing via lib/json ---- *)
 
+  val maxJsonPathDepth : int = 1000
+
+  fun normalizeJson5Number (s : string) : Json.value =
+    if s = "NaN" orelse s = "+NaN" orelse s = "-NaN" then Json.Null
+    else if s = "Infinity" orelse s = "+Infinity" then Json.Number "9e999"
+    else if s = "-Infinity" then Json.Number "-9e999"
+    else
+      let
+        val n = String.size s
+        val (neg, body) =
+          if n > 0 andalso String.sub (s, 0) = #"-" then (true, String.extract (s, 1, NONE))
+          else if n > 0 andalso String.sub (s, 0) = #"+" then (false, String.extract (s, 1, NONE))
+          else (false, s)
+        val bn = String.size body
+      in
+        if bn >= 2 andalso String.sub (body, 0) = #"0"
+           andalso (String.sub (body, 1) = #"x" orelse String.sub (body, 1) = #"X") then
+          let
+            fun parseHex (i, acc : IntInf.int) =
+              if i >= bn then acc
+              else
+                case Hex.digitVal (String.sub (body, i)) of
+                  SOME d => parseHex (i + 1, IntInf.+ (IntInf.* (acc, 16), IntInf.fromInt d))
+                | NONE => raise JsonError ("malformed JSON number: " ^ s)
+            val v = parseHex (2, 0)
+            val txt =
+              if neg andalso IntInf.> (v, 0) then "-" ^ IntInf.toString v
+              else IntInf.toString v
+          in
+            Json.Number txt
+          end
+        else
+          let
+            val b1 =
+              if bn > 0 andalso String.sub (body, 0) = #"." then "0" ^ body
+              else body
+            val l1 = String.size b1
+            fun findDot i =
+              if i >= l1 then NONE
+              else if String.sub (b1, i) = #"." then SOME i
+              else findDot (i + 1)
+            val b2 =
+              case findDot 0 of
+                NONE => b1
+              | SOME di =>
+                  if di + 1 >= l1 then b1 ^ "0"
+                  else
+                    let val nextC = String.sub (b1, di + 1)
+                    in
+                      if nextC = #"e" orelse nextC = #"E" then
+                        String.substring (b1, 0, di + 1) ^ "0" ^ String.extract (b1, di + 1, NONE)
+                      else b1
+                    end
+          in
+            Json.Number ((if neg then "-" else "") ^ b2)
+          end
+      end
+
+  fun normalizeJson5Value (jv : Json.value) : Json.value =
+    case jv of
+      Json.Null => Json.Null
+    | Json.Bool b => Json.Bool b
+    | Json.String s => Json.String s
+    | Json.Number s => normalizeJson5Number s
+    | Json.Array xs => Json.Array (List.map normalizeJson5Value xs)
+    | Json.Object kvs => Json.Object (List.map (fn (k, v) => (k, normalizeJson5Value v)) kvs)
+
   fun parseJsonStrictOrJson5 (s : string) : Json.value =
     (Json.decode s)
     handle JsonPos.JsonError _ =>
-      (Json.parseWith JsonConfig.json5 s
-       handle JsonPos.JsonError err => raise JsonError ("malformed JSON: " ^ #message err))
+      let
+        val raw =
+          Json.parseWith JsonConfig.json5 s
+          handle JsonPos.JsonError err => raise JsonError ("malformed JSON: " ^ #message err)
+      in
+        normalizeJson5Value raw
+      end
 
   fun parseArgToJson (arg : arg_val) : Json.value =
     case arg of
@@ -36,8 +108,51 @@ struct
         else SOME (Json.Number (SqliteValue.toText (SqliteValue.Real r)))
     | SqliteValue.Text s => SOME (parseJsonStrictOrJson5 s)
 
-  val jsonNumberToSql = SqliteUtil.jsonNumberToSql
-  val jsonToSqlVal = SqliteUtil.jsonToSqlVal
+  fun jsonNumberToSql (numStr : string) : SqliteValue.value =
+    let
+      val isFloat =
+        CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") numStr
+      val smlStr =
+        String.translate
+          (fn #"-" => "~" | #"+" => "" | #"e" => "E" | c => String.str c)
+          numStr
+      fun parseReal () =
+        let
+          val parsed =
+            Real.fromString smlStr
+            handle Overflow =>
+              if String.size numStr > 0 andalso String.sub (numStr, 0) = #"-" then SOME Real.negInf
+              else SOME Real.posInf
+        in
+          case parsed of
+            SOME rv => if Real.isNan rv then SqliteValue.Null else SqliteValue.Real rv
+          | NONE =>
+              if String.isSubstring "9e999" numStr orelse String.isSubstring "9E999" numStr then
+                if String.size numStr > 0 andalso String.sub (numStr, 0) = #"-" then
+                  SqliteValue.Real Real.negInf
+                else
+                  SqliteValue.Real Real.posInf
+              else
+                SqliteValue.Null
+        end
+    in
+      if not isFloat then
+        case (Int64.fromString smlStr handle Overflow => NONE) of
+          SOME iv => SqliteValue.Int iv
+        | NONE => parseReal ()
+      else
+        parseReal ()
+    end
+
+  fun jsonToSqlVal (jv : Json.value) : SqliteValue.value =
+    case jv of
+      Json.Null => SqliteValue.Null
+    | Json.Bool true => SqliteValue.Int (1 : Int64.int)
+    | Json.Bool false => SqliteValue.Int (0 : Int64.int)
+    | Json.Number s => jsonNumberToSql s
+    | Json.String s => SqliteValue.Text s
+    | Json.Array _ => SqliteValue.Text (Json.encode jv)
+    | Json.Object _ => SqliteValue.Text (Json.encode jv)
 
   fun jsonTypeName (jv : Json.value) : string =
     case jv of
@@ -46,24 +161,78 @@ struct
     | Json.Bool false => "false"
     | Json.Number s =>
         if CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") s then "real"
-        else
-          let
-            val smlStr = String.translate (fn #"-" => "~" | c => String.str c) s
-          in
-            case Int64.fromString smlStr of
-              SOME _ => "integer"
-            | NONE => "real"
-          end
+        else "integer"
     | Json.String _ => "text"
     | Json.Array _ => "array"
     | Json.Object _ => "object"
 
   (* ---- JSON Path parsing and evaluation ---- *)
 
-  val parsePath = SqliteUtil.parseJsonPath JsonError
-  val parseArrowPath = SqliteUtil.parseJsonArrowVal JsonError
+  fun checkPathDepth (steps : path_step list) : path_step list =
+    if List.length steps > maxJsonPathDepth then
+      raise JsonError "JSON path too deep"
+    else steps
+
+  fun parsePath (p : string) : path_step list =
+    checkPathDepth (SqliteUtil.parseJsonPath JsonError p)
+
+  fun parseArrowPath (v : SqliteValue.value) : path_step list =
+    checkPathDepth (SqliteUtil.parseJsonArrowVal JsonError v)
+
   val resolveArrayIdx = SqliteUtil.resolveArrayIdx
   val extractAtPath = SqliteUtil.extractAtPath
+
+  fun checkJsonSizeBound (onTooBig : string -> exn, limit : int, jv : Json.value) : unit =
+    if limit < 0 then raise onTooBig "string or blob too big"
+    else
+      let
+        val used = ref 0
+        fun addBytes k =
+          if k > limit - !used then raise onTooBig "string or blob too big"
+          else used := !used + k
+        fun walk node =
+          case node of
+            Json.Null => addBytes 4
+          | Json.Bool true => addBytes 4
+          | Json.Bool false => addBytes 5
+          | Json.Number s => addBytes (String.size s)
+          | Json.String s => addBytes (String.size s + 2)
+          | Json.Array xs =>
+              let
+                fun lp ([], first) = addBytes 2
+                  | lp (x :: rest, first) =
+                      (if not first then addBytes 1 else ();
+                       walk x;
+                       lp (rest, false))
+              in
+                lp (xs, true)
+              end
+          | Json.Object kvs =>
+              let
+                fun lp ([], first) = addBytes 2
+                  | lp ((k, v) :: rest, first) =
+                      (if not first then addBytes 1 else ();
+                       addBytes (String.size k + 3);
+                       walk v;
+                       lp (rest, false))
+              in
+                lp (kvs, true)
+              end
+      in
+        walk jv
+      end
+
+  fun encodeBounded (onTooBig : string -> exn, limitOpt : int option, jv : Json.value) : string =
+    case limitOpt of
+      NONE => Json.encode jv
+    | SOME limit =>
+        let
+          val () = checkJsonSizeBound (onTooBig, limit, jv)
+          val s = Json.encode jv
+          val () = if String.size s > limit then raise onTooBig "string or blob too big" else ()
+        in
+          s
+        end
 
   datatype mutate_mode =
       MutInsert
@@ -140,7 +309,14 @@ struct
     | [lastStep] =>
         (case (jv, lastStep) of
            (Json.Object kvs, KeyStep k) =>
-             SOME (Json.Object (List.filter (fn (key, _) => key <> k) kvs))
+             let
+               fun removeFirst [] = []
+                 | removeFirst ((key, v) :: xs) =
+                     if key = k then xs
+                     else (key, v) :: removeFirst xs
+             in
+               SOME (Json.Object (removeFirst kvs))
+             end
          | (Json.Array xs, _) =>
              (case resolveArrayIdx (List.length xs, lastStep) of
                 NONE => SOME jv
@@ -188,25 +364,57 @@ struct
 
   (* ---- Public scalar JSON1 functions ---- *)
 
-  fun fnJson (args : SqliteValue.value list) : SqliteValue.value =
+  fun fnJsonBounded (onTooBig : string -> exn, limitOpt : int option, args : SqliteValue.value list)
+      : SqliteValue.value =
     case args of
       [v] =>
         (case parseInputJsonVal v of
            NONE => SqliteValue.Null
-         | SOME jv => SqliteValue.Text (Json.encode jv))
+         | SOME jv => SqliteValue.Text (encodeBounded (onTooBig, limitOpt, jv)))
     | _ => raise JsonError "json() takes 1 argument"
 
+  fun fnJson (args : SqliteValue.value list) : SqliteValue.value =
+    fnJsonBounded (JsonError, NONE, args)
+
+  fun fnJsonArrayTaggedBounded (onTooBig : string -> exn, limitOpt : int option, args : arg_val list)
+      : SqliteValue.value =
+    let
+      val () =
+        case limitOpt of
+          NONE => ()
+        | SOME limit =>
+            if limit < 2 then raise onTooBig "string or blob too big"
+            else
+              let
+                fun minArgLen (Plain (SqliteValue.Text s)) = String.size s + 2
+                  | minArgLen (JsonTagged (SqliteValue.Text s)) = Int.max (1, if s = "" then 0 else 1)
+                  | minArgLen _ = 1
+                fun checkSum ([], used) = if used > limit then raise onTooBig "string or blob too big" else ()
+                  | checkSum (a :: rest, used) =
+                      let val d = minArgLen a + (if used > 2 then 1 else 0)
+                      in if d > limit - used then raise onTooBig "string or blob too big"
+                         else checkSum (rest, used + d)
+                      end
+              in
+                checkSum (args, 2)
+              end
+      val arr = Json.Array (List.map parseArgToJson args)
+    in
+      SqliteValue.Text (encodeBounded (onTooBig, limitOpt, arr))
+    end
+
   fun fnJsonArrayTagged (args : arg_val list) : SqliteValue.value =
-    SqliteValue.Text (Json.encode (Json.Array (List.map parseArgToJson args)))
+    fnJsonArrayTaggedBounded (JsonError, NONE, args)
 
   fun fnJsonArray (args : SqliteValue.value list) : SqliteValue.value =
     fnJsonArrayTagged (List.map Plain args)
 
-  fun fnJsonObjectTagged (args : arg_val list) : SqliteValue.value =
+  fun fnJsonObjectTaggedBounded (onTooBig : string -> exn, limitOpt : int option, args : arg_val list)
+      : SqliteValue.value =
     let
-      fun pairUp ([], acc) = List.rev acc
-        | pairUp ([_], _) = raise JsonError "json_object() requires an even number of arguments"
-        | pairUp (kArg :: vArg :: rest, acc) =
+      fun pairUp ([], acc, used) = (List.rev acc, used)
+        | pairUp ([_], _, _) = raise JsonError "json_object() requires an even number of arguments"
+        | pairUp (kArg :: vArg :: rest, acc, used) =
             let
               val keyVal =
                 case kArg of
@@ -216,13 +424,27 @@ struct
                 case keyVal of
                   SqliteValue.Text s => s
                 | _ => raise JsonError "json_object() labels must be TEXT"
+              val nextUsed =
+                case limitOpt of
+                  NONE => used
+                | SOME limit =>
+                    let
+                      val d = String.size keyStr + 4 + (if used > 2 then 1 else 0)
+                    in
+                      if d > limit - used then raise onTooBig "string or blob too big"
+                      else used + d
+                    end
               val jv = parseArgToJson vArg
             in
-              pairUp (rest, (keyStr, jv) :: acc)
+              pairUp (rest, (keyStr, jv) :: acc, nextUsed)
             end
+      val (kvs, _) = pairUp (args, [], 2)
     in
-      SqliteValue.Text (Json.encode (Json.Object (pairUp (args, []))))
+      SqliteValue.Text (encodeBounded (onTooBig, limitOpt, Json.Object kvs))
     end
+
+  fun fnJsonObjectTagged (args : arg_val list) : SqliteValue.value =
+    fnJsonObjectTaggedBounded (JsonError, NONE, args)
 
   fun fnJsonObject (args : SqliteValue.value list) : SqliteValue.value =
     fnJsonObjectTagged (List.map Plain args)
@@ -316,39 +538,58 @@ struct
     | Json.Object _ => true
     | _ => false
 
+  fun fnJsonExtractWithSubtypeBounded (onTooBig : string -> exn, limitOpt : int option,
+                                       args : SqliteValue.value list) : SqliteValue.value * bool =
+    let
+      fun toSqlBounded jv =
+        case jv of
+          Json.Array _ => SqliteValue.Text (encodeBounded (onTooBig, limitOpt, jv))
+        | Json.Object _ => SqliteValue.Text (encodeBounded (onTooBig, limitOpt, jv))
+        | Json.String s =>
+            (case limitOpt of
+               SOME lim =>
+                 if lim < 0 orelse String.size s > lim then raise onTooBig "string or blob too big"
+                 else SqliteValue.Text s
+             | NONE => SqliteValue.Text s)
+        | _ => jsonToSqlVal jv
+    in
+      case args of
+        [] => raise JsonError "json_extract() requires at least 1 argument"
+      | [x] =>
+          (case parseInputJsonVal x of
+             NONE => (SqliteValue.Null, false)
+           | SOME jv => (toSqlBounded jv, isJsonContainer jv))
+      | x :: [p] =>
+          (case (parseInputJsonVal x, p) of
+             (NONE, _) => (SqliteValue.Null, false)
+           | (_, SqliteValue.Null) => (SqliteValue.Null, false)
+           | (SOME jv, SqliteValue.Text pStr) =>
+               (case extractAtPath (jv, parsePath pStr) of
+                  NONE => (SqliteValue.Null, false)
+                | SOME target => (toSqlBounded target, isJsonContainer target))
+           | (SOME _, _) => raise JsonError "JSON path must be TEXT")
+      | x :: paths =>
+          (case parseInputJsonVal x of
+             NONE => (SqliteValue.Null, false)
+           | SOME jv =>
+               if List.exists SqliteValue.isNull paths then (SqliteValue.Null, false)
+               else
+                 let
+                   fun evalOne p =
+                     case p of
+                       SqliteValue.Text pStr =>
+                         (case extractAtPath (jv, parsePath pStr) of
+                            NONE => Json.Null
+                          | SOME target => target)
+                     | _ => raise JsonError "JSON path must be TEXT"
+                   val arr = Json.Array (List.map evalOne paths)
+                 in
+                   (SqliteValue.Text (encodeBounded (onTooBig, limitOpt, arr)), true)
+                 end)
+    end
+
   fun fnJsonExtractWithSubtype (args : SqliteValue.value list) : SqliteValue.value * bool =
-    case args of
-      [] => raise JsonError "json_extract() requires at least 1 argument"
-    | [x] =>
-        (case parseInputJsonVal x of
-           NONE => (SqliteValue.Null, false)
-         | SOME jv => (jsonToSqlVal jv, isJsonContainer jv))
-    | x :: [p] =>
-        (case (parseInputJsonVal x, p) of
-           (NONE, _) => (SqliteValue.Null, false)
-         | (_, SqliteValue.Null) => (SqliteValue.Null, false)
-         | (SOME jv, SqliteValue.Text pStr) =>
-             (case extractAtPath (jv, parsePath pStr) of
-                NONE => (SqliteValue.Null, false)
-              | SOME target => (jsonToSqlVal target, isJsonContainer target))
-         | (SOME _, _) => raise JsonError "JSON path must be TEXT")
-    | x :: paths =>
-        (case parseInputJsonVal x of
-           NONE => (SqliteValue.Null, false)
-         | SOME jv =>
-             if List.exists SqliteValue.isNull paths then (SqliteValue.Null, false)
-             else
-               let
-                 fun evalOne p =
-                   case p of
-                     SqliteValue.Text pStr =>
-                       (case extractAtPath (jv, parsePath pStr) of
-                          NONE => Json.Null
-                        | SOME target => target)
-                   | _ => raise JsonError "JSON path must be TEXT"
-               in
-                 (SqliteValue.Text (Json.encode (Json.Array (List.map evalOne paths))), true)
-               end)
+    fnJsonExtractWithSubtypeBounded (JsonError, NONE, args)
 
   fun fnJsonExtract (args : SqliteValue.value list) : SqliteValue.value =
     #1 (fnJsonExtractWithSubtype args)
@@ -371,7 +612,8 @@ struct
            NONE => SqliteValue.Null
          | SOME target => jsonToSqlVal target)
 
-  fun applyMutate (mode : mutate_mode, args : arg_val list) : SqliteValue.value =
+  fun applyMutateBounded (onTooBig : string -> exn, limitOpt : int option,
+                          mode : mutate_mode, args : arg_val list) : SqliteValue.value =
     case args of
       [] => raise JsonError "missing JSON input argument"
     | xArg :: rest =>
@@ -401,13 +643,23 @@ struct
                         | _ => raise JsonError "JSON path must be TEXT"
                       end
               in
-                SqliteValue.Text (Json.encode (stepPairs (rest, initJv)))
+                SqliteValue.Text (encodeBounded (onTooBig, limitOpt, stepPairs (rest, initJv)))
               end
         end
 
-  fun fnJsonInsertTagged (args : arg_val list) : SqliteValue.value = applyMutate (MutInsert, args)
-  fun fnJsonReplaceTagged (args : arg_val list) : SqliteValue.value = applyMutate (MutReplace, args)
-  fun fnJsonSetTagged (args : arg_val list) : SqliteValue.value = applyMutate (MutSet, args)
+  fun fnJsonInsertTaggedBounded (onTooBig, limitOpt, args) =
+    applyMutateBounded (onTooBig, limitOpt, MutInsert, args)
+  fun fnJsonReplaceTaggedBounded (onTooBig, limitOpt, args) =
+    applyMutateBounded (onTooBig, limitOpt, MutReplace, args)
+  fun fnJsonSetTaggedBounded (onTooBig, limitOpt, args) =
+    applyMutateBounded (onTooBig, limitOpt, MutSet, args)
+
+  fun fnJsonInsertTagged (args : arg_val list) : SqliteValue.value =
+    applyMutateBounded (JsonError, NONE, MutInsert, args)
+  fun fnJsonReplaceTagged (args : arg_val list) : SqliteValue.value =
+    applyMutateBounded (JsonError, NONE, MutReplace, args)
+  fun fnJsonSetTagged (args : arg_val list) : SqliteValue.value =
+    applyMutateBounded (JsonError, NONE, MutSet, args)
 
   fun fnJsonInsert (args : SqliteValue.value list) : SqliteValue.value =
     fnJsonInsertTagged (List.map Plain args)
@@ -418,7 +670,8 @@ struct
   fun fnJsonSet (args : SqliteValue.value list) : SqliteValue.value =
     fnJsonSetTagged (List.map Plain args)
 
-  fun fnJsonRemove (args : SqliteValue.value list) : SqliteValue.value =
+  fun fnJsonRemoveBounded (onTooBig : string -> exn, limitOpt : int option, args : SqliteValue.value list)
+      : SqliteValue.value =
     case args of
       [] => raise JsonError "json_remove() requires at least 1 argument"
     | x :: paths =>
@@ -436,50 +689,71 @@ struct
              in
                case step (paths, SOME initJv) of
                  NONE => SqliteValue.Null
-               | SOME res => SqliteValue.Text (Json.encode res)
+               | SOME res => SqliteValue.Text (encodeBounded (onTooBig, limitOpt, res))
              end)
 
-  fun fnJsonPatch (args : SqliteValue.value list) : SqliteValue.value =
+  fun fnJsonRemove (args : SqliteValue.value list) : SqliteValue.value =
+    fnJsonRemoveBounded (JsonError, NONE, args)
+
+  fun fnJsonPatchBounded (onTooBig : string -> exn, limitOpt : int option, args : SqliteValue.value list)
+      : SqliteValue.value =
     case args of
       [tVal, pVal] =>
         (case (parseInputJsonVal tVal, parseInputJsonVal pVal) of
            (NONE, _) => SqliteValue.Null
          | (_, NONE) => SqliteValue.Null
          | (SOME targetJv, SOME patchJv) =>
-             SqliteValue.Text (Json.encode (JsonPatch.applyMergePatch (patchJv, targetJv))))
+             SqliteValue.Text
+               (encodeBounded (onTooBig, limitOpt, JsonPatch.applyMergePatch (patchJv, targetJv))))
     | _ => raise JsonError "json_patch() requires 2 arguments"
 
-  fun fnJsonQuoteTagged (args : arg_val list) : SqliteValue.value =
+  fun fnJsonPatch (args : SqliteValue.value list) : SqliteValue.value =
+    fnJsonPatchBounded (JsonError, NONE, args)
+
+  fun fnJsonQuoteTaggedBounded (onTooBig : string -> exn, limitOpt : int option, args : arg_val list)
+      : SqliteValue.value =
     case args of
-      [arg] => SqliteValue.Text (Json.encode (parseArgToJson arg))
+      [arg] => SqliteValue.Text (encodeBounded (onTooBig, limitOpt, parseArgToJson arg))
     | _ => raise JsonError "json_quote() requires 1 argument"
+
+  fun fnJsonQuoteTagged (args : arg_val list) : SqliteValue.value =
+    fnJsonQuoteTaggedBounded (JsonError, NONE, args)
 
   fun fnJsonQuote (args : SqliteValue.value list) : SqliteValue.value =
     fnJsonQuoteTagged (List.map Plain args)
 
   (* ---- Aggregate / Window accumulators ---- *)
 
-  type group_array_acc = Json.value list ref
+  type group_array_acc = (Json.value list * Json.value list) ref
 
-  fun groupArrayNew () : group_array_acc = ref []
+  fun groupArrayNew () : group_array_acc = ref ([], [])
 
   fun groupArrayStepTagged (acc : group_array_acc, arg : arg_val) : unit =
-    acc := parseArgToJson arg :: (!acc)
+    let val (f, b) = !acc
+    in acc := (f, parseArgToJson arg :: b)
+    end
 
   fun groupArrayStep (acc : group_array_acc, v : SqliteValue.value) : unit =
     groupArrayStepTagged (acc, Plain v)
 
   fun groupArrayInverse (acc : group_array_acc, _ : SqliteValue.value) : unit =
-    let
-      fun dropLast [] = []
-        | dropLast [_] = []
-        | dropLast (x :: xs) = x :: dropLast xs
-    in
-      acc := dropLast (!acc)
-    end
+    case !acc of
+      (_ :: fRest, b) => acc := (fRest, b)
+    | ([], b) =>
+        (case List.rev b of
+           [] => ()
+         | _ :: fRest => acc := (fRest, []))
 
   fun groupArrayValue (acc : group_array_acc) : SqliteValue.value =
-    SqliteValue.Text (Json.encode (Json.Array (List.rev (!acc))))
+    let val (f, b) = !acc
+    in SqliteValue.Text (Json.encode (Json.Array (f @ List.rev b)))
+    end
+
+  fun groupArrayFinalBounded (onTooBig : string -> exn, limitOpt : int option, acc : group_array_acc)
+      : SqliteValue.value =
+    let val (f, b) = !acc
+    in SqliteValue.Text (encodeBounded (onTooBig, limitOpt, Json.Array (f @ List.rev b)))
+    end
 
   fun groupArrayFinal (acc : group_array_acc) : SqliteValue.value =
     groupArrayValue acc
@@ -505,6 +779,10 @@ struct
 
   fun groupObjectValue (acc : group_object_acc) : SqliteValue.value =
     SqliteValue.Text (Json.encode (Json.Object (List.rev (!acc))))
+
+  fun groupObjectFinalBounded (onTooBig : string -> exn, limitOpt : int option, acc : group_object_acc)
+      : SqliteValue.value =
+    SqliteValue.Text (encodeBounded (onTooBig, limitOpt, Json.Object (List.rev (!acc))))
 
   fun groupObjectFinal (acc : group_object_acc) : SqliteValue.value =
     groupObjectValue acc

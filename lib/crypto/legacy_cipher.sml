@@ -16,16 +16,31 @@ struct
       val pb = Word8.fromInt p
     in Word8Vector.tabulate (n + p, fn i => if i < n then Word8Vector.sub (data, i) else pb) end
 
+  (* Constant-time PKCS#7 8-byte unpadding inspecting all 8 bytes of the final block *)
   fun pkcs7Unpad8 (pt : Word8Vector.vector) : Word8Vector.vector =
     let
       val n = Word8Vector.length pt
-      val () = if n = 0 orelse n mod 8 <> 0 then fail ("LEGACY-PAD", "invalid 8-byte block length") else ()
-      val p = Word8.toInt (Word8Vector.sub (pt, n - 1))
-      val () = if p < 1 orelse p > 8 then fail ("LEGACY-PAD", "invalid PKCS#7 padding") else ()
-      fun ok i = i >= p orelse (Word8.toInt (Word8Vector.sub (pt, n - 1 - i)) = p andalso ok (i + 1))
+      val () = if n = 0 orelse n mod 8 <> 0 then fail ("LEGACY-PAD", "invalid PKCS#7 padding") else ()
+      val padByte = Word8Vector.sub (pt, n - 1)
+      val padLen = Word8.toInt padByte
+      val padW = Word32.fromInt padLen
+      val validGe1 = ConstantTime.lessThanU32 (0w0, padW)
+      val validLe8 = ConstantTime.lessThanU32 (padW, 0w9)
+      val rangeOk = Word32.andb (validGe1, validLe8)
+      fun checkAll (i, badAcc) =
+        if i = 8 then badAcc
+        else
+          let
+            val b = Word8Vector.sub (pt, n - 1 - i)
+            val inPad = ConstantTime.lessThanU32 (Word32.fromInt i, padW)
+            val diff = Word32.fromInt (Word8.toInt (Word8.xorb (b, padByte)))
+            val mask = Word32.- (0w0, inPad)
+          in checkAll (i + 1, Word32.orb (badAcc, Word32.andb (mask, diff))) end
+      val bad = checkAll (0, 0w0)
+      val ok = Word32.andb (rangeOk, Word32.fromInt (ConstantTime.isZeroInt (Word32.toInt bad)))
     in
-      if ok 0 then Word8VectorSlice.vector (Word8VectorSlice.slice (pt, 0, SOME (n - p)))
-      else fail ("LEGACY-PAD", "corrupt PKCS#7 padding bytes")
+      if ok = 0w1 then Word8VectorSlice.vector (Word8VectorSlice.slice (pt, 0, SOME (n - padLen)))
+      else fail ("LEGACY-PAD", "invalid PKCS#7 padding")
     end
 
   fun getU64BE (v : Word8Vector.vector, off : int) : Word64.word =
@@ -411,7 +426,7 @@ struct
           val c = Word32.toInt (Word32.andb (Word32.>> (x, 0w8), 0wxFF))
           val d = Word32.toInt (Word32.andb (x, 0wxFF))
         in Word32.+ (Word32.xorb (Word32.+ (Array.sub (s, a), Array.sub (s, 256 + b)), Array.sub (s, 512 + c)), Array.sub (s, 768 + d)) end
-      fun rnd (16, xl, xr) = (Word32.xorb (xr, Array.sub (p, 16)), Word32.xorb (xl, Array.sub (p, 17)))
+      fun rnd (16, xl, xr) = (Word32.xorb (xr, Array.sub (p, 17)), Word32.xorb (xl, Array.sub (p, 16)))
         | rnd (i, xl, xr) =
             let val xl' = Word32.xorb (xl, Array.sub (p, i))
             in rnd (i + 1, Word32.xorb (xr, f xl'), xl') end
@@ -426,7 +441,7 @@ struct
           val c = Word32.toInt (Word32.andb (Word32.>> (x, 0w8), 0wxFF))
           val d = Word32.toInt (Word32.andb (x, 0wxFF))
         in Word32.+ (Word32.xorb (Word32.+ (Array.sub (s, a), Array.sub (s, 256 + b)), Array.sub (s, 512 + c)), Array.sub (s, 768 + d)) end
-      fun rnd (1, xl, xr) = (Word32.xorb (xr, Array.sub (p, 1)), Word32.xorb (xl, Array.sub (p, 0)))
+      fun rnd (1, xl, xr) = (Word32.xorb (xr, Array.sub (p, 0)), Word32.xorb (xl, Array.sub (p, 1)))
         | rnd (i, xl, xr) =
             let val xl' = Word32.xorb (xl, Array.sub (p, i))
             in rnd (i - 1, Word32.xorb (xr, f xl'), xl') end

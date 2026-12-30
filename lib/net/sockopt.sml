@@ -14,7 +14,17 @@ struct
   fun intKey (name, opt) = Key {name = name, get = fn (d, h) => get' (d, h, opt), put = fn (d, h, v) => put' (d, h, opt, v)}
   fun boolKey (name, opt) =
     Key {name = name, get = fn (d, h) => get' (d, h, opt) <> 0, put = fn (d, h, v) => put' (d, h, opt, if v then 1 else 0)}
-  fun seconds t = Int.max (1, IntInf.toInt ((Time.toMicroseconds t + 999999) div 1000000))
+  val maxCInt = IntInf.fromInt 2147483647
+  fun clampCInt (lo : int, x : IntInf.int) : int =
+    let
+      val loI = IntInf.fromInt lo
+      val clamped =
+        if IntInf.< (x, loI) then loI
+        else if IntInf.> (x, maxCInt) then maxCInt
+        else x
+    in IntInf.toInt clamped end
+  fun seconds t =
+    clampCInt (1, IntInf.div (IntInf.+ (Time.toMicroseconds t, IntInf.fromInt 999999), IntInf.fromInt 1000000))
   fun secondsKey (name, opt) =
     Key {name = name, get = fn (d, h) => Time.fromSeconds (IntInf.fromInt (get' (d, h, opt))),
          put = fn (d, h, v) => put' (d, h, opt, seconds v)}
@@ -38,7 +48,7 @@ struct
          put = fn (d, h, v) => put' (d, h, NetSys.Opt.linger,
                                      case v of
                                        NONE => ~1
-                                     | SOME t => IntInf.toInt (Time.toSeconds t))}
+                                     | SOME t => clampCInt (0, Time.toSeconds t))}
   val broadcast = boolKey ("broadcast", NetSys.Opt.broadcast)
   val bindDevice =
     Key {name = "bindDevice",
@@ -48,7 +58,7 @@ struct
   val userTimeout =
     Key {name = "userTimeout",
          get = fn (d, h) => Time.fromMilliseconds (IntInf.fromInt (get' (d, h, NetSys.Opt.userTimeout))),
-         put = fn (d, h, v) => put' (d, h, NetSys.Opt.userTimeout, IntInf.toInt (Time.toMilliseconds v))}
+         put = fn (d, h, v) => put' (d, h, NetSys.Opt.userTimeout, clampCInt (0, Time.toMilliseconds v))}
   val notSentLowWater = intKey ("notSentLowWater", NetSys.Opt.notSentLowWater)
   val cork = boolKey ("cork", NetSys.Opt.cork)
   val fastOpen = intKey ("fastOpen", NetSys.Opt.fastOpen)

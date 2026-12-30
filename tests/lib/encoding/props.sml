@@ -282,18 +282,20 @@ struct
               ok andalso testAscii (k - 1, g)
             end
 
-      (* Representable CJK strings round-trip *)
+      (* Representable CJK strings round-trip (including stateful ISO-2022-JP and GB18030 edge code points) *)
       val cjkSamples = [
-        (Encoding.Gbk, Utf8.implode [0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x20, 0x31, 0x32, 0x33]),
-        (Encoding.Big5, Utf8.implode [0x7E41, 0x9AD4, 0x4E2D, 0x6587, 0x6E2C, 0x8A66, 0x20, 0x31, 0x32, 0x33]),
-        (Encoding.ShiftJis, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
-        (Encoding.EucJp, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.Gbk, Utf8.implode [0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x20AC, 0x3000, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.Gb18030, Utf8.implode [0x0080, 0x1E3F, 0x20AC, 0x3000, 0xE7C7, 0xFFFF, 0x10000, 0x10FFFF]),
+        (Encoding.Big5, Utf8.implode [0x7E41, 0x9AD4, 0x4E2D, 0x6587, 0x6E2C, 0x8A66, 0x5341, 0x8005, 0x20, 0x31]),
+        (Encoding.ShiftJis, Utf8.implode [0x0080, 0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x2170, 0x7E8A, 0x20, 0x31]),
+        (Encoding.EucJp, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0xFF71, 0x20, 0x31]),
+        (Encoding.Iso2022Jp, Utf8.implode [0x41, 0x00A5, 0x61, 0x5C, 0x65E5, 0x672C, 0x8A9E, 0x3042, 0x203E, 0x7E]),
         (Encoding.EucKr, Utf8.implode [0xD55C, 0xAD6D, 0xC5B4, 0x20, 0xD14C, 0xC2A4, 0xD2B8, 0x20, 0x31, 0x32, 0x33])
       ]
       val cjkOk = List.all (fn (enc, s) =>
         let
           val encoded = Encoding.encodeStringWith (enc, Encoding.EncodeFatal, s)
-          val decoded = Encoding.decodeBytesWith (enc, Encoding.Replace, encoded)
+          val decoded = Encoding.decodeBytesWith (enc, Encoding.Strict, encoded)
         in
           decoded = s
         end) cjkSamples
@@ -403,6 +405,34 @@ struct
       check ("whatwg-anti-xss-ascii-recovery", List.all checkEncodingCase testCases)
     end
 
+  fun iso2022JpEscapeChunkInvariance () =
+    let
+      val palette = Vector.fromList
+        [0x1B, 0x24, 0x28, 0x40, 0x42, 0x49, 0x4A, 0x5C, 0x7E,
+         0x0E, 0x0F, 0x0A, 0x21, 0x24, 0x22, 0x5F, 0x7E, 0x80, 0xFF]
+      val plen = Vector.length palette
+      fun genBytes (0, g, acc) = (Word8Vector.fromList (List.rev acc), g)
+        | genBytes (k, g, acc) =
+            let
+              val (idx, g) = Random.int (0, plen - 1) g
+              val b = Vector.sub (palette, idx)
+            in
+              genBytes (k - 1, g, Word8.fromInt b :: acc)
+            end
+      fun run (0, _) = true
+        | run (k, g) =
+            let
+              val (n, g) = Random.int (0, 28) g
+              val (raw, g) = genBytes (n, g, [])
+              val whole = Encoding.decodeBytesWith (Encoding.Iso2022Jp, Encoding.Replace, raw)
+              val (chunked, g) = decodeWhatwgChunksWith (Encoding.Iso2022Jp, Encoding.Replace, raw, g)
+            in
+              whole = chunked andalso Utf8.isValid whole andalso run (k - 1, g)
+            end
+    in
+      check ("iso2022jp-escape-dense-chunk-invariance", run (200, Random.fromSeed 0w556677))
+    end
+
   val tests =
     Test.describe "encoding/props"
       [Test.it "unicode-roundtrip-chunked" unicodeRoundTrip,
@@ -411,7 +441,8 @@ struct
        Test.it "whatwg-all-40-chunk-invariance" whatwgAll40ChunkInvariance,
        Test.it "whatwg-encode-decode-roundtrip" whatwgEncodeDecodeRoundTrip,
        Test.it "whatwg-label-normalization-invariance" whatwgLabelNormalizationInvariance,
-       Test.it "whatwg-anti-xss-ascii-recovery" whatwgAntiXssAsciiRecovery]
+       Test.it "whatwg-anti-xss-ascii-recovery" whatwgAntiXssAsciiRecovery,
+       Test.it "iso2022jp-escape-dense-chunk-invariance" iso2022JpEscapeChunkInvariance]
 end
 
 structure EncodingPropsMain = Main (struct val name = "encoding/props" val tests = EncodingProps.tests end)

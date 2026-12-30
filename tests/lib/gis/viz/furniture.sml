@@ -238,11 +238,87 @@ struct
          | _ => false))
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val eq = C.fromProjString "+proj=eqearth +datum=WGS84 +units=m +no_defs"
+      (* Tiny graticule step and huge minorDivisions must not overflow Real.floor or blow up *)
+      val mTinyGrat = GM.withGraticule {
+        lonStepDeg = 1.0e~20,
+        latStepDeg = 1.0e~20,
+        lonRangeDeg = (~180.0, 180.0),
+        latRangeDeg = (~60.0, 60.0),
+        minorDivisions = 100000,
+        majorWidthPt = 0.5,
+        majorColor = Color.black,
+        minorColor = NONE,
+        showLabels = true,
+        labelSizePt = nan,
+        drawBorder = true,
+        borderColor = NONE
+      } (GM.withSize (240.0, 140.0) (GM.withCrs eq GM.empty))
+      (* Inverted/NaN graticule range produces empty graticule cleanly *)
+      val mBadGrat = GM.withGraticule {
+        lonStepDeg = 30.0,
+        latStepDeg = 30.0,
+        lonRangeDeg = (nan, 180.0),
+        latRangeDeg = (60.0, ~60.0),
+        minorDivisions = 2,
+        majorWidthPt = nan,
+        majorColor = Color.black,
+        minorColor = NONE,
+        showLabels = true,
+        labelSizePt = 7.0,
+        drawBorder = false,
+        borderColor = NONE
+      } (GM.withSize (240.0, 140.0) (GM.withCrs eq GM.empty))
+      (* Non-finite Tissot, scale bar, and north arrow parameters degrade safely *)
+      val mBadFurn =
+        GM.withNorthArrow {
+          style = GM.CompassRose,
+          position = GM.LegendTopRight,
+          sizePt = nan,
+          anchorLonLat = SOME (nan, 45.0),
+          fontSizePt = Real.posInf
+        } (GM.withScaleBar {
+          units = GM.Metric,
+          position = GM.LegendBottomLeft,
+          maxWidthPt = Real.posInf,
+          barHeightPt = nan,
+          segments = 4,
+          fontSizePt = nan
+        } (GM.withTissot {
+          lonStepDeg = 60.0, latStepDeg = 30.0,
+          lonRangeDeg = (~120.0, 120.0), latRangeDeg = (~60.0, 60.0),
+          radiusMeters = nan,
+          fillColor = Color.black,
+          strokeColor = Color.black,
+          strokeWidthPt = nan,
+          useAnalytical = true
+        } (GM.withSize (240.0, 140.0) (GM.withCrs eq GM.empty))))
+      val scTiny = GM.toDraw mTinyGrat
+      val scBadG = GM.toDraw mBadGrat
+      val scBadF = GM.toDraw mBadFurn
+      val gratBad = valOf (findTagged "graticule" (#root scBadG))
+    in
+      check ("Tiny graticule step and huge minorDivisions compile without Overflow",
+        Real.== (#widthPt scTiny, 240.0));
+      check ("NaN/inverted graticule ranges produce 0 contours safely",
+        countContours gratBad = 0);
+      check ("Non-finite Tissot, scale bar, and north arrow options produce finite bounds",
+        case Draw.bounds (#root scBadF) of
+          G2.Box b =>
+            Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+            andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+        | G2.EmptyBox => true)
+    end
+
   val tests =
     Test.describe "gis/viz/furniture"
       [Test.it "graticules-and-boundary" testGraticulesAndBoundary,
        Test.it "tissot-indicatrices" testTissotIndicatrices,
-       Test.it "scalebar-and-north-arrow" testScaleBarAndNorthArrow]
+       Test.it "scalebar-and-north-arrow" testScaleBarAndNorthArrow,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizFurnitureMain = Main (struct val name = "gis/viz/furniture" val tests = GisVizFurnitureTests.tests end)

@@ -106,10 +106,10 @@ struct
                        fail (JsonPos.Patch, "E_PATCH_BOUNDS", "array index out of bounds in add")
                      else
                        let
-                         fun ins (0, rest) = newVal :: rest
-                           | ins (i, x :: rest) = x :: ins (i - 1, rest)
-                           | ins (_, []) = [newVal]
-                       in Json.Array (ins (idx, xs)) end
+                         fun ins (0, rest, acc) = List.revAppend (acc, newVal :: rest)
+                           | ins (i, x :: rest, acc) = ins (i - 1, rest, x :: acc)
+                           | ins (_, [], acc) = List.rev (newVal :: acc)
+                       in Json.Array (ins (idx, xs, [])) end
                    end)
         | go (tok :: rest, Json.Object ms) =
             let
@@ -261,21 +261,23 @@ struct
                 Replace {path = ptr, value = b} :: acc
               else
                 let
-                  fun lookup (_, []) = NONE
-                    | lookup (k, (k0, v0) :: rest) = if k = k0 then SOME v0 else lookup (k, rest)
+                  fun buildMap ms =
+                    List.foldl (fn ((k, v), m) => JsonUtil.StrMap.insert (m, k, v)) JsonUtil.StrMap.empty ms
+                  val mapA = buildMap ma
+                  val mapB = buildMap mb
                   (* Removals and recursive modifications *)
                   val acc1 =
                     List.foldl (fn ((k, va), a0) =>
                       let val p = JsonPointer.child (ptr, k)
                       in
-                        case lookup (k, mb) of
+                        case JsonUtil.StrMap.find (mapB, k) of
                           NONE => Remove {path = p} :: a0
                         | SOME vb => go (p, va, vb, a0)
                       end) acc ma
                   (* Additions *)
                   val acc2 =
                     List.foldl (fn ((k, vb), a0) =>
-                      case lookup (k, ma) of
+                      case JsonUtil.StrMap.find (mapA, k) of
                         NONE => Add {path = JsonPointer.child (ptr, k), value = vb} :: a0
                       | SOME _ => a0) acc1 mb
                 in
@@ -337,22 +339,28 @@ struct
   fun applyMergePatch (Json.Object pms, target : Json.value) : Json.value =
         let
           val base = case target of Json.Object tms => tms | _ => []
-          fun step ((k, Json.Null), acc) =
-                List.filter (fn (k0, _) => k0 <> k) acc
-            | step ((k, pv), acc) =
-                let
-                  val cur =
-                    case List.find (fn (k0, _) => k0 = k) acc of
-                      SOME (_, v) => v
-                    | NONE => Json.Null
-                  val nv = applyMergePatch (pv, cur)
-                in
-                  if List.exists (fn (k0, _) => k0 = k) acc then
-                    List.map (fn (k0, v0) => if k0 = k then (k0, nv) else (k0, v0)) acc
-                  else acc @ [(k, nv)]
-                end
+          val (map0, seq0) =
+            List.foldl (fn ((k, v), (m, seq)) =>
+              case JsonUtil.StrMap.find (m, k) of
+                SOME _ => (m, seq)
+              | NONE => (JsonUtil.StrMap.insert (m, k, (seq, v)), seq + 1))
+              (JsonUtil.StrMap.empty, 0) base
+          val (map1, _) =
+            List.foldl (fn ((k, pv), (m, seq)) =>
+              case pv of
+                Json.Null => (JsonUtil.StrMap.delete (m, k), seq)
+              | _ =>
+                  (case JsonUtil.StrMap.find (m, k) of
+                     SOME (s, cur) =>
+                       (JsonUtil.StrMap.insert (m, k, (s, applyMergePatch (pv, cur))), seq)
+                   | NONE =>
+                       (JsonUtil.StrMap.insert (m, k, (seq, applyMergePatch (pv, Json.Null))), seq + 1)))
+              (map0, seq0) pms
+          val entries =
+            JsonUtil.StrMap.foldl (fn (k, (s, v), acc) => (s, k, v) :: acc) [] map1
+          val sorted = ListSort.sort (fn ((s1, _, _), (s2, _, _)) => Int.compare (s1, s2)) entries
         in
-          Json.Object (List.foldl step base pms)
+          Json.Object (List.map (fn (_, k, v) => (k, v)) sorted)
         end
     | applyMergePatch (patch, _) = patch
 
@@ -360,16 +368,21 @@ struct
     case (beforeDoc, afterDoc) of
       (Json.Object ma, Json.Object mb) =>
         let
-          fun lookup (_, []) = NONE
-            | lookup (k, (k0, v0) :: rest) = if k = k0 then SOME v0 else lookup (k, rest)
+          fun buildMap ms =
+            List.foldl (fn ((k, v), m) =>
+              case JsonUtil.StrMap.find (m, k) of
+                SOME _ => m
+              | NONE => JsonUtil.StrMap.insert (m, k, v)) JsonUtil.StrMap.empty ms
+          val mapA = buildMap ma
+          val mapB = buildMap mb
           val removed =
             List.mapPartial (fn (k, _) =>
-              case lookup (k, mb) of
+              case JsonUtil.StrMap.find (mapB, k) of
                 NONE => SOME (k, Json.Null)
               | SOME _ => NONE) ma
           val addedOrChanged =
             List.mapPartial (fn (k, vb) =>
-              case lookup (k, ma) of
+              case JsonUtil.StrMap.find (mapA, k) of
                 NONE => SOME (k, vb)
               | SOME va =>
                   if Json.equal (va, vb) then NONE

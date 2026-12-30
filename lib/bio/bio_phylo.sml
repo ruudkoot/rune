@@ -127,23 +127,25 @@ struct
     end
 
   fun formatRealPrec (prec : int, r : real) : string =
-    let
-      val p = if prec < 0 then 0 else if prec > 15 then 15 else prec
-      val raw = Real.fmt (StringCvt.FIX (SOME p)) r
-      (* SML uses ~ for negative sign; replace with - for standard Newick *)
-      val buf = CharBuf.new (String.size raw)
-      val i = ref 0
-      val n = String.size raw
-    in
-      while !i < n do
-        let
-          val c = String.sub (raw, !i)
-        in
-          CharBuf.pushChar (buf, if c = #"~" then #"-" else c);
-          i := !i + 1
-        end;
-      CharBuf.toString buf
-    end
+    if not (Real.isFinite r) then "0.0"
+    else
+      let
+        val p = if prec < 0 then 0 else if prec > 15 then 15 else prec
+        val raw = Real.fmt (StringCvt.FIX (SOME p)) r
+        (* SML uses ~ for negative sign; replace with - for standard Newick *)
+        val buf = CharBuf.new (String.size raw)
+        val i = ref 0
+        val n = String.size raw
+      in
+        while !i < n do
+          let
+            val c = String.sub (raw, !i)
+          in
+            CharBuf.pushChar (buf, if c = #"~" then #"-" else c);
+            i := !i + 1
+          end;
+        CharBuf.toString buf
+      end
 
   (* ---- Iterative Tree Node ID Assignment ---- *)
 
@@ -568,8 +570,9 @@ struct
                           let
                             val () = pos := !pos + 1
                             val kids = List.rev (!currentChildren)
+                            val mBeforeLbl = skipWsAndComments m0
                             val (nameOpt, supOpt, _) = readOptionalLabel true
-                            val m1 = skipWsAndComments m0
+                            val m1 = skipWsAndComments mBeforeLbl
                             val (lenOpt, m2) = readOptionalBranchLength m1
                             val nd = newNode (nameOpt, lenOpt, supOpt, m2, kids)
                           in
@@ -681,18 +684,19 @@ struct
      let
        val len = String.size text
        val acc : tree list ref = ref []
-       val pos = ref (skipTrailingNewick (lim, text, 0))
+       fun hasMore (p : int) : bool =
+         skipTrailingNewick (lim, text, p) < len
+       val pos = ref 0
      in
-       if !pos >= len then
+       if not (hasMore 0) then
          failBio (BioError.Format, "EMPTY_NEWICK", "no Newick trees found in input", NONE)
        else ();
-       while !pos < len do
+       while hasMore (!pos) do
          let
            val (t, nextPos) = parseNewickInternal (lim, text, !pos)
-           val after = skipTrailingNewick (lim, text, nextPos)
          in
            acc := t :: (!acc);
-           pos := after
+           pos := nextPos
          end;
        List.rev (!acc)
      end)
@@ -738,12 +742,35 @@ struct
         CharBuf.toString buf
       end
 
+  fun formatMetaValue (v : string) : string =
+    let
+      val n = String.size v
+      val isVector = n >= 2 andalso String.sub (v, 0) = #"{" andalso String.sub (v, n - 1) = #"}"
+      fun needsQ i =
+        if i >= n then false
+        else
+          let val c = String.sub (v, i) in
+            if c = #"," orelse c = #"=" orelse c = #"[" orelse c = #"]"
+               orelse c = #"\"" orelse c = #"'" orelse Ascii.isSpace c
+            then true
+            else needsQ (i + 1)
+          end
+      fun hasDQuote i =
+        if i >= n then false
+        else if String.sub (v, i) = #"\"" then true
+        else hasDQuote (i + 1)
+    in
+      if isVector orelse not (needsQ 0) then v
+      else if not (hasDQuote 0) then "\"" ^ v ^ "\""
+      else "'" ^ v ^ "'"
+    end
+
   fun formatMetaComment (meta : node_meta) : string =
     case meta of
       [] => ""
     | _ =>
         let
-          val parts = List.map (fn (k, v) => k ^ "=" ^ v) meta
+          val parts = List.map (fn (k, v) => k ^ "=" ^ formatMetaValue v) meta
         in
           "[&" ^ String.concatWith "," parts ^ "]"
         end
@@ -1222,7 +1249,19 @@ struct
                 else ()) toks)
            fun scanDims toks =
              List.app (fn (k, v) =>
-               if k = "NTAX" then ntaxRef := Int.fromString v else ()) (parseKeyValues toks)
+               if k = "NTAX" then
+                 let
+                   val parsed =
+                     Int.fromString v
+                     handle Overflow =>
+                       failBio (BioError.Format, "INVALID_NTAX", "NTAX integer overflow in DISTANCES block", NONE)
+                 in
+                   case parsed of
+                     SOME kVal => ntaxRef := SOME kVal
+                   | NONE =>
+                       failBio (BioError.Format, "INVALID_NTAX", "invalid NTAX '" ^ v ^ "' in DISTANCES block", NONE)
+                 end
+               else ()) (parseKeyValues toks)
          in
            while not (!done) do
              (case readWord () of
@@ -1243,10 +1282,31 @@ struct
                         | NONE =>
                             if not (List.null (!taxaRef)) then List.length (!taxaRef)
                             else failBio (BioError.Format, "MISSING_NTAX", "DISTANCES block missing NTAX", NONE)
-                      val mat = Array2.array (n, n, 0.0)
-                      val labels = Array.array (n, "")
+                      val () =
+                        if n <= 0 then
+                          failBio (BioError.Format, "INVALID_NTAX", "DISTANCES block NTAX must be > 0", NONE)
+                        else ()
                       val tri = !triangleRef
                       val diag = !diagonalRef
+                      val nInf = IntInf.fromInt n
+                      val twoInf = IntInf.fromInt 2
+                      val expectedToks =
+                        if tri = "LOWER" orelse tri = "UPPER" then
+                          if diag then IntInf.+ (nInf, IntInf.div (IntInf.* (nInf, IntInf.+ (nInf, IntInf.fromInt 1)), twoInf))
+                          else IntInf.+ (nInf, IntInf.div (IntInf.* (nInf, IntInf.- (nInf, IntInf.fromInt 1)), twoInf))
+                        else
+                          IntInf.* (nInf, IntInf.+ (nInf, IntInf.fromInt 1))
+                      val actualToks = IntInf.fromInt (List.length toks)
+                      val () =
+                        if IntInf.< (actualToks, expectedToks) then
+                          failBio (BioError.Format, "SHORT_DIST_MATRIX",
+                                   "truncated DISTANCES MATRIX for NTAX=" ^ Int.toString n, NONE)
+                        else if IntInf.> (actualToks, expectedToks) then
+                          failBio (BioError.Format, "EXTRA_DIST_TOKENS",
+                                   "extra tokens in DISTANCES MATRIX for NTAX=" ^ Int.toString n, NONE)
+                        else ()
+                      val mat = Array2.array (n, n, 0.0)
+                      val labels = Array.array (n, "")
                       fun parseNum tok =
                         case parseRealExact tok of
                           SOME r => r
@@ -1582,16 +1642,8 @@ struct
       end
     end
 
-  fun lcaInternal (idx : lca_index, leafA : string, leafB : string) : int =
+  fun lcaBySlot (idx : lca_index, u : int, v : int) : int =
     let
-      val u =
-        case StringMap.find (#leafMap idx, leafA) of
-          SOME x => x
-        | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ leafA ^ "' not found in tree", NONE)
-      val v =
-        case StringMap.find (#leafMap idx, leafB) of
-          SOME x => x
-        | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ leafB ^ "' not found in tree", NONE)
       val fA = Vector.sub (#firstOcc idx, u)
       val fB = Vector.sub (#firstOcc idx, v)
       val (l, r) = if fA <= fB then (fA, fB) else (fB, fA)
@@ -1605,6 +1657,20 @@ struct
         if Vector.sub (#eulerDepth idx, i1) <= Vector.sub (#eulerDepth idx, i2) then i1 else i2
     in
       Vector.sub (#eulerNode idx, bestTourIdx)
+    end
+
+  fun lcaInternal (idx : lca_index, leafA : string, leafB : string) : int =
+    let
+      val u =
+        case StringMap.find (#leafMap idx, leafA) of
+          SOME x => x
+        | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ leafA ^ "' not found in tree", NONE)
+      val v =
+        case StringMap.find (#leafMap idx, leafB) of
+          SOME x => x
+        | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ leafB ^ "' not found in tree", NONE)
+    in
+      lcaBySlot (idx, u, v)
     end
 
   fun lca (idx : lca_index, leafA : string, leafB : string) : int =
@@ -1653,7 +1719,7 @@ struct
         case StringMap.find (#leafMap idx, leafB) of
           SOME x => x
         | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ leafB ^ "' not found in tree", NONE)
-      val w = lcaInternal (idx, leafA, leafB)
+      val w = lcaBySlot (idx, u, v)
     in
       Vector.sub (distVec, u) + Vector.sub (distVec, v) - 2.0 * Vector.sub (distVec, w)
     end
@@ -1671,20 +1737,32 @@ struct
           case StringMap.find (#leafMap idx, nm) of
             SOME x => x
           | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ nm ^ "' not found", NONE)) labVec
-      val mat = Tensor.tabulate TensorDtype.f64 ([m, m], fn [i, j] =>
-        if i = j then 0.0
+      val matArr = Array2.array (m, m, 0.0)
+      fun fillI i =
+        if i >= m then ()
         else
           let
             val u = Vector.sub (tipNodes, i)
-            val v = Vector.sub (tipNodes, j)
-            val li = Vector.sub (labVec, i)
-            val lj = Vector.sub (labVec, j)
-            val w = lcaInternal (idx, li, lj)
-            val d = Vector.sub (distVec, u) + Vector.sub (distVec, v) - 2.0 * Vector.sub (distVec, w)
+            val du = Vector.sub (distVec, u)
+            fun fillJ j =
+              if j >= m then ()
+              else
+                let
+                  val v = Vector.sub (tipNodes, j)
+                  val w = lcaBySlot (idx, u, v)
+                  val d0 = du + Vector.sub (distVec, v) - 2.0 * Vector.sub (distVec, w)
+                  val d = if d0 < 0.0 then 0.0 else d0
+                in
+                  Array2.update (matArr, i, j, d);
+                  Array2.update (matArr, j, i, d);
+                  fillJ (j + 1)
+                end
           in
-            if d < 0.0 then 0.0 else d
+            fillJ (i + 1);
+            fillI (i + 1)
           end
-        | _ => 0.0)
+      val () = fillI 0
+      val mat = Tensor.tabulate TensorDtype.f64 ([m, m], fn [i, j] => Array2.sub (matArr, i, j) | _ => 0.0)
     in
       {labels = labVec, matrix = mat}
     end

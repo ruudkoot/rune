@@ -194,7 +194,46 @@ struct
           maxCandidates = 8, breakOnUnreachable = true, respectTurnRestrictions = true
         } trace));
       raises ("non-finite trace coord raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
-        ignore (GM.matchCoords net GM.defaultOptions (Vector.fromList [G.xy (0.0 / 0.0, 0.0)])))
+        ignore (GM.matchCoords net GM.defaultOptions (Vector.fromList [G.xy (0.0 / 0.0, 0.0)])));
+      raises ("non-positive betaMeters raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+        ignore (GM.matchCoords net {
+          sigmaZMeters = 4.07, betaMeters = 0.0, candidateRadiusMeters = 50.0,
+          maxCandidates = 8, breakOnUnreachable = true, respectTurnRestrictions = true
+        } trace));
+      raises ("NaN sigmaZMeters raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+        ignore (GM.matchCoords net {
+          sigmaZMeters = 0.0 / 0.0, betaMeters = 6.0, candidateRadiusMeters = 50.0,
+          maxCandidates = 8, breakOnUnreachable = true, respectTurnRestrictions = true
+        } trace))
+    end
+
+  fun testLongTraceLogSpaceNoUnderflowAndBridge () =
+    let
+      (* 250-point GPS trace verifies log-space Viterbi avoids floating-point underflow to 0.0/-inf *)
+      val r1 = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (0.10, 0.0)])
+      val r2 = G.lineString (Vector.fromList [G.xy (0.0, 0.05), G.xy (0.01, 0.05)]) (* disconnected *)
+      val net = GN.fromGeoms [(r1, GN.defaultEdgeAttrs), (r2, GN.defaultEdgeAttrs)]
+      val longTrace = Vector.tabulate (250, fn i =>
+        G.xy (0.0002 + Real.fromInt i * 0.00039, 0.00002))
+      val resLong = GM.matchCoords net GM.defaultOptions longTrace
+
+      (* Bridge disconnected components when breakOnUnreachable = false *)
+      val bridgeOpts : GM.match_options = {
+        sigmaZMeters = 5.0, betaMeters = 6.0, candidateRadiusMeters = 50.0,
+        maxCandidates = 8, breakOnUnreachable = false, respectTurnRestrictions = true
+      }
+      val bridgeTrace = Vector.fromList [G.xy (0.002, 0.0), G.xy (0.002, 0.05)]
+      val resBridge = GM.matchCoords net bridgeOpts bridgeTrace
+    in
+      check ("250-point trace has 1 segment, 0 unmatched, finite negative logProbability",
+        List.null (#unmatchedIndices resLong)
+        andalso length (#segments resLong) = 1
+        andalso Real.isFinite (#logProbability resLong)
+        andalso #logProbability resLong < 0.0);
+      check ("breakOnUnreachable=false bridges disconnected roads into 1 segment with both endpoints",
+        case #segments resBridge of
+          [seg] => length (#points seg) = 2 andalso length (#edges seg) = 2 andalso length (#nodes seg) = 4
+        | _ => false)
     end
 
   val tests =
@@ -202,7 +241,8 @@ struct
       [Test.it "noisy-gpx-trace-recovery" testNoisyGpxTraceRecovery,
        Test.it "parallel-roads-ambiguity" testParallelRoadsAmbiguity,
        Test.it "bridge-overpass-ambiguity" testBridgeOverpassAmbiguity,
-       Test.it "break-on-unreachable-and-errors" testBreakOnUnreachableAndErrors]
+       Test.it "break-on-unreachable-and-errors" testBreakOnUnreachableAndErrors,
+       Test.it "long-trace-log-space-and-bridge" testLongTraceLogSpaceNoUnderflowAndBridge]
 end
 
 structure GisMapMatchMain = Main (struct val name = "gis/network/map_match" val tests = GisMapMatchTests.tests end)

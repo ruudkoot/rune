@@ -1,6 +1,8 @@
-(* Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for
-   `NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for
-   `NlpEval.classification_report`, activated upon `rune-repl --library nlp`.
+(* Display-only REPL configuration and pretty-printing hooks for NLP values.
+
+   Installs `Compiler.addPrettyPrinter` hooks for `NlpDoc.t` and `NlpParse.tree`,
+   plus Wadler-Lindig formatters for `NlpEval.classification_report`, activated
+   upon `rune-repl --library nlp`.
 
    Area: Machine learning and NLP
 

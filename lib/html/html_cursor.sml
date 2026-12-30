@@ -291,11 +291,51 @@ struct
 
   fun descendantsOrSelf (c : cursor) : cursor list =
     let
-      fun go (cur, accRev) =
-        List.foldl (fn (ch, a) => go (ch, a)) (cur :: accRev) (children cur)
+      fun go ([], accRev) = List.rev accRev
+        | go (cur :: stack, accRev) =
+            let
+              val stack1 =
+                case nextSibling cur of
+                    SOME ns => ns :: stack
+                  | NONE => stack
+              val stack2 =
+                case firstChild cur of
+                    SOME fc => fc :: stack1
+                  | NONE => stack1
+            in
+              go (stack2, cur :: accRev)
+            end
     in
-      List.rev (go (c, []))
+      case firstChild c of
+          NONE => [c]
+        | SOME fc => go ([fc], [c])
     end
+
+  fun findFirstInSubtree (pred : cursor -> bool) (c : cursor) : cursor option =
+    if pred c then SOME c
+    else
+      let
+        fun go [] = NONE
+          | go (cur :: stack) =
+              if pred cur then SOME cur
+              else
+                let
+                  val stack1 =
+                    case nextSibling cur of
+                        SOME ns => ns :: stack
+                      | NONE => stack
+                  val stack2 =
+                    case firstChild cur of
+                        SOME fc => fc :: stack1
+                      | NONE => stack1
+                in
+                  go stack2
+                end
+      in
+        case firstChild c of
+            NONE => NONE
+          | SOME fc => go [fc]
+      end
 
   fun descendants (c : cursor) : cursor list =
     case descendantsOrSelf c of
@@ -348,18 +388,18 @@ struct
     let
       val chain = elementChainTopDown c
       fun step (el : Html.element, acc) =
-        case Html.getAttr (el, "lang") of
-          SOME "" => NONE
-        | SOME v => SOME v
-        | NONE =>
-            (case Html.getAttrNs (el, Html.XmlNs, "lang") of
-               SOME "" => NONE
-             | SOME v => SOME v
-             | NONE =>
-                 (case Html.getAttr (el, "xml:lang") of
-                    SOME "" => NONE
-                  | SOME v => SOME v
-                  | NONE => acc))
+        case Html.getAttrNs (el, Html.XmlNs, "lang") of
+            SOME "" => NONE
+          | SOME v => SOME v
+          | NONE =>
+              (case Html.getAttr (el, "lang") of
+                   SOME "" => NONE
+                 | SOME v => SOME v
+                 | NONE =>
+                     (case Html.getAttr (el, "xml:lang") of
+                          SOME "" => NONE
+                        | SOME v => SOME v
+                        | NONE => acc))
     in
       List.foldl step NONE chain
     end
@@ -369,9 +409,12 @@ struct
       val chain = elementChainTopDown c
       fun step (el : Html.element, acc) =
         case Html.getAttr (el, "dir") of
-          SOME "" => acc
-        | SOME v => SOME (HtmlTables.lowerStr v)
-        | NONE => acc
+            SOME v =>
+              let val lv = HtmlTables.lowerStr v in
+                if lv = "ltr" orelse lv = "rtl" orelse lv = "auto" then SOME lv
+                else acc
+              end
+          | NONE => acc
     in
       List.foldl step NONE chain
     end
@@ -382,26 +425,19 @@ struct
   fun findDocBaseHref (c : cursor) : string option =
     let
       val r = root c
-      fun checkBase el =
-        if #ns el = Html.HtmlNs andalso #tag el = "base" then
-          Html.getAttr (el, "href")
-        else
-          NONE
-      fun search [] = NONE
-        | search (cur :: rest) =
-            case currentElement cur of
-              SOME el =>
-                (case checkBase el of
-                   SOME href => SOME href
-                 | NONE => search rest)
-            | NONE => search rest
+      fun isBaseWithHref cur =
+        case currentElement cur of
+            SOME el =>
+              #ns el = Html.HtmlNs andalso #tag el = "base"
+              andalso Option.isSome (Html.getAttr (el, "href"))
+          | NONE => false
     in
-      case currentElement r of
-        SOME el =>
-          (case checkBase el of
-             SOME href => SOME href
-           | NONE => search (descendants r))
-      | NONE => NONE
+      case findFirstInSubtree isBaseWithHref r of
+          SOME cur =>
+            (case currentElement cur of
+                 SOME el => Html.getAttr (el, "href")
+               | NONE => NONE)
+        | NONE => NONE
     end
 
   fun baseUri (c : cursor) : Uri.t option =
@@ -467,20 +503,19 @@ struct
                 handle Uri.InvalidUri _ => NONE))
 
   fun findById (doc : Html.document, idStr : string) : cursor option =
-    case fromDocument doc of
-      NONE => NONE
-    | SOME r =>
-        let
-          fun matches cur =
-            case currentElement cur of
-              SOME el => Html.getAttr (el, "id") = SOME idStr
-            | NONE => false
-        in
-          if matches r then
-            SOME r
-          else
-            List.find matches (descendants r)
-        end
+    if idStr = "" then NONE
+    else
+      case fromDocument doc of
+          NONE => NONE
+        | SOME r =>
+            let
+              fun matches cur =
+                case currentElement cur of
+                    SOME el => Html.getAttr (el, "id") = SOME idStr
+                  | NONE => false
+            in
+              findFirstInSubtree matches r
+            end
 
   fun replace (n : Html.node) (c : cursor) : cursor =
     {docContext = #docContext c, focus = n, crumbs = #crumbs c}

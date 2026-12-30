@@ -79,7 +79,7 @@ struct
             val checkArr = ref (Array.array (initCap, ~1))
             val cap = ref initCap
             val maxUsed = ref 0
-            val minFree = ref 1
+            val nextCheckPos = ref 1
 
             fun ensureCap (needed : int) : unit =
               if needed < !cap then ()
@@ -100,19 +100,12 @@ struct
 
             val () = Array.update (!checkArr, 0, 0)
 
-            fun advanceMinFree () : unit =
-              let
-                val c = !cap
-                val chk = !checkArr
-              in
-                while !minFree < c andalso Array.sub (chk, !minFree) <> ~1 do
-                  minFree := !minFree + 1
-              end
-
             fun findBase (codes : int list) : int =
               let
                 val firstCode = hd codes
                 val maxCode = List.foldl Int.max firstCode codes
+                val startCand = Int.max (!nextCheckPos, firstCode + 1)
+                val startedAtNext = (startCand = !nextCheckPos)
                 fun fits b =
                   let
                     val () = ensureCap (b + maxCode)
@@ -123,18 +116,34 @@ struct
                   in
                     allFree codes
                   end
-                fun search cand =
+                fun search (cand, sawFree, nonzero) =
                   let
                     val () = ensureCap cand
                   in
-                    if Array.sub (!checkArr, cand) = ~1 andalso fits (cand - firstCode) then
-                      cand - firstCode
+                    if Array.sub (!checkArr, cand) <> ~1 then
+                      search (cand + 1, sawFree, nonzero + 1)
                     else
-                      search (cand + 1)
+                      let
+                        val () =
+                          if not sawFree andalso startedAtNext then
+                            nextCheckPos := cand
+                          else ()
+                      in
+                        if fits (cand - firstCode) then
+                          let
+                            val span = cand - startCand + 1
+                          in
+                            if span > 0 andalso nonzero * 20 >= span * 19 then
+                              nextCheckPos := Int.max (!nextCheckPos, cand)
+                            else ();
+                            cand - firstCode
+                          end
+                        else
+                          search (cand + 1, true, nonzero)
+                      end
                   end
               in
-                advanceMinFree ();
-                search (Int.max (!minFree, firstCode + 1))
+                search (startCand, false, 0)
               end
 
             fun insertNode (nodeIdx : int, Node {value, children}) : unit =
@@ -262,18 +271,31 @@ struct
         val base = #base t
         val check = #check t
         val len = Vector.length base
+        val lenW =
+          Word32.fromInt (Int32.toInt (Int32.fromInt len))
+          handle Overflow =>
+            NlpError.fail (NlpError.Format, "DaTrie length exceeds 32-bit binary format")
+        val cntW =
+          Word32.fromInt (Int32.toInt (Int32.fromInt (#count t)))
+          handle Overflow =>
+            NlpError.fail (NlpError.Format, "DaTrie count exceeds 32-bit binary format")
+        fun toW32 (x : int) : Word32.word =
+          Binary.int32ToWord32 (Int32.fromInt x)
+          handle Overflow =>
+            NlpError.fail (NlpError.Format, "DaTrie entry exceeds 32-bit binary format")
         val buf = ByteBuf.new (12 + len * 8)
       in
         ByteBuf.pushFourcc (buf, "DAT1");
-        ByteBuf.pushU32LE (buf, Word32.fromInt len);
-        ByteBuf.pushU32LE (buf, Word32.fromInt (#count t));
-        Vector.app (fn x => ByteBuf.pushU32LE (buf, Binary.int32ToWord32 (Int32.fromInt x))) base;
-        Vector.app (fn x => ByteBuf.pushU32LE (buf, Binary.int32ToWord32 (Int32.fromInt x))) check;
+        ByteBuf.pushU32LE (buf, lenW);
+        ByteBuf.pushU32LE (buf, cntW);
+        Vector.app (fn x => ByteBuf.pushU32LE (buf, toW32 x)) base;
+        Vector.app (fn x => ByteBuf.pushU32LE (buf, toW32 x)) check;
         ByteBuf.toVector buf
       end
 
     fun deserialize (lim : NlpLimits.t) (bytes : Word8Vector.vector) : t =
       let
+        val () = NlpLimits.validate lim
         val totalBytes = Word8Vector.length bytes
         val () =
           if totalBytes < 12 then
@@ -752,9 +774,9 @@ struct
                     raw
                 fun uniq ([], acc) = List.rev acc
                   | uniq ([x], acc) = List.rev (x :: acc)
-                  | uniq ((v1, f1) :: (rest as (v2, _) :: _), acc) =
-                      if cmpIntVec (v1, v2) = EQUAL then uniq (rest, acc)
-                      else uniq (rest, (v1, f1) :: acc)
+                  | uniq ((v1, f1) :: (v2, f2) :: rest, acc) =
+                      if cmpIntVec (v1, v2) = EQUAL then uniq ((v1, f1) :: rest, acc)
+                      else uniq ((v2, f2) :: rest, (v1, f1) :: acc)
               in
                 uniq (byVec, [])
               end

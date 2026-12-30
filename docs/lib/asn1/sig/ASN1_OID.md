@@ -21,9 +21,11 @@ structure Asn1Oid :> ASN1_OID
 | --- | --- | --- |
 | [`Asn1Oid`](../str/Asn1Oid.md) |  | [lib/asn1/asn1\_oid.sml](../../../../lib/asn1/asn1_oid.sml) |
 
-Validated ITU-T X.680 OBJECT IDENTIFIER and RELATIVE-OID values with
-arbitrary-precision [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) arcs, strict minimal X.690 base-128 VLQ
-codecs, ASN.1 brace notation, and an extensible well-known OID name registry.
+Validated ITU-T X.680 `OBJECT IDENTIFIER` and `RELATIVE-OID` codecs.
+
+Uses arbitrary-precision [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) arcs with strict minimal X.690
+base-128 VLQ codecs, ASN.1 brace notation, and an extensible well-known OID
+name registry.
 
 ## Contents
 

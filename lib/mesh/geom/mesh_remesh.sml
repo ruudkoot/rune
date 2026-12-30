@@ -106,6 +106,34 @@ struct
     z = RealVector.sub (vec, 3 * i + 2)
   }
 
+  (* Scale-invariant triangle unit-edge cross product: normSq = sin^2(theta) in [0, 1]
+     across all scales without overflow or underflow. *)
+  fun triUnitCross (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3) : Geom3d.vec3 * real =
+    let
+      val u1 = Geom3d.normalize3 (Geom3d.diff3 (b, a))
+      val u2 = Geom3d.normalize3 (Geom3d.diff3 (c, a))
+      val cr = Geom3d.cross3 (u1, u2)
+    in
+      (cr, Geom3d.normSq3 cr)
+    end
+
+  (* Overflow-safe exponential growth guard for subdivision levels against `MeshLimits.default`. *)
+  fun checkMulGrowth (code : string, what : string, initCount : int, factor : int, levels : int, cap : int) : unit =
+    if initCount <= 0 orelse levels <= 0 then ()
+    else
+      let
+        val capInf = IntInf.fromInt cap
+        val facInf = IntInf.fromInt factor
+        fun step (k, cur) =
+          if cur > capInf then
+            MeshError.fail (MeshError.LimitExceeded, code,
+              what ^ " after subdivision exceeds MeshLimits.default (" ^ Int.toString cap ^ ")")
+          else if k >= levels then ()
+          else step (k + 1, IntInf.* (cur, facInf))
+      in
+        step (0, IntInf.fromInt initCount)
+      end
+
   fun maybeRecomputeNormals (origMesh : Mesh.t, newMesh : Mesh.t) : Mesh.t =
     case Mesh.normals origMesh of
       NONE => newMesh
@@ -224,7 +252,22 @@ struct
       else
         let
           val raw = Mesh.toRaw m
-          val posArr = RealArray.tabulate (3 * vCount, fn i => RealVector.sub (#positions raw, i))
+          (* Center vertex coordinates around the bounding-box midpoint to eliminate
+             catastrophic cancellation in QEM quadrics on far-from-origin meshes. *)
+          val (centX, centY, centZ) =
+            case Mesh.bounds m of
+              Geom3d.EmptyBox3 => (0.0, 0.0, 0.0)
+            | Geom3d.Box3 b =>
+                (0.5 * (#minX b + #maxX b),
+                 0.5 * (#minY b + #maxY b),
+                 0.5 * (#minZ b + #maxZ b))
+          val posArr = RealArray.tabulate (3 * vCount, fn i =>
+            let
+              val c = i mod 3
+              val off = if c = 0 then centX else if c = 1 then centY else centZ
+            in
+              RealVector.sub (#positions raw, i) - off
+            end)
           val normArrOpt =
             if #preserveAttributes opts then
               Option.map (fn rv => RealArray.tabulate (3 * vCount, fn i => RealVector.sub (rv, i))) (#normals raw)
@@ -344,7 +387,7 @@ struct
               RealArray.vector arr
             end
 
-          fun writeVertexVec (u : int, target : RealVector.vector, pu : Geom3d.point3, pv : Geom3d.point3) : unit =
+          fun writeVertexVec (u : int, target : RealVector.vector) : unit =
             let
               val newP = {
                 x = RealVector.sub (target, 0),
@@ -389,25 +432,6 @@ struct
                     off := !off + 4
                   end
                 else ()
-              (* Interpolate UV1 if present and dim didn't track it directly *)
-              val () =
-                case uv1ArrOpt of
-                  NONE => ()
-                | SOME u1a =>
-                    let
-                      val d = Geom3d.diff3 (pv, pu)
-                      val d2 = Geom3d.normSq3 d
-                      val t =
-                        if d2 <= 1.0e~24 then 0.5
-                        else clampReal (0.0, 1.0, Geom3d.dot3 (Geom3d.diff3 (newP, pu), d) / d2)
-                      val a0 = RealArray.sub (u1a, 2 * u)
-                      val a1 = RealArray.sub (u1a, 2 * u + 1)
-                      (* Note: target u's uv1 is blended during collapse before v dies *)
-                    in
-                      RealArray.update (u1a, 2 * u, a0);
-                      RealArray.update (u1a, 2 * u + 1, a1);
-                      ignore t
-                    end
             in
               ()
             end
@@ -460,15 +484,15 @@ struct
                   val p0 = ptFromArr (posArr, i0)
                   val p1 = ptFromArr (posArr, i1)
                   val p2 = ptFromArr (posArr, i2)
-                  val n = Geom3d.triangleNormal3 (p0, p1, p2)
-                  val len = Geom3d.norm3 n
+                  val (cr, sinSq) = triUnitCross (p0, p1, p2)
                 in
-                  if len <= 1.0e~15 then ()
+                  if sinSq <= 1.0e~24 then ()
                   else
                     let
-                      val nx = #dx n / len
-                      val ny = #dy n / len
-                      val nz = #dz n / len
+                      val nUnit = Geom3d.normalize3 cr
+                      val nx = #dx nUnit
+                      val ny = #dy nUnit
+                      val nz = #dz nUnit
                       val d = ~(nx * #x p0 + ny * #y p0 + nz * #z p0)
                     in
                       addPlaneQuadric3 (i0, 1.0, nx, ny, nz, d);
@@ -489,12 +513,13 @@ struct
                     in loop (0, 0.0) end
                   val n1Sq = normSqArr d1
                 in
-                  if n1Sq <= 1.0e~24 then ()
+                  if n1Sq <= 0.0 then ()
                   else
                     let
                       val inv1 = 1.0 / Math.sqrt n1Sq
                       val e1 = Array.tabulate (dim, fn k => Array.sub (d1, k) * inv1)
                       val d2 = Array.tabulate (dim, fn k => RealVector.sub (r, k) - RealVector.sub (p, k))
+                      val origN2Sq = normSqArr d2
                       val proj =
                         let
                           fun loop (k, s) =
@@ -509,7 +534,7 @@ struct
                         in loop 0 end
                       val n2Sq = normSqArr d2
                     in
-                      if n2Sq <= 1.0e~24 then ()
+                      if origN2Sq <= 0.0 orelse n2Sq <= 1.0e~24 * origN2Sq then ()
                       else
                         let
                           val inv2 = 1.0 / Math.sqrt n2Sq
@@ -851,16 +876,14 @@ struct
                             val pa = ptFromArr (posArr, a)
                             val pb = ptFromArr (posArr, b)
                             val pc = ptFromArr (posArr, c)
-                            val nOld = Geom3d.triangleNormal3 (pa, pb, pc)
-                            val oldSq = Geom3d.normSq3 nOld
+                            val (nOld, oldSinSq) = triUnitCross (pa, pb, pc)
                             val pa' = if a = w then newPos else pa
                             val pb' = if b = w then newPos else pb
                             val pc' = if c = w then newPos else pc
-                            val nNew = Geom3d.triangleNormal3 (pa', pb', pc')
-                            val newSq = Geom3d.normSq3 nNew
+                            val (nNew, newSinSq) = triUnitCross (pa', pb', pc')
                           in
-                            if oldSq <= 1.0e~24 then true
-                            else newSq > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0
+                            if oldSinSq <= 1.0e~24 then true
+                            else newSinSq > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0
                           end
                       end) (Array.sub (vTris, w))
               in
@@ -897,8 +920,9 @@ struct
                         }
                         val jumpDist = Geom3d.dist3 (xp, midP)
                       in
-                        if jumpDist <= 2.5 * Real.max (edgeLen, 1.0e~6) then
-                          (evalSumQuadric (u, v, xStar), xStar) :: fallbacks
+                        if edgeLen > 0.0 andalso jumpDist <= 2.5 * edgeLen then
+                          ListSort.sort (fn ((e1, _), (e2, _)) => Real.compare (e1, e2))
+                            ((evalSumQuadric (u, v, xStar), xStar) :: fallbacks)
                         else fallbacks
                       end
                 fun pickFirst [] = NONE
@@ -979,7 +1003,7 @@ struct
                       val d = Geom3d.diff3 (pv, pu)
                       val d2 = Geom3d.normSq3 d
                       val t =
-                        if d2 <= 1.0e~24 then 0.5
+                        if d2 <= 0.0 then 0.5
                         else clampReal (0.0, 1.0, Geom3d.dot3 (Geom3d.diff3 (newP, pu), d) / d2)
                       val a0 = RealArray.sub (u1a, 2 * u)
                       val a1 = RealArray.sub (u1a, 2 * u + 1)
@@ -989,7 +1013,7 @@ struct
                       RealArray.update (u1a, 2 * u, a0 + t * (b0 - a0));
                       RealArray.update (u1a, 2 * u + 1, a1 + t * (b1 - a1))
                     end
-              val () = writeVertexVec (u, target, pu, pv)
+              val () = writeVertexVec (u, target)
               val () = addQuadrics (u, v)
 
               val trisV = filterAliveTris v
@@ -1139,7 +1163,16 @@ struct
                   RealArray.sub (arr, ov * stride + c)
                 end)) arrOpt
 
-          val outPositions = valOf (gatherChannel (SOME posArr, 3))
+          val outPositions =
+            RealVector.tabulate (outV * 3, fn i =>
+              let
+                val nv = i div 3
+                val c = i mod 3
+                val ov = Array.sub (oldOfNew, nv)
+                val off = if c = 0 then centX else if c = 1 then centY else centZ
+              in
+                RealArray.sub (posArr, ov * 3 + c) + off
+              end)
           val outNorms = gatherChannel (normArrOpt, 3)
           val outUv0 = gatherChannel (uv0ArrOpt, 2)
           val outUv1 = gatherChannel (uv1ArrOpt, 2)
@@ -1203,6 +1236,8 @@ struct
       val raw = Mesh.toRaw m
       val vCount = Mesh.vertexCount m
       val tCount = Mesh.triangleCount m
+      val () = MeshLimits.checkTriangles (MeshLimits.default, 4 * tCount)
+      val maxVerts = #maxVertices MeshLimits.default
       val pos = #positions raw
       val idxs = #indices raw
       val edgeMap : int IntPairTable.table = IntPairTable.new (Int.max (16, 3 * tCount))
@@ -1237,6 +1272,12 @@ struct
           | NONE =>
               let
                 val v = !nextV
+                val () =
+                  if v >= maxVerts then
+                    MeshError.fail (MeshError.LimitExceeded, "REMESH_SUBDIV_LIMIT",
+                      "midpoint subdivision vertex count exceeds MeshLimits.default ("
+                      ^ Int.toString maxVerts ^ ")")
+                  else ()
                 val () = nextV := v + 1
                 val () = IntPairTable.insert (edgeMap, key, v)
                 fun pushAvg (d, stride) =
@@ -1331,6 +1372,8 @@ struct
     let
       val () = checkNonNegInt ("REMESH_NEG_LEVELS", "levels", levels)
       val () = Mesh.validate m
+      val () = checkMulGrowth ("REMESH_SUBDIV_LIMIT", "triangle count",
+                 Mesh.triangleCount m, 4, levels, #maxTriangles MeshLimits.default)
       fun loop (k, cur) =
         if k >= levels orelse Mesh.isEmpty cur then cur
         else loop (k + 1, midpointStep cur)
@@ -1346,6 +1389,8 @@ struct
       val eCount = HalfEdge.edgeCount he
       val fCount = HalfEdge.faceCount he
       val outV = vCount + eCount
+      val () = MeshLimits.checkVertices (MeshLimits.default, outV)
+      val () = MeshLimits.checkTriangles (MeshLimits.default, 4 * fCount)
       val posArr = RealArray.array (3 * outV, 0.0)
 
       val raw = Mesh.toRaw m
@@ -1365,11 +1410,10 @@ struct
                   let
                     val outs = HalfEdge.vertexOutgoing (he, v)
                   in
-                    case outs of
-                      [] => pv
-                    | _ =>
+                    case List.find (fn h => HalfEdge.isBoundaryHalfEdge (he, h)) outs of
+                      NONE => pv
+                    | SOME hBndOut =>
                         let
-                          val hBndOut = List.last outs
                           val hBndIn = HalfEdge.prev (he, hBndOut)
                           val qNext = HalfEdge.position (he, HalfEdge.target (he, hBndOut))
                           val qPrev = HalfEdge.position (he, HalfEdge.origin (he, hBndIn))
@@ -1519,6 +1563,8 @@ struct
     let
       val () = checkNonNegInt ("REMESH_NEG_LEVELS", "levels", levels)
       val () = Mesh.validate m
+      val () = checkMulGrowth ("REMESH_SUBDIV_LIMIT", "triangle count",
+                 Mesh.triangleCount m, 4, levels, #maxTriangles MeshLimits.default)
       fun loop (k, cur) =
         if k >= levels orelse Mesh.isEmpty cur then cur
         else loop (k + 1, loopStep preserveBoundary cur)
@@ -1535,6 +1581,9 @@ struct
       val eCount = HalfEdge.edgeCount he
       val fCount = HalfEdge.faceCount he
       val outV = vCount + eCount + fCount
+      val cornerTotal = PolyMesh.cornerCount pm
+      val () = MeshLimits.checkVertices (MeshLimits.default, outV)
+      val () = MeshLimits.checkPolygons (MeshLimits.default, cornerTotal)
       val posArr = RealArray.array (3 * outV, 0.0)
 
       (* 1. Face points F_f at indices vCount + eCount + f *)
@@ -1596,11 +1645,10 @@ struct
                 else
                   let val outs = HalfEdge.vertexOutgoing (he, v)
                   in
-                    case outs of
-                      [] => pv
-                    | _ =>
+                    case List.find (fn h => HalfEdge.isBoundaryHalfEdge (he, h)) outs of
+                      NONE => pv
+                    | SOME hBndOut =>
                         let
-                          val hBndOut = List.last outs
                           val hBndIn = HalfEdge.prev (he, hBndOut)
                           val qNext = HalfEdge.position (he, HalfEdge.target (he, hBndOut))
                           val qPrev = HalfEdge.position (he, HalfEdge.origin (he, hBndIn))
@@ -1657,10 +1705,10 @@ struct
       val () = updateOrigVerts 0
 
       (* 4. Build subdivided pure-quad faces and optional corner UVs *)
-      val cornerTotal = PolyMesh.cornerCount pm
       val outFaceOffs = Array.array (cornerTotal + 1, 0)
       val outFacePos = Array.array (4 * cornerTotal, 0)
       val outMatOpt = Option.map (fn _ => Array.array (cornerTotal, 0)) (#faceMaterialIds raw)
+      val outSgOpt = Option.map (fn _ => Array.array (cornerTotal, 0)) (#faceSmoothingGroups raw)
 
       (* Preserve UV coordinates per corner cleanly when present *)
       val uvInfo =
@@ -1693,6 +1741,7 @@ struct
             val fvIdx = vCount + eCount + f
             val cBase = Vector.sub (origOffs, f)
             val matIdOpt = Option.map (fn fm => Vector.sub (fm, f)) (#faceMaterialIds raw)
+            val sgIdOpt = Option.map (fn sg => Vector.sub (sg, f)) (#faceSmoothingGroups raw)
             val fCenterUvIdx =
               case uvInfo of
                 NONE => ~1
@@ -1745,6 +1794,9 @@ struct
                   (case (outMatOpt, matIdOpt) of
                      (SOME dst, SOME mid) => Array.update (dst, qIdx, mid)
                    | _ => ());
+                  (case (outSgOpt, sgIdOpt) of
+                     (SOME dst, SOME sg) => Array.update (dst, qIdx, sg)
+                   | _ => ());
                   (case uvInfo of
                      NONE => ()
                    | SOME (_, ftVec, _, _, outFaceUv) =>
@@ -1786,13 +1838,18 @@ struct
         faceTexcoords = outFaceTexcoords,
         faceColors = NONE,
         faceMaterialIds = Option.map Array.vector outMatOpt,
-        faceSmoothingGroups = #faceSmoothingGroups raw
+        faceSmoothingGroups = Option.map Array.vector outSgOpt
       }
     end
 
   fun subdivideCatmullClark {levels : int, preserveBoundary : bool} (pm : PolyMesh.t) : PolyMesh.t =
     let
       val () = checkNonNegInt ("REMESH_NEG_LEVELS", "levels", levels)
+      val () =
+        if levels >= 1 andalso PolyMesh.faceCount pm > 0 then
+          checkMulGrowth ("REMESH_SUBDIV_LIMIT", "polygon count",
+            PolyMesh.cornerCount pm, 4, levels - 1, #maxPolygons MeshLimits.default)
+        else ()
       fun loop (k, cur) =
         if k >= levels orelse PolyMesh.faceCount cur = 0 then cur
         else loop (k + 1, catmullClarkStep preserveBoundary cur)
@@ -1809,6 +1866,8 @@ struct
       val eCount = HalfEdge.edgeCount he
       val fCount = HalfEdge.faceCount he
       val outV = vCount + fCount
+      val () = MeshLimits.checkVertices (MeshLimits.default, outV)
+      val () = MeshLimits.checkTriangles (MeshLimits.default, 3 * fCount)
       val posArr = RealArray.array (3 * outV, 0.0)
       val uv0Opt = #texcoords0 raw
       val uv0OutOpt = Option.map (fn _ => RealArray.array (2 * outV, 0.0)) uv0Opt
@@ -1944,6 +2003,8 @@ struct
     let
       val () = checkNonNegInt ("REMESH_NEG_LEVELS", "levels", levels)
       val () = Mesh.validate m
+      val () = checkMulGrowth ("REMESH_SUBDIV_LIMIT", "triangle count",
+                 Mesh.triangleCount m, 3, levels, #maxTriangles MeshLimits.default)
       fun loop (k, cur) =
         if k >= levels orelse Mesh.isEmpty cur then cur
         else loop (k + 1, sqrt3Step cur)
@@ -1968,6 +2029,43 @@ struct
       if #iterations opts = 0 orelse Mesh.isEmpty m then m
       else
         let
+          (* Pre-allocation DoS guard: reject tiny targetEdgeLength that would explode
+             vertex/triangle counts beyond `MeshLimits.default` before building MutHE. *)
+          val lTargetInit = #targetEdgeLength opts
+          val lHighInit = (4.0 / 3.0) * lTargetInit
+          val () =
+            let
+              val tcInit = Mesh.triangleCount m
+              fun scan (f, areaAcc, maxE) =
+                if f >= tcInit then (areaAcc, maxE)
+                else
+                  let
+                    val (p0, p1, p2) = Mesh.trianglePositions (m, f)
+                    val a = Geom3d.triangleArea3 (p0, p1, p2)
+                    val e01 = Geom3d.dist3 (p0, p1)
+                    val e12 = Geom3d.dist3 (p1, p2)
+                    val e20 = Geom3d.dist3 (p2, p0)
+                    val mE = Real.max (maxE, Real.max (e01, Real.max (e12, e20)))
+                  in
+                    scan (f + 1, areaAcc + a, mE)
+                  end
+              val (totalArea, maxEdgeLen) = scan (0, 0.0, 0.0)
+              val estTris =
+                if totalArea <= 0.0 then 0.0
+                else
+                  let val r = Math.sqrt totalArea / lTargetInit
+                  in (r * r) / 0.4330127018922193 end
+              val estSplits = maxEdgeLen / lHighInit
+              val maxTrisF = Real.fromInt (#maxTriangles MeshLimits.default)
+              val maxVertsF = Real.fromInt (#maxVertices MeshLimits.default)
+            in
+              if not (Real.isFinite estTris) orelse estTris > maxTrisF
+                 orelse not (Real.isFinite estSplits) orelse estSplits > maxVertsF
+              then
+                MeshError.fail (MeshError.LimitExceeded, "REMESH_TARGET_TOO_SMALL",
+                  "remeshIsotropic targetEdgeLength would exceed MeshLimits.default")
+              else ()
+            end
           val heInit = HalfEdge.fromMesh m
           val bvhOpt =
             if #reproject opts then SOME (MeshBvh.build MeshBvh.defaultMode m)
@@ -2399,19 +2497,17 @@ struct
                             val pa = getPos a
                             val pb = getPos b
                             val pc = getPos c
-                            val nOld = Geom3d.triangleNormal3 (pa, pb, pc)
-                            val oldSq = Geom3d.normSq3 nOld
+                            val (nOld, oldSinSq) = triUnitCross (pa, pb, pc)
                             val pa' = if a = w then newP else pa
                             val pb' = if b = w then newP else pb
                             val pc' = if c = w then newP else pc
-                            val nNew = Geom3d.triangleNormal3 (pa', pb', pc')
-                            val newSq = Geom3d.normSq3 nNew
+                            val (nNew, newSinSq) = triUnitCross (pa', pb', pc')
                             val d1 = Geom3d.dist3 (newP, getPos b)
                             val d2 = Geom3d.dist3 (newP, getPos c)
                           in
                             d1 <= maxLen andalso d2 <= maxLen
-                            andalso (if oldSq <= 1.0e~24 then true
-                                     else newSq > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0)
+                            andalso (if oldSinSq <= 1.0e~24 then true
+                                     else newSinSq > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0)
                           end
                       end
                   end) (vertOutgoing w)
@@ -2544,13 +2640,13 @@ struct
                             val pv = getPos v
                             val pw0 = getPos w0
                             val pw1 = getPos w1
-                            val nOld0 = Geom3d.triangleNormal3 (pu, pv, pw0)
-                            val nOld1 = Geom3d.triangleNormal3 (pv, pu, pw1)
-                            val nNew0 = Geom3d.triangleNormal3 (pw0, pw1, pv)
-                            val nNew1 = Geom3d.triangleNormal3 (pw1, pw0, pu)
+                            val (nOld0, _) = triUnitCross (pu, pv, pw0)
+                            val (nOld1, _) = triUnitCross (pv, pu, pw1)
+                            val (nNew0, sinNew0) = triUnitCross (pw0, pw1, pv)
+                            val (nNew1, sinNew1) = triUnitCross (pw1, pw0, pu)
                           in
-                            Geom3d.normSq3 nNew0 > 1.0e~24
-                            andalso Geom3d.normSq3 nNew1 > 1.0e~24
+                            sinNew0 > 1.0e~24
+                            andalso sinNew1 > 1.0e~24
                             andalso Geom3d.dot3 (nOld0, nNew0) > 0.0
                             andalso Geom3d.dot3 (nOld1, nNew0) > 0.0
                             andalso Geom3d.dot3 (nOld0, nNew1) > 0.0
@@ -2590,12 +2686,21 @@ struct
           fun passSplit () =
             let
               val nInit = DynArray.length eAlive
+              val maxVerts = #maxVertices MeshLimits.default
+              val maxTris = #maxTriangles MeshLimits.default
               val maxNew = Int.min (nInit * 8 + 1024, 500000)
               fun loop (e, splits) =
                 if e >= DynArray.length eAlive orelse splits >= maxNew then ()
                 else
                   if DynArray.sub (eAlive, e) andalso edgeLength e > lHigh then
-                    (mutSplitEdge e; loop (e + 1, splits + 1))
+                    (if DynArray.length vAlive + 1 > maxVerts
+                        orelse DynArray.length fAlive + 2 > maxTris
+                     then
+                       MeshError.fail (MeshError.LimitExceeded, "REMESH_LIMIT_EXCEEDED",
+                         "remeshIsotropic exceeded MeshLimits.default during edge splitting")
+                     else ();
+                     mutSplitEdge e;
+                     loop (e + 1, splits + 1))
                   else
                     loop (e + 1, splits)
             in
@@ -2669,6 +2774,7 @@ struct
                         | _ =>
                             let
                               val pv = getPos v
+                              val areaFloor = 1.0e~12 * lTarget * lTarget
                               val (nx, ny, nz, qx, qy, qz, wSum) =
                                 List.foldl (fn (h, (ax, ay, az, bx, by, bz, ws)) =>
                                   let
@@ -2681,9 +2787,9 @@ struct
                                           val fnrm = faceNormalRaw f
                                           val area = 0.5 * Geom3d.norm3 fnrm
                                         in
-                                          (#dx fnrm, #dy fnrm, #dz fnrm, Real.max (area, 1.0e~12))
+                                          (#dx fnrm, #dy fnrm, #dz fnrm, Real.max (area, areaFloor))
                                         end
-                                      else (0.0, 0.0, 0.0, 1.0e~12)
+                                      else (0.0, 0.0, 0.0, areaFloor)
                                   in
                                     (ax + fnx, ay + fny, az + fnz,
                                      bx + w * #x pnb, by + w * #y pnb, bz + w * #z pnb,
@@ -2705,11 +2811,11 @@ struct
                                         val h2 = DynArray.sub (hNext, h1)
                                         val p1 = getPos (DynArray.sub (hOrig, h1))
                                         val p2 = getPos (DynArray.sub (hOrig, h2))
-                                        val nOld = Geom3d.triangleNormal3 (pv, p1, p2)
-                                        val nNew = Geom3d.triangleNormal3 (cand, p1, p2)
+                                        val (nOld, oldSinSq) = triUnitCross (pv, p1, p2)
+                                        val (nNew, newSinSq) = triUnitCross (cand, p1, p2)
                                       in
-                                        if Geom3d.normSq3 nOld <= 1.0e~24 then true
-                                        else Geom3d.normSq3 nNew > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0
+                                        if oldSinSq <= 1.0e~24 then true
+                                        else newSinSq > 1.0e~24 andalso Geom3d.dot3 (nOld, nNew) > 0.0
                                       end
                                   end) outs
                             in
@@ -2981,10 +3087,11 @@ struct
         let
           val u = Geom3d.diff3 (pA, pOpp)
           val v = Geom3d.diff3 (pB, pOpp)
+          val scaleSq = Real.max (Geom3d.normSq3 u, Geom3d.normSq3 v)
           val crossLen = Geom3d.norm3 (Geom3d.cross3 (u, v))
         in
-          if crossLen <= 1.0e~18 then 0.0
-          else Real.max (0.0, Geom3d.dot3 (u, v) / crossLen)
+          if scaleSq <= 0.0 orelse crossLen <= 1.0e~15 * scaleSq then 0.0
+          else clampReal (0.0, 1.0e8, Geom3d.dot3 (u, v) / crossLen)
         end
 
       fun scanT f =
@@ -3103,7 +3210,16 @@ struct
             collectOff (i + 1)
           end
       val () = collectOff 0
-      val mDiag = Vector.tabulate (vCount, fn v => Real.max (1.0e~12, RealArray.sub (areas, v)))
+      val fallbackArea =
+        let
+          fun lp (v, acc, cnt) =
+            if v >= vCount then
+              if cnt > 0 then 1.0e~12 * (acc / Real.fromInt cnt) else 1.0
+            else
+              let val a = RealArray.sub (areas, v)
+              in if a > 0.0 then lp (v + 1, acc + a, cnt + 1) else lp (v + 1, acc, cnt) end
+        in lp (0, 0.0, 0) end
+      val mDiag = Vector.tabulate (vCount, fn v => Real.max (fallbackArea, RealArray.sub (areas, v)))
       fun addDiags v =
         if v >= vCount then ()
         else
@@ -3168,9 +3284,6 @@ struct
       val () = accumNorms 0
 
       val rad = 2.0 * sigmaC
-      val radSq = rad * rad
-      val inv2SigmaC2 = 1.0 / (2.0 * sigmaC * sigmaC)
-      val inv2SigmaS2 = 1.0 / (2.0 * sigmaS * sigmaS)
 
       val seen = Array.array (vCount, ~1)
       val bfsQ = DynArray.new (64, 0)
@@ -3205,12 +3318,12 @@ struct
                       val cur = DynArray.sub (bfsQ, head)
                       val d = Geom3d.diff3 (ptFromArr (posArr, cur), pv)
                     in
-                      if Geom3d.normSq3 d <= radSq then
+                      if Geom3d.norm3 d <= rad then
                         List.app (fn nb =>
                           if Array.sub (seen, nb) <> v andalso DynArray.length bfsQ < maxNeighbors then
                             let val dn = Geom3d.diff3 (ptFromArr (posArr, nb), pv)
                             in
-                              if Geom3d.normSq3 dn <= radSq then
+                              if Geom3d.norm3 dn <= rad then
                                 (Array.update (seen, nb, v); DynArray.push (bfsQ, nb))
                               else ()
                             end
@@ -3226,17 +3339,18 @@ struct
                     let
                       val q = DynArray.sub (bfsQ, i)
                       val diff = Geom3d.diff3 (ptFromArr (posArr, q), pv)
-                      val t2 = Geom3d.normSq3 diff
+                      val rc = Geom3d.norm3 diff / sigmaC
                       val h = Geom3d.dot3 (nv, diff)
-                      val wc = Math.exp (~t2 * inv2SigmaC2)
-                      val ws = Math.exp (~(h * h) * inv2SigmaS2)
+                      val rs = h / sigmaS
+                      val wc = Math.exp (~0.5 * rc * rc)
+                      val ws = Math.exp (~0.5 * rs * rs)
                       val w = wc * ws
                     in
                       accum (i + 1, sum + w * h, normW + w)
                     end
                 val (sumVal, normVal) = accum (0, 0.0, 0.0)
               in
-                if normVal > 1.0e~15 then
+                if normVal > 0.0 then
                   setPtInArr (nextPos, v, Geom3d.add3 (pv, Geom3d.scale3 (sumVal / normVal, nv)))
                 else
                   setPtInArr (nextPos, v, pv)

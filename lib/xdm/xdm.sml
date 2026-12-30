@@ -116,13 +116,23 @@ struct
   fun singleton (x : item) : seq = ref (Cons (x, empty))
 
   fun fromList (xs : item list) : seq =
-    List.foldr (fn (x, acc) => ref (Cons (x, acc))) empty xs
+    List.foldl (fn (x, acc) => ref (Cons (x, acc))) empty (List.rev xs)
 
   fun fromThunk (f : unit -> (item * seq) option) : seq =
     ref (Thunk (fn () =>
       case f () of
         NONE => Nil
       | SOME (x, rest) => Cons (x, rest)))
+
+  fun chainRight (tail : seq, pending : seq list) : seq =
+    let
+      fun build ([], acc) = acc
+        | build (r :: rs, acc) = build (rs, ref (Append (r, acc)))
+    in
+      case List.rev pending of
+        [] => tail
+      | last :: revInit => ref (Append (tail, build (revInit, last)))
+    end
 
   fun force (s : seq) : seq_cell =
     let
@@ -135,13 +145,7 @@ struct
         | Cons (x, tail) =>
             (case pending of
                [] => Cons (x, tail)
-             | _ =>
-                 let
-                   val combined =
-                     List.foldl (fn (r, acc) => ref (Append (acc, r))) tail pending
-                 in
-                   Cons (x, combined)
-                 end)
+             | _ => Cons (x, chainRight (tail, pending)))
         | Thunk f =>
             let val c = f ()
             in cur := c; loop (cur, pending) end
@@ -310,10 +314,28 @@ struct
       sortNsScope updated
     end
 
+  fun stripFragment (u : Uri.t) : Uri.t =
+    let val c = Uri.components u
+    in
+      case #fragment c of
+        NONE => u
+      | SOME _ =>
+          let
+            val raw =
+              String.concat
+                ((case #scheme c of SOME s => [s, ":"] | NONE => [])
+                 @ (case #authority c of SOME a => ["//", a] | NONE => [])
+                 @ [#path c]
+                 @ (case #query c of SOME q => ["?", q] | NONE => []))
+          in
+            Uri.parse (Uri.Rfc3987, raw)
+          end
+    end
+
   fun parseUriOpt (sOpt : string option) : Uri.t option =
     case sOpt of
       NONE => NONE
-    | SOME s => (SOME (Uri.parse (Uri.Rfc3987, s)) handle Uri.InvalidUri _ => NONE)
+    | SOME s => (SOME (stripFragment (Uri.parse (Uri.Rfc3987, s))) handle Uri.InvalidUri _ => NONE)
 
   fun findXmlBaseAttr (attrs : Xml.attribute list) : string option =
     case attrs of
@@ -331,8 +353,8 @@ struct
         (let val r = Uri.parse (Uri.Rfc3987, raw)
          in
            case parentBase of
-             NONE => SOME r
-           | SOME b => SOME (Uri.resolve {base = b, reference = r})
+             NONE => SOME (stripFragment r)
+           | SOME b => SOME (stripFragment (Uri.resolveSchemeless {base = b, reference = r}))
          end
          handle Uri.InvalidUri _ => parentBase)
 
@@ -680,8 +702,30 @@ struct
               val idx = addMainNode (b, PINode, docIdx, SOME qn, data, 0, 0, 0, 0, 0, 0, NONE, docUri, NONE)
             in linkTo (docPrev, idx) end
 
-      fun emitElement (parIdx : int, parPrev : int ref, parScope : (string option * string) list,
-                       parBase : Uri.t option, el : Xml.element) : unit =
+      type doc_elem_frame = {
+        elemIdx : int,
+        myPrev : int ref,
+        effScope : (string option * string) list,
+        effBase : Uri.t option,
+        pendingText : string list ref,
+        remaining : Xml.node list
+      }
+
+      fun flushElemText (f : doc_elem_frame) : unit =
+        case !(#pendingText f) of
+          [] => ()
+        | parts =>
+            let val s = String.concat (List.rev parts)
+            in
+              (#pendingText f) := [];
+              if size s = 0 then ()
+              else
+                let val tid = addMainNode (b, TextNode, #elemIdx f, NONE, s, 0, 0, 0, 0, 0, 0, NONE, #effBase f, NONE)
+                in linkTo (#myPrev f, tid) end
+            end
+
+      fun startElemFrame (parIdx : int, parPrev : int ref, parScope : (string option * string) list,
+                          parBase : Uri.t option, el : Xml.element) : doc_elem_frame =
         let
           val elemIdx = bufLen (#kind b)
           val effScope = applyNsDecls (parScope, #namespaces el)
@@ -704,44 +748,50 @@ struct
                          aStart, aCount, nsStart, nsCount, dStart, dCount,
                          NONE, effBase, NONE)
           val () = linkTo (parPrev, idx)
-          val myPrev = ref ~1
-          val pendingText = ref ([] : string list)
-          fun flushText () =
-            case !pendingText of
-              [] => ()
-            | parts =>
-                let val s = String.concat (List.rev parts)
-                in
-                  pendingText := [];
-                  if size s = 0 then ()
-                  else
-                    let val tid = addMainNode (b, TextNode, idx, NONE, s, 0, 0, 0, 0, 0, 0, NONE, effBase, NONE)
-                    in linkTo (myPrev, tid) end
-                end
-          fun emitChild ch =
-            case ch of
-              Xml.Text s => if size s > 0 then pendingText := s :: !pendingText else ()
-            | Xml.Element subEl => (flushText (); emitElement (idx, myPrev, effScope, effBase, subEl))
-            | Xml.Comment body =>
-                (flushText ();
-                 let val cid = addMainNode (b, CommentNode, idx, NONE, body, 0, 0, 0, 0, 0, 0, NONE, effBase, NONE)
-                 in linkTo (myPrev, cid) end)
-            | Xml.PI {target, data} =>
-                (flushText ();
-                 let
-                   val qn = {uri = NONE, localName = target, prefix = NONE}
-                   val pid = addMainNode (b, PINode, idx, SOME qn, data, 0, 0, 0, 0, 0, 0, NONE, effBase, NONE)
-                 in linkTo (myPrev, pid) end)
-            | Xml.UnexpandedEntity _ => ()
-          val () = List.app emitChild (#children el)
-          val () = flushText ()
-          val () = bufUpdate (#subtreeSize b, idx, bufLen (#kind b) - idx)
         in
-          ()
+          {elemIdx = idx, myPrev = ref ~1, effScope = effScope,
+           effBase = effBase, pendingText = ref [], remaining = #children el}
         end
 
+      fun runElemStack [] = ()
+        | runElemStack (f :: rest) =
+            (case #remaining f of
+               [] =>
+                 (flushElemText f;
+                  bufUpdate (#subtreeSize b, #elemIdx f, bufLen (#kind b) - #elemIdx f);
+                  runElemStack rest)
+             | ch :: more =>
+                 let
+                   val f' : doc_elem_frame = {
+                     elemIdx = #elemIdx f, myPrev = #myPrev f,
+                     effScope = #effScope f, effBase = #effBase f,
+                     pendingText = #pendingText f, remaining = more
+                   }
+                 in
+                   case ch of
+                     Xml.Text s =>
+                       (if size s > 0 then (#pendingText f) := s :: !(#pendingText f) else ();
+                        runElemStack (f' :: rest))
+                   | Xml.Element subEl =>
+                       (flushElemText f;
+                        let val subF = startElemFrame (#elemIdx f, #myPrev f, #effScope f, #effBase f, subEl)
+                        in runElemStack (subF :: f' :: rest) end)
+                   | Xml.Comment body =>
+                       (flushElemText f;
+                        let val cid = addMainNode (b, CommentNode, #elemIdx f, NONE, body, 0, 0, 0, 0, 0, 0, NONE, #effBase f, NONE)
+                        in linkTo (#myPrev f, cid); runElemStack (f' :: rest) end)
+                   | Xml.PI {target, data} =>
+                       (flushElemText f;
+                        let
+                          val qn = {uri = NONE, localName = target, prefix = NONE}
+                          val pid = addMainNode (b, PINode, #elemIdx f, SOME qn, data, 0, 0, 0, 0, 0, 0, NONE, #effBase f, NONE)
+                        in linkTo (#myPrev f, pid); runElemStack (f' :: rest) end)
+                   | Xml.UnexpandedEntity _ =>
+                       runElemStack (f' :: rest)
+                 end)
+
       val () = List.app emitPrologItem (#prolog doc)
-      val () = emitElement (docIdx, docPrev, initialNsScope, docUri, #root doc)
+      val () = runElemStack [startElemFrame (docIdx, docPrev, initialNsScope, docUri, #root doc)]
       val () = List.app emitPrologItem (#epilog doc)
       val () = bufUpdate (#subtreeSize b, docIdx, bufLen (#kind b))
       val ues =
@@ -1168,41 +1218,88 @@ struct
 
   (* ---- Conversion to Xml.document / Xml.node ---- *)
 
-  fun buildXmlElement (tree : tree_data, i : int) : Xml.element =
+  fun buildXmlElement (tree : tree_data, rootIdx : int) : Xml.element =
     let
-      val qn = valOf (Vector.sub (#qname tree, i))
-      val dStart = Vector.sub (#declNsStart tree, i)
-      val dCount = Vector.sub (#declNsCount tree, i)
-      val decls =
-        List.tabulate (dCount, fn k => Vector.sub (#declNs tree, dStart + k))
-      val aStart = Vector.sub (#attrStart tree, i)
-      val aCount = Vector.sub (#attrCount tree, i)
-      val attrs =
-        List.tabulate (aCount, fn k =>
-          let val idx = aStart + k
-          in
-            {name = Vector.sub (#attrName tree, idx),
-             value = Vector.sub (#attrValue tree, idx),
-             attrType = Vector.sub (#attrType tree, idx),
-             specified = true}
-          end)
-      val chs =
-        List.mapPartial
-          (fn ch =>
-            case #id ch of
-              MainNode ci =>
-                (case Vector.sub (#kind tree, ci) of
-                   ElementNode => SOME (Xml.Element (buildXmlElement (tree, ci)))
-                 | TextNode => SOME (Xml.Text (Vector.sub (#text tree, ci)))
-                 | CommentNode => SOME (Xml.Comment (Vector.sub (#text tree, ci)))
-                 | PINode =>
-                     SOME (Xml.PI {target = #localName (valOf (Vector.sub (#qname tree, ci))),
-                                   data = Vector.sub (#text tree, ci)})
-                 | _ => NONE)
-            | _ => NONE)
-          (children {tree = tree, id = MainNode i})
+      type build_frame = {
+        qn : XmlName.qname,
+        decls : XmlStream.ns_decl list,
+        attrs : Xml.attribute list,
+        remaining : node list,
+        doneRev : Xml.node list
+      }
+      fun startFrame (i : int) : build_frame =
+        let
+          val qn = valOf (Vector.sub (#qname tree, i))
+          val dStart = Vector.sub (#declNsStart tree, i)
+          val dCount = Vector.sub (#declNsCount tree, i)
+          val decls =
+            List.tabulate (dCount, fn k => Vector.sub (#declNs tree, dStart + k))
+          val aStart = Vector.sub (#attrStart tree, i)
+          val aCount = Vector.sub (#attrCount tree, i)
+          val attrs =
+            List.tabulate (aCount, fn k =>
+              let val idx = aStart + k
+              in
+                {name = Vector.sub (#attrName tree, idx),
+                 value = Vector.sub (#attrValue tree, idx),
+                 attrType = Vector.sub (#attrType tree, idx),
+                 specified = true}
+              end)
+        in
+          {qn = qn, decls = decls, attrs = attrs,
+           remaining = children {tree = tree, id = MainNode i}, doneRev = []}
+        end
+      fun loop [] = raise Domain
+        | loop (f :: rest) =
+            (case #remaining f of
+               [] =>
+                 let
+                   val el : Xml.element = {
+                     name = #qn f, namespaces = #decls f,
+                     attributes = #attrs f, children = List.rev (#doneRev f)
+                   }
+                 in
+                   case rest of
+                     [] => el
+                   | pf :: pRest =>
+                       loop ({qn = #qn pf, decls = #decls pf, attrs = #attrs pf,
+                              remaining = #remaining pf,
+                              doneRev = Xml.Element el :: #doneRev pf} :: pRest)
+                 end
+             | ch :: more =>
+                 let
+                   val fMore : build_frame = {
+                     qn = #qn f, decls = #decls f, attrs = #attrs f,
+                     remaining = more, doneRev = #doneRev f
+                   }
+                 in
+                   case #id ch of
+                     MainNode ci =>
+                       (case Vector.sub (#kind tree, ci) of
+                          ElementNode => loop (startFrame ci :: fMore :: rest)
+                        | TextNode =>
+                            loop ({qn = #qn f, decls = #decls f, attrs = #attrs f,
+                                   remaining = more,
+                                   doneRev = Xml.Text (Vector.sub (#text tree, ci)) :: #doneRev f} :: rest)
+                        | CommentNode =>
+                            loop ({qn = #qn f, decls = #decls f, attrs = #attrs f,
+                                   remaining = more,
+                                   doneRev = Xml.Comment (Vector.sub (#text tree, ci)) :: #doneRev f} :: rest)
+                        | PINode =>
+                            let
+                              val piNode = Xml.PI {
+                                target = #localName (valOf (Vector.sub (#qname tree, ci))),
+                                data = Vector.sub (#text tree, ci)
+                              }
+                            in
+                              loop ({qn = #qn f, decls = #decls f, attrs = #attrs f,
+                                     remaining = more, doneRev = piNode :: #doneRev f} :: rest)
+                            end
+                        | _ => loop (fMore :: rest))
+                   | _ => loop (fMore :: rest)
+                 end)
     in
-      {name = qn, namespaces = decls, attributes = attrs, children = chs}
+      loop [startFrame rootIdx]
     end
 
   fun toXmlNode ({tree, id} : node) : Xml.node option =
@@ -1293,188 +1390,194 @@ struct
       undeclaredDef @ addedOrChanged
     end
 
+  fun copyNodesIntoBuilder (b : tree_builder,
+                            topParIdx : int,
+                            topParPrev : int ref,
+                            topParScope : (string option * string) list,
+                            topParBase : Uri.t option,
+                            initSrcs : node list) : unit =
+    let
+      type copy_frame = {
+        parIdx : int,
+        myPrev : int ref,
+        scope : (string option * string) list,
+        baseUri : Uri.t option,
+        pendingText : string list ref,
+        remaining : node list,
+        patchSubtree : bool
+      }
+
+      fun linkTo (prevRef : int ref, idx : int) : unit =
+        let val p = !prevRef
+        in
+          if p >= 0 then bufUpdate (#nextSibling b, p, idx) else ();
+          prevRef := idx
+        end
+
+      fun flushCopyText (f : copy_frame) : unit =
+        case !(#pendingText f) of
+          [] => ()
+        | parts =>
+            let val s = String.concat (List.rev parts)
+            in
+              (#pendingText f) := [];
+              if size s = 0 then ()
+              else
+                let val tid = addMainNode (b, TextNode, #parIdx f, NONE, s, 0, 0, 0, 0, 0, 0, NONE, #baseUri f, NONE)
+                in linkTo (#myPrev f, tid) end
+            end
+
+      fun startCopyElem (f : copy_frame, src : node) : copy_frame =
+        let
+          val elemIdx = bufLen (#kind b)
+          val srcNs = namespaces src
+          val isUnnamespacedDefault =
+            case nodeName src of
+              SOME {prefix = NONE, uri = NONE, ...} => true
+            | _ => false
+          val mergedScope =
+            let
+              fun merge ([], acc) = sortNsScope acc
+                | merge ((p, u) :: rest, acc) =
+                    if p = NONE andalso isUnnamespacedDefault then merge (rest, acc)
+                    else if List.exists (fn (p', _) => p' = p) acc then merge (rest, acc)
+                    else merge (rest, (p, u) :: acc)
+            in
+              merge (#scope f, srcNs)
+            end
+          val decls = computeDeclNs (#scope f, mergedScope)
+          val nsStart = bufLen (#nsParent b)
+          val () = List.app (fn (p, u) => ignore (addNsEntry (b, elemIdx, p, u))) mergedScope
+          val nsCount = bufLen (#nsParent b) - nsStart
+          val dStart = bufLen (#declNs b)
+          val () = List.app (fn d => ignore (bufPush (#declNs b, d))) decls
+          val dCount = bufLen (#declNs b) - dStart
+          val srcAttrs = attributes src
+          val xmlAttrs =
+            List.map
+              (fn a =>
+                case #id a of
+                  AttrNode ak =>
+                    {name = Vector.sub (#attrName (#tree a), ak),
+                     value = Vector.sub (#attrValue (#tree a), ak),
+                     attrType = Vector.sub (#attrType (#tree a), ak),
+                     specified = true}
+                | _ => raise Domain)
+              srcAttrs
+          val aStart = bufLen (#attrParent b)
+          val () =
+            List.app
+              (fn a =>
+                case #id a of
+                  AttrNode ak =>
+                    ignore (addAttrEntry (b, elemIdx,
+                      Vector.sub (#attrName (#tree a), ak),
+                      Vector.sub (#attrValue (#tree a), ak),
+                      Vector.sub (#attrType (#tree a), ak),
+                      psviOf a))
+                | _ => raise Domain)
+              srcAttrs
+          val aCount = bufLen (#attrParent b) - aStart
+          val effBase =
+            case baseUri src of
+              SOME u => SOME u
+            | NONE => resolveChildBase (#baseUri f, xmlAttrs)
+          val idx =
+            addMainNode (b, ElementNode, #parIdx f, nodeName src, "",
+                         aStart, aCount, nsStart, nsCount, dStart, dCount,
+                         NONE, effBase, psviOf src)
+          val () = linkTo (#myPrev f, idx)
+        in
+          {parIdx = idx, myPrev = ref ~1, scope = mergedScope,
+           baseUri = effBase, pendingText = ref [],
+           remaining = children src, patchSubtree = true}
+        end
+
+      fun run [] = ()
+        | run (f :: rest) =
+            (case #remaining f of
+               [] =>
+                 (flushCopyText f;
+                  if #patchSubtree f then
+                    bufUpdate (#subtreeSize b, #parIdx f, bufLen (#kind b) - #parIdx f)
+                  else ();
+                  run rest)
+             | ch :: more =>
+                 let
+                   val fMore : copy_frame = {
+                     parIdx = #parIdx f, myPrev = #myPrev f,
+                     scope = #scope f, baseUri = #baseUri f,
+                     pendingText = #pendingText f, remaining = more,
+                     patchSubtree = #patchSubtree f
+                   }
+                 in
+                   case nodeKind ch of
+                     TextNode =>
+                       let val s = stringValue ch
+                       in
+                         if size s > 0 then (#pendingText f) := s :: !(#pendingText f) else ();
+                         run (fMore :: rest)
+                       end
+                   | DocumentNode =>
+                       let
+                         val fExpanded : copy_frame = {
+                           parIdx = #parIdx f, myPrev = #myPrev f,
+                           scope = #scope f, baseUri = #baseUri f,
+                           pendingText = #pendingText f,
+                           remaining = children ch @ more,
+                           patchSubtree = #patchSubtree f
+                         }
+                       in
+                         run (fExpanded :: rest)
+                       end
+                   | CommentNode =>
+                       (flushCopyText f;
+                        let val idx = addMainNode (b, CommentNode, #parIdx f, NONE, stringValue ch, 0, 0, 0, 0, 0, 0, NONE, #baseUri f, NONE)
+                        in linkTo (#myPrev f, idx); run (fMore :: rest) end)
+                   | PINode =>
+                       (flushCopyText f;
+                        let
+                          val qn = {uri = NONE, localName = valOf (piTarget ch), prefix = NONE}
+                          val idx = addMainNode (b, PINode, #parIdx f, SOME qn, stringValue ch, 0, 0, 0, 0, 0, 0, NONE, #baseUri f, NONE)
+                        in linkTo (#myPrev f, idx); run (fMore :: rest) end)
+                   | ElementNode =>
+                       (flushCopyText f;
+                        let val subF = startCopyElem (f, ch)
+                        in run (subF :: fMore :: rest) end)
+                   | AttributeNode => raise Domain
+                   | NamespaceNode => raise Domain
+                 end)
+
+      val topFrame : copy_frame = {
+        parIdx = topParIdx,
+        myPrev = topParPrev,
+        scope = topParScope,
+        baseUri = topParBase,
+        pendingText = ref [],
+        remaining = initSrcs,
+        patchSubtree = false
+      }
+    in
+      run [topFrame]
+    end
+
   fun copyNodeIntoBuilder (b : tree_builder,
                            parIdx : int,
                            parPrev : int ref,
                            parScope : (string option * string) list,
                            parBase : Uri.t option,
                            src : node) : unit =
-    let
-      fun link idx =
-        let val p = !parPrev
-        in
-          if p >= 0 then bufUpdate (#nextSibling b, p, idx) else ();
-          parPrev := idx
-        end
-    in
-      case nodeKind src of
-        DocumentNode =>
-          List.app (fn ch => copyNodeIntoBuilder (b, parIdx, parPrev, parScope, parBase, ch)) (children src)
-      | TextNode =>
-          let val s = stringValue src
-          in
-            if size s = 0 then ()
-            else
-              let val idx = addMainNode (b, TextNode, parIdx, NONE, s, 0, 0, 0, 0, 0, 0, NONE, parBase, NONE)
-              in link idx end
-          end
-      | CommentNode =>
-          let val idx = addMainNode (b, CommentNode, parIdx, NONE, stringValue src, 0, 0, 0, 0, 0, 0, NONE, parBase, NONE)
-          in link idx end
-      | PINode =>
-          let
-            val qn = {uri = NONE, localName = valOf (piTarget src), prefix = NONE}
-            val idx = addMainNode (b, PINode, parIdx, SOME qn, stringValue src, 0, 0, 0, 0, 0, 0, NONE, parBase, NONE)
-          in link idx end
-      | ElementNode =>
-          let
-            val elemIdx = bufLen (#kind b)
-            val srcNs = namespaces src
-            val isUnnamespacedDefault =
-              case nodeName src of
-                SOME {prefix = NONE, uri = NONE, ...} => true
-              | _ => false
-            (* Inherit parent namespaces not shadowed by srcNs, without overriding
-               an unnamespaced default-prefix element's no-namespace binding. *)
-            val mergedScope =
-              let
-                fun merge ([], acc) = sortNsScope acc
-                  | merge ((p, u) :: rest, acc) =
-                      if p = NONE andalso isUnnamespacedDefault then merge (rest, acc)
-                      else if List.exists (fn (p', _) => p' = p) acc then merge (rest, acc)
-                      else merge (rest, (p, u) :: acc)
-              in
-                merge (parScope, srcNs)
-              end
-            val decls = computeDeclNs (parScope, mergedScope)
-            val nsStart = bufLen (#nsParent b)
-            val () = List.app (fn (p, u) => ignore (addNsEntry (b, elemIdx, p, u))) mergedScope
-            val nsCount = bufLen (#nsParent b) - nsStart
-            val dStart = bufLen (#declNs b)
-            val () = List.app (fn d => ignore (bufPush (#declNs b, d))) decls
-            val dCount = bufLen (#declNs b) - dStart
-            val srcAttrs = attributes src
-            val xmlAttrs =
-              List.map
-                (fn a =>
-                  case #id a of
-                    AttrNode ak =>
-                      {name = Vector.sub (#attrName (#tree a), ak),
-                       value = Vector.sub (#attrValue (#tree a), ak),
-                       attrType = Vector.sub (#attrType (#tree a), ak),
-                       specified = true}
-                  | _ => raise Domain)
-                srcAttrs
-            val aStart = bufLen (#attrParent b)
-            val () =
-              List.app
-                (fn a =>
-                  case #id a of
-                    AttrNode ak =>
-                      ignore (addAttrEntry (b, elemIdx,
-                        Vector.sub (#attrName (#tree a), ak),
-                        Vector.sub (#attrValue (#tree a), ak),
-                        Vector.sub (#attrType (#tree a), ak),
-                        psviOf a))
-                  | _ => raise Domain)
-                srcAttrs
-            val aCount = bufLen (#attrParent b) - aStart
-            val effBase =
-              case baseUri src of
-                SOME u => SOME u
-              | NONE => resolveChildBase (parBase, xmlAttrs)
-            val idx =
-              addMainNode (b, ElementNode, parIdx, nodeName src, "",
-                           aStart, aCount, nsStart, nsCount, dStart, dCount,
-                           NONE, effBase, psviOf src)
-            val () = link idx
-            val myPrev = ref ~1
-            val pendingText = ref ([] : string list)
-            fun flushText () =
-              case !pendingText of
-                [] => ()
-              | parts =>
-                  let val s = String.concat (List.rev parts)
-                  in
-                    pendingText := [];
-                    if size s = 0 then ()
-                    else
-                      let val tid = addMainNode (b, TextNode, idx, NONE, s, 0, 0, 0, 0, 0, 0, NONE, effBase, NONE)
-                      in
-                        if !myPrev >= 0 then bufUpdate (#nextSibling b, !myPrev, tid) else ();
-                        myPrev := tid
-                      end
-                  end
-            fun emitChild ch =
-              case nodeKind ch of
-                TextNode =>
-                  let val s = stringValue ch
-                  in if size s > 0 then pendingText := s :: !pendingText else () end
-              | DocumentNode => List.app emitChild (children ch)
-              | AttributeNode => raise Domain
-              | NamespaceNode => raise Domain
-              | _ => (flushText (); copyNodeIntoBuilder (b, idx, myPrev, mergedScope, effBase, ch))
-            val () = List.app emitChild (children src)
-            val () = flushText ()
-            val () = bufUpdate (#subtreeSize b, idx, bufLen (#kind b) - idx)
-          in
-            ()
-          end
-      | AttributeNode => raise Domain
-      | NamespaceNode => raise Domain
-    end
+    copyNodesIntoBuilder (b, parIdx, parPrev, parScope, parBase, [src])
 
   fun makeDocument {baseUri : Uri.t option, children : node list} : node =
     let
+      val normBase = Option.map stripFragment baseUri
       val b = mkBuilder false
-      val docIdx = addMainNode (b, DocumentNode, ~1, NONE, "", 0, 0, 0, 0, 0, 0, NONE, baseUri, NONE)
+      val docIdx = addMainNode (b, DocumentNode, ~1, NONE, "", 0, 0, 0, 0, 0, 0, NONE, normBase, NONE)
       val prevRef = ref ~1
-      val pendingText = ref ([] : string list)
-      fun flushText () =
-        case !pendingText of
-          [] => ()
-        | parts =>
-            let val s = String.concat (List.rev parts)
-            in
-              pendingText := [];
-              if size s = 0 then ()
-              else
-                let val tid = addMainNode (b, TextNode, docIdx, NONE, s, 0, 0, 0, 0, 0, 0, NONE, baseUri, NONE)
-                in
-                  if !prevRef >= 0 then bufUpdate (#nextSibling b, !prevRef, tid) else ();
-                  prevRef := tid
-                end
-            end
-      fun emitChild ch =
-        case nodeKind ch of
-          TextNode =>
-            let val s = stringValue ch
-            in if size s > 0 then pendingText := s :: !pendingText else () end
-        | DocumentNode => List.app emitChild (Xdm_children ch)
-        | AttributeNode => raise Domain
-        | NamespaceNode => raise Domain
-        | _ => (flushText (); copyNodeIntoBuilder (b, docIdx, prevRef, initialNsScope, baseUri, ch))
-      and Xdm_children n =
-        case #id n of
-          MainNode _ =>
-            let
-              val tree = #tree n
-              val i = case #id n of MainNode k => k | _ => 0
-            in
-              if Vector.sub (#subtreeSize tree, i) <= 1 then []
-              else
-                let
-                  val nexts = #nextSibling tree
-                  fun walk (c, acc) =
-                    if c < 0 then List.rev acc
-                    else walk (Vector.sub (nexts, c), {tree = tree, id = MainNode c} :: acc)
-                in walk (i + 1, []) end
-            end
-        | _ => []
-      val () = List.app emitChild children
-      val () = flushText ()
+      val () = copyNodesIntoBuilder (b, docIdx, prevRef, initialNsScope, normBase, children)
       val () = bufUpdate (#subtreeSize b, docIdx, bufLen (#kind b))
-      val td = freezeBuilder (b, baseUri, [], XmlName.V1_0, NONE, NONE)
+      val td = freezeBuilder (b, normBase, [], XmlName.V1_0, NONE, NONE)
     in
       {tree = td, id = MainNode docIdx}
     end
@@ -1535,54 +1638,14 @@ struct
       val aCount = bufLen (#attrParent b) - aStart
       val xmlAttrs =
         List.map (fn (qn, v, at, _) => {name = qn, value = v, attrType = at, specified = true}) attrData
-      val effBase = resolveChildBase (baseUri, xmlAttrs)
+      val normBase = Option.map stripFragment baseUri
+      val effBase = resolveChildBase (normBase, xmlAttrs)
       val idx =
         addMainNode (b, ElementNode, ~1, SOME name, "",
                      aStart, aCount, nsStart, nsCount, dStart, dCount,
                      NONE, effBase, NONE)
       val myPrev = ref ~1
-      val pendingText = ref ([] : string list)
-      fun flushText () =
-        case !pendingText of
-          [] => ()
-        | parts =>
-            let val s = String.concat (List.rev parts)
-            in
-              pendingText := [];
-              if size s = 0 then ()
-              else
-                let val tid = addMainNode (b, TextNode, idx, NONE, s, 0, 0, 0, 0, 0, 0, NONE, effBase, NONE)
-                in
-                  if !myPrev >= 0 then bufUpdate (#nextSibling b, !myPrev, tid) else ();
-                  myPrev := tid
-                end
-            end
-      fun emitChild ch =
-        case nodeKind ch of
-          TextNode =>
-            let val s = stringValue ch
-            in if size s > 0 then pendingText := s :: !pendingText else () end
-        | DocumentNode => List.app emitChild (childrenOfNode ch)
-        | AttributeNode => raise Domain
-        | NamespaceNode => raise Domain
-        | _ => (flushText (); copyNodeIntoBuilder (b, idx, myPrev, scope2, effBase, ch))
-      and childrenOfNode n =
-        case #id n of
-          MainNode k =>
-            let val t = #tree n
-            in
-              if Vector.sub (#subtreeSize t, k) <= 1 then []
-              else
-                let
-                  val nexts = #nextSibling t
-                  fun walk (c, acc) =
-                    if c < 0 then List.rev acc
-                    else walk (Vector.sub (nexts, c), {tree = t, id = MainNode c} :: acc)
-                in walk (k + 1, []) end
-            end
-        | _ => []
-      val () = List.app emitChild children
-      val () = flushText ()
+      val () = copyNodesIntoBuilder (b, idx, myPrev, scope2, effBase, children)
       val () = bufUpdate (#subtreeSize b, idx, bufLen (#kind b))
       val td = freezeBuilder (b, NONE, [], XmlName.V1_0, NONE, NONE)
     in
@@ -1773,9 +1836,11 @@ struct
 
   fun arrayAppend (XArr {size, shift, root}, x : seq) : xdm_array =
     let
-      val cap = Word.toInt (Word.<< (0w16, Word.fromInt shift))
+      val needsGrow =
+        if shift >= Word.wordSize - 6 then false
+        else size >= Word.toInt (Word.<< (0w16, Word.fromInt shift))
     in
-      if size >= cap then
+      if needsGrow then
         XArr {
           size = size + 1,
           shift = shift + 4,
@@ -1831,7 +1896,7 @@ struct
     end
 
   fun arraySubarray (arr as XArr {size, ...}, start1 : int, len : int) : xdm_array =
-    if start1 < 1 orelse len < 0 orelse start1 - 1 + len > size then raise Subscript
+    if start1 < 1 orelse len < 0 orelse start1 - 1 > size orelse len > size - (start1 - 1) then raise Subscript
     else
       let
         fun loop (i, acc) =

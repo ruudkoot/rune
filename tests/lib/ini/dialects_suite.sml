@@ -269,6 +269,120 @@ struct
       ()
     end
 
+  fun testAuditDialectRegressions () =
+    let
+      (* 1. Python indented sibling keys must NOT merge into first key (CPython parity) *)
+      val indPySrc =
+        "[s]\n"
+        ^ "  k1 = v1\n"
+        ^ "  k2 = v2\n"
+        ^ "    cont\n"
+        ^ "  k3 = v3\n"
+      val dInd = Ini.parseWith IniConfig.python indPySrc
+      val () = check ("python indented sibling keys k1", Ini.get (dInd, Ini.sec "s", "k1") = SOME "v1")
+      val () = check ("python indented sibling keys k2+cont", Ini.get (dInd, Ini.sec "s", "k2") = SOME "v2\ncont")
+      val () = check ("python indented sibling keys k3", Ini.get (dInd, Ini.sec "s", "k3") = SOME "v3")
+      val cstInd = IniDoc.parseWith IniConfig.python indPySrc
+      val () = check ("python indented sibling keys CST identity", IniDoc.toString cstInd = indPySrc)
+      val () = check ("python indented sibling keys CST get k2",
+        IniDoc.get (cstInd, IniPath.parse "s.k2") = SOME "v2\ncont")
+
+      (* 2. Python [DEFAULT] must NOT leak into nonexistent sections, but DOES into existing empty ones *)
+      val dDef = Ini.parseWith IniConfig.python "[DEFAULT]\nx = 1\n[empty]\n"
+      val () = check ("python DEFAULT nonexistent section get=NONE",
+        Ini.get (dDef, Ini.sec "nonexistent", "x") = NONE)
+      val () = check ("python DEFAULT nonexistent section hasKey=false",
+        not (Ini.hasKey (dDef, Ini.sec "nonexistent", "x")))
+      val () = check ("python DEFAULT nonexistent section getAll=[]",
+        Ini.getAll (dDef, Ini.sec "nonexistent", "x") = [])
+      val () = check ("python DEFAULT existing empty section inherits",
+        Ini.get (dDef, Ini.sec "empty", "x") = SOME "1")
+      val () = check ("python rejects empty section []",
+        raisesIni [IniPos.InvalidSectionName] (fn () => Ini.parseWith IniConfig.python "[]\na = 1\n"))
+
+      (* 3. Git backslash continuation inside double quotes with #/; on continuation lines *)
+      val gitQuoteCont =
+        "[core]\n"
+        ^ "\ta = \"hello \\\n"
+        ^ "# still quoted \\\n"
+        ^ "; also quoted \\\n"
+        ^ "world\"\n"
+      val dGqc = Ini.parseWith IniConfig.git gitQuoteCont
+      val () = check ("git quoted backslash continuation preserves # and ;",
+        Ini.get (dGqc, Ini.sec "core", "a") = SOME "hello # still quoted ; also quoted world")
+      val () = check ("git quoted backslash continuation CST identity",
+        IniDoc.toString (IniDoc.parseWith IniConfig.git gitQuoteCont) = gitQuoteCont)
+
+      (* 4. Inline comment prefix before '=' on valueless line & InlineAfterSpace quote protection *)
+      val cfgBareIc =
+        IniConfig.withValuelessPolicy IniConfig.ValuelessAsNone
+          (IniConfig.withInlineCommentPrefixes [#";"]
+            (IniConfig.withInlineCommentMode IniConfig.InlineAfterSpace IniConfig.default))
+      val dBareIc = Ini.parseWith cfgBareIc "[s]\nflag ; note: a = b\ntest;3 = 345\n"
+      val () = check ("bare key stops before inline comment containing =",
+        Ini.getRaw (dBareIc, Ini.sec "s", "flag") = SOME NONE)
+      val () = check ("key with non-space semicolon still splits at =",
+        Ini.get (dBareIc, Ini.sec "s", "test;3") = SOME "345")
+
+      val cfgWinIc =
+        IniConfig.withInlineCommentPrefixes [#";"]
+          (IniConfig.withInlineCommentMode IniConfig.InlineAfterSpace IniConfig.windows)
+      val dWinIc = Ini.parseWith cfgWinIc "[s]\nmsg = \"hello ; world\" ; real comment\n"
+      val () = check ("InlineAfterSpace respects quotes in StripOuterQuotes",
+        Ini.get (dWinIc, Ini.sec "s", "msg") = SOME "hello ; world")
+
+      val cfgSqSpace =
+        IniConfig.withInlineCommentPrefixes [#";"]
+          (IniConfig.withInlineCommentMode IniConfig.InlineAfterSpace IniConfig.strict)
+      val () = check ("StandardQuoted InlineAfterSpace rejects missing space before ;",
+        raisesIni [IniPos.Syntax] (fn () => Ini.parseWith cfgSqSpace "[s]\na = \"foo\";bad\n"))
+      val () = check ("StandardQuoted InlineAfterSpace accepts space before ;",
+        Ini.get (Ini.parseWith cfgSqSpace "[s]\na = \"foo\" ; ok\n", Ini.sec "s", "a") = SOME "foo")
+
+      (* 5. Numeric parsing edge cases & giant-digit DoS guard *)
+      val giantDigits = String.concat (List.tabulate (500, fn _ => "99999999999999999999"))
+      val dNum = Ini.parse ("[n]\ngiant = " ^ giantDigits ^ "\nsmlneg = ~1.5\n")
+      val () = check ("getInt rejects giant digit string quickly with TypeMismatch",
+        raisesIni [IniPos.TypeMismatch] (fn () => Ini.getInt (dNum, Ini.sec "n", "giant")))
+      val () = check ("getReal rejects SML tilde ~1.5",
+        raisesIni [IniPos.TypeMismatch] (fn () => Ini.getReal (dNum, Ini.sec "n", "smlneg")))
+      val dPyFloat = Ini.parseWith IniConfig.python "[n]\nbad = \n  1.5\n"
+      val () = check ("getReal rejects leading newline in multiline value",
+        raisesIni [IniPos.TypeMismatch] (fn () => Ini.getReal (dPyFloat, Ini.sec "n", "bad")))
+
+      (* 6. Freedesktop getLocalized with malformed trailing '_' or '@' *)
+      val dLoc = Ini.parseWith IniConfig.freedesktop "[Desktop Entry]\nName=Base\nName[sr]=Serb\n"
+      val () = check ("getLocalized handles trailing underscore gracefully",
+        Ini.getLocalized (dLoc, Ini.sec "Desktop Entry", "Name", "sr_") = SOME "Serb")
+      val () = check ("getLocalized handles trailing at-sign gracefully",
+        Ini.getLocalized (dLoc, Ini.sec "Desktop Entry", "Name", "sr@") = SOME "Serb")
+
+      (* 7. PHP arrayKey equality & merge preservation *)
+      val dPhp1 = Ini.parseWith IniConfig.php "[s]\na[x] = 1\n"
+      val dPhp2 = Ini.parseWith IniConfig.php "[s]\na[y] = 1\n"
+      val () = check ("Ini.equal distinguishes PHP arrayKey subscripts", not (Ini.equal (dPhp1, dPhp2)))
+      val dPhpM = Ini.merge (dPhp1, dPhp2)
+      val () = check ("Ini.merge preserves PHP arrayKey",
+        List.exists (fn e => #key e = "a" andalso #arrayKey e = SOME (IniStream.ArrayAssoc "y"))
+          (Ini.entries (dPhpM, Ini.sec "s")))
+
+      (* 8. Linear-time O(N) duplicate policies on larger sections *)
+      val manyKeepLast =
+        "[s]\n"
+        ^ String.concat (List.tabulate (1000, fn i => "k" ^ Int.toString (i mod 50) ^ " = " ^ Int.toString i ^ "\n"))
+      val dKl = Ini.parseWith (IniConfig.withKeyDupPolicy IniConfig.KeepLast IniConfig.default) manyKeepLast
+      val () = check ("O(N) KeepLast count and latest value",
+        List.length (Ini.entries (dKl, Ini.sec "s")) = 50
+        andalso Ini.get (dKl, Ini.sec "s", "k0") = SOME "950"
+        andalso Ini.get (dKl, Ini.sec "s", "k49") = SOME "999")
+      val dKf = Ini.parseWith (IniConfig.withKeyDupPolicy IniConfig.KeepFirst IniConfig.default) manyKeepLast
+      val () = check ("O(N) KeepFirst count and earliest value",
+        List.length (Ini.entries (dKf, Ini.sec "s")) = 50
+        andalso Ini.get (dKf, Ini.sec "s", "k0") = SOME "0")
+    in
+      ()
+    end
+
   val suite =
     Test.describe "ini/dialects" [
       Test.it "standard_and_strict" testStandardAndStrict,
@@ -276,7 +390,8 @@ struct
       Test.it "git_dialect" testGitDialect,
       Test.it "freedesktop_dialect" testFreedesktopDialect,
       Test.it "systemd_dialect" testSystemdDialect,
-      Test.it "php_windows_editorconfig" testPhpWindowsEditorConfig
+      Test.it "php_windows_editorconfig" testPhpWindowsEditorConfig,
+      Test.it "audit_dialect_regressions" testAuditDialectRegressions
     ]
 end
 

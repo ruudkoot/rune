@@ -663,6 +663,7 @@ struct
   fun testBitReaderWriter () =
     let
       fun w64 s = valOf (StringCvt.scanString (Word64.scan StringCvt.HEX) s)
+      fun iinf s = valOf (IntInf.fromString s)
       fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
       fun raisesBitEof f = (ignore (f ()); false) handle BitReader.BitEof => true | _ => false
 
@@ -675,10 +676,12 @@ struct
       val () = BitWriter.writeBits (wm, 4, 0wxD) (* -3 in 4-bit signed *)
       val lenM = BitWriter.bitLength wm
       val bm = BitWriter.finish wm
+      val bm2 = BitWriter.finish wm (* idempotent finish *)
       val rm = BitReader.fromVector (BitReader.MsbFirst, bm)
       val b0 = BitReader.readBit rm
       val b4 = BitReader.readBits (rm, 4)
       val () = BitReader.alignToByte rm
+      val () = BitReader.alignToByte rm (* idempotent on byte boundary *)
       val b36 = BitReader.readBits64 (rm, 36)
       val s4 = BitReader.readSigned (rm, 4)
 
@@ -692,19 +695,87 @@ struct
       val l5 = BitReader.readBits (rl, 5)
       val l3 = BitReader.readBits (rl, 3)
       val s8 = BitReader.readSigned (rl, 8)
+
+      (* Unaligned 0/32/64-bit, dirty high bits, and signed widths 1, 29, 30, 64 *)
+      fun testOrder ord =
+        let
+          val w = BitWriter.new (ord, 32)
+          val () = BitWriter.writeBits (w, 0, 0wxFFFFFFFF)
+          val () = BitWriter.writeBits64 (w, 0, w64 "FFFFFFFFFFFFFFFF")
+          val () = BitWriter.writeBits (w, 3, 0wxFFFFFFFD)  (* low 3 bits = 5 *)
+          val () = BitWriter.writeBits (w, 32, 0wxDEADBEEF)
+          val () = BitWriter.writeBits64 (w, 64, w64 "0123456789ABCDEF")
+          val () = BitWriter.writeBits (w, 1, 0wxFFFFFFFF)  (* 1-bit signed = ~1 *)
+          val () = BitWriter.writeBits (w, 1, 0w0)          (* 1-bit signed = 0 *)
+          val () = BitWriter.writeBits (w, 29, 0wx10000000) (* 29-bit signed min = ~268435456 *)
+          val () = BitWriter.writeBits (w, 29, 0wx0FFFFFFF) (* 29-bit signed max = 268435455 *)
+          val () = BitWriter.writeBits (w, 30, 0wx20000000) (* 30-bit signed min = ~536870912 *)
+          val () = BitWriter.writeBits (w, 30, 0wx1FFFFFFF) (* 30-bit signed max = 536870911 *)
+          val () = BitWriter.writeBits64 (w, 64, w64 "8000000000000000") (* ~2^63 *)
+          val () = BitWriter.writeBits64 (w, 64, w64 "7FFFFFFFFFFFFFFF") (* 2^63 - 1 *)
+          val () = BitWriter.writeBits64 (w, 64, w64 "FFFFFFFFFFFFFFFF") (* ~1 *)
+          val v = BitWriter.finish w
+          (* Test fromSlice with non-zero base *)
+          val padded = Word8Vector.concat [Word8Vector.fromList [0wxAA, 0wxBB], v, Word8Vector.fromList [0wxCC]]
+          val r = BitReader.fromSlice (ord, Word8VectorSlice.slice (padded, 2, SOME (Word8Vector.length v)))
+          val z0 = BitReader.readBits (r, 0)
+          val z64 = BitReader.readBits64 (r, 0)
+          val v3 = BitReader.readBits (r, 3)
+          val v32 = BitReader.readBits (r, 32)
+          val v64 = BitReader.readBits64 (r, 64)
+          val sg1a = BitReader.readSigned (r, 1)
+          val sg1b = BitReader.readSigned (r, 1)
+          val sg29min = BitReader.readSigned (r, 29)
+          val sg29max = BitReader.readSigned (r, 29)
+          val sg30min = BitReader.readSigned (r, 30)
+          val sg30max = BitReader.readSigned (r, 30)
+          val sg64min = BitReader.readSigned (r, 64)
+          val sg64max = BitReader.readSigned (r, 64)
+          val sg64m1 = BitReader.readSigned (r, 64)
+        in
+          z0 = 0w0 andalso z64 = 0w0
+          andalso v3 = 0w5 andalso v32 = 0wxDEADBEEF
+          andalso v64 = w64 "0123456789ABCDEF"
+          andalso sg1a = IntInf.fromInt ~1 andalso sg1b = IntInf.fromInt 0
+          andalso sg29min = iinf "~268435456" andalso sg29max = iinf "268435455"
+          andalso sg30min = iinf "~536870912" andalso sg30max = iinf "536870911"
+          andalso sg64min = iinf "~9223372036854775808"
+          andalso sg64max = iinf "9223372036854775807"
+          andalso sg64m1 = IntInf.fromInt ~1
+        end
+
+      (* BitEof atomicity: failed over-read must not consume remaining bits *)
+      val rAtom = BitReader.fromVector (BitReader.MsbFirst, Word8Vector.fromList [0wxA5])
+      val hi4 = BitReader.readBits (rAtom, 4)
+      val eof32 = raisesBitEof (fn () => BitReader.readBits (rAtom, 5))
+      val eof64 = raisesBitEof (fn () => BitReader.readBits64 (rAtom, 5))
+      val eofSg = raisesBitEof (fn () => BitReader.readSigned (rAtom, 5))
+      val remAfterEof = BitReader.remainingBits rAtom
+      val lo4 = BitReader.readBits (rAtom, 4)
+      val zeroAtEof = BitReader.readBits (rAtom, 0) = 0w0 andalso BitReader.readBits64 (rAtom, 0) = 0w0
     in
       check ("BitWriter/BitReader MsbFirst",
-             lenM = 48 andalso b0 = 1 andalso b4 = 0wx5
+             lenM = 48 andalso bm = bm2 andalso b0 = 1 andalso b4 = 0wx5
              andalso b36 = w64 "ABCDE1234"
              andalso s4 = IntInf.fromInt ~3
              andalso BitReader.bitPosition rm = 48 andalso BitReader.remainingBits rm = 0);
       check ("BitWriter/BitReader LsbFirst",
              l5 = 0w19 andalso l3 = 0w5 andalso s8 = IntInf.fromInt ~1);
-      check ("BitReader Domain & BitEof",
-             raisesDomain (fn () => BitReader.readBits (rm, ~1))
+      check ("BitWriter/BitReader 0/32/64-bit unaligned, dirty bits & signed boundaries",
+             testOrder BitReader.MsbFirst andalso testOrder BitReader.LsbFirst);
+      check ("BitReader Domain, BitEof atomicity & BitWriter Domain",
+             hi4 = 0wxA andalso eof32 andalso eof64 andalso eofSg
+             andalso remAfterEof = 4 andalso lo4 = 0wx5 andalso zeroAtEof
+             andalso raisesDomain (fn () => BitReader.readBits (rm, ~1))
              andalso raisesDomain (fn () => BitReader.readBits (rm, 33))
+             andalso raisesDomain (fn () => BitReader.readBits64 (rm, ~1))
+             andalso raisesDomain (fn () => BitReader.readBits64 (rm, 65))
              andalso raisesDomain (fn () => BitReader.readSigned (rm, 0))
              andalso raisesDomain (fn () => BitReader.readSigned (rm, 65))
+             andalso raisesDomain (fn () => BitWriter.writeBits (wm, ~1, 0w0))
+             andalso raisesDomain (fn () => BitWriter.writeBits (wm, 33, 0w0))
+             andalso raisesDomain (fn () => BitWriter.writeBits64 (wm, ~1, 0w0))
+             andalso raisesDomain (fn () => BitWriter.writeBits64 (wm, 65, 0w0))
              andalso raisesBitEof (fn () => BitReader.readBit rm))
     end
 
@@ -713,6 +784,7 @@ struct
       fun iinf s = valOf (IntInf.fromString s)
       fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
       fun raisesPem f = (ignore (f ()); false) handle Pem.PemError _ => true | _ => false
+      val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
 
       val blk1 : Pem.block = {
         label = "CERTIFICATE",
@@ -724,41 +796,103 @@ struct
         headers = [],
         bytes = Byte.stringToBytes "secret-key-bytes"
       }
+      val blkEmpty : Pem.block = {
+        label = "EMPTY",
+        headers = [("X-Empty", ""), ("X-Tab", "a\tb")],
+        bytes = Word8Vector.fromList []
+      }
       val pemOne = Pem.encode blk1
       val pemCrlf = Pem.encodeWith {lineWidth = 32, crlf = true} blk1
       val pemAll = Pem.encodeAll [blk1, blk2]
       val dec1 = Pem.decode pemOne
       val decCrlf = Pem.decode pemCrlf
       val decAll = Pem.decodeAll pemAll
+      val decEmpty = Pem.decode (Pem.encode blkEmpty)
+      (* RFC 7468 bare CR line endings *)
+      val decCr = Pem.decode "-----BEGIN TEST-----\rX-Key: val\r\rTWFu\r-----END TEST-----\r"
 
+      val hugePos = IntInf.+ (IntInf.<< (IntInf.fromInt 1, 0w600), iinf "12345678901234567890")
+      val hugeNeg = IntInf.~ hugePos
       val uVals = [IntInf.fromInt 0, IntInf.fromInt 1, IntInf.fromInt 127, IntInf.fromInt 128,
-                   IntInf.fromInt 624485, iinf "123456789012345678901234567890"]
+                   IntInf.fromInt 16383, IntInf.fromInt 16384,
+                   IntInf.fromInt 624485, iinf "268435455", iinf "268435456",
+                   iinf "123456789012345678901234567890", hugePos]
       val sVals = [IntInf.fromInt 0, IntInf.fromInt 1, IntInf.fromInt ~1, IntInf.fromInt 63,
                    IntInf.fromInt 64, IntInf.fromInt ~64, IntInf.fromInt ~65,
-                   iinf "~987654321098765432109876543210"]
+                   IntInf.fromInt 8191, IntInf.fromInt 8192, IntInf.fromInt ~8192, IntInf.fromInt ~8193,
+                   iinf "134217727", iinf "~134217728", iinf "134217728", iinf "~134217729",
+                   iinf "9223372036854775807", iinf "~9223372036854775808",
+                   iinf "~987654321098765432109876543210", hugePos, hugeNeg]
       val uOk = List.all (fn n =>
         let val enc = Leb128.encodeUnsigned n
-        in Leb128.decodeUnsigned (enc, 0) = SOME (n, Word8Vector.length enc) end) uVals
+        in
+          Leb128.unsignedLength n = Word8Vector.length enc
+          andalso Leb128.decodeUnsigned (enc, 0) = SOME (n, Word8Vector.length enc)
+          andalso Leb128.decodeUnsignedBounded {maxBytes = Word8Vector.length enc, allowNonMinimal = false} (enc, 0)
+                  = SOME (n, Word8Vector.length enc)
+        end) uVals
       val sOk = List.all (fn n =>
         let val enc = Leb128.encodeSigned n
-        in Leb128.decodeSigned (enc, 0) = SOME (n, Word8Vector.length enc) end) sVals
+        in
+          Leb128.signedLength n = Word8Vector.length enc
+          andalso Leb128.decodeSigned (enc, 0) = SOME (n, Word8Vector.length enc)
+          andalso Leb128.decodeSignedBounded {maxBytes = Word8Vector.length enc, allowNonMinimal = false} (enc, 0)
+                  = SOME (n, Word8Vector.length enc)
+        end) sVals
       val buf = ByteBuf.new 32
       val () = Leb128.pushUnsigned (buf, iinf "624485")
       val () = Leb128.pushSigned (buf, iinf "~123456")
       val pv = ByteBuf.toVector buf
+
+      (* Bounded ByteBuf atomicity on pushUnsigned / pushSigned *)
+      val capBuf = ByteBuf.newBounded {initial = 2, maxBytes = 2}
+      val () = ByteBuf.pushByte (capBuf, 0wxAA)
+      val pushUAtom = raisesExn (isCapExceeded, fn () => Leb128.pushUnsigned (capBuf, IntInf.fromInt 16384))
+      val pushSAtom = raisesExn (isCapExceeded, fn () => Leb128.pushSigned (capBuf, IntInf.fromInt ~123456))
+
+      (* Overlong & anti-DoS LEB128 cases *)
+      val olU0 = Word8Vector.fromList [0wx80, 0wx00]
+      val olS0 = Word8Vector.fromList [0wx80, 0wx00]
+      val olS63 = Word8Vector.fromList [0wxBF, 0wx00]
+      val minS64 = Word8Vector.fromList [0wxC0, 0wx00]
+      val olS64 = Word8Vector.fromList [0wxC0, 0wx80, 0wx00]
+      val olSM1 = Word8Vector.fromList [0wxFF, 0wx7F]
+      val olSM64 = Word8Vector.fromList [0wxC0, 0wx7F]
+      val minSM65 = Word8Vector.fromList [0wxBF, 0wx7F]
+      val olSM65 = Word8Vector.fromList [0wxBF, 0wxFF, 0wx7F]
+      val longZeroU = Word8Vector.tabulate (2000, fn i => if i = 1999 then 0wx00 else 0wx80)
+      val longNegOneS = Word8Vector.tabulate (2000, fn i => if i = 1999 then 0wx7F else 0wxFF)
+      val longTrunc = Word8Vector.tabulate (2000, fn _ => 0wx80)
     in
-      check ("Pem roundtrip, headers, CRLF, decodeAll",
+      check ("Pem roundtrip, headers, CRLF, bare CR, empty block, decodeAll",
              #label dec1 = "CERTIFICATE" andalso #headers dec1 = #headers blk1
              andalso #bytes dec1 = #bytes blk1
              andalso #bytes decCrlf = #bytes blk1
+             andalso #label decEmpty = "EMPTY" andalso #headers decEmpty = #headers blkEmpty
+             andalso Word8Vector.length (#bytes decEmpty) = 0
+             andalso #label decCr = "TEST" andalso #headers decCr = [("X-Key", "val")]
+             andalso Byte.bytesToString (#bytes decCr) = "Man"
              andalso List.length decAll = 2
              andalso #label (List.nth (decAll, 1)) = "PRIVATE KEY"
-             andalso #bytes (List.nth (decAll, 1)) = #bytes blk2);
-      check ("PemError on malformed input",
+             andalso #bytes (List.nth (decAll, 1)) = #bytes blk2
+             andalso null (Pem.decodeAll "just plain text"));
+      check ("PemError on malformed input, header smuggling & header injection",
              raisesPem (fn () => Pem.decode "no markers here")
              andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\nAAAA\n-----END BAR-----\n")
-             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\n!!!\n-----END FOO-----\n"));
-      check ("Leb128 unsigned & signed + ByteBuf push",
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\n!!!\n-----END FOO-----\n")
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\nAAAA\n")
+             (* Header smuggling after blank line must fail Base64 decode *)
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\nX-Ok: 1\n\nEvil: injected\nTWFu\n-----END FOO-----\n")
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\n\nEvil: injected\nTWFu\n-----END FOO-----\n")
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\nnot valid: 1\nTWFu\n-----END FOO-----\n")
+             (* Header injection on encode must raise PemError *)
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("", "val")], bytes = Word8Vector.fromList []})
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("Bad:Name", "val")], bytes = Word8Vector.fromList []})
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("Bad Name", "val")], bytes = Word8Vector.fromList []})
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("X-Key", "ok\n-----END FOO-----")], bytes = Word8Vector.fromList []})
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("X-Key", "ok\r\nEvil: 1")], bytes = Word8Vector.fromList []})
+             andalso raisesPem (fn () => Pem.encode {label = "FOO", headers = [("X-Key", "ok\000bad")], bytes = Word8Vector.fromList []}));
+      check ("Leb128 unsigned & signed + lengths + ByteBuf atomic push",
              uOk andalso sOk
              andalso Leb128.encodeUnsigned (IntInf.fromInt 624485) = Word8Vector.fromList [0wxE5, 0wx8E, 0wx26]
              andalso Leb128.encodeSigned (IntInf.fromInt ~123456) = Word8Vector.fromList [0wxC0, 0wxBB, 0wx78]
@@ -766,8 +900,32 @@ struct
                         SOME (v1, off1) => v1 = iinf "624485"
                                            andalso Leb128.decodeSigned (pv, off1) = SOME (iinf "~123456", Word8Vector.length pv)
                       | NONE => false)
+             andalso pushUAtom andalso pushSAtom
+             andalso ByteBuf.length capBuf = 1 andalso ByteBuf.toVector capBuf = Word8Vector.fromList [0wxAA]
+             andalso raisesDomain (fn () => Leb128.unsignedLength (IntInf.fromInt ~1))
              andalso raisesDomain (fn () => Leb128.encodeUnsigned (IntInf.fromInt ~1))
-             andalso Leb128.decodeUnsigned (Word8Vector.fromList [0wx80], 0) = NONE)
+             andalso Leb128.decodeUnsigned (Word8Vector.fromList [0wx80], 0) = NONE);
+      check ("Leb128 bounded, canonical/non-minimal & long anti-DoS",
+             Leb128.decodeUnsignedBounded {maxBytes = 5, allowNonMinimal = false} (olU0, 0) = NONE
+             andalso Leb128.decodeUnsignedBounded {maxBytes = 5, allowNonMinimal = true} (olU0, 0) = SOME (IntInf.fromInt 0, 2)
+             andalso Leb128.decodeUnsignedBounded {maxBytes = 1, allowNonMinimal = true} (olU0, 0) = NONE
+             andalso Leb128.decodeUnsignedBounded {maxBytes = 0, allowNonMinimal = true} (olU0, 0) = NONE
+             andalso Leb128.decodeUnsignedBounded {maxBytes = maxI, allowNonMinimal = true} (pv, 3) = SOME (iinf "1973696", Word8Vector.length pv)
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olS0, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olS63, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (minS64, 0) = SOME (IntInf.fromInt 64, 2)
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olS64, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = true} (olS64, 0) = SOME (IntInf.fromInt 64, 3)
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olSM1, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olSM64, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (minSM65, 0) = SOME (IntInf.fromInt ~65, 2)
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (olSM65, 0) = NONE
+             andalso Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = true} (olSM65, 0) = SOME (IntInf.fromInt ~65, 3)
+             andalso Leb128.decodeSignedBounded {maxBytes = maxI, allowNonMinimal = false} (pv, 3) = SOME (iinf "~123456", Word8Vector.length pv)
+             andalso Leb128.decodeUnsigned (longZeroU, 0) = SOME (IntInf.fromInt 0, 2000)
+             andalso Leb128.decodeSigned (longNegOneS, 0) = SOME (IntInf.fromInt ~1, 2000)
+             andalso Leb128.decodeUnsigned (longTrunc, 0) = NONE
+             andalso Leb128.decodeSigned (longTrunc, 0) = NONE)
     end
 
   val tests =

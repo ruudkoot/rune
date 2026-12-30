@@ -30,7 +30,7 @@ never depend directly on `xml` or `json`. This library is Rune-only per
 | [`GRAPH_IO_ERROR`](sig/GRAPH_IO_ERROR.md) | Structured error codes, positions, and exceptions for `lib/graphio`. |
 | [`GRAPH_IO_LIMITS`](sig/GRAPH_IO_LIMITS.md) | Shared pre-allocation resource caps and parser limits for `lib/graphio`. |
 | [`GRAPH_ML`](sig/GRAPH_ML.md) | W3C GraphML 1.0/1.1 reader, writer, typed key resolver, compound hierarchy extractor, and lossless extension preservation (e.g. yFiles). |
-| [`GRAPH_STREAM_IO`](sig/GRAPH_STREAM_IO.md) | Constant-memory streaming parsers and writers over `lib/io` and `lib/csv` for Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and CSV/TSV/EdgeList/AdjacencyList. |
+| [`GRAPH_STREAM_IO`](sig/GRAPH_STREAM_IO.md) | Constant-memory streaming graph codecs over `lib/io` and `lib/csv`. |
 
 ---
 

@@ -59,6 +59,48 @@ struct
         "vertex index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString vc ^ ")")
     else ()
 
+  fun isSingleConnectedComponent (he : HalfEdge.t) : bool =
+    let
+      val vc = HalfEdge.vertexCount he
+      val fc = HalfEdge.faceCount he
+    in
+      if vc = 0 orelse fc = 0 then false
+      else
+        let
+          fun allVertsRef v =
+            if v >= vc then true
+            else isSome (HalfEdge.vertexHalfEdge (he, v)) andalso allVertsRef (v + 1)
+        in
+          if not (allVertsRef 0) then false
+          else
+            let
+              val visited = Array.array (fc, false)
+              val q = Array.array (fc, 0)
+              val () = Array.update (visited, 0, true)
+              val () = Array.update (q, 0, 0)
+              fun bfs (head, tail) =
+                if head >= tail then tail
+                else
+                  let
+                    val f = Array.sub (q, head)
+                    val tail' = List.foldl (fn (h, t) =>
+                      case HalfEdge.face (he, HalfEdge.twin (he, h)) of
+                        NONE => t
+                      | SOME f2 =>
+                          if not (Array.sub (visited, f2)) then
+                            (Array.update (visited, f2, true);
+                             Array.update (q, t, f2);
+                             t + 1)
+                          else t) tail (HalfEdge.faceHalfEdges (he, f))
+                  in
+                    bfs (head + 1, tail')
+                  end
+            in
+              bfs (0, 1) = fc
+            end
+        end
+    end
+
   (* ---- Tutte barycentric/cotangent disk embedding ---- *)
 
   fun tutteEmbed {weight : tutte_weight, circleBoundary : bool} (diskMesh : Mesh.t) : Mesh.t =
@@ -75,7 +117,7 @@ struct
           val loops = HalfEdge.boundaryLoops he
           val chi = HalfEdge.eulerCharacteristic he
         in
-          if List.length loops <> 1 orelse chi <> 1 then
+          if not (isSingleConnectedComponent he) orelse List.length loops <> 1 orelse chi <> 1 then
             MeshError.fail (MeshError.Topology, "PARAM_NOT_DISK",
               "tutteEmbed requires a single topological disk (1 boundary loop, Euler characteristic 1)")
           else
@@ -126,7 +168,7 @@ struct
                     accumLen (k + 1, acc + d)
                   end
               val totalPerim = accumLen (0, 0.0)
-              val safePerim = if totalPerim > 1.0e~15 then totalPerim else Real.fromInt nBnd
+              val safePerim = if totalPerim > 0.0 then totalPerim else Real.fromInt nBnd
 
               (* Identify 4 corners for squareBoundary = false *)
               val squareCorners =
@@ -168,7 +210,7 @@ struct
                   let
                     val v = Vector.sub (bndVec, k)
                     val frac =
-                      if totalPerim > 1.0e~15 then Array.sub (cumLens, k) / safePerim
+                      if totalPerim > 0.0 then Array.sub (cumLens, k) / safePerim
                       else Real.fromInt k / Real.fromInt nBnd
                     val (uCoord, vCoord) =
                       if circleBoundary then
@@ -187,7 +229,7 @@ struct
                               val sb = Array.sub (cumLens, b)
                               val sk = Array.sub (cumLens, k)
                             in
-                              if sb - sa > 1.0e~15 then (sk - sa) / (sb - sa)
+                              if sb - sa > 1.0e~15 * safePerim then (sk - sa) / (sb - sa)
                               else Real.fromInt (k - a) / Real.fromInt (b - a)
                             end
                         in
@@ -263,7 +305,7 @@ struct
                           val w = RealVector.sub (vs, p)
                         in
                           if c = r then
-                            let val dw = if w > 1.0e~18 then w else 1.0
+                            let val dw = if w > 0.0 then w else 1.0
                             in
                               diagEmpty := false;
                               entries := (r, r, dw) :: (!entries);
@@ -407,6 +449,9 @@ struct
                 if #1 a = #1 b then
                   MeshError.fail (MeshError.InvalidAttribute, "PARAM_DUP_PINS",
                     "lscm pinA and pinB must refer to distinct vertices")
+                else if Real.== (#x (#2 a), #x (#2 b)) andalso Real.== (#y (#2 a), #y (#2 b)) then
+                  MeshError.fail (MeshError.Degenerate, "PARAM_COINCIDENT_PINS",
+                    "lscm pinA and pinB must have distinct UV coordinates")
                 else (a, b)
             | (SOME (a, uva), NONE) =>
                 let val b = farthestFrom (ptAt (pos, a), a)
@@ -497,10 +542,12 @@ struct
                       val d1 = Geom3d.diff3 (p1, p0)
                       val d2 = Geom3d.diff3 (p2, p0)
                       val len1 = Geom3d.norm3 d1
+                      val scaleSq = Real.max (Geom3d.normSq3 d1, Geom3d.normSq3 d2)
                       val crossN = Geom3d.cross3 (d1, d2)
                       val dblArea = Geom3d.norm3 crossN
                     in
-                      if len1 <= 1.0e~15 orelse dblArea <= 1.0e~15 then accumTri (f + 1)
+                      if scaleSq <= 0.0 orelse len1 <= 0.0 orelse dblArea <= 1.0e~15 * scaleSq then
+                        accumTri (f + 1)
                       else
                         let
                           val e1 = Geom3d.scale3 (1.0 / len1, d1)
@@ -567,6 +614,8 @@ struct
                 val rhsRv = RealVector.tabulate (nVars, fn i => Array.sub (rhsArr, i))
               in
                 Tensor.toRealVector (SparseDirect.solve SparseDirect.defaultOptions (hMat, Tensor.fromRealVector ([nVars], rhsRv)))
+                handle SparseError.Error {message, ...} =>
+                  MeshError.fail (MeshError.Convergence, "PARAM_LSCM_SINGULAR", message)
               end
 
           val uArr = RealArray.array (vc, 0.0)
@@ -593,21 +642,26 @@ struct
         in
           if normalizeIntoUnit then
             let
-              fun scanMinMax (i, minU, maxU, minV, maxV) =
-                if i >= vc then (minU, maxU, minV, maxV)
+              fun scanMinMax (i, hasAny, minU, maxU, minV, maxV) =
+                if i >= vc then
+                  if hasAny then (minU, maxU, minV, maxV)
+                  else (RealArray.sub (uArr, 0), RealArray.sub (uArr, 0),
+                        RealArray.sub (vArr, 0), RealArray.sub (vArr, 0))
+                else if not (Array.sub (isRef, i)) then
+                  scanMinMax (i + 1, hasAny, minU, maxU, minV, maxV)
                 else
                   let
                     val u = RealArray.sub (uArr, i)
                     val v = RealArray.sub (vArr, i)
                   in
-                    scanMinMax (i + 1, Real.min (minU, u), Real.max (maxU, u),
-                      Real.min (minV, v), Real.max (maxV, v))
+                    if not hasAny then scanMinMax (i + 1, true, u, u, v, v)
+                    else
+                      scanMinMax (i + 1, true, Real.min (minU, u), Real.max (maxU, u),
+                        Real.min (minV, v), Real.max (maxV, v))
                   end
-              val (minU, maxU, minV, maxV) =
-                scanMinMax (1, RealArray.sub (uArr, 0), RealArray.sub (uArr, 0),
-                  RealArray.sub (vArr, 0), RealArray.sub (vArr, 0))
+              val (minU, maxU, minV, maxV) = scanMinMax (0, false, 0.0, 0.0, 0.0, 0.0)
               val span = Real.max (maxU - minU, maxV - minV)
-              val scale = if span > 1.0e~15 then 1.0 / span else 1.0
+              val scale = if span > 0.0 then 1.0 / span else 1.0
               val midU = 0.5 * (minU + maxU)
               val midV = 0.5 * (minV + maxV)
               fun writeNorm i =
@@ -649,7 +703,9 @@ struct
          val he = HalfEdge.fromMesh m
          val loops = HalfEdge.boundaryLoops he
        in
-         HalfEdge.eulerCharacteristic he = 1 andalso List.length loops = 1
+         isSingleConnectedComponent he
+         andalso HalfEdge.eulerCharacteristic he = 1
+         andalso List.length loops = 1
        end
        handle MeshError.MeshError _ => false)
 
@@ -666,12 +722,10 @@ struct
       if fc = 0 then subM
       else
         let
-          (* Dual BFS spanning tree over faces *)
+          (* Dual BFS spanning forest over faces (handles any disconnected face components safely) *)
           val faceVisited = Array.array (fc, false)
           val treeEdge = Array.array (ec, false)
           val queue = Array.array (fc, 0)
-          val () = Array.update (faceVisited, 0, true)
-          val () = Array.update (queue, 0, 0)
           fun bfs (head, tail) =
             if head >= tail then ()
             else
@@ -696,7 +750,16 @@ struct
               in
                 bfs (head + 1, tail')
               end
-          val () = bfs (0, 1)
+          fun runAllSeeds f0 =
+            if f0 >= fc then ()
+            else
+              (if not (Array.sub (faceVisited, f0)) then
+                 (Array.update (faceVisited, f0, true);
+                  Array.update (queue, 0, f0);
+                  bfs (0, 1))
+               else ();
+               runAllSeeds (f0 + 1))
+          val () = runAllSeeds 0
 
           (* Cut graph = interior edges not in dual spanning tree *)
           val isCutEdge = Array.array (ec, false)
@@ -1192,17 +1255,14 @@ struct
 
   type skyline_node = {x : int, y : int, w : int}
 
-  fun skylineMinY (nodes : skyline_node list, startIdx : int, needW : int) : int option =
+  fun skylineMinY (nodes : skyline_node list, needW : int) : int option =
     let
-      fun dropN (0, xs) = xs
-        | dropN (k, _ :: xs) = dropN (k - 1, xs)
-        | dropN (_, []) = []
       fun scan ([], rem, bestY) = if rem <= 0 then SOME bestY else NONE
         | scan ({x = _, y, w} :: rest, rem, bestY) =
             if rem <= 0 then SOME bestY
             else scan (rest, rem - w, Int.max (bestY, y))
     in
-      case dropN (startIdx, nodes) of
+      case nodes of
         [] => NONE
       | xs => scan (xs, needW, 0)
     end
@@ -1248,59 +1308,81 @@ struct
                       scale : real, pad : int, binW : int, binH : int, allowRotate90 : bool)
       : {idx : int, px : int, py : int, rotated : bool} list option =
     let
-      val sized = List.map (fn {idx, uw, vh} =>
-        let
-          val pw = Int.max (1, Real.ceil (uw * scale))
-          val ph = Int.max (1, Real.ceil (vh * scale))
-        in
-          {idx = idx, pw = pw, ph = ph}
-        end) rects
-      val sorted = ListSort.sort (fn (a, b) =>
-        case Int.compare (Int.max (#pw b, #ph b), Int.max (#pw a, #ph a)) of
-          EQUAL => Int.compare (Int.min (#pw b, #ph b), Int.min (#pw a, #ph a))
-        | ord => ord) sized
-
-      fun placeAll ([], _, acc) = SOME (List.rev acc)
-        | placeAll ({idx, pw, ph} :: rest, sky, acc) =
+      val maxBinF = Real.fromInt (Int.max (binW, binH))
+      val binWF = Real.fromInt binW
+      val binHF = Real.fromInt binH
+      fun sizeAll ([], acc) = SOME (List.rev acc)
+        | sizeAll ({idx, uw, vh} :: rest, acc) =
             let
-              val best = ref (NONE : {x : int, y : int, rw : int, rh : int, rot : bool} option)
-              fun consider (rw, rh, rot) =
-                if rw > binW orelse rh > binH then ()
-                else
-                  let
-                    fun scanNodes ([], _) = ()
-                      | scanNodes ((nd as {x, ...}) :: nRest, nodeIdx) =
-                          if x + rw > binW then ()
-                          else
-                            (case skylineMinY (sky, nodeIdx, rw) of
-                               SOME y =>
-                                 if y + rh <= binH then
-                                   case !best of
-                                     NONE => best := SOME {x = x, y = y, rw = rw, rh = rh, rot = rot}
-                                   | SOME b =>
-                                       if y + rh < #y b + #rh b
-                                          orelse (y + rh = #y b + #rh b andalso x < #x b)
-                                       then best := SOME {x = x, y = y, rw = rw, rh = rh, rot = rot}
-                                       else ()
-                                 else ()
-                             | NONE => ();
-                             scanNodes (nRest, nodeIdx + 1))
-                  in
-                    scanNodes (sky, 0)
-                  end
-              val () = consider (pw + pad, ph + pad, false)
-              val () = if allowRotate90 then consider (ph + pad, pw + pad, true) else ()
+              val ws = uw * scale
+              val hs = vh * scale
+              val fits =
+                Real.isFinite ws andalso Real.isFinite hs
+                andalso (if allowRotate90 then
+                           (ws <= maxBinF andalso hs <= maxBinF)
+                         else (ws <= binWF andalso hs <= binHF))
             in
-              case !best of
-                NONE => NONE
-              | SOME {x, y, rw, rh, rot} =>
-                  let val sky' = addSkylineLevel (sky, x, y, rw, rh)
-                  in
-                    placeAll (rest, sky', {idx = idx, px = pad + x, py = pad + y, rotated = rot} :: acc)
-                  end
+              if not fits then NONE
+              else
+                let
+                  val pw = Int.max (1, Real.ceil ws)
+                  val ph = Int.max (1, Real.ceil hs)
+                in
+                  sizeAll (rest, {idx = idx, pw = pw, ph = ph} :: acc)
+                end
             end
     in
-      placeAll (sorted, [{x = 0, y = 0, w = binW}], [])
+      case sizeAll (rects, []) of
+        NONE => NONE
+      | SOME sized =>
+          let
+            val sorted = ListSort.sort (fn (a, b) =>
+              case Int.compare (Int.max (#pw b, #ph b), Int.max (#pw a, #ph a)) of
+                EQUAL => Int.compare (Int.min (#pw b, #ph b), Int.min (#pw a, #ph a))
+              | ord => ord) sized
+
+            fun placeAll ([], _, acc) = SOME (List.rev acc)
+              | placeAll ({idx, pw, ph} :: rest, sky, acc) =
+                  let
+                    val best = ref (NONE : {x : int, y : int, rw : int, rh : int, rot : bool} option)
+                    fun consider (rw, rh, rot) =
+                      if rw > binW orelse rh > binH then ()
+                      else
+                        let
+                          fun scanNodes [] = ()
+                            | scanNodes (cur as ({x, ...} :: nRest)) =
+                                if x + rw > binW then ()
+                                else
+                                  (case skylineMinY (cur, rw) of
+                                     SOME y =>
+                                       if y + rh <= binH then
+                                         case !best of
+                                           NONE => best := SOME {x = x, y = y, rw = rw, rh = rh, rot = rot}
+                                         | SOME b =>
+                                             if y + rh < #y b + #rh b
+                                                orelse (y + rh = #y b + #rh b andalso x < #x b)
+                                             then best := SOME {x = x, y = y, rw = rw, rh = rh, rot = rot}
+                                             else ()
+                                       else ()
+                                   | NONE => ();
+                                   scanNodes nRest)
+                        in
+                          scanNodes sky
+                        end
+                    val () = consider (pw + pad, ph + pad, false)
+                    val () = if allowRotate90 then consider (ph + pad, pw + pad, true) else ()
+                  in
+                    case !best of
+                      NONE => NONE
+                    | SOME {x, y, rw, rh, rot} =>
+                        let val sky' = addSkylineLevel (sky, x, y, rw, rh)
+                        in
+                          placeAll (rest, sky', {idx = idx, px = pad + x, py = pad + y, rotated = rot} :: acc)
+                        end
+                  end
+          in
+            placeAll (sorted, [{x = 0, y = 0, w = binW}], [])
+          end
     end
 
   (* ---- UV distortion metrics ---- *)
@@ -1353,6 +1435,9 @@ struct
                 if vc = 0 then (0.0, 1.0, 0.0, 1.0)
                 else scanMinMaxUv (1, RealVector.sub (uvs, 0), RealVector.sub (uvs, 0),
                        RealVector.sub (uvs, 1), RealVector.sub (uvs, 1))
+              val chartSpan = (maxU - minU) * (maxV - minV)
+              val uvSpanArea = Real.max (1.0, chartSpan)
+              val uvAreaEps = if chartSpan > 0.0 then 1.0e~15 * chartSpan else 0.0
 
               fun scanTris f =
                 if f >= tc then ()
@@ -1367,6 +1452,7 @@ struct
                     val d1 = Geom3d.diff3 (p1, p0)
                     val d2 = Geom3d.diff3 (p2, p0)
                     val len1 = Geom3d.norm3 d1
+                    val scaleSq3 = Real.max (Geom3d.normSq3 d1, Geom3d.normSq3 d2)
                     val crossN = Geom3d.cross3 (d1, d2)
                     val dblArea3 = Geom3d.norm3 crossN
                     val a3 = 0.5 * dblArea3
@@ -1385,9 +1471,9 @@ struct
                     totalA3 := !totalA3 + a3;
                     totalA2 := !totalA2 + a2Abs;
                     if a2Signed > 0.0 then totalPosA2 := !totalPosA2 + a2Signed else ();
-                    if a2Signed < ~1.0e~12 then flipped := !flipped + 1 else ();
-                    if a2Abs <= 1.0e~12 then zeroArea := !zeroArea + 1 else ();
-                    if len1 > 1.0e~15 andalso dblArea3 > 1.0e~15 andalso a2Abs > 1.0e~15 then
+                    if a2Signed < ~uvAreaEps then flipped := !flipped + 1 else ();
+                    if a2Abs <= uvAreaEps then zeroArea := !zeroArea + 1 else ();
+                    if len1 > 0.0 andalso scaleSq3 > 0.0 andalso dblArea3 > 1.0e~15 * scaleSq3 andalso a2Abs > 0.0 then
                       let
                         val e1 = Geom3d.scale3 (1.0 / len1, d1)
                         val n = Geom3d.scale3 (1.0 / dblArea3, crossN)
@@ -1400,7 +1486,9 @@ struct
                         val dvDx = (v1 - v0) / x1
                         val dvDy = ((v2 - v0) - dvDx * x2) / y2
                         val {s1, s2, ...} = Geom3d.svd2x2 (duDx, duDy, dvDx, dvDy)
-                        val conf = if s2 > 1.0e~15 then (s1 / s2) - 1.0 else 1.0e12
+                        val conf =
+                          if s1 > 0.0 andalso s2 > 1.0e~15 * s1 then (s1 / s2) - 1.0
+                          else 1.0e12
                       in
                         sumConf := !sumConf + a3 * conf;
                         sumA3ForConf := !sumA3ForConf + a3;
@@ -1411,9 +1499,9 @@ struct
                   end
               val () = scanTris 0
 
-              val meanConf = if !sumA3ForConf > 1.0e~15 then !sumConf / !sumA3ForConf else 0.0
+              val meanConf = if !sumA3ForConf > 0.0 then !sumConf / !sumA3ForConf else 0.0
               val meanStretch =
-                if !totalA3 <= 1.0e~15 orelse !totalA2 <= 1.0e~15 then 0.0
+                if !totalA3 <= 0.0 orelse !totalA2 <= 0.0 then 0.0
                 else
                   let
                     fun sumS (f, acc) =
@@ -1423,7 +1511,7 @@ struct
                           val a3 = RealArray.sub (a3Arr, f)
                           val a2 = RealArray.sub (a2AbsArr, f)
                         in
-                          if a3 <= 1.0e~15 then sumS (f + 1, acc)
+                          if a3 <= 0.0 then sumS (f + 1, acc)
                           else
                             let val ratio = (a2 / !totalA2) / (a3 / !totalA3)
                             in sumS (f + 1, acc + a3 * Real.abs (ratio - 1.0)) end
@@ -1431,7 +1519,6 @@ struct
                   in
                     sumS (0, 0.0) / !totalA3
                   end
-              val uvSpanArea = Real.max (1.0, (maxU - minU) * (maxV - minV))
               val eff = Real.min (1.0, !totalPosA2 / uvSpanArea)
             in
               {
@@ -1478,6 +1565,11 @@ struct
                         "packAtlas requires texcoords0 on every non-empty chart")
                   | SOME uvs =>
                       let
+                        val () =
+                          RealVector.app (fn x =>
+                            if Real.isFinite x then ()
+                            else MeshError.fail (MeshError.Degenerate, "PARAM_NONFINITE_UV",
+                                   "packAtlas chart has non-finite texcoord")) uvs
                         fun scan (i, loU, hiU, loV, hiV) =
                           if i >= vc then (loU, hiU, loV, hiV)
                           else
@@ -1517,10 +1609,7 @@ struct
                       SOME _ => s
                     | NONE => findLo (s * 0.5, tries + 1)
                 val lo0 = findLo (initHi * 0.5, 0)
-                val hi0 =
-                  case tryPackSkyline (nonEmptyRects, initHi, paddingPx, binW, binH, allowRotate90) of
-                    SOME _ => initHi
-                  | NONE => initHi
+                val hi0 = initHi
 
                 fun bsearch (lo, hi, iters) =
                   if iters >= 20 then lo

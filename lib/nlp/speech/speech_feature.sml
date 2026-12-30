@@ -79,7 +79,8 @@ struct
         else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val nyquist = Real.fromInt sampleRate * 0.5
       val () =
-        if fmin < 0.0 orelse fmin >= fmax orelse fmax > nyquist + 1.0e~6 then
+        if not (Real.isFinite fmin) orelse not (Real.isFinite fmax)
+           orelse fmin < 0.0 orelse fmin >= fmax orelse fmax > nyquist + 1.0e~6 then
           failAudio "melFilterbank: invalid [fmin, fmax] bounds"
         else ()
       val fmaxClamped = Real.min (fmax, nyquist)
@@ -194,7 +195,8 @@ struct
       else
         let
           val nFrames = 1 + (paddedLen - nFft) div hopLength
-          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, nFreqs * nFrames)
+          val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames lim),
+            IntInf.* (IntInf.fromInt nFreqs, IntInf.fromInt nFrames))
           val opts = makeStftOpts (lim, nFft, hopLength, winLength, window)
         in
           mapFftExn (fn () => Stft.stft opts (Tensor.fromRealVector ([paddedLen], padded)))
@@ -249,8 +251,9 @@ struct
       if nFrames = 0 then samplesToAudio (sampleRate, RealVector.fromList [])
       else
         let
-          val fullLen = nFft + (nFrames - 1) * hopLength
-          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, fullLen)
+          val fullLenInf = IntInf.+ (IntInf.fromInt nFft,
+            IntInf.* (IntInf.fromInt (nFrames - 1), IntInf.fromInt hopLength))
+          val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default), fullLenInf)
           val opts : Stft.istft_opts = {
             nFft = nFft,
             hopLength = hopLength,
@@ -291,13 +294,15 @@ struct
         else if winLength <= 0 orelse winLength > nFft then
           failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
         else ()
-      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, nFreqs * nFrames)
+      val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+        IntInf.* (IntInf.fromInt nFreqs, IntInf.fromInt nFrames))
     in
       if nFrames = 0 then samplesToAudio (sampleRate, RealVector.fromList [])
       else
         let
-          val fullLen = nFft + (nFrames - 1) * hopLength
-          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, fullLen)
+          val fullLenInf = IntInf.+ (IntInf.fromInt nFft,
+            IntInf.* (IntInf.fromInt (nFrames - 1), IntInf.fromInt hopLength))
+          val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default), fullLenInf)
           val nonNegMag = Tensor.maximum (mag, Tensor.zerosLike mag)
           val glOpts : Stft.griffin_lim_opts = {
             stft = {
@@ -345,7 +350,7 @@ struct
         if Audio.channelCount a = 1 then a
         else AudioConvert.toMono a
       val resampled =
-        if Audio.sampleRate mono = 16000 then mono
+        if Audio.frameCount mono = 0 orelse Audio.sampleRate mono = 16000 then mono
         else AudioResample.resample {targetRate = 16000, quality = AudioResample.highQuality} mono
       val rawSamples = extractMono resampled
       val nCopy = Int.min (targetSamples, RealVector.length rawSamples)
@@ -385,7 +390,9 @@ struct
               else
                 let
                   val energy = RealVector.sub (melVec, srcOff + t)
-                  val clamped = if energy < 1.0e~10 then 1.0e~10 else energy
+                  val clamped =
+                    if not (Real.isFinite energy) orelse energy < 1.0e~10 then 1.0e~10
+                    else energy
                   val lv = Math.log10 clamped
                 in
                   if lv > !maxVal then maxVal := lv else ();
@@ -462,6 +469,8 @@ struct
           failAudio ("mfcc: nMels must be in 1..1024, got " ^ Int.toString nMels)
         else if nMfcc <= 0 orelse nMfcc > nMels then
           failAudio ("mfcc: nMfcc must satisfy 1 <= nMfcc <= nMels")
+        else if not (Real.isFinite lifter) then
+          failAudio "mfcc: lifter must be finite"
         else ()
       val samples = extractMono a
       val sr = Audio.sampleRate a
@@ -474,7 +483,8 @@ struct
         let
           val nFrames = 1 + (paddedLen - nFft) div hopLength
           val nFreqs = nFft div 2 + 1
-          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, nFreqs * nFrames)
+          val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+            IntInf.* (IntInf.fromInt nFreqs, IntInf.fromInt nFrames))
           val (sc, nm) = toMelScale scale
           val melOpts : Stft.mel_spectrogram_opts = {
             stft = makeStftOpts (SpeechLimits.default, nFft, hopLength, nFft, Hann),
@@ -491,7 +501,7 @@ struct
           val melVec = Tensor.toRealVector melEnergy
           val logMelVec = RealVector.tabulate (nMels * nFrames, fn idx =>
             let val e = RealVector.sub (melVec, idx)
-            in Math.ln (if e < 1.0e~10 then 1.0e~10 else e) end)
+            in Math.ln (if not (Real.isFinite e) orelse e < 1.0e~10 then 1.0e~10 else e) end)
           val logMelT = Tensor.fromRealVector ([nMels, nFrames], logMelVec)
           val dctT = mapFftExn (fn () =>
             Dct.dctOpts {
@@ -581,16 +591,24 @@ struct
           failAudio "pitchYin: frameLength must be >= 4 and hopLength > 0"
         else SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, frameLength)
       val () =
-        if fmin <= 0.0 orelse fmin >= fmax orelse fmax > srR * 0.5 then
+        if not (Real.isFinite fmin) orelse not (Real.isFinite fmax)
+           orelse fmin <= 0.0 orelse fmin >= fmax orelse fmax > srR * 0.5 then
           failAudio "pitchYin: invalid frequency bounds"
-        else if threshold <= 0.0 orelse threshold >= 1.0 then
+        else if not (Real.isFinite threshold) orelse threshold <= 0.0 orelse threshold >= 1.0 then
           failAudio "pitchYin: threshold must lie in (0, 1)"
         else ()
       val samples = extractMono a
       val nSamples = RealVector.length samples
       val halfW = frameLength div 2
-      val tauMin = Int.max (1, Real.floor (srR / fmax))
-      val tauMax = Int.min (halfW - 1, Real.ceil (srR / fmin))
+      val halfWR = Real.fromInt halfW
+      val rawTauMinR = srR / fmax
+      val rawTauMaxR = srR / fmin
+      val tauMin =
+        if rawTauMinR >= halfWR then halfW
+        else Int.max (1, Real.floor rawTauMinR)
+      val tauMax =
+        if rawTauMaxR >= Real.fromInt (halfW - 1) then halfW - 1
+        else Int.min (halfW - 1, Real.ceil rawTauMaxR)
       val () =
         if tauMin >= tauMax then
           failAudio "pitchYin: frameLength too short for requested fmin/fmax range"
@@ -611,14 +629,26 @@ struct
             else
               let
                 val start = t * hopLength
-                fun energyLoop (j, acc) =
-                  if j >= halfW then acc
+                fun scanFrame (j, sumS, sumSq, allFin) =
+                  if j >= frameLength then (sumS, sumSq, allFin)
                   else
                     let val s = RealVector.sub (samples, start + j)
-                    in energyLoop (j + 1, acc + s * s) end
-                val energy = energyLoop (0, 0.0)
+                    in
+                      if not (Real.isFinite s) then (0.0, 0.0, false)
+                      else if j < halfW then scanFrame (j + 1, sumS + s, sumSq + s * s, true)
+                      else scanFrame (j + 1, sumS, sumSq, allFin)
+                    end
+                val (sumS, energy, allFin) = scanFrame (0, 0.0, 0.0, true)
+                val meanS = sumS / halfWR
+                fun acLoop (j, acc) =
+                  if j >= halfW then acc
+                  else
+                    let val d = RealVector.sub (samples, start + j) - meanS
+                    in acLoop (j + 1, acc + d * d) end
+                val acEnergy = if allFin then acLoop (0, 0.0) else 0.0
               in
-                if energy < 1.0e~12 then
+                if not allFin orelse not (Real.isFinite energy) orelse not (Real.isFinite acEnergy)
+                   orelse energy < 1.0e~12 orelse acEnergy < 1.0e~12 then
                   (Array.update (f0Arr, t, 0.0);
                    Array.update (voicedArr, t, false))
                 else
@@ -638,7 +668,9 @@ struct
                               end
                           val dv = sumDiff (0, 0.0)
                           val rs = runSum + dv
-                          val cv = if rs > 1.0e~18 then dv * Real.fromInt tau / rs else 1.0
+                          val cv =
+                            if Real.isFinite rs andalso rs > 1.0e~18 then dv * Real.fromInt tau / rs
+                            else 1.0
                         in
                           RealArray.update (diff, tau, dv);
                           RealArray.update (cmndf, tau, cv);
@@ -674,7 +706,7 @@ struct
                               val s2 = RealArray.sub (cmndf, tauHit + 1)
                               val denom = 2.0 * (2.0 * s1 - s2 - s0)
                             in
-                              if Real.abs denom > 1.0e~12 then
+                              if denom < ~1.0e~12 then
                                 let
                                   val delta = (s2 - s0) / denom
                                   val clamped = Real.max (~0.5, Real.min (0.5, delta))
@@ -704,60 +736,84 @@ struct
       val n = Vector.length frame
       val () =
         if order < 1 then failAudio "lpc: order must be >= 1"
-        else if n <= order then failAudio "lpc: frame length must exceed order"
-        else ()
-      val r =
-        RealVector.tabulate (order + 1, fn k =>
-          let
-            val lim = n - k
-            fun sum (i, acc) =
-              if i >= lim then acc
-              else sum (i + 1, acc + Vector.sub (frame, i) * Vector.sub (frame, i + k))
-          in
-            sum (0, 0.0)
-          end)
-      val r0 = RealVector.sub (r, 0)
+        else (
+          SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, order);
+          if n <= order then failAudio "lpc: frame length must exceed order"
+          else ()
+        )
+      val maxAbs =
+        Vector.foldl (fn (x, mx) =>
+          if not (Real.isFinite x) then failAudio "lpc: frame contains non-finite sample"
+          else Real.max (mx, Real.abs x)) 0.0 frame
     in
-      if r0 <= 1.0e~18 then
+      if maxAbs <= 0.0 then
         {coeffs = Vector.tabulate (order, fn _ => 0.0), gain = 0.0}
       else
         let
-          val a = RealArray.array (order + 1, 0.0)
-          val aNext = RealArray.array (order + 1, 0.0)
-          val () = RealArray.update (a, 0, 1.0)
-
-          fun step (i, err) =
-            if i > order then err
-            else if err <= 1.0e~18 then err
-            else
+          val invScale = 1.0 / maxAbs
+          val scaled = RealVector.tabulate (n, fn i => Vector.sub (frame, i) * invScale)
+          val r =
+            RealVector.tabulate (order + 1, fn k =>
               let
-                fun dot (j, acc) =
-                  if j >= i then acc
-                  else dot (j + 1, acc + RealArray.sub (a, j) * RealVector.sub (r, i - j))
-                val lambda = ~(RealVector.sub (r, i) + dot (1, 0.0)) / err
-                fun update j =
-                  if j >= i then ()
-                  else
-                    (RealArray.update (aNext, j, RealArray.sub (a, j) + lambda * RealArray.sub (a, i - j));
-                     update (j + 1))
-                val () = update 1
-                val () = RealArray.update (aNext, i, lambda)
-                fun commit j =
-                  if j > i then ()
-                  else (RealArray.update (a, j, RealArray.sub (aNext, j)); commit (j + 1))
-                val () = commit 1
-                val errNext = err * (1.0 - lambda * lambda)
+                val lim = n - k
+                fun sum (i, acc) =
+                  if i >= lim then acc
+                  else sum (i + 1, acc + RealVector.sub (scaled, i) * RealVector.sub (scaled, i + k))
               in
-                step (i + 1, errNext)
-              end
-
-          val finalErr = step (1, r0)
-          val gain = Math.sqrt (Real.max (0.0, finalErr))
+                sum (0, 0.0)
+              end)
+          val r0Norm = RealVector.sub (r, 0)
+          val isSilent =
+            r0Norm <= 1.0e~18
+            orelse (maxAbs <= 1.0e~9 andalso r0Norm * maxAbs * maxAbs <= 1.0e~18)
         in
-          {
-            coeffs = Vector.tabulate (order, fn i => RealArray.sub (a, i + 1)),
-            gain = gain
-          }
+          if isSilent then
+            {coeffs = Vector.tabulate (order, fn _ => 0.0), gain = 0.0}
+          else
+            let
+              val a = RealArray.array (order + 1, 0.0)
+              val aNext = RealArray.array (order + 1, 0.0)
+              val () = RealArray.update (a, 0, 1.0)
+
+              fun step (i, err) =
+                if i > order then err
+                else if err <= 1.0e~18 then err
+                else
+                  let
+                    fun dot (j, acc) =
+                      if j >= i then acc
+                      else dot (j + 1, acc + RealArray.sub (a, j) * RealVector.sub (r, i - j))
+                    val lambda = ~(RealVector.sub (r, i) + dot (1, 0.0)) / err
+                  in
+                    if not (Real.isFinite lambda) orelse Real.abs lambda >= 1.0 - 1.0e~12 then
+                      err
+                    else
+                      let
+                        fun update j =
+                          if j >= i then ()
+                          else
+                            (RealArray.update (aNext, j, RealArray.sub (a, j) + lambda * RealArray.sub (a, i - j));
+                             update (j + 1))
+                        val () = update 1
+                        val () = RealArray.update (aNext, i, lambda)
+                        fun commit j =
+                          if j > i then ()
+                          else (RealArray.update (a, j, RealArray.sub (aNext, j)); commit (j + 1))
+                        val () = commit 1
+                        val errNext = err * (1.0 - lambda * lambda)
+                      in
+                        step (i + 1, errNext)
+                      end
+                  end
+
+              val finalErr = step (1, r0Norm)
+              val gain = maxAbs * Math.sqrt (Real.max (0.0, finalErr))
+            in
+              {
+                coeffs = Vector.tabulate (order, fn i => RealArray.sub (a, i + 1)),
+                gain = gain
+              }
+            end
         end
     end
 
@@ -821,8 +877,10 @@ struct
                         else w
                       val sm = Complex.abs step
                     in
-                      if sm > !maxStep then maxStep := sm else ();
-                      Array.update (z, j, Complex.sub (zj, step))
+                      if Real.isFinite (#re step) andalso Real.isFinite (#im step) andalso Real.isFinite sm then (
+                        if sm > !maxStep then maxStep := sm else ();
+                        Array.update (z, j, Complex.sub (zj, step))
+                      ) else ()
                     end
                   else ();
                   updateRoot (j + 1)
@@ -865,10 +923,10 @@ struct
       val () =
         if order < 2 then failAudio "formants: order must be >= 2"
         else ()
-      val {coeffs, gain} = lpc {order = order} frame
+      val {coeffs, ...} = lpc {order = order} frame
       val trimmed = trimTrailingZeros coeffs
     in
-      if gain <= 1.0e~18 orelse Vector.length trimmed < 2 then
+      if Vector.length trimmed < 2 then
         []
       else
         let

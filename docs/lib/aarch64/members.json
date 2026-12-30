@@ -281,7 +281,7 @@
      "kind": "val",
      "name": "load",
      "spec": "val load : reg * IntInf.int -> instr list",
-     "doc": "`load (d, n)` is the instructions that put the 64 bits of `n`, which is below 2^64 and not below \\~2^63, into `d`.\n\nOne where the machine has one: a move of 16 of its bits into zeros or\nones, or a logical immediate; else a move for each 16 bits that are\nnot the filling.\n\n**Example** `List.map A64.toString (A64.load (3, IntInf.fromInt ~2)) = [\"movn x3, #1, lsl #0\"]`\n\n",
+     "doc": "`load (d, n)` is the instructions that put the 64 bits of `n`, which is below 2^64 and not below \\~2^63, into `d`.\n\nOne where the machine has one: a move of 16 of its bits into zeros or\nones, or a logical immediate; else a move for each 16 bits that are\nnot the filling. Raises `Encode` if `d` is not a register or `n` is out\nof range.\n\n**Example** `List.map A64.toString (A64.load (3, IntInf.fromInt ~2)) = [\"movn x3, #1, lsl #0\"]`\n\n",
      "page": "sig/A64.md#val-load"
     },
     {
@@ -295,7 +295,7 @@
      "kind": "val",
      "name": "ofBitmask",
      "spec": "val ofBitmask : size * int -> LargeWord.word",
-     "doc": "`ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for.\n\n",
+     "doc": "`ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for; raises `Encode` if `k` is not a valid logical immediate encoding for `size`.\n\n",
      "page": "sig/A64.md#val-ofbitmask"
     },
     {
@@ -406,7 +406,7 @@
      "kind": "val",
      "name": "emit",
      "spec": "val emit : t * A64.instr -> unit",
-     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA label it names is resolved by `finish`. Where the label is out of\nits reach, `finish` puts a longer form in its place: for a conditional\nbranch (1 MB either way; 32 KB for one on a bit) the opposite one over\na `b`, and for an `adr` (1 MB) the distance made in `x16` and added,\nso a function's code that names a label by an `adr` keeps nothing in\n`x16` there. A `b` or a `bl` reaches 128 MB.\n\n**Example** `let val b = A64Buffer.new () val l = A64Buffer.here b in A64Buffer.emit (b, A64.B (A64.Lab {label = l, add = 0})); #code (A64Buffer.finish b) = Word8Vector.fromList [0wx00, 0wx00, 0wx00, 0wx14] end`\n\n",
+     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA label it names is resolved by `finish` when the relocation is purely\nrelative to the buffer (`b`, `bl`, conditional branches, literal loads,\nand `adr`); page-relative `adrp` references to labels are left as fixups\nfor a linker. Where a label is out of its reach, `finish` puts another\nform in its place: for a conditional branch (1 MB either way; 32 KB for\none on a bit) the opposite one over a `b` (or `b` directly for\n`A64.Bcond` with `A64.AL`), and for an `adr` (1 MB) the distance made in\n`x16` and added (or shifted additions for `x16`, and `nop` for `xzr`),\nso a function's code that names a label by an `adr` keeps nothing in\n`x16` there. A `b` or a `bl` reaches 128 MB.\n\n**Example** `let val b = A64Buffer.new () val l = A64Buffer.here b in A64Buffer.emit (b, A64.B (A64.Lab {label = l, add = 0})); #code (A64Buffer.finish b) = Word8Vector.fromList [0wx00, 0wx00, 0wx00, 0wx14] end`\n\n",
      "page": "sig/A64_BUFFER.md#val-emit"
     },
     {

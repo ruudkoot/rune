@@ -1,7 +1,9 @@
-(* Ergonomic pre-constructed `Unit.t` constants across SI 2019, CGS/Gaussian/
-   ESU/EMU, Imperial, US Customary, Nautical, Astronomical, Atomic/Hartree,
-   Planck, Typography/CSS, IEC binary, affine temperatures, and logarithmic
-   scales, plus lossless `lib/calendar` temporal bridges.
+(* Ergonomic pre-constructed `Unit.t` constants across all 13 unit systems
+   plus lossless `lib/calendar` temporal bridges.
+
+   Includes SI 2019, CGS/Gaussian/ESU/EMU, Imperial, US Customary, Nautical,
+   Astronomical, Atomic/Hartree, Planck, Typography/CSS, IEC binary, affine
+   temperatures, and logarithmic scales.
 
    Area: Science and engineering *)
 signature SI_UNITS =

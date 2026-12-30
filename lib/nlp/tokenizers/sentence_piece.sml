@@ -585,7 +585,10 @@ struct
           NlpError.fail (NlpError.Model, "SentencePiece unk_id out of bounds")
         else ()
       val () =
-        if #bosId trainer >= n orelse #eosId trainer >= n orelse #padId trainer >= n then
+        if #bosId trainer < ~1 orelse #bosId trainer >= n
+           orelse #eosId trainer < ~1 orelse #eosId trainer >= n
+           orelse #padId trainer < ~1 orelse #padId trainer >= n
+        then
           NlpError.fail (NlpError.Model, "SentencePiece special token id out of bounds")
         else ()
       val charmap = TokenizerUtil.validatePrecompiledOpt limits (#precompiledCharsmap normalizer)
@@ -599,21 +602,20 @@ struct
             val p = #piece e
             val sc = #score e
           in
+            if not (Real.isFinite sc) then
+              NlpError.fail (NlpError.Format, "SentencePiece piece has non-finite score")
+            else ();
             if not (StringTable.member (pieceToIdTbl, p)) then
               StringTable.insert (pieceToIdTbl, p, i)
             else ();
             if p <> "" andalso (#ptype e = PieceNormal orelse #ptype e = PieceUserDefined) then
               triePairs := ((p, i) :: !triePairs)
             else ();
-            if Real.isFinite sc then
-              if not (!hasFinite) orelse sc < !minScore then
-                (minScore := sc; hasFinite := true)
-              else ()
+            if not (!hasFinite) orelse sc < !minScore then
+              (minScore := sc; hasFinite := true)
             else ()
           end) pieces
-      val scores = Vector.tabulate (n, fn i =>
-        let val sc = #score (Vector.sub (pieces, i))
-        in if Real.isFinite sc then sc else 0.0 end)
+      val scores = Vector.map #score pieces
       val trie = NlpTrie.DaTrie.build (List.rev (!triePairs))
       val byteIds =
         if #byteFallback trainer then
@@ -801,23 +803,33 @@ struct
 
   (* ---- Normalization ---- *)
 
-  fun applyCharmap (cm : compiled_charmap, s : string) : string =
+  fun applyCharmap (maxOut : int, cm : compiled_charmap, s : string) : string =
     let
       val n = String.size s
-      val buf = CharBuf.new (if n < 16 then 16 else n)
-      fun go i =
+      val buf = CharBuf.new (if n < 16 then 16 else Int.min (n, maxOut))
+      fun go (i, outLen) =
         if i >= n then CharBuf.toString buf
         else
           case TokenizerUtil.precompiledPrefixSearch (cm, s, i) of
-            SOME (endByte, rep) => (CharBuf.pushString (buf, rep); go endByte)
+            SOME (endByte, rep) =>
+              let
+                val nextLen = outLen + String.size rep
+                val () = NlpLimits.checkCap ("decompressedBytes", maxOut, nextLen)
+              in
+                CharBuf.pushString (buf, rep);
+                go (endByte, nextLen)
+              end
           | NONE =>
-              let val (_, w) = Utf8.next (s, i)
+              let
+                val (_, w) = Utf8.next (s, i)
+                val nextLen = outLen + w
+                val () = NlpLimits.checkCap ("decompressedBytes", maxOut, nextLen)
               in
                 CharBuf.pushString (buf, String.substring (s, i, w));
-                go (i + w)
+                go (i + w, nextLen)
               end
     in
-      if n = 0 then s else go 0
+      if n = 0 then s else go (0, 0)
     end
 
   fun collapseWhitespaces (s : string) : string =
@@ -865,7 +877,7 @@ struct
       val ts = #trainer sp
       val s1 =
         case #charmap sp of
-          SOME cm => applyCharmap (cm, s)
+          SOME cm => applyCharmap (#maxDecompressedBytes (#limits sp), cm, s)
         | NONE =>
             if #name ns = "nmt_nfkc" orelse #name ns = "nfkc" orelse #name ns = "nfkc_cf" then
               let val k = Normalize.nfkc s
@@ -892,27 +904,8 @@ struct
   (* ---- Unigram lattice, Viterbi & FFBS / A* N-best ---- *)
 
   fun emitFallback (sp : t, w : string, sb : int, eb : int, acc : int list) : int list =
-    case #byteIds sp of
-      SOME bVec =>
-        let
-          fun pushB (i, a) =
-            if i >= eb then a
-            else
-              let val b = Char.ord (String.sub (w, i))
-              in
-                case Vector.sub (bVec, b) of
-                  SOME bid => pushB (i + 1, bid :: a)
-                | NONE =>
-                    let val uid = #unkId (#trainer sp)
-                    in
-                      if uid >= 0 then uid :: a
-                      else NlpError.fail (NlpError.Vocab, "SentencePiece missing byte fallback and unk_id")
-                    end
-              end
-        in
-          pushB (sb, acc)
-        end
-    | NONE =>
+    let
+      fun pushUnk () =
         let val uid = #unkId (#trainer sp)
         in
           if uid >= 0 then
@@ -922,6 +915,26 @@ struct
           else
             NlpError.fail (NlpError.Vocab, "SentencePiece unknown scalar without unk_id")
         end
+    in
+      case #byteIds sp of
+        SOME bVec =>
+          let
+            fun tryBytes (i, a) =
+              if i >= eb then SOME a
+              else
+                let val b = Char.ord (String.sub (w, i))
+                in
+                  case Vector.sub (bVec, b) of
+                    SOME bid => tryBytes (i + 1, bid :: a)
+                  | NONE => NONE
+                end
+          in
+            case tryBytes (sb, acc) of
+              SOME a' => a'
+            | NONE => pushUnk ()
+          end
+      | NONE => pushUnk ()
+    end
 
   fun viterbiIds (sp : t, w : string) : int list =
     let
@@ -969,9 +982,23 @@ struct
           val trie = #trie sp
           val pieces = #pieces sp
           val unkScore = #unkScore sp
+          val overflowed = ref false
+
+          fun addEdge (pos, dst, tid, rawSc) =
+            let
+              val aPos = Array.sub (alphaFwd, pos)
+              val logW = if Real.== (alpha, 0.0) then 0.0 else alpha * rawSc
+              val cand = aPos + logW
+            in
+              if Real.isFinite logW andalso Real.isFinite cand then
+                (Array.update (alphaFwd, dst, logSumExp (Array.sub (alphaFwd, dst), cand));
+                 Array.update (incoming, dst, (pos, tid, logW) :: Array.sub (incoming, dst)))
+              else
+                overflowed := true
+            end
 
           fun forward pos =
-            if pos >= n then ()
+            if pos >= n orelse !overflowed then ()
             else
               let
                 val (_, charW) = Utf8.next (w, pos)
@@ -983,30 +1010,21 @@ struct
                     val matchedSingle = ref false
                     val () =
                       List.app (fn (bLen, tid) =>
-                        if bLen > 0 then
+                        if bLen > 0 andalso not (!overflowed) then
                           let
                             val entry = Vector.sub (pieces, tid)
                             val rawSc =
                               case #ptype entry of
                                 PieceUserDefined => 0.0
                               | _ => Vector.sub (scores, tid)
-                            val logW = if Real.== (alpha, 0.0) then 0.0 else alpha * rawSc
-                            val dst = pos + bLen
                           in
                             if bLen = charW then matchedSingle := true else ();
-                            Array.update (alphaFwd, dst, logSumExp (Array.sub (alphaFwd, dst), aPos + logW));
-                            Array.update (incoming, dst, (pos, tid, logW) :: Array.sub (incoming, dst))
+                            addEdge (pos, pos + bLen, tid, rawSc)
                           end
                         else ()) matches
                     val () =
-                      if not (!matchedSingle) then
-                        let
-                          val logW = if Real.== (alpha, 0.0) then 0.0 else alpha * unkScore
-                          val dst = pos + charW
-                        in
-                          Array.update (alphaFwd, dst, logSumExp (Array.sub (alphaFwd, dst), aPos + logW));
-                          Array.update (incoming, dst, (pos, ~2, logW) :: Array.sub (incoming, dst))
-                        end
+                      if not (!matchedSingle) andalso not (!overflowed) then
+                        addEdge (pos, pos + charW, ~2, unkScore)
                       else ()
                   in
                     forward (pos + charW)
@@ -1015,51 +1033,74 @@ struct
                   forward (pos + charW)
               end
           val () = forward 0
-
-          val rng = ref (Random.fromSeed seed)
-          fun backward (pos, rawSegs) =
-            if pos <= 0 then rawSegs
-            else
-              let
-                val edges = Array.sub (incoming, pos)
-                val zPos = Array.sub (alphaFwd, pos)
-              in
-                case edges of
-                  [] => NlpError.fail (NlpError.Model, "SentencePiece FFBS lattice unreachable")
-                | [(prev, tid, _)] => backward (prev, (tid, prev, pos) :: rawSegs)
-                | _ =>
-                    let
-                      val weights =
-                        List.map (fn (prev, tid, logW) =>
-                          let
-                            val p = Math.exp ((Array.sub (alphaFwd, prev) + logW) - zPos)
-                            val pSafe = if Real.isFinite p andalso p > 0.0 then p else 0.0
-                          in
-                            (prev, tid, pSafe)
-                          end) edges
-                      val sumW = List.foldl (fn ((_, _, wt), acc) => acc + wt) 0.0 weights
-                      val (u, rng') = Random.real (!rng)
-                      val () = rng := rng'
-                      val target = u * sumW
-                      fun pick (rem, lst) =
-                        case lst of
-                          [] => (0, ~1)
-                        | [(p, t, _)] => (p, t)
-                        | (p, t, w0) :: tl =>
-                            if rem <= w0 then (p, t)
-                            else pick (rem - w0, tl)
-                      val (chosenPrev, chosenTid) = pick (target, weights)
-                    in
-                      backward (chosenPrev, (chosenTid, chosenPrev, pos) :: rawSegs)
-                    end
-              end
-          val segs = backward (n, [])
-          fun expand ([], acc) = List.rev acc
-            | expand ((tid, sb, eb) :: rest, acc) =
-                if tid = ~2 then expand (rest, emitFallback (sp, w, sb, eb, acc))
-                else expand (rest, tid :: acc)
         in
-          expand (segs, [])
+          if !overflowed orelse not (Real.isFinite (Array.sub (alphaFwd, n))) then
+            viterbiIds (sp, w)
+          else
+            let
+              val rng = ref (Random.fromSeed seed)
+              fun bestEdge ((p0, t0, lw0) :: rest) =
+                    let
+                      fun go ([], bp, bt, _) = (bp, bt)
+                        | go ((p, t, lw) :: tl, bp, bt, bestSc) =
+                            let val sc = Array.sub (alphaFwd, p) + lw
+                            in if sc > bestSc then go (tl, p, t, sc) else go (tl, bp, bt, bestSc) end
+                    in
+                      go (rest, p0, t0, Array.sub (alphaFwd, p0) + lw0)
+                    end
+                | bestEdge [] = (0, ~1)
+
+              fun backward (pos, rawSegs) =
+                if pos <= 0 then rawSegs
+                else
+                  let
+                    val edges = Array.sub (incoming, pos)
+                    val zPos = Array.sub (alphaFwd, pos)
+                  in
+                    case edges of
+                      [] => NlpError.fail (NlpError.Model, "SentencePiece FFBS lattice unreachable")
+                    | [(prev, tid, _)] => backward (prev, (tid, prev, pos) :: rawSegs)
+                    | _ =>
+                        let
+                          val weights =
+                            List.map (fn (prev, tid, logW) =>
+                              let
+                                val p = Math.exp ((Array.sub (alphaFwd, prev) + logW) - zPos)
+                                val pSafe = if Real.isFinite p andalso p > 0.0 then p else 0.0
+                              in
+                                (prev, tid, pSafe)
+                              end) edges
+                          val sumW = List.foldl (fn ((_, _, wt), acc) => acc + wt) 0.0 weights
+                          val (chosenPrev, chosenTid) =
+                            if not (Real.isFinite sumW) orelse sumW <= 0.0 then
+                              bestEdge edges
+                            else
+                              let
+                                val (u, rng') = Random.real (!rng)
+                                val () = rng := rng'
+                                val target = u * sumW
+                                fun pick (rem, lst) =
+                                  case lst of
+                                    [] => bestEdge edges
+                                  | [(p, t, _)] => (p, t)
+                                  | (p, t, w0) :: tl =>
+                                      if rem <= w0 then (p, t)
+                                      else pick (rem - w0, tl)
+                              in
+                                pick (target, weights)
+                              end
+                        in
+                          backward (chosenPrev, (chosenTid, chosenPrev, pos) :: rawSegs)
+                        end
+                  end
+              val segs = backward (n, [])
+              fun expand ([], acc) = List.rev acc
+                | expand ((tid, sb, eb) :: rest, acc) =
+                    if tid = ~2 then expand (rest, emitFallback (sp, w, sb, eb, acc))
+                    else expand (rest, tid :: acc)
+            in
+              expand (segs, [])
+            end
         end
     end
 
@@ -1142,11 +1183,15 @@ struct
           val pq = PriorityQueue.new cmpAstar
           val visits = Array.array (n + 1, 0)
           val maxNbest = Int.min (nbestSize, 256)
+          val maxPops = 200000
           val h0 = Array.sub (hArr, 0)
-          val () = PriorityQueue.push (pq, {f = h0, g = 0.0, pos = 0, revSegs = []})
+          val () =
+            if Real.isFinite h0 then
+              PriorityQueue.push (pq, {f = h0, g = 0.0, pos = 0, revSegs = []})
+            else ()
 
-          fun search (results : ((int * int * int) list * real) list, count : int) =
-            if count >= maxNbest then List.rev results
+          fun search (results : ((int * int * int) list * real) list, count : int, pops : int) =
+            if count >= maxNbest orelse pops >= maxPops then List.rev results
             else
               case PriorityQueue.pop pq of
                 NONE => List.rev results
@@ -1156,35 +1201,38 @@ struct
                     val v = Array.sub (visits, p)
                   in
                     if v >= maxNbest then
-                      search (results, count)
+                      search (results, count, pops + 1)
                     else
                       (Array.update (visits, p, v + 1);
                        if p = n then
-                         search ((List.rev (#revSegs node), #g node) :: results, count + 1)
+                         search ((List.rev (#revSegs node), #g node) :: results, count + 1, pops + 1)
                        else
                          let
                            val es = Array.sub (outgoing, p)
                            val () =
                              List.app (fn (dst, tid, sc) =>
-                               let
-                                 val g' = #g node + sc
-                                 val h' = Array.sub (hArr, dst)
-                               in
-                                 if Real.isFinite h' then
-                                   PriorityQueue.push (pq, {
-                                     f = g' + h',
-                                     g = g',
-                                     pos = dst,
-                                     revSegs = (tid, p, dst) :: #revSegs node
-                                   })
-                                 else ()
-                               end) es
+                               if Array.sub (visits, dst) < maxNbest then
+                                 let
+                                   val g' = #g node + sc
+                                   val h' = Array.sub (hArr, dst)
+                                   val f' = g' + h'
+                                 in
+                                   if Real.isFinite h' andalso Real.isFinite f' then
+                                     PriorityQueue.push (pq, {
+                                       f = f',
+                                       g = g',
+                                       pos = dst,
+                                       revSegs = (tid, p, dst) :: #revSegs node
+                                     })
+                                   else ()
+                                 end
+                               else ()) es
                          in
-                           search (results, count)
+                           search (results, count, pops + 1)
                          end)
                   end
 
-          val nbest = search ([], 0)
+          val nbest = search ([], 0, 0)
         in
           case nbest of
             [] => viterbiIds (sp, w)
@@ -1197,7 +1245,7 @@ struct
               in
                 expand (segs, [])
               end
-          | (_, maxSc) :: _ =>
+          | (bestSegs, maxSc) :: _ =>
               let
                 val weights =
                   List.map (fn (segs, sc) =>
@@ -1210,13 +1258,19 @@ struct
                       (segs, wtSafe)
                     end) nbest
                 val sumW = List.foldl (fn ((_, wt), acc) => acc + wt) 0.0 weights
-                val (u, _) = Random.real (Random.fromSeed seed)
-                val target = u * sumW
-                fun pick (_, []) = #1 (hd nbest)
-                  | pick (_, [(sg, _)]) = sg
-                  | pick (rem, (sg, w0) :: tl) =
-                      if rem <= w0 then sg else pick (rem - w0, tl)
-                val chosen = pick (target, weights)
+                val chosen =
+                  if not (Real.isFinite sumW) orelse sumW <= 0.0 then bestSegs
+                  else
+                    let
+                      val (u, _) = Random.real (Random.fromSeed seed)
+                      val target = u * sumW
+                      fun pick (_, []) = bestSegs
+                        | pick (_, [(sg, _)]) = sg
+                        | pick (rem, (sg, w0) :: tl) =
+                            if rem <= w0 then sg else pick (rem - w0, tl)
+                    in
+                      pick (target, weights)
+                    end
                 fun expand ([], acc) = List.rev acc
                   | expand ((tid, sb, eb) :: rest, acc) =
                       if tid = ~2 then expand (rest, emitFallback (sp, w, sb, eb, acc))
@@ -1282,23 +1336,45 @@ struct
       val n = String.size w
       val tbl = #pieceToIdTbl sp
       val mLen = String.size metaspaceStr
-      fun splitWords (i, curStart, acc) =
-        if i >= n then
-          let val acc' = if n > curStart then String.substring (w, curStart, n - curStart) :: acc else acc
-          in List.rev acc' end
-        else if #escapeWhitespaces (#normalizer sp)
-                andalso i + mLen <= n
-                andalso String.substring (w, i, mLen) = metaspaceStr
-        then
+      val ws =
+        if #escapeWhitespaces (#normalizer sp) then
           let
-            val acc' = if i > curStart then String.substring (w, curStart, i - curStart) :: acc else acc
+            fun splitMeta (i, curStart, acc) =
+              if i >= n then
+                let val acc' = if n > curStart then String.substring (w, curStart, n - curStart) :: acc else acc
+                in List.rev acc' end
+              else if i + mLen <= n andalso String.substring (w, i, mLen) = metaspaceStr then
+                let val acc' = if i > curStart then String.substring (w, curStart, i - curStart) :: acc else acc
+                in splitMeta (i + mLen, i, acc') end
+              else
+                let val (_, cw) = Utf8.next (w, i)
+                in splitMeta (i + cw, curStart, acc) end
           in
-            splitWords (i + mLen, i, acc')
+            splitMeta (0, 0, [])
           end
         else
-          let val (_, cw) = Utf8.next (w, i)
-          in splitWords (i + cw, curStart, acc) end
-      val ws = splitWords (0, 0, [])
+          let
+            fun splitSpace (i, startOpt, acc) =
+              if i >= n then
+                case startOpt of
+                  NONE => List.rev acc
+                | SOME st => List.rev (String.substring (w, st, n - st) :: acc)
+              else
+                let
+                  val (cp, cw) = Utf8.next (w, i)
+                in
+                  if cp = 32 orelse cp = 9 orelse cp = 10 orelse cp = 13 orelse CodePoint.isWhiteSpace cp then
+                    case startOpt of
+                      NONE => splitSpace (i + cw, NONE, acc)
+                    | SOME st => splitSpace (i + cw, NONE, String.substring (w, st, i - st) :: acc)
+                  else
+                    case startOpt of
+                      NONE => splitSpace (i + cw, SOME i, acc)
+                    | SOME st => splitSpace (i + cw, SOME st, acc)
+                end
+          in
+            splitSpace (0, NONE, [])
+          end
     in
       List.foldr (fn (word, acc) =>
         case StringTable.find (tbl, word) of
@@ -1360,8 +1436,8 @@ struct
       : int vector =
     let
       val () =
-        if Real.isNan alpha orelse alpha < 0.0 then
-          NlpError.fail (NlpError.Format, "encodeSample alpha must be non-negative")
+        if not (Real.isFinite alpha) orelse alpha < 0.0 then
+          NlpError.fail (NlpError.Format, "encodeSample alpha must be finite and non-negative")
         else ()
       val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes (#limits sp), String.size text)
       val norm = normalizeText sp text
@@ -1404,8 +1480,18 @@ struct
       val pieces = #pieces sp
       val nVocab = Vector.length pieces
       val nIds = Vector.length ids
+      val maxOut = #maxDecompressedBytes (#limits sp)
       val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits sp), nIds)
-      val buf = CharBuf.new (if nIds < 16 then 16 else nIds * 4)
+      val buf = CharBuf.new (if nIds < 16 then 16 else Int.min (maxOut, nIds * 4))
+      val outBytes = ref 0
+      fun pushChecked s =
+        let
+          val next = !outBytes + String.size s
+          val () = NlpLimits.checkCap ("decompressedBytes", maxOut, next)
+        in
+          outBytes := next;
+          CharBuf.pushString (buf, s)
+        end
       val byteAcc = ref ([] : Word8.word list)
       fun flushBytes () =
         case !byteAcc of
@@ -1415,7 +1501,7 @@ struct
               val v = Word8Vector.fromList (List.rev bs)
               val s = Encoding.decodeBytesWith (Encoding.Utf8, Encoding.Replace, v)
             in
-              CharBuf.pushString (buf, s);
+              pushChecked s;
               byteAcc := []
             end
       val unkSurface = Option.getOpt (#unkSurface (#trainer sp), #unkPiece (#trainer sp))
@@ -1429,14 +1515,14 @@ struct
               case #ptype e of
                 PieceControl => flushBytes ()
               | PieceUnused => flushBytes ()
-              | PieceUnknown => (flushBytes (); CharBuf.pushString (buf, unkSurface))
+              | PieceUnknown => (flushBytes (); pushChecked unkSurface)
               | PieceByte =>
                   (case TokenizerUtil.parseByteFallbackToken (#piece e) of
                      SOME b => byteAcc := (b :: !byteAcc)
-                   | NONE => (flushBytes (); CharBuf.pushString (buf, #piece e)))
+                   | NONE => (flushBytes (); pushChecked (#piece e)))
               | _ =>
                   (flushBytes ();
-                   CharBuf.pushString (buf, #piece e))
+                   pushChecked (#piece e))
             end) ids
       val () = flushBytes ()
       val raw = CharBuf.toString buf
@@ -1565,6 +1651,7 @@ struct
         | Bpe =>
             let
               val vocabList = Vector.foldri (fn (id, e, acc) => (#piece e, id) :: acc) [] pieces
+              val scoresVec = #scores sp
               val sortedNormals =
                 ListSort.sort (fn ((id1, sc1), (id2, sc2)) =>
                   case Real.compare (sc2, sc1) of
@@ -1572,15 +1659,18 @@ struct
                   | ord => ord)
                   (Vector.foldri (fn (id, e, acc) =>
                     if #ptype e = PieceNormal andalso String.size (#piece e) > 1 then
-                      (id, #score e) :: acc
+                      (id, Vector.sub (scoresVec, id)) :: acc
                     else acc) [] pieces)
-              val merges =
-                List.mapPartial (fn (id, _) =>
+              val maxMerges = #maxMerges (#limits sp)
+              val mergesRev = ref ([] : (string * string) list)
+              val mergeCount = ref 0
+              val () =
+                List.app (fn (id, _) =>
                   let
                     val s = #piece (Vector.sub (pieces, id))
                     val len = String.size s
-                    fun findSplit pos =
-                      if pos >= len then NONE
+                    fun collectSplits pos =
+                      if pos >= len orelse !mergeCount >= maxMerges then ()
                       else
                         let val (_, cw) = Utf8.next (s, pos)
                         in
@@ -1591,14 +1681,18 @@ struct
                             in
                               if StringTable.member (#pieceToIdTbl sp, l)
                                  andalso StringTable.member (#pieceToIdTbl sp, r)
-                              then SOME (l, r)
-                              else findSplit (pos + cw)
+                              then
+                                (mergesRev := ((l, r) :: !mergesRev);
+                                 mergeCount := !mergeCount + 1)
+                              else ();
+                              collectSplits (pos + cw)
                             end
-                          else findSplit (pos + cw)
+                          else ()
                         end
                   in
-                    findSplit 0
+                    collectSplits 0
                   end) sortedNormals
+              val merges = List.rev (!mergesRev)
               val bm = BpeTokenizer.newBpe (#limits sp) {
                 vocab = vocabList,
                 merges = merges,
@@ -1626,7 +1720,12 @@ struct
       val () = decParts := (Tokenizer.DecFuse :: !decParts)
       val () =
         if #addDummyPrefix ns then
-          decParts := (Tokenizer.DecStrip {content = " ", startCount = 1, stopCount = 0} :: !decParts)
+          decParts := (
+            if #treatWhitespaceAsSuffix ts then
+              Tokenizer.DecStrip {content = " ", startCount = 0, stopCount = 1} :: !decParts
+            else
+              Tokenizer.DecStrip {content = " ", startCount = 1, stopCount = 0} :: !decParts
+          )
         else ()
       val decoderOpt =
         case List.rev (!decParts) of
@@ -1794,22 +1893,23 @@ struct
 
       val reqCharTarget = Real.ceil (coverage * Real.fromInt (!totalChars))
       val maxCharSlots = Int.max (0, targetVocab - numFixed)
-      fun selectReqChars ([], _, _, acc) = List.rev acc
-        | selectReqChars ((ch, f) :: rest, covered, count, acc) =
+      val metaEntryOpt = List.find (fn (s, _) => s = metaspaceStr) sortedChars
+      fun selectReqChars ([], _, _, seenMeta, acc) =
+            (case (seenMeta, metaEntryOpt) of
+               (false, SOME me) =>
+                 if List.length acc < maxCharSlots then List.rev (me :: acc)
+                 else List.rev acc
+             | _ => List.rev acc)
+        | selectReqChars ((ch, f) :: rest, covered, count, seenMeta, acc) =
             if count >= maxCharSlots then List.rev acc
-            else if count > 0 andalso covered >= reqCharTarget andalso ch <> metaspaceStr then
-              (* Always ensure metaspace is included if space fits, otherwise stop once coverage met *)
-              let
-                val hasMeta = List.exists (fn (s, _) => s = metaspaceStr) rest
-              in
-                if hasMeta then
-                  selectReqChars (rest, covered, count, acc)
-                else List.rev acc
-              end
+            else if count > 0 andalso covered >= reqCharTarget then
+              (case (seenMeta, metaEntryOpt) of
+                 (false, SOME me) => List.rev (me :: acc)
+               | _ => List.rev acc)
             else
-              selectReqChars (rest, covered + f, count + 1, (ch, f) :: acc)
+              selectReqChars (rest, covered + f, count + 1, seenMeta orelse ch = metaspaceStr, (ch, f) :: acc)
 
-      val reqChars = selectReqChars (sortedChars, 0, 0, [])
+      val reqChars = selectReqChars (sortedChars, 0, 0, false, [])
       val reqCharSet = StringTable.new 128
       val () = List.app (fn (ch, _) => StringTable.insert (reqCharSet, ch, ())) reqChars
 
@@ -2184,7 +2284,7 @@ struct
                          if f <= 0 then 0.0
                          else
                            let val alt = altScoreWithout (tok, tid, scVec, trie, unkSc)
-                           in Real.fromInt f * (sc - alt) end
+                           in if Real.isFinite alt then Real.fromInt f * (sc - alt) else 0.0 end
                      in
                        optList := ((item, loss) :: !optList)
                      end;

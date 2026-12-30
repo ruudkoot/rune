@@ -48,6 +48,14 @@ struct
   fun attrQ (q, v) =
     let
       val _ = XmlStreamCore.validateQName q
+      val () =
+        case #prefix q of
+          SOME "xmlns" => fail "BUILD-PREFIX" "prefix 'xmlns' is reserved"
+        | SOME p =>
+            if not (isSome (#uri q)) then
+              fail "BUILD-PREFIX" ("prefixed attribute '" ^ p ^ ":" ^ #localName q ^ "' requires a namespace URI")
+            else ()
+        | NONE => ()
       val () = validateText v
     in
       Attr {name = q, value = v, attrType = XmlDtd.CData, specified = true}
@@ -137,12 +145,32 @@ struct
   fun elQ (q : XmlName.qname) (items : attr_item list) (children : Xml.node list) : Xml.element =
     let
       val _ = XmlStreamCore.validateQName q
-      fun split ([], nsRev, atRev, seenAtts) = (List.rev nsRev, List.rev atRev)
-        | split (NsDecl d :: rest, nsRev, atRev, seenAtts) =
-            split (rest, d :: nsRev, atRev, seenAtts)
-        | split (Attr a :: rest, nsRev, atRev, seenAtts) =
+      val () =
+        case #prefix q of
+          SOME "xmlns" => fail "BUILD-PREFIX" "prefix 'xmlns' is reserved"
+        | _ => ()
+      fun split ([], nsRev, atRev, _, _) = (List.rev nsRev, List.rev atRev)
+        | split (NsDecl d :: rest, nsRev, atRev, seenRaw, seenAtts) =
+            let
+              val rawKey =
+                case #prefix d of
+                  NONE => "xmlns"
+                | SOME p => "xmlns:" ^ p
+              val () =
+                case XmlMap.find (seenRaw, rawKey) of
+                  SOME _ => fail "BUILD-DUP-NS" ("duplicate namespace declaration '" ^ rawKey ^ "'")
+                | NONE => ()
+            in
+              split (rest, d :: nsRev, atRev, XmlMap.insert (seenRaw, rawKey, ()), seenAtts)
+            end
+        | split (Attr a :: rest, nsRev, atRev, seenRaw, seenAtts) =
             let
               val aq = #name a
+              val rawKey = XmlName.qualifiedName aq
+              val () =
+                case XmlMap.find (seenRaw, rawKey) of
+                  SOME _ => fail "BUILD-DUP-ATTR" ("duplicate attribute '" ^ rawKey ^ "'")
+                | NONE => ()
               val key =
                 (case #uri aq of SOME u => "1:" ^ u | NONE => "0:") ^ "\000" ^ #localName aq
               val () =
@@ -150,9 +178,9 @@ struct
                   SOME _ => fail "BUILD-DUP-ATTR" ("duplicate attribute '" ^ #localName aq ^ "'")
                 | NONE => ()
             in
-              split (rest, nsRev, a :: atRev, XmlMap.insert (seenAtts, key, ()))
+              split (rest, nsRev, a :: atRev, XmlMap.insert (seenRaw, rawKey, ()), XmlMap.insert (seenAtts, key, ()))
             end
-      val (nsList, attList) = split (items, [], [], XmlMap.empty)
+      val (nsList, attList) = split (items, [], [], XmlMap.empty, XmlMap.empty)
     in
       {name = q, namespaces = nsList, attributes = attList, children = frag children}
     end
@@ -175,10 +203,10 @@ struct
     else Xml.Text (Int.toString n)
 
   fun comment s =
-    (XmlStreamCore.validateComment (XmlName.V1_1, s); Xml.Comment s)
+    (XmlStreamCore.validateComment (XmlName.V1_0, s); Xml.Comment s)
 
   fun pi (target, data) =
-    (XmlStreamCore.validatePI (XmlName.V1_1, target, data);
+    (XmlStreamCore.validatePI (XmlName.V1_0, target, data);
      Xml.PI {target = target, data = data})
 
   fun ns {prefix, uri} =

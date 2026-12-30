@@ -1,4 +1,4 @@
-(* libraries: test/unit binary calendar yaml *)
+(* libraries: test/unit binary calendar encoding yaml *)
 (* YAML 1.2.2 Failsafe/JSON/Core schemas, opt-in YAML 1.1 compatibility
    (<< merge keys, !!binary, !!timestamp, !!set, !!omap, !!pairs, Norway problem),
    duplicate-key policies, and safe plain-scalar quoting (docs/plans/lib/yaml.md, M9). *)
@@ -151,6 +151,94 @@ struct
           YamlSchema.needsQuoting YamlSchema.core {inFlow = false, safeForYaml11 = true, value = "NO"});
         check ("Core alone does not need quote for NO",
           not (YamlSchema.needsQuoting YamlSchema.core {inFlow = false, safeForYaml11 = false, value = "NO"}))
+      end),
+
+    Test.it "float parsing, explicit !!float int-forms, YAML 1.1 underscores, and full IEEE-754 round-trip" (fn () =>
+      let
+        val vCore = Yaml.parse "a: 1.e5\nb: 1.\nc: .5\nd: -1.e+5\ne: !!float 10\nf: !!float -42\ng: -0.0\n"
+        val vJson = Yaml.parseWith YamlConfig.jsonCompat "!!float 10\n"
+        val v11 = Yaml.parseWith YamlConfig.compat11 "ok1: 1_000.5\nok2: 1._5\nok3: 1.e+5\nbad1: ._5\nbad2: 1e+_5\nbad3: 1e_5\nbad4: 1_e5\nexp: !!float 7\n"
+        val exactX = 0.1234567890123456
+        val rtExact = Yaml.parse (Yaml.encode (Yaml.Float exactX))
+        val rtSci = Yaml.parse (Yaml.encode (Yaml.Float 1.234567890123456e20))
+        val rtNegZero = Yaml.parse (Yaml.encode (Yaml.Float (~0.0)))
+      in
+        check ("1.e5 = 100000.0", case Yaml.getField ("a", vCore) of SOME (Yaml.Float x) => Real.== (x, 100000.0) | _ => false);
+        check ("1. = 1.0", case Yaml.getField ("b", vCore) of SOME (Yaml.Float x) => Real.== (x, 1.0) | _ => false);
+        check (".5 = 0.5", case Yaml.getField ("c", vCore) of SOME (Yaml.Float x) => Real.== (x, 0.5) | _ => false);
+        check ("-1.e+5 = -100000.0", case Yaml.getField ("d", vCore) of SOME (Yaml.Float x) => Real.== (x, ~100000.0) | _ => false);
+        check ("!!float 10 in Core", case Yaml.getField ("e", vCore) of SOME (Yaml.Float x) => Real.== (x, 10.0) | _ => false);
+        check ("!!float -42 in Core", case Yaml.getField ("f", vCore) of SOME (Yaml.Float x) => Real.== (x, ~42.0) | _ => false);
+        check ("-0.0 sign bit", case Yaml.getField ("g", vCore) of SOME (Yaml.Float x) => Real.== (x, 0.0) andalso Real.signBit x | _ => false);
+        check ("!!float 10 in JSON schema", case vJson of Yaml.Float x => Real.== (x, 10.0) | _ => false);
+        check ("1_000.5 float", case Yaml.getField ("ok1", v11) of SOME (Yaml.Float x) => Real.== (x, 1000.5) | _ => false);
+        check ("1._5 float", case Yaml.getField ("ok2", v11) of SOME (Yaml.Float x) => Real.== (x, 1.5) | _ => false);
+        check ("1.e+5 float", case Yaml.getField ("ok3", v11) of SOME (Yaml.Float x) => Real.== (x, 100000.0) | _ => false);
+        check ("._5 stays string", case Yaml.getField ("bad1", v11) of SOME (Yaml.String "._5") => true | _ => false);
+        check ("1e+_5 stays string", case Yaml.getField ("bad2", v11) of SOME (Yaml.String "1e+_5") => true | _ => false);
+        check ("1e_5 stays string", case Yaml.getField ("bad3", v11) of SOME (Yaml.String "1e_5") => true | _ => false);
+        check ("1_e5 stays string", case Yaml.getField ("bad4", v11) of SOME (Yaml.String "1_e5") => true | _ => false);
+        check ("!!float 7 in YAML 1.1", case Yaml.getField ("exp", v11) of SOME (Yaml.Float x) => Real.== (x, 7.0) | _ => false);
+        check ("exact 16-digit float roundtrip", case rtExact of Yaml.Float x => Real.== (x, exactX) | _ => false);
+        check ("exact sci float roundtrip", case rtSci of Yaml.Float x => Real.== (x, 1.234567890123456e20) | _ => false);
+        check ("-0.0 roundtrip keeps signBit", case rtNegZero of Yaml.Float x => Real.== (x, 0.0) andalso Real.signBit x | _ => false)
+      end),
+
+    Test.it "emitter safeForYaml11, block scalar chomping/indent, long/multiline keys, non-printables, odd map" (fn () =>
+      let
+        (* Plain node "NO" encoded under safeForYaml11=true must be quoted so YAML 1.1 reads it as String *)
+        val plainNo = YamlNode.encodeDoc YamlConfig.defaultEmit (YamlBuild.nDoc (YamlBuild.nPlain "NO"))
+        val rtNo11 = Yaml.parseWith YamlConfig.compat11 plainNo
+        (* Tricky multiline strings: single newline, double newline, trailing 2/3 newlines, leading blank+indent, deep indent *)
+        val deepMap =
+          YamlBuild.map [YamlBuild.field ("l1",
+            YamlBuild.map [YamlBuild.field ("l2",
+              YamlBuild.map [YamlBuild.field ("l3",
+                YamlBuild.map [YamlBuild.field ("l4",
+                  YamlBuild.map [YamlBuild.field ("l5",
+                    YamlBuild.map [
+                      YamlBuild.field ("lead", YamlBuild.str "  leading\nline2\n"),
+                      YamlBuild.field ("blankLead", YamlBuild.str "\n  leading\n"),
+                      YamlBuild.field ("nl1", YamlBuild.str "\n"),
+                      YamlBuild.field ("nl2", YamlBuild.str "\n\n"),
+                      YamlBuild.field ("twoTrail", YamlBuild.str "a\n\n"),
+                      YamlBuild.field ("threeTrail", YamlBuild.str "a\n\n\n")
+                    ])])])])])]
+        val rtDeep = Yaml.parse (Yaml.encode deepMap)
+        (* Multiline key and >1024-byte key *)
+        val longKey = CharVector.tabulate (1200, fn _ => #"k")
+        val trickyKeys = Yaml.Map [
+          (Yaml.String "line1\nline2", Yaml.Int (IntInf.fromInt 1)),
+          (Yaml.String longKey, Yaml.Int (IntInf.fromInt 2))
+        ]
+        val rtKeys = Yaml.parse (Yaml.encode trickyKeys)
+        (* U+FFFE must not be plain-safe and must round-trip via escape *)
+        val fffe = "\239\191\190"
+        val rtFffe = Yaml.parse (Yaml.encode (Yaml.String fffe))
+        (* Flow sequence with empty plain null must not emit [] *)
+        val flowNullDoc = YamlBuild.nDoc (YamlBuild.nFlowSeq [YamlBuild.nPlain ""])
+        val flowNullStr = YamlNode.encodeDoc YamlConfig.defaultEmit flowNullDoc
+        val rtFlowNull = Yaml.parse flowNullStr
+        (* Odd mapping events rejected by streaming writer *)
+        val oddRejected =
+          raisesCat YamlPos.Serialization (fn () =>
+            let
+              val w = YamlStream.writerToSink YamlConfig.defaultEmit (fn _ => ())
+            in
+              YamlStream.writeEvent (w, YamlStream.StreamStart {encoding = Encoding.Utf8});
+              YamlStream.writeEvent (w, YamlStream.DocumentStart {version = NONE, tags = [], implicit = true});
+              YamlStream.writeEvent (w, YamlStream.MappingStart {anchor = NONE, tag = NONE, style = YamlSchema.Block, implicit = true});
+              YamlStream.writeEvent (w, YamlStream.Scalar {anchor = NONE, tag = NONE, value = "onlykey", style = YamlSchema.Plain, chomp = YamlSchema.Clip, plainImplicit = true, quotedImplicit = false});
+              YamlStream.writeEvent (w, YamlStream.MappingEnd)
+            end)
+      in
+        check ("nPlain NO quoted under safeForYaml11=true", Yaml.equal (rtNo11, Yaml.String "NO"));
+        check ("deep block scalar roundtrip exact", Yaml.equal (rtDeep, deepMap));
+        check ("multiline and 1200-byte keys roundtrip exact", Yaml.equal (rtKeys, trickyKeys));
+        check ("U+FFFE not safe plain", not (YamlSchema.isSafePlain YamlSchema.core {inFlow = false, value = fffe}));
+        check ("U+FFFE roundtrip", Yaml.equal (rtFffe, Yaml.String fffe));
+        check ("empty plain null in flow seq keeps length 1", Yaml.equal (rtFlowNull, Yaml.Seq [Yaml.Null]));
+        check ("odd mapping events rejected", oddRejected)
       end)
   ]
 end

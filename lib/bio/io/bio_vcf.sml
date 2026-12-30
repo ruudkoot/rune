@@ -202,47 +202,74 @@ struct
       val lower = Ascii.toLower s
     in
       if lower = "nan" then 0.0 / 0.0
-      else if lower = "inf" orelse lower = "+inf" orelse lower = "infinity" then 1.0 / 0.0
+      else if lower = "inf" orelse lower = "+inf"
+              orelse lower = "infinity" orelse lower = "+infinity" then 1.0 / 0.0
       else if lower = "-inf" orelse lower = "-infinity" then ~1.0 / 0.0
       else
         let
           val n = String.size s
+          fun badFloat () =
+            failBio (BioError.Format, "INVALID_VCF_FLOAT",
+                     "invalid float for " ^ label ^ ": '" ^ s ^ "'", lineOpt)
           val () =
             if n = 0 then
               failBio (BioError.Format, "INVALID_VCF_FLOAT",
                        "empty float for " ^ label, lineOpt)
             else ()
-          fun validChars i =
-            if i >= n then true
-            else
-              let val c = String.sub (s, i) in
-                (Ascii.isDigit c orelse c = #"." orelse c = #"-" orelse c = #"+"
-                 orelse c = #"e" orelse c = #"E")
-                andalso validChars (i + 1)
+          val (neg, i1) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun scanDigits i =
+            if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1)
+            else i
+          val i2 = scanDigits i1
+          val hasInt = i2 > i1
+          val hasDot = i2 < n andalso String.sub (s, i2) = #"."
+          val i3 = if hasDot then scanDigits (i2 + 1) else i2
+          val hasFrac = hasDot andalso i3 > i2 + 1
+          val () = if not (hasInt orelse hasFrac) then badFloat () else ()
+          val hasExp =
+            i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E")
+          val (expNeg, expDigStart, i4) =
+            if hasExp then
+              let
+                val e1 = i3 + 1
+                val (en, e2) =
+                  if e1 < n andalso String.sub (s, e1) = #"-" then (true, e1 + 1)
+                  else if e1 < n andalso String.sub (s, e1) = #"+" then (false, e1 + 1)
+                  else (false, e1)
+                val e3 = scanDigits e2
+                val () = if e3 = e2 then badFloat () else ()
+              in
+                (en, e2, e3)
               end
+            else
+              (false, i3, i3)
+          val () = if i4 <> n then badFloat () else ()
+          val cb = CharBuf.new (n + 3)
+          val () = if neg then CharBuf.pushChar (cb, #"~") else ()
           val () =
-            if not (validChars 0) then
-              failBio (BioError.Format, "INVALID_VCF_FLOAT",
-                       "invalid float for " ^ label ^ ": '" ^ s ^ "'", lineOpt)
+            if hasInt then CharBuf.pushString (cb, String.substring (s, i1, i2 - i1))
+            else CharBuf.pushChar (cb, #"0")
+          val () =
+            if hasDot then
+              (CharBuf.pushChar (cb, #".");
+               if hasFrac then CharBuf.pushString (cb, String.substring (s, i2 + 1, i3 - (i2 + 1)))
+               else CharBuf.pushChar (cb, #"0"))
             else ()
-          val norm =
-            let
-              val cb = CharBuf.new n
-              fun go i =
-                if i >= n then CharBuf.toString cb
-                else
-                  let val c = String.sub (s, i) in
-                    CharBuf.pushChar (cb, if c = #"-" then #"~" else c);
-                    go (i + 1)
-                  end
-            in
-              go 0
-            end
+          val () =
+            if hasExp then
+              (CharBuf.pushChar (cb, #"e");
+               if expNeg then CharBuf.pushChar (cb, #"~") else ();
+               CharBuf.pushString (cb, String.substring (s, expDigStart, n - expDigStart)))
+            else ()
+          val norm = CharBuf.toString cb
         in
           case Real.fromString norm of
             SOME x => x
-          | NONE => failBio (BioError.Format, "INVALID_VCF_FLOAT",
-                             "invalid float for " ^ label ^ ": '" ^ s ^ "'", lineOpt)
+          | NONE => badFloat ()
         end
     end
 
@@ -666,7 +693,7 @@ struct
       go (attrs, [])
     end
 
-  fun parseFieldMeta (kindName : string, rawVal : string, lineOpt : int option) : field_meta =
+  fun parseFieldMeta (kindName : string, mode : BioError.parse_mode, rawVal : string, lineOpt : int option) : field_meta =
     let
       val attrs0 = parseStructuredAttrs (rawVal, lineOpt)
       val (idOpt, attrs1) = takeAttr ("ID", attrs0)
@@ -687,6 +714,16 @@ struct
         case typOpt of
           SOME s => parseFieldType (s, lineOpt)
         | NONE => failBio (BioError.Format, "MISSING_META_TYPE", kindName ^ " missing Type", lineOpt)
+      val () =
+        if mode = BioError.Strict andalso fieldType = TypeFlag then
+          if kindName = "FORMAT" then
+            failBio (BioError.Format, "INVALID_FORMAT_FLAG",
+                     "VCF FORMAT field '" ^ id ^ "' cannot have Type=Flag", lineOpt)
+          else if number <> NumFixed 0 then
+            failBio (BioError.Format, "INVALID_FLAG_NUMBER",
+                     "VCF INFO Flag field '" ^ id ^ "' must have Number=0", lineOpt)
+          else ()
+        else ()
       val description = case descOpt of SOME d => d | NONE => ""
     in
       {id = id,
@@ -909,7 +946,7 @@ struct
                     headerBytes = #headerBytes accB}, false)
                 end
               else if key = "INFO" then
-                let val im = parseFieldMeta ("INFO", value, SOME lineNo) in
+                let val im = parseFieldMeta ("INFO", #mode cfg, value, SOME lineNo) in
                   ({fileFormat = #fileFormat accB,
                     contigs = #contigs accB,
                     filters = #filters accB,
@@ -921,7 +958,7 @@ struct
                     headerBytes = #headerBytes accB}, false)
                 end
               else if key = "FORMAT" then
-                let val fm = parseFieldMeta ("FORMAT", value, SOME lineNo) in
+                let val fm = parseFieldMeta ("FORMAT", #mode cfg, value, SOME lineNo) in
                   ({fileFormat = #fileFormat accB,
                     contigs = #contigs accB,
                     filters = #filters accB,
@@ -1403,7 +1440,7 @@ struct
     | ValFloats [] => "."
     | ValFloats xs => String.concatWith "," (List.map (fn NONE => "." | SOME r => formatReal r) xs)
     | ValChars [] => "."
-    | ValChars xs => String.concatWith "," (List.map (fn NONE => "." | SOME c => Char.toString c) xs)
+    | ValChars xs => String.concatWith "," (List.map (fn NONE => "." | SOME c => String.str c) xs)
     | ValStrings [] => "."
     | ValStrings xs => String.concatWith "," (List.map (fn NONE => "." | SOME s => s) xs)
     | ValGenotype gt => formatGenotype gt
@@ -1611,38 +1648,58 @@ struct
               val maps = buildHeaderMaps hdr
               val metaChar = #metaChar index
               val acc = ref ([] : record list)
+              val lastVoff = ref (NONE : BioBgzf.voffset option)
+              val {start = qStart, stop = qStop} = BioCoord.toZeroHalfOpen span
               val lineNo = ref 0
-              fun readChunk ({start, stop} : BioIndex.chunk) : unit =
+              fun readChunk ({start, stop} : BioIndex.chunk) : bool =
                 let
                   val () = BioBgzf.seekVoffset (bgzf, start)
-                  fun loop () =
-                    if BioBgzf.compareVoffset (BioBgzf.currentVoffset bgzf, stop) <> LESS then ()
-                    else
-                      case BioBgzf.readLine bgzf of
-                        NONE => ()
-                      | SOME line =>
-                          let
-                            val ln = !lineNo + 1
-                            val () = lineNo := ln
-                          in
-                            if line = "" orelse String.sub (line, 0) = metaChar
-                               orelse String.sub (line, 0) = #"#" then
-                              loop ()
-                            else
-                              let
-                                val recItem = parseRecordLine (cfg, hdr, maps, line, ln)
-                              in
-                                if BioCoord.regionOverlaps {strandAware = false} (recordRegion recItem, region) then
-                                  acc := recItem :: !acc
-                                else ();
+                  fun loop () : bool =
+                    let
+                      val cur = BioBgzf.currentVoffset bgzf
+                    in
+                      if BioBgzf.compareVoffset (cur, stop) <> LESS then true
+                      else
+                        case BioBgzf.readLine bgzf of
+                          NONE => false
+                        | SOME line =>
+                            let
+                              val ln = !lineNo + 1
+                              val () = lineNo := ln
+                              val alreadySeen =
+                                case !lastVoff of
+                                  NONE => false
+                                | SOME prev => BioBgzf.compareVoffset (cur, prev) <> GREATER
+                            in
+                              if not alreadySeen then lastVoff := SOME cur else ();
+                              if line = "" orelse String.sub (line, 0) = metaChar
+                                 orelse String.sub (line, 0) = #"#" then
                                 loop ()
-                              end
-                          end
+                              else
+                                let
+                                  val recItem = parseRecordLine (cfg, hdr, maps, line, ln)
+                                  val p0 = BioCoord.posToZero (#pos recItem)
+                                in
+                                  if #chrom recItem = chrom
+                                     andalso (Int64.> (p0, qStop)
+                                              orelse (Int64.< (qStart, qStop) andalso p0 = qStop)) then
+                                    false
+                                  else
+                                    (if not alreadySeen
+                                        andalso BioCoord.regionOverlaps {strandAware = false} (recordRegion recItem, region) then
+                                       acc := recItem :: !acc
+                                     else ();
+                                     loop ())
+                                end
+                            end
+                    end
                 in
                   loop ()
                 end
+              fun runChunks [] = ()
+                | runChunks (c :: cs) = if readChunk c then runChunks cs else ()
             in
-              List.app readChunk chunks;
+              runChunks chunks;
               List.rev (!acc)
             end
           val res =

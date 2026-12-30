@@ -1,6 +1,8 @@
-(* Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical
-   conversion factors, SI/IEC prefixes, compound unit terms, affine offset
-   scales, logarithmic scales, and UCUM special non-linear scale transforms.
+(* Physical unit values with exact symbolic and empirical conversion factors.
+
+   Supports `(Rational.t * pi^p)` and measured conversion factors, SI/IEC
+   prefixes, compound unit terms, affine offset scales, logarithmic scales,
+   and UCUM special non-linear scale transforms.
 
    Implements: UNIT *)
 structure Unit :> UNIT =
@@ -242,6 +244,19 @@ struct
 
   val piVal = Math.pi
 
+  fun hypotReal (x : real, y : real) : real =
+    let
+      val ax = Real.abs x
+      val ay = Real.abs y
+      val hi = Real.max (ax, ay)
+      val lo = Real.min (ax, ay)
+    in
+      if Real.== (hi, 0.0) then 0.0
+      else
+        let val r = lo / hi
+        in hi * Math.sqrt (1.0 + r * r) end
+    end
+
   fun factorToReal f =
     case f of
       ExactFactor {rat, piExp} =>
@@ -252,10 +267,38 @@ struct
             else if piExp = Rational.one then piVal
             else if piExp = Rational.fromInt ~1 then 1.0 / piVal
             else Math.pow (piVal, Rational.toReal piExp)
-          val res = r * p
+          val res0 = r * p
+          val res =
+            if Real.isFinite res0 andalso res0 > 0.0 then res0
+            else if not (Rational.isZero piExp) then
+              (* Avoid spurious inf*0 or 0*inf when rat and pi^piExp cancel *)
+              let
+                val num = Rational.num rat
+                val den = Rational.den rat
+                val lnNum =
+                  let
+                    val bl = bitLen num
+                    val shift = Int.max (0, bl - 53)
+                    val top = IntInf.~>> (num, Word.fromInt shift)
+                  in
+                    Math.ln (Real.fromLargeInt top) + Real.fromInt shift * Math.ln 2.0
+                  end
+                val lnDen =
+                  let
+                    val bl = bitLen den
+                    val shift = Int.max (0, bl - 53)
+                    val top = IntInf.~>> (den, Word.fromInt shift)
+                  in
+                    Math.ln (Real.fromLargeInt top) + Real.fromInt shift * Math.ln 2.0
+                  end
+                val logTotal = (lnNum - lnDen) + Rational.toReal piExp * Math.ln piVal
+              in
+                Math.exp logTotal
+              end
+            else res0
         in
-          if Real.isFinite res then res
-          else UnitError.fail (UnitError.Overflow, "Unit factor overflows IEEE-754 real")
+          if Real.isFinite res andalso res > 0.0 then res
+          else UnitError.fail (UnitError.Overflow, "Unit factor overflows or underflows IEEE-754 real")
         end
     | MeasuredFactor {value, ...} => value
 
@@ -319,7 +362,7 @@ struct
           val v = v1 * v2
           val u =
             if Real.== (u1, 0.0) andalso Real.== (u2, 0.0) then 0.0
-            else Math.sqrt ((v2 * u1) * (v2 * u1) + (v1 * u2) * (v1 * u2))
+            else hypotReal (v2 * u1, v1 * u2)
         in
           if Real.isFinite v andalso v > 0.0 andalso Real.isFinite u then
             MeasuredFactor {value = v, stdUnc = u}
@@ -339,7 +382,7 @@ struct
     | MeasuredFactor {value, stdUnc} =>
         let
           val v = 1.0 / value
-          val u = if Real.== (stdUnc, 0.0) then 0.0 else stdUnc / (value * value)
+          val u = if Real.== (stdUnc, 0.0) then 0.0 else (stdUnc / value) * v
         in
           if Real.isFinite v andalso v > 0.0 andalso Real.isFinite u then
             MeasuredFactor {value = v, stdUnc = u}
@@ -399,7 +442,7 @@ struct
               val v = Math.pow (value, p)
               val u =
                 if Real.== (stdUnc, 0.0) then 0.0
-                else Real.abs (p * Math.pow (value, p - 1.0)) * stdUnc
+                else Real.abs p * v * (stdUnc / value)
             in
               if Real.isFinite v andalso v > 0.0 andalso Real.isFinite u then
                 MeasuredFactor {value = v, stdUnc = u}
@@ -470,30 +513,41 @@ struct
   ]
 
   fun prefixFactor (p : prefix) : Rational.t =
+    if #base p <= 0 then
+      UnitError.fail (UnitError.InvalidArgument,
+        "Prefix base must be strictly positive, got " ^ Int.toString (#base p))
+    else
+      let
+        val b = IntInf.fromInt (#base p)
+        val eInf = IntInf.fromInt (#exponent p)
+        val maxB = #maxFactorBits UnitLimits.default
+      in
+        if eInf >= 0 then
+          Rational.fromIntInf (intInfPowBounded (b, eInf, maxB))
+        else
+          Rational.make (1, intInfPowBounded (b, IntInf.~ eInf, maxB))
+      end
+
+  val prefixLookupMap : prefix StringMap.map =
     let
-      val b = IntInf.fromInt (#base p)
-      val e = #exponent p
+      fun addP (p : prefix, m) =
+        let
+          val m1 = StringMap.insert (m, #symbol p, p)
+          val m2 = StringMap.insert (m1, #unicodeSymbol p, p)
+          val m3 = StringMap.insert (m2, #ucumCode p, p)
+          val m4 = StringMap.insert (m3, #name p, p)
+          val m5 =
+            if #name p = "deka" then StringMap.insert (m4, "deca", p)
+            else if #name p = "micro" then StringMap.insert (m4, "\206\188", p)
+            else m4
+        in
+          m5
+        end
     in
-      if e >= 0 then Rational.fromIntInf (IntInf.pow (b, e))
-      else Rational.make (1, IntInf.pow (b, ~e))
+      List.foldl addP StringMap.empty (siPrefixes @ iecPrefixes)
     end
 
-  fun lookupPrefix s =
-    let
-      fun matches (p : prefix) =
-        #symbol p = s
-        orelse #unicodeSymbol p = s
-        orelse #ucumCode p = s
-        orelse #name p = s
-      val all = siPrefixes @ iecPrefixes
-    in
-      case List.find matches all of
-        SOME p => SOME p
-      | NONE =>
-          if s = "deca" then List.find (fn p => #name p = "deka") siPrefixes
-          else if s = "\206\188" then List.find (fn p => #name p = "micro") siPrefixes
-          else NONE
-    end
+  fun lookupPrefix s = StringMap.find (prefixLookupMap, s)
 
   (* ---- Term canonicalization & compound formatting ---- *)
 

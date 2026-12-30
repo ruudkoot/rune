@@ -38,6 +38,36 @@ struct
           SOME (List.rev (tl revXs), hd revXs)
         end
 
+  fun parseStrictSignedInt (s : string) : int option =
+    let
+      val n = String.size s
+      val (neg, i0) =
+        if n > 0 andalso String.sub (s, 0) = #"-" then (true, 1)
+        else (false, 0)
+      val ten = IntInf.fromInt 10
+      fun go (i, acc) =
+        if i >= n then
+          let val v = if neg then ~acc else acc in
+            SOME (IntInf.toInt v) handle Overflow => NONE
+          end
+        else
+          let val c = String.sub (s, i) in
+            if c >= #"0" andalso c <= #"9" then
+              go (i + 1, acc * ten + IntInf.fromInt (Char.ord c - Char.ord #"0"))
+            else NONE
+          end
+    in
+      if i0 >= n then NONE else go (i0, IntInf.fromInt 0)
+    end
+
+  fun parseStrictNonNegInt (s : string) : int option =
+    let val n = String.size s in
+      if n = 0 then NONE
+      else if s = "0" then SOME 0
+      else if String.sub (s, 0) = #"0" orelse String.sub (s, 0) = #"-" then NONE
+      else parseStrictSignedInt s
+    end
+
   fun resolveArrIdx (len : int, i : int) : int option =
     let val idx = if i < 0 then len + i else i in
       if idx >= 0 andalso idx < len then SOME idx else NONE
@@ -95,7 +125,7 @@ struct
               val idxOpt =
                 case seg of
                   TomlPath.Index i => resolveArrIdx (len, i)
-                | TomlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveArrIdx (len, i) | NONE => NONE)
+                | TomlPath.Key s => (case parseStrictSignedInt s of SOME i => resolveArrIdx (len, i) | NONE => NONE)
                 | _ => NONE
             in
               case idxOpt of
@@ -128,7 +158,7 @@ struct
                       if i < 0 orelse i > len then fail (TomlPos.Patch, "P102", "add index out of bounds")
                       else Toml.Array (insertInList (i, v, xs))
                   | TomlPath.Key s =>
-                      (case (Int.fromString s handle Overflow => NONE) of
+                      (case parseStrictNonNegInt s of
                          SOME i =>
                            if i < 0 orelse i > len then fail (TomlPos.Patch, "P102", "add index out of bounds")
                            else Toml.Array (insertInList (i, v, xs))
@@ -157,7 +187,7 @@ struct
                   val idxOpt =
                     case lastSeg of
                       TomlPath.Index i => resolveArrIdx (len, i)
-                    | TomlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveArrIdx (len, i) | NONE => NONE)
+                    | TomlPath.Key s => (case parseStrictSignedInt s of SOME i => resolveArrIdx (len, i) | NONE => NONE)
                     | _ => NONE
                 in
                   case idxOpt of
@@ -191,7 +221,7 @@ struct
                   val idxOpt =
                     case lastSeg of
                       TomlPath.Index i => resolveArrIdx (len, i)
-                    | TomlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveArrIdx (len, i) | NONE => NONE)
+                    | TomlPath.Key s => (case parseStrictSignedInt s of SOME i => resolveArrIdx (len, i) | NONE => NONE)
                     | _ => NONE
                 in
                   case idxOpt of
@@ -254,61 +284,60 @@ struct
   fun diff (a : Toml.value, b : Toml.value) : patch =
     let
       fun go (p : TomlPath.path, v1 : Toml.value, v2 : Toml.value, acc : operation list) : operation list =
-        if Toml.equal (v1, v2) then acc
-        else
-          case (v1, v2) of
-            (Toml.Table ms1, Toml.Table ms2) =>
-              let
-                fun findEntry (k, []) = NONE
-                  | findEntry (k, (ek, ev) :: rest) =
-                      if ek = k then SOME ev else findEntry (k, rest)
-                val acc1 =
-                  List.foldl (fn ((k, _), acc0) =>
-                    case findEntry (k, ms2) of
-                      NONE => Remove {path = TomlPath.child (p, k)} :: acc0
-                    | SOME _ => acc0) acc ms1
-                val acc2 =
-                  List.foldl (fn ((k, v2'), acc0) =>
-                    let val cp = TomlPath.child (p, k) in
-                      case findEntry (k, ms1) of
-                        NONE => Add {path = cp, value = v2'} :: acc0
-                      | SOME v1' => go (cp, v1', v2', acc0)
-                    end) acc1 ms2
-              in
-                acc2
-              end
-          | (Toml.Array xs1, Toml.Array xs2) =>
-              let
-                val n1 = List.length xs1
-                val n2 = List.length xs2
-                val common = Int.min (n1, n2)
-                fun diffCommon (i, [], _, acc0) = acc0
-                  | diffCommon (i, _, [], acc0) = acc0
-                  | diffCommon (i, x :: rx, y :: ry, acc0) =
-                      diffCommon (i + 1, rx, ry, go (TomlPath.index (p, i), x, y, acc0))
-                val acc1 =
-                  if n1 > n2 then
-                    let
-                      fun remExtra (k, acc0) =
-                        if k < n2 then acc0
-                        else remExtra (k - 1, Remove {path = TomlPath.index (p, k)} :: acc0)
-                    in
-                      remExtra (n1 - 1, diffCommon (0, xs1, xs2, acc))
-                    end
-                  else if n2 > n1 then
-                    let
-                      val ysTail = List.drop (xs2, common)
-                      fun addExtra (k, [], acc0) = acc0
-                        | addExtra (k, y :: ry, acc0) =
-                            addExtra (k + 1, ry, Add {path = TomlPath.index (p, k), value = y} :: acc0)
-                    in
-                      addExtra (common, ysTail, diffCommon (0, xs1, xs2, acc))
-                    end
-                  else diffCommon (0, xs1, xs2, acc)
-              in
-                acc1
-              end
-          | _ => Replace {path = p, value = v2} :: acc
+        case (v1, v2) of
+          (Toml.Table ms1, Toml.Table ms2) =>
+            let
+              val map1 = List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty ms1
+              val map2 = List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty ms2
+              val acc1 =
+                List.foldl (fn ((k, _), acc0) =>
+                  case StringMap.find (map2, k) of
+                    NONE => Remove {path = TomlPath.child (p, k)} :: acc0
+                  | SOME _ => acc0) acc ms1
+              val acc2 =
+                List.foldl (fn ((k, v2'), acc0) =>
+                  let val cp = TomlPath.child (p, k) in
+                    case StringMap.find (map1, k) of
+                      NONE => Add {path = cp, value = v2'} :: acc0
+                    | SOME v1' => go (cp, v1', v2', acc0)
+                  end) acc1 ms2
+            in
+              acc2
+            end
+        | (Toml.Array xs1, Toml.Array xs2) =>
+            let
+              val n1 = List.length xs1
+              val n2 = List.length xs2
+              val common = Int.min (n1, n2)
+              fun diffCommon (_, [], _, acc0) = acc0
+                | diffCommon (_, _, [], acc0) = acc0
+                | diffCommon (i, x :: rx, y :: ry, acc0) =
+                    diffCommon (i + 1, rx, ry, go (TomlPath.index (p, i), x, y, acc0))
+              val acc1 =
+                if n1 > n2 then
+                  let
+                    fun remExtra (k, acc0) =
+                      if k < n2 then acc0
+                      else remExtra (k - 1, Remove {path = TomlPath.index (p, k)} :: acc0)
+                  in
+                    remExtra (n1 - 1, diffCommon (0, xs1, xs2, acc))
+                  end
+                else if n2 > n1 then
+                  let
+                    val ysTail = List.drop (xs2, common)
+                    fun addExtra (_, [], acc0) = acc0
+                      | addExtra (k, y :: ry, acc0) =
+                          addExtra (k + 1, ry, Add {path = TomlPath.index (p, k), value = y} :: acc0)
+                  in
+                    addExtra (common, ysTail, diffCommon (0, xs1, xs2, acc))
+                  end
+                else diffCommon (0, xs1, xs2, acc)
+            in
+              acc1
+            end
+        | _ =>
+            if Toml.equal (v1, v2) then acc
+            else Replace {path = p, value = v2} :: acc
     in
       List.rev (go (TomlPath.root, a, b, []))
     end
@@ -321,36 +350,52 @@ struct
             case target of
               Toml.Table tKvs => tKvs
             | _ => []
-          fun step ((k, v), acc) =
-            let
-              val existing =
-                case List.find (fn (ek, _) => ek = k) acc of
-                  SOME (_, ev) => ev
-                | NONE => Toml.Table []
-            in
-              setTableKey (acc, k, applyMergePatch (v, existing))
-            end
+          val baseMap =
+            List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty baseKvs
+          val (mergedMap, extraKeysRev) =
+            List.foldl (fn ((k, pv), (m, extras)) =>
+              case StringMap.find (m, k) of
+                SOME existing =>
+                  (StringMap.insert (m, k, applyMergePatch (pv, existing)), extras)
+              | NONE =>
+                  (StringMap.insert (m, k, applyMergePatch (pv, Toml.Table [])), k :: extras))
+              (baseMap, []) pKvs
+          val updatedBase =
+            List.map (fn (k, oldV) =>
+              case StringMap.find (mergedMap, k) of
+                SOME v => (k, v)
+              | NONE => (k, oldV)) baseKvs
+          val appended =
+            List.mapPartial (fn k =>
+              Option.map (fn v => (k, v)) (StringMap.find (mergedMap, k)))
+              (List.rev extraKeysRev)
         in
-          Toml.Table (List.foldl step baseKvs pKvs)
+          Toml.Table (updatedBase @ appended)
         end
     | _ => patch
 
   fun diffMergePatch (a : Toml.value, b : Toml.value) : Toml.value =
-    case (a, b) of
-      (Toml.Table ms1, Toml.Table ms2) =>
-        let
-          fun findEntry (k, []) = NONE
-            | findEntry (k, (ek, ev) :: rest) =
-                if ek = k then SOME ev else findEntry (k, rest)
-          val updates =
-            List.foldr (fn ((k, v2), acc) =>
-              case findEntry (k, ms1) of
-                NONE => (k, v2) :: acc
-              | SOME v1 =>
-                  if Toml.equal (v1, v2) then acc
-                  else (k, diffMergePatch (v1, v2)) :: acc) [] ms2
-        in
-          Toml.Table updates
-        end
-    | _ => b
+    let
+      fun go (v1 : Toml.value, v2 : Toml.value) : (Toml.value * bool) =
+        case (v1, v2) of
+          (Toml.Table ms1, Toml.Table ms2) =>
+            let
+              val map1 = List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty ms1
+              fun step ((k, v2'), (acc, anyChg)) =
+                case StringMap.find (map1, k) of
+                  NONE => ((k, v2') :: acc, true)
+                | SOME v1' =>
+                    let val (subDiff, chg) = go (v1', v2') in
+                      if chg then ((k, subDiff) :: acc, true)
+                      else (acc, anyChg)
+                    end
+              val (updatesRev, anyChg) = List.foldl step ([], false) ms2
+            in
+              (Toml.Table (List.rev updatesRev), anyChg)
+            end
+        | _ =>
+            if Toml.equal (v1, v2) then (v2, false) else (v2, true)
+    in
+      #1 (go (a, b))
+    end
 end

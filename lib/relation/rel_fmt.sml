@@ -35,11 +35,16 @@ struct
   fun sanitizeCell (s : string) : string =
     let
       val n = String.size s
+      fun isUtf8C1 (i : int) : bool =
+        i + 1 < n
+        andalso Char.ord (String.sub (s, i)) = 194
+        andalso let val b1 = Char.ord (String.sub (s, i + 1))
+                in b1 >= 128 andalso b1 <= 159 end
       fun needsEscape i =
         if i >= n then false
         else
           let val c = Char.ord (String.sub (s, i))
-          in c < 32 orelse c = 127 orelse needsEscape (i + 1) end
+          in c < 32 orelse c = 127 orelse isUtf8C1 i orelse needsEscape (i + 1) end
     in
       if not (needsEscape 0) then s
       else
@@ -47,6 +52,9 @@ struct
           val buf = CharBuf.new n
           fun loop i =
             if i >= n then ()
+            else if isUtf8C1 i then
+              (CharBuf.pushChar (buf, #" ");
+               loop (i + 2))
             else
               let
                 val ch = String.sub (s, i)

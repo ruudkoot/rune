@@ -48,7 +48,7 @@ struct
 
   fun totalWeight ({totalW, ...} : 'a cache) = !totalW
 
-  fun linkHead (c as {head, tail, ...} : 'a cache, node as Node r) =
+  fun linkHead ({head, tail, ...} : 'a cache, node as Node r) =
     let
       val oldHead = !head
     in
@@ -60,7 +60,7 @@ struct
       head := SOME node
     end
 
-  fun unlink (c as {head, tail, ...} : 'a cache, Node r) =
+  fun unlink ({head, tail, ...} : 'a cache, Node r) =
     let
       val p = !(#prev r)
       val n = !(#next r)
@@ -125,7 +125,7 @@ struct
           | NONE => false
       in
         if overSingle then
-          clear c
+          ()
         else
           let
             fun needEvict () =

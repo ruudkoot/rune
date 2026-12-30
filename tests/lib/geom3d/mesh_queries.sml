@@ -761,6 +761,142 @@ struct
           end))
     end
 
+  fun auditRegressions () =
+    let
+      val nanV = 0.0 / 0.0
+
+      (* Exact subnormal-product filter counterexample for orient3d & insphere:
+         b = a + c and d = 2*a lie in span(a, c) through origin, so both are
+         identically 0; naive float64 fast paths misclassify due to subnormal
+         rounding of bx*cy vs by*cx at scale 2^-544. *)
+      val sSub = Real.fromManExp {man = 1.0, exp = ~544}
+      val cxSub = 49.0 * sSub
+      val cySub = 51.0 * sSub
+      val axSub = 73.0 * sSub
+      val aySub = 122.0 * sSub
+      val bxSub = axSub + cxSub
+      val bySub = aySub + cySub
+      val oSubA = Geom3d.pt3 (axSub, aySub, 1.0e200)
+      val oSubB = Geom3d.pt3 (bxSub, bySub, 1.0e200)
+      val oSubC = Geom3d.pt3 (cxSub, cySub, 0.0)
+      val iSubA = Geom3d.pt3 (axSub, aySub, 1.0e100)
+      val iSubB = Geom3d.pt3 (bxSub, bySub, 1.0e100)
+      val iSubC = Geom3d.pt3 (cxSub, cySub, 0.0)
+      val iSubD = Geom3d.pt3 (2.0 * axSub, 2.0 * aySub, 2.0e100)
+
+      val nanBox : Geom3d.box3 = {
+        minX = nanV, minY = 0.0, minZ = 0.0,
+        maxX = 1.0, maxY = 1.0, maxZ = 1.0
+      }
+
+      (* Needle right triangle: legs 1.0 and 1e-13 *)
+      val needleTri = (
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (1.0, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 1.0e~13, 0.0)
+      )
+      val (nu, nv, nw) = Geom3d.barycentric3 (needleTri, Geom3d.pt3 (0.25, 0.5e~13, 0.0))
+
+      (* rayBox3 with subnormal dir starting ON a box face: no 0 * inf = NaN miss *)
+      val box = {minX = 1.0, minY = 2.0, minZ = 3.0, maxX = 3.0, maxY = 4.0, maxZ = 5.0}
+      val subDirRayBox = Geom3d.rayBox3 (
+        {origin = Geom3d.pt3 (1.0, 3.0, 4.0), dir = Geom3d.vec3 (Real.minPos, 0.0, 0.0)},
+        box, (0.0, 100.0))
+
+      (* rayTriangle3 with subnormal dir, huge 1e200 scale, and tiny 1e-200 scale *)
+      val hitSubDirTri = Geom3d.rayTriangle3 {
+        ray = {origin = Geom3d.pt3 (0.5, 0.5, 0.0), dir = Geom3d.vec3 (0.0, 0.0, ~Real.minPos)},
+        v0 = Geom3d.origin3, v1 = Geom3d.pt3 (2.0, 0.0, 0.0), v2 = Geom3d.pt3 (0.0, 2.0, 0.0),
+        tMin = 0.0, tMax = 10.0, cullBackface = true
+      }
+      val hitHugeTri = Geom3d.rayTriangle3 {
+        ray = {origin = Geom3d.pt3 (0.5e200, 0.5e200, 3.0e200), dir = Geom3d.vec3 (0.0, 0.0, ~1.0)},
+        v0 = Geom3d.origin3, v1 = Geom3d.pt3 (2.0e200, 0.0, 0.0), v2 = Geom3d.pt3 (0.0, 2.0e200, 0.0),
+        tMin = 0.0, tMax = 10.0e200, cullBackface = true
+      }
+      val hitTinyTri = Geom3d.rayTriangle3 {
+        ray = {origin = Geom3d.pt3 (0.5e~200, 0.5e~200, 3.0e~200), dir = Geom3d.vec3 (0.0, 0.0, ~1.0)},
+        v0 = Geom3d.origin3, v1 = Geom3d.pt3 (2.0e~200, 0.0, 0.0), v2 = Geom3d.pt3 (0.0, 2.0e~200, 0.0),
+        tMin = 0.0, tMax = 10.0e~200, cullBackface = true
+      }
+
+      (* closestPointTriangle3 at scale 1e-85 (L^4 underflow) and 1e+85 (L^4 overflow) *)
+      val sLo = 1.0e~85
+      val rLo = Geom3d.closestPointTriangle3 (
+        (Geom3d.origin3, Geom3d.pt3 (4.0 * sLo, 0.0, 0.0), Geom3d.pt3 (0.0, 4.0 * sLo, 0.0)),
+        Geom3d.pt3 (sLo, sLo, 5.0 * sLo))
+      val sHi = 1.0e85
+      val rHi = Geom3d.closestPointTriangle3 (
+        (Geom3d.origin3, Geom3d.pt3 (4.0 * sHi, 0.0, 0.0), Geom3d.pt3 (0.0, 4.0 * sHi, 0.0)),
+        Geom3d.pt3 (sHi, sHi, 5.0 * sHi))
+      val rNan = Geom3d.closestPointTriangle3 (
+        (Geom3d.origin3, Geom3d.pt3 (1.0, 0.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0)),
+        Geom3d.pt3 (nanV, 0.0, 0.0))
+
+      (* quatFromMat4 with collinear upper-3x3 columns returns quatIdentity *)
+      val collinMat = Geom3d.fromCols4 (Vector.fromList [
+        1.0, 0.0, 0.0, 0.0,
+        2.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+      ])
+      val qCollin = Geom3d.quatFromMat4 collinMat
+    in
+      check ("orient3d subnormal product filter falls back to exact 0.0",
+        Real.== (Geom3d.orient3d (oSubA, oSubB, oSubC, Geom3d.origin3), 0.0));
+      check ("insphere subnormal product filter falls back to exact 0.0",
+        Real.== (Geom3d.insphere (iSubA, iSubB, iSubC, iSubD, Geom3d.origin3), 0.0));
+      check ("boxSurfaceArea3 and boxVolume3 propagate NaN",
+        Real.isNan (Geom3d.boxSurfaceArea3 nanBox)
+        andalso Real.isNan (Geom3d.boxVolume3 nanBox));
+      check ("barycentric3 accurate on 1 : 1e-13 needle triangle",
+        approx (1.0e~12, nu, 0.25)
+        andalso approx (1.0e~12, nv, 0.25)
+        andalso approx (1.0e~12, nw, 0.5));
+      check ("rayBox3 subnormal dir on box face hits without 0*inf NaN",
+        case subDirRayBox of
+          SOME (t0, t1) => approx (1.0e~12, t0, 0.0) andalso approx (1.0e~12, t1, 100.0)
+        | NONE => false);
+      check ("rayTriangle3 subnormal dir hits accurately",
+        case hitSubDirTri of
+          SOME {t, u, v, frontFace} =>
+            frontFace andalso approx (1.0e~12, t, 0.0)
+            andalso approx (1.0e~12, u, 0.25) andalso approx (1.0e~12, v, 0.25)
+        | NONE => false);
+      check ("rayTriangle3 huge 1e200 scale hits accurately",
+        case hitHugeTri of
+          SOME {t, u, v, frontFace} =>
+            frontFace andalso approx (1.0e~12 * 3.0e200, t, 3.0e200)
+            andalso approx (1.0e~12, u, 0.25) andalso approx (1.0e~12, v, 0.25)
+        | NONE => false);
+      check ("rayTriangle3 tiny 1e-200 scale hits accurately",
+        case hitTinyTri of
+          SOME {t, u, v, frontFace} =>
+            frontFace andalso approx (1.0e~12 * 3.0e~200, t, 3.0e~200)
+            andalso approx (1.0e~12, u, 0.25) andalso approx (1.0e~12, v, 0.25)
+        | NONE => false);
+      check ("closestPointTriangle3 avoids L^4 underflow at 1e-85",
+        let val (u, v, w) = #bary rLo
+        in
+          approx (1.0e~12, u, 0.5) andalso approx (1.0e~12, v, 0.25) andalso approx (1.0e~12, w, 0.25)
+          andalso approxPt3 (1.0e~12 * sLo, #point rLo, Geom3d.pt3 (sLo, sLo, 0.0))
+        end);
+      check ("closestPointTriangle3 avoids L^4 overflow at 1e+85",
+        let val (u, v, w) = #bary rHi
+        in
+          approx (1.0e~12, u, 0.5) andalso approx (1.0e~12, v, 0.25) andalso approx (1.0e~12, w, 0.25)
+          andalso approxPt3 (1.0e~12 * sHi, #point rHi, Geom3d.pt3 (sHi, sHi, 0.0))
+          andalso approx (1.0e~12 * 25.0 * sHi * sHi, #distSq rHi, 25.0 * sHi * sHi)
+        end);
+      check ("closestPointTriangle3 propagates NaN",
+        Real.isNan (#x (#point rNan)) andalso Real.isNan (#distSq rNan));
+      check ("quatFromMat4 returns quatIdentity on collinear columns",
+        approx (1.0e~12, #w qCollin, 1.0)
+        andalso approx (1.0e~12, #x qCollin, 0.0)
+        andalso approx (1.0e~12, #y qCollin, 0.0)
+        andalso approx (1.0e~12, #z qCollin, 0.0))
+    end
+
   val tests =
     Test.describe "geom3d/mesh_queries"
       [Test.it "orient3d" orient3dTests,
@@ -773,7 +909,8 @@ struct
        Test.it "law-insphere-permutations" lawInspherePermutations,
        Test.it "law-mat4-compose-decompose" lawMat4ComposeDecomposeRoundtrip,
        Test.it "law-normal-matrix-and-quat" lawNormalMatrixAndQuatFromMat4,
-       Test.it "law-closest-point-triangle-optimal" lawClosestPointTriangleOptimal]
+       Test.it "law-closest-point-triangle-optimal" lawClosestPointTriangleOptimal,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom3dMeshQueriesTestsMain =

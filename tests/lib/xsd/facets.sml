@@ -278,13 +278,114 @@ struct
           end
       end
 
+  fun expectSchemaErr (label : string, xsd : string) =
+    let
+      val failed =
+        (ignore (Xsd.compileDocument Xsd.defaultConfig (Xml.parse xsd)); false)
+        handle Xsd.SchemaError _ => true
+    in
+      check (label, failed)
+    end
+
+  fun testAuditFacetChecksUnionDagAndSelfAssert () =
+    let
+      (* 1. Union restriction pattern uses winning member whitespace normalization *)
+      val unionPatXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"U\"><xs:union memberTypes=\"xs:int xs:string\"/></xs:simpleType>" ^
+        "  <xs:simpleType name=\"UR\"><xs:restriction base=\"U\">" ^
+        "    <xs:pattern value=\"[0-9]+\"/>" ^
+        "  </xs:restriction></xs:simpleType>" ^
+        "</xs:schema>"
+      val sUnionPat = Xsd.compileDocument Xsd.defaultConfig (Xml.parse unionPatXsd)
+
+      (* 2. 25-level union diamond DoS resistance *)
+      fun mkUnionLevels () =
+        let
+          fun loop (0, acc) = String.concat (List.rev acc)
+            | loop (i, acc) =
+                let
+                  val prev = "U" ^ Int.toString (i - 1)
+                  val cur = "U" ^ Int.toString i
+                  val decl =
+                    "<xs:simpleType name=\"" ^ cur ^ "\"><xs:union memberTypes=\"" ^
+                    prev ^ " " ^ prev ^ "\"/></xs:simpleType>"
+                in
+                  loop (i - 1, decl :: acc)
+                end
+        in
+          "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+          "  <xs:simpleType name=\"U0\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+          loop (25, []) ^
+          "</xs:schema>"
+        end
+      val sUnionDag = Xsd.compileDocument Xsd.defaultConfig (Xml.parse (mkUnionLevels ()))
+
+      (* 3. Self-referential castable-as and mutually recursive instance-of assertion guards *)
+      val selfAssertXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"Self\"><xs:restriction base=\"xs:integer\">" ^
+        "    <xs:assertion test=\"$value castable as Self\"/>" ^
+        "  </xs:restriction></xs:simpleType>" ^
+        "  <xs:simpleType name=\"MutA\"><xs:restriction base=\"xs:integer\">" ^
+        "    <xs:assertion test=\"$value instance of MutB\"/>" ^
+        "  </xs:restriction></xs:simpleType>" ^
+        "  <xs:simpleType name=\"MutB\"><xs:restriction base=\"xs:integer\">" ^
+        "    <xs:assertion test=\"$value instance of MutA\"/>" ^
+        "  </xs:restriction></xs:simpleType>" ^
+        "</xs:schema>"
+      val sSelfAssert = Xsd.compileDocument Xsd.defaultConfig (Xml.parse selfAssertXsd)
+
+      (* 4. integer fractionDigits=0 allowed, fractionDigits=2 rejected *)
+      val intFrac0 =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"I0\"><xs:restriction base=\"xs:integer\"><xs:fractionDigits value=\"0\"/></xs:restriction></xs:simpleType>" ^
+        "</xs:schema>"
+      val _ = Xsd.compileDocument Xsd.defaultConfig (Xml.parse intFrac0)
+    in
+      check ("union restriction pattern matches whitespace-collapsed int member",
+        isOk (Xsd.validateSimpleType (sUnionPat, uq "UR", "  42  ")) andalso
+        not (isOk (Xsd.validateSimpleType (sUnionPat, uq "UR", "  abc  "))));
+      check ("25-level union diamond rejects invalid input cleanly without exponential blowup",
+        not (isOk (Xsd.validateSimpleType (sUnionDag, uq "U25", "not-an-int"))) andalso
+        isOk (Xsd.validateSimpleType (sUnionDag, uq "U25", "7")));
+      check ("self-referential and mutually recursive assertions terminate safely without stack overflow",
+        not (isOk (Xsd.validateSimpleType (sSelfAssert, uq "Self", "42"))) andalso
+        not (isOk (Xsd.validateSimpleType (sSelfAssert, uq "MutA", "42"))));
+      expectSchemaErr ("duplicate minInclusive in same restriction rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:int\"><xs:minInclusive value=\"1\"/><xs:minInclusive value=\"2\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("minInclusive + minExclusive in same restriction rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:int\"><xs:minInclusive value=\"1\"/><xs:minExclusive value=\"2\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("minInclusive on string rejected as inapplicable",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:string\"><xs:minInclusive value=\"5\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("length on integer rejected as inapplicable",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:integer\"><xs:length value=\"3\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("length on union rejected as inapplicable",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"U\"><xs:union memberTypes=\"xs:int xs:string\"/></xs:simpleType><xs:simpleType name=\"T\"><xs:restriction base=\"U\"><xs:length value=\"2\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("loosening minLength rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"A\"><xs:restriction base=\"xs:string\"><xs:minLength value=\"5\"/></xs:restriction></xs:simpleType><xs:simpleType name=\"B\"><xs:restriction base=\"A\"><xs:minLength value=\"2\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("loosening maxInclusive rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"A\"><xs:restriction base=\"xs:int\"><xs:maxInclusive value=\"10\"/></xs:restriction></xs:simpleType><xs:simpleType name=\"B\"><xs:restriction base=\"A\"><xs:maxInclusive value=\"20\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("loosening explicitTimezone required -> optional rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"A\"><xs:restriction base=\"xs:dateTime\"><xs:explicitTimezone value=\"required\"/></xs:restriction></xs:simpleType><xs:simpleType name=\"B\"><xs:restriction base=\"A\"><xs:explicitTimezone value=\"optional\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("integer fractionDigits=2 rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:integer\"><xs:fractionDigits value=\"2\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("invalid minInclusive literal rejected at compile time",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:integer\"><xs:minInclusive value=\"abc\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("NaN minInclusive rejected at compile time",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"T\"><xs:restriction base=\"xs:double\"><xs:minInclusive value=\"NaN\"/></xs:restriction></xs:simpleType></xs:schema>");
+      expectSchemaErr ("list of union containing list rejected",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:simpleType name=\"U\"><xs:union memberTypes=\"xs:int xs:NMTOKENS\"/></xs:simpleType><xs:simpleType name=\"L\"><xs:list itemType=\"U\"/></xs:simpleType></xs:schema>")
+    end
+
   val tests =
     Test.describe "xsd/facets"
       [Test.it "length-pattern-whitespace" testLengthPatternAndWhitespace,
        Test.it "numeric-digits-bounds-enum" testNumericDigitsBoundsAndEnum,
        Test.it "dates-durations-explicitTimezone-year0" testDatesDurationsExplicitTimezoneAndYearZero,
        Test.it "list-union-simple-assertions" testListUnionAndSimpleAssertions,
-       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11]
+       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11,
+       Test.it "audit-facet-checks-union-dag-self-assert" testAuditFacetChecksUnionDagAndSelfAssert]
 end
 
 structure XsdFacetsTestsMain = Main (struct val name = "xsd/facets" val tests = XsdFacetsTests.tests end)

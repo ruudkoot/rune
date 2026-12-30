@@ -32,10 +32,10 @@ struct
 
   fun byteSpan (src, offset, len) : span =
     let
-      val off = Int.max (0, offset)
-      val endOff = off + Int.max (0, len)
+      val off = IntInf.fromInt (Int.max (0, offset))
+      val endOff = IntInf.+ (off, IntInf.fromInt (Int.max (0, len)))
     in
-      SourcePos.byteRange (src, IntInf.fromInt off, IntInf.fromInt endOff)
+      SourcePos.byteRange (src, off, endOff)
     end
 
   fun bitSpan (src, byteOff, bitOff) : span =

@@ -84,7 +84,8 @@ struct
             val pOpt = #prefix qn
             val already = List.exists (fn (p, u') => p = pOpt andalso u' = u) nsList
           in
-            if already then nsList else (pOpt, u) :: nsList
+            if already then nsList
+            else (pOpt, u) :: List.filter (fn (p, _) => p <> pOpt) nsList
           end
 
   (* ---- p:identity ---- *)
@@ -180,6 +181,13 @@ struct
         | NONE => []
       val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          if Xdm.nodeKind n = Xdm.AttributeNode orelse Xdm.nodeKind n = Xdm.NamespaceNode then
+            fail ("XC0023", "p:wrap match pattern cannot match attribute or namespace nodes")
+          else ()
+        ) matched
+      val matchedSet = makeNodeSet matched
       val wrapNs = addNsForQName (wrapQ, [])
 
       fun mkWrapper (chs : Xdm.node list) : Xdm.node =
@@ -206,7 +214,7 @@ struct
             | walk (c :: cs, curGroup, acc) =
                 let val c' = transformNode c
                 in
-                  if nodeInSet (c, matched) then
+                  if inNodeSet (c, matchedSet) then
                     case (groupAdjOpt, curGroup) of
                       (NONE, NONE) => walk (cs, NONE, mkWrapper [c'] :: acc)
                     | (NONE, SOME (_, grpRev)) => walk (cs, NONE, mkWrapper [c'] :: mkWrapper (List.rev grpRev) :: acc)
@@ -236,7 +244,7 @@ struct
           Xdm.DocumentNode =>
             let val chs' = transformChildren (Xdm.children n)
             in
-              if nodeInSet (n, matched) then
+              if inNodeSet (n, matchedSet) then
                 Xdm.makeDocument {baseUri = Xdm.baseUri n, children = [mkWrapper chs']}
               else
                 Xdm.makeDocument {baseUri = Xdm.baseUri n, children = chs'}
@@ -310,6 +318,13 @@ struct
       val matchPat = Option.getOpt (optString (#options ctx, "match"), "/*")
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          if Xdm.nodeKind n <> Xdm.ElementNode andalso Xdm.nodeKind n <> Xdm.DocumentNode then
+            fail ("XC0023", "p:unwrap match pattern must match element nodes")
+          else ()
+        ) matched
+      val matchedSet = makeNodeSet matched
       fun xform (n : Xdm.node) : Xdm.node list =
         case Xdm.nodeKind n of
           Xdm.DocumentNode =>
@@ -320,7 +335,7 @@ struct
         | Xdm.ElementNode =>
             let val chs' = List.concat (List.map xform (Xdm.children n))
             in
-              if nodeInSet (n, matched) then chs'
+              if inNodeSet (n, matchedSet) then chs'
               else [rebuildElement (n, valOf (Xdm.nodeName n), Xdm.attributes n, elemNamespacesNoXml n, chs')]
             end
         | _ => [n]
@@ -351,6 +366,7 @@ struct
             fail ("XC0023", "p:add-attribute match pattern matched a non-element node")
           else ()
         ) matched
+      val matchedSet = makeNodeSet matched
       val newAttr = Xdm.makeAttribute {name = attrQ, value = attrVal}
       fun xform (n : Xdm.node) : Xdm.node =
         case Xdm.nodeKind n of
@@ -358,11 +374,10 @@ struct
             Xdm.makeDocument {baseUri = Xdm.baseUri n, children = List.map xform (Xdm.children n)}
         | Xdm.ElementNode =>
             let
-              val attrs =
-                if nodeInSet (n, matched) then mergeAttrLists (Xdm.attributes n, [newAttr])
-                else Xdm.attributes n
+              val isM = inNodeSet (n, matchedSet)
+              val attrs = if isM then mergeAttrLists (Xdm.attributes n, [newAttr]) else Xdm.attributes n
               val ns0 = elemNamespacesNoXml n
-              val ns = if nodeInSet (n, matched) then addNsForQName (attrQ, ns0) else ns0
+              val ns = if isM then addNsForQName (attrQ, ns0) else ns0
             in
               rebuildElement (n, valOf (Xdm.nodeName n), attrs, ns, List.map xform (Xdm.children n))
             end
@@ -390,17 +405,17 @@ struct
             fail ("XC0023", "p:set-attributes match pattern matched a non-element node")
           else ()
         ) matched
+      val matchedSet = makeNodeSet matched
       fun xform (n : Xdm.node) : Xdm.node =
         case Xdm.nodeKind n of
           Xdm.DocumentNode =>
             Xdm.makeDocument {baseUri = Xdm.baseUri n, children = List.map xform (Xdm.children n)}
         | Xdm.ElementNode =>
             let
-              val attrs =
-                if nodeInSet (n, matched) then mergeAttrLists (Xdm.attributes n, addAttrs)
-                else Xdm.attributes n
+              val isM = inNodeSet (n, matchedSet)
+              val attrs = if isM then mergeAttrLists (Xdm.attributes n, addAttrs) else Xdm.attributes n
               val ns =
-                if nodeInSet (n, matched) then
+                if isM then
                   List.foldl (fn (a, acc) => addNsForQName (valOf (Xdm.nodeName a), acc)) (elemNamespacesNoXml n) addAttrs
                 else elemNamespacesNoXml n
             in
@@ -470,6 +485,13 @@ struct
              | NONE => Option.map Uri.toString (Xdm.baseUri rootN))
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          if Xdm.nodeKind n <> Xdm.ElementNode andalso Xdm.nodeKind n <> Xdm.AttributeNode then
+            fail ("XC0023", "p:make-absolute-uris match pattern must match element or attribute nodes")
+          else ()
+        ) matched
+      val matchedSet = makeNodeSet matched
       fun resolveVal (nodeBase : string option, raw : string) : string =
         let
           val bOpt = case baseOverrideOpt of SOME _ => baseOverrideOpt | NONE =>
@@ -492,12 +514,12 @@ struct
                 | NONE => curBase
               val attrs' =
                 List.map (fn a =>
-                  if nodeInSet (a, matched) then
+                  if inNodeSet (a, matchedSet) then
                     Xdm.makeAttribute {name = valOf (Xdm.nodeName a), value = resolveVal (effBase, Xdm.stringValue a)}
                   else a
                 ) (Xdm.attributes n)
               val chs' =
-                if nodeInSet (n, matched) then
+                if inNodeSet (n, matchedSet) then
                   [Xdm.makeText (resolveVal (effBase, Xdm.stringValue n))]
                 else
                   List.map (fn ch => xform (effBase, ch)) (Xdm.children n)
@@ -517,8 +539,9 @@ struct
       val matchPat = reqOptString ("p:delete", #options ctx, "match")
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val matchedSet = makeNodeSet matched
       fun xform (n : Xdm.node) : Xdm.node list =
-        if nodeInSet (n, matched) andalso Xdm.nodeKind n <> Xdm.DocumentNode then []
+        if inNodeSet (n, matchedSet) andalso Xdm.nodeKind n <> Xdm.DocumentNode then []
         else
           case Xdm.nodeKind n of
             Xdm.DocumentNode =>
@@ -528,7 +551,7 @@ struct
                }]
           | Xdm.ElementNode =>
               let
-                val attrs' = List.filter (fn a => not (nodeInSet (a, matched))) (Xdm.attributes n)
+                val attrs' = List.filter (fn a => not (inNodeSet (a, matchedSet))) (Xdm.attributes n)
                 val chs' = List.concat (List.map xform (Xdm.children n))
               in
                 [rebuildElement (n, valOf (Xdm.nodeName n), attrs', elemNamespacesNoXml n, chs')]
@@ -562,11 +585,27 @@ struct
         | other => fail ("XD0028", "Invalid p:insert position: " ^ other)
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          case Xdm.nodeKind n of
+            Xdm.AttributeNode => fail ("XC0023", "p:insert cannot match attribute nodes")
+          | Xdm.NamespaceNode => fail ("XC0023", "p:insert cannot match namespace nodes")
+          | Xdm.DocumentNode =>
+              if pos = "before" orelse pos = "after" then
+                fail ("XC0025", "p:insert position='" ^ pos ^ "' is invalid on document node")
+              else ()
+          | Xdm.ElementNode => ()
+          | _ =>
+              if pos = "first-child" orelse pos = "last-child" then
+                fail ("XC0025", "p:insert position='" ^ pos ^ "' requires element or document node")
+              else ()
+        ) matched
+      val matchedSet = makeNodeSet matched
       fun freshIns () = List.map Xdm.copySubtree insNodes
 
       fun xform (n : Xdm.node) : Xdm.node list =
         let
-          val isM = nodeInSet (n, matched)
+          val isM = inNodeSet (n, matchedSet)
           val selfNode =
             case Xdm.nodeKind n of
               Xdm.DocumentNode =>
@@ -613,33 +652,53 @@ struct
         case optQName (#nsCtx ctx, #options ctx, "new-name") of
           SOME q => q
         | NONE => fail ("XS0018", "p:rename requires option 'new-name'")
+      val newAttrQ =
+        case optQNameNoDefault (#nsCtx ctx, #options ctx, "new-name") of
+          SOME q =>
+            (case (#uri q, #prefix q) of
+               (SOME _, NONE) => {uri = #uri q, localName = #localName q, prefix = SOME "ns"}
+             | _ => q)
+        | NONE => newQ
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          case Xdm.nodeKind n of
+            Xdm.ElementNode => ()
+          | Xdm.AttributeNode => ()
+          | Xdm.PINode => ()
+          | _ => fail ("XC0023", "p:rename can only rename element, attribute, or processing-instruction nodes")
+        ) matched
+      val matchedSet = makeNodeSet matched
       fun xform (n : Xdm.node) : Xdm.node =
         case Xdm.nodeKind n of
           Xdm.DocumentNode =>
             Xdm.makeDocument {baseUri = Xdm.baseUri n, children = List.map xform (Xdm.children n)}
         | Xdm.ElementNode =>
             let
-              val elemM = nodeInSet (n, matched)
+              val elemM = inNodeSet (n, matchedSet)
               val nm = if elemM then newQ else valOf (Xdm.nodeName n)
+              val origAttrs = Xdm.attributes n
+              val anyAttrM = List.exists (fn a => inNodeSet (a, matchedSet)) origAttrs
               val attrs' =
-                List.map (fn a =>
-                  if nodeInSet (a, matched) then
-                    Xdm.makeAttribute {name = newQ, value = Xdm.stringValue a}
-                  else a
-                ) (Xdm.attributes n)
+                if not anyAttrM then origAttrs
+                else
+                  let
+                    val (kept, renamed) =
+                      List.foldl (fn (a, (kAcc, rAcc)) =>
+                        if inNodeSet (a, matchedSet) then
+                          (kAcc, Xdm.makeAttribute {name = newAttrQ, value = Xdm.stringValue a} :: rAcc)
+                        else (a :: kAcc, rAcc)
+                      ) ([], []) origAttrs
+                  in mergeAttrLists (List.rev kept, List.rev renamed) end
               val ns0 = elemNamespacesNoXml n
               val ns1 = if elemM then addNsForQName (newQ, ns0) else ns0
-              val ns2 =
-                if List.exists (fn a => nodeInSet (a, matched)) (Xdm.attributes n) then
-                  addNsForQName (newQ, ns1)
-                else ns1
+              val ns2 = if anyAttrM then addNsForQName (newAttrQ, ns1) else ns1
             in
               rebuildElement (n, nm, attrs', ns2, List.map xform (Xdm.children n))
             end
         | Xdm.PINode =>
-            if nodeInSet (n, matched) then
+            if inNodeSet (n, matchedSet) then
               Xdm.makePI {target = #localName newQ, data = Xdm.stringValue n}
             else n
         | _ => n
@@ -657,9 +716,16 @@ struct
       val matchPat = reqOptString ("p:replace", #options ctx, "match")
       val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val () =
+        List.app (fn n =>
+          if Xdm.nodeKind n = Xdm.AttributeNode orelse Xdm.nodeKind n = Xdm.NamespaceNode then
+            fail ("XC0023", "p:replace cannot match attribute or namespace nodes")
+          else ()
+        ) matched
+      val matchedSet = makeNodeSet matched
       fun freshRep () = List.map Xdm.copySubtree repNodes
       fun xform (n : Xdm.node) : Xdm.node list =
-        if nodeInSet (n, matched) then
+        if inNodeSet (n, matchedSet) then
           if Xdm.nodeKind n = Xdm.DocumentNode then
             [Xdm.makeDocument {baseUri = Xdm.baseUri n, children = freshRep ()}]
           else freshRep ()
@@ -691,10 +757,11 @@ struct
       val repExpr = reqOptString ("p:string-replace", #options ctx, "replace")
       val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+      val matchedSet = makeNodeSet matched
       fun evalRep (n : Xdm.node) : string =
         seqToSimpleString (evalXPath (sc, XPath.withContextItem (Xdm.Node n) dc, repExpr))
       fun xform (n : Xdm.node) : Xdm.node list =
-        if nodeInSet (n, matched) andalso Xdm.nodeKind n <> Xdm.DocumentNode then
+        if inNodeSet (n, matchedSet) andalso Xdm.nodeKind n <> Xdm.DocumentNode then
           let val s = evalRep n
           in if s = "" then [] else [Xdm.makeText s] end
         else
@@ -708,7 +775,7 @@ struct
               let
                 val attrs' =
                   List.map (fn a =>
-                    if nodeInSet (a, matched) then
+                    if inNodeSet (a, matchedSet) then
                       Xdm.makeAttribute {name = valOf (Xdm.nodeName a), value = evalRep a}
                     else a
                   ) (Xdm.attributes n)
@@ -759,6 +826,7 @@ struct
       val replaceFlag = optBool (#options ctx, "replace", true)
       val (sc, dc0) = mkContexts (ctx, SOME doc, 1, 1)
       val matched = matchNodes (#nsCtx ctx, dc0, rootN, matchPat)
+      val matchedSet = makeNodeSet matched
       val counter = ref 0
       fun hasAttr (n : Xdm.node, q : XmlName.qname) : bool =
         List.exists (fn a => case Xdm.nodeName a of SOME qa => XmlName.equalExpanded (qa, q) | NONE => false) (Xdm.attributes n)
@@ -769,7 +837,7 @@ struct
         | Xdm.ElementNode =>
             let
               val (attrs', ns') =
-                if nodeInSet (n, matched) then
+                if inNodeSet (n, matchedSet) then
                   let
                     val idx = !counter + 1
                     val () = counter := idx
@@ -808,6 +876,12 @@ struct
           if p = "#default" then resolveNsPrefix (#nsCtx ctx, "")
           else resolveNsPrefix (#nsCtx ctx, p)
         ) prefs
+      val () =
+        List.app (fn u =>
+          if u = XmlName.xmlNamespace orelse u = XmlName.xmlnsNamespace then
+            fail ("XC0014", "p:namespace-delete cannot delete the xml or xmlns namespace")
+          else ()
+        ) dropUris
       fun isDroppedUri uOpt =
         case uOpt of
           NONE => false
@@ -844,6 +918,14 @@ struct
       val fromStr = Option.getOpt (optString (#options ctx, "from"), "")
       val toStr = Option.getOpt (optString (#options ctx, "to"), "")
       val applyTo = Option.getOpt (optString (#options ctx, "apply-to"), "all")
+      val () =
+        if applyTo = "all" orelse applyTo = "elements" orelse applyTo = "attributes" then ()
+        else fail ("XD0036", "p:namespace-rename invalid apply-to value '" ^ applyTo ^ "'")
+      val () =
+        if fromStr = XmlName.xmlNamespace orelse fromStr = XmlName.xmlnsNamespace orelse
+           toStr = XmlName.xmlNamespace orelse toStr = XmlName.xmlnsNamespace then
+          fail ("XC0014", "p:namespace-rename cannot rename from or to the xml or xmlns namespace")
+        else ()
       val doElems = applyTo = "all" orelse applyTo = "elements"
       val doAttrs = applyTo = "all" orelse applyTo = "attributes"
       val fromOpt = if fromStr = "" then NONE else SOME fromStr
@@ -884,7 +966,7 @@ struct
               val ns0 = elemNamespacesNoXml n
               val ns1 =
                 List.mapPartial (fn (pOpt, u) =>
-                  if SOME u = fromOpt andalso doElems andalso doAttrs then
+                  if SOME u = fromOpt andalso ((doElems andalso doAttrs) orelse (doElems andalso not (Option.isSome pOpt))) then
                     Option.map (fn tu => (pOpt, tu)) toOpt
                   else SOME (pOpt, u)
                 ) ns0

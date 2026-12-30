@@ -453,12 +453,53 @@ struct
         fn () => MlRel.attachShapValues {prefix = "s_", featureNames = ["only_one"]} explReg baseRel)
     end
 
+  fun testHardeningEdgeCases () =
+    let
+      val maxI64 = Option.getOpt (Int64.maxInt, Int64.fromInt 1000000)
+      val edgeRel = Rel.fromColumns [
+        RelCol.fromList (RelCol.int64 "big_i64") [Int64.fromInt 0, maxI64, Int64.fromInt 0],
+        RelCol.fromList (RelCol.real "close_r") [1.0, 1.0 + 1.0e~14, 1.0],
+        RelCol.fromList (RelCol.real "zero_r") [0.0, ~0.0, 1.0],
+        RelCol.fromOptList (RelCol.string "unused_tgt") [SOME "only", NONE, SOME "only"]
+      ]
+      val trEdge = MlRel.fitRelTransformer {
+        columns = [
+          ("big_i64", MlRel.OneHotEncode),
+          ("close_r", MlRel.OneHotEncode),
+          ("zero_r", MlRel.OneHotEncode)
+        ],
+        target = SOME "unused_tgt",
+        remainder = "passthrough"
+      } edgeRel
+      val {x = xEdge, featureNames = fnEdge} = MlRel.transformRelTransformer trEdge edgeRel
+      val emptyRel = Rel.empty [RelCol.any (RelCol.real "x")]
+      val emptyAttached =
+        MlRel.attachRegPredictions "pred" (Tensor.zeros TensorDtype.f64 [0])
+          (MlRel.attachPredictions "cls" (Tensor.zeros TensorDtype.i64 [0]) emptyRel)
+    in
+      check ("Int64.maxInt OneHot no overflow, close reals distinct names, -0.0==0.0 collapsed, unused nullable target excluded",
+        Tensor.shape xEdge = [3, 6]
+        andalso Vector.length fnEdge = 6
+        andalso Vector.sub (fnEdge, 2) <> Vector.sub (fnEdge, 3));
+      check ("attachPredictions/attachRegPredictions work on 0-row relation",
+        Rel.nrows emptyAttached = 0
+        andalso Rel.hasCol (emptyAttached, "cls")
+        andalso Rel.hasCol (emptyAttached, "pred"));
+      Expect.raises ("fitRelTransformer rejects missing target even without TargetEncode", isMlErr MlError.InvalidInput,
+        fn () => MlRel.fitRelTransformer {
+          columns = [("zero_r", MlRel.Passthrough)],
+          target = SOME "no_such_target",
+          remainder = "drop"
+        } edgeRel)
+    end
+
   val tests =
     Test.describe "ml/relation"
       [Test.it "feature-matrix" testFeatureMatrix,
        Test.it "supervised-extraction" testSupervisedExtraction,
        Test.it "rel-column-transformer" testRelColumnTransformer,
-       Test.it "attachments-and-end-to-end" testAttachmentsAndEndToEnd]
+       Test.it "attachments-and-end-to-end" testAttachmentsAndEndToEnd,
+       Test.it "hardening-edge-cases" testHardeningEdgeCases]
 end
 
 structure MlRelTestsMain =

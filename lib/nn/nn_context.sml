@@ -120,28 +120,40 @@ struct
   fun isTensorFinite (t : 'a Tensor.t) : bool =
     Tensor.item (Tensor.all {axes = NONE, keepdims = false} (Tensor.isFinite t))
 
-  fun scaleTensorInv (invScale : real) (t : 'a Tensor.t) : 'a Tensor.t =
+  fun unscaleTensor (scale : real) (t : 'a Tensor.t) : 'a Tensor.t =
     let
       val dt = Tensor.dtype t
       val id = Tensor.dtypeId t
+      val invScale = 1.0 / scale
+      val invOk64 = Real.isFinite invScale andalso invScale > 0.0
     in
       case id of
         TensorDtype.F64 =>
-          let
-            val s = Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 invScale))
-          in
-            Tensor.mul (t, Tensor.scalar dt s)
-          end
+          if invOk64 then
+            let val s = Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 invScale))
+            in Tensor.mul (t, Tensor.scalar dt s) end
+          else
+            let val s = Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 scale))
+            in Tensor.div (t, Tensor.scalar dt s) end
       | TensorDtype.F32 =>
-          let
-            val s = Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 invScale))
-          in
-            Tensor.mul (t, Tensor.scalar dt s)
-          end
+          if invOk64 andalso invScale >= 1.0e~37 andalso invScale <= 1.0e37 then
+            let val s = Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 invScale))
+            in Tensor.mul (t, Tensor.scalar dt s) end
+          else
+            let
+              val t64 = Tensor.cast TensorDtype.f64 t
+              val scaled64 =
+                if invOk64 then Tensor.mul (t64, Tensor.scalar TensorDtype.f64 invScale)
+                else Tensor.div (t64, Tensor.scalar TensorDtype.f64 scale)
+            in
+              Tensor.cast dt scaled64
+            end
       | _ =>
           let
             val t64 = Tensor.cast TensorDtype.f64 t
-            val scaled64 = Tensor.mul (t64, Tensor.scalar TensorDtype.f64 invScale)
+            val scaled64 =
+              if invOk64 then Tensor.mul (t64, Tensor.scalar TensorDtype.f64 invScale)
+              else Tensor.div (t64, Tensor.scalar TensorDtype.f64 scale)
           in
             Tensor.cast dt scaled64
           end
@@ -152,12 +164,7 @@ struct
       val unscaled =
         case #scaler ctx of
           NONE => grads
-        | SOME s =>
-            let
-              val invScale = 1.0 / #scale s
-            in
-              ParamTree.map (scaleTensorInv invScale) grads
-            end
+        | SOME s => ParamTree.map (unscaleTensor (#scale s)) grads
       val ok =
         ParamTree.fold (fn (_, t, acc) => acc andalso isTensorFinite t) true unscaled
     in

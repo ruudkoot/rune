@@ -49,21 +49,23 @@ struct
     end
 
   fun modPow (base : IntInf.int, exp : IntInf.int, m : IntInf.int) : IntInf.int =
-    let
-      fun go (b, e, acc) =
-        if e = zeroI then acc
-        else
+    if m = oneI then zeroI
+    else if exp = zeroI then oneI
+    else
+      let
+        fun go (b, e, acc) =
           let
             val acc' =
               if IntInf.andb (e, oneI) <> zeroI then IntInf.mod (IntInf.* (acc, b), m)
               else acc
-            val b' = IntInf.mod (IntInf.* (b, b), m)
+            val e' = IntInf.~>> (e, 0w1)
           in
-            go (b', IntInf.~>> (e, 0w1), acc')
+            if e' = zeroI then acc'
+            else go (IntInf.mod (IntInf.* (b, b), m), e', acc')
           end
-    in
-      go (IntInf.mod (base, m), exp, oneI)
-    end
+      in
+        go (IntInf.mod (base, m), exp, oneI)
+      end
 
   local
     fun factorTwos (d : IntInf.int, s : int) : IntInf.int * int =
@@ -104,9 +106,9 @@ struct
        IntInf.fromInt 450775, IntInf.fromInt 9780504,
        IntInf.+ (IntInf.* (IntInf.fromInt 17952, IntInf.fromInt 100000), IntInf.fromInt 65022)]
 
-    fun isPerfectSquare (n : IntInf.int) : bool =
-      if IntInf.< (n, zeroI) then false
-      else if n = zeroI orelse n = oneI then true
+    fun isPerfectSquareOpt (n : IntInf.int) : IntInf.int option =
+      if IntInf.< (n, zeroI) then NONE
+      else if n = zeroI orelse n = oneI then SOME n
       else
         let
           val bits = bitLen n
@@ -119,8 +121,11 @@ struct
             end
           val s = newton init
         in
-          IntInf.* (s, s) = n
+          if IntInf.* (s, s) = n then SOME s else NONE
         end
+
+    fun isPerfectSquare (n : IntInf.int) : bool =
+      Option.isSome (isPerfectSquareOpt n)
 
     fun jacobi (a0 : IntInf.int, n0 : IntInf.int) : int =
       let
@@ -156,7 +161,9 @@ struct
             val j = jacobi (d, n)
           in
             if j = ~1 then SOME d
-            else if j = 0 andalso IntInf.< (absD, n) then NONE
+            else if j = 0 then
+              if gcdInf (absD, n) = n then loop (IntInf.+ (absD, twoI), not neg)
+              else NONE
             else loop (IntInf.+ (absD, twoI), not neg)
           end
       in
@@ -263,12 +270,12 @@ struct
                             val g = gcdInf (qq', n)
                           in
                             if IntInf.> (g, oneI) then (xx', yy, qq', xxPrev, yyPrev, g)
-                            else stepInner (k + 1, xx', yy, qq', xx', yy)
+                            else stepInner (k + 1, xx', yy, oneI, xx', yy)
                           end
                         else
                           stepInner (k + 1, xx', yy, qq', xxPrev, yyPrev)
                       end
-                  val (_, _, _, xBack, yBack, g) = stepInner (0, x, y, q, x, y)
+                  val (xEnd, _, _, xBack, yBack, g) = stepInner (0, x, y, q, x, y)
                 in
                   if g = n then
                     let
@@ -285,13 +292,7 @@ struct
                     end
                   else if IntInf.> (g, oneI) then g
                   else
-                    let
-                      fun advance (0, yy) = yy
-                        | advance (k, yy) = advance (k - 1, f yy)
-                      val yNext = advance (r, y)
-                    in
-                      loop (yNext, yNext, oneI, r * 2)
-                    end
+                    loop (xEnd, xEnd, oneI, r * 2)
                 end
             in
               loop (twoI, twoI, oneI, 1)
@@ -342,11 +343,14 @@ struct
             if IntInf.< (x, twoI) then []
             else if isPrime x then [(x, 1)]
             else
-              let
-                val d = pollardRho x
-              in
-                mergeFactors (split d, split (IntInf.quot (x, d)))
-              end
+              case isPerfectSquareOpt x of
+                SOME s => List.map (fn (p, e) => (p, e * 2)) (split s)
+              | NONE =>
+                  let
+                    val d = pollardRho x
+                  in
+                    mergeFactors (split d, split (IntInf.quot (x, d)))
+                  end
         in
           mergeFactors (acc1, split x1)
         end

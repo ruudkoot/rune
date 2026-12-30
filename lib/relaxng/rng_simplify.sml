@@ -585,7 +585,7 @@ struct
                 val prefOnly = List.filter (fn (NONE, _) => false | (SOME _, _) => true) inScopeNs
                 val effNsBindings = if ns' = "" then prefOnly else (NONE, ns') :: prefOnly
                 val () =
-                  if effTy = "ENTITY" orelse effTy = "ENTITIES" then ()
+                  if effTy = "ENTITY" orelse effTy = "ENTITIES" orelse effTy = "NOTATION" then ()
                   else
                     (case DT.find (dtReg, effLib) of
                        SOME lib =>

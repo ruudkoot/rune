@@ -498,6 +498,18 @@ struct
 
   (* ---- Shared corpus preparation & JSON helpers ---- *)
 
+  val maxModelParams = 16777216
+
+  fun checkParamProd (name : string, a : int, b : int) : unit =
+    if a <= 0 orelse b <= 0 then ()
+    else if a > maxModelParams div b then
+      NlpError.fail (
+        NlpError.LimitExceeded,
+        name ^ " parameter table (" ^ Int.toString a ^ "x" ^ Int.toString b
+        ^ ") exceeds cap " ^ Int.toString maxModelParams
+      )
+    else ()
+
   fun validateAndCollectTags (corpus : (string vector * string vector) list)
       : (string vector * string vector) vector * string vector * int StringMap.map =
     let
@@ -654,6 +666,7 @@ struct
       val (sents, tags, tagToId) = validateAndCollectTags corpus
       val numSents = Vector.length sents
       val numTags = Vector.length tags
+      val () = checkParamProd ("perceptron trans", numTags, numTags)
 
       val featTable : int StringTable.table = StringTable.new 256
       val featListRev : string list ref = ref []
@@ -974,6 +987,7 @@ struct
           NlpError.fail (NlpError.Model, "unsupported perceptron format: " ^ fmt)
         else ()
       val (tags, numTags) = reqTags (lim, root)
+      val () = checkParamProd ("perceptron trans", numTags, numTags)
       val bos = reqRealVector (root, "bos", numTags)
       val eos = reqRealVector (root, "eos", numTags)
       val trans = reqRealVector (root, "trans", numTags * numTags)
@@ -1022,6 +1036,7 @@ struct
       val (sents, tags, tagToId) = validateAndCollectTags corpus
       val numSents = Vector.length sents
       val numTags = Vector.length tags
+      val () = checkParamProd ("HMM trans", numTags, numTags)
 
       val wordSet =
         Vector.foldl (fn ((ws, _), s) =>
@@ -1205,13 +1220,18 @@ struct
           NlpError.fail (NlpError.Model, "HMM smoothing must be positive")
         else ()
       val (tags, numTags) = reqTags (lim, root)
+      val () = checkParamProd ("HMM trans", numTags, numTags)
       val vocabItems = reqArray (root, "vocab")
       val numWords = List.length vocabItems
       val () = NlpLimits.checkCap ("vocabSize", #maxVocabSize lim, numWords)
+      val seenWords = StringTable.new (Int.max (1, numWords))
       val vocabList =
         List.map (fn v =>
           case Json.toStringVal v of
-            SOME w => w
+            SOME w =>
+              if StringTable.member (seenWords, w) then
+                NlpError.fail (NlpError.Model, "duplicate vocab entry in HMM model: " ^ w)
+              else (StringTable.insert (seenWords, w, 1); w)
           | NONE => NlpError.fail (NlpError.Format, "HMM vocab entry must be string")) vocabItems
       val vocab = Vector.fromList vocabList
       val wordToId =
@@ -1520,11 +1540,14 @@ struct
       val numFeats = !numFeatsRef
       val featNames = Vector.fromList (List.rev (!featListRev))
 
+      val () = checkParamProd ("CRF trans", numTags, numTags)
+      val () = checkParamProd ("CRF emit", numFeats, numTags)
       val startOff = 0
       val endOff = numTags
       val transOff = 2 * numTags
       val emitOff = 2 * numTags + numTags * numTags
       val dim = emitOff + numFeats * numTags
+      val () = NlpLimits.checkCap ("CRF params", maxModelParams, dim)
 
       val maxN = !maxSentLen
       val emitBuf = Array.array (maxN * numTags, 0.0)
@@ -1907,6 +1930,7 @@ struct
           NlpError.fail (NlpError.Model, "unsupported CRF format: " ^ fmt)
         else ()
       val (tags, numTags) = reqTags (lim, root)
+      val () = checkParamProd ("CRF trans", numTags, numTags)
       val startW = reqRealVector (root, "start", numTags)
       val endW = reqRealVector (root, "end", numTags)
       val transW = reqRealVector (root, "trans", numTags * numTags)
@@ -1988,9 +2012,8 @@ struct
         if i >= n then ()
         else
           let
-            val (_, w) = Utf8.next (text, i)
-            val piece = String.substring (text, i, w)
-            val folded = CaseFold.toLowerString piece
+            val (cp, w) = Utf8.next (text, i)
+            val folded = Utf8.implode (CaseFold.foldCodePointFull cp)
           in
             pushMap (i, i + w, folded);
             walk (i + w)
@@ -2015,7 +2038,7 @@ struct
         if phrase = "" orelse label = "" then
           NlpError.fail (NlpError.Format, "gazetteer phrase and label must be non-empty")
         else
-          let val key = if caseSensitive then phrase else CaseFold.toLowerString phrase
+          let val key = if caseSensitive then phrase else CaseFold.foldString phrase
           in StringMap.insert (m, key, label) end
       val dedup = List.foldl addEntry StringMap.empty entries
       val pairs = StringMap.toList dedup
@@ -2058,12 +2081,21 @@ struct
                     val fe = #endByte m
                   in
                     if fs >= 0 andalso fe > fs andalso fe <= fLen then
-                      SOME {
-                        startByte = Vector.sub (startMap, fs),
-                        endByte = Vector.sub (endMap, fe - 1),
-                        priority = #patternId m,
-                        label = Vector.sub (labels, #patternId m)
-                      }
+                      let
+                        val startAligned =
+                          fs = 0 orelse Vector.sub (startMap, fs) <> Vector.sub (startMap, fs - 1)
+                        val endAligned =
+                          fe = fLen orelse Vector.sub (endMap, fe - 1) <> Vector.sub (endMap, fe)
+                      in
+                        if startAligned andalso endAligned then
+                          SOME {
+                            startByte = Vector.sub (startMap, fs),
+                            endByte = Vector.sub (endMap, fe - 1),
+                            priority = #patternId m,
+                            label = Vector.sub (labels, #patternId m)
+                          }
+                        else NONE
+                      end
                     else NONE
                   end) (NlpTrie.AhoCorasick.searchAll (#ac gaz, folded))
               end

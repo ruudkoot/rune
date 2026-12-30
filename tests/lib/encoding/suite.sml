@@ -107,10 +107,14 @@ struct
      raisesEncoding ("latin9 rejects currency sign", fn () => Encoding.encodeString (Encoding.Iso8859_15, "\194\164"));
      check ("cp1252",
             Encoding.decodeBytes (Encoding.Windows1252, bytes [0x80, 0x93, 0x94, 0x99]) = "\226\130\172\226\128\156\226\128\157\226\132\162");
-     raisesEncoding ("cp1252 rejects 0x81", fn () => Encoding.decodeBytes (Encoding.Windows1252, bytes [0x81]));
-     raisesEncoding ("cp1252 rejects 0x8D", fn () => Encoding.decodeBytes (Encoding.Windows1252, bytes [0x8D]));
-     raisesEncoding ("cp1252 rejects 0x90", fn () => Encoding.decodeBytes (Encoding.Windows1252, bytes [0x90]));
-     raisesEncoding ("cp1252 encode rejects C1", fn () => Encoding.encodeString (Encoding.Windows1252, "\194\128")))
+     check ("cp1252 WHATWG C1 controls round-trip",
+            Encoding.decodeBytes (Encoding.Windows1252, bytes [0x81, 0x8D, 0x8F, 0x90, 0x9D])
+              = Utf8.implode [0x0081, 0x008D, 0x008F, 0x0090, 0x009D] andalso
+            Encoding.encodeString (Encoding.Windows1252, Utf8.implode [0x0081, 0x008D, 0x008F, 0x0090, 0x009D])
+              = bytes [0x81, 0x8D, 0x8F, 0x90, 0x9D]);
+     raisesEncoding ("cp1252 encode rejects U+0080", fn () => Encoding.encodeString (Encoding.Windows1252, "\194\128"));
+     raisesEncoding ("cp1253 rejects unmapped 0xAA", fn () => Encoding.decodeBytes (Encoding.Windows1253, bytes [0xAA]));
+     raisesEncoding ("cp1257 rejects unmapped 0xA1", fn () => Encoding.decodeBytes (Encoding.Windows1257, bytes [0xA1])))
 
   fun oneByteStreaming () =
     let
@@ -285,12 +289,15 @@ struct
                     [0x00, 0x11, 0x00, 0x00], r);
       checkReplace ("utf32le truncated", Encoding.Utf32LE,
                     [0x41, 0x00, 0x00, 0x00, 0x42, 0x00], "A" ^ r);
-      (* Single-byte Ascii and Windows-1252 *)
+      (* Single-byte Ascii and unmapped holes in Windows-1253 / Windows-1257 *)
       checkReplace ("ascii non-ascii bytes", Encoding.Ascii,
                     [0x41, 0x80, 0xFF, 0x42], "A" ^ r ^ r ^ "B");
-      checkReplace ("cp1252 undefined bytes", Encoding.Windows1252,
-                    [0x41, 0x81, 0x8D, 0x8F, 0x90, 0x9D, 0x42],
-                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B");
+      checkReplace ("cp1253 undefined bytes", Encoding.Windows1253,
+                    [0x41, 0xAA, 0xD2, 0xFF, 0x42],
+                    "A" ^ r ^ r ^ r ^ "B");
+      checkReplace ("cp1257 undefined bytes", Encoding.Windows1257,
+                    [0x41, 0xA1, 0xA5, 0x42],
+                    "A" ^ r ^ r ^ "B");
       checkReplace ("shift_jis truncated lead + ASCII", Encoding.ShiftJis,
                     [0x81, 0x20, 0x41], r ^ " A");
       checkReplace ("shift_jis trailing lone lead", Encoding.ShiftJis,
@@ -420,10 +427,17 @@ struct
              Encoding.decodeWithBom (Encoding.Gbk, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = (Encoding.Gbk, "\228\189\160\229\165\189"));
       raisesEncoding ("decodeWithBom strict on invalid body",
         fn () => Encoding.decodeWithBom (Encoding.ShiftJis, bytes [0xEF, 0xBB, 0xBF, 0x80]));
+      check ("decodeWithBom error offset includes BOM length",
+             (ignore (Encoding.decodeWithBom (Encoding.ShiftJis, bytes [0xEF, 0xBB, 0xBF, 0x41, 0x80])); false)
+             handle Encoding.EncodingError {offset, scheme, ...} => offset = 4 andalso scheme = Encoding.Utf8);
 
       (* encodeStringWith EncodeFatal vs EncodeHtmlNumeric *)
       raisesEncoding ("encodeStringWith fatal on emoji in GBK",
         fn () => Encoding.encodeStringWith (Encoding.Gbk, Encoding.EncodeFatal, Utf8.encode 0x1F600));
+      raisesEncoding ("encodeStringWith rejects ill-formed UTF-8 in Utf16BE EncodeHtmlNumeric",
+        fn () => Encoding.encodeStringWith (Encoding.Utf16BE, Encoding.EncodeHtmlNumeric, "\255"));
+      raisesEncoding ("encodeStringWith rejects ill-formed UTF-8 in Ascii EncodeHtmlNumeric",
+        fn () => Encoding.encodeStringWith (Encoding.Ascii, Encoding.EncodeHtmlNumeric, "\237\160\128"));
       check ("encodeStringWith html numeric on Ascii/Windows1252/Gbk/Cp437/MacRoman/ShiftJis",
              Encoding.encodeStringWith (Encoding.Ascii, Encoding.EncodeHtmlNumeric, "A" ^ Utf8.encode 0x1F600)
                = Byte.stringToBytes "A&#128512;" andalso
@@ -442,15 +456,17 @@ struct
       check ("Encoding.Gb18030 2-byte, 4-byte, euro",
              Encoding.decodeBytes (Encoding.Gb18030, bytes [0x80, 0xC4, 0xE3, 0x81, 0x30, 0x81, 0x30, 0x90, 0x30, 0x81, 0x30])
                = Utf8.encode 0x20AC ^ "\228\189\160" ^ Utf8.encode 0x80 ^ Utf8.encode 0x10000);
-      check ("Encoding.Big5 2-cp",
+      check ("Encoding.Big5 2-cp decode and canonical encode",
              Encoding.decodeBytes (Encoding.Big5, bytes [0x88, 0x62]) = Utf8.encode 0x00CA ^ Utf8.encode 0x0304 andalso
-             Encoding.encodeString (Encoding.Big5, Utf8.encode 0x00CA ^ Utf8.encode 0x0304) = bytes [0x88, 0x62]);
+             Encoding.encodeString (Encoding.Big5, Utf8.encode 0x5341) = bytes [0xA4, 0x51]);
       check ("Encoding.EucJp + EucKr + Iso2022Jp",
              Encoding.decodeBytes (Encoding.EucJp, bytes [0xA4, 0xA2, 0x8E, 0xA1]) = "\227\129\130" ^ Utf8.encode 0xFF61 andalso
              Encoding.decodeBytes (Encoding.EucKr, bytes [0xB0, 0xA1]) = "\234\176\128" andalso
              Encoding.decodeBytes (Encoding.Iso2022Jp, bytes [0x1B, 0x24, 0x42, 0x24, 0x22, 0x1B, 0x28, 0x42, 0x41]) = "\227\129\130A");
-      check ("Encoding.ShiftJis PUA and Yen encode",
-             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xED, 0x40]) = Utf8.encode 0xE000 andalso
+      check ("Encoding.ShiftJis PUA, NEC/IBM ext, and Yen encode",
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xF0, 0x40]) = Utf8.encode 0xE000 andalso
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xED, 0x40]) = Utf8.encode 0x7E8A andalso
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xFA, 0x40]) = Utf8.encode 0x2170 andalso
              Encoding.encodeString (Encoding.ShiftJis, Utf8.encode 0x00A5) = bytes [0x5C]);
       check ("Encoding.Macintosh vs MacRoman 0xF0",
              Encoding.decodeBytes (Encoding.MacRoman, bytes [0xF0]) = Utf8.encode 0xF8FF andalso
@@ -460,7 +476,10 @@ struct
       raisesEncoding ("Encoding.Replacement strict rejects",
         fn () => Encoding.decodeBytes (Encoding.Replacement, bytes [0x41]));
       check ("Encoding.Replacement replace collapses stream to single U+FFFD",
-             Encoding.decodeBytesWith (Encoding.Replacement, Encoding.Replace, bytes [0x41, 0x42, 0x43]) = uFFFD);
+             Encoding.decodeBytesWith (Encoding.Replacement, Encoding.Replace, bytes [0x41, 0x42, 0x43]) = uFFFD andalso
+             Encoding.decodeBytesWith (Encoding.Replacement, Encoding.Replace, Word8Vector.tabulate (4096, fn _ => 0wx41)) = uFFFD);
+      check ("fromName does not inconsistently trim whitespace",
+             Encoding.fromName "  utf-8  " = NONE andalso Encoding.fromName "  gbk  " = NONE);
       check ("Encoding.XUserDefined round-trip",
              Encoding.decodeBytes (Encoding.XUserDefined, bytes [0x41, 0x80, 0xFF])
                = "A" ^ Utf8.encode 0xF780 ^ Utf8.encode 0xF7FF andalso

@@ -39,9 +39,9 @@ struct
               NONE => []
             | SOME fc0 => [{control = fc0, subImage = defaultImg}]
 
-          fun decodePost {control : PngChunks.frame_control, fdatChunks : Word8Vector.vector list} =
+          fun decodePost {control : PngChunks.frame_control, fdatChunks : Word8VectorSlice.slice list} =
             let
-              val zdata = Word8Vector.concat fdatChunks
+              val zdata = PngChunks.concatSlices fdatChunks
               val fw = #width control
               val fh = #height control
               val exact = PngAdam7.expectedUnfilteredBytes (fw, fh, ct, bd, interl)
@@ -98,24 +98,7 @@ struct
       val direct =
         Image.isCompatibleColorSpace (Image.Rgba8, srcCs)
         orelse isDirectGrayToRgbSpace srcCs
-    in
-      if not direct then
-        let
-          val intent =
-            case srcCs of
-              Image.IccProfile {intent, ...} => intent
-            | _ => Icc.RelativeColorimetric
-          val conv = ImageConvert.convertWith {
-            layout = Image.Rgba8,
-            colorSpace = canvasCs,
-            alpha = Image.Unassociated,
-            intent = intent,
-            dither = ImageConvert.RoundNearest
-          } subImg
-        in
-          Image.toCompactBytes conv
-        end
-      else
+      fun directCopy () =
         case lay of
           Image.Rgba8 => Image.toCompactBytes subImg
         | _ =>
@@ -148,6 +131,25 @@ struct
             in
               Word8Array.vector out
             end
+    in
+      if not direct then
+        let
+          val intent =
+            case srcCs of
+              Image.IccProfile {intent, ...} => intent
+            | _ => Icc.RelativeColorimetric
+        in
+          (Image.toCompactBytes (ImageConvert.convertWith {
+            layout = Image.Rgba8,
+            colorSpace = canvasCs,
+            alpha = Image.Unassociated,
+            intent = intent,
+            dither = ImageConvert.RoundNearest
+          } subImg))
+          handle Icc.IccError _ => directCopy ()
+        end
+      else
+        directCopy ()
     end
 
   fun toRgba16Bytes (subImg : Image.t, canvasCs : Image.color_space) : Word8Vector.vector =
@@ -157,24 +159,7 @@ struct
       val direct =
         Image.isCompatibleColorSpace (Image.Rgba16, srcCs)
         orelse isDirectGrayToRgbSpace srcCs
-    in
-      if not direct then
-        let
-          val intent =
-            case srcCs of
-              Image.IccProfile {intent, ...} => intent
-            | _ => Icc.RelativeColorimetric
-          val conv = ImageConvert.convertWith {
-            layout = Image.Rgba16,
-            colorSpace = canvasCs,
-            alpha = Image.Unassociated,
-            intent = intent,
-            dither = ImageConvert.RoundNearest
-          } subImg
-        in
-          Image.toCompactBytes conv
-        end
-      else
+      fun directCopy () =
         case lay of
           Image.Rgba16 => Image.toCompactBytes subImg
         | Image.Rgb16 =>
@@ -303,6 +288,25 @@ struct
             in
               Image.toCompactBytes conv
             end
+    in
+      if not direct then
+        let
+          val intent =
+            case srcCs of
+              Image.IccProfile {intent, ...} => intent
+            | _ => Icc.RelativeColorimetric
+        in
+          (Image.toCompactBytes (ImageConvert.convertWith {
+            layout = Image.Rgba16,
+            colorSpace = canvasCs,
+            alpha = Image.Unassociated,
+            intent = intent,
+            dither = ImageConvert.RoundNearest
+          } subImg))
+          handle Icc.IccError _ => directCopy ()
+        end
+      else
+        directCopy ()
     end
 
   fun saveRect (canvas : Word8Array.array, cw : int, pixBytes : int,
@@ -553,7 +557,13 @@ struct
           val canvasLayout = if is16 then Image.Rgba16 else Image.Rgba8
           val pixBytes = if is16 then 8 else 4
           val canvasCs = canvasColorSpace (canvasLayout, Image.colorSpace (#image doc))
-          val canvas = Word8Array.array (cw * ch * pixBytes, 0w0)
+          val canvasRow = PngAdam7.safeMulAdd (0, cw, pixBytes)
+          val canvasBytes = PngAdam7.safeMulAdd (0, ch, canvasRow)
+          val () =
+            if canvasBytes > Word8Array.maxLen then
+              PngChunks.fail (PngChunks.LimitExceeded, NONE, "APNG canvas exceeds maximum buffer size")
+            else ()
+          val canvas = Word8Array.array (canvasBytes, 0w0)
           val frames = #frames anim
           val n = Vector.length frames
 

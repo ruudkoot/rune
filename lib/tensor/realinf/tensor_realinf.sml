@@ -8,7 +8,22 @@ struct
   fun checkPrec (opName : string, prec : int) : unit =
     if prec <= 0 then
       TensorError.fail (TensorError.InvalidShape, opName ^ ": precision must be positive")
+    else if prec > BigFloat.maxPrecBits then
+      TensorError.fail (TensorError.LimitExceeded,
+        opName ^ ": precision " ^ Int.toString prec ^ " exceeds BigFloat.maxPrecBits")
     else ()
+
+  (* Certified upper bound on sup {|x| : x in a}, returning NaN on indeterminate
+     and +inf on unbounded balls so Tensor.isClose never falsely accepts wide balls. *)
+  fun ballUpperAbs (a : RealBall.t) : real =
+    let
+      val m = RealBall.mid a
+      val r = RealBall.rad a
+    in
+      if BigFloat.isNan m then 0.0 / 0.0
+      else if not (RealBall.isFinite a) then Real.posInf
+      else Mag.toReal (Mag.add (BigFloat.magUpper m, r))
+    end
 
   fun realBallDtype (prec : int) : RealBall.t TensorDtype.dtype =
     let
@@ -28,7 +43,7 @@ struct
         div = RealBall.divide prec,
         inv = RealBall.inv prec,
         isZero = RealBall.isZero,
-        abs = SOME (fn a => Real.abs (RealBall.toReal a))
+        abs = SOME ballUpperAbs
       }
     in
       TensorDtype.field ("RealBall(" ^ Int.toString prec ^ ")", fieldOps)
@@ -52,25 +67,36 @@ struct
         div = ComplexBall.divide prec,
         inv = ComplexBall.inv prec,
         isZero = ComplexBall.isZero,
-        abs = SOME (fn z => Real.abs (RealBall.toReal (ComplexBall.abs prec z)))
+        abs = SOME (fn z => ballUpperAbs (ComplexBall.abs prec z))
       }
     in
       TensorDtype.field ("ComplexBall(" ^ Int.toString prec ^ ")", fieldOps)
     end
 
+  fun checkMatDims (opName : string, r : int, c : int) : unit =
+    if r <= 0 orelse c <= 0 then
+      TensorError.fail (TensorError.InvalidShape,
+        opName ^ ": BallLinAlg requires non-empty matrices")
+    else if r > BallLinAlg.maxMatrixDim orelse c > BallLinAlg.maxMatrixDim then
+      TensorError.fail (TensorError.LimitExceeded,
+        opName ^ ": matrix dimensions (" ^ Int.toString r ^ "x" ^ Int.toString c
+        ^ ") exceed BallLinAlg.maxMatrixDim (" ^ Int.toString BallLinAlg.maxMatrixDim ^ ")")
+    else ()
+
   fun toBallMat (t : RealBall.t Tensor.t) : BallLinAlg.real_mat =
     case Tensor.shape t of
       [r, c] =>
-        if r = 0 orelse c = 0 then
-          TensorError.fail (TensorError.InvalidShape, "toBallMat: BallLinAlg requires non-empty matrices")
-        else
-          let
-            val rows = List.tabulate (r, fn i => List.tabulate (c, fn j => Tensor.get (t, [i, j])))
-          in
-            BallLinAlg.realFromLists rows
-            handle MathError.Error {msg, ...} =>
-              TensorError.fail (TensorError.LimitExceeded, "toBallMat: " ^ msg)
-          end
+        let
+          val () = checkMatDims ("toBallMat", r, c)
+          val flat = Tensor.toVector t
+          val rows = Vector.tabulate (r, fn i =>
+            let val rowOff = i * c
+            in Vector.tabulate (c, fn j => Vector.sub (flat, rowOff + j)) end)
+        in
+          BallLinAlg.realFromRows rows
+          handle MathError.Error {msg, ...} =>
+            TensorError.fail (TensorError.LimitExceeded, "toBallMat: " ^ msg)
+        end
     | _ => TensorError.fail (TensorError.ShapeMismatch, "toBallMat: expected rank-2 RealBall tensor")
 
   fun fromBallMat (prec : int) (m : BallLinAlg.real_mat) : RealBall.t Tensor.t =
@@ -78,24 +104,25 @@ struct
       val dt = realBallDtype prec
       val r = BallLinAlg.realRows m
       val c = BallLinAlg.realCols m
-      val rows = BallLinAlg.realToLists m
+      val flat = Vector.tabulate (r * c, fn k => BallLinAlg.realSub (m, k div c, k mod c))
     in
-      Tensor.fromList dt ([r, c], List.concat rows)
+      Tensor.fromVector dt ([r, c], flat)
     end
 
   fun toComplexBallMat (t : ComplexBall.t Tensor.t) : BallLinAlg.complex_mat =
     case Tensor.shape t of
       [r, c] =>
-        if r = 0 orelse c = 0 then
-          TensorError.fail (TensorError.InvalidShape, "toComplexBallMat: BallLinAlg requires non-empty matrices")
-        else
-          let
-            val rows = List.tabulate (r, fn i => List.tabulate (c, fn j => Tensor.get (t, [i, j])))
-          in
-            BallLinAlg.complexFromLists rows
-            handle MathError.Error {msg, ...} =>
-              TensorError.fail (TensorError.LimitExceeded, "toComplexBallMat: " ^ msg)
-          end
+        let
+          val () = checkMatDims ("toComplexBallMat", r, c)
+          val flat = Tensor.toVector t
+          val rows = Vector.tabulate (r, fn i =>
+            let val rowOff = i * c
+            in Vector.tabulate (c, fn j => Vector.sub (flat, rowOff + j)) end)
+        in
+          BallLinAlg.complexFromRows rows
+          handle MathError.Error {msg, ...} =>
+            TensorError.fail (TensorError.LimitExceeded, "toComplexBallMat: " ^ msg)
+        end
     | _ => TensorError.fail (TensorError.ShapeMismatch, "toComplexBallMat: expected rank-2 ComplexBall tensor")
 
   fun fromComplexBallMat (prec : int) (m : BallLinAlg.complex_mat) : ComplexBall.t Tensor.t =
@@ -103,8 +130,8 @@ struct
       val dt = complexBallDtype prec
       val r = BallLinAlg.complexRows m
       val c = BallLinAlg.complexCols m
-      val rows = BallLinAlg.complexToLists m
+      val flat = Vector.tabulate (r * c, fn k => BallLinAlg.complexSub (m, k div c, k mod c))
     in
-      Tensor.fromList dt ([r, c], List.concat rows)
+      Tensor.fromVector dt ([r, c], flat)
     end
 end

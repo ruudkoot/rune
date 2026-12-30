@@ -13,25 +13,65 @@ struct
 
   type patch = operation list
 
+  structure ValueMap = OrdMapFn (struct type ord_key = Yaml.value val compare = Yaml.compare end)
+
   fun fail (cat, code, msg) =
     raise YamlPos.YamlError {
       category = cat, code = code, message = msg,
       span = YamlPos.emptySpan, context = NONE
     }
 
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
+
   fun keyOfSeg seg =
     case seg of
       YamlPath.Key s => Yaml.String s
     | YamlPath.ValueKey v => v
-    | YamlPath.Index i =>
-        Yaml.String (String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i))
+    | YamlPath.Index i => Yaml.String (formatSignedInt i)
+    | YamlPath.Append => Yaml.String "-"
     | _ => fail (YamlPos.Path, "P013", "non-concrete segment in patch path")
 
-  fun countNodes v =
-    case v of
-      Yaml.Seq xs => List.foldl (fn (x, acc) => acc + countNodes x) 1 xs
-    | Yaml.Map kvs => List.foldl (fn ((_, x), acc) => acc + countNodes x) 1 kvs
-    | _ => 1
+  fun keyMatchesMapSeg (seg : YamlPath.segment, ek : Yaml.value) : bool =
+    case seg of
+      YamlPath.Index i =>
+        Yaml.equal (ek, Yaml.String (formatSignedInt i))
+        orelse Yaml.equal (ek, Yaml.Int (IntInf.fromInt i))
+    | _ => Yaml.equal (ek, keyOfSeg seg)
+
+  fun parseStrictNonNegIndex (s : string) : int option =
+    let val n = String.size s in
+      if n = 0 then NONE
+      else if n = 1 andalso String.sub (s, 0) = #"0" then SOME 0
+      else if String.sub (s, 0) >= #"1" andalso String.sub (s, 0) <= #"9"
+              andalso CharVector.all Ascii.isDigit s then
+        (Int.fromString s handle Overflow => NONE)
+      else NONE
+    end
+
+  fun countNodesUpTo (v : Yaml.value, limit : int) : int =
+    let
+      fun go (node, acc) =
+        if acc > limit then acc
+        else
+          let val acc1 = acc + 1 in
+            if acc1 > limit then acc1
+            else
+              case node of
+                Yaml.Seq xs =>
+                  List.foldl (fn (x, a) => if a > limit then a else go (x, a)) acc1 xs
+              | Yaml.Map kvs =>
+                  List.foldl (fn ((k, x), a) =>
+                    if a > limit then a
+                    else
+                      let val a1 = go (k, a) in
+                        if a1 > limit then a1 else go (x, a1)
+                      end) acc1 kvs
+              | _ => acc1
+          end
+    in
+      go (v, 0)
+    end
 
   fun splitLast [] = NONE
     | splitLast xs =
@@ -59,6 +99,25 @@ struct
     | removeInList (i, x :: xs) = x :: removeInList (i - 1, xs)
     | removeInList (_, []) = []
 
+  fun setMapSeg (kvs : (Yaml.value * Yaml.value) list, seg : YamlPath.segment, v : Yaml.value) : (Yaml.value * Yaml.value) list =
+    let
+      val found = ref false
+      val kvs' = List.map (fn (ek, ev) => if not (!found) andalso keyMatchesMapSeg (seg, ek) then (found := true; (ek, v)) else (ek, ev)) kvs
+    in
+      if !found then kvs' else kvs @ [(keyOfSeg seg, v)]
+    end
+
+  fun removeMapSeg (kvs : (Yaml.value * Yaml.value) list, seg : YamlPath.segment) : (Yaml.value * Yaml.value) list option =
+    let
+      fun go ([], false, _) = NONE
+        | go ([], true, acc) = SOME (List.rev acc)
+        | go ((ek, ev) :: rest, found, acc) =
+            if not found andalso keyMatchesMapSeg (seg, ek) then go (rest, true, acc)
+            else go (rest, found, (ek, ev) :: acc)
+    in
+      go (kvs, false, [])
+    end
+
   fun setMapKey (kvs : (Yaml.value * Yaml.value) list, k : Yaml.value, v : Yaml.value) : (Yaml.value * Yaml.value) list =
     let
       val found = ref false
@@ -83,11 +142,10 @@ struct
       fun go ([], v) = f v
         | go (seg :: rest, Yaml.Map kvs) =
             let
-              val k = keyOfSeg seg
               val found = ref false
               val kvs' =
                 List.map (fn (ek, ev) =>
-                  if not (!found) andalso Yaml.equal (ek, k) then (found := true; (ek, go (rest, ev)))
+                  if not (!found) andalso keyMatchesMapSeg (seg, ek) then (found := true; (ek, go (rest, ev)))
                   else (ek, ev)) kvs
             in
               if !found then Yaml.Map kvs'
@@ -99,7 +157,7 @@ struct
               val idxOpt =
                 case seg of
                   YamlPath.Index i => resolveSeqIdx (len, i)
-                | YamlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
+                | YamlPath.Key s => (case parseStrictNonNegIndex s of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
                 | _ => NONE
             in
               case idxOpt of
@@ -123,7 +181,7 @@ struct
       | SOME (parentSegs, lastSeg) =>
           updateParent (doc, YamlPath.fromSegments parentSegs, fn container =>
             case container of
-              Yaml.Map kvs => Yaml.Map (setMapKey (kvs, keyOfSeg lastSeg, v))
+              Yaml.Map kvs => Yaml.Map (setMapSeg (kvs, lastSeg, v))
             | Yaml.Seq xs =>
                 let val len = List.length xs in
                   case lastSeg of
@@ -132,7 +190,7 @@ struct
                       if i < 0 orelse i > len then fail (YamlPos.Patch, "U003", "add index out of bounds")
                       else Yaml.Seq (insertInList (i, v, xs))
                   | YamlPath.Key s =>
-                      (case (Int.fromString s handle Overflow => NONE) of
+                      (case parseStrictNonNegIndex s of
                          SOME i =>
                            if i < 0 orelse i > len then fail (YamlPos.Patch, "U003", "add index out of bounds")
                            else Yaml.Seq (insertInList (i, v, xs))
@@ -152,7 +210,7 @@ struct
           updateParent (doc, YamlPath.fromSegments parentSegs, fn container =>
             case container of
               Yaml.Map kvs =>
-                (case removeMapKey (kvs, keyOfSeg lastSeg) of
+                (case removeMapSeg (kvs, lastSeg) of
                    SOME kvs' => Yaml.Map kvs'
                  | NONE => fail (YamlPos.Patch, "U007", "remove target key does not exist"))
             | Yaml.Seq xs =>
@@ -161,7 +219,7 @@ struct
                   val idxOpt =
                     case lastSeg of
                       YamlPath.Index i => resolveSeqIdx (len, i)
-                    | YamlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
+                    | YamlPath.Key s => (case parseStrictNonNegIndex s of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
                     | _ => NONE
                 in
                   case idxOpt of
@@ -182,9 +240,8 @@ struct
             case container of
               Yaml.Map kvs =>
                 let
-                  val k = keyOfSeg lastSeg
                   val found = ref false
-                  val kvs' = List.map (fn (ek, ev) => if not (!found) andalso Yaml.equal (ek, k) then (found := true; (ek, v)) else (ek, ev)) kvs
+                  val kvs' = List.map (fn (ek, ev) => if not (!found) andalso keyMatchesMapSeg (lastSeg, ek) then (found := true; (ek, v)) else (ek, ev)) kvs
                 in
                   if !found then Yaml.Map kvs'
                   else fail (YamlPos.Patch, "U007", "replace target key does not exist")
@@ -195,7 +252,7 @@ struct
                   val idxOpt =
                     case lastSeg of
                       YamlPath.Index i => resolveSeqIdx (len, i)
-                    | YamlPath.Key s => (case (Int.fromString s handle Overflow => NONE) of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
+                    | YamlPath.Key s => (case parseStrictNonNegIndex s of SOME i => resolveSeqIdx (len, i) | NONE => NONE)
                     | _ => NONE
                 in
                   case idxOpt of
@@ -221,9 +278,9 @@ struct
         case !remaining of
           NONE => ()
         | SOME left =>
-            let val rem = left - countNodes v in
-              if rem < 0 then fail (YamlPos.Limit, "L008", "patch copy exceeds maxExpandedNodes")
-              else remaining := SOME rem
+            let val used = countNodesUpTo (v, left) in
+              if used > left then fail (YamlPos.Limit, "L008", "patch copy exceeds maxExpandedNodes")
+              else remaining := SOME (left - used)
             end
       fun step (op1, cur) =
         case op1 of
@@ -258,6 +315,16 @@ struct
   fun segForKey (Yaml.String k) = YamlPath.Key k
     | segForKey v = YamlPath.ValueKey v
 
+  fun buildUniqueMap (kvs : (Yaml.value * Yaml.value) list) : Yaml.value ValueMap.map option =
+    let
+      fun loop ([], m) = SOME m
+        | loop ((k, v) :: rest, m) =
+            if ValueMap.member (m, k) then NONE
+            else loop (rest, ValueMap.insert (m, k, v))
+    in
+      loop (kvs, ValueMap.empty)
+    end
+
   fun diff (a : Yaml.value, b : Yaml.value) : patch =
     let
       fun go (p : YamlPath.path, v1 : Yaml.value, v2 : Yaml.value, acc : operation list) : operation list =
@@ -265,25 +332,39 @@ struct
         else
           case (v1, v2) of
             (Yaml.Map ms1, Yaml.Map ms2) =>
-              let
-                fun findEntry (k, []) = NONE
-                  | findEntry (k, (ek, ev) :: rest) =
-                      if Yaml.equal (ek, k) then SOME ev else findEntry (k, rest)
-                val acc1 =
-                  List.foldl (fn ((k, _), a) =>
-                    case findEntry (k, ms2) of
-                      NONE => Remove {path = YamlPath.concat (p, YamlPath.fromSegments [segForKey k])} :: a
-                    | SOME _ => a) acc ms1
-                val acc2 =
-                  List.foldl (fn ((k, v2'), a) =>
-                    let val cp = YamlPath.concat (p, YamlPath.fromSegments [segForKey k]) in
-                      case findEntry (k, ms1) of
-                        NONE => Add {path = cp, value = v2'} :: a
-                      | SOME v1' => go (cp, v1', v2', a)
-                    end) acc1 ms2
-              in
-                acc2
-              end
+              (case (buildUniqueMap ms1, buildUniqueMap ms2) of
+                 (SOME m1, SOME m2) =>
+                   let
+                     val survivingKeys =
+                       List.mapPartial (fn (k, _) => if ValueMap.member (m2, k) then SOME k else NONE) ms1
+                     val addedKeys =
+                       List.mapPartial (fn (k, _) => if ValueMap.member (m1, k) then NONE else SOME k) ms2
+                     val resultingKeys = survivingKeys @ addedKeys
+                     val targetKeys = List.map #1 ms2
+                     val orderMatches =
+                       List.length resultingKeys = List.length targetKeys
+                       andalso ListPair.all Yaml.equal (resultingKeys, targetKeys)
+                   in
+                     if not orderMatches then
+                       Replace {path = p, value = v2} :: acc
+                     else
+                       let
+                         val acc1 =
+                           List.foldl (fn ((k, _), a) =>
+                             if ValueMap.member (m2, k) then a
+                             else Remove {path = YamlPath.concat (p, YamlPath.fromSegments [segForKey k])} :: a) acc ms1
+                         val acc2 =
+                           List.foldl (fn ((k, v2'), a) =>
+                             let val cp = YamlPath.concat (p, YamlPath.fromSegments [segForKey k]) in
+                               case ValueMap.find (m1, k) of
+                                 NONE => Add {path = cp, value = v2'} :: a
+                               | SOME v1' => go (cp, v1', v2', a)
+                             end) acc1 ms2
+                       in
+                         acc2
+                       end
+                   end
+               | _ => Replace {path = p, value = v2} :: acc)
           | (Yaml.Seq xs1, Yaml.Seq xs2) =>
               let
                 val n1 = List.length xs1
@@ -348,17 +429,15 @@ struct
     case (a, b) of
       (Yaml.Map ms1, Yaml.Map ms2) =>
         let
-          fun findEntry (k, []) = NONE
-            | findEntry (k, (ek, ev) :: rest) =
-                if Yaml.equal (ek, k) then SOME ev else findEntry (k, rest)
+          val m1 = List.foldl (fn ((k, v), m) => ValueMap.insert (m, k, v)) ValueMap.empty ms1
+          val m2 = List.foldl (fn ((k, v), m) => ValueMap.insert (m, k, v)) ValueMap.empty ms2
           val removals =
             List.foldr (fn ((k, _), acc) =>
-              case findEntry (k, ms2) of
-                NONE => (k, Yaml.Null) :: acc
-              | SOME _ => acc) [] ms1
+              if ValueMap.member (m2, k) then acc
+              else (k, Yaml.Null) :: acc) [] ms1
           val updates =
             List.foldr (fn ((k, v2), acc) =>
-              case findEntry (k, ms1) of
+              case ValueMap.find (m1, k) of
                 NONE => (k, v2) :: acc
               | SOME v1 =>
                   if Yaml.equal (v1, v2) then acc

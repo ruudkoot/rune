@@ -209,7 +209,7 @@ struct
               val jf = Real.realFloor h
               val j = Real.floor h
             in
-              if Real.== (h, jf) then 0.5 * (at1 j + at1 (j + 1))
+              if Real.== (h, jf) then 0.5 * at1 j + 0.5 * at1 (j + 1)
               else at1 (j + 1)
             end
       | R3 =>
@@ -249,8 +249,13 @@ struct
               let
                 val j = Real.floor h
                 val g = h - Real.fromInt j
+                val lo = at1 j
+                val hi = at1 (j + 1)
+                val diff = hi - lo
               in
-                (1.0 - g) * at1 j + g * at1 (j + 1)
+                if Real.== (lo, hi) then lo
+                else if Real.isFinite diff then lo + g * diff
+                else (1.0 - g) * lo + g * hi
               end
           end
     end
@@ -279,26 +284,83 @@ struct
       Vector.tabulate (Vector.length ps, fn i => quantileSorted (qt, s, Vector.sub (ps, i)))
     end
 
-  (* ---- Welford / Pebay descriptive summary ---- *)
+  (* ---- Scale-invariant Chan-Golub-LeVeque compensated two-pass moments ---- *)
 
-  fun welfordMeanVar (xs : real vector) : real * real * real =
+  fun neumaierAdd (x : real, s : real, c : real) : real * real =
+    let
+      val t = s + x
+      val c' = if Real.abs s >= Real.abs x then c + ((s - t) + x) else c + ((x - t) + s)
+    in
+      (t, c')
+    end
+
+  type scaled_stats = {
+    mean : real,
+    devScale : real,
+    halfMaxDev : real,
+    u1Sum : real,
+    u2Sum : real,
+    sd : real,
+    variance : real
+  }
+
+  fun computeScaledStats (xs : real vector) : scaled_stats =
     let
       val n = Vector.length xs
-      fun loop (i, mean, m2) =
-        if i >= n then (mean, m2)
-        else
-          let
-            val x = Vector.sub (xs, i)
-            val delta = x - mean
-            val mean' = mean + delta / Real.fromInt (i + 1)
-            val delta2 = x - mean'
-          in
-            loop (i + 1, mean', m2 + delta * delta2)
-          end
-      val (mean, m2) = loop (0, 0.0, 0.0)
-      val varSample = if n <= 1 then 0.0 else m2 / Real.fromInt (n - 1)
+      val fnr = Real.fromInt n
+      val maxAbs = Vector.foldl (fn (x, mx) => Real.max (mx, Real.abs x)) 0.0 xs
     in
-      (mean, varSample, m2)
+      if Real.== (maxAbs, 0.0) then
+        {mean = 0.0, devScale = 1.0, halfMaxDev = 0.0, u1Sum = 0.0, u2Sum = 0.0, sd = 0.0, variance = 0.0}
+      else
+        let
+          (* Exact binary power 2^512 prevents sum overflow for huge inputs with zero mantissa rounding. *)
+          val (devScale, invDevScale) =
+            if maxAbs > 1.0e150 then (1.3407807929942597e154, 7.458340731200207e~155)
+            else (1.0, 1.0)
+          fun sumMean (i, s, c) =
+            if i >= n then s + c
+            else
+              let val (s', c') = neumaierAdd (Vector.sub (xs, i) * invDevScale, s, c)
+              in sumMean (i + 1, s', c') end
+          val m0Scaled = sumMean (0, 0.0, 0.0) / fnr
+          fun sumCorr (i, s, c) =
+            if i >= n then s + c
+            else
+              let val (s', c') = neumaierAdd (Vector.sub (xs, i) * invDevScale - m0Scaled, s, c)
+              in sumCorr (i + 1, s', c') end
+          val mScaled = m0Scaled + sumCorr (0, 0.0, 0.0) / fnr
+          val mean = mScaled * devScale
+          fun findMaxDev (i, mx) =
+            if i >= n then mx
+            else findMaxDev (i + 1, Real.max (mx, Real.abs (Vector.sub (xs, i) * invDevScale - mScaled)))
+          val halfMaxDev = findMaxDev (0, 0.0)
+        in
+          if halfMaxDev <= 0.0 then
+            {mean = mean, devScale = devScale, halfMaxDev = 0.0, u1Sum = 0.0, u2Sum = 0.0, sd = 0.0, variance = 0.0}
+          else
+            let
+              fun accum (i, s1, c1, s2, c2) =
+                if i >= n then (s1 + c1, s2 + c2)
+                else
+                  let
+                    val u = (Vector.sub (xs, i) * invDevScale - mScaled) / halfMaxDev
+                    val (s1', c1') = neumaierAdd (u, s1, c1)
+                    val (s2', c2') = neumaierAdd (u * u, s2, c2)
+                  in
+                    accum (i + 1, s1', c1', s2', c2')
+                  end
+              val (u1Sum, u2Raw) = accum (0, 0.0, 0.0, 0.0, 0.0)
+              val u2Sum = Real.max (0.0, u2Raw - (u1Sum * u1Sum) / fnr)
+              val sd =
+                if n <= 1 then 0.0
+                else (halfMaxDev * Math.sqrt (u2Sum / Real.fromInt (n - 1))) * devScale
+              val variance = if n <= 1 then 0.0 else sd * sd
+            in
+              {mean = mean, devScale = devScale, halfMaxDev = halfMaxDev,
+               u1Sum = u1Sum, u2Sum = u2Sum, sd = sd, variance = variance}
+            end
+        end
     end
 
   fun summarize (xs : real vector) : summary =
@@ -307,27 +369,36 @@ struct
       val () = if n = 0 then StatsError.fail (StatsError.EmptyData, "summarize: empty sample") else ()
       val () = validateFinite ("summarize", xs)
       val s = sortReals xs
-      val (mean, variance, m2) = welfordMeanVar xs
-      val sd = Math.sqrt variance
+      val st = computeScaledStats xs
+      val mean = #mean st
+      val variance = #variance st
+      val sd = #sd st
+      val halfMaxDev = #halfMaxDev st
+      val devScale = #devScale st
+      val u2Sum = #u2Sum st
       val fnr = Real.fromInt n
-      fun momentsLoop (i, s3, s4) =
-        if i >= n then (s3, s4)
-        else
-          let
-            val d = Vector.sub (xs, i) - mean
-            val d2 = d * d
-          in
-            momentsLoop (i + 1, s3 + d2 * d, s4 + d2 * d2)
-          end
-      val (s3, s4) = momentsLoop (0, 0.0, 0.0)
-      val m2Pop = m2 / fnr
       val (skewness, kurtosis) =
-        if m2Pop <= 0.0 then (0.0, 0.0)
+        if halfMaxDev <= 0.0 orelse u2Sum <= 0.0 then (0.0, 0.0)
         else
           let
-            val sdPop = Math.sqrt m2Pop
-            val sk = (s3 / fnr) / (m2Pop * sdPop)
-            val ku = (s4 / fnr) / (m2Pop * m2Pop) - 3.0
+            val invDevScale = 1.0 / devScale
+            val mScaled = mean * invDevScale
+            fun momentsLoop (i, s3, c3, s4, c4) =
+              if i >= n then (s3 + c3, s4 + c4)
+              else
+                let
+                  val u = (Vector.sub (xs, i) * invDevScale - mScaled) / halfMaxDev
+                  val u2 = u * u
+                  val (s3', c3') = neumaierAdd (u2 * u, s3, c3)
+                  val (s4', c4') = neumaierAdd (u2 * u2, s4, c4)
+                in
+                  momentsLoop (i + 1, s3', c3', s4', c4')
+                end
+            val (u3Sum, u4Sum) = momentsLoop (0, 0.0, 0.0, 0.0, 0.0)
+            val u2Pop = u2Sum / fnr
+            val uSdPop = Math.sqrt u2Pop
+            val sk = (u3Sum / fnr) / (u2Pop * uSdPop)
+            val ku = (u4Sum / fnr) / (u2Pop * u2Pop) - 3.0
           in
             (sk, ku)
           end
@@ -402,6 +473,16 @@ struct
 
   (* ---- Histogram ---- *)
 
+  fun clampBinsCeil (raw : real) : int =
+    if not (Real.isFinite raw) orelse raw >= 10000.0 then 10000
+    else if raw <= 1.0 then 1
+    else Real.ceil raw
+
+  fun clampBinsRound (raw : real) : int =
+    if not (Real.isFinite raw) orelse raw >= 10000.0 then 10000
+    else if raw <= 1.0 then 1
+    else Real.round raw
+
   fun histogram (rule : bin_rule) (xs : real vector) =
     let
       val n = Vector.length xs
@@ -415,10 +496,27 @@ struct
 
       fun uniformEdges (k : int) : real vector =
         let
-          val (lo, hi) = if span > 0.0 then (xmin, xmax) else (xmin - 0.5, xmax + 0.5)
-          val step = (hi - lo) / Real.fromInt k
+          val (lo, hi) =
+            if xmax > xmin then (xmin, xmax)
+            else
+              let val pad = Real.max (0.5, 1.0e~6 * Real.abs xmin)
+              in
+                if Real.isFinite (xmin - pad) andalso Real.isFinite (xmax + pad) then
+                  (xmin - pad, xmax + pad)
+                else if xmin > 0.0 then
+                  (xmin - pad, xmax)
+                else
+                  (xmin, xmax + pad)
+              end
+          val fk = Real.fromInt k
+          val step =
+            let val d = hi - lo
+            in if Real.isFinite d then d / fk else hi / fk - lo / fk end
         in
-          Vector.tabulate (k + 1, fn i => if i = k then hi else lo + Real.fromInt i * step)
+          Vector.tabulate (k + 1, fn i =>
+            if i = 0 then lo
+            else if i = k then hi
+            else lo + Real.fromInt i * step)
         end
 
       val edges =
@@ -449,19 +547,15 @@ struct
             if k < 1 then StatsError.fail (StatsError.InvalidInput, "histogram: FixedBins must be >= 1")
             else uniformEdges k
         | Sturges =>
-            let
-              val k = Int.max (1, Real.ceil (Math.ln fnr / Math.ln 2.0 + 1.0))
-            in
-              uniformEdges (Int.min (k, 10000))
-            end
+            uniformEdges (clampBinsCeil (Math.ln fnr / Math.ln 2.0 + 1.0))
         | Scott =>
             let
-              val (_, varS, _) = welfordMeanVar xs
-              val sd = Math.sqrt varS
+              val sd = #sd (computeScaledStats xs)
               val h = 3.49 * sd * Math.pow (fnr, ~1.0 / 3.0)
               val k =
-                if span <= 0.0 orelse h <= 0.0 then 1
-                else Int.max (1, Int.min (10000, Real.ceil (span / h)))
+                if xmax <= xmin orelse h <= 0.0 then 1
+                else if Real.isFinite span then clampBinsCeil (span / h)
+                else 10000
             in
               uniformEdges k
             end
@@ -471,12 +565,11 @@ struct
               val hFd = 2.0 * iqr * Math.pow (fnr, ~1.0 / 3.0)
               val h =
                 if hFd > 0.0 then hFd
-                else
-                  let val (_, varS, _) = welfordMeanVar xs
-                  in 3.49 * Math.sqrt varS * Math.pow (fnr, ~1.0 / 3.0) end
+                else 3.49 * (#sd (computeScaledStats xs)) * Math.pow (fnr, ~1.0 / 3.0)
               val k =
-                if span <= 0.0 orelse h <= 0.0 then 1
-                else Int.max (1, Int.min (10000, Real.ceil (span / h)))
+                if xmax <= xmin orelse h <= 0.0 then 1
+                else if Real.isFinite span then clampBinsCeil (span / h)
+                else 10000
             in
               uniformEdges k
             end
@@ -493,7 +586,7 @@ struct
                     val ln2 = Math.ln 2.0
                     val raw = 1.0 + Math.ln fnr / ln2 + Math.ln (1.0 + Real.abs g1 / sigG1) / ln2
                   in
-                    Int.max (1, Int.min (10000, Real.round raw))
+                    clampBinsRound raw
                   end
             in
               uniformEdges k
@@ -548,151 +641,190 @@ struct
     let
       val n = Vector.length sorted
       val fnr = Real.fromInt n
-      val lam = if iqr > 0.0 then iqr else sd
+      val lo0 = Vector.sub (sorted, 0)
+      val hi0 = Vector.sub (sorted, n - 1)
+      val iqrOk = Real.isFinite iqr andalso iqr > 0.0
+      val lam = if iqrOk then iqr else sd
       val hSilv =
-        let val sEff = if iqr > 0.0 then Real.min (sd, iqr / 1.34) else sd
+        let val sEff = if iqrOk then Real.min (sd, iqr / 1.34) else sd
         in 0.9 * sEff * Math.pow (fnr, ~0.2) end
     in
-      if lam <= 0.0 orelse hSilv <= 0.0 then 1.0
+      if hi0 <= lo0 orelse not (Real.isFinite lam) orelse lam <= 0.0 orelse hSilv <= 0.0 then
+        if Real.isFinite hSilv andalso hSilv > 0.0 then hSilv else 1.0
       else
         let
-          (* For n > 400 use linear binning onto 400 grid points for O(n + M^2) speed. *)
-          val (pts, wts) =
-            if n <= 400 then
-              (sorted, Vector.tabulate (n, fn _ => 1.0 / fnr))
-            else
-              let
-                val m = 400
-                val lo = Vector.sub (sorted, 0)
-                val hi = Vector.sub (sorted, n - 1)
-                val dx = (hi - lo) / Real.fromInt (m - 1)
-                val wArr = Array.array (m, 0.0)
-                fun binAll i =
-                  if i >= n then ()
-                  else
-                    let
-                      val x = Vector.sub (sorted, i)
-                      val pos = (x - lo) / dx
-                      val idx = Int.max (0, Int.min (m - 2, Real.floor pos))
-                      val frac = pos - Real.fromInt idx
-                    in
-                      Array.update (wArr, idx, Array.sub (wArr, idx) + (1.0 - frac) / fnr);
-                      Array.update (wArr, idx + 1, Array.sub (wArr, idx + 1) + frac / fnr);
-                      binAll (i + 1)
-                    end
-                val () = binAll 0
-                val pVec = Vector.tabulate (m, fn i => lo + Real.fromInt i * dx)
-              in
-                (pVec, Array.vector wArr)
-              end
-          val m = Vector.length pts
-
-          fun sdHat alpha =
+          (* Normalize data to unit scale so alpha^5, beta^7, and bisection tolerances
+             cannot overflow, underflow, or terminate early on extreme scales. *)
+          val center = Vector.sub (sorted, n div 2)
+          val normSorted = Vector.tabulate (n, fn i =>
             let
-              val invA = 1.0 / alpha
-              fun outer (i, acc) =
-                if i >= m then acc
-                else
-                  let
-                    val xi = Vector.sub (pts, i)
-                    val wi = Vector.sub (wts, i)
-                    fun inner (j, s) =
-                      if j >= m then s
-                      else
-                        let
-                          val u = (xi - Vector.sub (pts, j)) * invA
-                          val u2 = u * u
-                        in
-                          if u2 > 64.0 then inner (j + 1, s)
-                          else
-                            let
-                              val phi = invSqrtTwoPi * Math.exp (~0.5 * u2)
-                              val phi4 = (u2 * u2 - 6.0 * u2 + 3.0) * phi
-                            in
-                              inner (j + 1, s + Vector.sub (wts, j) * phi4)
-                            end
-                        end
-                  in
-                    outer (i + 1, acc + wi * inner (0, 0.0))
-                  end
-              val total = outer (0, 0.0)
-              val a5 = alpha * alpha * alpha * alpha * alpha
+              val x = Vector.sub (sorted, i)
+              val d = x - center
             in
-              total / a5
-            end
-
-          fun tdHat beta =
-            let
-              val invB = 1.0 / beta
-              fun outer (i, acc) =
-                if i >= m then acc
-                else
-                  let
-                    val xi = Vector.sub (pts, i)
-                    val wi = Vector.sub (wts, i)
-                    fun inner (j, s) =
-                      if j >= m then s
-                      else
-                        let
-                          val u = (xi - Vector.sub (pts, j)) * invB
-                          val u2 = u * u
-                        in
-                          if u2 > 64.0 then inner (j + 1, s)
-                          else
-                            let
-                              val phi = invSqrtTwoPi * Math.exp (~0.5 * u2)
-                              val phi6 = (u2 * (u2 * (u2 - 15.0) + 45.0) - 15.0) * phi
-                            in
-                              inner (j + 1, s + Vector.sub (wts, j) * phi6)
-                            end
-                        end
-                  in
-                    outer (i + 1, acc + wi * inner (0, 0.0))
-                  end
-              val total = outer (0, 0.0)
-              val b2 = beta * beta
-              val b7 = b2 * b2 * b2 * beta
-            in
-              ~(total / b7)
-            end
-
-          val a0 = 0.920 * lam * Math.pow (fnr, ~1.0 / 7.0)
-          val b0 = 0.912 * lam * Math.pow (fnr, ~1.0 / 9.0)
-          val sVal = sdHat a0
-          val tVal = tdHat b0
+              if Real.isFinite d then d / lam else x / lam - center / lam
+            end)
+          val hSilvN = hSilv / lam
+          val lo = Vector.sub (normSorted, 0)
+          val hi = Vector.sub (normSorted, n - 1)
         in
-          if sVal <= 0.0 orelse tVal <= 0.0 orelse not (Real.isFinite sVal) orelse not (Real.isFinite tVal) then
-            hSilv
+          if hi <= lo orelse not (Real.isFinite lo) orelse not (Real.isFinite hi) then hSilv
           else
             let
-              val cAlpha = 1.357 * Math.pow (sVal / tVal, 1.0 / 7.0)
-              val invTwoSqrtPiN = 1.0 / (2.0 * Math.sqrt Math.pi * fnr)
-              fun fObj h =
-                let
-                  val al = cAlpha * Math.pow (h, 5.0 / 7.0)
-                  val sh = sdHat al
-                in
-                  if sh <= 0.0 orelse not (Real.isFinite sh) then ~1.0
-                  else Math.pow (invTwoSqrtPiN / sh, 0.2) - h
-                end
-              val hLo0 = 0.05 * hSilv
-              val hHi0 = 4.0 * hSilv
-              val fLo0 = fObj hLo0
-              val fHi0 = fObj hHi0
-              fun bisect (iter, lo, hi, fLo) =
-                if iter >= 48 orelse hi - lo <= 1.0e~10 * Real.max (1.0, lo) then
-                  0.5 * (lo + hi)
+              (* For n > 400 use linear binning onto 400 grid points for O(n + M^2) speed. *)
+              val (pts, wts) =
+                if n <= 400 then
+                  (normSorted, Vector.tabulate (n, fn _ => 1.0 / fnr))
                 else
                   let
-                    val mid = 0.5 * (lo + hi)
-                    val fMid = fObj mid
+                    val m = 400
+                    val fm1 = Real.fromInt (m - 1)
+                    val span = hi - lo
+                    val dx = if Real.isFinite span then span / fm1 else hi / fm1 - lo / fm1
+                    val wArr = Array.array (m, 0.0)
+                    fun binAll i =
+                      if i >= n then ()
+                      else
+                        let
+                          val x = Vector.sub (normSorted, i)
+                          val d = x - lo
+                          val pos = if Real.isFinite d then d / dx else x / dx - lo / dx
+                          val idx = Int.max (0, Int.min (m - 2, Real.floor pos))
+                          val fracRaw = pos - Real.fromInt idx
+                          val frac = if fracRaw < 0.0 then 0.0 else if fracRaw > 1.0 then 1.0 else fracRaw
+                        in
+                          Array.update (wArr, idx, Array.sub (wArr, idx) + (1.0 - frac) / fnr);
+                          Array.update (wArr, idx + 1, Array.sub (wArr, idx + 1) + frac / fnr);
+                          binAll (i + 1)
+                        end
+                    val () = binAll 0
+                    val pVec = Vector.tabulate (m, fn i =>
+                      if i = m - 1 then hi else lo + Real.fromInt i * dx)
                   in
-                    if fMid * fLo <= 0.0 then bisect (iter + 1, lo, mid, fLo)
-                    else bisect (iter + 1, mid, hi, fMid)
+                    (pVec, Array.vector wArr)
                   end
+              val m = Vector.length pts
+              val phi4Zero = 3.0 * invSqrtTwoPi
+              val phi6Zero = ~15.0 * invSqrtTwoPi
+
+              fun sdHat alpha =
+                let
+                  val invA = 1.0 / alpha
+                  fun outer (i, acc) =
+                    if i >= m then acc
+                    else
+                      let
+                        val xi = Vector.sub (pts, i)
+                        val wi = Vector.sub (wts, i)
+                        fun inner (j, s) =
+                          if j >= m then s
+                          else
+                            let
+                              val u = (Vector.sub (pts, j) - xi) * invA
+                            in
+                              if u > 8.0 then s
+                              else
+                                let
+                                  val u2 = u * u
+                                  val phi = invSqrtTwoPi * Math.exp (~0.5 * u2)
+                                  val phi4 = (u2 * u2 - 6.0 * u2 + 3.0) * phi
+                                in
+                                  inner (j + 1, s + Vector.sub (wts, j) * phi4)
+                                end
+                            end
+                      in
+                        outer (i + 1, acc + wi * (wi * phi4Zero + 2.0 * inner (i + 1, 0.0)))
+                      end
+                  val total = outer (0, 0.0)
+                  val a2 = alpha * alpha
+                  val a5 = a2 * a2 * alpha
+                in
+                  total / a5
+                end
+
+              fun tdHat beta =
+                let
+                  val invB = 1.0 / beta
+                  fun outer (i, acc) =
+                    if i >= m then acc
+                    else
+                      let
+                        val xi = Vector.sub (pts, i)
+                        val wi = Vector.sub (wts, i)
+                        fun inner (j, s) =
+                          if j >= m then s
+                          else
+                            let
+                              val u = (Vector.sub (pts, j) - xi) * invB
+                            in
+                              if u > 8.0 then s
+                              else
+                                let
+                                  val u2 = u * u
+                                  val phi = invSqrtTwoPi * Math.exp (~0.5 * u2)
+                                  val phi6 = (u2 * (u2 * (u2 - 15.0) + 45.0) - 15.0) * phi
+                                in
+                                  inner (j + 1, s + Vector.sub (wts, j) * phi6)
+                                end
+                            end
+                      in
+                        outer (i + 1, acc + wi * (wi * phi6Zero + 2.0 * inner (i + 1, 0.0)))
+                      end
+                  val total = outer (0, 0.0)
+                  val b2 = beta * beta
+                  val b7 = b2 * b2 * b2 * beta
+                in
+                  ~(total / b7)
+                end
+
+              val a0 = 0.920 * Math.pow (fnr, ~1.0 / 7.0)
+              val b0 = 0.912 * Math.pow (fnr, ~1.0 / 9.0)
+              val sVal = sdHat a0
+              val tVal = tdHat b0
             in
-              if fLo0 * fHi0 <= 0.0 then bisect (0, hLo0, hHi0, fLo0)
-              else hSilv
+              if sVal <= 0.0 orelse tVal <= 0.0 orelse not (Real.isFinite sVal) orelse not (Real.isFinite tVal) then
+                hSilv
+              else
+                let
+                  val cAlpha = 1.357 * Math.pow (sVal / tVal, 1.0 / 7.0)
+                  val invTwoSqrtPiN = 1.0 / (2.0 * Math.sqrt Math.pi * fnr)
+                  fun fObj h =
+                    let
+                      val al = cAlpha * Math.pow (h, 5.0 / 7.0)
+                      val sh = sdHat al
+                    in
+                      if sh <= 0.0 orelse not (Real.isFinite sh) then ~1.0
+                      else Math.pow (invTwoSqrtPiN / sh, 0.2) - h
+                    end
+                  fun bisect (iter, loH, hiH, fLo) =
+                    if iter >= 48 orelse hiH - loH <= 1.0e~10 * Real.max (hSilvN, loH) then
+                      0.5 * (loH + hiH)
+                    else
+                      let
+                        val mid = 0.5 * (loH + hiH)
+                        val fMid = fObj mid
+                      in
+                        if fMid * fLo <= 0.0 then bisect (iter + 1, loH, mid, fLo)
+                        else bisect (iter + 1, mid, hiH, fMid)
+                      end
+                  val hLo0 = 0.05 * hSilvN
+                  val hHi0 = 4.0 * hSilvN
+                  val fLo0 = fObj hLo0
+                  val fHi0 = fObj hHi0
+                  val hNorm =
+                    if fLo0 * fHi0 <= 0.0 then bisect (0, hLo0, hHi0, fLo0)
+                    else
+                      let
+                        val hLo1 = 0.01 * hSilvN
+                        val hHi1 = 10.0 * hSilvN
+                        val fLo1 = fObj hLo1
+                        val fHi1 = fObj hHi1
+                      in
+                        if fLo1 * fHi1 <= 0.0 then bisect (0, hLo1, hHi1, fLo1)
+                        else hSilvN
+                      end
+                in
+                  hNorm * lam
+                end
             end
         end
     end
@@ -723,8 +855,7 @@ struct
                 if n < 2 then
                   StatsError.fail (StatsError.InsufficientData, "kde1d: automatic bandwidth requires at least 2 points")
                 else ()
-              val (_, varS, _) = welfordMeanVar xs
-              val sd = Math.sqrt varS
+              val sd = #sd (computeScaledStats xs)
               val iqr = quantileSorted (R7, s, 0.75) - quantileSorted (R7, s, 0.25)
               val fallback = if sd > 0.0 then sd else 1.0
             in
@@ -734,10 +865,15 @@ struct
                   in if h > 0.0 then h else 1.0 end
               | Silverman =>
                   let
-                    val spread = if iqr > 0.0 andalso sd > 0.0 then Real.min (sd, iqr / 1.34) else fallback
+                    val spread =
+                      if Real.isFinite iqr andalso iqr > 0.0 andalso sd > 0.0 then
+                        Real.min (sd, iqr / 1.34)
+                      else fallback
                     val h = 0.9 * spread * Math.pow (fnr, ~0.2)
                   in if h > 0.0 then h else 1.0 end
-              | SheatherJones => sheatherJonesBw (s, fallback, iqr)
+              | SheatherJones =>
+                  if sd <= 0.0 orelse xmax <= xmin then 1.0
+                  else sheatherJonesBw (s, sd, iqr)
               | FixedBw h => h
             end
       val (lo, hi) =
@@ -748,23 +884,63 @@ struct
             else if a >= b then
               StatsError.fail (StatsError.InvalidConfig, "kde1d: range must satisfy lo < hi")
             else (a, b)
-        | NONE => (xmin - 3.0 * bw, xmax + 3.0 * bw)
-      val step = (hi - lo) / Real.fromInt (gridSize - 1)
+        | NONE =>
+            let
+              val pad = 3.0 * bw
+              val loRaw = xmin - pad
+              val hiRaw = xmax + pad
+              val loClamped = if Real.isFinite loRaw then loRaw else xmin
+              val hiClamped = if Real.isFinite hiRaw then hiRaw else xmax
+            in
+              (loClamped, hiClamped)
+            end
+      val gm1 = Real.fromInt (gridSize - 1)
+      val step =
+        let val d = hi - lo
+        in if Real.isFinite d then d / gm1 else hi / gm1 - lo / gm1 end
       val gridXs = Vector.tabulate (gridSize, fn i =>
-        if i = gridSize - 1 then hi else lo + Real.fromInt i * step)
-      val norm = 1.0 / (fnr * bw)
+        if i = 0 then lo
+        else if i = gridSize - 1 then hi
+        else Real.min (hi, lo + Real.fromInt i * step))
       val invBw = 1.0 / bw
-      val densities = Vector.tabulate (gridSize, fn j =>
-        let
-          val xj = Vector.sub (gridXs, j)
-          fun sumLoop (i, acc) =
-            if i >= n then acc
-            else sumLoop (i + 1, acc + evalKernel (kernel, (xj - Vector.sub (xs, i)) * invBw))
-        in
-          norm * sumLoop (0, 0.0)
-        end)
+      val cutoff =
+        case kernel of
+          GaussianKernel => 39.0 * bw
+        | _ => 1.0000001 * bw
+      val useWindow = Real.isFinite cutoff andalso Real.isFinite invBw
+      val densArr = Array.array (gridSize, 0.0)
+      fun fillGrid (j, left0, right0) =
+        if j >= gridSize then ()
+        else
+          let
+            val xj = Vector.sub (gridXs, j)
+            val (left, right) =
+              if not useWindow then (0, n)
+              else
+                let
+                  val loLim = xj - cutoff
+                  val hiLim = xj + cutoff
+                  fun advLeft i =
+                    if i < n andalso Vector.sub (s, i) < loLim then advLeft (i + 1) else i
+                  val l = advLeft left0
+                  fun advRight i =
+                    if i < n andalso Vector.sub (s, i) <= hiLim then advRight (i + 1) else i
+                  val r = advRight (Int.max (l, right0))
+                in
+                  (l, r)
+                end
+            fun sumLoop (i, acc) =
+              if i >= right then acc
+              else sumLoop (i + 1, acc + evalKernel (kernel, (xj - Vector.sub (s, i)) * invBw))
+            val total = sumLoop (left, 0.0)
+            val dens = if total <= 0.0 then 0.0 else (total / fnr) / bw
+          in
+            Array.update (densArr, j, dens);
+            fillGrid (j + 1, left, right)
+          end
+      val () = fillGrid (0, 0, 0)
     in
-      {xs = gridXs, densities = densities, bw = bw}
+      {xs = gridXs, densities = Array.vector densArr, bw = bw}
     end
 
   fun kde2d {gridX, gridY, xRange, yRange} (xs : real vector, ys : real vector) =
@@ -784,10 +960,8 @@ struct
       val () = validateFinite ("kde2d.ys", ys)
       val sx = sortReals xs
       val sy = sortReals ys
-      val (_, varX, _) = welfordMeanVar xs
-      val (_, varY, _) = welfordMeanVar ys
-      val sdX = Math.sqrt varX
-      val sdY = Math.sqrt varY
+      val sdX = #sd (computeScaledStats xs)
+      val sdY = #sd (computeScaledStats ys)
       val fnr = Real.fromInt n
       val nPow = Math.pow (fnr, ~1.0 / 6.0)
       val bwX = (if sdX > 0.0 then sdX else 1.0) * nPow
@@ -800,7 +974,16 @@ struct
             else if a >= b then
               StatsError.fail (StatsError.InvalidConfig, "kde2d: invalid xRange")
             else (a, b)
-        | NONE => (Vector.sub (sx, 0) - 3.0 * bwX, Vector.sub (sx, n - 1) + 3.0 * bwX)
+        | NONE =>
+            let
+              val xmin = Vector.sub (sx, 0)
+              val xmax = Vector.sub (sx, n - 1)
+              val lo = xmin - 3.0 * bwX
+              val hi = xmax + 3.0 * bwX
+            in
+              (if Real.isFinite lo then lo else xmin,
+               if Real.isFinite hi then hi else xmax)
+            end
       val (yLo, yHi) =
         case yRange of
           SOME (a, b) =>
@@ -809,14 +992,29 @@ struct
             else if a >= b then
               StatsError.fail (StatsError.InvalidConfig, "kde2d: invalid yRange")
             else (a, b)
-        | NONE => (Vector.sub (sy, 0) - 3.0 * bwY, Vector.sub (sy, n - 1) + 3.0 * bwY)
-      val stepX = (xHi - xLo) / Real.fromInt (gridX - 1)
-      val stepY = (yHi - yLo) / Real.fromInt (gridY - 1)
+        | NONE =>
+            let
+              val ymin = Vector.sub (sy, 0)
+              val ymax = Vector.sub (sy, n - 1)
+              val lo = ymin - 3.0 * bwY
+              val hi = ymax + 3.0 * bwY
+            in
+              (if Real.isFinite lo then lo else ymin,
+               if Real.isFinite hi then hi else ymax)
+            end
+      val gxDen = Real.fromInt (gridX - 1)
+      val gyDen = Real.fromInt (gridY - 1)
+      val stepX =
+        let val d = xHi - xLo
+        in if Real.isFinite d then d / gxDen else xHi / gxDen - xLo / gxDen end
+      val stepY =
+        let val d = yHi - yLo
+        in if Real.isFinite d then d / gyDen else yHi / gyDen - yLo / gyDen end
       val gXs = Vector.tabulate (gridX, fn i => if i = gridX - 1 then xHi else xLo + Real.fromInt i * stepX)
       val gYs = Vector.tabulate (gridY, fn i => if i = gridY - 1 then yHi else yLo + Real.fromInt i * stepY)
       val invBx = 1.0 / bwX
       val invBy = 1.0 / bwY
-      val norm = 1.0 / (fnr * 2.0 * Math.pi * bwX * bwY)
+      val twoPi = 2.0 * Math.pi
       val z = Vector.tabulate (gridX * gridY, fn idx =>
         let
           val iy = idx div gridX
@@ -832,8 +1030,10 @@ struct
               in
                 sumLoop (k + 1, acc + Math.exp (~0.5 * (ux * ux + uy * uy)))
               end
+          val total = sumLoop (0, 0.0)
         in
-          norm * sumLoop (0, 0.0)
+          if total <= 0.0 then 0.0
+          else (((total / fnr) / twoPi) / bwX) / bwY
         end)
     in
       {xs = gXs, ys = gYs, z = z, bwX = bwX, bwY = bwY}
@@ -1107,68 +1307,110 @@ struct
       val () = validateFinite ("ols.xs", xs)
       val () = validateFinite ("ols.ys", ys)
       val fnr = Real.fromInt n
-      val (xbar, _, sxx) = welfordMeanVar xs
-      val (ybar, _, tss) = welfordMeanVar ys
+      val stX = computeScaledStats xs
+      val stY = computeScaledStats ys
+      val xbar = #mean stX
+      val ybar = #mean stY
+      val hX = #halfMaxDev stX
+      val dsX = #devScale stX
+      val u2X = #u2Sum stX
       val () =
-        if sxx <= 0.0 then
+        if hX <= 0.0 orelse u2X <= 0.0 then
           StatsError.fail (StatsError.RankDeficient, "ols: predictor xs has zero variance")
         else ()
-      val sx = Math.sqrt (sxx / fnr)
-      val yCent = Vector.tabulate (n, fn i => Vector.sub (ys, i) - ybar)
-      val qr =
-        householderQr (n, 2, fn (i, j) =>
-          if j = 0 then 1.0 else (Vector.sub (xs, i) - xbar) / sx,
-          yCent)
-        handle QrSingular msg => StatsError.fail (StatsError.RankDeficient, "ols: " ^ msg)
-      val b0 = Vector.sub (#coeffs qr, 0)
-      val b1 = Vector.sub (#coeffs qr, 1)
-      val slope = b1 / sx
-      val intercept = (ybar + b0) - slope * xbar
-      val rss = #rss qr
+      val invDsX = 1.0 / dsX
+      val xbarScaled = xbar * invDsX
       val df = n - 2
-      val residualSe = Math.sqrt (rss / Real.fromInt df)
-      val rSquared =
-        if tss <= 0.0 then 1.0
-        else
-          let val r2 = 1.0 - rss / tss
-          in if r2 < 0.0 then 0.0 else if r2 > 1.0 then 1.0 else r2 end
-      val adjRSquared = 1.0 - (1.0 - rSquared) * Real.fromInt (n - 1) / Real.fromInt df
-      val slopeSe = residualSe / Math.sqrt sxx
-      val slopeTStat =
-        if Real.== (slopeSe, 0.0) then
-          if Real.== (slope, 0.0) then 0.0 else Real.copySign (Real.posInf, slope)
-        else
-          slope / slopeSe
-      val tDist = Dist.StudentT {df = Real.fromInt df}
-      val slopePValue =
-        if not (Real.isFinite slopeTStat) then 0.0
-        else 2.0 * Dist.sf tDist (Real.abs slopeTStat)
-      val tCrit = Dist.quantile tDist 0.975
-      fun predict x0 =
-        let
-          val dx = x0 - xbar
-          val meanHat = (ybar + b0) + slope * dx
-          val h0 = 1.0 / fnr + (dx * dx) / sxx
-          val ciHalf = tCrit * residualSe * Math.sqrt h0
-          val piHalf = tCrit * residualSe * Math.sqrt (1.0 + h0)
-        in
-          {mean = meanHat,
-           ci95Lo = meanHat - ciHalf,
-           ci95Hi = meanHat + ciHalf,
-           pi95Lo = meanHat - piHalf,
-           pi95Hi = meanHat + piHalf}
-        end
+      val hY = #halfMaxDev stY
+      val dsY = #devScale stY
+      val u2Y = #u2Sum stY
     in
-      {intercept = intercept,
-       slope = slope,
-       rSquared = rSquared,
-       adjRSquared = adjRSquared,
-       residualSe = residualSe,
-       df = df,
-       slopeSe = slopeSe,
-       slopeTStat = slopeTStat,
-       slopePValue = slopePValue,
-       predict = predict}
+      if hY <= 0.0 orelse u2Y <= 0.0 then
+        {intercept = ybar,
+         slope = 0.0,
+         rSquared = 1.0,
+         adjRSquared = 1.0,
+         residualSe = 0.0,
+         df = df,
+         slopeSe = 0.0,
+         slopeTStat = 0.0,
+         slopePValue = 1.0,
+         predict = fn x0 =>
+           if not (Real.isFinite x0) then
+             let val nan = 0.0 / 0.0
+             in {mean = nan, ci95Lo = nan, ci95Hi = nan, pi95Lo = nan, pi95Hi = nan} end
+           else
+             {mean = ybar, ci95Lo = ybar, ci95Hi = ybar, pi95Lo = ybar, pi95Hi = ybar}}
+      else
+        let
+          val invDsY = 1.0 / dsY
+          val ybarScaled = ybar * invDsY
+          val uRmsX = Math.sqrt (u2X / fnr)
+          val vCent = Vector.tabulate (n, fn i => (Vector.sub (ys, i) * invDsY - ybarScaled) / hY)
+          val qr =
+            householderQr (n, 2, fn (i, j) =>
+              if j = 0 then 1.0
+              else ((Vector.sub (xs, i) * invDsX - xbarScaled) / hX) / uRmsX,
+              vCent)
+            handle QrSingular msg => StatsError.fail (StatsError.RankDeficient, "ols: " ^ msg)
+          val b0v = Vector.sub (#coeffs qr, 0)
+          val b1v = Vector.sub (#coeffs qr, 1)
+          val rssV = #rss qr
+          val yOverX = (hY / hX) * (dsY / dsX)
+          val slope = (b1v / uRmsX) * yOverX
+          val b0 = (b0v * hY) * dsY
+          val intercept = (ybar + b0) - slope * xbar
+          val residualSe = (Math.sqrt (rssV / Real.fromInt df) * hY) * dsY
+          val rSquared =
+            let val r2 = 1.0 - rssV / u2Y
+            in if r2 < 0.0 then 0.0 else if r2 > 1.0 then 1.0 else r2 end
+          val adjRSquared = 1.0 - (1.0 - rSquared) * Real.fromInt (n - 1) / Real.fromInt df
+          val slopeSe = Math.sqrt (rssV / (Real.fromInt df * u2X)) * yOverX
+          val slopeTStat =
+            if Real.== (b1v, 0.0) then 0.0
+            else if rssV <= 0.0 then Real.copySign (Real.posInf, b1v)
+            else b1v * Math.sqrt (Real.fromInt df * fnr / rssV)
+          val tDist = Dist.StudentT {df = Real.fromInt df}
+          val slopePValue =
+            if not (Real.isFinite slopeTStat) then 0.0
+            else 2.0 * Dist.sf tDist (Real.abs slopeTStat)
+          val tCrit = Dist.quantile tDist 0.975
+          fun predict x0 =
+            if not (Real.isFinite x0) then
+              let val nan = 0.0 / 0.0
+              in {mean = nan, ci95Lo = nan, ci95Hi = nan, pi95Lo = nan, pi95Hi = nan} end
+            else
+              let
+                val dxU = (x0 * invDsX - xbarScaled) / hX
+                val meanHat = (ybar + b0) + (((b1v / uRmsX) * dxU) * hY) * dsY
+                val absDxU = Real.abs dxU
+                val sqrtH0 =
+                  if absDxU > 1.0e150 then absDxU / Math.sqrt u2X
+                  else Math.sqrt (1.0 / fnr + (dxU * dxU) / u2X)
+                val sqrt1H0 =
+                  if absDxU > 1.0e150 then absDxU / Math.sqrt u2X
+                  else Math.sqrt (1.0 + 1.0 / fnr + (dxU * dxU) / u2X)
+                val ciHalf = tCrit * residualSe * sqrtH0
+                val piHalf = tCrit * residualSe * sqrt1H0
+              in
+                {mean = meanHat,
+                 ci95Lo = meanHat - ciHalf,
+                 ci95Hi = meanHat + ciHalf,
+                 pi95Lo = meanHat - piHalf,
+                 pi95Hi = meanHat + piHalf}
+              end
+        in
+          {intercept = intercept,
+           slope = slope,
+           rSquared = rSquared,
+           adjRSquared = adjRSquared,
+           residualSe = residualSe,
+           df = df,
+           slopeSe = slopeSe,
+           slopeTStat = slopeTStat,
+           slopePValue = slopePValue,
+           predict = predict}
+        end
     end
 
   (* ---- Centered Chebyshev-basis Householder QR polynomial regression ---- *)
@@ -1288,12 +1530,12 @@ struct
         else ()
       val () = validateFinite ("polyFit.xs", xs)
       val () = validateFinite ("polyFit.ys", ys)
-      val (_, _, tss) = welfordMeanVar ys
+      val stY = computeScaledStats ys
+      val ybar = #mean stY
     in
       if deg = 0 then
         let
-          val (ybar, varY, _) = welfordMeanVar ys
-          val rse = Math.sqrt varY
+          val rse = #sd stY
           val df = n - 1
           val tCrit = if df >= 1 then Dist.quantile (Dist.StudentT {df = Real.fromInt df}) 0.975 else 0.0
           val half = if df >= 1 then tCrit * rse / Math.sqrt (Real.fromInt n) else 0.0
@@ -1302,58 +1544,91 @@ struct
            coeffs = Vector.fromList [ybar],
            rSquared = 0.0,
            residualSe = rse,
-           predict = fn _ => {mean = ybar, ci95Lo = ybar - half, ci95Hi = ybar + half}}
+           predict = fn x0 =>
+             if not (Real.isFinite x0) then
+               let val nan = 0.0 / 0.0 in {mean = nan, ci95Lo = nan, ci95Hi = nan} end
+             else {mean = ybar, ci95Lo = ybar - half, ci95Hi = ybar + half}}
         end
       else
         let
           val sx = sortReals xs
           val xmin = Vector.sub (sx, 0)
           val xmax = Vector.sub (sx, n - 1)
-          val halfSpan = 0.5 * (xmax - xmin)
+          val halfSpan = 0.5 * xmax - 0.5 * xmin
           val () =
             if halfSpan <= 0.0 then
               StatsError.fail (StatsError.RankDeficient, "polyFit: predictor xs is constant")
             else ()
-          val mu = 0.5 * (xmin + xmax)
+          val mu = 0.5 * xmin + 0.5 * xmax
+          fun normX x =
+            let val dx = x - mu
+            in if Real.isFinite dx then dx / halfSpan else (0.5 * x - 0.5 * mu) / (0.5 * halfSpan) end
           val p = deg + 1
-          val basisRows = Vector.tabulate (n, fn i =>
-            evalChebBasis (deg, (Vector.sub (xs, i) - mu) / halfSpan))
-          val qr =
-            householderQr (n, p, fn (i, j) => Vector.sub (Vector.sub (basisRows, i), j), ys)
-            handle QrSingular msg => StatsError.fail (StatsError.RankDeficient, "polyFit: " ^ msg)
-          val alpha = #coeffs qr
-          val rMat = #rMatrix qr
-          val rss = #rss qr
-          val df = n - p
-          val residualSe = if df >= 1 then Math.sqrt (rss / Real.fromInt df) else 0.0
-          val rSquared =
-            if tss <= 0.0 then 1.0
+          val basisRows = Vector.tabulate (n, fn i => evalChebBasis (deg, normX (Vector.sub (xs, i))))
+          val hY = #halfMaxDev stY
+          val dsY = #devScale stY
+          val u2Y = #u2Sum stY
+          val yIsConst = hY <= 0.0 orelse u2Y <= 0.0
+          val rhs =
+            if yIsConst then Vector.tabulate (n, fn _ => 0.0)
             else
-              let val r2 = 1.0 - rss / tss
+              let
+                val invDsY = 1.0 / dsY
+                val ybarScaled = ybar * invDsY
+              in
+                Vector.tabulate (n, fn i => (Vector.sub (ys, i) * invDsY - ybarScaled) / hY)
+              end
+          val qr =
+            householderQr (n, p, fn (i, j) => Vector.sub (Vector.sub (basisRows, i), j), rhs)
+            handle QrSingular msg => StatsError.fail (StatsError.RankDeficient, "polyFit: " ^ msg)
+          val alphaV = #coeffs qr
+          val rMat = #rMatrix qr
+          val rssV = #rss qr
+          val alpha =
+            if yIsConst then
+              Vector.tabulate (p, fn k => if k = 0 then ybar else 0.0)
+            else
+              Vector.tabulate (p, fn k =>
+                let val scaled = (Vector.sub (alphaV, k) * hY) * dsY
+                in if k = 0 then ybar + scaled else scaled end)
+          val df = n - p
+          val residualSe =
+            if df >= 1 andalso not yIsConst then
+              (Math.sqrt (rssV / Real.fromInt df) * hY) * dsY
+            else 0.0
+          val rSquared =
+            if yIsConst then 1.0
+            else
+              let val r2 = 1.0 - rssV / u2Y
               in if r2 < 0.0 then 0.0 else if r2 > 1.0 then 1.0 else r2 end
           val tCrit =
             if df >= 1 then Dist.quantile (Dist.StudentT {df = Real.fromInt df}) 0.975
             else 0.0
           val monoCoeffs = chebToMonomial (alpha, mu, halfSpan)
           fun predict x0 =
-            let
-              val phi = evalChebBasis (deg, (x0 - mu) / halfSpan)
-              fun dot (k, acc) =
-                if k >= p then acc
-                else dot (k + 1, acc + Vector.sub (alpha, k) * Vector.sub (phi, k))
-              val meanHat = dot (0, 0.0)
-              val half =
-                if df >= 1 then
-                  let
-                    val w = solveRTranspose (rMat, phi)
-                    val lev = Vector.foldl (fn (wi, acc) => acc + wi * wi) 0.0 w
-                  in
-                    tCrit * residualSe * Math.sqrt lev
-                  end
-                else 0.0
-            in
-              {mean = meanHat, ci95Lo = meanHat - half, ci95Hi = meanHat + half}
-            end
+            if not (Real.isFinite x0) then
+              let val nan = 0.0 / 0.0 in {mean = nan, ci95Lo = nan, ci95Hi = nan} end
+            else
+              let
+                val phi = evalChebBasis (deg, normX x0)
+                fun dotScaled (k, acc) =
+                  if k >= p then acc
+                  else dotScaled (k + 1, acc + Vector.sub (alphaV, k) * Vector.sub (phi, k))
+                val meanHat =
+                  if yIsConst then ybar
+                  else ybar + (dotScaled (0, 0.0) * hY) * dsY
+                val half =
+                  if df >= 1 andalso residualSe > 0.0 then
+                    let
+                      val w = solveRTranspose (rMat, phi)
+                      val lev = Vector.foldl (fn (wi, acc) => acc + wi * wi) 0.0 w
+                    in
+                      tCrit * residualSe * Math.sqrt lev
+                    end
+                  else 0.0
+              in
+                {mean = meanHat, ci95Lo = meanHat - half, ci95Hi = meanHat + half}
+              end
         in
           {degree = deg,
            coeffs = monoCoeffs,
@@ -1385,6 +1660,9 @@ struct
       val () = validateFinite ("loess.xs", xs)
       val () = validateFinite ("loess.ys", ys)
 
+      val stY = computeScaledStats ys
+      val yScaleRaw = (#halfMaxDev stY) * (#devScale stY)
+      val yScale = if Real.isFinite yScaleRaw then yScaleRaw else Real.maxFinite
       val q = Int.min (n, Int.max (degree + 2, Real.floor (span * Real.fromInt n)))
 
       (* Compute local fit at x0 returning (mean, hatDiagAtIdx_opt, sumHatSq) *)
@@ -1393,25 +1671,25 @@ struct
           val dists = Vector.tabulate (n, fn i => Real.abs (Vector.sub (xs, i) - x0))
           val distArr = Array.tabulate (n, fn i => Vector.sub (dists, i))
           val hRaw = selectKthReal (distArr, q - 1)
-          val h =
+          val maxD = Vector.foldl Real.max 0.0 dists
+          fun expandH h =
+            let val h' = h * (1.0 + 1.0e~6)
+            in if Real.isFinite h' andalso h' > h then h' else h end
+          val hBase =
             if hRaw <= 0.0 then
-              let
-                val maxD = Vector.foldl Real.max 0.0 dists
-              in
-                if maxD > 0.0 then maxD else 1.0
-              end
+              if maxD > 0.0 then maxD else 1.0
             else if q = n orelse q <= degree + 2 then
-              hRaw * (1.0 + 1.0e~6)
+              expandH hRaw
             else
               hRaw
 
-          fun collectActive useRobust =
+          fun collectActive (useRobust : bool, hCur : real) =
             let
               fun loop (i, acc) =
                 if i >= n then List.rev acc
                 else
                   let
-                    val u = Vector.sub (dists, i) / h
+                    val u = Vector.sub (dists, i) / hCur
                   in
                     if u < 1.0 then
                       let
@@ -1428,11 +1706,45 @@ struct
               loop (0, [])
             end
 
-          val active0 = collectActive true
-          val active =
-            if List.length active0 >= degree + 1 then active0
-            else collectActive false
-          val actVec = Vector.fromList active
+          val need = Int.min (n, degree + 1)
+          val (activeRaw, h) =
+            let
+              val a1 = collectActive (true, hBase)
+            in
+              if List.length a1 >= need then (a1, hBase)
+              else
+                let
+                  val hExp = expandH hBase
+                  val a2 = collectActive (true, hExp)
+                in
+                  if List.length a2 >= need then (a2, hExp)
+                  else
+                    let
+                      val a3 = collectActive (false, hBase)
+                    in
+                      if List.length a3 >= need then (a3, hBase)
+                      else
+                        let
+                          val a4 = collectActive (false, hExp)
+                        in
+                          if List.length a4 >= need then (a4, hExp)
+                          else
+                            let
+                              val hAll = expandH (if maxD > 0.0 then maxD else 1.0)
+                            in
+                              (collectActive (false, hAll), hAll)
+                            end
+                        end
+                    end
+                end
+            end
+
+          val maxW = List.foldl (fn ((_, w), mx) => Real.max (mx, w)) 0.0 activeRaw
+          val actVec =
+            if maxW > 0.0 then
+              Vector.fromList (List.map (fn (i, w) => (i, w / maxW)) activeRaw)
+            else
+              Vector.fromList activeRaw
           val m = Vector.length actVec
 
           fun fitWithDeg d =
@@ -1468,9 +1780,15 @@ struct
             else
               let
                 val p = d + 1
+                fun wMeanLoop (k, sw, swy) =
+                  if k >= m then if sw > 0.0 then swy / sw else 0.0
+                  else
+                    let val (idx, w) = Vector.sub (actVec, k)
+                    in wMeanLoop (k + 1, sw + w, swy + w * Vector.sub (ys, idx)) end
+                val yRef = wMeanLoop (0, 0.0, 0.0)
                 val yVec = Vector.tabulate (m, fn k =>
                   let val (idx, w) = Vector.sub (actVec, k)
-                  in Math.sqrt w * Vector.sub (ys, idx) end)
+                  in Math.sqrt w * (Vector.sub (ys, idx) - yRef) end)
                 val qr = householderQr (m, p, fn (k, j) =>
                   let
                     val (idx, w) = Vector.sub (actVec, k)
@@ -1481,7 +1799,7 @@ struct
                     else if j = 1 then sw * dx
                     else sw * dx * dx
                   end, yVec)
-                val b0 = Vector.sub (#coeffs qr, 0)
+                val b0 = yRef + Vector.sub (#coeffs qr, 0)
                 val e1 = Vector.tabulate (p, fn j => if j = 0 then 1.0 else 0.0)
                 val uVec = solveRTranspose (#rMatrix qr, e1)
                 val vVec = solveUpper (#rMatrix qr, uVec)
@@ -1516,6 +1834,8 @@ struct
           fitWithDeg degree
         end
 
+      val sTol = 1.0e~15 * Real.max (1.0e~300, yScale)
+
       fun runRobust (iter, rw) =
         if iter >= robustIters then rw
         else
@@ -1525,7 +1845,7 @@ struct
               in Real.abs (Vector.sub (ys, i) - yhat) end)
             val s = quantileSorted (R7, sortReals resids, 0.5)
           in
-            if s <= 1.0e~15 then rw
+            if s <= sTol then rw
             else
               let
                 val s6 = 6.0 * s
@@ -1546,31 +1866,69 @@ struct
       val finalRw = runRobust (0, initRw)
 
       (* Estimate global residual scale sigma from final weighted residuals and trace(L) *)
-      fun computeSigma (i, rssAcc, trL) =
-        if i >= n then (rssAcc, trL)
+      val fitInfo = Vector.tabulate (n, fn i =>
+        let
+          val (yhat, lii, _) = localFit (finalRw, Vector.sub (xs, i), SOME i)
+          val r = Real.abs (Vector.sub (ys, i) - yhat)
+          val sw = Math.sqrt (Real.max (0.0, Vector.sub (finalRw, i)))
+        in
+          (sw * r, lii)
+        end)
+      val (maxWr, trL) =
+        Vector.foldl (fn ((wr, lii), (mx, tr)) => (Real.max (mx, wr), tr + lii)) (0.0, 0.0) fitInfo
+      val effDf = Real.max (1.0, Real.fromInt n - trL)
+      val sigmaHat =
+        if maxWr <= 0.0 then 0.0
         else
           let
-            val (yhat, lii, _) = localFit (finalRw, Vector.sub (xs, i), SOME i)
-            val r = Vector.sub (ys, i) - yhat
-            val w = Vector.sub (finalRw, i)
+            val sumSqScaled =
+              Vector.foldl (fn ((wr, _), acc) =>
+                let val u = wr / maxWr in acc + u * u end) 0.0 fitInfo
           in
-            computeSigma (i + 1, rssAcc + w * r * r, trL + lii)
+            maxWr * Math.sqrt (sumSqScaled / effDf)
           end
-      val (rssFinal, trL) = computeSigma (0, 0.0, 0.0)
-      val effDf = Real.max (1.0, Real.fromInt n - trL)
-      val sigmaHat = Math.sqrt (rssFinal / effDf)
 
       fun eval x0 =
-        let
-          val (mean, _, hatSq) = localFit (finalRw, x0, NONE)
-        in
-          {mean = mean, se = sigmaHat * Math.sqrt (Real.max (0.0, hatSq))}
-        end
+        if not (Real.isFinite x0) then
+          let val nan = 0.0 / 0.0 in {mean = nan, se = nan} end
+        else
+          let
+            val (mean, _, hatSq) = localFit (finalRw, x0, NONE)
+          in
+            {mean = mean, se = sigmaHat * Math.sqrt (Real.max (0.0, hatSq))}
+          end
     in
       {span = span, degree = degree, robustIters = robustIters, eval = eval}
     end
 
   (* ---- Correlations and covariance matrix ---- *)
+
+  fun unitDeviations (xs : real vector, st : scaled_stats) : real vector =
+    let
+      val n = Vector.length xs
+      val h = #halfMaxDev st
+    in
+      if h <= 0.0 then Vector.tabulate (n, fn _ => 0.0)
+      else
+        let
+          val invDs = 1.0 / #devScale st
+          val mScaled = #mean st * invDs
+        in
+          Vector.tabulate (n, fn i => (Vector.sub (xs, i) * invDs - mScaled) / h)
+        end
+    end
+
+  fun compensatedDot (us : real vector, vs : real vector, u1Sum : real, v1Sum : real) : real =
+    let
+      val n = Vector.length us
+      fun loop (i, s, c) =
+        if i >= n then s + c
+        else
+          let val (s', c') = neumaierAdd (Vector.sub (us, i) * Vector.sub (vs, i), s, c)
+          in loop (i + 1, s', c') end
+    in
+      loop (0, 0.0, 0.0) - (u1Sum * v1Sum) / Real.fromInt n
+    end
 
   fun corPearson (xs : real vector, ys : real vector) : real =
     let
@@ -1585,16 +1943,17 @@ struct
         else ()
       val () = validateFinite ("corPearson.xs", xs)
       val () = validateFinite ("corPearson.ys", ys)
-      val (mx, _, sxx) = welfordMeanVar xs
-      val (my, _, syy) = welfordMeanVar ys
+      val stX = computeScaledStats xs
+      val stY = computeScaledStats ys
       val () =
-        if sxx <= 0.0 orelse syy <= 0.0 then
+        if #halfMaxDev stX <= 0.0 orelse #u2Sum stX <= 0.0
+           orelse #halfMaxDev stY <= 0.0 orelse #u2Sum stY <= 0.0 then
           StatsError.fail (StatsError.InvalidInput, "corPearson: zero variance in input")
         else ()
-      fun sumCross (i, acc) =
-        if i >= n then acc
-        else sumCross (i + 1, acc + (Vector.sub (xs, i) - mx) * (Vector.sub (ys, i) - my))
-      val r = sumCross (0, 0.0) / Math.sqrt (sxx * syy)
+      val us = unitDeviations (xs, stX)
+      val vs = unitDeviations (ys, stY)
+      val uvSum = compensatedDot (us, vs, #u1Sum stX, #u1Sum stY)
+      val r = uvSum / Math.sqrt (#u2Sum stX * #u2Sum stY)
     in
       if r < ~1.0 then ~1.0 else if r > 1.0 then 1.0 else r
     end
@@ -1675,27 +2034,42 @@ struct
   fun covMatrix (series : real vector vector) : RealVector.vector vector =
     let
       val (p, n) = validateSeries ("covMatrix", series)
-      val stats = Vector.tabulate (p, fn j => welfordMeanVar (Vector.sub (series, j)))
+      val stats = Vector.tabulate (p, fn j => computeScaledStats (Vector.sub (series, j)))
+      val uVecs = Vector.tabulate (p, fn j => unitDeviations (Vector.sub (series, j), Vector.sub (stats, j)))
       val denom = Real.fromInt (n - 1)
       val rows = Array.tabulate (p, fn _ => RealArray.array (p, 0.0))
       fun fillA a =
         if a >= p then ()
         else
           let
-            val va = Vector.sub (series, a)
-            val (ma, varA, _) = Vector.sub (stats, a)
+            val stA = Vector.sub (stats, a)
+            val uA = Vector.sub (uVecs, a)
+            val hA = #halfMaxDev stA
             val rowA = Array.sub (rows, a)
-            val () = RealArray.update (rowA, a, varA)
+            val () = RealArray.update (rowA, a, #variance stA)
             fun fillB b =
               if b >= p then ()
               else
                 let
-                  val vb = Vector.sub (series, b)
-                  val (mb, _, _) = Vector.sub (stats, b)
-                  fun sumLoop (i, acc) =
-                    if i >= n then acc
-                    else sumLoop (i + 1, acc + (Vector.sub (va, i) - ma) * (Vector.sub (vb, i) - mb))
-                  val c = sumLoop (0, 0.0) / denom
+                  val stB = Vector.sub (stats, b)
+                  val hB = #halfMaxDev stB
+                  val c =
+                    if hA <= 0.0 orelse hB <= 0.0 then 0.0
+                    else
+                      let
+                        val uvSum = compensatedDot (uA, Vector.sub (uVecs, b), #u1Sum stA, #u1Sum stB)
+                        val scaleA = hA * #devScale stA
+                        val scaleB = hB * #devScale stB
+                      in
+                        if Real.isFinite scaleA andalso Real.isFinite scaleB then
+                          let val prod = scaleA * scaleB
+                          in
+                            if Real.isFinite prod then (uvSum / denom) * prod
+                            else ((uvSum / denom) * scaleA) * scaleB
+                          end
+                        else
+                          ((((uvSum / denom) * hA) * hB) * #devScale stA) * #devScale stB
+                      end
                 in
                   RealArray.update (rowA, b, c);
                   RealArray.update (Array.sub (rows, b), a, c);
@@ -1712,33 +2086,31 @@ struct
 
   fun corMatrix (series : real vector vector) : RealVector.vector vector =
     let
-      val (p, n) = validateSeries ("corMatrix", series)
-      val stats = Vector.tabulate (p, fn j => welfordMeanVar (Vector.sub (series, j)))
+      val (p, _) = validateSeries ("corMatrix", series)
+      val stats = Vector.tabulate (p, fn j => computeScaledStats (Vector.sub (series, j)))
       val () =
-        Vector.appi (fn (j, (_, _, m2)) =>
-          if not (Real.isFinite m2) orelse m2 <= 0.0 then
+        Vector.appi (fn (j, st) =>
+          if #halfMaxDev st <= 0.0 orelse #u2Sum st <= 0.0 then
             StatsError.fail (StatsError.InvalidInput,
               "corMatrix: zero variance in variable " ^ Int.toString j)
           else ()) stats
+      val uVecs = Vector.tabulate (p, fn j => unitDeviations (Vector.sub (series, j), Vector.sub (stats, j)))
       val rows = Array.tabulate (p, fn _ => RealArray.array (p, 0.0))
       fun fillA a =
         if a >= p then ()
         else
           let
-            val va = Vector.sub (series, a)
-            val (ma, _, sxx) = Vector.sub (stats, a)
+            val stA = Vector.sub (stats, a)
+            val uA = Vector.sub (uVecs, a)
             val rowA = Array.sub (rows, a)
             val () = RealArray.update (rowA, a, 1.0)
             fun fillB b =
               if b >= p then ()
               else
                 let
-                  val vb = Vector.sub (series, b)
-                  val (mb, _, syy) = Vector.sub (stats, b)
-                  fun sumLoop (i, acc) =
-                    if i >= n then acc
-                    else sumLoop (i + 1, acc + (Vector.sub (va, i) - ma) * (Vector.sub (vb, i) - mb))
-                  val rRaw = sumLoop (0, 0.0) / Math.sqrt (sxx * syy)
+                  val stB = Vector.sub (stats, b)
+                  val uvSum = compensatedDot (uA, Vector.sub (uVecs, b), #u1Sum stA, #u1Sum stB)
+                  val rRaw = uvSum / Math.sqrt (#u2Sum stA * #u2Sum stB)
                   val r = if rRaw < ~1.0 then ~1.0 else if rRaw > 1.0 then 1.0 else rRaw
                 in
                   RealArray.update (rowA, b, r);

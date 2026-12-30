@@ -118,7 +118,8 @@ struct
     else ()
 
   fun validateOptions (opts : options) : unit =
-    (checkNonNeg ("nodeSepPt", #nodeSepPt opts);
+    (GraphVizLimits.validate (#limits opts);
+     checkNonNeg ("nodeSepPt", #nodeSepPt opts);
      checkNonNeg ("blockSepPt", #blockSepPt opts);
      checkNonNeg ("componentGapPt", #componentGapPt opts);
      checkNonNeg ("minRadiusPt", #minRadiusPt opts);
@@ -149,13 +150,13 @@ struct
   fun nodeDiam (s : G.size) : real =
     Math.sqrt (#width s * #width s + #height s * #height s)
 
-  (* ---- Exact circular chord crossing count ---- *)
+  (* ---- Exact circular chord crossing count (O(M log M + M log N) via Fenwick tree) ---- *)
 
   fun circularCrossings (order : Graph.node_id list, edges : (Graph.node_id * Graph.node_id) list) : int =
     let
-      val posMap =
+      val (posMap, nPos) =
         let
-          fun build ([], _, mp) = mp
+          fun build ([], i, mp) = (mp, i)
             | build (u :: rest, i, mp) = build (rest, i + 1, IntMap.insert (mp, u, i))
         in
           build (order, 0, IntMap.empty)
@@ -174,20 +175,56 @@ struct
         | ord => ord) chords
       val chordVec = Vector.fromList sorted
       val m = Vector.length chordVec
-      fun countPairs (i, j, acc) =
-        if i >= m then acc
-        else if j >= m then countPairs (i + 1, i + 2, acc)
-        else
-          let
-            val (a1, b1) = Vector.sub (chordVec, i)
-            val (a2, b2) = Vector.sub (chordVec, j)
-          in
-            if a2 >= b1 then countPairs (i + 1, i + 2, acc)
-            else if a2 > a1 andalso b2 > b1 then countPairs (i, j + 1, acc + 1)
-            else countPairs (i, j + 1, acc)
-          end
     in
-      countPairs (0, 1, 0)
+      if m <= 1 orelse nPos <= 1 then 0
+      else
+        let
+          val bit = Array.array (nPos + 1, 0)
+          fun lowbit (i : int) : int =
+            let val w = Word.fromInt i
+            in Word.toInt (Word.andb (w, Word.~ w)) end
+          fun bitAdd (pos0 : int, delta : int) : unit =
+            let
+              fun go i =
+                if i > nPos then ()
+                else (Array.update (bit, i, Array.sub (bit, i) + delta); go (i + lowbit i))
+            in go (pos0 + 1) end
+          fun bitSum (pos0 : int) : int =
+            if pos0 < 0 then 0
+            else
+              let
+                fun go (i, acc) =
+                  if i <= 0 then acc
+                  else go (i - lowbit i, acc + Array.sub (bit, i))
+              in go (pos0 + 1, 0) end
+          fun bitRange (lo : int, hi : int) : int =
+            if lo > hi then 0 else bitSum hi - bitSum (lo - 1)
+          fun sweepGroup (gStart : int, total : int) : int =
+            if gStart >= m then total
+            else
+              let
+                val aCur = #1 (Vector.sub (chordVec, gStart))
+                fun findEnd idx =
+                  if idx >= m then idx
+                  else if #1 (Vector.sub (chordVec, idx)) = aCur then findEnd (idx + 1)
+                  else idx
+                val gEnd = findEnd (gStart + 1)
+                fun queryGroup (idx, acc) =
+                  if idx >= gEnd then acc
+                  else
+                    let val (a, b) = Vector.sub (chordVec, idx)
+                    in queryGroup (idx + 1, acc + bitRange (a + 1, b - 1)) end
+                val total' = queryGroup (gStart, total)
+                fun insertGroup idx =
+                  if idx >= gEnd then ()
+                  else (bitAdd (#2 (Vector.sub (chordVec, idx)), 1); insertGroup (idx + 1))
+                val () = insertGroup gStart
+              in
+                sweepGroup (gEnd, total')
+              end
+        in
+          sweepGroup (0, 0)
+        end
     end
 
   (* ---- Crossing minimization algorithms on a local k-vertex graph ---- *)
@@ -245,7 +282,9 @@ struct
       List.tabulate (k, fn i => Array.sub (res, i))
     end
 
-  (* Baur-Brandes greedy circular placement on local indices 0 .. k-1 *)
+  (* Baur-Brandes greedy circular placement on local indices 0 .. k-1.
+     Uses a Fenwick tree over deque positions and a max-heap for next-vertex selection,
+     achieving O((k + m) log k) time with exact tie-breaking. *)
   fun baurBrandesLocal (k : int, adj : int list array, seed : int) : int list =
     if k <= 2 then List.tabulate (k, fn i => i)
     else
@@ -255,9 +294,93 @@ struct
         val placedNbrs = Array.array (k, 0)
         val unplacedNbrs = Array.tabulate (k, fn u => List.length (Array.sub (adj, u)))
         (* Deque inside array of size 2*k *)
-        val deq = Array.array (2 * k, 0)
+        val deqLen = 2 * k
+        val deq = Array.array (deqLen, 0)
         val leftIdx = ref k
         val rightIdx = ref k
+
+        (* Fenwick tree tracking open degrees at deque positions 0 .. 2*k - 1 *)
+        val openBit = Array.array (deqLen + 1, 0)
+        val totOpenRef = ref 0
+        fun lowbit (i : int) : int =
+          let val w = Word.fromInt i
+          in Word.toInt (Word.andb (w, Word.~ w)) end
+        fun bitAdd (pos0 : int, delta : int) : unit =
+          let
+            fun go i =
+              if i > deqLen then ()
+              else (Array.update (openBit, i, Array.sub (openBit, i) + delta); go (i + lowbit i))
+          in go (pos0 + 1) end
+        fun bitSum (pos0 : int) : int =
+          if pos0 < 0 then 0
+          else
+            let
+              fun go (i, acc) =
+                if i <= 0 then acc
+                else go (i - lowbit i, acc + Array.sub (openBit, i))
+            in go (pos0 + 1, 0) end
+
+        (* Max-heap over (placedNbrs, unplacedNbrs, vertexId):
+           higher placedNbrs, then lower unplacedNbrs, then lower vertexId wins. *)
+        val heap = DynArray.new (k * 2, (0, 0, 0))
+        fun higherPrio ((pn1, un1, v1), (pn2, un2, v2)) : bool =
+          pn1 > pn2 orelse (pn1 = pn2 andalso (un1 < un2 orelse (un1 = un2 andalso v1 < v2)))
+        fun heapPush item =
+          let
+            val idx = DynArray.length heap
+            val () = DynArray.push (heap, item)
+            fun siftUp i =
+              if i <= 0 then ()
+              else
+                let
+                  val p = (i - 1) div 2
+                  val cur = DynArray.sub (heap, i)
+                  val par = DynArray.sub (heap, p)
+                in
+                  if higherPrio (cur, par) then
+                    (DynArray.update (heap, i, par);
+                     DynArray.update (heap, p, cur);
+                     siftUp p)
+                  else ()
+                end
+          in siftUp idx end
+        fun heapPop () : (int * int * int) option =
+          let val sz = DynArray.length heap
+          in
+            if sz = 0 then NONE
+            else
+              let
+                val top = DynArray.sub (heap, 0)
+                val last = DynArray.sub (heap, sz - 1)
+                val _ = DynArray.pop heap
+                val nSz = sz - 1
+                fun siftDown i =
+                  let
+                    val l = 2 * i + 1
+                    val r = l + 1
+                  in
+                    if l >= nSz then ()
+                    else
+                      let
+                        val lv = DynArray.sub (heap, l)
+                        val (bestIdx, bestVal) =
+                          if r < nSz andalso higherPrio (DynArray.sub (heap, r), lv) then
+                            (r, DynArray.sub (heap, r))
+                          else (l, lv)
+                        val cur = DynArray.sub (heap, i)
+                      in
+                        if higherPrio (bestVal, cur) then
+                          (DynArray.update (heap, i, bestVal);
+                           DynArray.update (heap, bestIdx, cur);
+                           siftDown bestIdx)
+                        else ()
+                      end
+                  end
+              in
+                if nSz > 0 then (DynArray.update (heap, 0, last); siftDown 0) else ();
+                SOME top
+              end
+          end
 
         fun placeVertex (u : int, atLeft : bool) =
           let
@@ -268,15 +391,34 @@ struct
               else
                 let val r = !rightIdx
                 in rightIdx := r + 1; Array.update (deq, r, u); r end
+            val odU = Int.max (0, Array.sub (unplacedNbrs, u))
           in
             Array.update (placed, u, true);
             Array.update (pos, u, p);
+            if odU > 0 then (bitAdd (p, odU); totOpenRef := !totOpenRef + odU) else ();
             List.app (fn v =>
               if not (Array.sub (placed, v)) then
-                (Array.update (placedNbrs, v, Array.sub (placedNbrs, v) + 1);
-                 Array.update (unplacedNbrs, v, Array.sub (unplacedNbrs, v) - 1))
+                let
+                  val pn' = Array.sub (placedNbrs, v) + 1
+                  val un' = Array.sub (unplacedNbrs, v) - 1
+                in
+                  Array.update (placedNbrs, v, pn');
+                  Array.update (unplacedNbrs, v, un');
+                  heapPush (pn', un', v)
+                end
               else
-                Array.update (unplacedNbrs, v, Array.sub (unplacedNbrs, v) - 1))
+                let
+                  val oldOd = Int.max (0, Array.sub (unplacedNbrs, v))
+                  val un' = Array.sub (unplacedNbrs, v) - 1
+                  val newOd = Int.max (0, un')
+                  val delta = newOd - oldOd
+                in
+                  Array.update (unplacedNbrs, v, un');
+                  if delta <> 0 then
+                    (bitAdd (Array.sub (pos, v), delta);
+                     totOpenRef := !totOpenRef + delta)
+                  else ()
+                end)
               (Array.sub (adj, u))
           end
 
@@ -294,60 +436,41 @@ struct
               best (0, 0, ~1)
             end
 
+        val () =
+          let
+            fun initHeap i =
+              if i >= k then ()
+              else (if i <> seedU then heapPush (0, Array.sub (unplacedNbrs, i), i) else ();
+                    initHeap (i + 1))
+          in initHeap 0 end
+
         val () = placeVertex (seedU, false)
 
         fun pickNext () : int option =
-          let
-            fun scan (i, bestU, bestPN, bestUN) =
-              if i >= k then bestU
-              else if Array.sub (placed, i) then scan (i + 1, bestU, bestPN, bestUN)
-              else
-                let
-                  val pn = Array.sub (placedNbrs, i)
-                  val un = Array.sub (unplacedNbrs, i)
-                  val better =
-                    case bestU of
-                      NONE => true
-                    | SOME _ =>
-                        pn > bestPN orelse (pn = bestPN andalso un < bestUN)
-                in
-                  if better then scan (i + 1, SOME i, pn, un)
-                  else scan (i + 1, bestU, bestPN, bestUN)
-                end
-          in
-            scan (0, NONE, ~1, 0)
-          end
+          case heapPop () of
+            NONE => NONE
+          | SOME (pn, un, v) =>
+              if Array.sub (placed, v)
+                 orelse pn <> Array.sub (placedNbrs, v)
+                 orelse un <> Array.sub (unplacedNbrs, v)
+              then pickNext ()
+              else SOME v
 
         fun chooseLeft (u : int) : bool =
           let
-            val l = !leftIdx
-            val r = !rightIdx
-            val len = r - l
+            val len = !rightIdx - !leftIdx
           in
             if len <= 1 then false
             else
               let
-                (* Prefix sum of open degrees across placed positions l .. r-1 *)
-                val prefOpen = Array.array (len + 1, 0)
-                fun buildPref idx =
-                  if idx >= len then ()
-                  else
-                    let val w = Array.sub (deq, l + idx)
-                        val od = Int.max (0, Array.sub (unplacedNbrs, w))
-                    in Array.update (prefOpen, idx + 1, Array.sub (prefOpen, idx) + od);
-                       buildPref (idx + 1)
-                    end
-                val () = buildPref 0
-                val totOpen = Array.sub (prefOpen, len)
+                val totOpen = !totOpenRef
                 fun sumCross (nbr :: rest, cLeft, cRight) =
                       if not (Array.sub (placed, nbr)) then sumCross (rest, cLeft, cRight)
                       else
                         let
-                          val relP = Array.sub (pos, nbr) - l
-                          val leftOpen = Array.sub (prefOpen, relP)
-                          val openAtNbr = Int.max (0, Array.sub (unplacedNbrs, nbr))
-                          val rightOpen = totOpen - Array.sub (prefOpen, relP + 1)
-                          val _ = openAtNbr
+                          val p = Array.sub (pos, nbr)
+                          val leftOpen = bitSum (p - 1)
+                          val rightOpen = totOpen - bitSum p
                         in
                           sumCross (rest, cLeft + leftOpen, cRight + rightOpen)
                         end
@@ -382,26 +505,19 @@ struct
         (* Count crossings delta when swapping adjacent u (before w) to (w before u)
            where rankArr assigns 0..k-3 clockwise after w. *)
         fun countInversions (xs : int list, ys : int list) : int * int =
-          (* xs and ys are sorted ascending. Count (x > y) and (x < y). *)
+          (* xs and ys are strictly ascending. Count pairs (x > y) and (x < y) in O(|xs| + |ys|). *)
           let
-            val nX = List.length xs
-            val nY = List.length ys
-            fun go ([], _, gt, lt) = (gt, lt)
-              | go (_, [], gt, lt) = (gt, lt)
-              | go (xs' as (x :: xr), ys' as (y :: yr), gt, lt) =
-                  let
-                    val remX = List.length xs'
-                    val remY = List.length ys'
-                  in
-                    if x < y then go (xr, ys', gt, lt + remY)
-                    else if x > y then go (xs', yr, gt + remX, lt)
-                    else
-                      (* Equal rank: common neighbor (u, z) and (w, z) never cross *)
-                      go (xr, yr, gt, lt)
-                  end
-            val _ = (nX, nY)
+            fun go ([], _, _, _, gt, lt) = (gt, lt)
+              | go (_, [], _, _, gt, lt) = (gt, lt)
+              | go (xs' as (x :: xr), ys' as (y :: yr), remX, remY, gt, lt) =
+                  if x < y then go (xr, ys', remX - 1, remY, gt, lt + remY)
+                  else if x > y then go (xs', yr, remX, remY - 1, gt + remX, lt)
+                  else
+                    (* Common neighbor rank x = y: (x, y) does not cross, while
+                       all remaining xr > y and x < all remaining yr. *)
+                    go (xr, yr, remX - 1, remY - 1, gt + (remX - 1), lt + (remY - 1))
           in
-            go (xs, ys, 0, 0)
+            go (xs, ys, List.length xs, List.length ys, 0, 0)
           end
 
         fun siftVertex u =
@@ -506,19 +622,19 @@ struct
   (* ---- Ring geometry helpers ---- *)
 
   fun ringRadiusForNodes (opts : options, sizes : G.size list) : real =
-    let
-      val k = List.length sizes
-    in
-      if k <= 1 then 0.0
-      else if k = 2 then
+    case sizes of
+      [] => 0.0
+    | [_] => 0.0
+    | [s0, s1] =>
         let
-          val d0 = nodeDiam (List.nth (sizes, 0))
-          val d1 = nodeDiam (List.nth (sizes, 1))
+          val d0 = nodeDiam s0
+          val d1 = nodeDiam s1
         in
           Real.max (#minRadiusPt opts, 0.5 * (d0 + d1 + #nodeSepPt opts))
         end
-      else
+    | _ =>
         let
+          val k = List.length sizes
           val sep = #nodeSepPt opts
           val sumArc = List.foldl (fn (sz, acc) => acc + nodeDiam sz + sep) 0.0 sizes
           val rMin = sumArc / (2.0 * Math.pi)
@@ -527,7 +643,6 @@ struct
         in
           Real.max (#minRadiusPt opts, Real.max (rMin, rChord))
         end
-    end
 
   fun layoutWithResult (opts : options) (g : ('n, 'e) Graph.t) : result =
     let
@@ -579,37 +694,50 @@ struct
 
           val startRad = #startAngleDeg opts * Math.pi / 180.0
           val dirSign = if #clockwise opts then 1.0 else ~1.0
+          val effSiftRounds = Int.min (#siftRounds opts, #maxIterations (#limits opts))
+          val sharedLocalMap = Array.array (n, ~1)
+
+          val compEdgeLists = Array.array (numWcc, ([] : (int * int) list))
+          val () =
+            if not useCirco then
+              let
+                fun partEdges ei =
+                  if ei >= m then ()
+                  else
+                    let
+                      val (su, dv) = GraphCsr.edgeEndpoints (csr, ei)
+                    in
+                      if su <> dv then
+                        let val c = Vector.sub (nodeComp, su)
+                        in Array.update (compEdgeLists, c, (su, dv) :: Array.sub (compEdgeLists, c)) end
+                      else ();
+                      partEdges (ei + 1)
+                    end
+              in partEdges 0 end
+            else ()
 
           fun placeSingleComponent (compNodes : int list, cid : int) =
             let
               val k = List.length compNodes
               val compVec = Vector.fromList compNodes
-              val localMap = Array.array (n, ~1)
-              val () = Vector.appi (fn (li, u) => Array.update (localMap, u, li)) compVec
+              val () = Vector.appi (fn (li, u) => Array.update (sharedLocalMap, u, li)) compVec
               val localEdges =
-                let
-                  fun collect (ei, acc) =
-                    if ei >= m then acc
-                    else
-                      let
-                        val (su, dv) = GraphCsr.edgeEndpoints (csr, ei)
-                        val lu = Array.sub (localMap, su)
-                        val lv = Array.sub (localMap, dv)
-                      in
-                        if lu <> ~1 andalso lv <> ~1 andalso lu <> lv then
-                          collect (ei + 1, (lu, lv) :: acc)
-                        else collect (ei + 1, acc)
-                      end
-                in
-                  collect (0, [])
-                end
+                List.mapPartial (fn (su, dv) =>
+                  let
+                    val lu = Array.sub (sharedLocalMap, su)
+                    val lv = Array.sub (sharedLocalMap, dv)
+                  in
+                    if lu <> ~1 andalso lv <> ~1 andalso lu <> lv then SOME (lu, lv)
+                    else NONE
+                  end) (Array.sub (compEdgeLists, cid))
               val seedLocal =
                 case #root opts of
                   SOME r =>
                     let val rd = nodeToDense r
-                    in Array.sub (localMap, rd) end
+                    in Array.sub (sharedLocalMap, rd) end
                 | NONE => ~1
-              val ordLocal = orderLocalVertices (#orderMethod opts, #siftRounds opts, k, localEdges, seedLocal)
+              val () = Vector.app (fn u => Array.update (sharedLocalMap, u, ~1)) compVec
+              val ordLocal = orderLocalVertices (#orderMethod opts, effSiftRounds, k, localEdges, seedLocal)
               val ordDense = List.map (fn li => Vector.sub (compVec, li)) ordLocal
               val ordNids = List.map (fn u => Vector.sub (denseToNode, u)) ordDense
               val () = ringsListRef := ordNids :: !ringsListRef
@@ -665,26 +793,26 @@ struct
                   val bNodes = getBlockNodes bIdx
                   val k = List.length bNodes
                   val bVec = Vector.fromList bNodes
-                  val lMap = Array.array (n, ~1)
-                  val () = Vector.appi (fn (li, u) => Array.update (lMap, u, li)) bVec
+                  val () = Vector.appi (fn (li, u) => Array.update (sharedLocalMap, u, li)) bVec
                   val bEdges =
                     List.mapPartial (fn eid =>
                       let
                         val (su, dv) = GraphCsr.edgeEndpoints (csr, eid)
-                        val lu = Array.sub (lMap, su)
-                        val lv = Array.sub (lMap, dv)
+                        val lu = Array.sub (sharedLocalMap, su)
+                        val lv = Array.sub (sharedLocalMap, dv)
                       in
                         if lu <> ~1 andalso lv <> ~1 andalso lu <> lv then SOME (lu, lv)
                         else NONE
                       end) (#edges (Vector.sub (blocks, bIdx)))
                   val seedL =
                     case anchorOpt of
-                      SOME u => Array.sub (lMap, u)
+                      SOME u => Array.sub (sharedLocalMap, u)
                     | NONE =>
                         (case #root opts of
-                           SOME r => Array.sub (lMap, nodeToDense r)
+                           SOME r => Array.sub (sharedLocalMap, nodeToDense r)
                          | NONE => ~1)
-                  val ordL = orderLocalVertices (#orderMethod opts, #siftRounds opts, k, bEdges, seedL)
+                  val () = Vector.app (fn u => Array.update (sharedLocalMap, u, ~1)) bVec
+                  val ordL = orderLocalVertices (#orderMethod opts, effSiftRounds, k, bEdges, seedL)
                   val ordD = List.map (fn li => Vector.sub (bVec, li)) ordL
                 in
                   case anchorOpt of
@@ -709,6 +837,9 @@ struct
               val blockCenterArr = Array.array (numT, G.origin)
               val blockInwardAng = Array.array (numT, 0.0)
               val cutOutwardAng = Array.array (numT, 0.0)
+              val treeSeen = Array.array (numT, false)
+              val nodeSlotAng = Array.array (n, 0.0)
+              val nodeSlotStamp = Array.array (n, ~1)
 
               fun processBcComponent (seedTreeIdx : int) =
                 let
@@ -770,7 +901,6 @@ struct
 
                   (* Build BFS tree from rootT *)
                   val bfsT = DynArray.new (numCompT, 0)
-                  val treeSeen = Array.array (numT, false)
                   val () = Array.update (treeSeen, rootT, true)
                   val () = DynArray.push (bfsT, rootT)
                   val () =
@@ -881,14 +1011,14 @@ struct
                                    val ordNids = List.map (fn u => Vector.sub (denseToNode, u)) ord
                                    val () = ringsListRef := ordNids :: !ringsListRef
 
-                                   (* Map vertex -> slot angle on this ring *)
-                                   val slotAng = ref ([] : (int * real) list)
+                                   (* Record vertex -> slot angle on this ring in O(1) *)
                                    fun placeRing (idx, []) = ()
                                      | placeRing (idx, u :: rest) =
                                          let
                                            val ang = a0 + Real.fromInt idx * step
                                          in
-                                           slotAng := (u, ang) :: !slotAng;
+                                           Array.update (nodeSlotAng, u, ang);
+                                           Array.update (nodeSlotStamp, u, rid);
                                            if not (Array.sub (placedNode, u)) then
                                              (Array.update (placedNode, u, true);
                                               Array.update (posX, u, #x ctr + r * Math.cos ang);
@@ -906,9 +1036,9 @@ struct
                                        GraphTraverse.CutNode cu =>
                                          let
                                            val ang =
-                                             case List.find (fn (u, _) => u = cu) (!slotAng) of
-                                               SOME (_, a) => a
-                                             | NONE => a0
+                                             if Array.sub (nodeSlotStamp, cu) = rid then
+                                               Array.sub (nodeSlotAng, cu)
+                                             else a0
                                          in
                                            Array.update (cutOutwardAng, ct, ang)
                                          end
@@ -1160,8 +1290,7 @@ struct
                         let
                           val ctr = Array.sub (nodeRingCenter, su)
                           val mid = G.lerpPt 0.5 (pStart, pEnd)
-                          val pull = if #edgeRouting opts = RouteCurvedArc then 0.28 else 0.45
-                          val ctrl = G.lerpPt pull (mid, ctr)
+                          val ctrl = G.lerpPt 0.28 (mid, ctr)
                           val cStart = GraphShape.clipSegmentToShape {
                             shape = #shape sng, box = #box sng, insidePt = sc, outsidePt = ctrl
                           }

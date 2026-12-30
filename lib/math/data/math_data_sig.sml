@@ -1,9 +1,10 @@
-(* Bounded pure-SML loader for optional external mathematical data packages
-   (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),
-   supporting plain-text and bounded `.gz` files with zero hardcoded host paths.
+(* Bounded pure-SML loader for optional external PARI/GP math data packages.
 
-   Moved out of `lib/math/algebra` into `lib/math/data` so all core `lib/math/*`
-   libraries remain free of `lib/io` and `lib/compress` dependencies.
+   Supports `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, and
+   `nftables` in plain-text and pre-allocation bounded `.gz` formats with zero
+   hardcoded host paths. Moved out of `lib/math/algebra` into `lib/math/data` so
+   all core `lib/math/*` libraries remain free of `lib/io` and `lib/compress`
+   dependencies.
 
    Area: Mathematics
 

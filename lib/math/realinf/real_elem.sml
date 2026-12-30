@@ -37,6 +37,9 @@ struct
   fun workPrec (prec : int, extra : int) : int =
     Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.+ (guardBits prec, Int.max (0, extra))))
 
+  fun endpointPrec (wp : int, x : RealBall.t) : int =
+    Int.min (BigFloat.maxPrecBits, Int.max (wp, Int.+ (BigFloat.bitLength (RealBall.mid x), 64)))
+
   fun topBit (x : BigFloat.t) : IntInf.int option =
     case BigFloat.toManExp x of
       NONE => NONE
@@ -364,10 +367,21 @@ struct
           val mRem = RealBall.mid rem
         in
           if BigFloat.isZero mRem then
-            RealBall.addError (accExpm1, RealBall.rad rem)
+            let
+              val onePlusAcc = RealBall.add pw (RealBall.one, accExpm1)
+              val propErr = Mag.mul (ballMagUpper onePlusAcc, Mag.expm1 (RealBall.rad rem))
+            in
+              RealBall.addError (accExpm1, propErr)
+            end
           else
             case topBit mRem of
-              NONE => RealBall.addError (accExpm1, RealBall.rad rem)
+              NONE =>
+                let
+                  val onePlusAcc = RealBall.add pw (RealBall.one, accExpm1)
+                  val propErr = Mag.mul (ballMagUpper onePlusAcc, Mag.expm1 (RealBall.rad rem))
+                in
+                  RealBall.addError (accExpm1, propErr)
+                end
             | SOME top =>
                 let
                   val topI = IntInf.toInt (IntInf.max (IntInf.fromInt ~10000000, IntInf.min (z0, top)))
@@ -375,7 +389,7 @@ struct
                 in
                   if Int.>= (shiftBits, Int.+ (wp, 24)) then
                     let
-                      val remBound = Mag.mul (Mag.fromInt 2, ballMagUpper rem)
+                      val remBound = Mag.expm1 (ballMagUpper rem)
                       val onePlusAcc = RealBall.add pw (RealBall.one, accExpm1)
                       val propErr = Mag.mul (ballMagUpper onePlusAcc, remBound)
                     in
@@ -515,11 +529,12 @@ struct
                                        IntInf.~ (IntInf.fromInt sS))
       val sinBase = RealBall.mul wp (xBall, sinRatio)
       val nextSinNum = Mag.mul (Mag.fromIntInf pS, Mag.fromIntInf pNum2)
+      val twoN = IntInf.fromInt (Int.* (2, n))
       val nextSinDen = Mag.mul2Exp (Mag.mulLower (Mag.fromIntInfLower qS,
-                                                  Mag.fromInt (Int.* (Int.* (2, n), Int.+ (Int.* (2, n), 1)))),
+                                                  Mag.fromIntInfLower (IntInf.* (twoN, IntInf.+ (twoN, z1)))),
                                     IntInf.fromInt (Int.+ (sS, pDenShift2)))
       val sinTail0 = Mag.mul (xMag, Mag.divide (nextSinNum, nextSinDen))
-      val sinRatioN = Mag.divide (x2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 2), Int.+ (Int.* (2, n), 3))))
+      val sinRatioN = Mag.divide (x2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, z2), IntInf.+ (twoN, IntInf.fromInt 3))))
       val sinTail = Mag.divide (sinTail0, Mag.subLower (Mag.one, sinRatioN))
       val sinVal = RealBall.addError (sinBase, sinTail)
 
@@ -529,10 +544,10 @@ struct
       val cosM1Base = RealBall.neg (RealBall.mul wp (x2Ball, cosRatio))
       val nextCosNum = Mag.mul (Mag.fromIntInf pC, Mag.fromIntInf pNum2)
       val nextCosDen = Mag.mul2Exp (Mag.mulLower (Mag.fromIntInfLower qC,
-                                                  Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 1), Int.+ (Int.* (2, n), 2)))),
+                                                  Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, z1), IntInf.+ (twoN, z2)))),
                                     IntInf.fromInt (Int.+ (sC, pDenShift2)))
       val cosTail0 = Mag.mul (x2Mag, Mag.divide (nextCosNum, nextCosDen))
-      val cosRatioN = Mag.divide (x2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 3), Int.+ (Int.* (2, n), 4))))
+      val cosRatioN = Mag.divide (x2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, IntInf.fromInt 3), IntInf.+ (twoN, z4))))
       val cosTail = Mag.divide (cosTail0, Mag.subLower (Mag.one, cosRatioN))
       val cosM1Val = RealBall.addError (cosM1Base, cosTail)
     in
@@ -826,6 +841,10 @@ struct
         else RealBall.zero
       else if Mag.isInf rx then RealBall.indeterminate
       else if RealBall.isZero x then RealBall.one
+      else if BigFloat.gt (RealBall.upper 64 x, BigFloat.fromIntInf maxExpLim) then
+        RealBall.indeterminate
+      else if BigFloat.lt (RealBall.upper 64 x, BigFloat.fromIntInf (IntInf.~ maxExpLim)) then
+        RealBall.fromMidRad (BigFloat.zero, Mag.from2Exp (IntInf.~ maxExpLim))
       else
         case RealBall.floor x of
           SOME n =>
@@ -855,23 +874,19 @@ struct
             let
               val wp = workPrec (prec, 0)
             in
-              if BigFloat.gt (RealBall.upper 64 x, BigFloat.fromIntInf maxExpLim) then RealBall.indeterminate
-              else if BigFloat.lt (RealBall.upper 64 x, BigFloat.fromIntInf (IntInf.~ maxExpLim)) then
-                RealBall.fromMidRad (BigFloat.zero, Mag.from2Exp (IntInf.~ maxExpLim))
-              else
-                case topBit mx of
-                  SOME top =>
-                    if IntInf.compare (top, IntInf.fromInt 30) = GREATER then
-                      RealBall.indeterminate
-                    else
-                      let
-                        val k = BigFloat.roundInt mx
-                        val f = RealBall.sub wp (x, RealBall.fromIntInf k)
-                        val ef = exp wp (RealBall.mul wp (f, RealConst.ln2 wp))
-                      in
-                        RealBall.add prec (RealBall.mul2Exp (ef, k), RealBall.zero)
-                      end
-                | NONE => RealBall.add prec (exp wp (RealBall.mul wp (x, RealConst.ln2 wp)), RealBall.zero)
+              case topBit mx of
+                SOME top =>
+                  if IntInf.compare (top, IntInf.fromInt 30) = GREATER then
+                    RealBall.indeterminate
+                  else
+                    let
+                      val k = BigFloat.roundInt mx
+                      val f = RealBall.sub wp (x, RealBall.fromIntInf k)
+                      val ef = exp wp (RealBall.mul wp (f, RealConst.ln2 wp))
+                    in
+                      RealBall.add prec (RealBall.mul2Exp (ef, k), RealBall.zero)
+                    end
+              | NONE => RealBall.add prec (exp wp (RealBall.mul wp (x, RealConst.ln2 wp)), RealBall.zero)
             end
     end
 
@@ -897,7 +912,13 @@ struct
             RealBall.fromMidRad (BigFloat.zero, Mag.from2Exp (IntInf.~ maxExpLim))
           else
             let
-              val extra = case topBit mx of SOME t => Int.max (0, IntInf.toInt t) | NONE => 0
+              val extra =
+                case topBit mx of
+                  SOME t =>
+                    if IntInf.compare (t, z0) <> GREATER then 0
+                    else if IntInf.compare (t, IntInf.fromInt 32) = GREATER then 32
+                    else IntInf.toInt t
+                | NONE => 0
               val wp = workPrec (prec, Int.+ (extra, 4))
             in
               exp prec (RealBall.mul wp (x, RealConst.ln10 wp))
@@ -1298,7 +1319,10 @@ struct
           val lnx = ln wp0 x
           val extra =
             case topBit (BigFloat.mul (64, BigFloat.ToNearestEven, RealBall.mid y, RealBall.mid lnx)) of
-              SOME t => Int.max (0, Int.min (2000, IntInf.toInt t))
+              SOME t =>
+                if IntInf.compare (t, z0) <> GREATER then 0
+                else if IntInf.compare (t, IntInf.fromInt 2000) = GREATER then 2000
+                else IntInf.toInt t
             | NONE => 0
           val wp = workPrec (prec, extra)
         in
@@ -1340,11 +1364,12 @@ struct
                 val cPoly = polyCosM1Series (wp, u2, n)
                 val s0 = RealBall.mul wp (u, sPoly)
                 val cm1_0 = RealBall.mul wp (u2, cPoly)
-                val sRatio = Mag.divide (u2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 2), Int.+ (Int.* (2, n), 3))))
+                val twoN = IntInf.fromInt (Int.* (2, n))
+                val sRatio = Mag.divide (u2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, z2), IntInf.+ (twoN, IntInf.fromInt 3))))
                 val sTail = Mag.divide (Mag.divide (Mag.pow (uMag, Int.+ (Int.* (2, n), 1)),
                                                     factMagLower (Int.+ (Int.* (2, n), 1))),
                                         Mag.subLower (Mag.one, sRatio))
-                val cRatio = Mag.divide (u2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 3), Int.+ (Int.* (2, n), 4))))
+                val cRatio = Mag.divide (u2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, IntInf.fromInt 3), IntInf.+ (twoN, z4))))
                 val cTail = Mag.divide (Mag.divide (Mag.pow (uMag, Int.+ (Int.* (2, n), 2)),
                                                     factMagLower (Int.+ (Int.* (2, n), 2))),
                                         Mag.subLower (Mag.one, cRatio))
@@ -1449,9 +1474,18 @@ struct
           val (sHi, cHi) = sinCos wp hi
           val tLo = RealBall.divide wp (sLo, cLo)
           val tHi = RealBall.divide wp (sHi, cHi)
+          val sameSign =
+            (RealBall.isPositive c andalso RealBall.isPositive cLo andalso RealBall.isPositive cHi) orelse
+            (RealBall.isNegative c andalso RealBall.isNegative cLo andalso RealBall.isNegative cHi)
         in
-          if RealBall.isFinite tLo andalso RealBall.isFinite tHi then
-            RealBall.fromInterval prec (RealBall.lower wp tLo, RealBall.upper wp tHi)
+          if sameSign andalso RealBall.isFinite tLo andalso RealBall.isFinite tHi then
+            let
+              val a = RealBall.lower wp tLo
+              val b = RealBall.upper wp tHi
+            in
+              if BigFloat.le (a, b) then RealBall.fromInterval prec (a, b)
+              else RealBall.divide prec (s, c)
+            end
           else RealBall.divide prec (s, c)
         end
       else RealBall.divide prec (s, c)
@@ -1473,9 +1507,18 @@ struct
           val (sHi, cHi) = sinCos wp hi
           val c1 = RealBall.divide wp (cHi, sHi)
           val c2 = RealBall.divide wp (cLo, sLo)
+          val sameSign =
+            (RealBall.isPositive s andalso RealBall.isPositive sLo andalso RealBall.isPositive sHi) orelse
+            (RealBall.isNegative s andalso RealBall.isNegative sLo andalso RealBall.isNegative sHi)
         in
-          if RealBall.isFinite c1 andalso RealBall.isFinite c2 then
-            RealBall.fromInterval prec (RealBall.lower wp c1, RealBall.upper wp c2)
+          if sameSign andalso RealBall.isFinite c1 andalso RealBall.isFinite c2 then
+            let
+              val a = RealBall.lower wp c1
+              val b = RealBall.upper wp c2
+            in
+              if BigFloat.le (a, b) then RealBall.fromInterval prec (a, b)
+              else RealBall.divide prec (c, s)
+            end
           else RealBall.divide prec (c, s)
         end
       else RealBall.divide prec (c, s)
@@ -1604,7 +1647,8 @@ struct
               val bitsPerTerm = Int.max (3, Int.* (2, xShift))
               val n = Int.max (2, Int.+ (Int.quot (Int.+ (wp, 24), bitsPerTerm), 3))
               val poly = polySinSeries (wp, x2, n)
-              val ratio = Mag.divide (x2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 2), Int.+ (Int.* (2, n), 3))))
+              val twoN = IntInf.fromInt (Int.* (2, n))
+              val ratio = Mag.divide (x2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, z2), IntInf.+ (twoN, IntInf.fromInt 3))))
               val tail = Mag.divide (Mag.divide (Mag.pow (xMag, Int.* (2, n)),
                                                  factMagLower (Int.+ (Int.* (2, n), 1))),
                                      Mag.subLower (Mag.one, ratio))
@@ -1784,7 +1828,7 @@ struct
             let
               val aM = atanExact (wp, mx)
               val xLo = ballAbsLower x
-              val denLo = Mag.max (Mag.one, Mag.sqr xLo)
+              val denLo = Mag.max (Mag.one, Mag.mulLower (xLo, xLo))
               val prop = Mag.divide (rx, denLo)
             in
               RealBall.add prec (RealBall.addError (aM, prop), RealBall.zero)
@@ -1834,8 +1878,9 @@ struct
             RealBall.add prec (asinExact (wp, RealBall.mid x), RealBall.zero)
           else
             let
-              val lo = BigFloat.max (BigFloat.negOne, RealBall.lower wp x)
-              val hi = BigFloat.min (BigFloat.one, RealBall.upper wp x)
+              val pEnd = endpointPrec (wp, x)
+              val lo = BigFloat.max (BigFloat.negOne, RealBall.lower pEnd x)
+              val hi = BigFloat.min (BigFloat.one, RealBall.upper pEnd x)
               val aLo = asinExact (wp, lo)
               val aHi = asinExact (wp, hi)
             in
@@ -1889,8 +1934,9 @@ struct
             RealBall.add prec (acosExact (wp, RealBall.mid x), RealBall.zero)
           else
             let
-              val lo = BigFloat.max (BigFloat.negOne, RealBall.lower wp x)
-              val hi = BigFloat.min (BigFloat.one, RealBall.upper wp x)
+              val pEnd = endpointPrec (wp, x)
+              val lo = BigFloat.max (BigFloat.negOne, RealBall.lower pEnd x)
+              val hi = BigFloat.min (BigFloat.one, RealBall.upper pEnd x)
               val aLo = acosExact (wp, hi)
               val aHi = acosExact (wp, lo)
             in
@@ -2012,8 +2058,9 @@ struct
               RealBall.add prec (asecExact (wp, mx), RealBall.zero)
             else
               let
-                val lo = BigFloat.max (BigFloat.one, RealBall.lower wp x)
-                val hi = RealBall.upper wp x
+                val pEnd = endpointPrec (wp, x)
+                val lo = BigFloat.max (BigFloat.one, RealBall.lower pEnd x)
+                val hi = RealBall.upper pEnd x
                 val rLo = asecExact (wp, lo)
                 val rHi = asecExact (wp, hi)
               in
@@ -2344,7 +2391,8 @@ struct
           if IntInf.compare (top, IntInf.fromInt (Int.+ (Int.quot (wp, 2), 16))) = GREATER then
             let
               val ln2x = ln wp (RealBall.mul2Exp (RealBall.fromBigFloat mx, z1))
-              val err = Mag.inv (Mag.mul2Exp (Mag.sqr (BigFloat.magLower mx), z2))
+              val xLo = BigFloat.magLower mx
+              val err = Mag.inv (Mag.mul2Exp (Mag.mulLower (xLo, xLo), z2))
             in
               RealBall.addError (ln2x, err)
             end
@@ -2395,7 +2443,7 @@ struct
             let
               val aM = asinhExact (wp, mx)
               val xLo = ballAbsLower x
-              val denLo = Mag.sqrtLower (Mag.add (Mag.one, Mag.sqr xLo))
+              val denLo = Mag.max (Mag.one, xLo)
               val prop = Mag.divide (rx, denLo)
             in
               RealBall.add prec (RealBall.addError (aM, prop), RealBall.zero)
@@ -2413,7 +2461,7 @@ struct
             let
               val ln2u = ln wp (RealBall.mul2Exp (RealBall.fromBigFloat u, z1))
               val loMag = Mag.subLower (BigFloat.magLower u, Mag.one)
-              val err = Mag.inv (Mag.mul2Exp (Mag.sqr loMag, z1))
+              val err = Mag.inv (Mag.mul2Exp (Mag.mulLower (loMag, loMag), z1))
             in
               RealBall.addError (ln2u, err)
             end
@@ -2449,8 +2497,9 @@ struct
             RealBall.add prec (acoshExact (wp, mx), RealBall.zero)
           else
             let
-              val lo = BigFloat.max (BigFloat.one, RealBall.lower wp x)
-              val hi = RealBall.upper wp x
+              val pEnd = endpointPrec (wp, x)
+              val lo = BigFloat.max (BigFloat.one, RealBall.lower pEnd x)
+              val hi = RealBall.upper pEnd x
               val aLo = acoshExact (wp, lo)
               val aHi = acoshExact (wp, hi)
             in
@@ -2497,8 +2546,9 @@ struct
             RealBall.add prec (atanhExact (wp, RealBall.mid x), RealBall.zero)
           else
             let
-              val lo = RealBall.lower wp x
-              val hi = RealBall.upper wp x
+              val pEnd = endpointPrec (wp, x)
+              val lo = RealBall.lower pEnd x
+              val hi = RealBall.upper pEnd x
               val aLo = atanhExact (wp, lo)
               val aHi = atanhExact (wp, hi)
             in
@@ -2527,8 +2577,9 @@ struct
               atanh prec (RealBall.inv wp x)
             else
               let
-                val lo = RealBall.lower wp x
-                val hi = RealBall.upper wp x
+                val pEnd = endpointPrec (wp, x)
+                val lo = RealBall.lower pEnd x
+                val hi = RealBall.upper pEnd x
                 fun evalPos u =
                   let
                     val pSub = Int.min (BigFloat.maxPrecBits, Int.max (wp, Int.+ (BigFloat.bitLength u, 64)))
@@ -2581,8 +2632,9 @@ struct
             RealBall.add prec (asechExact (wp, RealBall.mid x), RealBall.zero)
           else
             let
-              val lo = RealBall.lower wp x
-              val hi = BigFloat.min (BigFloat.one, RealBall.upper wp x)
+              val pEnd = endpointPrec (wp, x)
+              val lo = RealBall.lower pEnd x
+              val hi = BigFloat.min (BigFloat.one, RealBall.upper pEnd x)
               val rLo = asechExact (wp, hi)
               val rHi = asechExact (wp, lo)
             in

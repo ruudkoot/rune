@@ -259,7 +259,110 @@ struct
       check ("schemeless reference authority",
              res ("sub/file.xml", "//other/a/../b") = "//other/b");
       check ("schemeless base with authority and empty path",
-             res ("//host", "b") = "//host/b")
+             res ("//host", "b") = "//host/b");
+      check ("schemeless base + schemed reference normalizes dot segments",
+             res ("sub/file.xml", "https://cdn.example/a/../b") = "https://cdn.example/b");
+      check ("schemeless relative colon guard prevents scheme hijacking",
+             let
+               val u1 = Uri.resolveSchemeless {base = parse "", reference = parse "./foo:bar"}
+               val u2 = Uri.resolveSchemeless {base = parse "", reference = parse "./1:2"}
+             in
+               Uri.toString u1 = "./foo:bar"
+               andalso #scheme (Uri.components u1) = NONE
+               andalso Uri.toString u2 = "./1:2"
+               andalso Uri.isValid (Uri.Rfc3986, Uri.toString u2)
+             end)
+    end
+
+  fun securityAndEdgeCaseChecks () =
+    let
+      val parse86 = fn s => Uri.parse (Uri.Rfc3986, s)
+      val parse87 = fn s => Uri.parse (Uri.Rfc3987, s)
+      (* Authority confusion via RFC 3986 Errata 4547: authority-less path starting with "//" *)
+      val r1 = Uri.resolve {base = parse86 "http:a/b", reference = parse86 "/.//evil.com/path"}
+      val r1Reparsed = parse86 (Uri.toString r1)
+      val r2 = Uri.resolve {base = parse86 "http://a/", reference = parse86 "foo:/.//evil.com"}
+      val r2Reparsed = parse86 (Uri.toString r2)
+      (* Empty path + query / empty fragment edge cases *)
+      val rQueryEmpty = Uri.resolve {base = parse86 "http://a", reference = parse86 "?y"}
+      val rPathEmpty = Uri.resolve {base = parse86 "http://a", reference = parse86 "g"}
+      val rEmptyFrag = Uri.resolve {base = parse86 "http://a/b?q#f", reference = parse86 "#"}
+      (* RFC 3986 section 5.2.4 classic dot-segment example *)
+      val rMidDots = Uri.resolve {base = parse86 "http://a/", reference = parse86 "a/b/c/./../../g"}
+      (* O(n) dot-segment removal on large path *)
+      val manySegs = String.concat (List.tabulate (2000, fn _ => "/a/..")) ^ "/end"
+      val rMany = Uri.resolve {base = parse86 "http://a/", reference = parse86 manySegs}
+      (* UTS #46 fullwidth authority injection defense in uriToDisplayIri *)
+      val fwSlash = parse87 "https://evil.com\239\188\143good.com/path"
+      val fwSlashDisp = Uri.uriToDisplayIri fwSlash
+      val fwAt = parse87 "https://good.com\239\188\160evil.com/path"
+      val fwAtDisp = Uri.uriToDisplayIri fwAt
+      val fwColon = parse87 "https://evil.com\239\188\15480/path"
+      val fwColonDisp = Uri.uriToDisplayIri fwColon
+      (* Overlong hostname (> 4096 bytes) must not vanish in uriToDisplayIri *)
+      val longHost = CharVector.tabulate (4200, fn _ => #"a")
+      val longUri = parse86 ("https://" ^ longHost ^ "/ok")
+      val longDisp = Uri.uriToDisplayIri longUri
+      (* Relativize edge cases: query drop, dot-colon first seg, double slash, unnormalized base, empty base path *)
+      val relCases = [
+        ("http://a/b/c?q=1", "http://a/b/c",         "c"),
+        ("http://a/b/?q=1",  "http://a/b/",          "./"),
+        ("http://a/b/c",     "http://a/b/.foo:bar",  "./.foo:bar"),
+        ("http://a/b/c",     "http://a/b//d",        ".//d"),
+        ("http://a/b/../c",  "http://a/b/d",         "http://a/b/d"),
+        ("http://a",         "http://a/x/y",         "x/y")
+      ]
+      (* Unnormalized dot target: relativize falls back to target (since RFC 3986 resolve normalizes dot segments) *)
+      val dotTargetRel = Uri.relativize {base = parse86 "http://a/b/c", target = parse86 "http://a/b/."}
+      val dotTargetRes = Uri.resolve {base = parse86 "http://a/b/c", reference = dotTargetRel}
+    in
+      check ("backslash open-redirect authority rejected",
+             not (Uri.isValid (Uri.Rfc3986, "http://evil.com\\@good.com")));
+      check ("control characters rejected in URI",
+             not (Uri.isValid (Uri.Rfc3986, "http://example.org/a\r\nb"))
+             andalso not (Uri.isValid (Uri.Rfc3986, "http://example.org/a\000b"))
+             andalso not (Uri.isValid (Uri.Rfc3986, "http://example.org/\t")));
+      check ("multiple @ in authority rejected",
+             not (Uri.isValid (Uri.Rfc3986, "http://a@b@c/")));
+      check ("authority-less path cannot turn into authority on resolve",
+             #authority (Uri.components r1) = NONE
+             andalso Uri.toString r1 = "http:/.//evil.com/path"
+             andalso #authority (Uri.components r1Reparsed) = NONE
+             andalso #path (Uri.components r1Reparsed) = "/.//evil.com/path");
+      check ("schemed reference with authority-less //. path guarded",
+             #authority (Uri.components r2) = NONE
+             andalso Uri.toString r2 = "foo:/.//evil.com"
+             andalso #authority (Uri.components r2Reparsed) = NONE);
+      check ("query on empty path, path on empty base path, empty fragment preserved",
+             Uri.toString rQueryEmpty = "http://a?y"
+             andalso Uri.toString rPathEmpty = "http://a/g"
+             andalso Uri.toString rEmptyFrag = "http://a/b?q#");
+      check ("a/b/c/./../../g resolves to /a/g",
+             Uri.toString rMidDots = "http://a/a/g");
+      check ("O(n) removeDotSegments handles thousands of dot segments",
+             Uri.toString rMany = "http://a/end");
+      check ("uriToDisplayIri blocks fullwidth slash/at/colon authority injection",
+             Uri.toString fwSlashDisp = Uri.toString fwSlash
+             andalso Uri.components (parse87 (Uri.toString fwSlashDisp)) = Uri.components fwSlashDisp
+             andalso Uri.toString fwAtDisp = Uri.toString fwAt
+             andalso Uri.toString fwColonDisp = Uri.toString fwColon);
+      check ("uriToDisplayIri preserves overlong host > 4096 bytes",
+             Uri.toString longDisp = Uri.toString longUri
+             andalso #authority (Uri.components longDisp) = SOME longHost);
+      List.app (fn (bStr, tStr, expStr) =>
+        let
+          val b = parse86 bStr
+          val t = parse86 tStr
+          val rel = Uri.relativize {base = b, target = t}
+          val back = Uri.resolve {base = b, reference = rel}
+        in
+          Expect.eq (fn s => s) ("relativize " ^ bStr ^ " -> " ^ tStr, expStr, fn () => Uri.toString rel);
+          Expect.eq (fn s => s) ("relativize round-trip " ^ tStr, tStr, fn () => Uri.toString back);
+          check ("relativize output parses validly: " ^ expStr, Uri.isValid (Uri.Rfc3986, Uri.toString rel))
+        end) relCases;
+      check ("relativize falls back to unnormalized dot target while resolve normalizes per RFC 3986",
+             Uri.toString dotTargetRel = "http://a/b/."
+             andalso Uri.toString dotTargetRes = "http://a/b/")
     end
 
   val tests =
@@ -269,7 +372,8 @@ struct
        Test.it "rfc3987-iri" iriChecks,
        Test.it "percent-encoding" percentCodingChecks,
        Test.it "authority-and-idna" authorityAndIdnaChecks,
-       Test.it "resolve-schemeless" resolveSchemelessChecks]
+       Test.it "resolve-schemeless" resolveSchemelessChecks,
+       Test.it "security-and-edge-cases" securityAndEdgeCaseChecks]
 end
 
 structure UriSuiteMain = Main (struct val name = "uri/suite" val tests = UriSuite.tests end)

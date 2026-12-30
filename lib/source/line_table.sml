@@ -21,7 +21,7 @@ struct
             if c = #"\n" then
               scan (i + 1, (i + 1) :: acc)
             else if c = #"\r" then
-              if i + 1 < n andalso String.sub (src, i + 1) = #"\n" then
+              if i < n - 1 andalso String.sub (src, i + 1) = #"\n" then
                 scan (i + 2, (i + 2) :: acc)
               else
                 scan (i + 1, (i + 1) :: acc)
@@ -47,7 +47,7 @@ struct
         if lo >= hi then lo
         else
           let
-            val mid = lo + (hi - lo + 1) div 2
+            val mid = hi - (hi - lo) div 2
           in
             if Vector.sub (starts, mid) <= off then search (mid, hi)
             else search (lo, mid - 1)
@@ -75,7 +75,7 @@ struct
             val (_, w) = Utf8.next (src, i)
             val next = i + w
           in
-            if next >= toIdx then k + 1
+            if next > toIdx then k
             else go (next, k + 1)
           end
     in
@@ -109,16 +109,55 @@ struct
   fun hexDigit (n : int) : char =
     if n < 10 then Char.chr (48 + n) else Char.chr (87 + n)
 
+  fun hexByte (code : int) : string =
+    "\\x" ^ String.implode [hexDigit (code div 16), hexDigit (code mod 16)] ^ ";"
+
+  fun isC1Second (b : int) : bool = b >= 128 andalso b <= 159
+
+  fun hasControl (s : string) : bool =
+    let
+      val n = String.size s
+      fun go i =
+        if i >= n then false
+        else
+          let
+            val code = Char.ord (String.sub (s, i))
+          in
+            if code < 32 orelse code = 127 then true
+            else if code = 194 andalso i < n - 1 andalso isC1Second (Char.ord (String.sub (s, i + 1))) then true
+            else go (i + 1)
+          end
+    in
+      go 0
+    end
+
   fun escapeFileName (name : string) : string =
-    String.translate
-      (fn c =>
-        let
-          val code = Char.ord c
-        in
-          if code < 32 orelse code = 127 then
-            "\\x" ^ String.implode [hexDigit (code div 16), hexDigit (code mod 16)] ^ ";"
+    if not (hasControl name) then name
+    else
+      let
+        val n = String.size name
+        fun flush (segStart, i, acc) =
+          if i > segStart then String.substring (name, segStart, i - segStart) :: acc
+          else acc
+        fun go (i, segStart, acc) =
+          if i >= n then
+            String.concat (List.rev (flush (segStart, n, acc)))
           else
-            String.str c
-        end)
-      name
+            let
+              val code = Char.ord (String.sub (name, i))
+            in
+              if code < 32 orelse code = 127 then
+                go (i + 1, i + 1, hexByte code :: flush (segStart, i, acc))
+              else if code = 194 andalso i < n - 1 andalso isC1Second (Char.ord (String.sub (name, i + 1))) then
+                let
+                  val c1 = Char.ord (String.sub (name, i + 1))
+                in
+                  go (i + 2, i + 2, hexByte c1 :: flush (segStart, i, acc))
+                end
+              else
+                go (i + 1, segStart, acc)
+            end
+      in
+        go (0, 0, [])
+      end
 end

@@ -665,8 +665,14 @@ struct
       val b42 = sinCosSeries (false, ssig2, csig2, #c4a line)
       val (salp12, calp12) =
         if Real.== (#calp0 line, 0.0) orelse Real.== (#salp0 line, 0.0) then
-          (salp2 * #calp1 line - calp2 * #salp1 line,
-           calp2 * #calp1 line + salp2 * #salp1 line)
+          let
+            val salp12a = salp2 * #calp1 line - calp2 * #salp1 line
+            val calp12a = calp2 * #calp1 line + salp2 * #salp1 line
+          in
+            if Real.== (salp12a, 0.0) andalso calp12a < 0.0 then
+              (tiny * #calp1 line, ~1.0)
+            else (salp12a, calp12a)
+          end
         else
           let
             val dsig =
@@ -974,7 +980,7 @@ struct
             end
         end
 
-      val (s12x, m12x, m12Scale0, m21Scale0, a12, salp1_0, calp1_0, salp2_0, calp2_0, meridianFinal) =
+      val (s12x, m12x, m12Scale0, m21Scale0, a12, salp1_0, calp1_0, salp2_0, calp2_0, _) =
         if meridian0 then
           let
             val calp1 = clam12
@@ -1021,6 +1027,19 @@ struct
             val c4a = c4f (ctx, eps)
             val b41 = sinCosSeries (false, ssig1, csig1, c4a)
             val b42 = sinCosSeries (false, ssig2, csig2, c4a)
+            val csig12 = csig1 * csig2 + ssig1 * ssig2
+            val ssig12 = csig1 * ssig2 - ssig1 * csig2
+            val dsig =
+              if csig12 <= 0.0 then csig1 * (1.0 - csig12) + ssig12 * ssig1
+              else ssig12 * (csig1 * ssig12 / (1.0 + csig12) + ssig1)
+            val salp12 = calp0 * salp0 * dsig
+            val calp12 = salp0 * salp0 + calp0 * calp0 * csig1 * csig2
+          in
+            #c2 ctx * Math.atan2 (salp12, calp12) +
+            #e2 ctx * #a ctx * #a ctx * calp0 * salp0 * (b42 - b41)
+          end
+        else
+          let
             val salp12a = salp2_0 * calp1_0 - calp2_0 * salp1_0
             val calp12a = calp2_0 * calp1_0 + salp2_0 * salp1_0
             val (salp12, calp12) =
@@ -1028,18 +1047,8 @@ struct
                 (tiny * calp1_0, ~1.0)
               else (salp12a, calp12a)
           in
-            #c2 ctx * Math.atan2 (salp12, calp12) +
-            #e2 ctx * #a ctx * #a ctx * calp0 * salp0 * (b42 - b41)
-          end
-        else if meridianFinal andalso Real.== (lat1, ~90.0) then
-          (* Polar meridian with azimuth change *)
-          let
-            val salp12 = salp2_0 * calp1_0 - calp2_0 * salp1_0
-            val calp12 = calp2_0 * calp1_0 + salp2_0 * salp1_0
-          in
             #c2 ctx * Math.atan2 (salp12, calp12)
           end
-        else 0.0
 
       val (salp1, calp1, salp2, calp2, m12Scale, m21Scale) =
         if swapp < 0.0 then (salp2_0, calp2_0, salp1_0, calp1_0, m21Scale0, m12Scale0)
@@ -1355,11 +1364,11 @@ struct
     ( 0.9324695142031520278123, 0.1713244923791703450403)
   ]
 
-  (* Exact divided difference dM/dpsi over [phi1Rad, phi2Rad] when |dphi| is small *)
-  fun rhumbSmallDmDpsi (ctx : geod_ctx, phi1Rad, phi2Rad) =
+  (* Exact small-interval (dM, dpsi, dM/dpsi) via 6-point Gauss-Legendre (avoids cancellation) *)
+  fun rhumbSmallDiffs (ctx : geod_ctx, lat1Deg, lat2Deg) =
     let
-      val mid = 0.5 * (phi1Rad + phi2Rad)
-      val half = 0.5 * (phi2Rad - phi1Rad)
+      val mid = 0.5 * (lat1Deg + lat2Deg) * deg2rad
+      val half = 0.5 * (lat2Deg - lat1Deg) * deg2rad
       val a = #a ctx
       val e2 = #e2 ctx
       val e2m = 1.0 - e2
@@ -1376,8 +1385,11 @@ struct
         end
       val (rmSum, psiSum) = List.foldl accum (0.0, 0.0) gl6Nodes
     in
-      rmSum / psiSum
+      (half * rmSum, half * psiSum, rmSum / psiSum)
     end
+
+  fun rhumbSmallDmDpsi (ctx : geod_ctx, lat1Deg, lat2Deg) =
+    #3 (rhumbSmallDiffs (ctx, lat1Deg, lat2Deg))
 
   (* Average of sinXi over isometric latitude psi on [lat1Deg, lat2Deg] *)
   fun rhumbMeanSinXi (ctx : geod_ctx, lat1Deg, lat2Deg) =
@@ -1491,7 +1503,7 @@ struct
             let
               val dmDpsi =
                 if Real.abs dphi < 1.0e~4 then
-                  rhumbSmallDmDpsi (ctx, latDeg * deg2rad, lat2 * deg2rad)
+                  rhumbSmallDmDpsi (ctx, latDeg, lat2)
                 else
                   let
                     val psi1 = asinh (taupf (e, sphi1 / cphi1))
@@ -1546,16 +1558,19 @@ struct
         end
       else
         let
-          val psi1 = asinh (taupf (e, sphi1 / cphi1))
-          val psi2 = asinh (taupf (e, sphi2 / cphi2))
-          val dpsi = psi2 - psi1
-          val azi = atan2d (lam12, dpsi)
-          val dmDpsi =
+          val (dMUse, dpsi, dmDpsi) =
             if Real.abs dphi < 1.0e~4 then
-              rhumbSmallDmDpsi (ctx, lat1Deg * deg2rad, lat2Deg * deg2rad)
+              rhumbSmallDiffs (ctx, lat1Deg, lat2Deg)
             else
-              dM / dpsi
-          val sMeters = S.hypot (dM, dmDpsi * lam12)
+              let
+                val psi1 = asinh (taupf (e, sphi1 / cphi1))
+                val psi2 = asinh (taupf (e, sphi2 / cphi2))
+                val dp = psi2 - psi1
+              in
+                (dM, dp, dM / dp)
+              end
+          val azi = atan2d (lam12, dpsi)
+          val sMeters = S.hypot (dMUse, dmDpsi * lam12)
           val area = #c2 ctx * lam12 * rhumbMeanSinXi (ctx, lat1Deg, lat2Deg)
         in
           {sMeters = sMeters, aziDeg = azi, S12 = 0.0 + area}
@@ -1641,7 +1656,7 @@ struct
       val (lon12, lon12Err) = angDiff (lon1Deg, lon2Deg)
       val capL = (lon12 + lon12Err) * deg2rad
     in
-      if Real.== (lat1Deg, lat2Deg) andalso Real.== (lon12, 0.0) then
+      if Real.== (lat1Deg, lat2Deg) andalso (Real.== (lon12, 0.0) orelse Real.abs lat1Deg >= 90.0) then
         SOME {sMeters = 0.0, azi1Deg = 0.0, azi2Deg = 0.0}
       else
         let
@@ -1718,8 +1733,13 @@ struct
                 checkFinite ("lonDeg", lonDeg);
                 checkFinite ("altMeters", altMeters);
                 validateEllipsoid ell)
+      val f = flattening ell
+      val () =
+        if 1.0 - f <= 0.0 then
+          E.failDetail (E.ProjectionDomain, "degenerate ellipsoid with zero semi-minor axis", #name ell)
+        else ()
       val a = #a ell
-      val e2 = eccentricitySq ell
+      val e2 = f * (2.0 - f)
       val (sphi, cphi) = sincosd latDeg
       val (slam, clam) = sincosd lonDeg
       val nRad = a / Math.sqrt (1.0 - e2 * sphi * sphi)
@@ -1749,7 +1769,7 @@ struct
     in
       if Real.== (d, 0.0) then
         let
-          val lat = if Real.== (z, 0.0) then 0.0 else Real.copySign (90.0, z)
+          val lat = if Real.== (z, 0.0) then 90.0 else Real.copySign (90.0, z)
           val alt = Real.abs z - #b ctx
         in
           {latDeg = lat, lonDeg = lon, altMeters = alt}

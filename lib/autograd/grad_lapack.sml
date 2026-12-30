@@ -153,6 +153,16 @@ struct
       else false
     end
 
+  fun validateBroadening (opName : string, broadening : real option) : real option =
+    case broadening of
+      NONE => NONE
+    | SOME eps =>
+        if eps < 0.0 orelse not (Real.isFinite eps) then
+          AutogradError.fail (AutogradError.InvalidArgument,
+            opName ^ ": broadening must be non-negative and finite")
+        else if Real.== (eps, 0.0) then NONE
+        else SOME eps
+
   fun safeRecipFactorTensor (diff : 'a Tensor.t, broadening : real option) : 'a Tensor.t =
     let
       val dt = Tensor.dtype diff
@@ -178,6 +188,40 @@ struct
               end)
     in
       Tensor.cast dt (Tensor.fromRealVector (Tensor.shape diff, res))
+    end
+
+  fun safeRecipFactorVar (diff : 'a A.var, broadening : real option) : 'a A.var =
+    let
+      val pDiff = A.primal diff
+    in
+      case broadening of
+        SOME eps =>
+          let val eps2 = A.const (realScalarLike (pDiff, eps * eps))
+          in A.divOp (diff, A.add (A.mul (diff, diff), eps2)) end
+      | NONE =>
+          let
+            val thresh = realScalarLike (pDiff, 1.0e~12)
+            val eps24 = A.const (realScalarLike (pDiff, 1.0e~24))
+            val ones = A.const (Tensor.onesLike pDiff)
+            val smallMask = Tensor.lt (Tensor.abs pDiff, thresh)
+            val safeDiff = A.whereOp (smallMask, ones, diff)
+            val regBranch = A.divOp (ones, safeDiff)
+            val smallBranch = A.divOp (diff, A.add (A.mul (diff, diff), eps24))
+          in
+            A.whereOp (smallMask, smallBranch, regBranch)
+          end
+    end
+
+  fun tensorAllFinite (t : 'a Tensor.t) : bool =
+    let
+      val v = Tensor.toRealVector (Tensor.cast TensorDtype.f64 t)
+      val n = RealVector.length v
+      fun loop i =
+        if i >= n then true
+        else if Real.isFinite (RealVector.sub (v, i)) then loop (i + 1)
+        else false
+    in
+      loop 0
     end
 
   fun offDiagMask (dt : 'a TensorDtype.dtype, n : int) : 'a Tensor.t =
@@ -301,26 +345,22 @@ struct
       val () = checkLapackFloat ("slogdet", pa)
       val () = checkSquare ("slogdet", pa)
       val dt = Tensor.dtype pa
-      val {sign = sgn, logabsdet = _} = wrapLapack "slogdet" (fn () => Lapack.slogdet pa)
+      val {sign = sgn, logabsdet = l64} = wrapLapack "slogdet" (fn () => Lapack.slogdet pa)
+      val l0 = Tensor.cast dt l64
       val ladVar =
         A.customVjpHigherOrder {
           forward = (fn [xa] =>
-            let
-              val {logabsdet = l64, ...} = wrapLapack "slogdet" (fn () => Lapack.slogdet xa)
-              val l = Tensor.cast dt l64
-            in
-              (l,
-               fn gL =>
-                 if Tensor.size xa = 0 orelse Tensor.size gL = 0 then [Tensor.zerosLike xa]
-                 else
-                   let
-                     val invAT = Tensor.transpose2d (wrapLapack "slogdet.bwd" (fn () => Lapack.inv xa))
-                     val rk = Tensor.rank gL
-                     val gL2 = Tensor.unsqueeze (Tensor.unsqueeze (gL, rk), rk + 1)
-                   in
-                     [Tensor.mul (gL2, invAT)]
-                   end)
-            end
+            (l0,
+             fn gL =>
+               if Tensor.size xa = 0 orelse Tensor.size gL = 0 then [Tensor.zerosLike xa]
+               else
+                 let
+                   val invAT = Tensor.transpose2d (wrapLapack "slogdet.bwd" (fn () => Lapack.inv xa))
+                   val rk = Tensor.rank gL
+                   val gL2 = Tensor.unsqueeze (Tensor.unsqueeze (gL, rk), rk + 1)
+                 in
+                   [Tensor.mul (gL2, invAT)]
+                 end)
             | _ => AutogradError.fail (AutogradError.InvalidArgument, "slogdet: internal arity")),
           forwardVar = SOME (fn [va] =>
             let
@@ -400,10 +440,17 @@ struct
                        val dSl = Tensor.slice (d1, [Tensor.Idx idx])
                        val gSl = Tensor.slice (g1, [Tensor.Idx idx])
                        val dVal = Tensor.item (Tensor.cast TensorDtype.f64 dSl)
+                       val gFin = Real.isFinite (Tensor.item (Tensor.cast TensorDtype.f64 gSl))
                        val adjT =
                          if Real.abs dVal > 0.0 then
-                           (let val invAT = Tensor.transpose2d (Lapack.inv aSl)
-                            in Tensor.mul (Tensor.mul (gSl, dSl), invAT) end
+                           (let
+                              val invAT = Tensor.transpose2d (Lapack.inv aSl)
+                              val cand = Tensor.mul (Tensor.mul (gSl, dSl), invAT)
+                            in
+                              if gFin andalso not (tensorAllFinite cand) then
+                                Tensor.mul (gSl, detSingularAdj2D aSl)
+                              else cand
+                            end
                             handle TensorError.TensorError _ =>
                               Tensor.mul (gSl, detSingularAdj2D aSl))
                          else
@@ -584,6 +631,7 @@ struct
       val pa = A.primal a
       val () = checkLapackFloat ("eigh", pa)
       val () = checkSquare ("eigh", pa)
+      val effBroad = validateBroadening ("eigh", broadening)
       val dt = Tensor.dtype pa
       fun buildF (w : 'a Tensor.t) : 'a Tensor.t =
         let
@@ -592,7 +640,16 @@ struct
           val diff = Tensor.sub (Tensor.unsqueeze (w, rk - 1), Tensor.unsqueeze (w, rk))
           val offMask = offDiagMask (dt, n)
         in
-          Tensor.mul (offMask, safeRecipFactorTensor (diff, broadening))
+          Tensor.mul (offMask, safeRecipFactorTensor (diff, effBroad))
+        end
+      fun buildFVar (w : 'a A.var) : 'a A.var =
+        let
+          val rk = A.rank w
+          val n = List.nth (A.shape w, rk - 1)
+          val diff = A.sub (A.unsqueeze (w, rk - 1), A.unsqueeze (w, rk))
+          val offMask = A.const (offDiagMask (dt, n))
+        in
+          A.mul (offMask, safeRecipFactorVar (diff, effBroad))
         end
     in
       case A.customVjpMultiHigherOrder {
@@ -623,7 +680,7 @@ struct
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal arity")),
         forwardVar = SOME (fn [va] =>
           let
-            val (vw, vq) = eigh {broadening = broadening} va
+            val (vw, vq) = eigh {broadening = effBroad} va
             val half = A.const (realScalarLike (A.primal va, 0.5))
           in
             ([vw, vq],
@@ -632,7 +689,7 @@ struct
                else
                  let
                    val diagGW = diagFromVecVar gW
-                   val fMat = A.const (buildF (A.primal vw))
+                   val fMat = buildFVar vw
                    val qtGQ = A.matmul (A.transpose2d vq, gQ)
                    val m = A.mul (fMat, qtGQ)
                    val symM = A.mul (half, A.add (m, A.transpose2d m))
@@ -656,6 +713,7 @@ struct
       val pa = A.primal a
       val () = checkLapackFloat ("svd", pa)
       val () = checkMatrixRank ("svd", pa, 2)
+      val effBroad = validateBroadening ("svd", broadening)
       val dt = Tensor.dtype pa
       val fullMatrices = case mode of Lapack.SvdFull => true | Lapack.SvdReduced => false
       fun safeSInvTensor (s : 'a Tensor.t) : 'a Tensor.t =
@@ -664,7 +722,7 @@ struct
           val v = Tensor.toRealVector s64
           val n = RealVector.length v
           val res =
-            case broadening of
+            case effBroad of
               SOME eps =>
                 let val eps2 = eps * eps
                 in RealVector.tabulate (n, fn i => let val x = RealVector.sub (v, i) in x / (x * x + eps2) end) end
@@ -675,6 +733,25 @@ struct
         in
           Tensor.cast dt (Tensor.fromRealVector (Tensor.shape s, res))
         end
+      fun safeSInvVar (s : 'a A.var) : 'a A.var =
+        let
+          val ps = A.primal s
+        in
+          case effBroad of
+            SOME eps =>
+              let val eps2 = A.const (realScalarLike (ps, eps * eps))
+              in A.divOp (s, A.add (A.mul (s, s), eps2)) end
+          | NONE =>
+              let
+                val thresh = realScalarLike (ps, 1.0e~15)
+                val zeros = A.const (Tensor.zerosLike ps)
+                val ones = A.const (Tensor.onesLike ps)
+                val smallMask = Tensor.le (Tensor.abs ps, thresh)
+                val safeS = A.whereOp (smallMask, ones, s)
+              in
+                A.whereOp (smallMask, zeros, A.divOp (ones, safeS))
+              end
+        end
       fun buildFSvd (s : 'a Tensor.t) : 'a Tensor.t =
         let
           val rk = Tensor.rank s
@@ -683,7 +760,17 @@ struct
           val diff = Tensor.sub (Tensor.unsqueeze (s2, rk - 1), Tensor.unsqueeze (s2, rk))
           val offMask = offDiagMask (dt, k)
         in
-          Tensor.mul (offMask, safeRecipFactorTensor (diff, broadening))
+          Tensor.mul (offMask, safeRecipFactorTensor (diff, effBroad))
+        end
+      fun buildFSvdVar (s : 'a A.var) : 'a A.var =
+        let
+          val rk = A.rank s
+          val k = List.nth (A.shape s, rk - 1)
+          val s2 = A.mul (s, s)
+          val diff = A.sub (A.unsqueeze (s2, rk - 1), A.unsqueeze (s2, rk))
+          val offMask = A.const (offDiagMask (dt, k))
+        in
+          A.mul (offMask, safeRecipFactorVar (diff, effBroad))
         end
     in
       case A.customVjpMultiHigherOrder {
@@ -728,14 +815,34 @@ struct
                      if m > k then
                        let
                          val uPerp = Tensor.sub (gUk, Blas.matmul (uk, uTGu))
-                         val termU = Blas.matmul (uPerp, Blas.matmul (sInvDiag, vhk))
+                         val uPerpAdj =
+                           if fullMatrices then
+                             let
+                               val pRange = Tensor.Range {start = SOME k, stop = SOME m, step = NONE}
+                               val up = Tensor.slice (u, [Tensor.Ellipsis, Tensor.All, pRange])
+                               val gUp = Tensor.slice (gU, [Tensor.Ellipsis, Tensor.All, pRange])
+                             in
+                               Tensor.sub (uPerp, Blas.matmul (up, Blas.matmul (Tensor.transpose2d gUp, uk)))
+                             end
+                           else uPerp
+                         val termU = Blas.matmul (uPerpAdj, Blas.matmul (sInvDiag, vhk))
                        in Tensor.add (gACore, termU) end
                      else gACore
                    val gA2 =
                      if n > k then
                        let
                          val vPerpT = Tensor.sub (gVhk, Blas.matmul (Blas.matmul (gVhk, vk), vhk))
-                         val termV = Blas.matmul (uk, Blas.matmul (sInvDiag, vPerpT))
+                         val vPerpTAdj =
+                           if fullMatrices then
+                             let
+                               val pRange = Tensor.Range {start = SOME k, stop = SOME n, step = NONE}
+                               val vhp = Tensor.slice (vh, [Tensor.Ellipsis, pRange, Tensor.All])
+                               val gVhp = Tensor.slice (gVh, [Tensor.Ellipsis, pRange, Tensor.All])
+                             in
+                               Tensor.sub (vPerpT, Blas.matmul (Blas.matmul (vhk, Tensor.transpose2d gVhp), vhp))
+                             end
+                           else vPerpT
+                         val termV = Blas.matmul (uk, Blas.matmul (sInvDiag, vPerpTAdj))
                        in Tensor.add (gA1, termV) end
                      else gA1
                  in
@@ -752,7 +859,7 @@ struct
             val m = List.nth (shp, rk - 2)
             val n = List.nth (shp, rk - 1)
             val k = Int.min (m, n)
-            val (vu, vs, vvh) = svd {mode = mode, broadening = broadening} va
+            val (vu, vs, vvh) = svd {mode = mode, broadening = effBroad} va
           in
             ([vu, vs, vvh],
              fn [gU, gS, gVh] =>
@@ -769,7 +876,7 @@ struct
                    val ukT = A.transpose2d uk
                    val uTGu = A.matmul (ukT, gUk)
                    val vTGv = A.matmul (vhk, gVk)
-                   val fMat = A.const (buildFSvd (A.primal vs))
+                   val fMat = buildFSvdVar vs
                    val jU = A.mul (fMat, A.sub (uTGu, A.transpose2d uTGu))
                    val jV = A.mul (fMat, A.sub (vTGv, A.transpose2d vTGv))
                    val diagGS = diagFromVecVar gS
@@ -777,19 +884,39 @@ struct
                    val coreMid = A.add (diagGS,
                      A.add (A.matmul (jU, sigmaDiag), A.matmul (sigmaDiag, jV)))
                    val gACore = A.matmul (uk, A.matmul (coreMid, vhk))
-                   val sInvDiag = A.const (diagFromVecTensor (safeSInvTensor (A.primal vs)))
+                   val sInvDiag = diagFromVecVar (safeSInvVar vs)
                    val gA1 =
                      if m > k then
                        let
                          val uPerp = A.sub (gUk, A.matmul (uk, uTGu))
-                         val termU = A.matmul (uPerp, A.matmul (sInvDiag, vhk))
+                         val uPerpAdj =
+                           if fullMatrices then
+                             let
+                               val pRange = Tensor.Range {start = SOME k, stop = SOME m, step = NONE}
+                               val up = A.slice (vu, [Tensor.Ellipsis, Tensor.All, pRange])
+                               val gUp = A.slice (gU, [Tensor.Ellipsis, Tensor.All, pRange])
+                             in
+                               A.sub (uPerp, A.matmul (up, A.matmul (A.transpose2d gUp, uk)))
+                             end
+                           else uPerp
+                         val termU = A.matmul (uPerpAdj, A.matmul (sInvDiag, vhk))
                        in A.add (gACore, termU) end
                      else gACore
                    val gA2 =
                      if n > k then
                        let
                          val vPerpT = A.sub (gVhk, A.matmul (A.matmul (gVhk, vk), vhk))
-                         val termV = A.matmul (uk, A.matmul (sInvDiag, vPerpT))
+                         val vPerpTAdj =
+                           if fullMatrices then
+                             let
+                               val pRange = Tensor.Range {start = SOME k, stop = SOME n, step = NONE}
+                               val vhp = A.slice (vvh, [Tensor.Ellipsis, pRange, Tensor.All])
+                               val gVhp = A.slice (gVh, [Tensor.Ellipsis, pRange, Tensor.All])
+                             in
+                               A.sub (vPerpT, A.matmul (A.matmul (vhk, A.transpose2d gVhp), vhp))
+                             end
+                           else vPerpT
+                         val termV = A.matmul (uk, A.matmul (sInvDiag, vPerpTAdj))
                        in A.add (gA1, termV) end
                      else gA1
                  in

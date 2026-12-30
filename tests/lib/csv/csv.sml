@@ -525,6 +525,124 @@ struct
              | _ => false)
     end
 
+  fun testAuditRegressions () =
+    let
+      val d = Csv.defaultOptions
+      val eqInf = Expect.equal (inferredEq, showInferredList)
+
+      (* 1. inferSchema ragged row 0 wider than header is non-nullable; row 1 wider is nullable *)
+      val infRagged0 = Csv.inferSchema {options = d, sampleRows = 10} "a,b\n1,2,3\n4,5,6\n"
+      val infRagged1 = Csv.inferSchema {options = d, sampleRows = 10} "a,b\n1,2\n3,4,5\n"
+
+      (* 2. inferSchema trailing-dot & overflowing floats -> TString, valid floats -> TReal *)
+      val infFloats =
+        Csv.inferSchema {options = d, sampleRows = 10}
+          "tdot,tdote,ovf,ldot,sci\n1.,1.e5,1e999,.5,-2.5e-3\n"
+
+      (* 3. quote = space with trimWhitespace = true does not trim quote chars *)
+      val spQuoteOpts =
+        withOpts {delim = #",", quote = #" ", hasHeader = true, trimWhitespace = true,
+                  missingTokens = [""], maxRows = 100, maxFields = 16, maxCellBytes = 1024}
+      val spQuoteCfg : CsvConfig.config = {
+        delim = #",", quote = #" ", hasHeader = true, trimWhitespace = true,
+        missingTokens = [""], limits = CsvConfig.defaultLimits
+      }
+      val spTbl = mkTable (["h1", "h2"], [["a,b", "x y"], ["plain", "\tval\t"]])
+      val spEncoded = Csv.toString spQuoteOpts spTbl
+      val spParsed = Csv.parseString spQuoteOpts spEncoded
+      val spStreamEvs = CsvStream.toList (CsvStream.fromString spQuoteCfg "\t a,b \t,\t x  y \t\n\t 1 \t,2\n")
+
+      (* 4. CsvStream.fromSource caps readAt <= maxInputBytes + 1 and emits 1-based span on limit *)
+      val rawBytes = Byte.stringToBytes "a,b\n1234567890,z\n"
+      val rawLen = Word8Vector.length rawBytes
+      val overSrc = ByteSource.fromReader {
+        size = IntInf.fromInt rawLen,
+        readAt = fn (off, len) =>
+          let
+            val offI = IntInf.toInt off
+            val take = Int.min (len, Int.max (0, rawLen - offI))
+          in
+            Word8VectorSlice.vector (Word8VectorSlice.slice (rawBytes, offI, SOME take))
+          end,
+        close = fn () => ()
+      }
+      val lim8Cfg : CsvConfig.config = {
+        delim = #",", quote = #"\"", hasHeader = true, trimWhitespace = false,
+        missingTokens = [""],
+        limits = {maxRows = 10, maxFields = 10, maxCellBytes = 100, maxInputBytes = IntInf.fromInt 8}
+      }
+      val limSrcErr =
+        (ignore (CsvStream.toList (CsvStream.fromSource lim8Cfg overSrc)); NONE)
+        handle CsvPos.CsvError info => SOME info
+
+      val smallBytes = Byte.stringToBytes "a,b\n1,2\n"
+      val smallLen = Word8Vector.length smallBytes
+      val maxReqRef = ref 0
+      val boundedSrc = ByteSource.fromReader {
+        size = IntInf.fromInt smallLen,
+        readAt = fn (off, len) =>
+          let
+            val offI = IntInf.toInt off
+            val take = Int.min (len, Int.max (0, smallLen - offI))
+          in
+            if len > !maxReqRef then maxReqRef := len else ();
+            Word8VectorSlice.vector (Word8VectorSlice.slice (smallBytes, offI, SOME take))
+          end,
+        close = fn () => ()
+      }
+      val boundedEvs = CsvStream.toList (CsvStream.fromSource lim8Cfg boundedSrc)
+
+      (* 5. After fatal syntax error, subsequent CsvStream.next returns EndOfStream *)
+      val badReader = CsvStream.fromString CsvConfig.defaultConfig "a,b\n1,foo\"bar\n2,3\n"
+      val _ = CsvStream.next badReader
+      val hitSyntax =
+        (ignore (CsvStream.next badReader); false)
+        handle CsvPos.CsvError {kind = CsvPos.SyntaxError, ...} => true
+      val afterErr = CsvStream.next badReader
+
+      (* 6. Zero boundary limits *)
+      val zeroRowOpts = setLimits (0, 10, 100) d
+      val zeroCellOpts = setLimits (10, 10, 0) (setHasHeader false d)
+    in
+      eqInf ("ragged wider first data row does not falsely mark extra column nullable",
+             [{name = "a", colType = Csv.TInt, nullable = false},
+              {name = "b", colType = Csv.TInt, nullable = false},
+              {name = "col_2", colType = Csv.TInt, nullable = false}],
+             fn () => infRagged0);
+      eqInf ("ragged wider later data row marks extra column nullable",
+             [{name = "a", colType = Csv.TInt, nullable = false},
+              {name = "b", colType = Csv.TInt, nullable = false},
+              {name = "col_2", colType = Csv.TInt, nullable = true}],
+             fn () => infRagged1);
+      eqInf ("trailing-dot & overflowing floats infer TString while valid floats infer TReal",
+             [{name = "tdot", colType = Csv.TString, nullable = false},
+              {name = "tdote", colType = Csv.TString, nullable = false},
+              {name = "ovf", colType = Csv.TString, nullable = false},
+              {name = "ldot", colType = Csv.TReal, nullable = false},
+              {name = "sci", colType = Csv.TReal, nullable = false}],
+             fn () => infFloats);
+      eqTable ("quote = space with trimWhitespace = true roundtrip", spTbl, fn () => spParsed);
+      check ("CsvStream quote = space with trimWhitespace = true preserves quotes",
+             spStreamEvs = [CsvStream.Header (vec ["a,b", "x y"]),
+                            CsvStream.Row (0, vec ["1", "2"])]);
+      check ("fromSource caps readAt <= maxInputBytes + 1 and uses 1-based span on limit",
+             !maxReqRef <= 9
+             andalso boundedEvs = [CsvStream.Header (vec ["a", "b"]),
+                                   CsvStream.Row (0, vec ["1", "2"])]
+             andalso (case limSrcErr of
+                        SOME {kind = CsvPos.LimitError, span, ...} =>
+                          #line (#startPos span) >= 1 andalso #column (#startPos span) >= 1
+                      | _ => false));
+      check ("CsvStream.next returns EndOfStream after fatal SyntaxError",
+             hitSyntax andalso afterErr = CsvStream.EndOfStream);
+      eqTable ("maxRows = 0 allows header-only CSV", mkTable (["a", "b"], []),
+               fn () => Csv.parseString zeroRowOpts "a,b\n");
+      raisesCsv ("maxRows = 0 rejects first data row",
+                 fn () => Csv.parseString zeroRowOpts "a,b\n1,2\n");
+      eqTable ("maxCellBytes = 0 allows empty cells", mkTable ([], [["", ""]]),
+               fn () => Csv.parseString zeroCellOpts ",\n")
+    end
+
   val tests =
     Test.describe "csv"
       [Test.it "options-and-missing" testOptionsAndMissing,
@@ -537,7 +655,8 @@ struct
        Test.it "infer-schema" testInferSchema,
        Test.it "serialize-roundtrip" testSerializeRoundtrip,
        Test.it "b18-regressions" testB18Regressions,
-       Test.it "csv-stream-pos-config" testCsvStreamPosConfig]
+       Test.it "csv-stream-pos-config" testCsvStreamPosConfig,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure CsvTestMain = Main (struct val name = "csv" val tests = CsvTest.tests end)

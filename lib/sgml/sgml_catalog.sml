@@ -60,7 +60,7 @@ struct
       val parts = splitDoubleSlash s
       fun parseRest (kind, ownerId, restParts) =
         case restParts of
-          clsDesc :: lang :: tail =>
+          clsDesc :: restAfterCls =>
             let
               val (cls, rest1) =
                 let
@@ -68,33 +68,44 @@ struct
                   val (a, b) = Substring.splitl (fn c => c <> #" ") ss
                 in (Substring.string a, Ascii.trimLeft (Substring.string b))
                 end
-              val (unavail, desc) =
-                if String.isPrefix "-//" rest1 then (true, String.extract (rest1, 3, NONE))
-                else if rest1 = "-" then (true, "")
-                else (false, rest1)
-              val disp =
-                case tail of
-                  [] => NONE
-                | [dv] => SOME dv
-                | xs => SOME (String.concatWith "//" xs)
-              val validCls = List.exists (fn c => c = cls) validTextClasses
-              val validLang =
-                if cls = "CHARSET" then String.size lang > 0
-                else String.size lang = 2 andalso CharVector.all (fn c => c >= #"A" andalso c <= #"Z") lang
+              val splitOpt =
+                if rest1 = "-" then
+                  (case restAfterCls of
+                     desc2 :: lang :: tail => SOME (true, desc2, lang, tail)
+                   | _ => NONE)
+                else
+                  (case restAfterCls of
+                     lang :: tail => SOME (false, rest1, lang, tail)
+                   | _ => NONE)
             in
-              if String.size ownerId > 0 andalso validCls andalso String.size desc > 0 andalso validLang then
-                SOME {
-                  ownerKind = kind,
-                  ownerId = ownerId,
-                  textClass = cls,
-                  unavailable = unavail,
-                  description = desc,
-                  language = lang,
-                  displayVersion = disp
-                }
-              else NONE
+              case splitOpt of
+                NONE => NONE
+              | SOME (unavail, desc, lang, tail) =>
+                  let
+                    val disp =
+                      case tail of
+                        [] => NONE
+                      | [dv] => SOME dv
+                      | xs => SOME (String.concatWith "//" xs)
+                    val validCls = List.exists (fn c => c = cls) validTextClasses
+                    val validLang =
+                      if cls = "CHARSET" then String.size lang > 0
+                      else String.size lang = 2 andalso CharVector.all (fn c => c >= #"A" andalso c <= #"Z") lang
+                  in
+                    if String.size ownerId > 0 andalso validCls andalso String.size desc > 0 andalso validLang then
+                      SOME {
+                        ownerKind = kind,
+                        ownerId = ownerId,
+                        textClass = cls,
+                        unavailable = unavail,
+                        description = desc,
+                        language = lang,
+                        displayVersion = disp
+                      }
+                    else NONE
+                  end
             end
-        | _ => NONE
+        | [] => NONE
     in
       case parts of
         "+" :: owner :: rest => parseRest (RegisteredOwner, owner, rest)
@@ -150,7 +161,7 @@ struct
     rawEntries : entry list,
     scoped : scoped_entry list,
     subCatalogs : catalog list,
-    delegates : (string * catalog) list
+    delegates : (string * bool * catalog) list
   }
 
   val empty : catalog = Cat {
@@ -347,43 +358,61 @@ struct
     handle IO.Io _ => NONE
 
   val maxCatalogDepth = 16
+  val maxCatalogFiles = 256
 
-  fun parseFileInternal (path : string, visited : string list, depth : int) : catalog =
-    let
-      val canon = OS.Path.mkCanonical path
-    in
-      if depth > maxCatalogDepth then
-        catError (SgmlPos.start, "CATALOG-DEPTH", "catalog inclusion depth limit exceeded at " ^ canon)
-      else if List.exists (fn p => p = canon) visited then
-        catError (SgmlPos.start, "CATALOG-CYCLE", "cyclic catalog reference to " ^ canon)
-      else
-        case readFileAll canon of
-          NONE => empty
-        | SOME text =>
-            let
-              val bdir = SOME (dirName canon)
-              val (raw, sc) = parseEntries (bdir, text)
-              val visited' = canon :: visited
-              fun loadSubs [] = []
-                | loadSubs (Catalog p :: rest) =
-                    parseFileInternal (p, visited', depth + 1) :: loadSubs rest
-                | loadSubs (_ :: rest) = loadSubs rest
-              fun loadDels [] = []
-                | loadDels (Delegate (pfx, p) :: rest) =
-                    (pfx, parseFileInternal (p, visited', depth + 1)) :: loadDels rest
-                | loadDels (_ :: rest) = loadDels rest
-            in
-              Cat {
-                rawEntries = raw,
-                scoped = sc,
-                subCatalogs = loadSubs raw,
-                delegates = loadDels raw
-              }
-            end
-    end
+  fun parseFileInternal (cache : catalog StringMap.map ref, loadedCount : int ref,
+                         path : string, visited : string list, depth : int) : catalog =
+    if CharVector.exists (fn c => c = #"\000") path orelse hasUriScheme path then empty
+    else
+      let
+        val canon = OS.Path.mkCanonical path
+      in
+        if depth > maxCatalogDepth then
+          catError (SgmlPos.start, "CATALOG-DEPTH", "catalog inclusion depth limit exceeded at " ^ canon)
+        else if List.exists (fn p => p = canon) visited then
+          catError (SgmlPos.start, "CATALOG-CYCLE", "cyclic catalog reference to " ^ canon)
+        else
+          case StringMap.find (!cache, canon) of
+            SOME cached => cached
+          | NONE =>
+              let
+                val () = loadedCount := !loadedCount + 1
+                val () =
+                  if !loadedCount > maxCatalogFiles then
+                    catError (SgmlPos.start, "CATALOG-LIMIT",
+                              "catalog file load count exceeded limit at " ^ canon)
+                  else ()
+              in
+                case readFileAll canon of
+                  NONE => empty
+                | SOME text =>
+                    let
+                      val bdir = SOME (dirName canon)
+                      val (raw, sc) = parseEntries (bdir, text)
+                      val visited' = canon :: visited
+                      fun loadSubs [] = []
+                        | loadSubs (Catalog p :: rest) =
+                            parseFileInternal (cache, loadedCount, p, visited', depth + 1) :: loadSubs rest
+                        | loadSubs (_ :: rest) = loadSubs rest
+                      fun loadDels [] = []
+                        | loadDels ({entry = Delegate (pfx, p), override, ...} :: rest) =
+                            (pfx, override, parseFileInternal (cache, loadedCount, p, visited', depth + 1)) :: loadDels rest
+                        | loadDels (_ :: rest) = loadDels rest
+                      val res = Cat {
+                        rawEntries = raw,
+                        scoped = sc,
+                        subCatalogs = loadSubs raw,
+                        delegates = loadDels sc
+                      }
+                      val () = cache := StringMap.insert (!cache, canon, res)
+                    in
+                      res
+                    end
+              end
+      end
 
   fun parseFile (path : string) : catalog =
-    parseFileInternal (path, [], 0)
+    parseFileInternal (ref StringMap.empty, ref 0, path, [], 0)
 
   fun merge (cats : catalog list) : catalog =
     Cat {
@@ -432,18 +461,24 @@ struct
 
       fun findDelegate pub =
         let
-          (* OASIS TR 9401: longest matching prefix wins. *)
+          (* OASIS TR 9401: longest matching prefix wins; respects OVERRIDE. *)
           val matches =
-            List.filter (fn (pfx, _) => String.isPrefix pfx pub) (#delegates cat)
+            List.filter (fn (pfx, ovr, _) => (not hasSys orelse ovr) andalso String.isPrefix pfx pub)
+              (#delegates cat)
           val sorted =
-            ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) matches
+            ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (String.size b, String.size a)) matches
           fun tryList [] = NONE
-            | tryList ((_, subcat) :: rest) =
+            | tryList ((_, _, subcat) :: rest) =
                 (case resolveInOne (subcat, SOME pub, sysOpt, LookupPublic pub) of
                    SOME r => SOME r
                  | NONE => tryList rest)
         in tryList sorted
         end
+
+      val normDtdDeclPub =
+        case kind of
+          LookupDtdDecl pub => SOME (normalizePublicId pub)
+        | _ => NONE
 
       fun findByKind () =
         let
@@ -461,8 +496,8 @@ struct
                   | (LookupNotation nm, Notation (n, s)) =>
                       if allow andalso Ascii.eqIgnoreCase (n, nm) then SOME s else loop rest
                   | (LookupSgmlDecl, SgmlDecl s) => SOME s
-                  | (LookupDtdDecl pub, DtdDecl (p, s)) =>
-                      if p = normalizePublicId pub then SOME s else loop rest
+                  | (LookupDtdDecl _, DtdDecl (p, s)) =>
+                      if SOME p = normDtdDeclPub then SOME s else loop rest
                   | (LookupDocument, Document s) => SOME s
                   | _ => loop rest
                 end

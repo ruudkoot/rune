@@ -77,12 +77,12 @@ struct
         case tbsChildren of
           Asn1.TlvConstructed {tag, children = [vTlv]} :: r =>
             if #tagClass tag = Asn1Tag.Context andalso #number tag = IntInf.fromInt 0 then
-              (case Asn1.fromTlv cfg vTlv of
+              (case (Asn1.fromTlv cfg vTlv
+                     handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-VER", message)) of
                  Asn1.Integer v =>
-                   let val vi = IntInf.toInt v + 1
+                   let val vi = PkiAsn1.intInfToIntBounded (PkiConfig.MalformedDer, "PKI-VER", "invalid X.509 version", 0, 2, v) + 1
                    in
-                     if vi < 1 orelse vi > 3 then fail (PkiConfig.MalformedDer, "PKI-VER", "invalid X.509 version")
-                     else if policy = PkiConfig.StrictDer andalso vi = 1 then
+                     if policy = PkiConfig.StrictDer andalso vi = 1 then
                        fail (PkiConfig.MalformedDer, "PKI-VER-DEFAULT", "v1 version must be omitted in DER")
                      else (vi, 1, r)
                    end
@@ -103,7 +103,7 @@ struct
       val tbsSigAlg = PkiAlg.parseSigAlgId policy tbsAlgTlv
       (* RFC 5280 section 4.1.1.2: outer signatureAlgorithm MUST match TBSCertificate.signature! *)
       val () =
-        if outerSigAlg <> tbsSigAlg then
+        if outerSigAlg <> tbsSigAlg orelse not (Asn1.equalTlv (outerAlgTlv, tbsAlgTlv)) then
           fail (PkiConfig.MalformedDer, "PKI-ALG-MISMATCH", "outer signatureAlgorithm does not match TBSCertificate.signature")
         else ()
 
@@ -112,7 +112,10 @@ struct
 
       val (notBefore, notAfter) =
         case valTlv of
-          Asn1.TlvConstructed {children = [nbTlv, naTlv], ...} => (parseTimeTlv (cfg, nbTlv), parseTimeTlv (cfg, naTlv))
+          Asn1.TlvConstructed {tag, children = [nbTlv, naTlv]} =>
+            if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then
+              (parseTimeTlv (cfg, nbTlv), parseTimeTlv (cfg, naTlv))
+            else fail (PkiConfig.MalformedDer, "PKI-VALIDITY", "Validity must be SEQUENCE")
         | _ => fail (PkiConfig.MalformedDer, "PKI-VALIDITY", "Validity must be SEQUENCE { notBefore, notAfter }")
 
       val rawSubjOpt = Asn1Doc.rawSlice (doc, Asn1Path.fromSegments [Asn1Path.Index 0, Asn1Path.Index (idx0 + 4)])
@@ -124,20 +127,33 @@ struct
         | NONE => Asn1.encodeTlvDer spkiTlv
       val pubKey = PkiKey.parseSpkiTlv lim spkiTlv
 
-      (* Parse optional issuerUniqueID [1], subjectUniqueID [2], extensions [3] *)
+      (* Parse optional issuerUniqueID [1], subjectUniqueID [2], extensions [3] in strict order with no duplicates *)
       val extsRef = ref ([] : X509Ext.extension list)
+      val lastOptTag = ref 0
       val () = List.app (fn t =>
         case t of
           Asn1.TlvConstructed {tag, children = [extsSeq]} =>
             if #tagClass tag = Asn1Tag.Context andalso #number tag = IntInf.fromInt 3 then
-              if version < 3 then fail (PkiConfig.MalformedDer, "PKI-V1-EXT", "extensions are only permitted in X.509 v3 certificates")
-              else extsRef := X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq
-            else ()
+              if !lastOptTag >= 3 then
+                fail (PkiConfig.MalformedDer, "PKI-TBS-EXT-DUP", "duplicate extensions block in TBSCertificate")
+              else if version < 3 then
+                fail (PkiConfig.MalformedDer, "PKI-V1-EXT", "extensions are only permitted in X.509 v3 certificates")
+              else (lastOptTag := 3; extsRef := X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq)
+            else fail (PkiConfig.MalformedDer, "PKI-TBS-OPT", "unexpected constructed optional field in TBSCertificate")
         | Asn1.TlvPrimitive {tag, ...} =>
-            if #tagClass tag = Asn1Tag.Context andalso (#number tag = IntInf.fromInt 1 orelse #number tag = IntInf.fromInt 2) then
-              if version < 2 then fail (PkiConfig.MalformedDer, "PKI-V1-UID", "uniqueIDs require X.509 v2 or v3") else ()
-            else ()
-        | _ => ()) optTail
+            if #tagClass tag = Asn1Tag.Context then
+              case PkiAsn1.tagNumber tag of
+                SOME 1 =>
+                  if !lastOptTag >= 1 then fail (PkiConfig.MalformedDer, "PKI-TBS-UID-ORDER", "duplicate or out-of-order issuerUniqueID")
+                  else if version < 2 then fail (PkiConfig.MalformedDer, "PKI-V1-UID", "uniqueIDs require X.509 v2 or v3")
+                  else lastOptTag := 1
+              | SOME 2 =>
+                  if !lastOptTag >= 2 then fail (PkiConfig.MalformedDer, "PKI-TBS-UID-ORDER", "duplicate or out-of-order subjectUniqueID")
+                  else if version < 2 then fail (PkiConfig.MalformedDer, "PKI-V1-UID", "uniqueIDs require X.509 v2 or v3")
+                  else lastOptTag := 2
+              | _ => fail (PkiConfig.MalformedDer, "PKI-TBS-OPT", "unexpected optional field in TBSCertificate")
+            else fail (PkiConfig.MalformedDer, "PKI-TBS-OPT", "unexpected trailing field in TBSCertificate")
+        | _ => fail (PkiConfig.MalformedDer, "PKI-TBS-OPT", "malformed optional field in TBSCertificate")) optTail
     in
       {
         version = version, serialNumber = serial, signatureAlgorithm = outerSigAlg,
@@ -149,9 +165,17 @@ struct
 
   fun parseDer der = parseDerWith (PkiConfig.StrictDer, PkiConfig.defaultLimits) der
 
+  fun pemCfgFor (policy, lim) =
+    let val base = PkiConfig.asn1ConfigFor (policy, lim)
+    in
+      case policy of
+        PkiConfig.StrictDer => Asn1Config.withPemMode Asn1Config.PemStrict base
+      | PkiConfig.WebPkiCompat => Asn1Config.withPemMode Asn1Config.PemLenient base
+    end
+
   fun parsePemWith (policy, lim) pem =
     let
-      val blk = Asn1.parsePem pem
+      val blk = Asn1.parsePemWith (pemCfgFor (policy, lim)) pem
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-CERT-PEM", message)
     in
       if #label blk = "CERTIFICATE" orelse #label blk = "X509 CERTIFICATE" orelse #label blk = "TRUSTED CERTIFICATE" then
@@ -163,7 +187,7 @@ struct
 
   fun parsePemBundleWith (policy, lim) pem =
     let
-      val blks = Asn1.parsePemAll (PkiConfig.asn1ConfigFor (policy, lim)) pem
+      val blks = Asn1.parsePemAll (pemCfgFor (policy, lim)) pem
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-BUNDLE-PEM", message)
     in
       List.mapPartial (fn b =>

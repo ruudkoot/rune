@@ -1,11 +1,105 @@
-(* Internal utilities for lib/json: exact arbitrary-precision decimal number
-   normalization and comparison, RFC 8785 JCS UTF-16 code-unit key ordering,
-   exact ECMAScript binary64 shortest-decimal formatting (Burger-Dybvig Dragon4),
-   RFC 8259 string escaping, and atomic file persistence.
+(* Internal utilities for lib/json: deterministic balanced string map, exact
+   arbitrary-precision decimal number normalization and comparison, RFC 8785
+   JCS UTF-16 code-unit key ordering, exact ECMAScript binary64 shortest-decimal
+   formatting (Burger-Dybvig Dragon4), RFC 8259 string escaping, and atomic
+   file persistence.
 
-   Uses CharBuf, DynArray, and ListSort from lib/collections. *)
+   Uses CharBuf and ListSort from lib/collections (no OrdMap/IntTable so flat
+   builder/REPL builds stay collision-free). *)
 structure JsonUtil =
 struct
+  (* ---- Self-contained deterministic AVL map over string keys ---- *)
+
+  structure StrMap =
+  struct
+    datatype 'a t =
+        Empty
+      | Node of int * 'a t * string * 'a * 'a t
+
+    val empty : 'a t = Empty
+
+    fun height Empty = 0
+      | height (Node (h, _, _, _, _)) = h
+
+    fun mk (l, k, v, r) =
+      let val hl = height l
+          val hr = height r
+      in Node ((if hl >= hr then hl else hr) + 1, l, k, v, r) end
+
+    fun balance (l, k, v, r) =
+      let val hl = height l
+          val hr = height r
+      in
+        if hl > hr + 1 then
+          (case l of
+             Node (_, ll, lk, lv, lr) =>
+               if height ll >= height lr then
+                 mk (ll, lk, lv, mk (lr, k, v, r))
+               else
+                 (case lr of
+                    Node (_, lrl, lrk, lrv, lrr) =>
+                      mk (mk (ll, lk, lv, lrl), lrk, lrv, mk (lrr, k, v, r))
+                  | Empty => mk (l, k, v, r))
+           | Empty => mk (l, k, v, r))
+        else if hr > hl + 1 then
+          (case r of
+             Node (_, rl, rk, rv, rr) =>
+               if height rr >= height rl then
+                 mk (mk (l, k, v, rl), rk, rv, rr)
+               else
+                 (case rl of
+                    Node (_, rll, rlk, rlv, rlr) =>
+                      mk (mk (l, k, v, rll), rlk, rlv, mk (rlr, rk, rv, rr))
+                  | Empty => mk (l, k, v, r))
+           | Empty => mk (l, k, v, r))
+        else mk (l, k, v, r)
+      end
+
+    fun find (Empty, _) = NONE
+      | find (Node (_, l, k, v, r), key) =
+          case String.compare (key, k) of
+            LESS => find (l, key)
+          | GREATER => find (r, key)
+          | EQUAL => SOME v
+
+    fun insert (Empty, key, v) = Node (1, Empty, key, v, Empty)
+      | insert (Node (_, l, k, v0, r), key, v) =
+          case String.compare (key, k) of
+            LESS => balance (insert (l, key, v), k, v0, r)
+          | GREATER => balance (l, k, v0, insert (r, key, v))
+          | EQUAL => mk (l, k, v, r)
+
+    fun extractMin (Node (_, Empty, k, v, r)) = (k, v, r)
+      | extractMin (Node (_, l, k, v, r)) =
+          let val (mk0, mv0, l') = extractMin l
+          in (mk0, mv0, balance (l', k, v, r)) end
+      | extractMin Empty = raise Fail "JsonUtil.StrMap.extractMin"
+
+    fun delete (Empty, _) = Empty
+      | delete (Node (_, l, k, v, r), key) =
+          case String.compare (key, k) of
+            LESS => balance (delete (l, key), k, v, r)
+          | GREATER => balance (l, k, v, delete (r, key))
+          | EQUAL =>
+              (case (l, r) of
+                 (Empty, _) => r
+               | (_, Empty) => l
+               | _ =>
+                   let val (rk, rv, r') = extractMin r
+                   in balance (l, rk, rv, r') end)
+
+    fun foldl (f : string * 'a * 'b -> 'b) (acc : 'b) (m : 'a t) : 'b =
+      case m of
+        Empty => acc
+      | Node (_, l, k, v, r) =>
+          let
+            val acc1 = foldl f acc l
+            val acc2 = f (k, v, acc1)
+          in
+            foldl f acc2 r
+          end
+  end
+
   (* ---- RFC 8259 number grammar validation ---- *)
 
   fun rfcNumberEnd (s : string, i : int) : int =
@@ -112,7 +206,9 @@ struct
                 else (intEnd, intEnd)
               val fracLen = fracEnd - fracStart
             in
-              if intLen = 0 andalso fracLen = 0 then NONE
+              if (intLen = 0 andalso fracLen = 0)
+                 orelse (intLen > 1 andalso String.sub (raw, i0) = #"0")
+              then NONE
               else
                 let
                   val (expVal, expEnd) =
@@ -207,13 +303,16 @@ struct
   fun compareNumber (a : string, b : string) : order =
     case (normalizeNumber a, normalizeNumber b) of
       (SOME na, SOME nb) => compareNorm (na, nb)
-    | _ => String.compare (a, b)
+    | (SOME _, NONE) => LESS
+    | (NONE, SOME _) => GREATER
+    | (NONE, NONE) => String.compare (a, b)
 
   fun equalNumber (a : string, b : string) : bool =
     case (normalizeNumber a, normalizeNumber b) of
       (SOME NNaN, SOME NNaN) => false
     | (SOME na, SOME nb) => compareNorm (na, nb) = EQUAL
-    | _ => a = b
+    | (NONE, NONE) => a = b
+    | _ => false
 
   (* ---- RFC 8785 JCS UTF-16 code-unit string comparison ---- *)
 
@@ -411,14 +510,22 @@ struct
     | SOME NNaN => NONE
     | SOME NPosInf => NONE
     | SOME NNegInf => NONE
-    | SOME NZero => SOME (false, IntInf.fromInt 0, 0)
+    | SOME NZero =>
+        let val neg = size raw > 0 andalso String.sub (raw, 0) = #"-"
+        in SOME (neg, IntInf.fromInt 0, 0) end
     | SOME (NFinite (neg, sigDigits, exp10)) =>
         if IntInf.> (exp10, IntInf.fromInt 309) then NONE
-        else if IntInf.< (exp10, IntInf.fromInt ~326) then SOME (false, IntInf.fromInt 0, 0)
+        else if IntInf.< (exp10, IntInf.fromInt ~326) then SOME (neg, IntInf.fromInt 0, 0)
         else
           let
-            val d = valOf (IntInf.fromString sigDigits)
-            val p10 = IntInf.toInt exp10 - (size sigDigits - 1)
+            (* Every exact IEEE-754 binary64 midpoint has at most 768 significant
+               decimal digits; because sigDigits has trailing zeros stripped,
+               any digits past 768 are non-zero and collapse to one sticky "1". *)
+            val effDigits =
+              if size sigDigits > 768 then String.substring (sigDigits, 0, 768) ^ "1"
+              else sigDigits
+            val d = valOf (IntInf.fromString effDigits)
+            val p10 = IntInf.toInt exp10 - (size effDigits - 1)
             val (num, den) =
               if p10 >= 0 then (IntInf.* (d, powIntInf (tenBI, p10)), IntInf.fromInt 1)
               else (d, powIntInf (tenBI, ~p10))
@@ -447,7 +554,7 @@ struct
               else (m0, e0)
           in
             if e1 > 971 then NONE
-            else if IntInf.compare (m1, IntInf.fromInt 0) = EQUAL then SOME (false, IntInf.fromInt 0, 0)
+            else if IntInf.compare (m1, IntInf.fromInt 0) = EQUAL then SOME (neg, IntInf.fromInt 0, 0)
             else SOME (neg, m1, e1)
           end
 
@@ -456,7 +563,8 @@ struct
     case decimalToBinary64 raw of
       NONE => NONE
     | SOME (neg, m, e) =>
-        if IntInf.compare (m, IntInf.fromInt 0) = EQUAL then SOME 0.0
+        if IntInf.compare (m, IntInf.fromInt 0) = EQUAL then
+          SOME (if neg then Real.~ 0.0 else 0.0)
         else
           let
             val r = Real.fromManExp {man = Real.fromLargeInt m, exp = e}
@@ -502,41 +610,41 @@ struct
       val n = size s
       val buf = CharBuf.new (n + 2)
       val () = CharBuf.pushChar (buf, #"\"")
-      fun addEsc cp =
-        if cp = 0x22 then CharBuf.pushString (buf, "\\\"")
-        else if cp = 0x5C then CharBuf.pushString (buf, "\\\\")
-        else if cp = 0x08 then CharBuf.pushString (buf, "\\b")
-        else if cp = 0x0C then CharBuf.pushString (buf, "\\f")
-        else if cp = 0x0A then CharBuf.pushString (buf, "\\n")
-        else if cp = 0x0D then CharBuf.pushString (buf, "\\r")
-        else if cp = 0x09 then CharBuf.pushString (buf, "\\t")
-        else if cp < 0x20 then CharBuf.pushString (buf, escapeHex4 (canonical, cp))
-        else if asciiOnly andalso cp >= 0x80 then
-          if cp < 0x10000 then
-            CharBuf.pushString (buf, escapeHex4 (canonical, cp))
-          else
-            let
-              val u = cp - 0x10000
-              val hi = 0xD800 + (u div 0x400)
-              val lo = 0xDC00 + (u mod 0x400)
-            in
-              CharBuf.pushString (buf, escapeHex4 (canonical, hi));
-              CharBuf.pushString (buf, escapeHex4 (canonical, lo))
-            end
+      fun addNonAscii cp =
+        if cp < 0x10000 then
+          CharBuf.pushString (buf, escapeHex4 (canonical, cp))
         else
-          CharBuf.pushString (buf, Utf8.encode cp)
+          let
+            val u = cp - 0x10000
+            val hi = 0xD800 + (u div 0x400)
+            val lo = 0xDC00 + (u mod 0x400)
+          in
+            CharBuf.pushString (buf, escapeHex4 (canonical, hi));
+            CharBuf.pushString (buf, escapeHex4 (canonical, lo))
+          end
       fun loop i =
         if i >= n then ()
         else
           let val c = String.sub (s, i)
               val b = Char.ord c
           in
-            if b < 0x80 then (addEsc b; loop (i + 1))
+            if b < 0x80 then
+              (if b >= 0x20 andalso b <> 0x22 andalso b <> 0x5C then
+                 CharBuf.pushChar (buf, c)
+               else if b = 0x22 then CharBuf.pushString (buf, "\\\"")
+               else if b = 0x5C then CharBuf.pushString (buf, "\\\\")
+               else if b = 0x08 then CharBuf.pushString (buf, "\\b")
+               else if b = 0x0C then CharBuf.pushString (buf, "\\f")
+               else if b = 0x0A then CharBuf.pushString (buf, "\\n")
+               else if b = 0x0D then CharBuf.pushString (buf, "\\r")
+               else if b = 0x09 then CharBuf.pushString (buf, "\\t")
+               else CharBuf.pushString (buf, escapeHex4 (canonical, b));
+               loop (i + 1))
             else
               case Utf8.decode (s, i) of
                 SOME (cp, k) =>
-                  (if asciiOnly then addEsc cp
-                   else CharBuf.pushString (buf, String.substring (s, i, k));
+                  (if asciiOnly then addNonAscii cp
+                   else CharBuf.pushSubstring (buf, Substring.substring (s, i, k));
                    loop (i + k))
               | NONE =>
                   if latin1Fallback then
@@ -580,7 +688,9 @@ struct
 
   fun readFileBytesBounded (limitOpt : int option, path : string) : Word8Vector.vector =
     (case limitOpt of
-       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+       SOME m =>
+         if m < 0 then raise FileIo.FileTooLarge {path = path, limit = IntInf.fromInt m}
+         else FileIo.readBytesBounded (IntInf.fromInt m, path)
      | NONE => FileIo.readBytes path)
     handle FileIo.FileTooLarge _ =>
              raise JsonPos.JsonError {

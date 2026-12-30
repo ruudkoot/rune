@@ -141,7 +141,7 @@ Default BCF write config ([`Deflate.Default`](../../compress/sig/DEFLATE.md#con-
 val openReader : read_config -> ByteSource.source -> reader
 ```
 
-`openReader cfg src` validates BCF magic (`BCF\2\2`), decodes the header and `IDX` tables, and opens `r`.
+`openReader cfg src` validates BCF magic (`BCF\2\2` or `BCF\2\1`), decodes the header and `IDX` tables, and opens `r`.
 
 **Raises** [`BioError.BioError`](../../bio/sig/BIO_ERROR.md#exn-bioerror) with `Format`, `Codec`, `Checksum`, or `LimitExceeded`.
 

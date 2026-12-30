@@ -27,18 +27,50 @@ struct
   }
 
   val magic = "!<arch>\n"
+  val zeroInf = IntInf.fromInt 0
+  val maxInt31 = 0x3FFFFFFF
 
   fun isArchive (v : Word8Vector.vector) : bool =
     Word8Vector.length v >= 8
     andalso Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME 8))) = magic
+
+  fun addFits (a : int, b : int, limit : int) : bool =
+    a >= 0 andalso b >= 0 andalso a <= limit andalso b <= limit - a
+
+  fun mulAddFits (base : int, count : int, stride : int, limit : int) : bool =
+    base >= 0 andalso base <= limit andalso count >= 0 andalso stride >= 0
+    andalso (stride = 0 orelse count <= (limit - base) div stride)
 
   fun subVec (v, s, len) =
     if len <= 0 orelse s < 0 orelse s >= Word8Vector.length v then Word8Vector.fromList []
     else Word8VectorSlice.vector (Word8VectorSlice.slice (v, s, SOME (Int.min (len, Word8Vector.length v - s))))
 
   fun strField (v, off, len) = Ascii.trim (Byte.bytesToString (subVec (v, off, len)))
-  fun decField (v, off, len) = Option.getOpt (Int.fromString (strField (v, off, len)), 0)
-  fun decInfField (v, off, len) = Option.getOpt (IntInf.fromString (strField (v, off, len)), IntInf.fromInt 0)
+
+  fun parseNonNegDecInf (s0 : string) : IntInf.int option =
+    let
+      val s = Ascii.trim s0
+      val len = String.size s
+      val ten = IntInf.fromInt 10
+      fun lp (i, acc) =
+        if i >= len then SOME acc
+        else
+          let val d = Char.ord (String.sub (s, i)) - 48
+          in
+            if d < 0 orelse d > 9 then NONE
+            else lp (i + 1, IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt d))
+          end
+    in if len = 0 then NONE else lp (0, zeroInf) end
+
+  fun parseNonNegInt (s0 : string, limit : int) : int option =
+    case parseNonNegDecInf s0 of
+      NONE => NONE
+    | SOME x =>
+        if IntInf.> (x, IntInf.fromInt limit) then NONE
+        else SOME (IntInf.toInt x)
+
+  fun decField (v, off, len) = Option.getOpt (parseNonNegInt (strField (v, off, len), maxInt31), 0)
+  fun decInfField (v, off, len) = Option.getOpt (parseNonNegDecInf (strField (v, off, len)), zeroInf)
 
   fun octField (v, off, len) =
     let
@@ -47,15 +79,17 @@ struct
         if i >= String.size s then acc
         else
           let val c = Char.ord (String.sub (s, i)) - 48
-          in if c >= 0 andalso c <= 7 then lp (i + 1, acc * 8 + c) else acc end
+          in if c >= 0 andalso c <= 7 andalso acc <= 0x0FFFFFFF then lp (i + 1, acc * 8 + c) else acc end
     in lp (0, 0) end
 
-  fun readCString (v, off) =
-    let val n = Word8Vector.length v
-        fun find i = if i >= n orelse Word8Vector.sub (v, i) = 0w0 then i else find (i + 1)
-    in if off < 0 orelse off >= n then "" else Byte.bytesToString (subVec (v, off, find off - off)) end
+  fun readCStringBounded (v : Word8Vector.vector, off : int, limit : int) : string =
+    let val hi = Int.min (limit, Word8Vector.length v)
+        fun find i = if i >= hi orelse Word8Vector.sub (v, i) = 0w0 then i else find (i + 1)
+    in if off < 0 orelse off >= hi then "" else Byte.bytesToString (subVec (v, off, find off - off)) end
 
-  fun parseGnuSymtab (is64 : bool, data : Word8Vector.vector) : (string * IntInf.int) list =
+  fun readCString (v, off) = readCStringBounded (v, off, Word8Vector.length v)
+
+  fun parseGnuSymtab (lim : BinfmtLimits.limits, is64 : bool, data : Word8Vector.vector) : (string * IntInf.int) list =
     let
       val n = Word8Vector.length data
       val wSz = if is64 then 8 else 4
@@ -63,12 +97,20 @@ struct
       if n < wSz then []
       else
         let
-          val cnt = Int.min (2000000, if is64 then IntInf.toInt (IntInf.min (Binary.getU64BE (data, 0), IntInf.fromInt 2000000)) else Option.getOpt (Binary.u32ToInt (Binary.getU32BE (data, 0)), 0))
-          val strStart = wSz + cnt * wSz
+          val cntInf = if is64 then Binary.getU64BE (data, 0) else Word32.toLargeInt (Binary.getU32BE (data, 0))
+          val maxSyms = #maxSymbols lim
+          val cnt =
+            if IntInf.> (cntInf, IntInf.fromInt maxSyms) then
+              if #mode lim = BinfmtLimits.Strict then E.fail (E.LimitExceeded, "AR-SYMS", "archive symbol count exceeds maxSymbols")
+              else maxSyms
+            else IntInf.toInt cntInf
         in
-          if strStart > n then []
+          if not (mulAddFits (wSz, cnt, wSz, n)) then
+            if #mode lim = BinfmtLimits.Strict then E.fail (E.TruncatedData, "AR-SYMTBL", "truncated archive symbol table")
+            else []
           else
             let
+              val strStart = wSz + cnt * wSz
               fun lp (i, sOff, acc) =
                 if i >= cnt orelse sOff >= n then List.rev acc
                 else
@@ -80,24 +122,45 @@ struct
         end
     end
 
-  fun parseBsdSymtab (data : Word8Vector.vector) : (string * IntInf.int) list =
+  fun parseBsdSymtab (lim : BinfmtLimits.limits, data : Word8Vector.vector) : (string * IntInf.int) list =
     let val n = Word8Vector.length data
     in
       if n < 8 then []
       else
-        let
-          val ranBytes = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (data, 0)), 0)
-          val cnt = Int.min (2000000, ranBytes div 8)
-          val strOff = 4 + ranBytes + 4
-        in
-          if strOff > n then []
-          else
-            List.tabulate (cnt, fn i =>
+        case Binary.u32ToInt (Binary.getU32LE (data, 0)) of
+          NONE =>
+            if #mode lim = BinfmtLimits.Strict then E.fail (E.TruncatedData, "AR-SYMTBL", "truncated BSD archive symbol table")
+            else []
+        | SOME ranBytes =>
+            if not (addFits (4, ranBytes, n - 4)) then
+              if #mode lim = BinfmtLimits.Strict then E.fail (E.TruncatedData, "AR-SYMTBL", "truncated BSD archive symbol table")
+              else []
+            else
               let
-                val sIdx = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (data, 4 + i * 8)), 0)
-                val mOff = Word32.toLargeInt (Binary.getU32LE (data, 8 + i * 8))
-              in (readCString (data, strOff + sIdx), mOff) end)
-        end
+                val rawCnt = ranBytes div 8
+                val maxSyms = #maxSymbols lim
+                val cnt =
+                  if rawCnt > maxSyms then
+                    if #mode lim = BinfmtLimits.Strict then E.fail (E.LimitExceeded, "AR-SYMS", "BSD archive symbol count exceeds maxSymbols")
+                    else maxSyms
+                  else rawCnt
+                val strOff = 4 + ranBytes + 4
+                val strEnd =
+                  case Binary.u32ToInt (Binary.getU32LE (data, 4 + ranBytes)) of
+                    SOME ss => if addFits (strOff, ss, n) then strOff + ss else n
+                  | NONE => n
+              in
+                List.tabulate (cnt, fn i =>
+                  let
+                    val nm =
+                      case Binary.u32ToInt (Binary.getU32LE (data, 4 + i * 8)) of
+                        SOME sIdx =>
+                          if sIdx < strEnd - strOff then readCStringBounded (data, strOff + sIdx, strEnd)
+                          else ""
+                      | NONE => ""
+                    val mOff = Word32.toLargeInt (Binary.getU32LE (data, 8 + i * 8))
+                  in (nm, mOff) end)
+              end
     end
 
   fun parse (lim : BinfmtLimits.limits) (v : Word8Vector.vector) : archive =
@@ -112,7 +175,7 @@ struct
       fun walk (off, cnt) =
         if off >= n then ()
         else if cnt >= #maxArchiveMembers lim then E.fail (E.LimitExceeded, "AR-CNT", "archive member count exceeded")
-        else if off + 60 > n then
+        else if not (addFits (off, 60, n)) then
           if #mode lim = BinfmtLimits.Strict then E.failAt (E.TruncatedData, "AR-HDR", SOME off, "truncated ar member header")
           else ()
         else
@@ -124,19 +187,27 @@ struct
             val uid = decField (v, off + 28, 6)
             val gid = decField (v, off + 34, 6)
             val mode = octField (v, off + 40, 8)
-            val sz = decField (v, off + 48, 10)
             val bodyOff = off + 60
-            val () = if sz < 0 orelse bodyOff + sz > n then E.failAt (E.TruncatedData, "AR-BODY", SOME off, "truncated ar member payload") else ()
+            val sz =
+              case parseNonNegDecInf (strField (v, off + 48, 10)) of
+                NONE => E.failAt (E.InvalidArchive, "AR-SZ", SOME (off + 48), "invalid ar member size")
+              | SOME szInf =>
+                  if IntInf.> (szInf, IntInf.fromInt (n - bodyOff)) then
+                    E.failAt (E.TruncatedData, "AR-BODY", SOME off, "truncated ar member payload")
+                  else IntInf.toInt szInf
             val pad = if sz mod 2 = 1 andalso bodyOff + sz < n then 1 else 0
             val (effName, effData) =
               if String.isPrefix "#1/" rawName then
                 let
-                  val nl = Option.getOpt (Int.fromString (String.extract (rawName, 3, NONE)), 0)
+                  val nl =
+                    case parseNonNegInt (String.extract (rawName, 3, NONE), sz) of
+                      SOME k => k
+                    | NONE => E.failAt (E.InvalidArchive, "AR-BSDNAME", SOME off, "invalid BSD #1/ extended name length")
                   val nm =
-                    let val raw = subVec (v, bodyOff, Int.min (nl, sz))
+                    let val raw = subVec (v, bodyOff, nl)
                         fun strip0 i = if i > 0 andalso Word8Vector.sub (raw, i - 1) = 0w0 then strip0 (i - 1) else i
                     in Byte.bytesToString (subVec (raw, 0, strip0 (Word8Vector.length raw))) end
-                in (nm, subVec (v, bodyOff + nl, Int.max (0, sz - nl))) end
+                in (nm, subVec (v, bodyOff + nl, sz - nl)) end
               else (rawName, subVec (v, bodyOff, sz))
           in
             rawMembersRev := (off, effName, mtime, uid, gid, mode, effData) :: !rawMembersRev;
@@ -170,18 +241,20 @@ struct
       val () = List.app (fn (off, nm, mt, u, g, md, dat) =>
         if nm = "/" then
           (slashCount := !slashCount + 1;
-           if !slashCount = 1 then rawSymsRef := parseGnuSymtab (false, dat)
+           if !slashCount = 1 then rawSymsRef := parseGnuSymtab (lim, false, dat)
            else varRef := CoffLib)
         else if nm = "/SYM64/" then
-          rawSymsRef := parseGnuSymtab (true, dat)
+          rawSymsRef := parseGnuSymtab (lim, true, dat)
         else if nm = "//" then ()
         else if nm = "__.SYMDEF" orelse nm = "__.SYMDEF SORTED" then
-          (varRef := BsdMacOs; rawSymsRef := parseBsdSymtab dat)
+          (varRef := BsdMacOs; rawSymsRef := parseBsdSymtab (lim, dat))
         else
           let
             val cleanNm =
               if String.isPrefix "/" nm then
-                case Int.fromString (String.extract (nm, 1, NONE)) of SOME so => resolveLongName so | NONE => nm
+                case parseNonNegInt (String.extract (nm, 1, NONE), Word8Vector.length longNames) of
+                  SOME so => resolveLongName so
+                | NONE => nm
               else if String.isSuffix "/" nm andalso String.size nm > 1 then
                 String.substring (nm, 0, String.size nm - 1)
               else nm
@@ -190,10 +263,24 @@ struct
           end) allRaw
 
       val mwo = List.rev (!membersWithOffsRev)
+      val mwoVec = Vector.fromList mwo
+      val nMembers = Vector.length mwoVec
       val members = List.map #2 mwo
+      (* Binary search on strictly ascending member file offsets: O(log M) *)
       fun indexOfOff targetOff =
-        let fun lp (_, []) = NONE | lp (i, (mo, _) :: rest) = if mo = targetOff then SOME i else lp (i + 1, rest)
-        in lp (0, mwo) end
+        let
+          fun bsearch (lo, hi) =
+            if lo > hi then NONE
+            else
+              let
+                val mid = lo + (hi - lo) div 2
+                val mo = #1 (Vector.sub (mwoVec, mid))
+              in
+                if mo = targetOff then SOME mid
+                else if IntInf.< (mo, targetOff) then bsearch (mid + 1, hi)
+                else bsearch (lo, mid - 1)
+              end
+        in bsearch (0, nMembers - 1) end
       val symbols =
         List.mapPartial (fn (sn, mo) =>
           case indexOfOff mo of SOME idx => SOME {symbolName = sn, memberIndex = idx} | NONE => NONE) (!rawSymsRef)
@@ -220,7 +307,9 @@ struct
     else if BinfmtPe.isCoff data orelse BinfmtPe.isPe data then
       (let val p = BinfmtPe.parse BinfmtLimits.defaults data
        in List.mapPartial (fn s =>
-            if #storageClass s = 2 andalso #sectionNumber s > 0 andalso #name s <> "" then SOME (#name s) else NONE) (#symbols p) end
+            if #storageClass s = 2
+               andalso (#sectionNumber s > 0 orelse (#sectionNumber s = 0 andalso #value s <> 0w0))
+               andalso #name s <> "" then SOME (#name s) else NONE) (#symbols p) end
        handle _ => [])
     else if BinfmtMacho.isMachO data then
       (let val m = BinfmtMacho.parse BinfmtLimits.defaults data
@@ -253,7 +342,7 @@ struct
         List.map (fn (nm, dat) =>
           case variant of
             BsdMacOs =>
-              if String.size nm <= 16 andalso not (String.isSubstring " " nm) then (nm, dat)
+              if String.size nm <= 16 andalso not (String.isSubstring " " nm) andalso not (String.isPrefix "#1/" nm) then (nm, dat)
               else
                 let val nb = Byte.stringToBytes nm
                 in ("#1/" ^ Int.toString (Word8Vector.length nb), Word8Vector.concat [nb, dat]) end
@@ -266,9 +355,10 @@ struct
 
       val longVec = ByteBuf.toVector longBuf
       val hasLong = Word8Vector.length longVec > 0
-      val symPairs =
-        List.concat (List.tabulate (length members, fn i =>
-          List.map (fn s => (s, i)) (exportedSymbolsOf (#2 (List.nth (members, i))))))
+      val (_, symPairsRev) =
+        List.foldl (fn ((_, dat), (i, acc)) =>
+          (i + 1, List.foldl (fn (s, a) => (s, i) :: a) acc (exportedSymbolsOf dat))) (0, []) members
+      val symPairs = List.rev symPairsRev
 
       (* Precompute exact byte size of symbol-table member + long-name member to get exact offsets *)
       val symStrLen = List.foldl (fn ((s, _), a) => a + String.size s + 1) 0 symPairs

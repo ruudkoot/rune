@@ -604,6 +604,76 @@ struct
         })
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. LM small-scale residuals must not stop at iter 0 with gradInf < 1e-15 or swamp J^T J with diagFloor *)
+      val rSmallLm = Optimize.levenbergMarquardt {
+        residuals = fn v => Vector.fromList [1.0e~10 * (Vector.sub (v, 0) - 5.0)],
+        initial = Vector.fromList [0.0],
+        tol = 1.0e~20,
+        maxIter = 50
+      }
+      val rTinyLm = Optimize.levenbergMarquardt {
+        residuals = fn v => Vector.fromList [1.0e~20 * (Vector.sub (v, 0) - 5.0)],
+        initial = Vector.fromList [0.0],
+        tol = 1.0e~30,
+        maxIter = 50
+      }
+
+      (* 2. L-BFGS-B starting near box boundary with projected steepest step stays feasible *)
+      val rNearBound = Optimize.lbfgsB {
+        objective = fn v =>
+          let val x = Vector.sub (v, 0) - 10.0
+              val y = Vector.sub (v, 1) + 10.0
+          in x * x + y * y end,
+        grad = fn v =>
+          Vector.fromList [2.0 * (Vector.sub (v, 0) - 10.0), 2.0 * (Vector.sub (v, 1) + 10.0)],
+        initial = Vector.fromList [0.9999, ~0.9999],
+        lower = Vector.fromList [SOME ~1.0, SOME ~1.0],
+        upper = Vector.fromList [SOME 1.0, SOME 1.0],
+        historySize = 5,
+        gradTol = 1.0e~10,
+        stepTol = 1.0e~14,
+        maxIter = 50
+      }
+
+      (* 3. CG with fixed prevSlopeAlpha prediction converges efficiently on Rosenbrock *)
+      val rCgFast = Optimize.conjugateGradient {
+        objective = rosenObj,
+        grad = rosenGrad,
+        initial = Vector.fromList [~1.2, 1.0],
+        gradTol = 1.0e~10,
+        maxIter = 500
+      }
+
+      val callCnt = ref 0
+    in
+      check ("LM small-scale residual converges to x = 5.0",
+        #converged rSmallLm
+        andalso #iterations rSmallLm > 0
+        andalso approx (1.0e~8, Vector.sub (#params rSmallLm, 0), 5.0)
+        andalso #converged rTinyLm
+        andalso #iterations rTinyLm > 0
+        andalso approx (1.0e~8, Vector.sub (#params rTinyLm, 0), 5.0));
+      check ("L-BFGS-B near-boundary converges to corner (1, -1)",
+        #converged rNearBound
+        andalso vecApprox (1.0e~10, #params rNearBound, Vector.fromList [1.0, ~1.0]));
+      check ("CG Rosenbrock converges to 1e-10 gradTol",
+        #converged rCgFast
+        andalso vecApprox (1.0e~8, #params rCgFast, Vector.fromList [1.0, 1.0]));
+      Expect.raises ("LM inconsistent residual length during trial raises DimensionMismatch",
+        isDimError,
+        fn () => Optimize.levenbergMarquardt {
+          residuals = fn v =>
+            (callCnt := !callCnt + 1;
+             if !callCnt <= 3 then Vector.fromList [Vector.sub (v, 0) - 5.0]
+             else Vector.fromList [Vector.sub (v, 0) - 5.0, 0.0]),
+          initial = Vector.fromList [0.0],
+          tol = 1.0e~10,
+          maxIter = 10
+        })
+    end
+
   val tests =
     Test.describe "math/float/optimize"
       [Test.it "brent" testBrent,
@@ -611,7 +681,8 @@ struct
        Test.it "levenberg-marquardt" testLevenbergMarquardt,
        Test.it "nelder-mead" testNelderMead,
        Test.it "lbfgs" testLbfgs,
-       Test.it "conjugate-gradient" testConjugateGradient]
+       Test.it "conjugate-gradient" testConjugateGradient,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MathOptimizeTestsMain =

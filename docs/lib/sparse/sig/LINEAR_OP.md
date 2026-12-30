@@ -248,6 +248,8 @@ val scale : 'a * 'a t -> 'a t
 
 `scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`.
 
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NonFiniteInput`) if `alpha` is non-finite.
+
 ### <a name="val-neg"></a>`neg`
 
 ```sml
@@ -274,6 +276,8 @@ val transpose : 'a t -> 'a t
 
 `transpose m` returns the transpose operator `m^T`.
 
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`UnsupportedOperation`) if `m` has no adjoint.
+
 ### <a name="val-adjoint"></a>`adjoint`
 
 ```sml
@@ -281,6 +285,8 @@ val adjoint : 'a t -> 'a t
 ```
 
 `adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators).
+
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`UnsupportedOperation`) if `m` has no adjoint.
 
 ### <a name="val-pow"></a>`pow`
 
@@ -300,7 +306,7 @@ val shift : 'a t * 'a -> 'a t
 
 `shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.
 
-**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `InvalidDtype`, or `NonFiniteInput`).
 
 ### <a name="val-normaleq"></a>`normalEq`
 

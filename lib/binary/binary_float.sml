@@ -35,10 +35,12 @@ struct
   val p2_53 = p2_32 * p2_16 * p2_4 * p2_1
 
   val negZero : real = Real.copySign (0.0, ~1.0)
+  val posNan : real = Real.copySign (Real.posInf - Real.posInf, 1.0)
+  val negNan : real = Real.copySign (posNan, ~1.0)
   val signMask32 : Word32.word = 0wx80000000
 
   fun mkNan (neg : bool) : real =
-    Real.copySign (Real.posInf - Real.posInf, if neg then ~1.0 else 1.0)
+    if neg then negNan else posNan
 
   fun scalePos (x : real, k : int) : real =
     let

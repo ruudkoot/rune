@@ -2873,7 +2873,14 @@ struct
 
       val simDates =
         case #timeGrid (#mc cfg) of
-          SOME g => g
+          SOME g =>
+            if Vector.length g = 0 then
+              FinanceError.fail (FinanceError.InvalidDate,
+                "Xva." ^ whereName ^ ": custom mc timeGrid must be non-empty")
+            else if Vector.sub (g, 0) <> asOf then
+              FinanceError.fail (FinanceError.InvalidDate,
+                "Xva." ^ whereName ^ ": custom mc timeGrid must start at market asOf")
+            else g
         | NONE =>
             let
               val reqDates =

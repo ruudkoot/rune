@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 33 of 33 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/xmldsig/xmldsig\_sig.sml](../../../../lib/xmldsig/xmldsig_sig.sml) |
 
@@ -53,6 +53,13 @@ sig
     | <a href="#con-unsupportedalgorithm">UnsupportedAlgorithm</a> of string
     | <a href="#con-malformedsignature">MalformedSignature</a> of string
   type <a href="#type-transform_hook">transform_hook</a> = string * Xml.element * Word8Vector.vector -&gt; Word8Vector.vector option
+  datatype <a href="#type-trust_policy">trust_policy</a> =
+      <a href="#con-embeddedkeyinfo">EmbeddedKeyInfo</a>
+    | <a href="#con-explicitkey">ExplicitKey</a> of public_key
+    | <a href="#con-trustanchors">TrustAnchors</a> of {
+        <a href="#fld-trustanchors.truststore">trustStore</a> : PkiTrustStore.store,
+        <a href="#fld-trustanchors.verifytime">verifyTime</a> : DateTime.instant
+      }
   type <a href="#type-verify_result">verify_result</a> = {
     <a href="#fld-verify_result.signatureid">signatureId</a> : string option,
     <a href="#fld-verify_result.algorithm">algorithm</a> : sig_alg,
@@ -95,6 +102,13 @@ sig
     <a href="#fld-verifysignatureelement.inheritedns">inheritedNs</a> : (string option * string) list,
     <a href="#fld-verifysignatureelement.resolveuri">resolveUri</a> : string -&gt; Word8Vector.vector option,
     <a href="#fld-verifysignatureelement.customtransforms">customTransforms</a> : transform_hook list
+  } -&gt; verify_result
+  val <a href="#val-verifysignatureelementwith">verifySignatureElementWith</a> : {
+    <a href="#fld-verifysignatureelementwith.sigelem">sigElem</a> : Xml.element,
+    <a href="#fld-verifysignatureelementwith.inheritedns">inheritedNs</a> : (string option * string) list,
+    <a href="#fld-verifysignatureelementwith.resolveuri">resolveUri</a> : string -&gt; Word8Vector.vector option,
+    <a href="#fld-verifysignatureelementwith.customtransforms">customTransforms</a> : transform_hook list,
+    <a href="#fld-verifysignatureelementwith.trustpolicy">trustPolicy</a> : trust_policy
   } -&gt; verify_result
   val <a href="#val-buildxadesobject">buildXadesObject</a> : {
     <a href="#fld-buildxadesobject.signatureid">signatureId</a> : string,
@@ -234,6 +248,28 @@ type transform_hook = string * Xml.element * Word8Vector.vector -> Word8Vector.v
 ```
 
 Custom `<ds:Transform>` hook receiving `(algorithmUri, transformElem, inputBytes)`.
+
+### <a name="type-trust_policy"></a>`trust_policy`
+
+```sml
+datatype trust_policy =
+    EmbeddedKeyInfo
+  | ExplicitKey of public_key
+  | TrustAnchors of {
+      trustStore : PkiTrustStore.store,
+      verifyTime : DateTime.instant
+    }
+```
+
+Verification trust policy controlling how the signing key is authenticated.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-embeddedkeyinfo"></a>`EmbeddedKeyInfo` |  |  |
+| <a name="con-explicitkey"></a>`ExplicitKey` | `public_key` |  |
+| <a name="con-trustanchors"></a>`TrustAnchors` | `{ trustStore : PkiTrustStore.store, verifyTime : DateTime.instant }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-trustanchors.truststore"></a>`trustStore` | `PkiTrustStore.store` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-trustanchors.verifytime"></a>`verifyTime` | `DateTime.instant` |  |
 
 ### <a name="type-verify_result"></a>`verify_result`
 
@@ -458,6 +494,30 @@ val verifySignatureElement : {
 | <a name="fld-verifysignatureelement.inheritedns"></a>`inheritedNs` | `(string option * string) list` |  |
 | <a name="fld-verifysignatureelement.resolveuri"></a>`resolveUri` | `string -> Word8Vector.vector option` |  |
 | <a name="fld-verifysignatureelement.customtransforms"></a>`customTransforms` | `transform_hook list` |  |
+
+### <a name="val-verifysignatureelementwith"></a>`verifySignatureElementWith`
+
+```sml
+val verifySignatureElementWith : {
+  sigElem : Xml.element,
+  inheritedNs : (string option * string) list,
+  resolveUri : string -> Word8Vector.vector option,
+  customTransforms : transform_hook list,
+  trustPolicy : trust_policy
+} -> verify_result
+```
+
+`verifySignatureElementWith spec` verifies a `<ds:Signature>` element under an explicit `trustPolicy`.
+
+Use [`ExplicitKey`](#con-explicitkey) or [`TrustAnchors`](#con-trustanchors) so embedded `<ds:KeyInfo>` certificates cannot override caller-supplied keys or trust anchors.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-verifysignatureelementwith.sigelem"></a>`sigElem` | `Xml.element` |  |
+| <a name="fld-verifysignatureelementwith.inheritedns"></a>`inheritedNs` | `(string option * string) list` |  |
+| <a name="fld-verifysignatureelementwith.resolveuri"></a>`resolveUri` | `string -> Word8Vector.vector option` |  |
+| <a name="fld-verifysignatureelementwith.customtransforms"></a>`customTransforms` | `transform_hook list` |  |
+| <a name="fld-verifysignatureelementwith.trustpolicy"></a>`trustPolicy` | `trust_policy` |  |
 
 ### <a name="val-buildxadesobject"></a>`buildXadesObject`
 

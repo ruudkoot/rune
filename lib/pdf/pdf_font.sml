@@ -33,12 +33,17 @@ struct
       Std14 of standard14
     | OtFont of {
         font : OpenType.font,
-        used : (int * int) list ref
+        used : int IntMap.map ref
       }
 
   fun standard14Font f = Std14 f
 
-  fun fromOpenType ot = OtFont {font = ot, used = ref []}
+  fun fromOpenType ot = OtFont {font = ot, used = ref IntMap.empty}
+
+  fun recordUsed (used : int IntMap.map ref, gid : int, cp : int) : unit =
+    if gid > 0 andalso not (IntMap.member (!used, gid)) then
+      used := IntMap.insert (!used, gid, cp)
+    else ()
 
   fun isOpenType (OtFont _) = true
     | isOpenType (Std14 _) = false
@@ -114,7 +119,7 @@ struct
                     case OpenType.glyphId (font, cp) of
                       SOME g => g
                     | NONE => 0
-                  val () = if gid <> 0 then used := (gid, cp) :: !used else ()
+                  val () = recordUsed (used, gid, cp)
                 in
                   ByteBuf.pushU16BE (b, gid)
                 end) cps
@@ -150,7 +155,7 @@ struct
                     case OpenType.glyphId (font, cp) of
                       SOME g => g
                     | NONE => 0
-                  val () = if gid <> 0 then used := (gid, cp) :: !used else ()
+                  val () = recordUsed (used, gid, cp)
                   val kern =
                     case prevGidOpt of
                       SOME prevGid => OpenTypeLayout.kerningPair (font, prevGid, gid)
@@ -329,17 +334,12 @@ struct
     | OtFont {font, used} =>
         let
           (* Collect (gid, cp) pairs: use recorded used glyphs, or all cmap entries if none *)
-          val rawPairs =
-            case !used of
-              [] =>
-                List.foldr (fn ((cp, gid), acc) =>
-                  if gid > 0 then (gid, cp) :: acc else acc) [] (OpenType.cmapEntries font)
-            | xs => List.rev xs
-
           val pairMap =
-            List.foldl (fn ((gid, cp), m) =>
-              if gid > 0 then IntMap.insertIfAbsent (m, gid, cp)
-              else m) IntMap.empty rawPairs
+            if not (IntMap.isEmpty (!used)) then !used
+            else
+              List.foldl (fn ((cp, gid), m) =>
+                if gid > 0 then IntMap.insertIfAbsent (m, gid, cp)
+                else m) IntMap.empty (OpenType.cmapEntries font)
           val sortedPairs = IntMap.toList pairMap
           val reqGids = List.map #1 sortedPairs
 

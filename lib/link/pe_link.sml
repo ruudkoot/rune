@@ -21,7 +21,7 @@ struct
                 relocationTypes : (string * int) list}
 
   (* the base mingw's linker gives a 64-bit console program *)
-  val imageBase = IntInf.fromInt 5 * IntInf.pow (IntInf.fromInt 2, 30)
+  val imageBase = IntInf.* (IntInf.fromInt 5, IntInf.pow (IntInf.fromInt 2, 30))
 
   (* ---- the groups: what the output's sections are made of, in their order ----
      A group is the input sections of one kind, joined; an output section one
@@ -155,8 +155,11 @@ struct
                    else err (name ^ ": not an object of x86-64")
           val secs = Vector.fromList (#sections p)
           val nsecs = Vector.length secs
-          val syms = Array.array (if List.null (#symbols p) then 0 else #numberOfSymbols (#coff p), NONE)
-          val () = List.app (fn s : P.symbol => Array.update (syms, #index s, SOME s)) (#symbols p)
+          val nsymsIn = if List.null (#symbols p) then 0 else #numberOfSymbols (#coff p)
+          val syms = Array.array (nsymsIn, NONE)
+          val () = List.app (fn s : P.symbol =>
+                               if #index s >= 0 andalso #index s < nsymsIn then Array.update (syms, #index s, SOME s)
+                               else err (name ^ ": symbol index out of range")) (#symbols p)
           val kept = Array.array (nsecs, true)
           (* the COMDAT sections: each one's own symbol says how it is
              picked, and the first external symbol of it after that is its name *)
@@ -186,12 +189,19 @@ struct
                      | _ => ()
                  end)
               (#symbols p)
-          (* a section that goes with another is kept where that is *)
+          (* a section that goes with another is kept where that is (transitive) *)
           val () =
-            Array.appi (fn (si, SOME (P.Associative n)) =>
-                            if n >= 1 andalso n <= nsecs andalso not (Array.sub (kept, n - 1))
-                            then (Array.update (kept, si, false); dropped := !dropped + 1) else ()
-                         | _ => ()) picks
+            let
+              fun pass () =
+                let val changed = ref false
+                in
+                  Array.appi (fn (si, SOME (P.Associative n)) =>
+                                  if Array.sub (kept, si) andalso n >= 1 andalso n <= nsecs andalso not (Array.sub (kept, n - 1))
+                                  then (Array.update (kept, si, false); dropped := !dropped + 1; changed := true) else ()
+                               | _ => ()) picks;
+                  if !changed then pass () else ()
+                end
+            in pass () end
           val oi = dynPush (objs, {name = name, secs = secs, syms = Array.vector syms, rels = #relocations p, kept = kept})
         in
           List.app
@@ -212,6 +222,7 @@ struct
                         NONE => setG (nm, GUndef)
                       | SOME (GWeak (d, _)) => setG (nm, GWeak (d, true))
                       | _ => ())
+                 else if #sectionNumber s > nsecs then err (name ^ ": symbol " ^ nm ^ " in missing section " ^ Int.toString (#sectionNumber s))
                  else if #sectionNumber s > 0 andalso not (Array.sub (kept, #sectionNumber s - 1)) then ()
                  else
                    case StringTable.find (gt, nm) of
@@ -290,18 +301,22 @@ struct
       (* -------------------------------------------------- the groups *)
       val gnames = Vector.fromList (List.map #1 groups)
       val ngroups = Vector.length gnames
-      fun groupIndex nm = case Vector.findi (fn (_, n) => n = nm) gnames of SOME (i, _) => i | NONE => err nm
+      val groupIxTable : int StringTable.table = StringTable.new 32
+      val () = Vector.appi (fn (i, nm) => StringTable.insert (groupIxTable, nm, i)) gnames
+      fun groupIndex nm = case StringTable.find (groupIxTable, nm) of SOME i => i | NONE => err nm
       val gsize = Array.array (ngroups, 0)
       val galign = Array.array (ngroups, 1)
       val grva = Array.array (ngroups, 0)
       val parts : (string * int * int) list array = Array.array (ngroups, [])   (* its order, object, section; newest first *)
       val debugNames = dyn ()
-      val debugParts = Array.array (64, [] : (int * int) list)
+      val debugParts = dyn ()
+      val debugIxTable : int StringTable.table = StringTable.new 32
       fun debugIndex nm =
-        case List.find (fn k => dynSub (debugNames, k) = nm) (List.tabulate (dynLen debugNames, fn k => k)) of
+        case StringTable.find (debugIxTable, nm) of
           SOME k => k
-        | NONE => if dynLen debugNames < Array.length debugParts then dynPush (debugNames, nm)
-                  else err "more kinds of debug section than an executable has room for"
+        | NONE =>
+            let val k = dynPush (debugNames, nm)
+            in ignore (dynPush (debugParts, [] : (int * int) list)); StringTable.insert (debugIxTable, nm, k); k end
       val () =
         dynApp
           (fn (oi, {name, secs, kept, ...} : obj) =>
@@ -311,7 +326,7 @@ struct
                   else
                     case wayOf (#name s, #characteristics s) handle Refused m => err (name ^ ": " ^ m) of
                       Group (g, order) => let val k = groupIndex g in Array.update (parts, k, (order, oi, si) :: Array.sub (parts, k)) end
-                    | Debug => if debug then let val k = debugIndex (#name s) in Array.update (debugParts, k, (oi, si) :: Array.sub (debugParts, k)) end
+                    | Debug => if debug then let val k = debugIndex (#name s) in dynUpdate (debugParts, k, (oi, si) :: dynSub (debugParts, k)) end
                                else ()
                     | Nowhere => ()) secs)
           objs
@@ -332,10 +347,15 @@ struct
                (fn (_, oi, si) =>
                   let
                     val s = sectionOf (oi, si)
-                    val al = P.sectionAlign (#characteristics s)
+                    (* .pdata entries are contiguous 12-byte structs (4-byte aligned);
+                       .ctors/.dtors are contiguous 8-byte pointers with no null gaps *)
+                    val al =
+                      if k = pdataIx then 4
+                      else if k = ctorsIx orelse k = dtorsIx then 8
+                      else P.sectionAlign (#characteristics s)
                     val off = alignUp (Array.sub (gsize, k), al)
                   in
-                    if k = pdataIx andalso (off <> Array.sub (gsize, k) orelse #sizeOfRawData s mod 12 <> 0)
+                    if k = pdataIx andalso #sizeOfRawData s mod 12 <> 0
                     then err (#name (obj oi) ^ ": unwind entries of another size") else ();
                     Array.update (Vector.sub (places, oi), si, At (k, off));
                     Array.update (gsize, k, off + #sizeOfRawData s);
@@ -346,7 +366,7 @@ struct
       val () = List.app (fn k => Array.update (gsize, k, Array.sub (gsize, k) + 8)) [ctorsIx, dtorsIx]
       val ndebug = dynLen debugNames
       val debugIx = List.tabulate (ndebug, fn k => k)
-      val debugSize = Array.array (Array.length debugParts, 0)
+      val debugSize = Array.array (ndebug, 0)
       val () =
         List.app (fn k =>
                     List.app (fn (oi, si) =>
@@ -354,7 +374,7 @@ struct
                                     val off = alignUp (Array.sub (debugSize, k), P.sectionAlign (#characteristics s))
                                 in Array.update (Vector.sub (places, oi), si, InDebug (k, off));
                                    Array.update (debugSize, k, off + #sizeOfRawData s) end)
-                             (List.rev (Array.sub (debugParts, k)))) debugIx
+                             (List.rev (dynSub (debugParts, k)))) debugIx
 
       (* ------------------------------------------ what the relocations need *)
       (* the relocations of the sections kept, in order, with where they are *)
@@ -370,9 +390,9 @@ struct
                     | place =>
                         let
                           val offset = toInt ("a relocation's offset", Word32.toLargeInt virtualAddress)
-                          val width = if rawType = ADDR64 then 8 else if rawType = SECTION then 2 else 4
+                          val width = if rawType = 0 then 0 else if rawType = ADDR64 then 8 else if rawType = SECTION then 2 else 4
                         in
-                          if offset + width > Word8Vector.length (#data (sectionOf (oi, si))) then err (name ^ ": a relocation past its section's end")
+                          if offset > Word8Vector.length (#data (sectionOf (oi, si))) - width then err (name ^ ": a relocation past its section's end")
                           else f (oi, place, offset, rawType, symbolIndex)
                         end
                   end) rels)
@@ -463,10 +483,18 @@ struct
                       let val off = alignUp (size, Array.sub (galign, k))
                       in Array.update (grva, k, rva + off); if Array.sub (gsize, k) = 0 then size else off + Array.sub (gsize, k) end) 0 ks
       val laid = dyn ()                                    (* name, flags, address, size *)
+      val groupOut = Array.array (ngroups, ~1)             (* output section index of each group *)
       fun lay (nm, flags, ks) =
         let val rva = !at
             val size = placeGroups (ks, rva)
-        in if size = 0 then () else (ignore (dynPush (laid, (nm, flags, rva, size))); at := alignUp (rva + size, P.sectionAlignment)) end
+        in
+          if size = 0 then ()
+          else
+            let val idx = dynPush (laid, (nm, flags, rva, size))
+            in List.app (fn k => Array.update (groupOut, k, idx)) ks;
+               at := alignUp (rva + size, P.sectionAlignment)
+            end
+        end
       val () = Vector.app (fn (nm, flags) => if nm = ".reloc" then () else lay (nm, flags, groupsOf nm)) outs
       val () = reaches (!at)
 
@@ -506,7 +534,7 @@ struct
       val () = Array.update (gsize, relocIx, Word8Vector.length baseRelocs)
       val () = lay (".reloc", discardable, [relocIx])
       val nloaded = dynLen laid
-      val debugRva = Array.array (Array.length debugParts, 0)
+      val debugRva = Array.array (ndebug, 0)
       val () = List.app (fn k => if Array.sub (debugSize, k) = 0 then ()
                                  else (Array.update (debugRva, k, !at);
                                        ignore (dynPush (laid, (dynSub (debugNames, k), discardable, !at, Array.sub (debugSize, k))));
@@ -559,7 +587,7 @@ struct
                        | SOME v =>
                            let val sec = #sectionNumber s - 1
                                val i = case placeOf (oi, sec) of
-                                         At (k, _) => if Array.sub (gsize, k) = 0 then ~1 else outputAt (Array.sub (grva, k))
+                                         At (k, _) => if Array.sub (gsize, k) = 0 then ~1 else Array.sub (groupOut, k)
                                        | _ => ~1
                            in if i < 0 then ()
                               else pushSym (#name s, v - #3 (dynSub (laid, i)), i + 1, #symType s = 0x20, #storageClass s) end
@@ -586,15 +614,15 @@ struct
                                                   else if hasBytes k then copy (oi, si, Array.sub (gfile, k) + off)
                                                   else err (#name (obj oi) ^ ": bytes in a section of none")
                                               | _ => ()) ps) parts
-      val dfile = Array.tabulate (Array.length debugParts, fn k => if k < ndebug andalso Array.sub (debugSize, k) > 0 then fileAt (Array.sub (debugRva, k)) else 0)
+      val dfile = Array.tabulate (ndebug, fn k => if Array.sub (debugSize, k) > 0 then fileAt (Array.sub (debugRva, k)) else 0)
       val () = List.app (fn k => List.app (fn (oi, si) => case placeOf (oi, si) of InDebug (_, off) => copy (oi, si, Array.sub (dfile, k) + off) | _ => ())
-                                          (Array.sub (debugParts, k))) debugIx
+                                          (dynSub (debugParts, k))) debugIx
       val () = List.app (fn k => put (image, Array.sub (gfile, k), I ~1, 8)) [ctorsIx, dtorsIx]
       (* the stubs: jmp *slot(%rip); xchg %ax,%ax *)
       val () =
         dynApp (fn (i, k) =>
                   let val off = Array.sub (gfile, stubsIx) + 8 * i and rva = Array.sub (grva, stubsIx) + 8 * i
-                  in putInt (image, off, 0x25FF, 2); putInt (image, off + 2, slotsRva + Array.sub (slotOf, k) - (rva + 6), 4);
+                  in putInt (image, off, 0x25FF, 2); put (image, off + 2, IntInf.- (I (slotsRva + Array.sub (slotOf, k)), I (rva + 6)), 4);
                      putInt (image, off + 6, 0x9066, 2) end) stubs
       (* the import tables *)
       val () =
@@ -614,11 +642,14 @@ struct
       val () = if Word8Vector.length baseRelocs = 0 then () else putVec (image, Array.sub (gfile, relocIx), baseRelocs)
 
       (* the relocations: the field's own number is the addend *)
-      val min32 = IntInf.~ (IntInf.pow (I 2, 31))
-      val max32 = IntInf.pow (I 2, 32)
+      val minS32 = IntInf.~ (IntInf.pow (I 2, 31))
+      val maxS32 = IntInf.- (IntInf.pow (I 2, 31), I 1)
+      val maxU32 = IntInf.- (IntInf.pow (I 2, 32), I 1)
+      val maxU16 = I 65535
       fun field (off, n) =
-        let val v = Word8ArraySlice.vector (Word8ArraySlice.slice (image, off, SOME n))
-        in if n = 8 then Binary.getI64LE (v, 0) else if n = 2 then I (Binary.getU16LE (v, 0)) else Word32.toLargeIntX (Binary.getU32LE (v, 0)) end
+        if n = 8 then Binary.getI64LEArr (image, off)
+        else if n = 2 then I (Binary.getU16LEArr (image, off))
+        else Word32.toLargeIntX (Binary.getU32LEArr (image, off))
       val () =
         appRelocations
           (fn (oi, place, offset, typ, j) =>
@@ -632,7 +663,8 @@ struct
                                   | Dropped => err "a relocation of a section dropped"
                  val debugging = case place of InDebug _ => true | _ => false
                  fun refuse why = err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " to " ^ #name (symOf (oi, j)) ^ " " ^ why)
-                 fun w32 v = if IntInf.< (v, min32) orelse IntInf.>= (v, max32) then refuse "does not reach" else put (image, off, v, 4)
+                 fun s32 v = if IntInf.< (v, minS32) orelse IntInf.> (v, maxS32) then refuse "does not reach" else put (image, off, v, 4)
+                 fun w32 v = if IntInf.< (v, minS32) orelse IntInf.> (v, maxU32) then refuse "does not reach" else put (image, off, v, 4)
                  (* what a debug section names: a place in a debug section, an
                     address, or 0 where it is not in the executable *)
                  fun inDebug d = case placeOf (#1 d, #sectionNumber (symOf d) - 1) of
@@ -654,7 +686,7 @@ struct
                  else if typ = ADDR32NB then w32 (IntInf.+ (I (valueOf (oi, j, t)), field (off, 4)))
                  else if isRelative typ then
                    if isSome absolute then refuse "of a number, not an address"
-                   else w32 (IntInf.+ (I (valueOf (oi, j, t) - (rva + 4 + (typ - REL32))), field (off, 4)))
+                   else s32 (IntInf.+ (IntInf.- (I (valueOf (oi, j, t)), IntInf.+ (I rva, I (4 + (typ - REL32)))), field (off, 4)))
                  else
                    (* a section's number, or a place in its section *)
                    let
@@ -662,12 +694,18 @@ struct
                        case (t, case t of TDef d => inDebug d | _ => NONE) of
                          (_, SOME o') => (0, o')
                        | (TDef d, NONE) =>
-                           (case addressOf d of
-                              SOME v => let val i = outputAt v in (i + 1, v - #3 (dynSub (laid, i))) end
-                            | NONE => if debugging then (0, 0) else refuse "of a section that is not in the executable")
+                           (case (placeOf (#1 d, #sectionNumber (symOf d) - 1), addressOf d) of
+                              (At (k, _), SOME v) =>
+                                let val i = Array.sub (groupOut, k)
+                                in if i < 0 then (if debugging then (0, 0) else refuse "of a section that is not in the executable")
+                                   else (i + 1, v - #3 (dynSub (laid, i)))
+                                end
+                            | _ => if debugging then (0, 0) else refuse "of a section that is not in the executable")
                        | _ => if debugging then (0, 0) else refuse "of what is in no section"
                    in
-                     if typ = SECTION then put (image, off, IntInf.+ (I section, field (off, 2)), 2)
+                     if typ = SECTION then
+                       let val v = IntInf.+ (I section, field (off, 2))
+                       in if IntInf.< (v, zero) orelse IntInf.> (v, maxU16) then refuse "does not reach" else put (image, off, v, 2) end
                      else w32 (IntInf.+ (I within, field (off, 4)))
                    end
                end)
@@ -680,8 +718,8 @@ struct
           let
             val off = Array.sub (gfile, pdataIx)
             fun entry i = Word8ArraySlice.vector (Word8ArraySlice.slice (image, off + 12 * i, SOME 12))
-            fun begins v = toInt ("an unwind entry", Word32.toLargeInt (Binary.getU32LE (v, 0)))
-            val sorted = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) (List.tabulate (nunwind, fn i => let val v = entry i in (begins v, v) end))
+            val sorted = ListSort.sort (fn ((a, _), (b, _)) => Word32.compare (a, b))
+                           (List.tabulate (nunwind, fn i => let val v = entry i in (Binary.getU32LE (v, 0), v) end))
           in ignore (List.foldl (fn ((_, v), at) => (putVec (image, at, v); at + 12)) off sorted) end
 
       (* ------------------------------------------- the headers *)
@@ -709,7 +747,7 @@ struct
                                    (List.tabulate (nsecs, fn i => i), sectionNames)})
       val () = putVec (image, fileEnd, ByteBuf.toVector symtab)
       val () = putVec (image, fileEnd + ByteBuf.length symtab, ByteBuf.toVector strtab)
-      val textBytes = case dynSub (laid, 0) of (".text", _, _, size) => size | _ => 0
+      val textBytes = if dynLen laid > 0 then (case dynSub (laid, 0) of (".text", _, _, size) => size | _ => 0) else 0
     in
       (Word8Array.vector image,
        {objects = nobjs, members = members, relocations = !nrel, imports = nused, dlls = ndlls, stubs = nstubs, dropped = !dropped,

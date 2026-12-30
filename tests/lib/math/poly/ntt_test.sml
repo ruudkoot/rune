@@ -88,9 +88,15 @@ struct
               (List.tabulate (Vector.length refConv, fn i => i))
           end) moduli
 
-      (* Mixed-radix length 14 dividing 998244353 - 1 = 7 * 17 * 2^23 *)
+      (* Mixed-radix lengths exercising hoisted r=2 stage alongside odd prime stages *)
       val x14 = Vector.tabulate (14, fn i => Word64.fromInt (i * i + 3))
       val rt14 = Nt.inttWord64 Nt.prime998244353 (Nt.nttWord64 Nt.prime998244353 x14)
+      val x28 = Vector.tabulate (28, fn i => Word64.fromInt (i * 19 + 5))
+      val rt28 = Nt.inttWord64 Nt.prime998244353 (Nt.nttWord64 Nt.prime998244353 x28)
+      val x12 = Vector.tabulate (12, fn i => Word64.fromInt (i * 23 + 7))
+      val rt12 = Nt.inttWord64 Nt.prime2013265921 (Nt.nttWord64 Nt.prime2013265921 x12)
+      val x30 = Vector.tabulate (30, fn i => Word64.fromInt (i * 11 + 1))
+      val rt30 = Nt.inttWord64 Nt.prime2013265921 (Nt.nttWord64 Nt.prime2013265921 x30)
 
       (* Custom prime p = 257 with Bluestein / mixed-radix and auto primitive root *)
       val m17 = Nt.makeModulus {p = IntInf.fromInt 17, root = NONE}
@@ -108,6 +114,9 @@ struct
     in
       check ("standard 5 moduli Word64 & IntInf parity", nttAllModOk);
       check ("mixed-radix length 14 round-trip", rt14 = x14);
+      check ("mixed-radix length 28 round-trip (r=2 hoisted)", rt28 = x28);
+      check ("mixed-radix length 12 round-trip (2*2*3)", rt12 = x12);
+      check ("mixed-radix length 30 round-trip (2*3*5)", rt30 = x30);
       check ("p=17 smallest primitive root = 3", Nt.primitiveRoot m17 = IntInf.fromInt 3);
       check ("p=2 primitive root = 1", Nt.primitiveRoot m2 = IntInf.fromInt 1);
       check ("p=17 length 16 round-trip", rt16_17 = x16_17);

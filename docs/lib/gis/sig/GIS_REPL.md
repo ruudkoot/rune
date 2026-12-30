@@ -22,8 +22,11 @@ structure GisRepl :> GIS_REPL
 | [`GisRepl`](../str/GisRepl.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`GeoGeom.geom`](../sig/GEO_GEOM.md#type-geom), [`Crs.t`](../sig/CRS.md#type-t), [`Proj.t`](../sig/PROJ.md#type-t), [`Proj.shift_grid`](../sig/PROJ.md#type-shift_grid), [`GeoPrepared.t`](../sig/GEO_PREPARED.md#type-t), [`S2Cell.t`](../sig/S2_CELL.md#type-t), [`H3.t`](../sig/H3.md#type-t), `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`. | [lib/gis/gis\_repl.sml](../../../../lib/gis/gis_repl.sml) |
 
 REPL display options and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
-[`GeoGeom.geom`](../sig/GEO_GEOM.md#type-geom), [`Crs.t`](../sig/CRS.md#type-t), [`Proj.t`](../sig/PROJ.md#type-t), [`Proj.shift_grid`](../sig/PROJ.md#type-shift_grid), [`GeoPrepared.t`](../sig/GEO_PREPARED.md#type-t),
-[`S2Cell.t`](../sig/S2_CELL.md#type-t), [`H3.t`](../sig/H3.md#type-t), `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`.
+`lib/gis` geometries, CRSs, projections, grids, cells, and spatial indices.
+
+Pretty-printers are registered for [`GeoGeom.geom`](../sig/GEO_GEOM.md#type-geom), [`Crs.t`](../sig/CRS.md#type-t), [`Proj.t`](../sig/PROJ.md#type-t),
+[`Proj.shift_grid`](../sig/PROJ.md#type-shift_grid), [`GeoPrepared.t`](../sig/GEO_PREPARED.md#type-t), [`S2Cell.t`](../sig/S2_CELL.md#type-t), [`H3.t`](../sig/H3.md#type-t), `'a GeoIndex.t`,
+and `'a GeoIndex.sphere_index`.
 
 When `lib/gis` is loaded in `rune-repl`, [`GisRepl`](../str/GisRepl.md) automatically installs
 custom pretty-printers via [`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md). In batch programs compiled by `rune`,

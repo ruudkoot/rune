@@ -24,40 +24,56 @@ struct
 
   val maxDepth = 512
 
-  (* ---- Stream-to-value builder (respects duplicate_key_policy) ---- *)
+  (* ---- Stream-to-value builder (respects duplicate_key_policy in O(N log N)) ---- *)
 
   datatype build_frame =
       BArr of value list
-    | BObj of (string * value) list * string option * JsonPos.span
+    | BObj of (int * string * value) list * int JsonUtil.StrMap.t * int * string option * JsonPos.span
 
   fun insertMember (policy : JsonConfig.duplicate_key_policy, sp : JsonPos.span,
-                    revAcc : (string * value) list, k : string, v : value) : (string * value) list =
+                    revAcc : (int * string * value) list, seen : int JsonUtil.StrMap.t,
+                    seq : int, k : string, v : value) : (int * string * value) list * int JsonUtil.StrMap.t * int =
     case policy of
-      JsonConfig.PreserveAll => (k, v) :: revAcc
+      JsonConfig.PreserveAll => ((seq, k, v) :: revAcc, seen, seq + 1)
     | JsonConfig.RejectDuplicate =>
-        if List.exists (fn (k0, _) => k0 = k) revAcc then
-          raise JsonPos.JsonError {
-            category = JsonPos.DuplicateKey,
-            code = "E_DUPLICATE_KEY",
-            message = "duplicate object key '" ^ k ^ "'",
-            span = sp,
-            context = NONE
-          }
-        else (k, v) :: revAcc
+        (case JsonUtil.StrMap.find (seen, k) of
+           SOME _ =>
+             raise JsonPos.JsonError {
+               category = JsonPos.DuplicateKey,
+               code = "E_DUPLICATE_KEY",
+               message = "duplicate object key '" ^ k ^ "'",
+               span = sp,
+               context = NONE
+             }
+         | NONE => ((seq, k, v) :: revAcc, JsonUtil.StrMap.insert (seen, k, seq), seq + 1))
     | JsonConfig.KeepFirst =>
-        if List.exists (fn (k0, _) => k0 = k) revAcc then revAcc
-        else (k, v) :: revAcc
+        (case JsonUtil.StrMap.find (seen, k) of
+           SOME _ => (revAcc, seen, seq + 1)
+         | NONE => ((seq, k, v) :: revAcc, JsonUtil.StrMap.insert (seen, k, seq), seq + 1))
     | JsonConfig.KeepLast =>
-        (k, v) :: List.filter (fn (k0, _) => k0 <> k) revAcc
+        ((seq, k, v) :: revAcc, JsonUtil.StrMap.insert (seen, k, seq), seq + 1)
+
+  fun finishObject (policy : JsonConfig.duplicate_key_policy,
+                    revAcc : (int * string * value) list,
+                    seen : int JsonUtil.StrMap.t) : (string * value) list =
+    case policy of
+      JsonConfig.KeepLast =>
+        List.foldl (fn ((s, k, v), acc) =>
+          case JsonUtil.StrMap.find (seen, k) of
+            SOME lastS => if lastS = s then (k, v) :: acc else acc
+          | NONE => acc) [] revAcc
+    | _ =>
+        List.foldl (fn ((_, k, v), acc) => (k, v) :: acc) [] revAcc
 
   fun collectStream (cfg : JsonConfig.config, reader : JsonStream.reader) : value list =
     let
       val dupPolicy = JsonConfig.duplicateKeysOf cfg
       fun pushVal (v, [], roots) = ([], v :: roots)
         | pushVal (v, BArr xs :: rest, roots) = (BArr (v :: xs) :: rest, roots)
-        | pushVal (v, BObj (ms, SOME k, ksp) :: rest, roots) =
-            (BObj (insertMember (dupPolicy, ksp, ms, k, v), NONE, ksp) :: rest, roots)
-        | pushVal (_, BObj (_, NONE, sp) :: _, _) =
+        | pushVal (v, BObj (ms, seen, seq, SOME k, ksp) :: rest, roots) =
+            let val (ms', seen', seq') = insertMember (dupPolicy, ksp, ms, seen, seq, k, v)
+            in (BObj (ms', seen', seq', NONE, ksp) :: rest, roots) end
+        | pushVal (_, BObj (_, _, _, NONE, sp) :: _, _) =
             raise JsonPos.JsonError {
               category = JsonPos.Syntax,
               code = "E_INTERNAL",
@@ -82,16 +98,17 @@ struct
                   | _ => raise JsonPos.JsonError {
                            category = JsonPos.Syntax, code = "E_ARRAY_END",
                            message = "unmatched ArrayEnd", span = sp, context = NONE})
-             | JsonStream.ObjectStart => loop (BObj ([], NONE, sp) :: stack, roots)
+             | JsonStream.ObjectStart => loop (BObj ([], JsonUtil.StrMap.empty, 0, NONE, sp) :: stack, roots)
              | JsonStream.ObjectKey k =>
                  (case stack of
-                    BObj (ms, NONE, _) :: rest => loop (BObj (ms, SOME k, sp) :: rest, roots)
+                    BObj (ms, seen, seq, NONE, _) :: rest => loop (BObj (ms, seen, seq, SOME k, sp) :: rest, roots)
                   | _ => raise JsonPos.JsonError {
                            category = JsonPos.Syntax, code = "E_OBJECT_KEY",
                            message = "unexpected ObjectKey", span = sp, context = NONE})
              | JsonStream.ObjectEnd =>
                  (case stack of
-                    BObj (ms, NONE, _) :: rest => loop (pushVal (Object (List.rev ms), rest, roots))
+                    BObj (ms, seen, _, NONE, _) :: rest =>
+                      loop (pushVal (Object (finishObject (dupPolicy, ms, seen)), rest, roots))
                   | _ => raise JsonPos.JsonError {
                            category = JsonPos.Syntax, code = "E_OBJECT_END",
                            message = "unmatched ObjectEnd", span = sp, context = NONE}))
@@ -153,11 +170,11 @@ struct
       fun addIndent depth =
         case #indent opts of
           NONE => ()
-        | SOME step =>
+        | SOME rawStep =>
             let
-              val total = step * depth
-              fun spaces 0 = ()
-                | spaces k = (CharBuf.pushChar (buf, #" "); spaces (k - 1))
+              val step = Int.max (0, rawStep)
+              val total = if depth <= 0 then 0 else step * depth
+              fun spaces k = if k <= 0 then () else (CharBuf.pushChar (buf, #" "); spaces (k - 1))
             in
               CharBuf.pushString (buf, eol);
               spaces total
@@ -301,13 +318,18 @@ struct
   fun toDoc (opts : JsonConfig.emit_config) (v : value) : role Pretty.doc =
     let
       val escOpts = {canonical = #canonical opts, asciiOnly = #asciiOnly opts, latin1Fallback = false}
-      val step = case #indent opts of SOME n => n | NONE => 0
+      val step = case #indent opts of SOME n => Int.max (0, n) | NONE => 0
       val compact = not (Option.isSome (#indent opts))
       fun tok r s = Pretty.annotate (r, Pretty.text s)
       fun punct s = tok PunctRole s
-      fun sepJoin sep [] = []
-        | sepJoin _ [d] = [d]
-        | sepJoin sep (d :: ds) = d :: sep :: sepJoin sep ds
+      fun sepJoin sep ds =
+        let
+          fun go ([], acc) = List.rev acc
+            | go ([d], acc) = List.rev (d :: acc)
+            | go (d :: rest, acc) = go (rest, sep :: d :: acc)
+        in
+          go (ds, [])
+        end
 
       fun renderNum raw =
         if #canonical opts then

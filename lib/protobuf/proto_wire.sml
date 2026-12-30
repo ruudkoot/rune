@@ -53,6 +53,9 @@ struct
       SOME m => IntInf.fromInt m
     | NONE => IntInf.- (IntInf.<< (one, 0w30), one)
 
+  val maxVectorLen : IntInf.int =
+    IntInf.min (maxPlatformInt, IntInf.fromInt Word8Vector.maxLen)
+
   val emptyVec : Word8Vector.vector = Word8Vector.fromList []
 
   val defaultLimits : limits = {
@@ -110,6 +113,21 @@ struct
     else
       ()
 
+  fun decodeWireType (lim : limits) (wtInt : int) : wire_type =
+    case wtInt of
+      0 => Varint
+    | 1 => Fixed64
+    | 2 => Bytes
+    | 3 =>
+        if #allowGroups lim then StartGroup
+        else fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
+    | 4 =>
+        if #allowGroups lim then EndGroup
+        else fail (UnsupportedGroup, "Protobuf group wire type (4) is disallowed")
+    | 5 => Fixed32
+    | n =>
+        fail (InvalidWireType, "invalid Protobuf wire type: " ^ Int.toString n)
+
   fun decodeTagVal (lim : limits) (tagVal : IntInf.int) : IntInf.int * wire_type =
     if IntInf.<= (tagVal, zero) orelse IntInf.>= (tagVal, twoPow32) then
       fail (InvalidTag, "Protobuf tag out of valid 32-bit range")
@@ -121,22 +139,8 @@ struct
             fail (InvalidTag, "Protobuf field number must be positive")
           else
             ()
-        val wt =
-          case IntInf.toInt wtInf of
-            0 => Varint
-          | 1 => Fixed64
-          | 2 => Bytes
-          | 3 =>
-              if #allowGroups lim then StartGroup
-              else fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
-          | 4 =>
-              if #allowGroups lim then EndGroup
-              else fail (UnsupportedGroup, "Protobuf group wire type (4) is disallowed")
-          | 5 => Fixed32
-          | n =>
-              fail (InvalidWireType, "invalid Protobuf wire type: " ^ Int.toString n)
       in
-        (fieldNum, wt)
+        (fieldNum, decodeWireType lim (IntInf.toInt wtInf))
       end
 
   fun wireTypeToInt (wt : wire_type) : int =
@@ -155,12 +159,15 @@ struct
     else IntInf.- (IntInf.* (IntInf.~ n, two), one)
 
   fun zigzagDecode (u : IntInf.int) : IntInf.int =
-    let
-      val (q, r) = IntInf.quotRem (u, two)
-    in
-      if r = zero then q
-      else IntInf.~ (IntInf.+ (q, one))
-    end
+    if IntInf.< (u, zero) then
+      fail (IntRangeOverflow, "ZigZag unsigned input must be non-negative")
+    else
+      let
+        val (q, r) = IntInf.quotRem (u, two)
+      in
+        if r = zero then q
+        else IntInf.~ (IntInf.+ (q, one))
+      end
 
   (* ---- In-memory slice cursor ---- *)
 
@@ -198,39 +205,83 @@ struct
 
   fun isEmpty (c : cursor) : bool = remaining c <= 0
 
-  fun readVarint ({vec, pos, endPos} : cursor) : IntInf.int * cursor =
-    let
-      fun loop (i, shift, acc, count) =
-        if count >= 10 then
-          fail (InvalidVarint, "Protobuf varint exceeds 10 bytes")
-        else if i >= endPos then
-          fail (TruncatedInput, "truncated Protobuf varint")
-        else
-          let
-            val b = Word8.toInt (Word8Vector.sub (vec, i))
-            val low = IntInf.fromInt (b mod 128)
-            val acc' = IntInf.+ (acc, IntInf.<< (low, shift))
-          in
-            if b < 128 then
-              if count = 9 andalso b > 1 then
-                fail (InvalidVarint, "Protobuf 64-bit varint overflow")
-              else
-                (acc', {vec = vec, pos = i + 1, endPos = endPos})
-            else
-              loop (i + 1, shift + 0w7, acc', count + 1)
-          end
-    in
-      loop (pos, 0w0, zero, 0)
-    end
+  val highBit64 : Word64.word = Word64.<< (0w1, 0w63)
 
-  fun readTag (lim : limits) (c : cursor) : (IntInf.int * wire_type * cursor) option =
-    if isEmpty c then NONE
+  fun readVarint ({vec, pos, endPos} : cursor) : IntInf.int * cursor =
+    if pos >= endPos then
+      fail (TruncatedInput, "truncated Protobuf varint")
     else
       let
-        val (tagVal, c') = readVarint c
-        val (fieldNum, wt) = decodeTagVal lim tagVal
+        val b0 = Word8.toInt (Word8Vector.sub (vec, pos))
       in
-        SOME (fieldNum, wt, c')
+        if b0 < 128 then
+          (IntInf.fromInt b0, {vec = vec, pos = pos + 1, endPos = endPos})
+        else
+          let
+            fun loop (i : int, shift : word, acc : Word64.word, count : int) : IntInf.int * cursor =
+              if i >= endPos then
+                fail (TruncatedInput, "truncated Protobuf varint")
+              else
+                let
+                  val b = Word8.toInt (Word8Vector.sub (vec, i))
+                in
+                  if count = 9 then
+                    if b >= 128 then
+                      fail (InvalidVarint, "Protobuf varint exceeds 10 bytes")
+                    else if b > 1 then
+                      fail (InvalidVarint, "Protobuf 64-bit varint overflow")
+                    else
+                      let
+                        val acc' =
+                          if b = 1 then Word64.orb (acc, highBit64) else acc
+                      in
+                        (IntInf.fromLarge (Word64.toLargeInt acc'),
+                         {vec = vec, pos = i + 1, endPos = endPos})
+                      end
+                  else
+                    let
+                      val low = Word64.fromInt (b mod 128)
+                      val acc' = Word64.orb (acc, Word64.<< (low, shift))
+                    in
+                      if b < 128 then
+                        (IntInf.fromLarge (Word64.toLargeInt acc'),
+                         {vec = vec, pos = i + 1, endPos = endPos})
+                      else
+                        loop (i + 1, shift + 0w7, acc', count + 1)
+                    end
+                end
+          in
+            loop (pos + 1, 0w7, Word64.fromInt (b0 mod 128), 1)
+          end
+      end
+
+  fun readTag (lim : limits) (c as {vec, pos, endPos} : cursor) : (IntInf.int * wire_type * cursor) option =
+    if pos >= endPos then NONE
+    else
+      let
+        val b0 = Word8.toInt (Word8Vector.sub (vec, pos))
+      in
+        if b0 < 128 then
+          if b0 = 0 then
+            fail (InvalidTag, "Protobuf tag out of valid 32-bit range")
+          else
+            let
+              val fieldNum = b0 div 8
+              val wtInt = b0 mod 8
+            in
+              if fieldNum <= 0 then
+                fail (InvalidTag, "Protobuf field number must be positive")
+              else
+                SOME (IntInf.fromInt fieldNum, decodeWireType lim wtInt,
+                      {vec = vec, pos = pos + 1, endPos = endPos})
+            end
+        else
+          let
+            val (tagVal, c') = readVarint c
+            val (fieldNum, wt) = decodeTagVal lim tagVal
+          in
+            SOME (fieldNum, wt, c')
+          end
       end
 
   fun readSigned64 (c : cursor) : IntInf.int * cursor =
@@ -388,43 +439,77 @@ struct
     else
       {vec = vec, pos = pos + n, endPos = endPos}
 
+  fun skipFieldFlat (wt : wire_type, c : cursor) : cursor =
+    case wt of
+      Varint => #2 (readVarint c)
+    | Fixed64 => skipBytes (c, 8)
+    | Fixed32 => skipBytes (c, 4)
+    | Bytes =>
+        let
+          val (lenInf, {vec, pos, endPos}) = readVarint c
+          val rem = IntInf.fromInt (endPos - pos)
+        in
+          if IntInf.> (lenInf, rem) then
+            fail (TruncatedInput, "truncated Protobuf length-delimited field")
+          else
+            {vec = vec, pos = pos + IntInf.toInt lenInf, endPos = endPos}
+        end
+    | StartGroup => fail (InvalidTag, "unexpected Protobuf StartGroup in flat skip")
+    | EndGroup => fail (InvalidTag, "unexpected Protobuf EndGroup wire type")
+
+  fun skipGroupInternal (lim : limits, depth : int, expectedFieldOpt : IntInf.int option, c : cursor) : cursor =
+    let
+      val () = checkDepth (lim, depth)
+      val () =
+        if not (#allowGroups lim) then
+          fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
+        else
+          ()
+      fun loop cur =
+        case readTag lim cur of
+          NONE => fail (TruncatedInput, "unterminated Protobuf group")
+        | SOME (fnNum, EndGroup, cur') =>
+            (case expectedFieldOpt of
+               SOME exp =>
+                 if fnNum = exp then cur'
+                 else fail (InvalidTag,
+                   "mismatched Protobuf EndGroup field number " ^ IntInf.toString fnNum
+                   ^ " (expected " ^ IntInf.toString exp ^ ")")
+             | NONE => cur')
+        | SOME (fnNum, StartGroup, cur') =>
+            loop (skipGroupInternal (lim, depth + 1, SOME fnNum, cur'))
+        | SOME (_, wt', cur') =>
+            loop (skipFieldFlat (wt', cur'))
+    in
+      loop c
+    end
+
+  fun skipGroup (lim : limits, depth : int, fieldNum : IntInf.int, c : cursor) : cursor =
+    let
+      val () = validateLimits lim
+      val () =
+        if IntInf.<= (fieldNum, zero) orelse IntInf.>= (fieldNum, twoPow29) then
+          fail (InvalidTag,
+            "Protobuf field number " ^ IntInf.toString fieldNum ^ " out of [1, 2^29 - 1]")
+        else
+          ()
+    in
+      skipGroupInternal (lim, depth, SOME fieldNum, c)
+    end
+
   fun skipField (lim : limits, depth : int, wt : wire_type, c : cursor) : cursor =
     let
       val () = validateLimits lim
       val () = checkDepth (lim, depth)
     in
       case wt of
-        Varint => #2 (readVarint c)
-      | Fixed64 => skipBytes (c, 8)
-      | Fixed32 => skipBytes (c, 4)
-      | Bytes =>
-          let
-            val (lenInf, {vec, pos, endPos}) = readVarint c
-            val rem = IntInf.fromInt (endPos - pos)
-          in
-            if IntInf.> (lenInf, rem) then
-              fail (TruncatedInput, "truncated Protobuf length-delimited field")
-            else
-              {vec = vec, pos = pos + IntInf.toInt lenInf, endPos = endPos}
-          end
-      | StartGroup =>
-          if not (#allowGroups lim) then
-            fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
-          else
-            let
-              fun skipGroup cur =
-                case readTag lim cur of
-                  NONE => fail (TruncatedInput, "unterminated Protobuf group")
-                | SOME (_, EndGroup, cur') => cur'
-                | SOME (_, wt', cur') => skipGroup (skipField (lim, depth + 1, wt', cur'))
-            in
-              skipGroup c
-            end
+        StartGroup => skipGroupInternal (lim, depth, NONE, c)
       | EndGroup =>
           if not (#allowGroups lim) then
             fail (UnsupportedGroup, "Protobuf group wire type (4) is disallowed")
           else
             fail (InvalidTag, "unexpected Protobuf EndGroup wire type")
+      | _ => skipFieldFlat (wt, c)
     end
 
   (* ---- O(1)-memory streaming cursor over ByteSource ---- *)
@@ -566,29 +651,49 @@ struct
     end
 
   fun streamReadVarint (sc : stream_cursor) : IntInf.int =
-    let
-      fun loop (shift, acc, count) =
-        if count >= 10 then
-          fail (InvalidVarint, "Protobuf varint exceeds 10 bytes")
-        else if streamAtEnd sc then
-          fail (TruncatedInput, "truncated Protobuf varint")
+    if streamAtEnd sc then
+      fail (TruncatedInput, "truncated Protobuf varint")
+    else
+      let
+        val b0 = Word8.toInt (streamReadByte sc)
+      in
+        if b0 < 128 then IntInf.fromInt b0
         else
           let
-            val b = Word8.toInt (streamReadByte sc)
-            val low = IntInf.fromInt (b mod 128)
-            val acc' = IntInf.+ (acc, IntInf.<< (low, shift))
-          in
-            if b < 128 then
-              if count = 9 andalso b > 1 then
-                fail (InvalidVarint, "Protobuf 64-bit varint overflow")
+            fun loop (shift : word, acc : Word64.word, count : int) : IntInf.int =
+              if streamAtEnd sc then
+                fail (TruncatedInput, "truncated Protobuf varint")
               else
-                acc'
-            else
-              loop (shift + 0w7, acc', count + 1)
+                let
+                  val b = Word8.toInt (streamReadByte sc)
+                in
+                  if count = 9 then
+                    if b >= 128 then
+                      fail (InvalidVarint, "Protobuf varint exceeds 10 bytes")
+                    else if b > 1 then
+                      fail (InvalidVarint, "Protobuf 64-bit varint overflow")
+                    else
+                      let
+                        val acc' =
+                          if b = 1 then Word64.orb (acc, highBit64) else acc
+                      in
+                        IntInf.fromLarge (Word64.toLargeInt acc')
+                      end
+                  else
+                    let
+                      val low = Word64.fromInt (b mod 128)
+                      val acc' = Word64.orb (acc, Word64.<< (low, shift))
+                    in
+                      if b < 128 then
+                        IntInf.fromLarge (Word64.toLargeInt acc')
+                      else
+                        loop (shift + 0w7, acc', count + 1)
+                    end
+                end
+          in
+            loop (0w7, Word64.fromInt (b0 mod 128), 1)
           end
-    in
-      loop (0w0, zero, 0)
-    end
+      end
 
   fun streamReadTag (sc : stream_cursor) : (IntInf.int * wire_type) option =
     if streamAtEnd sc then NONE
@@ -614,10 +719,64 @@ struct
           "stream position exceeds maxBytes " ^ IntInf.toString (#maxBytes lim))
       else if IntInf.> (lenInf, IntInf.- (#endPos sc, curPos)) then
         fail (TruncatedInput, "truncated Protobuf length-delimited stream field")
-      else if IntInf.> (lenInf, maxPlatformInt) then
+      else if IntInf.> (lenInf, maxVectorLen) then
         fail (LimitExceeded, "Protobuf field length exceeds platform vector capacity")
       else
         streamReadExact (sc, IntInf.toInt lenInf)
+    end
+
+  fun streamSkipFieldFlat (sc : stream_cursor, wt : wire_type) : unit =
+    case wt of
+      Varint => ignore (streamReadVarint sc)
+    | Fixed64 => #pos sc := checkStreamAdvance (sc, eight)
+    | Fixed32 => #pos sc := checkStreamAdvance (sc, IntInf.fromInt 4)
+    | Bytes =>
+        let
+          val lenInf = streamReadVarint sc
+        in
+          #pos sc := checkStreamAdvance (sc, lenInf)
+        end
+    | StartGroup => fail (InvalidTag, "unexpected Protobuf StartGroup in flat stream skip")
+    | EndGroup => fail (InvalidTag, "unexpected Protobuf EndGroup wire type")
+
+  fun streamSkipGroupInternal (sc : stream_cursor, depth : int, expectedFieldOpt : IntInf.int option) : unit =
+    let
+      val lim = #lim sc
+      val () = checkDepth (lim, depth)
+      val () =
+        if not (#allowGroups lim) then
+          fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
+        else
+          ()
+      fun loop () =
+        case streamReadTag sc of
+          NONE => fail (TruncatedInput, "unterminated Protobuf group")
+        | SOME (fnNum, EndGroup) =>
+            (case expectedFieldOpt of
+               SOME exp =>
+                 if fnNum = exp then ()
+                 else fail (InvalidTag,
+                   "mismatched Protobuf EndGroup field number " ^ IntInf.toString fnNum
+                   ^ " (expected " ^ IntInf.toString exp ^ ")")
+             | NONE => ())
+        | SOME (fnNum, StartGroup) =>
+            (streamSkipGroupInternal (sc, depth + 1, SOME fnNum); loop ())
+        | SOME (_, wt') =>
+            (streamSkipFieldFlat (sc, wt'); loop ())
+    in
+      loop ()
+    end
+
+  fun streamSkipGroup (sc : stream_cursor, depth : int, fieldNum : IntInf.int) : unit =
+    let
+      val () =
+        if IntInf.<= (fieldNum, zero) orelse IntInf.>= (fieldNum, twoPow29) then
+          fail (InvalidTag,
+            "Protobuf field number " ^ IntInf.toString fieldNum ^ " out of [1, 2^29 - 1]")
+        else
+          ()
+    in
+      streamSkipGroupInternal (sc, depth, SOME fieldNum)
     end
 
   fun streamSkipField (sc : stream_cursor, depth : int, wt : wire_type) : unit =
@@ -626,33 +785,13 @@ struct
       val () = checkDepth (lim, depth)
     in
       case wt of
-        Varint => ignore (streamReadVarint sc)
-      | Fixed64 => #pos sc := checkStreamAdvance (sc, eight)
-      | Fixed32 => #pos sc := checkStreamAdvance (sc, IntInf.fromInt 4)
-      | Bytes =>
-          let
-            val lenInf = streamReadVarint sc
-          in
-            #pos sc := checkStreamAdvance (sc, lenInf)
-          end
-      | StartGroup =>
-          if not (#allowGroups lim) then
-            fail (UnsupportedGroup, "Protobuf group wire type (3) is disallowed")
-          else
-            let
-              fun skipGroup () =
-                case streamReadTag sc of
-                  NONE => fail (TruncatedInput, "unterminated Protobuf group")
-                | SOME (_, EndGroup) => ()
-                | SOME (_, wt') => (streamSkipField (sc, depth + 1, wt'); skipGroup ())
-            in
-              skipGroup ()
-            end
+        StartGroup => streamSkipGroupInternal (sc, depth, NONE)
       | EndGroup =>
           if not (#allowGroups lim) then
             fail (UnsupportedGroup, "Protobuf group wire type (4) is disallowed")
           else
             fail (InvalidTag, "unexpected Protobuf EndGroup wire type")
+      | _ => streamSkipFieldFlat (sc, wt)
     end
 
   (* ---- Wire encoding into ByteBuf ---- *)

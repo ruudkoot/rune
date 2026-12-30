@@ -51,7 +51,8 @@ sig
   (* `emit (b, i)` appends the instruction `i`.
 
      A `Lab` operand is resolved by `finish`; a `jmp` or `jcc` to one stays
-     the long form here, which `jump` would shorten.
+     the long form here, which `jump` would shorten. Raises `X64.Encode` if `i`
+     cannot be encoded or names a label not of `b`.
 
      Example: `let val b = X64Buffer.new () in X64Buffer.emit (b, X64.Ret); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxC3] end` *)
   val emit : t * X64.instr -> unit
@@ -72,7 +73,10 @@ sig
   val zeros : t * int -> unit
 
   (* `data (b, n, v)` appends `v` in `n` bytes (1, 2, 4 or 8), little-endian.
-     A symbol or label leaves an absolute fixup (`ABS8` to `ABS64`). *)
+
+     A symbol or label leaves an absolute fixup (`ABS8` to `ABS64`). Raises
+     `X64.Encode` if `n` is invalid, an integer datum is out of range, a symbol
+     carries a relocation modifier, or a label is not of `b`. *)
   val data : t * int * X64.value -> unit
 
   (* `align (b, n, f)` pads `b` to a multiple of `n` bytes, a power of two, filling the gap by `f`.
@@ -86,6 +90,7 @@ sig
      It resolves the PC-relative fixups (`PC32`, `PLT32`, `PC8`) to labels
      bound in `b`, not external, for which `resolve` holds. A jump to a label
      that is unbound or external is long, its fixup `PLT32` with `branch`
-     set. Raises `X64.Encode` if a short jump does not reach. *)
+     set. Raises `X64.Encode` if a resolved jump or PC-relative label reference
+     does not reach. *)
   val finish : t * (fixup -> bool) -> result
 end

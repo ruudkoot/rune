@@ -353,6 +353,44 @@ struct
           end))
     end
 
+  fun testAuditHardening () =
+    let
+      (* 1. Huge stream /Length near Int.maxInt must not raise Overflow *)
+      val hugeLen =
+        case Int.maxInt of
+          SOME m => Int.toString m
+        | NONE => "1073741823"
+      val hugeStream =
+        Byte.stringToBytes ("<< /Length " ^ hugeLen ^ " >>\nstream\nabc\nendstream")
+      val () = expectError ("stream /Length = Int.maxInt -> TruncatedData (no Overflow)",
+                            PdfCos.TruncatedData,
+                            fn () => PdfCos.parseSingleObject hugeStream)
+
+      (* 2. Strict PDF number syntax rejects scientific notation & malformed decimals *)
+      val () = expectError ("1.e5 rejected", PdfCos.SyntaxError,
+                            fn () => PdfCos.parseSingleObject (Byte.stringToBytes "1.e5"))
+      val () = expectError ("1E5 rejected", PdfCos.SyntaxError,
+                            fn () => PdfCos.parseSingleObject (Byte.stringToBytes "1E5"))
+      val () = expectError ("-. rejected", PdfCos.SyntaxError,
+                            fn () => PdfCos.parseSingleObject (Byte.stringToBytes "-."))
+      val () = expectError ("1.2.3 rejected", PdfCos.SyntaxError,
+                            fn () => PdfCos.parseSingleObject (Byte.stringToBytes "1.2.3"))
+
+      (* 3. Large dictionary with duplicate keys parses in O(N log N) preserving last-wins *)
+      val entriesStr =
+        String.concat (List.tabulate (1500, fn i => "/K" ^ Int.toString i ^ " " ^ Int.toString i ^ " "))
+        ^ "/K0 9999 /K1499 8888"
+      val bigDictObj = PdfCos.parseSingleObject (Byte.stringToBytes ("<<" ^ entriesStr ^ ">>"))
+      val () = check ("1500-key dict last-wins deduplication accurate",
+                      case bigDictObj of
+                        PdfCos.Dict d =>
+                          List.length d = 1500
+                          andalso PdfCos.asInt (valOf (PdfCos.dictGet (d, "K0"))) = SOME 9999
+                          andalso PdfCos.asInt (valOf (PdfCos.dictGet (d, "K1499"))) = SOME 8888
+                          andalso PdfCos.asInt (valOf (PdfCos.dictGet (d, "K500"))) = SOME 500
+                      | _ => false)
+    in () end
+
   val tests =
     Test.describe "pdf/cos"
       [Test.it "formatReal-edge-cases" testFormatReal,
@@ -361,6 +399,7 @@ struct
        Test.it "literal-and-hex-strings" testLiteralAndHexStrings,
        Test.it "text-string-codecs" testTextStringCodecs,
        Test.it "store-and-cycle-safe-resolution" testStoreAndResolution,
+       Test.it "audit-hardening" testAuditHardening,
        Test.it "law-cos-roundtrip" lawCosRoundTrip]
 end
 

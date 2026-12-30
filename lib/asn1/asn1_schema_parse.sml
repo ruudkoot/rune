@@ -140,6 +140,13 @@ struct
       t
     end
 
+  fun prevTok (p : parser) =
+    let val i = !(#pos p) - 1
+    in
+      if i >= 0 andalso i < Vector.length (#toks p) then Vector.sub (#toks p, i)
+      else curTok p
+    end
+
   fun tokSpan (p : parser, t : L.token) : Asn1Pos.span = {
     source = Asn1Config.sourceNameOf (#cfg p),
     startPos = {byteOffset = IntInf.fromInt (#startOff t), bitOffset = 0, line = #line t, column = #col t},
@@ -663,7 +670,9 @@ struct
           else Asn1Tag.Context
         val num =
           case #kind (curTok p) of
-              L.KInt n => (ignore (advance p); n)
+              L.KInt n =>
+                if IntInf.< (n, IntInf.fromInt 0) then parseFail (p, "tag number must be non-negative")
+                else (ignore (advance p); n)
             | L.KIdent _ => (ignore (advance p); IntInf.fromInt 0)
             | _ => parseFail (p, "expected tag number inside '[...]'")
         val () = expectKind (p, L.KRBrack, "']'")
@@ -808,13 +817,15 @@ struct
 
   and parseComponentList p : component list * bool =
     let
-      fun loop (accRev, ext, extGrp) =
+      fun loop (accRev, ext, inExt, extGrp) =
         if eatKind (p, L.KRBrace) then (List.rev accRev, ext)
         else if eatKind (p, L.KEllipsis) then
           let
             val () = if eatKind (p, L.KBang) then ignore (parseValue p) else ()
             val _ = eatKind (p, L.KComma)
-          in loop (accRev, true, if ext then extGrp else 0) end
+            (* First `...` opens extensions; second `...` closes extensions (root list 2). *)
+            val inExt' = not ext
+          in loop (accRev, true, inExt', if ext then extGrp else 0) end
         else if eatKind (p, L.KExtOpen) then
           (* Extension addition group `[[ [version:] comp, ... ]]` *)
           let
@@ -832,16 +843,16 @@ struct
                 in readGroup (c :: gAcc) end
             val accRev' = readGroup accRev
             val _ = eatKind (p, L.KComma)
-          in loop (accRev', true, grpId) end
+          in loop (accRev', true, true, grpId) end
         else
           let
             val (c, extGrp') =
-              if ext then (parseOneComponent (p, SOME (extGrp + 1)), extGrp + 1)
+              if inExt then (parseOneComponent (p, SOME (extGrp + 1)), extGrp + 1)
               else (parseOneComponent (p, NONE), extGrp)
             val _ = eatKind (p, L.KComma)
-          in loop (c :: accRev, ext, extGrp') end
+          in loop (c :: accRev, ext, inExt, extGrp') end
     in
-      loop ([], false, 0)
+      loop ([], false, false, 0)
     end
 
   and parseOneComponent (p, grpOpt) : component =
@@ -874,13 +885,14 @@ struct
             L.KIdent s => if isLowerStart s then (ignore (advance p); (s, parseType p))
                           else ("_unnamed", parseType p)
           | _ => ("_unnamed", parseType p)
-      fun loop (accRev, ext, extGrp) =
+      fun loop (accRev, ext, inExt, extGrp) =
         if eatKind (p, L.KRBrace) then TChoice {alternatives = List.rev accRev, extensible = ext}
         else if eatKind (p, L.KEllipsis) then
           let
             val () = if eatKind (p, L.KBang) then ignore (parseValue p) else ()
             val _ = eatKind (p, L.KComma)
-          in loop (accRev, true, if ext then extGrp else 0) end
+            val inExt' = not ext
+          in loop (accRev, true, inExt', if ext then extGrp else 0) end
         else if eatKind (p, L.KExtOpen) then
           let
             val () =
@@ -897,15 +909,15 @@ struct
                 in readG ({name = nm, typ = ty, extensionGroup = SOME grpId} :: gAcc) end
             val accRev' = readG accRev
             val _ = eatKind (p, L.KComma)
-          in loop (accRev', true, grpId) end
+          in loop (accRev', true, true, grpId) end
         else
           let
             val (nm, ty) = parseAlt ()
-            val (grp, extGrp') = if ext then (SOME (extGrp + 1), extGrp + 1) else (NONE, extGrp)
+            val (grp, extGrp') = if inExt then (SOME (extGrp + 1), extGrp + 1) else (NONE, extGrp)
             val _ = eatKind (p, L.KComma)
-          in loop ({name = nm, typ = ty, extensionGroup = grp} :: accRev, ext, extGrp') end
+          in loop ({name = nm, typ = ty, extensionGroup = grp} :: accRev, ext, inExt, extGrp') end
     in
-      loop ([], false, 0)
+      loop ([], false, false, 0)
     end
 
   (* ---- X.681 CLASS, Object & ObjectSet ---- *)
@@ -966,7 +978,7 @@ struct
           (expectKw (p, "SYNTAX"); skipBalanced (p, L.KLBrace, L.KRBrace))
         else ()
     in
-      ClassAssign {name = name, fields = fields, span = spanBetween (p, startTok, curTok p)}
+      ClassAssign {name = name, fields = fields, span = spanBetween (p, startTok, prevTok p)}
     end
 
   and parseFormalParams p =
@@ -997,20 +1009,57 @@ struct
         if eatKw (p, "CLASS") then parseClassDef (p, nm, startTok)
         else
           let val ty = parseType p
-          in TypeAssign {name = nm, params = params, typ = ty, span = spanBetween (p, startTok, curTok p)} end
+          in TypeAssign {name = nm, params = params, typ = ty, span = spanBetween (p, startTok, prevTok p)} end
       else
         (* Either `valName Type ::= value`, `obj CLASS ::= { ... }`, or `ObjSet CLASS ::= { o1 | o2 }` *)
         let
           val saved = !(#pos p)
+          val savedDepth = !(#depth p)
           val isObjOrSet =
             case (#kind (curTok p), #kind (peekAt (p, 1)), #kind (peekAt (p, 2))) of
                 (L.KIdent cls, L.KAssign, L.KLBrace) =>
-                  (* Uppercase name followed by CLASS ::= { ... } is ObjectSet; lowercase is Object *)
                   if isUpperStart cls andalso cls <> "SEQUENCE" andalso cls <> "SET"
                      andalso cls <> "OBJECT" andalso cls <> "INTEGER" andalso cls <> "BIT"
                      andalso cls <> "ENUMERATED" andalso cls <> "CHOICE"
                   then SOME cls else NONE
               | _ => NONE
+          fun parseObjAssign cls =
+            let
+              val () = (ignore (advance p); ignore (advance p); ignore (advance p))
+              fun loop acc =
+                if eatKind (p, L.KRBrace) then
+                  ObjectAssign {name = nm, className = cls, bindings = List.rev acc,
+                                span = spanBetween (p, startTok, prevTok p)}
+                else if isKind (p, L.KEof) then
+                  parseFail (p, "unterminated information object '{' for '" ^ nm ^ "'")
+                else
+                  case #kind (curTok p) of
+                      L.KClassField fnm =>
+                        (ignore (advance p);
+                         let
+                           val isUpperF = size fnm >= 2 andalso
+                                          let val c = String.sub (fnm, 1) in c >= #"A" andalso c <= #"Z" end
+                           val entry =
+                             if isKind (p, L.KLBrace) then ObjValue (parseValue p)
+                             else if isUpperF then ObjType (parseType p)
+                             else ObjValue (parseValue p)
+                           val _ = eatKind (p, L.KComma)
+                         in loop ((fnm, entry) :: acc) end)
+                    | _ =>
+                        (* WITH SYNTAX custom syntax object: skip tokens until '}' *)
+                        (if isKind (p, L.KLBrace) then skipBalanced (p, L.KLBrace, L.KRBrace)
+                         else ignore (advance p);
+                         loop acc)
+            in loop [] end
+          fun parseValAssign () =
+            let
+              val () = #pos p := saved
+              val ty = parseType p
+              val () = expectKind (p, L.KAssign, "'::=' in value assignment")
+              val v = parseValue p
+            in
+              ValueAssign {name = nm, typ = ty, value = v, span = spanBetween (p, startTok, prevTok p)}
+            end
         in
           case isObjOrSet of
               SOME cls =>
@@ -1021,7 +1070,9 @@ struct
                     fun loop (objs, ext) =
                       if eatKind (p, L.KRBrace) then
                         ObjectSetAssign {name = nm, className = cls, objects = List.rev objs,
-                                         extensible = ext, span = spanBetween (p, startTok, curTok p)}
+                                         extensible = ext, span = spanBetween (p, startTok, prevTok p)}
+                      else if isKind (p, L.KEof) then
+                        parseFail (p, "unterminated object set '{' for '" ^ nm ^ "'")
                       else if eatKind (p, L.KEllipsis) then
                         (ignore (eatKind (p, L.KBar)); ignore (eatKind (p, L.KComma)); loop (objs, true))
                       else if isKind (p, L.KLBrace) then
@@ -1035,41 +1086,17 @@ struct
                         in loop (onm :: objs, ext) end
                   in loop ([], false) end
                 else
-                  (* ObjectAssign `objName CLASS ::= { &id ..., &Type ... }` *)
-                  let
-                    val () = (ignore (advance p); ignore (advance p); ignore (advance p))
-                    fun loop acc =
-                      if eatKind (p, L.KRBrace) then
-                        ObjectAssign {name = nm, className = cls, bindings = List.rev acc,
-                                      span = spanBetween (p, startTok, curTok p)}
-                      else
-                        case #kind (curTok p) of
-                            L.KClassField fnm =>
-                              (ignore (advance p);
-                               let
-                                 val isUpperF = size fnm >= 2 andalso
-                                                let val c = String.sub (fnm, 1) in c >= #"A" andalso c <= #"Z" end
-                                 val entry =
-                                   if isKind (p, L.KLBrace) then ObjValue (parseValue p)
-                                   else if isUpperF then ObjType (parseType p)
-                                   else ObjValue (parseValue p)
-                                 val _ = eatKind (p, L.KComma)
-                               in loop ((fnm, entry) :: acc) end)
-                          | _ =>
-                              (* WITH SYNTAX custom syntax object: skip tokens until '}' *)
-                              (if isKind (p, L.KLBrace) then skipBalanced (p, L.KLBrace, L.KRBrace)
-                               else ignore (advance p);
-                               loop acc)
-                  in loop [] end
-            | NONE =>
-                let
-                  val () = #pos p := saved
-                  val ty = parseType p
-                  val () = expectKind (p, L.KAssign, "'::=' in value assignment")
-                  val v = parseValue p
-                in
-                  ValueAssign {name = nm, typ = ty, value = v, span = spanBetween (p, startTok, curTok p)}
-                end
+                  (* Lowercase `nm TypeOrClass ::= { ... }`:
+                     if `{ &field ... }` it is unambiguously an X.681 ObjectAssign;
+                     otherwise try ValueAssign first so `myVal MySeq ::= { a 1 }` parses as ValueAssign,
+                     falling back to WITH-SYNTAX ObjectAssign if value parsing fails. *)
+                  (case #kind (peekAt (p, 3)) of
+                       L.KClassField _ => parseObjAssign cls
+                     | _ =>
+                         (parseValAssign ())
+                         handle Asn1Pos.Asn1Error _ =>
+                           (#pos p := saved; #depth p := savedDepth; parseObjAssign cls))
+            | NONE => parseValAssign ()
         end
     end
 
@@ -1138,7 +1165,7 @@ struct
       {name = modName, oid = modOid, defaultTags = defaultTags,
        extensibilityImplied = extImplied, exports = exports,
        imports = imports, assignments = assigns,
-       span = spanBetween (p, startTok, curTok p)}
+       span = spanBetween (p, startTok, prevTok p)}
     end
 
   fun parseModules (cfg, text) =

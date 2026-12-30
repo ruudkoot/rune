@@ -4,6 +4,17 @@ structure CompressArjLzTests =
 struct
   val check = Expect.that
 
+  fun hexVal c =
+    if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0"
+    else if c >= #"a" andalso c <= #"f" then Char.ord c - Char.ord #"a" + 10
+    else if c >= #"A" andalso c <= #"F" then Char.ord c - Char.ord #"A" + 10
+    else raise Fail ("bad hex: " ^ Char.toString c)
+
+  fun fromHex s =
+    let val n = String.size s div 2
+    in Word8Vector.tabulate (n, fn i =>
+      Word8.fromInt (hexVal (String.sub (s, 2 * i)) * 16 + hexVal (String.sub (s, 2 * i + 1)))) end
+
   fun mkRepeat (s : string, n : int) : Word8Vector.vector =
     Byte.stringToBytes (String.concat (List.tabulate (n, fn _ => s)))
 
@@ -179,14 +190,41 @@ struct
       val badDistM4 = Word8Vector.fromList [0wx80, 0wxFA, 0wx00, 0wx00]
       val def = ArjLz.newDeflater ArjLz.Method1
       val _ = ArjLz.finishDeflate def
+      val arjBs0 = fromHex "00000000041000"
+      val arjOldM4 = fromHex "20ff000000"
+      val oldM4Opts : ArjLz.decode_options = {
+        method = ArjLz.Method4,
+        expectedSize = IntInf.fromInt 130,
+        maxOutput = SOME (IntInf.fromInt 1024),
+        windowSize = ArjLz.defaultWindowSize,
+        strictDistances = true,
+        oldMethod4 = true
+      }
+      (* Incomplete T-tree in ARJ (cnt=1, len=1 -> Kraft 0.5 < 1.0) rejected *)
+      val incompT = Word8Vector.fromList [0wx00, 0wx01, 0wx09, 0wx00, 0wx00, 0wx00]
+      val negExpOpts : ArjLz.decode_options = {
+        method = ArjLz.Method1, expectedSize = IntInf.fromInt ~1, maxOutput = NONE,
+        windowSize = ArjLz.defaultWindowSize, strictDistances = true, oldMethod4 = false
+      }
+      val negCapOpts : ArjLz.decode_options = {
+        method = ArjLz.Method4, expectedSize = IntInf.fromInt 10, maxOutput = SOME (IntInf.fromInt ~1),
+        windowSize = ArjLz.defaultWindowSize, strictDistances = true, oldMethod4 = false
+      }
     in
       check ("Method1 output limit", expectCompressErr ("OUTPUT-LIMIT", fn () => ArjLz.decompressWith cap1 c1));
       check ("Method4 output limit", expectCompressErr ("OUTPUT-LIMIT", fn () => ArjLz.decompressWith cap4 c4));
       check ("truncated stream", expectCompressErr ("TRUNCATED", fn () => ArjLz.decompress (ArjLz.Method1, IntInf.fromInt 65536) short1));
       check ("invalid window size", expectCompressErr ("INVALID-LIMIT", fn () => ArjLz.newInflater badWin));
       check ("bad T table rejected", expectCompressErr ("ARJ-BAD-TABLE", fn () => ArjLz.decompress (ArjLz.Method1, IntInf.fromInt 10) badT));
+      check ("incomplete T table rejected in ARJ", expectCompressErr ("ARJ-BAD-TABLE", fn () => ArjLz.decompress (ArjLz.Method1, IntInf.fromInt 10) incompT));
       check ("Method4 pre-start distance rejected", expectCompressErr ("ARJ-BAD-DISTANCE", fn () => ArjLz.decompress (ArjLz.Method4, IntInf.fromInt 10) badDistM4));
-      check ("deflate after finish rejected", expectCompressErr ("ARJ-FINISHED", fn () => ArjLz.deflateChunk (def, Word8VectorSlice.full (Byte.stringToBytes "x"))))
+      check ("deflate after finish rejected", expectCompressErr ("ARJ-FINISHED", fn () => ArjLz.deflateChunk (def, Word8VectorSlice.full (Byte.stringToBytes "x"))));
+      check ("ARJ blocksize=0 decodes as 65536-token block",
+        ArjLz.decompress (ArjLz.Method1, IntInf.fromInt 10) arjBs0 = mkRepeat ("A", 10));
+      check ("ARJ oldMethod4=true decodes legacy 7-ones zero-terminated length",
+        ArjLz.decompressWith oldM4Opts arjOldM4 = mkRepeat ("A", 130));
+      check ("negative expectedSize raises INVALID-LIMIT", expectCompressErr ("INVALID-LIMIT", fn () => ArjLz.newInflater negExpOpts));
+      check ("negative maxOutput raises INVALID-LIMIT", expectCompressErr ("INVALID-LIMIT", fn () => ArjLz.newInflater negCapOpts))
     end
 
   fun testCrossWindowSizes () =

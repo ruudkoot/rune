@@ -39,33 +39,28 @@ struct
           val shp = Tensor.Mut.shape m
           val dt = Tensor.Mut.dtype m
           val sz = Tensor.Mut.size m
-          val edge = Int.max (1, #edgeItems opts)
+          val edge = Int.max (1, Int.min (1024, #edgeItems opts))
           val shpStr = "[" ^ String.concatWith ", " (List.map Int.toString shp) ^ "]"
           val summary =
             if sz = 0 then "[]"
-            else if sz <= 2 * edge then
+            else if List.null shp then
+              TensorDtype.formatElem dt (Tensor.Mut.get (m, []))
+            else if sz <= #threshold opts andalso sz <= 2 * edge then
               let
-                val rk = List.length shp
-                fun sampleCoords (axis, revC) =
-                  if axis = rk then [TensorDtype.formatElem dt (Tensor.Mut.get (m, List.rev revC))]
-                  else
-                    let val d = List.nth (shp, axis)
-                    in List.concat (List.tabulate (Int.min (d, 2 * edge), fn i => sampleCoords (axis + 1, i :: revC))) end
-                val items = sampleCoords (0, [])
+                fun sampleCoords ([], revC) =
+                      [TensorDtype.formatElem dt (Tensor.Mut.get (m, List.rev revC))]
+                  | sampleCoords (d :: rest, revC) =
+                      List.concat (List.tabulate (d, fn i => sampleCoords (rest, i :: revC)))
+                val items = sampleCoords (shp, [])
               in
                 "[" ^ String.concatWith ", " items ^ "]"
               end
             else
               let
-                val rk = List.length shp
-                fun firstCoords (axis, revC) =
-                  if axis = rk then TensorDtype.formatElem dt (Tensor.Mut.get (m, List.rev revC))
-                  else firstCoords (axis + 1, 0 :: revC)
-                fun lastCoords (axis, revC) =
-                  if axis = rk then TensorDtype.formatElem dt (Tensor.Mut.get (m, List.rev revC))
-                  else lastCoords (axis + 1, (List.nth (shp, axis) - 1) :: revC)
+                val firstStr = TensorDtype.formatElem dt (Tensor.Mut.get (m, List.map (fn _ => 0) shp))
+                val lastStr = TensorDtype.formatElem dt (Tensor.Mut.get (m, List.map (fn d => d - 1) shp))
               in
-                "[" ^ firstCoords (0, []) ^ ", ..., " ^ lastCoords (0, []) ^ "]"
+                "[" ^ firstStr ^ ", ..., " ^ lastStr ^ "]"
               end
           val metaParts =
             (if #showShape opts then ["shape=" ^ shpStr] else []) @

@@ -214,12 +214,64 @@ struct
              andalso not (Geom2d.isIdentityMatrix {a = 0.0 / 0.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = 0.0}))
     end
 
+  fun edgeCaseRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val bigVec = Geom2d.vec (1.0e308, 1.0e308)
+      val subVec = Geom2d.vec (3.0e~310, 4.0e~310)
+      val deepSubVec = Geom2d.vec (3.0e~315, 4.0e~315)
+      val nBig = Geom2d.normalize bigVec
+      val nSub = Geom2d.normalize subVec
+      val nDeepSub = Geom2d.normalize deepSubVec
+      val invSqrt2 = 1.0 / Math.sqrt 2.0
+      val okBox : Geom2d.box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}
+      val nanBox : Geom2d.box = {minX = nan, minY = 0.0, maxX = 10.0, maxY = 10.0}
+      val hugeBox : Geom2d.box = {minX = 1.0e308, minY = 1.0e308, maxX = 1.5e308, maxY = 1.5e308}
+      val hugeCenter = Geom2d.boxCenter hugeBox
+      val hugeShrink = Geom2d.padBox ~1.0e308 hugeBox
+      val nanTrans : Geom2d.matrix = {a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = nan, f = 0.0}
+      val infTrans : Geom2d.matrix = {a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = Real.posInf}
+      val bigTrans = Geom2d.translate (1.0e300, ~1.0e300)
+    in
+      check ("norm(NaN, 3) is NaN", Real.isNan (Geom2d.norm (Geom2d.vec (nan, 3.0))));
+      check ("norm(3, NaN) is NaN", Real.isNan (Geom2d.norm (Geom2d.vec (3.0, nan))));
+      check ("norm(posInf, NaN) is posInf", Real.== (Geom2d.norm (Geom2d.vec (Real.posInf, nan)), Real.posInf));
+      check ("norm(negInf, 0) is posInf", Real.== (Geom2d.norm (Geom2d.vec (Real.negInf, 0.0)), Real.posInf));
+      check ("normalize(1e308, 1e308) stays unit",
+             approxVec (1.0e~12, nBig, Geom2d.vec (invSqrt2, invSqrt2)));
+      check ("normalize subnormal (3e-310, 4e-310) and deep subnormal (3e-315, 4e-315) stay unit",
+             approxVec (1.0e~12, nSub, Geom2d.vec (0.6, 0.8))
+             andalso approxVec (1.0e~9, nDeepSub, Geom2d.vec (0.6, 0.8)));
+      check ("normalize non-finite yields zeroVec",
+             approxVec (0.0, Geom2d.normalize (Geom2d.vec (Real.posInf, 1.0)), Geom2d.zeroVec)
+             andalso approxVec (0.0, Geom2d.normalize (Geom2d.vec (nan, 1.0)), Geom2d.zeroVec));
+      check ("intersectBox rejects NaN in either box",
+             not (isSome (Geom2d.intersectBox (nanBox, okBox)))
+             andalso not (isSome (Geom2d.intersectBox (okBox, nanBox))));
+      check ("boxCenter avoids overflow at 1e308",
+             approxPt (1.0e296, hugeCenter, Geom2d.pt (1.25e308, 1.25e308)));
+      check ("padBox over-shrink avoids overflow at 1e308",
+             approxBox (1.0e296, hugeShrink,
+                        {minX = 1.25e308, minY = 1.25e308, maxX = 1.25e308, maxY = 1.25e308}));
+      check ("inverse rejects non-finite translation",
+             not (isSome (Geom2d.inverse nanTrans))
+             andalso not (isSome (Geom2d.inverse infTrans)));
+      check ("decompose rejects non-finite translation",
+             not (isSome (Geom2d.decompose nanTrans))
+             andalso not (isSome (Geom2d.decompose infTrans)));
+      check ("inverse handles huge translation without overflow",
+             case Geom2d.inverse bigTrans of
+               SOME m => approx (1.0e288, #e m, ~1.0e300) andalso approx (1.0e288, #f m, 1.0e300)
+             | NONE => false)
+    end
+
   val tests =
     Test.describe "geom2d/matrix"
       [Test.it "points-and-vectors" pointsAndVectors,
        Test.it "bounding-boxes" boundingBoxes,
        Test.it "affine-basics" affineBasics,
-       Test.it "inverse-and-decompose" inverseAndDecompose]
+       Test.it "inverse-and-decompose" inverseAndDecompose,
+       Test.it "edge-case-regressions" edgeCaseRegressions]
 end
 
 structure Geom2dMatrixTestsMain = Main (struct val name = "geom2d/matrix" val tests = Geom2dMatrixTests.tests end)

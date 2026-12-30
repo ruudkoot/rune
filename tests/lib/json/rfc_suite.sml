@@ -154,7 +154,37 @@ struct
                val a = Json.parse "{\"a\":1,\"b\":{\"x\":10,\"y\":20}}"
                val b = Json.parse "{\"a\":1,\"b\":{\"x\":99,\"z\":30}}"
                val mp = JsonPatch.diffMergePatch (a, b)
-             in Json.equal (JsonPatch.applyMergePatch (mp, a), b) end)
+             in Json.equal (JsonPatch.applyMergePatch (mp, a), b) end);
+      check ("RFC 7396 merge patch preserves key order and handles delete-then-readd",
+             let
+               val target = Json.Object [("a", Json.int 1), ("b", Json.int 2)]
+               val patch = Json.Object [("a", Json.Null), ("c", Json.int 3), ("a", Json.int 4)]
+               val res = JsonPatch.applyMergePatch (patch, target)
+             in res = Json.Object [("b", Json.int 2), ("c", Json.int 3), ("a", Json.int 4)] end);
+      check ("O(N log N) diff / applyMergePatch / diffMergePatch on 800-key objects",
+             let
+               val a = Json.Object (List.tabulate (800, fn i => ("k" ^ Int.toString i, Json.int i)))
+               val b = Json.Object (List.tabulate (800, fn i =>
+                 if i = 400 then ("k400", Json.int 9999)
+                 else if i = 799 then ("k800", Json.int 800)
+                 else ("k" ^ Int.toString i, Json.int i)))
+               val p = JsonPatch.diff (a, b)
+               val mp = JsonPatch.diffMergePatch (a, b)
+             in
+               List.length p = 3
+               andalso Json.equal (JsonPatch.apply (p, a), b)
+               andalso Json.equal (JsonPatch.applyMergePatch (mp, a), b)
+             end);
+      check ("tail-recursive array set and patch add on 2000-element array",
+             let
+               val arr = Json.Array (List.tabulate (2000, Json.int))
+               val arr1 = JsonPointer.set (JsonPointer.parse "/1999", Json.int ~1, arr)
+               val arr2 = JsonPatch.apply ([JsonPatch.Add {path = JsonPointer.parse "/1500", value = Json.int 42}], arr1)
+             in
+               JsonPointer.get (JsonPointer.parse "/1999", arr1) = SOME (Json.int ~1)
+               andalso JsonPointer.get (JsonPointer.parse "/1500", arr2) = SOME (Json.int 42)
+               andalso JsonPointer.get (JsonPointer.parse "/2000", arr2) = SOME (Json.int ~1)
+             end)
     end
 
   (* 3. RFC 8785 JCS Canonicalization *)

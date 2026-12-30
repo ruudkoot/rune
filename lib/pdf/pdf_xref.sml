@@ -37,6 +37,7 @@ struct
     original : Word8Vector.vector,
     origStartXref : int,
     origSize : int,
+    headerOffset : int,
     useXrefStream : bool,
     store : PdfCos.store,
     modifiedRefs : PdfCos.obj_ref list,
@@ -95,17 +96,34 @@ struct
       else loop 0
     end
 
+  fun isInsideLineComment (v : Word8Vector.vector, pos : int) : bool =
+    let
+      fun back p =
+        if p < 0 then false
+        else
+          let val c = byteAt (v, p)
+          in
+            if c = 0x0A orelse c = 0x0D then false
+            else if c = 0x25 (* '%' *) then true
+            else back (p - 1)
+          end
+    in
+      back (pos - 1)
+    end
+
   fun findStartXref (v : Word8Vector.vector) : int =
     let
       val n = Word8Vector.length v
       val kw = "startxref"
       val kwLen = String.size kw
+      val minScan = Int.max (0, n - 65536)
       fun loop i =
-        if i < 0 then
+        if i < minScan then
           PdfLex.fail PdfCos.InvalidXref NONE "missing startxref keyword near end of file"
         else if matchBytesAt (v, i, kw)
                 andalso (i = 0 orelse not (PdfLex.isRegularByte (byteAt (v, i - 1))))
                 andalso (i + kwLen < n andalso not (PdfLex.isRegularByte (byteAt (v, i + kwLen))))
+                andalso not (isInsideLineComment (v, i))
         then
           let
             val p1 = PdfLex.skipWsAndComments (v, i + kwLen)
@@ -209,43 +227,98 @@ struct
 
       val xrefMapRef : xref_entry IntMap.map ref = ref IntMap.empty
       val inUseCountRef : int ref = ref 0
+      val totalXrefEntriesRef : int ref = ref 0
+      val maxXrefEntries : int =
+        let
+          val limitInf = IntInf.+ (IntInf.* (IntInf.fromInt maxObjects, IntInf.fromInt 2),
+                                   IntInf.fromInt 1024)
+          val safeInf = IntInf.fromInt PdfLex.maxSafeObjNum
+        in
+          IntInf.toInt (if IntInf.> (limitInf, safeInf) then safeInf else limitInf)
+        end
+      val maxSections = 4096
       val maxObjNumRef : int ref = ref 0
       val maxSizeRef : int ref = ref 0
-      val visitedOffsetsRef : int list ref = ref []
+      val visitedOffsetsRef : IntSet.set ref = ref IntSet.empty
       val sectionCountRef : int ref = ref 0
       val xrefObjNumsRef : IntSet.set ref = ref IntSet.empty
 
-      fun recordEntry (objNum : int, entry : xref_entry, off : int) : unit =
-        case IntMap.find (!xrefMapRef, objNum) of
-          SOME _ => () (* Newer revision wins *)
-        | NONE =>
-            let
-              val () =
-                case entry of
-                  XrefFree _ => ()
-                | _ => (
-                    inUseCountRef := !inUseCountRef + 1;
-                    if !inUseCountRef > maxObjects then
-                      PdfLex.fail PdfCos.LimitExceeded (SOME off)
-                        ("object count exceeds maxObjects limit (" ^ PdfLex.formatInt maxObjects ^ ")")
-                    else ()
-                  )
-            in
-              if objNum > !maxObjNumRef then maxObjNumRef := objNum else ();
-              xrefMapRef := IntMap.insert (!xrefMapRef, objNum, entry)
-            end
+      fun bumpXrefEntryBudget (off : int) : unit = (
+        totalXrefEntriesRef := !totalXrefEntriesRef + 1;
+        if !totalXrefEntriesRef > maxXrefEntries then
+          PdfLex.fail PdfCos.LimitExceeded (SOME off)
+            "total cross-reference entries exceed security limit"
+        else ()
+      )
 
-      fun parseClassicXrefAt (off : int, pAfterXref : int) : (string * PdfCos.obj) list =
+      fun checkGenRange (gen : int, off : int) : unit =
+        if gen < 0 orelse gen > 65535 then
+          PdfLex.fail PdfCos.InvalidXref (SOME off)
+            ("cross-reference generation number out of range: " ^ PdfLex.formatInt gen)
+        else ()
+
+      fun recordEntry (objNum : int, entry : xref_entry, off : int) : unit =
+        let
+          val () = bumpXrefEntryBudget off
+          val () =
+            if objNum < 0 orelse objNum > PdfLex.maxSafeObjNum then
+              PdfLex.fail PdfCos.InvalidXref (SOME off)
+                ("cross-reference object number out of range: " ^ PdfLex.formatInt objNum)
+            else ()
+          val () =
+            case entry of
+              XrefFree {gen, ...} =>
+                (* Free entries are never loaded; real-world writers such as MuPDF
+                   (`mutool clean`) emit `0000000000 65536 f` for free object 0. *)
+                if gen < 0 then
+                  PdfLex.fail PdfCos.InvalidXref (SOME off)
+                    ("negative cross-reference generation number: " ^ PdfLex.formatInt gen)
+                else ()
+            | XrefInUse {gen, ...} => (
+                if objNum <= 0 then
+                  PdfLex.fail PdfCos.InvalidXref (SOME off)
+                    "object number 0 cannot be an in-use cross-reference entry"
+                else ();
+                checkGenRange (gen, off)
+              )
+            | XrefCompressed _ =>
+                if objNum <= 0 then
+                  PdfLex.fail PdfCos.InvalidXref (SOME off)
+                    "object number 0 cannot be a compressed cross-reference entry"
+                else ()
+        in
+          case IntMap.find (!xrefMapRef, objNum) of
+            SOME _ => () (* Newer revision or hybrid /XRefStm wins *)
+          | NONE =>
+              let
+                val () =
+                  case entry of
+                    XrefFree _ => ()
+                  | _ => (
+                      inUseCountRef := !inUseCountRef + 1;
+                      if !inUseCountRef > maxObjects then
+                        PdfLex.fail PdfCos.LimitExceeded (SOME off)
+                          ("object count exceeds maxObjects limit (" ^ PdfLex.formatInt maxObjects ^ ")")
+                      else ()
+                    )
+              in
+                if objNum > !maxObjNumRef then maxObjNumRef := objNum else ();
+                xrefMapRef := IntMap.insert (!xrefMapRef, objNum, entry)
+              end
+        end
+
+      fun parseClassicXrefAt (off : int, pAfterXref : int)
+          : (string * PdfCos.obj) list * (int * xref_entry * int) list =
         let
           fun skipWsOnly p =
             if p < totalLen andalso PdfLex.isWhitespaceByte (byteAt (v, p)) then skipWsOnly (p + 1)
             else p
 
-          fun readSubsections p0 =
+          fun readSubsections (p0, entriesAcc, localCount) =
             let val p = PdfLex.skipWsAndComments (v, p0)
             in
               case PdfLex.matchKeywordAt (v, p, "trailer") of
-                SOME pAfterTr => pAfterTr
+                SOME pAfterTr => (pAfterTr, List.rev entriesAcc)
               | NONE =>
                   let
                     val () =
@@ -273,12 +346,19 @@ struct
                           PdfLex.fail PdfCos.InvalidXref (SOME p2)
                             ("invalid xref subsection count: " ^ tCount)
                     val () =
-                      if count > (totalLen - p3) div 16 + 1 then
+                      if count > (totalLen - p3) div 5 + 1 then
                         PdfLex.fail PdfCos.TruncatedData (SOME p3)
                           "xref subsection count exceeds remaining file size"
+                      else if first > PdfLex.maxSafeObjNum
+                              orelse count > PdfLex.maxSafeObjNum - first then
+                        PdfLex.fail PdfCos.InvalidXref (SOME p)
+                          "xref subsection object range overflows int"
+                      else if count > maxXrefEntries - localCount then
+                        PdfLex.fail PdfCos.LimitExceeded (SOME p)
+                          "classic cross-reference entries exceed security limit"
                       else ()
-                    fun readEntries (idx, curP) =
-                      if idx >= count then curP
+                    fun readEntries (idx, curP, acc) =
+                      if idx >= count then (curP, acc)
                       else
                         let
                           val e0 = skipWsOnly curP
@@ -312,23 +392,22 @@ struct
                             else ()
                           val (tFlag, e5) = PdfLex.readRegularToken (v, e4)
                           val objNum = first + idx
+                          val entry =
+                            if tFlag = "n" then XrefInUse {offset = f1, gen = f2}
+                            else if tFlag = "f" then XrefFree {nextFree = f1, gen = f2}
+                            else
+                              PdfLex.fail PdfCos.InvalidXref (SOME e4)
+                                ("invalid xref entry flag: " ^ tFlag)
                         in
-                          if tFlag = "n" then
-                            recordEntry (objNum, XrefInUse {offset = f1, gen = f2}, e0)
-                          else if tFlag = "f" then
-                            recordEntry (objNum, XrefFree {nextFree = f1, gen = f2}, e0)
-                          else
-                            PdfLex.fail PdfCos.InvalidXref (SOME e4)
-                              ("invalid xref entry flag: " ^ tFlag);
-                          readEntries (idx + 1, e5)
+                          readEntries (idx + 1, e5, (objNum, entry, e0) :: acc)
                         end
-                    val pNext = readEntries (0, p3)
+                    val (pNext, nextAcc) = readEntries (0, p3, entriesAcc)
                   in
-                    readSubsections pNext
+                    readSubsections (pNext, nextAcc, localCount + count)
                   end
             end
 
-          val pTrailer = readSubsections pAfterXref
+          val (pTrailer, classicEntries) = readSubsections (pAfterXref, [], 0)
           val (trObj, _) =
             PdfLex.parseObjectWith {allowRefs = true, allowStream = false, resolveLength = fn _ => NONE}
                                    (v, pTrailer)
@@ -339,10 +418,14 @@ struct
           val () = checkNotEncrypted (trDict, off)
           val () =
             case getIntField (trDict, "Size") of
-              SOME sz => if sz > !maxSizeRef then maxSizeRef := sz else ()
+              SOME sz =>
+                if sz < 0 orelse sz > PdfLex.maxSafeObjNum then
+                  PdfLex.fail PdfCos.InvalidXref (SOME off) "invalid /Size in trailer"
+                else if sz > !maxSizeRef then maxSizeRef := sz
+                else ()
             | NONE => ()
         in
-          trDict
+          (trDict, classicEntries)
         end
 
       and parseXrefStreamAt (off : int) : (string * PdfCos.obj) list =
@@ -364,7 +447,8 @@ struct
           val sizeVal =
             case getIntField (dict, "Size") of
               SOME sz =>
-                if sz < 0 then PdfLex.fail PdfCos.InvalidXref (SOME off) "negative /Size in /XRef"
+                if sz < 0 orelse sz > PdfLex.maxSafeObjNum then
+                  PdfLex.fail PdfCos.InvalidXref (SOME off) "invalid /Size in /XRef"
                 else (if sz > !maxSizeRef then maxSizeRef := sz else (); sz)
             | NONE => PdfLex.fail PdfCos.InvalidXref (SOME off) "missing /Size in /XRef stream"
           val (w1, w2, w3) =
@@ -388,9 +472,12 @@ struct
                              PdfLex.fail PdfCos.InvalidXref (SOME off)
                                "odd number of entries in /XRef /Index"
                          | pairUp (first :: cnt :: rest) acc =
-                             if first < 0 orelse cnt < 0 then
+                             if first < 0 orelse cnt < 0
+                                orelse first > PdfLex.maxSafeObjNum
+                                orelse cnt > PdfLex.maxSafeObjNum - first
+                             then
                                PdfLex.fail PdfCos.InvalidXref (SOME off)
-                                 "negative entry in /XRef /Index"
+                                 "invalid entry in /XRef /Index"
                              else
                                pairUp rest ((first, cnt) :: acc)
                      in
@@ -428,7 +515,7 @@ struct
                            0 => recordEntry (objNum, XrefFree {nextFree = f2, gen = f3}, off)
                          | 1 => recordEntry (objNum, XrefInUse {offset = f2, gen = f3}, off)
                          | 2 => recordEntry (objNum, XrefCompressed {objStmNum = f2, index = f3}, off)
-                         | _ => ()); (* ISO 32000-2 section 7.5.8.3: unknown types ignored *)
+                         | _ => bumpXrefEntryBudget off); (* ISO 32000-2 section 7.5.8.3: unknown types ignored *)
                         loop (i + 1, pos + entryWidth)
                       end
                   val nextPos = loop (0, curPos)
@@ -440,50 +527,72 @@ struct
           dict
         end
 
-      and parseSectionAt (off : int) : (string * PdfCos.obj) list * bool =
+      and parseSectionAt (off : int, allowClassic : bool) : (string * PdfCos.obj) list * bool =
         let
           val () =
             if off < 0 orelse off >= totalLen then
               PdfLex.fail PdfCos.InvalidXref (SOME off) "cross-reference offset out of bounds"
             else ()
           val () =
-            if List.exists (fn o' => o' = off) (!visitedOffsetsRef) then
+            if IntSet.member (!visitedOffsetsRef, off) then
               PdfLex.fail PdfCos.InvalidXref (SOME off)
                 ("cyclic /Prev cross-reference chain at offset " ^ PdfLex.formatInt off)
             else ()
           val () = (
-            visitedOffsetsRef := off :: !visitedOffsetsRef;
+            visitedOffsetsRef := IntSet.add (!visitedOffsetsRef, off);
             sectionCountRef := !sectionCountRef + 1;
-            if !sectionCountRef > maxObjects + 1024 then
+            if !sectionCountRef > maxSections then
               PdfLex.fail PdfCos.LimitExceeded (SOME off) "too many cross-reference sections"
             else ()
           )
           val p = PdfLex.skipWsAndComments (v, off)
-          val (trDict, isStream) =
-            case PdfLex.matchKeywordAt (v, p, "xref") of
-              SOME pAfterXref => (parseClassicXrefAt (off, pAfterXref), false)
-            | NONE => (parseXrefStreamAt off, true)
-          (* Hybrid-reference PDF 1.5 files: classic trailer may also reference /XRefStm *)
-          val () =
-            case getIntField (trDict, "XRefStm") of
-              SOME stmOff => ignore (parseSectionAt stmOff)
-            | NONE => ()
-          (* Follow /Prev chain to earlier revisions *)
-          val () =
-            case getIntField (trDict, "Prev") of
-              SOME prevOff => ignore (parseSectionAt prevOff)
-            | NONE => ()
         in
-          (trDict, isStream)
+          case PdfLex.matchKeywordAt (v, p, "xref") of
+            SOME pAfterXref =>
+              if not allowClassic then
+                PdfLex.fail PdfCos.InvalidXref (SOME off)
+                  "hybrid /XRefStm must point to an /XRef stream"
+              else
+                let
+                  val (trDict, classicEntries) = parseClassicXrefAt (off, pAfterXref)
+                  (* ISO 32000-2 section 7.5.8.4: in hybrid-reference PDFs, /XRefStm entries
+                     take precedence over the same revision's classic xref table, while
+                     newer revisions still win over both. *)
+                  val () =
+                    case getIntField (trDict, "XRefStm") of
+                      SOME stmOff => ignore (parseSectionAt (stmOff, false))
+                    | NONE => ()
+                  val () = List.app recordEntry classicEntries
+                  val () =
+                    case getIntField (trDict, "Prev") of
+                      SOME prevOff => ignore (parseSectionAt (prevOff, true))
+                    | NONE => ()
+                in
+                  (trDict, false)
+                end
+          | NONE =>
+              let
+                val trDict = parseXrefStreamAt off
+                (* ISO 32000-2 section 7.5.8.4: ignore /Prev inside hybrid /XRefStm *)
+                val () =
+                  if allowClassic then
+                    case getIntField (trDict, "Prev") of
+                      SOME prevOff => ignore (parseSectionAt (prevOff, true))
+                    | NONE => ()
+                  else ()
+              in
+                (trDict, true)
+              end
         end
 
-      val (topTrailer, wasXrefStream) = parseSectionAt startXrefOff
+      val (topTrailer, wasXrefStream) = parseSectionAt (startXrefOff, true)
 
       (* ---- On-demand memoized object & /ObjStm loader ---- *)
 
       val loadedMapRef : (PdfCos.obj_ref * PdfCos.obj) IntMap.map ref = ref IntMap.empty
       val objStmCacheRef : (int * PdfCos.obj) vector IntMap.map ref = ref IntMap.empty
       val objStmNumsRef : IntSet.set ref = ref IntSet.empty
+      val objStmParsedCountRef : int ref = ref 0
 
       fun loadIndirect (visited : int list, objNum : int) : (PdfCos.obj_ref * PdfCos.obj) option =
         case IntMap.find (!loadedMapRef, objNum) of
@@ -506,12 +615,27 @@ struct
                         PdfLex.fail PdfCos.InvalidXref (SOME offset)
                           ("object " ^ PdfLex.formatInt objNum ^ " offset out of bounds")
                       else ()
-                    fun resolveLen (PdfCos.Ref r) =
-                          (case loadIndirect (objNum :: visited, #objNum r) of
-                             SOME (_, PdfCos.Int k) => SOME k
-                           | _ => NONE)
-                      | resolveLen _ = NONE
-                    val (parsedRef, ob, _) = PdfLex.parseIndirectDefAt (v, offset, resolveLen)
+                    fun resolveLenWith (seen : int list, ob : PdfCos.obj) : int option =
+                      case ob of
+                        PdfCos.Int k => SOME k
+                      | PdfCos.Ref r =>
+                          if List.exists (fn k => k = #objNum r) seen then
+                            PdfLex.fail PdfCos.CyclicReference NONE
+                              ("cyclic indirect /Length reference involving object "
+                               ^ PdfLex.formatInt (#objNum r))
+                          else if List.length seen > maxRefDepth then
+                            PdfLex.fail PdfCos.CyclicReference NONE
+                              "indirect /Length reference depth exceeded maxRefDepth"
+                          else
+                            (case loadIndirect (seen, #objNum r) of
+                               SOME (r', target) =>
+                                 if #gen r' = #gen r then
+                                   resolveLenWith (#objNum r :: seen, target)
+                                 else NONE
+                             | NONE => NONE)
+                      | _ => NONE
+                    val (parsedRef, ob, _) =
+                      PdfLex.parseIndirectDefAt (v, offset, fn ob => resolveLenWith (objNum :: visited, ob))
                     val () =
                       if #objNum parsedRef <> objNum orelse #gen parsedRef <> gen then
                         PdfLex.fail PdfCos.InvalidXref (SOME offset)
@@ -545,22 +669,33 @@ struct
 
       and resolveForFilterDict (visited : int list, d : (string * PdfCos.obj) list) : PdfCos.store =
         let
-          fun addIfRef (ob, st) =
+          fun collect (seen : int list, ob : PdfCos.obj, st : PdfCos.store) : PdfCos.store =
             case ob of
               PdfCos.Ref r =>
-                (case loadIndirect (visited, #objNum r) of
-                   SOME (r', v') => PdfCosInternal.insertWithRef (st, r', v')
-                 | NONE => st)
-            | PdfCos.Array arr => Vector.foldl addIfRef st arr
+                if List.exists (fn k => k = #objNum r) seen then st
+                else if List.length seen > maxRefDepth then
+                  PdfLex.fail PdfCos.CyclicReference NONE
+                    "filter parameter reference depth exceeded maxRefDepth"
+                else if Option.isSome (PdfCos.lookup (st, r)) then st
+                else
+                  (case loadIndirect (seen, #objNum r) of
+                     SOME (r', v') =>
+                       if #gen r' = #gen r then
+                         let val st1 = PdfCosInternal.insertWithRef (st, r', v')
+                         in collect (#objNum r :: seen, v', st1) end
+                       else st
+                   | NONE => st)
+            | PdfCos.Array arr => Vector.foldl (fn (el, acc) => collect (seen, el, acc)) st arr
+            | PdfCos.Dict entries => List.foldl (fn ((_, v'), acc) => collect (seen, v', acc)) st entries
             | _ => st
           val st0 = PdfCos.emptyStore
           val st1 =
             case PdfCos.dictGet (d, "Filter") of
-              SOME f => addIfRef (f, st0)
+              SOME f => collect (visited, f, st0)
             | NONE => st0
           val st2 =
             case PdfCos.dictGet (d, "DecodeParms") of
-              SOME dp => addIfRef (dp, st1)
+              SOME dp => collect (visited, dp, st1)
             | NONE => st1
         in
           st2
@@ -599,6 +734,12 @@ struct
                       PdfLex.fail PdfCos.LimitExceeded NONE "/ObjStm /N exceeds maxObjects"
                     else k
                 | NONE => PdfLex.fail PdfCos.InvalidObjectStream NONE "missing /N in /ObjStm"
+              val () = (
+                if nObjs > maxXrefEntries - !objStmParsedCountRef then
+                  PdfLex.fail PdfCos.LimitExceeded NONE "cumulative /ObjStm objects exceed security limit"
+                else ();
+                objStmParsedCountRef := !objStmParsedCountRef + nObjs
+              )
               val firstOff =
                 case getIntField (dict, "First") of
                   SOME k =>
@@ -606,7 +747,7 @@ struct
                       PdfLex.fail PdfCos.InvalidObjectStream NONE "negative /First in /ObjStm"
                     else k
                 | NONE => PdfLex.fail PdfCos.InvalidObjectStream NONE "missing /First in /ObjStm"
-              val tempStore = resolveForFilterDict (visited, dict)
+              val tempStore = resolveForFilterDict (stmNum :: visited, dict)
               val filterLim : PdfFilter.limits = {
                 maxOutputBytes = maxStreamBytes,
                 maxChainDepth = maxFilterDepth
@@ -631,7 +772,11 @@ struct
                     val (tNum, p1) = PdfLex.readRegularToken (stmBytes, p0)
                     val num =
                       case PdfLex.parseNonNegIntToken tNum of
-                        SOME k => k
+                        SOME k =>
+                          if k <= 0 orelse k > PdfLex.maxSafeObjNum then
+                            PdfLex.fail PdfCos.InvalidObjectStream (SOME p0)
+                              ("invalid object number in /ObjStm header: " ^ tNum)
+                          else k
                       | NONE =>
                           PdfLex.fail PdfCos.InvalidObjectStream (SOME p0)
                             ("invalid object number in /ObjStm header: " ^ tNum)
@@ -656,12 +801,12 @@ struct
               val vec =
                 Vector.fromList (List.map (fn (num, rel) =>
                   let
-                    val absOff = firstOff + rel
                     val () =
-                      if absOff < firstOff orelse absOff >= stmLen then
-                        PdfLex.fail PdfCos.InvalidObjectStream (SOME absOff)
+                      if rel < 0 orelse rel >= stmLen - firstOff then
+                        PdfLex.fail PdfCos.InvalidObjectStream (SOME firstOff)
                           "object offset out of bounds in /ObjStm"
                       else ()
+                    val absOff = firstOff + rel
                     val (ob, _) =
                       (PdfLex.parseObjectWith
                          {allowRefs = true, allowStream = false, resolveLength = fn _ => NONE}
@@ -712,7 +857,8 @@ struct
           origInfo = SOME {
             origStartXref = startXrefOff,
             origSize = origSize,
-            wasXrefStream = wasXrefStream
+            wasXrefStream = wasXrefStream,
+            headerOffset = hdrOff
           }
         }
     in
@@ -747,10 +893,13 @@ struct
     end
 
   fun minByteWidth (maxVal : int) : int =
-    if maxVal < 256 then 1
-    else if maxVal < 65536 then 2
-    else if maxVal < 16777216 then 3
-    else 4
+    let
+      fun lp (v, w) =
+        if v < 256 orelse w >= 8 then w
+        else lp (v div 256, w + 1)
+    in
+      lp (Int.max (0, maxVal), 1)
+    end
 
   (* Group sorted (objNum, entry) pairs into contiguous runs (firstNum, entriesList) *)
   fun groupContiguous (items : (int * xref_entry) list) : (int * xref_entry list) list =
@@ -833,6 +982,7 @@ struct
       | _ => ob
 
   fun emitClassicXref (b : PdfLex.buf,
+                       hdrOff : int,
                        sortedEntries : (int * xref_entry) list,
                        sizeVal : int,
                        trailerRoot : PdfCos.obj_ref,
@@ -840,7 +990,7 @@ struct
                        prevOpt : int option,
                        idBytesOpt : Word8Vector.vector option) : unit =
     let
-      val startXref = PdfLex.bufLength b
+      val startXref = PdfLex.bufLength b - hdrOff
       val runs = groupContiguous sortedEntries
       val () = PdfLex.bufPushString (b, "xref\n")
       fun emitRun (firstNum, es) = (
@@ -874,6 +1024,7 @@ struct
     end
 
   fun emitXrefStream (b : PdfLex.buf,
+                      hdrOff : int,
                       xrefObjNum : int,
                       sortedEntries : (int * xref_entry) list,
                       compressXref : bool,
@@ -882,7 +1033,7 @@ struct
                       prevOpt : int option,
                       idBytesOpt : Word8Vector.vector option) : unit =
     let
-      val startXref = PdfLex.bufLength b
+      val startXref = PdfLex.bufLength b - hdrOff
       val allEntries =
         IntMap.toList
           (IntMap.insert (IntMap.fromList sortedEntries,
@@ -1095,11 +1246,11 @@ struct
       if useXrefStream then
         let val xrefObjNum = !nextAuxNumRef
         in
-          emitXrefStream (b, xrefObjNum, sortedEntries, compressStreams,
+          emitXrefStream (b, 0, xrefObjNum, sortedEntries, compressStreams,
                           trailerRoot, trailerInfo, NONE, idBytesOpt)
         end
       else
-        emitClassicXref (b, sortedEntries, !nextAuxNumRef,
+        emitClassicXref (b, 0, sortedEntries, !nextAuxNumRef,
                          trailerRoot, trailerInfo, NONE, idBytesOpt);
       PdfLex.bufToVector b
     end
@@ -1109,10 +1260,11 @@ struct
   fun writeIncremental (opts : write_incremental_options) : Word8Vector.vector =
     let
       val {
-        original, origStartXref, origSize, useXrefStream,
+        original, origStartXref, origSize, headerOffset, useXrefStream,
         store, modifiedRefs, trailerRoot, trailerInfo
       } = opts
       val origLen = Word8Vector.length original
+      val hdrOff = if headerOffset >= 0 andalso headerOffset <= origLen then headerOffset else 0
       val b = PdfLex.mkBuf (origLen + 1024)
       (* Preserve original bytes 100% verbatim as exact prefix *)
       val () = PdfLex.bufPushVec (b, original)
@@ -1137,14 +1289,14 @@ struct
           in
             case PdfCos.lookup (store, r) of
               SOME ob =>
-                let val off = writeIndirectObj (b, r, ob)
+                let val off = writeIndirectObj (b, r, ob) - hdrOff
                 in
                   deltaMapRef := IntMap.insert (!deltaMapRef, n,
                                                 XrefInUse {offset = off, gen = #gen r})
                 end
             | NONE =>
                 deltaMapRef := IntMap.insert (!deltaMapRef, n,
-                                              XrefFree {nextFree = 0, gen = #gen r + 1})
+                                              XrefFree {nextFree = 0, gen = Int.min (65535, #gen r + 1)})
           end) sortedRefs
 
       val newSize = Int.max (origSize, !maxNumRef + 1)
@@ -1153,11 +1305,11 @@ struct
       if useXrefStream then
         let val xrefObjNum = newSize
         in
-          emitXrefStream (b, xrefObjNum, sortedDelta, true,
+          emitXrefStream (b, hdrOff, xrefObjNum, sortedDelta, true,
                           trailerRoot, trailerInfo, SOME origStartXref, NONE)
         end
       else
-        emitClassicXref (b, sortedDelta, newSize,
+        emitClassicXref (b, hdrOff, sortedDelta, newSize,
                          trailerRoot, trailerInfo, SOME origStartXref, NONE);
       PdfLex.bufToVector b
     end

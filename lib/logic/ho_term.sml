@@ -109,15 +109,23 @@ struct
 
   fun validateTy (fo : Signature.t, ctx : string, ty0 : ty) : unit =
     let
+      val nodes : int ref = ref 0
       fun go (d : int, t0 : ty) : unit =
-        if d > Term.maxTermDepth then
-          raise Signature.LogicError (ctx ^ ": maximum type nesting depth exceeded")
-        else
-          case t0 of
-            Base sid =>
-              if hasSort (fo, sid) then ()
-              else raise Signature.LogicError (ctx ^ ": unknown base sort in type")
-          | Arrow (a, b) => (go (d + 1, a); go (d + 1, b))
+        let
+          val n = !nodes + 1
+        in
+          if n > Term.maxTermNodes then
+            raise Signature.LogicError (ctx ^ ": maximum type node count exceeded")
+          else if d > Term.maxTermDepth then
+            raise Signature.LogicError (ctx ^ ": maximum type nesting depth exceeded")
+          else
+            (nodes := n;
+             case t0 of
+               Base sid =>
+                 if hasSort (fo, sid) then ()
+                 else raise Signature.LogicError (ctx ^ ": unknown base sort in type")
+             | Arrow (a, b) => (go (d + 1, a); go (d + 1, b)))
+        end
     in
       go (0, ty0)
     end

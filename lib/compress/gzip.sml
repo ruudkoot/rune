@@ -314,6 +314,7 @@ struct
     | HdrCrc16
     | Body of DeflateStream.inflater
     | Trailer
+    | Failed of {code : string, message : string, byteOffset : int}
 
   type inflater = {
     maxOutput : IntInf.int option,
@@ -356,9 +357,15 @@ struct
   val readU16LEArr = Binary.getU16LEArr
   val readU32LEArr = Binary.getU32LEArr
 
+  fun clampOff (t : IntInf.int) : int =
+    if IntInf.< (t, 0) then 0
+    else
+      case Int.maxInt of
+        SOME m => if IntInf.> (t, IntInf.fromInt m) then m else IntInf.toInt t
+      | NONE => IntInf.toInt t
+
   fun infOffset (inf : inflater) : int =
-    let val t = !(#totalIn inf)
-    in IntInf.toInt t handle Overflow => 0 end
+    clampOff (!(#totalIn inf))
 
   fun startBody (inf : inflater) : unit =
     let
@@ -399,6 +406,12 @@ struct
       val (vec, start, len) = Word8VectorSlice.base sl
       val stop = start + len
 
+      fun failInf (code, msg, off) =
+        (#phase inf := Failed {code = code, message = msg, byteOffset = off};
+         fail (code, msg, off))
+
+      val fromEmitErr = ref false
+
       fun emitWrap outSl =
         let
           val outLen = Word8VectorSlice.length outSl
@@ -410,7 +423,8 @@ struct
                 case #maxOutput inf of
                   SOME m =>
                     if IntInf.> (nextOut, m) then
-                      fail ("OUTPUT-LIMIT", "gzip output exceeds maxOutput limit", infOffset inf)
+                      (fromEmitErr := true;
+                       failInf ("OUTPUT-LIMIT", "gzip output exceeds maxOutput limit", infOffset inf))
                     else ()
                 | NONE => ()
             in
@@ -423,10 +437,14 @@ struct
         end
 
       fun step i =
-        if i >= stop then i
-        else
-          case !(#phase inf) of
-            BetweenMembers =>
+        case !(#phase inf) of
+          Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+        | _ =>
+          if i >= stop then i
+          else
+            case !(#phase inf) of
+              Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+            | BetweenMembers =>
               (#bufLen inf := 0;
                #hdrCrc inf := Crc32.init;
                #phase inf := HdrFixed;
@@ -449,11 +467,11 @@ struct
                     val flg = Word8.toInt (Word8Array.sub (buf, 3))
                     val () =
                       if id1 <> 0wx1F orelse id2 <> 0wx8B then
-                        fail ("GZIP-MAGIC", "invalid gzip magic bytes", infOffset inf - 10)
+                        failInf ("GZIP-MAGIC", "invalid gzip magic bytes", Int.max (0, infOffset inf - 10))
                       else if cm <> 0wx08 then
-                        fail ("GZIP-HEADER", "unsupported gzip compression method", infOffset inf - 8)
+                        failInf ("GZIP-HEADER", "unsupported gzip compression method", Int.max (0, infOffset inf - 8))
                       else if flg div 32 <> 0 then
-                        fail ("GZIP-HEADER", "reserved gzip header flags set", infOffset inf - 7)
+                        failInf ("GZIP-HEADER", "reserved gzip header flags set", Int.max (0, infOffset inf - 7))
                       else ()
                   in
                     #flg inf := flg;
@@ -525,7 +543,7 @@ struct
                     val actual = Word32.toInt (Word32.andb (Crc32.finish (!(#hdrCrc inf)), 0wxFFFF))
                   in
                     if actual <> expected then
-                      fail ("GZIP-FHCRC", "gzip header CRC16 mismatch", infOffset inf - 2)
+                      failInf ("GZIP-FHCRC", "gzip header CRC16 mismatch", Int.max (0, infOffset inf - 2))
                     else
                       (advanceHeaderStage (inf, 4); step (i + 1))
                   end
@@ -533,11 +551,15 @@ struct
               end
           | Body defInf =>
               let
+                val () = fromEmitErr := false
                 val remSl = Word8VectorSlice.slice (vec, i, SOME (stop - i))
                 val {consumed, finished} =
                   DeflateStream.inflateInto (defInf, remSl, emitWrap)
                   handle Deflate.CompressError {code, message, byteOffset} =>
-                    fail (code, message, infOffset inf + byteOffset)
+                    if !fromEmitErr then
+                      failInf (code, message, byteOffset)
+                    else
+                      failInf (code, message, clampOff (IntInf.+ (!(#totalIn inf), IntInf.fromInt byteOffset)))
               in
                 #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed);
                 if finished then
@@ -563,9 +585,9 @@ struct
                     val actualIsize = !(#memberIsize inf)
                   in
                     if actualCrc <> expectedCrc then
-                      fail ("GZIP-CRC", "gzip CRC-32 mismatch", infOffset inf - 8)
+                      failInf ("GZIP-CRC", "gzip CRC-32 mismatch", Int.max (0, infOffset inf - 8))
                     else if actualIsize <> expectedIsize then
-                      fail ("GZIP-ISIZE", "gzip ISIZE mismatch", infOffset inf - 4)
+                      failInf ("GZIP-ISIZE", "gzip ISIZE mismatch", Int.max (0, infOffset inf - 4))
                     else
                       (#memberCount inf := !(#memberCount inf) + 1;
                        #phase inf := BetweenMembers;
@@ -604,6 +626,7 @@ struct
   fun finishInflate (inf : inflater) : unit =
     case !(#phase inf) of
       BetweenMembers => ()
+    | Failed {code, message, byteOffset} => fail (code, message, byteOffset)
     | _ => fail ("TRUNCATED", "truncated gzip stream", infOffset inf)
 
   fun inflaterStats (inf : inflater) : stats =

@@ -361,6 +361,39 @@ struct
         end
     end
 
+  fun buildKmpTable (pat : string) : int array =
+    let
+      val m = String.size pat
+      val lps = Array.array (m, 0)
+      fun loop (i, len) =
+        if i >= m then lps
+        else if String.sub (pat, i) = String.sub (pat, len) then
+          (Array.update (lps, i, len + 1); loop (i + 1, len + 1))
+        else if len > 0 then
+          loop (i, Array.sub (lps, len - 1))
+        else
+          (Array.update (lps, i, 0); loop (i + 1, 0))
+    in
+      loop (1, 0)
+    end
+
+  fun kmpFindFrom (hay : string, needle : string, lps : int array, startIdx : int) : int option =
+    let
+      val hn = String.size hay
+      val nn = String.size needle
+      fun scan (i, j) =
+        if i >= hn then NONE
+        else if String.sub (hay, i) = String.sub (needle, j) then
+          if j + 1 = nn then SOME (i + 1 - nn)
+          else scan (i + 1, j + 1)
+        else if j > 0 then
+          scan (i, Array.sub (lps, j - 1))
+        else
+          scan (i + 1, 0)
+    in
+      scan (startIdx, 0)
+    end
+
   fun findStringSubstrByte (hay : string, needle : string) : int option =
     let
       val hn = String.size hay
@@ -368,6 +401,8 @@ struct
     in
       if nn = 0 then SOME 0
       else if nn > hn then NONE
+      else if nn >= 4 andalso hn >= 64 then
+        kmpFindFrom (hay, needle, buildKmpTable needle, 0)
       else
         let
           fun matchesAt i =
@@ -405,39 +440,67 @@ struct
     let
       val sn = String.size src
       val tn = String.size target
+      val limit = #maxLength ctx ()
     in
-      if tn = 0 then src
+      if tn = 0 then
+        (if limit < 0 orelse sn > limit then raise TooBig "string or blob too big" else src)
       else
         let
-          val limit = #maxLength ctx ()
           val buf = CharBuf.new (Int.min (sn + 16, 4096))
-          fun matchAt i =
-            if i + tn > sn then false
-            else
-              let
-                fun loop j =
-                  if j >= tn then true
-                  else if String.sub (src, i + j) = String.sub (target, j) then loop (j + 1)
-                  else false
-              in
-                loop 0
-              end
           fun pushWithLimit s =
-            (if CharBuf.length buf + String.size s > limit then
-               raise TooBig "string or blob too big"
-             else CharBuf.pushString (buf, s))
+            let val sl = String.size s
+            in
+              if limit < 0 orelse sl > limit - CharBuf.length buf then
+                raise TooBig "string or blob too big"
+              else CharBuf.pushString (buf, s)
+            end
+          fun pushSliceWithLimit (startIdx : int, len : int) =
+            if len <= 0 then ()
+            else if limit < 0 orelse len > limit - CharBuf.length buf then
+              raise TooBig "string or blob too big"
+            else CharBuf.pushString (buf, String.substring (src, startIdx, len))
           fun pushCharWithLimit c =
-            (if CharBuf.length buf + 1 > limit then
-               raise TooBig "string or blob too big"
-             else CharBuf.pushChar (buf, c))
-          fun scan i =
-            if i >= sn then CharBuf.toString buf
-            else if matchAt i then
-              (pushWithLimit repl; scan (i + tn))
-            else
-              (pushCharWithLimit (String.sub (src, i)); scan (i + 1))
+            if limit < 0 orelse 1 > limit - CharBuf.length buf then
+              raise TooBig "string or blob too big"
+            else CharBuf.pushChar (buf, c)
         in
-          scan 0
+          if tn >= 4 andalso sn >= 64 then
+            let
+              val lps = buildKmpTable target
+              fun loop pos =
+                if pos >= sn then CharBuf.toString buf
+                else
+                  case kmpFindFrom (src, target, lps, pos) of
+                    NONE => (pushSliceWithLimit (pos, sn - pos); CharBuf.toString buf)
+                  | SOME idx =>
+                      (pushSliceWithLimit (pos, idx - pos);
+                       pushWithLimit repl;
+                       loop (idx + tn))
+            in
+              loop 0
+            end
+          else
+            let
+              fun matchAt i =
+                if i + tn > sn then false
+                else
+                  let
+                    fun loop j =
+                      if j >= tn then true
+                      else if String.sub (src, i + j) = String.sub (target, j) then loop (j + 1)
+                      else false
+                  in
+                    loop 0
+                  end
+              fun scan i =
+                if i >= sn then CharBuf.toString buf
+                else if matchAt i then
+                  (pushWithLimit repl; scan (i + tn))
+                else
+                  (pushCharWithLimit (String.sub (src, i)); scan (i + 1))
+            in
+              scan 0
+            end
         end
     end
 
@@ -473,7 +536,7 @@ struct
 
   fun formatFixRaw (r : real, prec : int) : bool * string * string =
     let
-      val neg = Real.signBit r
+      val neg = r < 0.0
       val absR = Real.abs r
       val raw = Real.fmt (StringCvt.FIX (SOME prec)) absR
       val n = String.size raw
@@ -489,7 +552,7 @@ struct
 
   fun formatSciRaw (r : real, prec : int) : bool * string * int =
     let
-      val neg = Real.signBit r
+      val neg = r < 0.0
       val absR = Real.abs r
       val raw = Real.fmt (StringCvt.SCI (SOME prec)) absR
       val n = String.size raw
@@ -633,11 +696,14 @@ struct
 
           val buf = CharBuf.new (Int.min (fnLen + 32, 4096))
           fun appendStr s =
-            if CharBuf.length buf + String.size s > limit then
-              raise TooBig "string or blob too big"
-            else CharBuf.pushString (buf, s)
+            let val sl = String.size s
+            in
+              if limit < 0 orelse sl > limit - CharBuf.length buf then
+                raise TooBig "string or blob too big"
+              else CharBuf.pushString (buf, s)
+            end
           fun appendChar c =
-            if CharBuf.length buf + 1 > limit then
+            if limit < 0 orelse 1 > limit - CharBuf.length buf then
               raise TooBig "string or blob too big"
             else CharBuf.pushChar (buf, c)
 
@@ -650,7 +716,7 @@ struct
               val padCnt = Int.max (0, width - totalLen)
               fun repeatCh (ch, k) =
                 if k <= 0 then ()
-                else if CharBuf.length buf + k > limit then
+                else if limit < 0 orelse k > limit - CharBuf.length buf then
                   raise TooBig "string or blob too big"
                 else
                   let
@@ -695,7 +761,7 @@ struct
                 if j < fnLen andalso Ascii.isDigit (String.sub (fmt, j)) then
                   let
                     val d = Char.ord (String.sub (fmt, j)) - Char.ord #"0"
-                    val nextAcc = if acc > 10000000 then acc else acc * 10 + d
+                    val nextAcc = if acc > 100000000 then acc else acc * 10 + d
                   in
                     readDigits (j + 1, nextAcc)
                   end
@@ -703,11 +769,13 @@ struct
               val (width, j2) =
                 if j1 < fnLen andalso String.sub (fmt, j1) = #"*" then
                   let
-                    val w0 = Int64.toInt (SqliteValue.toInt64 (nextArg ()))
-                      handle Overflow => 0
-                    val w =
-                      if w0 < 0 then (leftRef := true; Int.abs w0)
-                      else w0
+                    val w64 = SqliteValue.toInt64 (nextArg ())
+                    val absW =
+                      if w64 < (0 : Int64.int) then
+                        (leftRef := true; IntInf.~ (Int64.toLarge w64))
+                      else Int64.toLarge w64
+                    val cap = IntInf.fromInt (Int.max (0, limit) + 1)
+                    val w = if IntInf.> (absW, cap) then IntInf.toInt cap else IntInf.toInt absW
                   in
                     (w, j1 + 1)
                   end
@@ -720,16 +788,35 @@ struct
                   in
                     if k0 < fnLen andalso String.sub (fmt, k0) = #"*" then
                       let
-                        val p0 = Int64.toInt (SqliteValue.toInt64 (nextArg ()))
-                          handle Overflow => 0
+                        val p64 = SqliteValue.toInt64 (nextArg ())
                       in
-                        if p0 < 0 then (NONE, k0 + 1) else (SOME p0, k0 + 1)
+                        if p64 < (0 : Int64.int) then (NONE, k0 + 1)
+                        else
+                          let
+                            val maxP : Int64.int = 1000000000
+                            val p = Int64.toInt (if p64 > maxP then maxP else p64)
+                          in
+                            (SOME p, k0 + 1)
+                          end
                       end
                     else
                       let val (p, k1) = readDigits (k0, 0)
                       in (SOME p, k1) end
                   end
                 else (NONE, j2)
+              fun padIntDigits (digits : string, isZero : bool) : string =
+                case precOpt of
+                  NONE => digits
+                | SOME p =>
+                    if p = 0 andalso isZero then ""
+                    else if String.size digits < p then
+                      let val zeros = p - String.size digits
+                      in
+                        if limit < 0 orelse zeros > limit - CharBuf.length buf then
+                          raise TooBig "string or blob too big"
+                        else CharVector.tabulate (zeros, fn _ => #"0") ^ digits
+                      end
+                    else digits
               (* Skip optional length modifiers l, ll, h *)
               fun skipLenMods j =
                 if j < fnLen andalso (String.sub (fmt, j) = #"l" orelse String.sub (fmt, j) = #"h")
@@ -756,14 +843,7 @@ struct
                             else Word64.fromLargeInt (Int64.toLarge iv)
                           val rawDigits = formatWord64Dec u
                           val digits = if !commaRef then addThousandsCommas rawDigits else rawDigits
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso iv = 0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, iv = 0)
                           val pfx =
                             if neg then "-"
                             else if !plusRef then "+"
@@ -782,14 +862,7 @@ struct
                             else Word64.fromLargeInt (Int64.toLarge iv)
                           val rawDigits = formatWord64Dec u
                           val digits = if !commaRef then addThousandsCommas rawDigits else rawDigits
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso iv = 0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, iv = 0)
                           val pfx =
                             if neg then "-"
                             else if !plusRef then "+"
@@ -805,14 +878,7 @@ struct
                           val u = Word64.fromLargeInt (Int64.toLarge iv)
                           val rawDigits = formatWord64Dec u
                           val digits = if !commaRef then addThousandsCommas rawDigits else rawDigits
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso u = 0w0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, u = 0w0)
                           val useZero = zeroPad andalso not (Option.isSome precOpt)
                         in
                           padAndEmit (left, useZero, width, "", digitsP, false)
@@ -822,14 +888,7 @@ struct
                           val iv = SqliteValue.toInt64 (nextArg ())
                           val u = Word64.fromLargeInt (Int64.toLarge iv)
                           val digits = formatWord64Base (u, 0w16, false)
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso u = 0w0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, u = 0w0)
                           val pfx = if !altRef andalso u <> 0w0 then "0x" else ""
                           val useZero = zeroPad andalso not (Option.isSome precOpt)
                         in
@@ -840,14 +899,7 @@ struct
                           val iv = SqliteValue.toInt64 (nextArg ())
                           val u = Word64.fromLargeInt (Int64.toLarge iv)
                           val digits = formatWord64Base (u, 0w16, true)
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso u = 0w0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, u = 0w0)
                           val pfx = if !altRef andalso u <> 0w0 then "0X" else ""
                           val useZero = zeroPad andalso not (Option.isSome precOpt)
                         in
@@ -866,14 +918,7 @@ struct
                           val iv = SqliteValue.toInt64 (nextArg ())
                           val u = Word64.fromLargeInt (Int64.toLarge iv)
                           val digits = formatWord64Base (u, 0w8, false)
-                          val digitsP =
-                            case precOpt of
-                              NONE => digits
-                            | SOME p =>
-                                if p = 0 andalso u = 0w0 then ""
-                                else if String.size digits < p then
-                                  CharVector.tabulate (p - String.size digits, fn _ => #"0") ^ digits
-                                else digits
+                          val digitsP = padIntDigits (digits, u = 0w0)
                           val pfx =
                             if !altRef andalso u <> 0w0 andalso
                                not (String.isPrefix "0" digitsP) then "0"
@@ -1000,8 +1045,6 @@ struct
                           val s0 =
                             case v of
                               SqliteValue.Null => "NULL"
-                            | SqliteValue.Int i => formatInt64 i
-                            | SqliteValue.Real _ => SqliteValue.toText v
                             | _ =>
                                 let
                                   val raw = SqliteValue.toText v
@@ -1069,7 +1112,18 @@ struct
                             case precOpt of
                               NONE => 1
                             | SOME p => Int.max (1, p)
-                          val body = String.concat (List.tabulate (rep, fn _ => chStr))
+                          val chBytes = String.size chStr
+                          val () =
+                            if limit < 0
+                               orelse (chBytes > 0 andalso rep > (limit - CharBuf.length buf) div chBytes) then
+                              raise TooBig "string or blob too big"
+                            else ()
+                          val bodyBuf = CharBuf.new (Int.min (rep * chBytes, 4096))
+                          fun fillC k =
+                            if k >= rep then ()
+                            else (CharBuf.pushString (bodyBuf, chStr); fillC (k + 1))
+                          val () = fillC 0
+                          val body = CharBuf.toString bodyBuf
                         in
                           padAndEmit (left, false, width, "", body, true)
                         end
@@ -1254,7 +1308,7 @@ struct
                 else Utf8.encode Utf8.replacement
               end
         in
-          if CharBuf.length buf + String.size s > limit then
+          if limit < 0 orelse String.size s > limit - CharBuf.length buf then
             raise TooBig "string or blob too big"
           else CharBuf.pushString (buf, s)
         end
@@ -1302,10 +1356,11 @@ struct
       | ("sqlite_version", []) => SqliteValue.Text sqliteVersionString
       | ("sqlite_source_id", []) => SqliteValue.Text sqliteSourceIdString
       | ("char", xs) => evalChar (ctx, xs)
-      | ("coalesce", x :: xs) =>
-          (case List.find (fn v => not (SqliteValue.isNull v)) (x :: xs) of
+      | ("coalesce", x :: y :: xs) =>
+          (case List.find (fn v => not (SqliteValue.isNull v)) (x :: y :: xs) of
              SOME v => normVal v
            | NONE => SqliteValue.Null)
+      | ("coalesce", _) => raise BuiltinError "wrong number of arguments to function coalesce()"
       | ("concat", []) => raise BuiltinError "wrong number of arguments to function concat()"
       | ("concat", xs) =>
           let
@@ -1317,7 +1372,7 @@ struct
               | other =>
                   let val s = SqliteValue.toText other
                   in
-                    if CharBuf.length buf + String.size s > limit then
+                    if limit < 0 orelse String.size s > limit - CharBuf.length buf then
                       raise TooBig "string or blob too big"
                     else CharBuf.pushString (buf, s)
                   end
@@ -1342,9 +1397,12 @@ struct
                    | other =>
                        let
                          val s = SqliteValue.toText other
-                         val extra = (if !first then 0 else String.size sep) + String.size s
+                         val sepLen = if !first then 0 else String.size sep
+                         val sLen = String.size s
                        in
-                         if CharBuf.length buf + extra > limit then
+                         if limit < 0
+                            orelse sepLen > limit - CharBuf.length buf
+                            orelse sLen > limit - CharBuf.length buf - sepLen then
                            raise TooBig "string or blob too big"
                          else
                            (if !first then first := false else CharBuf.pushString (buf, sep);
@@ -1362,11 +1420,21 @@ struct
             {text = SqliteValue.toText str, pattern = SqliteValue.toText pat})
       | ("hex", [v]) =>
           let
+            val limit = #maxLength ctx ()
             val hexStr =
               case normVal v of
                 SqliteValue.Null => ""
-              | SqliteValue.Blob b => Hex.encodeUpper b
-              | other => Hex.encodeStringUpper (SqliteValue.toText other)
+              | SqliteValue.Blob b =>
+                  if limit < 0 orelse Word8Vector.length b > limit div 2 then
+                    raise TooBig "string or blob too big"
+                  else Hex.encodeUpper b
+              | other =>
+                  let val s = SqliteValue.toText other
+                  in
+                    if limit < 0 orelse String.size s > limit div 2 then
+                      raise TooBig "string or blob too big"
+                    else Hex.encodeStringUpper s
+                  end
           in
             checkLenLimit (ctx, String.size hexStr);
             SqliteValue.Text hexStr
@@ -1494,6 +1562,18 @@ struct
            | (av, bv) => if SqliteValue.compare (av, bv) = EQUAL then SqliteValue.Null else av)
       | ("quote", [v]) =>
           let
+            val limit = #maxLength ctx ()
+            val () =
+              case normVal v of
+                SqliteValue.Blob b =>
+                  if limit < 3 orelse Word8Vector.length b > (limit - 3) div 2 then
+                    raise TooBig "string or blob too big"
+                  else ()
+              | SqliteValue.Text s =>
+                  if limit < 2 orelse String.size s > limit - 2 then
+                    raise TooBig "string or blob too big"
+                  else ()
+              | _ => ()
             val q = SqliteValue.sqlQuote v
           in
             checkLenLimit (ctx, String.size q);
@@ -1660,12 +1740,14 @@ struct
       : SqliteValue.value * bool =
     let
       val ln = Ascii.toLower name
+      val limOpt = SOME (#maxLength ctx ())
     in
       case (ln, taggedArgs) of
-        ("coalesce", x :: xs) =>
-          (case List.find (fn (v, _) => not (SqliteValue.isNull v)) (x :: xs) of
+        ("coalesce", x :: y :: xs) =>
+          (case List.find (fn (v, _) => not (SqliteValue.isNull v)) (x :: y :: xs) of
              SOME (v, sub) => (normVal v, sub)
            | NONE => (SqliteValue.Null, false))
+      | ("coalesce", _) => raise BuiltinError "wrong number of arguments to function coalesce()"
       | ("ifnull", [(a, sa), (b, sb)]) =>
           if not (SqliteValue.isNull a) then (normVal a, sa) else (normVal b, sb)
       | ("iif", [(c, _), (t, st), (f, sf)]) =>
@@ -1687,61 +1769,57 @@ struct
       | ("unlikely", [(v, sv)]) => (normVal v, sv)
       | ("json", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJson (List.map #1 taggedArgs))
+            val r = SqliteJson1.fnJsonBounded (TooBig, limOpt, List.map #1 taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_array", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonArrayTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonArrayTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, true)
           end
       | ("json_object", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonObjectTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonObjectTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, true)
           end
       | ("json_insert", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonInsertTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonInsertTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_replace", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonReplaceTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonReplaceTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_set", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonSetTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonSetTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_remove", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonRemove (List.map #1 taggedArgs))
+            val r = SqliteJson1.fnJsonRemoveBounded (TooBig, limOpt, List.map #1 taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_patch", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonPatch (List.map #1 taggedArgs))
+            val r = SqliteJson1.fnJsonPatchBounded (TooBig, limOpt, List.map #1 taggedArgs)
           in
             (r, not (SqliteValue.isNull r))
           end
       | ("json_extract", _) =>
-          let
-            val (r, sub) = SqliteJson1.fnJsonExtractWithSubtype (List.map #1 taggedArgs)
-          in
-            (checkTextValLimit (ctx, r), sub)
-          end
+          SqliteJson1.fnJsonExtractWithSubtypeBounded (TooBig, limOpt, List.map #1 taggedArgs)
       | ("json_quote", _) =>
           let
-            val r = checkTextValLimit (ctx, SqliteJson1.fnJsonQuoteTagged (List.map toJsonArg taggedArgs))
+            val r = SqliteJson1.fnJsonQuoteTaggedBounded (TooBig, limOpt, List.map toJsonArg taggedArgs)
           in
             (r, true)
           end
@@ -1944,7 +2022,7 @@ struct
        final = fn () => Option.getOpt (!best, SqliteValue.Null)}
     end
 
-  fun makeGroupConcatAcc (ctx : context) : agg_acc =
+  fun makeGroupConcatAccImpl (ctx : context, requireTwoArgs : bool) : agg_acc =
     let
       val buf = CharBuf.new 64
       val hasAny = ref false
@@ -1952,9 +2030,12 @@ struct
         let
           val limit = #maxLength ctx ()
           val sep = if !hasAny then Option.getOpt (sepOpt, ",") else ""
-          val extra = String.size sep + String.size txt
+          val sepLen = String.size sep
+          val txtLen = String.size txt
         in
-          if CharBuf.length buf + extra > limit then
+          if limit < 0
+             orelse sepLen > limit - CharBuf.length buf
+             orelse txtLen > limit - CharBuf.length buf - sepLen then
             raise TooBig "string or blob too big"
           else
             (if !hasAny then CharBuf.pushString (buf, sep) else hasAny := true;
@@ -1964,9 +2045,12 @@ struct
       {step = fn vs =>
          (case vs of
             [v] =>
-              (case normVal v of
-                 SqliteValue.Null => ()
-               | vn => appendText (NONE, SqliteValue.toText vn))
+              if requireTwoArgs then
+                raise BuiltinError "wrong number of arguments to function string_agg()"
+              else
+                (case normVal v of
+                   SqliteValue.Null => ()
+                 | vn => appendText (NONE, SqliteValue.toText vn))
           | [v, sepV] =>
               (case normVal v of
                  SqliteValue.Null => ()
@@ -1978,7 +2062,10 @@ struct
                    in
                      appendText (SOME sep, SqliteValue.toText vn)
                    end)
-          | _ => ()),
+          | _ =>
+              if requireTwoArgs then
+                raise BuiltinError "wrong number of arguments to function string_agg()"
+              else ()),
        final = fn () =>
          if not (!hasAny) then SqliteValue.Null
          else
@@ -1988,6 +2075,12 @@ struct
              SqliteValue.Text s
            end}
     end
+
+  fun makeGroupConcatAcc (ctx : context) : agg_acc =
+    makeGroupConcatAccImpl (ctx, false)
+
+  fun makeStringAggAcc (ctx : context) : agg_acc =
+    makeGroupConcatAccImpl (ctx, true)
 
   fun minJsonArgLen (v : SqliteValue.value, isJson : bool) : int =
     case normVal v of
@@ -2015,15 +2108,19 @@ struct
          (case vs of
             [(v, isJson)] =>
               let
-                val nextMin = !minBytes + minJsonArgLen (v, isJson) + (if !count > 0 then 1 else 0)
+                val limit = #maxLength ctx ()
+                val delta = minJsonArgLen (v, isJson) + (if !count > 0 then 1 else 0)
               in
-                checkLenLimit (ctx, nextMin);
-                minBytes := nextMin;
-                count := !count + 1;
-                SqliteJson1.groupArrayStepTagged (acc, toTaggedAggArg (v, isJson))
+                if limit < 0 orelse delta > limit - !minBytes then
+                  raise TooBig "string or blob too big"
+                else
+                  (minBytes := !minBytes + delta;
+                   count := !count + 1;
+                   SqliteJson1.groupArrayStepTagged (acc, toTaggedAggArg (v, isJson)))
               end
           | _ => raise BuiltinError "wrong number of arguments to function json_group_array()"),
-       final = fn () => checkTextValLimit (ctx, SqliteJson1.groupArrayFinal acc)}
+       final = fn () =>
+         SqliteJson1.groupArrayFinalBounded (TooBig, SOME (#maxLength ctx ()), acc)}
     end
 
   fun makeJsonGroupObjectAccTagged (ctx : context) : tagged_agg_acc =
@@ -2040,16 +2137,24 @@ struct
                | SqliteValue.Blob _ => raise SqliteJson1.JsonError "json_group_object() labels must be TEXT"
                | kn =>
                    let
+                     val limit = #maxLength ctx ()
                      val kLen = String.size (SqliteValue.toText kn)
-                     val nextMin = !minBytes + kLen + 3 + minJsonArgLen (v, isJson) + (if !count > 0 then 1 else 0)
+                     val vLen = minJsonArgLen (v, isJson)
+                     val overhead = 3 + (if !count > 0 then 1 else 0)
                    in
-                     checkLenLimit (ctx, nextMin);
-                     minBytes := nextMin;
-                     count := !count + 1;
-                     SqliteJson1.groupObjectStepTagged (acc, kn, toTaggedAggArg (v, isJson))
+                     if limit < 0
+                        orelse overhead > limit - !minBytes
+                        orelse kLen > limit - !minBytes - overhead
+                        orelse vLen > limit - !minBytes - overhead - kLen then
+                       raise TooBig "string or blob too big"
+                     else
+                       (minBytes := !minBytes + overhead + kLen + vLen;
+                        count := !count + 1;
+                        SqliteJson1.groupObjectStepTagged (acc, kn, toTaggedAggArg (v, isJson)))
                    end)
           | _ => raise BuiltinError "wrong number of arguments to function json_group_object()"),
-       final = fn () => checkTextValLimit (ctx, SqliteJson1.groupObjectFinal acc)}
+       final = fn () =>
+         SqliteJson1.groupObjectFinalBounded (TooBig, SOME (#maxLength ctx ()), acc)}
     end
 
   fun makeJsonGroupArrayAcc (ctx : context) : agg_acc =
@@ -2073,7 +2178,7 @@ struct
       "avg" => SOME makeAvgAcc
     | "count" => SOME makeCountAcc
     | "group_concat" => SOME (fn () => makeGroupConcatAcc ctx)
-    | "string_agg" => SOME (fn () => makeGroupConcatAcc ctx)
+    | "string_agg" => SOME (fn () => makeStringAggAcc ctx)
     | "max" => SOME (fn () => makeMaxAcc SqliteValue.binaryCollation)
     | "min" => SOME (fn () => makeMinAcc SqliteValue.binaryCollation)
     | "sum" => SOME makeSumAcc
@@ -2094,12 +2199,51 @@ struct
             end)
         | NONE => NONE
 
+  datatype rb_color = RbRed | RbBlack
+  datatype 'a rb_tree = RbLeaf | RbNode of rb_color * 'a rb_tree * 'a * 'a rb_tree
+
   fun wrapDistinct (coll : SqliteValue.collation) (acc : agg_acc) : agg_acc =
     let
-      val seen : SqliteValue.value list list ref = ref []
-      fun sameTuple (xs : SqliteValue.value list, ys : SqliteValue.value list) : bool =
-        ListPair.allEq (fn (a, b) => SqliteValue.compareWith coll (a, b) = EQUAL) (xs, ys)
-      fun isDup vs = List.exists (fn prev => sameTuple (prev, vs)) (!seen)
+      fun cmpTuple (xs : SqliteValue.value list, ys : SqliteValue.value list) : order =
+        case (xs, ys) of
+          ([], []) => EQUAL
+        | ([], _ :: _) => LESS
+        | (_ :: _, []) => GREATER
+        | (x :: xr, y :: yr) =>
+            (case SqliteValue.compareWith coll (x, y) of
+               EQUAL => cmpTuple (xr, yr)
+             | ord => ord)
+      fun rbMember (t, k) =
+        case t of
+          RbLeaf => false
+        | RbNode (_, l, x, r) =>
+            (case cmpTuple (k, x) of
+               EQUAL => true
+             | LESS => rbMember (l, k)
+             | GREATER => rbMember (r, k))
+      fun rbBalance (RbBlack, RbNode (RbRed, RbNode (RbRed, a, x, b), y, c), z, d) =
+            RbNode (RbRed, RbNode (RbBlack, a, x, b), y, RbNode (RbBlack, c, z, d))
+        | rbBalance (RbBlack, RbNode (RbRed, a, x, RbNode (RbRed, b, y, c)), z, d) =
+            RbNode (RbRed, RbNode (RbBlack, a, x, b), y, RbNode (RbBlack, c, z, d))
+        | rbBalance (RbBlack, a, x, RbNode (RbRed, RbNode (RbRed, b, y, c), z, d)) =
+            RbNode (RbRed, RbNode (RbBlack, a, x, b), y, RbNode (RbBlack, c, z, d))
+        | rbBalance (RbBlack, a, x, RbNode (RbRed, b, y, RbNode (RbRed, c, z, d))) =
+            RbNode (RbRed, RbNode (RbBlack, a, x, b), y, RbNode (RbBlack, c, z, d))
+        | rbBalance (c, l, x, r) = RbNode (c, l, x, r)
+      fun rbInsert (t, k) =
+        let
+          fun ins RbLeaf = RbNode (RbRed, RbLeaf, k, RbLeaf)
+            | ins (RbNode (c, l, x, r)) =
+                (case cmpTuple (k, x) of
+                   LESS => rbBalance (c, ins l, x, r)
+                 | GREATER => rbBalance (c, l, x, ins r)
+                 | EQUAL => RbNode (c, l, x, r))
+        in
+          case ins t of
+            RbNode (_, l, x, r) => RbNode (RbBlack, l, x, r)
+          | RbLeaf => RbLeaf
+        end
+      val seen : SqliteValue.value list rb_tree ref = ref RbLeaf
     in
       {step = fn vs =>
          (case vs of
@@ -2108,14 +2252,14 @@ struct
               let val vn = normVal v
               in
                 if SqliteValue.isNull vn then ()
-                else if isDup [vn] then ()
-                else (seen := [vn] :: !seen; (#step acc) [vn])
+                else if rbMember (!seen, [vn]) then ()
+                else (seen := rbInsert (!seen, [vn]); (#step acc) [vn])
               end
           | _ =>
               let val vns = List.map normVal vs
               in
-                if isDup vns then ()
-                else (seen := vns :: !seen; (#step acc) vns)
+                if rbMember (!seen, vns) then ()
+                else (seen := rbInsert (!seen, vns); (#step acc) vns)
               end),
        final = #final acc}
     end

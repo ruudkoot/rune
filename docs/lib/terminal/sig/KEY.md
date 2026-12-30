@@ -182,9 +182,8 @@ The decoder that has seen nothing.
 val feed : decoder * string -> event list * decoder
 ```
 
-`feed (d, s)` is the keys that `d`'s pending bytes and `s` complete,
-in the order they were sent, and the decoder that holds what is left
-of a key not complete.
+`feed (d, s)` decodes `d`'s pending bytes and `s` into completed keys
+and the decoder holding any trailing incomplete bytes.
 
 The keys do not depend on how the bytes were split between calls:
 tests/lib/terminal/key.sml checks that every split of many streams
@@ -221,9 +220,8 @@ incomplete UTF-8 character U+FFFD.
 val toString : event -> string
 ```
 
-`toString e` is a key as Emacs writes one: `C-a`, `M-b`, [`Up`](#con-up),
-`S-Tab`, `F5`, `SPC`, a character as itself; the other events by
-their constructor and what they carry.
+`toString e` formats a key event in Emacs notation (`C-a`, `M-b`, [`Up`](#con-up),
+`S-Tab`, `F5`, `SPC`) or by constructor name.
 
 **Example** `toString (Char (97, {shift = false, alt = true, ctrl = true})) = "C-M-a"`
 

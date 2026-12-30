@@ -73,7 +73,7 @@ struct
   fun logEmit (sigmaZ : real, distMeters : real) : real =
     let
       val z = distMeters / sigmaZ
-      val normConst = Math.ln (Math.sqrt (2.0 * Math.pi) * sigmaZ)
+      val normConst = 0.5 * Math.ln (2.0 * Math.pi) + Math.ln sigmaZ
     in
       ~normConst - 0.5 * z * z
     end
@@ -243,6 +243,18 @@ struct
                           slicesRef := sl :: !slicesRef;
                           step (curSr, fEnd, tail)
                         end
+                      else if List.null conn andalso
+                              #dst (GN.edgeInfo (net, ePrev)) <> #src (GN.edgeInfo (net, eCur)) then
+                        (* Disconnected jump bridged when breakOnUnreachable = false. *)
+                        let
+                          val fCur = #fraction curSr
+                        in
+                          pushUniqueEdge ePrev;
+                          pushUniqueEdge eCur;
+                          distSumRef := !distSumRef + haversinePair (#coord prevSr, #coord curSr);
+                          slicesRef := Vector.fromList [#coord prevSr, #coord curSr] :: !slicesRef;
+                          step (curSr, fCur, tail)
+                        end
                       else
                         let
                           val slPrev = sliceCoords (edgeCoords (net, ePrev), prevFrac, 1.0)
@@ -273,10 +285,23 @@ struct
       val () = walkChain chosen
       val edges = DynArray.toList fullEdgesDyn
       val nodes =
-        case edges of
-          [] => []
-        | e0 :: restE =>
-            #src (GN.edgeInfo (net, e0)) :: List.map (fn e => #dst (GN.edgeInfo (net, e))) (e0 :: restE)
+        let
+          fun collect ([], _, acc) = List.rev acc
+            | collect (e :: es, prevDstOpt, acc) =
+                let
+                  val info = GN.edgeInfo (net, e)
+                  val s = #src info
+                  val d = #dst info
+                  val acc1 =
+                    case prevDstOpt of
+                      NONE => s :: acc
+                    | SOME pd => if pd = s then acc else s :: acc
+                in
+                  collect (es, SOME d, d :: acc1)
+                end
+        in
+          collect (edges, NONE, [])
+        end
       val geom = mergeCoordSlices (List.rev (!slicesRef))
       val startIdx = #obsIdx (#1 (hd chosen))
       val endIdx = #obsIdx (#1 (List.last chosen))
@@ -329,7 +354,7 @@ struct
              DynArray.clear touched)
 
           fun touchEdge (eid, d, p) =
-            (if Array.sub (eDist, eid) >= Real.posInf andalso not (Array.sub (eSettled, eid)) then
+            (if not (Real.isFinite (Array.sub (eDist, eid))) andalso not (Array.sub (eSettled, eid)) then
                DynArray.push (touched, eid)
              else ();
              Array.update (eDist, eid, d);
@@ -472,12 +497,14 @@ struct
                scores = scores, prevIdx = prevIdx, connEdges = connEdges}
             end
 
+          val maxCandCap = Int.min (#maxCandidates opts, 128)
+
           fun processObs (t : int, activeRev : step_state list) : step_state list =
             if t >= nObs then (flushActiveChain activeRev; [])
             else
               let
                 val rawC = Vector.sub (coords, t)
-                val rawCands = takeUpTo (#maxCandidates opts,
+                val rawCands = takeUpTo (maxCandCap,
                   GN.nearestEdges (net, rawC, #candidateRadiusMeters opts))
               in
                 if List.null rawCands then

@@ -224,7 +224,7 @@ codes and RFC 5891-5893 rules.
 | <a name="con-hyphenin3and4"></a>`HyphenIn3And4` |  | V2: '-' at both 3rd and 4th positions |
 | <a name="con-leadinghyphen"></a>`LeadingHyphen` |  | V3: label begins with '-' |
 | <a name="con-trailinghyphen"></a>`TrailingHyphen` |  | V3: label ends with '-' |
-| <a name="con-aceprefixdisallowed"></a>`AcePrefixDisallowed` |  | V4: label begins with "xn--" when CheckHyphens=false |
+| <a name="con-aceprefixdisallowed"></a>`AcePrefixDisallowed` |  | V4: label begins with "xn--" |
 | <a name="con-labelcontainsdot"></a>`LabelContainsDot` |  | V5: decoded label contains U+002E '.' |
 | <a name="con-leadingcombiningmark"></a>`LeadingCombiningMark` |  | V6: label begins with General\_Category=Mark |
 | <a name="con-disallowedcodepoint"></a>`DisallowedCodePoint` |  | V7: code point disallowed by UTS \#46 or IDNA2008 |

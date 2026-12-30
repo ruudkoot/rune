@@ -62,6 +62,24 @@ struct
   exception MathParseError of {offset : int, message : string}
 
   val maxNestingDepth : int = 64
+  val maxLayoutDepth : int = 128
+
+  fun sanitizePosReal (x : real) : real =
+    if Real.isFinite x andalso x > 0.0 then x else 0.0
+
+  fun sanitizeNonNegReal (x : real) : real =
+    if Real.isFinite x andalso x >= 0.0 then x else 0.0
+
+  fun safeRoundDu (num : real, den : real) : int =
+    if not (Real.isFinite num) orelse not (Real.isFinite den) orelse den <= 1.0e~12 then 0
+    else
+      let val q = num / den
+      in
+        if Real.isNan q then 0
+        else if q >= 1.0e8 then 100000000
+        else if q <= ~1.0e8 then ~100000000
+        else Real.round q
+      end
 
   fun u (cp : int) : string = Utf8.encode cp
 
@@ -370,8 +388,11 @@ struct
                   else j
                 val j = scan (i + 1)
               in (String.substring (src, i, j - i), j) end
-            else
+            else if Char.ord c < 128 then
               (String.str c, i + 1)
+            else
+              let val (cp, len) = Utf8.next (src, i)
+              in (Utf8.encode cp, i + len) end
           end
 
       (* Read raw text inside {...} preserving spaces and honoring \{ \} \$ \\ *)
@@ -393,8 +414,11 @@ struct
                       in
                         if nx = #"{" orelse nx = #"}" orelse nx = #"$" orelse nx = #"%" orelse nx = #"\\" then
                           lp (j + 2, depth, String.str nx :: acc)
-                        else
+                        else if Char.ord nx < 128 then
                           lp (j + 2, depth, String.str nx :: "\\" :: acc)
+                        else
+                          let val (cp, len) = Utf8.next (src, j + 1)
+                          in lp (j + 1 + len, depth, Utf8.encode cp :: "\\" :: acc) end
                       end
                     else if c = #"{" then lp (j + 1, depth + 1, "{" :: acc)
                     else if c = #"}" then
@@ -914,9 +938,10 @@ struct
   fun glyphMetricsPt {font : OpenType.font, mathTable : Ot.math_table option,
                       glyphId : int, sizePt : real, emptyAscDescFallback : bool} =
     let
+      val safeSz = sanitizePosReal sizePt
       val fm = OpenType.metrics font
       val fUpm = Real.fromInt (Int.max (1, #unitsPerEm fm))
-      val s = sizePt / fUpm
+      val s = safeSz / fUpm
       val hm = OpenType.horizontalMetric (font, glyphId)
                handle OpenType.OpenTypeError _ => {advanceWidth = if emptyAscDescFallback then 500 else 0, lsb = 0}
       val adv = Real.fromInt (#advanceWidth hm) * s
@@ -947,12 +972,15 @@ struct
   fun stretchGlyph {mathFont : OpenType.font, mathTable : Ot.math_table,
                     codepoint : int, glyphId : int, sizePt : real,
                     isVertical : bool, targetPt : real, centerOnAxis : bool} : math_box =
+    if not (Real.isFinite sizePt) orelse sizePt <= 0.0 then emptyBox
+    else
     let
       val mc = #constants mathTable
       val mMetrics = OpenType.metrics mathFont
       val upm = Real.fromInt (Int.max (1, #unitsPerEm mMetrics))
       val sc = sizePt / upm
-      val targetDu = Real.round (targetPt / sc)
+      val safeTargetPt = sanitizeNonNegReal targetPt
+      val targetDu = safeRoundDu (safeTargetPt, sc)
       val axisPt = Real.fromInt (#axisHeight mc) * sc
 
       fun glyphBox (gid : int, cpOpt : int option, useIc : bool) : math_box =
@@ -994,30 +1022,50 @@ struct
       fun assemble (asm : Ot.glyph_assembly) : math_box option =
         let
           val parts = #parts asm
-          val minOv = #minConnectorOverlap mathTable
-          fun hasExt () = List.exists (fn p : Ot.glyph_part => #isExtender p) parts
+          val minOv = Int.max (0, #minConnectorOverlap mathTable)
+          val hasExt = List.exists (fn p : Ot.glyph_part => #isExtender p) parts
           fun expandParts (repCount : int) : Ot.glyph_part list =
             List.concat (List.map (fn p =>
               if #isExtender p then List.tabulate (repCount, fn _ => p) else [p]) parts)
-          fun totalMaxAdv (ps : Ot.glyph_part list) : int =
+          fun jointBounds (prev : Ot.glyph_part, cur : Ot.glyph_part) : int * int =
+            let
+              val maxConn = Int.min (#endConnectorLength prev, #startConnectorLength cur)
+              val ovMax = Int.max (0, Int.min (maxConn, Int.min (#fullAdvance prev, #fullAdvance cur)))
+              val ovMin = Int.min (minOv, ovMax)
+            in (ovMin, ovMax) end
+          (* Returns (minAdv, maxAdv) across all valid joint overlaps in [ovMin, ovMax] *)
+          fun advRange (ps : Ot.glyph_part list) : int * int =
             case ps of
-              [] => 0
+              [] => (0, 0)
             | p0 :: pr =>
                 let
-                  fun go (_, [], acc) = acc
-                    | go (prev : Ot.glyph_part, cur :: rest, acc) =
-                        let val ov = Int.min (minOv, Int.min (#endConnectorLength prev, #startConnectorLength cur))
-                        in go (cur, rest, acc + #fullAdvance cur - ov) end
-                in go (p0, pr, #fullAdvance p0) end
+                  fun go (_, [], accMin, accMax) = (accMin, accMax)
+                    | go (prev : Ot.glyph_part, cur :: rest, accMin, accMax) =
+                        let val (ovMin, ovMax) = jointBounds (prev, cur)
+                        in
+                          go (cur, rest,
+                              accMin + #fullAdvance cur - ovMax,
+                              accMax + #fullAdvance cur - ovMin)
+                        end
+                in go (p0, pr, #fullAdvance p0, #fullAdvance p0) end
           fun pickRep k =
-            if k > 32 then expandParts k
-            else
-              let val ps = expandParts k
-              in
-                if totalMaxAdv ps >= targetDu orelse not (hasExt ()) then ps
-                else pickRep (k + 1)
-              end
-          val chosen = pickRep 1
+            let val ps = expandParts k
+            in
+              if List.null ps then
+                if k = 0 andalso hasExt then pickRep 1 else []
+              else if k >= 64 orelse not hasExt then ps
+              else
+                let val (_, maxA) = advRange ps
+                in if maxA >= targetDu then ps else pickRep (k + 1) end
+            end
+          val chosen = pickRep 0
+          val (minAdv, maxAdv) = advRange chosen
+          val totalSlack = Int.max (0, maxAdv - minAdv)
+          (* Overlap interpolation factor t in [0, 1]: 0 => ovMin (maxAdv), 1 => ovMax (minAdv) *)
+          val ovFrac =
+            if totalSlack <= 0 orelse targetDu >= maxAdv then 0.0
+            else if targetDu <= minAdv then 1.0
+            else Real.fromInt (maxAdv - targetDu) / Real.fromInt totalSlack
         in
           case chosen of
             [] => NONE
@@ -1050,9 +1098,10 @@ struct
                         end
                   | cur :: rest =>
                       let
-                        val maxOv = Int.min (#endConnectorLength prev, #startConnectorLength cur)
-                        val ov = Int.max (minOv, maxOv)
-                        val nextPos = curPos + Real.max (0.1, Real.fromInt (#fullAdvance prev - ov) * sc)
+                        val (ovMin, ovMax) = jointBounds (prev, cur)
+                        val ovDu = Real.fromInt ovMin + ovFrac * Real.fromInt (ovMax - ovMin)
+                        val stepPt = Real.max (0.0, (Real.fromInt (#fullAdvance prev) - ovDu) * sc)
+                        val nextPos = curPos + stepPt
                         val gb = glyphBox (#glyph cur, NONE, false)
                         val moved =
                           if isVertical then shiftPrims (0.0, nextPos, #prims gb)
@@ -1107,12 +1156,14 @@ struct
                           numAlign : int, denAlign : int,
                           num : box_metrics, den : box_metrics} =
     let
+      val safeSz = sanitizePosReal sizePt
+      val safePad = sanitizeNonNegReal padXPt
       val mc = #constants mathTable
-      val sc = sizePt / Real.fromInt (Int.max (1, unitsPerEm))
+      val sc = safeSz / Real.fromInt (Int.max (1, unitsPerEm))
       val axis = Real.fromInt (#axisHeight mc) * sc
       val ruleThick =
         case ruleThicknessPt of
-          SOME t => Real.max (0.0, t)
+          SOME t => sanitizeNonNegReal t
         | NONE => Real.fromInt (#fractionRuleThickness mc) * sc
       val numShiftBase =
         Real.fromInt (if display then #fractionNumeratorDisplayStyleShiftUp mc
@@ -1137,15 +1188,15 @@ struct
         else
           Real.max (denShiftBase, denGapMin * 0.5 - axis + #ascentPt den)
       val contentW = Real.max (#widthPt num, #widthPt den)
-      val totalW = contentW + 2.0 * padXPt
+      val totalW = contentW + 2.0 * safePad
       fun alignX (w, al) =
-        if al < 0 then padXPt
-        else if al > 0 then padXPt + (contentW - w)
-        else padXPt + (contentW - w) * 0.5
+        if al < 0 then safePad
+        else if al > 0 then safePad + (contentW - w)
+        else safePad + (contentW - w) * 0.5
       val ruleOpt =
         if ruleThick > 0.001 then
-          SOME {xPt = padXPt * 0.5, yPt = axis - ruleThick * 0.5,
-                widthPt = contentW + padXPt, heightPt = ruleThick}
+          SOME {xPt = safePad * 0.5, yPt = axis - ruleThick * 0.5,
+                widthPt = contentW + safePad, heightPt = ruleThick}
         else NONE
     in
       {
@@ -1165,8 +1216,9 @@ struct
                          baseFirstGid : int option, baseLastGid : int option,
                          base : box_metrics, sub : box_metrics option, sup : box_metrics option} =
     let
+      val safeSz = sanitizePosReal sizePt
       val mc = #constants mathTable
-      val sc = sizePt / Real.fromInt (Int.max (1, unitsPerEm))
+      val sc = safeSz / Real.fromInt (Int.max (1, unitsPerEm))
       fun cPt du = Real.fromInt du * sc
       val supShift0 = cPt (if cramped then #superscriptShiftUpCramped mc else #superscriptShiftUp mc)
       val supBotMin = cPt (#superscriptBottomMin mc)
@@ -1205,8 +1257,8 @@ struct
         case gidOpt of
           NONE => 0.0
         | SOME gid =>
-            if sc <= 0.0 then 0.0
-            else Real.fromInt (Ot.mathKern (mathTable, gid, corner, Real.round (yPt / sc))) * sc
+            if sc <= 1.0e~12 orelse not (Real.isFinite sc) then 0.0
+            else Real.fromInt (Ot.mathKern (mathTable, gid, corner, safeRoundDu (yPt, sc))) * sc
       val supKern =
         case sup of
           NONE => 0.0
@@ -1245,8 +1297,9 @@ struct
                         isAccent : bool, base : box_metrics,
                         under : box_metrics option, over : box_metrics option} =
     let
+      val safeSz = sanitizePosReal sizePt
       val mc = #constants mathTable
-      val sc = sizePt / Real.fromInt (Int.max (1, unitsPerEm))
+      val sc = safeSz / Real.fromInt (Int.max (1, unitsPerEm))
       fun cPt du = Real.fromInt du * sc
       val uGap = cPt (if isAccent then #overbarVerticalGap mc div 2 else #upperLimitGapMin mc)
       val uRise = cPt (if isAccent then 0 else #upperLimitBaselineRiseMin mc)
@@ -1290,8 +1343,10 @@ struct
                          display : bool, radicand : box_metrics, surd : box_metrics,
                          degree : box_metrics option, ruleOverhangPt : real} =
     let
+      val safeSz = sanitizePosReal sizePt
+      val safeOverhang = sanitizeNonNegReal ruleOverhangPt
       val mc = #constants mathTable
-      val sc = sizePt / Real.fromInt (Int.max (1, unitsPerEm))
+      val sc = safeSz / Real.fromInt (Int.max (1, unitsPerEm))
       fun cPt du = Real.fromInt du * sc
       val vGap = cPt (if display then #radicalDisplayStyleVerticalGap mc else #radicalVerticalGap mc)
       val ruleThick = Real.max (0.4, cPt (#radicalRuleThickness mc))
@@ -1314,7 +1369,7 @@ struct
               (Real.max (0.0, kBefore), dy, xShift, dy + #ascentPt db, Real.max (0.0, #descentPt db - dy))
             end
       val radX = degW + #widthPt surd
-      val ruleW = #widthPt radicand + ruleOverhangPt
+      val ruleW = #widthPt radicand + safeOverhang
     in
       {
         widthPt = radX + ruleW,
@@ -1334,12 +1389,18 @@ struct
   fun layoutAst (book : FontBook.t,
                  cfg : {typeface : FontBook.typeface_pair, sizePt : real, style : math_style})
                 (rootAst : math_ast) : math_box =
+    if not (Real.isFinite (#sizePt cfg)) orelse #sizePt cfg <= 0.0 then emptyBox
+    else
     let
       val baseSizePt = #sizePt cfg
       val pair = #typeface cfg
       val resolved = FontBook.resolveMath (book, pair, baseSizePt)
       val mFont = #font resolved
       val effSizePt = #effectiveSizePt resolved
+    in
+      if not (Real.isFinite effSizePt) orelse effSizePt <= 0.0 then emptyBox
+      else
+      let
       val mMetrics = OpenType.metrics mFont
       val upm = Real.fromInt (Int.max (1, #unitsPerEm mMetrics))
       val mt = Ot.readMathTable mFont
@@ -1498,8 +1559,10 @@ struct
         descentPt = #descentPt b, italicCorrPt = #italicCorrPt b
       }
 
-      (* Main recursive layout function *)
-      fun layout (st : style_state, fs : math_font_style, ast : math_ast) : math_box =
+      (* Main recursive layout function with depth cap against programmatic deep AST DoS *)
+      fun layout (depth : int, st : style_state, fs : math_font_style, ast : math_ast) : math_box =
+        if depth > maxLayoutDepth then emptyBox
+        else
         let val s = #style st
         in
           case ast of
@@ -1532,18 +1595,19 @@ struct
               end
 
           | MSpace mu =>
-              {widthPt = muPt (s, mu), ascentPt = 0.0, descentPt = 0.0, italicCorrPt = 0.0, prims = []}
+              let val safeMu = if Real.isFinite mu then mu else 0.0
+              in {widthPt = muPt (s, safeMu), ascentPt = 0.0, descentPt = 0.0, italicCorrPt = 0.0, prims = []} end
 
           | MText txt => layoutProseText (s, txt)
 
-          | MStyled (fs2, inner) => layout (st, fs2, inner)
+          | MStyled (fs2, inner) => layout (depth + 1, st, fs2, inner)
 
-          | MRow items => layoutRow (st, fs, items)
+          | MRow items => layoutRow (depth + 1, st, fs, items)
 
           | MFrac {num, den, barThickness} =>
               let
-                val numBox = layout (numState st, fs, num)
-                val denBox = layout (denState st, fs, den)
+                val numBox = layout (depth + 1, numState st, fs, num)
+                val denBox = layout (depth + 1, denState st, fs, den)
                 val g = layoutFractionGeom {
                   mathTable = mt,
                   unitsPerEm = #unitsPerEm mMetrics,
@@ -1571,7 +1635,7 @@ struct
 
           | MSqrt {index, radicand} =>
               let
-                val radBox = layout (crampState st, fs, radicand)
+                val radBox = layout (depth + 1, crampState st, fs, radicand)
                 val isDisp = (s = DisplayStyle)
                 val szPt = effSizePt * styleScale s
                 val vGap =
@@ -1580,7 +1644,8 @@ struct
                 val ruleThick = Real.max (0.4, constPt (s, #radicalRuleThickness mc))
                 val innerH = #ascentPt radBox + #descentPt radBox + vGap + ruleThick * 0.25 + ruleThick
                 val surdBox = layoutVertStretch (s, 0x221A, innerH, false)
-                val degBoxOpt = Option.map (fn idxAst => layout ({style = ScriptScriptStyle, cramped = false}, fs, idxAst)) index
+                val degBoxOpt =
+                  Option.map (fn idxAst => layout (depth + 1, {style = ScriptScriptStyle, cramped = false}, fs, idxAst)) index
                 val g = layoutRadicalGeom {
                   mathTable = mt,
                   unitsPerEm = #unitsPerEm mMetrics,
@@ -1616,9 +1681,9 @@ struct
                   | MOp {limits = SOME false, ...} => false
                   | MOp {limits = NONE, ...} => (s = DisplayStyle)
                   | _ => false
-                val baseBox = layout (st, fs, base)
-                val supBoxOpt = Option.map (fn a => layout (supState st, fs, a)) sup
-                val subBoxOpt = Option.map (fn a => layout (subState st, fs, a)) sub
+                val baseBox = layout (depth + 1, st, fs, base)
+                val supBoxOpt = Option.map (fn a => layout (depth + 1, supState st, fs, a)) sup
+                val subBoxOpt = Option.map (fn a => layout (depth + 1, subState st, fs, a)) sub
                 val szPt = effSizePt * styleScale s
               in
                 if useLimits then
@@ -1678,7 +1743,7 @@ struct
           | MAccent {accent, wide, body} =>
               if accent = "overline" then
                 let
-                  val bBox = layout (crampState st, fs, body)
+                  val bBox = layout (depth + 1, crampState st, fs, body)
                   val gap = constPt (s, #overbarVerticalGap mc)
                   val thick = constPt (s, #overbarRuleThickness mc)
                   val extra = constPt (s, #overbarExtraAscender mc)
@@ -1695,7 +1760,7 @@ struct
                 end
               else if accent = "underline" then
                 let
-                  val bBox = layout (st, fs, body)
+                  val bBox = layout (depth + 1, st, fs, body)
                   val gap = constPt (s, #underbarVerticalGap mc)
                   val thick = constPt (s, #underbarRuleThickness mc)
                   val extra = constPt (s, #underbarExtraDescender mc)
@@ -1717,7 +1782,7 @@ struct
                     case body of
                       MOrd "i" => layoutCodepoints (s, fs, "i", true)
                     | MOrd "j" => layoutCodepoints (s, fs, "j", true)
-                    | _ => layout (crampState st, fs, body)
+                    | _ => layout (depth + 1, crampState st, fs, body)
                   val szPt = effSizePt * styleScale s
                   val sc = ptScale s
                   val accCp = case Utf8.explode accent of c :: _ => c | [] => 0x02C6
@@ -1730,7 +1795,7 @@ struct
                         NONE => baseAccGid
                       | SOME constr =>
                           let
-                            val targetDu = Real.round (#widthPt bBox / sc)
+                            val targetDu = safeRoundDu (#widthPt bBox, sc)
                             fun pick ([], best) = best
                               | pick ((v : Ot.glyph_variant) :: vr, best) =
                                   if #advanceMeasurement v <= targetDu then pick (vr, #variantGlyph v)
@@ -1764,7 +1829,7 @@ struct
 
           | MDelim {left, right, body} =>
               let
-                val bBox = layout (st, fs, body)
+                val bBox = layout (depth + 1, st, fs, body)
                 val axis = constPt (s, #axisHeight mc)
                 val halfH = Real.max (#ascentPt bBox - axis, #descentPt bBox + axis)
                 val targetH = Real.max (2.0 * halfH, constPt (s, #delimitedSubFormulaMinHeight mc) * 0.65)
@@ -1792,7 +1857,7 @@ struct
           | MMatrix {left, right, rows} =>
               let
                 val cellStyle = {style = if s = DisplayStyle then TextStyle else s, cramped = false}
-                val laidRows = List.map (List.map (fn cell => layout (cellStyle, fs, cell))) rows
+                val laidRows = List.map (List.map (fn cell => layout (depth + 1, cellStyle, fs, cell))) rows
                 val nCols = List.foldl (fn (r, m) => Int.max (m, List.length r)) 0 laidRows
                 val colWidths = Array.array (nCols, 0.0)
                 val () =
@@ -1883,18 +1948,34 @@ struct
         end
 
       (* Horizontal row layout with unary +/- demotion and 8x8 mu-spacing *)
-      and layoutRow (st : style_state, fs : math_font_style, items : math_ast list) : math_box =
+      and layoutRow (depth : int, st : style_state, fs : math_font_style, items : math_ast list) : math_box =
+        if depth > maxLayoutDepth then emptyBox
+        else
         let
           val s = #style st
-          (* Flatten nested MRow so unary demotion and spacing see true neighbors *)
-          fun flatten [] = []
-            | flatten (MRow xs :: r) = flatten xs @ flatten r
-            | flatten (x :: r) = x :: flatten r
-          val flat = flatten items
+          (* Flatten nested MRow in O(n) with depth cap so unary demotion and spacing see true neighbors *)
+          fun flattenAcc (_, [], acc) = acc
+            | flattenAcc (d, MRow xs :: r, acc) =
+                if d > maxLayoutDepth then flattenAcc (d, r, acc)
+                else flattenAcc (d, r, flattenAcc (d + 1, xs, acc))
+            | flattenAcc (d, x :: r, acc) = flattenAcc (d, r, x :: acc)
+          val flat = List.rev (flattenAcc (0, items, []))
 
-          (* Classify each atom, applying Knuth unary Bin -> Ord demotion *)
+          fun isExplicitSpace (MSpace _) = true
+            | isExplicitSpace _ = false
+
+          (* Classify each atom, applying Knuth unary Bin -> Ord demotion ignoring explicit MSpace glue *)
           val rawClasses = Vector.fromList (List.map atomClassOf flat)
+          val isSpaceVec = Vector.fromList (List.map isExplicitSpace flat)
           val n = Vector.length rawClasses
+          val nextNonSpace = Array.array (n + 1, n)
+          fun buildNextSp i =
+            if i < 0 then ()
+            else
+              (Array.update (nextNonSpace, i,
+                 if Vector.sub (isSpaceVec, i) then Array.sub (nextNonSpace, i + 1) else i);
+               buildNextSp (i - 1))
+          val () = buildNextSp (n - 1)
           val effClasses = Array.array (n, COrd)
           fun canPrecedeUnary c =
             c = CBin orelse c = COp orelse c = CRel orelse c = COpen orelse c = CPunct
@@ -1902,6 +1983,8 @@ struct
             c = CRel orelse c = CClose orelse c = CPunct
           fun resolveClasses (i, prevOpt) =
             if i >= n then ()
+            else if Vector.sub (isSpaceVec, i) then
+              resolveClasses (i + 1, prevOpt)
             else
               let
                 val c = Vector.sub (rawClasses, i)
@@ -1909,9 +1992,10 @@ struct
                   if c = CBin then
                     let
                       val unaryLeft = case prevOpt of NONE => true | SOME p => canPrecedeUnary p
+                      val nxtIdx = Array.sub (nextNonSpace, i + 1)
                       val unaryRight =
-                        if i + 1 >= n then true
-                        else canFollowUnary (Vector.sub (rawClasses, i + 1))
+                        if nxtIdx >= n then true
+                        else canFollowUnary (Vector.sub (rawClasses, nxtIdx))
                     in if unaryLeft orelse unaryRight then COrd else CBin end
                   else c
               in
@@ -1920,14 +2004,11 @@ struct
               end
           val () = resolveClasses (0, NONE)
 
-          fun isExplicitSpace (MSpace _) = true
-            | isExplicitSpace _ = false
-
           fun place (i, [], x, asc, desc, lastIc, _, acc) =
                 {widthPt = x, ascentPt = asc, descentPt = desc, italicCorrPt = lastIc, prims = List.rev acc}
             | place (i, ast :: rest, x, asc, desc, _, prevClsOpt, acc) =
                 if isExplicitSpace ast then
-                  let val spBox = layout (st, fs, ast)
+                  let val spBox = layout (depth + 1, st, fs, ast)
                   in place (i + 1, rest, x + #widthPt spBox, asc, desc, 0.0, prevClsOpt, acc) end
                 else
                   let
@@ -1936,7 +2017,7 @@ struct
                       case prevClsOpt of
                         NONE => 0.0
                       | SOME prevCls => muPt (s, interAtomMu (s, prevCls, curCls))
-                    val b = layout (st, fs, ast)
+                    val b = layout (depth + 1, st, fs, ast)
                     val xStart = x + glue
                     val moved = shiftPrims (xStart, 0.0, #prims b)
                   in
@@ -1948,7 +2029,8 @@ struct
           place (0, flat, 0.0, 0.0, 0.0, 0.0, NONE, [])
         end
     in
-      layout ({style = #style cfg, cramped = false}, MathDefault, rootAst)
+      layout (0, {style = #style cfg, cramped = false}, MathDefault, rootAst)
+    end
     end
 
   fun typeset (book : FontBook.t,
@@ -1959,18 +2041,23 @@ struct
   fun toOutlinesPt (box : math_box) : G.segment list list =
     let
       fun primContours (MathGlyph g) =
-            (let
-               val fm = OpenType.metrics (#font g)
-               val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
-               val s = #sizePt g / upm
-               val mat = G.mul (G.translate (#xPt g, #yPt g), G.scale (s, s))
-               val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-             in
-               List.map (List.map (fn seg => G.transformSegment (mat, seg))) (#contours out)
-             end
-             handle OpenType.OpenTypeError _ => [])
+            if not (Real.isFinite (#sizePt g)) orelse #sizePt g <= 0.0
+               orelse not (Real.isFinite (#xPt g)) orelse not (Real.isFinite (#yPt g)) then []
+            else
+              (let
+                 val fm = OpenType.metrics (#font g)
+                 val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
+                 val s = #sizePt g / upm
+                 val mat = G.mul (G.translate (#xPt g, #yPt g), G.scale (s, s))
+                 val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
+               in
+                 List.map (List.map (fn seg => G.transformSegment (mat, seg))) (#contours out)
+               end
+               handle OpenType.OpenTypeError _ => [])
         | primContours (MathRule r) =
-            if #widthPt r <= 0.0 orelse #heightPt r <= 0.0 then []
+            if not (Real.isFinite (#xPt r)) orelse not (Real.isFinite (#yPt r))
+               orelse not (Real.isFinite (#widthPt r)) orelse not (Real.isFinite (#heightPt r))
+               orelse #widthPt r <= 0.0 orelse #heightPt r <= 0.0 then []
             else
               let
                 val x0 = #xPt r

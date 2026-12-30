@@ -19,11 +19,9 @@ structure UncertainQuantity :> UNCERTAIN_QUANTITY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`UncertainQuantity`](../str/UncertainQuantity.md) | GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian uncertainty propagation for physical quantities with full correlation and covariance tracking via unique independent variable sensitivities. | [lib/units/uncertain\_quantity.sml](../../../../lib/units/uncertain_quantity.sml) |
+| [`UncertainQuantity`](../str/UncertainQuantity.md) | GUM linear Gaussian uncertainty propagation with full correlation tracking. | [lib/units/uncertain\_quantity.sml](../../../../lib/units/uncertain_quantity.sml) |
 
-GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian
-uncertainty propagation for physical quantities with full correlation and
-covariance tracking via unique independent variable sensitivities.
+GUM linear Gaussian uncertainty propagation with full correlation tracking.
 
 Tracks first-order partial derivatives with respect to independent source
 variable IDs so self-cancellations (`x - x = 0 +/- 0`, `x / x = 1 +/- 0`)

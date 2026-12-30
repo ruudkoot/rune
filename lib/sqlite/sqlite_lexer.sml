@@ -357,6 +357,10 @@ struct
                   if eOff = sOff + 1 then
                     let
                       val idx = !maxParam + 1
+                      val () =
+                        if idx > 32766 then
+                          lexError (sOff, sLn, sCl, "parameter index out of range")
+                        else ()
                       val () = maxParam := idx
                     in
                       emit (TokParam (TokParamAnon idx), eOff, eLn, eCl)
@@ -364,8 +368,9 @@ struct
                   else
                     let
                       val digits = String.substring (src, sOff + 1, eOff - (sOff + 1))
+                      val parsedOpt = Int.fromString digits handle Overflow => NONE
                       val num =
-                        case Int.fromString digits of
+                        case parsedOpt of
                           SOME v =>
                             if v <= 0 orelse v > 32766 then
                               lexError (sOff, sLn, sCl, "parameter index out of range")

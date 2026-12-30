@@ -983,6 +983,78 @@ struct
         [BF.zero, BF.fromInt ~42, BF.posInf, BF.negInf, BF.nan, BF.from2Exp (z 100)]
     end
 
+  (* ---- 9. Audit regressions: Mag.toString upward rounding & BigFloat huge-exp/hex ---- *)
+  fun testAuditRegressions () =
+    let
+      val e10_20 = IntInf.pow (z 10, 20)
+      val e2_100 = zpow2 100
+      val m1000Plus = M.add (M.fromInt 1000, M.from2Exp (z ~20))
+      val m1Plus = M.add (M.one, M.from2Exp (z ~28))
+      val mCheckList =
+        [M.one, M.fromInt 1000, m1000Plus, m1Plus,
+         M.add (M.fromInt 10000, M.from2Exp (z ~15)),
+         M.inv (M.fromInt 1000),
+         M.from2Exp (z ~500),
+         M.from2Exp (z 500)]
+      val zeros4000 = String.implode (List.tabulate (4000, fn _ => #"0"))
+      val bigHex = "0x1" ^ zeros4000 ^ "p0"
+      val fracHex = "0x0." ^ zeros4000 ^ "1p0"
+      val tinyDec = "0." ^ zeros4000 ^ "1"
+    in
+      (* Mag.toString exactness & strict upward rounding *)
+      Expect.eq (fn s => s) ("mag-toString-1", "1", fn () => M.toString M.one);
+      Expect.eq (fn s => s) ("mag-toString-1000", "1000", fn () => M.toString (M.fromInt 1000));
+      Expect.eq (fn s => s) ("mag-toString-1000+eps-up", "1001", fn () => M.toString m1000Plus);
+      Expect.eq (fn s => s) ("mag-toString-1+eps-up", "1.001", fn () => M.toString m1Plus);
+      List.app
+        (fn r =>
+          let
+            val s = M.toString r
+            val exactBf =
+              case M.toManExp r of
+                SOME {man, exp} => BF.fromManExp (z man, IntInf.- (exp, z 30))
+              | NONE => BF.zero
+          in
+            case BF.fromString (128, BF.ToNegInf, s) of
+              SOME parsedLo => Expect.that ("mag-toString-ge-exact-" ^ s, BF.ge (parsedLo, exactBf))
+            | NONE => Expect.fail ("mag-toString unparseable: " ^ s)
+          end)
+        mCheckList;
+      Expect.eq (fn s => s) ("mag-toString-2p(10^20)", "2.366e30102999566398119521",
+        fn () => M.toString (M.from2Exp e10_20));
+      Expect.eq (fn s => s) ("mag-toString-2p(-10^20)", "4.228e-30102999566398119522",
+        fn () => M.toString (M.from2Exp (IntInf.~ e10_20)));
+      Expect.eq (fn s => s) ("mag-toString-2p(2^100)", "2.286e381600854690147056244358827360",
+        fn () => M.toString (M.from2Exp e2_100));
+      Expect.eq (fn s => s) ("mag-toString-2p(-2^100)", "4.376e-381600854690147056244358827361",
+        fn () => M.toString (M.from2Exp (IntInf.~ e2_100)));
+
+      (* BigFloat.fromString O(n log n) hex & leading-zero decimal *)
+      expectBFSame ("fromStr-hex-4000-zeros", BF.from2Exp (z 16000),
+        fn () => Option.valOf (BF.fromString (64, BF.ToNearestEven, bigHex)));
+      expectBFSame ("fromStr-hex-frac-4000-zeros", BF.from2Exp (z ~16004),
+        fn () => Option.valOf (BF.fromString (64, BF.ToNearestEven, fracHex)));
+      (case (BF.fromString (64, BF.ToNegInf, tinyDec), BF.fromString (64, BF.ToPosInf, tinyDec)) of
+         (SOME lo, SOME hi) =>
+           Expect.that ("fromStr-tinyDec-bracket",
+             BF.isFinite lo andalso BF.isFinite hi andalso BF.gt (lo, BF.zero) andalso BF.le (lo, hi))
+       | _ => Expect.fail "fromStr-tinyDec should parse");
+
+      (* BigFloat.toDecimalString huge-exponent 128-bit & directed rounding *)
+      Expect.eq (fn s => s) ("toDec-2p(10^20)-nearest", "2.36531765e30102999566398119521",
+        fn () => BF.toDecimalString (9, BF.ToNearestEven, BF.from2Exp e10_20));
+      Expect.eq (fn s => s) ("toDec-2p(10^20)-zero", "2.36531764e30102999566398119521",
+        fn () => BF.toDecimalString (9, BF.ToZero, BF.from2Exp e10_20));
+      Expect.eq (fn s => s) ("toDec-2p(10^20)-posInf", "2.36531765e30102999566398119521",
+        fn () => BF.toDecimalString (9, BF.ToPosInf, BF.from2Exp e10_20));
+      Expect.eq (fn s => s) ("toDec-neg2p(10^20)-posInf", "-2.36531764e30102999566398119521",
+        fn () => BF.toDecimalString (9, BF.ToPosInf, BF.neg (BF.from2Exp e10_20)));
+      Expect.eq (fn s => s) ("toDec-neg2p(10^20)-negInf", "-2.36531765e30102999566398119521",
+        fn () => BF.toDecimalString (9, BF.ToNegInf, BF.neg (BF.from2Exp e10_20)));
+      Expect.eq (fn s => s) ("toDec-2p(-10^20)-nearest", "4.22776197e-30102999566398119522",
+        fn () => BF.toDecimalString (9, BF.ToNearestEven, BF.from2Exp (IntInf.~ e10_20)))
+    end
+
   val tests =
     Test.describe "realinf/mag_bigfloat"
       [Test.it "mag/basics" testMagBasics,
@@ -992,7 +1064,8 @@ struct
        Test.it "bigfloat/basics" testBigFloatBasics,
        Test.it "bigfloat/rounding-modes" testBigFloatRoundingModes,
        Test.it "bigfloat/arithmetic-and-mpfr" testBigFloatArithmeticAndMpfr,
-       Test.it "bigfloat/conversions-and-codecs" testBigFloatConversionsAndCodecs]
+       Test.it "bigfloat/conversions-and-codecs" testBigFloatConversionsAndCodecs,
+       Test.it "audit/regressions" testAuditRegressions]
 end
 
 structure MagBigFloatTestMain = Main (struct val name = "realinf/mag_bigfloat" val tests = MagBigFloatTest.tests end)

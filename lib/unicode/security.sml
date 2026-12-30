@@ -44,7 +44,9 @@ struct
   val allTypes = [Recommended, Inclusion, LimitedUse, Technical, UncommonUse, Obsolete, Exclusion,
                   NotXID, NotNFKC, DefaultIgnorable, Deprecated, NotCharacter]
 
-  fun mask c = Vector.sub (D.typeMasks (), lookup (D.types ()) c)
+  fun mask c =
+    if c < 0 orelse c > 0x10FFFF then 2048 (* NotCharacter *)
+    else Vector.sub (D.typeMasks (), lookup (D.types ()) c)
 
   fun types c =
     let
@@ -82,9 +84,11 @@ struct
   fun name i = String.substring (D.scriptNames, 4 * i, 4)
 
   fun scripts c =
-    case setOf c of
-      0 => NONE
-    | k => SOME (map name (Vector.sub (sets (), k)))
+    if c < 0 orelse c > 0x10FFFF then SOME ["Zzzz"]
+    else
+      case setOf c of
+        0 => NONE
+      | k => SOME (map name (Vector.sub (sets (), k)))
 
   (* the scripts two ordered sets share *)
   fun intersect (a as x :: xs, b as y :: ys) =
@@ -128,8 +132,20 @@ struct
 
   fun member (i, l) = List.exists (fn j => j = i) l
 
+  fun hasRestricted s =
+    let
+      val n = String.size s
+      fun go i =
+        if i >= n then false
+        else
+          let val (c, k) = Utf8.next (s, i)
+          in status c = Restricted orelse go (i + k) end
+    in
+      go 0
+    end
+
   fun restriction s =
-    if Utf8.foldl (fn (c, bad) => bad orelse status c = Restricted) false s then Unrestricted
+    if hasRestricted s then Unrestricted
     else if CharVector.all (fn c => Char.ord c < 0x80) s then ASCIIOnly
     else
       let

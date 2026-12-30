@@ -70,7 +70,32 @@ struct
       val smBf = O.softmax {axis = 1} xBf16
 
       val xInt = T.fromList D.i32 ([2], [Int32.fromInt 1, Int32.fromInt 2])
+
+      (* Extreme +/-1000, +/-1e160, +/-inf, NaN numerical stability *)
+      val xExt = T.fromList D.f64 ([6], [~1000.0, ~1.0e160, 1000.0, 1.0e160, Real.negInf, Real.posInf])
+      val gExExt = T.toList (O.gelu {approximate = false} xExt)
+      val gTaExt = T.toList (O.gelu {approximate = true} xExt)
+      val siExt = T.toList (O.silu xExt)
+      val xNan = T.fromList D.f64 ([1], [0.0 / 0.0])
     in
+      check ("NnOps extreme gelu/silu have no 0*inf=NaN and preserve NaN",
+        approx (1.0e~12, List.nth (gExExt, 0), 0.0)
+        andalso approx (1.0e~12, List.nth (gExExt, 1), 0.0)
+        andalso approx (1.0e~12, List.nth (gExExt, 2), 1000.0)
+        andalso approx (1.0e~12, List.nth (gExExt, 4), 0.0)
+        andalso Real.== (List.nth (gExExt, 5), Real.posInf)
+        andalso approx (1.0e~12, List.nth (gTaExt, 0), 0.0)
+        andalso approx (1.0e~12, List.nth (gTaExt, 1), 0.0)
+        andalso approx (1.0e~12, List.nth (gTaExt, 2), 1000.0)
+        andalso approx (1.0e~12, List.nth (gTaExt, 4), 0.0)
+        andalso Real.== (List.nth (gTaExt, 5), Real.posInf)
+        andalso approx (1.0e~12, List.nth (siExt, 0), 0.0)
+        andalso approx (1.0e~12, List.nth (siExt, 2), 1000.0)
+        andalso approx (1.0e~12, List.nth (siExt, 4), 0.0)
+        andalso Real.== (List.nth (siExt, 5), Real.posInf)
+        andalso Real.isNan (T.item (O.gelu {approximate = false} xNan))
+        andalso Real.isNan (T.item (O.gelu {approximate = true} xNan))
+        andalso Real.isNan (T.item (O.silu xNan)));
       check ("NnOps activations F64 parity vs Autograd/NnActivation",
         vecApprox64 (1.0e~12, r64, refRelu)
         andalso vecApprox64 (1.0e~12, gExact64, refGeluEx)
@@ -266,7 +291,23 @@ struct
       val refGn = A.primal (A.noGrad (fn () =>
         Norm.groupNormFn {numGroups = 2, eps = 1.0e~5}
           {input = A.const xGn, weight = SOME (A.const w4), bias = SOME (A.const b4)}))
+
+      (* Overflow-safe LayerNorm & RMSNorm at scale = 1e200 *)
+      val xHuge = T.fromList D.f64 ([1, 4], [1.0e200, 2.0e200, 3.0e200, 4.0e200])
+      val yLnHuge = O.layerNorm {eps = 1.0e~5, weight = NONE, bias = NONE} xHuge
+      val yRmsHuge = O.rmsNorm {eps = 1.0e~5, weight = NONE} xHuge
+      val expLnHuge = T.fromList D.f64 ([1, 4], [
+        ~1.5 / Math.sqrt 1.25, ~0.5 / Math.sqrt 1.25,
+         0.5 / Math.sqrt 1.25,  1.5 / Math.sqrt 1.25
+      ])
+      val expRmsHuge = T.fromList D.f64 ([1, 4], [
+        1.0 / Math.sqrt 7.5, 2.0 / Math.sqrt 7.5,
+        3.0 / Math.sqrt 7.5, 4.0 / Math.sqrt 7.5
+      ])
     in
+      check ("NnOps.layerNorm & rmsNorm overflow-safe at 1e200",
+        vecApprox64 (1.0e~12, yLnHuge, expLnHuge)
+        andalso vecApprox64 (1.0e~12, yRmsHuge, expRmsHuge));
       check ("NnOps.layerNorm 1D, no-affine & 2D weight parity",
         vecApprox64 (1.0e~12, yLn, refLn)
         andalso vecApprox64 (1.0e~12, yLnNoAff, refLnNoAff)
@@ -337,7 +378,20 @@ struct
       }
       val ySdpaHook = B.withBackend sdpaHook (fn () =>
         O.scaledDotProductAttention {scale = NONE, mask = NONE, causal = false} (q, k, v))
+
+      (* SDPA all -inf row -> zeros; NaN mask -> propagates NaN *)
+      val q1 = T.fromList D.f64 ([1, 1, 2, 2], [0.5, ~0.2, 0.3, 0.7])
+      val k1 = T.fromList D.f64 ([1, 1, 2, 2], [0.4, 0.1, ~0.6, 0.2])
+      val v1 = T.fromList D.f64 ([1, 1, 2, 2], [1.0, ~2.0, 0.5, 1.5])
+      val infRowMask = T.fromList D.f64 ([1, 1, 2, 2], [0.0, 0.0, Real.negInf, Real.negInf])
+      val nanMask = T.fromList D.f64 ([1, 1, 2, 2], [0.0, 0.0, 0.0 / 0.0, 0.0 / 0.0])
+      val yInfRow = O.scaledDotProductAttention {scale = NONE, mask = SOME infRowMask, causal = false} (q1, k1, v1)
+      val yNanRow = O.scaledDotProductAttention {scale = NONE, mask = SOME nanMask, causal = false} (q1, k1, v1)
     in
+      check ("NnOps.SDPA all -inf row -> zeros & NaN mask propagates NaN",
+        vecApprox64 (1.0e~12, T.slice (yInfRow, [T.Idx 0, T.Idx 0, T.Idx 1, T.All]), T.zeros D.f64 [2])
+        andalso Real.isNan (T.get (yNanRow, [0, 0, 1, 0]))
+        andalso Real.isNan (T.get (yNanRow, [0, 0, 1, 1])));
       check ("NnOps.rotaryEmbedding interleaved & split-half parity",
         vecApprox64 (1.0e~12, yInter, refInter)
         andalso vecApprox64 (1.0e~12, ySplit, refSplit));

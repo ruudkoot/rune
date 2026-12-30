@@ -532,7 +532,7 @@
      "kind": "val",
      "name": "toHttpDate",
      "spec": "val toHttpDate : DateTime.instant -> string",
-     "doc": "`toHttpDate inst` formats UTC instant `inst` as an RFC 9110 section 5.6.7 `IMF-fixdate` (e.g. `\"Sun, 06 Nov 1994 08:49:37 GMT\"`).\n\n**Example** `toHttpDate (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0)) = \"Sun, 06 Nov 1994 08:49:37 GMT\"`\n\n",
+     "doc": "`toHttpDate inst` formats UTC instant `inst` as an RFC 9110 section 5.6.7 `IMF-fixdate` (e.g. `\"Sun, 06 Nov 1994 08:49:37 GMT\"`).\n\n**Raises** `CivilDate.CalendarError` if the UTC year of `inst` is outside `0000..9999`.\n\n**Example** `toHttpDate (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0)) = \"Sun, 06 Nov 1994 08:49:37 GMT\"`\n\n",
      "page": "sig/CALENDAR_FORMAT.md#val-tohttpdate"
     },
     {

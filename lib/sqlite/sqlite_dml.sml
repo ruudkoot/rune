@@ -7,6 +7,56 @@ struct
   structure Q = SqliteSql
   structure P = SqlitePlanner
 
+  structure Int64Key =
+  struct
+    type hash_key = Int64.int
+    fun hash (i : Int64.int) : Word32.word =
+      let
+        val hi = Word32.fromLargeInt (Int64.toLarge (Int64.div (i, 4294967296)))
+        val lo = Word32.fromLargeInt (Int64.toLarge (Int64.mod (i, 4294967296)))
+      in
+        Hash.combine (Hash.word32 hi, Hash.word32 lo)
+      end
+    fun same (a : Int64.int, b : Int64.int) : bool = a = b
+  end
+
+  structure Int64Table = HashTableFn (Int64Key)
+
+  fun dmlHashVal (v : SqliteValue.value) : Word32.word =
+    case v of
+      SqliteValue.Null => 0wx13572468
+    | SqliteValue.Int i => Int64Key.hash i
+    | SqliteValue.Real r =>
+        if Real.isNan r then 0wx13572468
+        else if Real.== (r, 0.0) then Int64Key.hash 0
+        else Hash.combine (0wx22, Hash.bytes (BinaryFloat.encodeF64 (Binary.BigEndian, r)))
+    | SqliteValue.Text s => Hash.combine (0wx33, Hash.string s)
+    | SqliteValue.Blob b => Hash.combine (0wx44, Hash.bytes b)
+
+  structure ValListKey =
+  struct
+    type hash_key = SqliteValue.value list
+    fun hash (xs : SqliteValue.value list) : Word32.word =
+      List.foldl (fn (v, h) => Hash.combine (h, dmlHashVal v)) 0wx9e3779b9 xs
+    fun same (xs : SqliteValue.value list, ys : SqliteValue.value list) : bool =
+      let
+        fun eqVal (SqliteValue.Null, SqliteValue.Null) = true
+          | eqVal (SqliteValue.Int a, SqliteValue.Int b) = a = b
+          | eqVal (SqliteValue.Real a, SqliteValue.Real b) = Real.== (a, b)
+          | eqVal (SqliteValue.Text a, SqliteValue.Text b) = a = b
+          | eqVal (SqliteValue.Blob a, SqliteValue.Blob b) =
+              SqliteValue.compare (SqliteValue.Blob a, SqliteValue.Blob b) = EQUAL
+          | eqVal _ = false
+        fun loop ([], []) = true
+          | loop (x :: xr, y :: yr) = eqVal (x, y) andalso loop (xr, yr)
+          | loop _ = false
+      in
+        loop (xs, ys)
+      end
+  end
+
+  structure ValListTable = HashTableFn (ValListKey)
+
   exception DmlError of string
   exception DmlRollbackError of string
   exception DmlFailError of string
@@ -555,9 +605,15 @@ struct
             fun fill ([], _) = ()
               | fill (logIdx :: rest, i) =
                   let
-                    val v =
+                    val col = Vector.sub (colVec, logIdx)
+                    val v0 =
                       if i < rLen then Vector.sub (recVec, i)
-                      else SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (colVec, logIdx)))
+                      else SqliteExpr.evalDefaultExpr hooks (#defaultExpr col)
+                    val v =
+                      case (#affinity col, v0) of
+                        (SqliteValue.AffinityReal, SqliteValue.Int n) =>
+                          SqliteValue.Real (Real.fromLargeInt (Int64.toLarge n))
+                      | _ => v0
                   in
                     Array.update (arr, logIdx, v);
                     fill (rest, i + 1)
@@ -578,8 +634,17 @@ struct
                 case Vector.sub (physIndices, i) of
                   NONE => SqliteValue.Null
                 | SOME pi =>
-                    if pi < rLen then Vector.sub (recVec, pi)
-                    else SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (colVec, i))))
+                    let
+                      val col = Vector.sub (colVec, i)
+                      val v0 =
+                        if pi < rLen then Vector.sub (recVec, pi)
+                        else SqliteExpr.evalDefaultExpr hooks (#defaultExpr col)
+                    in
+                      case (#affinity col, v0) of
+                        (SqliteValue.AffinityReal, SqliteValue.Int n) =>
+                          SqliteValue.Real (Real.fromLargeInt (Int64.toLarge n))
+                      | _ => v0
+                    end)
           end
       val _ = d
       val effTbl =
@@ -1159,7 +1224,7 @@ struct
     end
 
   fun beginTx (st : db_state, kind : Q.tx_kind) : unit =
-    if !(#inExplicitBegin st) then
+    if !(#inExplicitBegin st) orelse not (List.null (!(#userSavepoints st))) then
       raise DmlError "cannot start a transaction within a transaction"
     else
       (#inExplicitBegin st := true;
@@ -1284,7 +1349,7 @@ struct
           not (!(#inExplicitBegin st)) andalso List.null (!(#userSavepoints st)) andalso prevStmtDepth = 0
         val savedDefFk = !(#txDefFkCount st)
         val savedImmFk = !(#stmtImmFkCount st)
-        val stmtSpName = "__sqlite_stmt_sp"
+        val stmtSpName = "\000__sqlite_stmt_sp_" ^ Int.toString prevStmtDepth
         val () = #stmtDepth st := prevStmtDepth + 1
         val () =
           if wasAutoCommit then ()
@@ -1739,15 +1804,30 @@ struct
         else ()
       end
 
-  fun applyColumnAffinitiesAndChecks (st : db_state, hooks : SqliteExpr.eval_hooks,
-                                      tbl : S.table_info, rowidOpt : Int64.int option,
-                                      rawVals : SqliteValue.value list,
-                                      conflictAct : Q.conflict_action)
-      : SqliteValue.value list option =
+  fun makeNonStrictTable (tbl : S.table_info) : S.table_info =
+    if not (#strict tbl) then tbl
+    else
+      {name = #name tbl,
+       rootPage = #rootPage tbl,
+       columns = #columns tbl,
+       integerPkCol = #integerPkCol tbl,
+       autoIncrement = #autoIncrement tbl,
+       withoutRowid = #withoutRowid tbl,
+       strict = false,
+       checkExprs = #checkExprs tbl,
+       foreignKeys = #foreignKeys tbl,
+       indexes = #indexes tbl,
+       virtualModule = #virtualModule tbl,
+       sql = #sql tbl}
+
+  fun evalAffinitiesAndGenerated (hooks : SqliteExpr.eval_hooks,
+                                  tbl : S.table_info,
+                                  rowidOpt : Int64.int option,
+                                  rawVals : SqliteValue.value list) : SqliteValue.value list =
     let
       val cols = #columns tbl
       (* 1. Coerce non-generated columns *)
-      val baseVals =
+      val baseVals0 =
         ListPair.map (fn (c : S.column_info, v : SqliteValue.value) =>
           case #generated c of
             SOME _ => SqliteValue.Null
@@ -1757,37 +1837,30 @@ struct
                  handle SqliteExpr.ExprError m => raise DmlError m)
               else
                 SqliteValue.applyAffinity (#affinity c, v)) (cols, rawVals)
-      (* 2. Compute generated columns (STORED & VIRTUAL); C SQLite skips STRICT checks on generated cols *)
-      val hasGen = List.exists (fn (c : S.column_info) => Option.isSome (#generated c)) cols
-      val fullVals0 =
-        if hasGen then
-          let
-            val genTbl : S.table_info =
-              if not (#strict tbl) then tbl
-              else
-                {name = #name tbl,
-                 rootPage = #rootPage tbl,
-                 columns = #columns tbl,
-                 integerPkCol = #integerPkCol tbl,
-                 autoIncrement = #autoIncrement tbl,
-                 withoutRowid = #withoutRowid tbl,
-                 strict = false,
-                 checkExprs = #checkExprs tbl,
-                 foreignKeys = #foreignKeys tbl,
-                 indexes = #indexes tbl,
-                 virtualModule = #virtualModule tbl,
-                 sql = #sql tbl}
-          in
-            SqliteExpr.evalGeneratedColumns hooks (genTbl, rowidOpt, baseVals)
-            handle SqliteExpr.ExprError m => raise DmlError m
-          end
-        else baseVals
-      (* 3. Sync integerPkCol if rowidOpt is known *)
-      val fullVals =
+      (* 2. Sync integerPkCol before generated columns so generated exprs see the IPK *)
+      val baseVals =
         case (#integerPkCol tbl, rowidOpt) of
           (SOME pkCi, SOME rid) =>
-            SqliteUtil.listReplaceAt (fullVals0, pkCi, fn _ => SqliteValue.Int rid)
-        | _ => fullVals0
+            SqliteUtil.listReplaceAt (baseVals0, pkCi, fn _ => SqliteValue.Int rid)
+        | _ => baseVals0
+      (* 3. Compute generated columns (STORED & VIRTUAL); C SQLite skips STRICT checks on generated cols *)
+      val hasGen = List.exists (fn (c : S.column_info) => Option.isSome (#generated c)) cols
+    in
+      if hasGen then
+        SqliteExpr.evalGeneratedColumns hooks (makeNonStrictTable tbl, rowidOpt, baseVals)
+        handle SqliteExpr.ExprError m => raise DmlError m
+      else baseVals
+    end
+
+  fun applyColumnAffinitiesAndChecks (st : db_state, hooks : SqliteExpr.eval_hooks,
+                                      tbl : S.table_info, rowidOpt : Int64.int option,
+                                      rawVals : SqliteValue.value list,
+                                      conflictAct : Q.conflict_action)
+      : SqliteValue.value list option =
+    let
+      val cols = #columns tbl
+      val hasGen = List.exists (fn (c : S.column_info) => Option.isSome (#generated c)) cols
+      val fullVals = evalAffinitiesAndGenerated (hooks, tbl, rowidOpt, rawVals)
       (* 4. Check NOT NULL constraints *)
       val nullFailOpt =
         List.find (fn (c : S.column_info, v : SqliteValue.value) =>
@@ -1802,18 +1875,40 @@ struct
             | Q.OnReplace =>
                 (* In SQLite, REPLACE on NOT NULL uses column DEFAULT if non-null *)
                 let
-                  val fixed =
+                  val fixed0 =
                     ListPair.map (fn (c : S.column_info, v : SqliteValue.value) =>
                       if #notNull c andalso SqliteValue.isNull v then
-                        let
-                          val dv =
-                            SqliteValue.applyAffinity (#affinity c, SqliteExpr.evalDefaultExpr hooks (#defaultExpr c))
-                        in
-                          if SqliteValue.isNull dv then
-                            raise DmlError ("NOT NULL constraint failed: " ^ #name tbl ^ "." ^ #name c)
-                          else dv
-                        end
+                        (case #generated c of
+                           SOME _ => SqliteValue.Null
+                         | NONE =>
+                             let
+                               val rawDef = SqliteExpr.evalDefaultExpr hooks (#defaultExpr c)
+                               val dv =
+                                 if #strict tbl then
+                                   (SqliteExpr.checkStrictValue (c, rawDef)
+                                    handle SqliteExpr.ExprError m => raise DmlError m)
+                                 else
+                                   SqliteValue.applyAffinity (#affinity c, rawDef)
+                             in
+                               if SqliteValue.isNull dv then
+                                 raise DmlError ("NOT NULL constraint failed: " ^ #name tbl ^ "." ^ #name c)
+                               else dv
+                             end)
                       else v) (cols, fullVals)
+                  val fixed =
+                    if hasGen then
+                      let
+                        val recomputed =
+                          SqliteExpr.evalGeneratedColumns hooks (makeNonStrictTable tbl, rowidOpt, fixed0)
+                          handle SqliteExpr.ExprError m => raise DmlError m
+                      in
+                        case List.find (fn (c : S.column_info, v : SqliteValue.value) =>
+                               #notNull c andalso SqliteValue.isNull v) (ListPair.zip (cols, recomputed)) of
+                          SOME (gc, _) =>
+                            raise DmlError ("NOT NULL constraint failed: " ^ #name tbl ^ "." ^ #name gc)
+                        | NONE => recomputed
+                      end
+                    else fixed0
                 in
                   SOME fixed
                 end
@@ -2166,39 +2261,46 @@ struct
     !(#deferForeignKeys st) orelse (#deferrable fk andalso #initiallyDeferred fk)
 
   (* Adjust FK counters for child row insertion / deletion *)
-  fun checkChildRowFks (st : db_state, d : db_entry, tbl : S.table_info,
-                        vals : SqliteValue.value list, isInsert : bool) : unit =
+  fun checkChildRowFksExcept (st : db_state, d : db_entry, tbl : S.table_info,
+                              vals : SqliteValue.value list, skipFkIdOpt : int option,
+                              isInsert : bool) : unit =
     if not (!(#foreignKeys st)) orelse List.null (#foreignKeys tbl) then ()
     else
       let
         val cat = !(#catalog d)
       in
         List.app (fn (fk : S.foreign_key_info) =>
-          let
-            val pTbl =
-              case S.findTable (cat, #table fk) of
-                SOME pt => pt
-              | NONE => raise DmlError ("no such table: " ^ #table fk)
-            val fCols = resolveChildKeyCols (tbl, fk)
-            val pCols = resolveParentKeyCols (pTbl, fk)
-            val () =
-              if List.length fCols <> List.length pCols then
-                raise DmlError ("foreign key mismatch - \"" ^ #name tbl ^ "\" referencing \"" ^ #table fk ^ "\"")
-              else ()
-            val valsVec = Vector.fromList vals
-            val keyVals = List.map (fn ci => Vector.sub (valsVec, ci)) fCols
-          in
-            if parentKeyExists (st, d, pTbl, pCols, keyVals) then ()
-            else
-              let val delta = if isInsert then 1 else ~1
-              in
-                if isFkDeferred (st, fk) then
-                  #txDefFkCount st := !(#txDefFkCount st) + delta
-                else
-                  #stmtImmFkCount st := !(#stmtImmFkCount st) + delta
-              end
-          end) (#foreignKeys tbl)
+          if skipFkIdOpt = SOME (#id fk) then ()
+          else
+            let
+              val pTbl =
+                case S.findTable (cat, #table fk) of
+                  SOME pt => pt
+                | NONE => raise DmlError ("no such table: " ^ #table fk)
+              val fCols = resolveChildKeyCols (tbl, fk)
+              val pCols = resolveParentKeyCols (pTbl, fk)
+              val () =
+                if List.length fCols <> List.length pCols then
+                  raise DmlError ("foreign key mismatch - \"" ^ #name tbl ^ "\" referencing \"" ^ #table fk ^ "\"")
+                else ()
+              val valsVec = Vector.fromList vals
+              val keyVals = List.map (fn ci => Vector.sub (valsVec, ci)) fCols
+            in
+              if parentKeyExists (st, d, pTbl, pCols, keyVals) then ()
+              else if isFkDeferred (st, fk) then
+                #txDefFkCount st :=
+                  (if isInsert then !(#txDefFkCount st) + 1
+                   else Int.max (0, !(#txDefFkCount st) - 1))
+              else
+                #stmtImmFkCount st :=
+                  (if isInsert then !(#stmtImmFkCount st) + 1
+                   else Int.max (0, !(#stmtImmFkCount st) - 1))
+            end) (#foreignKeys tbl)
       end
+
+  fun checkChildRowFks (st : db_state, d : db_entry, tbl : S.table_info,
+                        vals : SqliteValue.value list, isInsert : bool) : unit =
+    checkChildRowFksExcept (st, d, tbl, vals, NONE, isInsert)
 
   (* Find all (childTbl, fk) in `d` referencing `parentTbl` *)
   fun findReferencingFks (cat : S.catalog, parentTbl : S.table_info)
@@ -2221,6 +2323,32 @@ struct
            dbName = #schemaName d,
            tableName = #name tbl,
            rowid = Option.getOpt (rowidOpt, 0)}
+
+  fun rowIdentOfRow (tbl : S.table_info, rowidOpt : Int64.int option, vals : SqliteValue.value list) : row_ident =
+    if #withoutRowid tbl then
+      let val v = Vector.fromList vals
+      in PkKey (List.map (fn (ci, _, _) => Vector.sub (v, ci)) (S.tablePrimaryKeyCols tbl))
+      end
+    else RowidKey (Option.valOf rowidOpt)
+
+  fun rowIdentEq (st : db_state, tbl : S.table_info, a : row_ident, b : row_ident) : bool =
+    case (a, b) of
+      (RowidKey r1, RowidKey r2) => r1 = r2
+    | (PkKey p1, PkKey p2) =>
+        (case List.find (fn (ix : S.index_info) => #isPrimaryKey ix) (#indexes tbl) of
+           SOME pkIdx =>
+             S.indexKeyCmp (tbl, pkIdx, fn nm => getCollationFn (st, nm)) (p1, p2) = EQUAL
+         | NONE =>
+             List.length p1 = List.length p2 andalso
+             ListPair.all (fn (x, y) => SqliteValue.compare (x, y) = EQUAL) (p1, p2))
+    | _ => false
+
+  fun formatExprForMatch (e : Q.expr) : string =
+    Q.formatStmt (Q.SSelect (Q.SelectStmt
+      {recursive = false, ctes = [], head = Q.SelectCore
+        {distinct = false, columns = [Q.ResExpr (e, NONE)], from = NONE,
+         whereExpr = NONE, groupBy = [], having = NONE, windows = []},
+       compounds = [], orderBy = [], limit = NONE}))
 
   (* Mutual recursion for DML, triggers, and FK cascades *)
   fun runSelectPlan (st : db_state, sel : Q.select_stmt, outerEnv : SqliteExpr.env option,
@@ -2318,6 +2446,80 @@ struct
         | SOME _ => raise DmlError message
     end
 
+  and applyFkChildUpdate (st : db_state, d : db_entry, childTbl : S.table_info,
+                          fk : S.foreign_key_info, ident : row_ident,
+                          cRidOpt : Int64.int option, cOldVals : SqliteValue.value list,
+                          fCols : int list, newRaw : SqliteValue.value list,
+                          actionLabel : string, hooks : SqliteExpr.eval_hooks,
+                          triggerDepth : int, activeTriggers : string list,
+                          bindValues : SqliteValue.value vector, namedParams : int StringMap.map) : unit =
+    let
+      val () =
+        if triggerDepth >= !(#maxTriggerDepth st) then
+          raise DmlError "too many levels of trigger recursion"
+        else ()
+      val childColVec = Vector.fromList (#columns childTbl)
+      val updatedColNames = List.map (fn fc => #name (Vector.sub (childColVec, fc))) fCols
+      val newRidOpt =
+        case #integerPkCol childTbl of
+          SOME pkCi =>
+            if List.exists (fn fc => fc = pkCi) fCols then
+              (case SqliteUtil.listNthOpt (newRaw, pkCi) of
+                 SOME v =>
+                   if SqliteValue.isNull v then SOME (allocateNewRowid (st, d, childTbl))
+                   else SOME (coerceIntegerPkVal v)
+               | NONE => cRidOpt)
+            else cRidOpt
+        | NONE => cRidOpt
+      val newVals =
+        case applyColumnAffinitiesAndChecks (st, hooks, childTbl, newRidOpt, newRaw, Q.OnAbort) of
+          SOME vs => vs
+        | NONE => raise DmlError ("constraint failed during " ^ actionLabel)
+      val trigEnv = buildTriggerEnv (d, childTbl, SOME (cRidOpt, cOldVals),
+                                     SOME (newRidOpt, newVals), !(#caseSensitiveLike st))
+      val skipped =
+        (fireTriggers (st, d, #name childTbl, Q.Before, "update", SOME updatedColNames, trigEnv,
+                       triggerDepth + 1, activeTriggers, bindValues, namedParams);
+         false)
+        handle TriggerIgnoreRow => true
+    in
+      if skipped then
+        if isFkDeferred (st, fk) then
+          #txDefFkCount st := !(#txDefFkCount st) + 1
+        else
+          #stmtImmFkCount st := !(#stmtImmFkCount st) + 1
+      else
+        case fetchRowByIdent (st, d, childTbl, ident) of
+          NONE => ()
+        | SOME (curRidOpt, curOldVals) =>
+            let
+              val hits = detectUniqueConflicts (st, hooks, d, childTbl, newRidOpt, newVals, SOME ident)
+              val () =
+                case hits of
+                  h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
+                | [] => ()
+              val newIdent = rowIdentOfRow (childTbl, newRidOpt, newVals)
+            in
+              checkChildRowFksExcept (st, d, childTbl, curOldVals, SOME (#id fk), false);
+              deletePhysicalRow (st, hooks, d, childTbl, curRidOpt, curOldVals);
+              resolveDeferredParentOnInsert (st, d, childTbl, newVals);
+              resolveImmParentOnInsert (st, d, childTbl, newVals);
+              writePhysicalRow (st, hooks, d, childTbl, newRidOpt, newVals);
+              checkChildRowFks (st, d, childTbl, newVals, true);
+              notifyUpdateHook (st, "update", d, childTbl, newRidOpt);
+              enforceParentUpdateFks (st, d, childTbl, curOldVals, newVals, SOME newIdent, hooks,
+                                      triggerDepth + 1, activeTriggers, bindValues, namedParams);
+              let
+                val afterEnv = buildTriggerEnv (d, childTbl, SOME (curRidOpt, curOldVals),
+                                                SOME (newRidOpt, newVals), !(#caseSensitiveLike st))
+              in
+                (fireTriggers (st, d, #name childTbl, Q.After, "update", SOME updatedColNames, afterEnv,
+                               triggerDepth + 1, activeTriggers, bindValues, namedParams))
+                handle TriggerIgnoreRow => ()
+              end
+            end
+    end
+
   (* Cascade delete / update on parent changes *)
   and enforceParentDeleteFks (st : db_state, d : db_entry, parentTbl : S.table_info,
                               oldParentVals : SqliteValue.value list,
@@ -2361,11 +2563,42 @@ struct
                       case fetchRowByIdent (st, d, childTbl, ident) of
                         NONE => ()
                       | SOME (cRidOpt, cOldVals) =>
-                          (checkChildRowFks (st, d, childTbl, cOldVals, false);
-                           deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                           notifyUpdateHook (st, "delete", d, childTbl, cRidOpt);
-                           enforceParentDeleteFks (st, d, childTbl, cOldVals, hooks,
-                                                   triggerDepth, activeTriggers, bindValues, namedParams)))
+                          let
+                            val () =
+                              if triggerDepth >= !(#maxTriggerDepth st) then
+                                raise DmlError "too many levels of trigger recursion"
+                              else ()
+                            val trigEnv = buildTriggerEnv (d, childTbl, SOME (cRidOpt, cOldVals), NONE,
+                                                           !(#caseSensitiveLike st))
+                            val skipped =
+                              (fireTriggers (st, d, #name childTbl, Q.Before, "delete", NONE, trigEnv,
+                                             triggerDepth + 1, activeTriggers, bindValues, namedParams);
+                               false)
+                              handle TriggerIgnoreRow => true
+                          in
+                            if skipped then
+                              if isFkDeferred (st, fk) then
+                                #txDefFkCount st := !(#txDefFkCount st) + 1
+                              else
+                                #stmtImmFkCount st := !(#stmtImmFkCount st) + 1
+                            else
+                              case fetchRowByIdent (st, d, childTbl, ident) of
+                                NONE => ()
+                              | SOME (curRidOpt, curOldVals) =>
+                                  (checkChildRowFksExcept (st, d, childTbl, curOldVals, SOME (#id fk), false);
+                                   deletePhysicalRow (st, hooks, d, childTbl, curRidOpt, curOldVals);
+                                   notifyUpdateHook (st, "delete", d, childTbl, curRidOpt);
+                                   enforceParentDeleteFks (st, d, childTbl, curOldVals, hooks,
+                                                           triggerDepth + 1, activeTriggers, bindValues, namedParams);
+                                   let
+                                     val afterEnv = buildTriggerEnv (d, childTbl, SOME (curRidOpt, curOldVals), NONE,
+                                                                     !(#caseSensitiveLike st))
+                                   in
+                                     (fireTriggers (st, d, #name childTbl, Q.After, "delete", NONE, afterEnv,
+                                                    triggerDepth + 1, activeTriggers, bindValues, namedParams))
+                                     handle TriggerIgnoreRow => ()
+                                   end)
+                          end)
                       matches
                 | Q.FkSetNull =>
                     List.app (fn ident =>
@@ -2378,23 +2611,10 @@ struct
                               List.tabulate (nChildCols, fn i =>
                                 if List.exists (fn fc => fc = i) fCols then SqliteValue.Null
                                 else Vector.sub (cOldVec, i))
-                            val newVals =
-                              case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
-                                SOME vs => vs
-                              | NONE => raise DmlError "constraint failed during ON DELETE SET NULL"
-                            val hits = detectUniqueConflicts (st, hooks, d, childTbl, cRidOpt, newVals, SOME ident)
-                            val () =
-                              case hits of
-                                h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
-                              | [] => ()
                           in
-                            checkChildRowFks (st, d, childTbl, cOldVals, false);
-                            deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                            writePhysicalRow (st, hooks, d, childTbl, cRidOpt, newVals);
-                            checkChildRowFks (st, d, childTbl, newVals, true);
-                            notifyUpdateHook (st, "update", d, childTbl, cRidOpt);
-                            enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
-                                                    triggerDepth, activeTriggers, bindValues, namedParams)
+                            applyFkChildUpdate
+                              (st, d, childTbl, fk, ident, cRidOpt, cOldVals, fCols, newRaw,
+                               "ON DELETE SET NULL", hooks, triggerDepth, activeTriggers, bindValues, namedParams)
                           end) matches
                 | Q.FkSetDefault =>
                     List.app (fn ident =>
@@ -2408,23 +2628,10 @@ struct
                                 if List.exists (fn fc => fc = i) fCols then
                                   SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (childColVec, i)))
                                 else Vector.sub (cOldVec, i))
-                            val newVals =
-                              case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
-                                SOME vs => vs
-                              | NONE => raise DmlError "constraint failed during ON DELETE SET DEFAULT"
-                            val hits = detectUniqueConflicts (st, hooks, d, childTbl, cRidOpt, newVals, SOME ident)
-                            val () =
-                              case hits of
-                                h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
-                              | [] => ()
                           in
-                            checkChildRowFks (st, d, childTbl, cOldVals, false);
-                            deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                            writePhysicalRow (st, hooks, d, childTbl, cRidOpt, newVals);
-                            checkChildRowFks (st, d, childTbl, newVals, true);
-                            notifyUpdateHook (st, "update", d, childTbl, cRidOpt);
-                            enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
-                                                    triggerDepth, activeTriggers, bindValues, namedParams)
+                            applyFkChildUpdate
+                              (st, d, childTbl, fk, ident, cRidOpt, cOldVals, fCols, newRaw,
+                               "ON DELETE SET DEFAULT", hooks, triggerDepth, activeTriggers, bindValues, namedParams)
                           end) matches
           end) refs
       end
@@ -2432,6 +2639,7 @@ struct
   and enforceParentUpdateFks (st : db_state, d : db_entry, parentTbl : S.table_info,
                               oldParentVals : SqliteValue.value list,
                               newParentVals : SqliteValue.value list,
+                              selfIdentOpt : row_ident option,
                               hooks : SqliteExpr.eval_hooks,
                               triggerDepth : int, activeTriggers : string list,
                               bindValues : SqliteValue.value vector, namedParams : int StringMap.map) : unit =
@@ -2466,6 +2674,13 @@ struct
             else
               let
                 val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, oldPKeyVals)
+                fun nonSelfCount () =
+                  case selfIdentOpt of
+                    SOME sId =>
+                      if norm (#name childTbl) = norm (#name parentTbl) then
+                        List.length (List.filter (fn m => not (rowIdentEq (st, childTbl, m, sId))) matches)
+                      else List.length matches
+                  | NONE => List.length matches
               in
                 if List.null matches then ()
                 else if parentKeyExists (st, d, parentTbl, pCols, oldPKeyVals) then ()
@@ -2473,14 +2688,14 @@ struct
                   case #onUpdate fk of
                     Q.FkRestrict =>
                       if !(#deferForeignKeys st) then
-                        #txDefFkCount st := !(#txDefFkCount st) + List.length matches
+                        #txDefFkCount st := !(#txDefFkCount st) + nonSelfCount ()
                       else
                         raise DmlError "FOREIGN KEY constraint failed"
                   | Q.FkNoAction =>
                       if isFkDeferred (st, fk) then
-                        #txDefFkCount st := !(#txDefFkCount st) + List.length matches
+                        #txDefFkCount st := !(#txDefFkCount st) + nonSelfCount ()
                       else
-                        #stmtImmFkCount st := !(#stmtImmFkCount st) + List.length matches
+                        #stmtImmFkCount st := !(#stmtImmFkCount st) + nonSelfCount ()
                   | Q.FkCascade =>
                       let
                         val newPKeyVec = Vector.fromList newPKeyVals
@@ -2502,31 +2717,11 @@ struct
                                     | NONE => Vector.sub (cOldVec, i)
                                   end
                                 val newRaw = List.tabulate (nChildCols, mapCol)
-                                val newRidOpt =
-                                  case #integerPkCol childTbl of
-                                    SOME pkCi =>
-                                      (case SqliteUtil.listNthOpt (newRaw, pkCi) of
-                                         SOME v => SOME (coerceIntegerPkVal v)
-                                       | NONE => cRidOpt)
-                                  | NONE => cRidOpt
-                              val newVals =
-                                case applyColumnAffinitiesAndChecks (st, hooks, childTbl, newRidOpt, newRaw, Q.OnAbort) of
-                                  SOME vs => vs
-                                | NONE => raise DmlError "constraint failed during ON UPDATE CASCADE"
-                              val hits = detectUniqueConflicts (st, hooks, d, childTbl, newRidOpt, newVals, SOME ident)
-                              val () =
-                                case hits of
-                                  h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
-                                | [] => ()
-                            in
-                              checkChildRowFks (st, d, childTbl, cOldVals, false);
-                              deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                              writePhysicalRow (st, hooks, d, childTbl, newRidOpt, newVals);
-                              checkChildRowFks (st, d, childTbl, newVals, true);
-                              notifyUpdateHook (st, "update", d, childTbl, newRidOpt);
-                              enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
-                                                      triggerDepth, activeTriggers, bindValues, namedParams)
-                            end) matches
+                              in
+                                applyFkChildUpdate
+                                  (st, d, childTbl, fk, ident, cRidOpt, cOldVals, fCols, newRaw,
+                                   "ON UPDATE CASCADE", hooks, triggerDepth, activeTriggers, bindValues, namedParams)
+                              end) matches
                       end
                   | Q.FkSetNull =>
                       List.app (fn ident =>
@@ -2539,23 +2734,10 @@ struct
                                 List.tabulate (nChildCols, fn i =>
                                   if List.exists (fn fc => fc = i) fCols then SqliteValue.Null
                                   else Vector.sub (cOldVec, i))
-                              val newVals =
-                                case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
-                                  SOME vs => vs
-                                | NONE => raise DmlError "constraint failed during ON UPDATE SET NULL"
-                              val hits = detectUniqueConflicts (st, hooks, d, childTbl, cRidOpt, newVals, SOME ident)
-                              val () =
-                                case hits of
-                                  h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
-                                | [] => ()
                             in
-                              checkChildRowFks (st, d, childTbl, cOldVals, false);
-                              deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                              writePhysicalRow (st, hooks, d, childTbl, cRidOpt, newVals);
-                              checkChildRowFks (st, d, childTbl, newVals, true);
-                              notifyUpdateHook (st, "update", d, childTbl, cRidOpt);
-                              enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
-                                                      triggerDepth, activeTriggers, bindValues, namedParams)
+                              applyFkChildUpdate
+                                (st, d, childTbl, fk, ident, cRidOpt, cOldVals, fCols, newRaw,
+                                 "ON UPDATE SET NULL", hooks, triggerDepth, activeTriggers, bindValues, namedParams)
                             end) matches
                   | Q.FkSetDefault =>
                       List.app (fn ident =>
@@ -2569,23 +2751,10 @@ struct
                                   if List.exists (fn fc => fc = i) fCols then
                                     SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (childColVec, i)))
                                   else Vector.sub (cOldVec, i))
-                              val newVals =
-                                case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
-                                  SOME vs => vs
-                                | NONE => raise DmlError "constraint failed during ON UPDATE SET DEFAULT"
-                              val hits = detectUniqueConflicts (st, hooks, d, childTbl, cRidOpt, newVals, SOME ident)
-                              val () =
-                                case hits of
-                                  h :: _ => raise DmlError (conflictHitMessage (childTbl, h))
-                                | [] => ()
                             in
-                              checkChildRowFks (st, d, childTbl, cOldVals, false);
-                              deletePhysicalRow (st, hooks, d, childTbl, cRidOpt, cOldVals);
-                              writePhysicalRow (st, hooks, d, childTbl, cRidOpt, newVals);
-                              checkChildRowFks (st, d, childTbl, newVals, true);
-                              notifyUpdateHook (st, "update", d, childTbl, cRidOpt);
-                              enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
-                                                      triggerDepth, activeTriggers, bindValues, namedParams)
+                              applyFkChildUpdate
+                                (st, d, childTbl, fk, ident, cRidOpt, cOldVals, fCols, newRaw,
+                                 "ON UPDATE SET DEFAULT", hooks, triggerDepth, activeTriggers, bindValues, namedParams)
                             end) matches
               end
           end) refs
@@ -2607,9 +2776,14 @@ struct
               val pCols = resolveParentKeyCols (parentTbl, fk)
               val fCols = resolveChildKeyCols (childTbl, fk)
               val pKeyVals = List.map (fn pci => Vector.sub (newParentVec, pci)) pCols
-              val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
             in
-              #txDefFkCount st := !(#txDefFkCount st) - List.length matches
+              if parentKeyExists (st, d, parentTbl, pCols, pKeyVals) then ()
+              else
+                let
+                  val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
+                in
+                  #txDefFkCount st := Int.max (0, !(#txDefFkCount st) - List.length matches)
+                end
             end) refs
       end
 
@@ -2629,9 +2803,14 @@ struct
               val pCols = resolveParentKeyCols (parentTbl, fk)
               val fCols = resolveChildKeyCols (childTbl, fk)
               val pKeyVals = List.map (fn pci => Vector.sub (newParentVec, pci)) pCols
-              val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
             in
-              #stmtImmFkCount st := !(#stmtImmFkCount st) - List.length matches
+              if parentKeyExists (st, d, parentTbl, pCols, pKeyVals) then ()
+              else
+                let
+                  val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
+                in
+                  #stmtImmFkCount st := Int.max (0, !(#stmtImmFkCount st) - List.length matches)
+                end
             end) refs
       end
 
@@ -2708,7 +2887,7 @@ struct
                 val partialOk =
                   case (#partialWhere index, targetWhere) of
                     (NONE, NONE) => true
-                  | (SOME _, SOME _) => true
+                  | (SOME iw, SOME tw) => formatExprForMatch iw = formatExprForMatch tw
                   | (NONE, SOME _) => true (* SQLite allows extra WHERE on target *)
                   | (SOME _, NONE) => false
               in
@@ -2719,12 +2898,9 @@ struct
     end
 
   and validateUpsertTargets (st : db_state, tbl : S.table_info, upserts : Q.upsert_clause list) : unit =
-    List.app (fn u as Q.Upsert {targetCols, doUpdate, ...} =>
+    List.app (fn u as Q.Upsert {targetCols, ...} =>
       case targetCols of
-        NONE =>
-          if Option.isSome doUpdate then
-            raise DmlError "ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint"
-          else ()
+        NONE => ()
       | SOME _ =>
           let
             val dummyHits =
@@ -2741,8 +2917,8 @@ struct
 
   and buildUpsertEnv (d : db_entry, tbl : S.table_info, aliasOpt : string option,
                       oldRowidOpt : Int64.int option, oldVals : SqliteValue.value list,
-                      newVals : SqliteValue.value list, outerEnv : SqliteExpr.env option,
-                      caseSensLike : bool) : SqliteExpr.env =
+                      candRowidOpt : Int64.int option, newVals : SqliteValue.value list,
+                      outerEnv : SqliteExpr.env option, caseSensLike : bool) : SqliteExpr.env =
     let
       val oldEnv as SqliteExpr.Env oldRec = SqliteExpr.tableRowEnv
         {schema = SOME (#schemaName d),
@@ -2756,7 +2932,7 @@ struct
          table = SOME "excluded",
          tblInfo = tbl,
          rowVals = newVals,
-         rowid = oldRowidOpt,
+         rowid = candRowidOpt,
          outer = NONE}
       val _ = oldEnv
       val _ = newEnv
@@ -2923,16 +3099,17 @@ struct
                       let
                         val () = checkChildRowFks (st, d, tbl, curOldVals, false)
                         val () = deletePhysicalRow (st, hooks, d, tbl, curOldRidOpt, curOldVals)
+                        val () = resolveDeferredParentOnInsert (st, d, tbl, candNewVals)
+                        val () = resolveImmParentOnInsert (st, d, tbl, candNewVals)
                         val () = writePhysicalRow (st, hooks, d, tbl, newRowidOpt0, candNewVals)
                         val () =
                           case newRowidOpt0 of
                             SOME nr => maybeUpdateAutoincrementOnExplicit (d, tbl, nr)
                           | NONE => ()
                         val () = checkChildRowFks (st, d, tbl, candNewVals, true)
-                        val () = enforceParentUpdateFks (st, d, tbl, curOldVals, candNewVals, hooks,
+                        val newIdent = rowIdentOfRow (tbl, newRowidOpt0, candNewVals)
+                        val () = enforceParentUpdateFks (st, d, tbl, curOldVals, candNewVals, SOME newIdent, hooks,
                                                          triggerDepth, activeTriggers, bindValues, namedParams)
-                        val () = resolveDeferredParentOnInsert (st, d, tbl, candNewVals)
-                        val () = resolveImmParentOnInsert (st, d, tbl, candNewVals)
                         val () = notifyUpdateHook (st, "update", d, tbl, newRowidOpt0)
                         val afterEnv = buildTriggerEnv (d, tbl, SOME (curOldRidOpt, curOldVals),
                                                         SOME (newRowidOpt0, candNewVals), !(#caseSensitiveLike st))
@@ -3213,12 +3390,13 @@ struct
                                 explicitRowidRef := SOME (coerceIntegerPkVal v)
                               else ())) (targetColIdxs, srcVals)
 
-                     (* Preliminary row for BEFORE triggers *)
+                     (* Preliminary row for BEFORE triggers: apply affinity, STRICT checks & generated cols *)
                      val preRaw = Array.foldr (op ::) [] arr
                      val preTrigRowid =
                        if #withoutRowid tbl then NONE
                        else SOME (Option.getOpt (!explicitRowidRef, ~1))
-                     val trigNewEnv = buildTriggerEnv (d, tbl, NONE, SOME (preTrigRowid, preRaw),
+                     val preTrigVals = evalAffinitiesAndGenerated (hooks, tbl, preTrigRowid, preRaw)
+                     val trigNewEnv = buildTriggerEnv (d, tbl, NONE, SOME (preTrigRowid, preTrigVals),
                                                        !(#caseSensitiveLike st))
                      val skippedByTrig =
                        (fireTriggers (st, d, #name tbl, Q.Before, "insert", NONE, trigNewEnv,
@@ -3246,15 +3424,15 @@ struct
                                val hits = detectUniqueConflicts (st, hooks, d, tbl, rowidOpt, candVals, NONE)
                              in
                                if List.null hits then
-                                 (writePhysicalRow (st, hooks, d, tbl, rowidOpt, candVals);
+                                 (resolveDeferredParentOnInsert (st, d, tbl, candVals);
+                                  resolveImmParentOnInsert (st, d, tbl, candVals);
+                                  writePhysicalRow (st, hooks, d, tbl, rowidOpt, candVals);
                                   (case rowidOpt of
                                      SOME rid =>
                                        (maybeUpdateAutoincrementOnExplicit (d, tbl, rid);
                                         if triggerDepth = 0 then #lastInsertRowid st := rid else ())
                                    | NONE => ());
                                   checkChildRowFks (st, d, tbl, candVals, true);
-                                  resolveDeferredParentOnInsert (st, d, tbl, candVals);
-                                  resolveImmParentOnInsert (st, d, tbl, candVals);
                                   notifyUpdateHook (st, "insert", d, tbl, rowidOpt);
                                   insCount := !insCount + 1;
                                   let
@@ -3290,7 +3468,7 @@ struct
                                          | SOME (exRidOpt, exVals) =>
                                              let
                                                val uEnv = buildUpsertEnv
-                                                 (d, tbl, alias, exRidOpt, exVals, candVals, outerEnv,
+                                                 (d, tbl, alias, exRidOpt, exVals, rowidOpt, candVals, outerEnv,
                                                   !(#caseSensitiveLike st))
                                                val doIt =
                                                  case whereExpr of
@@ -3349,6 +3527,8 @@ struct
                                                         end
                                                       else ())
                                                end) hits;
+                                             resolveDeferredParentOnInsert (st, d, tbl, candVals);
+                                             resolveImmParentOnInsert (st, d, tbl, candVals);
                                              writePhysicalRow (st, hooks, d, tbl, rowidOpt, candVals);
                                              (case rowidOpt of
                                                 SOME rid =>
@@ -3356,8 +3536,6 @@ struct
                                                    if triggerDepth = 0 then #lastInsertRowid st := rid else ())
                                               | NONE => ());
                                              checkChildRowFks (st, d, tbl, candVals, true);
-                                             resolveDeferredParentOnInsert (st, d, tbl, candVals);
-                                             resolveImmParentOnInsert (st, d, tbl, candVals);
                                              notifyUpdateHook (st, "insert", d, tbl, rowidOpt);
                                              insCount := !insCount + 1;
                                              let
@@ -3698,14 +3876,60 @@ struct
                  val retRowsRev = ref []
                  val updCount = ref (0 : Int64.int)
                  (* Track updated keys so UPDATE FROM with multi-match updates each target row once *)
-                 val seenKeys : row_ident list ref = ref []
-                 fun identEq (a : row_ident, b : row_ident) : bool =
-                   case (a, b) of
-                     (RowidKey r1, RowidKey r2) => r1 = r2
-                   | (PkKey p1, PkKey p2) =>
-                       List.length p1 = List.length p2 andalso
-                       ListPair.all (fn (x, y) => SqliteValue.compare (x, y) = EQUAL) (p1, p2)
-                   | _ => false
+                 val seenRowids : unit Int64Table.table = Int64Table.new 16
+                 val seenPks : SqliteValue.value list list ValListTable.table = ValListTable.new 16
+                 val pkColls : string list =
+                   if #withoutRowid tbl then
+                     List.map (fn (_, _, coll) => Ascii.toUpper coll) (S.tablePrimaryKeyCols tbl)
+                   else []
+                 fun rtrimSpaces (s : string) : string =
+                   let
+                     fun idx i = if i <= 0 then 0 else if String.sub (s, i - 1) = #" " then idx (i - 1) else i
+                     val len = idx (String.size s)
+                   in
+                     if len = String.size s then s else String.substring (s, 0, len)
+                   end
+                 fun pkBucketKey (vs : SqliteValue.value list) : SqliteValue.value list =
+                   let
+                     fun go ([], _) = []
+                       | go (v :: vr, cs) =
+                           let
+                             val (c, cr) = case cs of h :: t => (h, t) | [] => ("BINARY", [])
+                             val v' =
+                               case SqliteUtil.normVal v of
+                                 SqliteValue.Real r =>
+                                   if Real.isFinite r andalso r >= ~9223372036854775808.0 andalso
+                                      r < 9223372036854775808.0 andalso Real.== (Real.realTrunc r, r) then
+                                     let val i = Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+                                     in if Real.== (Real.fromLargeInt (Int64.toLarge i), r) then SqliteValue.Int i
+                                        else SqliteValue.Real r
+                                     end
+                                   else SqliteValue.Real r
+                               | SqliteValue.Text s =>
+                                   if c = "BINARY" then SqliteValue.Text s
+                                   else if c = "NOCASE" then SqliteValue.Text (Ascii.toLower s)
+                                   else if c = "RTRIM" then SqliteValue.Text (rtrimSpaces s)
+                                   else SqliteValue.Text ""
+                               | other => other
+                           in
+                             v' :: go (vr, cr)
+                           end
+                   in
+                     go (vs, pkColls)
+                   end
+                 fun markAndCheckSeen (ident : row_ident) : bool =
+                   case ident of
+                     RowidKey r =>
+                       if Int64Table.member (seenRowids, r) then true
+                       else (Int64Table.insert (seenRowids, r, ()); false)
+                   | PkKey p =>
+                       let
+                         val bk = pkBucketKey p
+                         val cur = Option.getOpt (ValListTable.find (seenPks, bk), [])
+                       in
+                         if List.exists (fn prev => rowIdentEq (st, tbl, PkKey prev, ident)) cur then true
+                         else (ValListTable.insert (seenPks, bk, p :: cur); false)
+                       end
 
                  fun processMatch (rowVec : SqliteValue.value vector) : unit =
                    let
@@ -3719,10 +3943,9 @@ struct
                            [SqliteValue.Int r] => RowidKey r
                          | _ => raise DmlError "missing rowid in UPDATE"
                    in
-                     if List.exists (fn k => identEq (k, ident)) (!seenKeys) then ()
+                     if markAndCheckSeen ident then ()
                      else
-                       (seenKeys := ident :: !seenKeys;
-                        case fetchRowByIdent (st, d, tbl, ident) of
+                       (case fetchRowByIdent (st, d, tbl, ident) of
                           NONE => ()
                         | SOME (oldRidOpt, oldVals) =>
                             let

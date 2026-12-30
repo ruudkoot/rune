@@ -62,6 +62,18 @@ struct
   val nsEnc = "http://schemas.microsoft.com/office/2006/encryption"
   val nsPwd = "http://schemas.microsoft.com/office/2006/keyEncryptor/password"
 
+  val encInfoXmlCfg : XmlConfig.config =
+    XmlConfig.withLimits {
+      maxInputBytes = SOME (1024 * 1024),
+      maxElementDepth = SOME 64,
+      maxEntityDepth = SOME 4,
+      maxEntityExpansions = SOME 64,
+      maxExpandedBytes = SOME (1024 * 1024),
+      maxAttributes = SOME 128,
+      maxTokenBytes = SOME (256 * 1024),
+      maxDtdStates = SOME 64
+    } XmlConfig.default
+
   fun hashSize Sha1 = 20
     | hashSize Sha256 = 32
     | hashSize Sha384 = 48
@@ -207,17 +219,19 @@ struct
       }
     | ParsedAgile of {
         kdSalt : Word8Vector.vector,
+        kdSaltSize : int,
         kdBlockSize : int,
         kdKeyBits : int,
         kdHashAlg : hash_alg,
         kdHashSize : int,
         integrity : {encHmacKey : Word8Vector.vector, encHmacValue : Word8Vector.vector} option,
         pkSalt : Word8Vector.vector,
+        pkSaltSize : int,
         pkBlockSize : int,
         pkKeyBits : int,
         pkHashAlg : hash_alg,
         pkHashSize : int,
-        pkSpinCount : int,
+        pkSpinCount : IntInf.int,
         encVerifInput : Word8Vector.vector,
         encVerifHash : Word8Vector.vector,
         encKeyValue : Word8Vector.vector
@@ -228,15 +242,44 @@ struct
       SOME v => v
     | NONE => fail (CorruptEncryptionInfo, "missing attribute '" ^ name ^ "' in Agile EncryptionInfo XML")
 
+  fun allDigits (s : string) : bool =
+    String.size s > 0 andalso CharVector.all (fn c => c >= #"0" andalso c <= #"9") s
+
   fun reqInt (el : Xml.element, name : string) : int =
-    case Int.fromString (Ascii.trim (reqAttr (el, name))) of
-      SOME n => n
-    | NONE => fail (CorruptEncryptionInfo, "invalid integer attribute '" ^ name ^ "'")
+    let val t = Ascii.trim (reqAttr (el, name))
+    in
+      if not (allDigits t) then
+        fail (CorruptEncryptionInfo, "invalid integer attribute '" ^ name ^ "'")
+      else
+        (case Int.fromString t of
+           SOME n => n
+         | NONE => fail (CorruptEncryptionInfo, "invalid integer attribute '" ^ name ^ "'"))
+        handle Overflow => fail (CorruptEncryptionInfo, "integer overflow in attribute '" ^ name ^ "'")
+    end
+
+  fun reqIntInf (el : Xml.element, name : string) : IntInf.int =
+    let val t = Ascii.trim (reqAttr (el, name))
+    in
+      if not (allDigits t) then
+        fail (CorruptEncryptionInfo, "invalid integer attribute '" ^ name ^ "'")
+      else
+        case IntInf.fromString t of
+          SOME n => n
+        | NONE => fail (CorruptEncryptionInfo, "invalid integer attribute '" ^ name ^ "'")
+    end
 
   fun reqB64 (el : Xml.element, name : string) : Word8Vector.vector =
     case Base64.decode (reqAttr (el, name)) of
       SOME bv => bv
     | NONE => fail (CorruptEncryptionInfo, "invalid base64 attribute '" ^ name ^ "'")
+
+  fun checkAesBlockAligned (label : string, bv : Word8Vector.vector, minLen : int) : unit =
+    let val n = Word8Vector.length bv
+    in
+      if n < minLen orelse n = 0 orelse n mod 16 <> 0 then
+        fail (CorruptEncryptionInfo, "invalid AES ciphertext length for " ^ label)
+      else ()
+    end
 
   fun parseEncryptionInfo (bv : Word8Vector.vector) : parsed_enc =
     let
@@ -248,8 +291,12 @@ struct
         let
           val xmlBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bv, 8, NONE))
           val doc =
-            Xml.parseBytes XmlConfig.default xmlBytes
+            Xml.parseBytes encInfoXmlCfg xmlBytes
             handle XmlPos.XmlError {message, ...} => fail (CorruptEncryptionInfo, "Agile XML error: " ^ message)
+          val () =
+            if isSome (#doctype doc) then
+              fail (CorruptEncryptionInfo, "<!DOCTYPE> is forbidden in Agile EncryptionInfo XML")
+            else ()
           val root = #root doc
           val kd =
             case Xml.findChild (root, {uri = SOME nsEnc, localName = "keyData"}) of
@@ -259,10 +306,34 @@ struct
             if reqAttr (kd, "cipherAlgorithm") <> "AES" orelse reqAttr (kd, "cipherChaining") <> "ChainingModeCBC" then
               fail (UnsupportedEncryption, "only AES-CBC Agile encryption is supported")
             else ()
+          val kdSalt = reqB64 (kd, "saltValue")
+          val kdSaltSize = reqInt (kd, "saltSize")
+          val kdBlockSize = reqInt (kd, "blockSize")
+          val kdKeyBits = reqInt (kd, "keyBits")
+          val kdHashAlg = parseHashAlg (reqAttr (kd, "hashAlgorithm"))
+          val kdHashSize = reqInt (kd, "hashSize")
+          val () =
+            if kdBlockSize <> 16 then
+              fail (UnsupportedEncryption, "only 16-byte AES blockSize is supported")
+            else if kdKeyBits <> 128 andalso kdKeyBits <> 192 andalso kdKeyBits <> 256 then
+              fail (UnsupportedEncryption, "unsupported Agile keyData keyBits " ^ Int.toString kdKeyBits)
+            else if kdHashSize <> hashSize kdHashAlg then
+              fail (CorruptEncryptionInfo, "Agile keyData hashSize does not match hashAlgorithm")
+            else if kdSaltSize < 1 orelse kdSaltSize > 65536 orelse Word8Vector.length kdSalt <> kdSaltSize then
+              fail (CorruptEncryptionInfo, "Agile keyData saltSize mismatch")
+            else ()
           val integrityOpt =
             case Xml.findChild (root, {uri = SOME nsEnc, localName = "dataIntegrity"}) of
               NONE => NONE
-            | SOME di => SOME {encHmacKey = reqB64 (di, "encryptedHmacKey"), encHmacValue = reqB64 (di, "encryptedHmacValue")}
+            | SOME di =>
+                let
+                  val encHmacKey = reqB64 (di, "encryptedHmacKey")
+                  val encHmacValue = reqB64 (di, "encryptedHmacValue")
+                  val () = checkAesBlockAligned ("encryptedHmacKey", encHmacKey, kdHashSize)
+                  val () = checkAesBlockAligned ("encryptedHmacValue", encHmacValue, kdHashSize)
+                in
+                  SOME {encHmacKey = encHmacKey, encHmacValue = encHmacValue}
+                end
           val kes =
             case Xml.findChild (root, {uri = SOME nsEnc, localName = "keyEncryptors"}) of
               SOME e => Xml.findChildren (e, {uri = SOME nsEnc, localName = "keyEncryptor"})
@@ -275,45 +346,79 @@ struct
             if reqAttr (pk, "cipherAlgorithm") <> "AES" orelse reqAttr (pk, "cipherChaining") <> "ChainingModeCBC" then
               fail (UnsupportedEncryption, "only AES-CBC password keyEncryptor is supported")
             else ()
+          val pkSalt = reqB64 (pk, "saltValue")
+          val pkSaltSize = reqInt (pk, "saltSize")
+          val pkBlockSize = reqInt (pk, "blockSize")
+          val pkKeyBits = reqInt (pk, "keyBits")
+          val pkHashAlg = parseHashAlg (reqAttr (pk, "hashAlgorithm"))
+          val pkHashSize = reqInt (pk, "hashSize")
+          val pkSpinCount = reqIntInf (pk, "spinCount")
+          val encVerifInput = reqB64 (pk, "encryptedVerifierHashInput")
+          val encVerifHash = reqB64 (pk, "encryptedVerifierHashValue")
+          val encKeyValue = reqB64 (pk, "encryptedKeyValue")
+          val () =
+            if pkBlockSize <> 16 then
+              fail (UnsupportedEncryption, "only 16-byte AES blockSize is supported")
+            else if pkKeyBits <> 128 andalso pkKeyBits <> 192 andalso pkKeyBits <> 256 then
+              fail (UnsupportedEncryption, "unsupported Agile password keyBits " ^ Int.toString pkKeyBits)
+            else if pkHashSize <> hashSize pkHashAlg then
+              fail (CorruptEncryptionInfo, "Agile password hashSize does not match hashAlgorithm")
+            else if pkSaltSize < 1 orelse pkSaltSize > 65536 orelse Word8Vector.length pkSalt <> pkSaltSize then
+              fail (CorruptEncryptionInfo, "Agile password saltSize mismatch")
+            else ()
+          val () = checkAesBlockAligned ("encryptedVerifierHashInput", encVerifInput, pkSaltSize)
+          val () = checkAesBlockAligned ("encryptedVerifierHashValue", encVerifHash, pkHashSize)
+          val () = checkAesBlockAligned ("encryptedKeyValue", encKeyValue, kdKeyBits div 8)
         in
           ParsedAgile {
-            kdSalt = reqB64 (kd, "saltValue"),
-            kdBlockSize = reqInt (kd, "blockSize"),
-            kdKeyBits = reqInt (kd, "keyBits"),
-            kdHashAlg = parseHashAlg (reqAttr (kd, "hashAlgorithm")),
-            kdHashSize = reqInt (kd, "hashSize"),
+            kdSalt = kdSalt,
+            kdSaltSize = kdSaltSize,
+            kdBlockSize = kdBlockSize,
+            kdKeyBits = kdKeyBits,
+            kdHashAlg = kdHashAlg,
+            kdHashSize = kdHashSize,
             integrity = integrityOpt,
-            pkSalt = reqB64 (pk, "saltValue"),
-            pkBlockSize = reqInt (pk, "blockSize"),
-            pkKeyBits = reqInt (pk, "keyBits"),
-            pkHashAlg = parseHashAlg (reqAttr (pk, "hashAlgorithm")),
-            pkHashSize = reqInt (pk, "hashSize"),
-            pkSpinCount = reqInt (pk, "spinCount"),
-            encVerifInput = reqB64 (pk, "encryptedVerifierHashInput"),
-            encVerifHash = reqB64 (pk, "encryptedVerifierHashValue"),
-            encKeyValue = reqB64 (pk, "encryptedKeyValue")
+            pkSalt = pkSalt,
+            pkSaltSize = pkSaltSize,
+            pkBlockSize = pkBlockSize,
+            pkKeyBits = pkKeyBits,
+            pkHashAlg = pkHashAlg,
+            pkHashSize = pkHashSize,
+            pkSpinCount = pkSpinCount,
+            encVerifInput = encVerifInput,
+            encVerifHash = encVerifHash,
+            encKeyValue = encKeyValue
           }
         end
       else if (vMajor = 2 orelse vMajor = 3 orelse vMajor = 4) andalso vMinor = 2 then
         let
-          val () = if Word8Vector.length bv < 12 then fail (CorruptEncryptionInfo, "truncated Standard EncryptionInfo") else ()
+          val bvLen = Word8Vector.length bv
+          val () = if bvLen < 84 then fail (CorruptEncryptionInfo, "truncated Standard EncryptionInfo") else ()
+          val flagsTop = Binary.getU32LE (bv, 4)
+          val () =
+            if Word32.andb (flagsTop, 0wx10) <> 0w0 then
+              fail (UnsupportedEncryption, "fExternal Standard Encryption is not supported")
+            else ()
           val hdrSize = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (bv, 8)), ~1)
-          val () = if hdrSize < 32 orelse 12 + hdrSize + 68 > Word8Vector.length bv then
+          val () = if hdrSize < 32 orelse hdrSize > bvLen - 84 then
                      fail (CorruptEncryptionInfo, "truncated Standard EncryptionHeader/Verifier")
                    else ()
           val algId = Binary.getU32LE (bv, 12 + 8)
           val algHash = Binary.getU32LE (bv, 12 + 12)
           val keyBits = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (bv, 12 + 16)), 0)
           val () =
-            if (algId <> 0wx0000660E andalso algId <> 0wx0000660F andalso algId <> 0wx00006610 andalso algId <> 0w0)
-               orelse (algHash <> 0wx00008004 andalso algHash <> 0w0)
-            then fail (UnsupportedEncryption, "only AES + SHA-1 Standard Encryption is supported")
-            else if keyBits <> 128 andalso keyBits <> 192 andalso keyBits <> 256 then
-              fail (UnsupportedEncryption, "invalid Standard AES keyBits " ^ Int.toString keyBits)
-            else ()
+            if (algHash <> 0wx00008004 andalso algHash <> 0w0) then
+              fail (UnsupportedEncryption, "only SHA-1 Standard Encryption is supported")
+            else if algId = 0wx0000660E andalso keyBits = 128 then ()
+            else if algId = 0wx0000660F andalso keyBits = 192 then ()
+            else if algId = 0wx00006610 andalso keyBits = 256 then ()
+            else if algId = 0w0 andalso (keyBits = 128 orelse keyBits = 192 orelse keyBits = 256) then ()
+            else fail (UnsupportedEncryption, "unsupported or inconsistent Standard AES algId/keyBits")
           val vOff = 12 + hdrSize
           val saltSize = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (bv, vOff)), 0)
           val () = if saltSize <> 16 then fail (CorruptEncryptionInfo, "Standard Encryption saltSize must be 16") else ()
+          val verifHashSize = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (bv, vOff + 36)), 0)
+          val () = if verifHashSize <> 20 then fail (CorruptEncryptionInfo, "Standard Encryption verifierHashSize must be 20") else ()
           val salt = Word8VectorSlice.vector (Word8VectorSlice.slice (bv, vOff + 4, SOME 16))
           val encVerif = Word8VectorSlice.vector (Word8VectorSlice.slice (bv, vOff + 20, SOME 16))
           val encHash = Word8VectorSlice.vector (Word8VectorSlice.slice (bv, vOff + 40, SOME 32))
@@ -348,18 +453,44 @@ struct
       | ParsedStandard {keyBits = 256, ...} => StandardAes256Sha1
       | ParsedStandard _ => fail (UnsupportedEncryption, "unsupported Standard key size")
       | ParsedAgile {kdKeyBits, kdHashAlg, pkSpinCount, ...} =>
-          Agile {keyBits = kdKeyBits, hashAlg = kdHashAlg, spinCount = pkSpinCount}
+          let
+            val sc =
+              IntInf.toInt pkSpinCount
+              handle Overflow => fail (SpinCountExceeded, "Agile spinCount overflows int")
+          in
+            Agile {keyBits = kdKeyBits, hashAlg = kdHashAlg, spinCount = sc}
+          end
     end
 
   fun decryptBytes (opts : decrypt_options) {container : Word8Vector.vector, password : string} : Word8Vector.vector =
     let
-      val c = OpcCfb.openBytes container handle OpcCfb.CfbError {message, ...} => fail (NotEncryptedContainer, message)
+      val cfbLim : OpcCfb.limits =
+        case #maxOutputBytes opts of
+          NONE => OpcCfb.defaultLimits
+        | SOME maxOut =>
+            let
+              val safeMax = IntInf.max (IntInf.fromInt 0, maxOut)
+              val maxStream = IntInf.+ (safeMax, IntInf.fromInt 65536)
+              val maxTotal = IntInf.+ (maxStream, IntInf.fromInt (2 * 1024 * 1024))
+            in
+              {
+                maxEntries = #maxEntries OpcCfb.defaultLimits,
+                maxStreamBytes = maxStream,
+                maxTotalBytes = maxTotal,
+                maxFatChainSteps = #maxFatChainSteps OpcCfb.defaultLimits
+              }
+            end
+      val c =
+        OpcCfb.openBytesWith cfbLim container
+        handle OpcCfb.CfbError {kind = OpcCfb.LimitExceeded, message} => fail (OutputLimitExceeded, message)
+             | OpcCfb.CfbError {message, ...} => fail (NotEncryptedContainer, message)
       val infoBytes =
         OpcCfb.readStream (c, "EncryptionInfo")
         handle OpcCfb.CfbError {message, ...} => (OpcCfb.close c; fail (NotEncryptedContainer, message))
       val pkgBytes =
         OpcCfb.readStream (c, "EncryptedPackage")
-        handle OpcCfb.CfbError {message, ...} => (OpcCfb.close c; fail (NotEncryptedContainer, message))
+        handle OpcCfb.CfbError {kind = OpcCfb.LimitExceeded, message} => (OpcCfb.close c; fail (OutputLimitExceeded, message))
+             | OpcCfb.CfbError {message, ...} => (OpcCfb.close c; fail (NotEncryptedContainer, message))
       val () = OpcCfb.close c
       val () = if Word8Vector.length pkgBytes < 8 then fail (CorruptEncryptionInfo, "EncryptedPackage shorter than 8-byte length") else ()
       val origLenInf = Binary.getU64LE (pkgBytes, 0)
@@ -369,94 +500,107 @@ struct
         | NONE => ()
       val origLen = IntInf.toInt origLenInf handle Overflow => fail (OutputLimitExceeded, "EncryptedPackage length overflows int")
       val encBody = Word8VectorSlice.vector (Word8VectorSlice.slice (pkgBytes, 8, NONE))
-      val () = if Word8Vector.length encBody < origLen then fail (CorruptEncryptionInfo, "EncryptedPackage truncated") else ()
+      val () =
+        if Word8Vector.length encBody < origLen then
+          fail (CorruptEncryptionInfo, "EncryptedPackage truncated")
+        else if Word8Vector.length encBody mod 16 <> 0 then
+          fail (CorruptEncryptionInfo, "EncryptedPackage ciphertext is not 16-byte aligned")
+        else ()
     in
-      case parseEncryptionInfo infoBytes of
-        ParsedStandard {keyBits, salt, encVerifier, encVerifierHash} =>
-          let
-            val keyBytes = keyBits div 8
-            val rawKey = standardDeriveAesKey (salt, password, keyBytes)
-            val aesKey = Aes.expandKey rawKey
-            val verif = Aes.ecbDecrypt {key = aesKey, data = encVerifier}
-            val verifHashDec = Aes.ecbDecrypt {key = aesKey, data = encVerifierHash}
-            val expectedHash = Sha1.digest verif
-            val actualHash = Word8VectorSlice.vector (Word8VectorSlice.slice (verifHashDec, 0, SOME 20))
-            val () =
-              if not (ConstantTime.equalBytes (expectedHash, actualHash)) then
-                fail (WrongPassword, "wrong password for Standard encrypted Office package")
-              else ()
-            val decPadded = Aes.ecbDecrypt {key = aesKey, data = encBody}
-          in
-            Word8VectorSlice.vector (Word8VectorSlice.slice (decPadded, 0, SOME origLen))
-          end
-      | ParsedAgile {kdSalt, kdBlockSize, kdKeyBits, kdHashAlg, kdHashSize, integrity,
-                     pkSalt, pkBlockSize, pkKeyBits, pkHashAlg, pkHashSize, pkSpinCount,
-                     encVerifInput, encVerifHash, encKeyValue} =>
-          let
-            val () =
-              if pkSpinCount < 0 orelse pkSpinCount > #maxSpinCount opts then
-                fail (SpinCountExceeded, "Agile spinCount " ^ Int.toString pkSpinCount ^ " exceeds maxSpinCount")
-              else if kdBlockSize <> 16 orelse pkBlockSize <> 16 then
-                fail (UnsupportedEncryption, "only 16-byte AES blockSize is supported")
-              else ()
-            val pkKeyBytes = pkKeyBits div 8
-            val kdKeyBytes = kdKeyBits div 8
-            val hSpin = agileSpinHash (pkHashAlg, pkSalt, password, pkSpinCount)
-            val pkIv = padOrTrunc (pkSalt, 16, 0wx36)
-            val kVerifIn = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierInput, pkKeyBytes))
-            val kVerifVal = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierValue, pkKeyBytes))
-            val decInput = Aes.cbcDecrypt {key = kVerifIn, iv = pkIv, data = encVerifInput}
-            val decHash = Aes.cbcDecrypt {key = kVerifVal, iv = pkIv, data = encVerifHash}
-            val computed = hashBytes (pkHashAlg, decInput)
-            val actual = Word8VectorSlice.vector (Word8VectorSlice.slice (decHash, 0, SOME (Int.min (pkHashSize, Word8Vector.length decHash))))
-            val () =
-              if not (ConstantTime.equalBytes (computed, actual)) then
-                fail (WrongPassword, "wrong password for Agile encrypted Office package")
-              else ()
-            val kSecretWrap = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkKeyValue, pkKeyBytes))
-            val secretRaw = Word8VectorSlice.vector (Word8VectorSlice.slice (
-              Aes.cbcDecrypt {key = kSecretWrap, iv = pkIv, data = encKeyValue}, 0, SOME kdKeyBytes))
-            val secretKey = Aes.expandKey secretRaw
-            val () =
-              case (integrity, #verifyDataIntegrity opts) of
-                (SOME {encHmacKey, encHmacValue}, true) =>
-                  let
-                    val ivKey = agileDeriveIv (kdHashAlg, kdSalt, blkHmacKey, 16)
-                    val ivVal = agileDeriveIv (kdHashAlg, kdSalt, blkHmacValue, 16)
-                    val hmacKey = Word8VectorSlice.vector (Word8VectorSlice.slice (
-                      Aes.cbcDecrypt {key = secretKey, iv = ivKey, data = encHmacKey}, 0, SOME kdHashSize))
-                    val expectedHmac = Word8VectorSlice.vector (Word8VectorSlice.slice (
-                      Aes.cbcDecrypt {key = secretKey, iv = ivVal, data = encHmacValue}, 0, SOME kdHashSize))
-                    val actualHmac = hmacBytes (kdHashAlg, hmacKey, pkgBytes)
-                  in
-                    if not (ConstantTime.equalBytes (expectedHmac, actualHmac)) then
-                      fail (IntegrityCheckFailed, "Agile dataIntegrity HMAC mismatch")
-                    else ()
-                  end
-              | _ => ()
-            (* Decrypt 4096-byte segments *)
-            val bodyLen = Word8Vector.length encBody
-            val outBuf = ByteBuf.new origLen
-            fun decSeg (segIdx, off, rem) =
-              if rem <= 0 then ()
-              else
-                let
-                  val chunkLen = Int.min (4096, bodyLen - off)
-                  val () = if chunkLen <= 0 orelse chunkLen mod 16 <> 0 then
-                             fail (CorruptEncryptionInfo, "unaligned Agile EncryptedPackage segment")
-                           else ()
-                  val segCt = Word8VectorSlice.vector (Word8VectorSlice.slice (encBody, off, SOME chunkLen))
-                  val segIv = agileDeriveIv (kdHashAlg, kdSalt, le32Bytes segIdx, 16)
-                  val segPt = Aes.cbcDecrypt {key = secretKey, iv = segIv, data = segCt}
-                  val take = Int.min (rem, Word8Vector.length segPt)
-                in
-                  ByteBuf.pushSlice (outBuf, Word8VectorSlice.slice (segPt, 0, SOME take));
-                  decSeg (segIdx + 1, off + chunkLen, rem - take)
-                end
-            val () = decSeg (0, 0, origLen)
-          in
-            ByteBuf.toVector outBuf
-          end
+      (case parseEncryptionInfo infoBytes of
+         ParsedStandard {keyBits, salt, encVerifier, encVerifierHash} =>
+           let
+             val keyBytes = keyBits div 8
+             val rawKey = standardDeriveAesKey (salt, password, keyBytes)
+             val aesKey = Aes.expandKey rawKey
+             val verif = Aes.ecbDecrypt {key = aesKey, data = encVerifier}
+             val verifHashDec = Aes.ecbDecrypt {key = aesKey, data = encVerifierHash}
+             val expectedHash = Sha1.digest verif
+             val actualHash = Word8VectorSlice.vector (Word8VectorSlice.slice (verifHashDec, 0, SOME 20))
+             val () =
+               if not (ConstantTime.equalBytes (expectedHash, actualHash)) then
+                 fail (WrongPassword, "wrong password for Standard encrypted Office package")
+               else ()
+             val decPadded = Aes.ecbDecrypt {key = aesKey, data = encBody}
+           in
+             Word8VectorSlice.vector (Word8VectorSlice.slice (decPadded, 0, SOME origLen))
+           end
+       | ParsedAgile {kdSalt, kdSaltSize = _, kdBlockSize, kdKeyBits, kdHashAlg, kdHashSize, integrity,
+                      pkSalt, pkSaltSize, pkBlockSize, pkKeyBits, pkHashAlg, pkHashSize, pkSpinCount,
+                      encVerifInput, encVerifHash, encKeyValue} =>
+           let
+             val () =
+               if IntInf.< (pkSpinCount, IntInf.fromInt 0)
+                  orelse IntInf.> (pkSpinCount, IntInf.fromInt (#maxSpinCount opts)) then
+                 fail (SpinCountExceeded, "Agile spinCount " ^ IntInf.toString pkSpinCount ^ " exceeds maxSpinCount")
+               else if kdBlockSize <> 16 orelse pkBlockSize <> 16 then
+                 fail (UnsupportedEncryption, "only 16-byte AES blockSize is supported")
+               else ()
+             val spinCountInt =
+               IntInf.toInt pkSpinCount
+               handle Overflow => fail (SpinCountExceeded, "Agile spinCount overflows int")
+             val pkKeyBytes = pkKeyBits div 8
+             val kdKeyBytes = kdKeyBits div 8
+             val hSpin = agileSpinHash (pkHashAlg, pkSalt, password, spinCountInt)
+             val pkIv = padOrTrunc (pkSalt, 16, 0wx36)
+             val kVerifIn = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierInput, pkKeyBytes))
+             val kVerifVal = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkVerifierValue, pkKeyBytes))
+             val decInput = Aes.cbcDecrypt {key = kVerifIn, iv = pkIv, data = encVerifInput}
+             val decHash = Aes.cbcDecrypt {key = kVerifVal, iv = pkIv, data = encVerifHash}
+             val verifPlain = Word8VectorSlice.vector (Word8VectorSlice.slice (decInput, 0, SOME pkSaltSize))
+             val computed = hashBytes (pkHashAlg, verifPlain)
+             val actual = Word8VectorSlice.vector (Word8VectorSlice.slice (decHash, 0, SOME pkHashSize))
+             val () =
+               if not (ConstantTime.equalBytes (computed, actual)) then
+                 fail (WrongPassword, "wrong password for Agile encrypted Office package")
+               else ()
+             val kSecretWrap = Aes.expandKey (agileDeriveKey (pkHashAlg, hSpin, blkKeyValue, pkKeyBytes))
+             val secretRaw = Word8VectorSlice.vector (Word8VectorSlice.slice (
+               Aes.cbcDecrypt {key = kSecretWrap, iv = pkIv, data = encKeyValue}, 0, SOME kdKeyBytes))
+             val secretKey = Aes.expandKey secretRaw
+             val () =
+               case (integrity, #verifyDataIntegrity opts) of
+                 (SOME {encHmacKey, encHmacValue}, true) =>
+                   let
+                     val ivKey = agileDeriveIv (kdHashAlg, kdSalt, blkHmacKey, 16)
+                     val ivVal = agileDeriveIv (kdHashAlg, kdSalt, blkHmacValue, 16)
+                     val hmacKey = Word8VectorSlice.vector (Word8VectorSlice.slice (
+                       Aes.cbcDecrypt {key = secretKey, iv = ivKey, data = encHmacKey}, 0, SOME kdHashSize))
+                     val expectedHmac = Word8VectorSlice.vector (Word8VectorSlice.slice (
+                       Aes.cbcDecrypt {key = secretKey, iv = ivVal, data = encHmacValue}, 0, SOME kdHashSize))
+                     val actualHmac = hmacBytes (kdHashAlg, hmacKey, pkgBytes)
+                   in
+                     if not (ConstantTime.equalBytes (expectedHmac, actualHmac)) then
+                       fail (IntegrityCheckFailed, "Agile dataIntegrity HMAC mismatch")
+                     else ()
+                   end
+               | (NONE, true) =>
+                   fail (IntegrityCheckFailed, "missing <dataIntegrity> element in Agile EncryptionInfo")
+               | (_, false) => ()
+             (* Decrypt 4096-byte segments *)
+             val bodyLen = Word8Vector.length encBody
+             val outBuf = ByteBuf.new origLen
+             fun decSeg (segIdx, off, rem) =
+               if rem <= 0 then ()
+               else
+                 let
+                   val chunkLen = Int.min (4096, bodyLen - off)
+                   val () = if chunkLen <= 0 orelse chunkLen mod 16 <> 0 then
+                              fail (CorruptEncryptionInfo, "unaligned Agile EncryptedPackage segment")
+                            else ()
+                   val segCt = Word8VectorSlice.vector (Word8VectorSlice.slice (encBody, off, SOME chunkLen))
+                   val segIv = agileDeriveIv (kdHashAlg, kdSalt, le32Bytes segIdx, 16)
+                   val segPt = Aes.cbcDecrypt {key = secretKey, iv = segIv, data = segCt}
+                   val take = Int.min (rem, Word8Vector.length segPt)
+                 in
+                   ByteBuf.pushSlice (outBuf, Word8VectorSlice.slice (segPt, 0, SOME take));
+                   decSeg (segIdx + 1, off + chunkLen, rem - take)
+                 end
+             val () = decSeg (0, 0, origLen)
+           in
+             ByteBuf.toVector outBuf
+           end)
+      handle CryptoError.CryptoError {message, ...} => fail (CorruptEncryptionInfo, message)
     end
 
   fun decryptFile opts {path, password} =
@@ -475,6 +619,8 @@ struct
             val () =
               if keyBits <> 128 andalso keyBits <> 192 andalso keyBits <> 256 then
                 fail (UnsupportedEncryption, "Agile keyBits must be 128, 192, or 256")
+              else if spinCount < 0 then
+                fail (UnsupportedEncryption, "Agile spinCount must be non-negative")
               else ()
             val keyBytes = keyBits div 8
             val hSize = hashSize hashAlg

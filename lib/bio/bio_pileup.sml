@@ -368,6 +368,27 @@ struct
              if opOffset >= n then normalizeCursor (rest, 0, qpos, nextRefPos)
              else (ops, opOffset, qpos, nextRefPos))
 
+  val maxIndelLookahead : int = 1048576
+
+  fun cigarOpLen (cigarOp : BioAlign.cigar_op) : int =
+    case cigarOp of
+      BioAlign.Match k => k
+    | BioAlign.Ins k => k
+    | BioAlign.Del k => k
+    | BioAlign.RefSkip k => k
+    | BioAlign.SoftClip k => k
+    | BioAlign.HardClip k => k
+    | BioAlign.Pad k => k
+    | BioAlign.SeqMatch k => k
+    | BioAlign.SeqDiff k => k
+
+  fun validateCigarOps (qname : string, ops : BioAlign.cigar_op list) : unit =
+    List.app (fn cigarOp =>
+      if cigarOpLen cigarOp <= 0 then
+        failBio (BioError.Format, "INVALID_CIGAR_OP",
+                 "CIGAR operation length must be > 0 for " ^ qname)
+      else ()) ops
+
   fun lookaheadIndel (eng : engine, chrom : string, ops : BioAlign.cigar_op list,
                       seqOpt : BioSeq.seq option, qpos : int, refPosAfter : Int64.int) : string option =
     case ops of
@@ -375,6 +396,12 @@ struct
     | BioAlign.Pad _ :: rest => lookaheadIndel (eng, chrom, rest, seqOpt, qpos, refPosAfter)
     | BioAlign.Ins k :: _ =>
         let
+          val () =
+            if k > maxIndelLookahead then
+              failBio (BioError.LimitExceeded, "INDEL_LIMIT_EXCEEDED",
+                       "insertion length " ^ Int.toString k ^ " exceeds lookahead limit (" ^
+                       Int.toString maxIndelLookahead ^ ")")
+            else ()
           val insStr =
             case seqOpt of
               NONE => CharVector.tabulate (k, fn _ => #"N")
@@ -384,6 +411,12 @@ struct
         end
     | BioAlign.Del k :: _ =>
         let
+          val () =
+            if k > maxIndelLookahead then
+              failBio (BioError.LimitExceeded, "INDEL_LIMIT_EXCEEDED",
+                       "deletion length " ^ Int.toString k ^ " exceeds lookahead limit (" ^
+                       Int.toString maxIndelLookahead ^ ")")
+            else ()
           val delStr =
             case fetchRefRange (eng, chrom, refPosAfter, k) of
               SOME s =>
@@ -397,6 +430,7 @@ struct
 
   fun validateRecordForPileup (header : sam_header, item : sam_record) : unit =
     let
+      val () = validateCigarOps (#qname item, #cigar item)
       val qlen = cigarQueryLength (#cigar item)
       val () =
         case #seq item of
@@ -1074,26 +1108,36 @@ struct
         else ()
       val (bestA, bestB, secondPl) =
         let
-          fun walk (b, a, idx, bestPl, bestPair, secPl, rest) =
+          fun walk (b, a, bestPl, bestPair, secPlOpt, rest) =
             case rest of
-              [] => (#1 bestPair, #2 bestPair, secPl)
+              [] => (#1 bestPair, #2 bestPair, bestPl, secPlOpt)
             | pl :: tl =>
                 let
-                  val (bestPl', bestPair', secPl') =
-                    if pl < bestPl then (pl, (a, b), bestPl)
-                    else if pl < secPl then (bestPl, bestPair, pl)
-                    else (bestPl, bestPair, secPl)
+                  val (bestPl', bestPair', secPlOpt') =
+                    if pl < bestPl then (pl, (a, b), SOME bestPl)
+                    else
+                      let
+                        val sec' =
+                          case secPlOpt of
+                            NONE => SOME pl
+                          | SOME s => SOME (Int.min (s, pl))
+                      in
+                        (bestPl, bestPair, sec')
+                      end
                   val (a', b') = if a < b then (a + 1, b) else (0, b + 1)
                 in
-                  walk (b', a', idx + 1, bestPl', bestPair', secPl', tl)
+                  walk (b', a', bestPl', bestPair', secPlOpt', tl)
                 end
           val firstPl = case pls of p :: _ => p | [] => 0
         in
           case pls of
             [] => (0, 0, 99)
           | _ :: tl =>
-              let val (ba, bb, sp) = walk (1, 0, 1, firstPl, (0, 0), 999999, tl)
-              in (ba, bb, if sp >= 999999 then 99 else Int.min (99, sp)) end
+              let val (ba, bb, bp, spOpt) = walk (1, 0, firstPl, (0, 0), NONE, tl) in
+                case spOpt of
+                  NONE => (ba, bb, 99)
+                | SOME sp => (ba, bb, Int.min (99, Int.max (0, sp - bp)))
+              end
         end
       val gt = [
         {allele = SOME bestA, phased = false},

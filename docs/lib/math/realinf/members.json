@@ -2060,7 +2060,7 @@
    ]
   },
   "COMPLEX_ELEM": {
-   "doc": "Rigorous complex elementary functions on `ComplexBall.t` following NIST DLMF\nand Kahan (1987) principal branch cuts, with certified branch-cut crossing\ndetection.\n\n",
+   "doc": "Rigorous complex elementary functions on `ComplexBall.t` following NIST DLMF\nand Kahan (1987) principal branch cuts, with branch-cut crossing detection.\n\n",
    "page": "sig/COMPLEX_ELEM.md",
    "members": [
     {
@@ -3115,7 +3115,7 @@
    ]
   },
   "L_SERIES": {
-   "doc": "Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine\nsitting in `lib/math/realinf` so `lib/math/nf` (`bnrL1`), `lib/math/curve`\n(`ellL1`, `ellAnalyticRank`, `ellBsd`, `ellHeegner`), `lib/math/modform`,\nand `lib/math/lfun` share one cycle-free analytic L-series core.\n\n**Equivalents** PARI/GP `lfuncreate`, `lfuninit`, `lfun`, `lfunlambda`,\n`lfunhardy`, `lfunzeros`, `lfunorderzero`, `lfuncheckfeq`, `lfunrootres`,\n`lfuntheta`, `lfunthetainit`, `lfunthetacost`, `lfuncost`; FLINT\n`acb_dirichlet`; SageMath `Dokchitser`.\n\n",
+   "doc": "Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine.\n\nSits in `lib/math/realinf` so `lib/math/nf` (`bnrL1`), `lib/math/curve`\n(`ellL1`, `ellAnalyticRank`, `ellBsd`, `ellHeegner`), `lib/math/modform`,\nand `lib/math/lfun` share one cycle-free analytic L-series core.\n\n**Equivalents** PARI/GP `lfuncreate`, `lfuninit`, `lfun`, `lfunlambda`,\n`lfunhardy`, `lfunzeros`, `lfunorderzero`, `lfuncheckfeq`, `lfunrootres`,\n`lfuntheta`, `lfunthetainit`, `lfunthetacost`, `lfuncost`; FLINT\n`acb_dirichlet`; SageMath `Dokchitser`.\n\n",
    "page": "sig/L_SERIES.md",
    "members": [
     {
@@ -4120,7 +4120,7 @@
    ]
   },
   "REAL_CONST": {
-   "doc": "High-precision certified mathematical constants computed with asymptotically\nfast binary splitting and Brent-McMillan algorithms, cached monotonically by\nprecision.\n\n",
+   "doc": "High-precision certified mathematical constants computed with fast binary\nsplitting and Brent-McMillan algorithms, cached by precision.\n\n",
    "page": "sig/REAL_CONST.md",
    "members": [
     {
@@ -5685,7 +5685,7 @@
    ]
   },
   "REAL_INF_REPL": {
-   "doc": "REPL display precision controls, canonical `print_options`, and\n`Compiler.addPrettyPrinter` hooks for `BigFloat.t`, `RealBall.t`,\n`ComplexBall.t`, `RealInf.t`, and `ComplexInf.t` backed by `PrettyRepl`.\n\nWhen `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or\n`:load math/realinf`, `RealInfRepl` automatically installs custom pretty-printers\nfor all five numeric types. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL\ndisplay; Python `decimal.getcontext().prec`.\n\n",
+   "doc": "REPL display precision controls, `print_options`, and\n`Compiler.addPrettyPrinter` hooks for the five `realinf` numeric types.\n\nWhen `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or\n`:load math/realinf`, `RealInfRepl` automatically installs custom pretty-printers\nfor `BigFloat.t`, `RealBall.t`, `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t`\nbacked by `PrettyRepl`. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL\ndisplay; Python `decimal.getcontext().prec`.\n\n",
    "page": "sig/REAL_INF_REPL.md",
    "members": [
     {
@@ -6181,7 +6181,7 @@
      "kind": "val",
      "name": "polylogReal",
      "spec": "val polylogReal : int -> RealBall.t * RealBall.t -> RealBall.t",
-     "doc": "`polylogReal prec (s, x)` computes the real polylogarithm `Li_s(x)` for `x < 1`.\n\n",
+     "doc": "`polylogReal prec (s, x)` computes the real polylogarithm `Li_s(x)` for `x <= 1` (`Li_s(1) = zeta(s)` for `s > 1`).\n\n",
      "page": "sig/SPECIAL_BALL.md#val-polylogreal"
     },
     {

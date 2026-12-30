@@ -280,6 +280,106 @@ struct
         expectSerCode ("SESU0007", fn () => ignore (applyParam (("encoding", "nonexistent-enc"), default))))
     end
 
+  fun testAuditRegressions () =
+    let
+      val pXml = withOmitXmlDecl true default
+      val pJson = withMethod Json default
+      val pAd = withMethod Adaptive default
+
+      (* 1. CDATA escapes CR (0x0D) outside CDATA section *)
+      val cdataEl = Xdm.makeElement {
+        name = {uri = NONE, localName = "raw", prefix = NONE},
+        attributes = [],
+        namespaces = [],
+        children = [Xdm.makeText "a\rb"],
+        baseUri = NONE
+      }
+      val pCdata = withCdataElements [{uri = NONE, localName = "raw", prefix = NONE}] pXml
+      val cdataOut = serializeString pCdata (Xdm.singleton (Xdm.Node cdataEl))
+
+      (* 2. Illegal XML 1.0 control characters rejected with SERE0003 *)
+      val nulText = Xdm.Node (Xdm.makeText "a\000b")
+      val belAttrEl = Xdm.Node (Xdm.makeElement {
+        name = {uri = NONE, localName = "a", prefix = NONE},
+        attributes = [Xdm.makeAttribute {name = {uri = NONE, localName = "k", prefix = NONE}, value = "x\007y"}],
+        namespaces = [],
+        children = [],
+        baseUri = NONE
+      })
+      val nulCdataEl = Xdm.Node (Xdm.makeElement {
+        name = {uri = NONE, localName = "raw", prefix = NONE},
+        attributes = [],
+        namespaces = [],
+        children = [Xdm.makeText "x\001y"],
+        baseUri = NONE
+      })
+      val nulComment = Xdm.Node (Xdm.makeComment "bad\000")
+
+      (* 3. NFKC and NFKD normalization forms *)
+      val ligature = parseNode "<a>\239\172\129</a>"
+
+      (* 4. JSON infinite lazy sequence fails immediately with SERE0023 *)
+      fun infSeq k = Xdm.fromThunk (fn () => SOME (aInt (Int.toString k), infSeq (k + 1)))
+
+      (* 5. Large 400-key JSON map (O(n log n) duplicate check) *)
+      val bigMap =
+        let
+          fun ins (0, m) = m
+            | ins (k, m) =
+                ins (k - 1, Xdm.mapPut (m, XdmAtomic.parseLexical (XdmAtomic.String, "k" ^ Int.toString k),
+                                        Xdm.singleton (aInt (Int.toString k))))
+        in ins (400, Xdm.mapEmpty) end
+      val bigJson = serializeString pJson (Xdm.singleton (Xdm.Map bigMap))
+
+      (* 6. Deeply nested JSON/Adaptive array and XML tree (stack safety) *)
+      fun mkNestedArr (0, acc) = acc
+        | mkNestedArr (k, acc) = mkNestedArr (k - 1, Xdm.singleton (Xdm.Array (Xdm.arrayFromList [acc])))
+      val deepArrSeq = mkNestedArr (1500, Xdm.singleton (aInt "1"))
+      val deepJson = serializeString pJson deepArrSeq
+      val deepAd = serializeString pAd deepArrSeq
+      val deepTextFlat = serializeString (withMethod Text default) deepArrSeq
+
+      fun mkDeepXml (0, acc) = acc
+        | mkDeepXml (k, acc) =
+            mkDeepXml (k - 1, Xml.Element {
+              name = {uri = NONE, localName = "n", prefix = NONE},
+              namespaces = [], attributes = [], children = [acc]
+            })
+      val deepXmlDoc : Xml.document = {
+        version = XmlName.V1_0, encoding = NONE, standalone = NONE, baseUri = NONE,
+        prolog = [], doctype = NONE,
+        root = case mkDeepXml (2000, Xml.Text "ok") of Xml.Element e => e | _ => raise Domain,
+        epilog = []
+      }
+      val deepXmlOut = serializeString pXml (Xdm.singleton (Xdm.Node (Xdm.fromDocument deepXmlDoc)))
+    in
+      check ("CDATA escapes CR outside CDATA section",
+        cdataOut = "<raw><![CDATA[a]]>&#xD;<![CDATA[b]]></raw>");
+      check ("XML 1.0 rejects NUL text with SERE0003",
+        expectSerCode ("SERE0003", fn () => serializeString pXml (Xdm.singleton nulText)));
+      check ("XML 1.0 rejects BEL attr with SERE0003",
+        expectSerCode ("SERE0003", fn () => serializeString pXml (Xdm.singleton belAttrEl)));
+      check ("XML 1.0 rejects ctrl in CDATA with SERE0003",
+        expectSerCode ("SERE0003", fn () => serializeString pCdata (Xdm.singleton nulCdataEl)));
+      check ("XML 1.0 rejects NUL comment with SERE0003",
+        expectSerCode ("SERE0003", fn () => serializeString pXml (Xdm.singleton nulComment)));
+      check ("NFKC decomposes fi ligature",
+        serializeString (withNormalizationForm (SOME "NFKC") pXml) (Xdm.singleton ligature) = "<a>fi</a>");
+      check ("NFKD decomposes fi ligature",
+        serializeString (withNormalizationForm (SOME "NFKD") pXml) (Xdm.singleton ligature) = "<a>fi</a>");
+      check ("JSON infinite sequence fails immediately with SERE0023",
+        expectSerCode ("SERE0023", fn () => serializeString pJson (infSeq 1)));
+      check ("JSON 400-key map serializes cleanly",
+        String.isPrefix "{" bigJson andalso String.isSubstring "\"k400\":400" bigJson);
+      check ("1500-deep nested array serializes in JSON, Adaptive, and Text without stack overflow",
+        size deepJson = 3001 andalso size deepAd = 3001 andalso deepTextFlat = "1");
+      check ("2000-deep XML tree serializes without stack overflow",
+        String.isPrefix "<n><n>" deepXmlOut andalso
+        String.isSubstring "<n>ok</n>" deepXmlOut andalso
+        String.isSuffix "</n></n>" deepXmlOut andalso
+        size deepXmlOut = 2000 * 7 + 2)
+    end
+
   val tests =
     Test.describe "xdm/serialize"
       [Test.it "xml-method" testXmlMethod,
@@ -287,7 +387,8 @@ struct
        Test.it "text-method" testTextMethod,
        Test.it "json-method" testJsonMethod,
        Test.it "adaptive-and-stream" testAdaptiveAndStream,
-       Test.it "param-parsing" testParamParsing]
+       Test.it "param-parsing" testParamParsing,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure XdmSerializeTestsMain = Main (struct val name = "xdm/serialize" val tests = XdmSerializeTests.tests end)

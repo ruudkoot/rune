@@ -42,6 +42,48 @@ struct
              #widthPt b2 < #widthPt b1 andalso (#ascentPt b2 + #descentPt b2) > (#ascentPt b1 + #descentPt b1))
     end
 
+  fun testCssPreservesDisplayBlockAndRtl () =
+    let
+      val book = FontBook.default ()
+      val colorSheet = CssSheet.parse "mi { color: #0044cc; }"
+      val fracDoc = MathmlXml.parse
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"
+      val bNoCss = MathmlLayout.layout (book, MathmlLayout.defaultConfig) fracDoc
+      val bWithCss = MathmlLayout.layout (book, {
+        typeface = FontBook.latinModernPair, fontSizePt = 12.0,
+        maxWidthPt = NONE, cssSheets = [colorSheet],
+        defaultColor = Color.black, limits = MathmlLimits.defaults
+      }) fracDoc
+
+      (* Inline style="color: ..." inside dir="rtl" must not clobber inherited RTL direction *)
+      val rtlStyled = MathmlXml.parse
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"rtl\"><mrow style=\"color: #0044cc\"><mi>a</mi><mo>+</mo><mi>b</mi></mrow></math>"
+      val bRtl = MathmlLayout.layout (book, MathmlLayout.defaultConfig) rtlStyled
+      fun collectGlyphs [] = []
+        | collectGlyphs (MathmlLayout.LGlyph g :: rest) = g :: collectGlyphs rest
+        | collectGlyphs (MathmlLayout.LTag {children, ...} :: rest) = collectGlyphs children @ collectGlyphs rest
+        | collectGlyphs (_ :: rest) = collectGlyphs rest
+      val gs = collectGlyphs (#prims bRtl)
+      fun xOf cp = Option.map #xPt (List.find (fn g => #codepoint g = SOME cp) gs)
+      val rtlPreserved =
+        case (xOf 0x1D44E, xOf 0x1D44F) of (SOME xa, SOME xb) => xb < xa | _ => false
+
+      (* Explicit CSS color: black overrides inherited red mathcolor *)
+      val blackOverrideDoc = MathmlXml.parse
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mstyle mathcolor=\"#ff0000\"><mi style=\"color: black\">x</mi></mstyle></math>"
+      val bBlack = MathmlLayout.layout (book, MathmlLayout.defaultConfig) blackOverrideDoc
+      val gsBlack = collectGlyphs (#prims bBlack)
+      val isBlack =
+        case gsBlack of
+          g :: _ => Color.toHex (#color g) = Color.toHex Color.black
+        | [] => false
+    in
+      check ("unrelated CSS stylesheet preserves display=\"block\" fraction metrics",
+             Real.abs ((#ascentPt bWithCss + #descentPt bWithCss) - (#ascentPt bNoCss + #descentPt bNoCss)) < 1e~6);
+      check ("inline style color preserves inherited dir=\"rtl\" direction", rtlPreserved);
+      check ("explicit CSS color: black overrides inherited mathcolor", isBlack)
+    end
+
   fun testMarkdownToHtmlWithMath () =
     let
       val mdSrc = "Euler: $e^{i\\pi} + 1 = 0$.\n\n$$\n\\frac{1}{2}\n$$\n"
@@ -86,6 +128,7 @@ struct
   val tests =
     Test.describe "mathml/interop"
       [Test.it "css-cascade-and-linebreaking" testCssCascadeAndLinebreaking,
+       Test.it "css-preserves-display-block-and-rtl" testCssPreservesDisplayBlockAndRtl,
        Test.it "markdown-to-html-with-math" testMarkdownToHtmlWithMath,
        Test.it "odf-and-ooxml-bridge" testOdfAndOoxmlBridge]
 end

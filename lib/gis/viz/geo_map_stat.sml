@@ -145,15 +145,16 @@ struct
 
   fun bubblesBy cfg (rows : 'row vector) (m : GeoMap.t) : GeoMap.t =
     let
-      val feats = Vector.foldr (fn (r, acc) =>
+      val (_, featsRev) = Vector.foldl (fn (r, (idx, acc)) =>
         let
           val (lon, lat) = #lonLat cfg r
           val v = #value cfg r
         in
           if Real.isFinite lon andalso Real.isFinite lat andalso Real.isFinite v then
-            {id = Int.toString (List.length acc), lonLat = (lon, lat), value = v} :: acc
-          else acc
-        end) [] rows
+            (idx + 1, {id = Int.toString idx, lonLat = (lon, lat), value = v} :: acc)
+          else (idx, acc)
+        end) (0, []) rows
+      val feats = List.rev featsRev
       val vals = List.map #value feats
       val (lo, hi) = domainOfList vals
       val legVals =
@@ -161,7 +162,7 @@ struct
         else if Real.abs (hi - lo) < 1.0e~12 then [lo]
         else
           let
-            val mid = 0.5 * (lo + hi)
+            val mid = 0.5 * lo + 0.5 * hi
           in
             [lo, mid, hi]
           end
@@ -194,7 +195,11 @@ struct
           SOME v => if Real.isFinite v then SOME v else NONE
         | NONE => NONE) feats
       val dom = domainOfList vals
-      val csOpt = Option.map VizScale.Sequential (#colormap cfg)
+      val csOpt =
+        case #colormap cfg of
+          NONE => NONE
+        | SOME [] => SOME (VizScale.Sequential ColorPalette.viridis)
+        | SOME stops => SOME (VizScale.Sequential stops)
     in
       GeoMap.addGeodesicArcs {
         id = #layerId cfg,
@@ -270,7 +275,8 @@ struct
             | AggMin => #minV st
             | AggMax => #maxV st
         in
-          {cell = #cell st, value = v} :: acc
+          if Real.isFinite v then {cell = #cell st, value = v} :: acc
+          else acc
         end) [] buckets
     in
       if List.null cellVals then m
@@ -359,18 +365,22 @@ struct
                     val lls = List.mapPartial (GeoMap.screenToLonLat cm) corners
                   in
                     List.foldl (fn ((lo, la), bAcc) =>
-                      let val c = G.xy (lo, la) in
-                        case bAcc of
-                          NONE => SOME {minX = lo, minY = la, maxX = lo, maxY = la}
-                        | SOME b => SOME (G.bboxExpand (b, c))
-                      end) acc lls
+                      if not (Real.isFinite lo andalso Real.isFinite la) then bAcc
+                      else
+                        let val c = G.xy (lo, la) in
+                          case bAcc of
+                            NONE => SOME {minX = lo, minY = la, maxX = lo, maxY = la}
+                          | SOME b => SOME (G.bboxExpand (b, c))
+                        end) acc lls
                   end
                 val unionBb = List.foldl collectLonLatBbox NONE cms
               in
                 case unionBb of
                   NONE => facetMapsRaw
                 | SOME bb =>
-                    if #maxX bb > #minX bb andalso #maxY bb > #minY bb
+                    if Real.isFinite (#minX bb) andalso Real.isFinite (#minY bb)
+                       andalso Real.isFinite (#maxX bb) andalso Real.isFinite (#maxY bb)
+                       andalso #maxX bb > #minX bb andalso #maxY bb > #minY bb
                        andalso (#maxX bb - #minX bb) < 220.0
                     then List.map (GeoMap.withExtent bb) facetMapsRaw
                     else facetMapsRaw
@@ -379,8 +389,9 @@ struct
           val figs = List.map (fn m => VizFigure.single (GeoMap.toPanel m)) finalMaps
           val cols = Int.max (1, #cols cfg)
           val nPanels = List.length figs
-          val nRows = (nPanels + cols - 1) div cols
-          val gridFig = VizFigure.grid {rows = nRows, cols = cols, gapPt = #gapPt cfg} figs
+          val nRows = 1 + (nPanels - 1) div cols
+          val gap = if Real.isFinite (#gapPt cfg) then Real.max (0.0, #gapPt cfg) else 8.0
+          val gridFig = VizFigure.grid {rows = nRows, cols = cols, gapPt = gap} figs
           val withT =
             case #title cfg of
               NONE => gridFig

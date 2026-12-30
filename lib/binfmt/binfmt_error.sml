@@ -33,6 +33,11 @@ struct
 
   fun toString ({code, offset, message, ...} : detail) : string =
     let
-      val loc = case offset of SOME o1 => " @0x" ^ Int.fmt StringCvt.HEX o1 | NONE => ""
+      val loc =
+        case offset of
+          SOME o1 =>
+            if o1 < 0 then " @" ^ Int.toString o1
+            else " @0x" ^ Int.fmt StringCvt.HEX o1
+        | NONE => ""
     in "[" ^ code ^ loc ^ "] " ^ message end
 end

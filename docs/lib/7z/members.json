@@ -1,7 +1,7 @@
 {
  "signatures": {
   "SEVEN_ZIP": {
-   "doc": "Safe-by-default random-access 7z archive reader, multi-volume opener,\nvalidator, inspector, single-pass solid-block extractor, and one-shot\ncreator (LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,\n11 BCJ/Delta/Swap filters + 4-stream BCJ2, 7zAES encrypted payloads &amp;\nheaders, POSIX symlinks, SFX stubs, reproducible builds).\n\n",
+   "doc": "Safe-by-default random-access 7z archive reader, multi-volume opener,\nvalidator, single-pass solid extractor, and creator.\n\nSupports LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,\n11 BCJ/Delta/Swap filters plus 4-stream BCJ2, 7zAES encrypted payloads and\nheaders, POSIX symlinks, SFX stubs, and reproducible builds.\n\n",
    "page": "sig/SEVEN_ZIP.md",
    "members": [
     {
@@ -183,7 +183,7 @@
      "kind": "val",
      "name": "openFile",
      "spec": "val openFile : string -> archive",
-     "doc": "`openFile path` opens an on-disk 7z archive (or auto-discovers `.7z.001`..`.7z.NNN` volumes) under `defaultReadOptions`.\n\n",
+     "doc": "`openFile path` opens an on-disk 7z archive (or auto-discovers .7z.001 .. .7z.NNN volumes) under `defaultReadOptions`.\n\n",
      "page": "sig/SEVEN_ZIP.md#val-openfile"
     },
     {
@@ -197,7 +197,7 @@
      "kind": "val",
      "name": "openVolumes",
      "spec": "val openVolumes : read_options -> string list -> archive",
-     "doc": "`openVolumes opts paths` opens an explicit ordered list of multi-volume `.7z.001`..`.7z.NNN` paths.\n\n",
+     "doc": "`openVolumes opts paths` opens an explicit ordered list of multi-volume .7z.001 .. .7z.NNN paths.\n\n",
      "page": "sig/SEVEN_ZIP.md#val-openvolumes"
     },
     {
@@ -262,6 +262,13 @@
      "spec": "val folders : archive -> folder_info list",
      "doc": "`folders arch` returns metadata for all folders in `arch`.\n\n",
      "page": "sig/SEVEN_ZIP.md#val-folders"
+    },
+    {
+     "kind": "val",
+     "name": "folderAt",
+     "spec": "val folderAt : archive * int -> folder_info",
+     "doc": "`folderAt (arch, i)` returns metadata for the `i`\\-th folder (0-based) in O(1).\n\n**Raises** `Subscript` if `i < 0` or `i >= folderCount arch`.\n\n",
+     "page": "sig/SEVEN_ZIP.md#val-folderat"
     },
     {
      "kind": "val",
@@ -386,13 +393,13 @@
      "kind": "val",
      "name": "createVolumes",
      "spec": "val createVolumes : write_options -> {basePath : string, volumeSize : IntInf.int} -> entry_spec list -> string list",
-     "doc": "`createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across `basePath.001`, `basePath.002`, ..., returning created volume paths.\n\n",
+     "doc": "`createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across numbered volumes (001, 002, ...), returning created volume paths.\n\n",
      "page": "sig/SEVEN_ZIP.md#val-createvolumes"
     }
    ]
   },
   "SEVEN_ZIP_CRYPTO": {
-   "doc": "7z `7zAES` (Method `06 F1 07 01`) encryption and decryption: variable-length\nsalt/IV/cycles property codec, UTF-16LE password `2^N`\\-round SHA-256 KDF\nwith DoS cap, and zero-padded AES-256-CBC over `Aes`.\n\n",
+   "doc": "7z `7zAES` (Method `06 F1 07 01`) encryption and decryption over `Aes`.\n\nProvides the variable-length salt/IV/cycles property codec, UTF-16LE\npassword `2^N`\\-round SHA-256 KDF with DoS cap, and zero-padded AES-256-CBC.\n\n",
    "page": "sig/SEVEN_ZIP_CRYPTO.md",
    "members": [
     {
@@ -698,7 +705,7 @@
    ]
   },
   "SEVEN_ZIP_FORMAT": {
-   "doc": "7z wire-format types, SignatureHeader (32 B), REAL\\_UINT64 codec, all 20+\nofficial 7z method IDs, general Folder Coder DAG (incl. 4-stream BCJ2),\nStreamsInfo / FilesInfo property trees, UTF-16LE names, POSIX mode /\nsymlink attributes, and `ArchivePath` / `ArchiveTime` bridges.\n\n",
+   "doc": "7z wire-format types, SignatureHeader, REAL\\_UINT64, method IDs, Folder Coder\nDAGs, and StreamsInfo/FilesInfo codecs.\n\nSupports the 32-byte SignatureHeader, all 20+ official 7z method IDs,\n4-stream BCJ2 DAG validation, UTF-16LE filenames, POSIX mode/symlink\nattributes, and `ArchivePath` / `ArchiveTime` bridges.\n\n",
    "page": "sig/SEVEN_ZIP_FORMAT.md",
    "members": [
     {
@@ -949,7 +956,7 @@
      "kind": "val",
      "name": "extractFileToDir",
      "spec": "val extractFileToDir : extract_options -> {path : string, destDir : string} -> extract_report",
-     "doc": "`extractFileToDir opts {path, destDir}` opens `path` (or `.7z.001`), extracts safely to `destDir`, and closes cleanly.\n\n",
+     "doc": "`extractFileToDir opts {path, destDir}` opens `path` (or split .7z.001 volumes), extracts safely to `destDir`, and closes cleanly.\n\n",
      "page": "sig/SEVEN_ZIP_FS.md#val-extractfiletodir"
     },
     {
@@ -969,7 +976,7 @@
    ]
   },
   "SEVEN_ZIP_STREAM": {
-   "doc": "Constant-memory 7z streaming writer (with seek-backpatched SignatureHeader,\nsolid &amp; non-solid folder streaming, zero-recompression raw folder copying,\nand multi-volume splitting) and single-pass solid-block pull reader.\n\n",
+   "doc": "Constant-memory 7z streaming writer and single-pass solid-block pull reader.\n\nSupports seek-backpatched SignatureHeader, solid and non-solid folder\nstreaming, zero-recompression raw folder copying, and lazy single-folder\nsequential reading.\n\n",
    "page": "sig/SEVEN_ZIP_STREAM.md",
    "members": [
     {

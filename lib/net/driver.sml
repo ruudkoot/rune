@@ -125,28 +125,43 @@ struct
         SOME a => a
       | NONE => SockAddr.Unix ""
 
-    fun send1 (h, [sl]) = NetSys.send (h, sl, 0)
-      | send1 (h, slices) = NetSys.sendv (h, slices, 0)
+    fun splitAt (k, xs) =
+      let
+        fun go (0, rest, acc) = (List.rev acc, rest)
+          | go (_, [], acc) = (List.rev acc, [])
+          | go (n, x :: rest, acc) = go (n - 1, rest, x :: acc)
+      in go (k, xs, []) end
+
+    fun firstPieces (xs, k) = #1 (splitAt (k, xs))
+
+    fun send1 (_, []) = 0
+      | send1 (h, [sl]) = NetSys.send (h, sl, 0)
+      | send1 (h, slices) = NetSys.sendv (h, firstPieces (slices, 1024), 0)
 
     fun received (n, meta) : int * received =
       let
+        val mlen = Word8Array.length meta
         fun at i = Word8.toInt (Word8Array.sub (meta, i))
-        val length = at 0 * 256 + at 1
-        val s = arrayBytes (meta, length)
-        val (source, k) = NetCodec.decodeAt (s, 2)
-        val records = NetCodec.records (s, 2 + k, length)
+        val length =
+          if mlen < 2 then 0
+          else Int.min (mlen, at 0 * 256 + at 1)
+        val s = if length < 2 then "" else arrayBytes (meta, length)
+        val (source, k) = if length < 2 then (NONE, 0) else NetCodec.decodeAt (s, 2)
+        val records = if length < 2 then [] else NetCodec.records (s, 2 + k, length)
         fun find t = List.find (fn (t', _) => t = t') records
         val (destination, interface) =
           case find 1 of
-            SOME (_, v) => (NetCodec.ipOf (String.extract (v, 4, NONE)), SOME (NetCodec.u32 (v, 0)))
+            SOME (_, v) =>
+              if size v >= 4 then (NetCodec.ipOf (String.extract (v, 4, NONE)), SOME (NetCodec.u32 (v, 0)))
+              else (NONE, NONE)
           | NONE => (NONE, NONE)
       in
         (n, {source = case source of SOME a => a | NONE => SockAddr.Unix "",
              destination = destination, interface = interface,
-             trafficClass = Option.map (fn (_, v) => NetCodec.byte (v, 0)) (find 2),
-             hopLimit = Option.map (fn (_, v) => NetCodec.byte (v, 0)) (find 3),
+             trafficClass = Option.mapPartial (fn (_, v) => if size v >= 1 then SOME (NetCodec.byte (v, 0)) else NONE) (find 2),
+             hopLimit = Option.mapPartial (fn (_, v) => if size v >= 1 then SOME (NetCodec.byte (v, 0)) else NONE) (find 3),
              truncated = isSome (find 5),
-             segmentSize = Option.map (fn (_, v) => NetCodec.u16 (v, 0)) (find 4)})
+             segmentSize = Option.mapPartial (fn (_, v) => if size v >= 2 then SOME (NetCodec.u16 (v, 0)) else NONE) (find 4)})
       end
 
     fun sendingMeta ({destination, source, interface, trafficClass, segmentSize} : sending) =
@@ -167,8 +182,18 @@ struct
                            | _ => IpAddr.anyV4
                 val v = NetCodec.be32 (getOpt (interface, 0)) ^ NetCodec.encodeIp from
               in "\001" ^ String.str (Char.chr (size v)) ^ v end
-        val tclass = case trafficClass of SOME t => "\002\001" ^ String.str (Char.chr (t mod 256)) | NONE => ""
-        val segment = case segmentSize of SOME n => "\004\002" ^ NetCodec.be16 n | NONE => ""
+        val tclass =
+          case trafficClass of
+            SOME t =>
+              if t < 0 orelse t > 255 then NetError.raiseKind (NetError.Other NONE, "send", destination)
+              else "\002\001" ^ String.str (Char.chr t)
+          | NONE => ""
+        val segment =
+          case segmentSize of
+            SOME n =>
+              if n < 0 orelse n > 65535 then NetError.raiseKind (NetError.Other NONE, "send", destination)
+              else "\004\002" ^ NetCodec.be16 n
+          | NONE => ""
       in dest ^ pktinfo ^ tclass ^ segment end
 
     fun resolverError k =
@@ -191,49 +216,75 @@ struct
     (* A set with nothing in it, which the driver sleeps in: a wait the
        user's interrupt ends (NetSys.Poller.wait). *)
     val sleeper = ref ~1
+    fun ensureSleeper () =
+      if !sleeper >= 0 then !sleeper
+      else
+        let val p = NetSys.Poller.create false
+        in if p < 0 then fail ("sleep", p, NONE) else (sleeper := p; p) end
     fun sleep d =
       let
-        val () = if !sleeper < 0 then sleeper := NetSys.check ("sleep", NetSys.Poller.create false) else ()
         val records = Word8Array.array (8, 0w0)
+        fun waitOnce (tOpt, retried) =
+          let
+            val p = ensureSleeper ()
+            val r = NetSys.Poller.wait (p, records, tOpt)
+          in
+            if r >= 0 then ()
+            else if not retried andalso NetError.fromSysError (NetSys.error r) = NetError.Closed then
+              (sleeper := ~1; waitOnce (tOpt, true))
+            else fail ("sleep", r, NONE)
+          end
         fun loop () =
           case NetDeadline.remaining d of
             SOME t =>
-              if t = Time.zeroTime then ()
-              else (ignore (NetSys.check ("sleep", NetSys.Poller.wait (!sleeper, records, SOME t))); loop ())
-          | NONE => (ignore (NetSys.check ("sleep", NetSys.Poller.wait (!sleeper, records, NONE))); loop ())
+              if Time.<= (t, Time.zeroTime) then ()
+              else (waitOnce (SOME t, false); loop ())
+          | NONE => (waitOnce (NONE, false); loop ())
       in loop () end
 
     fun newPoller () : poller =
       let
-        val p = NetSys.check ("poller", NetSys.Poller.create false)
+        val p = NetSys.Poller.create false
+        val () = if p < 0 then fail ("poller", p, NONE) else ()
+        val closed = ref false
         val records = ref (Word8Array.array (64 * 8, 0w0))
         fun update (h, events, token) =
-          let val r = NetSys.Poller.control (p, h, events, token)
-          in if r < 0 then fail ("poll", r, NONE) else () end
+          if !closed then NetError.raiseKind (NetError.Closed, "poll", NONE)
+          else
+            let val r = NetSys.Poller.control (p, h, events, token)
+            in if r < 0 then fail ("poll", r, NONE) else () end
         fun wait (d, max) =
-          let
-            val () = if Word8Array.length (!records) < 8 * max then records := Word8Array.array (8 * max, 0w0) else ()
-            val n = NetSys.Poller.wait (p, !records, NetDeadline.remaining d)
-            val () = if n < 0 then fail ("poll", n, NONE) else ()
-            fun word i = LargeWord.toInt (PackWord32Big.subArr (!records, i))
-          in List.tabulate (Int.min (n, max), fn i => (word (2 * i), word (2 * i + 1))) end
-        fun close () = ignore (NetSys.Poller.close p)
+          if !closed then NetError.raiseKind (NetError.Closed, "poll", NONE)
+          else if max <= 0 then []
+          else
+            let
+              val cap = Int.min (max, 1048576)
+              val () = if Word8Array.length (!records) < 8 * cap then records := Word8Array.array (8 * cap, 0w0) else ()
+              val n = NetSys.Poller.wait (p, !records, NetDeadline.remaining d)
+              val () = if n < 0 then fail ("poll", n, NONE) else ()
+              fun word i = LargeWord.toInt (PackWord32Big.subArr (!records, i))
+            in List.tabulate (Int.min (n, cap), fn i => (word (2 * i), word (2 * i + 1))) end
+        fun close () =
+          if !closed then ()
+          else (closed := true; ignore (NetSys.Poller.close p))
       in {update = update, wait = wait, close = close} end
 
     fun syncConnect (h, a, d) =
-      let val r = NetSys.connect (h, NetCodec.encode a)
-      in
-        if r >= 0 then ()
-        else if NetSys.again r then
-          let
-            val () = await ("connect", h, NetSys.writable, d, SOME a)
-                     handle e as NetError.Error {kind = NetError.TimedOut, ...} =>
-                       (* a refusal WSAPoll did not report is still a refusal *)
-                       let val c = NetSys.connectResult h in if c < 0 then fail ("connect", c, SOME a) else raise e end
-            val c = NetSys.connectResult h
-          in if c < 0 then fail ("connect", c, SOME a) else () end
-        else fail ("connect", r, SOME a)
-      end
+      if NetDeadline.expired d then timedOut ("connect", SOME a)
+      else
+        let val r = NetSys.connect (h, NetCodec.encode a)
+        in
+          if r >= 0 then ()
+          else if NetSys.again r then
+            let
+              val () = await ("connect", h, NetSys.writable, d, SOME a)
+                       handle e as NetError.Error {kind = NetError.TimedOut, ...} =>
+                         (* a refusal WSAPoll did not report is still a refusal *)
+                         let val c = NetSys.connectResult h in if c < 0 then fail ("connect", c, SOME a) else raise e end
+              val c = NetSys.connectResult h
+            in if c < 0 then fail ("connect", c, SOME a) else () end
+          else fail ("connect", r, SOME a)
+        end
 
     fun batchRuns slices =
       case slices of
@@ -257,7 +308,8 @@ struct
          in if r < 0 then fail ("socket", r, NONE) else r end,
        socketPair = fn () =>
          NetSys.socketPair (NetSys.unix, NetSys.stream, true)
-         handle OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "socketPair", NONE),
+         handle OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "socketPair", NONE)
+              | OS.SysErr (_, NONE) => NetError.raiseKind (NetError.Other NONE, "socketPair", NONE),
        bind = fn (h, a) => let val r = NetSys.bind (h, NetCodec.encode a) in if r < 0 then fail ("bind", r, SOME a) else () end,
        listen = fn (h, n) => let val r = NetSys.listen (h, n) in if r < 0 then fail ("listen", r, NONE) else () end,
        accept = fn (h, d) =>
@@ -303,22 +355,45 @@ struct
            val n = retry ("receive", h, NetSys.readable, d, NONE) (fn () => NetSys.recvMsg (h, sl, 0, meta))
          in received (n, meta) end,
        sendMsg = fn (h, sending, slices, d) =>
-         let val meta = sendingMeta sending
-         in retry ("send", h, NetSys.writable, d, #destination sending) (fn () => NetSys.sendMsg (h, slices, 0, meta)) end,
+         let
+           val meta = sendingMeta sending
+           val pieces =
+             if List.length slices > 1024 then [Word8VectorSlice.full (Word8VectorSlice.concat slices)]
+             else slices
+         in retry ("send", h, NetSys.writable, d, #destination sending) (fn () => NetSys.sendMsg (h, pieces, 0, meta)) end,
        recvBatch = fn (h, slices, d) =>
          (case batchRuns slices of
             SOME (base, runs) =>
               let
-                val meta = Word8Array.array (List.length runs * (5 + NetSys.maxAddr), 0w0)
-                val n = retry ("receive", h, NetSys.readable, d, NONE) (fn () => NetSys.recvBatch (h, base, runs, 0, meta))
+                val (chunk0, rest0) = splitAt (64, runs)
+                val meta = Word8Array.array (List.length chunk0 * (5 + NetSys.maxAddr), 0w0)
+                val mlen = Word8Array.length meta
                 fun at i = Word8.toInt (Word8Array.sub (meta, i))
-                fun one (0, _, acc) = List.rev acc
-                  | one (k, i, acc) =
-                      let
-                        val len = ((at i * 256 + at (i + 1)) * 256 + at (i + 2)) * 256 + at (i + 3)
-                        val a = NetSys.addrAt (meta, i + 5)
-                      in one (k - 1, i + 5 + size a, (len, decoded ("receive", a)) :: acc) end
-              in one (n, 0, []) end
+                fun parseMeta (k, i, acc) =
+                  if k <= 0 orelse mlen - i < 6 then List.rev acc
+                  else
+                    let
+                      val len = ((at i * 256 + at (i + 1)) * 256 + at (i + 2)) * 256 + at (i + 3)
+                      val a = NetSys.addrAt (meta, i + 5)
+                    in parseMeta (k - 1, i + 5 + size a, (len, decoded ("receive", a)) :: acc) end
+                val n0 = retry ("receive", h, NetSys.readable, d, NONE) (fn () => NetSys.recvBatch (h, base, chunk0, 0, meta))
+                val got0 = parseMeta (n0, 0, [])
+                fun drain ([], accRev) = List.concat (List.rev accRev)
+                  | drain (rem, accRev) =
+                      let val (ch, more) = splitAt (64, rem)
+                      in
+                        case once ("receive", NONE) (fn () => NetSys.recvBatch (h, base, ch, 0, meta)) of
+                          NONE => List.concat (List.rev accRev)
+                        | SOME k =>
+                            let val got = parseMeta (k, 0, [])
+                            in if k < List.length ch then List.concat (List.rev (got :: accRev))
+                               else drain (more, got :: accRev)
+                            end
+                      end
+              in
+                if n0 < List.length chunk0 orelse null rest0 then got0
+                else drain (rest0, [got0])
+              end
           | NONE =>
               (* slices of several arrays: one datagram at a time *)
               (case slices of
@@ -336,8 +411,25 @@ struct
                    in one :: more rest end)),
        sendBatch = fn (h, datagrams, d) =>
          let val encoded = List.map (fn (a, sl) => (NetCodec.encode a, sl)) datagrams
-         in if null encoded then 0
-            else retry ("send", h, NetSys.writable, d, NONE) (fn () => NetSys.sendBatch (h, encoded, 0))
+         in
+           case encoded of
+             [] => 0
+           | _ =>
+               let
+                 val (chunk0, rest0) = splitAt (64, encoded)
+                 val n0 = retry ("send", h, NetSys.writable, d, NONE) (fn () => NetSys.sendBatch (h, chunk0, 0))
+                 fun drain ([], total) = total
+                   | drain (rem, total) =
+                       let val (ch, more) = splitAt (64, rem)
+                       in
+                         (case once ("send", NONE) (fn () => NetSys.sendBatch (h, ch, 0)) of
+                            NONE => total
+                          | SOME k => if k < List.length ch then total + k else drain (more, total + k))
+                         handle NetError.Error {kind, operation, address, transferred} =>
+                           raise NetError.Error {kind = kind, operation = operation, address = address,
+                                                 transferred = total + transferred}
+                       end
+               in if n0 < List.length chunk0 orelse null rest0 then n0 else drain (rest0, n0) end
          end,
        shutdown = fn (h, how) => let val r = NetSys.shutdown (h, how) in if r < 0 then fail ("shutdown", r, NONE) else () end,
        close = fn h => let val r = NetSys.close h in if r < 0 then fail ("close", r, NONE) else () end,
@@ -355,9 +447,11 @@ struct
          let val r = NetSys.setOptBytes (h, opt, v) in if r < 0 then fail ("setOpt", r, NONE) else () end,
        getOptBytes = fn (h, opt, cap) =>
          let
-           val out = Word8Array.array (cap, 0w0)
+           val out = Word8Array.array (Int.max (cap, 0), 0w0)
            val r = NetSys.getOptBytes (h, opt, out)
-         in if r < 0 then fail ("getOpt", r, NONE) else Word8ArraySlice.vector (Word8ArraySlice.slice (out, 0, SOME r)) end,
+         in if r < 0 then fail ("getOpt", r, NONE)
+            else Word8ArraySlice.vector (Word8ArraySlice.slice (out, 0, SOME (Int.min (r, Word8Array.length out))))
+         end,
        poller = newPoller,
        (* the families the machine has first (AI_ADDRCONFIG), and all of
           them where that leaves nothing: glibc counts no loopback address,
@@ -375,6 +469,7 @@ struct
               | some => some)
              handle NetSys.Resolver k => resolverError k
                   | OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "resolve", NONE)
+                  | OS.SysErr (_, NONE) => NetError.raiseKind (NetError.Other NONE, "resolve", NONE)
          in
            if null found then resolverError 1 else distinct found
          end,
@@ -382,10 +477,12 @@ struct
          ([#1 (NetSys.nameInfo (NetCodec.encodeIp a, 4))]
           handle NetSys.Resolver 1 => []
                | NetSys.Resolver k => resolverError k
-               | OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "reverse", NONE)),
+               | OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "reverse", NONE)
+               | OS.SysErr (_, NONE) => NetError.raiseKind (NetError.Other NONE, "reverse", NONE)),
        interfaces = fn () =>
          (List.map interfaceOf (NetSys.interfaces ())
-          handle OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "interfaces", NONE)),
+          handle OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "interfaces", NONE)
+               | OS.SysErr (_, NONE) => NetError.raiseKind (NetError.Other NONE, "interfaces", NONE)),
        interfaceIndex = fn name => (case NetSys.interfaceIndex name of 0 => NONE | i => if i < 0 then NONE else SOME i),
        interfaceName = fn i => (case NetSys.interfaceName i of "" => NONE | n => SOME n),
        sendFile = fn (h, fd, offset, n, d) =>

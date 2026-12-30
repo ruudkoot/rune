@@ -7,15 +7,49 @@ struct
   datatype unit_kind = Cm | Mm | In | Pt | Pc | Px | Em | Pct
   type length = {value : real, unit : unit_kind}
 
+  fun isStrictAsciiReal (t : string) : bool =
+    let
+      val n = size t
+      fun scanDigits i =
+        if i < n andalso Char.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"+") then 1 else 0
+      val i1 = scanDigits i0
+      val hasInt = i1 > i0
+      val (i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigits (i1 + 1)
+          in (j, j > i1 + 1) end
+        else (i1, false)
+    in
+      if not (hasInt orelse hasFrac) then false
+      else if i2 = n then true
+      else if String.sub (t, i2) = #"e" orelse String.sub (t, i2) = #"E" then
+        let
+          val e0 =
+            if i2 + 1 < n andalso (String.sub (t, i2 + 1) = #"-" orelse String.sub (t, i2 + 1) = #"+") then
+              i2 + 2
+            else i2 + 1
+          val e1 = scanDigits e0
+        in
+          e1 > e0 andalso e1 = n
+        end
+      else false
+    end
+
   fun parseRealAscii (s : string) : real option =
     let
       val t = Ascii.trim s
-      val smlStr =
-        if size t > 0 andalso String.sub (t, 0) = #"-" then "~" ^ String.extract (t, 1, NONE)
-        else if size t > 0 andalso String.sub (t, 0) = #"+" then String.extract (t, 1, NONE)
-        else t
     in
-      Real.fromString smlStr
+      if not (isStrictAsciiReal t) then NONE
+      else
+        let
+          val smlStr = String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) t
+        in
+          case Real.fromString smlStr of
+            SOME r => if Real.isFinite r then SOME r else NONE
+          | NONE => NONE
+        end
     end
 
   fun formatReal (r : real) : string =
@@ -26,7 +60,9 @@ struct
         val a = Real.abs r
         val scaled = Real.round (a * 10000.0) handle Overflow => 0
       in
-        if a < 1.0e12 andalso Real.abs (a * 10000.0 - Real.fromInt scaled) < 0.001 then
+        if (Real.== (a, 0.0) orelse a >= 1.0e~4)
+           andalso a < 1.0e12
+           andalso Real.abs (a * 10000.0 - Real.fromInt scaled) < 0.001 then
           let
             val intPart = scaled div 10000
             val fracPart = scaled mod 10000
@@ -113,56 +149,71 @@ struct
             let fun go j = if j < n andalso Char.isDigit (String.sub (s, j)) then go (j + 1) else j
                 val j = go i
             in (String.substring (s, i, j - i), j) end
-          fun loop (i, inTime, totalNs : IntInf.int, sawAny : bool) =
+          (* stage: 0=start, 1=after Y, 2=after M, 3=after D, 4=after T, 5=after H, 6=after min, 7=after S *)
+          fun loop (i, inTime, stage, totalNs : IntInf.int, sawAny : bool, sawTime : bool) =
             if i >= n then
-              if sawAny then
+              if sawAny andalso (not inTime orelse sawTime) then
                 let val d = DateTime.durationFromNanos (if neg then IntInf.~ totalNs else totalNs)
                 in SOME d end
               else NONE
             else if String.sub (s, i) = #"T" then
-              if inTime then NONE else loop (i + 1, true, totalNs, sawAny)
+              if inTime then NONE else loop (i + 1, true, 4, totalNs, sawAny, false)
             else
               let
                 val (numStr, j) = readDigits i
               in
-                if size numStr = 0 orelse j >= n then NONE
+                if size numStr = 0 orelse size numStr > 30 orelse j >= n then NONE
                 else
-                  let
-                    val numVal = Option.valOf (IntInf.fromString numStr)
-                    val (fracNs, k) =
-                      if String.sub (s, j) = #"." orelse String.sub (s, j) = #"," then
-                        let
-                          val (fStr, j2) = readDigits (j + 1)
-                          val fLen = size fStr
-                          val f9 =
-                            if fLen = 0 then "000000000"
-                            else if fLen >= 9 then String.substring (fStr, 0, 9)
-                            else fStr ^ CharVector.tabulate (9 - fLen, fn _ => #"0")
-                        in (Option.valOf (IntInf.fromString f9), j2) end
-                      else (IntInf.fromInt 0, j)
-                  in
-                    if k >= n then NONE
-                    else
-                      let val des = String.sub (s, k)
+                  case IntInf.fromString numStr of
+                    NONE => NONE
+                  | SOME numVal =>
+                      let
+                        val hasFracSep = String.sub (s, j) = #"." orelse String.sub (s, j) = #","
+                        val fracRes =
+                          if hasFracSep then
+                            let
+                              val (fStr, j2) = readDigits (j + 1)
+                              val fLen = size fStr
+                            in
+                              if fLen = 0 orelse fLen > 30 then NONE
+                              else
+                                let
+                                  val f9 =
+                                    if fLen >= 9 then String.substring (fStr, 0, 9)
+                                    else fStr ^ CharVector.tabulate (9 - fLen, fn _ => #"0")
+                                in
+                                  case IntInf.fromString f9 of
+                                    SOME fnv => SOME (fnv, j2, true)
+                                  | NONE => NONE
+                                end
+                            end
+                          else SOME (IntInf.fromInt 0, j, false)
                       in
-                        if not inTime andalso des = #"D" then
-                          loop (k + 1, false, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 86400, nsPerSec))), true)
-                        else if not inTime andalso des = #"Y" then
-                          loop (k + 1, false, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt (365 * 86400), nsPerSec))), true)
-                        else if not inTime andalso des = #"M" then
-                          loop (k + 1, false, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt (30 * 86400), nsPerSec))), true)
-                        else if inTime andalso des = #"H" then
-                          loop (k + 1, true, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 3600, nsPerSec))), true)
-                        else if inTime andalso des = #"M" then
-                          loop (k + 1, true, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 60, nsPerSec))), true)
-                        else if inTime andalso des = #"S" then
-                          loop (k + 1, true, IntInf.+ (totalNs, IntInf.+ (IntInf.* (numVal, nsPerSec), fracNs)), true)
-                        else NONE
+                        case fracRes of
+                          NONE => NONE
+                        | SOME (fracNs, k, hasFrac) =>
+                            if k >= n then NONE
+                            else
+                              let val des = String.sub (s, k)
+                              in
+                                if not inTime andalso des = #"Y" andalso stage < 1 andalso not hasFrac then
+                                  loop (k + 1, false, 1, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt (365 * 86400), nsPerSec))), true, sawTime)
+                                else if not inTime andalso des = #"M" andalso stage < 2 andalso not hasFrac then
+                                  loop (k + 1, false, 2, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt (30 * 86400), nsPerSec))), true, sawTime)
+                                else if not inTime andalso des = #"D" andalso stage < 3 andalso not hasFrac then
+                                  loop (k + 1, false, 3, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 86400, nsPerSec))), true, sawTime)
+                                else if inTime andalso des = #"H" andalso stage < 5 andalso not hasFrac then
+                                  loop (k + 1, true, 5, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 3600, nsPerSec))), true, true)
+                                else if inTime andalso des = #"M" andalso stage < 6 andalso not hasFrac then
+                                  loop (k + 1, true, 6, IntInf.+ (totalNs, IntInf.* (numVal, IntInf.* (IntInf.fromInt 60, nsPerSec))), true, true)
+                                else if inTime andalso des = #"S" andalso stage < 7 then
+                                  loop (k + 1, true, 7, IntInf.+ (totalNs, IntInf.+ (IntInf.* (numVal, nsPerSec), fracNs)), true, true)
+                                else NONE
+                              end
                       end
-                  end
               end
         in
-          loop (i0 + 1, false, IntInf.fromInt 0, false)
+          loop (i0 + 1, false, 0, IntInf.fromInt 0, false, false)
         end
     end
 

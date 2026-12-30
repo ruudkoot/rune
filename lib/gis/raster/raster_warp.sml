@@ -127,6 +127,53 @@ struct
       if x < 3.0 then sinc x * sinc (x / 3.0) else 0.0
     end
 
+  fun hypot2 (a : real, b : real) : real = Math.sqrt (a * a + b * b)
+
+  datatype mode_key =
+      QuantKey of IntInf.int
+    | HugeKey of real
+
+  fun modeKeyOf (v : real) : mode_key =
+    if Real.abs v < 1.0e15 then
+      QuantKey (Real.toLargeInt IEEEReal.TO_NEAREST (v * 1000.0))
+    else
+      HugeKey v
+
+  fun compareModeKey (a : mode_key, b : mode_key) : order =
+    case (a, b) of
+      (QuantKey x, QuantKey y) => IntInf.compare (x, y)
+    | (HugeKey x, HugeKey y) => Real.compare (x, y)
+    | (QuantKey _, HugeKey y) => if y < 0.0 then GREATER else LESS
+    | (HugeKey x, QuantKey _) => if x < 0.0 then LESS else GREATER
+
+  fun footprintBounds (w : int, h : int, sx : real, sy : real, footW : real, footH : real)
+      : int * int * int * int =
+    let
+      val hw = Real.max (0.5, 0.5 * footW)
+      val hh = Real.max (0.5, 0.5 * footH)
+      val eps = 1.0e~9
+      val wR = Real.fromInt w
+      val hR = Real.fromInt h
+      val loX = sx - hw + eps
+      val hiX = sx + hw - eps
+      val loY = sy - hh + eps
+      val hiY = sy + hh - eps
+      val c0 = if loX <= 0.0 then 0
+               else if loX >= wR then w - 1
+               else clampInt (0, w - 1, Real.floor loX)
+      val c1 = if hiX <= 1.0 then 0
+               else if hiX >= wR then w - 1
+               else clampInt (0, w - 1, Real.ceil hiX - 1)
+      val r0 = if loY <= 0.0 then 0
+               else if loY >= hR then h - 1
+               else clampInt (0, h - 1, Real.floor loY)
+      val r1 = if hiY <= 1.0 then 0
+               else if hiY >= hR then h - 1
+               else clampInt (0, h - 1, Real.ceil hiY - 1)
+    in
+      (c0, Int.max (c0, c1), r0, Int.max (r0, r1))
+    end
+
   (* Evaluate a resampling kernel at continuous source pixel coordinate (sx, sy)
      where pixel (c, r) has center (c + 0.5, r + 0.5). *)
   fun sampleKernel (kernel : resample, bd : GR.band_data, w : int, h : int,
@@ -140,11 +187,24 @@ struct
         fun at (c, r) : real option =
           if c < 0 orelse c >= w orelse r < 0 orelse r >= h then NONE
           else
-            let val v = readBandAt (bd, r * w + c) in
+            let val v = readBandVal (bd, r * w + c) in
               if GR.isNoDataValue (ndOpt, v) orelse not (isFiniteReal v) then NONE
               else SOME v
             end
-        and readBandAt (bd', idx) = readBandVal (bd', idx)
+        fun sampleBilinearAt (x0, y0, fx, fy) : real option =
+          let
+            fun accum (c, r, wt, (sumV, sumW)) =
+              if wt <= 0.0 then (sumV, sumW)
+              else case at (c, r) of
+                NONE => (sumV, sumW)
+              | SOME v => (sumV + v * wt, sumW + wt)
+            val acc1 = accum (x0, y0, (1.0 - fx) * (1.0 - fy), (0.0, 0.0))
+            val acc2 = accum (x0 + 1, y0, fx * (1.0 - fy), acc1)
+            val acc3 = accum (x0, y0 + 1, (1.0 - fx) * fy, acc2)
+            val (sv, sw) = accum (x0 + 1, y0 + 1, fx * fy, acc3)
+          in
+            if sw > 1.0e~12 then SOME (sv / sw) else NONE
+          end
       in
         case kernel of
           Nearest =>
@@ -162,18 +222,8 @@ struct
               val y0 = Real.floor cy
               val fx = cx - Real.fromInt x0
               val fy = cy - Real.fromInt y0
-              fun accum (c, r, wt, (sumV, sumW)) =
-                if wt <= 0.0 then (sumV, sumW)
-                else case at (c, r) of
-                  NONE => (sumV, sumW)
-                | SOME v => (sumV + v * wt, sumW + wt)
-              val acc0 = (0.0, 0.0)
-              val acc1 = accum (x0, y0, (1.0 - fx) * (1.0 - fy), acc0)
-              val acc2 = accum (x0 + 1, y0, fx * (1.0 - fy), acc1)
-              val acc3 = accum (x0, y0 + 1, (1.0 - fx) * fy, acc2)
-              val (sv, sw) = accum (x0 + 1, y0 + 1, fx * fy, acc3)
             in
-              if sw > 1.0e~12 then SOME (sv / sw) else NONE
+              sampleBilinearAt (x0, y0, fx, fy)
             end
         | Bicubic =>
             let
@@ -183,29 +233,39 @@ struct
               val y0 = Real.floor cy
               val fx = cx - Real.fromInt x0
               val fy = cy - Real.fromInt y0
-              fun rowLoop (dy, sv, sw) =
-                if dy > 2 then (sv, sw)
+              fun rowLoop (dy, sv, sw, coreCnt) =
+                if dy > 2 then (sv, sw, coreCnt)
                 else
                   let
                     val wy = cubicWeight (fy - Real.fromInt dy)
-                    fun colLoop (dx, sv', sw') =
-                      if dx > 2 then (sv', sw')
+                    val inCoreY = dy = 0 orelse dy = 1
+                    fun colLoop (dx, sv', sw', cc) =
+                      if dx > 2 then (sv', sw', cc)
                       else
                         let
                           val wx = cubicWeight (fx - Real.fromInt dx)
                           val wt = wx * wy
                         in
                           case at (x0 + dx, y0 + dy) of
-                            NONE => colLoop (dx + 1, sv', sw')
-                          | SOME v => colLoop (dx + 1, sv' + v * wt, sw' + wt)
+                            NONE => colLoop (dx + 1, sv', sw', cc)
+                          | SOME v =>
+                              let
+                                val cc' = if inCoreY andalso (dx = 0 orelse dx = 1) then cc + 1 else cc
+                              in
+                                colLoop (dx + 1, sv' + v * wt, sw' + wt, cc')
+                              end
                         end
-                    val (sv', sw') = colLoop (~1, sv, sw)
+                    val (sv', sw', cc') = colLoop (~1, sv, sw, coreCnt)
                   in
-                    rowLoop (dy + 1, sv', sw')
+                    rowLoop (dy + 1, sv', sw', cc')
                   end
-              val (sv, sw) = rowLoop (~1, 0.0, 0.0)
+              val (sv, sw, coreCnt) = rowLoop (~1, 0.0, 0.0, 0)
             in
-              if Real.abs sw > 1.0e~12 then SOME (sv / sw) else NONE
+              if coreCnt = 0 then NONE
+              else if coreCnt = 4 orelse sw >= 0.5 then
+                if sw > 1.0e~12 then SOME (sv / sw) else sampleBilinearAt (x0, y0, fx, fy)
+              else
+                sampleBilinearAt (x0, y0, fx, fy)
             end
         | Lanczos3 =>
             let
@@ -215,39 +275,43 @@ struct
               val y0 = Real.floor cy
               val fx = cx - Real.fromInt x0
               val fy = cy - Real.fromInt y0
-              fun rowLoop (dy, sv, sw) =
-                if dy > 3 then (sv, sw)
+              fun rowLoop (dy, sv, sw, coreCnt) =
+                if dy > 3 then (sv, sw, coreCnt)
                 else
                   let
                     val wy = lanczos3Weight (fy - Real.fromInt dy)
-                    fun colLoop (dx, sv', sw') =
-                      if dx > 3 then (sv', sw')
+                    val inCoreY = dy = 0 orelse dy = 1
+                    fun colLoop (dx, sv', sw', cc) =
+                      if dx > 3 then (sv', sw', cc)
                       else
                         let
                           val wx = lanczos3Weight (fx - Real.fromInt dx)
                           val wt = wx * wy
                         in
                           case at (x0 + dx, y0 + dy) of
-                            NONE => colLoop (dx + 1, sv', sw')
-                          | SOME v => colLoop (dx + 1, sv' + v * wt, sw' + wt)
+                            NONE => colLoop (dx + 1, sv', sw', cc)
+                          | SOME v =>
+                              let
+                                val cc' = if inCoreY andalso (dx = 0 orelse dx = 1) then cc + 1 else cc
+                              in
+                                colLoop (dx + 1, sv' + v * wt, sw' + wt, cc')
+                              end
                         end
-                    val (sv', sw') = colLoop (~2, sv, sw)
+                    val (sv', sw', cc') = colLoop (~2, sv, sw, coreCnt)
                   in
-                    rowLoop (dy + 1, sv', sw')
+                    rowLoop (dy + 1, sv', sw', cc')
                   end
-              val (sv, sw) = rowLoop (~2, 0.0, 0.0)
+              val (sv, sw, coreCnt) = rowLoop (~2, 0.0, 0.0, 0)
             in
-              if Real.abs sw > 1.0e~12 then SOME (sv / sw) else NONE
+              if coreCnt = 0 then NONE
+              else if coreCnt = 4 orelse sw >= 0.5 then
+                if sw > 1.0e~12 then SOME (sv / sw) else sampleBilinearAt (x0, y0, fx, fy)
+              else
+                sampleBilinearAt (x0, y0, fx, fy)
             end
         | Average =>
             let
-              val hw = Real.max (0.5, 0.5 * footW)
-              val hh = Real.max (0.5, 0.5 * footH)
-              val eps = 1.0e~9
-              val c0 = clampInt (0, w - 1, Real.floor (sx - hw + eps))
-              val c1 = clampInt (0, w - 1, Real.ceil (sx + hw - eps) - 1)
-              val r0 = clampInt (0, h - 1, Real.floor (sy - hh + eps))
-              val r1 = clampInt (0, h - 1, Real.ceil (sy + hh - eps) - 1)
+              val (c0, c1, r0, r1) = footprintBounds (w, h, sx, sy, footW, footH)
               fun rLoop (r, sumV, cnt) =
                 if r > r1 then (sumV, cnt)
                 else
@@ -267,13 +331,7 @@ struct
             end
         | Min =>
             let
-              val hw = Real.max (0.5, 0.5 * footW)
-              val hh = Real.max (0.5, 0.5 * footH)
-              val eps = 1.0e~9
-              val c0 = clampInt (0, w - 1, Real.floor (sx - hw + eps))
-              val c1 = clampInt (0, w - 1, Real.ceil (sx + hw - eps) - 1)
-              val r0 = clampInt (0, h - 1, Real.floor (sy - hh + eps))
-              val r1 = clampInt (0, h - 1, Real.ceil (sy + hh - eps) - 1)
+              val (c0, c1, r0, r1) = footprintBounds (w, h, sx, sy, footW, footH)
               fun rLoop (r, best) =
                 if r > r1 then best
                 else
@@ -294,13 +352,7 @@ struct
             end
         | Max =>
             let
-              val hw = Real.max (0.5, 0.5 * footW)
-              val hh = Real.max (0.5, 0.5 * footH)
-              val eps = 1.0e~9
-              val c0 = clampInt (0, w - 1, Real.floor (sx - hw + eps))
-              val c1 = clampInt (0, w - 1, Real.ceil (sx + hw - eps) - 1)
-              val r0 = clampInt (0, h - 1, Real.floor (sy - hh + eps))
-              val r1 = clampInt (0, h - 1, Real.ceil (sy + hh - eps) - 1)
+              val (c0, c1, r0, r1) = footprintBounds (w, h, sx, sy, footW, footH)
               fun rLoop (r, best) =
                 if r > r1 then best
                 else
@@ -321,23 +373,7 @@ struct
             end
         | Mode =>
             let
-              val hw = Real.max (0.5, 0.5 * footW)
-              val hh = Real.max (0.5, 0.5 * footH)
-              val eps = 1.0e~9
-              val c0 = clampInt (0, w - 1, Real.floor (sx - hw + eps))
-              val c1 = clampInt (0, w - 1, Real.ceil (sx + hw - eps) - 1)
-              val r0 = clampInt (0, h - 1, Real.floor (sy - hh + eps))
-              val r1 = clampInt (0, h - 1, Real.ceil (sy + hh - eps) - 1)
-              fun addBucket (v, acc) =
-                let
-                  val key = Real.round (v * 1000.0)
-                  fun upd [] = [(key, v, 1)]
-                    | upd ((k, rep, cnt) :: rest) =
-                        if k = key then (k, rep, cnt + 1) :: rest
-                        else (k, rep, cnt) :: upd rest
-                in
-                  upd acc
-                end
+              val (c0, c1, r0, r1) = footprintBounds (w, h, sx, sy, footW, footH)
               fun rLoop (r, acc) =
                 if r > r1 then acc
                 else
@@ -346,21 +382,37 @@ struct
                       if c > c1 then a
                       else case at (c, r) of
                         NONE => cLoop (c + 1, a)
-                      | SOME v => cLoop (c + 1, addBucket (v, a))
+                      | SOME v => cLoop (c + 1, (modeKeyOf v, v) :: a)
                   in
                     rLoop (r + 1, cLoop (c0, acc))
                   end
-              val buckets = rLoop (r0, [])
-              fun bestOf (_, bestRep, _) [] = bestRep
-                | bestOf (bestKey, bestRep, bestCnt) ((k, rep, cnt) :: rest) =
-                    if cnt > bestCnt orelse (cnt = bestCnt andalso k < bestKey) then
-                      bestOf (k, rep, cnt) rest
-                    else
-                      bestOf (bestKey, bestRep, bestCnt) rest
+              val items = rLoop (r0, [])
             in
-              case buckets of
+              case items of
                 [] => NONE
-              | (k, rep, cnt) :: rest => SOME (bestOf (k, rep, cnt) rest)
+              | _ =>
+                  let
+                    val sorted = ListSort.sort (fn ((k1, _), (k2, _)) => compareModeKey (k1, k2)) items
+                    fun scanRuns ([], bestRep, _, _, _, _) = bestRep
+                      | scanRuns ((k, v) :: rest, bestRep, bestCnt, curKey, curRep, curCnt) =
+                          if compareModeKey (k, curKey) = EQUAL then
+                            let
+                              val c' = curCnt + 1
+                            in
+                              if c' > bestCnt then scanRuns (rest, curRep, c', curKey, curRep, c')
+                              else scanRuns (rest, bestRep, bestCnt, curKey, curRep, c')
+                            end
+                          else
+                            let
+                              val (bRep', bCnt') =
+                                if 1 > bestCnt then (v, 1) else (bestRep, bestCnt)
+                            in
+                              scanRuns (rest, bRep', bCnt', k, v, 1)
+                            end
+                    val (k0, v0) = hd sorted
+                  in
+                    SOME (scanRuns (tl sorted, v0, 1, k0, v0, 1))
+                  end
             end
       end
 
@@ -407,9 +459,12 @@ struct
             case invTrOpt of
               NONE => (wx, wy)
             | SOME f => f (wx, wy)
-          val (sx, sy) = GR.worldToPixel sgt (sxW, syW)
         in
-          SOME (sx, sy)
+          if not (isFiniteReal sxW andalso isFiniteReal syW) then NONE
+          else
+            let val (sx, sy) = GR.worldToPixel sgt (sxW, syW) in
+              if isFiniteReal sx andalso isFiniteReal sy then SOME (sx, sy) else NONE
+            end
         end
         handle E.GisError {code = E.ProjectionDomain, ...} => NONE
 
@@ -450,20 +505,49 @@ struct
           val idx = r * dw + c
           val sx = Array.sub (srcXArr, idx)
           val sy = Array.sub (srcYArr, idx)
-          val fx =
+          fun minDiff (aOpt : real option, bOpt : real option) : real =
+            case (aOpt, bOpt) of
+              (SOME a, SOME b) => Real.min (a, b)
+            | (SOME a, NONE) => a
+            | (NONE, SOME b) => b
+            | (NONE, NONE) => 0.0
+          val dxR =
             if c + 1 < dw andalso isFiniteReal (Array.sub (srcXArr, idx + 1)) then
-              Real.abs (Array.sub (srcXArr, idx + 1) - sx)
-            else if c > 0 andalso isFiniteReal (Array.sub (srcXArr, idx - 1)) then
-              Real.abs (sx - Array.sub (srcXArr, idx - 1))
-            else 1.0
-          val fy =
+              SOME (Real.abs (Array.sub (srcXArr, idx + 1) - sx))
+            else NONE
+          val dxL =
+            if c > 0 andalso isFiniteReal (Array.sub (srcXArr, idx - 1)) then
+              SOME (Real.abs (sx - Array.sub (srcXArr, idx - 1)))
+            else NONE
+          val dyR =
+            if c + 1 < dw andalso isFiniteReal (Array.sub (srcYArr, idx + 1)) then
+              SOME (Real.abs (Array.sub (srcYArr, idx + 1) - sy))
+            else NONE
+          val dyL =
+            if c > 0 andalso isFiniteReal (Array.sub (srcYArr, idx - 1)) then
+              SOME (Real.abs (sy - Array.sub (srcYArr, idx - 1)))
+            else NONE
+          val dxD =
+            if r + 1 < dh andalso isFiniteReal (Array.sub (srcXArr, idx + dw)) then
+              SOME (Real.abs (Array.sub (srcXArr, idx + dw) - sx))
+            else NONE
+          val dxU =
+            if r > 0 andalso isFiniteReal (Array.sub (srcXArr, idx - dw)) then
+              SOME (Real.abs (sx - Array.sub (srcXArr, idx - dw)))
+            else NONE
+          val dyD =
             if r + 1 < dh andalso isFiniteReal (Array.sub (srcYArr, idx + dw)) then
-              Real.abs (Array.sub (srcYArr, idx + dw) - sy)
-            else if r > 0 andalso isFiniteReal (Array.sub (srcYArr, idx - dw)) then
-              Real.abs (sy - Array.sub (srcYArr, idx - dw))
-            else 1.0
+              SOME (Real.abs (Array.sub (srcYArr, idx + dw) - sy))
+            else NONE
+          val dyU =
+            if r > 0 andalso isFiniteReal (Array.sub (srcYArr, idx - dw)) then
+              SOME (Real.abs (sy - Array.sub (srcYArr, idx - dw)))
+            else NONE
+          val fx = minDiff (dxR, dxL) + minDiff (dxD, dxU)
+          val fy = minDiff (dyR, dyL) + minDiff (dyD, dyU)
         in
-          (Real.max (1.0, fx), Real.max (1.0, fy))
+          (Real.min (Real.fromInt sw, Real.max (1.0, fx)),
+           Real.min (Real.fromInt sh, Real.max (1.0, fy)))
         end
 
       val outBands = Vector.tabulate (nb, fn b =>
@@ -591,8 +675,16 @@ struct
                 addSample (0.5, fi);
                 loopI (i + 1)
               end
+          fun loopInterior (iy, ix) =
+            if iy > 4 then ()
+            else if ix > 4 then loopInterior (iy + 1, 1)
+            else (
+              addSample (Real.fromInt ix / 5.0, Real.fromInt iy / 5.0);
+              loopInterior (iy, ix + 1)
+            )
         in
-          loopI 0
+          loopI 0;
+          loopInterior (1, 1)
         end
       val (minX, minY, maxX, maxY) =
         case !pts of
@@ -622,8 +714,16 @@ struct
             in
               (res, res)
             end
-      val dw = Int.max (1, Real.ceil (spanX / pw))
-      val dh = Int.max (1, Real.ceil (spanY / phAbs))
+      val dwReal = spanX / pw
+      val dhReal = spanY / phAbs
+      val () =
+        if not (isFiniteReal dwReal andalso isFiniteReal dhReal)
+           orelse dwReal > Real.fromInt (#maxWidth GR.defaultLimits)
+           orelse dhReal > Real.fromInt (#maxHeight GR.defaultLimits)
+        then E.fail (E.LimitExceeded, "warpToCrs: output grid dimensions exceed limits")
+        else ()
+      val dw = Int.max (1, Real.ceil dwReal)
+      val dh = Int.max (1, Real.ceil dhReal)
       val dgt = GR.northUpGeotransform {
         originX = minX,
         originY = maxY,
@@ -666,10 +766,18 @@ struct
                 (c0, c0, r0, r0) rest
           | [] => (0.0, 0.0, 0.0, 0.0)
         val eps = 1.0e~9
-        val c0 = Int.max (0, Real.floor (minC + eps))
-        val c1 = Int.min (sw, Real.ceil (maxC - eps))
-        val r0 = Int.max (0, Real.floor (minR + eps))
-        val r1 = Int.min (sh, Real.ceil (maxR - eps))
+        val swR = Real.fromInt sw
+        val shR = Real.fromInt sh
+        val () =
+          if not (isFiniteReal minC andalso isFiniteReal maxC
+                  andalso isFiniteReal minR andalso isFiniteReal maxR)
+             orelse maxC <= 0.0 orelse minC >= swR orelse maxR <= 0.0 orelse minR >= shR
+          then E.fail (E.InvalidGeometry, "crop: bbox does not overlap raster extent")
+          else ()
+        val c0 = if minC <= 0.0 then 0 else Real.floor (Real.min (swR, minC + eps))
+        val c1 = if maxC >= swR then sw else Real.ceil (Real.max (0.0, maxC - eps))
+        val r0 = if minR <= 0.0 then 0 else Real.floor (Real.min (shR, minR + eps))
+        val r1 = if maxR >= shR then sh else Real.ceil (Real.max (0.0, maxR - eps))
         val cw = c1 - c0
         val ch = r1 - r0
       in
@@ -869,14 +977,29 @@ struct
             | _ => r) rasters
           val bbs = List.map GR.bounds aligned
           val unionBox = List.foldl G.bboxUnion (hd bbs) (tl bbs)
-          val minPw = List.foldl (fn (r, m) =>
-            Real.min (m, Real.abs (#pixelWidth (GR.geotransform r))))
-            (Real.abs (#pixelWidth (GR.geotransform (hd aligned)))) (tl aligned)
-          val minPh = List.foldl (fn (r, m) =>
-            Real.min (m, Real.abs (#pixelHeight (GR.geotransform r))))
-            (Real.abs (#pixelHeight (GR.geotransform (hd aligned)))) (tl aligned)
-          val dw = Int.max (1, Real.ceil ((#maxX unionBox - #minX unionBox) / minPw))
-          val dh = Int.max (1, Real.ceil ((#maxY unionBox - #minY unionBox) / minPh))
+          fun rasterRes (r : GR.t) : real * real =
+            let val gt = GR.geotransform r in
+              (hypot2 (#pixelWidth gt, #rotY gt), hypot2 (#rotX gt, #pixelHeight gt))
+            end
+          val (pw0, ph0) = rasterRes (hd aligned)
+          val (minPw, minPh) = List.foldl (fn (r, (mpw, mph)) =>
+            let val (rw, rh) = rasterRes r in
+              (Real.min (mpw, rw), Real.min (mph, rh))
+            end) (pw0, ph0) (tl aligned)
+          val () =
+            if not (isFiniteReal minPw andalso isFiniteReal minPh) orelse minPw <= 0.0 orelse minPh <= 0.0 then
+              E.fail (E.InvalidGeometry, "mosaic: input rasters must have positive finite resolution")
+            else ()
+          val dwReal = (#maxX unionBox - #minX unionBox) / minPw
+          val dhReal = (#maxY unionBox - #minY unionBox) / minPh
+          val () =
+            if not (isFiniteReal dwReal andalso isFiniteReal dhReal)
+               orelse dwReal > Real.fromInt (#maxWidth GR.defaultLimits)
+               orelse dhReal > Real.fromInt (#maxHeight GR.defaultLimits)
+            then E.fail (E.LimitExceeded, "mosaic: output grid dimensions exceed limits")
+            else ()
+          val dw = Int.max (1, Real.ceil dwReal)
+          val dh = Int.max (1, Real.ceil dhReal)
           val _ = GR.checkDimensions (GR.defaultLimits, dw, dh, nb)
           val outGt = GR.northUpGeotransform {
             originX = #minX unionBox,
@@ -896,33 +1019,66 @@ struct
             in
               (bt, nd, Array.array (npix, nd))
             end)
+          val dwR = Real.fromInt dw
+          val dhR = Real.fromInt dh
           val _ = List.app (fn srcR =>
             let
-              val warped = warpToGrid {
-                src = srcR,
-                dstGrid = {width = dw, height = dh, geotransform = outGt, crs = targetCrs},
-                resample = resample,
-                dstBandType = NONE,
-                dstNoData = NONE,
-                gridProvider = NONE
-              }
+              val sb = GR.bounds srcR
+              val (cA, rA) = GR.worldToPixel outGt (#minX sb, #maxY sb)
+              val (cB, rB) = GR.worldToPixel outGt (#maxX sb, #minY sb)
+              val x0 = if cA <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (dwR, cA)) - 1)
+              val y0 = if rA <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (dhR, rA)) - 1)
+              val x1 = if cB >= dwR - 1.0 then dw else Int.min (dw, Real.ceil (Real.max (0.0, cB)) + 1)
+              val y1 = if rB >= dhR - 1.0 then dh else Int.min (dh, Real.ceil (Real.max (0.0, rB)) + 1)
+              val subW = x1 - x0
+              val subH = y1 - y0
             in
-              Vector.appi (fn (b, (_, _, outArr)) =>
+              if subW <= 0 orelse subH <= 0 then ()
+              else
                 let
-                  val wBand = GR.band (warped, b)
-                  val wNd = GR.noData (warped, b)
-                  fun loop i =
-                    if i >= npix then ()
-                    else
-                      let val v = readBandVal (wBand, i) in
-                        if not (GR.isNoDataValue (wNd, v)) andalso isFiniteReal v then
-                          Array.update (outArr, i, v)
-                        else ();
-                        loop (i + 1)
-                      end
+                  val (subOx, subOy) = GR.pixelToWorld outGt (Real.fromInt x0, Real.fromInt y0)
+                  val subGt = GR.northUpGeotransform {
+                    originX = subOx,
+                    originY = subOy,
+                    pixelWidth = minPw,
+                    pixelHeightAbs = minPh
+                  }
+                  val warped = warpToGrid {
+                    src = srcR,
+                    dstGrid = {width = subW, height = subH, geotransform = subGt, crs = targetCrs},
+                    resample = resample,
+                    dstBandType = NONE,
+                    dstNoData = NONE,
+                    gridProvider = NONE
+                  }
                 in
-                  loop 0
-                end) outBandsArr
+                  Vector.appi (fn (b, (_, _, outArr)) =>
+                    let
+                      val wBand = GR.band (warped, b)
+                      val wNd = GR.noData (warped, b)
+                      fun rLoop ry =
+                        if ry >= subH then ()
+                        else
+                          let
+                            val dstRow = (y0 + ry) * dw + x0
+                            val srcRow = ry * subW
+                            fun cLoop cx =
+                              if cx >= subW then ()
+                              else
+                                let val v = readBandVal (wBand, srcRow + cx) in
+                                  if not (GR.isNoDataValue (wNd, v)) andalso isFiniteReal v then
+                                    Array.update (outArr, dstRow + cx, v)
+                                  else ();
+                                  cLoop (cx + 1)
+                                end
+                          in
+                            cLoop 0;
+                            rLoop (ry + 1)
+                          end
+                    in
+                      rLoop 0
+                    end) outBandsArr
+                end
             end) aligned
           val outBands = Vector.map (fn (bt, _, arr) => packBand (bt, arr)) outBandsArr
           val outMeta = Vector.tabulate (nb, fn b =>
@@ -963,14 +1119,15 @@ struct
         let
           val ow = Int.max (1, sw div f)
           val oh = Int.max (1, sh div f)
-          val rf = Real.fromInt f
+          val sx = Real.fromInt sw / Real.fromInt ow
+          val sy = Real.fromInt sh / Real.fromInt oh
           val ogt : GR.geotransform = {
             originX = #originX sgt,
-            pixelWidth = #pixelWidth sgt * rf,
-            rotX = #rotX sgt * rf,
+            pixelWidth = #pixelWidth sgt * sx,
+            rotX = #rotX sgt * sy,
             originY = #originY sgt,
-            rotY = #rotY sgt * rf,
-            pixelHeight = #pixelHeight sgt * rf
+            rotY = #rotY sgt * sx,
+            pixelHeight = #pixelHeight sgt * sy
           }
         in
           warpToGrid {

@@ -1,0 +1,40 @@
+--- a/src/basemath/hgm.c
++++ b/src/basemath/hgm.c
+@@ -1168,7 +1168,6 @@
+ {
+   GEN C = hgm_get_CYCLOE(hgm);
+   if (!v) pari_err_BUG("hgmeulerfactor [incorrect t in eulfactame]");
+-  if (hgm_get_SWAP(hgm)) v = -v;
+   return gel(C, (v < 0)? 2: 1);
+ }
+ static long
+@@ -1518,6 +1517,7 @@
+   H = zx_to_ZX(hgm_get_HODGE(hgm));
+   TT = hgm_get_TT(hgm); DEG = hgm_get_DEG(hgm);
+   WT = hgm_get_WT(hgm); M = hgm_get_MVALUE(hgm);
++  if (hgm_get_SWAP(hgm)) M = ginv(M);
+   return gc_GEN(av, mkvec4(utoipos(DEG), utoi(WT),
+                                  mkvec2(H,stoi(TT)), M));
+ }
+@@ -2186,6 +2186,13 @@
+ {
+   pari_sp av = avma;
+   if (!checkhgm(hgm)) pari_err_TYPE("lfunhgm", hgm);
++  if (hgm_get_SWAP(hgm))
++  {
++    hgm = shallowcopy(hgm);
++    gel(hgm, 12) = leafcopy(gel(hgm, 12));
++    gel(hgm, 12)[3] = 0;
++    t = ginv(t);
++  }
+   return gc_GEN(av, lfunhgm_i(hgm, t, hint, bit));
+ }
+ 
+@@ -2211,6 +2218,7 @@
+   if (!checkhgm(hgm)) pari_err_TYPE("hgmcoefs", hgm);
+   if (typ(t) == t_VEC && lg(t) == 3) { bad = gel(t,2); t = gel(t,1); }
+   if (!is_rational_t(typ(t))) pari_err_TYPE("hgmcoefs",t);
++  if (hgm_get_SWAP(hgm)) t = ginv(t);
+   worker = snm_closure(is_entry("_dirhgm_worker"), mkvec2(hgm, t));
+   return pardireuler(worker, gen_2, stoi(n), NULL, bad);
+ }

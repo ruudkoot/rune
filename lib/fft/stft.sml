@@ -839,6 +839,7 @@ struct
       nBins : int,
       leftPad : int,
       rightDiscard : int,
+      holdBack : int,
       olaCap : int,
       nolaTol : real,
       winVec : RealVector.vector,
@@ -847,8 +848,8 @@ struct
       denomRing : RealArray.array,
       specBuf : RealArray.array,
       timeBuf : RealArray.array,
-      writeBase : int ref,
-      discardLeft : int ref,
+      nextEmit : IntInf.int ref,
+      nextClear : IntInf.int ref,
       framesSeen : IntInf.int ref
     }
 
@@ -905,7 +906,14 @@ struct
                                                #window opts, #windowSym opts, false)
         val nBins = if onesided then nFft div 2 + 1 else nFft
         val leftPad = if center then nFft div 2 else 0
-        val ringCap = 2 * nFft + hop
+        val ringCapInf =
+          IntInf.+ (IntInf.* (IntInf.fromInt 2, IntInf.fromInt nFft), IntInf.fromInt hop)
+        val () =
+          if IntInf.> (IntInf.* (IntInf.fromInt 8, ringCapInf), #maxPlanBytes lim) then
+            FftError.fail (FftError.LimitExceeded, ctx,
+              "streaming analyzer ring buffer exceeds maxPlanBytes")
+          else ()
+        val ringCap = checkCountAndRealsLim (ctx, lim, ringCapInf, 1)
         val eng = makeEngine (lim, nFft, onesided)
         val st = Analyzer {
           opts = opts,
@@ -1262,8 +1270,8 @@ struct
         zeroReals (#denomRing st, 0, #olaCap st);
         zeroReals (#specBuf st, 0, 2 * (#nBins st));
         zeroReals (#timeBuf st, 0, #nFft st);
-        #writeBase st := 0;
-        #discardLeft st := #leftPad st;
+        #nextEmit st := IntInf.fromInt (#leftPad st);
+        #nextClear st := IntInf.fromInt 0;
         #framesSeen st := IntInf.fromInt 0
       )
 
@@ -1291,7 +1299,16 @@ struct
                  "window does not satisfy NOLA condition for hopLength " ^ Int.toString hop)
         val nBins = if onesided then nFft div 2 + 1 else nFft
         val leftPad = if center then nFft div 2 else 0
-        val olaCap = nFft + hop
+        val rightDiscard = leftPad
+        val holdBack = if center then Int.max (0, rightDiscard - (nFft - hop)) else 0
+        val olaCapInf =
+          IntInf.+ (IntInf.+ (IntInf.fromInt nFft, IntInf.fromInt hop), IntInf.fromInt holdBack)
+        val () =
+          if IntInf.> (IntInf.* (IntInf.fromInt 16, olaCapInf), #maxPlanBytes lim) then
+            FftError.fail (FftError.LimitExceeded, ctx,
+              "streaming synthesizer overlap-add buffer exceeds maxPlanBytes")
+          else ()
+        val olaCap = checkCountAndRealsLim (ctx, lim, olaCapInf, 1)
         val eng = makeEngine (lim, nFft, onesided)
       in
         Synthesizer {
@@ -1300,7 +1317,8 @@ struct
           hop = hop,
           nBins = nBins,
           leftPad = leftPad,
-          rightDiscard = leftPad,
+          rightDiscard = rightDiscard,
+          holdBack = holdBack,
           olaCap = olaCap,
           nolaTol = nolaTol,
           winVec = winVec,
@@ -1309,8 +1327,8 @@ struct
           denomRing = RealArray.array (olaCap, 0.0),
           specBuf = RealArray.array (2 * nBins, 0.0),
           timeBuf = RealArray.array (nFft, 0.0),
-          writeBase = ref 0,
-          discardLeft = ref leftPad,
+          nextEmit = ref (IntInf.fromInt leftPad),
+          nextClear = ref (IntInf.fromInt 0),
           framesSeen = ref (IntInf.fromInt 0)
         }
       end
@@ -1337,6 +1355,8 @@ struct
           let
             val nFft = #nFft st
             val hop = #hop st
+            val hopInf = IntInf.fromInt hop
+            val holdBackInf = IntInf.fromInt (#holdBack st)
             val cap = #olaCap st
             val nolaTol = #nolaTol st
             val winVec = #winVec st
@@ -1345,13 +1365,31 @@ struct
             val specBuf = #specBuf st
             val timeBuf = #timeBuf st
             val lim = #limits (#opts st)
-            val totalFinInf = IntInf.* (IntInf.fromInt kFrames, IntInf.fromInt hop)
-            val dropInf = IntInf.min (totalFinInf, IntInf.fromInt (!(#discardLeft st)))
-            val emitInf = IntInf.- (totalFinInf, dropInf)
+            val f0 = !(#framesSeen st)
+            val e0 = !(#nextEmit st)
+            val finalSafeEnd =
+              IntInf.- (IntInf.* (IntInf.+ (f0, IntInf.fromInt kFrames), hopInf), holdBackInf)
+            val e1 = IntInf.max (e0, finalSafeEnd)
+            val emitInf = IntInf.- (e1, e0)
             val emitCount = checkCountAndRealsLim (ctx, lim, emitInf, 1)
             val zVec = Tensor.toComplex128RealVector frames
             val outArr = RealArray.array (emitCount, 0.0)
             val outPos = ref 0
+
+            fun clearUpTo (target : IntInf.int) : unit =
+              let
+                fun lp cur =
+                  if IntInf.>= (cur, target) then #nextClear st := cur
+                  else
+                    let val slot = ringSlot (cur, cap)
+                    in
+                      RealArray.update (olaRing, slot, 0.0);
+                      RealArray.update (denomRing, slot, 0.0);
+                      lp (IntInf.+ (cur, IntInf.fromInt 1))
+                    end
+              in
+                lp (!(#nextClear st))
+              end
 
             fun frameLoop m =
               if m >= kFrames then ()
@@ -1368,7 +1406,9 @@ struct
                       end
                   val () = load 0
                   val () = runInverseFrame (#eng st, nFft, specBuf, timeBuf)
-                  val wb = !(#writeBase st)
+                  val curFrames = !(#framesSeen st)
+                  val baseInf = IntInf.* (curFrames, hopInf)
+                  val wb = ringSlot (baseInf, cap)
                   fun addSamples k =
                     if k >= nFft then ()
                     else
@@ -1382,30 +1422,29 @@ struct
                         addSamples (k + 1)
                       end
                   val () = addSamples 0
-                  fun drainHop j =
-                    if j >= hop then ()
+                  val nextFrames = IntInf.+ (curFrames, IntInf.fromInt 1)
+                  val () = #framesSeen st := nextFrames
+                  val safeEnd = IntInf.- (IntInf.* (nextFrames, hopInf), holdBackInf)
+                  val () = clearUpTo (IntInf.min (!(#nextEmit st), safeEnd))
+                  fun drainEmit cur =
+                    if IntInf.>= (cur, safeEnd) then
+                      #nextEmit st := cur
                     else
                       let
-                        val slot = (wb + j) mod cap
-                        val dl = !(#discardLeft st)
+                        val slot = ringSlot (cur, cap)
+                        val d = RealArray.sub (denomRing, slot)
+                        val y = if d > nolaTol then RealArray.sub (olaRing, slot) / d else 0.0
+                        val nextCur = IntInf.+ (cur, IntInf.fromInt 1)
                       in
-                        if dl > 0 then #discardLeft st := dl - 1
-                        else
-                          let
-                            val d = RealArray.sub (denomRing, slot)
-                            val y = if d > nolaTol then RealArray.sub (olaRing, slot) / d else 0.0
-                          in
-                            RealArray.update (outArr, !outPos, y);
-                            outPos := !outPos + 1
-                          end;
+                        RealArray.update (outArr, !outPos, y);
+                        outPos := !outPos + 1;
                         RealArray.update (olaRing, slot, 0.0);
                         RealArray.update (denomRing, slot, 0.0);
-                        drainHop (j + 1)
+                        if IntInf.> (nextCur, !(#nextClear st)) then #nextClear st := nextCur else ();
+                        drainEmit nextCur
                       end
-                  val () = drainHop 0
+                  val () = drainEmit (!(#nextEmit st))
                 in
-                  #writeBase st := (wb + hop) mod cap;
-                  #framesSeen st := IntInf.+ (!(#framesSeen st), IntInf.fromInt 1);
                   frameLoop (m + 1)
                 end
             val () = frameLoop 0
@@ -1415,37 +1454,44 @@ struct
       end
 
     fun flushSynthesize (sy as Synthesizer st) : Tensor.f64 =
-      if IntInf.<= (!(#framesSeen st), IntInf.fromInt 0) then (
-        resetSynthesizer sy;
-        Tensor.zeros TensorDtype.f64 [0]
-      ) else
-        let
-          val rem = #nFft st - #hop st
-          val dl = !(#discardLeft st)
-          val rd = #rightDiscard st
-          val emitCount = Int.max (0, rem - dl - rd)
-          val cap = #olaCap st
-          val wb = !(#writeBase st)
-          val nolaTol = #nolaTol st
-          val olaRing = #olaRing st
-          val denomRing = #denomRing st
-          val outArr = RealArray.array (emitCount, 0.0)
-          fun drain i =
-            if i >= emitCount then ()
-            else
-              let
-                val slot = (wb + dl + i) mod cap
-                val d = RealArray.sub (denomRing, slot)
-                val y = if d > nolaTol then RealArray.sub (olaRing, slot) / d else 0.0
-              in
-                RealArray.update (outArr, i, y);
-                drain (i + 1)
-              end
-          val () = drain 0
-          val () = resetSynthesizer sy
-        in
-          Tensor.fromRealVector ([emitCount], RealArray.vector outArr)
-        end
+      let
+        val framesSeen = !(#framesSeen st)
+      in
+        if IntInf.<= (framesSeen, IntInf.fromInt 0) then (
+          resetSynthesizer sy;
+          Tensor.zeros TensorDtype.f64 [0]
+        ) else
+          let
+            val nFftInf = IntInf.fromInt (#nFft st)
+            val hopInf = IntInf.fromInt (#hop st)
+            val expectedLen = IntInf.+ (nFftInf, IntInf.* (IntInf.- (framesSeen, IntInf.fromInt 1), hopInf))
+            val targetEnd = IntInf.- (expectedLen, IntInf.fromInt (#rightDiscard st))
+            val startEmit = !(#nextEmit st)
+            val emitInf = IntInf.max (IntInf.fromInt 0, IntInf.- (targetEnd, startEmit))
+            val emitCount =
+              checkCountAndRealsLim ("Stft.StftStream.flushSynthesize", #limits (#opts st), emitInf, 1)
+            val cap = #olaCap st
+            val nolaTol = #nolaTol st
+            val olaRing = #olaRing st
+            val denomRing = #denomRing st
+            val outArr = RealArray.array (emitCount, 0.0)
+            fun drain i =
+              if i >= emitCount then ()
+              else
+                let
+                  val slot = ringSlot (IntInf.+ (startEmit, IntInf.fromInt i), cap)
+                  val d = RealArray.sub (denomRing, slot)
+                  val y = if d > nolaTol then RealArray.sub (olaRing, slot) / d else 0.0
+                in
+                  RealArray.update (outArr, i, y);
+                  drain (i + 1)
+                end
+            val () = drain 0
+            val () = resetSynthesizer sy
+          in
+            Tensor.fromRealVector ([emitCount], RealArray.vector outArr)
+          end
+      end
   end
 
   (* ---- Fast Griffin-Lim Phase Reconstruction ---- *)
@@ -1768,7 +1814,8 @@ struct
                         val nrm = Special.hypot (rr, ri)
                         val mTarget = RealVector.sub (magVec, magBase + i)
                         val (nr, ni) =
-                          if nrm > 1.0e~16 then (mTarget * (rr / nrm), mTarget * (ri / nrm))
+                          if Real.== (mTarget, 0.0) then (0.0, 0.0)
+                          else if nrm > 1.0e~300 then (mTarget * (rr / nrm), mTarget * (ri / nrm))
                           else (mTarget, 0.0)
                       in
                         RealArray.update (angles, i2, nr);
@@ -2252,7 +2299,7 @@ struct
         else if #binsPerOctave opts <= 0 then
           FftError.fail (FftError.InvalidArgument, ctx, "binsPerOctave must be positive")
         else ()
-      val n = #nBins opts
+      val n = checkCountAndRealsLim (ctx, #limits opts, IntInf.fromInt (#nBins opts), 1)
       val bpo = Real.fromInt (#binsPerOctave opts)
       val fmin = #fmin opts
       val vec = RealVector.tabulate (n, fn k => fmin * Math.pow (2.0, Real.fromInt k / bpo))
@@ -3238,6 +3285,17 @@ struct
         else if order >= width then
           FftError.fail (FftError.InvalidArgument, ctx,
             "order (" ^ Int.toString order ^ ") must be < width (" ^ Int.toString width ^ ")")
+        else if not (Real.isFinite (factorialReal order)) then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "order (" ^ Int.toString order ^ ") exceeds finite floating-point factorial range")
+        else ()
+      val pInf = IntInf.fromInt (order + 1)
+      val workElemsInf = IntInf.* (IntInf.fromInt width, pInf)
+      val _ = checkCountAndRealsLim (ctx, FftError.defaultLimits, workElemsInf, 1)
+      val () =
+        if IntInf.> (IntInf.* (IntInf.fromInt 8, workElemsInf), #maxPlanBytes FftError.defaultLimits) then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "Savitzky-Golay Vandermonde matrix exceeds maxPlanBytes")
         else ()
       val ax = FftUtil.normalizeAxis (ctx, rk, #axis opts)
       val shp = Tensor.shape feat

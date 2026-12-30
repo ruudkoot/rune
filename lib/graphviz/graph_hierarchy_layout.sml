@@ -232,6 +232,19 @@ struct
      then GraphError.fail (GraphError.InvalidArgument, "GraphHierarchyLayout: invalid defaultNodeSize")
      else ())
 
+  fun safeRealCompare (a : real, b : real) : order =
+    if Real.isNan a then (if Real.isNan b then EQUAL else GREATER)
+    else if Real.isNan b then LESS
+    else Real.compare (a, b)
+
+  fun mapi (f : int * 'a -> 'b) (xs : 'a list) : 'b list =
+    let
+      fun go (_ : int, [] : 'a list, acc : 'b list) : 'b list = List.rev acc
+        | go (i : int, y :: ys, acc) = go (i + 1, ys, f (i, y) :: acc)
+    in
+      go (0, xs, [])
+    end
+
   fun sanitizeWeight (w : real) : real =
     if Real.isFinite w andalso w > 0.0 then w else 0.0
 
@@ -263,7 +276,7 @@ struct
       : (int * G.box) list * G.size =
     let
       val sorted = ListSort.sort (fn ((i1, w1, h1), (i2, w2, h2)) =>
-        case Real.compare (Real.max (w2, h2), Real.max (w1, h1)) of
+        case safeRealCompare (Real.max (w2, h2), Real.max (w1, h1)) of
           EQUAL => Int.compare (i1, i2)
         | ord => ord) items
       (* Skyline segments: (xStart, width, yTop) sorted ascending by xStart *)
@@ -290,7 +303,7 @@ struct
             end
           val chopped = List.concat (List.map splitSeg segs)
           val added = (xL, xR - xL, yTop) :: chopped
-          val sortedSegs = ListSort.sort (fn ((a, _, _), (b, _, _)) => Real.compare (a, b)) added
+          val sortedSegs = ListSort.sort (fn ((a, _, _), (b, _, _)) => safeRealCompare (a, b)) added
           fun merge [] = []
             | merge [s] = [s]
             | merge ((x1, w1, y1) :: (rest as ((x2, w2, y2) :: tl))) =
@@ -346,11 +359,19 @@ struct
   fun packGuillotine (gap : real, maxWidth : real, items : (int * real * real) list)
       : (int * G.box) list * G.size =
     let
+      val maxDim = List.foldl (fn ((_, w, h), m) => Real.max (m, Real.max (w, h))) 1.0 items
+      val invMax = if maxDim > 0.0 andalso Real.isFinite maxDim then 1.0 / maxDim else 1.0
       val sorted = ListSort.sort (fn ((i1, w1, h1), (i2, w2, h2)) =>
-        case Real.compare (w2 * h2, w1 * h1) of
+        case safeRealCompare ((w2 * invMax) * (h2 * invMax), (w1 * invMax) * (h1 * invMax)) of
           EQUAL => Int.compare (i1, i2)
         | ord => ord) items
-      val freeRef = ref [{minX = 0.0, minY = 0.0, maxX = maxWidth, maxY = 1.0e9}]
+      val sumH = List.foldl (fn ((_, _, h), s) => s + h + gap) 0.0 items
+      val initMaxY =
+        if Real.isFinite sumH andalso sumH > 0.0 then
+          let val cap = 2.0 * sumH + 1.0
+          in if Real.isFinite cap then Real.max (1.0e9, cap) else 1.0e9 end
+        else 1.0e9
+      val freeRef = ref [{minX = 0.0, minY = 0.0, maxX = maxWidth, maxY = initMaxY}]
 
       fun findBest (pw, ph, rects) =
         let
@@ -461,9 +482,16 @@ struct
               (id, #width s, #height s)
             end) rects
           val maxW = List.foldl (fn ((_, w, _), mx) => Real.max (mx, w + gapPt)) 0.0 items
+          val maxDim = List.foldl (fn ((_, w, h), mx) => Real.max (mx, Real.max (w + gapPt, h + gapPt))) 1.0 items
+          val invD = if maxDim > 0.0 andalso Real.isFinite maxDim then 1.0 / maxDim else 1.0
           val sumW = List.foldl (fn ((_, w, _), sm) => sm + w + gapPt) 0.0 items
-          val totArea = List.foldl (fn ((_, w, h), sm) => sm + (w + gapPt) * (h + gapPt)) 0.0 items
-          val idealW = Real.max (maxW, Math.sqrt (Real.max (1.0, totArea * targetAspect)))
+          val scaledArea = List.foldl (fn ((_, w, h), sm) =>
+            sm + ((w + gapPt) * invD) * ((h + gapPt) * invD)) 0.0 items
+          val idealW0 = Math.sqrt (Real.max (1.0e~12, scaledArea * targetAspect)) * maxDim
+          val idealW =
+            if Real.isFinite idealW0 then Real.max (maxW, idealW0)
+            else Real.max (maxW, 1.0)
+          val totArea = scaledArea * maxDim * maxDim
         in
           case strategy of
             PackSkyline => packSkyline (gapPt, idealW, items)
@@ -472,14 +500,22 @@ struct
               let
                 val numTrials = 10
                 val lo = maxW
-                val hi = Real.max (maxW, Real.min (sumW, idealW * 2.2))
+                val hi0 = Real.max (maxW, Real.min (sumW, idealW * 2.2))
+                val hi = if Real.isFinite hi0 then hi0 else lo
                 fun score (sz : G.size) =
                   let
                     val w = Real.max (1.0e~6, #width sz)
                     val h = Real.max (1.0e~6, #height sz)
                     val asp = w / h
-                    val aspErr = Real.abs (Math.ln (asp / targetAspect))
-                    val waste = 1.0 - (totArea / Real.max (1.0e~6, (w + gapPt) * (h + gapPt)))
+                    val aspErr =
+                      if Real.isFinite asp andalso asp > 0.0 then Real.abs (Math.ln (asp / targetAspect))
+                      else 1.0e6
+                    val boxAreaScaled = ((w + gapPt) * invD) * ((h + gapPt) * invD)
+                    val waste =
+                      if Real.isFinite boxAreaScaled andalso boxAreaScaled > 1.0e~12 then
+                        1.0 - (scaledArea / boxAreaScaled)
+                      else 1.0
+                    val _ = totArea
                   in
                     aspErr + 0.35 * Real.max (0.0, waste)
                   end
@@ -488,7 +524,10 @@ struct
                   else
                     let
                       val frac = Real.fromInt k / Real.fromInt numTrials
-                      val candW = lo + frac * (hi - lo)
+                      val span = hi - lo
+                      val candW =
+                        if Real.isFinite span andalso span > 0.0 then lo + frac * span
+                        else lo
                       val res as (_, sz) = packSkyline (gapPt, candW, items)
                       val sc = score sz
                     in
@@ -511,7 +550,7 @@ struct
           case #bounds lay of
             G.EmptyBox => NONE
           | G.Box b => SOME (idx, lay, b))
-          (List.tabulate (List.length lays, fn i => (i, List.nth (lays, i))))
+          (mapi (fn pair => pair) lays)
     in
       if List.null nonEmpty then GraphGeom.emptyLayout
       else
@@ -520,12 +559,10 @@ struct
             (idx, {width = Real.max (1.0, #maxX b - #minX b),
                    height = Real.max (1.0, #maxY b - #minY b)})) nonEmpty
           val (placed, _) = packRects strategy cfg rects
+          val placedMap = List.foldl (fn ((i, pb), m) => IntMap.insert (m, i, pb)) IntMap.empty placed
           fun shiftOne (idx, lay, b : G.box) =
             let
-              val dstB =
-                case List.find (fn (i, _) => i = idx) placed of
-                  SOME (_, pb) => pb
-                | NONE => b
+              val dstB = Option.getOpt (IntMap.find (placedMap, idx), b)
               val dx = #minX dstB - #minX b
               val dy = #minY dstB - #minY b
             in
@@ -567,51 +604,113 @@ struct
   fun buildHierarchyTree (opts : options, h : GraphHierarchy.t) : tree_node * int =
     let
       val cCount = GraphHierarchy.clusterCount h
+      val nCount = GraphHierarchy.nodeCount h
+      val isScaleInv =
+        case #mode opts of
+          TreemapSquarified => true
+        | TreemapStrip => true
+        | TreemapSliceAndDice => true
+        | PartitionSunburst => true
+        | PartitionIcicle => true
+        | _ => false
+      val wScale =
+        if not isScaleInv then 1.0
+        else
+          let
+            fun scanN (u, mx) =
+              if u >= nCount then mx
+              else scanN (u + 1, Real.max (mx, sanitizeWeight (#nodeWeight opts u)))
+            val mx1 = scanN (0, 0.0)
+            val mx2 =
+              case #clusterWeight opts of
+                NONE => mx1
+              | SOME wf =>
+                  let
+                    fun scanC (c, mx) =
+                      if c >= cCount then mx
+                      else scanC (c + 1, Real.max (mx, sanitizeWeight (wf c)))
+                  in scanC (0, mx1) end
+          in
+            if mx2 > 1.0e100 orelse (mx2 > 0.0 andalso mx2 < 1.0e~100) then 1.0 / mx2
+            else 1.0
+          end
+      fun scaledW (w : real) : real = sanitizeWeight w * wScale
       val maxD = ref 0
+      val visited = Array.array (cCount, false)
 
-      fun buildCluster (c : GraphHierarchy.cluster_id, d : int) : tree_node =
-        let
-          val () = if d > !maxD then maxD := d else ()
-          val subClusters = GraphHierarchy.children (h, c)
-          val dNodes = GraphHierarchy.directNodes (h, c)
-          val subTrees = List.map (fn sc => buildCluster (sc, d + 1)) subClusters
-          val rawNodeW = List.map (fn u => (u, sanitizeWeight (#nodeWeight opts u))) dNodes
-          val sumNodeW = List.foldl (fn ((_, w), acc) => acc + w) 0.0 rawNodeW
-          val nodeTrees =
-            if List.null dNodes then []
+      datatype build_frame =
+          EnterCluster of GraphHierarchy.cluster_id * int
+        | ExitCluster of GraphHierarchy.cluster_id * int * int * bool
+
+      fun popN (0, stk, acc) = (acc, stk)
+        | popN (k, x :: xs, acc) = popN (k - 1, xs, x :: acc)
+        | popN (_, [], acc) = (acc, [])
+
+      fun loop ([], res :: _) = res
+        | loop ([], []) =
+            TN {kind = ClusterItem (GraphHierarchy.root h), depth = 0, weight = 1.0, children = []}
+        | loop (EnterCluster (c, d) :: frames, results) =
+            if c < 0 orelse c >= cCount then
+              GraphError.fail (GraphError.InvalidArgument, "GraphHierarchyLayout: cluster id out of range")
+            else if Array.sub (visited, c) then
+              GraphError.fail (GraphError.InvalidArgument, "GraphHierarchyLayout: cyclic cluster hierarchy")
             else
               let
-                val dChild = d + 1
-                val () = if dChild > !maxD then maxD := dChild else ()
-                val scale =
-                  case (#clusterWeight opts, subClusters) of
-                    (SOME wf, []) =>
-                      let val cw = sanitizeWeight (wf c)
-                      in if sumNodeW > 0.0 then cw / sumNodeW else 0.0 end
-                  | _ => 1.0
+                val () = Array.update (visited, c, true)
+                val () = if d > !maxD then maxD := d else ()
+                val subClusters = GraphHierarchy.children (h, c)
+                val hasSub = not (List.null subClusters)
+                val subFrames = List.map (fn sc => EnterCluster (sc, d + 1)) subClusters
               in
-                List.map (fn (u, w) =>
-                  let val wu = if sumNodeW > 0.0 then w * scale
-                               else (case (#clusterWeight opts, subClusters) of
-                                       (SOME wf, []) => sanitizeWeight (wf c) / Real.fromInt (List.length dNodes)
-                                     | _ => 1.0)
-                  in TN {kind = LeafNodeItem u, depth = dChild, weight = wu, children = []} end)
-                  rawNodeW
+                loop (subFrames @ (ExitCluster (c, d, List.length subClusters, hasSub) :: frames), results)
               end
-          val allCh = subTrees @ nodeTrees
-          val sumChW = List.foldl (fn (TN ch, acc) => acc + #weight ch) 0.0 allCh
-          val wFinal =
-            if List.null allCh then
-              case #clusterWeight opts of
-                SOME wf => sanitizeWeight (wf c)
-              | NONE => 1.0
-            else sumChW
-        in
-          TN {kind = ClusterItem c, depth = d, weight = wFinal, children = allCh}
-        end
-      val _ = cCount
+        | loop (ExitCluster (c, d, numSub, hasSub) :: frames, results) =
+            let
+              val (subTrees, results') = popN (numSub, results, [])
+              val dNodes = GraphHierarchy.directNodes (h, c)
+              val rawNodeW = List.map (fn u => (u, scaledW (#nodeWeight opts u))) dNodes
+              val sumNodeW = List.foldl (fn ((_, w), acc) => acc + w) 0.0 rawNodeW
+              val nodeTrees =
+                if List.null dNodes then []
+                else
+                  let
+                    val dChild = d + 1
+                    val () = if dChild > !maxD then maxD := dChild else ()
+                    val nDNodes = Real.fromInt (List.length dNodes)
+                    val scale =
+                      case (#clusterWeight opts, hasSub) of
+                        (SOME wf, false) =>
+                          let val cw = scaledW (wf c)
+                          in if sumNodeW > 0.0 then cw / sumNodeW else 0.0 end
+                      | _ => 1.0
+                  in
+                    List.map (fn (u, w) =>
+                      let
+                        val wu =
+                          if sumNodeW > 0.0 then w * scale
+                          else (case (#clusterWeight opts, hasSub) of
+                                  (SOME wf, false) => scaledW (wf c) / nDNodes
+                                | _ => 1.0 * wScale)
+                        val wuSafe = if Real.isFinite wu andalso wu >= 0.0 then wu else 0.0
+                      in
+                        TN {kind = LeafNodeItem u, depth = dChild, weight = wuSafe, children = []}
+                      end) rawNodeW
+                  end
+              val allCh = subTrees @ nodeTrees
+              val sumChW = List.foldl (fn (TN ch, acc) => acc + #weight ch) 0.0 allCh
+              val wFinal0 =
+                if List.null allCh then
+                  case #clusterWeight opts of
+                    SOME wf => scaledW (wf c)
+                  | NONE => 1.0 * wScale
+                else sumChW
+              val wFinal = if Real.isFinite wFinal0 andalso wFinal0 >= 0.0 then wFinal0 else 1.0
+              val tn = TN {kind = ClusterItem c, depth = d, weight = wFinal, children = allCh}
+            in
+              loop (frames, tn :: results')
+            end
     in
-      (buildCluster (GraphHierarchy.root h, 0), !maxD)
+      (loop ([EnterCluster (GraphHierarchy.root h, 0)], []), !maxD)
     end
 
   (* ---- Treemap subdivision algorithms ---- *)
@@ -623,14 +722,16 @@ struct
         val s = List.foldl op+ 0.0 areas
         val rMax = List.foldl Real.max 0.0 areas
         val rMin = List.foldl Real.min Real.posInf areas
+        val thick = s / sideLen
       in
-        if s <= 1.0e~12 orelse rMin <= 1.0e~12 then Real.posInf
+        if not (Real.isFinite thick) orelse thick <= 1.0e~12 orelse rMin <= 1.0e~12 then Real.posInf
         else
           let
-            val w2 = sideLen * sideLen
-            val s2 = s * s
+            val maxLen = rMax / thick
+            val minLen = rMin / thick
+            val asp = Real.max (maxLen / thick, thick / minLen)
           in
-            Real.max ((w2 * rMax) / s2, s2 / (w2 * rMin))
+            if Real.isFinite asp then asp else Real.posInf
           end
       end
 
@@ -641,15 +742,20 @@ struct
         val s = List.foldl op+ 0.0 areas
         val thick = s / stripLen
       in
-        if thick <= 1.0e~12 then Real.posInf
+        if not (Real.isFinite thick) orelse thick <= 1.0e~12 then Real.posInf
         else
           let
-            val sumAsp = List.foldl (fn (a, acc) =>
-              let val len = a / thick
-                  val asp = if len > thick then len / thick else thick / len
-              in acc + asp end) 0.0 areas
+            val (sumAsp, cnt) = List.foldl (fn (a, (acc, k)) =>
+              let
+                val len = a / thick
+                val asp =
+                  if len <= 1.0e~12 then Real.posInf
+                  else if len > thick then len / thick
+                  else thick / len
+              in (acc + asp, k + 1) end) (0.0, 0) areas
+            val mean = sumAsp / Real.fromInt (Int.max (1, cnt))
           in
-            sumAsp / Real.fromInt (List.length areas)
+            if Real.isFinite mean then mean else Real.posInf
           end
       end
 
@@ -664,35 +770,35 @@ struct
         (* Stack along vertical left strip of width rowArea / h *)
         let
           val stripW = if h > 1.0e~9 then Real.min (w, rowArea / h) else 0.0
-          fun place ([], _) = []
-            | place ((nd, a) :: rest, curY) =
+          fun place ([], _, acc) = List.rev acc
+            | place ((nd, a) :: rest, curY, acc) =
                 let
                   val itemH = if stripW > 1.0e~9 then a / stripW else 0.0
                   val nextY = Real.min (#maxY b, curY + itemH)
                   val box = {minX = #minX b, minY = curY, maxX = #minX b + stripW, maxY = nextY}
                 in
-                  (nd, box) :: place (rest, nextY)
+                  place (rest, nextY, (nd, box) :: acc)
                 end
           val rem = {minX = #minX b + stripW, minY = #minY b, maxX = #maxX b, maxY = #maxY b}
         in
-          (place (rowItems, #minY b), rem)
+          (place (rowItems, #minY b, []), rem)
         end
       else
         (* Stack along horizontal top strip of height rowArea / w *)
         let
           val stripH = if w > 1.0e~9 then Real.min (h, rowArea / w) else 0.0
-          fun place ([], _) = []
-            | place ((nd, a) :: rest, curX) =
+          fun place ([], _, acc) = List.rev acc
+            | place ((nd, a) :: rest, curX, acc) =
                 let
                   val itemW = if stripH > 1.0e~9 then a / stripH else 0.0
                   val nextX = Real.min (#maxX b, curX + itemW)
                   val box = {minX = curX, minY = #minY b, maxX = nextX, maxY = #minY b + stripH}
                 in
-                  (nd, box) :: place (rest, nextX)
+                  place (rest, nextX, (nd, box) :: acc)
                 end
           val rem = {minX = #minX b, minY = #minY b + stripH, maxX = #maxX b, maxY = #maxY b}
         in
-          (place (rowItems, #minX b), rem)
+          (place (rowItems, #minX b, []), rem)
         end
     end
 
@@ -704,24 +810,30 @@ struct
         val b = normalizeBox rect
         val bw = Real.max (0.0, #maxX b - #minX b)
         val bh = Real.max (0.0, #maxY b - #minY b)
-        val totalArea = bw * bh
-        val rawWs = List.map (fn TN ch => #weight ch) children
-        val sumW = List.foldl op+ 0.0 rawWs
-        val posCount = List.length (List.filter (fn w => w > 0.0) rawWs)
+        val totalArea0 = bw * bh
+        val totalArea = if Real.isFinite totalArea0 then totalArea0 else 0.0
+        val maxW = List.foldl (fn (TN ch, mx) => Real.max (mx, #weight ch)) 0.0 children
         val itemAreas =
-          if sumW > 0.0 then
-            List.map (fn ch as TN r => (ch, totalArea * (#weight r / sumW))) children
+          if maxW > 0.0 andalso Real.isFinite maxW then
+            let
+              val sumNorm = List.foldl (fn (TN ch, acc) => acc + (#weight ch / maxW)) 0.0 children
+            in
+              if sumNorm > 0.0 andalso Real.isFinite sumNorm then
+                List.map (fn ch as TN r => (ch, totalArea * ((#weight r / maxW) / sumNorm))) children
+              else
+                let val uArea = totalArea / Real.fromInt (List.length children)
+                in List.map (fn ch => (ch, uArea)) children end
+            end
           else
             let val uArea = totalArea / Real.fromInt (List.length children)
             in List.map (fn ch => (ch, uArea)) children end
-        val _ = posCount
       in
         case mode of
           TreemapSliceAndDice =>
             let
               val horiz = (depth mod 2 = 0)
-              fun step ([], _) = []
-                | step ((ch, a) :: rest, remBox) =
+              fun step ([], _, acc) = List.rev acc
+                | step ((ch, a) :: rest, remBox, acc) =
                     let
                       val rw = Real.max (0.0, #maxX remBox - #minX remBox)
                       val rh = Real.max (0.0, #maxY remBox - #minY remBox)
@@ -732,7 +844,7 @@ struct
                           val box = {minX = #minX remBox, minY = #minY remBox, maxX = #minX remBox + sw, maxY = #maxY remBox}
                           val rem' = {minX = #minX remBox + sw, minY = #minY remBox, maxX = #maxX remBox, maxY = #maxY remBox}
                         in
-                          (ch, box) :: step (rest, rem')
+                          step (rest, rem', (ch, box) :: acc)
                         end
                       else
                         let
@@ -740,33 +852,33 @@ struct
                           val box = {minX = #minX remBox, minY = #minY remBox, maxX = #maxX remBox, maxY = #minY remBox + sh}
                           val rem' = {minX = #minX remBox, minY = #minY remBox + sh, maxX = #maxX remBox, maxY = #maxY remBox}
                         in
-                          (ch, box) :: step (rest, rem')
+                          step (rest, rem', (ch, box) :: acc)
                         end
                     end
             in
-              step (itemAreas, b)
+              step (itemAreas, b, [])
             end
         | TreemapSquarified =>
             let
-              val sorted = ListSort.sort (fn ((_, a1), (_, a2)) => Real.compare (a2, a1)) itemAreas
+              val sorted = ListSort.sort (fn ((_, a1), (_, a2)) => safeRealCompare (a2, a1)) itemAreas
               val (posItems, zeroItems) = List.partition (fn (_, a) => a > 1.0e~12) sorted
-              fun squarify ([], [], _) = []
-                | squarify ([], rowRev, rem) =
+              fun squarify ([], [], _, acc) = List.rev acc
+                | squarify ([], rowRev, rem, acc) =
                     let
                       val rw = #maxX rem - #minX rem
                       val rh = #maxY rem - #minY rem
                       val (placed, _) = layoutRowInBox (rem, rw >= rh, List.rev rowRev)
                     in
-                      placed
+                      List.rev (List.revAppend (placed, acc))
                     end
-                | squarify (items as (it :: rest), rowRev, rem) =
+                | squarify (items as (it :: rest), rowRev, rem, acc) =
                     let
                       val rw = Real.max (0.0, #maxX rem - #minX rem)
                       val rh = Real.max (0.0, #maxY rem - #minY rem)
                       val horiz = rw >= rh
                       val side = if horiz then rh else rw
                     in
-                      if List.null rowRev then squarify (rest, [it], rem)
+                      if List.null rowRev then squarify (rest, [it], rem, acc)
                       else
                         let
                           val curAreas = List.map #2 rowRev
@@ -774,32 +886,32 @@ struct
                           val curW = worstAspectRatio (curAreas, side)
                           val nextW = worstAspectRatio (nextAreas, side)
                         in
-                          if nextW <= curW then squarify (rest, it :: rowRev, rem)
+                          if nextW <= curW then squarify (rest, it :: rowRev, rem, acc)
                           else
                             let
                               val (placed, rem') = layoutRowInBox (rem, horiz, List.rev rowRev)
                             in
-                              placed @ squarify (items, [], rem')
+                              squarify (items, [], rem', List.revAppend (placed, acc))
                             end
                         end
                     end
               val zeroPlaced = List.map (fn (ch, _) =>
                 (ch, {minX = #maxX b, minY = #maxY b, maxX = #maxX b, maxY = #maxY b})) zeroItems
             in
-              squarify (posItems, [], b) @ zeroPlaced
+              squarify (posItems, [], b, []) @ zeroPlaced
             end
         | TreemapStrip =>
             let
               val (posItems, zeroItems) = List.partition (fn (_, a) => a > 1.0e~12) itemAreas
-              fun stripLoop ([], [], _) = []
-                | stripLoop ([], rowRev, rem) =
+              fun stripLoop ([], [], _, acc) = List.rev acc
+                | stripLoop ([], rowRev, rem, acc) =
                     let val (placed, _) = layoutRowInBox (rem, false, List.rev rowRev)
-                    in placed end
-                | stripLoop (items as (it :: rest), rowRev, rem) =
+                    in List.rev (List.revAppend (placed, acc)) end
+                | stripLoop (items as (it :: rest), rowRev, rem, acc) =
                     let
                       val rw = Real.max (0.0, #maxX rem - #minX rem)
                     in
-                      if List.null rowRev then stripLoop (rest, [it], rem)
+                      if List.null rowRev then stripLoop (rest, [it], rem, acc)
                       else
                         let
                           val curAreas = List.map #2 rowRev
@@ -807,16 +919,16 @@ struct
                           val curM = meanAspectRatio (curAreas, rw)
                           val nextM = meanAspectRatio (nextAreas, rw)
                         in
-                          if nextM <= curM then stripLoop (rest, it :: rowRev, rem)
+                          if nextM <= curM then stripLoop (rest, it :: rowRev, rem, acc)
                           else
                             let val (placed, rem') = layoutRowInBox (rem, false, List.rev rowRev)
-                            in placed @ stripLoop (items, [], rem') end
+                            in stripLoop (items, [], rem', List.revAppend (placed, acc)) end
                         end
                     end
               val zeroPlaced = List.map (fn (ch, _) =>
                 (ch, {minX = #maxX b, minY = #maxY b, maxX = #maxX b, maxY = #maxY b})) zeroItems
             in
-              stripLoop (posItems, [], b) @ zeroPlaced
+              stripLoop (posItems, [], b, []) @ zeroPlaced
             end
         | _ => []
       end
@@ -885,32 +997,46 @@ struct
       val d2 = r2 + r + gap
       val dx = x2 - x1
       val dy = y2 - y1
-      val dSq = dx * dx + dy * dy
-      val d = Math.sqrt dSq
+      val sc = Real.max (Real.max (d1, d2), Real.max (Real.abs dx, Real.abs dy))
     in
-      if d <= 1.0e~9 then (x1 + d1, y1)
+      if not (Real.isFinite sc) orelse sc <= 1.0e~12 then (x1 + d1, y1)
       else
         let
-          val a = (d1 * d1 - d2 * d2 + dSq) / (2.0 * d)
-          val hSq = Real.max (0.0, d1 * d1 - a * a)
-          val h = Math.sqrt hSq
-          val ux = dx / d
-          val uy = dy / d
-          (* Outside of CCW front-chain edge (c1 -> c2) lies to the right: (+uy, -ux) *)
-          val px = x1 + a * ux + h * uy
-          val py = y1 + a * uy - h * ux
+          val invSc = 1.0 / sc
+          val d1s = d1 * invSc
+          val d2s = d2 * invSc
+          val dxs = dx * invSc
+          val dys = dy * invSc
+          val dSq = dxs * dxs + dys * dys
+          val d = Math.sqrt dSq
         in
-          (px, py)
+          if d <= 1.0e~9 then (x1 + d1, y1)
+          else
+            let
+              val a = ((d1s - d2s) * (d1s + d2s) + dSq) / (2.0 * d)
+              val hSq = Real.max (0.0, (d1s - a) * (d1s + a))
+              val h = Math.sqrt hSq
+              val ux = dxs / d
+              val uy = dys / d
+              (* Outside of CCW front-chain edge (c1 -> c2) lies to the right: (+uy, -ux) *)
+              val px = x1 + (a * ux + h * uy) * sc
+              val py = y1 + (a * uy - h * ux) * sc
+            in
+              if Real.isFinite px andalso Real.isFinite py then (px, py)
+              else (x1 + d1, y1)
+            end
         end
     end
 
-  fun packSiblingCircles (gap : real, childRadii : (int * real) list)
+  fun packSiblingCircles (gap0 : real, childRadii : (int * real) list)
       : (int * real * real * real) list * real =
     let
+      val cleanRadii = List.map (fn (i, r) =>
+        (i, if Real.isFinite r andalso r > 1.0e~6 then r else 1.0e~6)) childRadii
       val sorted = ListSort.sort (fn ((i1, r1), (i2, r2)) =>
-        case Real.compare (r2, r1) of
+        case safeRealCompare (r2, r1) of
           EQUAL => Int.compare (i1, i2)
-        | ord => ord) childRadii
+        | ord => ord) cleanRadii
       val k = List.length sorted
     in
       if k = 0 then ([], 0.0)
@@ -919,9 +1045,9 @@ struct
         in ([(i0, 0.0, 0.0, r0)], r0) end
       else if k = 2 then
         let
-          val (i0, r0) = List.nth (sorted, 0)
-          val (i1, r1) = List.nth (sorted, 1)
-          val dist = r0 + r1 + gap
+          val (i0, r0) = List.hd sorted
+          val (i1, r1) = List.hd (List.tl sorted)
+          val dist = r0 + r1 + gap0
           val x0 = ~0.5 * (dist - r0 + r1)
           val x1 = x0 + dist
           val encR = 0.5 * (r0 + r1 + dist)
@@ -931,9 +1057,13 @@ struct
       else
         let
           val arr = Vector.fromList sorted
+          val maxR0 = Vector.foldl (fn ((_, r), m) => Real.max (m, r)) 1.0e~6 arr
+          val sc = Real.max (maxR0, if Real.isFinite gap0 andalso gap0 > 0.0 then gap0 else 0.0)
+          val invSc = if sc > 0.0 andalso Real.isFinite sc then 1.0 / sc else 1.0
+          val gap = gap0 * invSc
           val cx = Array.array (k, 0.0)
           val cy = Array.array (k, 0.0)
-          val cr = Array.tabulate (k, fn i => #2 (Vector.sub (arr, i)))
+          val cr = Array.tabulate (k, fn i => #2 (Vector.sub (arr, i)) * invSc)
 
           (* Initial 3 mutually tangent circles in CCW chain 0 -> 1 -> 2 -> 0 *)
           val r0 = Array.sub (cr, 0)
@@ -967,12 +1097,19 @@ struct
                 if j >= count then false
                 else
                   let
+                    val base = r + Array.sub (cr, j) + gap
+                    val tol = Real.min (1.0e~12 * base, 1.0e~7 * invSc)
+                    val minD = Real.max (0.0, base - tol)
                     val dx = x - Array.sub (cx, j)
-                    val dy = y - Array.sub (cy, j)
-                    val minD = r + Array.sub (cr, j) + gap - 1.0e~6
                   in
-                    if dx * dx + dy * dy < minD * minD then true
-                    else scan (j + 1)
+                    if Real.abs dx >= minD then scan (j + 1)
+                    else
+                      let val dy = y - Array.sub (cy, j)
+                      in
+                        if Real.abs dy >= minD then scan (j + 1)
+                        else if dx * dx + dy * dy < minD * minD then true
+                        else scan (j + 1)
+                      end
                   end
             in
               scan 0
@@ -986,32 +1123,13 @@ struct
                 (* Pick chain pair (m, n) closest to origin whose tangent circle avoids overlap *)
                 fun bestChainCandidate () =
                   let
-                    fun walk (cur, started, bestOpt) =
-                      if started andalso cur = 0 then bestOpt
-                      else
-                        let
-                          val nxt = Array.sub (nextChain, cur)
-                          val (tx, ty) = placeCircleTangent (
-                            Array.sub (cx, cur), Array.sub (cy, cur), Array.sub (cr, cur),
-                            Array.sub (cx, nxt), Array.sub (cy, nxt), Array.sub (cr, nxt),
-                            ri, gap)
-                          val dist2 = tx * tx + ty * ty
-                          val candOpt =
-                            if not (overlapsAny (tx, ty, ri, i)) then
-                              case bestOpt of
-                                NONE => SOME (cur, nxt, tx, ty, dist2)
-                              | SOME (_, _, _, _, bd) =>
-                                  if dist2 < bd then SOME (cur, nxt, tx, ty, dist2) else bestOpt
-                            else bestOpt
-                        in
-                          walk (nxt, true, candOpt)
-                        end
-                    (* Find any valid starting chain vertex *)
                     fun findStart j =
-                      if Array.sub (inChain, j) then j else findStart (j + 1)
+                      if j >= k then 0
+                      else if Array.sub (inChain, j) then j
+                      else findStart (j + 1)
                     val st = findStart 0
-                    fun walkFrom (cur, started, bestOpt) =
-                      if started andalso cur = st then bestOpt
+                    fun walkFrom (cur, started, bestOpt, steps) =
+                      if (started andalso cur = st) orelse steps > k then bestOpt
                       else
                         let
                           val nxt = Array.sub (nextChain, cur)
@@ -1020,19 +1138,19 @@ struct
                             Array.sub (cx, nxt), Array.sub (cy, nxt), Array.sub (cr, nxt),
                             ri, gap)
                           val dist2 = tx * tx + ty * ty
+                          val betterThanBest =
+                            case bestOpt of
+                              NONE => true
+                            | SOME (_, _, _, _, bd) => dist2 < bd
                           val candOpt =
-                            if not (overlapsAny (tx, ty, ri, i)) then
-                              case bestOpt of
-                                NONE => SOME (cur, nxt, tx, ty, dist2)
-                              | SOME (_, _, _, _, bd) =>
-                                  if dist2 < bd then SOME (cur, nxt, tx, ty, dist2) else bestOpt
+                            if betterThanBest andalso not (overlapsAny (tx, ty, ri, i)) then
+                              SOME (cur, nxt, tx, ty, dist2)
                             else bestOpt
                         in
-                          walkFrom (nxt, true, candOpt)
+                          walkFrom (nxt, true, candOpt, steps + 1)
                         end
-                    val _ = walk
                   in
-                    walkFrom (st, false, NONE)
+                    walkFrom (st, false, NONE, 0)
                   end
 
                 val (px, py, cmOpt) =
@@ -1090,11 +1208,10 @@ struct
             end
           val midX = 0.5 * (mnX + mxX)
           val midY = 0.5 * (mnY + mxY)
-          (* Iterative 2-step center refinement (Ritter-style tightening) *)
           fun farthestFrom (ox, oy) =
             let
-              fun scan (j, maxD, fx, fy) =
-                if j >= k then (maxD, fx, fy)
+              fun scan (j, maxD) =
+                if j >= k then maxD
                 else
                   let
                     val x = Array.sub (cx, j)
@@ -1102,15 +1219,17 @@ struct
                     val r = Array.sub (cr, j)
                     val d = Math.sqrt ((x - ox) * (x - ox) + (y - oy) * (y - oy)) + r
                   in
-                    if d > maxD then scan (j + 1, d, x, y)
-                    else scan (j + 1, maxD, fx, fy)
+                    scan (j + 1, Real.max (maxD, d))
                   end
             in
-              scan (0, 0.0, ox, oy)
+              scan (0, 0.0)
             end
-          val (encR, _, _) = farthestFrom (midX, midY)
+          val encR = farthestFrom (midX, midY) * sc
           val placed = List.tabulate (k, fn j =>
-            (#1 (Vector.sub (arr, j)), Array.sub (cx, j) - midX, Array.sub (cy, j) - midY, Array.sub (cr, j)))
+            (#1 (Vector.sub (arr, j)),
+             (Array.sub (cx, j) - midX) * sc,
+             (Array.sub (cy, j) - midY) * sc,
+             #2 (Vector.sub (arr, j))))
         in
           (placed, encR)
         end
@@ -1141,11 +1260,10 @@ struct
           labelPos = SOME (G.pt (0.5 * (#minX b + #maxX b), #minY b + 8.0))
         } :: !clusterAccum
 
-      val () =
-        case #mode opts of
-          TreemapSquarified =>
-            let
-              fun go (TN {kind, depth, children, ...}, box) =
+      fun runTreemapIter (tmMode : hierarchy_mode) =
+        let
+          fun loop [] = ()
+            | loop ((TN {kind, depth, children, ...}, box) :: rest) =
                 let
                   val b = normalizeBox box
                   val inner =
@@ -1156,49 +1274,38 @@ struct
                      ClusterItem c => emitClusterBox (c, b)
                    | LeafNodeItem u => emitNodeBox (u, b, GraphShape.Box));
                   if not (List.null children) then
-                    let val subs = subdivideTreemap (TreemapSquarified, depth, inner, children)
-                    in List.app (fn (ch, cb) => go (ch, cb)) subs end
-                  else ()
+                    let val subs = subdivideTreemap (tmMode, depth, inner, children)
+                    in loop (subs @ rest) end
+                  else loop rest
                 end
-            in
-              go (rootTree, #bounds opts)
-            end
-        | TreemapStrip =>
+        in
+          loop [(rootTree, #bounds opts)]
+        end
+
+      fun normalizedChildFracs (children : tree_node list) : (tree_node * real) list =
+        let
+          val maxW = List.foldl (fn (TN ch, mx) => Real.max (mx, #weight ch)) 0.0 children
+        in
+          if maxW > 0.0 andalso Real.isFinite maxW then
             let
-              fun go (TN {kind, depth, children, ...}, box) =
-                let
-                  val b = normalizeBox box
-                  val inner = if List.null children then b else safeInsetBox (b, #paddingPt opts)
-                in
-                  (case kind of
-                     ClusterItem c => emitClusterBox (c, b)
-                   | LeafNodeItem u => emitNodeBox (u, b, GraphShape.Box));
-                  if not (List.null children) then
-                    let val subs = subdivideTreemap (TreemapStrip, depth, inner, children)
-                    in List.app (fn (ch, cb) => go (ch, cb)) subs end
-                  else ()
-                end
+              val sumN = List.foldl (fn (TN ch, acc) => acc + (#weight ch / maxW)) 0.0 children
             in
-              go (rootTree, #bounds opts)
+              if sumN > 0.0 andalso Real.isFinite sumN then
+                List.map (fn ch as TN cr => (ch, (#weight cr / maxW) / sumN)) children
+              else
+                let val u = 1.0 / Real.fromInt (List.length children)
+                in List.map (fn ch => (ch, u)) children end
             end
-        | TreemapSliceAndDice =>
-            let
-              fun go (TN {kind, depth, children, ...}, box) =
-                let
-                  val b = normalizeBox box
-                  val inner = if List.null children then b else safeInsetBox (b, #paddingPt opts)
-                in
-                  (case kind of
-                     ClusterItem c => emitClusterBox (c, b)
-                   | LeafNodeItem u => emitNodeBox (u, b, GraphShape.Box));
-                  if not (List.null children) then
-                    let val subs = subdivideTreemap (TreemapSliceAndDice, depth, inner, children)
-                    in List.app (fn (ch, cb) => go (ch, cb)) subs end
-                  else ()
-                end
-            in
-              go (rootTree, #bounds opts)
-            end
+          else
+            let val u = 1.0 / Real.fromInt (List.length children)
+            in List.map (fn ch => (ch, u)) children end
+        end
+
+      val () =
+        case #mode opts of
+          TreemapSquarified => runTreemapIter TreemapSquarified
+        | TreemapStrip => runTreemapIter TreemapStrip
+        | TreemapSliceAndDice => runTreemapIter TreemapSliceAndDice
         | PartitionIcicle =>
             let
               val numLevels = Int.max (1, maxDepth + 1)
@@ -1213,43 +1320,37 @@ struct
               val bandSpan = (if horiz then bw else bh) / Real.fromInt numLevels
               val gap = Real.min (#gapPt opts, 0.25 * bandSpan)
 
-              fun go (TN {kind, depth, weight, children}, span0 : real, span1 : real) =
-                let
-                  val d0 = Real.fromInt depth * bandSpan + 0.5 * gap
-                  val d1 = Real.fromInt (depth + 1) * bandSpan - 0.5 * gap
-                  val box =
-                    case #orientation opts of
-                      TopDown => {minX = #minX b + span0, minY = #minY b + d0, maxX = #minX b + span1, maxY = #minY b + d1}
-                    | BottomUp => {minX = #minX b + span0, minY = #maxY b - d1, maxX = #minX b + span1, maxY = #maxY b - d0}
-                    | LeftRight => {minX = #minX b + d0, minY = #minY b + span0, maxX = #minX b + d1, maxY = #minY b + span1}
-                    | RightLeft => {minX = #maxX b - d1, minY = #minY b + span0, maxX = #maxX b - d0, maxY = #minY b + span1}
-                  val _ = weight
-                in
-                  (case kind of
-                     ClusterItem c => emitClusterBox (c, box)
-                   | LeafNodeItem u => emitNodeBox (u, box, GraphShape.Box));
-                  if not (List.null children) then
+              fun loop [] = ()
+                | loop ((TN {kind, depth, children, ...}, span0 : real, span1 : real) :: rest) =
                     let
-                      val sumW = List.foldl (fn (TN ch, acc) => acc + #weight ch) 0.0 children
-                      val totSpan = span1 - span0
-                      fun split ([], _) = ()
-                        | split ((ch as TN cr) :: rest, cur) =
-                            let
-                              val frac = if sumW > 0.0 then #weight cr / sumW
-                                         else 1.0 / Real.fromInt (List.length children)
-                              val nxt = cur + totSpan * frac
-                            in
-                              go (ch, cur, nxt);
-                              split (rest, nxt)
-                            end
+                      val d0 = Real.fromInt depth * bandSpan + 0.5 * gap
+                      val d1 = Real.fromInt (depth + 1) * bandSpan - 0.5 * gap
+                      val box =
+                        case #orientation opts of
+                          TopDown => {minX = #minX b + span0, minY = #minY b + d0, maxX = #minX b + span1, maxY = #minY b + d1}
+                        | BottomUp => {minX = #minX b + span0, minY = #maxY b - d1, maxX = #minX b + span1, maxY = #maxY b - d0}
+                        | LeftRight => {minX = #minX b + d0, minY = #minY b + span0, maxX = #minX b + d1, maxY = #minY b + span1}
+                        | RightLeft => {minX = #maxX b - d1, minY = #minY b + span0, maxX = #maxX b - d0, maxY = #minY b + span1}
                     in
-                      split (children, span0)
+                      (case kind of
+                         ClusterItem c => emitClusterBox (c, box)
+                       | LeafNodeItem u => emitNodeBox (u, box, GraphShape.Box));
+                      if List.null children then loop rest
+                      else
+                        let
+                          val totSpan = span1 - span0
+                          val fracs = normalizedChildFracs children
+                          fun makeTasks ([], _, acc) = List.rev acc
+                            | makeTasks ((ch, frac) :: tl, cur, acc) =
+                                let val nxt = cur + totSpan * frac
+                                in makeTasks (tl, nxt, (ch, cur, nxt) :: acc) end
+                        in
+                          loop (makeTasks (fracs, span0, []) @ rest)
+                        end
                     end
-                  else ()
-                end
               val totalOrtho = if horiz then bh else bw
             in
-              go (rootTree, 0.0, totalOrtho)
+              loop [(rootTree, 0.0, totalOrtho)]
             end
         | PartitionSunburst =>
             let
@@ -1260,48 +1361,43 @@ struct
               val rInner0 = #innerRadiusPt opts
               val rStep = #ringWidthPt opts
 
-              fun go (TN {kind, depth, children, ...}, a0 : real, a1 : real) =
-                let
-                  val r0 = rInner0 + Real.fromInt depth * rStep
-                  val r1 = r0 + rStep - Real.min (#gapPt opts, 0.3 * rStep)
-                  val contours = sectorContour (ctr, r0, r1, a0, a1)
-                  val sBox = sectorBBox contours
-                  val sec : sector_geom = {
-                    cluster = (case kind of ClusterItem c => SOME c | _ => NONE),
-                    node = (case kind of LeafNodeItem u => SOME u | _ => NONE),
-                    center = ctr,
-                    innerRadius = r0,
-                    outerRadius = r1,
-                    startAngleRad = a0,
-                    endAngleRad = a1,
-                    depth = depth
-                  }
-                in
-                  sectorAccum := sec :: !sectorAccum;
-                  (case kind of
-                     ClusterItem c => emitClusterBox (c, sBox)
-                   | LeafNodeItem u => emitNodeBox (u, sBox, GraphShape.CustomContours contours));
-                  if not (List.null children) then
+              fun loop [] = ()
+                | loop ((TN {kind, depth, children, ...}, a0 : real, a1 : real) :: rest) =
                     let
-                      val sumW = List.foldl (fn (TN ch, acc) => acc + #weight ch) 0.0 children
-                      val span = a1 - a0
-                      fun split ([], _) = ()
-                        | split ((ch as TN cr) :: rest, curA) =
-                            let
-                              val frac = if sumW > 0.0 then #weight cr / sumW
-                                         else 1.0 / Real.fromInt (List.length children)
-                              val nextA = curA + span * frac
-                            in
-                              go (ch, curA, nextA);
-                              split (rest, nextA)
-                            end
+                      val r0 = rInner0 + Real.fromInt depth * rStep
+                      val r1 = r0 + rStep - Real.min (#gapPt opts, 0.3 * rStep)
+                      val contours = sectorContour (ctr, r0, r1, a0, a1)
+                      val sBox = sectorBBox contours
+                      val sec : sector_geom = {
+                        cluster = (case kind of ClusterItem c => SOME c | _ => NONE),
+                        node = (case kind of LeafNodeItem u => SOME u | _ => NONE),
+                        center = ctr,
+                        innerRadius = r0,
+                        outerRadius = r1,
+                        startAngleRad = a0,
+                        endAngleRad = a1,
+                        depth = depth
+                      }
                     in
-                      split (children, a0)
+                      sectorAccum := sec :: !sectorAccum;
+                      (case kind of
+                         ClusterItem c => emitClusterBox (c, sBox)
+                       | LeafNodeItem u => emitNodeBox (u, sBox, GraphShape.CustomContours contours));
+                      if List.null children then loop rest
+                      else
+                        let
+                          val span = a1 - a0
+                          val fracs = normalizedChildFracs children
+                          fun makeTasks ([], _, acc) = List.rev acc
+                            | makeTasks ((ch, frac) :: tl, curA, acc) =
+                                let val nextA = curA + span * frac
+                                in makeTasks (tl, nextA, (ch, curA, nextA) :: acc) end
+                        in
+                          loop (makeTasks (fracs, a0, []) @ rest)
+                        end
                     end
-                  else ()
-                end
             in
-              go (rootTree, startRad, startRad + sweepRad)
+              loop [(rootTree, startRad, startRad + sweepRad)]
             end
         | CirclePack =>
             let
@@ -1313,69 +1409,85 @@ struct
                 radius : real,
                 children : packed list
               }
+              datatype pack_frame =
+                  EnterPack of tree_node
+                | ExitPack of hier_item * int * int
               val gap = #gapPt opts
               val pad = #paddingPt opts
-              fun packBottomUp (TN {kind, depth, weight, children}) : packed =
-                if List.null children then
-                  let
-                    val r =
-                      case kind of
-                        LeafNodeItem u =>
-                          let val sz = sanitizeSize (opts, u)
-                              val baseR = 0.5 * Real.max (#width sz, #height sz)
-                          in Real.max (6.0, baseR * Math.sqrt (Real.max (0.25, weight))) end
-                      | ClusterItem _ => Real.max (10.0, 10.0 * Math.sqrt (Real.max (0.25, weight)))
-                  in
-                    PNode {kind = kind, depth = depth, relX = 0.0, relY = 0.0, radius = r, children = []}
-                  end
-                else
-                  let
-                    val pChildren = List.map packBottomUp children
-                    val indexed = List.tabulate (List.length pChildren, fn i =>
-                      let val PNode pr = List.nth (pChildren, i)
-                      in (i, #radius pr) end)
-                    val (placed, encR) = packSiblingCircles (gap, indexed)
-                    val pVec = Vector.fromList pChildren
-                    val shiftedChildren = List.map (fn (i, x, y, _) =>
-                      let val PNode pr = Vector.sub (pVec, i)
-                      in PNode {
-                        kind = #kind pr, depth = #depth pr,
-                        relX = x, relY = y, radius = #radius pr,
-                        children = #children pr
-                      } end) placed
-                    val parentR = encR + pad
-                  in
-                    PNode {
-                      kind = kind, depth = depth, relX = 0.0, relY = 0.0,
-                      radius = parentR, children = shiftedChildren
-                    }
-                  end
+              fun popN (0, stk, acc) = (acc, stk)
+                | popN (k, x :: xs, acc) = popN (k - 1, xs, x :: acc)
+                | popN (_, [], acc) = (acc, [])
+              fun packLoop ([], res :: _) = res
+                | packLoop ([], []) =
+                    PNode {kind = ClusterItem 0, depth = 0, relX = 0.0, relY = 0.0, radius = 10.0, children = []}
+                | packLoop (EnterPack (TN {kind, depth, weight, children}) :: frames, results) =
+                    if List.null children then
+                      let
+                        val wClamped =
+                          if Real.isFinite weight then Real.max (0.25, Real.min (1.0e12, weight))
+                          else 1.0
+                        val r =
+                          case kind of
+                            LeafNodeItem u =>
+                              let val sz = sanitizeSize (opts, u)
+                                  val baseR = 0.5 * Real.max (#width sz, #height sz)
+                              in Real.max (6.0, baseR * Math.sqrt wClamped) end
+                          | ClusterItem _ => Real.max (10.0, 10.0 * Math.sqrt wClamped)
+                        val pn = PNode {kind = kind, depth = depth, relX = 0.0, relY = 0.0, radius = r, children = []}
+                      in
+                        packLoop (frames, pn :: results)
+                      end
+                    else
+                      let val chFrames = List.map EnterPack children
+                      in packLoop (chFrames @ (ExitPack (kind, depth, List.length children) :: frames), results) end
+                | packLoop (ExitPack (kind, depth, numCh) :: frames, results) =
+                    let
+                      val (pChildren, results') = popN (numCh, results, [])
+                      val indexed = mapi (fn (i, PNode pr) => (i, #radius pr)) pChildren
+                      val (placed, encR) = packSiblingCircles (gap, indexed)
+                      val pVec = Vector.fromList pChildren
+                      val shiftedChildren = List.map (fn (i, x, y, _) =>
+                        let val PNode pr = Vector.sub (pVec, i)
+                        in PNode {
+                          kind = #kind pr, depth = #depth pr,
+                          relX = x, relY = y, radius = #radius pr,
+                          children = #children pr
+                        } end) placed
+                      val parentR = encR + pad
+                      val pn = PNode {
+                        kind = kind, depth = depth, relX = 0.0, relY = 0.0,
+                        radius = parentR, children = shiftedChildren
+                      }
+                    in
+                      packLoop (frames, pn :: results')
+                    end
 
-              val packedRoot as PNode rr = packBottomUp rootTree
+              val packedRoot as PNode rr = packLoop ([EnterPack rootTree], [])
               val offX = #radius rr
               val offY = #radius rr
-              fun emitTopDown (PNode p, px : real, py : real) =
-                let
-                  val cx = px + #relX p
-                  val cy = py + #relY p
-                  val r = #radius p
-                  val box = {minX = cx - r, minY = cy - r, maxX = cx + r, maxY = cy + r}
-                  val cg : circle_geom = {
-                    cluster = (case #kind p of ClusterItem c => SOME c | _ => NONE),
-                    node = (case #kind p of LeafNodeItem u => SOME u | _ => NONE),
-                    center = G.pt (cx, cy),
-                    radius = r,
-                    depth = #depth p
-                  }
-                in
-                  circleAccum := cg :: !circleAccum;
-                  (case #kind p of
-                     ClusterItem c => emitClusterBox (c, box)
-                   | LeafNodeItem u => emitNodeBox (u, box, GraphShape.Circle));
-                  List.app (fn ch => emitTopDown (ch, cx, cy)) (#children p)
-                end
+              fun emitLoop [] = ()
+                | emitLoop ((PNode p, px : real, py : real) :: rest) =
+                    let
+                      val cx = px + #relX p
+                      val cy = py + #relY p
+                      val r = #radius p
+                      val box = {minX = cx - r, minY = cy - r, maxX = cx + r, maxY = cy + r}
+                      val cg : circle_geom = {
+                        cluster = (case #kind p of ClusterItem c => SOME c | _ => NONE),
+                        node = (case #kind p of LeafNodeItem u => SOME u | _ => NONE),
+                        center = G.pt (cx, cy),
+                        radius = r,
+                        depth = #depth p
+                      }
+                    in
+                      circleAccum := cg :: !circleAccum;
+                      (case #kind p of
+                         ClusterItem c => emitClusterBox (c, box)
+                       | LeafNodeItem u => emitNodeBox (u, box, GraphShape.Circle));
+                      emitLoop (List.map (fn ch => (ch, cx, cy)) (#children p) @ rest)
+                    end
             in
-              emitTopDown (packedRoot, offX, offY)
+              emitLoop [(packedRoot, offX, offY)]
             end
         | OsageCluster =>
             let
@@ -1384,67 +1496,79 @@ struct
                 relBox : G.box,
                 children : osage_packed list
               }
+              datatype osage_frame =
+                  EnterOsage of tree_node
+                | ExitOsage of hier_item * int
               val pad = #paddingPt opts
               val gap = #gapPt opts
               val asp = #targetAspect opts
-              fun packBottomUp (TN {kind, children, ...}) : osage_packed =
-                if List.null children then
-                  let
-                    val sz =
-                      case kind of
-                        LeafNodeItem u => sanitizeSize (opts, u)
-                      | ClusterItem _ => #defaultNodeSize opts
-                    val b = {minX = 0.0, minY = 0.0, maxX = #width sz, maxY = #height sz}
-                  in
-                    ONode {kind = kind, relBox = b, children = []}
-                  end
-                else
-                  let
-                    val pChildren = List.map packBottomUp children
-                    val rects = List.tabulate (List.length pChildren, fn i =>
-                      let val ONode cr = List.nth (pChildren, i)
-                          val cb = #relBox cr
-                      in (i, {width = #maxX cb - #minX cb, height = #maxY cb - #minY cb}) end)
-                    val (placed, totSz) = packRects PackAspectOptimal {gapPt = gap, targetAspect = asp} rects
-                    val cVec = Vector.fromList pChildren
-                    val placedChildren = List.map (fn (i, pb) =>
-                      let val ONode cr = Vector.sub (cVec, i)
-                      in ONode {
-                        kind = #kind cr,
-                        relBox = {minX = #minX pb + pad, minY = #minY pb + pad,
-                                  maxX = #maxX pb + pad, maxY = #maxY pb + pad},
-                        children = #children cr
-                      } end) placed
-                    val pBox = {minX = 0.0, minY = 0.0,
-                                maxX = #width totSz + 2.0 * pad,
-                                maxY = #height totSz + 2.0 * pad}
-                  in
-                    ONode {kind = kind, relBox = pBox, children = placedChildren}
-                  end
-              val packedRoot = packBottomUp rootTree
-              fun emitTopDown (ONode p, ox : real, oy : real) =
-                let
-                  val b = #relBox p
-                  val absBox = {minX = ox + #minX b, minY = oy + #minY b,
-                                maxX = ox + #maxX b, maxY = oy + #maxY b}
-                in
-                  (case #kind p of
-                     ClusterItem c => emitClusterBox (c, absBox)
-                   | LeafNodeItem u => emitNodeBox (u, absBox, GraphShape.Box));
-                  List.app (fn ch => emitTopDown (ch, #minX absBox, #minY absBox)) (#children p)
-                end
+              fun popN (0, stk, acc) = (acc, stk)
+                | popN (k, x :: xs, acc) = popN (k - 1, xs, x :: acc)
+                | popN (_, [], acc) = (acc, [])
+              fun packLoop ([], res :: _) = res
+                | packLoop ([], []) =
+                    ONode {kind = ClusterItem 0, relBox = {minX = 0.0, minY = 0.0, maxX = 1.0, maxY = 1.0}, children = []}
+                | packLoop (EnterOsage (TN {kind, children, ...}) :: frames, results) =
+                    if List.null children then
+                      let
+                        val sz =
+                          case kind of
+                            LeafNodeItem u => sanitizeSize (opts, u)
+                          | ClusterItem _ => #defaultNodeSize opts
+                        val b = {minX = 0.0, minY = 0.0, maxX = #width sz, maxY = #height sz}
+                      in
+                        packLoop (frames, ONode {kind = kind, relBox = b, children = []} :: results)
+                      end
+                    else
+                      packLoop (List.map EnterOsage children @ (ExitOsage (kind, List.length children) :: frames), results)
+                | packLoop (ExitOsage (kind, numCh) :: frames, results) =
+                    let
+                      val (pChildren, results') = popN (numCh, results, [])
+                      val rects = mapi (fn (i, ONode cr) =>
+                        let val cb = #relBox cr
+                        in (i, {width = #maxX cb - #minX cb, height = #maxY cb - #minY cb}) end) pChildren
+                      val (placed, totSz) = packRects PackAspectOptimal {gapPt = gap, targetAspect = asp} rects
+                      val cVec = Vector.fromList pChildren
+                      val placedChildren = List.map (fn (i, pb) =>
+                        let val ONode cr = Vector.sub (cVec, i)
+                        in ONode {
+                          kind = #kind cr,
+                          relBox = {minX = #minX pb + pad, minY = #minY pb + pad,
+                                    maxX = #maxX pb + pad, maxY = #maxY pb + pad},
+                          children = #children cr
+                        } end) placed
+                      val pBox = {minX = 0.0, minY = 0.0,
+                                  maxX = #width totSz + 2.0 * pad,
+                                  maxY = #height totSz + 2.0 * pad}
+                    in
+                      packLoop (frames, ONode {kind = kind, relBox = pBox, children = placedChildren} :: results')
+                    end
+              val packedRoot = packLoop ([EnterOsage rootTree], [])
+              fun emitLoop [] = ()
+                | emitLoop ((ONode p, ox : real, oy : real) :: rest) =
+                    let
+                      val b = #relBox p
+                      val absBox = {minX = ox + #minX b, minY = oy + #minY b,
+                                    maxX = ox + #maxX b, maxY = oy + #maxY b}
+                    in
+                      (case #kind p of
+                         ClusterItem c => emitClusterBox (c, absBox)
+                       | LeafNodeItem u => emitNodeBox (u, absBox, GraphShape.Box));
+                      emitLoop (List.map (fn ch => (ch, #minX absBox, #minY absBox)) (#children p) @ rest)
+                    end
             in
-              emitTopDown (packedRoot, 0.0, 0.0)
+              emitLoop [(packedRoot, 0.0, 0.0)]
             end
         | DiscoPacking =>
             (* Handled in layoutWithResult for component packing; on hierarchy pack leaf nodes *)
             let
               val leafNodes =
                 let
-                  fun collect (TN {kind = LeafNodeItem u, ...}, acc) = u :: acc
-                    | collect (TN {children, ...}, acc) = List.foldl collect acc children
+                  fun collect ([], acc) = List.rev acc
+                    | collect (TN {kind = LeafNodeItem u, ...} :: rest, acc) = collect (rest, u :: acc)
+                    | collect (TN {children, ...} :: rest, acc) = collect (children @ rest, acc)
                 in
-                  List.rev (collect (rootTree, []))
+                  collect ([rootTree], [])
                 end
               val rects = List.map (fn u => (u, sanitizeSize (opts, u))) leafNodes
               val (placed, _) = packRects (#packStrategy opts) {gapPt = #gapPt opts, targetAspect = #targetAspect opts} rects
@@ -1527,7 +1651,7 @@ struct
       val () = validateOptions opts
       val n = Graph.nodeCount g
       val m = Graph.edgeCount g
-      val () = GraphVizLimits.checkNodes (#limits opts, n)
+      val () = GraphVizLimits.checkNodes (#limits opts, Int.max (n, GraphHierarchy.clusterCount h + GraphHierarchy.nodeCount h))
       val () = GraphVizLimits.checkEdges (#limits opts, m)
     in
       if n = 0 orelse GraphHierarchy.clusterCount h = 0 then GraphGeom.emptyLayout
@@ -1587,7 +1711,20 @@ struct
           val wcc = GraphTraverse.wcc uvw
           val numComps = #count wcc
           val comps = #components wcc
+          val compOf = #componentOf wcc
           val edgeList = Graph.edges g
+          val compEdgesArr = Array.array (numComps, [] : (Graph.edge_id * Graph.node_id * Graph.node_id) list)
+          val () = List.app (fn (eid, info) =>
+            let
+              val src = #src info
+              val dst = #dst info
+              val cs = Vector.sub (compOf, nodeToDense src)
+              val cd = Vector.sub (compOf, nodeToDense dst)
+            in
+              if cs = cd andalso cs >= 0 andalso cs < numComps then
+                Array.update (compEdgesArr, cs, (eid, src, dst) :: Array.sub (compEdgesArr, cs))
+              else ()
+            end) edgeList
           val gap = #gapPt opts
           val pad = #paddingPt opts
 
@@ -1595,11 +1732,7 @@ struct
             let
               val compDense = Vector.sub (comps, cid)
               val k = List.length compDense
-              val compSet = Array.array (n, false)
-              val () = List.app (fn u => Array.update (compSet, u, true)) compDense
-              val compEdges = List.filter (fn (_, info) =>
-                Array.sub (compSet, nodeToDense (#src info))
-                andalso Array.sub (compSet, nodeToDense (#dst info))) edgeList
+              val compEdges = List.rev (Array.sub (compEdgesArr, cid))
               val subRects = List.map (fn u =>
                 let val nid = Vector.sub (denseToNode, u)
                 in (nid, sanitizeSize (opts, nid)) end) compDense
@@ -1614,9 +1747,8 @@ struct
                       Real.max (mx, Math.sqrt (#width s * #width s + #height s * #height s))) 0.0 subRects
                     val r = Real.max (maxD, (Real.fromInt k * (maxD + gap)) / (2.0 * Math.pi))
                     val step = 2.0 * Math.pi / Real.fromInt k
-                    val items = List.tabulate (k, fn i =>
+                    val items = mapi (fn (i, (nid, sz)) =>
                       let
-                        val (nid, sz) = List.nth (subRects, i)
                         val ang = Real.fromInt i * step
                         val cx = r + maxD * 0.5 + r * Math.cos ang
                         val cy = r + maxD * 0.5 + r * Math.sin ang
@@ -1624,7 +1756,7 @@ struct
                                  maxX = cx + 0.5 * #width sz, maxY = cy + 0.5 * #height sz}
                       in
                         (nid, b)
-                      end)
+                      end) subRects
                   in
                     (items, {width = 2.0 * r + maxD, height = 2.0 * r + maxD})
                   end
@@ -1632,17 +1764,24 @@ struct
                 {node = nid, box = b, center = G.boxCenter b, shape = GraphShape.Box}) placed)
               val nMap = Vector.foldl (fn (ng : GraphGeom.node_geom, mp) =>
                 IntMap.insert (mp, #node ng, ng)) IntMap.empty nodeGeoms
-              val edgeGeoms = Vector.fromList (List.map (fn (eid, info) =>
-                case (IntMap.find (nMap, #src info), IntMap.find (nMap, #dst info)) of
+              val edgeGeoms = Vector.fromList (List.map (fn (eid, src, dst) =>
+                case (IntMap.find (nMap, src), IntMap.find (nMap, dst)) of
                   (SOME sng, SOME dng) =>
-                    let val (p0, p1) = GraphShape.clipEdge {
-                          srcShape = #shape sng, srcBox = #box sng,
-                          dstShape = #shape dng, dstBox = #box dng
-                        }
-                    in
-                      {edge = eid, segments = [G.SegLine (p0, p1)], bendPoints = [],
-                       junctionPoints = [], srcPort = NONE, dstPort = NONE}
-                    end
+                    if src = dst then
+                      let val c = #center sng
+                      in
+                        {edge = eid, segments = [G.SegLine (c, c)], bendPoints = [],
+                         junctionPoints = [], srcPort = NONE, dstPort = NONE}
+                      end
+                    else
+                      let val (p0, p1) = GraphShape.clipEdge {
+                            srcShape = #shape sng, srcBox = #box sng,
+                            dstShape = #shape dng, dstBox = #box dng
+                          }
+                      in
+                        {edge = eid, segments = [G.SegLine (p0, p1)], bendPoints = [],
+                         junctionPoints = [], srcPort = NONE, dstPort = NONE}
+                      end
                 | _ =>
                     {edge = eid, segments = [], bendPoints = [],
                      junctionPoints = [], srcPort = NONE, dstPort = NONE}) compEdges)
@@ -1661,17 +1800,31 @@ struct
         let
           val (h, _, denseToNode) = deriveHierarchyFromGraph g
           val (rootTree, maxD) = buildHierarchyTree (opts, h)
-          (* Map dense node indices back to original Graph.node_ids in tree *)
-          fun remapTree (TN {kind, depth, weight, children}) =
-            let
-              val kind' =
-                case kind of
-                  ClusterItem c => ClusterItem c
-                | LeafNodeItem u => LeafNodeItem (Vector.sub (denseToNode, u))
-            in
-              TN {kind = kind', depth = depth, weight = weight, children = List.map remapTree children}
-            end
-          val treeMapped = remapTree rootTree
+          (* Iteratively map dense node indices back to original Graph.node_ids in tree *)
+          datatype remap_frame =
+              EnterRemap of tree_node
+            | ExitRemap of hier_item * int * real * int
+          fun popN (0, stk, acc) = (acc, stk)
+            | popN (k, x :: xs, acc) = popN (k - 1, xs, x :: acc)
+            | popN (_, [], acc) = (acc, [])
+          fun remapLoop ([], res :: _) = res
+            | remapLoop ([], []) = rootTree
+            | remapLoop (EnterRemap (TN {kind, depth, weight, children}) :: frames, results) =
+                let
+                  val kind' =
+                    case kind of
+                      ClusterItem c => ClusterItem c
+                    | LeafNodeItem u => LeafNodeItem (Vector.sub (denseToNode, u))
+                in
+                  if List.null children then
+                    remapLoop (frames, TN {kind = kind', depth = depth, weight = weight, children = []} :: results)
+                  else
+                    remapLoop (List.map EnterRemap children @ (ExitRemap (kind', depth, weight, List.length children) :: frames), results)
+                end
+            | remapLoop (ExitRemap (kind', depth, weight, numCh) :: frames, results) =
+                let val (ch', results') = popN (numCh, results, [])
+                in remapLoop (frames, TN {kind = kind', depth = depth, weight = weight, children = ch'} :: results') end
+          val treeMapped = remapLoop ([EnterRemap rootTree], [])
           val edges = List.map (fn (eid, info) => (eid, #src info, #dst info)) (Graph.edges g)
         in
           runHierarchyTree (opts, treeMapped, maxD, edges)

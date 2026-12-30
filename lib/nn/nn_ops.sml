@@ -65,10 +65,18 @@ struct
   fun gelu {approximate : bool} (x : 'a Tensor.t) : 'a Tensor.t =
     let
       val () = checkFloat ("NnOps.gelu", x)
-      fun exactF v = 0.5 * v * (1.0 + Special.erf (v * invSqrt2))
+      fun exactF v =
+        if Real.isNan v then v
+        else if Real.== (v, Real.negInf) then 0.0
+        else if Real.== (v, Real.posInf) then Real.posInf
+        else 0.5 * v * Special.erfc (~v * invSqrt2)
       fun tanhF v =
-        let val u = sqrt2OverPi * (v + geluCoeff * v * v * v)
-        in 0.5 * v * (1.0 + Math.tanh u) end
+        if Real.isNan v then v
+        else if v > 20.0 then v
+        else if v < ~20.0 then 0.0
+        else
+          let val u = sqrt2OverPi * (v + geluCoeff * v * v * v)
+          in 0.5 * v * (1.0 + Math.tanh u) end
     in
       mapRealUnary (if approximate then tanhF else exactF) x
     end
@@ -84,7 +92,10 @@ struct
     let
       val () = checkFloat ("NnOps.silu", x)
     in
-      mapRealUnary (fn v => v * sigmoidReal v) x
+      mapRealUnary (fn v =>
+        if Real.isNan v then v
+        else if Real.== (v, Real.negInf) then 0.0
+        else v * sigmoidReal v) x
     end
 
   fun softmax {axis : int} (x : 'a Tensor.t) : 'a Tensor.t =
@@ -284,7 +295,7 @@ struct
       val yBatchedShp = [nBatch, cOut] @ outSpatial
       val yOutShp = if wasUnbatched then cOut :: outSpatial else yBatchedShp
     in
-      if nBatch = 0 orelse lOut = 0 then
+      if nBatch = 0 orelse lOut = 0 orelse cIn = 0 orelse cOut = 0 then
         Tensor.zeros dt yOutShp
       else
         let
@@ -344,13 +355,25 @@ struct
         else if cIn div groups <> cInG then
           NnError.shapeError (opName, "weight input channels do not match inChannels / groups")
         else ()
-      val effK = dilation * (kLen - 1) + 1
-      val lNum = lIn + 2 * padding - effK
+      val maxIntInf =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.fromInt 1073741823
+      val effKInf = IntInf.+ (IntInf.* (IntInf.fromInt dilation, IntInf.fromInt (kLen - 1)), IntInf.fromInt 1)
+      val lNumInf = IntInf.- (IntInf.+ (IntInf.fromInt lIn, IntInf.* (IntInf.fromInt 2, IntInf.fromInt padding)), effKInf)
       val () =
-        if lNum < 0 then
+        if IntInf.< (lNumInf, IntInf.fromInt 0) then
           NnError.shapeError (opName, "effective kernel exceeds padded input length")
         else ()
-      val lOut = lNum div stride + 1
+      val lOutInf = IntInf.+ (IntInf.div (lNumInf, IntInf.fromInt stride), IntInf.fromInt 1)
+      val lOut =
+        if IntInf.> (lOutInf, maxIntInf) then
+          NnError.limitError (opName, "conv1d output length overflows int")
+        else IntInf.toInt lOutInf
+      val nBatch = if wasUnbatched then 1 else List.nth (inShp, 0)
+      val elemBytes = case D.itemSize (D.id (Tensor.dtype input)) of SOME b => b | NONE => 8
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [nBatch, cOut, lOut] elemBytes
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [nBatch, cIn, kLen, lOut] elemBytes
       val xBatched = if wasUnbatched then Tensor.unsqueeze (input, 0) else input
       val y =
         convForwardCore {
@@ -404,22 +427,38 @@ struct
               else NnError.shapeError (opName,
                      "bias length does not match outChannels " ^ Int.toString cOut)
             end
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val hNum = hIn + 2 * ph - effKh
-      val wNum = wIn + 2 * pw - effKw
-      val () =
-        if hNum < 0 orelse wNum < 0 then
-          NnError.shapeError (opName, "effective kernel exceeds padded input spatial size")
-        else ()
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
+      val maxIntInf =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.fromInt 1073741823
+      fun outDimInf (inLen, pad, dil, k, st) =
+        let
+          val eff = IntInf.+ (IntInf.* (IntInf.fromInt dil, IntInf.fromInt (k - 1)), IntInf.fromInt 1)
+          val num = IntInf.- (IntInf.+ (IntInf.fromInt inLen, IntInf.* (IntInf.fromInt 2, IntInf.fromInt pad)), eff)
+        in
+          if IntInf.< (num, IntInf.fromInt 0) then
+            NnError.shapeError (opName, "effective kernel exceeds padded input spatial size")
+          else
+            let val oInf = IntInf.+ (IntInf.div (num, IntInf.fromInt st), IntInf.fromInt 1)
+            in
+              if IntInf.> (oInf, maxIntInf) then
+                NnError.limitError (opName, "conv2d output spatial size overflows int")
+              else IntInf.toInt oInf
+            end
+        end
+      val hOut = outDimInf (hIn, ph, dh, kh, sh)
+      val wOut = outDimInf (wIn, pw, dw, kw, sw)
+      val elemBytes = case D.itemSize (D.id dt) of SOME b => b | NONE => 8
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [nBatch, cOut, hOut, wOut] elemBytes
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [nBatch, cIn, kh, kw, hOut, wOut] elemBytes
       val xBatched = if wasUnbatched then Tensor.unsqueeze (input, 0) else input
       val yBatchedShp = [nBatch, cOut, hOut, wOut]
       val yOutShp = if wasUnbatched then [cOut, hOut, wOut] else yBatchedShp
     in
-      if nBatch = 0 orelse hOut = 0 orelse wOut = 0 then
+      if nBatch = 0 orelse hOut = 0 orelse wOut = 0 orelse cOut = 0 then
         Tensor.zeros dt yOutShp
+      else if cIn = 0 then
+        addConvBias (opName, Tensor.zeros dt yOutShp, bias, wasUnbatched, cOut, 2)
       else
         case #conv2dForward (NnBackend.currentBackend ()) {
           input = DynTensor.pack xBatched,
@@ -509,31 +548,70 @@ struct
         val xVec = toF64Vec x
         val outArr = RealArray.array (bRows * dCols, 0.0)
         val dReal = Real.fromInt dCols
+        val sqrtEps = Math.sqrt eps
         fun doRow b =
           if b >= bRows then ()
           else
             let
               val base = b * dCols
-              fun sumX (j, acc) =
-                if j >= dCols then acc
-                else sumX (j + 1, acc + RealVector.sub (xVec, base + j))
-              val mu = sumX (0, 0.0) / dReal
-              fun sumSq (j, acc) =
-                if j >= dCols then acc
+              fun findMaxAbs (j, mx, hasNan) =
+                if j >= dCols then (mx, hasNan)
                 else
-                  let val d = RealVector.sub (xVec, base + j) - mu
-                  in sumSq (j + 1, acc + d * d) end
-              val v = sumSq (0, 0.0) / dReal
-              val r = 1.0 / Math.sqrt (v + eps)
-              fun writeHat j =
-                if j >= dCols then ()
-                else
-                  (RealArray.update (outArr, base + j,
-                     (RealVector.sub (xVec, base + j) - mu) * r);
-                   writeHat (j + 1))
+                  let val xv = RealVector.sub (xVec, base + j)
+                  in
+                    if Real.isNan xv then (mx, true)
+                    else
+                      let val a = Real.abs xv
+                      in findMaxAbs (j + 1, if a > mx then a else mx, hasNan) end
+                  end
+              val (maxX, hasNan) = findMaxAbs (0, 0.0, false)
             in
-              writeHat 0;
-              doRow (b + 1)
+              if hasNan orelse not (Real.isFinite maxX) then
+                let
+                  val nanV = 0.0 / 0.0
+                  fun writeNan j =
+                    if j >= dCols then ()
+                    else (RealArray.update (outArr, base + j, nanV); writeNan (j + 1))
+                in
+                  writeNan 0;
+                  doRow (b + 1)
+                end
+              else
+                let
+                  val mu =
+                    if Real.== (maxX, 0.0) then 0.0
+                    else
+                      let
+                        fun sumScaled (j, acc) =
+                          if j >= dCols then acc
+                          else sumScaled (j + 1, acc + RealVector.sub (xVec, base + j) / maxX)
+                      in
+                        maxX * (sumScaled (0, 0.0) / dReal)
+                      end
+                  fun findMaxDiff (j, mx) =
+                    if j >= dCols then mx
+                    else
+                      let val a = Real.abs (RealVector.sub (xVec, base + j) - mu)
+                      in findMaxDiff (j + 1, if a > mx then a else mx) end
+                  val maxDiff = findMaxDiff (0, 0.0)
+                  val s = Real.max (maxDiff, sqrtEps)
+                  fun sumSqScaled (j, acc) =
+                    if j >= dCols then acc
+                    else
+                      let val u = (RealVector.sub (xVec, base + j) - mu) / s
+                      in sumSqScaled (j + 1, acc + u * u) end
+                  val epsScaled = let val q = sqrtEps / s in q * q end
+                  val stdVal = s * Math.sqrt (sumSqScaled (0, 0.0) / dReal + epsScaled)
+                  fun writeHat j =
+                    if j >= dCols then ()
+                    else
+                      (RealArray.update (outArr, base + j,
+                         (RealVector.sub (xVec, base + j) - mu) / stdVal);
+                       writeHat (j + 1))
+                in
+                  writeHat 0;
+                  doRow (b + 1)
+                end
             end
         val () = doRow 0
       in
@@ -576,26 +654,54 @@ struct
             val xVec = toF64Vec x
             val outArr = RealArray.array (bRows * dCols, 0.0)
             val dReal = Real.fromInt dCols
+            val sqrtEps = Math.sqrt eps
             fun doRow b =
               if b >= bRows then ()
               else
                 let
                   val base = b * dCols
-                  fun sumSq (j, acc) =
-                    if j >= dCols then acc
+                  fun findMaxAbs (j, mx, hasNan) =
+                    if j >= dCols then (mx, hasNan)
                     else
-                      let val v = RealVector.sub (xVec, base + j)
-                      in sumSq (j + 1, acc + v * v) end
-                  val ms = sumSq (0, 0.0) / dReal
-                  val r = 1.0 / Math.sqrt (ms + eps)
-                  fun writeHat j =
-                    if j >= dCols then ()
-                    else
-                      (RealArray.update (outArr, base + j, RealVector.sub (xVec, base + j) * r);
-                       writeHat (j + 1))
+                      let val xv = RealVector.sub (xVec, base + j)
+                      in
+                        if Real.isNan xv then (mx, true)
+                        else
+                          let val a = Real.abs xv
+                          in findMaxAbs (j + 1, if a > mx then a else mx, hasNan) end
+                      end
+                  val (maxX, hasNan) = findMaxAbs (0, 0.0, false)
                 in
-                  writeHat 0;
-                  doRow (b + 1)
+                  if hasNan orelse not (Real.isFinite maxX) then
+                    let
+                      val nanV = 0.0 / 0.0
+                      fun writeNan j =
+                        if j >= dCols then ()
+                        else (RealArray.update (outArr, base + j, nanV); writeNan (j + 1))
+                    in
+                      writeNan 0;
+                      doRow (b + 1)
+                    end
+                  else
+                    let
+                      val s = Real.max (maxX, sqrtEps)
+                      fun sumSqScaled (j, acc) =
+                        if j >= dCols then acc
+                        else
+                          let val u = RealVector.sub (xVec, base + j) / s
+                          in sumSqScaled (j + 1, acc + u * u) end
+                      val epsScaled = let val q = sqrtEps / s in q * q end
+                      val rmsVal = s * Math.sqrt (sumSqScaled (0, 0.0) / dReal + epsScaled)
+                      fun writeHat j =
+                        if j >= dCols then ()
+                        else
+                          (RealArray.update (outArr, base + j,
+                             RealVector.sub (xVec, base + j) / rmsVal);
+                           writeHat (j + 1))
+                    in
+                      writeHat 0;
+                      doRow (b + 1)
+                    end
                 end
             val () = doRow 0
           in
@@ -705,6 +811,21 @@ struct
           val invFreqs =
             Vector.tabulate (half, fn k =>
               Math.pow (theta, ~(Real.fromInt (2 * k) / dReal)))
+          val cosTab = RealArray.array (seqLen * half, 0.0)
+          val sinTab = RealArray.array (seqLen * half, 0.0)
+          fun precomp (s, k) =
+            if s >= seqLen then ()
+            else if k >= half then precomp (s + 1, 0)
+            else
+              let
+                val ang = Real.fromInt (positionOffset + s) * Vector.sub (invFreqs, k)
+                val idx = s * half + k
+              in
+                RealArray.update (cosTab, idx, Math.cos ang);
+                RealArray.update (sinTab, idx, Math.sin ang);
+                precomp (s, k + 1)
+              end
+          val () = precomp (0, 0)
           val xv = toF64Vec x
           val outArr = RealArray.array (bEff * seqLen * headDim, 0.0)
           fun loop (b, s) =
@@ -712,15 +833,14 @@ struct
             else if s >= seqLen then loop (b + 1, 0)
             else
               let
-                val pos = Real.fromInt (positionOffset + s)
+                val trigBase = s * half
                 val xBase = (b * seqLen + s) * headDim
                 fun rotPair k =
                   if k >= half then ()
                   else
                     let
-                      val ang = pos * Vector.sub (invFreqs, k)
-                      val c = Math.cos ang
-                      val sn = Math.sin ang
+                      val c = RealArray.sub (cosTab, trigBase + k)
+                      val sn = RealArray.sub (sinTab, trigBase + k)
                       val (i0, i1) =
                         if interleaved then (2 * k, 2 * k + 1)
                         else (k, k + half)
@@ -754,18 +874,21 @@ struct
       val arr = RealArray.array (maxLen * dim, 0.0)
       val dReal = Real.fromInt dim
       val ln10000 = Math.ln 10000.0
-      fun fill (pos, i) =
+      val half = dim div 2
+      val divTerms =
+        Vector.tabulate (half, fn k =>
+          Math.exp (~(Real.fromInt (2 * k) / dReal) * ln10000))
+      fun fill (pos, k) =
         if pos >= maxLen then ()
-        else if i >= dim then fill (pos + 1, 0)
+        else if k >= half then fill (pos + 1, 0)
         else
           let
-            val pairIdx = (i div 2) * 2
-            val divTerm = Math.exp (~(Real.fromInt pairIdx / dReal) * ln10000)
-            val ang = Real.fromInt pos * divTerm
-            val v = if i mod 2 = 0 then Math.sin ang else Math.cos ang
+            val ang = Real.fromInt pos * Vector.sub (divTerms, k)
+            val base = pos * dim + 2 * k
           in
-            RealArray.update (arr, pos * dim + i, v);
-            fill (pos, i + 1)
+            RealArray.update (arr, base, Math.sin ang);
+            RealArray.update (arr, base + 1, Math.cos ang);
+            fill (pos, k + 1)
           end
       val () = fill (0, 0)
     in
@@ -968,18 +1091,34 @@ struct
                                       let
                                         val qi = qStart + r
                                         val sRowOff = r * curBc
+                                        val mOld = RealArray.sub (mTile, r)
                                         fun findMax (c, mx) =
                                           if c >= curBc then mx
                                           else
                                             let val sv = RealArray.sub (sTile, sRowOff + c)
-                                            in findMax (c + 1, if sv > mx then sv else mx) end
+                                            in
+                                              if Real.isNan sv then sv
+                                              else findMax (c + 1, if sv > mx then sv else mx)
+                                            end
                                         val rowMax = findMax (0, Real.negInf)
                                       in
-                                        if Real.== (rowMax, Real.negInf) then
+                                        if Real.isNan mOld orelse Real.isNan rowMax then
+                                          let
+                                            val nanV = 0.0 / 0.0
+                                            val oOff = oHeadBase + qi * dV
+                                            fun setNan d =
+                                              if d >= dV then ()
+                                              else (RealArray.update (oArr, oOff + d, nanV); setNan (d + 1))
+                                          in
+                                            setNan 0;
+                                            RealArray.update (mTile, r, nanV);
+                                            RealArray.update (lTile, r, nanV);
+                                            updateRow (r + 1)
+                                          end
+                                        else if Real.== (rowMax, Real.negInf) then
                                           updateRow (r + 1)
                                         else
                                           let
-                                            val mOld = RealArray.sub (mTile, r)
                                             val mNew = Real.max (mOld, rowMax)
                                             val alpha =
                                               if Real.== (mOld, Real.negInf) then 0.0

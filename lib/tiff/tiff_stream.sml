@@ -129,6 +129,7 @@ struct
         numStrips : int,
         offsVec : IntInf.int vector,
         cntsVec : int vector,
+        maxMetadataBytes : int,
         curStrip : int ref
       }
 
@@ -140,7 +141,7 @@ struct
         val src = ByteSource.fromFile path
       in
         (let
-           val {order, bigTiff, headerSize, fileSize, ifds} =
+           val {order, bigTiff, headerSize, fileSize, ifds, visited} =
              TiffIfd.parseAllIfdsFromSource (src, #maxPages lim, #maxMetadataBytes lim)
            val ifd = Vector.sub (ifds, 0)
            val tags = #tags ifd
@@ -171,6 +172,7 @@ struct
            val exifOpt = TiffIfd.parseExifFromSource {
              order = order, bigTiff = bigTiff, headerSize = headerSize,
              fileSize = fileSize, src = src, mainTags = tags,
+             visited = visited,
              maxMetadataBytes = #maxMetadataBytes lim
            }
            val dpiOpt = TiffIfd.readDpi (order, tags)
@@ -178,18 +180,17 @@ struct
            if #tiled info orelse #planar info orelse photo = 6 then
              let
                val () = ByteSource.close src handle _ => ()
-               val doc = Tiff.decodeDocumentFileWithLimits lim path
-               val p0 = Vector.sub (#pages doc, 0)
+               val img0 = Tiff.decodeFileWithLimits lim path
                val rps = Int.min (64, h)
-               val numStrips = (h + rps - 1) div rps
+               val numStrips = (h - 1) div rps + 1
              in
                FallbackReader {
-                 order = #byteOrder doc,
-                 info = #info p0,
-                 exif = #exif p0,
-                 icc = #icc p0,
-                 dpi = #dpi p0,
-                 img = #image p0,
+                 order = order,
+                 info = toTiffPageInfo info,
+                 exif = exifOpt,
+                 icc = iccOpt,
+                 dpi = dpiOpt,
+                 img = img0,
                  rps = rps,
                  numStrips = numStrips,
                  curStrip = ref 0
@@ -221,7 +222,15 @@ struct
                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "RowsPerStrip must be positive")
                  else ()
                val rps = Int.min (rawRps, h)
-               val numStrips = (h + rps - 1) div rps
+               val numStrips = (h - 1) div rps + 1
+               val () =
+                 if IntInf.> (
+                      IntInf.* (IntInf.fromInt (Image.bytesPerPixel layout),
+                                IntInf.* (IntInf.fromInt w, IntInf.fromInt rps)),
+                      IntInf.fromInt Word8Array.maxLen) then
+                   TiffIfd.fail (TiffIfd.ELimitExceeded, NONE,
+                                 "TIFF strip buffer size exceeds maximum array length")
+                 else ()
                fun reqTagList tagId name =
                  case TiffIfd.findTag (tags, tagId) of
                    NONE => TiffIfd.fail (TiffIfd.EMissingRequiredTag, NONE,
@@ -278,6 +287,7 @@ struct
                  numStrips = numStrips,
                  offsVec = offsVec,
                  cntsVec = cntsVec,
+                 maxMetadataBytes = #maxMetadataBytes lim,
                  curStrip = ref 0
                }
              end
@@ -373,51 +383,64 @@ struct
                   alpha = #alpha s
                 }
                 val () =
-                  case #compression info of
-                    Tiff.Jpeg =>
-                      let
-                        val jImg = TiffSample.decodeJpegChunk {
-                          tablesOpt = #jpegTablesOpt s,
-                          rawChunk = rawChunk,
-                          photometric = #photometric info,
-                          planar = false,
-                          chunkW = w,
-                          chunkH = ch,
-                          maxMetaBytes = 16777216
-                        }
-                      in
-                        TiffSample.blitJpegChunk {
-                          buf = buf, dstLayout = #layout s,
-                          photometric = #photometric info,
-                          planar = false, planeIdx = 0, jImg = jImg,
-                          x0 = 0, y0 = 0, copyW = w, copyH = ch
-                        }
-                      end
-                  | _ =>
-                      let
-                        val spp = #samplesPerPixel info
-                        val bpc = Vector.sub (#bitsPerSample info, 0)
-                        val rb = TiffSample.rowBytesChecked (w, spp, bpc)
-                        val expBytes = TiffSample.mulChecked (rb, ch, "strip size overflow")
-                        val (raw, sampleOrder) = TiffSample.decompressChunk {
-                          compression = toSampleCompression (#compression info),
-                          order = #order s,
-                          predictor = toSamplePredictor (#pred s),
-                          bpc = bpc, chunkW = w, chunkH = ch, chunkColors = spp,
-                          fillOrder = #fillOrder s,
-                          t4Options = #t4Options s, t6Options = #t6Options s,
-                          expectedBytes = expBytes, rawChunk = rawChunk
-                        }
-                      in
-                        TiffSample.unpackGenericChunk {
-                          buf = buf, layout = #layout s,
-                          paletteOpt = #paletteOpt s,
-                          photometric = #photometric info,
-                          spp = spp, bpc = bpc, sampleFormat = #sampleFormat info,
-                          planar = false, planeIdx = 0, sampleOrder = sampleOrder,
-                          raw = raw, x0 = 0, y0 = 0, chunkW = w, copyW = w, copyH = ch
-                        }
-                      end
+                  case #layout s of
+                    Image.Float32x4 => TiffSample.initFloatBufferAlpha (buf, false)
+                  | Image.Float64x4 => TiffSample.initFloatBufferAlpha (buf, true)
+                  | _ => ()
+                val () =
+                  if cnt = 0 andalso off = 0 then ()
+                  else
+                    case #compression info of
+                      Tiff.Jpeg =>
+                        let
+                          val bpc = Vector.sub (#bitsPerSample info, 0)
+                          val () =
+                            if bpc <> 8 orelse #sampleFormat info <> 1 then
+                              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                            "JPEG-in-TIFF requires 8-bit unsigned samples")
+                            else ()
+                          val jImg = TiffSample.decodeJpegChunk {
+                            tablesOpt = #jpegTablesOpt s,
+                            rawChunk = rawChunk,
+                            photometric = #photometric info,
+                            planar = false,
+                            chunkW = w,
+                            chunkH = ch,
+                            maxMetaBytes = #maxMetadataBytes s
+                          }
+                        in
+                          TiffSample.blitJpegChunk {
+                            buf = buf, dstLayout = #layout s,
+                            photometric = #photometric info,
+                            planar = false, planeIdx = 0, jImg = jImg,
+                            x0 = 0, y0 = 0, copyW = w, copyH = ch
+                          }
+                        end
+                    | _ =>
+                        let
+                          val spp = #samplesPerPixel info
+                          val bpc = Vector.sub (#bitsPerSample info, 0)
+                          val rb = TiffSample.rowBytesChecked (w, spp, bpc)
+                          val expBytes = TiffSample.mulChecked (rb, ch, "strip size overflow")
+                          val (raw, sampleOrder) = TiffSample.decompressChunk {
+                            compression = toSampleCompression (#compression info),
+                            order = #order s,
+                            predictor = toSamplePredictor (#pred s),
+                            bpc = bpc, chunkW = w, chunkH = ch, chunkColors = spp,
+                            fillOrder = #fillOrder s,
+                            t4Options = #t4Options s, t6Options = #t6Options s,
+                            expectedBytes = expBytes, rawChunk = rawChunk
+                          }
+                        in
+                          TiffSample.unpackGenericChunk {
+                            buf = buf, layout = #layout s,
+                            paletteOpt = #paletteOpt s,
+                            photometric = #photometric info,
+                            spp = spp, bpc = bpc, sampleFormat = #sampleFormat info,
+                            planar = false, planeIdx = 0, sampleOrder = sampleOrder,
+                            raw = raw, x0 = 0, y0 = 0, chunkW = w, copyW = w, copyH = ch
+                          }
+                        end
               in
                 #curStrip s := idx + 1;
                 SOME (Image.Buffer.snapshot buf)
@@ -586,7 +609,7 @@ struct
       val stripOff = !(#filePos w)
       val cnt = Word8Vector.length chunk
       val () =
-        if not (#bigTiff opts) andalso stripOff >= TiffIfd.w64ToInf (Word64.<< (0w1, 0w32)) then
+        if not (#bigTiff opts) andalso stripOff + IntInf.fromInt cnt >= TiffIfd.two32Inf then
           TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "Classic TIFF exceeds 4 GiB offset limit")
         else ()
     in
@@ -600,8 +623,8 @@ struct
     let
       val target = #rps w
       val combined = Word8Vector.concat (List.rev (!(#rowQueue w)))
-      val rowBytes = #width w * Image.bytesPerPixel (#layout w)
-      val stripBytes = target * rowBytes
+      val rowBytes = TiffSample.mulChecked (#width w, Image.bytesPerPixel (#layout w), "strip row byte overflow")
+      val stripBytes = TiffSample.mulChecked (target, rowBytes, "strip buffer byte overflow")
       val headVec = Word8VectorSlice.vector (Word8VectorSlice.slice (combined, 0, SOME stripBytes))
       val remLen = Word8Vector.length combined - stripBytes
       val () = writeEncodedStrip (w, target, headVec)
@@ -792,6 +815,9 @@ struct
               else 0
             val gpsOff = interopOff + IntInf.fromInt interopSize
             val gpsTags = Option.getOpt (gpsSub, [])
+            val gpsSize =
+              if hasGps then TiffIfd.ifdBlockSize (bigTiff, TiffIfd.sortAndValidateTags (bigTiff, gpsTags))
+              else 0
             val mainFinal =
               baseTags
               @ (if hasExif then [TiffIfd.makeIfdPtrInfTag (order, bigTiff, TiffIfd.tagExifIfd, exifOff)] else [])
@@ -801,7 +827,7 @@ struct
                 TiffIfd.makeIfdPtrInfTag (order, bigTiff, TiffIfd.tagInteropIfd, interopOff) :: exifBase
               else exifBase
             val () =
-              if not bigTiff andalso mainOff + IntInf.fromInt mainSize >= TiffIfd.w64ToInf (Word64.<< (0w1, 0w32)) then
+              if not bigTiff andalso gpsOff + IntInf.fromInt gpsSize >= TiffIfd.two32Inf then
                 TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "Classic TIFF exceeds 4 GiB offset limit")
               else ()
             val () = ByteSink.writeBytes (
@@ -939,8 +965,8 @@ struct
                       orelse #maxPixels lim <= 0 orelse tw > #maxPixels lim div th then
                 TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "TIFF tile dimensions exceed limits")
               else ()
-            val tx = (w + tw - 1) div tw
-            val ty = (h + th - 1) div th
+            val tx = (w - 1) div tw + 1
+            val ty = (h - 1) div th + 1
             val cpp = TiffSample.mulChecked (tx, ty, "tile count overflow")
             val offs = readInfTable (TiffIfd.tagTileOffsets, "TileOffsets")
             val cnts = readIntTable (TiffIfd.tagTileByteCounts, "TileByteCounts")
@@ -955,7 +981,7 @@ struct
                 TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "RowsPerStrip must be positive")
               else ()
             val effRps = Int.min (rawRps, h)
-            val nStrips = (h + effRps - 1) div effRps
+            val nStrips = (h - 1) div effRps + 1
             val offs = readInfTable (TiffIfd.tagStripOffsets, "StripOffsets")
             val cnts = readIntTable (TiffIfd.tagStripByteCounts, "StripByteCounts")
           in
@@ -1090,6 +1116,14 @@ struct
         spp = spp, bpc = bpc, sampleFormat = sf,
         extraSamples = #extraSamples pg, iccOpt = #iccOpt pg
       }
+      val () =
+        if IntInf.> (
+             IntInf.* (IntInf.fromInt (Image.bytesPerPixel layout),
+                       IntInf.* (IntInf.fromInt rw, IntInf.fromInt rh)),
+             IntInf.fromInt Word8Array.maxLen) then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE,
+                        "readWindow buffer size exceeds maximum array length")
+        else ()
       val buf = Image.Buffer.create {
         width = rw, height = rh, layout = layout,
         colorSpace = colorSpace, alpha = alpha
@@ -1118,8 +1152,18 @@ struct
             | SOME rt =>
                 (case TiffIfd.readRationalList (#order r, rt) of
                    (n0, d0) :: (n1, d1) :: (n2, d2) :: _ =>
-                     if d0 > 0.0 andalso d1 > 0.0 andalso d2 > 0.0 andalso (n1 / d1) > 1e~6
-                     then (n0 / d0, n1 / d1, n2 / d2)
+                     if d0 > 0.0 andalso d1 > 0.0 andalso d2 > 0.0 then
+                       let
+                         val lr0 = n0 / d0
+                         val lg0 = n1 / d1
+                         val lb0 = n2 / d2
+                       in
+                         if Real.isFinite lr0 andalso lr0 >= 0.0 andalso lr0 <= 1.0
+                            andalso Real.isFinite lg0 andalso lg0 > 1.0e~6 andalso lg0 <= 1.0
+                            andalso Real.isFinite lb0 andalso lb0 >= 0.0 andalso lb0 <= 1.0
+                         then (lr0, lg0, lb0)
+                         else (0.299, 0.587, 0.114)
+                       end
                      else (0.299, 0.587, 0.114)
                  | _ => (0.299, 0.587, 0.114))
         in
@@ -1137,6 +1181,11 @@ struct
         case comp of
           TiffSample.Jpeg =>
             let
+              val () =
+                if bpc <> 8 orelse sf <> 1 then
+                  TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                "JPEG-in-TIFF requires 8-bit unsigned samples")
+                else ()
               val nPlanes = if planar then spp else 1
               fun loopP p =
                 if p >= nPlanes then ()
@@ -1182,8 +1231,8 @@ struct
                     if cnt = 0 andalso Vector.sub (offsVec, sIdx) = 0 then ()
                     else
                       let
-                        val bx = (cw + sh - 1) div sh
-                        val by = (ch + sv - 1) div sv
+                        val bx = (cw - 1) div sh + 1
+                        val by = (ch - 1) div sv + 1
                         val expBytes = TiffSample.mulChecked (
                           TiffSample.mulChecked (bx, by, "YCbCr block count overflow"),
                           sh * sv + 2, "YCbCr chunk overflow")
@@ -1212,11 +1261,13 @@ struct
                     val c2 = Vector.sub (cntsVec, 2 * cpp + sIdx)
                   in
                     if c0 = 0 andalso c1 = 0 andalso c2 = 0
-                       andalso Vector.sub (offsVec, sIdx) = 0 then ()
+                       andalso Vector.sub (offsVec, sIdx) = 0
+                       andalso Vector.sub (offsVec, cpp + sIdx) = 0
+                       andalso Vector.sub (offsVec, 2 * cpp + sIdx) = 0 then ()
                     else
                       let
-                        val cbw = (cw + sh - 1) div sh
-                        val cbh = (ch + sv - 1) div sv
+                        val cbw = (cw - 1) div sh + 1
+                        val cbh = (ch - 1) div sv + 1
                         val yExp = TiffSample.mulChecked (cw, ch, "Y plane size overflow")
                         val cExp = TiffSample.mulChecked (cbw, cbh, "C plane size overflow")
                         val (yRaw, _) = TiffSample.decompressChunk {
@@ -1380,12 +1431,33 @@ struct
           TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "readWindowBands rectangle out of bounds")
         else if #maxPixels (#limits r) <= 0 orelse rw > #maxPixels (#limits r) div rh then
           TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "readWindowBands pixel count exceeds maxPixels limit")
+        else if IntInf.> (
+                  IntInf.* (IntInf.fromInt spp, IntInf.* (IntInf.fromInt rw, IntInf.fromInt rh)),
+                  IntInf.* (IntInf.fromInt 8, IntInf.fromInt (#maxPixels (#limits r)))) then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "readWindowBands band sample count exceeds limit")
         else ()
       val bpc = Vector.sub (#bitsPerSample info, 0)
       val sf = #sampleFormat info
       val photo = #photometric info
       val comp = toSampleCompression (#compression info)
       val planar = #planar info
+      val () =
+        case comp of
+          TiffSample.Jpeg =>
+            if bpc <> 8 orelse sf <> 1 then
+              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                            "JPEG-in-TIFF requires 8-bit unsigned samples")
+            else ()
+        | _ =>
+            if photo = 6 then
+              if spp < 3 then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "YCbCr TIFF requires SamplesPerPixel >= 3")
+              else if bpc <> 8 orelse sf <> 1 then
+                TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                              "YCbCr TIFF requires 8-bit unsigned samples")
+              else ()
+            else ()
       val dstBands = TiffSample.allocBandArrays (spp, bpc, sf, rw * rh)
 
       fun ycbcrParams () =
@@ -1406,8 +1478,18 @@ struct
             | SOME rt =>
                 (case TiffIfd.readRationalList (#order r, rt) of
                    (n0, d0) :: (n1, d1) :: (n2, d2) :: _ =>
-                     if d0 > 0.0 andalso d1 > 0.0 andalso d2 > 0.0 andalso (n1 / d1) > 1e~6
-                     then (n0 / d0, n1 / d1, n2 / d2)
+                     if d0 > 0.0 andalso d1 > 0.0 andalso d2 > 0.0 then
+                       let
+                         val lr0 = n0 / d0
+                         val lg0 = n1 / d1
+                         val lb0 = n2 / d2
+                       in
+                         if Real.isFinite lr0 andalso lr0 >= 0.0 andalso lr0 <= 1.0
+                            andalso Real.isFinite lg0 andalso lg0 > 1.0e~6 andalso lg0 <= 1.0
+                            andalso Real.isFinite lb0 andalso lb0 >= 0.0 andalso lb0 <= 1.0
+                         then (lr0, lg0, lb0)
+                         else (0.299, 0.587, 0.114)
+                       end
                      else (0.299, 0.587, 0.114)
                  | _ => (0.299, 0.587, 0.114))
         in
@@ -1469,8 +1551,8 @@ struct
                     if cnt = 0 andalso Vector.sub (offsVec, sIdx) = 0 then ()
                     else
                       let
-                        val bx = (cw + sh - 1) div sh
-                        val by = (ch + sv - 1) div sv
+                        val bx = (cw - 1) div sh + 1
+                        val by = (ch - 1) div sv + 1
                         val expBytes = TiffSample.mulChecked (
                           TiffSample.mulChecked (bx, by, "YCbCr block count overflow"),
                           sh * sv + 2, "YCbCr chunk overflow")
@@ -1499,11 +1581,13 @@ struct
                     val c2 = Vector.sub (cntsVec, 2 * cpp + sIdx)
                   in
                     if c0 = 0 andalso c1 = 0 andalso c2 = 0
-                       andalso Vector.sub (offsVec, sIdx) = 0 then ()
+                       andalso Vector.sub (offsVec, sIdx) = 0
+                       andalso Vector.sub (offsVec, cpp + sIdx) = 0
+                       andalso Vector.sub (offsVec, 2 * cpp + sIdx) = 0 then ()
                     else
                       let
-                        val cbw = (cw + sh - 1) div sh
-                        val cbh = (ch + sv - 1) div sv
+                        val cbw = (cw - 1) div sh + 1
+                        val cbh = (ch - 1) div sv + 1
                         val yExp = TiffSample.mulChecked (cw, ch, "Y plane size overflow")
                         val cExp = TiffSample.mulChecked (cbw, cbh, "C plane size overflow")
                         val (yRaw, _) = TiffSample.decompressChunk {
@@ -1762,6 +1846,9 @@ struct
         if w <= 0 orelse h <= 0 orelse spp <= 0 orelse tw <= 0 orelse th <= 0 then
           TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
                         "TIFF dimensions, samplesPerPixel, and tile dimensions must be positive")
+        else if spp > TiffSample.maxSamplesPerPixel then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE,
+                        "TIFF SamplesPerPixel exceeds maximum supported limit")
         else ()
       val () = TiffSample.validateBandSpec (bps, sf)
       val () =
@@ -1793,11 +1880,16 @@ struct
             if n < 1 orelse n > 8 then
               TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "TIFF orientation must be in 1..8")
             else ()
-      val tilesX = (w + tw - 1) div tw
-      val tilesY = (h + th - 1) div th
+      val tilesX = (w - 1) div tw + 1
+      val tilesY = (h - 1) div th + 1
       val cpp = TiffSample.mulChecked (tilesX, tilesY, "tile count overflow")
       val planar = #planar opts
       val numChunks = if planar then TiffSample.mulChecked (cpp, spp, "planar tile count overflow") else cpp
+      val () =
+        if numChunks > Array.maxLen then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE,
+                        "TIFF tile chunk count exceeds maximum array length")
+        else ()
       val skipExifIfd0 =
         let
           val base = [
@@ -2149,39 +2241,60 @@ struct
       val lay = Image.layout workImg
       val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes workImg
       val bpp = Image.bytesPerPixel lay
+      val isGray = (photometric = 0 orelse photometric = 1)
       val bands =
         if sf = 3 andalso bps = 32 andalso lay = Image.Float32x4 then
           let
-            val chans = if photometric = 1 andalso spp = 2 then [0, 3] else List.tabulate (spp, fn i => i)
+            val chans = if isGray andalso spp = 2 then [0, 3] else List.tabulate (spp, fn i => i)
           in
             Vector.fromList (List.map (fn ch =>
               BandF32 (Vector.tabulate (n, fn i =>
-                let val x = i mod w val y = i div w
-                in BinaryFloat.getF32LE (srcVec, sOff + y * sPitch + x * 16 + ch * 4) end))) chans)
+                let
+                  val x = i mod w
+                  val y = i div w
+                  val v = BinaryFloat.getF32LE (srcVec, sOff + y * sPitch + x * 16 + ch * 4)
+                in
+                  if photometric = 0 andalso ch = 0 then 1.0 - v else v
+                end))) chans)
           end
         else if sf = 3 andalso bps = 64 andalso lay = Image.Float64x4 then
           let
-            val chans = if photometric = 1 andalso spp = 2 then [0, 3] else List.tabulate (spp, fn i => i)
+            val chans = if isGray andalso spp = 2 then [0, 3] else List.tabulate (spp, fn i => i)
           in
             Vector.fromList (List.map (fn ch =>
               BandF64 (Vector.tabulate (n, fn i =>
-                let val x = i mod w val y = i div w
-                in BinaryFloat.getF64LE (srcVec, sOff + y * sPitch + x * 32 + ch * 8) end))) chans)
+                let
+                  val x = i mod w
+                  val y = i div w
+                  val v = BinaryFloat.getF64LE (srcVec, sOff + y * sPitch + x * 32 + ch * 8)
+                in
+                  if photometric = 0 andalso ch = 0 then 1.0 - v else v
+                end))) chans)
           end
         else if sf = 1 andalso bps = 8 andalso (lay = Image.Gray8 orelse lay = Image.GrayAlpha8
                 orelse lay = Image.Rgb8 orelse lay = Image.Rgba8 orelse lay = Image.Cmyk8)
                 andalso Image.channelCount lay = spp then
           Vector.tabulate (spp, fn ch =>
             BandU8 (Word8Vector.tabulate (n, fn i =>
-              let val x = i mod w val y = i div w
-              in Word8Vector.sub (srcVec, sOff + y * sPitch + x * bpp + ch) end)))
+              let
+                val x = i mod w
+                val y = i div w
+                val v = Word8Vector.sub (srcVec, sOff + y * sPitch + x * bpp + ch)
+              in
+                if photometric = 0 andalso ch = 0 then Word8.fromInt (255 - Word8.toInt v) else v
+              end)))
         else if sf = 1 andalso bps = 16 andalso (lay = Image.Gray16 orelse lay = Image.GrayAlpha16
                 orelse lay = Image.Rgb16 orelse lay = Image.Rgba16 orelse lay = Image.Cmyk16)
                 andalso Image.channelCount lay = spp then
           Vector.tabulate (spp, fn ch =>
             BandU16 (Vector.tabulate (n, fn i =>
-              let val x = i mod w val y = i div w
-              in Binary.getU16LE (srcVec, sOff + y * sPitch + x * bpp + ch * 2) end)))
+              let
+                val x = i mod w
+                val y = i div w
+                val v = Binary.getU16LE (srcVec, sOff + y * sPitch + x * bpp + ch * 2)
+              in
+                if photometric = 0 andalso ch = 0 then 65535 - v else v
+              end)))
         else
           TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
                         "writeTile Image.t layout is incompatible with page sample format/depth/channels")

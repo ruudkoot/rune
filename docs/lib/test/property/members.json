@@ -342,7 +342,7 @@
      "kind": "val",
      "name": "real",
      "spec": "val real : real co",
-     "doc": "`real` observes a real by its bits: `0.0` and `~0.0` are told apart,\nand so are NaNs of different bits.\n\n",
+     "doc": "`real` observes a real by its bits: `0.0` and `~0.0` are told apart,\nwhile all NaNs are mapped to one canonical word.\n\n",
      "page": "sig/CO.md#val-real"
     },
     {
@@ -663,7 +663,7 @@
      "kind": "val",
      "name": "wordBits",
      "spec": "val wordBits : int -> Word64.word gen",
-     "doc": "`wordBits n` draws a word of `n` bits (at most 64), as `word` draws a\nword.\n\n",
+     "doc": "`wordBits n` draws a word of `n` bits (at most 64), as `word` draws a\nword.\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/GEN.md#val-wordbits"
     },
     {

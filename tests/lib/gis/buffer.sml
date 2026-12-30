@@ -105,14 +105,38 @@ struct
           B.bufferWith ({quadrantSegments = 0, cap = B.CapRound, join = B.JoinRound, singleSided = false}, 1.0, pt));
       raises ("excessive quadrantSegments raises LimitExceeded",
         isGisErr E.LimitExceeded, fn () =>
-          B.bufferWithLimits tightLim ({quadrantSegments = 10, cap = B.CapRound, join = B.JoinRound, singleSided = false}, 1.0, pt))
+          B.bufferWithLimits tightLim ({quadrantSegments = 10, cap = B.CapRound, join = B.JoinRound, singleSided = false}, 1.0, pt));
+      raises ("huge quadrantSegments raises LimitExceeded without Int Overflow",
+        isGisErr E.LimitExceeded, fn () =>
+          B.bufferWith ({quadrantSegments = 1000000000, cap = B.CapRound, join = B.JoinRound, singleSided = false}, 1.0, pt))
+    end
+
+  fun testSingleSidedAndDegenerateRegressions () =
+    let
+      val ln = wkt "LINESTRING (0 0, 4 0)"
+      val ssParams = {quadrantSegments = 8, cap = B.CapFlat, join = B.JoinRound, singleSided = true}
+      val ssZero = B.bufferWith (ssParams, 0.0, ln)
+      val sqCcw = wkt "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))"
+      val sqCw = wkt "POLYGON ((0 0, 0 4, 4 4, 4 0, 0 0))"
+      val bCcw = B.bufferWith (ssParams, 1.0, sqCcw)
+      val bCw = B.bufferWith (ssParams, 1.0, sqCw)
+      val microStart = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (1.0e~16, 0.0), G.xy (4.0, 0.0)])
+      val microSq = B.bufferWith ({quadrantSegments = 8, cap = B.CapSquare, join = B.JoinRound, singleSided = false}, 1.0, microStart)
+    in
+      check ("singleSided with zero distance on LineString returns empty polygon",
+        G.isEmpty ssZero);
+      check ("singleSided on CW vs CCW polygon produces identical normalized result",
+        approx (T.area bCcw, T.area bCw, 1.0e~9) andalso T.equals (bCcw, bCw));
+      check ("near-zero starting segment preserves CapSquare end cap",
+        approx (T.area microSq, 12.0, 1.0e~9))
     end
 
   val tests =
     Test.describe "gis/buffer"
       [Test.it "point-and-line-buffers" testPointAndLineBuffers,
        Test.it "polygon-buffer-and-erosion" testPolygonBufferAndErosion,
-       Test.it "limits-and-errors" testLimitsAndErrors]
+       Test.it "limits-and-errors" testLimitsAndErrors,
+       Test.it "single-sided-and-degenerate-regressions" testSingleSidedAndDegenerateRegressions]
 end
 
 structure GisBufferMain = Main (struct val name = "gis/buffer" val tests = GisBufferTests.tests end)

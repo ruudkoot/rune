@@ -22,21 +22,24 @@ sig
      scoped `node`/`edge`/`graph` default attributes, port/compass suffixes, and
      `strict` edge deduplication.
 
-     Raises: `DotError.DotError` on exceeded limits or invalid attribute values. *)
+     Raises: `DotError.DotError` on exceeded limits, mismatched edge operators, or invalid attribute values. *)
   val toGraphWithMap : DotAst.graph -> conversion
 
   (* `toGraphWithLimits lim g` converts `g` while enforcing `lim`.
 
-     Raises: `DotError.DotError` on exceeded limits or invalid attribute values. *)
+     Raises: `DotError.DotError` on invalid limits, exceeded limits, mismatched edge operators, or invalid attribute values. *)
   val toGraphWithLimits : DotLimits.limits -> DotAst.graph -> conversion
 
   (* `toGraph g` converts `g` into `(graph, hierarchy)`.
 
+     Raises: `DotError.DotError` on exceeded limits, mismatched edge operators, or invalid attribute values.
+
      Example: `let val (gr, _) = DotGraph.toGraph (DotParse.parse "digraph G { a -> b; }") val r = DotGraph.toGraphWithMap (DotParse.parse "digraph G { a -> b; }") in Vector.length (#nodeNames r) = 2 end` *)
   val toGraph : DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t
 
-  (* `fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a `DotAst.graph`
-     using the provided node naming, attribute, and optional cluster hierarchy callbacks. *)
+  (* `fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a `DotAst.graph`.
+
+     Uses the provided node naming, attribute, and optional cluster hierarchy callbacks. *)
   val fromGraph : {
     kind : DotAst.graph_kind,
     strict : bool,

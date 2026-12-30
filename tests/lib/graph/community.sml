@@ -344,12 +344,109 @@ struct
         List.nth (srBig, 1) > List.nth (srBig, 2))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Modularity with self-loop (NetworkX oracle: 4/9) and huge arbitrary community IDs *)
+      val gLoop = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [(0, 1), (0, 0), (2, 3)]
+      }
+      val qLoop = GraphCommunity.modularity {resolution = 1.0, weighted = false}
+        (GraphCsr.fullView gLoop, Vector.fromList [0, 0, 1, 1])
+      val qHugeIds = GraphCommunity.modularity {resolution = 1.0, weighted = false}
+        (GraphCsr.fullView gLoop, Vector.fromList [1000000000, 1000000000, 2000000000, 2000000000])
+
+      (* Directed modularity (NetworkX oracle: 0.32) *)
+      val gDir = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Directed,
+        nodeCount = 4,
+        edges = [(0, 1), (1, 0), (2, 3), (3, 2), (1, 2)]
+      }
+      val qDir = GraphCommunity.modularity {resolution = 1.0, weighted = false}
+        (GraphCsr.fullView gDir, Vector.fromList [0, 0, 1, 1])
+
+      (* 2. Tiny positive edge weights (1e-14) in Louvain, Leiden, and LPA *)
+      val tinyTwoCliques = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 6,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e~14, directed = false},
+          {src = 1, dst = 2, weight = 1.0e~14, directed = false},
+          {src = 0, dst = 2, weight = 1.0e~14, directed = false},
+          {src = 3, dst = 4, weight = 1.0e~14, directed = false},
+          {src = 4, dst = 5, weight = 1.0e~14, directed = false},
+          {src = 3, dst = 5, weight = 1.0e~14, directed = false},
+          {src = 2, dst = 3, weight = 1.0e~15, directed = false}
+        ]
+      }
+      val tvw = GraphCsr.fullView tinyTwoCliques
+      val lvTiny = GraphCommunity.louvain GraphCommunity.defaultCommunity tvw
+      val ldTiny = GraphCommunity.leiden GraphCommunity.defaultLeiden tvw
+      val lpaTiny = GraphCommunity.labelPropagation {maxIter = 30, seed = 0w3, weighted = true} tvw
+      val truthTiny = Vector.fromList [0, 0, 0, 1, 1, 1]
+
+      (* 3. Leiden maxIter = 0 does not move vertices *)
+      val ldZero = GraphCommunity.leiden {
+        resolution = 1.0, theta = 0.01, maxLevels = 4, maxIter = 0, seed = 0w1, weighted = false
+      } tvw
+
+      (* 4. Assortativity on regular graph with large weights (1e8) returns exact 0.0 *)
+      val bigReg = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e8, directed = false},
+          {src = 1, dst = 2, weight = 1.0e8, directed = false},
+          {src = 2, dst = 3, weight = 1.0e8, directed = false},
+          {src = 3, dst = 0, weight = 1.0e8, directed = false}
+        ]
+      }
+      val rBigReg = GraphCommunity.assortativity {weighted = true} (GraphCsr.fullView bigReg)
+
+      (* 5. Exact IntInf ARI on large constant / singleton partitions *)
+      val const2kA = Vector.tabulate (2000, fn _ => 7)
+      val const2kB = Vector.tabulate (2000, fn _ => 42)
+      val sing2k = Vector.tabulate (2000, fn i => i)
+
+      (* 6. Large-n (> 512) Monte Carlo SimRank strict symmetry S(u, v) = S(v, u) *)
+      val bigSimG = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 520,
+        edges = List.tabulate (520, fn i => (i, (i + 1) mod 520)) @ [(0, 2), (1, 3)]
+      }
+      val srSym = GraphCommunity.linkPrediction
+        (GraphCommunity.SimRank {decay = 0.8, maxIter = 10, tol = 1.0e~6})
+        (GraphCsr.fullView bigSimG, [(0, 2), (2, 0), (1, 5), (5, 1)])
+    in
+      check ("modularity with self-loop matches NetworkX 4/9 and handles huge community IDs",
+        approx (1.0e~12, qLoop, 4.0 / 9.0) andalso approx (1.0e~12, qHugeIds, 4.0 / 9.0));
+      check ("directed modularity matches NetworkX 0.32",
+        approx (1.0e~12, qDir, 0.32));
+      check ("Louvain, Leiden, and LPA are scale-invariant on 1e-14 weights",
+        Real.== (GraphCommunity.ari (#communityOf lvTiny, truthTiny), 1.0)
+        andalso Real.== (GraphCommunity.ari (#communityOf ldTiny, truthTiny), 1.0)
+        andalso Real.== (GraphCommunity.ari (#communityOf lpaTiny, truthTiny), 1.0));
+      check ("Leiden maxIter = 0 keeps singleton communities",
+        #count ldZero = 6);
+      check ("assortativity on large-weight regular graph returns exact 0.0",
+        Real.== (rBigReg, 0.0));
+      check ("exact ARI handles 2000-node constant and singleton partitions",
+        Real.== (GraphCommunity.ari (const2kA, const2kB), 1.0)
+        andalso Real.== (GraphCommunity.ari (sing2k, sing2k), 1.0)
+        andalso Real.== (GraphCommunity.ari (const2kA, sing2k), 0.0));
+      check ("large-n (>512) SimRank is strictly symmetric S(u,v) = S(v,u)",
+        Real.== (List.nth (srSym, 0), List.nth (srSym, 1))
+        andalso Real.== (List.nth (srSym, 2), List.nth (srSym, 3)))
+    end
+
   val tests =
     Test.describe "graph/community"
       [Test.it "louvain-leiden-lpa-karate-sbm" testLouvainLeidenLpaKarateAndSbm,
        Test.it "girvan-newman" testGirvanNewman,
        Test.it "cohesion-triangles-kcore-ktruss" testCohesionTrianglesKCoreKTruss,
-       Test.it "metrics-and-link-prediction" testQualityMetricsAndLinkPrediction]
+       Test.it "metrics-and-link-prediction" testQualityMetricsAndLinkPrediction,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphCommunityTestsMain =

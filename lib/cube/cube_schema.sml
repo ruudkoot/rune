@@ -367,6 +367,13 @@ struct
                   (allMeasSeen := StringSet.add (!allMeasSeen, mLow);
                    mgMeasSet := StringSet.add (!mgMeasSet, mLow));
 
+                (case #aggKind m of
+                   AggCount => ()
+                 | _ =>
+                     if trimAscii (#sourceCol m) = "" then
+                       err ("Measure '" ^ mName ^ "' in measure group '" ^ mgName ^ "' must specify non-empty sourceCol")
+                     else ());
+
                 if isSemiAdditive (#aggKind m) then
                   (case #timeDim m of
                      NONE =>
@@ -410,19 +417,47 @@ struct
         let
           val t = trimAscii uname
           val n = String.size t
-          (* Check trailing [name] *)
-          fun findLastOpen i =
-            if i < 0 then ~1
-            else if String.sub (t, i) = #"[" then i
-            else findLastOpen (i - 1)
+          fun scan (i : int, lastSeg : string option) : string option =
+            if i >= n then lastSeg
+            else if String.sub (t, i) = #"[" then
+              let
+                fun scanBr (j, acc) =
+                  if j >= n then NONE
+                  else
+                    let val ch = String.sub (t, j)
+                    in
+                      if ch = #"]" then
+                        if j + 1 < n andalso String.sub (t, j + 1) = #"]" then
+                          scanBr (j + 2, #"]" :: acc)
+                        else
+                          SOME (String.implode (List.rev acc), j + 1)
+                      else
+                        scanBr (j + 1, ch :: acc)
+                    end
+              in
+                case scanBr (i + 1, []) of
+                  NONE => NONE
+                | SOME (seg, nextI) =>
+                    if nextI >= n then SOME seg
+                    else if String.sub (t, nextI) = #"." then scan (nextI + 1, SOME seg)
+                    else NONE
+              end
+            else
+              let
+                fun findDot j =
+                  if j >= n then j
+                  else if String.sub (t, j) = #"." then j
+                  else findDot (j + 1)
+                val dotJ = findDot i
+                val seg = trimAscii (String.substring (t, i, dotJ - i))
+              in
+                if dotJ >= n then SOME seg
+                else scan (dotJ + 1, SOME seg)
+              end
         in
-          if n >= 2 andalso String.sub (t, n - 1) = #"]" then
-            let val oi = findLastOpen (n - 2)
-            in
-              if oi >= 0 then String.substring (t, oi + 1, n - oi - 2)
-              else t
-            end
-          else t
+          case scan (0, NONE) of
+            SOME leaf => leaf
+          | NONE => t
         end
 
       val () =

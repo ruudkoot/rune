@@ -41,21 +41,29 @@ struct
   fun realToTensorLike (like : 'a Tensor.t, r : real) : 'a Tensor.t =
     Tensor.fullLike (like, scalarOf (Tensor.dtype like, r))
 
-  fun realTensorLike (like : 'a Tensor.t, f64Tensor : Tensor.f64) : 'a Tensor.t =
-    let val dt = Tensor.dtype like
-    in
-      if TensorDtype.id dt = TensorDtype.F64 then Tensor.cast dt f64Tensor
-      else Tensor.cast dt f64Tensor
-    end
-
   fun mapRealUnary (f : real -> real) (x : 'a Tensor.t) : 'a Tensor.t =
     let
       val dt = Tensor.dtype x
-      val x64 = if TensorDtype.id dt = TensorDtype.F64 then Tensor.cast TensorDtype.f64 x
-                else Tensor.cast TensorDtype.f64 x
+      val x64 = Tensor.cast TensorDtype.f64 x
       val y64 = Tensor.map TensorDtype.f64 f x64
     in
       Tensor.cast dt y64
+    end
+
+  fun safeMulTangent (d : 'a Tensor.t, t : 'a Tensor.t, y : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val z = Tensor.zerosLike t
+      val zeroT = Tensor.logicalAnd (Tensor.eq (t, z), Tensor.isFinite y)
+    in
+      Tensor.where' (zeroT, z, Tensor.mul (d, t))
+    end
+
+  fun safeDivTangent (t : 'a Tensor.t, denom : 'a Tensor.t, y : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val z = Tensor.zerosLike t
+      val zeroT = Tensor.logicalAnd (Tensor.eq (t, z), Tensor.isFinite y)
+    in
+      Tensor.where' (zeroT, z, Tensor.div (t, denom))
     end
 
   fun bcastPair (opName : string, a : 'a t, b : 'a t) : ('a Tensor.t * 'a Tensor.t) * ('a Tensor.t * 'a Tensor.t) =
@@ -135,20 +143,20 @@ struct
   fun pow (a : 'a t, b : 'a t) : 'a t =
     let
       val ((pa, ta), (pb, tb)) = bcastPair ("pow", a, b)
-      val dt = Tensor.dtype pa
       val z = Tensor.zerosLike pa
       val ones = Tensor.onesLike pa
       val p = Tensor.pow (pa, pb)
-      val pbMinus1 = Tensor.sub (pb, ones)
-      val daRaw = Tensor.mul (pb, Tensor.pow (pa, pbMinus1))
-      val da = Tensor.where' (Tensor.eq (pb, z), z, daRaw)
-      val posA = Tensor.gt (pa, z)
-      val safeA = Tensor.where' (posA, pa, ones)
-      val db = Tensor.where' (posA, Tensor.mul (p, Tensor.ln safeA), z)
-      val t = Tensor.add (Tensor.mul (da, ta), Tensor.mul (db, tb))
-      val _ = dt
+      val bZero = Tensor.eq (pb, z)
+      val safeB = Tensor.where' (bZero, ones, pb)
+      val daRaw = Tensor.mul (pb, Tensor.pow (pa, Tensor.sub (safeB, ones)))
+      val da = Tensor.where' (bZero, z, daRaw)
+      val zeroPos = Tensor.logicalAnd (Tensor.eq (pa, z), Tensor.gt (pb, z))
+      val safeA = Tensor.where' (zeroPos, ones, pa)
+      val db = Tensor.where' (zeroPos, z, Tensor.mul (p, Tensor.ln safeA))
+      val tA = safeMulTangent (da, ta, p)
+      val tB = safeMulTangent (db, tb, p)
     in
-      {primal = p, tangent = t}
+      {primal = p, tangent = Tensor.add (tA, tB)}
     end
 
   fun clip {min = minOpt, max = maxOpt} ({primal = p, tangent = t} : 'a t) : 'a t =
@@ -164,8 +172,9 @@ struct
           NONE => Tensor.full TensorDtype.bool (Tensor.shape p, true)
         | SOME hi => Tensor.le (p, Tensor.scalar (Tensor.dtype p) hi)
       val inRange = Tensor.logicalAnd (mLo, mHi)
+      val nanP = Tensor.isNan p
     in
-      {primal = y, tangent = Tensor.where' (inRange, t, z)}
+      {primal = y, tangent = Tensor.where' (nanP, p, Tensor.where' (inRange, t, z))}
     end
 
   fun maximum (a : 'a t, b : 'a t) : 'a t =
@@ -175,8 +184,9 @@ struct
       val half = realToTensorLike (pa, 0.5)
       val eqMask = Tensor.eq (pa, pb)
       val gtMask = Tensor.gt (pa, pb)
+      val nanMask = Tensor.logicalOr (Tensor.isNan pa, Tensor.isNan pb)
       val tieVal = Tensor.mul (half, Tensor.add (ta, tb))
-      val t = Tensor.where' (eqMask, tieVal, Tensor.where' (gtMask, ta, tb))
+      val t = Tensor.where' (nanMask, p, Tensor.where' (eqMask, tieVal, Tensor.where' (gtMask, ta, tb)))
     in
       {primal = p, tangent = t}
     end
@@ -188,8 +198,9 @@ struct
       val half = realToTensorLike (pa, 0.5)
       val eqMask = Tensor.eq (pa, pb)
       val ltMask = Tensor.lt (pa, pb)
+      val nanMask = Tensor.logicalOr (Tensor.isNan pa, Tensor.isNan pb)
       val tieVal = Tensor.mul (half, Tensor.add (ta, tb))
-      val t = Tensor.where' (eqMask, tieVal, Tensor.where' (ltMask, ta, tb))
+      val t = Tensor.where' (nanMask, p, Tensor.where' (eqMask, tieVal, Tensor.where' (ltMask, ta, tb)))
     in
       {primal = p, tangent = t}
     end
@@ -232,7 +243,7 @@ struct
       val s = Tensor.sqrt p
       val two = realToTensorLike (p, 2.0)
     in
-      {primal = s, tangent = Tensor.div (t, Tensor.mul (two, s))}
+      {primal = s, tangent = safeDivTangent (t, Tensor.mul (two, s), s)}
     end
 
   fun sin ({primal = p, tangent = t} : 'a t) : 'a t =
@@ -248,7 +259,7 @@ struct
   fun asin ({primal = p, tangent = t} : 'a t) : 'a t =
     let
       val ones = Tensor.onesLike p
-      val denom = Tensor.sqrt (Tensor.sub (ones, Tensor.mul (p, p)))
+      val denom = Tensor.sqrt (Tensor.mul (Tensor.sub (ones, p), Tensor.add (ones, p)))
     in
       {primal = Tensor.asin p, tangent = Tensor.div (t, denom)}
     end
@@ -256,7 +267,7 @@ struct
   fun acos ({primal = p, tangent = t} : 'a t) : 'a t =
     let
       val ones = Tensor.onesLike p
-      val denom = Tensor.sqrt (Tensor.sub (ones, Tensor.mul (p, p)))
+      val denom = Tensor.sqrt (Tensor.mul (Tensor.sub (ones, p), Tensor.add (ones, p)))
     in
       {primal = Tensor.acos p, tangent = Tensor.neg (Tensor.div (t, denom))}
     end
@@ -279,9 +290,13 @@ struct
     let
       val th = Tensor.tanh p
       val ones = Tensor.onesLike p
-      val d = Tensor.sub (ones, Tensor.mul (th, th))
+      val negTwo = realToTensorLike (p, ~2.0)
+      val four = realToTensorLike (p, 4.0)
+      val e = Tensor.exp (Tensor.mul (negTwo, Tensor.abs p))
+      val d = Tensor.add (ones, e)
+      val sech2 = Tensor.div (Tensor.mul (four, e), Tensor.mul (d, d))
     in
-      {primal = th, tangent = Tensor.mul (d, t)}
+      {primal = th, tangent = Tensor.mul (sech2, t)}
     end
 
   fun erf ({primal = p, tangent = t} : 'a t) : 'a t =
@@ -293,7 +308,7 @@ struct
       {primal = y, tangent = Tensor.mul (d, t)}
     end
 
-  fun sigmoidTensor (p : 'a Tensor.t) : 'a Tensor.t =
+  fun sigmoidAndDerivTensor (p : 'a Tensor.t) : 'a Tensor.t * 'a Tensor.t =
     let
       val z = Tensor.zerosLike p
       val ones = Tensor.onesLike p
@@ -302,15 +317,15 @@ struct
       val denom = Tensor.add (ones, expNeg)
       val posVal = Tensor.div (ones, denom)
       val negVal = Tensor.div (expNeg, denom)
+      val s = Tensor.where' (pos, posVal, negVal)
+      val ds = Tensor.div (expNeg, Tensor.mul (denom, denom))
     in
-      Tensor.where' (pos, posVal, negVal)
+      (s, ds)
     end
 
   fun sigmoid ({primal = p, tangent = t} : 'a t) : 'a t =
     let
-      val s = sigmoidTensor p
-      val ones = Tensor.onesLike p
-      val ds = Tensor.mul (s, Tensor.sub (ones, s))
+      val (s, ds) = sigmoidAndDerivTensor p
     in
       {primal = s, tangent = Tensor.mul (ds, t)}
     end
@@ -319,7 +334,7 @@ struct
     let
       val z = Tensor.zerosLike p
       val sp = Tensor.add (Tensor.maximum (p, z), Tensor.log1p (Tensor.exp (Tensor.neg (Tensor.abs p))))
-      val s = sigmoidTensor p
+      val (s, _) = sigmoidAndDerivTensor p
     in
       {primal = sp, tangent = Tensor.mul (s, t)}
     end
@@ -329,18 +344,18 @@ struct
       val z = Tensor.zerosLike p
       val y = Tensor.maximum (p, z)
       val pos = Tensor.gt (p, z)
+      val nanP = Tensor.isNan p
     in
-      {primal = y, tangent = Tensor.where' (pos, t, z)}
+      {primal = y, tangent = Tensor.where' (nanP, p, Tensor.where' (pos, t, z))}
     end
 
   fun gelu ({primal = p, tangent = t} : 'a t) : 'a t =
     let
       val half = realToTensorLike (p, 0.5)
-      val ones = Tensor.onesLike p
       val s1 = realToTensorLike (p, invSqrt2)
       val s2 = realToTensorLike (p, invSqrt2Pi)
-      val erfArg = Tensor.mul (p, s1)
-      val cdf = Tensor.mul (half, Tensor.add (ones, mapRealUnary Special.erf erfArg))
+      val erfcArg = Tensor.mul (Tensor.neg p, s1)
+      val cdf = Tensor.mul (half, mapRealUnary Special.erfc erfcArg)
       val pdf = Tensor.mul (s2, Tensor.exp (Tensor.mul (Tensor.neg half, Tensor.mul (p, p))))
       val y = Tensor.mul (p, cdf)
       val dy = Tensor.add (cdf, Tensor.mul (p, pdf))
@@ -350,10 +365,9 @@ struct
 
   fun silu ({primal = p, tangent = t} : 'a t) : 'a t =
     let
-      val s = sigmoidTensor p
-      val ones = Tensor.onesLike p
+      val (s, ds) = sigmoidAndDerivTensor p
       val y = Tensor.mul (p, s)
-      val dy = Tensor.mul (s, Tensor.add (ones, Tensor.mul (p, Tensor.sub (ones, s))))
+      val dy = Tensor.add (s, Tensor.mul (p, ds))
     in
       {primal = y, tangent = Tensor.mul (dy, t)}
     end

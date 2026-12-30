@@ -138,33 +138,64 @@ struct
 
   fun effectivePermittedAlphabet (schema, ty) : int list option =
     let
-      fun charsOfC c =
+      fun charsOfC c : int list option =
         case c of
-            P.CSingleValue (Asn1.Utf8String strVal) => Utf8.explode strVal
-          | P.CValueRange {low = P.EpValue (Asn1.Utf8String a), high = P.EpValue (Asn1.Utf8String b), ...} =>
+            P.CSingleValue (Asn1.Utf8String strVal) => SOME (ListSort.sortUnique Int.compare (Utf8.explode strVal))
+          | P.CValueRange {low = P.EpValue (Asn1.Utf8String a), lowOpen, high = P.EpValue (Asn1.Utf8String b), highOpen} =>
               (case (Utf8.explode a, Utf8.explode b) of
                    ([c1], [c2]) =>
-                     let fun rng k acc = if k > c2 then List.rev acc else rng (k + 1) (k :: acc)
-                     in if c1 <= c2 then rng c1 [] else [] end
-                 | _ => [])
-          | P.CUnion cs => List.concat (List.map charsOfC cs)
-          | P.CExtensible {root, ...} => charsOfC root
-          | _ => []
+                     let
+                       val lo = if lowOpen then c1 + 1 else c1
+                       val hi = if highOpen then c2 - 1 else c2
+                       fun rng k acc = if k > hi then List.rev acc else rng (k + 1) (k :: acc)
+                     in if lo <= hi then SOME (rng lo []) else SOME [] end
+                 | _ => NONE)
+          | P.CUnion cs =>
+              let
+                fun go [] acc = SOME (ListSort.sortUnique Int.compare acc)
+                  | go (x :: xs) acc =
+                      (case charsOfC x of
+                           SOME ys => go xs (ys @ acc)
+                         | NONE => NONE)
+              in go cs [] end
+          | P.CIntersection cs =>
+              (case List.mapPartial charsOfC cs of
+                   [] => NONE
+                 | first :: rest =>
+                     SOME (List.foldl (fn (ys, acc) =>
+                       List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest))
+          | P.CExcept (a, b) =>
+              (case (charsOfC a, charsOfC b) of
+                   (SOME xs, SOME ys) =>
+                     SOME (List.filter (fn x => not (List.exists (fn y => x = y) ys)) xs)
+                 | _ => NONE)
+          | P.CExtensible _ => NONE (* X.691 s10.3.21: extensible FROM is not PER-visible *)
+          | _ => NONE
       fun findFromInC c =
         case c of
-            P.CFrom inner => SOME (ListSort.sortUnique Int.compare (charsOfC inner))
+            P.CFrom inner => charsOfC inner
           | P.CIntersection cs =>
               (case List.mapPartial findFromInC cs of
-                   alph :: _ => SOME alph
-                 | [] => NONE)
-          | P.CExtensible {root, ...} => findFromInC root
+                   [] => NONE
+                 | first :: rest =>
+                     SOME (List.foldl (fn (ys, acc) =>
+                       List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest))
+          | P.CExtensible _ => NONE
           | _ => NONE
       fun findFrom (P.TConstrained {base, constraints}, fuel) =
             if fuel <= 0 then NONE
             else
-              (case List.mapPartial findFromInC constraints of
-                   alph :: _ => SOME alph
-                 | [] => findFrom (base, fuel - 1))
+              let
+                val found = List.mapPartial findFromInC constraints
+                val baseAlph = findFrom (base, fuel - 1)
+                val all = case baseAlph of SOME b => b :: found | NONE => found
+              in
+                case all of
+                    [] => NONE
+                  | first :: rest =>
+                      SOME (List.foldl (fn (ys, acc) =>
+                        List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest)
+              end
         | findFrom (P.TTagged {inner, ...}, fuel) = if fuel <= 0 then NONE else findFrom (inner, fuel - 1)
         | findFrom (P.TRef {moduleName, typeName, ...}, fuel) =
             if fuel <= 0 then NONE
@@ -323,7 +354,7 @@ struct
         | VBitString bs =>
             let val tot = Asn1.bitLength bs
             in
-              if tot <= 64 then
+              if tot <= 64 orelse #unusedBits bs <> 0 then
                 let
                   val buf = CharBuf.new (tot + 3)
                   val () = CharBuf.pushChar (buf, #"'")
@@ -429,8 +460,17 @@ struct
                  | Asn1SchemaLex.KString s => (ignore (adv ()); VOid (Asn1Oid.parse s))
                  | _ => failMsg "expected OBJECT IDENTIFIER")
           | P.TRelOid =>
-              (case #kind (adv ()) of
-                   Asn1SchemaLex.KString s => VRelOid (Asn1Oid.parseRel s)
+              (case #kind (cur ()) of
+                   Asn1SchemaLex.KLBrace =>
+                     let
+                       val _ = adv ()
+                       fun lp acc =
+                         case #kind (adv ()) of
+                             Asn1SchemaLex.KRBrace => VRelOid (Asn1Oid.relFromIntInfs (List.rev acc))
+                           | Asn1SchemaLex.KInt k => lp (k :: acc)
+                           | _ => failMsg "malformed RELATIVE-OID value"
+                     in lp [] end
+                 | Asn1SchemaLex.KString s => (ignore (adv ()); VRelOid (Asn1Oid.parseRel s))
                  | _ => failMsg "expected RELATIVE-OID")
           | P.TReal =>
               (case #kind (adv ()) of
@@ -469,6 +509,10 @@ struct
               (case #kind (adv ()) of
                    Asn1SchemaLex.KString s => VDuration (Asn1Time.parseDuration s)
                  | _ => failMsg "expected DURATION string")
+          | P.TTime =>
+              (case #kind (adv ()) of
+                   Asn1SchemaLex.KString s => VString s
+                 | _ => failMsg "expected TIME string")
           | P.TSequence {components, ...} =>
               VSequence {fields = parseNamedFields components, unknownExtensions = []}
           | P.TSet {components, ...} =>

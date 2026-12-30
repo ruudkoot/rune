@@ -207,10 +207,9 @@ struct
              Array.update (#slots ed, i, SlotReplace {entry = entry, name = nm, meta = meta, payload = src})
          | SlotRemove _ => ())
     | NONE =>
-        addBytes ed (Zip.makeEntryHeader name,
-          case src of
-            SrcBytes v => v
-          | SrcFile p => FileIo.readBytes p)
+        (case src of
+           SrcBytes v => addBytes ed (Zip.makeEntryHeader name, v)
+         | SrcFile p => addFile ed (Zip.makeEntryHeader name, p))
 
   fun replaceBytes (ed : editor) (name, data) = replaceWithSrc (ed, name, SrcBytes data)
   fun replaceFile (ed : editor) (name, diskPath) = replaceWithSrc (ed, name, SrcFile diskPath)
@@ -223,12 +222,11 @@ struct
         SlotKeep {entry, meta, ...} =>
           let
             val oldSize = #uncompressedSize entry
-            val oldMtime = case #mtime meta of SOME t => SOME t | NONE => #utcTime entry
+            val oldMtime = case #mtime meta of SOME t => t | NONE => Zip.effectiveUtcTime entry
             val newer =
-              case (#mtime hdr, oldMtime) of
-                (SOME tNew, SOME tOld) => DateTime.compareInstant (tNew, tOld) = GREATER
-              | (SOME _, NONE) => true
-              | (NONE, _) => false
+              case #mtime hdr of
+                SOME tNew => DateTime.compareInstant (tNew, oldMtime) = GREATER
+              | NONE => false
           in
             newer orelse newSize <> oldSize
           end
@@ -238,12 +236,11 @@ struct
               case payload of
                 SrcBytes v => IntInf.fromInt (Word8Vector.length v)
               | SrcFile _ => ~1
-            val oldMtime = case #mtime meta of SOME t => SOME t | NONE => #utcTime entry
+            val oldMtime = case #mtime meta of SOME t => t | NONE => Zip.effectiveUtcTime entry
             val newer =
-              case (#mtime hdr, oldMtime) of
-                (SOME tNew, SOME tOld) => DateTime.compareInstant (tNew, tOld) = GREATER
-              | (SOME _, NONE) => true
-              | (NONE, _) => false
+              case #mtime hdr of
+                SOME tNew => DateTime.compareInstant (tNew, oldMtime) = GREATER
+              | NONE => false
           in
             newer orelse newSize <> oldSize
           end
@@ -321,6 +318,11 @@ struct
         if List.length filteredAdds <> List.length prevAdds then
           (#additions ed := filteredAdds; hit := true)
         else ()
+      val () =
+        case !(#prepended ed) of
+          SOME {name = pn, ...} =>
+            if pn = name then (#prepended ed := NONE; hit := true) else ()
+        | NONE => ()
     in
       !hit
     end
@@ -458,10 +460,14 @@ struct
           in
             collect (i + 1, act :: acc)
           end
+      val prependActs =
+        case !(#prepended ed) of
+          SOME {name, ...} => (written := !written + 1; [Add name])
+        | NONE => []
       val baseActs = collect (0, [])
       val addActs = List.map (fn a => (written := !written + 1; Add (#name (#header a)))) (List.rev (!(#additions ed)))
     in
-      {actions = baseActs @ addActs,
+      {actions = prependActs @ baseActs @ addActs,
        rawCopied = !rawCopied,
        written = !written,
        removed = !removed,
@@ -612,71 +618,145 @@ struct
       Zip.createFile opts path additions
     else
       let
-        (* Locate EOCD & existing Central Directory directly from the tail of `path` *)
-        val src = ByteSource.fromFile path
-          handle ex => fail (Zip.IoError, NONE, exnMessage ex)
-        val fileSize = ByteSource.size src
-        val scanLen = IntInf.toInt (IntInf.min (fileSize, IntInf.fromInt 65557))
-        val scanStart = IntInf.- (fileSize, IntInf.fromInt scanLen)
-        val tail = ByteSource.readExact (src, scanStart, scanLen)
         val sigEocd : Word32.word = 0wx06054B50
         val sigZ64Loc : Word32.word = 0wx07064B50
         val sigZ64Eocd : Word32.word = 0wx06064B50
         val sentinel32 : Word32.word = 0wxFFFFFFFF
         val sentinel32Inf : IntInf.int = Word32.toLargeInt sentinel32
 
-        fun findEocd i =
-          if i < 0 then
-            (ByteSource.close src; fail (Zip.NotAZip, NONE, "EOCD not found in target file"))
-          else if Binary.getU32LE (tail, i) = sigEocd then
-            let
-              val eocdOff = IntInf.+ (scanStart, IntInf.fromInt i)
-              val commLen = Binary.getU16LE (tail, i + 20)
-            in
-              if IntInf.+ (eocdOff, IntInf.fromInt (22 + commLen)) = fileSize then (i, eocdOff, commLen)
-              else findEocd (i - 1)
-            end
-          else findEocd (i - 1)
+        val src = ByteSource.fromFile path
+          handle ex => fail (Zip.IoError, NONE, exnMessage ex)
 
-        val (eIdx, eocdOff, oldCommLen) = findEocd (scanLen - 22)
-        val oldCommBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (tail, eIdx + 22, SOME oldCommLen))
+        val (fileSize, oldCommBytes, oldIsZ64, oldCount, oldCdSize, actualCdOff, baseOff, oldCdBytes) =
+          (let
+             val fileSize = ByteSource.size src
+             val () =
+               if IntInf.< (fileSize, 22) then
+                 fail (Zip.NotAZip, NONE, "target file is smaller than 22-byte ZIP EOCD record")
+               else ()
+             val scanLen = IntInf.toInt (IntInf.min (fileSize, IntInf.fromInt 65557))
+             val scanStart = IntInf.- (fileSize, IntInf.fromInt scanLen)
+             val tail = ByteSource.readExact (src, scanStart, scanLen)
 
-        val (oldIsZ64, oldCount, oldCdSize, oldCdOffDecl, cdEnd) =
-          if IntInf.>= (eocdOff, 20) then
-            let val loc = ByteSource.readExact (src, IntInf.- (eocdOff, 20), 20)
-            in
-              if Binary.getU32LE (loc, 0) = sigZ64Loc then
-                let
-                  val zOff = Binary.getU64LE (loc, 8)
-                  val zHdr = ByteSource.readExact (src, zOff, 56)
-                in
-                  if Binary.getU32LE (zHdr, 0) = sigZ64Eocd then
-                    (true, Binary.getU64LE (zHdr, 32), Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48), zOff)
-                  else
-                    (false, IntInf.fromInt (Binary.getU16LE (tail, eIdx + 10)),
-                     Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 12)),
-                     Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 16)), eocdOff)
-                end
-              else
-                (false, IntInf.fromInt (Binary.getU16LE (tail, eIdx + 10)),
-                 Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 12)),
-                 Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 16)), eocdOff)
-            end
-          else
-            (false, IntInf.fromInt (Binary.getU16LE (tail, eIdx + 10)),
-             Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 12)),
-             Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 16)), eocdOff)
+             fun findEocd i =
+               if i < 0 then
+                 fail (Zip.NotAZip, NONE, "EOCD not found in target file")
+               else if Binary.getU32LE (tail, i) = sigEocd then
+                 let
+                   val eocdOff = IntInf.+ (scanStart, IntInf.fromInt i)
+                   val commLen = Binary.getU16LE (tail, i + 20)
+                 in
+                   if IntInf.+ (eocdOff, IntInf.fromInt (22 + commLen)) = fileSize then (i, eocdOff, commLen)
+                   else findEocd (i - 1)
+                 end
+               else findEocd (i - 1)
 
-        val actualCdOff = IntInf.- (cdEnd, oldCdSize)
-        val baseOff = IntInf.- (actualCdOff, oldCdOffDecl)
-        val oldCdBytes =
-          if oldCdSize = IntInf.fromInt 0 then Word8Vector.fromList []
-          else ByteSource.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
-        val () = ByteSource.close src
+             val (eIdx, eocdOff, oldCommLen) = findEocd (scanLen - 22)
+             val diskNum = Binary.getU16LE (tail, eIdx + 4)
+             val cdDisk = Binary.getU16LE (tail, eIdx + 6)
+             val diskEnts = Binary.getU16LE (tail, eIdx + 8)
+             val totEnts = Binary.getU16LE (tail, eIdx + 10)
+             val oldCommBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (tail, eIdx + 22, SOME oldCommLen))
 
-        val deltaArchive = Zip.createBytes opts additions
-        val deltaArch = Zip.openBytes deltaArchive
-        val () = Zip.close deltaArch
+             fun readZ64At (candOff : IntInf.int, locOff : IntInf.int) =
+               if IntInf.< (candOff, 0) orelse IntInf.+ (candOff, 56) > locOff then NONE
+               else
+                 let val zHdr = ByteSource.readExact (src, candOff, 56)
+                 in
+                   if Binary.getU32LE (zHdr, 0) = sigZ64Eocd then SOME (candOff, zHdr)
+                   else NONE
+                 end
+
+             val (oldIsZ64, oldCount, oldCdSize, oldCdOffDecl, cdEnd) =
+               if IntInf.>= (eocdOff, 20) then
+                 let
+                   val locOff = IntInf.- (eocdOff, 20)
+                   val loc = ByteSource.readExact (src, locOff, 20)
+                 in
+                   if Binary.getU32LE (loc, 0) = sigZ64Loc then
+                     let
+                       val zDisk = Binary.getU32LE (loc, 4)
+                       val zOffDecl = Binary.getU64LE (loc, 8)
+                       val zTotDisks = Binary.getU32LE (loc, 16)
+                       val () =
+                         if zDisk <> 0w0 orelse (zTotDisks <> 0w1 andalso zTotDisks <> 0w0) then
+                           fail (Zip.MultiDiskUnsupported, NONE, "multi-disk ZIP64 append is unsupported")
+                         else ()
+                       val zFound =
+                         case readZ64At (zOffDecl, locOff) of
+                           SOME x => SOME x
+                         | NONE => readZ64At (IntInf.- (locOff, 56), locOff)
+                     in
+                       case zFound of
+                         SOME (zOff, zHdr) =>
+                           let
+                             val zd = Binary.getU32LE (zHdr, 16)
+                             val zcd = Binary.getU32LE (zHdr, 20)
+                             val zde = Binary.getU64LE (zHdr, 24)
+                             val zte = Binary.getU64LE (zHdr, 32)
+                             val () =
+                               if zd <> 0w0 orelse zcd <> 0w0 orelse zde <> zte then
+                                 fail (Zip.MultiDiskUnsupported, NONE, "multi-disk ZIP64 append is unsupported")
+                               else ()
+                           in
+                             (true, zte, Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48), zOff)
+                           end
+                       | NONE =>
+                           fail (Zip.CorruptCentralDirectory, NONE, "ZIP64 locator points to invalid ZIP64 EOCD")
+                     end
+                   else
+                     (if diskNum <> 0 orelse cdDisk <> 0 orelse diskEnts <> totEnts then
+                        fail (Zip.MultiDiskUnsupported, NONE, "multi-disk ZIP append is unsupported")
+                      else ();
+                      (false, IntInf.fromInt totEnts,
+                       Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 12)),
+                       Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 16)), eocdOff))
+                 end
+               else
+                 (if diskNum <> 0 orelse cdDisk <> 0 orelse diskEnts <> totEnts then
+                    fail (Zip.MultiDiskUnsupported, NONE, "multi-disk ZIP append is unsupported")
+                  else ();
+                  (false, IntInf.fromInt totEnts,
+                   Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 12)),
+                   Word32.toLargeInt (Binary.getU32LE (tail, eIdx + 16)), eocdOff))
+
+             val actualCdOff = IntInf.- (cdEnd, oldCdSize)
+             val baseOff = IntInf.- (actualCdOff, oldCdOffDecl)
+             val () =
+               if IntInf.< (actualCdOff, 0) orelse IntInf.< (oldCdSize, 0) orelse IntInf.< (baseOff, 0) then
+                 fail (Zip.CorruptCentralDirectory, NONE, "invalid Central Directory bounds in target archive")
+               else if IntInf.> (oldCdSize, IntInf.fromInt 268435456) then
+                 fail (Zip.CorruptCentralDirectory, NONE, "existing Central Directory exceeds 256 MiB bound")
+               else ()
+             val oldCdBytes =
+               if oldCdSize = IntInf.fromInt 0 then Word8Vector.fromList []
+               else ByteSource.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
+             val () = ByteSource.close src
+           in
+             (fileSize, oldCommBytes, oldIsZ64, oldCount, oldCdSize, actualCdOff, baseOff, oldCdBytes)
+           end)
+          handle ex => (ByteSource.close src handle _ => (); raise ex)
+
+        (* Generate delta entries with empty prefix and empty comment so baseOff = 0
+           and comment bytes can never spoof PK\005\006 inside deltaArchive! *)
+        val deltaOpts : Zip.write_options = {
+          defaultMethod = #defaultMethod opts,
+          deflateLevel = #deflateLevel opts,
+          bzip2BlockSize = #bzip2BlockSize opts,
+          lzmaProps = #lzmaProps opts,
+          zstdOptions = #zstdOptions opts,
+          comment = "",
+          prefix = Word8Vector.fromList [],
+          forceZip64 = #forceZip64 opts,
+          useDataDescriptor = #useDataDescriptor opts,
+          emitExtendedTimestamp = #emitExtendedTimestamp opts,
+          reproducible = #reproducible opts,
+          fixedTime = #fixedTime opts,
+          sortEntries = #sortEntries opts,
+          rngSeed = #rngSeed opts,
+          codecs = #codecs opts
+        }
+        val deltaArchive = Zip.createBytes deltaOpts additions
 
         val shiftOff = IntInf.- (actualCdOff, baseOff)
 
@@ -688,7 +768,11 @@ struct
         val dScanStart = IntInf.- (dSize, IntInf.fromInt dScanLen)
         val dTail = ByteSource.readExact (dSrc, dScanStart, dScanLen)
         fun findDEocd i =
-          if Binary.getU32LE (dTail, i) = sigEocd then (i, IntInf.+ (dScanStart, IntInf.fromInt i))
+          if i < 0 then fail (Zip.CorruptCentralDirectory, NONE, "delta EOCD not found")
+          else if Binary.getU32LE (dTail, i) = sigEocd
+                  andalso IntInf.+ (IntInf.+ (dScanStart, IntInf.fromInt i),
+                                    IntInf.fromInt (22 + Binary.getU16LE (dTail, i + 20))) = dSize then
+            (i, IntInf.+ (dScanStart, IntInf.fromInt i))
           else findDEocd (i - 1)
         val (dIdx, dEocdOff) = findDEocd (dScanLen - 22)
         val (dIsZ64, dCount, dCdSize, dCdOff) =
@@ -720,6 +804,7 @@ struct
           if p >= dCdEndI then ()
           else
             let
+              val verNeeded = Binary.getU16LE (deltaArchive, p + 6)
               val nameLen = Binary.getU16LE (deltaArchive, p + 28)
               val extraLen = Binary.getU16LE (deltaArchive, p + 30)
               val commLen = Binary.getU16LE (deltaArchive, p + 32)
@@ -762,9 +847,16 @@ struct
                     } :: fields
                   else fields
                 end
-              val newExtra = ZipFormat.encodeExtraFields {isCentral = true, fields = updatedFields}
+              val newExtra =
+                ZipFormat.encodeExtraFields {isCentral = true, fields = updatedFields}
+                handle Size => fail (Zip.CorruptExtraField, NONE, "shifted extra field exceeds 65535 bytes")
+              val () =
+                if Word8Vector.length newExtra > 65535 then
+                  fail (Zip.CorruptExtraField, NONE, "shifted extra field exceeds 65535 bytes")
+                else ()
               val hdrStart = ByteBuf.length shiftedNewCd
               val () = ByteBuf.pushSlice (shiftedNewCd, Word8VectorSlice.slice (deltaArchive, p, SOME 46))
+              val () = if needOff64 then ByteBuf.setU16LE (shiftedNewCd, hdrStart + 6, Int.max (verNeeded, 45)) else ()
               val () = ByteBuf.setU16LE (shiftedNewCd, hdrStart + 30, Word8Vector.length newExtra)
               val () = ByteBuf.setU32LE (shiftedNewCd, hdrStart + 42,
                          if needOff64 then sentinel32 else Word32.fromLargeInt newOff)
@@ -779,6 +871,11 @@ struct
         val shiftedBytes = ByteBuf.toVector shiftedNewCd
         val combinedCdSize = IntInf.+ (oldCdSize, IntInf.fromInt (Word8Vector.length shiftedBytes))
         val totalCount = IntInf.+ (oldCount, dCount)
+        val finalComm = if #comment opts <> "" then Byte.stringToBytes (#comment opts) else oldCommBytes
+        val () =
+          if Word8Vector.length finalComm > 65535 then
+            fail (Zip.CorruptHeader, NONE, "ZIP archive comment exceeds 65535 bytes")
+          else ()
       in
         FileIo.withPatchFile path (fn pf =>
           let
@@ -816,7 +913,6 @@ struct
                 end
               else ()
 
-            val finalComm = if #comment opts <> "" then Byte.stringToBytes (#comment opts) else oldCommBytes
             val eocd = ByteBuf.new (22 + Word8Vector.length finalComm)
             val eCnt = if IntInf.>= (totalCount, IntInf.fromInt 65535) orelse #forceZip64 opts then 65535 else IntInf.toInt totalCount
             val eCdSz = if IntInf.>= (combinedCdSize, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt combinedCdSize

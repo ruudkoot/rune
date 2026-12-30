@@ -33,10 +33,12 @@ struct
               (esc c; go (i + 1, false))
             else if c = #"|" andalso inTable then
               (esc #"|"; go (i + 1, false))
+            else if bol andalso (c = #" " orelse c = #"\t") then
+              (CharBuf.pushChar (buf, c); go (i + 1, true))
             else if bol andalso (c = #"#" orelse c = #">" orelse c = #"-" orelse c = #"+" orelse c = #"=") then
               (esc c; go (i + 1, false))
-            else if c = #"." andalso i > 0 andalso Char.isDigit (String.sub (s, i - 1)) then
-              (esc #"."; go (i + 1, false))
+            else if (c = #"." orelse c = #")") andalso i > 0 andalso Char.isDigit (String.sub (s, i - 1)) then
+              (esc c; go (i + 1, false))
             else if c = #"\n" then
               (CharBuf.pushChar (buf, #"\n"); go (i + 1, true))
             else
@@ -66,10 +68,12 @@ struct
       val n = String.size dest
       val needsAngle =
         n = 0
-        orelse CharVector.exists (fn c => MdUnicode.isAsciiWhite c orelse c = #"(" orelse c = #")" orelse c = #"<" orelse c = #">") dest
+        orelse CharVector.exists (fn c =>
+          MdUnicode.isAsciiWhite c orelse Char.ord c < 32 orelse Char.ord c = 127
+          orelse c = #"(" orelse c = #")" orelse c = #"<" orelse c = #">" orelse c = #"\\") dest
     in
       if needsAngle then
-        "<" ^ String.translate (fn #"<" => "\\<" | #">" => "\\>" | #"\\" => "\\\\" | #"\n" => "%0A" | c => String.str c) dest ^ ">"
+        "<" ^ String.translate (fn #"<" => "\\<" | #">" => "\\>" | #"\\" => "\\\\" | #"\n" => "%0A" | #"\r" => "%0D" | c => String.str c) dest ^ ">"
       else dest
     end
 
@@ -122,7 +126,7 @@ struct
                  if autolink andalso not (Option.isSome title)
                     andalso MdAst.plainText children = destination
                     andalso String.isSubstring ":" destination
-                    andalso not (CharVector.exists MdUnicode.isAsciiWhite destination) then
+                    andalso not (CharVector.exists (fn c => MdUnicode.isAsciiWhite c orelse c = #"<" orelse c = #">") destination) then
                    (CharBuf.pushChar (buf, #"<");
                     CharBuf.pushString (buf, destination);
                     CharBuf.pushChar (buf, #">"))
@@ -264,23 +268,39 @@ struct
             val hdrStrs = List.map (encodeInlines (opts, true)) header
             val rowStrs = List.map (List.map (encodeInlines (opts, true))) rows
             val cols = List.length align
-            val allRows = hdrStrs :: rowStrs
-            val widths =
-              List.tabulate (cols, fn c =>
-                if #alignTables opts then
-                  List.foldl (fn (r, m) =>
-                    let val cell = List.nth (r, c) handle Subscript => "" in
-                      Int.max (m, DisplayWidth.columns cell)
-                    end) 3 allRows
-                else 3)
+            val widthArr = Array.array (cols, 3)
+            val () =
+              if #alignTables opts then
+                let
+                  fun updateRow r =
+                    let
+                      fun go (_, []) = ()
+                        | go (c, cell :: cs) =
+                            if c >= cols then ()
+                            else
+                              let val w = DisplayWidth.columns cell in
+                                if w > Array.sub (widthArr, c) then Array.update (widthArr, c, w) else ();
+                                go (c + 1, cs)
+                              end
+                    in go (0, r) end
+                in
+                  updateRow hdrStrs;
+                  List.app updateRow rowStrs
+                end
+              else ()
+            val widths = List.tabulate (cols, fn c => Array.sub (widthArr, c))
             fun padCell (s, w) =
               let val dw = DisplayWidth.columns s in
                 if dw < w then s ^ CharVector.tabulate (w - dw, fn _ => #" ") else s
               end
             fun fmtRow r =
-              "| " ^ String.concatWith " | "
-                (List.tabulate (cols, fn c => padCell (List.nth (r, c) handle Subscript => "", List.nth (widths, c))))
-              ^ " |"
+              let
+                fun cells (_, []) = []
+                  | cells ([], ws) = List.map (fn w => padCell ("", w)) ws
+                  | cells (x :: xs, w :: ws) = padCell (x, w) :: cells (xs, ws)
+              in
+                "| " ^ String.concatWith " | " (cells (r, widths)) ^ " |"
+              end
             fun fmtDelim (a, w) =
               let val w' = Int.max (3, w) in
                 case a of

@@ -115,6 +115,10 @@ struct
       CharBuf.toString buf
     end
 
+  fun formatIntInf n =
+    if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n)
+    else IntInf.toString n
+
   fun formatReal r =
     case r of
         RealZero => "0"
@@ -123,14 +127,10 @@ struct
       | RealNegInf => "MINUS-INFINITY"
       | RealNaN => "NOT-A-NUMBER"
       | RealBinary {mantissa, base, exp} =>
-          "{ mantissa " ^ IntInf.toString mantissa ^
+          "{ mantissa " ^ formatIntInf mantissa ^
           ", base " ^ Int.toString base ^
-          ", exponent " ^ IntInf.toString exp ^ " }"
+          ", exponent " ^ formatIntInf exp ^ " }"
       | RealDecimal s => Ascii.trim s
-
-  fun formatIntInf n =
-    if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n)
-    else IntInf.toString n
 
   fun seqBlock (emit : Asn1Config.emit_config, items) =
     if null items then Pretty.concat [punc "{", punc "}"]
@@ -157,7 +157,7 @@ struct
       | BitString bs =>
           let val total = Word8Vector.length (#bytes bs) * 8 - #unusedBits bs
           in
-            if total <= 64 then hexDoc (formatBits bs)
+            if total <= 64 orelse #unusedBits bs <> 0 then hexDoc (formatBits bs)
             else hexDoc ("'" ^ formatHex (emit, #bytes bs) ^ "'H")
           end
       | OctetString bv => hexDoc ("'" ^ formatHex (emit, bv) ^ "'H")
@@ -229,6 +229,7 @@ struct
   datatype vn_tok =
       TokIdent of string
     | TokInt of IntInf.int
+    | TokReal of string
     | TokStr of string
     | TokBStr of bit_string
     | TokHStr of Word8Vector.vector
@@ -399,15 +400,45 @@ struct
                       scanN (j + 1) (IntInf.+ (IntInf.* (accN, IntInf.fromInt 10),
                                                IntInf.fromInt (ord (String.sub (src, j)) - ord #"0")))
                     else (j, accN)
-                  val (j', mag) = scanN startD (IntInf.fromInt 0)
-                  val v = if neg then IntInf.~ mag else mag
-                in loop (j', ln, col + (j' - i), (TokInt v, ln, col) :: acc) end
+                  val (j1, mag) = scanN startD (IntInf.fromInt 0)
+                  val hasDot = j1 < n andalso String.sub (src, j1) = #"."
+                  val isExp = j1 < n andalso (String.sub (src, j1) = #"e" orelse String.sub (src, j1) = #"E")
+                in
+                  if hasDot orelse isExp then
+                    let
+                      val j2 = if hasDot then #1 (scanN (j1 + 1) (IntInf.fromInt 0)) else j1
+                      val j3 =
+                        if j2 < n andalso (String.sub (src, j2) = #"e" orelse String.sub (src, j2) = #"E") then
+                          let
+                            val k0 = j2 + 1
+                            val k1 = if k0 < n andalso (String.sub (src, k0) = #"+" orelse String.sub (src, k0) = #"-")
+                                     then k0 + 1 else k0
+                            val (k2, _) = scanN k1 (IntInf.fromInt 0)
+                          in
+                            if k2 = k1 then vnFail ("missing exponent digits in REAL literal", ln, col)
+                            else k2
+                          end
+                        else j2
+                      val rText = String.substring (src, i, j3 - i)
+                    in loop (j3, ln, col + (j3 - i), (TokReal rText, ln, col) :: acc) end
+                  else
+                    let val v = if neg then IntInf.~ mag else mag
+                    in loop (j1, ln, col + (j1 - i), (TokInt v, ln, col) :: acc) end
+                end
               else if Ascii.isAlpha c then
                 let
-                  fun isIdChar ch = Ascii.isAlphaNum ch orelse ch = #"-" orelse ch = #"_"
-                  fun scanId j =
-                    if j < n andalso isIdChar (String.sub (src, j)) then scanId (j + 1)
-                    else j
+                  fun isIdCont j =
+                    if j >= n then false
+                    else
+                      let val ch = String.sub (src, j)
+                      in
+                        if Ascii.isAlphaNum ch orelse ch = #"_" then true
+                        else if ch = #"-" then
+                          j + 1 < n andalso String.sub (src, j + 1) <> #"-"
+                          andalso (Ascii.isAlphaNum (String.sub (src, j + 1)) orelse String.sub (src, j + 1) = #"_")
+                        else false
+                      end
+                  fun scanId j = if isIdCont j then scanId (j + 1) else j
                   val j' = scanId (i + 1)
                 in loop (j', ln, col + (j' - i), (TokIdent (String.substring (src, i, j' - i)), ln, col) :: acc) end
               else vnFail ("unexpected character '" ^ str c ^ "' in ASN.1 Value Notation", ln, col)
@@ -420,81 +451,100 @@ struct
   fun parseValueNotation src =
     let
       val toks = lexValueNotation src
-      fun parseVal ts =
-        case ts of
-            (TokIdent "TRUE", _, _) :: rest => (Bool true, rest)
-          | (TokIdent "FALSE", _, _) :: rest => (Bool false, rest)
-          | (TokIdent "NULL", _, _) :: rest => (Null, rest)
-          | (TokIdent "PLUS-INFINITY", _, _) :: rest => (Real RealPosInf, rest)
-          | (TokIdent "MINUS-INFINITY", _, _) :: rest => (Real RealNegInf, rest)
-          | (TokIdent "NOT-A-NUMBER", _, _) :: rest => (Real RealNaN, rest)
-          | (TokInt n, _, _) :: rest => (Integer n, rest)
-          | (TokStr s, _, _) :: rest => (Utf8String s, rest)
-          | (TokBStr bs, _, _) :: rest => (BitString bs, rest)
-          | (TokHStr bv, _, _) :: rest => (OctetString bv, rest)
-          | (TokLBrace, ln, col) :: rest => parseBrace (rest, ln, col)
-          | (TokIdent nm, _, _) :: (TokColon, _, _) :: rest =>
-              (* Choice value `altName : value` -> parse inner value *)
-              parseVal rest
-          | (_, ln, col) :: _ => vnFail ("expected ASN.1 value", ln, col)
-          | [] => vnFail ("unexpected end of input", 1, 1)
+      val maxDepth = 256
+      fun parseVal (depth, ts) =
+        if depth > maxDepth then vnFail ("ASN.1 Value Notation nesting exceeds limit", 1, 1)
+        else
+          case ts of
+              (TokIdent "TRUE", _, _) :: rest => (Bool true, rest)
+            | (TokIdent "FALSE", _, _) :: rest => (Bool false, rest)
+            | (TokIdent "NULL", _, _) :: rest => (Null, rest)
+            | (TokIdent "PLUS-INFINITY", _, _) :: rest => (Real RealPosInf, rest)
+            | (TokIdent "MINUS-INFINITY", _, _) :: rest => (Real RealNegInf, rest)
+            | (TokIdent "NOT-A-NUMBER", _, _) :: rest => (Real RealNaN, rest)
+            | (TokIdent "ENUMERATED", _, _) :: (TokInt n, _, _) :: rest => (Enumerated n, rest)
+            | (TokInt n, _, _) :: rest => (Integer n, rest)
+            | (TokReal s, _, _) :: rest => (Real (RealDecimal s), rest)
+            | (TokStr s, _, _) :: rest => (Utf8String s, rest)
+            | (TokBStr bs, _, _) :: rest => (BitString bs, rest)
+            | (TokHStr bv, _, _) :: rest => (OctetString bv, rest)
+            | (TokLBrace, ln, col) :: rest => parseBrace (depth + 1, rest, ln, col)
+            | (TokIdent nm, _, _) :: (TokColon, _, _) :: rest =>
+                (* Choice value `altName : value` -> parse inner value *)
+                parseVal (depth + 1, rest)
+            | (_, ln, col) :: _ => vnFail ("expected ASN.1 value", ln, col)
+            | [] => vnFail ("unexpected end of input", 1, 1)
 
-      and parseBrace (ts, ln, col) =
-        case ts of
-            (TokRBrace, _, _) :: rest => (Sequence [], rest)
-          | _ =>
-              let
-                (* Check for REAL `{ mantissa m, base b, exponent e }` *)
-                fun tryReal () =
-                  case ts of
-                      (TokIdent "mantissa", _, _) :: (TokInt m, _, _) :: (TokComma, _, _) ::
-                      (TokIdent "base", _, _) :: (TokInt b, _, _) :: (TokComma, _, _) ::
-                      (TokIdent "exponent", _, _) :: (TokInt e, _, _) :: (TokRBrace, _, _) :: rest =>
-                        SOME (Real (RealBinary {mantissa = m, base = IntInf.toInt b, exp = e}), rest)
-                    | _ => NONE
-                (* Check for OID `{ 1 2 840 ... }` (no commas, >= 2 non-neg ints) *)
-                fun tryOid (cur, acc) =
-                  case cur of
-                      (TokRBrace, _, _) :: rest =>
-                        if length acc >= 2 then
-                          (SOME (Oid (Asn1Oid.fromIntInfs (List.rev acc)), rest))
-                          handle Asn1Pos.Asn1Error _ => NONE
-                        else NONE
-                    | (TokInt k, _, _) :: rest => tryOid (rest, k :: acc)
-                    | _ => NONE
-              in
-                case tryReal () of
-                    SOME res => res
-                  | NONE =>
-                      (case tryOid (ts, []) of
-                           SOME res => res
-                         | NONE =>
-                             let
-                               fun parseElem cur =
-                                 case cur of
-                                     (TokIdent _, _, _) :: next =>
-                                       (case next of
-                                            (TokComma, _, _) :: _ => parseVal cur
-                                          | (TokRBrace, _, _) :: _ => parseVal cur
-                                          | (TokColon, _, _) :: _ => parseVal cur
-                                          | _ =>
-                                              (* Named field `fieldName value` *)
-                                              parseVal next)
-                                   | _ => parseVal cur
-                               fun loop cur acc =
-                                 let val (v, rest) = parseElem cur
-                                 in
-                                   case rest of
-                                       (TokComma, _, _) :: rest2 => loop rest2 (v :: acc)
-                                     | (TokRBrace, _, _) :: rest2 => (Sequence (List.rev (v :: acc)), rest2)
-                                     | (_, l2, c2) :: _ => vnFail ("expected ',' or '}' in ASN.1 brace value", l2, c2)
-                                     | [] => vnFail ("unterminated '{'", ln, col)
-                                 end
-                             in
-                               loop ts []
-                             end)
-              end
-      val (v, rem) = parseVal toks
+      and parseBrace (depth, ts, ln, col) =
+        if depth > maxDepth then vnFail ("ASN.1 Value Notation nesting exceeds limit", ln, col)
+        else
+          case ts of
+              (TokRBrace, _, _) :: rest => (Sequence [], rest)
+            | _ =>
+                let
+                  (* Check for REAL `{ mantissa m, base b, exponent e }` *)
+                  fun tryReal () =
+                    case ts of
+                        (TokIdent "mantissa", _, _) :: (TokInt m, _, _) :: (TokComma, _, _) ::
+                        (TokIdent "base", _, _) :: (TokInt b, bln, bcol) :: (TokComma, _, _) ::
+                        (TokIdent "exponent", _, _) :: (TokInt e, _, _) :: (TokRBrace, _, _) :: rest =>
+                          let
+                            val bi = (IntInf.toInt b)
+                                     handle Overflow => vnFail ("REAL base out of range", bln, bcol)
+                          in
+                            if bi = 2 orelse bi = 8 orelse bi = 16 then
+                              SOME (Real (RealBinary {mantissa = m, base = bi, exp = e}), rest)
+                            else if bi = 10 then
+                              let
+                                val mStr = formatIntInf m
+                                val eStr = if e = IntInf.fromInt 0 then "+0" else formatIntInf e
+                              in SOME (Real (RealDecimal (mStr ^ ".E" ^ eStr)), rest) end
+                            else vnFail ("REAL base must be 2, 8, 10, or 16", bln, bcol)
+                          end
+                      | _ => NONE
+                  (* Check for OID `{ 1 2 840 ... }` (no commas, >= 2 non-neg ints) *)
+                  fun tryOid (cur, acc) =
+                    case cur of
+                        (TokRBrace, _, _) :: rest =>
+                          if length acc >= 2 then
+                            (SOME (Oid (Asn1Oid.fromIntInfs (List.rev acc)), rest))
+                            handle Asn1Pos.Asn1Error _ => NONE
+                          else NONE
+                      | (TokInt k, _, _) :: rest => tryOid (rest, k :: acc)
+                      | _ => NONE
+                in
+                  case tryReal () of
+                      SOME res => res
+                    | NONE =>
+                        (case tryOid (ts, []) of
+                             SOME res => res
+                           | NONE =>
+                               let
+                                 fun parseElem cur =
+                                   case cur of
+                                       (TokIdent _, _, _) :: next =>
+                                         (case next of
+                                              (TokComma, _, _) :: _ => parseVal (depth, cur)
+                                            | (TokRBrace, _, _) :: _ => parseVal (depth, cur)
+                                            | (TokColon, _, _) :: _ => parseVal (depth, cur)
+                                            | _ =>
+                                                (* Named field `fieldName value` *)
+                                                parseVal (depth, next))
+                                     | _ => parseVal (depth, cur)
+                                 fun loop cur acc =
+                                   let val (v, rest) = parseElem cur
+                                   in
+                                     case rest of
+                                         (TokComma, _, _) :: rest2 => loop rest2 (v :: acc)
+                                       | (TokRBrace, _, _) :: rest2 => (Sequence (List.rev (v :: acc)), rest2)
+                                       | (_, l2, c2) :: _ => vnFail ("expected ',' or '}' in ASN.1 brace value", l2, c2)
+                                       | [] => vnFail ("unterminated '{'", ln, col)
+                                   end
+                               in
+                                 loop ts []
+                               end)
+                end
+      val (v, rem) = parseVal (0, toks)
     in
       case rem of
           [(TokEof, _, _)] => v

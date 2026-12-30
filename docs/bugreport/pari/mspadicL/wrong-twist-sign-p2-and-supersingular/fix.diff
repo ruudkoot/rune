@@ -1,0 +1,43 @@
+--- a/src/basemath/modsym.c
++++ b/src/basemath/modsym.c
+@@ -4160,9 +4160,18 @@
+     bin = RgXn_mul(bin, gdivgu(gsubgs(X, j), j+1), m);
+   }
+   s = RgV_to_ser(s,0,lg(s)+1);
+-  if (s2) { s2 = RgV_to_ser(s2,0,lg(s2)+1); s = mkvec2(s, s2); }
+-  if (kross(oms_get_D(oms), p) >= 0) return gc_GEN(av, s);
+-  return gc_upto(av, gneg(s));
++  if (s2)
++  {
++    s2 = RgV_to_ser(s2,0,lg(s2)+1);
++    if (kross(oms_get_D(oms), p) < 0)
++    {
++      if (p != 2) s  = gneg(s);
++      else        s2 = gneg(s2);
++    }
++    return gc_GEN(av, mkvec2(s, s2));
++  }
++  if (p != 2 && kross(oms_get_D(oms), p) < 0) s = gneg(s);
++  return gc_GEN(av, s);
+ }
+ void
+ mspadic_parse_chi(GEN s, GEN *s1, GEN *s2)
+@@ -4200,8 +4209,16 @@
+   teich = umodiu(subii(s2,s1), p==2? 2: p-1);
+   S = xlog1x(n, itos(s1), r, &teich);
+   z = mspadicint(oms, teich, S);
+-  if (lg(z) == 2) z = gel(z,1);
+-  if (kross(oms_get_D(oms), p) < 0) z = gneg(z);
++  if (lg(z) == 2)
++  {
++    z = gel(z,1);
++    if (p != 2 && kross(oms_get_D(oms), p) < 0) z = gneg(z);
++  }
++  else if (kross(oms_get_D(oms), p) < 0)
++  {
++    if (p != 2) gel(z,1) = gneg(gel(z,1));
++    else        gel(z,2) = gneg(gel(z,2));
++  }
+   return gc_GEN(av, z);
+ }
+ 

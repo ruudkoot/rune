@@ -21,9 +21,11 @@ structure DotLex :> DOT_LEX
 | --- | --- | --- |
 | [`DotLex`](../str/DotLex.md) | Lexer for the Graphviz DOT language. | [lib/dot/dot\_lex.sml](../../../../lib/dot/dot_lex.sml) |
 
-Lexer for the Graphviz DOT language supporting keywords, unquoted and
-UTF-8 identifiers, numerals, double-quoted strings with line continuation
-and escapes, balanced HTML-like strings, and C/C++/\# comments.
+Lexer for the Graphviz DOT language with spans and byte offsets.
+
+Supports keywords, unquoted and UTF-8 identifiers, numerals, double-quoted
+strings with line continuation and escapes, balanced HTML-like strings,
+and C/C++/\# comments.
 
 ## Interface
 

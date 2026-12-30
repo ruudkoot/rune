@@ -339,6 +339,180 @@ struct
                             fn () => Pdf.parse cycLen)
     in () end
 
+  fun testHybridAndAuditHardening () =
+    let
+      fun pad10 n =
+        let val s = Int.toString n
+        in CharVector.tabulate (10 - String.size s, fn _ => #"0") ^ s end
+
+      (* 1. Hybrid-reference PDF: /XRefStm compressed object overrides classic xref free entry *)
+      val hHdr = "%PDF-1.5\n"
+      val hOff1 = String.size hHdr
+      val hObj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Extra 3 0 R >>\nendobj\n"
+      val hOff2 = hOff1 + String.size hObj1
+      val hObj2 = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+      val hOff4 = hOff2 + String.size hObj2
+      val stmPayload = "3 0\n<< /Tag /FromHybridObjStm >>\n"
+      val hObj4 =
+        "4 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length "
+        ^ Int.toString (String.size stmPayload) ^ " >>\nstream\n"
+        ^ stmPayload ^ "\nendstream\nendobj\n"
+      val hOff5 = hOff4 + String.size hObj4
+      val xrefStmData = Word8Vector.fromList [
+        0w2, 0w0, 0w4, 0w0,
+        0w1, Word8.fromInt (hOff4 div 256), Word8.fromInt (hOff4 mod 256), 0w0
+      ]
+      val hObj5Pre = "5 0 obj\n<< /Type /XRef /Size 6 /W [1 2 1] /Index [3 2] /Length 8 >>\nstream\n"
+      val hObj5Post = "\nendstream\nendobj\n"
+      val hClassicOff = hOff5 + String.size hObj5Pre + Word8Vector.length xrefStmData + String.size hObj5Post
+      val hClassicXref =
+        "xref\n0 6\n"
+        ^ "0000000000 65535 f \n"
+        ^ pad10 hOff1 ^ " 00000 n \n"
+        ^ pad10 hOff2 ^ " 00000 n \n"
+        ^ "0000000000 65535 f \n"
+        ^ "0000000000 65535 f \n"
+        ^ pad10 hOff5 ^ " 00000 n \n"
+        ^ "trailer\n<< /Size 6 /Root 1 0 R /XRefStm " ^ Int.toString hOff5 ^ " >>\n"
+        ^ "startxref\n" ^ Int.toString hClassicOff ^ "\n%%EOF\n% startxref 0\n"
+      val hybridBytes = Word8Vector.concat [
+        Byte.stringToBytes (hHdr ^ hObj1 ^ hObj2 ^ hObj4 ^ hObj5Pre),
+        xrefStmData,
+        Byte.stringToBytes (hObj5Post ^ hClassicXref)
+      ]
+      val hybridDoc = Pdf.parse hybridBytes
+      val () = check ("hybrid /XRefStm overrides classic free entry & ignores commented startxref",
+                      case PdfCos.lookup (Pdf.store hybridDoc, {objNum = 3, gen = 0}) of
+                        SOME (PdfCos.Dict d) =>
+                          PdfCos.asName (getOpt (PdfCos.dictGet (d, "Tag"), PdfCos.Null))
+                          = SOME "FromHybridObjStm"
+                      | _ => false)
+
+      (* 2. Flate-compressed free-entry bomb in /XRef stream -> LimitExceeded *)
+      val fbHdr = "%PDF-2.0\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      val fbOffX = String.size fbHdr
+      val fbZeros = Word8Vector.tabulate (5000 * 3, fn _ => 0w0)
+      val fbComp = PdfFilter.flateEncode {level = Deflate.Best, predictor = NONE} fbZeros
+      val fbBytes = Word8Vector.concat [
+        Byte.stringToBytes (
+          fbHdr ^ "2 0 obj\n<< /Type /XRef /Size 5000 /W [1 1 1] /Index [0 5000] /Root 1 0 R "
+          ^ "/Filter /FlateDecode /Length " ^ Int.toString (Word8Vector.length fbComp) ^ " >>\nstream\n"),
+        fbComp,
+        Byte.stringToBytes ("\nendstream\nendobj\nstartxref\n" ^ Int.toString fbOffX ^ "\n%%EOF\n")
+      ]
+      val tightLim : Pdf.limits = {
+        maxObjects = 5, maxPages = 10,
+        maxStreamBytes = 1024 * 1024, maxFilterDepth = 8, maxRefDepth = 64
+      }
+      val () = expectError ("/XRef free-entry bomb -> LimitExceeded", PdfCos.LimitExceeded,
+                            fn () => Pdf.parseWithLimits tightLim fbBytes)
+
+      (* 3. Object 0 marked in-use or gen > 65535 -> InvalidXref *)
+      val obj0Body = "%PDF-1.7\n0 0 obj\n<< /Type /Catalog >>\nendobj\n"
+      val obj0Xref = String.size obj0Body
+      val obj0InUse = Byte.stringToBytes (
+        obj0Body ^ "xref\n0 1\n0000000009 00000 n \ntrailer\n<< /Size 1 /Root 1 0 R >>\nstartxref\n"
+        ^ Int.toString obj0Xref ^ "\n%%EOF\n")
+      val () = expectError ("object 0 in-use -> InvalidXref", PdfCos.InvalidXref,
+                            fn () => Pdf.parse obj0InUse)
+
+      val badGenBody = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+      val badGenXref = String.size badGenBody
+      val badGenPdf = Byte.stringToBytes (
+        badGenBody ^ "xref\n0 2\n0000000000 65535 f \n0000000009 70000 n \n"
+        ^ "trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n"
+        ^ Int.toString badGenXref ^ "\n%%EOF\n")
+      val () = expectError ("xref in-use generation > 65535 -> InvalidXref", PdfCos.InvalidXref,
+                            fn () => Pdf.parse badGenPdf)
+
+      (* Free object 0 with gen 65536 (emitted by MuPDF `mutool clean`) must still parse *)
+      val muHdr = "%PDF-1.7\n"
+      val muOff1 = String.size muHdr
+      val muObj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      val muOff2 = muOff1 + String.size muObj1
+      val muObj2 = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+      val muXref = muOff2 + String.size muObj2
+      val muFreeGenPdf = Byte.stringToBytes (
+        muHdr ^ muObj1 ^ muObj2
+        ^ "xref\n0 3\n"
+        ^ "0000000000 65536 f \n"
+        ^ pad10 muOff1 ^ " 00000 n \n"
+        ^ pad10 muOff2 ^ " 00000 n \n"
+        ^ "trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n"
+        ^ Int.toString muXref ^ "\n%%EOF\n")
+      val muFreeGenDoc = Pdf.parse muFreeGenPdf
+      val () = check ("free object 0 with gen 65536 (MuPDF quirk) parses cleanly",
+                      Pdf.pageCount muFreeGenDoc = 0)
+
+      (* 4. Nested /ObjStm inside /ObjStm -> InvalidObjectStream *)
+      val nHdr = "%PDF-1.5\n"
+      val nOff1 = String.size nHdr
+      val nObj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      val nOff2 = nOff1 + String.size nObj1
+      val nObj2 = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+      val nOffX = nOff2 + String.size nObj2
+      (* Obj 3 is compressed in Obj 4, and Obj 4 is ALSO compressed in Obj 3 -> InvalidObjectStream *)
+      val nRawXref = Word8Vector.fromList [
+        0w1, Word8.fromInt (nOff1 div 256), Word8.fromInt (nOff1 mod 256), 0w0,
+        0w1, Word8.fromInt (nOff2 div 256), Word8.fromInt (nOff2 mod 256), 0w0,
+        0w2, 0w0, 0w4, 0w0,
+        0w2, 0w0, 0w3, 0w0
+      ]
+      val nestedObjStmPdf = Word8Vector.concat [
+        Byte.stringToBytes (
+          nHdr ^ nObj1 ^ nObj2
+          ^ "5 0 obj\n<< /Type /XRef /Size 6 /W [1 2 1] /Index [1 4] /Root 1 0 R /Length 16 >>\nstream\n"),
+        nRawXref,
+        Byte.stringToBytes ("\nendstream\nendobj\nstartxref\n" ^ Int.toString nOffX ^ "\n%%EOF\n")
+      ]
+      val () = expectError ("nested compressed /ObjStm -> InvalidObjectStream",
+                            PdfCos.InvalidObjectStream,
+                            fn () => Pdf.parse nestedObjStmPdf)
+
+      (* 5. 2-hop chained indirect stream /Length resolves accurately *)
+      val cHdr = "%PDF-1.7\n"
+      val cOff1 = String.size cHdr
+      val cObj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      val cOff2 = cOff1 + String.size cObj1
+      val cObj2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+      val cOff3 = cOff2 + String.size cObj2
+      val cObj3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n"
+      val cOff4 = cOff3 + String.size cObj3
+      val cPay = "BT (ChainedLen) Tj ET"
+      val cObj4 = "4 0 obj\n<< /Length 5 0 R >>\nstream\n" ^ cPay ^ "\nendstream\nendobj\n"
+      val cOff5 = cOff4 + String.size cObj4
+      val cObj5 = "5 0 obj\n6 0 R\nendobj\n"
+      val cOff6 = cOff5 + String.size cObj5
+      val cObj6 = "6 0 obj\n" ^ Int.toString (String.size cPay) ^ "\nendobj\n"
+      val cXref = cOff6 + String.size cObj6
+      val chainedLenPdf = Byte.stringToBytes (
+        cHdr ^ cObj1 ^ cObj2 ^ cObj3 ^ cObj4 ^ cObj5 ^ cObj6
+        ^ "xref\n0 7\n0000000000 65535 f \n"
+        ^ pad10 cOff1 ^ " 00000 n \n"
+        ^ pad10 cOff2 ^ " 00000 n \n"
+        ^ pad10 cOff3 ^ " 00000 n \n"
+        ^ pad10 cOff4 ^ " 00000 n \n"
+        ^ pad10 cOff5 ^ " 00000 n \n"
+        ^ pad10 cOff6 ^ " 00000 n \n"
+        ^ "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n" ^ Int.toString cXref ^ "\n%%EOF\n")
+      val chainedDoc = Pdf.parse chainedLenPdf
+      val () = check ("2-hop chained indirect /Length resolves accurately",
+                      Byte.bytesToString (PdfPage.contentBytes (Pdf.getPage (chainedDoc, 0))) = cPay)
+
+      (* 6. Incremental update on PDF with leading junk prefix before %PDF- *)
+      val baseBytes = Pdf.write (buildSampleDoc ())
+      val prefixed = Word8Vector.concat [Byte.stringToBytes "PREFIX1234", baseBytes]
+      val parsedPref = Pdf.parse prefixed
+      val modPref = Pdf.updatePage (parsedPref, 0, PdfPage.withRotation 90)
+      val incPref = Pdf.writeIncremental {original = prefixed, modified = modPref}
+      val prefCheck = Word8VectorSlice.vector
+        (Word8VectorSlice.slice (incPref, 0, SOME (Word8Vector.length prefixed)))
+      val reparsedPref = Pdf.parse incPref
+      val () = check ("incremental update on prefixed PDF preserves prefix & parses cleanly",
+                      prefCheck = prefixed
+                      andalso PdfPage.rotation (Pdf.getPage (reparsedPref, 0)) = 90)
+    in () end
+
   val tests =
     Test.describe "pdf/xref_objstm"
       [Test.it "classic-xref-roundtrip" testClassicXrefRoundTrip,
@@ -347,7 +521,8 @@ struct
        Test.it "indirect-stream-length-forward-ref" testIndirectStreamLengthForwardRef,
        Test.it "xref-stream-w0-default-type1" testXrefStreamWidthZeroTypeDefault,
        Test.it "incremental-and-prev-chain" testIncrementalAndPrevChain,
-       Test.it "security-and-error-cases" testSecurityAndErrorCases]
+       Test.it "security-and-error-cases" testSecurityAndErrorCases,
+       Test.it "hybrid-and-audit-hardening" testHybridAndAuditHardening]
 end
 
 structure PdfXrefTestsMain =

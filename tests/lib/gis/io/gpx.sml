@@ -228,12 +228,38 @@ struct
         ignore (Gpx.parseWith {limits = tinyBytesLim} "<gpx version=\"1.1\" creator=\"long-creator-name\"/>"))
     end
 
+  fun testAuditRegressions () =
+    let
+      val sciDoc = Gpx.parse "<gpx version=\"1.1\" creator=\"t\"><wpt lat=\"1.e1\" lon=\"2.5e1\"><ele>1.e2</ele></wpt></gpx>"
+      val wSci = hd (#waypoints sciDoc)
+      val partLim : GisLimits.limits = {
+        maxCoords = 100, maxRings = 16, maxParts = 2, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+      }
+      val manyEmptyTrks = "<gpx version=\"1.1\" creator=\"t\"><trk/><trk/><trk/></gpx>"
+    in
+      check ("1.e1 latitude parsed as 10.0", approx (#lat wSci, 10.0));
+      check ("1.e2 elevation parsed as 100.0",
+        case #ele wSci of SOME e => approx (e, 100.0) | NONE => false);
+      raises ("rejects trailing junk in float attribute", isCode E.FormatError, fn () =>
+        ignore (Gpx.parse "<gpx version=\"1.1\" creator=\"t\"><wpt lat=\"10.5abc\" lon=\"0\"/></gpx>"));
+      raises ("rejects trailing junk in int element", isCode E.FormatError, fn () =>
+        ignore (Gpx.parse "<gpx version=\"1.1\" creator=\"t\"><wpt lat=\"10\" lon=\"0\"><sat>5x</sat></wpt></gpx>"));
+      raises ("rejects inverted bounds minlat > maxlat", isCode E.FormatError, fn () =>
+        ignore (Gpx.parse "<gpx version=\"1.1\" creator=\"t\"><metadata><bounds minlat=\"20\" minlon=\"0\" maxlat=\"10\" maxlon=\"1\"/></metadata></gpx>"));
+      raises ("enforces maxParts on empty <trk/> elements", isCode E.LimitExceeded, fn () =>
+        ignore (Gpx.parseWith {limits = partLim} manyEmptyTrks));
+      raises ("rejects overflowing M timestamp in fromGeoGeom", isCode E.FormatError, fn () =>
+        ignore (Gpx.fromGeoGeom {creator = "t", name = NONE} (G.point (G.xym (1.0, 2.0, 1.0e308)))))
+    end
+
   val tests =
     Test.describe "gis/io/gpx"
       [Test.it "gpx-1.1-roundtrip" testGpx11RoundTrip,
        Test.it "gpx-1.0-and-file" testGpx10AndFile,
        Test.it "geogeom-conversions" testGeoGeomConversions,
-       Test.it "errors-and-bombs" testErrorsAndBombs]
+       Test.it "errors-and-bombs" testErrorsAndBombs,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisGpxMain = Main (struct val name = "gis/io/gpx" val tests = GisGpxTests.tests end)

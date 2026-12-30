@@ -1170,6 +1170,82 @@ struct
       ()
     end
 
+  (* ---- 6. Audit Regressions: Proof Tree Bomb Guards & Commutative AllDiff ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* Exponential shared-DAG CcCong/BCong and excessive depth proof trees rejected cleanly *)
+      val (s0, iSort) = Signature.addSort (Signature.empty, "i")
+      val (s1, aSym) = Signature.addSymbol (s0, {
+        name = "a", argSorts = [], resultSort = iSort, props = [], syntax = NONE
+      })
+      val (s2, uSym) = Signature.addSymbol (s1, {
+        name = "u", argSorts = [iSort], resultSort = iSort, props = [], syntax = NONE
+      })
+      val (s3, bSym) = Signature.addSymbol (s2, {
+        name = "b", argSorts = [iSort, iSort], resultSort = iSort, props = [], syntax = NONE
+      })
+      val ta = Term.mkConst aSym
+
+      fun mkDeepUnaryCc (0, p) = p
+        | mkDeepUnaryCc (k, p) = mkDeepUnaryCc (k - 1, UniversalAlgebra.CcCong (uSym, [p]))
+      fun mkDagBinCc (0, p) = p
+        | mkDagBinCc (k, p) = mkDagBinCc (k - 1, UniversalAlgebra.CcCong (bSym, [p, p]))
+
+      fun mkDeepUnaryBirk (0, p) = p
+        | mkDeepUnaryBirk (k, p) = mkDeepUnaryBirk (k - 1, UniversalAlgebra.BCong (uSym, [p]))
+      fun mkDagBinBirk (0, p) = p
+        | mkDagBinBirk (k, p) = mkDagBinBirk (k - 1, UniversalAlgebra.BCong (bSym, [p, p]))
+
+      val emptyEqVec : Term.equation vector = Vector.fromList []
+      val () = check ("verifyCcProof rejects deep unary CcCong > maxTermDepth",
+                      raisesLogicError (fn () =>
+                        UniversalAlgebra.verifyCcProof (s3, emptyEqVec,
+                          mkDeepUnaryCc (1030, UniversalAlgebra.CcRefl ta))))
+      val () = check ("verifyCcProof rejects exponential DAG CcCong > maxTermNodes early",
+                      raisesLogicError (fn () =>
+                        UniversalAlgebra.verifyCcProof (s3, emptyEqVec,
+                          mkDagBinCc (24, UniversalAlgebra.CcRefl ta))))
+      val () = check ("verifyBirkhoffProof rejects deep unary BCong > maxTermDepth",
+                      raisesLogicError (fn () =>
+                        UniversalAlgebra.verifyBirkhoffProof (s3, [],
+                          mkDeepUnaryBirk (1030, UniversalAlgebra.BRefl ta))))
+      val () = check ("verifyBirkhoffProof rejects exponential DAG BCong > maxTermNodes early",
+                      raisesLogicError (fn () =>
+                        UniversalAlgebra.verifyBirkhoffProof (s3, [],
+                          mkDagBinBirk (24, UniversalAlgebra.BRefl ta))))
+
+      (* Commutative Latin-square / Abelian group countermodel (skips duplicate col AllDiff) *)
+      val (sa0, abSort) = Signature.addSort (Signature.empty, "Ab")
+      val (sa1, abZero) = Signature.addSymbol (sa0, {
+        name = "0", argSorts = [], resultSort = abSort, props = [], syntax = NONE
+      })
+      val (sa2, abNeg) = Signature.addSymbol (sa1, {
+        name = "neg", argSorts = [abSort], resultSort = abSort, props = [], syntax = NONE
+      })
+      val (sa3, abAdd) = Signature.addSymbol (sa2, {
+        name = "add", argSorts = [abSort, abSort], resultSort = abSort,
+        props = [Signature.Commutative, Signature.Associative, Signature.Identity abZero],
+        syntax = NONE
+      })
+      val ax = Term.Var (Term.mkVar ("x", abSort))
+      val tZero = Term.mkConst abZero
+      val abAxioms = [(Term.App (abAdd, [Term.App (abNeg, [ax]), ax]), tZero)]
+      val abGoal = (Term.App (abAdd, [ax, ax]), tZero)
+      val () =
+        case UniversalAlgebra.findCountermodel {
+               sign = sa3, axioms = abAxioms, goal = abGoal,
+               maxDomainSize = 4, maxStates = 5000
+             } of
+          SOME ce =>
+            check ("commutative Abelian group refutes x+x=0 at minimal size 3",
+                   UniversalAlgebra.carrierSize (#algebra ce, abSort) = 3
+                   andalso verifyCountermodel (abAxioms, abGoal, ce))
+        | NONE => check ("commutative Abelian group countermodel must be found", false)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "logic/universal_algebra"
       [Test.it "finite-algebras-groups-v4-s3" testFiniteAlgebrasGroups,
@@ -1179,7 +1255,8 @@ struct
        Test.it "find-countermodel-group-and-heyting" testFindCountermodelGroupAndHeyting,
        Test.it "congruence-closure-gcd-unseen-and-tamper" testCongruenceClosureGcdAndUnseen,
        Test.it "birkhoff-group-proofs-and-tamper" testBirkhoffProofsAndTampering,
-       Test.it "edge-cases-large-ops-props-and-stress-cc" testEdgeCasesLargeOpsPropsAndStressCc]
+       Test.it "edge-cases-large-ops-props-and-stress-cc" testEdgeCasesLargeOpsPropsAndStressCc,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LogicUniversalAlgebraTestsMain =

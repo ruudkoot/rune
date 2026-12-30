@@ -33,7 +33,7 @@ Provides five demand-loaded modules over `lib/binary`, `lib/collections`,
 | [`ARCHIVE_LIMITS`](sig/ARCHIVE_LIMITS.md) | Shared resource and security limits presets and quota validators for Rune archive libraries. |
 | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) | Archive member path normalization, Zip-Slip prevention, and relative symlink/hardlink jail verification shared across Rune archive libraries. |
 | [`ARCHIVE_PRETTY`](sig/ARCHIVE_PRETTY.md) | Shared tabular listing formatting helpers over `lib/pretty` and `lib/calendar` for Rune archive libraries. |
-| [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) | Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows NTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly to `lib/calendar`. |
+| [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) | Archive timestamp codecs bridging MS-DOS, Windows NTFS FILETIME, and unsigned 32-bit Unix epoch seconds to `lib/calendar`. |
 
 ---
 

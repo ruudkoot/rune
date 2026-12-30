@@ -89,6 +89,9 @@ struct
     maxCellWidthPt = NONE
   }
 
+  val maxGridDim : int = 4096
+  val maxRecordDepth : int = 64
+
   fun nonNegFinite (def : real, x : real) : real =
     if Real.isFinite x andalso x >= 0.0 then x else def
 
@@ -175,10 +178,10 @@ struct
 
         fun measureCell (c : cell) : measured_cell =
           let
-            val r = Int.max (0, #row c)
-            val col = Int.max (0, #col c)
-            val rs = Int.max (1, #rowspan c)
-            val cs = Int.max (1, #colspan c)
+            val r = Int.min (maxGridDim - 1, Int.max (0, #row c))
+            val col = Int.min (maxGridDim - 1, Int.max (0, #col c))
+            val rs = Int.min (maxGridDim - r, Int.max (1, #rowspan c))
+            val cs = Int.min (maxGridDim - col, Int.max (1, #colspan c))
             val pad = case #paddingPt c of SOME p => nonNegFinite (tblPad, p) | NONE => tblPad
             val sz =
               case #fontSizePt c of
@@ -207,8 +210,8 @@ struct
             } (#text c)
             val minW = nonNegFinite (0.0, #minWidthPt c)
             val minH = nonNegFinite (0.0, #minHeightPt c)
-            val contentW = Real.max (0.0, #widthPt para)
-            val contentH = Real.max (0.0, #heightPt para)
+            val contentW = nonNegFinite (0.0, #widthPt para)
+            val contentH = nonNegFinite (0.0, #heightPt para)
           in
             {
               cell = c,
@@ -441,10 +444,10 @@ struct
   fun parseRecordAst (s : string) : rec_item =
     let
       val n = String.size s
-      fun parseSeq (i : int, horiz : bool, stopAtBrace : bool, itemsAcc : rec_item list)
+      fun parseSeq (depth : int, i : int, horiz : bool, stopAtBrace : bool, itemsAcc : rec_item list)
           : rec_item * int =
         let
-          fun flushText (bufRev, curPort, iNext, acc) =
+          fun flushText (bufRev, iNext, acc) =
             let
               val txt = String.implode (List.rev bufRev)
               val {port, text, align} = unescapeAndExtractPort txt
@@ -460,7 +463,7 @@ struct
                 val acc' =
                   case sawGroup of
                     SOME g => g :: acc
-                  | NONE => #1 (flushText (bufRev, NONE, j, acc))
+                  | NONE => #1 (flushText (bufRev, j, acc))
               in
                 (RGroup (horiz, List.rev acc'), j)
               end
@@ -474,13 +477,13 @@ struct
                     val acc' =
                       case sawGroup of
                         SOME g => g :: acc
-                      | NONE => #1 (flushText (bufRev, NONE, j, acc))
+                      | NONE => #1 (flushText (bufRev, j, acc))
                   in
                     scanField (j + 1, [], NONE, acc')
                   end
-                else if c = #"{" then
+                else if c = #"{" andalso depth < maxRecordDepth then
                   let
-                    val (sub, afterBrace) = parseSeq (j + 1, not horiz, true, [])
+                    val (sub, afterBrace) = parseSeq (depth + 1, j + 1, not horiz, true, [])
                   in
                     scanField (afterBrace, [], SOME sub, acc)
                   end
@@ -489,7 +492,7 @@ struct
                     val acc' =
                       case sawGroup of
                         SOME g => g :: acc
-                      | NONE => #1 (flushText (bufRev, NONE, j, acc))
+                      | NONE => #1 (flushText (bufRev, j, acc))
                   in
                     (RGroup (horiz, List.rev acc'), j + 1)
                   end
@@ -500,7 +503,7 @@ struct
           scanField (i, [], NONE, itemsAcc)
         end
 
-      val (ast, _) = parseSeq (0, true, false, [])
+      val (ast, _) = parseSeq (0, 0, true, false, [])
     in
       case ast of
         RGroup (_, [single as RGroup _]) => single
@@ -515,25 +518,48 @@ struct
     else
       let
         val g = gcd (a, b)
-        val res = (a div g) * b
+        val res = IntInf.* (IntInf.fromInt (a div g), IntInf.fromInt b)
       in
-        if res > 64 then Int.max (a, b) else res
+        if IntInf.> (res, IntInf.fromInt 64) then Int.max (a, b)
+        else IntInf.toInt res
       end
 
-  fun gridSize (RLeaf _) : int * int = (1, 1)
-    | gridSize (RGroup (_, [])) = (1, 1)
-    | gridSize (RGroup (true, xs)) =
-        List.foldl (fn (it, (cAcc, rAcc)) =>
-          let val (c, r) = gridSize it
-          in (cAcc + c, lcmCapped (rAcc, r)) end) (0, 1) xs
-    | gridSize (RGroup (false, xs)) =
-        List.foldl (fn (it, (cAcc, rAcc)) =>
-          let val (c, r) = gridSize it
-          in (lcmCapped (cAcc, c), rAcc + r) end) (1, 0) xs
+  datatype sized_item =
+      SLeaf of {port : string option, text : string, align : h_align}
+    | SGroup of bool * int * int * sized_item list
 
-  fun flattenAst (r0 : int, c0 : int, rs : int, cs : int, it : rec_item, acc : cell list) : cell list =
+  fun itemDims (SLeaf _) : int * int = (1, 1)
+    | itemDims (SGroup (_, c, r, _)) = (c, r)
+
+  fun annotateSizes (RLeaf x) : sized_item = SLeaf x
+    | annotateSizes (RGroup (h, [])) = SGroup (h, 1, 1, [])
+    | annotateSizes (RGroup (true, xs)) =
+        let
+          val sxs = List.map annotateSizes xs
+          val (cols, rows) =
+            List.foldl (fn (it, (cAcc, rAcc)) =>
+              let val (c, r) = itemDims it
+              in (cAcc + c, lcmCapped (rAcc, r)) end) (0, 1) sxs
+        in
+          SGroup (true, cols, rows, sxs)
+        end
+    | annotateSizes (RGroup (false, xs)) =
+        let
+          val sxs = List.map annotateSizes xs
+          val (cols, rows) =
+            List.foldl (fn (it, (cAcc, rAcc)) =>
+              let val (c, r) = itemDims it
+              in (lcmCapped (cAcc, c), rAcc + r) end) (1, 0) sxs
+        in
+          SGroup (false, cols, rows, sxs)
+        end
+
+  fun mulDivInt (a : int, b : int, d : int) : int =
+    IntInf.toInt (IntInf.div (IntInf.* (IntInf.fromInt a, IntInf.fromInt b), IntInf.fromInt d))
+
+  fun flattenAst (r0 : int, c0 : int, rs : int, cs : int, it : sized_item, acc : cell list) : cell list =
     case it of
-      RLeaf {port, text, align} =>
+      SLeaf {port, text, align} =>
         let
           val base = defaultCell {row = r0, col = c0, text = text}
           val cell1 : cell = {
@@ -549,46 +575,46 @@ struct
         in
           cell1 :: acc
         end
-    | RGroup (_, []) => acc
-    | RGroup (true, xs) =>
+    | SGroup (_, _, _, []) => acc
+    | SGroup (true, totalC, _, xs) =>
         let
-          val subSizes = List.map gridSize xs
-          val totalSubC = Int.max (1, List.foldl (fn ((c, _), s) => s + c) 0 subSizes)
+          val totalSubC = Int.max (1, totalC)
           val n = List.length xs
           fun place ([], _, _, a) = a
-            | place ((item, (subC, _)) :: rest, idx, curC, a) =
+            | place (item :: rest, idx, curC, a) =
                 let
+                  val (subC, _) = itemDims item
                   val w =
-                    if idx = n - 1 then (c0 + cs) - curC
-                    else Int.max (1, (cs * subC) div totalSubC)
+                    if idx = n - 1 then Int.max (1, (c0 + cs) - curC)
+                    else Int.max (1, mulDivInt (cs, subC, totalSubC))
                 in
                   place (rest, idx + 1, curC + w, flattenAst (r0, curC, rs, w, item, a))
                 end
         in
-          place (ListPair.zip (xs, subSizes), 0, c0, acc)
+          place (xs, 0, c0, acc)
         end
-    | RGroup (false, xs) =>
+    | SGroup (false, _, totalR, xs) =>
         let
-          val subSizes = List.map gridSize xs
-          val totalSubR = Int.max (1, List.foldl (fn ((_, r), s) => s + r) 0 subSizes)
+          val totalSubR = Int.max (1, totalR)
           val n = List.length xs
           fun place ([], _, _, a) = a
-            | place ((item, (_, subR)) :: rest, idx, curR, a) =
+            | place (item :: rest, idx, curR, a) =
                 let
+                  val (_, subR) = itemDims item
                   val h =
-                    if idx = n - 1 then (r0 + rs) - curR
-                    else Int.max (1, (rs * subR) div totalSubR)
+                    if idx = n - 1 then Int.max (1, (r0 + rs) - curR)
+                    else Int.max (1, mulDivInt (rs, subR, totalSubR))
                 in
                   place (rest, idx + 1, curR + h, flattenAst (curR, c0, h, cs, item, a))
                 end
         in
-          place (ListPair.zip (xs, subSizes), 0, r0, acc)
+          place (xs, 0, r0, acc)
         end
 
   fun parseRecord (spec : string) : table =
     let
-      val ast = parseRecordAst spec
-      val (cols, rows) = gridSize ast
+      val ast = annotateSizes (parseRecordAst spec)
+      val (cols, rows) = itemDims ast
       val cells = List.rev (flattenAst (0, 0, Int.max (1, rows), Int.max (1, cols), ast, []))
     in
       {

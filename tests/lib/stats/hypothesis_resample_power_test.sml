@@ -7,6 +7,22 @@ struct
   fun approx (eps : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
 
+  fun pureRelApprox (tol : real, a : real, b : real) : bool =
+    Real.isFinite a andalso Real.isFinite b
+    andalso Real.abs (a - b) <= tol * Real.abs b
+
+  fun containsSub (needle : string) (haystack : string) : bool =
+    let
+      val nLen = String.size needle
+      val hLen = String.size haystack
+      fun lp i =
+        if i + nLen > hLen then false
+        else if String.substring (haystack, i, nLen) = needle then true
+        else lp (i + 1)
+    in
+      if nLen = 0 then true else lp 0
+    end
+
   fun isStatsErr (expectedCode : StatsError.error_code) (ex : exn) : bool =
     case ex of
       StatsError.Error {code, ...} => code = expectedCode
@@ -83,7 +99,41 @@ struct
       check ("Repeated-measures ANOVA with GG & HF",
         #fStat rm > 20.0 andalso #pValue rm < 1.0e~3
         andalso #ggEpsilon rm > 0.5 andalso #ggEpsilon rm <= 1.0
-        andalso #hfEpsilon rm >= #ggEpsilon rm)
+        andalso #hfEpsilon rm >= #ggEpsilon rm);
+      (* Regression: anovaFactorial shift-invariant (zero cancellation) & unbalanced Dunnett accuracy *)
+      let
+        val facShifted = {
+          y = Vector.map (fn v => v + 1.0e6) (#y facData),
+          factors = #factors facData
+        }
+        val f1S = HypothesisTest.anovaFactorial {ssType = HypothesisTest.TypeI} facShifted
+        val f3S = HypothesisTest.anovaFactorial {ssType = HypothesisTest.TypeIII} facShifted
+        fun rowsClose (r1, r2) =
+          Vector.length r1 = Vector.length r2
+          andalso Vector.foldli (fn (i, a, acc) =>
+            let val b = Vector.sub (r2, i)
+            in acc andalso approx (1.0e~7, #sumSq a, #sumSq b)
+               andalso approx (1.0e~7, #fStat a, #fStat b)
+            end) true r1
+        val dCtrl = Vector.fromList [1.0, 2.0, 3.0]
+        val dT1 = Vector.tabulate (40, fn i => if i mod 2 = 0 then 2.0 else 4.0)
+        val dT2 = Vector.tabulate (40, fn i => if i mod 2 = 0 then 4.0 else 6.0)
+        val dUnbal = HypothesisTest.dunnettTest {
+          control = 0, confLevel = 0.95, alternative = HypothesisTest.TwoSided
+        } (Vector.fromList [dCtrl, dT1, dT2])
+        val d0 = Vector.sub (dUnbal, 0)
+        val d1 = Vector.sub (dUnbal, 1)
+      in
+        check ("Factorial ANOVA Type I/III shift invariance (y + 1e6)",
+          rowsClose (#rows f1, #rows f1S)
+          andalso rowsClose (#rows f3, #rows f3S)
+          andalso approx (1.0e~7, #residualSs f3, #residualSs f3S));
+        check ("Dunnett unbalanced groups (lambda = 0.9645) exact quadrature parity",
+          approx (1.0e~6, #statistic d0, 1.6500399573)
+          andalso approx (1.0e~6, #pValue d0, 0.1337302102)
+          andalso approx (1.0e~6, #statistic d1, 4.9501198720)
+          andalso approx (1.0e~7, #pValue d1, 6.493886e~6))
+      end
     end
 
   fun testVarianceProportionCorrelation () =
@@ -124,7 +174,24 @@ struct
         Option.valOf (#estimate cP) > 0.98
         andalso approx (1.0e~12, Option.valOf (#estimate cS), 1.0)
         andalso approx (1.0e~12, Option.valOf (#estimate cKb), 1.0)
-        andalso Option.valOf (#estimate cKc) > 0.8)
+        andalso Option.valOf (#estimate cKc) > 0.8);
+      (* Regression: Kendall tau-b and tau-c O(n log n) Knight algorithm & tie variance parity with SciPy *)
+      let
+        val tx = Vector.fromList [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 5.0]
+        val ty = Vector.fromList [1.0, 2.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0]
+        val kb = HypothesisTest.corTest {
+          method = HypothesisTest.KendallTauB, confLevel = 0.95, alternative = HypothesisTest.TwoSided
+        } (tx, ty)
+        val kc = HypothesisTest.corTest {
+          method = HypothesisTest.KendallTauC, confLevel = 0.95, alternative = HypothesisTest.TwoSided
+        } (tx, ty)
+      in
+        check ("Kendall tau-b & tau-c with ties SciPy parity",
+          approx (1.0e~10, Option.valOf (#estimate kb), 0.7897471897389846)
+          andalso approx (1.0e~10, #pValue kb, 0.004244739193861182)
+          andalso approx (1.0e~10, Option.valOf (#estimate kc), 0.8)
+          andalso approx (1.0e~10, #pValue kc, 0.004244739193861182))
+      end
     end
 
   fun testContingencyAndGoF () =
@@ -210,7 +277,41 @@ struct
         andalso #pValue cvm > 0.05);
       Expect.raises ("fisherExactRxCWithLimits enforces maxExactStates",
         isStatsErr StatsError.LimitExceeded,
-        fn () => HypothesisTest.fisherExactRxCWithLimits tightLim {exactOnly = true, seed = 0w1} bigTable)
+        fn () => HypothesisTest.fisherExactRxCWithLimits tightLim {exactOnly = true, seed = 0w1} bigTable);
+      (* Regression: Lilliefors all 3 Dallal-Wilkinson regimes & CMH one-sided continuity correction *)
+      let
+        val lilLow = HypothesisTest.lilliefors
+          (Vector.fromList [~1.5, ~1.0, ~0.7, ~0.4, ~0.1, 0.0, 0.1, 0.3, 0.6, 0.9, 1.3, 1.8])
+        val lilMid = HypothesisTest.lilliefors
+          (Vector.fromList [~1.8, ~1.2, ~0.8, ~0.5, ~0.2, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.9, 1.5, 2.4])
+        val lilHigh = HypothesisTest.lilliefors
+          (Vector.fromList [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0])
+        val cmhTabs = Vector.fromList [((10, 8), (5, 12)), ((14, 9), (6, 15))]
+        val cmhCorG = HypothesisTest.cochranMantelHaenszel {
+          correct = true, confLevel = 0.95, alternative = HypothesisTest.Greater
+        } cmhTabs
+        val cmhCorL = HypothesisTest.cochranMantelHaenszel {
+          correct = true, confLevel = 0.95, alternative = HypothesisTest.Less
+        } cmhTabs
+        val cmhRawG = HypothesisTest.cochranMantelHaenszel {
+          correct = false, confLevel = 0.95, alternative = HypothesisTest.Greater
+        } cmhTabs
+        val cmhRawL = HypothesisTest.cochranMantelHaenszel {
+          correct = false, confLevel = 0.95, alternative = HypothesisTest.Less
+        } cmhTabs
+      in
+        check ("Lilliefors all 3 Dallal-Wilkinson / nortest regimes exact parity",
+          approx (1.0e~8, #pValue lilLow, 0.9987770476619431)
+          andalso approx (1.0e~8, #pValue lilMid, 0.7763697212485399)
+          andalso approx (1.0e~8, #pValue lilHigh, 0.0019348232005328766));
+        check ("CMH one-sided continuity correction matches R mantelhaen.test",
+          approx (1.0e~8, #statistic cmhCorG, 5.696789888469)
+          andalso approx (1.0e~8, #pValue cmhCorG, 0.008497985111)
+          andalso approx (1.0e~8, #pValue cmhCorL, 0.991502014889)
+          andalso approx (1.0e~8, #statistic cmhRawG, 6.815481778143)
+          andalso approx (1.0e~8, #pValue cmhRawG, 0.004518545983)
+          andalso approx (1.0e~8, #pValue cmhRawL, 0.995481454017))
+      end
     end
 
   fun testNonParametricAndPAdjust () =
@@ -301,7 +402,29 @@ struct
         andalso approx (1.0e~12, #pValue wShift, 0.1003482464622908)
         andalso approx (1.0e~12, Option.valOf (#estimate wShift), 3.5)
         andalso ciMatch (#ci wShift, 2.000056384042874, 4.999943615957125, 1.0e~4));
-      check ("All 8 pAdjust methods", allAdjOk)
+      check ("All 8 pAdjust methods", allAdjOk);
+      (* Regression: signTest CI coverage, Sidak small-p cancellation, MWU/Wilcoxon method string *)
+      let
+        val sg10 = HypothesisTest.signTest {
+          mu = 0.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided
+        } (Vector.tabulate (10, fn i => Real.fromInt (i + 1)))
+        val sidakTiny = HypothesisTest.pAdjust HypothesisTest.Sidak
+          (Vector.tabulate (100, fn _ => 1.0e~12))
+        val mwNoCor = HypothesisTest.mannWhitneyU {
+          confLevel = 0.95, alternative = HypothesisTest.TwoSided, exact = SOME false, correct = false
+        } (b, a)
+        val wNoCor = HypothesisTest.wilcoxonSignedRank {
+          mu = 0.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided, exact = SOME false, correct = false
+        } a
+      in
+        check ("signTest 95% CI on 1..10 is (2.0, 9.0) with >=95% coverage",
+          ciMatch (#ci sg10, 2.0, 9.0, 1.0e~12));
+        check ("pAdjust Sidak avoids catastrophic cancellation at p=1e-12, m=100",
+          pureRelApprox (1.0e~10, Vector.sub (sidakTiny, 0), 9.999999999505e~11));
+        check ("mannWhitneyU/wilcoxonSignedRank omit continuity correction label when correct=false",
+          not (containsSub "continuity correction" (#method mwNoCor))
+          andalso not (containsSub "continuity correction" (#method wNoCor)))
+      end
     end
 
   fun testResampleAndPower () =
@@ -410,6 +533,53 @@ struct
         fn () => Power.sampleSizeTTest {
           kind = Power.TwoSampleT, power = 0.05, delta = 0.5, sd = 1.0,
           alpha = 0.05, alternative = HypothesisTest.TwoSided
+        });
+      (* Regression: BCa denominator sign-flip guard when 1 - acc*(z0 + z) <= 0 *)
+      let
+        val skew20 = RealVector.tabulate (20, fn i => if i = 19 then 100.0 else 0.0)
+        val skewReps = RealVector.tabulate (200, fn i =>
+          if i = 199 then 10.0 else 4.9 - Real.fromInt i * 0.01)
+        val skewBoot : Resample.boot_result = {
+          estimate = 5.0,
+          replicates = skewReps,
+          bias = ~1.0,
+          se = 0.8
+        }
+        val (bcaLo, bcaHi) = Resample.bootstrapCi {
+          kind = Resample.CiBca, confLevel = 0.99999
+        } meanFn skew20 skewBoot
+      in
+        check ("BCa handles den = 1 - acc*(z0+z) <= 0 without inverting upper bound",
+          Real.isFinite bcaLo andalso Real.isFinite bcaHi
+          andalso bcaLo <= bcaHi
+          andalso approx (1.0e~12, bcaHi, 10.0))
+      end;
+      (* Regression: Power sampleSize* rejects power <= alpha and wrong-direction one-sided effects *)
+      Expect.raises ("sampleSizePropTest rejects power <= alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizePropTest {
+          power = 0.05, p1 = 0.6, p2 = 0.35, alpha = 0.05, alternative = HypothesisTest.TwoSided
+        });
+      Expect.raises ("sampleSizePropTest rejects wrong direction for Greater",
+        isStatsErr StatsError.InvalidConfig,
+        fn () => Power.sampleSizePropTest {
+          power = 0.8, p1 = 0.35, p2 = 0.6, alpha = 0.05, alternative = HypothesisTest.Greater
+        });
+      Expect.raises ("sampleSizeAnova rejects power <= alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizeAnova {k = 3, power = 0.04, fEffect = 0.4, alpha = 0.05});
+      Expect.raises ("sampleSizeChiSq rejects power <= alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizeChiSq {w = 0.3, power = 0.05, df = 3.0, alpha = 0.05});
+      Expect.raises ("sampleSizeCorrelation rejects power <= alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizeCorrelation {
+          r = 0.4, power = 0.05, alpha = 0.05, alternative = HypothesisTest.TwoSided
+        });
+      Expect.raises ("sampleSizeCorrelation rejects wrong direction for Less",
+        isStatsErr StatsError.InvalidConfig,
+        fn () => Power.sampleSizeCorrelation {
+          r = 0.4, power = 0.8, alpha = 0.05, alternative = HypothesisTest.Less
         })
     end
 

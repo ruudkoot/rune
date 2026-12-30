@@ -91,13 +91,31 @@ struct
 
   (* ---- Section 1: Syntactic Unification (Martelli-Montanari + DAG Bomb Guard) ---- *)
 
-  fun derefTri (env : Term.t VarMap.map, tm : Term.t) : Term.t =
+  fun derefTriWithVar (env : Term.t VarMap.map, tm : Term.t) : Term.var option * Term.t =
     case tm of
       Term.Var v =>
         (case VarMap.find (env, v) of
-           NONE => tm
-         | SOME rhs => derefTri (env, rhs))
-    | _ => tm
+           NONE => (SOME v, tm)
+         | SOME (Term.Var w) => derefTriWithVar (env, Term.Var w)
+         | SOME rhs => (SOME v, rhs))
+    | _ => (NONE, tm)
+
+  fun ufFind (uf : Term.var VarMap.map, v : Term.var) : Term.var =
+    case VarMap.find (uf, v) of
+      NONE => v
+    | SOME p => if eqVar (p, v) then v else ufFind (uf, p)
+
+  fun ufUnion (uf : Term.var VarMap.map, v : Term.var, w : Term.var) : Term.var VarMap.map =
+    let
+      val rv = ufFind (uf, v)
+      val rw = ufFind (uf, w)
+    in
+      if eqVar (rv, rw) then uf
+      else
+        case Term.compareVar (rv, rw) of
+          LESS => VarMap.insert (uf, rw, rv)
+        | _ => VarMap.insert (uf, rv, rw)
+    end
 
   fun occursTri (env : Term.t VarMap.map, target : Term.var, tm : Term.t) : bool =
     let
@@ -238,13 +256,13 @@ struct
         | zipPush (a :: aRest, b :: bRest, acc) = zipPush (aRest, bRest, (a, b) :: acc)
         | zipPush _ = NONE
 
-      fun solve ([], env) = SOME env
-        | solve ((s0, t0) :: rest, env) =
+      fun solve ([], env, _) = SOME env
+        | solve ((s0, t0) :: rest, env, eqUf) =
             let
-              val s = derefTri (env, s0)
-              val t = derefTri (env, t0)
+              val (svOpt, s) = derefTriWithVar (env, s0)
+              val (tvOpt, t) = derefTriWithVar (env, t0)
             in
-              if Term.equal (s, t) then solve (rest, env)
+              if Term.equal (s, t) then solve (rest, env, eqUf)
               else
                 case (s, t) of
                   (Term.Var v, Term.Var w) =>
@@ -254,33 +272,48 @@ struct
                     in
                       if #sort v <> #sort w then NONE
                       else if not vf andalso wf then
-                        solve (rest, VarMap.insert (env, v, t))
+                        solve (rest, VarMap.insert (env, v, t), eqUf)
                       else if vf andalso not wf then
-                        solve (rest, VarMap.insert (env, w, s))
+                        solve (rest, VarMap.insert (env, w, s), eqUf)
                       else if vf andalso wf then
                         NONE
                       else
-                        solve (rest, VarMap.insert (env, v, t))
+                        solve (rest, VarMap.insert (env, v, t), eqUf)
                     end
                 | (Term.Var v, _) =>
                     if VarSet.member (frozen, v) then NONE
                     else if occursTri (env, v, t) then NONE
-                    else solve (rest, VarMap.insert (env, v, t))
+                    else solve (rest, VarMap.insert (env, v, t), eqUf)
                 | (_, Term.Var w) =>
                     if VarSet.member (frozen, w) then NONE
                     else if occursTri (env, w, s) then NONE
-                    else solve (rest, VarMap.insert (env, w, s))
+                    else solve (rest, VarMap.insert (env, w, s), eqUf)
                 | (Term.App (f, ss), Term.App (g, ts)) =>
-                    if f <> g then NONE
-                    else
-                      (case zipPush (ss, ts, rest) of
-                         NONE => NONE
-                       | SOME work' => solve (work', env))
+                    let
+                      val alreadyEquated =
+                        case (svOpt, tvOpt) of
+                          (SOME sv, SOME tv) => eqVar (ufFind (eqUf, sv), ufFind (eqUf, tv))
+                        | _ => false
+                    in
+                      if alreadyEquated then solve (rest, env, eqUf)
+                      else if f <> g then NONE
+                      else
+                        let
+                          val eqUf' =
+                            case (svOpt, tvOpt) of
+                              (SOME sv, SOME tv) => ufUnion (eqUf, sv, tv)
+                            | _ => eqUf
+                        in
+                          case zipPush (ss, ts, rest) of
+                            NONE => NONE
+                          | SOME work' => solve (work', env, eqUf')
+                        end
+                    end
             end
     in
       if not (checkAll (eqs, true)) then NONE
       else
-        case solve (eqs, VarMap.empty) of
+        case solve (eqs, VarMap.empty, VarMap.empty) of
           NONE => NONE
         | SOME env => SOME (materializeTri (ctx, maxNodes, env))
     end
@@ -846,7 +879,9 @@ struct
         | zipPush (a :: aRest, b :: bRest, acc) = zipPush (aRest, bRest, (a, b) :: acc)
         | zipPush _ = NONE
 
-      fun search (work : Term.equation list, env : Term.t VarMap.map) : unit =
+      fun search (work : Term.equation list,
+                  env : Term.t VarMap.map,
+                  eqUf : Term.var VarMap.map) : unit =
         if !truncRef then ()
         else
           let
@@ -867,10 +902,10 @@ struct
                     end
               | (s0, t0) :: rest =>
                   let
-                    val s = derefTri (env, s0)
-                    val t = derefTri (env, t0)
+                    val (svOpt, s) = derefTriWithVar (env, s0)
+                    val (tvOpt, t) = derefTriWithVar (env, t0)
                   in
-                    if Term.equal (s, t) then search (rest, env)
+                    if Term.equal (s, t) then search (rest, env, eqUf)
                     else
                       case (s, t) of
                         (Term.Var v, Term.Var w) =>
@@ -880,41 +915,57 @@ struct
                           in
                             if #sort v <> #sort w then ()
                             else if not vf andalso wf then
-                              search (rest, VarMap.insert (env, v, t))
+                              search (rest, VarMap.insert (env, v, t), eqUf)
                             else if vf andalso not wf then
-                              search (rest, VarMap.insert (env, w, s))
+                              search (rest, VarMap.insert (env, w, s), eqUf)
                             else if vf andalso wf then ()
                             else
-                              search (rest, VarMap.insert (env, v, t))
+                              search (rest, VarMap.insert (env, v, t), eqUf)
                           end
                       | (Term.Var v, _) =>
                           if VarSet.member (frozen, v) then ()
                           else if occursTri (env, v, t) then ()
-                          else search (rest, VarMap.insert (env, v, t))
+                          else search (rest, VarMap.insert (env, v, t), eqUf)
                       | (_, Term.Var w) =>
                           if VarSet.member (frozen, w) then ()
                           else if occursTri (env, w, s) then ()
-                          else search (rest, VarMap.insert (env, w, s))
+                          else search (rest, VarMap.insert (env, w, s), eqUf)
                       | (Term.App (f, ss), Term.App (g, ts)) =>
-                          if f <> g then ()
-                          else if cPred f then
-                            (case (ss, ts) of
-                               ([s1, s2], [t1, t2]) =>
-                                 (search ((s1, t1) :: (s2, t2) :: rest, env);
-                                  if not (!truncRef)
-                                     andalso not (Term.equal (s1, s2))
-                                     andalso not (Term.equal (t1, t2)) then
-                                    search ((s1, t2) :: (s2, t1) :: rest, env)
-                                  else ())
-                             | _ => ())
-                          else
-                            (case zipPush (ss, ts, rest) of
-                               NONE => ()
-                             | SOME work' => search (work', env))
+                          let
+                            val alreadyEquated =
+                              case (svOpt, tvOpt) of
+                                (SOME sv, SOME tv) => eqVar (ufFind (eqUf, sv), ufFind (eqUf, tv))
+                              | _ => false
+                          in
+                            if alreadyEquated then search (rest, env, eqUf)
+                            else if f <> g then ()
+                            else
+                              let
+                                val eqUf' =
+                                  case (svOpt, tvOpt) of
+                                    (SOME sv, SOME tv) => ufUnion (eqUf, sv, tv)
+                                  | _ => eqUf
+                              in
+                                if cPred f then
+                                  (case (ss, ts) of
+                                     ([s1, s2], [t1, t2]) =>
+                                       (search ((s1, t1) :: (s2, t2) :: rest, env, eqUf');
+                                        if not (!truncRef)
+                                           andalso not (Term.equal (s1, s2))
+                                           andalso not (Term.equal (t1, t2)) then
+                                          search ((s1, t2) :: (s2, t1) :: rest, env, eqUf')
+                                        else ())
+                                   | _ => ())
+                                else
+                                  (case zipPush (ss, ts, rest) of
+                                     NONE => ()
+                                   | SOME work' => search (work', env, eqUf'))
+                              end
+                          end
                   end
           end
 
-      val () = search (eqs, VarMap.empty)
+      val () = search (eqs, VarMap.empty, VarMap.empty)
     in
       List.rev (!results)
     end
@@ -1630,11 +1681,61 @@ struct
             end
         end
 
-  fun solveBrSystem
+  fun anfSubToTermSubst (br : br_spec, anfSub : anf VarMap.map) : Term.subst =
+    VarMap.foldri
+      (fn (v, rhsAnf, acc) =>
+         let
+           val rhsTm = anfToTerm (br, rhsAnf)
+         in
+           if Term.equal (rhsTm, Term.Var v) then acc
+           else Term.extendSubst (acc, v, rhsTm)
+         end)
+      Term.emptySubst
+      anfSub
+
+  fun takePerms (cap : int, xs : 'a list) : 'a list list =
+    let
+      fun insertAll (x : 'a, ys : 'a list, remCap : int) : 'a list list =
+        if remCap <= 0 then []
+        else
+          case ys of
+            [] => [[x]]
+          | y :: rest =>
+              let
+                val head = x :: ys
+              in
+                if remCap = 1 then [head]
+                else
+                  head :: List.map (fn p => y :: p) (insertAll (x, rest, remCap - 1))
+              end
+
+      fun go [] = [[]]
+        | go (x :: rest) =
+            let
+              val subPerms = go rest
+              fun collect ([], _, revAcc) = List.rev revAcc
+                | collect (p :: ps, rem, revAcc) =
+                    if rem <= 0 then List.rev revAcc
+                    else
+                      let
+                        val nexts = insertAll (x, p, rem)
+                        val taken = List.length nexts
+                      in
+                        collect (ps, rem - taken, List.revAppend (nexts, revAcc))
+                      end
+            in
+              collect (subPerms, cap, [])
+            end
+    in
+      go xs
+    end
+
+  fun solveBrSystemWithOrders
         (br : br_spec,
          frozen : VarSet.set,
          forbidsByVar : Term.t list VarMap.map,
-         eqs : Term.equation list) : Term.subst option =
+         eqs : Term.equation list,
+         maxOrders : int) : Term.subst list =
     let
       (* Combine all equations s_i = t_i into single polynomial OR_i (s_i (+) t_i) = 0 *)
       val combined =
@@ -1653,7 +1754,6 @@ struct
           (fn v => not (VarSet.member (frozen, v)))
           (varsOfEqs eqs)
 
-      (* Order variables by increasing active forbidden constants so constrained vars are eliminated last *)
       val annotated =
         List.map
           (fn v =>
@@ -1667,29 +1767,45 @@ struct
                (v, activeFs)
              end)
           solveVars
-      val ordered =
+
+      val (unconstrained, constrainedRaw) =
+        List.partition (fn (_, fs) => List.null fs) annotated
+
+      val constrainedSorted =
         ListSort.sort
           (fn ((v1, f1), (v2, f2)) =>
              case Int.compare (List.length f1, List.length f2) of
                EQUAL => Term.compareVar (v1, v2)
              | ord => ord)
-          annotated
+          constrainedRaw
+
+      (* Unconstrained vars have no forbidden constants and can always be eliminated first.
+         For constrained vars, enumerate linear orderings up to `maxOrders` so every acyclic
+         Baader-Schulz linear constant restriction is explored. *)
+      val orderings =
+        if maxOrders <= 1 orelse List.length constrainedSorted <= 1 then
+          [unconstrained @ constrainedSorted]
+        else
+          List.map
+            (fn perm => unconstrained @ perm)
+            (takePerms (maxOrders, constrainedSorted))
     in
-      case solveAnfSveWithForbids (ordered, combined) of
-        NONE => NONE
-      | SOME anfSub =>
-          SOME
-            (VarMap.foldri
-               (fn (v, rhsAnf, acc) =>
-                  let
-                    val rhsTm = anfToTerm (br, rhsAnf)
-                  in
-                    if Term.equal (rhsTm, Term.Var v) then acc
-                    else Term.extendSubst (acc, v, rhsTm)
-                  end)
-               Term.emptySubst
-               anfSub)
+      List.mapPartial
+        (fn ord =>
+           case solveAnfSveWithForbids (ord, combined) of
+             NONE => NONE
+           | SOME anfSub => SOME (anfSubToTermSubst (br, anfSub)))
+        orderings
     end
+
+  fun solveBrSystem
+        (br : br_spec,
+         frozen : VarSet.set,
+         forbidsByVar : Term.t list VarMap.map,
+         eqs : Term.equation list) : Term.subst option =
+    case solveBrSystemWithOrders (br, frozen, forbidsByVar, eqs, 1) of
+      [] => NONE
+    | s :: _ => SOME s
 
   (* ---- Section 8: Canonical Deduplication & E-Subsumption ---- *)
 
@@ -1756,6 +1872,14 @@ struct
     | TagAc1 _ => false
     | TagBr _ => false
 
+  fun sortOfTag (sig0 : Signature.t, tinfo : theory_info, tag : th_tag) : Signature.sort_id option =
+    case tag of
+      TagFree => NONE
+    | TagC sym => SOME (#resultSort (Signature.symbolInfo (sig0, sym)))
+    | TagAc sym => SOME (#resultSort (Signature.symbolInfo (sig0, sym)))
+    | TagAc1 (sym, _) => SOME (#resultSort (Signature.symbolInfo (sig0, sym)))
+    | TagBr idx => SOME (#sort (Vector.sub (#brSpecs tinfo, idx)))
+
   fun isPureSingleTheory
         (sig0 : Signature.t, tinfo : theory_info, eqs : Term.equation list)
         : th_tag option =
@@ -1800,7 +1924,17 @@ struct
                     NONE => NONE
                   | SOME acc2 => go (rest, acc2)))
     in
-      go (eqs, NONE)
+      case go (eqs, NONE) of
+        NONE => NONE
+      | SOME TagFree => SOME TagFree
+      | SOME tag =>
+          (case sortOfTag (sig0, tinfo, tag) of
+             NONE => SOME tag
+           | SOME expectedSort =>
+               if List.all (fn (s, _) => Term.sortOf (sig0, s) = expectedSort) eqs then
+                 SOME tag
+               else
+                 NONE)
     end
 
   fun onlyCandFree (tinfo : theory_info, eqs : Term.equation list) : bool =
@@ -1922,7 +2056,7 @@ struct
                              let
                                val rhs' = Term.applySubst (subAcc, rhs)
                                val () =
-                                 if Term.size rhs' > maxNodes then
+                                 if not (LogicUtil.termWithinLimit (maxNodes, rhs')) then
                                    raise Signature.LogicError
                                      "Unify.unifyModulo: combined unifier exceeds maxTermNodes"
                                  else ()
@@ -2157,10 +2291,9 @@ struct
         | TagBr idx =>
             let
               val br = Vector.sub (#brSpecs tinfo, idx)
+              val maxOrders = if VarMap.isEmpty brForbids then 1 else 24
             in
-              case solveBrSystem (br, localFrozen, brForbids, es) of
-                NONE => []
-              | SOME s => [s]
+              solveBrSystemWithOrders (br, localFrozen, brForbids, es, maxOrders)
             end
 
       fun solveWithLabels
@@ -2212,18 +2345,52 @@ struct
                               (results := Term.composeSubst (merged, repSub) :: (!results);
                                resCount := !resCount + 1))
                    | _ =>
-                       (* First try unconstrained BR solving; on cycle, retry with linear constant restriction *)
+                       (* First try unconstrained BR solving; on cycle, retry across linear constant
+                          restriction orderings so asymmetric and symmetric BR+free systems succeed *)
                        let
-                         fun tryBr (forbids : Term.t list VarMap.map, revBrSols : Term.subst list,
-                                    rem : (th_tag * Term.equation list) list) : Term.subst list option =
+                         fun tryBrSingle (revBrSols : Term.subst list,
+                                          rem : (th_tag * Term.equation list) list)
+                               : Term.subst list option =
                            case rem of
                              [] => SOME (List.rev revBrSols)
                            | (tag, es) :: more =>
-                               (case solveBucket (tag, es, frozenForTag (tag, es), forbids) of
+                               (case solveBucket (tag, es, frozenForTag (tag, es), VarMap.empty) of
                                   [] => NONE
-                                | s :: _ => tryBr (forbids, s :: revBrSols, more))
+                                | s :: _ => tryBrSingle (s :: revBrSols, more))
+
+                         fun emitBrRestricted (forbids : Term.t list VarMap.map,
+                                               revBrSols : Term.subst list,
+                                               rem : (th_tag * Term.equation list) list) : unit =
+                           if !truncRef then ()
+                           else
+                             case rem of
+                               [] =>
+                                 (case mergeAcyclicSolutions (maxNodes, accSols @ List.rev revBrSols) of
+                                    NONE => ()
+                                  | SOME merged2 =>
+                                      if !resCount >= #maxUnifiers bdg then truncRef := true
+                                      else
+                                        (results := Term.composeSubst (merged2, repSub) :: (!results);
+                                         resCount := !resCount + 1))
+                             | (tag, es) :: more =>
+                                 let
+                                   val sols = solveBucket (tag, es, frozenForTag (tag, es), forbids)
+                                 in
+                                   List.app
+                                     (fn s =>
+                                        if !truncRef then ()
+                                        else
+                                          let
+                                            val st = !stepsRef + 1
+                                          in
+                                            stepsRef := st;
+                                            if st > #maxSteps bdg then truncRef := true
+                                            else emitBrRestricted (forbids, s :: revBrSols, more)
+                                          end)
+                                     sols
+                                 end
                        in
-                         case tryBr (VarMap.empty, [], brBuckets) of
+                         case tryBrSingle ([], brBuckets) of
                            NONE => ()
                          | SOME brSols =>
                              (case mergeAcyclicSolutions (maxNodes, accSols @ brSols) of
@@ -2236,16 +2403,7 @@ struct
                                   let
                                     val forbids = computeOtherDeps accSols
                                   in
-                                    case tryBr (forbids, [], brBuckets) of
-                                      NONE => ()
-                                    | SOME brSols2 =>
-                                        (case mergeAcyclicSolutions (maxNodes, accSols @ brSols2) of
-                                           NONE => ()
-                                         | SOME merged2 =>
-                                             if !resCount >= #maxUnifiers bdg then truncRef := true
-                                             else
-                                               (results := Term.composeSubst (merged2, repSub) :: (!results);
-                                                resCount := !resCount + 1))
+                                    emitBrRestricted (forbids, [], brBuckets)
                                   end)
                        end)
               | combineNonBr ((tag, es) :: rest, accSols) =
@@ -2968,7 +3126,7 @@ struct
 
           fun bindMeta (mv : HoTerm.meta_var, rhsRaw : HoTerm.t) : unit =
             let
-              val rhs = betaEtaNormOpen rhsRaw
+              val rhs = betaEtaNormOpen (HoTerm.applyMetaSubst (!substRef, rhsRaw))
               val single = HoTerm.extendMetaSubst (HoTerm.emptyMetaSubst, mv, rhs)
             in
               substRef := HoTerm.composeMetaSubst (single, !substRef);
@@ -3115,11 +3273,19 @@ struct
                 let
                   val k = List.length bIndices
                   val savedSub = !substRef
+                  val savedChanged = !substChanged
+                  val savedNextIdx = !nextIdx
                 in
                   case projRhs (mv, bIndices, k, tFull) of
-                    ProjFail => (substRef := savedSub; false)
+                    ProjFail =>
+                      (substRef := savedSub;
+                       substChanged := savedChanged;
+                       nextIdx := savedNextIdx;
+                       false)
                   | ProjDefer =>
                       (substRef := savedSub;
+                       substChanged := savedChanged;
+                       nextIdx := savedNextIdx;
                        deferred := (env, sFull, tFull) :: (!deferred);
                        true)
                   | ProjOk body =>

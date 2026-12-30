@@ -266,6 +266,112 @@ struct
           val () = check ("root dot ok", readFile (OS.Path.concat (dotDst, "ok.txt")) = "root-dot-ok")
           val () = rmRf dotDst
           val () = rmRf dir
+        in () end),
+
+      Test.it "fs-packfollow-readonly-dir-extract-quotas-and-editor-update" (fn () =>
+        let
+          val dir = mkTempDir "tar_reg"
+          val srcDir = OS.Path.concat (dir, "src")
+          val () = OS.FileSys.mkDir srcDir
+          val targetPayload = String.concat (List.tabulate (50, fn _ => "0123456789"))
+          val () = writeFile (OS.Path.concat (srcDir, "real.txt"), targetPayload)
+          val () = Posix.FileSys.symlink {
+            old = "real.txt",
+            new = OS.Path.concat (srcDir, "followed_link.txt")
+          }
+          val outTar = OS.Path.concat (dir, "follow.tar")
+          (* Bug T9 regression: PackFollow must stat target file (500 bytes), not lstat symlink (8 bytes)! *)
+          val () = TarFs.packDir {
+            writeOptions = Tar.defaultWriteOptions,
+            symlinks = TarFs.PackFollow,
+            includeEmptyDirs = true,
+            detectHardlinks = false,
+            filter = NONE
+          } {sourceDir = srcDir, outPath = outTar}
+          val followOk = Tar.withArchive outTar (fn a =>
+            Tar.readEntryText (a, Option.valOf (Tar.find (a, "followed_link.txt"))) = targetPayload)
+          val () = check ("PackFollow packs symlink target cleanly without SizeMismatch", followOk)
+
+          (* packPaths with PackSkip skips symlinks *)
+          val skipTar = OS.Path.concat (dir, "skip.tar")
+          val () = TarFs.packPaths {
+            writeOptions = Tar.defaultWriteOptions,
+            symlinks = TarFs.PackSkip,
+            includeEmptyDirs = true,
+            detectHardlinks = false,
+            filter = NONE
+          } {items = [("real.txt", OS.Path.concat (srcDir, "real.txt")),
+                      ("followed_link.txt", OS.Path.concat (srcDir, "followed_link.txt"))],
+             outPath = skipTar}
+          val skipOk = Tar.withArchive skipTar (fn a =>
+            Tar.entryCount a = 1 andalso Option.isSome (Tar.find (a, "real.txt")))
+          val () = check ("packPaths PackSkip skips symlinks", skipOk)
+
+          (* Deferred directory permissions: read-only dir 0o555 followed by child file must succeed! *)
+          val roDirHdr : Tar.entry_header = {
+            name = "ro/", entryType = TarFormat.TypeDirectory, linkName = "",
+            mode = SOME 0wx016D (* 0o555 *), uid = SOME (IntInf.fromInt 0), gid = SOME (IntInf.fromInt 0),
+            uname = "", gname = "", mtime = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 1700000000, 0)),
+            atime = NONE, ctime = NONE, devMajor = IntInf.fromInt 0, devMinor = IntInf.fromInt 0,
+            xattrs = [], paxRecords = []
+          }
+          val roTar = Tar.createBytes Tar.defaultWriteOptions [
+            {header = roDirHdr, data = Word8Vector.fromList []},
+            {header = Tar.makeEntryHeader "ro/inside.txt", data = Byte.stringToBytes "inside-readonly-dir"}
+          ]
+          val roDst = OS.Path.concat (dir, "ro_dst")
+          val aRo = Tar.openBytes roTar
+          val _ = TarFs.extractToDir TarFs.defaultExtractOptions {archive = aRo, destDir = roDst}
+          val () = Tar.close aRo
+          val roChild = readFile (OS.Path.concat (OS.Path.concat (roDst, "ro"), "inside.txt"))
+          val () = ArchiveFs.applyUnixMode {path = OS.Path.concat (roDst, "ro"), mode = 0wx01ED, stripSpecial = true}
+          val () = check ("read-only dir extracts child file cleanly via deferred chmod", roChild = "inside-readonly-dir")
+
+          (* TarFs enforces readOptions quotas even when archive/reader was opened with lenientLimits *)
+          val bigTar = Tar.createBytes Tar.defaultWriteOptions [
+            {header = Tar.makeEntryHeader "big.bin", data = Word8Vector.tabulate (4096, fn _ => 0wx42)}
+          ]
+          val aLenient = Tar.openBytesWith {limits = Tar.lenientLimits, compressionOverride = NONE} bigTar
+          val tightExtOpts : TarFs.extract_options = {
+            readOptions = {
+              limits = {
+                maxEntries = SOME 16, maxEntryUncompressed = SOME (IntInf.fromInt 1024),
+                maxTotalUncompressed = SOME (IntInf.fromInt 1024), maxStreamBytes = SOME (IntInf.fromInt 65536),
+                maxCompressionRatio = SOME 100, ratioMinBytes = IntInf.fromInt 4096,
+                maxMetaBytes = 65536, maxPaxRecords = 64, maxSparseEntries = 64,
+                maxDictSize = 65536, maxLz4BlockSize = 65536,
+                allowTrailingBytes = true, allowDuplicateNames = true, requireTwoZeroBlocks = false
+              },
+              compressionOverride = NONE
+            },
+            overwrite = TarFs.FailIfExists, symlinks = TarFs.SymlinkReject,
+            hardlinks = TarFs.HardlinkReject, specialFiles = TarFs.SpecialReject,
+            restoreTimestamps = false, restorePermissions = false,
+            stripSpecialModeBits = true, filter = NONE
+          }
+          val qDst = OS.Path.concat (dir, "q_dst")
+          val quotaBlocked =
+            (ignore (TarFs.extractToDir tightExtOpts {archive = aLenient, destDir = qDst}); false)
+            handle Tar.TarError {kind = Tar.OutputLimitExceeded, ...} => true
+          val () = Tar.close aLenient
+          val () = check ("TarFs.extractToDir enforces maxEntryUncompressed on lenient archive", quotaBlocked)
+
+          (* TarEditor.freshenBytes sees prior replaceBytes changes *)
+          val t1 = DateTime.instantFromEpochSeconds (IntInf.fromInt 1700001000, 0)
+          val baseH : Tar.entry_header = {
+            name = "x.txt", entryType = TarFormat.TypeRegular, linkName = "",
+            mode = SOME 0wx01A4, uid = SOME (IntInf.fromInt 0), gid = SOME (IntInf.fromInt 0),
+            uname = "", gname = "", mtime = SOME t1, atime = NONE, ctime = NONE,
+            devMajor = IntInf.fromInt 0, devMinor = IntInf.fromInt 0, xattrs = [], paxRecords = []
+          }
+          val edT = TarEditor.openBytes (Tar.createBytes Tar.defaultWriteOptions [
+            {header = baseH, data = Byte.stringToBytes "123"}
+          ])
+          val () = TarEditor.replaceBytes edT ("x.txt", Byte.stringToBytes "12345")
+          val freshSameAfterRep = TarEditor.freshenBytes edT (baseH, Byte.stringToBytes "abcde")
+          val () = TarEditor.close edT
+          val () = check ("TarEditor.freshenBytes checks replaced slot size, not stale original", not freshSameAfterRep)
+          val () = rmRf dir
         in () end)
     ]
 end

@@ -142,7 +142,78 @@ struct
         Rel.nrows joined = 1
         andalso Vector.length seps = 1
         andalso approx (0.2, Vector.sub (seps, 0), 3.6 * Math.cos (10.0 * AstroConst.degToRad))
-        andalso Rel.ncols joined >= 7)
+        andalso Rel.ncols joined >= 7);
+
+      (* Audit regressions: keyed relations, existing *_right column collision, empty catalogs, O(N) TNULL *)
+      let
+        val keyedLeft = Rel.fromColumnsWithKey [RelCol.any lId] [
+          RelCol.fromVector lId (Vector.fromList [1, 2]),
+          RelCol.fromVector lRa (Vector.fromList [10.0, 20.0]),
+          RelCol.fromVector lDec (Vector.fromList [5.0, ~5.0])
+        ]
+        val rIdRight = RelCol.int "id_right"
+        val keyedRight = Rel.fromColumnsWithKey [RelCol.any rId] [
+          RelCol.fromVector rId (Vector.fromList [101, 102]),
+          RelCol.fromVector rIdRight (Vector.fromList [777, 888]),
+          RelCol.fromVector rRa (Vector.fromList [10.0005, 50.0]),
+          RelCol.fromVector rDec (Vector.fromList [5.0, 0.0])
+        ]
+        val keyedJoined = AstroRel.skyJoin {
+          left = keyedLeft,
+          right = keyedRight,
+          leftRa = lRa,
+          leftDec = lDec,
+          rightRa = rRa,
+          rightDec = rDec,
+          maxSep = AstroConst.arcsec 10.0,
+          sepCol = sepCol
+        }
+        val emptyRight = Rel.fromColumns [
+          RelCol.fromVector rId (Vector.fromList []),
+          RelCol.fromVector rRa (Vector.fromList []),
+          RelCol.fromVector rDec (Vector.fromList [])
+        ]
+        val emptyJoined = AstroRel.skyJoin {
+          left = keyedLeft,
+          right = emptyRight,
+          leftRa = lRa,
+          leftDec = lDec,
+          rightRa = rRa,
+          rightDec = rDec,
+          maxSep = AstroConst.arcsec 10.0,
+          sepCol = sepCol
+        }
+        (* Pigeonhole TNULL selection when all presets and -2..-20 are used *)
+        val cNullInt = RelCol.int "k"
+        val presetVals = [
+          SOME ~2147483648, SOME ~2147483647, SOME ~999999, SOME ~1, SOME 2147483647, NONE
+        ] @ List.tabulate (25, fn i => SOME (~(i + 2)))
+        val rTnull = Rel.fromColumns [RelCol.fromOptVector cNullInt (Vector.fromList presetVals)]
+        val ftTnull = AstroRel.relToFitsTable rTnull
+        val rTnullBack = AstroRel.fitsTableToRel ftTnull
+        val kBack = Rel.getColOpt (RelCol.int64 "k") rTnullBack
+      in
+        check ("skyJoin succeeds on relations with declared candidate keys and existing *_right column",
+          Rel.nrows keyedJoined = 1
+          andalso Rel.hasCol (keyedJoined, "id")
+          andalso Rel.hasCol (keyedJoined, "id_right")
+          andalso Rel.hasCol (keyedJoined, "id_right_2")
+          andalso Vector.sub (Rel.getCol rIdRight keyedJoined, 0) = 777
+          andalso Vector.sub (Rel.getCol (RelCol.int "id_right_2") keyedJoined, 0) = 101);
+        check ("skyJoin on empty right catalog returns 0 rows with full output schema",
+          Rel.nrows emptyJoined = 0 andalso Rel.hasCol (emptyJoined, "sep_arcsec"));
+        check ("relToFitsTable chooses unused pigeonhole TNULL sentinel and round-trips nulls",
+          Vector.length kBack = List.length presetVals
+          andalso (case Vector.sub (kBack, 5) of NONE => true | SOME _ => false)
+          andalso (case Vector.sub (kBack, 0) of SOME v => v = Int64.fromInt ~2147483648 | NONE => false));
+        Expect.raises ("skyJoin rejects negative maxSep",
+          fn AstroError.Error {code = AstroError.InvalidArgument, ...} => true | _ => false,
+          fn () => AstroRel.skyJoin {
+            left = keyedLeft, right = keyedRight,
+            leftRa = lRa, leftDec = lDec, rightRa = rRa, rightDec = rDec,
+            maxSep = AstroConst.arcsec ~1.0, sepCol = sepCol
+          })
+      end
     end
 
   val tests =

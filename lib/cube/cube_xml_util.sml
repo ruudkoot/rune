@@ -55,24 +55,38 @@ struct
     end
 
   fun rejectUnexpandedEntities (mkErr : string -> exn) (e : Xml.element) : unit =
-    List.app
-      (fn Xml.UnexpandedEntity nm =>
-            raise (mkErr ("Unexpanded XML entity '&" ^ nm ^ ";' is not permitted"))
-        | Xml.Element ch => rejectUnexpandedEntities mkErr ch
-        | _ => ())
-      (#children e)
+    let
+      fun loop [] = ()
+        | loop (cur :: rest) =
+            let
+              fun pushChildren ([], st) = st
+                | pushChildren (Xml.UnexpandedEntity nm :: _, _) =
+                    raise (mkErr ("Unexpanded XML entity '&" ^ nm ^ ";' is not permitted"))
+                | pushChildren (Xml.Element ch :: cs, st) = pushChildren (cs, ch :: st)
+                | pushChildren (_ :: cs, st) = pushChildren (cs, st)
+            in
+              loop (pushChildren (#children cur, rest))
+            end
+    in
+      loop [e]
+    end
 
   fun parseXmlWithLimits (mkErr : string -> exn) (limits : CubeVal.limits) (label : string) (xml : string) : Xml.document =
     let
       val maxBytes = #maxSchemaBytes limits
+      val maxDepth = #maxXmlDepth limits
       val () =
-        if String.size xml > maxBytes then
+        if maxBytes < 0 then
+          raise (mkErr (label ^ " limit maxSchemaBytes must be non-negative"))
+        else if maxDepth < 0 then
+          raise (mkErr (label ^ " limit maxXmlDepth must be non-negative"))
+        else if String.size xml > maxBytes then
           raise (mkErr (label ^ " payload (" ^ Int.toString (String.size xml) ^
                         " bytes) exceeds maxSchemaBytes (" ^ Int.toString maxBytes ^ ")"))
         else ()
       val xlimits : XmlConfig.limits = {
         maxInputBytes = SOME maxBytes,
-        maxElementDepth = SOME (#maxXmlDepth limits),
+        maxElementDepth = SOME maxDepth,
         maxEntityDepth = #maxEntityDepth XmlConfig.defaultLimits,
         maxEntityExpansions = #maxEntityExpansions XmlConfig.defaultLimits,
         maxExpandedBytes = SOME maxBytes,
@@ -104,14 +118,6 @@ struct
       | "inf" => SOME (1.0 / 0.0)
       | "+inf" => SOME (1.0 / 0.0)
       | "-inf" => SOME (~1.0 / 0.0)
-      | _ =>
-          let
-            val smlStr =
-              if String.size t > 0 andalso String.sub (t, 0) = #"+" then
-                String.substring (t, 1, String.size t - 1)
-              else t
-          in
-            Real.fromString smlStr
-          end
+      | _ => CubeUtil.parseStrictReal false t
     end
 end

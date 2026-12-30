@@ -26,6 +26,8 @@ struct
   }
 
   val zeroInf : IntInf.int = IntInf.fromInt 0
+  val inf15 : IntInf.int = IntInf.fromInt 15
+  val inf16 : IntInf.int = IntInf.fromInt 16
 
   val start : pos = {
     byteOffset = zeroInf,
@@ -108,7 +110,7 @@ struct
             in
               if c = #"\n" then findStart (i + 1, ln + 1)
               else if c = #"\r" then
-                if i + 1 < n andalso String.sub (src, i + 1) = #"\n" then
+                if i < n - 1 andalso String.sub (src, i + 1) = #"\n" then
                   findStart (i + 2, ln + 1)
                 else
                   findStart (i + 1, ln + 1)
@@ -143,6 +145,43 @@ struct
     if count <= 0 then ""
     else CharVector.tabulate (count, fn _ => c)
 
+  fun caretLine (lineText : string, startCol : int, endColOpt : int option) : string =
+    let
+      val n = String.size lineText
+      val sCol = Int.max (1, startCol)
+      fun scan (byteIdx : int, scalarCol : int, prefAcc : string list, carets : int) : string =
+        if byteIdx >= n then
+          String.concat (List.rev prefAcc) ^ repeatChar (#"^", Int.max (1, carets))
+        else
+          let
+            val (cp, w) = Utf8.next (lineText, byteIdx)
+            val nextByte = byteIdx + w
+          in
+            if scalarCol < sCol then
+              let
+                val pad =
+                  if cp = 9 then "\t"
+                  else repeatChar (#" ", DisplayWidth.codePoint cp)
+              in
+                scan (nextByte, scalarCol + 1, pad :: prefAcc, carets)
+              end
+            else
+              case endColOpt of
+                NONE => String.concat (List.rev prefAcc) ^ "^"
+              | SOME eCol =>
+                  if scalarCol < eCol then
+                    let
+                      val cw = if cp = 9 then 1 else DisplayWidth.codePoint cp
+                    in
+                      scan (nextByte, scalarCol + 1, prefAcc, carets + cw)
+                    end
+                  else
+                    String.concat (List.rev prefAcc) ^ repeatChar (#"^", Int.max (1, carets))
+          end
+    in
+      scan (0, 1, [], 0)
+    end
+
   fun formatDiagnosticWithSource
         (categoryToString : 'cat -> string)
         (src : string, d : 'cat diagnostic) : string =
@@ -160,17 +199,14 @@ struct
             val colNo = Int.max (1, #column sPos)
             val gutter = Int.toString lineNo
             val padGutter = repeatChar (#" ", String.size gutter)
-            val caretOffset = colNo - 1
-            val caretLen =
-              if #line ePos = lineNo andalso #column ePos > colNo then
-                #column ePos - colNo
-              else 1
-            val spaces = repeatChar (#" ", caretOffset)
-            val carets = repeatChar (#"^", caretLen)
+            val endColOpt =
+              if #line ePos = lineNo andalso #column ePos > colNo then SOME (#column ePos)
+              else NONE
+            val underline = caretLine (lineText, colNo, endColOpt)
           in
             header ^ "\n"
             ^ gutter ^ " | " ^ lineText ^ "\n"
-            ^ padGutter ^ " | " ^ spaces ^ carets
+            ^ padGutter ^ " | " ^ underline
           end
     end
 
@@ -190,6 +226,23 @@ struct
       if pad <= 0 then s else repeatChar (#"0", pad) ^ s
     end
 
+  fun padHexInf (width : int, n : IntInf.int) : string =
+    let
+      fun loop (k, acc) =
+        if IntInf.<= (k, zeroInf) then acc
+        else
+          let
+            val d = IntInf.toInt (IntInf.mod (k, inf16))
+          in
+            loop (IntInf.div (k, inf16), hexDigit d :: acc)
+          end
+      val digits = if IntInf.<= (n, zeroInf) then [#"0"] else loop (n, [])
+      val s = String.implode digits
+      val pad = width - String.size s
+    in
+      if pad <= 0 then s else repeatChar (#"0", pad) ^ s
+    end
+
   fun formatHexDump (bytes : Word8Vector.vector, offset : IntInf.int, window : int) : string =
     let
       val n = Word8Vector.length bytes
@@ -200,42 +253,45 @@ struct
         else offset
       val off = IntInf.toInt offInf
       val win = if window <= 0 then 16 else window
-      val lo = Int.max (0, off - win)
-      val hi = Int.min (n, off + win)
-      val startRow = (lo div 16) * 16
-      val rowOff = (off div 16) * 16
+      val lo = if win >= off then 0 else off - win
+      val hi = if win >= n - off then n else off + win
+      val loInf = IntInf.fromInt lo
+      val hiInf = IntInf.fromInt hi
+      val startRow = IntInf.* (IntInf.div (loInf, inf16), inf16)
+      val rowOff = IntInf.* (IntInf.div (offInf, inf16), inf16)
+      val rowOffNext = IntInf.+ (rowOff, inf16)
       val rowLimit =
         let
-          val rawEnd = ((hi + 15) div 16) * 16
-          val end1 = Int.max (rawEnd, rowOff + 16)
-          val maxRow = Int.max (rowOff + 16, ((n + 15) div 16) * 16)
+          val rawEnd = IntInf.* (IntInf.div (IntInf.+ (hiInf, inf15), inf16), inf16)
+          val end1 = IntInf.max (rawEnd, rowOffNext)
+          val maxRow = IntInf.max (rowOffNext, IntInf.* (IntInf.div (IntInf.+ (nInf, inf15), inf16), inf16))
         in
-          Int.min (maxRow, end1)
+          IntInf.min (maxRow, end1)
         end
 
-      fun emitHexCells r =
+      fun emitHexCells (r : IntInf.int) : string =
         let
           fun cell j =
             let
-              val idx = r + j
+              val idxInf = IntInf.+ (r, IntInf.fromInt j)
             in
-              if idx < n then
-                padHex (2, Word8.toInt (Word8Vector.sub (bytes, idx))) ^ " "
+              if IntInf.< (idxInf, nInf) then
+                padHex (2, Word8.toInt (Word8Vector.sub (bytes, IntInf.toInt idxInf))) ^ " "
               else "   "
             end
         in
           String.concat (List.tabulate (16, cell))
         end
 
-      fun emitAsciiCells r =
+      fun emitAsciiCells (r : IntInf.int) : string =
         let
           fun cell j =
             let
-              val idx = r + j
+              val idxInf = IntInf.+ (r, IntInf.fromInt j)
             in
-              if idx < n then
+              if IntInf.< (idxInf, nInf) then
                 let
-                  val b = Word8.toInt (Word8Vector.sub (bytes, idx))
+                  val b = Word8.toInt (Word8Vector.sub (bytes, IntInf.toInt idxInf))
                 in
                   if b >= 32 andalso b <= 126 then Char.chr b else #"."
                 end
@@ -245,23 +301,24 @@ struct
           CharVector.tabulate (16, cell)
         end
 
-      fun buildRows (r, acc) =
-        if r >= rowLimit then
+      fun buildRows (r : IntInf.int, acc : string list) : string =
+        if IntInf.>= (r, rowLimit) then
           String.concatWith "\n" (List.rev acc)
         else
           let
-            val line = padHex (8, r) ^ ": " ^ emitHexCells r ^ "|" ^ emitAsciiCells r ^ "|"
+            val line = padHexInf (8, r) ^ ": " ^ emitHexCells r ^ "|" ^ emitAsciiCells r ^ "|"
+            val rNext = IntInf.+ (r, inf16)
             val acc' =
-              if off >= r andalso off < r + 16 then
+              if IntInf.>= (offInf, r) andalso IntInf.< (offInf, rNext) then
                 let
-                  val col = 10 + (off - r) * 3
+                  val col = 10 + IntInf.toInt (IntInf.- (offInf, r)) * 3
                   val marker = repeatChar (#" ", col) ^ "^^"
                 in
                   marker :: line :: acc
                 end
               else line :: acc
           in
-            buildRows (r + 16, acc')
+            buildRows (rNext, acc')
           end
     in
       buildRows (startRow, [])

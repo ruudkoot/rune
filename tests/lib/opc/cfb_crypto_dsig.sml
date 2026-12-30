@@ -112,6 +112,7 @@ struct
          "<Relationship Id=\"rId1\" Type=\"urn:a\" Target=\"a.xml\"/>" ^
          "</Relationships>")
       val tr = OpcSig.relationshipTransform {relsDoc = relsXml, sourceIds = ["rId1"], sourceTypes = []}
+      val trEmpty = OpcSig.relationshipTransform {relsDoc = relsXml, sourceIds = [], sourceTypes = []}
 
       (* Full package sign, verify, and tamper detection *)
       val ed = Opc.emptyEditor ()
@@ -128,8 +129,12 @@ struct
         signingTime = SOME DateTime.unixEpochInstant
       }
       val signedBytes = Opc.commitToBytes Opc.reproducibleWriteOptions ed
+      (* Committing a second time on the same signed editor must remain valid! *)
+      val signedBytes2 = Opc.commitToBytes Opc.reproducibleWriteOptions ed
       val signedPkg = Opc.openBytes signedBytes
+      val signedPkg2 = Opc.openBytes signedBytes2
       val reports = Opc.verifySignatures signedPkg
+      val reports2 = Opc.verifySignatures signedPkg2
 
       (* Tamper with signed part directly at ZIP layer -> signature MUST fail! *)
       val zed = ZipEditor.openBytes signedBytes
@@ -138,6 +143,27 @@ struct
       val () = ZipEditor.close zed
       val tamperedPkg = Opc.openBytes tamperedBytes
       val tamperedReports = Opc.verifySignatures tamperedPkg
+
+      (* Tamper with [Content_Types].xml for signed part -> ContentType mismatch MUST fail! *)
+      val zedCt = ZipEditor.openBytes signedBytes
+      val () = ZipEditor.replaceBytes zedCt ("[Content_Types].xml",
+        Byte.stringToBytes
+          ("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" ^
+           "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" ^
+           "<Default Extension=\"sigs\" ContentType=\"application/vnd.openxmlformats-package.digital-signature-origin\"/>" ^
+           "<Default Extension=\"xml\" ContentType=\"text/plain\"/>" ^
+           "<Override PartName=\"/_xmlsignatures/sig1.xml\" ContentType=\"application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml\"/>" ^
+           "</Types>"))
+      val ctTamperedPkg = Opc.openBytes (ZipEditor.commitToBytes Zip.defaultWriteOptions zedCt)
+      val () = ZipEditor.close zedCt
+      val ctTamperedReports = Opc.verifySignatures ctTamperedPkg
+
+      (* Non-Signature root element rejected cleanly *)
+      val nonSigRep = OpcSig.verifySignatureDoc {
+        partName = OpcUri.parse "/_xmlsignatures/bad.xml",
+        sigDoc = Xml.parse "<NotASignature/>",
+        readPart = fn _ => NONE
+      }
 
       (* Surgical edit through Opc.editor strips stale signature cleanly by default *)
       val edEdit = Opc.editBytes signedBytes
@@ -150,13 +176,141 @@ struct
              String.isSubstring "Id=\"rId1\"" tr
              andalso String.isSubstring "TargetMode=\"Internal\"" tr
              andalso not (String.isSubstring "rId2" tr));
-      check ("ECDSA-SHA256 package signature verifies Valid",
-             case reports of [{status = OpcSig.Valid, ...}] => true | _ => false);
+      check ("OPC Relationship Transform with empty filters selects zero relationships",
+             not (String.isSubstring "rId1" trEmpty) andalso not (String.isSubstring "rId2" trEmpty));
+      check ("ECDSA-SHA256 package signature verifies Valid and extracts signingTime",
+             case reports of
+               [{status = OpcSig.Valid, info = {signingTime = SOME _, ...}}] => true
+             | _ => false);
+      check ("repeated commitToBytes on signed editor remains Valid",
+             case reports2 of [{status = OpcSig.Valid, ...}] => true | _ => false);
       check ("validate passes on signed package", null (Opc.validate signedPkg));
       check ("tampered signed part caught as DigestMismatch",
              case tamperedReports of [{status = OpcSig.DigestMismatch _, ...}] => true | _ => false);
+      check ("tampered ContentType caught as SignatureInvalid",
+             case ctTamperedReports of [{status = OpcSig.SignatureInvalid _, ...}] => true | _ => false);
+      check ("non-<ds:Signature> root returns MalformedSignature",
+             case #status nonSigRep of OpcSig.MalformedSignature _ => true | _ => false);
       check ("surgical edit strips stale signature automatically", null (Opc.verifySignatures editedPkg));
-      Opc.close signedPkg; Opc.close tamperedPkg; Opc.close editedPkg
+      Opc.close signedPkg; Opc.close signedPkg2; Opc.close tamperedPkg; Opc.close ctTamperedPkg; Opc.close editedPkg
+    end
+
+  fun testCfbAndCryptoHardening () =
+    let
+      (* 1. CFB invalid miniCutoff (!= 4096) rejected *)
+      val bv = OpcCfb.createBytes {version = OpcCfb.V3, rootClsid = NONE} [
+        {path = "StreamA", data = Byte.stringToBytes "hello", clsid = NONE, mtime = NONE},
+        {path = "StreamB", data = Byte.stringToBytes "world", clsid = NONE, mtime = NONE},
+        {path = "StreamC", data = Byte.stringToBytes "three", clsid = NONE, mtime = NONE},
+        {path = "StreamD", data = Byte.stringToBytes "four", clsid = NONE, mtime = NONE}
+      ]
+      val badCutoffArr = Word8Array.tabulate (Word8Vector.length bv, fn i => Word8Vector.sub (bv, i))
+      val () = Binary.setU32LE (badCutoffArr, 56, 0wx00002000)
+      val badCutoffRej =
+        (ignore (OpcCfb.openBytes (Word8Array.vector badCutoffArr)); false)
+        handle OpcCfb.CfbError {kind = OpcCfb.CorruptHeader, ...} => true
+
+      (* 2. CFB directory self-link cycle detected *)
+      val dirSecIdx = Word32.toInt (Binary.getU32LE (bv, 48))
+      val dirOff = (dirSecIdx + 1) * 512
+      val cycDirArr = Word8Array.tabulate (Word8Vector.length bv, fn i => Word8Vector.sub (bv, i))
+      (* DID 1 leftSid (offset + 68) := 1 (self-loop!) *)
+      val () = Binary.setU32LE (cycDirArr, dirOff + 128 + 68, 0w1)
+      val dirCycleRej =
+        (ignore (OpcCfb.openBytes (Word8Array.vector cycDirArr)); false)
+        handle OpcCfb.CfbError {kind = OpcCfb.CycleDetected, ...} => true
+
+      (* 3. CFB V4 64-bit stream size overflow rejected cleanly as LimitExceeded *)
+      val bv4 = OpcCfb.createBytes {version = OpcCfb.V4, rootClsid = NONE} [
+        {path = "Huge", data = Word8Vector.tabulate (5000, fn _ => 0wx55), clsid = NONE, mtime = NONE}
+      ]
+      val dir4Idx = Word32.toInt (Binary.getU32LE (bv4, 48))
+      val dir4Off = (dir4Idx + 1) * 4096
+      val hugeSzArr = Word8Array.tabulate (Word8Vector.length bv4, fn i => Word8Vector.sub (bv4, i))
+      val () = Binary.setU64LE (hugeSzArr, dir4Off + 128 + 120, Option.valOf (IntInf.fromString "18446744073709551615"))
+      val hugeSzRej =
+        (ignore (OpcCfb.openBytes (Word8Array.vector hugeSzArr)); false)
+        handle OpcCfb.CfbError {kind = OpcCfb.LimitExceeded, ...} => true
+
+      (* 4. CFB maxTotalBytes limit enforced *)
+      val tinyTotalLim : OpcCfb.limits = {
+        maxEntries = 100,
+        maxStreamBytes = IntInf.fromInt 10000,
+        maxTotalBytes = IntInf.fromInt 10,
+        maxFatChainSteps = 1024
+      }
+      val totalCapRej =
+        (ignore (OpcCfb.openBytesWith tinyTotalLim bv); false)
+        handle OpcCfb.CfbError {kind = OpcCfb.LimitExceeded, ...} => true
+
+      (* 5. Agile stripped <dataIntegrity> MUST fail under verifyDataIntegrity = true! *)
+      val encAgile = OpcCrypto.encryptBytes {
+        scheme = OpcCrypto.Agile {keyBits = 128, hashAlg = OpcCrypto.Sha256, spinCount = 20},
+        rngSeed = SOME 0w77
+      } {packageBytes = Byte.stringToBytes "secret-ooxml-payload", password = "pw"}
+      val cAg = OpcCfb.openBytes encAgile
+      val eiRaw = OpcCfb.readStream (cAg, "EncryptionInfo")
+      val epRaw = OpcCfb.readStream (cAg, "EncryptedPackage")
+      val () = OpcCfb.close cAg
+      val eiHdr = Word8VectorSlice.vector (Word8VectorSlice.slice (eiRaw, 0, SOME 8))
+      val eiDoc = Xml.parseBytes XmlConfig.default (Word8VectorSlice.vector (Word8VectorSlice.slice (eiRaw, 8, NONE)))
+      val rootNoDi : Xml.element = {
+        name = #name (#root eiDoc),
+        namespaces = #namespaces (#root eiDoc),
+        attributes = #attributes (#root eiDoc),
+        children = List.filter (fn Xml.Element e => #localName (#name e) <> "dataIntegrity" | _ => true) (#children (#root eiDoc))
+      }
+      val docNoDi : Xml.document = {
+        version = #version eiDoc, encoding = #encoding eiDoc, standalone = #standalone eiDoc,
+        baseUri = NONE, prolog = [], doctype = NONE, root = rootNoDi, epilog = []
+      }
+      val eiNoDi = Word8Vector.concat [eiHdr, Byte.stringToBytes (Xml.write {writeXmlDecl = true, emptyElementSyntax = true, escapeNonAscii = false} docNoDi)]
+      val noDiCfb = OpcCfb.createBytes {version = OpcCfb.V4, rootClsid = NONE} [
+        {path = "EncryptionInfo", data = eiNoDi, clsid = NONE, mtime = NONE},
+        {path = "EncryptedPackage", data = epRaw, clsid = NONE, mtime = NONE}
+      ]
+      val missingDiRej =
+        (ignore (OpcCrypto.decryptBytes OpcCrypto.defaultDecryptOptions {container = noDiCfb, password = "pw"}); false)
+        handle OpcCrypto.CryptoError {kind = OpcCrypto.IntegrityCheckFailed, ...} => true
+
+      (* 6. Agile spinCount huge integer (> 64-bit) rejected cleanly without Overflow *)
+      val eiHugeSpinXml =
+        "<encryption xmlns=\"http://schemas.microsoft.com/office/2006/encryption\" xmlns:p=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\">" ^
+        "<keyData saltSize=\"16\" blockSize=\"16\" keyBits=\"128\" hashSize=\"32\" cipherAlgorithm=\"AES\" cipherChaining=\"ChainingModeCBC\" hashAlgorithm=\"SHA256\" saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\"/>" ^
+        "<keyEncryptors><keyEncryptor uri=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\">" ^
+        "<p:encryptedKey spinCount=\"999999999999999999999999999\" saltSize=\"16\" blockSize=\"16\" keyBits=\"128\" hashSize=\"32\" cipherAlgorithm=\"AES\" cipherChaining=\"ChainingModeCBC\" hashAlgorithm=\"SHA256\" saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\" encryptedVerifierHashInput=\"AAAAAAAAAAAAAAAAAAAAAA==\" encryptedVerifierHashValue=\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\" encryptedKeyValue=\"AAAAAAAAAAAAAAAAAAAAAA==\"/>" ^
+        "</keyEncryptor></keyEncryptors></encryption>"
+      val hugeSpinCfb = OpcCfb.createBytes {version = OpcCfb.V4, rootClsid = NONE} [
+        {path = "EncryptionInfo", data = Word8Vector.concat [eiHdr, Byte.stringToBytes eiHugeSpinXml], clsid = NONE, mtime = NONE},
+        {path = "EncryptedPackage", data = epRaw, clsid = NONE, mtime = NONE}
+      ]
+      val hugeSpinRej =
+        (ignore (OpcCrypto.decryptBytes OpcCrypto.defaultDecryptOptions {container = hugeSpinCfb, password = "pw"}); false)
+        handle OpcCrypto.CryptoError {kind = OpcCrypto.SpinCountExceeded, ...} => true
+
+      (* 7. Standard Encryption truncated by 4 bytes (12 + hdrSize + 68) rejected cleanly without Subscript *)
+      val encStd = OpcCrypto.encryptBytes {scheme = OpcCrypto.StandardAes128Sha1, rngSeed = SOME 0w5}
+        {packageBytes = Byte.stringToBytes "std-test", password = "pw"}
+      val cStd = OpcCfb.openBytes encStd
+      val stdEi = OpcCfb.readStream (cStd, "EncryptionInfo")
+      val stdEp = OpcCfb.readStream (cStd, "EncryptedPackage")
+      val () = OpcCfb.close cStd
+      val truncStdEi = Word8VectorSlice.vector (Word8VectorSlice.slice (stdEi, 0, SOME (Word8Vector.length stdEi - 4)))
+      val truncStdCfb = OpcCfb.createBytes {version = OpcCfb.V3, rootClsid = NONE} [
+        {path = "EncryptionInfo", data = truncStdEi, clsid = NONE, mtime = NONE},
+        {path = "EncryptedPackage", data = stdEp, clsid = NONE, mtime = NONE}
+      ]
+      val truncStdRej =
+        (ignore (OpcCrypto.decryptBytes OpcCrypto.defaultDecryptOptions {container = truncStdCfb, password = "pw"}); false)
+        handle OpcCrypto.CryptoError {kind = OpcCrypto.CorruptEncryptionInfo, ...} => true
+    in
+      check ("CFB rejects invalid miniCutoff != 4096", badCutoffRej);
+      check ("CFB rejects directory self-link cycle", dirCycleRej);
+      check ("CFB rejects V4 64-bit size overflow cleanly", hugeSzRej);
+      check ("CFB enforces maxTotalBytes across streams", totalCapRej);
+      check ("Agile decryption rejects missing <dataIntegrity> when verifyDataIntegrity=true", missingDiRej);
+      check ("Agile decryption rejects overflowing spinCount cleanly", hugeSpinRej);
+      check ("Standard decryption rejects off-by-4 truncated verifier cleanly", truncStdRej)
     end
 
   fun testCfbFatLimitBeforeAlloc () =
@@ -182,6 +336,7 @@ struct
       Test.it "cfb-v3-and-v4" testCfbV3AndV4,
       Test.it "offcrypto-agile-and-standard" testOffCrypto,
       Test.it "xmldsig-ecdsa-and-x509" testOpcDigitalSignatures,
+      Test.it "cfb-and-crypto-hardening" testCfbAndCryptoHardening,
       Test.it "cfb-fat-limit-before-alloc" testCfbFatLimitBeforeAlloc
     ]
 end

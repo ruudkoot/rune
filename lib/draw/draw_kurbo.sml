@@ -47,12 +47,19 @@ struct
   fun reverseSegs (segs : G.segment list) : G.segment list =
     List.rev (List.map reverseSeg segs)
 
-  fun unitVec ({dx, dy} : G.vec) : G.vec option =
+  fun unitVec (v as {dx, dy} : G.vec) : G.vec option =
     let
-      val n = Math.sqrt (dx * dx + dy * dy)
+      val n = G.norm v
     in
       if not (Real.isFinite n) orelse n <= 1.0e~12 then NONE
-      else SOME {dx = dx / n, dy = dy / n}
+      else
+        let
+          val ux = dx / n
+          val uy = dy / n
+        in
+          if Real.isFinite ux andalso Real.isFinite uy then SOME {dx = ux, dy = uy}
+          else NONE
+        end
     end
 
   fun leftNormal ({dx, dy} : G.vec) : G.vec = {dx = ~dy, dy = dx}
@@ -112,19 +119,26 @@ struct
         case check (pattern, 0.0) of
           NONE => NONE
         | SOME sum =>
-            if sum <= 1.0e~4 then NONE
+            if not (Real.isFinite sum) orelse sum <= 1.0e~4 then NONE
             else
               let
-                val pat =
-                  if List.length pattern mod 2 = 1 then pattern @ pattern
-                  else pattern
+                val isOdd = List.length pattern mod 2 = 1
+                val pat = if isOdd then pattern @ pattern else pattern
                 val vec = Vector.fromList pat
-                val cycle =
-                  if List.length pattern mod 2 = 1 then 2.0 * sum else sum
-                val r = Real.rem (offset, cycle)
-                val normOff = if r < 0.0 then r + cycle else r
+                val cycle = if isOdd then 2.0 * sum else sum
               in
-                SOME (vec, cycle, normOff)
+                if not (Real.isFinite cycle) orelse cycle <= 1.0e~4 then NONE
+                else
+                  let
+                    val r = Real.rem (offset, cycle)
+                    val normOff0 = if r < 0.0 then r + cycle else r
+                    val normOff =
+                      if not (Real.isFinite normOff0) orelse normOff0 >= cycle orelse normOff0 <= 0.0 then
+                        0.0
+                      else normOff0
+                  in
+                    SOME (vec, cycle, normOff)
+                  end
               end
       end
 
@@ -164,17 +178,20 @@ struct
 
           fun initDashState (off : real) : int * bool * real =
             let
-              fun advance (idx, rem) =
-                let
-                  val d = Vector.sub (patVec, idx)
-                in
-                  if rem < d orelse Real.== (rem, 0.0) then
-                    (idx, idx mod 2 = 0, Real.max (0.0, d - rem))
-                  else
-                    advance ((idx + 1) mod nPat, rem - d)
-                end
+              fun advance (idx, rem, steps) =
+                if steps >= nPat then
+                  (0, true, Vector.sub (patVec, 0))
+                else
+                  let
+                    val d = Vector.sub (patVec, idx)
+                  in
+                    if rem < d orelse Real.== (rem, 0.0) then
+                      (idx, idx mod 2 = 0, Real.max (0.0, d - rem))
+                    else
+                      advance ((idx + 1) mod nPat, rem - d, steps + 1)
+                  end
             in
-              advance (0, off)
+              advance (0, off, 0)
             end
 
           fun dashOneContour (segs : G.segment list) : G.segment list list =
@@ -187,7 +204,9 @@ struct
                   val totalLen =
                     List.foldl (fn (s, acc) => acc + G.segmentLength s) 0.0 validSegs
                 in
-                  if not (Real.isFinite totalLen) orelse totalLen <= 1.0e~12 then
+                  if not (Real.isFinite totalLen) then
+                    [validSegs]
+                  else if totalLen <= 1.0e~12 then
                     (* Zero-length contour: emit if starting on dash *)
                     let val (_, drawing, _) = initDashState normOff
                     in if drawing then [validSegs] else [] end
@@ -206,7 +225,7 @@ struct
                       fun stepSeg (seg, segLen, idx, drawing, rem, curRev, out) =
                         if !emitted >= maxDashSegments then
                           (idx, drawing, rem, curRev, out)
-                        else if segLen <= 1.0e~10 then
+                        else if not (Real.isFinite segLen) orelse segLen <= 1.0e~10 then
                           (idx, drawing, rem, curRev, out)
                         else if rem <= 1.0e~10 then
                           let
@@ -248,18 +267,34 @@ struct
                         else
                           let
                             val t = findSplitT (seg, segLen, rem)
-                            val (leftSeg, rightSeg) = G.splitSegment (seg, t)
-                            val rightLen = Real.max (0.0, segLen - rem)
-                            val out1 =
-                              if drawing then
-                                (emitted := !emitted + 1;
-                                 flushCur (leftSeg :: curRev, out))
-                              else flushCur (curRev, out)
-                            val nextIdx = (idx + 1) mod nPat
-                            val nextDraw = nextIdx mod 2 = 0
-                            val nextRem = Vector.sub (patVec, nextIdx)
                           in
-                            stepSeg (rightSeg, rightLen, nextIdx, nextDraw, nextRem, [], out1)
+                            if not (Real.isFinite t) orelse t <= 0.0 orelse t >= 1.0 then
+                              let
+                                val curRev' =
+                                  if drawing then
+                                    (emitted := !emitted + 1; seg :: curRev)
+                                  else curRev
+                              in
+                                (idx, drawing, Real.max (0.0, rem - segLen), curRev', out)
+                              end
+                            else
+                              let
+                                val (leftSeg, rightSeg) = G.splitSegment (seg, t)
+                                val rightLen = Real.max (0.0, segLen - rem)
+                                val out1 =
+                                  if drawing then
+                                    (emitted := !emitted + 1;
+                                     flushCur (leftSeg :: curRev, out))
+                                  else flushCur (curRev, out)
+                                val nextIdx = (idx + 1) mod nPat
+                                val nextDraw = nextIdx mod 2 = 0
+                                val nextRem = Vector.sub (patVec, nextIdx)
+                              in
+                                if rightLen >= segLen then
+                                  (nextIdx, nextDraw, nextRem, [], out1)
+                                else
+                                  stepSeg (rightSeg, rightLen, nextIdx, nextDraw, nextRem, [], out1)
+                              end
                           end
 
                       fun runAll ([], _, drawing, rem, curRev, out, lastEndOpt) =
@@ -362,15 +397,17 @@ struct
   fun curvatureAt (p0, p1, p2, p3, t) : real =
     let
       val d1 = deriv1Cubic (p0, p1, p2, p3, t)
-      val n2 = #dx d1 * #dx d1 + #dy d1 * #dy d1
+      val n = G.norm d1
     in
-      if n2 <= 1.0e~18 then 0.0
+      if not (Real.isFinite n) orelse n <= 1.0e~9 then 0.0
       else
         let
           val d2 = deriv2Cubic (p0, p1, p2, p3, t)
-          val n = Math.sqrt n2
+          val u1 = {dx = #dx d1 / n, dy = #dy d1 / n}
+          val u2 = {dx = #dx d2 / n, dy = #dy d2 / n}
+          val k = G.cross (u1, u2) / n
         in
-          G.cross (d1, d2) / (n2 * n)
+          if Real.isFinite k then k else 0.0
         end
     end
 
@@ -388,10 +425,10 @@ struct
   fun offsetCubic (d : real, p0 : G.point, p1 : G.point, p2 : G.point, p3 : G.point)
       : G.segment list =
     let
-      fun recOffset (a0, a1, a2, a3, depth) : G.segment list =
+      fun recOffset (a0, a1, a2, a3, depth, accRev) : G.segment list =
         case (cubicStartTangent (a0, a1, a2, a3), cubicEndTangent (a0, a1, a2, a3)) of
-          (NONE, _) => []
-        | (_, NONE) => []
+          (NONE, _) => accRev
+        | (_, NONE) => accRev
         | (SOME t0, SOME t1) =>
             let
               val n0 = leftNormal t0
@@ -401,9 +438,12 @@ struct
               val chord = G.dist (a0, a3)
               val flatPoly = G.dist (a0, a1) + G.dist (a1, a2) + G.dist (a2, a3)
             in
-              if flatPoly <= 1.0e~9 then []
+              if not (isFinitePt q0 andalso isFinitePt q3
+                      andalso Real.isFinite chord andalso Real.isFinite flatPoly)
+                 orelse flatPoly <= 1.0e~9 then
+                accRev
               else if flatPoly - chord <= 1.0e~7 andalso G.dot (t0, t1) > 0.9999 then
-                [G.SegLine (q0, q3)]
+                G.SegLine (q0, q3) :: accRev
               else
                 let
                   val s05 = 1.0 - d * curvatureAt (a0, a1, a2, a3, 0.05)
@@ -417,9 +457,11 @@ struct
                   val largeTurn = G.dot (t0, t1) < 0.75
 
                   fun subdivide () =
-                    let val (l, r) = splitCubicHalf (a0, a1, a2, a3)
-                    in recOffset (#1 l, #2 l, #3 l, #4 l, depth + 1)
-                       @ recOffset (#1 r, #2 r, #3 r, #4 r, depth + 1)
+                    let
+                      val (l, r) = splitCubicHalf (a0, a1, a2, a3)
+                      val acc1 = recOffset (#1 l, #2 l, #3 l, #4 l, depth + 1, accRev)
+                    in
+                      recOffset (#1 r, #2 r, #3 r, #4 r, depth + 1, acc1)
                     end
                 in
                   if depth < maxOffsetDepth andalso (hasCusp orelse largeTurn) then
@@ -429,7 +471,7 @@ struct
                     if depth < maxOffsetDepth andalso G.dist (q0, q3) > offsetTol * 2.0 then
                       subdivide ()
                     else
-                      [G.SegLine (q0, q3)]
+                      G.SegLine (q0, q3) :: accRev
                   else
                     let
                       val pm = evalCubic (a0, a1, a2, a3, 0.5)
@@ -445,7 +487,8 @@ struct
                       val qChord = G.dist (q0, q3)
 
                       val fitOpt =
-                        if Real.abs det > 1.0e~4 then
+                        if not (isFinitePt qm andalso Real.isFinite qChord) then NONE
+                        else if Real.abs det > 1.0e~4 then
                           let
                             val alpha = (8.0 / 3.0) * G.cross (rVec, negVec t1) / det
                             val beta = (8.0 / 3.0) * G.cross (t0, rVec) / det
@@ -454,14 +497,24 @@ struct
                                andalso alpha >= 0.0 andalso beta >= 0.0
                                andalso alpha <= 2.0 * qChord + 1.0
                                andalso beta <= 2.0 * qChord + 1.0
-                            then SOME (shiftPt (q0, alpha, t0), shiftPt (q3, ~beta, t1))
+                            then
+                              let
+                                val c1 = shiftPt (q0, alpha, t0)
+                                val c2 = shiftPt (q3, ~beta, t1)
+                              in
+                                if isFinitePt c1 andalso isFinitePt c2 then SOME (c1, c2)
+                                else NONE
+                              end
                             else NONE
                           end
                         else
                           let
                             val arm = qChord / 3.0
+                            val c1 = shiftPt (q0, arm, t0)
+                            val c2 = shiftPt (q3, ~arm, t1)
                           in
-                            SOME (shiftPt (q0, arm, t0), shiftPt (q3, ~arm, t1))
+                            if isFinitePt c1 andalso isFinitePt c2 then SOME (c1, c2)
+                            else NONE
                           end
 
                       fun errAt (q1, q2, t) =
@@ -478,15 +531,19 @@ struct
                       case fitOpt of
                         NONE =>
                           if depth < maxOffsetDepth then subdivide ()
-                          else [G.SegLine (q0, q3)]
+                          else G.SegLine (q0, q3) :: accRev
                       | SOME (q1, q2) =>
                           let
-                            val eMax =
-                              Real.max (errAt (q1, q2, 0.25),
-                                Real.max (errAt (q1, q2, 0.5), errAt (q1, q2, 0.75)))
+                            val e25 = errAt (q1, q2, 0.25)
+                            val e50 = errAt (q1, q2, 0.5)
+                            val e75 = errAt (q1, q2, 0.75)
+                            val eMax = Real.max (e25, Real.max (e50, e75))
                           in
-                            if eMax <= offsetTol orelse depth >= maxOffsetDepth then
-                              [G.SegCubic (q0, q1, q2, q3)]
+                            if Real.isFinite e25 andalso Real.isFinite e50 andalso Real.isFinite e75
+                               andalso (eMax <= offsetTol orelse depth >= maxOffsetDepth) then
+                              G.SegCubic (q0, q1, q2, q3) :: accRev
+                            else if depth >= maxOffsetDepth then
+                              G.SegLine (q0, q3) :: accRev
                             else
                               subdivide ()
                           end
@@ -494,7 +551,7 @@ struct
                 end
             end
     in
-      recOffset (p0, p1, p2, p3, 0)
+      List.rev (recOffset (p0, p1, p2, p3, 0, []))
     end
 
   (* Normalize a segment into a list of non-degenerate SegLine / SegCubic pieces *)
@@ -674,7 +731,8 @@ struct
                         y = #y pivot + scale * (#dy n1 + #dy n2)
                       }
                     in
-                      [G.SegLine (pA, m), G.SegLine (m, pB)]
+                      if isFinitePt m then [G.SegLine (pA, m), G.SegLine (m, pB)]
+                      else [G.SegLine (pA, pB)]
                     end
                   else
                     [G.SegLine (pA, pB)]
@@ -702,21 +760,36 @@ struct
     end
 
   fun closeLoop (segs : G.segment list) : G.segment list =
-    case stitchSegs segs of
-      [] => []
-    | stitched as (first :: _) =>
-        let
-          fun lastOf [x] = x
-            | lastOf (_ :: xs) = lastOf xs
-            | lastOf [] = first
-          val eLast = segEnd (lastOf stitched)
-          val sFirst = segStart first
-        in
-          if G.dist (eLast, sFirst) > 1.0e~6 then
-            stitched @ [G.SegLine (eLast, sFirst)]
-          else
-            stitched
-        end
+    let
+      fun loop ([], accRev) = accRev
+        | loop ([s], accRev) = s :: accRev
+        | loop (s1 :: (rest as (s2 :: _)), accRev) =
+            let
+              val e1 = segEnd s1
+              val st2 = segStart s2
+            in
+              if G.dist (e1, st2) > 1.0e~6 then
+                loop (rest, G.SegLine (e1, st2) :: s1 :: accRev)
+              else
+                loop (rest, s1 :: accRev)
+            end
+    in
+      case segs of
+        [] => []
+      | first :: _ =>
+          (case loop (segs, []) of
+             [] => []
+           | revStitched as (lastSeg :: _) =>
+               let
+                 val eLast = segEnd lastSeg
+                 val sFirst = segStart first
+               in
+                 if G.dist (eLast, sFirst) > 1.0e~6 then
+                   List.rev (G.SegLine (eLast, sFirst) :: revStitched)
+                 else
+                   List.rev revStitched
+               end)
+    end
 
   type seg_info = {
     seg : G.segment,
@@ -773,23 +846,27 @@ struct
                         val lastInfo = lastOf infos
                         val startPt = segStart (#seg firstInfo)
                         val endPt = segEnd (#seg lastInfo)
+                        val hasMultiple =
+                          case infos of _ :: _ :: _ => true | _ => false
                         val isClosed =
                           G.dist (startPt, endPt) <= 1.0e~5
-                          andalso (List.length infos >= 2
+                          andalso (hasMultiple
                                    orelse (case #seg firstInfo of G.SegLine _ => false | _ => true))
 
                         fun assembleSide (sideSign : real, getSegs : seg_info -> G.segment list)
                             : G.segment list =
                           let
-                            fun walk ([], acc) = acc
-                              | walk ([cur], acc) = acc @ getSegs cur
-                              | walk (cur :: (rest as (nxt :: _)), acc) =
+                            fun walk ([], accRev) = List.rev accRev
+                              | walk ([cur], accRev) = List.rev (List.revAppend (getSegs cur, accRev))
+                              | walk (cur :: (rest as (nxt :: _)), accRev) =
                                   let
                                     val pivot = segEnd (#seg cur)
                                     val j = buildJoin (#join style, pivot, halfW,
                                                        #tEnd cur, #tStart nxt, sideSign)
+                                    val acc1 = List.revAppend (getSegs cur, accRev)
+                                    val acc2 = List.revAppend (j, acc1)
                                   in
-                                    walk (rest, acc @ getSegs cur @ j)
+                                    walk (rest, acc2)
                                   end
                           in
                             walk (infos, [])

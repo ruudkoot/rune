@@ -1,7 +1,7 @@
 {
  "signatures": {
   "TENSOR_IMAGE": {
-   "doc": "Lossless cross-library tensor bridge between `lib/tensor` and `lib/image`\n(`Image.t`) supporting `[H, W, C]` (`Hwc`) and `[C, H, W]` (`Chw`) axis\norders and 8-bit / normalized floating-point pixel formats.\n\n**Equivalents** PIL/Pillow `numpy.asarray(img)`; PyTorch\n`torchvision.transforms.functional.to_tensor`.\n\n",
+   "doc": "Lossless cross-library tensor bridge between `lib/tensor` and `lib/image`\n(`Image.t`) for HWC/CHW 8-bit and normalized floating-point formats.\n\nSupports `[H, W, C]` (`Hwc`) and `[C, H, W]` (`Chw`) axis orders, `Bgra8`\nreordering, and `Indexed8` palette expansion.\n\n**Equivalents** PIL/Pillow `numpy.asarray(img)`; PyTorch\n`torchvision.transforms.functional.to_tensor`.\n\n",
    "page": "sig/TENSOR_IMAGE.md",
    "members": [
     {

@@ -51,10 +51,89 @@ struct
              not (MathmlValidate.isValid MathmlTypes.Mathml3Full unsafeHref))
     end
 
+  fun testIntentAndValidationHardening () =
+    let
+      (* Chained intent calls f()()()... enforce maxIntentDepth *)
+      val tightLim : MathmlLimits.limits = {
+        maxDepth = 16, maxNodes = 64, maxTokenChars = 128,
+        maxShareExpansions = 16, maxTableCells = 64, maxMstackCells = 64,
+        maxIntentDepth = 4, maxEvalSteps = 256
+      }
+      val chainedBlocked =
+        (ignore (MathmlIntent.parseWith tightLim "f()()()()()()"); false)
+        handle MathmlError.Error {kind = MathmlError.LimitExceeded, ...} => true
+             | _ => false
+
+      (* Trailing comma in intent application rejected *)
+      val trailingCommaBlocked =
+        (ignore (MathmlIntent.parse "power($x, )"); false)
+        handle MathmlError.Error {kind = MathmlError.IntentError, ...} => true
+             | _ => false
+
+      (* Head-attached properties (:infix, @infix, :postfix, :prefix, :silent) honored by toSpeech *)
+      val infixDoc = MathmlXml.parse (
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
+        ^ "<mrow intent=\"plus:infix($a, $b)\"><mi arg=\"a\">x</mi><mo>+</mo><mi arg=\"b\">y</mi></mrow></math>"
+      )
+      val atHintDoc = MathmlXml.parse (
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
+        ^ "<mrow intent=\"times@infix($a, $b)\"><mi arg=\"a\">x</mi><mo>*</mo><mi arg=\"b\">y</mi></mrow></math>"
+      )
+      val postDoc = MathmlXml.parse (
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
+        ^ "<mrow intent=\"factorial:postfix($n)\"><mi arg=\"n\">n</mi><mo>!</mo></mrow></math>"
+      )
+      val silentDoc = MathmlXml.parse (
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
+        ^ "<mrow intent=\"group:silent($a, $b)\"><mi arg=\"a\">x</mi><mi arg=\"b\">y</mi></mrow></math>"
+      )
+      val spInfix = MathmlIntent.documentToSpeech {style = MathmlIntent.ClearSpeak} infixDoc
+      val spAtHint = MathmlIntent.documentToSpeech {style = MathmlIntent.ClearSpeak} atHintDoc
+      val spPost = MathmlIntent.documentToSpeech {style = MathmlIntent.ClearSpeak} postDoc
+      val spSilent = MathmlIntent.documentToSpeech {style = MathmlIntent.ClearSpeak} silentDoc
+
+      (* Bare no-namespace <math><mfrac><mi>onlyOne</mi></mfrac></math> arity bug caught by validate! *)
+      val bareBadArity = MathmlXml.parse "<math><mfrac><mi>onlyOne</mi></mfrac></math>"
+      val bareArityRejected = not (MathmlValidate.isValid MathmlTypes.MathmlCore bareBadArity)
+
+      (* Obfuscated control-char javascript: href & href on <math> and inside <mtable> rejected *)
+      val obfHref = MathmlXml.parse "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi href=\"java&#9;script:alert(1)\">x</mi></math>"
+      val rootHref = MathmlXml.parse "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" href=\"javascript:alert(1)\"><mi>x</mi></math>"
+      val tblHref = MathmlXml.parse "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mtable><mtr><mtd><mi href=\"vbscript:x\">x</mi></mtd></mtr></mtable></math>"
+
+      (* Nested intent validation does not duplicate diagnostics *)
+      val nestedBadIntent = MathmlXml.parse (
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">"
+        ^ "<mrow intent=\"outer($a)\"><mrow arg=\"a\" intent=\"inner($missing)\"><mi>x</mi></mrow></mrow></math>"
+      )
+      val nestedErrs = List.filter (fn d => #code d = "MML-INTENT") (MathmlValidate.validate MathmlTypes.Mathml4 nestedBadIntent)
+
+      (* Strict Content rejects pragmatic <cn type="rational"> *)
+      val pragRat = MathmlXml.parse "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><cn type=\"rational\">1<sep/>2</cn></math>"
+      val strictRatRejected = not (MathmlValidate.isValid MathmlTypes.Mathml3StrictContent pragRat)
+    in
+      check ("Chained intent calls f()()() enforce maxIntentDepth", chainedBlocked);
+      check ("Trailing comma in intent argument list rejected", trailingCommaBlocked);
+      check ("Head-attached intent properties (:infix, @infix, :postfix, :silent) work in speech",
+             spInfix = "x plus y" andalso spAtHint = "x times y"
+             andalso spPost = "n factorial" andalso spSilent = "x y");
+      check ("Bare un-namespaced <math><mfrac> arity error rejected by MathmlValidate.validate",
+             bareArityRejected);
+      check ("Control-char obfuscated href, root <math href>, and <mtable> href all rejected",
+             not (MathmlValidate.isValid MathmlTypes.Mathml3Full obfHref)
+             andalso not (MathmlValidate.isValid MathmlTypes.Mathml3Full rootHref)
+             andalso not (MathmlValidate.isValid MathmlTypes.Mathml3Full tblHref));
+      check ("Nested intent error reported exactly once (no O(D*N) duplicates)",
+             length nestedErrs = 1);
+      check ("Pragmatic <cn type=\"rational\"> rejected in Mathml3StrictContent",
+             strictRatRejected)
+    end
+
   val tests =
     Test.describe "mathml/intent_and_validate"
       [Test.it "mathml4-intent-and-speech" testIntentAndSpeech,
-       Test.it "multi-profile-relaxng-validation" testMultiProfileValidation]
+       Test.it "multi-profile-relaxng-validation" testMultiProfileValidation,
+       Test.it "intent-and-validation-hardening" testIntentAndValidationHardening]
 end
 
 structure MathmlIntentValidateMain = Main (struct val name = "mathml/intent_and_validate" val tests = MathmlIntentValidateTests.tests end)

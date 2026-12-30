@@ -116,6 +116,77 @@ struct
       ()
     end
 
+  fun repeatStr (s : string, n : int) : string =
+    let
+      fun loop (0, acc) = String.concat acc
+        | loop (k, acc) = loop (k - 1, s :: acc)
+    in
+      loop (n, [])
+    end
+
+  fun testAaaDosBounds () =
+    let
+      val noah = repeatStr ("<b>", 200) ^ "x" ^ repeatStr ("</b>", 200)
+      val doc1 = Html.parse noah
+      val body1 = Option.valOf (Html.bodyElement doc1)
+      val () = check ("Noah's Ark 200 nested <b> preserves text", Html.elementText body1 = "x")
+
+      val inter = repeatStr ("<a><b><i><u><s><div></a></b></i></u></s>", 40)
+      val doc2 = Html.parse inter
+      val () = check ("interleaved AAA payload parses cleanly within bounds",
+                      Option.isSome (Html.bodyElement doc2))
+    in
+      ()
+    end
+
+  fun testDeepNestingAndIterativeSafety () =
+    let
+      val deep600 = repeatStr ("<div>", 600) ^ "ok" ^ repeatStr ("</div>", 600)
+      val hitLimit =
+        (ignore (Html.parse deep600); false)
+        handle HtmlPos.HtmlError e => #code e = "max-element-depth-exceeded"
+      val () = check ("default maxElementDepth rejects 600 nested divs", hitLimit)
+
+      val deep1500 = repeatStr ("<div>", 1500) ^ "leaf" ^ repeatStr ("</div>", 1500)
+      val cfgUnlim = HtmlConfig.withLimits HtmlConfig.unlimited HtmlConfig.default
+      val doc = Html.parseWith cfgUnlim deep1500
+      val bodyEl = Option.valOf (Html.bodyElement doc)
+      val () = check ("iterative freeze + elementText at depth 1500", Html.elementText bodyEl = "leaf")
+      val serialized = Html.toString doc
+      val () = check ("iterative serializer handles depth 1500", String.isSubstring "leaf" serialized)
+      val dumped = Html.html5libTreeFormat doc
+      val () = check ("iterative html5libTreeFormat handles depth 1500", String.isSubstring "\"leaf\"" dumped)
+      val sanDoc = HtmlSanitize.sanitizeDocument HtmlSanitize.defaultPolicy doc
+      val () = check ("iterative sanitizer handles depth 1500",
+                      Html.elementText (Option.valOf (Html.bodyElement sanDoc)) = "leaf")
+      val diags = HtmlValidate.validate doc
+      val () = check ("iterative validator handles depth 1500", List.length diags >= 0)
+      val xmlRound = Html.fromXml (Html.toXmlCoerce doc)
+      val () = check ("iterative toXmlCoerce + fromXml handles depth 1500",
+                      Html.elementText (Option.valOf (Html.bodyElement xmlRound)) = "leaf")
+      val curOpt = HtmlCursor.fromDocument doc
+      val () = check ("iterative HtmlCursor.descendantsOrSelf handles depth 1500",
+                      case curOpt of
+                          SOME c => List.length (HtmlCursor.descendantsOrSelf c) > 1500
+                        | NONE => false)
+    in
+      ()
+    end
+
+  fun testFosterParentingWideBomb () =
+    let
+      val src = "<table>" ^ repeatStr ("<span>x</span>", 400) ^ "<tr><td>ok</td></tr></table>"
+      val cfg = HtmlConfig.withCollectErrors false HtmlConfig.default
+      val doc = Html.parseWith cfg src
+      val bodyEl = Option.valOf (Html.bodyElement doc)
+      val kids = #children bodyEl
+      val spanCount =
+        List.length (List.filter (fn Html.Element e => #tag e = "span" | _ => false) kids)
+      val () = check ("400 foster-parented spans preserved before table", spanCount = 400)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/security"
       [Test.it "foster-parenting-misplaced-text" testFosterParentingMisplacedText,
@@ -124,7 +195,10 @@ struct
        Test.it "foreign-namespace-inheritance" testForeignNamespaceInheritance,
        Test.it "html-integration-point-in-svg" testHtmlIntegrationPointInSvg,
        Test.it "script-rawtext-isolation" testScriptRawtextIsolation,
-       Test.it "encoding-preservation" testEncodingPreservation]
+       Test.it "encoding-preservation" testEncodingPreservation,
+       Test.it "aaa-dos-bounds" testAaaDosBounds,
+       Test.it "deep-nesting-and-iterative-safety" testDeepNestingAndIterativeSafety,
+       Test.it "foster-parenting-wide-bomb" testFosterParentingWideBomb]
 end
 
 structure HtmlSecurityTestsMain = Main (struct val name = "html/security" val tests = HtmlSecurityTests.tests end)

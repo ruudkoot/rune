@@ -64,6 +64,24 @@ struct
   val z2 : IntInf.int = IntInf.fromInt 2
 
   val twoBall : RealBall.t = RealBall.fromInt 2
+  val maxLSeriesTerms : int = 2000000
+  val maxDerivOrder : int = 64
+
+  fun realFloorBounded (oper : string, x : real, lo : int, hi : int) : int =
+    if not (Real.isFinite x) then
+      MathError.raiseError (MathError.Budget, oper, "estimated count is not finite")
+    else if x > Real.fromInt hi then
+      MathError.raiseError (MathError.Budget, oper, "estimated count exceeds budget")
+    else if x < Real.fromInt lo then lo
+    else Real.floor x
+
+  fun realCeilBounded (oper : string, x : real, lo : int, hi : int) : int =
+    if not (Real.isFinite x) then
+      MathError.raiseError (MathError.Budget, oper, "estimated count is not finite")
+    else if x > Real.fromInt hi then
+      MathError.raiseError (MathError.Budget, oper, "estimated count exceeds budget")
+    else if x < Real.fromInt lo then lo
+    else Real.ceil x
 
   fun checkPrec (oper : string, prec : int) : unit =
     if Int.<= (prec, 0) then
@@ -175,26 +193,30 @@ struct
                  + 1.0 + 0.5 * (k1 + 1.0) * Math.ln nVal - (k1 + Real.fromInt (Int.+ (m, 1))) * Math.ln rho
       val (tEff, bAdj) =
         if alpha > 0.0 then
-          let
-            val z = Math.cos (alpha / c)
-          in
-            if z <= 0.0 then
-              MathError.raiseError (MathError.Domain, "thetaCost", "argument of t exceeds convergence cone")
-            else
-              (rho * Math.pow (z, c), bVal - Math.ln z * (c * (k1 + aBig + 1.0) + Real.fromInt m))
-          end
+          if not (Real.isFinite alpha) orelse alpha >= c * 1.5707963267948966 then
+            MathError.raiseError (MathError.Domain, "thetaCost", "argument of t exceeds convergence cone")
+          else
+            let
+              val z = Math.cos (alpha / c)
+            in
+              if z <= 0.0 then
+                MathError.raiseError (MathError.Domain, "thetaCost", "argument of t exceeds convergence cone")
+              else
+                (rho * Math.pow (z, c), bVal - Math.ln z * (c * (k1 + aBig + 1.0) + Real.fromInt m))
+            end
         else (rho, bVal)
     in
       if bAdj <= 0.0 then (1, prec)
       else
         let
           val x = dblCoro526 (a, c, bAdj)
-          val nTerms = Int.max (1, Real.floor (0.9 + x / tEff * Math.sqrt nVal))
+          val nTerms = realFloorBounded ("thetaCost", 0.9 + x / tEff * Math.sqrt nVal, 1, maxLSeriesTerms)
           val extraBit = if a > 0.0 andalso nTerms > 1 then
-                           Real.ceil (a * Math.ln (Real.fromInt nTerms) / 0.6931471805599453)
+                           realCeilBounded ("thetaCost", a * Math.ln (Real.fromInt nTerms) / 0.6931471805599453,
+                                            0, BigFloat.maxPrecBits)
                          else 0
         in
-          (nTerms, Int.+ (prec, Int.max (0, extraBit)))
+          (nTerms, Int.min (BigFloat.maxPrecBits, Int.+ (prec, extraBit)))
         end
     end
 
@@ -205,6 +227,8 @@ struct
     in
       if Int.< (derivOrder, 0) then
         MathError.raiseError (MathError.Domain, "thetaCost", "derivOrder must be non-negative")
+      else if Int.> (derivOrder, maxDerivOrder) then
+        MathError.raiseError (MathError.Budget, "thetaCost", "derivOrder exceeds budget")
       else if not (RealBall.isFinite tMin) orelse not (RealBall.isPositive tMin) then
         MathError.raiseError (MathError.Domain, "thetaCost", "tMin must be finite and positive")
       else
@@ -223,6 +247,8 @@ struct
     in
       if Int.< (derivOrder, 0) then
         MathError.raiseError (MathError.Domain, "thetaInit", "derivOrder must be non-negative")
+      else if Int.> (derivOrder, maxDerivOrder) then
+        MathError.raiseError (MathError.Budget, "thetaInit", "derivOrder exceeds budget")
       else if not (RealBall.isFinite tMin) orelse not (RealBall.isPositive tMin) then
         MathError.raiseError (MathError.Domain, "thetaInit", "tMin must be finite and positive")
       else
@@ -256,7 +282,6 @@ struct
       else
         let
           val argAbs = ComplexBall.abs 64 arg
-          val argMag = realMagUpper argAbs
           val argLo = Mag.subLower (BigFloat.magLower (RealBall.mid argAbs), RealBall.rad argAbs)
           val argRad = Mag.add (RealBall.rad (ComplexBall.re arg), RealBall.rad (ComplexBall.im arg))
           val isWide = Mag.isZero argLo orelse
@@ -451,15 +476,18 @@ struct
     in
       if Int.< (derivOrder, 0) then
         MathError.raiseError (MathError.Domain, "theta", "derivOrder must be non-negative")
+      else if Int.> (derivOrder, maxDerivOrder) then
+        MathError.raiseError (MathError.Budget, "theta", "derivOrder exceeds budget")
       else if not (ComplexBall.isFinite t) orelse ComplexBall.containsZero t then
         MathError.raiseError (MathError.Domain, "theta", "t must be finite and nonzero")
       else
         let
           val tAbs = ComplexBall.abs 64 t
           val tArg = RealBall.abs (ComplexBall.arg 64 t)
+          val alphaUp = realApprox64 tArg + Mag.toReal (RealBall.rad tArg)
           val (nCost, workBitsNeed) = thetaCostInternal (prec, #spec th,
                                         Real.max (1e~12, realApprox64 tAbs - 1e~10),
-                                        Real.max (0.0, realApprox64 tArg), derivOrder)
+                                        if Real.isFinite alphaUp then Real.max (0.0, alphaUp) else 4.0, derivOrder)
           val wpTarget = Int.min (BigFloat.maxPrecBits, Int.+ (workBitsNeed, 48))
           val thBase =
             if derivOrder <> #derivOrder th orelse Int.> (prec, #prec th) orelse
@@ -532,17 +560,22 @@ struct
       val mins = dc - dw
       val maxS = Real.max (maxs, kR - mins)
       val der = #derivOrder box
+      val () =
+        if Int.> (der, maxDerivOrder) then
+          MathError.raiseError (MathError.Budget, "cost", "derivOrder exceeds budget")
+        else ()
       val derPrec = if Int.> (der, 1) then
-                      Real.ceil (Math.ln (Real.fromInt (IntInf.toInt (factIntInf der))) / 0.6931471805599453)
+                      Int.+ (IntInf.log2 (factIntInf der), 1)
                     else 0
       val aGamma = (3.1415926535897932 / (4.0 * 0.6931471805599453)) * (Real.fromInt d * dh + sumVgaImPos vga)
-      val dNeed = Real.ceil (Real.fromInt (Int.+ (prec, derPrec)) + Real.max (aGamma, 1.0))
+      val dNeed = realCeilBounded ("cost", Real.fromInt (Int.+ (prec, derPrec)) + Real.max (aGamma, 1.0),
+                                   1, BigFloat.maxPrecBits)
       val eVal = 0.6931471805599453 * Real.fromInt dNeed
       val suma = sumVgaRe vga
       val ep = eVal + Real.max (3.1415926535897932 * dh * d2,
                                 (Real.fromInt d * maxS + suma - 1.0) * Math.ln (Real.max (2.0, eVal)))
       val hd0 = d2 * 9.869604401089358 / Real.max (1.0, ep)
-      val m0 = Int.max (1, Real.ceil (0.6931471805599453 / hd0))
+      val m0 = realCeilBounded ("cost", 0.6931471805599453 / hd0, 1, 100000)
       val hd = 0.6931471805599453 / Real.fromInt m0
       val logC = d2 * 0.6931471805599453 - 0.5 * Math.ln d2
       val k1 = specK1 s
@@ -563,7 +596,7 @@ struct
             val hLog = logN2 - Real.fromInt m * hd
             val bM = b0 + Real.fromInt m * b1
             val x = dblCoro526 (aParam, d2, bM)
-            val n = Int.max (0, Real.floor (x * Math.exp hLog))
+            val n = realFloorBounded ("cost", x * Math.exp hLog, 0, maxLSeriesTerms)
             val nextMx = Int.max (nMx, n)
           in
             if n = 0 then
@@ -574,6 +607,7 @@ struct
               buildL (Int.+ (m, 1), 0, nextMx, n :: acc)
           end
       val (mLimRaw, nMax0, lListRaw) = buildL (0, 0, 0, [])
+      val _ = mLimRaw
       val lRev =
         let
           fun dropZ [] = [1]
@@ -585,7 +619,9 @@ struct
       val lVec = Vector.fromList (List.rev lRev)
       val mLim = Int.- (Vector.length lVec, 1)
       val nMax = Int.max (1, nMax0)
-      val dMax = Int.max (dNeed, Int.+ (dNeed, Real.ceil ((Real.fromInt mLim * hd * maxS - sub) / 0.6931471805599453)))
+      val dExtra = realCeilBounded ("cost", (Real.fromInt mLim * hd * maxS - sub) / 0.6931471805599453,
+                                    0, BigFloat.maxPrecBits)
+      val dMax = Int.min (BigFloat.maxPrecBits, Int.+ (dNeed, dExtra))
       val wp = Int.min (BigFloat.maxPrecBits, Int.+ (dMax, 48))
       val hBall = RealBall.divide wp (RealConst.ln2 wp, RealBall.fromInt m0)
       val kHalf = ComplexBall.fromRational wp (Rational.make (IntInf.fromInt (#weight s), z2))
@@ -755,8 +791,7 @@ struct
                       val denom = ComplexBall.add wp (ComplexBall.mul wp (tk, v), reflContribUnit)
                       val num = ComplexBall.sub wp (vi, knownContrib)
                     in
-                      if ComplexBall.containsZero denom andalso
-                         Mag.compare (complexMagUpper denom, Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (wp, 4))))) <> GREATER then
+                      if not (ComplexBall.isFinite denom) orelse ComplexBall.containsZero denom then
                         tryT ts
                       else
                         let
@@ -779,6 +814,8 @@ struct
             end
       else if Int.> (List.length unknownPoles, 1) orelse not (List.null knownPoles) then
         MathError.raiseError (MathError.Unsupported, "rootRes", "at most one unknown simple pole is supported")
+      else if Option.isSome (#dualAn s) then
+        MathError.raiseError (MathError.Unsupported, "rootRes", "unknown pole recovery requires dualAn = NONE")
       else
         let
           val be = #pole (List.hd unknownPoles)
@@ -805,6 +842,10 @@ struct
                 end
               val t1 = ComplexBall.fromRealBall (RealBall.sqrt wp twoBall)
               val (a1, b1, e1) = eqAt t1
+              val () =
+                if not (ComplexBall.isFinite b1) orelse ComplexBall.containsZero b1 then
+                  MathError.raiseError (MathError.Precision, "rootRes", "degenerate pole equation at t1")
+                else ()
               val (eps, resLambda) =
                 case #rootNumber s of
                   SOME epsKnown =>
@@ -816,11 +857,25 @@ struct
                     end
                 | NONE =>
                     let
-                      val t2 = ComplexBall.fromRational wp (Rational.make (IntInf.fromInt 11, IntInf.fromInt 10))
-                      val (a2, b2, e2) = eqAt t2
-                      val det = ComplexBall.sub wp (ComplexBall.mul wp (a1, b2), ComplexBall.mul wp (a2, b1))
-                      val wRaw = ComplexBall.divide wp
-                                   (ComplexBall.sub wp (ComplexBall.mul wp (b2, e1), ComplexBall.mul wp (b1, e2)), det)
+                      val candT2 = [
+                        ComplexBall.fromRational wp (Rational.make (IntInf.fromInt 11, IntInf.fromInt 10)),
+                        ComplexBall.fromRational wp (Rational.make (IntInf.fromInt 13, IntInf.fromInt 11)),
+                        ComplexBall.fromRational wp (Rational.make (IntInf.fromInt 7, IntInf.fromInt 5))
+                      ]
+                      fun solvePair [] =
+                            MathError.raiseError (MathError.Precision, "rootRes", "singular root-residue system")
+                        | solvePair (t2 :: rest) =
+                            let
+                              val (a2, b2, e2) = eqAt t2
+                              val det = ComplexBall.sub wp (ComplexBall.mul wp (a1, b2), ComplexBall.mul wp (a2, b1))
+                            in
+                              if not (ComplexBall.isFinite det) orelse ComplexBall.containsZero det then
+                                solvePair rest
+                              else
+                                ComplexBall.divide wp
+                                  (ComplexBall.sub wp (ComplexBall.mul wp (b2, e1), ComplexBall.mul wp (b1, e2)), det)
+                            end
+                      val wRaw = solvePair candT2
                       val epsClean =
                         if Mag.compare (complexMagUpper (ComplexBall.sub wp (wRaw, ComplexBall.one)),
                                         Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (wp, 2))))) <> GREATER then
@@ -1292,7 +1347,10 @@ struct
                     SOME k =>
                       if IntInf.<= (k, z0) andalso IntInf.rem (k, z2) = z0 andalso
                          ComplexBall.eq (w, ComplexBall.fromIntInf k) = RealBall.SurelyTrue then
-                        SOME (IntInf.toInt (IntInf.quot (IntInf.~ k, z2)))
+                        if IntInf.< (k, IntInf.fromInt ~8192) then
+                          MathError.raiseError (MathError.Budget, "eval", "gamma pole shift exceeds budget")
+                        else
+                          SOME (IntInf.toInt (IntInf.quot (IntInf.~ k, z2)))
                       else NONE
                   | NONE => NONE
                 else NONE
@@ -1334,6 +1392,10 @@ struct
                   (* Regular point: shift right until Re(w/2 + r) >= 1 *)
                   let
                     val wRe = realApprox64 (ComplexBall.re w)
+                    val () =
+                      if not (Real.isFinite wRe) orelse wRe < ~8192.0 then
+                        MathError.raiseError (MathError.Budget, "eval", "gamma recurrence shift exceeds budget")
+                      else ()
                     val rNeed = if wRe >= 2.0 then 0
                                 else Int.max (0, Real.ceil (0.5 * (2.0 - wRe)))
                     val wShift = ComplexBall.add wp (w, ComplexBall.fromInt (Int.* (2, rNeed)))
@@ -1408,6 +1470,8 @@ struct
     in
       if Int.< (derivOrder, 0) then
         MathError.raiseError (MathError.Domain, "lambda", "derivOrder must be non-negative")
+      else if Int.> (derivOrder, maxDerivOrder) then
+        MathError.raiseError (MathError.Budget, "lambda", "derivOrder exceeds budget")
       else if not (ComplexBall.isFinite s) then
         MathError.raiseError (MathError.Domain, "lambda", "s must be finite")
       else
@@ -1434,6 +1498,8 @@ struct
     in
       if Int.< (derivOrder, 0) then
         MathError.raiseError (MathError.Domain, "eval", "derivOrder must be non-negative")
+      else if Int.> (derivOrder, maxDerivOrder) then
+        MathError.raiseError (MathError.Budget, "eval", "derivOrder exceeds budget")
       else if not (ComplexBall.isFinite s) then
         MathError.raiseError (MathError.Domain, "eval", "s must be finite")
       else
@@ -1488,6 +1554,10 @@ struct
               val w2 = if Option.isSome (#dualAn (#spec hUse)) orelse
                           ComplexBall.eq (eps, ComplexBall.one) = RealBall.SurelyTrue then
                          ComplexBall.one
+                       else if RealBall.isNegative (ComplexBall.re eps) then
+                         (* Avoid principal sqrt branch cut across negative real axis:
+                            1/sqrt(eps) = -i / sqrt(-eps) when Re(eps) < 0. *)
+                         ComplexBall.divI (ComplexBall.inv wp (ComplexBall.sqrt wp (ComplexBall.neg eps)))
                        else
                          ComplexBall.inv wp (ComplexBall.sqrt wp eps)
               val lamRot = ComplexBall.mul wp (lamVal, w2)
@@ -1497,17 +1567,24 @@ struct
                 if RealBall.isZero k2 andalso RealBall.isZero t then RealBall.one
                 else
                   let
-                    val argZ = if RealBall.isZero k2 then
-                                 if RealBall.isNegative t then RealBall.neg (RealConst.halfPi wp)
-                                 else RealConst.halfPi wp
-                               else RealElem.atan wp (RealBall.divide wp (t, k2))
+                    val tArgZ =
+                      if RealBall.isZero k2 then
+                        RealBall.mul wp (RealBall.abs t, RealConst.halfPi wp)
+                      else
+                        RealBall.mul wp (t, RealElem.atan wp (RealBall.divide wp (t, RealBall.abs k2)))
                     val suma = List.foldl (fn (v, acc) => RealBall.add wp (acc, ComplexBall.re v))
                                  RealBall.zero (#gammaShifts (#spec hUse))
                     val fourE = RealBall.add wp (RealBall.mul wp (RealBall.fromInt d, RealBall.sub wp (k2, RealBall.one)), suma)
                     val bigE = RealBall.mul2Exp (fourE, IntInf.fromInt ~2)
-                    val normZ = RealBall.add wp (RealBall.sqr wp k2, RealBall.sqr wp t)
-                    val t1 = RealBall.mul wp (RealBall.fromInt d, RealBall.mul2Exp (RealBall.mul wp (t, argZ), IntInf.fromInt ~1))
-                    val t2 = RealBall.mul wp (bigE, RealElem.ln wp normZ)
+                    val t1 = RealBall.mul wp (RealBall.fromInt d, RealBall.mul2Exp (tArgZ, IntInf.fromInt ~1))
+                    val t2 =
+                      if RealBall.isZero bigE then RealBall.zero
+                      else
+                        let
+                          val normZ = RealBall.add wp (RealBall.sqr wp k2, RealBall.sqr wp t)
+                        in
+                          RealBall.mul wp (bigE, RealElem.ln wp normZ)
+                        end
                   in
                     RealElem.exp wp (RealBall.sub wp (t1, t2))
                   end
@@ -1597,50 +1674,54 @@ struct
             in
               RealBall.fromBigFloat (BigFloat.fromRealExact (Real.max (1e~4, dt)))
             end
+          val maxScanSteps = 100000
           fun scanRange (tLo : RealBall.t, tHi : RealBall.t) : RealBall.t list =
             if BigFloat.compare (RealBall.mid tLo, RealBall.mid tHi) <> LESS then []
             else
               let
-                fun loop (tCur, fCur, acc) =
-                  let
-                    val dT = stepAt (realApprox64 tCur)
-                    val tNext0 = RealBall.add wp (tCur, dT)
-                    val noProgress = BigFloat.compare (RealBall.mid tNext0, RealBall.mid tCur) <> GREATER
-                    val atEnd = noProgress orelse
-                                BigFloat.compare (RealBall.mid tNext0, RealBall.mid tHi) <> LESS
-                    val tNext = if atEnd then tHi else tNext0
-                    val fNext = evalZ wp tNext
-                    val acc' =
-                      if (RealBall.isPositive fCur andalso RealBall.isNegative fNext) orelse
-                         (RealBall.isNegative fCur andalso RealBall.isPositive fNext) then
-                        let
-                          val {value = r, ...} = BallAnalysis.solveReal prec (evalZ, tCur, tNext)
-                        in
-                          r :: acc
-                        end
-                      else if RealBall.containsZero fNext andalso
-                              Mag.compare (realMagUpper fNext,
-                                           Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (prec, 2))))) <> GREATER then
-                        RealBall.add prec (tNext, RealBall.zero) :: acc
-                      else acc
-                  in
-                    if atEnd then List.rev acc'
-                    else loop (tNext, fNext, acc')
-                  end
+                fun loop (steps, tCur, fCur, acc) =
+                  if Int.>= (steps, maxScanSteps) then
+                    MathError.raiseError (MathError.Budget, "zeros", "zero-search step count exceeds budget")
+                  else
+                    let
+                      val dT = stepAt (realApprox64 tCur)
+                      val tNext0 = RealBall.add wp (tCur, dT)
+                      val noProgress = BigFloat.compare (RealBall.mid tNext0, RealBall.mid tCur) <> GREATER
+                      val atEnd = noProgress orelse
+                                  BigFloat.compare (RealBall.mid tNext0, RealBall.mid tHi) <> LESS
+                      val tNext = if atEnd then tHi else tNext0
+                      val fNext = evalZ wp tNext
+                      val acc' =
+                        if (RealBall.isPositive fCur andalso RealBall.isNegative fNext) orelse
+                           (RealBall.isNegative fCur andalso RealBall.isPositive fNext) then
+                          let
+                            val {value = r, ...} = BallAnalysis.solveReal prec (evalZ, tCur, tNext)
+                          in
+                            r :: acc
+                          end
+                        else if RealBall.containsZero fNext andalso
+                                Mag.compare (realMagUpper fNext,
+                                             Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (prec, 2))))) <> GREATER then
+                          RealBall.add prec (tNext, RealBall.zero) :: acc
+                        else acc
+                    in
+                      if atEnd then List.rev acc'
+                      else loop (Int.+ (steps, 1), tNext, fNext, acc')
+                    end
               in
-                loop (tLo, evalZ wp tLo, [])
+                loop (0, tLo, evalZ wp tLo, [])
               end
           val crossesZero = RealBall.le (tMin, RealBall.zero) = RealBall.SurelyTrue andalso
                             RealBall.ge (tMax, RealBall.zero) = RealBall.SurelyTrue
-          val (ord0, zeroList, epsSkip) =
+          val (zeroList, epsSkip) =
             if crossesZero andalso List.null (#poles sSpec) then
               let
                 val {value = {order, ...}, ...} = orderZero prec (hUse, NONE)
                 val skip = RealBall.fromBigFloat (BigFloat.from2Exp (IntInf.fromInt (Int.~ (Int.max (8, Int.quot (prec, 4))))))
               in
-                (order, List.tabulate (order, fn _ => RealBall.zero), skip)
+                (List.tabulate (order, fn _ => RealBall.zero), skip)
               end
-            else (0, [], RealBall.zero)
+            else ([], RealBall.zero)
           val negZeros =
             if RealBall.lt (tMin, RealBall.neg epsSkip) = RealBall.SurelyTrue then
               let
@@ -1657,7 +1738,6 @@ struct
                 scanRange (lo, tMax)
               end
             else []
-          val _ = ord0
         in
           {value = negZeros @ zeroList @ posZeros, rigor = MathError.Heuristic}
         end
@@ -1682,13 +1762,13 @@ struct
               (t, ComplexBall.inv wp t)
             end
         | SOME tv =>
-            if not (RealBall.isFinite tv) orelse RealBall.containsZero tv then
-              MathError.raiseError (MathError.Domain, "checkFeq", "test point t must be finite and nonzero")
+            if not (RealBall.isFinite tv) orelse not (RealBall.isPositive tv) then
+              MathError.raiseError (MathError.Domain, "checkFeq", "test point t must be finite and positive")
             else
               let
                 val tc = ComplexBall.fromRealBall tv
               in
-                if RealBall.lt (RealBall.abs tv, RealBall.one) = RealBall.SurelyTrue then
+                if RealBall.lt (tv, RealBall.one) = RealBall.SurelyTrue then
                   (ComplexBall.inv wp tc, tc)
                 else
                   (tc, ComplexBall.inv wp tc)
@@ -1713,17 +1793,29 @@ struct
       val s0iSub = ComplexBall.sub wp (s0i, evalThetaPolarContrib (wp, #resolvedPoles h, t0))
       val denom = ComplexBall.mul wp (s0, ComplexBall.powInt wp (t0, IntInf.fromInt k))
     in
-      if ComplexBall.containsZero denom then 0
+      if not (ComplexBall.isFinite denom) orelse ComplexBall.containsZero denom then prec
       else
         let
           val w = ComplexBall.divide wp (s0iSub, denom)
           val eps = #eps h
           val diff0 = ComplexBall.sub wp (w, eps)
           val diff = if Option.isSome (#dualAn sSpec) then ComplexBall.divide wp (diff0, eps) else diff0
+          val dMag = complexMagUpper diff
         in
-          case Mag.toManExp (complexMagUpper diff) of
-            NONE => Int.~ prec
-          | SOME {exp, ...} => IntInf.toInt exp
+          if not (ComplexBall.isFinite diff) orelse Mag.isInf dMag then prec
+          else if Mag.isZero dMag then Int.~ prec
+          else
+            case Mag.toManExp dMag of
+              NONE => prec
+            | SOME {exp, ...} =>
+                let
+                  val loClamp = IntInf.fromInt (Int.~ (Int.max (prec, 1000000)))
+                  val hiClamp = IntInf.fromInt 1000000
+                in
+                  if IntInf.< (exp, loClamp) then IntInf.toInt loClamp
+                  else if IntInf.> (exp, hiClamp) then IntInf.toInt hiClamp
+                  else IntInf.toInt exp
+                end
         end
     end
 
@@ -1765,8 +1857,9 @@ struct
           else
             let
               val ai = Vector.sub (a, Int.- (i, 1))
+              val jMax = Int.quot (n, i)
               fun loopJ j =
-                if Int.> (Int.* (i, j), n) then ()
+                if Int.> (j, jMax) then ()
                 else
                   let
                     val ij = Int.- (Int.* (i, j), 1)
@@ -1799,25 +1892,33 @@ struct
             MathError.raiseError (MathError.DivByZero, "LSeries.divL", "divisor L-series has b_1 = 0")
           else
             let
+              val acc = Array.tabulate (n, fn i => Vector.sub (a, i))
               val c = Array.array (n, ComplexBall.zero)
               fun loopM m =
                 if Int.> (m, n) then ()
                 else
                   let
-                    fun sumD (d, acc) =
-                      if Int.> (d, m) then acc
-                      else if d > 1 andalso Int.rem (m, d) = 0 then
+                    val cm = ComplexBall.divide wpUse (Array.sub (acc, Int.- (m, 1)), b1)
+                    val () = Array.update (c, Int.- (m, 1), ComplexBall.add p (cm, ComplexBall.zero))
+                    val kMax = Int.quot (n, m)
+                    fun elim k =
+                      if Int.> (k, kMax) then ()
+                      else
                         let
-                          val bd = Vector.sub (b, Int.- (d, 1))
-                          val cmD = Array.sub (c, Int.- (Int.quot (m, d), 1))
+                          val bk = Vector.sub (b, Int.- (k, 1))
                         in
-                          sumD (Int.+ (d, 1), ComplexBall.add wpUse (acc, ComplexBall.mul wpUse (bd, cmD)))
+                          if not (ComplexBall.isZero bk) then
+                            let
+                              val idx = Int.- (Int.* (m, k), 1)
+                            in
+                              Array.update (acc, idx,
+                                ComplexBall.sub wpUse (Array.sub (acc, idx), ComplexBall.mul wpUse (cm, bk)))
+                            end
+                          else ();
+                          elim (Int.+ (k, 1))
                         end
-                      else sumD (Int.+ (d, 1), acc)
-                    val num = ComplexBall.sub wpUse (Vector.sub (a, Int.- (m, 1)), sumD (2, ComplexBall.zero))
-                    val cm = ComplexBall.divide p (num, b1)
                   in
-                    Array.update (c, Int.- (m, 1), cm);
+                    if not (ComplexBall.isZero cm) then elim 2 else ();
                     loopM (Int.+ (m, 1))
                   end
               val () = loopM 1
@@ -1826,8 +1927,57 @@ struct
             end
         end
 
+  fun normLaurentJet (tolExp : int, j : laurent_jet) : laurent_jet =
+    let
+      val coeffs = #coeffs j
+      val len = Vector.length coeffs
+      val tol = Mag.from2Exp (IntInf.fromInt tolExp)
+      fun countZero i =
+        if Int.>= (i, len) then i
+        else
+          let
+            val c = Vector.sub (coeffs, i)
+          in
+            if ComplexBall.containsZero c andalso Mag.compare (complexMagUpper c, tol) <> GREATER then
+              countZero (Int.+ (i, 1))
+            else i
+          end
+      val k = countZero 0
+    in
+      if k = 0 then j
+      else
+        {valExp = Int.+ (#valExp j, k),
+         coeffs = Vector.tabulate (Int.- (len, k), fn i => Vector.sub (coeffs, Int.+ (i, k)))}
+    end
+
   fun conjAn (f : int -> int -> ComplexBall.t vector) : int -> int -> ComplexBall.t vector =
     fn p => fn n => Vector.map ComplexBall.conj (f p n)
+
+  fun polesBoundingBox (poles : polar_part list) : domain_box =
+    case poles of
+      [] => {center = RealBall.zero, halfWidth = RealBall.one, tMax = RealBall.one, derivOrder = 4}
+    | p0 :: ps =>
+        let
+          val r0 = ComplexBall.re (#pole p0)
+          val i0 = RealBall.abs (ComplexBall.im (#pole p0))
+          val (minR, maxR, maxI) =
+            List.foldl (fn (p, (lo, hi, ti)) =>
+              let
+                val r = ComplexBall.re (#pole p)
+                val im = RealBall.abs (ComplexBall.im (#pole p))
+              in
+                (RealBall.min 64 (lo, r), RealBall.max 64 (hi, r), RealBall.max 64 (ti, im))
+              end) (r0, r0, i0) ps
+          val midR = RealBall.mul2Exp (RealBall.add 64 (minR, maxR), IntInf.fromInt ~1)
+          val spanHalf = RealBall.mul2Exp (RealBall.sub 64 (maxR, minR), IntInf.fromInt ~1)
+          val halfW = RealBall.add 64 (RealBall.max 64 (RealBall.zero, spanHalf), RealBall.one)
+          val tMax = RealBall.add 64 (maxI, RealBall.one)
+        in
+          {center = RealBall.fromBigFloat (RealBall.mid midR),
+           halfWidth = RealBall.fromBigFloat (RealBall.upper 64 halfW),
+           tMax = RealBall.fromBigFloat (RealBall.upper 64 tMax),
+           derivOrder = 4}
+        end
 
   fun mul (s1 : spec, s2 : spec) : spec =
     let
@@ -1859,6 +2009,10 @@ struct
             else
               (* Approximate product poles via L1, L2 evaluation at each pole *)
               let
+                val allPoles = #poles s1 @ #poles s2
+                val dBox = polesBoundingBox allPoles
+                val h1 = init 128 (s1, dBox)
+                val h2 = init 128 (s2, dBox)
                 fun mergePoles (ps, acc) =
                   case ps of
                     [] => List.rev acc
@@ -1868,16 +2022,13 @@ struct
                       else
                         let
                           val z = #pole p
-                          val dBox = {center = ComplexBall.re z, halfWidth = RealBall.one,
-                                      tMax = RealBall.add 64 (RealBall.abs (ComplexBall.im z), RealBall.one),
-                                      derivOrder = 4}
-                          val h1 = init 128 (s1, dBox)
-                          val h2 = init 128 (s2, dBox)
-                          val j1 = lambdaJet (128, h1, z, 6)
-                          val j2 = lambdaJet (128, h2, z, 6)
+                          val jLen = Int.max (10, Int.+ (Int.* (2, List.length (#principalPart p)), 6))
+                          val j1 = normLaurentJet (~64, lambdaJet (128, h1, z, jLen))
+                          val j2 = normLaurentJet (~64, lambdaJet (128, h2, z, jLen))
                           val vTot = Int.+ (#valExp j1, #valExp j2)
                         in
-                          if Int.>= (vTot, 0) then mergePoles (rest, acc)
+                          if Int.>= (vTot, 0) orelse Vector.length (#coeffs j1) = 0 orelse Vector.length (#coeffs j2) = 0 then
+                            mergePoles (rest, acc)
                           else
                             let
                               val s1Ser = BallSeries.complexFromList (Vector.foldr op:: [] (#coeffs j1))
@@ -1891,7 +2042,7 @@ struct
                             end
                         end
               in
-                mergePoles (#poles s1 @ #poles s2, [])
+                mergePoles (allPoles, [])
               end
         in
           {an = anComb,
@@ -1951,26 +2102,39 @@ struct
             if List.null (#poles s1) then []
             else
               let
+                val dBox = polesBoundingBox (#poles s1)
+                val h1 = init 128 (s1, dBox)
+                val h2 = init 128 (s2, dBox)
                 fun filterPoles ([], acc) = List.rev acc
                   | filterPoles ((p : polar_part) :: rest, acc) =
                       let
                         val z = #pole p
-                        val dBox = {center = ComplexBall.re z, halfWidth = RealBall.one,
-                                    tMax = RealBall.add 64 (RealBall.abs (ComplexBall.im z), RealBall.one),
-                                    derivOrder = 4}
-                        val h1 = init 128 (s1, dBox)
-                        val h2 = init 128 (s2, dBox)
-                        val j1 = lambdaJet (128, h1, z, 6)
-                        val j2 = lambdaJet (128, h2, z, 6)
+                        val jLen = Int.max (10, Int.+ (List.length (#principalPart p), 6))
+                        val j1 = normLaurentJet (~64, lambdaJet (128, h1, z, jLen))
+                        val j2 = normLaurentJet (~64, lambdaJet (128, h2, z, jLen))
                         val vDiff = Int.- (#valExp j1, #valExp j2)
                       in
-                        if Int.>= (vDiff, 0) then filterPoles (rest, acc)
+                        if Vector.length (#coeffs j2) = 0 then
+                          MathError.raiseError (MathError.Precision, "LSeries.divL",
+                            "divisor L-series vanishes to high order at dividend pole")
+                        else if Int.>= (vDiff, 0) orelse Vector.length (#coeffs j1) = 0 then
+                          filterPoles (rest, acc)
                         else
                           let
-                            val s1Ser = BallSeries.complexFromList (Vector.foldr op:: [] (#coeffs j1))
-                            val s2Ser = BallSeries.complexFromList (Vector.foldr op:: [] (#coeffs j2))
-                            val quotSer = BallSeries.complexDivide 128 (Int.+ (Int.~ vDiff, 1), s1Ser, s2Ser)
                             val pOrder = Int.~ vDiff
+                            val (j1Use, j2Use) =
+                              if Int.< (Vector.length (#coeffs j1), pOrder) orelse
+                                 Int.< (Vector.length (#coeffs j2), pOrder) then
+                                let
+                                  val jLen2 = Int.+ (jLen, Int.+ (pOrder, 4))
+                                in
+                                  (normLaurentJet (~64, lambdaJet (128, h1, z, jLen2)),
+                                   normLaurentJet (~64, lambdaJet (128, h2, z, jLen2)))
+                                end
+                              else (j1, j2)
+                            val s1Ser = BallSeries.complexFromList (Vector.foldr op:: [] (#coeffs j1Use))
+                            val s2Ser = BallSeries.complexFromList (Vector.foldr op:: [] (#coeffs j2Use))
+                            val quotSer = BallSeries.complexDivide 128 (Int.+ (pOrder, 1), s1Ser, s2Ser)
                             val pp = List.tabulate (pOrder, fn j =>
                                        BallSeries.complexCoeff (quotSer, Int.- (Int.- (pOrder, 1), j)))
                           in
@@ -1995,13 +2159,15 @@ struct
     let
       val () = validateSpec ("LSeries.dual", s)
       val wp = 256
-      val (anDual, dualDual) =
+      val (anDual, dualDual, gammaDual) =
         case #dualAn s of
-          NONE => (conjAn (#an s), NONE)
-        | SOME fDual => (fDual, SOME (#an s))
+          NONE => (conjAn (#an s), NONE, List.map ComplexBall.conj (#gammaShifts s))
+        | SOME fDual => (fDual, SOME (#an s), #gammaShifts s)
       val epsOpt =
         case #rootNumber s of
-          SOME e => SOME (ComplexBall.inv wp e)
+          SOME e =>
+            if ComplexBall.containsZero e then NONE
+            else SOME (ComplexBall.inv wp e)
         | NONE =>
             if List.null (#poles s) then NONE
             else
@@ -2009,7 +2175,8 @@ struct
                 val h = init 128 (s, {center = RealBall.zero, halfWidth = RealBall.one,
                                       tMax = RealBall.one, derivOrder = 0})
               in
-                SOME (ComplexBall.inv wp (#eps h))
+                if ComplexBall.containsZero (#eps h) then NONE
+                else SOME (ComplexBall.inv wp (#eps h))
               end
       val kBall = ComplexBall.fromInt (#weight s)
       val polesDual =
@@ -2033,7 +2200,7 @@ struct
     in
       {an = anDual,
        dualAn = dualDual,
-       gammaShifts = #gammaShifts s,
+       gammaShifts = gammaDual,
        weight = #weight s,
        conductor = #conductor s,
        rootNumber = epsOpt,
@@ -2047,6 +2214,8 @@ struct
     in
       if not (Rational.isInt twoD) then
         MathError.raiseError (MathError.Domain, "LSeries.shift", "shift 2*d must be an integer to preserve integer weight")
+      else if IntInf.> (IntInf.abs (Rational.num twoD), IntInf.fromInt 1000000) then
+        MathError.raiseError (MathError.Domain, "LSeries.shift", "shift magnitude exceeds supported range")
       else
         let
           val wp = 256

@@ -113,4 +113,43 @@ val () = check ("functions/calls-are-reported", fn () =>
     Check.Failed {calls, ...} => calls = [["0 => false"]]
   | _ => false)
 
+(* ---- audit regressions: real order, Int.minInt, large flat list ---- *)
+
+val () = minimum ("regression/real-negative-to-neg-one",
+                  Prop.forAll Arb.real (fn x => Prop.holds (not (Real.isFinite x andalso x < 0.0))),
+                  Show.real (~1.0))
+
+val () = minimum ("regression/real-positive-to-one",
+                  Prop.forAll Arb.real (fn x => Prop.holds (not (Real.isFinite x andalso x > 0.0))),
+                  Show.real 1.0)
+
+val () = check ("regression/real-negative-shrinks-fast", fn () =>
+  let
+    val p = Prop.forAll Arb.real (fn x => Prop.holds (not (Real.isFinite x andalso x < 0.0)))
+    val got = List.map (shrunk p) seeds
+  in
+    List.all (fn (c, runs) => c = [Show.real (~1.0)] andalso runs < 50) got
+  end)
+
+val () = check ("regression/int-minInt-shrinks-cleanly", fn () =>
+  case Int.minInt of
+    NONE => true
+  | SOME lo =>
+      let
+        val (c, _) = shrunk (Prop.forAll Arb.int (fn x => Prop.holds (x <> lo))) 1
+      in
+        c = [Int.toString lo]
+      end)
+
+val bigFlat : int list Arb.arb =
+  {gen = Gen.listOf (Gen.return 200) (Gen.intRange (0, 100)), show = Show.list Show.int,
+   co = Co.list Co.int, eq = SOME (op =)}
+val () = check ("regression/large-flat-list-shrinks-fast", fn () =>
+  let
+    val want = Show.list Show.int (50 :: List.tabulate (199, fn _ => 0))
+    val (c, runs) = shrunk (Prop.forAll bigFlat (fn l => Prop.holds (case l of x :: _ => x < 50 | [] => true))) 1
+  in
+    c = [want] andalso runs < 1000
+  end)
+
 val () = if !failed = 0 then () else OS.Process.exit OS.Process.failure

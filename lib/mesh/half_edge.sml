@@ -592,8 +592,9 @@ struct
           val cornerPrevC = Array.array (cCount, 0)
           val cornerToH = Array.array (cCount, ~1)
           val fEdgeArr = Array.array (fCount, 0)
+          val vStamp = Array.array (vCount, ~1)
 
-          fun checkDistinctFace (a, b) =
+          fun checkDistinctFace (f, a, b) =
             if b - a = 3 then
               let
                 val v0 = Vector.sub (faceVerts, a)
@@ -607,23 +608,23 @@ struct
               end
             else
               let
-                fun outer i =
+                fun scan i =
                   if i >= b then ()
                   else
-                    let
-                      val vi = Vector.sub (faceVerts, i)
-                      fun inner j =
-                        if j >= b then ()
-                        else if Vector.sub (faceVerts, j) = vi then
-                          MeshError.fail (MeshError.Topology, "HALFEDGE_DEGEN_FACE",
-                            "polygon face contains repeated vertex index")
-                        else inner (j + 1)
+                    let val vi = Vector.sub (faceVerts, i)
                     in
-                      inner (i + 1);
-                      outer (i + 1)
+                      if vi < 0 orelse vi >= vCount then
+                        MeshError.fail (MeshError.InvalidIndex, "HALFEDGE_VERT_OOB",
+                          "polygon face vertex index out of bounds")
+                      else if Array.sub (vStamp, vi) = f then
+                        MeshError.fail (MeshError.Topology, "HALFEDGE_DEGEN_FACE",
+                          "polygon face contains repeated vertex index")
+                      else
+                        (Array.update (vStamp, vi, f);
+                         scan (i + 1))
                     end
               in
-                outer a
+                scan a
               end
 
           fun scanFaces f =
@@ -633,7 +634,7 @@ struct
                 val a = Vector.sub (faceOffsets, f)
                 val b = Vector.sub (faceOffsets, f + 1)
                 val k = b - a
-                val () = checkDistinctFace (a, b)
+                val () = checkDistinctFace (f, a, b)
                 fun scanCorner i =
                   if i >= k then ()
                   else
@@ -1071,18 +1072,9 @@ struct
               end
           val () = orientFrom 0
 
-          (* Apply orientation flips to fVerts and remap partner corner indices *)
+          (* Apply orientation flips to fVerts *)
           val flippedCount = ref 0
           val newPartner = Array.array (3 * fCount, ~1)
-          fun mapFlippedCorner (t, k) =
-            if not (Array.sub (flip, t)) then 3 * t + k
-            else
-              (* Swapping v1 and v2 maps corners:
-                 old c0 (v0->v1) -> new c2 (v0<-v2? Wait: (v0,v2,v1):
-                 c0: v0->v2 (was c2 reversed), c1: v2->v1 (was c1 reversed), c2: v1->v0 (was c0 reversed)) *)
-              if k = 0 then 3 * t + 2
-              else if k = 1 then 3 * t + 1
-              else 3 * t + 0
           fun applyFlips t =
             if t >= fCount then ()
             else
@@ -1096,27 +1088,6 @@ struct
                    Array.update (fVerts, 3 * t + 2, v1)
                  end
                else ();
-               let
-                 fun remapK k =
-                   if k >= 3 then ()
-                   else
-                     let
-                       val p = Array.sub (partner, 3 * t + k)
-                       val newC = mapFlippedCorner (t, k)
-                     in
-                       if p >= 0 then
-                         let
-                           val t2 = p div 3
-                           val k2 = p mod 3
-                         in
-                           Array.update (newPartner, newC, mapFlippedCorner (t2, k2))
-                         end
-                       else ();
-                       remapK (k + 1)
-                     end
-               in
-                 remapK 0
-               end;
                applyFlips (t + 1))
           val () = applyFlips 0
 
@@ -1152,83 +1123,11 @@ struct
             end
 
           fun repairLoop iter =
-            if iter > fCount + 2 then ()
+            if iter > 3 * fCount + 2 then ()
             else
               let
-                val curVCount = DynArray.length vOriginDyn
-                val vertCorners = Array.array (curVCount, [] : int list)
-                fun gatherVC c =
-                  if c >= 3 * fCount then ()
-                  else
-                    let val v = Array.sub (fVerts, c)
-                    in
-                      Array.update (vertCorners, v, c :: Array.sub (vertCorners, v));
-                      gatherVC (c + 1)
-                    end
-                val () = gatherVC 0
-
-                (* Split disconnected fans around every vertex v *)
-                val cornerSeen = Array.array (3 * fCount, false)
-                val anyChanged = ref false
-                fun splitVert v =
-                  if v >= curVCount then ()
-                  else
-                    let
-                      val corners = List.rev (Array.sub (vertCorners, v))
-                      fun walkFan (c, acc) =
-                        if Array.sub (cornerSeen, c) then acc
-                        else
-                          let
-                            val () = Array.update (cornerSeen, c, true)
-                            val t = c div 3
-                            val kOut = c mod 3
-                            val kIn = (kOut + 2) mod 3
-                            val pOut = Array.sub (newPartner, 3 * t + kOut)
-                            val pIn = Array.sub (newPartner, 3 * t + kIn)
-                            val acc1 = c :: acc
-                            val acc2 =
-                              if pOut >= 0 then
-                                let
-                                  val t2 = pOut div 3
-                                  val k2 = pOut mod 3
-                                  val c2 = 3 * t2 + ((k2 + 1) mod 3)
-                                in
-                                  if Array.sub (fVerts, c2) = v then walkFan (c2, acc1) else acc1
-                                end
-                              else acc1
-                            val acc3 =
-                              if pIn >= 0 then
-                                let
-                                  val t3 = pIn div 3
-                                  val k3 = pIn mod 3
-                                  val c3 = 3 * t3 + k3
-                                in
-                                  if Array.sub (fVerts, c3) = v then walkFan (c3, acc2) else acc2
-                                end
-                              else acc2
-                          in
-                            acc3
-                          end
-                      fun collectFans ([], fans) = List.rev fans
-                        | collectFans (c :: rest, fans) =
-                            if Array.sub (cornerSeen, c) then collectFans (rest, fans)
-                            else collectFans (rest, walkFan (c, []) :: fans)
-                      val fans = collectFans (corners, [])
-                    in
-                      case fans of
-                        [] => ()
-                      | [_] => ()
-                      | _ :: extraFans =>
-                          (anyChanged := true;
-                           List.app (fn fan =>
-                             let val newV = allocSplitVert v
-                             in List.app (fn c => Array.update (fVerts, c, newV)) fan
-                             end) extraFans);
-                      splitVert (v + 1)
-                    end
-                val () = splitVert 0
-
-                (* Check if any undirected edge still has >2 faces or incompatible winding *)
+                (* Rebuild exact edge pairings from current fVerts and resolve any
+                   residual >2-face or same-direction edge conflicts before fan splitting. *)
                 val checkTab : (int * int * int) list ref IntPairTable.table =
                   IntPairTable.new (Int.max (16, 3 * fCount))
                 val checkKeys = DynArray.new (Int.max (16, 3 * fCount), (0, 0))
@@ -1255,10 +1154,18 @@ struct
                       scanCheck (t + 1)
                     end
                 val () = scanCheck 0
+                val () =
+                  let
+                    fun clearP i =
+                      if i >= 3 * fCount then ()
+                      else (Array.update (newPartner, i, ~1); clearP (i + 1))
+                  in
+                    clearP 0
+                  end
 
                 val nKeys = DynArray.length checkKeys
                 val edgeConflict = ref false
-                fun fixResidual i =
+                fun syncOrFix i =
                   if i >= nKeys then ()
                   else
                     let
@@ -1273,36 +1180,127 @@ struct
                               let
                                 val cSplit = 3 * t2 + k2
                                 val vSplit = Array.sub (fVerts, cSplit)
-                                val pA = Array.sub (newPartner, cSplit)
-                                val kPrev = (k2 + 2) mod 3
-                                val pB = Array.sub (newPartner, 3 * t2 + kPrev)
                               in
-                                if pA >= 0 then (Array.update (newPartner, pA, ~1); Array.update (newPartner, cSplit, ~1)) else ();
-                                if pB >= 0 then (Array.update (newPartner, pB, ~1); Array.update (newPartner, 3 * t2 + kPrev, ~1)) else ();
                                 Array.update (fVerts, cSplit, allocSplitVert vSplit)
                               end)
-                           else ()
-                       | _ :: _ :: rest =>
+                           else
+                             (Array.update (newPartner, 3 * t1 + k1, 3 * t2 + k2);
+                              Array.update (newPartner, 3 * t2 + k2, 3 * t1 + k1))
+                       | _ :: _ :: _ =>
+                           (* >2 faces on undirected edge: keep first opposite-dir pair if any,
+                              and split one corner on all remaining faces. *)
                            (edgeConflict := true;
-                            List.app (fn (tx, kx, _) =>
-                              let
-                                val cSplit = 3 * tx + kx
-                                val vSplit = Array.sub (fVerts, cSplit)
-                                val pA = Array.sub (newPartner, cSplit)
-                                val kPrev = (kx + 2) mod 3
-                                val pB = Array.sub (newPartner, 3 * tx + kPrev)
-                              in
-                                if pA >= 0 then (Array.update (newPartner, pA, ~1); Array.update (newPartner, cSplit, ~1)) else ();
-                                if pB >= 0 then (Array.update (newPartner, pB, ~1); Array.update (newPartner, 3 * tx + kPrev, ~1)) else ();
-                                Array.update (fVerts, cSplit, allocSplitVert vSplit)
-                              end) rest)
+                            let
+                              val keepPair = pickOppositePair items
+                              fun isKept (t, k) =
+                                case keepPair of
+                                  SOME ((t1, k1), (t2, k2)) =>
+                                    (t = t1 andalso k = k1) orelse (t = t2 andalso k = k2)
+                                | NONE => false
+                            in
+                              List.app (fn (tx, kx, _) =>
+                                if isKept (tx, kx) then ()
+                                else
+                                  let
+                                    val cSplit = 3 * tx + kx
+                                    val vSplit = Array.sub (fVerts, cSplit)
+                                  in
+                                    Array.update (fVerts, cSplit, allocSplitVert vSplit)
+                                  end) items
+                            end)
                        | _ => ());
-                      fixResidual (i + 1)
+                      syncOrFix (i + 1)
                     end
-                val () = fixResidual 0
+                val () = syncOrFix 0
               in
-                if !anyChanged orelse !edgeConflict then repairLoop (iter + 1)
-                else ()
+                if !edgeConflict then repairLoop (iter + 1)
+                else
+                  let
+                    val curVCount = DynArray.length vOriginDyn
+                    val vertCorners = Array.array (curVCount, [] : int list)
+                    fun gatherVC c =
+                      if c >= 3 * fCount then ()
+                      else
+                        let val v = Array.sub (fVerts, c)
+                        in
+                          Array.update (vertCorners, v, c :: Array.sub (vertCorners, v));
+                          gatherVC (c + 1)
+                        end
+                    val () = gatherVC 0
+
+                    (* Split disconnected fans around every vertex v iteratively *)
+                    val cornerSeen = Array.array (3 * fCount, false)
+                    val anyChanged = ref false
+                    fun splitVert v =
+                      if v >= curVCount then ()
+                      else
+                        let
+                          val corners = List.rev (Array.sub (vertCorners, v))
+                          fun walkFanIter (startC : int) : int list =
+                            let
+                              fun loop ([], acc) = acc
+                                | loop (c :: stack, acc) =
+                                    if Array.sub (cornerSeen, c) then loop (stack, acc)
+                                    else
+                                      let
+                                        val () = Array.update (cornerSeen, c, true)
+                                        val t = c div 3
+                                        val kOut = c mod 3
+                                        val kIn = (kOut + 2) mod 3
+                                        val pOut = Array.sub (newPartner, 3 * t + kOut)
+                                        val pIn = Array.sub (newPartner, 3 * t + kIn)
+                                        val s1 =
+                                          if pOut >= 0 then
+                                            let
+                                              val t2 = pOut div 3
+                                              val k2 = pOut mod 3
+                                              val c2 = 3 * t2 + ((k2 + 1) mod 3)
+                                            in
+                                              if Array.sub (fVerts, c2) = v andalso not (Array.sub (cornerSeen, c2)) then
+                                                c2 :: stack
+                                              else stack
+                                            end
+                                          else stack
+                                        val s2 =
+                                          if pIn >= 0 then
+                                            let
+                                              val t3 = pIn div 3
+                                              val k3 = pIn mod 3
+                                              val c3 = 3 * t3 + k3
+                                            in
+                                              if Array.sub (fVerts, c3) = v andalso not (Array.sub (cornerSeen, c3)) then
+                                                c3 :: s1
+                                              else s1
+                                            end
+                                          else s1
+                                      in
+                                        loop (s2, c :: acc)
+                                      end
+                            in
+                              loop ([startC], [])
+                            end
+                          fun collectFans ([], fans) = List.rev fans
+                            | collectFans (c :: rest, fans) =
+                                if Array.sub (cornerSeen, c) then collectFans (rest, fans)
+                                else collectFans (rest, walkFanIter c :: fans)
+                          val fans = collectFans (corners, [])
+                        in
+                          case fans of
+                            [] => ()
+                          | [_] => ()
+                          | _ :: extraFans =>
+                              (anyChanged := true;
+                               List.app (fn fan =>
+                                 let val newV = allocSplitVert v
+                                 in List.app (fn c => Array.update (fVerts, c, newV)) fan
+                                 end) extraFans);
+                          splitVert (v + 1)
+                        end
+                    val () = splitVert 0
+                  in
+                    if !anyChanged then repairLoop (iter + 1)
+                    else ()
+                  end
               end
           val () = repairLoop 0
 
@@ -1788,6 +1786,15 @@ struct
       val h1Raw = 2 * e + 1
       val f0Raw = Vector.sub (#hFace he, h0Raw)
       val f1Raw = Vector.sub (#hFace he, h1Raw)
+      fun sharesOtherFace (u, v, skip0, skip1) =
+        let
+          val fU = vertexFaces (he, u)
+          val fV = vertexFaces (he, v)
+        in
+          List.exists (fn fu =>
+            fu <> skip0 andalso fu <> skip1
+            andalso List.exists (fn fv => fv = fu) fV) fU
+        end
     in
       if f0Raw < 0 andalso f1Raw < 0 then false
       else if f0Raw >= 0 andalso f1Raw >= 0 then
@@ -1809,6 +1816,7 @@ struct
                 val common = List.filter (fn x => List.exists (fn y => x = y) nV) nU
               in
                 if w0 = w1 orelse List.length common <> 2 then false
+                else if sharesOtherFace (u, v, f0Raw, f1Raw) then false
                 else if hasFaceWithVerts (he, u, w0, w1) andalso hasFaceWithVerts (he, v, w0, w1) then
                   false
                 else true
@@ -1826,7 +1834,6 @@ struct
               val v = Vector.sub (#hOrig he, h1)
               val h0n = Vector.sub (#hNext he, h0)
               val h0p = Vector.sub (#hPrev he, h0)
-              val w0 = Vector.sub (#hOrig he, h0p)
               val nU = vertexNeighbors (he, u)
               val nV = vertexNeighbors (he, v)
               val common = List.filter (fn x => List.exists (fn y => x = y) nV) nU
@@ -1834,6 +1841,7 @@ struct
               val e_vw0 = edgeId h0n
             in
               List.length common = 1
+              andalso not (sharesOtherFace (u, v, f0, ~1))
               andalso not (isBoundaryEdge (he, e_uw0) andalso isBoundaryEdge (he, e_vw0))
             end
         end

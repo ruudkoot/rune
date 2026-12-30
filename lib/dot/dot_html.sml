@@ -150,11 +150,6 @@ struct
     let
       val n = String.size s
       val buf = CharBuf.new n
-      fun findSemi i =
-        if i >= n then NONE
-        else if String.sub (s, i) = #";" then SOME i
-        else if i - 0 > 64 then NONE
-        else findSemi (i + 1)
 
       fun loop i =
         if i >= n then CharBuf.toString buf
@@ -204,12 +199,72 @@ struct
             else
               (CharBuf.pushChar (buf, c); loop (i + 1))
           end
-      val _ = findSemi
     in
       loop 0
     end
 
   (* ---- Attribute parsing ---- *)
+
+  fun parseStrictInt (s : string) : int option =
+    let
+      val t = Ascii.trim s
+      val len = String.size t
+      fun allDigits i =
+        i < len andalso
+        let fun go j = j >= len orelse (Ascii.isDigit (String.sub (t, j)) andalso go (j + 1))
+        in go i end
+      val valid =
+        if len = 0 then false
+        else
+          let val c0 = String.sub (t, 0)
+          in if c0 = #"-" orelse c0 = #"+" then allDigits 1 else allDigits 0 end
+    in
+      if not valid then NONE
+      else (Int.fromString t handle Overflow => NONE)
+    end
+
+  fun parseStrictReal (s : string) : real option =
+    let
+      val t = Ascii.trim s
+      val len = String.size t
+      fun scanDigits i =
+        if i < len andalso Ascii.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+      val valid =
+        if len = 0 then false
+        else
+          let
+            val i0 = if String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"+" then 1 else 0
+            val i1 = scanDigits i0
+            val hasInt = i1 > i0
+            val (i2, hasFrac) =
+              if i1 < len andalso String.sub (t, i1) = #"." then
+                let val j = scanDigits (i1 + 1) in (j, j > i1 + 1) end
+              else (i1, false)
+          in
+            if not (hasInt orelse hasFrac) then false
+            else if i2 = len then true
+            else if String.sub (t, i2) = #"e" orelse String.sub (t, i2) = #"E" then
+              let
+                val i3 =
+                  if i2 + 1 < len andalso (String.sub (t, i2 + 1) = #"-" orelse String.sub (t, i2 + 1) = #"+")
+                  then i2 + 2 else i2 + 1
+                val i4 = scanDigits i3
+              in i4 > i3 andalso i4 = len end
+            else false
+          end
+    in
+      if not valid then NONE
+      else
+        case (Real.fromString t handle Overflow => NONE) of
+          SOME v => if Real.isFinite v then SOME v else NONE
+        | NONE => NONE
+    end
+
+  fun fmtInt (n : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString n)
+
+  fun fmtReal (x : real) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Real.toString x)
 
   fun parseAlign s =
     case Ascii.toLower (Ascii.trim s) of
@@ -249,13 +304,13 @@ struct
     | _ => DotError.fail (DotError.HtmlError, "invalid boolean attribute '" ^ s ^ "'")
 
   fun parseIntAttr (name, s) =
-    case Int.fromString (Ascii.trim s) of
+    case parseStrictInt s of
       SOME v => v
     | NONE => DotError.fail (DotError.HtmlError, "invalid integer for " ^ name ^ ": '" ^ s ^ "'")
 
   fun parseRealAttr (name, s) =
-    case Real.fromString (Ascii.trim s) of
-      SOME v => if Real.isFinite v then v else DotError.fail (DotError.HtmlError, "non-finite " ^ name)
+    case parseStrictReal s of
+      SOME v => v
     | NONE => DotError.fail (DotError.HtmlError, "invalid number for " ^ name ^ ": '" ^ s ^ "'")
 
   fun findAttr (key : string, attrs : (string * string) list) : string option =
@@ -409,6 +464,11 @@ struct
       fun go i = i >= n orelse (Ascii.isSpace (String.sub (s, i)) andalso go (i + 1))
     in go 0 end
 
+  datatype root_state =
+      RootNone
+    | RootInline of inline list
+    | RootTable of table
+
   fun parseWithLimits (lim : DotLimits.limits) (src : string) : html_label =
     let
       val () = DotLimits.validate lim
@@ -539,28 +599,38 @@ struct
         | "FONT" => SOME (KFont (buildFontSpec attrs))
         | _ => NONE
 
+      fun consumeOptionalVoidEnd (name, selfClose, pos) =
+        if selfClose then pos
+        else
+          case nextTok pos of
+            SOME (TokEnd endNm, pos') => if endNm = name then pos' else pos
+          | _ => pos
+
       (* Top-level streaming parser *)
-      fun step (pos, stack, rootRes) =
+      fun step (pos, stack, rootRes : root_state) =
         case nextTok pos of
           NONE =>
             (case stack of
                [] =>
                  (case rootRes of
-                    SOME r => r
-                  | NONE => Inline [])
+                    RootNone => Inline []
+                  | RootInline revXs => Inline (List.rev revXs)
+                  | RootTable tb => Table tb)
              | _ => DotError.fail (DotError.HtmlError, "unclosed HTML element"))
         | SOME (tok, rest) =>
             case tok of
               TokText txt =>
                 (case stack of
                    [] =>
-                     if isAllWhitespace txt then step (rest, stack, rootRes)
-                     else
-                       (case rootRes of
-                          NONE => step (rest, [], SOME (Inline [Text txt]))
-                        | SOME (Inline xs) => step (rest, [], SOME (Inline (xs @ [Text txt])))
-                        | SOME (Table _) =>
-                            DotError.fail (DotError.HtmlError, "unexpected text after <TABLE>"))
+                     (case rootRes of
+                        RootNone =>
+                          if isAllWhitespace txt then step (rest, [], RootNone)
+                          else step (rest, [], RootInline [Text txt])
+                      | RootInline revXs =>
+                          step (rest, [], RootInline (Text txt :: revXs))
+                      | RootTable _ =>
+                          if isAllWhitespace txt then step (rest, [], rootRes)
+                          else DotError.fail (DotError.HtmlError, "unexpected text after <TABLE>"))
                  | FInline (k, revAcc) :: up =>
                      step (rest, FInline (k, Text txt :: revAcc) :: up, rootRes)
                  | FTd (tda, NONE, revAcc) :: up =>
@@ -578,58 +648,59 @@ struct
                      else DotError.fail (DotError.HtmlError, "unexpected text inside <TR>"))
             | TokStart (name, attrs, selfClose) =>
                 if isVoidTag name then
-                  (case name of
-                     "HR" =>
-                       (case stack of
-                          FTable (ta, revRows) :: up =>
-                            step (rest, FTable (ta, Hr :: revRows) :: up, rootRes)
-                        | _ => DotError.fail (DotError.HtmlError, "<HR/> only allowed inside <TABLE>"))
-                   | "VR" =>
-                       (case stack of
-                          FTr (tra, revCells) :: up =>
-                            step (rest, FTr (tra, Vr :: revCells) :: up, rootRes)
-                        | _ => DotError.fail (DotError.HtmlError, "<VR/> only allowed inside <TR>"))
-                   | "BR" =>
-                       let
-                         val al = Option.mapPartial parseBalign (findAttr ("align", attrs))
-                         val node = Br al
-                       in
-                         case stack of
-                           [] =>
-                             (case rootRes of
-                                NONE => step (rest, [], SOME (Inline [node]))
-                              | SOME (Inline xs) => step (rest, [], SOME (Inline (xs @ [node])))
-                              | SOME (Table _) => DotError.fail (DotError.HtmlError, "<BR/> after <TABLE>"))
-                         | FInline (k, revAcc) :: up =>
-                             step (rest, FInline (k, node :: revAcc) :: up, rootRes)
-                         | FTd (tda, NONE, revAcc) :: up =>
-                             step (rest, FTd (tda, NONE, node :: revAcc) :: up, rootRes)
-                         | _ => DotError.fail (DotError.HtmlError, "<BR/> not allowed here")
-                       end
-                   | "IMG" =>
-                       let
-                         val srcVal =
-                           case findAttr ("src", attrs) of
-                             SOME s => s
-                           | NONE => DotError.fail (DotError.HtmlError, "<IMG/> requires SRC attribute")
-                         val sc = Option.mapPartial parseScale (findAttr ("scale", attrs))
-                         val node = Img {src = srcVal, scale = sc, rawAttrs = attrs}
-                       in
-                         case stack of
-                           FTd (tda, NONE, []) :: up =>
-                             step (rest, FTd (tda, NONE, [node]) :: up, rootRes)
-                         | FTd (tda, NONE, revAcc) :: up =>
-                             step (rest, FTd (tda, NONE, node :: revAcc) :: up, rootRes)
-                         | FInline (k, revAcc) :: up =>
-                             step (rest, FInline (k, node :: revAcc) :: up, rootRes)
-                         | [] =>
-                             (case rootRes of
-                                NONE => step (rest, [], SOME (Inline [node]))
-                              | SOME (Inline xs) => step (rest, [], SOME (Inline (xs @ [node])))
-                              | SOME (Table _) => DotError.fail (DotError.HtmlError, "<IMG/> after <TABLE>"))
-                         | _ => DotError.fail (DotError.HtmlError, "<IMG/> not allowed here")
-                       end
-                   | _ => DotError.fail (DotError.HtmlError, "unknown void tag <" ^ name ^ ">"))
+                  let val rest' = consumeOptionalVoidEnd (name, selfClose, rest)
+                  in
+                    case name of
+                      "HR" =>
+                        (case stack of
+                           FTable (ta, revRows) :: up =>
+                             step (rest', FTable (ta, Hr :: revRows) :: up, rootRes)
+                         | _ => DotError.fail (DotError.HtmlError, "<HR/> only allowed inside <TABLE>"))
+                    | "VR" =>
+                        (case stack of
+                           FTr (tra, revCells) :: up =>
+                             step (rest', FTr (tra, Vr :: revCells) :: up, rootRes)
+                         | _ => DotError.fail (DotError.HtmlError, "<VR/> only allowed inside <TR>"))
+                    | "BR" =>
+                        let
+                          val al = Option.mapPartial parseBalign (findAttr ("align", attrs))
+                          val node = Br al
+                        in
+                          case stack of
+                            [] =>
+                              (case rootRes of
+                                 RootNone => step (rest', [], RootInline [node])
+                               | RootInline revXs => step (rest', [], RootInline (node :: revXs))
+                               | RootTable _ => DotError.fail (DotError.HtmlError, "<BR/> after <TABLE>"))
+                          | FInline (k, revAcc) :: up =>
+                              step (rest', FInline (k, node :: revAcc) :: up, rootRes)
+                          | FTd (tda, NONE, revAcc) :: up =>
+                              step (rest', FTd (tda, NONE, node :: revAcc) :: up, rootRes)
+                          | _ => DotError.fail (DotError.HtmlError, "<BR/> not allowed here")
+                        end
+                    | "IMG" =>
+                        let
+                          val srcVal =
+                            case findAttr ("src", attrs) of
+                              SOME s => s
+                            | NONE => DotError.fail (DotError.HtmlError, "<IMG/> requires SRC attribute")
+                          val sc = Option.mapPartial parseScale (findAttr ("scale", attrs))
+                          val node = Img {src = srcVal, scale = sc, rawAttrs = attrs}
+                        in
+                          case stack of
+                            FTd (tda, NONE, revAcc) :: up =>
+                              step (rest', FTd (tda, NONE, node :: revAcc) :: up, rootRes)
+                          | FInline (k, revAcc) :: up =>
+                              step (rest', FInline (k, node :: revAcc) :: up, rootRes)
+                          | [] =>
+                              (case rootRes of
+                                 RootNone => step (rest', [], RootInline [node])
+                               | RootInline revXs => step (rest', [], RootInline (node :: revXs))
+                               | RootTable _ => DotError.fail (DotError.HtmlError, "<IMG/> after <TABLE>"))
+                          | _ => DotError.fail (DotError.HtmlError, "<IMG/> not allowed here")
+                        end
+                    | _ => DotError.fail (DotError.HtmlError, "unknown void tag <" ^ name ^ ">")
+                  end
                 else if selfClose then
                   DotError.fail (DotError.HtmlError, "non-void tag <" ^ name ^ "/> cannot be self-closing")
                 else if name = "TABLE" then
@@ -641,8 +712,8 @@ struct
                     case stack of
                       [] =>
                         (case rootRes of
-                           NONE => step (rest, newStack, rootRes)
-                         | SOME _ => DotError.fail (DotError.HtmlError, "unexpected <TABLE> after content"))
+                           RootNone => step (rest, newStack, rootRes)
+                         | _ => DotError.fail (DotError.HtmlError, "unexpected <TABLE> after content"))
                     | FTd (_, NONE, revAcc) :: _ =>
                         if List.all (fn Text t => isAllWhitespace t | _ => false) revAcc then
                           step (rest, newStack, rootRes)
@@ -680,7 +751,7 @@ struct
                          case stack of
                            [] =>
                              (case rootRes of
-                                SOME (Table _) => DotError.fail (DotError.HtmlError, "inline tag after <TABLE>")
+                                RootTable _ => DotError.fail (DotError.HtmlError, "inline tag after <TABLE>")
                               | _ => step (rest, newStack, rootRes))
                          | FInline _ :: _ => step (rest, newStack, rootRes)
                          | FTd (_, NONE, _) :: _ => step (rest, newStack, rootRes)
@@ -698,7 +769,7 @@ struct
                        let val tbl = TableNode {attrs = ta, rows = List.rev revRows}
                        in
                          case up of
-                           [] => step (rest, [], SOME (Table tbl))
+                           [] => step (rest, [], RootTable tbl)
                          | FTd (tda, NONE, _) :: up2 =>
                              step (rest, FTd (tda, SOME (CellTable tbl), []) :: up2, rootRes)
                          | _ => DotError.fail (DotError.HtmlError, "internal stack error closing </TABLE>")
@@ -742,9 +813,9 @@ struct
                          case up of
                            [] =>
                              (case rootRes of
-                                NONE => step (rest, [], SOME (Inline [node]))
-                              | SOME (Inline xs) => step (rest, [], SOME (Inline (xs @ [node])))
-                              | SOME (Table _) => DotError.fail (DotError.HtmlError, "unexpected inline end"))
+                                RootNone => step (rest, [], RootInline [node])
+                              | RootInline revXs => step (rest, [], RootInline (node :: revXs))
+                              | RootTable _ => DotError.fail (DotError.HtmlError, "unexpected inline end"))
                          | FInline (k2, acc2) :: up2 =>
                              step (rest, FInline (k2, node :: acc2) :: up2, rootRes)
                          | FTd (tda, NONE, acc2) :: up2 =>
@@ -752,7 +823,7 @@ struct
                          | _ => DotError.fail (DotError.HtmlError, "internal stack error closing inline tag")
                        end)
     in
-      step (0, [], NONE)
+      step (0, [], RootNone)
     end
 
   fun parse s = parseWithLimits DotLimits.defaultLimits s
@@ -812,8 +883,10 @@ struct
                CharBuf.pushString (buf, "=\""); CharBuf.pushString (buf, escapeXmlText v);
                CharBuf.pushChar (buf, #"\""))
           | opt (_, NONE) = ()
-        fun optInt (k, SOME v) = opt (k, SOME (Int.toString v))
+        fun optInt (k, SOME v) = opt (k, SOME (fmtInt v))
           | optInt (_, NONE) = ()
+        fun optBool (k, SOME b) = opt (k, SOME (if b then "TRUE" else "FALSE"))
+          | optBool (_, NONE) = ()
       in
         opt ("ALIGN", Option.map alignToStr (#align ta));
         opt ("BALIGN", Option.map alignToStr (#balign ta));
@@ -823,10 +896,21 @@ struct
         optInt ("CELLPADDING", #cellpadding ta);
         optInt ("CELLSPACING", #cellspacing ta);
         opt ("COLOR", #color ta);
+        opt ("COLUMNS", #columns ta);
+        optBool ("FIXEDSIZE", #fixedsize ta);
+        optInt ("GRADIENTANGLE", #gradientangle ta);
+        optInt ("HEIGHT", #height ta);
+        opt ("HREF", #href ta);
+        opt ("ID", #id ta);
         opt ("PORT", #port ta);
+        opt ("ROWS", #rows ta);
         opt ("SIDES", #sides ta);
         opt ("STYLE", #style ta);
-        opt ("VALIGN", Option.map valignToStr (#valign ta))
+        opt ("TARGET", #target ta);
+        opt ("TITLE", #title ta);
+        opt ("TOOLTIP", #tooltip ta);
+        opt ("VALIGN", Option.map valignToStr (#valign ta));
+        optInt ("WIDTH", #width ta)
       end
 
   fun formatTdAttrs (buf, tda : td_attrs) =
@@ -838,20 +922,33 @@ struct
                CharBuf.pushString (buf, "=\""); CharBuf.pushString (buf, escapeXmlText v);
                CharBuf.pushChar (buf, #"\""))
           | opt (_, NONE) = ()
-        fun optInt (k, SOME v) = opt (k, SOME (Int.toString v))
+        fun optInt (k, SOME v) = opt (k, SOME (fmtInt v))
           | optInt (_, NONE) = ()
+        fun optBool (k, SOME b) = opt (k, SOME (if b then "TRUE" else "FALSE"))
+          | optBool (_, NONE) = ()
       in
         opt ("ALIGN", Option.map alignToStr (#align tda));
         opt ("BALIGN", Option.map alignToStr (#balign tda));
         opt ("BGCOLOR", #bgcolor tda);
         optInt ("BORDER", #border tda);
+        optInt ("CELLPADDING", #cellpadding tda);
+        optInt ("CELLSPACING", #cellspacing tda);
         opt ("COLOR", #color tda);
         if #colspan tda > 1 then optInt ("COLSPAN", SOME (#colspan tda)) else ();
+        optBool ("FIXEDSIZE", #fixedsize tda);
+        optInt ("GRADIENTANGLE", #gradientangle tda);
+        optInt ("HEIGHT", #height tda);
+        opt ("HREF", #href tda);
+        opt ("ID", #id tda);
         opt ("PORT", #port tda);
         if #rowspan tda > 1 then optInt ("ROWSPAN", SOME (#rowspan tda)) else ();
         opt ("SIDES", #sides tda);
         opt ("STYLE", #style tda);
-        opt ("VALIGN", Option.map valignToStr (#valign tda))
+        opt ("TARGET", #target tda);
+        opt ("TITLE", #title tda);
+        opt ("TOOLTIP", #tooltip tda);
+        opt ("VALIGN", Option.map valignToStr (#valign tda));
+        optInt ("WIDTH", #width tda)
       end
 
   fun formatFontAttrs (buf, fs : font_spec) =
@@ -864,7 +961,7 @@ struct
          SOME f => (CharBuf.pushString (buf, " FACE=\""); CharBuf.pushString (buf, escapeXmlText f); CharBuf.pushChar (buf, #"\""))
        | NONE => ();
        case #pointSize fs of
-         SOME p => (CharBuf.pushString (buf, " POINT-SIZE=\""); CharBuf.pushString (buf, Real.toString p); CharBuf.pushChar (buf, #"\""))
+         SOME p => (CharBuf.pushString (buf, " POINT-SIZE=\""); CharBuf.pushString (buf, fmtReal p); CharBuf.pushChar (buf, #"\""))
        | NONE => ())
 
   datatype emit_work =
@@ -977,20 +1074,22 @@ struct
                  | Img _ => loop (WInlines xs :: rest))
             | WTable (TableNode {rows, ...}) =>
                 let
+                  val trRows = List.filter (fn Hr => false | Tr _ => true) rows
                   fun interRows [] = []
                     | interRows [r] = [WRow r]
                     | interRows (r :: rs) = WRow r :: WStr "\n" :: interRows rs
                 in
-                  loop (interRows rows @ rest)
+                  loop (interRows trRows @ rest)
                 end
             | WRow Hr => loop rest
             | WRow (Tr {cells, ...}) =>
                 let
+                  val tdCells = List.filter (fn Vr => false | TdCell _ => true) cells
                   fun interCells [] = []
                     | interCells [c] = [WTrItem c]
                     | interCells (c :: cs) = WTrItem c :: WStr " " :: interCells cs
                 in
-                  loop (interCells cells @ rest)
+                  loop (interCells tdCells @ rest)
                 end
             | WTrItem Vr => loop rest
             | WTrItem (TdCell (Td {content, ...})) =>

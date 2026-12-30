@@ -277,6 +277,31 @@ struct
     else
       metaRef := !metaRef + n
 
+  fun checkStructuralTagLimit (tag : int, valCount : int, totalBytes : int,
+                               structRef : int ref, maxStructBytes : int, off : int) : unit =
+    let
+      val () =
+        if tag = tagColorMap then
+          if totalBytes > 3 * 65536 * 2 then
+            fail (ELimitExceeded, SOME off, "TIFF ColorMap tag exceeds maximum size")
+          else ()
+        else if tag = tagStripOffsets orelse tag = tagStripByteCounts
+                orelse tag = tagTileOffsets orelse tag = tagTileByteCounts then
+          ()
+        else if tag = tagBitsPerSample orelse tag = tagSampleFormat orelse tag = tagExtraSamples then
+          if valCount > 4096 then
+            fail (ELimitExceeded, SOME off, "TIFF per-sample structural tag exceeds 4096 samples")
+          else ()
+        else if totalBytes > 1024 then
+          fail (ELimitExceeded, SOME off, "TIFF scalar structural tag exceeds size limit")
+        else ()
+    in
+      if totalBytes > maxStructBytes - !structRef then
+        fail (ELimitExceeded, SOME off, "TIFF structural tag bytes exceed safety limit")
+      else
+        structRef := !structRef + totalBytes
+    end
+
   fun parseSingleIfd {
         order : byte_order,
         bigTiff : bool,
@@ -285,11 +310,13 @@ struct
         ifdOff : int,
         visitedRef : IntSet.set ref,
         metaBytesRef : int ref,
+        structBytesRef : int ref,
         maxMetadataBytes : int,
         countAllAsMeta : bool
       } : parsed_ifd * int option =
     let
       val len = Word8Vector.length bytes
+      val maxStructBytes = Int.max (maxMetadataBytes, 8 * 1024 * 1024)
       val () =
         if isVisited (!visitedRef, ifdOff) then
           fail (ECyclicIfd, SOME ifdOff, "cyclic IFD offset detected")
@@ -326,7 +353,7 @@ struct
           fail (ETruncatedData, SOME ifdOff, "truncated TIFF IFD directory")
         else ()
 
-      fun parseEntry (i : int, acc : raw_tag list) : raw_tag list =
+      fun parseEntry (i : int, seenTags : IntSet.set, acc : raw_tag list) : raw_tag list =
         if i >= count then List.rev acc
         else
           let
@@ -348,43 +375,72 @@ struct
               w64ToIntChecked (countW, SOME eOff, maxCnt, ELimitExceeded,
                                "TIFF tag element count overflows addressable byte length")
             val totalBytes = valCount * es
-            val () =
-              if countAllAsMeta orelse not (isStructuralTag tag) then
-                accountMeta (metaBytesRef, maxMetadataBytes, totalBytes, eOff)
-              else ()
-            (* Critical Big-Endian inline rule: inline values <= inlineCap bytes are ALWAYS
-               left-aligned starting at valSlotOff in both 'II' and 'MM' containers. *)
-            val payload =
-              if totalBytes <= inlineCap then
-                sliceBytes (bytes, valSlotOff, totalBytes)
-              else
-                let
-                  val offW =
-                    if bigTiff then u64w (order, bytes, valSlotOff)
-                    else w32ToW64 (u32w (order, bytes, valSlotOff))
-                  val valOff =
-                    w64ToIntChecked (offW, SOME valSlotOff, maxIntVal, EInvalidIfd,
-                                     "TIFF tag data offset exceeds addressable range")
-                  val () =
-                    if valOff < headerSize then
-                      fail (EInvalidIfd, SOME valSlotOff, "TIFF tag data offset points inside header")
-                    else if valOff >= len orelse totalBytes > len - valOff then
-                      fail (ETruncatedData, SOME valOff, "TIFF out-of-line tag payload truncated")
-                    else ()
-                in
-                  sliceBytes (bytes, valOff, totalBytes)
-                end
-            val rt : raw_tag = {
-              tag = tag,
-              fieldType = fieldType,
-              count = valCount,
-              bytes = payload
-            }
+            val isDup = IntSet.member (seenTags, tag)
           in
-            parseEntry (i + 1, rt :: acc)
+            if isDup then
+              let
+                (* Still validate out-of-line bounds without allocating duplicate payloads *)
+                val () =
+                  if totalBytes > inlineCap then
+                    let
+                      val offW =
+                        if bigTiff then u64w (order, bytes, valSlotOff)
+                        else w32ToW64 (u32w (order, bytes, valSlotOff))
+                      val valOff =
+                        w64ToIntChecked (offW, SOME valSlotOff, maxIntVal, EInvalidIfd,
+                                         "TIFF tag data offset exceeds addressable range")
+                    in
+                      if valOff < headerSize then
+                        fail (EInvalidIfd, SOME valSlotOff, "TIFF tag data offset points inside header")
+                      else if valOff >= len orelse totalBytes > len - valOff then
+                        fail (ETruncatedData, SOME valOff, "TIFF out-of-line tag payload truncated")
+                      else ()
+                    end
+                  else ()
+              in
+                parseEntry (i + 1, seenTags, acc)
+              end
+            else
+              let
+                val () =
+                  if countAllAsMeta orelse not (isStructuralTag tag) then
+                    accountMeta (metaBytesRef, maxMetadataBytes, totalBytes, eOff)
+                  else
+                    checkStructuralTagLimit (tag, valCount, totalBytes, structBytesRef, maxStructBytes, eOff)
+                (* Critical Big-Endian inline rule: inline values <= inlineCap bytes are ALWAYS
+                   left-aligned starting at valSlotOff in both 'II' and 'MM' containers. *)
+                val payload =
+                  if totalBytes <= inlineCap then
+                    sliceBytes (bytes, valSlotOff, totalBytes)
+                  else
+                    let
+                      val offW =
+                        if bigTiff then u64w (order, bytes, valSlotOff)
+                        else w32ToW64 (u32w (order, bytes, valSlotOff))
+                      val valOff =
+                        w64ToIntChecked (offW, SOME valSlotOff, maxIntVal, EInvalidIfd,
+                                         "TIFF tag data offset exceeds addressable range")
+                      val () =
+                        if valOff < headerSize then
+                          fail (EInvalidIfd, SOME valSlotOff, "TIFF tag data offset points inside header")
+                        else if valOff >= len orelse totalBytes > len - valOff then
+                          fail (ETruncatedData, SOME valOff, "TIFF out-of-line tag payload truncated")
+                        else ()
+                    in
+                      sliceBytes (bytes, valOff, totalBytes)
+                    end
+                val rt : raw_tag = {
+                  tag = tag,
+                  fieldType = fieldType,
+                  count = valCount,
+                  bytes = payload
+                }
+              in
+                parseEntry (i + 1, IntSet.add (seenTags, tag), rt :: acc)
+              end
           end
 
-      val tags = parseEntry (0, [])
+      val tags = parseEntry (0, IntSet.empty, [])
       val nextPos = entriesStart + count * entrySize
       val nextW =
         if bigTiff then u64w (order, bytes, nextPos)
@@ -425,6 +481,7 @@ struct
       val {order, bigTiff, headerSize, firstIfdOff} = parseHeader bytes
       val visitedRef = ref IntSet.empty
       val metaBytesRef = ref 0
+      val structBytesRef = ref 0
 
       fun walk (ifdOff, pageCount, acc) =
         let
@@ -440,6 +497,7 @@ struct
             ifdOff = ifdOff,
             visitedRef = visitedRef,
             metaBytesRef = metaBytesRef,
+            structBytesRef = structBytesRef,
             maxMetadataBytes = maxMetadataBytes,
             countAllAsMeta = false
           }
@@ -479,6 +537,7 @@ struct
       val {order, bigTiff, headerSize, firstIfdOff} = parseHeader bytes
       val visitedRef = ref IntSet.empty
       val metaBytesRef = ref 0
+      val structBytesRef = ref 0
       val (ifd, nextOpt) = parseSingleIfd {
         order = order,
         bigTiff = bigTiff,
@@ -487,6 +546,7 @@ struct
         ifdOff = firstIfdOff,
         visitedRef = visitedRef,
         metaBytesRef = metaBytesRef,
+        structBytesRef = structBytesRef,
         maxMetadataBytes = maxMetadataBytes,
         countAllAsMeta = false
       }
@@ -620,10 +680,12 @@ struct
         ifdOff : IntInf.int,
         visitedRef : IntInf.int list ref,
         metaBytesRef : int ref,
+        structBytesRef : int ref,
         maxMetadataBytes : int,
         countAllAsMeta : bool
       } : parsed_ifd_inf * IntInf.int option =
     let
+      val maxStructBytes = Int.max (maxMetadataBytes, 8 * 1024 * 1024)
       val () =
         if List.exists (fn p => p = ifdOff) (!visitedRef) then
           fail (ECyclicIfd, NONE, "cyclic IFD offset detected")
@@ -653,7 +715,7 @@ struct
           fail (ETruncatedData, NONE, "truncated TIFF IFD directory")
         else ()
       val dirVec = readSourceExact (src, entriesOff, entriesBytes, "truncated TIFF IFD directory")
-      fun parseEntry (i : int, acc : raw_tag list) : raw_tag list =
+      fun parseEntry (i : int, seenTags : IntSet.set, acc : raw_tag list) : raw_tag list =
         if i >= count then List.rev acc
         else
           let
@@ -673,31 +735,57 @@ struct
               w64ToIntChecked (countW, NONE, maxCnt, ELimitExceeded,
                                "TIFF tag element count overflows addressable byte length")
             val totalBytes = valCount * es
-            val () =
-              if countAllAsMeta orelse not (isStructuralTag tag) then
-                accountMeta (metaBytesRef, maxMetadataBytes, totalBytes, 0)
-              else ()
-            val payload =
-              if totalBytes <= inlineCap then
-                sliceBytes (dirVec, valSlotOff, totalBytes)
-              else
-                let
-                  val valOff =
-                    if bigTiff then w64ToInf (u64w (order, dirVec, valSlotOff))
-                    else w32ToInf (u32w (order, dirVec, valSlotOff))
-                  val () =
-                    if valOff < IntInf.fromInt headerSize then
-                      fail (EInvalidIfd, NONE, "TIFF tag data offset points inside header")
-                    else if valOff >= fileSize orelse IntInf.fromInt totalBytes > fileSize - valOff then
-                      fail (ETruncatedData, NONE, "TIFF out-of-line tag payload truncated")
-                    else ()
-                in
-                  readSourceExact (src, valOff, totalBytes, "TIFF out-of-line tag payload truncated")
-                end
+            val isDup = IntSet.member (seenTags, tag)
           in
-            parseEntry (i + 1, {tag = tag, fieldType = fieldType, count = valCount, bytes = payload} :: acc)
+            if isDup then
+              let
+                val () =
+                  if totalBytes > inlineCap then
+                    let
+                      val valOff =
+                        if bigTiff then w64ToInf (u64w (order, dirVec, valSlotOff))
+                        else w32ToInf (u32w (order, dirVec, valSlotOff))
+                    in
+                      if valOff < IntInf.fromInt headerSize then
+                        fail (EInvalidIfd, NONE, "TIFF tag data offset points inside header")
+                      else if valOff >= fileSize orelse IntInf.fromInt totalBytes > fileSize - valOff then
+                        fail (ETruncatedData, NONE, "TIFF out-of-line tag payload truncated")
+                      else ()
+                    end
+                  else ()
+              in
+                parseEntry (i + 1, seenTags, acc)
+              end
+            else
+              let
+                val () =
+                  if countAllAsMeta orelse not (isStructuralTag tag) then
+                    accountMeta (metaBytesRef, maxMetadataBytes, totalBytes, 0)
+                  else
+                    checkStructuralTagLimit (tag, valCount, totalBytes, structBytesRef, maxStructBytes, 0)
+                val payload =
+                  if totalBytes <= inlineCap then
+                    sliceBytes (dirVec, valSlotOff, totalBytes)
+                  else
+                    let
+                      val valOff =
+                        if bigTiff then w64ToInf (u64w (order, dirVec, valSlotOff))
+                        else w32ToInf (u32w (order, dirVec, valSlotOff))
+                      val () =
+                        if valOff < IntInf.fromInt headerSize then
+                          fail (EInvalidIfd, NONE, "TIFF tag data offset points inside header")
+                        else if valOff >= fileSize orelse IntInf.fromInt totalBytes > fileSize - valOff then
+                          fail (ETruncatedData, NONE, "TIFF out-of-line tag payload truncated")
+                        else ()
+                    in
+                      readSourceExact (src, valOff, totalBytes, "TIFF out-of-line tag payload truncated")
+                    end
+              in
+                parseEntry (i + 1, IntSet.add (seenTags, tag),
+                            {tag = tag, fieldType = fieldType, count = valCount, bytes = payload} :: acc)
+              end
           end
-      val tags = parseEntry (0, [])
+      val tags = parseEntry (0, IntSet.empty, [])
       val nextPos = count * entrySize
       val nextOff =
         if bigTiff then w64ToInf (u64w (order, dirVec, nextPos))
@@ -719,7 +807,8 @@ struct
         bigTiff : bool,
         headerSize : int,
         fileSize : IntInf.int,
-        ifds : parsed_ifd_inf vector
+        ifds : parsed_ifd_inf vector,
+        visited : IntInf.int list
       } =
     let
       val () =
@@ -729,6 +818,7 @@ struct
       val {order, bigTiff, headerSize, firstIfdOff, fileSize} = parseHeaderFromSource src
       val visitedRef = ref []
       val metaBytesRef = ref 0
+      val structBytesRef = ref 0
       fun walk (ifdOff, pageCount, acc) =
         let
           val () =
@@ -739,6 +829,7 @@ struct
             order = order, bigTiff = bigTiff, headerSize = headerSize,
             fileSize = fileSize, src = src, ifdOff = ifdOff,
             visitedRef = visitedRef, metaBytesRef = metaBytesRef,
+            structBytesRef = structBytesRef,
             maxMetadataBytes = maxMetadataBytes, countAllAsMeta = false
           }
         in
@@ -750,13 +841,15 @@ struct
               else
                 walk (nOff, pageCount + 1, ifd :: acc)
         end
+      val ifds = walk (firstIfdOff, 0, [])
     in
       {
         order = order,
         bigTiff = bigTiff,
         headerSize = headerSize,
         fileSize = fileSize,
-        ifds = walk (firstIfdOff, 0, [])
+        ifds = ifds,
+        visited = !visitedRef
       }
     end
 
@@ -962,23 +1055,28 @@ struct
         metaBytesRef : int ref,
         maxMetadataBytes : int
       } : Exif.t option =
-    parseExifCore {
-      order = order,
-      headerSize = headerSize,
-      fileSize = IntInf.fromInt (Word8Vector.length bytes),
-      mainTags = mainTags,
-      parseSub = fn off =>
-        let
-          val (subIfd, _) = parseSingleIfd {
-            order = order, bigTiff = bigTiff, headerSize = headerSize,
-            bytes = bytes, ifdOff = IntInf.toInt off, visitedRef = visitedRef,
-            metaBytesRef = metaBytesRef, maxMetadataBytes = maxMetadataBytes,
-            countAllAsMeta = true
-          }
-        in
-          #tags subIfd
-        end
-    }
+    let
+      val structBytesRef = ref 0
+    in
+      parseExifCore {
+        order = order,
+        headerSize = headerSize,
+        fileSize = IntInf.fromInt (Word8Vector.length bytes),
+        mainTags = mainTags,
+        parseSub = fn off =>
+          let
+            val (subIfd, _) = parseSingleIfd {
+              order = order, bigTiff = bigTiff, headerSize = headerSize,
+              bytes = bytes, ifdOff = IntInf.toInt off, visitedRef = visitedRef,
+              metaBytesRef = metaBytesRef, structBytesRef = structBytesRef,
+              maxMetadataBytes = maxMetadataBytes,
+              countAllAsMeta = true
+            }
+          in
+            #tags subIfd
+          end
+      }
+    end
 
   fun parseExifFromSource {
         order : byte_order,
@@ -987,11 +1085,13 @@ struct
         fileSize : IntInf.int,
         src : ByteSource.source,
         mainTags : raw_tag list,
+        visited : IntInf.int list,
         maxMetadataBytes : int
       } : Exif.t option =
     let
-      val visitedRef = ref []
+      val visitedRef = ref visited
       val metaBytesRef = ref 0
+      val structBytesRef = ref 0
     in
       parseExifCore {
         order = order,
@@ -1004,6 +1104,7 @@ struct
               order = order, bigTiff = bigTiff, headerSize = headerSize,
               fileSize = fileSize, src = src, ifdOff = off,
               visitedRef = visitedRef, metaBytesRef = metaBytesRef,
+              structBytesRef = structBytesRef,
               maxMetadataBytes = maxMetadataBytes, countAllAsMeta = true
             }
           in
@@ -1138,7 +1239,8 @@ struct
          fail (EInvalidIfd, NONE,
                "unsupported TIFF fieldType " ^ Int.toString fieldType ^ " for container format")
      | SOME es =>
-         if count < 0 orelse Word8Vector.length bytes <> count * es then
+         if count < 0 orelse count > maxIntVal div es
+            orelse Word8Vector.length bytes <> count * es then
            fail (EInvalidIfd, NONE,
                  "raw_tag payload length does not match count * element size for tag "
                  ^ Int.toString tag)
@@ -1271,10 +1373,13 @@ struct
                 fun placeChunks ([], cOff, offsRev) = (cOff, List.rev offsRev)
                   | placeChunks (ch :: cs, cOff, offsRev) =
                       let
-                        val aOff = align2 cOff
                         val chLen = Word8Vector.length ch
                       in
-                        placeChunks (cs, aOff + chLen, aOff :: offsRev)
+                        if chLen = 0 then
+                          placeChunks (cs, cOff, 0 :: offsRev)
+                        else
+                          let val aOff = align2 cOff
+                          in placeChunks (cs, aOff + chLen, aOff :: offsRev) end
                       end
                 val (pageEnd, chunkOffs) = placeChunks (chunks, chunksStart, [])
 
@@ -1362,6 +1467,12 @@ struct
         Word8Array.vector arr
       end
 
+  fun checkedClassicU32 (x : IntInf.int) : Word32.word =
+    if IntInf.< (x, 0) orelse IntInf.>= (x, two32Inf) then
+      fail (ELimitExceeded, NONE, "Classic TIFF exceeds 4 GiB offset limit (enable bigTiff = true)")
+    else
+      Word32.fromLargeInt x
+
   fun makeOffsetInfTag (order : byte_order, bigTiff : bool, tag : int, vals : IntInf.int list) : raw_tag =
     if bigTiff then
       let
@@ -1379,7 +1490,7 @@ struct
         val arr = Word8Array.array (n * 4, 0w0)
         fun go (_, []) = ()
           | go (k, x :: xs) =
-              (writeU32w (order, arr, k * 4, Word32.fromLargeInt x);
+              (writeU32w (order, arr, k * 4, checkedClassicU32 x);
                go (k + 1, xs))
       in
         go (0, vals);
@@ -1396,7 +1507,7 @@ struct
     else
       let val arr = Word8Array.array (4, 0w0)
       in
-        writeU32w (order, arr, 0, Word32.fromLargeInt off);
+        writeU32w (order, arr, 0, checkedClassicU32 off);
         {tag = tag, fieldType = 4, count = 1, bytes = Word8Array.vector arr}
       end
 
@@ -1456,7 +1567,7 @@ struct
                 let val absOff = baseOff + IntInf.fromInt cursor
                 in
                   if bigTiff then writeU64w (order, arr, valSlot, infToW64 absOff)
-                  else writeU32w (order, arr, valSlot, Word32.fromLargeInt absOff);
+                  else writeU32w (order, arr, valSlot, checkedClassicU32 absOff);
                   Word8Array.copyVec {src = bytes, dst = arr, di = cursor};
                   writeEntries (rest, eOff + entrySize, cursor + align2 bl)
                 end
@@ -1464,7 +1575,7 @@ struct
     in
       writeEntries (sorted, entriesStart, dataStart);
       if bigTiff then writeU64w (order, arr, nextPos, infToW64 nextIfdOff)
-      else writeU32w (order, arr, nextPos, Word32.fromLargeInt nextIfdOff);
+      else writeU32w (order, arr, nextPos, checkedClassicU32 nextIfdOff);
       Word8Array.vector arr
     end
 end

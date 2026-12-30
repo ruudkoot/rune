@@ -30,8 +30,18 @@ struct
       val vHello = fromHex "425a6831314159265359173b37d10000039980600010001664d0902000228c069368400000af6d624e7df84e03a2ee48a70a1202e766fa20"
       val vRle = fromHex "425a6831314159265359184983c2000002d100c000002038000008200030c002a44f49b72510974425f4b3986fc5dc914e1424061260f080"
       val vBanana = fromHex "425a6835314159265359d79c4efc00014511004000340120005066802950f538a4652322e116523291d458a47c5dc914e142435e713bf0"
+      (* Real libbz2 block with blockRandomized=1 (exercises 512-entry rNums XOR table at indices 617, 1337) *)
+      val vRand = fromHex "425a68313141592653599043585480000186003ffffff020007050000064c8135528006800c9a33c0b513593613693713793813893913993a13227527627727827927a27b27c7dc0b04fc4cc99c9a49fc5dc914e14242410d61500"
+      val expRand = Word8Vector.tabulate (700, fn i => Word8.fromInt (65 + (i mod 26)))
       val expRle = Byte.stringToBytes ("aaaa" ^ repeatStr (255, "b") ^ repeatStr (300, "c") ^ repeatStr (200, "ab"))
       val expBanana = Byte.stringToBytes (repeatStr (50, "banana bandana banana "))
+      (* Verify 1-byte streaming on randomized block too *)
+      val randInf = Bzip2.newInflater {maxOutput = SOME (IntInf.fromInt 10000), multiStream = false}
+      val randAcc = ref ([] : Word8Vector.vector list)
+      val () = Word8Vector.appi (fn (i, _) =>
+        let val {out, ...} = Bzip2.inflateChunk (randInf, Word8VectorSlice.slice (vRand, i, SOME 1))
+        in if Word8Vector.length out > 0 then randAcc := out :: !randAcc else () end) vRand
+      val () = Bzip2.finishInflate randInf
     in
       check ("isBzip2 true on valid", Bzip2.isBzip2 vHello);
       check ("isBzip2 false on BZh0", not (Bzip2.isBzip2 (Byte.stringToBytes "BZh0")));
@@ -40,6 +50,8 @@ struct
       check ("libbz2 hello vector", Bzip2.decompress vHello = Byte.stringToBytes "hello bzip2 world!");
       check ("libbz2 RLE runs vector", Bzip2.decompress vRle = expRle);
       check ("libbz2 banana vector", Bzip2.decompress vBanana = expBanana);
+      check ("libbz2 randomized=1 vector one-shot", Bzip2.decompress vRand = expRand);
+      check ("libbz2 randomized=1 vector 1-byte streaming", Word8Vector.concat (List.rev (!randAcc)) = expRand);
       check ("concatenated multi-stream decode",
         Bzip2.decompress (Word8Vector.concat [vHello, vEmpty, vHello])
         = Byte.stringToBytes "hello bzip2 world!hello bzip2 world!")
@@ -113,11 +125,27 @@ struct
           end
       val endPos = feed 0
       val () = Bzip2.finishInflate inf
+      (* Multi-stream 1-byte incremental streaming across 3 concatenated members *)
+      val m1 = Bzip2.compress 1 (Byte.stringToBytes "first-bz2-member ")
+      val m2 = Bzip2.compress 1 (Byte.stringToBytes "")
+      val m3 = Bzip2.compress 1 (Byte.stringToBytes "third-bz2-member!")
+      val multi = Word8Vector.concat [m1, m2, m3]
+      val minf = Bzip2.newInflater {maxOutput = SOME (IntInf.fromInt 10000), multiStream = true}
+      val mAcc = ref ([] : Word8Vector.vector list)
+      val () = Word8Vector.appi (fn (i, _) =>
+        let val {out, ...} = Bzip2.inflateChunk (minf, Word8VectorSlice.slice (multi, i, SOME 1))
+        in if Word8Vector.length out > 0 then mAcc := out :: !mAcc else () end) multi
+      val () = Bzip2.finishInflate minf
+      val mSt = Bzip2.inflaterStats minf
     in
       check ("streaming deflate -> inflate matches",
         Word8Vector.concat (List.rev (!acc)) = payload);
       check ("streaming inflate exact consumed with trailer",
-        endPos = Word8Vector.length comp)
+        endPos = Word8Vector.length comp);
+      check ("multi-stream 1-byte incremental decode",
+        Word8Vector.concat (List.rev (!mAcc)) = Byte.stringToBytes "first-bz2-member third-bz2-member!");
+      check ("multi-stream inflaterStats",
+        #finished mSt andalso #totalIn mSt = IntInf.fromInt (Word8Vector.length multi))
     end
 
   fun testSecurityAndErrors () =
@@ -129,8 +157,20 @@ struct
       val badCombinedCrc = flipByte (valid, n - 2)
       val badHeader = flipByte (valid, 0)
       val trunc = Word8VectorSlice.vector (Word8VectorSlice.slice (valid, 0, SOME (n - 4)))
+      val latchInf = Bzip2.newInflater {maxOutput = SOME (IntInf.fromInt 4096), multiStream = false}
+      val latch1 =
+        (ignore (Bzip2.inflateChunk (latchInf, Word8VectorSlice.full badHeader)); false)
+        handle Deflate.CompressError {code = "BZIP2-HEADER", ...} => true | _ => false
+      val latch2 =
+        (ignore (Bzip2.inflateChunk (latchInf, Word8VectorSlice.full valid)); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val latch3 =
+        (Bzip2.finishInflate latchInf; false)
+        handle Deflate.CompressError _ => true | _ => false
     in
       check ("512 KiB zero bomb compresses tightly (< 1 KiB)", Word8Vector.length bomb < 1024);
+      check ("streaming inflater latches error across subsequent calls",
+        latch1 andalso latch2 andalso latch3);
       Expect.raises ("bzip2 bomb rejected by OUTPUT-LIMIT",
         fn Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true | _ => false,
         fn () => ignore (Bzip2.decompressWithLimit (SOME (IntInf.fromInt 4096)) bomb));

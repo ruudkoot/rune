@@ -246,10 +246,14 @@ struct
             | MmcUnknown (c, data) => (pByte c; ByteBuf.pushBytes (b, data)));
            ByteBuf.toVector b)
       | MtsSingleNote {realtime, deviceId, program, changes} =>
-          (pByte (if realtime then 0x7F else 0x7E); pByte deviceId; pByte 0x08; pByte 0x02;
-           pByte program; pByte (length changes);
-           List.app (fn (k, {semitone, fraction}) => (pByte k; pByte semitone; p14MsbFirst fraction)) changes;
-           ByteBuf.toVector b)
+          let
+            val chs = if length changes > 127 then List.take (changes, 127) else changes
+          in
+            pByte (if realtime then 0x7F else 0x7E); pByte deviceId; pByte 0x08; pByte 0x02;
+            pByte program; pByte (length chs);
+            List.app (fn (k, {semitone, fraction}) => (pByte k; pByte semitone; p14MsbFirst fraction)) chs;
+            ByteBuf.toVector b
+          end
       | MtsBulkDump {deviceId, program, name, entries} =>
           let
             val () = (pByte 0x7E; pByte deviceId; pByte 0x08; pByte 0x01; pByte program)
@@ -310,11 +314,14 @@ struct
     in 440.0 * Math.pow (2.0, (semi - 69.0) / 12.0) end
 
   fun hzToMtsEntry (hz : real) : mts_entry =
-    if hz <= 0.0 then {semitone = 0, fraction = 0}
+    if not (Real.isFinite hz) orelse hz <= 0.0 then {semitone = 0, fraction = 0}
     else
       let
         val exact = 69.0 + 12.0 * (Math.ln (hz / 440.0) / Math.ln 2.0)
-        val clamped = Real.max (0.0, Real.min (127.9999, exact))
+        val maxSemi = 127.0 + 16383.0 / 16384.0
+        val clamped =
+          if not (Real.isFinite exact) then 0.0
+          else Real.max (0.0, Real.min (maxSemi, exact))
         val semi = Real.floor clamped
         val frac = Int.max (0, Int.min (16383, Real.round ((clamped - Real.fromInt semi) * 16384.0)))
       in {semitone = semi, fraction = frac} end
@@ -331,7 +338,7 @@ struct
         val bit = Word.toInt (Word.<< (0w1, Word.fromInt msgType))
         val mask' = Word.toInt (Word.orb (Word.fromInt mask, Word.fromInt bit))
       in
-        if mask' = 0xFF andalso msgType = 7 then
+        if mask' = 0xFF andalso (msgType = 7 orelse msgType = 0) then
           let
             val p = fn i => Vector.sub (pieces', i)
             val frames = p 0 + p 1 * 16

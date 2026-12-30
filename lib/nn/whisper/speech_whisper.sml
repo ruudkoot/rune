@@ -88,9 +88,15 @@ struct
     noSpeech : int option,
     noTimestamps : int option,
     timestampBegin : int option,
+    blankToken : int option,
     langIds : (string * int) list,
     specialSet : unit IntTable.table,
-    timestampVals : real IntTable.table
+    timestampVals : real IntTable.table,
+    isTimestamp : bool vector,
+    tsValues : real vector,
+    isSuppressedSpecial : bool vector,
+    hasTimestamps : bool,
+    tsIds : (int * real) list
   }
 
   type model = {
@@ -154,8 +160,9 @@ struct
   fun toNnLimits (lim : SpeechLimits.t) : NnLimits.t =
     let
       val mbInt = clampInt31 (#maxModelBytes lim)
-      val maxEnt = Int.max (#maxTensors lim, Int.min (mbInt, Int.max (4096, #maxTensors lim * 16)))
-      val maxArr = Int.min (mbInt, Int.max (65536, mbInt))
+      val ent16 = clampInt31 (IntInf.* (IntInf.fromInt (#maxTensors lim), IntInf.fromInt 16))
+      val maxEnt = Int.max (#maxTensors lim, Int.min (mbInt, Int.max (4096, ent16)))
+      val maxArr = mbInt
     in
       {
         maxProtoDepth = 32,
@@ -216,6 +223,14 @@ struct
     "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue"
   ]
 
+  val whisperLangSet : unit StringTable.table =
+    let
+      val tbl = StringTable.new 256
+      val () = List.app (fn code => StringTable.insert (tbl, code, ())) whisperLangCodes
+    in
+      tbl
+    end
+
   fun parseWhisperSpecialContent (tok : string) : string option =
     let val n = String.size tok
     in
@@ -227,12 +242,22 @@ struct
   fun parseTimestampTag (inner : string) : real option =
     let
       val n = String.size inner
-      fun isTsChar c = Char.isDigit c orelse c = #"."
-      fun validChars i =
-        if i >= n then true
-        else isTsChar (String.sub (inner, i)) andalso validChars (i + 1)
+      fun scan (i : int, dots : int, beforeDot : int, afterDot : int) : bool =
+        if i >= n then
+          dots = 1 andalso beforeDot >= 1 andalso afterDot >= 1
+        else
+          let val c = String.sub (inner, i)
+          in
+            if c = #"." then
+              if dots = 0 then scan (i + 1, 1, beforeDot, afterDot)
+              else false
+            else if Char.isDigit c then
+              if dots = 0 then scan (i + 1, dots, beforeDot + 1, afterDot)
+              else scan (i + 1, dots, beforeDot, afterDot + 1)
+            else false
+          end
     in
-      if n >= 3 andalso CharVector.exists (fn c => c = #".") inner andalso validChars 0 then
+      if n >= 3 andalso scan (0, 0, 0, 0) then
         case Real.fromString inner of
           SOME t =>
             if Real.isFinite t andalso t >= 0.0 andalso t <= 30.0001 then SOME t
@@ -242,31 +267,47 @@ struct
     end
 
   fun isLangCode (s : string) : bool =
-    List.exists (fn code => code = s) whisperLangCodes
+    StringTable.member (whisperLangSet, s)
 
   fun indexSpecialTokens (vocab : string vector) : int StringTable.table * special_ids =
     let
       val n = Vector.length vocab
-      val tokToId = StringTable.new (Int.max (16, n * 2))
+      val tokCap = clampInt31 (IntInf.max (IntInf.fromInt 16, IntInf.* (IntInf.fromInt n, IntInf.fromInt 2)))
+      val tokToId = StringTable.new tokCap
       val specialSet = IntTable.new 64
       val timestampVals = IntTable.new 64
-      val eotRef = ref NONE
-      val sotRef = ref NONE
-      val transRef = ref NONE
-      val translRef = ref NONE
-      val noSpRef = ref NONE
-      val noTsRef = ref NONE
-      val tsBegRef = ref NONE
+      val isTsArr = Array.array (n, false)
+      val tsValArr = Array.array (n, ~1.0)
+      val isSuppArr = Array.array (n, false)
+      val eotRef = ref (NONE : int option)
+      val sotRef = ref (NONE : int option)
+      val transRef = ref (NONE : int option)
+      val translRef = ref (NONE : int option)
+      val noSpRef = ref (NONE : int option)
+      val noTsRef = ref (NONE : int option)
+      val tsBegRef = ref (NONE : int option)
+      val blankRef = ref (NONE : int option)
       val langAcc = ref ([] : (string * int) list)
+      val tsIdsAcc = ref ([] : (int * real) list)
+
+      fun setFirst (r : int option ref, i : int) : unit =
+        case !r of
+          NONE => r := SOME i
+        | SOME _ => ()
 
       fun scan i =
         if i >= n then ()
         else
           let
             val tok = Vector.sub (vocab, i)
+            val isFirstTok = not (StringTable.member (tokToId, tok))
             val () =
-              if not (StringTable.member (tokToId, tok)) then
+              if isFirstTok then
                 StringTable.insert (tokToId, tok, i)
+              else ()
+            val () =
+              if tok = " " orelse tok = "\196\160" then
+                setFirst (blankRef, i)
               else ()
             val () =
               case parseWhisperSpecialContent tok of
@@ -274,27 +315,47 @@ struct
               | SOME inner =>
                   (IntTable.insert (specialSet, i, ());
                    case inner of
-                     "endoftext" => eotRef := SOME i
-                   | "startoftranscript" => sotRef := SOME i
-                   | "transcribe" => transRef := SOME i
-                   | "translate" => translRef := SOME i
-                   | "nospeech" => noSpRef := SOME i
-                   | "notimestamps" => noTsRef := SOME i
+                     "endoftext" =>
+                       (case !eotRef of
+                          NONE => eotRef := SOME i
+                        | SOME _ => Array.update (isSuppArr, i, true))
+                   | "startoftranscript" =>
+                       (setFirst (sotRef, i); Array.update (isSuppArr, i, true))
+                   | "transcribe" =>
+                       (setFirst (transRef, i); Array.update (isSuppArr, i, true))
+                   | "translate" =>
+                       (setFirst (translRef, i); Array.update (isSuppArr, i, true))
+                   | "nospeech" =>
+                       (setFirst (noSpRef, i); Array.update (isSuppArr, i, true))
+                   | "notimestamps" =>
+                       (setFirst (noTsRef, i); Array.update (isSuppArr, i, true))
                    | _ =>
                        (case parseTimestampTag inner of
                           SOME ts =>
                             (IntTable.insert (timestampVals, i, ts);
+                             Array.update (isTsArr, i, true);
+                             Array.update (tsValArr, i, ts);
+                             tsIdsAcc := (i, ts) :: !tsIdsAcc;
                              if not (Option.isSome (!tsBegRef)) andalso Real.abs ts < 1.0e~6 then
                                tsBegRef := SOME i
                              else ())
                         | NONE =>
-                            if isLangCode inner then
-                              langAcc := (inner, i) :: !langAcc
-                            else ()))
+                            (Array.update (isSuppArr, i, true);
+                             if isFirstTok andalso isLangCode inner then
+                               langAcc := (inner, i) :: !langAcc
+                             else ())))
           in
             scan (i + 1)
           end
       val () = scan 0
+      val tsIdsList = List.rev (!tsIdsAcc)
+      val tsBegFinal =
+        case !tsBegRef of
+          SOME id => SOME id
+        | NONE =>
+            (case tsIdsList of
+               (id, _) :: _ => SOME id
+             | [] => NONE)
     in
       (tokToId, {
         eot = !eotRef,
@@ -303,10 +364,16 @@ struct
         translate = !translRef,
         noSpeech = !noSpRef,
         noTimestamps = !noTsRef,
-        timestampBegin = !tsBegRef,
+        timestampBegin = tsBegFinal,
+        blankToken = !blankRef,
         langIds = List.rev (!langAcc),
         specialSet = specialSet,
-        timestampVals = timestampVals
+        timestampVals = timestampVals,
+        isTimestamp = Array.vector isTsArr,
+        tsValues = Array.vector tsValArr,
+        isSuppressedSpecial = Array.vector isSuppArr,
+        hasTimestamps = not (null tsIdsList),
+        tsIds = tsIdsList
       })
     end
 
@@ -317,7 +384,12 @@ struct
   fun buildWhisperSinusoids (length : int, channels : int) : Real32.real Tensor.t =
     let
       val half = channels div 2
-      val out = Word8Array.array (length * channels * 4, 0w0)
+      val totalBytesInf = IntInf.* (IntInf.fromInt length, IntInf.* (IntInf.fromInt channels, IntInf.fromInt 4))
+      val totalBytes =
+        if IntInf.< (totalBytesInf, IntInf.fromInt 0) orelse IntInf.> (totalBytesInf, IntInf.fromInt maxInt31) then
+          failModel "encoder positional embedding size exceeds addressable range"
+        else IntInf.toInt totalBytesInf
+      val out = Word8Array.array (totalBytes, 0w0)
       val logScale =
         if half <= 1 then 0.0
         else Math.ln 10000.0 / Real.fromInt (half - 1)
@@ -380,6 +452,17 @@ struct
     case findTensorOpt (tbl, names) of
       SOME t => ensureShape (hd names, shape, t)
     | NONE => Tensor.zeros TensorDtype.f32 shape
+
+  fun getOrZeroBias1d (tbl : Real32.real Tensor.t StringTable.table, names : string list, d : int) : Real32.real Tensor.t =
+    case findTensorOpt (tbl, names) of
+      NONE => Tensor.zeros TensorDtype.f32 [d]
+    | SOME t =>
+        let val shp = Tensor.shape t
+        in
+          if shp = [d] then Tensor.contiguous t
+          else if shp = [d, 1] orelse shp = [1, d] then Tensor.reshape (Tensor.contiguous t, [d])
+          else ensureShape (hd names, [d], t)
+        end
 
   fun getOrOnes (tbl : Real32.real Tensor.t StringTable.table, names : string list, shape : int list) : Real32.real Tensor.t =
     case findTensorOpt (tbl, names) of
@@ -526,9 +609,9 @@ struct
     in
       {
         conv1Weight = getOrZero (tbl, ["model.encoder.conv1.weight", "encoder.conv1.weight"], [dEnc, nMels, 3]),
-        conv1Bias = getOrZero (tbl, ["model.encoder.conv1.bias", "encoder.conv1.bias"], [dEnc]),
+        conv1Bias = getOrZeroBias1d (tbl, ["model.encoder.conv1.bias", "encoder.conv1.bias"], dEnc),
         conv2Weight = getOrZero (tbl, ["model.encoder.conv2.weight", "encoder.conv2.weight"], [dEnc, dEnc, 3]),
-        conv2Bias = getOrZero (tbl, ["model.encoder.conv2.bias", "encoder.conv2.bias"], [dEnc]),
+        conv2Bias = getOrZeroBias1d (tbl, ["model.encoder.conv2.bias", "encoder.conv2.bias"], dEnc),
         encPosEmb = encPosEmb,
         encLayers = encLayers,
         encLnPost = resolveLn (tbl,
@@ -548,7 +631,7 @@ struct
       }
     end
 
-  fun validateConfig (cfg : config) : unit =
+  fun validateConfigBasic (cfg : config) : unit =
     let
       fun pos (lbl, v) = if v <= 0 then failModel ("Whisper config " ^ lbl ^ " must be > 0") else ()
     in
@@ -569,20 +652,84 @@ struct
       else ()
     end
 
+  fun validateConfig (cfg : config) : unit =
+    let
+      val () = validateConfigBasic cfg
+      val maxIdxInf = IntInf.fromInt maxInt31
+      fun checkIdx (lbl, v) =
+        if IntInf.> (v, maxIdxInf) then
+          failModel ("Whisper config " ^ lbl ^ " exceeds 31-bit address limit")
+        else ()
+      val iMels = IntInf.fromInt (#nMels cfg)
+      val iACtx = IntInf.fromInt (#nAudioCtx cfg)
+      val iASt = IntInf.fromInt (#nAudioState cfg)
+      val iTCtx = IntInf.fromInt (#nTextCtx cfg)
+      val iTSt = IntInf.fromInt (#nTextState cfg)
+      val iVoc = IntInf.fromInt (#nVocab cfg)
+      val i2 = IntInf.fromInt 2
+      val i3 = IntInf.fromInt 3
+      val i4 = IntInf.fromInt 4
+    in
+      checkIdx ("2 * nAudioCtx", IntInf.* (i2, iACtx));
+      checkIdx ("4 * nAudioState", IntInf.* (i4, iASt));
+      checkIdx ("4 * nTextState", IntInf.* (i4, iTSt));
+      checkIdx ("nAudioCtx * nAudioState * 4", IntInf.* (iACtx, IntInf.* (iASt, i4)));
+      checkIdx ("nAudioState * nMels * 3 * 4", IntInf.* (iASt, IntInf.* (iMels, IntInf.* (i3, i4))));
+      checkIdx ("4 * nAudioState^2 * 4", IntInf.* (i4, IntInf.* (iASt, IntInf.* (iASt, i4))));
+      checkIdx ("4 * nTextState^2 * 4", IntInf.* (i4, IntInf.* (iTSt, IntInf.* (iTSt, i4))));
+      checkIdx ("nVocab * nTextState * 4", IntInf.* (iVoc, IntInf.* (iTSt, i4)));
+      checkIdx ("nTextCtx * nTextState * 4", IntInf.* (iTCtx, IntInf.* (iTSt, i4)));
+      checkIdx ("nTextState * nAudioState * 4", IntInf.* (iTSt, IntInf.* (iASt, i4)))
+    end
+
   fun checkConfigMemCap (lim : SpeechLimits.t, cfg : config) : unit =
     let
+      val () = validateConfigBasic cfg
       val cap = #maxModelBytes lim
-      fun mulCheck (lbl, a, b) =
-        let val p = IntInf.* (IntInf.fromInt a, IntInf.fromInt b)
-        in
-          if IntInf.> (p, cap) then
-            failLimit ("Whisper config " ^ lbl ^ " exceeds maxModelBytes")
-          else ()
-        end
+      val () = SpeechLimits.checkCap ("encoderLayers", #maxTensors lim, #nAudioLayer cfg)
+      val () = SpeechLimits.checkCap ("decoderLayers", #maxTensors lim, #nTextLayer cfg)
+      val dEnc = IntInf.fromInt (#nAudioState cfg)
+      val dDec = IntInf.fromInt (#nTextState cfg)
+      val nMels = IntInf.fromInt (#nMels cfg)
+      val nAudioCtx = IntInf.fromInt (#nAudioCtx cfg)
+      val nTextCtx = IntInf.fromInt (#nTextCtx cfg)
+      val nVocab = IntInf.fromInt (#nVocab cfg)
+      val nEncL = IntInf.fromInt (#nAudioLayer cfg)
+      val nDecL = IntInf.fromInt (#nTextLayer cfg)
+      val i2 = IntInf.fromInt 2
+      val i3 = IntInf.fromInt 3
+      val i4 = IntInf.fromInt 4
+      val i6 = IntInf.fromInt 6
+      val i12 = IntInf.fromInt 12
+      val i14 = IntInf.fromInt 14
+
+      val conv1Elems = IntInf.+ (IntInf.* (dEnc, IntInf.* (nMels, i3)), dEnc)
+      val conv2Elems = IntInf.+ (IntInf.* (dEnc, IntInf.* (dEnc, i3)), dEnc)
+      val encPosElems = IntInf.* (nAudioCtx, dEnc)
+      val encLayerElems = IntInf.+ (IntInf.* (i12, IntInf.* (dEnc, dEnc)), IntInf.* (i4, dEnc))
+      val decTokElems = IntInf.* (nVocab, dDec)
+      val decPosElems = IntInf.* (nTextCtx, dDec)
+      val decLayerElems =
+        IntInf.+ (
+          IntInf.+ (IntInf.* (i14, IntInf.* (dDec, dDec)), IntInf.* (i2, IntInf.* (dDec, dEnc))),
+          IntInf.* (i6, dDec))
+      val lnExtraElems = IntInf.+ (IntInf.* (i2, dEnc), IntInf.* (i2, dDec))
+      val totalElems =
+        IntInf.+ (
+          IntInf.+ (IntInf.+ (conv1Elems, conv2Elems), encPosElems),
+          IntInf.+ (
+            IntInf.+ (IntInf.* (nEncL, encLayerElems), lnExtraElems),
+            IntInf.+ (IntInf.+ (decTokElems, decPosElems), IntInf.* (nDecL, decLayerElems))))
+      val totalWeightBytes = IntInf.* (totalElems, i4)
+      val kvCacheBytes = IntInf.* (IntInf.* (i2, nDecL), IntInf.* (IntInf.* (nTextCtx, dDec), i4))
     in
-      mulCheck ("nVocab * nTextState", #nVocab cfg, #nTextState cfg);
-      mulCheck ("nAudioCtx * nAudioState", #nAudioCtx cfg, #nAudioState cfg);
-      mulCheck ("nTextCtx * nTextState", #nTextCtx cfg, #nTextState cfg)
+      if IntInf.> (totalWeightBytes, cap) then
+        failLimit ("Whisper config resolved weights (" ^ IntInf.toString totalWeightBytes
+                   ^ " bytes) exceed maxModelBytes (" ^ IntInf.toString cap ^ ")")
+      else if IntInf.> (kvCacheBytes, cap) then
+        failLimit ("Whisper config KV cache (" ^ IntInf.toString kvCacheBytes
+                   ^ " bytes) exceed maxModelBytes (" ^ IntInf.toString cap ^ ")")
+      else ()
     end
 
   fun buildModelFromParts (cfg : config, vocab : string vector, tokOpt : Tokenizer.t option,
@@ -640,9 +787,9 @@ struct
 
   (* ---- Config Inference & Vocab Helpers ---- *)
 
-  fun inferConfigFromGgufAndTensors (hdrOpt : Gguf.header option,
-                                      tensors : (string * Real32.real Tensor.t) list,
-                                      vocabLen : int) : config =
+  fun inferConfigFromShapes (hdrOpt : Gguf.header option,
+                             tensorShapes : (string * int list) list,
+                             vocabLen : int) : config =
     let
       fun findMetaInt (keys : string list, default : int) : int =
         case hdrOpt of
@@ -651,38 +798,68 @@ struct
             let
               fun loop [] = default
                 | loop (k :: ks) =
-                    case Gguf.getIntInf hdr k of
-                      SOME v =>
-                        if IntInf.<= (v, IntInf.fromInt 0) then
-                          failModel ("GGUF metadata " ^ k ^ " must be positive")
-                        else if IntInf.> (v, IntInf.fromInt 1000000) then
-                          failLimit ("GGUF metadata " ^ k ^ " exceeds limit")
-                        else
-                          IntInf.toInt v
-                    | NONE => loop ks
+                    case Gguf.findMetadata hdr k of
+                      NONE => loop ks
+                    | SOME _ =>
+                        (case Gguf.getIntInf hdr k of
+                           SOME v =>
+                             if IntInf.<= (v, IntInf.fromInt 0) then
+                               failModel ("GGUF metadata " ^ k ^ " must be positive")
+                             else if IntInf.> (v, IntInf.fromInt 1000000) then
+                               failLimit ("GGUF metadata " ^ k ^ " exceeds limit")
+                             else
+                               IntInf.toInt v
+                         | NONE => failModel ("GGUF metadata " ^ k ^ " must be an integer"))
             in
               loop keys
             end
+
+      val shapeTbl = StringTable.new (Int.max (32, List.length tensorShapes * 2 + 16))
+      val () = List.app (fn (tn, shp) =>
+        if not (StringTable.member (shapeTbl, tn)) then
+          StringTable.insert (shapeTbl, tn, shp)
+        else ()) tensorShapes
 
       fun findTensorShape (names : string list) : int list option =
         case names of
           [] => NONE
         | n :: ns =>
-            (case List.find (fn (tn, _) => tn = n) tensors of
-               SOME (_, t) => SOME (Tensor.shape t)
+            (case StringTable.find (shapeTbl, n) of
+               SOME shp => SOME shp
              | NONE => findTensorShape ns)
+
+      fun parseLeadingLayerIdx (s : string, start : int) : int option =
+        let
+          val len = String.size s
+          fun scan (i, acc, digits) =
+            if i >= len then NONE
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #"." then
+                  if digits > 0 then SOME acc else NONE
+                else if Char.isDigit c then
+                  if digits >= 6 then NONE
+                  else scan (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"), digits + 1)
+                else NONE
+              end
+        in
+          scan (start, 0, 0)
+        end
 
       fun countLayers (prefixes : string list) : int =
         let
+          val seen = IntTable.new 32
+          val () =
+            List.app (fn (tn, _) =>
+              List.app (fn p =>
+                if String.isPrefix p tn then
+                  case parseLeadingLayerIdx (tn, String.size p) of
+                    SOME idx => IntTable.insert (seen, idx, ())
+                  | NONE => ()
+                else ()) prefixes) tensorShapes
           fun loop idx =
-            let
-              val sIdx = Int.toString idx
-              val found =
-                List.exists (fn (tn, _) =>
-                  List.exists (fn p => String.isPrefix (p ^ sIdx ^ ".") tn) prefixes) tensors
-            in
-              if found then loop (idx + 1) else idx
-            end
+            if IntTable.member (seen, idx) then loop (idx + 1) else idx
         in
           loop 0
         end
@@ -699,20 +876,29 @@ struct
         ])
         orelse hasWhisperMeta
 
+      val (inferredVocab, inferredDecStateOpt) =
+        case findTensorShape ["model.decoder.embed_tokens.weight", "decoder.token_embedding.weight", "decoder.embed_tokens.weight"] of
+          SOME [v, d] => (v, SOME d)
+        | _ => (if vocabLen > 0 then vocabLen else if hasWhisperHint then 51865 else 4, NONE)
+
       val (inferredState, inferredMels) =
         case findTensorShape ["model.encoder.conv1.weight", "encoder.conv1.weight"] of
           SOME [d, m, _] => (d, m)
-        | _ => if hasWhisperHint then (384, 80) else (4, 80)
+        | _ =>
+            (case inferredDecStateOpt of
+               SOME d => (d, 80)
+             | NONE => if hasWhisperHint then (384, 80) else (4, 80))
+
+      val inferredDecState = Option.getOpt (inferredDecStateOpt, inferredState)
 
       val inferredAudioCtx =
-        case findTensorShape ["model.encoder.embed_positions.weight", "encoder.positional_embedding"] of
+        case findTensorShape [
+               "model.encoder.embed_positions.weight",
+               "encoder.positional_embedding",
+               "encoder.embed_positions.weight"
+             ] of
           SOME [ctx, _] => ctx
         | _ => if hasWhisperHint then 1500 else 2
-
-      val (inferredVocab, inferredDecState) =
-        case findTensorShape ["model.decoder.embed_tokens.weight", "decoder.token_embedding.weight", "decoder.embed_tokens.weight"] of
-          SOME [v, d] => (v, d)
-        | _ => (if vocabLen > 0 then vocabLen else if hasWhisperHint then 51865 else 4, inferredState)
 
       val inferredTextCtx =
         case findTensorShape ["model.decoder.embed_positions.weight", "decoder.positional_embedding", "decoder.embed_positions.weight"] of
@@ -776,8 +962,13 @@ struct
               else "<extra" ^ Int.toString i ^ ">")
           end
         else
-          Vector.tabulate (nVocab, fn i => List.nth (vocabList, i))
+          Vector.fromList (List.take (vocabList, nVocab))
       end
+
+  fun shapeElemsInf (dims : int list) : IntInf.int =
+    List.foldl (fn (d, acc) =>
+      if d < 0 then failModel "tensor has negative dimension"
+      else IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) dims
 
   (* ---- GGUF v2/v3 (via Gguf + GgufQuant) & Legacy GGML Reader ---- *)
 
@@ -786,6 +977,22 @@ struct
       val nnLim = toNnLimits lim
       val hdr = mapNnExn (fn () => Gguf.inspectSource nnLim src)
       val () = SpeechLimits.checkCap ("tensors", #maxTensors lim, List.length (#tensors hdr))
+      val _ =
+        List.foldl (fn (info : Gguf.tensor_info, accBytes) =>
+          let
+            val elems = shapeElemsInf (#dims info)
+            val f32Bytes = IntInf.* (elems, IntInf.fromInt 4)
+            val next = IntInf.+ (accBytes, f32Bytes)
+            val () = SpeechLimits.checkCapInf ("totalTensorF32Bytes", #maxModelBytes lim, next)
+          in
+            next
+          end) (IntInf.fromInt 0) (#tensors hdr)
+      val tensorShapes =
+        List.map (fn (info : Gguf.tensor_info) =>
+          (#name info, if null (#dims info) then [1] else #dims info)) (#tensors hdr)
+      val vocabList = Option.getOpt (Gguf.getStringArray hdr "tokenizer.ggml.tokens", [])
+      val cfg = inferConfigFromShapes (SOME hdr, tensorShapes, List.length vocabList)
+      val () = checkConfigMemCap (lim, cfg)
       val loadedTensors =
         List.map (fn (info : Gguf.tensor_info) =>
           let
@@ -794,9 +1001,6 @@ struct
           in
             (#name info, tSized)
           end) (#tensors hdr)
-      val vocabList = Option.getOpt (Gguf.getStringArray hdr "tokenizer.ggml.tokens", [])
-      val cfg = inferConfigFromGgufAndTensors (SOME hdr, loadedTensors, List.length vocabList)
-      val () = checkConfigMemCap (lim, cfg)
       val vocab = fitVocabVec (vocabList, #nVocab cfg)
     in
       buildModelFromParts (cfg, vocab, NONE, loadedTensors)
@@ -839,7 +1043,22 @@ struct
       val (nTextHead, p8) = readI32 (p7, "n_text_head")
       val (nTextLayer, p9) = readI32 (p8, "n_text_layer")
       val (nMels, p10) = readI32 (p9, "n_mels")
-      val (_, p11) = readI32 (p10, "ftype")
+      val () = ensureAvail (p10, 4, "ftype")
+      val p11 = p10 + 4
+
+      val cfg : config = {
+        nMels = nMels,
+        nAudioCtx = nAudioCtx,
+        nAudioState = nAudioState,
+        nAudioHead = nAudioHead,
+        nAudioLayer = nAudioLayer,
+        nTextCtx = nTextCtx,
+        nTextState = nTextState,
+        nTextHead = nTextHead,
+        nTextLayer = nTextLayer,
+        nVocab = nVocab
+      }
+      val () = checkConfigMemCap (lim, cfg)
 
       (* Mel filters section *)
       val (nMelFilt, p12) = readI32 (p11, "filters.n_mel")
@@ -852,6 +1071,10 @@ struct
       (* Vocab section *)
       val (nVocabToks, p15) = readI32 (p14, "vocab token count")
       val () = SpeechLimits.checkCapInf ("ggmlVocabTokens", #maxModelBytes lim, IntInf.fromInt nVocabToks)
+      val () =
+        if IntInf.> (IntInf.* (IntInf.fromInt nVocabToks, IntInf.fromInt 4), IntInf.fromInt (totalLen - p15)) then
+          failModel "truncated GGML payload while reading vocab tokens"
+        else ()
       fun readToks (i, p, acc) =
         if i >= nVocabToks then (List.rev acc, p)
         else
@@ -864,8 +1087,9 @@ struct
           end
       val (tokList, posTensors) = readToks (0, p15, [])
 
-      val maxElemsInf = #maxModelBytes lim
-      fun readTensors (count, p, acc) =
+      val maxBytesInf = #maxModelBytes lim
+      val totalLenInf = IntInf.fromInt totalLen
+      fun readTensors (count, p, accF32Bytes, acc) =
         if p >= totalLen then List.rev acc
         else
           let
@@ -887,24 +1111,35 @@ struct
                   val () = if dimVal <= 0 then failModel "GGML tensor dim must be > 0" else ()
                   val prod' = IntInf.* (prodInf, IntInf.fromInt dimVal)
                   val () =
-                    if IntInf.> (prod', maxElemsInf) then
+                    if IntInf.> (prod', maxBytesInf) then
                       failLimit "GGML tensor element count exceeds maxModelBytes"
                     else ()
                 in
                   readDims (d + 1, pd', dimVal :: revDims, prod')
                 end
             val (cOrderShape, pd, prodInf) = readDims (0, pc, [], IntInf.fromInt 1)
+            val f32BytesInf = IntInf.* (prodInf, IntInf.fromInt 4)
+            val nextF32Bytes = IntInf.+ (accF32Bytes, f32BytesInf)
+            val () = SpeechLimits.checkCapInf ("totalTensorF32Bytes", maxBytesInf, nextF32Bytes)
             val () = ensureAvail (pd, nameLen, "tensor name")
             val tName = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, pd, SOME nameLen)))
             val pe = pd + nameLen
-            val dataOff = if alignData then ((pe + 31) div 32) * 32 else pe
-            val numElems = IntInf.toInt prodInf
+            val dataOffInf =
+              if alignData then
+                IntInf.* (IntInf.div (IntInf.+ (IntInf.fromInt pe, IntInf.fromInt 31), IntInf.fromInt 32), IntInf.fromInt 32)
+              else IntInf.fromInt pe
             val () =
-              if numElems mod blockSz <> 0 then
+              if IntInf.> (dataOffInf, totalLenInf) then
+                failModel ("truncated GGML payload while aligning tensor '" ^ tName ^ "'")
+              else ()
+            val dataOff = IntInf.toInt dataOffInf
+            val numElems = safeIntInfBound ("GGML tensor element count", maxBytesInf, prodInf)
+            val () =
+              if IntInf.mod (prodInf, IntInf.fromInt blockSz) <> IntInf.fromInt 0 then
                 failQuant ("GGML tensor '" ^ tName ^ "' element count not divisible by block size")
               else ()
             val nBlocks = IntInf.div (prodInf, IntInf.fromInt blockSz)
-            val byteSize = safeIntInfBound ("tensor byte size", #maxModelBytes lim, IntInf.* (nBlocks, IntInf.fromInt typeSz))
+            val byteSize = safeIntInfBound ("tensor byte size", maxBytesInf, IntInf.* (nBlocks, IntInf.fromInt typeSz))
             val () = ensureAvail (dataOff, byteSize, "tensor '" ^ tName ^ "' data")
             val sliceBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, dataOff, SOME byteSize))
             val flatTensor = mapNnExn (fn () =>
@@ -913,23 +1148,10 @@ struct
               if cOrderShape = [numElems] then flatTensor
               else Tensor.reshape (flatTensor, cOrderShape)
           in
-            readTensors (count + 1, dataOff + byteSize, (tName, t) :: acc)
+            readTensors (count + 1, dataOff + byteSize, nextF32Bytes, (tName, t) :: acc)
           end
 
-      val loadedTensors = readTensors (0, posTensors, [])
-      val cfg : config = {
-        nMels = nMels,
-        nAudioCtx = nAudioCtx,
-        nAudioState = nAudioState,
-        nAudioHead = nAudioHead,
-        nAudioLayer = nAudioLayer,
-        nTextCtx = nTextCtx,
-        nTextState = nTextState,
-        nTextHead = nTextHead,
-        nTextLayer = nTextLayer,
-        nVocab = nVocab
-      }
-      val () = checkConfigMemCap (lim, cfg)
+      val loadedTensors = readTensors (0, posTensors, IntInf.fromInt 0, [])
       val tokVec = fitVocabVec (tokList, nVocab)
     in
       buildModelFromParts (cfg, tokVec, NONE, loadedTensors)
@@ -972,6 +1194,8 @@ struct
                failLimit (label ^ " file exceeds maxModelBytes: " ^ path)
            | IO.Io {name, ...} =>
                failModel ("failed to read " ^ label ^ " file: " ^ name)
+           | OS.SysErr (msg, _) =>
+               failModel ("failed to read " ^ label ^ " file: " ^ msg)
     end
 
   fun readBoundedText (lim : SpeechLimits.t, label : string, path : string) : string =
@@ -983,6 +1207,8 @@ struct
                failLimit (label ^ " file exceeds maxModelBytes: " ^ path)
            | IO.Io {name, ...} =>
                failModel ("failed to read " ^ label ^ " file: " ^ name)
+           | OS.SysErr (msg, _) =>
+               failModel ("failed to read " ^ label ^ " file: " ^ msg)
     end
 
   fun loadGgufFileWithLimits (lim : SpeechLimits.t) (path : string) : model =
@@ -991,6 +1217,7 @@ struct
       val src =
         ByteSource.fromFile path
         handle IO.Io {name, ...} => failModel ("failed to read GGUF file: " ^ name)
+             | OS.SysErr (msg, _) => failModel ("failed to read GGUF file: " ^ msg)
       val fileSize = ByteSource.size src
       val maxBytesInf = #maxModelBytes lim
       val () =
@@ -1003,7 +1230,9 @@ struct
         else ()
       val magicBytes =
         ByteSource.readExact (src, IntInf.fromInt 0, 4)
-        handle ex => (ByteSource.close src; raise ex)
+        handle IO.Io {name, ...} => (ByteSource.close src; failModel ("failed to read GGUF header: " ^ name))
+             | OS.SysErr (msg, _) => (ByteSource.close src; failModel ("failed to read GGUF header: " ^ msg))
+             | ex => (ByteSource.close src; raise ex)
       val magic = Byte.bytesToString magicBytes
     in
       if magic = "GGUF" then
@@ -1035,6 +1264,53 @@ struct
       val () = SpeechLimits.checkCapInf ("tokenizerJsonBytes", #maxModelBytes lim, IntInf.fromInt (String.size tokenizerJson))
       val mbInt = clampInt31 (#maxModelBytes lim)
 
+      val cfgVal =
+        Json.parse configJson
+        handle JsonPos.JsonError {message, ...} =>
+          failModel ("invalid config.json: " ^ message)
+      val () =
+        case cfgVal of
+          Json.Object _ => ()
+        | _ => failModel "invalid config.json: expected top-level JSON object"
+
+      fun cfgInt (keys : string list, default : int) : int =
+        case keys of
+          [] => default
+        | k :: ks =>
+            (case Json.getField (k, cfgVal) of
+               NONE => cfgInt (ks, default)
+             | SOME Json.Null => cfgInt (ks, default)
+             | SOME jv =>
+                 (case Json.toIntInf jv of
+                    SOME v =>
+                      if IntInf.<= (v, IntInf.fromInt 0) then
+                        failModel ("config.json " ^ k ^ " must be > 0")
+                      else if IntInf.> (v, IntInf.fromInt maxInt31) then
+                        failLimit ("config.json " ^ k ^ " exceeds limit")
+                      else
+                        IntInf.toInt v
+                  | NONE => failModel ("config.json " ^ k ^ " must be an integer")))
+
+      val nLim : NlpLimits.t = {
+        maxInputBytes = mbInt,
+        maxTokens = #maxDecodeTokens lim,
+        maxVocabSize = Int.min (mbInt, Int.max (65536, mbInt div 4)),
+        maxMerges = Int.min (mbInt, Int.max (65536, mbInt div 4)),
+        maxAffixRules = 1024,
+        maxCompoundDepth = 8,
+        maxSuggestions = 16,
+        maxChartLen = 128,
+        maxBeamWidth = #maxBeamWidth lim,
+        maxDecompressedBytes = mbInt
+      }
+
+      val tok =
+        Tokenizer.fromJsonString nLim tokenizerJson
+        handle NlpError.Error {category = NlpError.LimitExceeded, message, ...} =>
+                 failLimit ("tokenizer.json: " ^ message)
+             | NlpError.Error {message, ...} =>
+                 failModel ("tokenizer.json: " ^ message)
+
       val tLim : TensorLimits.t = {
         maxRank = 8,
         maxElements = #maxModelBytes lim,
@@ -1054,55 +1330,20 @@ struct
              | TensorError.Error {message, ...} =>
                  failModel ("safetensors: " ^ message)
 
-      val f32Tensors =
-        List.map (fn (name, dyn) =>
+      val () = SpeechLimits.checkCap ("tensors", #maxTensors lim, List.length (#tensors decoded))
+      val _ =
+        List.foldl (fn ((_, dyn), accBytes) =>
           let
-            val t =
-              case dyn of
-                DynTensor.F32 x => x
-              | DynTensor.F16 x => Tensor.cast TensorDtype.f32 x
-              | DynTensor.BF16 x => Tensor.cast TensorDtype.f32 x
-              | DynTensor.F64 x => Tensor.cast TensorDtype.f32 x
-              | _ => failQuant ("safetensors: unsupported weight dtype for '" ^ name ^ "'")
+            val elems = shapeElemsInf (DynTensor.shape dyn)
+            val next = IntInf.+ (accBytes, IntInf.* (elems, IntInf.fromInt 4))
+            val () = SpeechLimits.checkCapInf ("totalTensorF32Bytes", #maxModelBytes lim, next)
           in
-            (name, t)
-          end) (#tensors decoded)
+            next
+          end) (IntInf.fromInt 0) (#tensors decoded)
 
-      val cfgVal =
-        Json.parse configJson
-        handle JsonPos.JsonError {message, ...} =>
-          failModel ("invalid config.json: " ^ message)
-
-      fun cfgInt (keys : string list, default : int) : int =
-        case keys of
-          [] => default
-        | k :: ks =>
-            (case Option.mapPartial Json.toInt (Json.getField (k, cfgVal)) of
-               SOME v => if v > 0 then v else failModel ("config.json " ^ k ^ " must be > 0")
-             | NONE => cfgInt (ks, default))
-
-      val nLim : NlpLimits.t = {
-        maxInputBytes = mbInt,
-        maxTokens = #maxDecodeTokens lim,
-        maxVocabSize = Int.max (65536, mbInt div 4),
-        maxMerges = Int.max (65536, mbInt div 4),
-        maxAffixRules = 1024,
-        maxCompoundDepth = 8,
-        maxSuggestions = 16,
-        maxChartLen = 128,
-        maxBeamWidth = #maxBeamWidth lim,
-        maxDecompressedBytes = mbInt
-      }
-
-      val tok =
-        Tokenizer.fromJsonString nLim tokenizerJson
-        handle NlpError.Error {category = NlpError.LimitExceeded, message, ...} =>
-                 failLimit ("tokenizer.json: " ^ message)
-             | NlpError.Error {message, ...} =>
-                 failModel ("tokenizer.json: " ^ message)
-
+      val tensorShapes = List.map (fn (name, dyn) => (name, DynTensor.shape dyn)) (#tensors decoded)
       val tokVocabSz = Tokenizer.vocabSize tok
-      val baseCfg = inferConfigFromGgufAndTensors (NONE, f32Tensors, tokVocabSz)
+      val baseCfg = inferConfigFromShapes (NONE, tensorShapes, tokVocabSz)
       val cfg : config = {
         nMels = cfgInt (["num_mel_bins", "n_mels"], #nMels baseCfg),
         nAudioCtx = cfgInt (["max_source_positions", "n_audio_ctx"], #nAudioCtx baseCfg),
@@ -1116,6 +1357,20 @@ struct
         nVocab = cfgInt (["vocab_size", "n_vocab"], if tokVocabSz > 0 then tokVocabSz else #nVocab baseCfg)
       }
       val () = checkConfigMemCap (lim, cfg)
+
+      val f32Tensors =
+        List.map (fn (name, dyn) =>
+          let
+            val t =
+              case dyn of
+                DynTensor.F32 x => x
+              | DynTensor.F16 x => Tensor.cast TensorDtype.f32 x
+              | DynTensor.BF16 x => Tensor.cast TensorDtype.f32 x
+              | DynTensor.F64 x => Tensor.cast TensorDtype.f32 x
+              | _ => failQuant ("safetensors: unsupported weight dtype for '" ^ name ^ "'")
+          in
+            (name, t)
+          end) (#tensors decoded)
 
       val vocab =
         Vector.tabulate (#nVocab cfg, fn i =>
@@ -1141,7 +1396,7 @@ struct
 
   (* ---- Whisper Transformer Tensor Operations (delegated to NnOps + NnBackend) ---- *)
 
-  val zero32 = Real32.fromLarge IEEEReal.TO_NEAREST 0.0
+  val silenceMel32 = Real32.fromLarge IEEEReal.TO_NEAREST ~1.5
 
   fun geluF32 (x : Real32.real Tensor.t) : Real32.real Tensor.t =
     mapNnExn (fn () => NnOps.gelu {approximate = false} x)
@@ -1159,10 +1414,16 @@ struct
       NnOps.conv1d {stride = stride, padding = pad, dilation = 1, groups = 1} (x, w, SOME b))
 
   fun splitHeads (x : Real32.real Tensor.t, seqLen : int, nHead : int, dHead : int) : Real32.real Tensor.t =
-    Tensor.contiguous (Tensor.permute (Tensor.reshape (Tensor.contiguous x, [seqLen, nHead, dHead]), [1, 0, 2]))
+    if seqLen = 1 then
+      Tensor.reshape (Tensor.contiguous x, [nHead, 1, dHead])
+    else
+      Tensor.contiguous (Tensor.permute (Tensor.reshape (Tensor.contiguous x, [seqLen, nHead, dHead]), [1, 0, 2]))
 
   fun mergeHeads (x : Real32.real Tensor.t, seqLen : int, nHead : int, dHead : int) : Real32.real Tensor.t =
-    Tensor.reshape (Tensor.contiguous (Tensor.permute (x, [1, 0, 2])), [seqLen, nHead * dHead])
+    if seqLen = 1 then
+      Tensor.reshape (Tensor.contiguous x, [1, nHead * dHead])
+    else
+      Tensor.reshape (Tensor.contiguous (Tensor.permute (x, [1, 0, 2])), [seqLen, nHead * dHead])
 
   fun mhaForward (qHeads : Real32.real Tensor.t, kHeads : Real32.real Tensor.t, vHeads : Real32.real Tensor.t,
                   sq : int, _ : int, nHead : int, dHead : int,
@@ -1182,7 +1443,7 @@ struct
       val idxT = Tensor.fromList TensorDtype.i64 ([s], List.map Int64.fromInt indices)
     in
       NnOps.embedding {paddingIdx = NONE} (emb, idxT)
-      handle NnError.NnError {message, ...} => failDecode message
+      handle NnError.Error {message, ...} => failDecode message
     end
 
   (* ---- Whisper Encoder ---- *)
@@ -1202,7 +1463,7 @@ struct
         else if melFrames > targetMelFrames then
           Tensor.contiguous (Tensor.slice (mel, [Tensor.All, Tensor.Range {start = SOME 0, stop = SOME targetMelFrames, step = NONE}]))
         else
-          Tensor.padConstant {widths = [(0, 0), (0, targetMelFrames - melFrames)], value = zero32} mel
+          Tensor.padConstant {widths = [(0, 0), (0, targetMelFrames - melFrames)], value = silenceMel32} mel
 
       val c1 = geluF32 (conv1dF32 (melFit, #conv1Weight w, #conv1Bias w, 1, 1))
       val c2 = geluF32 (conv1dF32 (c1, #conv2Weight w, #conv2Bias w, 2, 1))
@@ -1327,7 +1588,7 @@ struct
             val kvNext = mapNnExn (fn () => LlmKvCache.append i (kNew, vNew) kvCur)
             val (kTot, vTot) = mapNnExn (fn () => LlmKvCache.getLayer i kvNext)
 
-            val selfCtx = mhaForward (qSelf, kTot, vTot, s, totalLen, nHead, dHead, true)
+            val selfCtx = mhaForward (qSelf, kTot, vTot, s, totalLen, nHead, dHead, s > 1)
             val x1 = Tensor.add (x, linearF32 (selfCtx, #out sa))
 
             val ca = #crossAttn layer
@@ -1363,75 +1624,248 @@ struct
 
   (* ---- Language Detection & Greedy/Beam Decoding ---- *)
 
-  fun logSoftmaxVec (logits : RealVector.vector, temperature : real) : RealVector.vector =
+  fun compareRealDesc (a : real, b : real) : order =
+    case (Real.isNan a, Real.isNan b) of
+      (true, true) => EQUAL
+    | (true, false) => GREATER
+    | (false, true) => LESS
+    | (false, false) =>
+        if a > b then LESS
+        else if a < b then GREATER
+        else EQUAL
+
+  datatype logit_scan =
+      ScanEmpty
+    | ScanPosInf of {firstIdx : int, count : int}
+    | ScanFinite of {bestIdx : int, maxVal : real}
+
+  fun scanLogits (logits : RealVector.vector) : logit_scan =
     let
       val n = RealVector.length logits
-      val invT = if temperature > 1.0e~6 then 1.0 / temperature else 1.0
-      fun findMax (i, mx) =
-        if i >= n then mx
-        else findMax (i + 1, Real.max (mx, RealVector.sub (logits, i) * invT))
-      val mx = findMax (1, RealVector.sub (logits, 0) * invT)
-      fun sumExp (i, acc) =
-        if i >= n then acc
-        else sumExp (i + 1, acc + Math.exp (RealVector.sub (logits, i) * invT - mx))
-      val lse = mx + Math.ln (sumExp (0, 0.0))
+      fun loop (i : int, bestIdx : int, maxVal : real, infIdx : int, infCnt : int) : logit_scan =
+        if i >= n then
+          if infCnt > 0 then ScanPosInf {firstIdx = infIdx, count = infCnt}
+          else if bestIdx >= 0 then ScanFinite {bestIdx = bestIdx, maxVal = maxVal}
+          else ScanEmpty
+        else
+          let val v = RealVector.sub (logits, i)
+          in
+            if Real.isNan v orelse Real.== (v, Real.negInf) then
+              loop (i + 1, bestIdx, maxVal, infIdx, infCnt)
+            else if Real.== (v, Real.posInf) then
+              loop (i + 1, bestIdx, maxVal, if infCnt = 0 then i else infIdx, infCnt + 1)
+            else if infCnt = 0 andalso (bestIdx < 0 orelse v > maxVal) then
+              loop (i + 1, i, v, infIdx, infCnt)
+            else
+              loop (i + 1, bestIdx, maxVal, infIdx, infCnt)
+          end
     in
-      RealVector.tabulate (n, fn i => RealVector.sub (logits, i) * invT - lse)
+      loop (0, ~1, Real.negInf, ~1, 0)
     end
 
-  fun argmaxWithProb (logits : RealVector.vector, temperature : real) : int * real * real =
+  fun scaleDiff (v : real, maxVal : real, temperature : real) : real =
+    let val diff = v - maxVal
+    in
+      if temperature <= 0.0 then diff
+      else if Real.== (diff, 0.0) then 0.0
+      else diff / temperature
+    end
+
+  fun logSoftmaxVecOpt (logits : RealVector.vector, temperature : real) : RealVector.vector option =
     let
       val n = RealVector.length logits
-      val invT = if temperature > 1.0e~6 then 1.0 / temperature else 1.0
-      fun scanMax (i, bestId, bestVal) =
-        if i >= n then (bestId, bestVal)
-        else
-          let val v = RealVector.sub (logits, i) * invT
-          in if v > bestVal then scanMax (i + 1, i, v) else scanMax (i + 1, bestId, bestVal) end
-      val (bestId, bestScaled) = scanMax (1, 0, RealVector.sub (logits, 0) * invT)
-      fun sumExp (i, acc) =
-        if i >= n then acc
-        else sumExp (i + 1, acc + Math.exp (RealVector.sub (logits, i) * invT - bestScaled))
-      val lse = bestScaled + Math.ln (sumExp (0, 0.0))
-      val logProb = bestScaled - lse
     in
-      (bestId, logProb, Math.exp logProb)
+      case scanLogits logits of
+        ScanEmpty => NONE
+      | ScanPosInf {count, ...} =>
+          let
+            val lpInf = ~(Math.ln (Real.fromInt count))
+          in
+            SOME (RealVector.tabulate (n, fn i =>
+              if Real.== (RealVector.sub (logits, i), Real.posInf) then lpInf
+              else Real.negInf))
+          end
+      | ScanFinite {maxVal, ...} =>
+          let
+            fun sumExp (i : int, acc : real) : real =
+              if i >= n then acc
+              else
+                let val v = RealVector.sub (logits, i)
+                in
+                  if Real.isNan v orelse Real.== (v, Real.negInf) then
+                    sumExp (i + 1, acc)
+                  else
+                    let val sc = scaleDiff (v, maxVal, temperature)
+                    in
+                      if Real.== (sc, Real.negInf) then sumExp (i + 1, acc)
+                      else sumExp (i + 1, acc + Math.exp sc)
+                    end
+                end
+            val logZ = Math.ln (sumExp (0, 0.0))
+          in
+            SOME (RealVector.tabulate (n, fn i =>
+              let val v = RealVector.sub (logits, i)
+              in
+                if Real.isNan v orelse Real.== (v, Real.negInf) then Real.negInf
+                else
+                  let val sc = scaleDiff (v, maxVal, temperature)
+                  in if Real.== (sc, Real.negInf) then Real.negInf else sc - logZ end
+              end))
+          end
+    end
+
+  fun argmaxWithProbOpt (logits : RealVector.vector, temperature : real) : (int * real * real) option =
+    let
+      val n = RealVector.length logits
+    in
+      case scanLogits logits of
+        ScanEmpty => NONE
+      | ScanPosInf {firstIdx, count} =>
+          let
+            val prob = 1.0 / Real.fromInt count
+            val lp = ~(Math.ln (Real.fromInt count))
+          in
+            SOME (firstIdx, lp, prob)
+          end
+      | ScanFinite {bestIdx, maxVal} =>
+          let
+            fun sumExp (i : int, acc : real) : real =
+              if i >= n then acc
+              else
+                let val v = RealVector.sub (logits, i)
+                in
+                  if Real.isNan v orelse Real.== (v, Real.negInf) then
+                    sumExp (i + 1, acc)
+                  else
+                    let val sc = scaleDiff (v, maxVal, temperature)
+                    in
+                      if Real.== (sc, Real.negInf) then sumExp (i + 1, acc)
+                      else sumExp (i + 1, acc + Math.exp sc)
+                    end
+                end
+            val logProb = ~(Math.ln (sumExp (0, 0.0)))
+          in
+            SOME (bestIdx, logProb, Math.exp logProb)
+          end
     end
 
   fun topKIndices (vec : RealVector.vector, k : int) : (int * real) list =
-    let
-      val n = RealVector.length vec
-      val pairs = List.tabulate (n, fn i => (i, RealVector.sub (vec, i)))
-      val sorted = ListSort.sort (fn ((_, a), (_, b)) => Real.compare (b, a)) pairs
-    in
-      if List.length sorted <= k then sorted else List.take (sorted, k)
-    end
+    if k <= 0 then []
+    else
+      let
+        val n = RealVector.length vec
+        fun insertDesc (idx : int, v : real, xs : (int * real) list) : (int * real) list =
+          case xs of
+            [] => [(idx, v)]
+          | (p as (j, w)) :: rest =>
+              if v > w orelse (Real.== (v, w) andalso idx < j) then
+                (idx, v) :: xs
+              else
+                p :: insertDesc (idx, v, rest)
+        fun dropLast [] = []
+          | dropLast [_] = []
+          | dropLast (x :: xs) = x :: dropLast xs
+        fun lastVal ([], fallback) = fallback
+          | lastVal ([(_, w)], _) = w
+          | lastVal (_ :: rest, fallback) = lastVal (rest, fallback)
+        fun scan (i : int, top : (int * real) list, count : int, minTop : real) : (int * real) list =
+          if i >= n then top
+          else
+            let val v = RealVector.sub (vec, i)
+            in
+              if not (Real.isFinite v) then
+                scan (i + 1, top, count, minTop)
+              else if count < k then
+                let
+                  val top' = insertDesc (i, v, top)
+                  val count' = count + 1
+                  val minTop' = if count' = k then lastVal (top', v) else minTop
+                in
+                  scan (i + 1, top', count', minTop')
+                end
+              else if v > minTop then
+                let
+                  val top' = dropLast (insertDesc (i, v, top))
+                  val minTop' = lastVal (top', v)
+                in
+                  scan (i + 1, top', count, minTop')
+                end
+              else
+                scan (i + 1, top, count, minTop)
+            end
+      in
+        scan (0, [], 0, Real.negInf)
+      end
 
-  fun detectLanguageFromCrossKv (m : model, crossKv : cross_kv vector)
-      : {language : string, probability : real, topK : (string * real) list, langId : int option} =
+  fun detectLanguageWithState (m : model, crossKv : cross_kv vector)
+      : {
+          language : string,
+          probability : real,
+          topK : (string * real) list,
+          langId : int option,
+          sotLogits : RealVector.vector,
+          sotKv : LlmKvCache.t
+        } =
     let
       val sp = #specials m
       val sotId =
         case #sot sp of
           SOME id => id
         | NONE => failDecode "model vocabulary missing <|startoftranscript|> token"
-      val (logits, _) = decoderStep (m, crossKv, emptyKvCache m, [sotId])
+      val (logits, sotKv) = decoderStep (m, crossKv, emptyKvCache m, [sotId])
       val langIds = #langIds sp
     in
       if null langIds then
-        {language = "en", probability = 1.0, topK = [("en", 1.0)], langId = NONE}
+        {language = "en", probability = 1.0, topK = [("en", 1.0)], langId = NONE,
+         sotLogits = logits, sotKv = sotKv}
       else
         let
           val rawScores = List.map (fn (code, id) => (code, id, RealVector.sub (logits, id))) langIds
-          val mx = List.foldl (fn ((_, _, s), acc) => Real.max (acc, s)) ~1.0e30 rawScores
-          val exps = List.map (fn (code, id, s) => (code, id, Math.exp (s - mx))) rawScores
-          val denom = List.foldl (fn ((_, _, e), acc) => acc + e) 0.0 exps
-          val probs = List.map (fn (code, id, e) => (code, id, if denom > 0.0 then e / denom else 0.0)) exps
-          val sorted = ListSort.sort (fn ((_, _, p1), (_, _, p2)) => Real.compare (p2, p1)) probs
-          val (bestCode, bestId, bestProb) = hd sorted
+          fun scanLang ([], mx, infCnt, hasValid) = (mx, infCnt, hasValid)
+            | scanLang ((_, _, s) :: rest, mx, infCnt, hasValid) =
+                if Real.isNan s orelse Real.== (s, Real.negInf) then
+                  scanLang (rest, mx, infCnt, hasValid)
+                else if Real.== (s, Real.posInf) then
+                  scanLang (rest, Real.posInf, infCnt + 1, true)
+                else
+                  scanLang (rest, if not hasValid orelse s > mx then s else mx, infCnt, true)
+          val (mx, infCnt, hasValid) = scanLang (rawScores, Real.negInf, 0, false)
+          val () =
+            if not hasValid then
+              failDecode "language detection logits are all non-finite"
+            else ()
+          val probs =
+            if infCnt > 0 then
+              let val pInf = 1.0 / Real.fromInt infCnt
+              in
+                List.map (fn (code, id, s) =>
+                  (code, id, if Real.== (s, Real.posInf) then pInf else 0.0)) rawScores
+              end
+            else
+              let
+                val exps = List.map (fn (code, id, s) =>
+                  let
+                    val e =
+                      if Real.isNan s orelse Real.== (s, Real.negInf) then 0.0
+                      else Math.exp (s - mx)
+                  in (code, id, e) end) rawScores
+                val denom = List.foldl (fn ((_, _, e), acc) => acc + e) 0.0 exps
+              in
+                List.map (fn (code, id, e) => (code, id, if denom > 0.0 then e / denom else 0.0)) exps
+              end
+          val sorted =
+            ListSort.sort (fn ((_, id1, p1), (_, id2, p2)) =>
+              case compareRealDesc (p1, p2) of
+                EQUAL => Int.compare (id1, id2)
+              | ord => ord) probs
+          val (bestCode, bestId, bestProb) =
+            case sorted of
+              x :: _ => x
+            | [] => failDecode "no language tokens available"
           val topK = List.map (fn (c, _, p) => (c, p)) (if List.length sorted > 5 then List.take (sorted, 5) else sorted)
         in
-          {language = bestCode, probability = bestProb, topK = topK, langId = SOME bestId}
+          {language = bestCode, probability = bestProb, topK = topK, langId = SOME bestId,
+           sotLogits = logits, sotKv = sotKv}
         end
     end
 
@@ -1440,7 +1874,7 @@ struct
     let
       val encOut = encodeAudioWithLimits lim m audio
       val crossKv = precomputeCrossKv (m, encOut)
-      val {language, probability, topK, ...} = detectLanguageFromCrossKv (m, crossKv)
+      val {language, probability, topK, ...} = detectLanguageWithState (m, crossKv)
     in
       {language = language, probability = probability, topK = topK}
     end
@@ -1451,40 +1885,62 @@ struct
   fun decodeTextIds (m : model, ids : int list) : string =
     if null ids then ""
     else
-      case #tokenizer m of
-        SOME tok =>
-          let
-            val st0 = TokenizerStream.newStream {skipSpecialTokens = true} tok
-            val (s1, st1) = TokenizerStream.feedTokens (st0, ids)
-            val (s2, _) = TokenizerStream.flushStream st1
-          in
-            s1 ^ s2
-          end
-      | NONE =>
-          let
-            val spSet = #specialSet (#specials m)
-            val pieces =
-              List.mapPartial (fn id =>
-                if IntTable.member (spSet, id) then NONE
-                else if id >= 0 andalso id < Vector.length (#vocab m) then
-                  SOME (Vector.sub (#vocab m, id))
-                else NONE) ids
-          in
-            BpeTokenizer.byteLevelDecode (String.concat pieces)
-          end
+      let
+        val spSet = #specialSet (#specials m)
+        val nonSpecialIds = List.filter (fn id => not (IntTable.member (spSet, id))) ids
+      in
+        if null nonSpecialIds then ""
+        else
+          case #tokenizer m of
+            SOME tok =>
+              let
+                val knownIds =
+                  List.filter (fn id => Option.isSome (Tokenizer.idToToken (tok, id))) nonSpecialIds
+              in
+                if null knownIds then ""
+                else
+                  (let
+                     val st0 = TokenizerStream.newStream {skipSpecialTokens = true} tok
+                     val (s1, st1) = TokenizerStream.feedTokens (st0, knownIds)
+                     val (s2, _) = TokenizerStream.flushStream st1
+                   in
+                     s1 ^ s2
+                   end
+                   handle NlpError.Error {message, ...} =>
+                     failDecode ("tokenizer decode failed: " ^ message))
+              end
+          | NONE =>
+              let
+                val pieces =
+                  List.mapPartial (fn id =>
+                    if id >= 0 andalso id < Vector.length (#vocab m) then
+                      SOME (Vector.sub (#vocab m, id))
+                    else NONE) nonSpecialIds
+              in
+                BpeTokenizer.byteLevelDecode (String.concat pieces)
+              end
+      end
 
-  fun buildSegmentsFromTokens (m : model, ids : int list, probs : real list, durationSec : real)
-      : SpeechTranscript.segment list =
+  fun buildSegmentsFromTokens (m : model, ids : int list, probs : real list,
+                               durationSec : real, offsetSec : real, startSegId : int)
+      : SpeechTranscript.segment list * int =
     let
       val sp = #specials m
       val tsTable = #timestampVals sp
       val spSet = #specialSet sp
       val paired = ListPair.zip (ids, probs)
+      val safeDur = if Real.isFinite durationSec andalso durationSec >= 0.0 then durationSec else 0.0
+      val safeOff = if Real.isFinite offsetSec andalso offsetSec >= 0.0 then offsetSec else 0.0
 
       fun meanConf [] = NONE
         | meanConf ps =
-            let val s = List.foldl op + 0.0 ps
-            in SOME (Real.max (0.0, Real.min (1.0, s / Real.fromInt (List.length ps)))) end
+            let
+              val s = List.foldl op + 0.0 ps
+              val avg = s / Real.fromInt (List.length ps)
+            in
+              if Real.isFinite avg then SOME (Real.max (0.0, Real.min (1.0, avg)))
+              else NONE
+            end
 
       val hasTs = List.exists (fn (id, _) => IntTable.member (tsTable, id)) paired
     in
@@ -1496,85 +1952,104 @@ struct
           val textProbs = List.mapPartial (fn (id, p) =>
             if IntTable.member (spSet, id) then NONE else SOME p) paired
         in
-          if text = "" then []
-          else [{
-            id = 0,
-            startSec = 0.0,
-            endSec = Real.max (0.0, durationSec),
+          if text = "" then ([], startSegId)
+          else ([{
+            id = startSegId,
+            startSec = safeOff,
+            endSec = safeOff + safeDur,
             text = text,
             speaker = NONE,
             confidence = meanConf textProbs,
             words = []
-          }]
+          }], startSegId + 1)
         end
       else
         let
-          fun walk ([], curStartOpt, curIdsRev, curProbsRev, segId, acc) =
-                if null curIdsRev then List.rev acc
+          fun walk ([], curStartOpt, lastTs, curIdsRev, curProbsRev, segId, acc) =
+                if null curIdsRev then (List.rev acc, segId)
                 else
                   let
                     val txt = decodeTextIds (m, List.rev curIdsRev)
-                    val t0 = Option.getOpt (curStartOpt, 0.0)
-                    val t1 = Real.max (t0, durationSec)
+                    val t0 = Option.getOpt (curStartOpt, lastTs)
+                    val t1 = Real.max (t0, safeDur)
                   in
-                    if txt = "" then List.rev acc
+                    if txt = "" then (List.rev acc, segId)
                     else
-                      List.rev ({
+                      (List.rev ({
                         id = segId,
-                        startSec = t0,
-                        endSec = t1,
+                        startSec = safeOff + t0,
+                        endSec = safeOff + t1,
                         text = txt,
                         speaker = NONE,
                         confidence = meanConf curProbsRev,
                         words = []
-                      } :: acc)
+                      } :: acc), segId + 1)
                   end
-            | walk ((id, p) :: rest, curStartOpt, curIdsRev, curProbsRev, segId, acc) =
+            | walk ((id, p) :: rest, curStartOpt, lastTs, curIdsRev, curProbsRev, segId, acc) =
                 case IntTable.find (tsTable, id) of
                   SOME ts =>
-                    if null curIdsRev then
-                      walk (rest, SOME ts, [], [], segId, acc)
-                    else
-                      let
-                        val txt = decodeTextIds (m, List.rev curIdsRev)
-                        val t0 = Option.getOpt (curStartOpt, 0.0)
-                        val t1 = Real.max (t0, ts)
-                      in
-                        if txt = "" then
-                          walk (rest, SOME ts, [], [], segId, acc)
-                        else
-                          let
-                            val seg : SpeechTranscript.segment = {
-                              id = segId,
-                              startSec = t0,
-                              endSec = t1,
-                              text = txt,
-                              speaker = NONE,
-                              confidence = meanConf curProbsRev,
-                              words = []
-                            }
-                          in
-                            walk (rest, NONE, [], [], segId + 1, seg :: acc)
-                          end
-                      end
+                    let val nextLastTs = Real.max (lastTs, ts)
+                    in
+                      if null curIdsRev then
+                        walk (rest, SOME ts, nextLastTs, [], [], segId, acc)
+                      else
+                        let
+                          val txt = decodeTextIds (m, List.rev curIdsRev)
+                          val t0 = Option.getOpt (curStartOpt, lastTs)
+                          val t1 = Real.max (t0, ts)
+                        in
+                          if txt = "" then
+                            walk (rest, SOME ts, nextLastTs, [], [], segId, acc)
+                          else
+                            let
+                              val seg : SpeechTranscript.segment = {
+                                id = segId,
+                                startSec = safeOff + t0,
+                                endSec = safeOff + t1,
+                                text = txt,
+                                speaker = NONE,
+                                confidence = meanConf curProbsRev,
+                                words = []
+                              }
+                            in
+                              walk (rest, NONE, Real.max (nextLastTs, t1), [], [], segId + 1, seg :: acc)
+                            end
+                        end
+                    end
                 | NONE =>
                     if IntTable.member (spSet, id) then
-                      walk (rest, curStartOpt, curIdsRev, curProbsRev, segId, acc)
+                      walk (rest, curStartOpt, lastTs, curIdsRev, curProbsRev, segId, acc)
                     else
-                      walk (rest, curStartOpt, id :: curIdsRev, p :: curProbsRev, segId, acc)
+                      walk (rest, curStartOpt, lastTs, id :: curIdsRev, p :: curProbsRev, segId, acc)
         in
-          walk (paired, NONE, [], [], 0, [])
+          walk (paired, NONE, 0.0, [], [], startSegId, [])
         end
     end
 
   type beam_state = {
     score : real,
+    stepCount : int,
     tokensRev : int list,
     probsRev : real list,
     kv : LlmKvCache.t,
     nextLogits : RealVector.vector,
     finished : bool
   }
+
+  fun beamNormScore (b : beam_state) : real =
+    #score b / Real.fromInt (Int.max (1, #stepCount b))
+
+  fun compareBeams (a : beam_state, b : beam_state) : order =
+    case compareRealDesc (beamNormScore a, beamNormScore b) of
+      EQUAL =>
+        (case compareRealDesc (#score a, #score b) of
+           EQUAL =>
+             (case (#finished a, #finished b) of
+                (true, false) => LESS
+              | (false, true) => GREATER
+              | _ => EQUAL)
+         | ord => ord)
+    | ord => ord
 
   fun validateDecodeOptions (lim : SpeechLimits.t, opts : decode_options) : unit =
     (SpeechLimits.validate lim;
@@ -1586,32 +2061,35 @@ struct
        failDecode "temperature must be finite and >= 0.0"
      else ())
 
-  fun transcribePure (lim : SpeechLimits.t, m : model, opts : decode_options, audio : Audio.t)
-      : SpeechTranscript.t =
+  fun decodeWindow (m : model, opts : decode_options, crossKv : cross_kv vector,
+                    langTokOpt : int option,
+                    sotStateOpt : (RealVector.vector * LlmKvCache.t) option)
+      : int list * real list =
     let
-      val () = validateDecodeOptions (lim, opts)
-      val encOut = encodeAudioWithLimits lim m audio
-      val crossKv = precomputeCrossKv (m, encOut)
       val sp = #specials m
       val cfg = #config m
-      val eotId = Option.getOpt (#eot sp, 0)
+      val isTsVec = #isTimestamp sp
+      val tsValVec = #tsValues sp
+      val isSuppVec = #isSuppressedSpecial sp
+      val hasTsVocab = #hasTimestamps sp
+      val tsIdList = #tsIds sp
+      val eotOpt = #eot sp
+      val blankOpt = #blankToken sp
 
-      val (resolvedLangOpt, langTokOpt) =
-        case #language opts of
-          SOME lang =>
-            let val key = "<|" ^ lang ^ "|>"
-            in
-              case StringTable.find (#tokToId m, key) of
-                SOME tid => (SOME lang, SOME tid)
-              | NONE =>
-                  if null (#langIds sp) then (SOME lang, NONE)
-                  else failDecode ("unknown Whisper language token: " ^ key)
-            end
-        | NONE =>
-            if null (#langIds sp) then (NONE, NONE)
-            else
-              let val det = detectLanguageFromCrossKv (m, crossKv)
-              in (SOME (#language det), #langId det) end
+      fun isEot (tid : int) : bool =
+        case eotOpt of
+          SOME e => tid = e
+        | NONE => false
+
+      fun isTs (tid : int) : bool =
+        tid >= 0 andalso tid < Vector.length isTsVec andalso Vector.sub (isTsVec, tid)
+
+      fun findLastTs (revToks : int list) : real option =
+        case revToks of
+          [] => NONE
+        | t :: rest =>
+            if isTs t then SOME (Vector.sub (tsValVec, t))
+            else findLastTs rest
 
       val taskTokOpt =
         case #task opts of
@@ -1627,51 +2105,218 @@ struct
           case #noTimestamps sp of SOME id => promptRev := id :: !promptRev | NONE => ()
         else ()
       val prompt = List.rev (!promptRev)
-      val promptLen = List.length prompt
-      val maxSteps = Int.min (#maxDecodeTokens opts, Int.max (0, #nTextCtx cfg - promptLen))
-      val durSec = Audio.durationSeconds audio
+      val effPrompt =
+        if null prompt then [Option.getOpt (#sot sp, 0)]
+        else prompt
+      val effPromptLen = List.length effPrompt
+      val () =
+        if effPromptLen > #nTextCtx cfg then
+          failDecode ("decoder prompt length " ^ Int.toString effPromptLen
+                      ^ " exceeds nTextCtx " ^ Int.toString (#nTextCtx cfg))
+        else ()
+      val maxSteps = Int.min (#maxDecodeTokens opts, #nTextCtx cfg - effPromptLen + 1)
 
       val (initLogits, initKv) =
-        if promptLen > 0 then decoderStep (m, crossKv, emptyKvCache m, prompt)
-        else
-          let val startId = Option.getOpt (#sot sp, 0)
-          in decoderStep (m, crossKv, emptyKvCache m, [startId]) end
+        case (sotStateOpt, #sot sp, effPrompt) of
+          (SOME (sotLogits, sotKv), SOME sotId, p0 :: restP) =>
+            if p0 = sotId then
+              if null restP then (sotLogits, sotKv)
+              else decoderStep (m, crossKv, sotKv, restP)
+            else decoderStep (m, crossKv, emptyKvCache m, effPrompt)
+        | _ => decoderStep (m, crossKv, emptyKvCache m, effPrompt)
 
       val beamW = #beamWidth opts
       val temp = #temperature opts
-      val tsTable = #timestampVals sp
 
-      fun maskTimestamps (logits : RealVector.vector) : RealVector.vector =
-        if #timestamps opts then logits
-        else
-          RealVector.tabulate (RealVector.length logits, fn i =>
-            if IntTable.member (tsTable, i) then ~1.0e9
-            else RealVector.sub (logits, i))
+      fun hasAnyValidRaw (logits : RealVector.vector) : bool =
+        let
+          val n = RealVector.length logits
+          fun loop i =
+            if i >= n then false
+            else
+              let val v = RealVector.sub (logits, i)
+              in
+                if not (Real.isNan v) andalso not (Real.== (v, Real.negInf)) then true
+                else loop (i + 1)
+              end
+        in
+          loop 0
+        end
+
+      fun applyDecodeRules (rawLogits : RealVector.vector, tokRev : int list) : RealVector.vector =
+        let
+          val () =
+            if hasAnyValidRaw rawLogits then ()
+            else failDecode "decoder produced all non-finite logits"
+          val n = RealVector.length rawLogits
+          val arr = RealArray.tabulate (n, fn i =>
+            if Vector.sub (isSuppVec, i) then Real.negInf
+            else
+              let val v = RealVector.sub (rawLogits, i)
+              in if Real.isNan v then Real.negInf else v end)
+
+          fun suppressAllTs () =
+            List.app (fn (tid, _) => RealArray.update (arr, tid, Real.negInf)) tsIdList
+
+          fun suppressNonTsExceptEot () =
+            let
+              fun loop i =
+                if i >= n then ()
+                else
+                  (if not (Vector.sub (isTsVec, i)) andalso not (isEot i) then
+                     RealArray.update (arr, i, Real.negInf)
+                   else ();
+                   loop (i + 1))
+            in
+              loop 0
+            end
+
+          fun suppressAllNonTs () =
+            let
+              fun loop i =
+                if i >= n then ()
+                else
+                  (if not (Vector.sub (isTsVec, i)) then
+                     RealArray.update (arr, i, Real.negInf)
+                   else ();
+                   loop (i + 1))
+            in
+              loop 0
+            end
+
+          fun suppressBlankIfSafe () =
+            case blankOpt of
+              NONE => ()
+            | SOME bId =>
+                if bId >= 0 andalso bId < n then
+                  let
+                    fun hasOther i =
+                      if i >= n then false
+                      else if i <> bId andalso not (Real.== (RealArray.sub (arr, i), Real.negInf)) then true
+                      else hasOther (i + 1)
+                  in
+                    if hasOther 0 then RealArray.update (arr, bId, Real.negInf) else ()
+                  end
+                else ()
+        in
+          if not (#timestamps opts) orelse not hasTsVocab then
+            (if hasTsVocab then suppressAllTs () else ();
+             if null tokRev then suppressBlankIfSafe () else ();
+             RealArray.vector arr)
+          else
+            (case tokRev of
+               [] =>
+                 suppressNonTsExceptEot ()
+             | t1 :: rest =>
+                 let
+                   val lastWasTs = isTs t1
+                   val penultWasTs =
+                     case rest of
+                       [] => true
+                     | t2 :: _ => isTs t2
+                   val lastTsOpt = findLastTs tokRev
+                 in
+                   if lastWasTs then
+                     if penultWasTs then
+                       suppressAllTs ()
+                     else
+                       (suppressNonTsExceptEot ();
+                        case lastTsOpt of
+                          NONE => ()
+                        | SOME lastTs =>
+                            List.app (fn (tid, ts) =>
+                              if ts < lastTs - 1.0e~6 then RealArray.update (arr, tid, Real.negInf)
+                              else ()) tsIdList)
+                   else
+                     let
+                       val () =
+                         case lastTsOpt of
+                           NONE => ()
+                         | SOME lastTs =>
+                             let
+                               val hasGreater =
+                                 List.exists (fn (_, ts) => ts > lastTs + 1.0e~6) tsIdList
+                             in
+                               List.app (fn (tid, ts) =>
+                                 if hasGreater then
+                                   if ts <= lastTs + 1.0e~6 then RealArray.update (arr, tid, Real.negInf)
+                                   else ()
+                                 else
+                                   if ts < lastTs - 1.0e~6 then RealArray.update (arr, tid, Real.negInf)
+                                   else ()) tsIdList
+                             end
+                       fun scanTs ([], mx, hasInf) = (mx, hasInf)
+                         | scanTs ((tid, _) :: xs, mx, hasInf) =
+                             let val v = RealArray.sub (arr, tid)
+                             in
+                               if Real.== (v, Real.negInf) then scanTs (xs, mx, hasInf)
+                               else if Real.== (v, Real.posInf) then scanTs (xs, Real.posInf, true)
+                               else scanTs (xs, if v > mx then v else mx, hasInf)
+                             end
+                       val (tsMax, tsHasInf) = scanTs (tsIdList, Real.negInf, false)
+                       fun scanNonTs (i, mx, hasInf) =
+                         if i >= n then (mx, hasInf)
+                         else if Vector.sub (isTsVec, i) then scanNonTs (i + 1, mx, hasInf)
+                         else
+                           let val v = RealArray.sub (arr, i)
+                           in
+                             if Real.== (v, Real.negInf) then scanNonTs (i + 1, mx, hasInf)
+                             else if Real.== (v, Real.posInf) then scanNonTs (i + 1, Real.posInf, true)
+                             else scanNonTs (i + 1, if v > mx then v else mx, hasInf)
+                           end
+                       val (nonTsMax, nonTsHasInf) = scanNonTs (0, Real.negInf, false)
+                       val forceTs =
+                         if tsHasInf then not nonTsHasInf
+                         else if nonTsHasInf orelse Real.== (tsMax, Real.negInf) orelse Real.== (nonTsMax, Real.negInf) then
+                           false
+                         else
+                           let
+                             fun sumTsExp ([], acc) = acc
+                               | sumTsExp ((tid, _) :: xs, acc) =
+                                   let val v = RealArray.sub (arr, tid)
+                                   in
+                                     if Real.== (v, Real.negInf) then sumTsExp (xs, acc)
+                                     else sumTsExp (xs, acc + Math.exp (v - tsMax))
+                                   end
+                             val tsLse = tsMax + Math.ln (sumTsExp (tsIdList, 0.0))
+                           in
+                             tsLse > nonTsMax
+                           end
+                     in
+                       if forceTs then suppressAllNonTs () else ()
+                     end
+                 end;
+             RealArray.vector arr)
+        end
 
       fun runGreedy (step, kv, logits, tokRev, probRev) =
         if step >= maxSteps then (List.rev tokRev, List.rev probRev)
         else
           let
-            val maskedLogits = maskTimestamps logits
-            val (nextId, _, prob) = argmaxWithProb (maskedLogits, temp)
+            val filtered = applyDecodeRules (logits, tokRev)
           in
-            if nextId = eotId then (List.rev tokRev, List.rev probRev)
-            else if step + 1 >= maxSteps then
-              (List.rev (nextId :: tokRev), List.rev (prob :: probRev))
-            else
-              let val (logits', kv') = decoderStep (m, crossKv, kv, [nextId])
-              in runGreedy (step + 1, kv', logits', nextId :: tokRev, prob :: probRev) end
+            case argmaxWithProbOpt (filtered, temp) of
+              NONE => (List.rev tokRev, List.rev probRev)
+            | SOME (nextId, _, prob) =>
+                if isEot nextId then (List.rev tokRev, List.rev probRev)
+                else if step + 1 >= maxSteps then
+                  (List.rev (nextId :: tokRev), List.rev (prob :: probRev))
+                else
+                  let val (logits', kv') = decoderStep (m, crossKv, kv, [nextId])
+                  in runGreedy (step + 1, kv', logits', nextId :: tokRev, prob :: probRev) end
           end
 
       fun runBeam (step : int, beams : beam_state list) : int list * real list =
-        if step >= maxSteps orelse List.all (fn b => #finished b) beams then
+        if null beams then ([], [])
+        else if step >= maxSteps orelse List.all (fn b => #finished b) beams then
           let
             val finishedBeams = List.filter (fn b => #finished b) beams
             val pool = if null finishedBeams then beams else finishedBeams
-            val best =
-              List.foldl (fn (b, acc) => if #score b > #score acc then b else acc) (hd pool) (tl pool)
+            val sortedPool = ListSort.sort compareBeams pool
           in
-            (List.rev (#tokensRev best), List.rev (#probsRev best))
+            case sortedPool of
+              best :: _ => (List.rev (#tokensRev best), List.rev (#probsRev best))
+            | [] => ([], [])
           end
         else
           let
@@ -1680,63 +2325,169 @@ struct
                 if #finished b then [b]
                 else
                   let
-                    val logProbs = logSoftmaxVec (maskTimestamps (#nextLogits b), temp)
-                    val topCands = topKIndices (logProbs, beamW)
+                    val filtered = applyDecodeRules (#nextLogits b, #tokensRev b)
                   in
-                    List.map (fn (tid, lp) =>
-                      {
-                        score = #score b + lp,
-                        tokensRev = if tid = eotId then #tokensRev b else tid :: #tokensRev b,
-                        probsRev = if tid = eotId then #probsRev b else Math.exp lp :: #probsRev b,
+                    case logSoftmaxVecOpt (filtered, temp) of
+                      NONE => [{
+                        score = #score b,
+                        stepCount = #stepCount b,
+                        tokensRev = #tokensRev b,
+                        probsRev = #probsRev b,
                         kv = #kv b,
                         nextLogits = #nextLogits b,
-                        finished = (tid = eotId)
-                      }) topCands
+                        finished = true
+                      }]
+                    | SOME logProbs =>
+                        let val topCands = topKIndices (logProbs, beamW)
+                        in
+                          if null topCands then [{
+                            score = #score b,
+                            stepCount = #stepCount b,
+                            tokensRev = #tokensRev b,
+                            probsRev = #probsRev b,
+                            kv = #kv b,
+                            nextLogits = #nextLogits b,
+                            finished = true
+                          }]
+                          else
+                            List.map (fn (tid, lp) =>
+                              let val hitEot = isEot tid
+                              in
+                                {
+                                  score = #score b + lp,
+                                  stepCount = #stepCount b + 1,
+                                  tokensRev = if hitEot then #tokensRev b else tid :: #tokensRev b,
+                                  probsRev = if hitEot then #probsRev b else Math.exp lp :: #probsRev b,
+                                  kv = #kv b,
+                                  nextLogits = #nextLogits b,
+                                  finished = hitEot
+                                }
+                              end) topCands
+                        end
                   end) beams)
-            val sorted = ListSort.sort (fn (a, b) => Real.compare (#score b, #score a)) candidates
+            val sorted = ListSort.sort compareBeams candidates
             val kept = if List.length sorted <= beamW then sorted else List.take (sorted, beamW)
+            val allDone = List.all (fn b => #finished b) kept
             val stepped =
-              if step + 1 >= maxSteps then kept
+              if step + 1 >= maxSteps orelse allDone then kept
               else
                 List.map (fn (b : beam_state) =>
                   if #finished b then b
                   else
-                    let
-                      val lastTok = hd (#tokensRev b)
-                      val (logits', kv') = decoderStep (m, crossKv, #kv b, [lastTok])
-                    in
-                      {
-                        score = #score b,
-                        tokensRev = #tokensRev b,
-                        probsRev = #probsRev b,
-                        kv = kv',
-                        nextLogits = logits',
-                        finished = false
-                      }
-                    end) kept
+                    case #tokensRev b of
+                      [] => b
+                    | lastTok :: _ =>
+                        let
+                          val (logits', kv') = decoderStep (m, crossKv, #kv b, [lastTok])
+                        in
+                          {
+                            score = #score b,
+                            stepCount = #stepCount b,
+                            tokensRev = #tokensRev b,
+                            probsRev = #probsRev b,
+                            kv = kv',
+                            nextLogits = logits',
+                            finished = false
+                          }
+                        end) kept
           in
             runBeam (step + 1, stepped)
           end
-
-      val (genIds, genProbs) =
-        if beamW = 1 then runGreedy (0, initKv, initLogits, [], [])
-        else
-          runBeam (0, [{
-            score = 0.0,
-            tokensRev = [],
-            probsRev = [],
-            kv = initKv,
-            nextLogits = initLogits,
-            finished = false
-          }])
-
-      val segs = buildSegmentsFromTokens (m, genIds, genProbs, durSec)
     in
-      SpeechTranscript.fromSegmentsWithDuration {
-        language = resolvedLangOpt,
-        durationSec = durSec,
-        segments = segs
-      }
+      if maxSteps <= 0 then ([], [])
+      else if beamW = 1 then runGreedy (0, initKv, initLogits, [], [])
+      else
+        runBeam (0, [{
+          score = 0.0,
+          stepCount = 0,
+          tokensRev = [],
+          probsRev = [],
+          kv = initKv,
+          nextLogits = initLogits,
+          finished = false
+        }])
+    end
+
+  fun transcribePure (lim : SpeechLimits.t, m : model, opts : decode_options, audio : Audio.t)
+      : SpeechTranscript.t =
+    let
+      val () = validateDecodeOptions (lim, opts)
+      val sr = Audio.sampleRate audio
+      val totalFrames = Audio.frameCount audio
+      val () = SpeechLimits.checkCap ("sampleRate", #maxSampleRate lim, sr)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, totalFrames)
+      val sp = #specials m
+      val durSec = Audio.durationSeconds audio
+      val framesPerChunkInf = IntInf.* (IntInf.fromInt 30, IntInf.fromInt sr)
+
+      fun resolveLang (crossKv : cross_kv vector)
+          : string option * int option * (RealVector.vector * LlmKvCache.t) option =
+        case #language opts of
+          SOME lang =>
+            let val key = "<|" ^ lang ^ "|>"
+            in
+              case StringTable.find (#tokToId m, key) of
+                SOME tid => (SOME lang, SOME tid, NONE)
+              | NONE =>
+                  if null (#langIds sp) then (SOME lang, NONE, NONE)
+                  else failDecode ("unknown Whisper language token: " ^ key)
+            end
+        | NONE =>
+            if null (#langIds sp) then (NONE, NONE, NONE)
+            else
+              let val det = detectLanguageWithState (m, crossKv)
+              in (SOME (#language det), #langId det, SOME (#sotLogits det, #sotKv det)) end
+    in
+      if IntInf.<= (IntInf.fromInt totalFrames, framesPerChunkInf) then
+        let
+          val encOut = encodeAudioWithLimits lim m audio
+          val crossKv = precomputeCrossKv (m, encOut)
+          val (resolvedLangOpt, langTokOpt, sotStateOpt) = resolveLang crossKv
+          val (genIds, genProbs) = decodeWindow (m, opts, crossKv, langTokOpt, sotStateOpt)
+          val (segs, _) = buildSegmentsFromTokens (m, genIds, genProbs, durSec, 0.0, 0)
+        in
+          SpeechTranscript.fromSegmentsWithDuration {
+            language = resolvedLangOpt,
+            durationSec = durSec,
+            segments = segs
+          }
+        end
+      else
+        let
+          val framesPerChunk = IntInf.toInt framesPerChunkInf
+          fun loopChunks (startFrame : int, langResolvedOpt : (string option * int option) option,
+                          nextSegId : int, accSegsRev : SpeechTranscript.segment list)
+              : string option * SpeechTranscript.segment list =
+            if startFrame >= totalFrames then
+              let val langOut = case langResolvedOpt of SOME (l, _) => l | NONE => NONE
+              in (langOut, List.rev accSegsRev) end
+            else
+              let
+                val len = Int.min (framesPerChunk, totalFrames - startFrame)
+                val chunkAudio = Audio.sliceFrames (audio, {start = startFrame, length = len})
+                val chunkOffSec = Audio.frameToTime (sr, startFrame)
+                val chunkDurSec = Audio.durationSeconds chunkAudio
+                val encOut = encodeAudioWithLimits lim m chunkAudio
+                val crossKv = precomputeCrossKv (m, encOut)
+                val (resolvedLangOpt, langTokOpt, sotStateOpt) =
+                  case langResolvedOpt of
+                    SOME (lOpt, tOpt) => (lOpt, tOpt, NONE)
+                  | NONE => resolveLang crossKv
+                val (genIds, genProbs) = decodeWindow (m, opts, crossKv, langTokOpt, sotStateOpt)
+                val (segs, nextSegId') =
+                  buildSegmentsFromTokens (m, genIds, genProbs, chunkDurSec, chunkOffSec, nextSegId)
+              in
+                loopChunks (startFrame + len, SOME (resolvedLangOpt, langTokOpt),
+                            nextSegId', List.revAppend (segs, accSegsRev))
+              end
+          val (finalLang, allSegs) = loopChunks (0, NONE, 0, [])
+        in
+          SpeechTranscript.fromSegmentsWithDuration {
+            language = finalLang,
+            durationSec = durSec,
+            segments = allSegs
+          }
+        end
     end
 
   fun transcribeWithLimits (lim : SpeechLimits.t) (m : model) (opts : decode_options) (audio : Audio.t)

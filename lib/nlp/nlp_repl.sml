@@ -272,22 +272,27 @@ struct
       val nCls = List.length clsList
       val limit = Int.max (1, #maxTokens opts)
       val showN = Int.min (nCls, limit)
-      fun fmtCls i =
-        let
-          val c : NlpEval.class_metrics = List.nth (clsList, i)
-          val prefix = if i = showN - 1 andalso showN = nCls then tailBullet else bullet
-        in
-          Pretty.text (
-            prefix ^ padDisplayRight (12, truncateText 12 (#label c))
-            ^ " P=" ^ fmtFixed 4 (#precision c)
-            ^ " R=" ^ fmtFixed 4 (#recall c)
-            ^ " F1=" ^ fmtFixed 4 (#f1 c)
-            ^ " (n=" ^ Int.toString (#support c) ^ ")")
-        end
       val clsLines =
         if showN = 0 then []
         else
-          let val rows = List.tabulate (showN, fmtCls)
+          let
+            fun buildRows (_, [], acc) = List.rev acc
+              | buildRows (i, (c : NlpEval.class_metrics) :: cs, acc) =
+                  if i >= showN then List.rev acc
+                  else
+                    let
+                      val prefix = if i = showN - 1 andalso showN = nCls then tailBullet else bullet
+                      val row =
+                        Pretty.text (
+                          prefix ^ padDisplayRight (12, truncateText 12 (#label c))
+                          ^ " P=" ^ fmtFixed 4 (#precision c)
+                          ^ " R=" ^ fmtFixed 4 (#recall c)
+                          ^ " F1=" ^ fmtFixed 4 (#f1 c)
+                          ^ " (n=" ^ Int.toString (#support c) ^ ")")
+                    in
+                      buildRows (i + 1, cs, row :: acc)
+                    end
+            val rows = buildRows (0, clsList, [])
           in
             if nCls > showN then
               rows @ [Pretty.text (tailBullet ^ "... (" ^ Int.toString (nCls - showN) ^ " more classes)")]

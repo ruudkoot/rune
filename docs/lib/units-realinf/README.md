@@ -19,7 +19,7 @@ Modules:
 
 | Signature |  |
 | --- | --- |
-| [`UNIT_BALL`](sig/UNIT_BALL.md) | Certified arbitrary-precision midpoint-radius ball (`RealBall.t`) and demand-driven exact real (`RealInf.t`) physical quantities over `lib/units`, `lib/rational`, and `lib/math/realinf`. |
+| [`UNIT_BALL`](sig/UNIT_BALL.md) | Certified arbitrary-precision ball (`RealBall.t`) and exact real (`RealInf.t`) physical quantities over `lib/units`, `lib/rational`, and `lib/math/realinf`. |
 
 ---
 

@@ -148,10 +148,22 @@ struct
       else if refSteps < 0 then
         E.fail (E.InvalidOption,
           ("SparseLu: refineSteps must be >= 0, got " ^ Int.toString refSteps))
-      else if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail (E.InvalidOption, "SparseLu: negative resource limit in options")
-      else ()
+      else L.validate lim
     end
+
+  fun safeScale3 (a : real, b : real, c : real) : real =
+    if Real.== (b, 0.0) then 0.0
+    else
+      let val ab = a * b
+      in
+        if Real.isFinite ab andalso not (Real.== (ab, 0.0)) then ab * c
+        else
+          let val ac = a * c
+          in
+            if Real.isFinite ac andalso not (Real.== (ac, 0.0)) then ac * b
+            else a * (b * c)
+          end
+      end
 
   fun hypot (a : real, b : real) : real =
     let
@@ -534,45 +546,52 @@ struct
       else if not (#btf opts) then
         let
           val qPerm = O.computeOrder (#ordering opts) csr
-          val csc = M.toCsc csr
-          val cp = M.colPtr csc
-          val ri = M.rowIdx csc
           val nnz = Vector.length patCi
-          (* Map CSC positions back to CSR srcIdx via binary search in patCi *)
-          fun findSrc (r, c) =
-            let
-              val lo = Vector.sub (patRp, r)
-              val hi = Vector.sub (patRp, r + 1)
-              fun bsearch (l, h) =
-                if l >= h then ~1
-                else
-                  let
-                    val m = l + (h - l) div 2
-                    val cm = Vector.sub (patCi, m)
-                  in
-                    if cm = c then m
-                    else if cm < c then bsearch (m + 1, h)
-                    else bsearch (l, m)
-                  end
-            in
-              bsearch (lo, hi)
-            end
-          val bSrcIdx = Vector.tabulate (nnz, fn p =>
-            let
-              val r = Vector.sub (ri, p)
-              (* Find col c containing p in cp *)
-              fun findCol (l, h) =
-                let
-                  val m = l + (h - l) div 2
-                in
-                  if Vector.sub (cp, m + 1) <= p then findCol (m + 1, h)
-                  else if Vector.sub (cp, m) > p then findCol (l, m)
-                  else m
-                end
-              val c = findCol (0, n)
-            in
-              findSrc (r, c)
-            end)
+          (* Direct O(nnz) CSR -> CSC scatter recording original CSR srcIdx *)
+          val counts = Array.array (n, 0)
+          fun cntLoop p =
+            if p >= nnz then ()
+            else
+              let val c = Vector.sub (patCi, p)
+              in
+                Array.update (counts, c, Array.sub (counts, c) + 1);
+                cntLoop (p + 1)
+              end
+          val () = cntLoop 0
+          val cpArr = Array.array (n + 1, 0)
+          fun prefLoop (c, acc) =
+            if c >= n then Array.update (cpArr, n, acc)
+            else (Array.update (cpArr, c, acc); prefLoop (c + 1, acc + Array.sub (counts, c)))
+          val () = prefLoop (0, 0)
+          val cursor = Array.tabulate (n, fn c => Array.sub (cpArr, c))
+          val riArr = Array.array (nnz, 0)
+          val srcArr = Array.array (nnz, 0)
+          fun scatRows r =
+            if r >= n then ()
+            else
+              let
+                val s = Vector.sub (patRp, r)
+                val e = Vector.sub (patRp, r + 1)
+                fun step p =
+                  if p >= e then ()
+                  else
+                    let
+                      val c = Vector.sub (patCi, p)
+                      val dst = Array.sub (cursor, c)
+                    in
+                      Array.update (riArr, dst, r);
+                      Array.update (srcArr, dst, p);
+                      Array.update (cursor, c, dst + 1);
+                      step (p + 1)
+                    end
+              in
+                step s;
+                scatRows (r + 1)
+              end
+          val () = scatRows 0
+          val cp = Array.vector cpArr
+          val ri = Array.vector riArr
+          val bSrcIdx = Array.vector srcArr
           val idPerm = Vector.tabulate (n, fn i => i)
           val blk : block_sym = {
             bStart = 0,
@@ -837,7 +856,7 @@ struct
 
   fun factorBlockReal
       (bSym : block_sym, bVal : RealVector.vector, pivTol : real,
-       maxTotalFactorNnz : int, usedFactorNnz : int) : block_fac * int * int * real =
+       maxTotalFactorNnz : int, usedFactorNnz : int) : block_fac * int * int * int * real =
     let
       val n = #bSize bSym
       val qPerm = #qPerm bSym
@@ -887,7 +906,8 @@ struct
           else
             let
               val () = checkBudget (need, 0)
-              val newCap = Int.max (used + need, Int.min (budget + 1, 2 * cur))
+              val doubled = if cur >= budget then budget + 1 else Int.min (budget + 1, 2 * cur)
+              val newCap = Int.max (used + need, doubled)
               val newRi = Array.array (newCap, 0)
               val newVal = RealArray.array (newCap, 0.0)
               val oldRi = !lRiRef
@@ -913,7 +933,8 @@ struct
           else
             let
               val () = checkBudget (0, need)
-              val newCap = Int.max (used + need, Int.min (budget + 1, 2 * cur))
+              val doubled = if cur >= budget then budget + 1 else Int.min (budget + 1, 2 * cur)
+              val newCap = Int.max (used + need, doubled)
               val newRi = Array.array (newCap, 0)
               val newVal = RealArray.array (newCap, 0.0)
               val oldRi = !uRiRef
@@ -1071,8 +1092,8 @@ struct
             fun okDiagCand cand =
               Array.sub (mark, cand) = k
               andalso Array.sub (pinv, cand) = ~1
-              andalso Real.abs (RealArray.sub (x, cand)) >= pivTol * maxAbs
-              andalso Real.abs (RealArray.sub (x, cand)) > 0.0
+              andalso let val av = Real.abs (RealArray.sub (x, cand))
+                      in av >= pivTol * maxAbs andalso av > 0.0 andalso Real.isFinite (1.0 / av) end
 
             val pivRow =
               if okDiagCand col then col
@@ -1080,6 +1101,13 @@ struct
               else maxRow
 
             val pivVal = RealArray.sub (x, pivRow)
+            val () =
+              if not (Real.isFinite pivVal) orelse Real.== (pivVal, 0.0)
+                 orelse not (Real.isFinite (1.0 / pivVal))
+              then
+                E.fail (E.SingularMatrix,
+                  ("SparseLu: numerically singular or subnormal pivot at column " ^ Int.toString k))
+              else ()
             val () = Array.update (pinv, pivRow, k)
             val () = Array.update (pPerm, k, pivRow)
             val () = RealArray.update (uDiag, k, pivVal)
@@ -1131,10 +1159,16 @@ struct
                     else ()
                   else
                     if not (Real.== (xv, 0.0)) then
-                      let val lPos = !lnzRef
+                      let
+                        val q = xv / pivVal
+                        val lPos = !lnzRef
                       in
+                        if not (Real.isFinite q) then
+                          E.fail (E.SingularMatrix,
+                            ("SparseLu: non-finite L multiplier at column " ^ Int.toString k))
+                        else ();
                         Array.update (lRiOut, lPos, i);
-                        RealArray.update (lValOut, lPos, xv / pivVal);
+                        RealArray.update (lValOut, lPos, q);
                         lnzRef := lPos + 1
                       end
                     else ();
@@ -1201,7 +1235,7 @@ struct
         uDiag = RealArray.vector uDiag
       }
     in
-      (fac, lnz, unz, !logAbs)
+      (fac, lnz, unz, !sgn, !logAbs)
     end
 
   fun factorBlockCpx
@@ -1260,7 +1294,8 @@ struct
           else
             let
               val () = checkBudget (need, 0)
-              val newCap = Int.max (used + need, Int.min (budget + 1, 2 * cur))
+              val doubled = if cur >= budget then budget + 1 else Int.min (budget + 1, 2 * cur)
+              val newCap = Int.max (used + need, doubled)
               val newRi = Array.array (newCap, 0)
               val newRe = RealArray.array (newCap, 0.0)
               val newIm = RealArray.array (newCap, 0.0)
@@ -1290,7 +1325,8 @@ struct
           else
             let
               val () = checkBudget (0, need)
-              val newCap = Int.max (used + need, Int.min (budget + 1, 2 * cur))
+              val doubled = if cur >= budget then budget + 1 else Int.min (budget + 1, 2 * cur)
+              val newCap = Int.max (used + need, doubled)
               val newRi = Array.array (newCap, 0)
               val newRe = RealArray.array (newCap, 0.0)
               val newIm = RealArray.array (newCap, 0.0)
@@ -1464,7 +1500,7 @@ struct
               Array.sub (mark, cand) = k
               andalso Array.sub (pinv, cand) = ~1
               andalso let val av = hypot (RealArray.sub (xRe, cand), RealArray.sub (xIm, cand))
-                      in av >= pivTol * maxAbs andalso av > 0.0 end
+                      in av >= pivTol * maxAbs andalso av > 0.0 andalso Real.isFinite (1.0 / av) end
 
             val pivRow =
               if okDiagCand col then col
@@ -1473,6 +1509,14 @@ struct
 
             val pivRe = RealArray.sub (xRe, pivRow)
             val pivIm = RealArray.sub (xIm, pivRow)
+            val pivMag = hypot (pivRe, pivIm)
+            val () =
+              if not (Real.isFinite pivMag) orelse Real.== (pivMag, 0.0)
+                 orelse not (Real.isFinite (1.0 / pivMag))
+              then
+                E.fail (E.SingularMatrix,
+                  ("SparseLu: numerically singular or subnormal complex pivot at column " ^ Int.toString k))
+              else ()
             val () = Array.update (pinv, pivRow, k)
             val () = Array.update (pPerm, k, pivRow)
             val () = RealArray.update (uDiagRe, k, pivRe)
@@ -1536,6 +1580,10 @@ struct
                         val (qr, qi) = cDiv (xr, xiVal, pivRe, pivIm)
                         val lPos = !lnzRef
                       in
+                        if not (Real.isFinite qr andalso Real.isFinite qi) then
+                          E.fail (E.SingularMatrix,
+                            ("SparseLu: non-finite complex L multiplier at column " ^ Int.toString k))
+                        else ();
                         Array.update (lRiOut, lPos, i);
                         RealArray.update (lReOut, lPos, qr);
                         RealArray.update (lImOut, lPos, qi);
@@ -1708,7 +1756,7 @@ struct
                                   val pc = Vector.sub (uOffCi, p)
                                   val dcj = RealVector.sub (dc, Vector.sub (qBtf, pc))
                                 in
-                                  RealArray.update (arr, p, dri * RealVector.sub (uOffRv, p) * dcj);
+                                  RealArray.update (arr, p, safeScale3 (dri, RealVector.sub (uOffRv, p), dcj));
                                   step (p + 1)
                                 end
                           in
@@ -1743,12 +1791,12 @@ struct
                         val rawV = if src < 0 then 0.0 else RealVector.sub (aRv, src)
                         val v =
                           if not hasScaling then rawV
-                          else RealVector.sub (dr, Vector.sub (pBtf, bStart)) * rawV
-                               * RealVector.sub (dc, Vector.sub (qBtf, bStart))
+                          else safeScale3 (RealVector.sub (dr, Vector.sub (pBtf, bStart)), rawV,
+                                           RealVector.sub (dc, Vector.sub (qBtf, bStart)))
                       in
-                        if Real.== (v, 0.0) orelse not (Real.isFinite v) then
+                        if Real.== (v, 0.0) orelse not (Real.isFinite v) orelse not (Real.isFinite (1.0 / v)) then
                           E.fail (E.SingularMatrix,
-                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b))
+                            ("SparseLu: zero or subnormal pivot in 1x1 BTF block " ^ Int.toString b))
                         else
                           (nnzLRef := !nnzLRef + 1;
                            nnzURef := !nnzURef + 1;
@@ -1778,7 +1826,7 @@ struct
                                     val rawV = RealVector.sub (aRv, Vector.sub (bSrc, p))
                                     val v =
                                       if not hasScaling then rawV
-                                      else RealVector.sub (dr, Vector.sub (pBtf, bStart + r)) * rawV * dcj
+                                      else safeScale3 (RealVector.sub (dr, Vector.sub (pBtf, bStart + r)), rawV, dcj)
                                   in
                                     RealArray.update (bArr, p, v);
                                     step (p + 1)
@@ -1788,24 +1836,12 @@ struct
                               fillB (c + 1)
                             end
                         val () = fillB 0
-                        val (bf, lnz, unz, blkLog) =
+                        val (bf, lnz, unz, blkSgn, blkLog) =
                           factorBlockReal (bSym, RealArray.vector bArr, #pivTol opts, maxFactorNnz, usedSoFar)
-                        val () =
-                          case bf of
-                            BlockReal {pPerm, qPerm, uDiag, ...} =>
-                              let
-                                val ps = ref (permSign pPerm * permSign qPerm)
-                                fun chk k =
-                                  if k >= bSize then ()
-                                  else (if RealVector.sub (uDiag, k) < 0.0 then ps := ~(!ps) else (); chk (k + 1))
-                              in
-                                chk 0;
-                                sgnRef := !sgnRef * !ps
-                              end
-                          | _ => ()
                       in
                         nnzLRef := !nnzLRef + lnz;
                         nnzURef := !nnzURef + unz;
+                        sgnRef := !sgnRef * blkSgn;
                         logAbsRef := !logAbsRef + blkLog;
                         bf
                       end
@@ -1842,12 +1878,18 @@ struct
                         else
                           let
                             val src = Vector.sub (uOffSrc, p)
-                            val sc =
-                              if not hasScaling then 1.0
-                              else dri * RealVector.sub (dc, Vector.sub (qBtf, Vector.sub (uOffCi, p)))
+                            val vr = RealVector.sub (aRe, src)
+                            val vi = RealVector.sub (aIm, src)
                           in
-                            RealArray.update (uOffReArr, p, sc * RealVector.sub (aRe, src));
-                            RealArray.update (uOffImArr, p, sc * RealVector.sub (aIm, src));
+                            if not hasScaling then
+                              (RealArray.update (uOffReArr, p, vr);
+                               RealArray.update (uOffImArr, p, vi))
+                            else
+                              let val dcj = RealVector.sub (dc, Vector.sub (qBtf, Vector.sub (uOffCi, p)))
+                              in
+                                RealArray.update (uOffReArr, p, safeScale3 (dri, vr, dcj));
+                                RealArray.update (uOffImArr, p, safeScale3 (dri, vi, dcj))
+                              end;
                             step (p + 1)
                           end
                     in
@@ -1880,17 +1922,20 @@ struct
                         val (rawR, rawI) =
                           if src < 0 then (0.0, 0.0)
                           else (RealVector.sub (aRe, src), RealVector.sub (aIm, src))
-                        val sc =
-                          if not hasScaling then 1.0
-                          else RealVector.sub (dr, Vector.sub (pBtf, bStart))
-                               * RealVector.sub (dc, Vector.sub (qBtf, bStart))
-                        val vr = sc * rawR
-                        val vi = sc * rawI
+                        val (vr, vi) =
+                          if not hasScaling then (rawR, rawI)
+                          else
+                            let
+                              val dri = RealVector.sub (dr, Vector.sub (pBtf, bStart))
+                              val dcj = RealVector.sub (dc, Vector.sub (qBtf, bStart))
+                            in
+                              (safeScale3 (dri, rawR, dcj), safeScale3 (dri, rawI, dcj))
+                            end
                         val mag = hypot (vr, vi)
                       in
-                        if Real.== (mag, 0.0) orelse not (Real.isFinite mag) then
+                        if Real.== (mag, 0.0) orelse not (Real.isFinite mag) orelse not (Real.isFinite (1.0 / mag)) then
                           E.fail (E.SingularMatrix,
-                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b))
+                            ("SparseLu: zero or subnormal pivot in 1x1 BTF block " ^ Int.toString b))
                         else
                           let
                             val ur = vr / mag
@@ -1930,12 +1975,18 @@ struct
                                   let
                                     val r = Vector.sub (bRi, p)
                                     val src = Vector.sub (bSrc, p)
-                                    val sc =
-                                      if not hasScaling then 1.0
-                                      else RealVector.sub (dr, Vector.sub (pBtf, bStart + r)) * dcj
+                                    val rawR = RealVector.sub (aRe, src)
+                                    val rawI = RealVector.sub (aIm, src)
                                   in
-                                    RealArray.update (bReArr, p, sc * RealVector.sub (aRe, src));
-                                    RealArray.update (bImArr, p, sc * RealVector.sub (aIm, src));
+                                    if not hasScaling then
+                                      (RealArray.update (bReArr, p, rawR);
+                                       RealArray.update (bImArr, p, rawI))
+                                    else
+                                      let val dri = RealVector.sub (dr, Vector.sub (pBtf, bStart + r))
+                                      in
+                                        RealArray.update (bReArr, p, safeScale3 (dri, rawR, dcj));
+                                        RealArray.update (bImArr, p, safeScale3 (dri, rawI, dcj))
+                                      end;
                                     step (p + 1)
                                   end
                             in

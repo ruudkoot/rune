@@ -278,14 +278,25 @@ struct
     if n = 0 then (Vector.fromList [0], Vector.fromList [])
     else
       let
+        val maxEdgesInf = IntInf.* (IntInf.fromInt 2, IntInf.fromInt (#maxFactorNnz L.default))
         val xadj = Array.array (n + 1, 0)
         val mark = Array.array (n, ~1)
         val touched = Array.array (n, 0)
-        fun countCol (j, total) =
-          if j >= n then Array.update (xadj, n, total)
+        fun countCol (j, totalInf) =
+          if j >= n then
+            if IntInf.> (totalInf, maxEdgesInf) orelse IntInf.> (totalInf, maxIntInf) then
+              E.fail (E.FillLimitExceeded,
+                ("symbolicQr: A^T A adjacency size " ^ IntInf.toString totalInf
+                 ^ " exceeds fill limit"))
+            else Array.update (xadj, n, IntInf.toInt totalInf)
           else
             let
-              val () = Array.update (xadj, j, total)
+              val () =
+                if IntInf.> (totalInf, maxEdgesInf) orelse IntInf.> (totalInf, maxIntInf) then
+                  E.fail (E.FillLimitExceeded,
+                    ("symbolicQr: A^T A adjacency size " ^ IntInf.toString totalInf
+                     ^ " exceeds fill limit"))
+                else Array.update (xadj, j, IntInf.toInt totalInf)
               val cs = Vector.sub (cp, j)
               val ce = Vector.sub (cp, j + 1)
               fun scanRows (p, cnt) =
@@ -309,9 +320,9 @@ struct
                   end
               val cnt = scanRows (cs, 0)
             in
-              countCol (j + 1, total + cnt)
+              countCol (j + 1, IntInf.+ (totalInf, IntInf.fromInt cnt))
             end
-        val () = countCol (0, 0)
+        val () = countCol (0, IntInf.fromInt 0)
         val totalEdges = Array.sub (xadj, n)
         val adj = Array.array (totalEdges, 0)
         val () = Array.modify (fn _ => ~1) mark
@@ -697,20 +708,39 @@ struct
             end
         val () = step 0
         val cc = Array.tabulate (n, fn j => Array.sub (delta, j))
-        fun propagate j =
-          if j >= n then ()
+        fun propagate k =
+          if k >= n then ()
           else
-            let val p = Vector.sub (parent, j)
+            let
+              val j = Vector.sub (post, k)
+              val p = Vector.sub (parent, j)
             in
               if p <> ~1 then
                 Array.update (cc, p, Array.sub (cc, p) + Array.sub (cc, j))
               else ();
-              propagate (j + 1)
+              propagate (k + 1)
             end
         val () = propagate 0
       in
         Array.vector cc
       end
+
+  fun validatePostorder (n : int, parent : int vector, post : int vector, label : string) : unit =
+    let
+      val invPost = invertPerm post
+      fun chk j =
+        if j >= n then ()
+        else
+          let val p = Vector.sub (parent, j)
+          in
+            if p <> ~1 andalso Vector.sub (invPost, j) >= Vector.sub (invPost, p) then
+              E.fail (E.InvalidOption,
+                (label ^ ": parent/post does not form an acyclic postorder at " ^ Int.toString j))
+            else chk (j + 1)
+          end
+    in
+      chk 0
+    end
 
   fun colCounts {ata : bool} (a : 'a M.t, parent : int vector, post : int vector) : int vector =
     let
@@ -724,6 +754,7 @@ struct
         else ()
       val () = validateParent (ncols, parent, "colCounts")
       val () = validateOrderPerm (ncols, post, "colCounts post")
+      val () = validatePostorder (ncols, parent, post, "colCounts")
       val csr = M.toCsr a
     in
       colCountsAux ata (nrows, ncols, M.rowPtr csr, M.colIdx csr, parent, post)
@@ -742,6 +773,7 @@ struct
       val n = nrows
       val () = validateParent (n, parent, "rowCounts")
       val () = validateOrderPerm (n, post, "rowCounts post")
+      val () = validatePostorder (n, parent, post, "rowCounts")
     in
       if n = 0 then Vector.fromList []
       else
@@ -1226,15 +1258,21 @@ struct
                                     let val e = Array.sub (eBuf, k)
                                     in
                                       if Array.sub (isActiveElem, e) then
-                                        (Array.update (eBuf, dst, e);
-                                         cleanE (k + 1, dst + 1, eSum + Array.sub (elemExt, e), h + e))
+                                        let
+                                          val ee = Array.sub (elemExt, e)
+                                          val eSum' = if eSum >= nNonDense then nNonDense else Int.min (nNonDense, eSum + ee)
+                                          val h' = (h + e) mod n
+                                        in
+                                          Array.update (eBuf, dst, e);
+                                          cleanE (k + 1, dst + 1, eSum', h')
+                                        end
                                       else
                                         cleanE (k + 1, dst, eSum, h)
                                     end
                                 val (newELen, eSum, hE) = cleanE (0, 0, 0, 0)
                                 val () = Array.update (elemLen, j, newELen)
                                 val () = pushBuf (elemBuf, elemLen, j, p)
-                                val hE' = hE + p
+                                val hE' = (hE + p) mod n
                                 val vBuf = Array.sub (varBuf, j)
                                 val vLen = Array.sub (varLen, j)
                                 fun cleanV (k, dst, vDeg, h) =
@@ -1243,17 +1281,24 @@ struct
                                     let val v = Array.sub (vBuf, k)
                                     in
                                       if Array.sub (isAliveVar, v) andalso Array.sub (markArr, v) <> mt then
-                                        (Array.update (vBuf, dst, v);
-                                         cleanV (k + 1, dst + 1, vDeg + Array.sub (nv, v), h + v))
+                                        let
+                                          val nvV = Array.sub (nv, v)
+                                          val vDeg' = if vDeg >= nNonDense then nNonDense else Int.min (nNonDense, vDeg + nvV)
+                                          val h' = (h + v) mod n
+                                        in
+                                          Array.update (vBuf, dst, v);
+                                          cleanV (k + 1, dst + 1, vDeg', h')
+                                        end
                                       else
                                         cleanV (k + 1, dst, vDeg, h)
                                     end
                                 val (newVLen, vDeg, hV) = cleanV (0, 0, 0, 0)
                                 val () = Array.update (varLen, j, newVLen)
                                 val nvJ = Array.sub (nv, j)
-                                val dRaw = (degp - nvJ) + vDeg + eSum
-                                val dOld = Array.sub (deg, j) + degp - nvJ
-                                val dBound = Int.min (remAlive, Int.min (dOld, dRaw))
+                                val maxExt = Int.max (0, remAlive - nvJ)
+                                val dRaw = Int.min (maxExt, (degp - nvJ) + Int.min (maxExt, vDeg + eSum))
+                                val dOld = Int.min (maxExt, Array.sub (deg, j) + (degp - nvJ))
+                                val dBound = Int.min (maxExt, Int.min (dOld, dRaw))
                                 val dFinal = Int.max (0, Int.min (nNonDense - 1, dBound))
                                 val h = (hE' + hV) mod n
                               in
@@ -1469,7 +1514,8 @@ struct
           val colLen = Array.array (n, 0)
           val aliveCol = Array.array (n, false)
           val colWeight = Array.array (n, 1)
-          val members = Array.tabulate (n, fn j => [j])
+          val memNext = Array.array (n, ~1)
+          val memTail = Array.tabulate (n, fn j => j)
 
           val rowCols = Array.array (m, emptyArr)
           val rowLen = Array.array (m, 0)
@@ -1650,8 +1696,13 @@ struct
                    fun sumDeg (k, acc) =
                      if k >= cLen then acc
                      else
-                       let val r = Array.sub (cBuf, k)
-                       in sumDeg (k + 1, acc + (Array.sub (rowWeight, r) - 1)) end
+                       let
+                         val r = Array.sub (cBuf, k)
+                         val add = Int.max (0, Array.sub (rowWeight, r) - 1)
+                         val nxt = if acc >= n then n else Int.min (n, acc + add)
+                       in
+                         sumDeg (k + 1, nxt)
+                       end
                    val sc = Int.min (!nRemaining - 1, sumDeg (0, 0))
                  in
                    Array.update (score, j, sc);
@@ -1671,14 +1722,18 @@ struct
 
           fun emitCol j =
             let
-              fun emitMem [] = ()
-                | emitMem (x :: xs) =
-                    (Array.update (outPerm, !outPos, x);
-                     outPos := !outPos + 1;
-                     emitMem xs)
+              fun emitChain u =
+                if u = ~1 then ()
+                else
+                  let val nx = Array.sub (memNext, u)
+                  in
+                    Array.update (outPerm, !outPos, u);
+                    outPos := !outPos + 1;
+                    Array.update (memNext, u, ~1);
+                    emitChain nx
+                  end
             in
-              emitMem (Array.sub (members, j));
-              Array.update (members, j, [])
+              emitChain j
             end
 
           fun elimLoop () =
@@ -1811,8 +1866,14 @@ struct
                                   let val r = Array.sub (cRows, k)
                                   in
                                     if Array.sub (aliveRow, r) andalso r <> newR then
-                                      (Array.update (cRows, dst, r);
-                                       cleanR (k + 1, dst + 1, extSum + Array.sub (rowExt, r), h + r))
+                                      let
+                                        val re = Array.sub (rowExt, r)
+                                        val extSum' = if extSum >= n then n else Int.min (n, extSum + re)
+                                        val h' = (h + r) mod n
+                                      in
+                                        Array.update (cRows, dst, r);
+                                        cleanR (k + 1, dst + 1, extSum', h')
+                                      end
                                     else
                                       cleanR (k + 1, dst, extSum, h)
                                   end
@@ -1820,7 +1881,8 @@ struct
                               val () = Array.update (colLen, c, newCLen)
                               val () = pushColRow (c, newR)
                               val cw = Array.sub (colWeight, c)
-                              val sc = Int.max (0, Int.min (!nRemaining - cw, (pivW - cw) + extSum))
+                              val maxSc = Int.max (0, !nRemaining - cw)
+                              val sc = Int.max (0, Int.min (maxSc, (pivW - cw) + extSum))
                             in
                               Array.update (score, c, sc);
                               Array.update (hashes, idx, (h0 + newR) mod n);
@@ -1882,8 +1944,8 @@ struct
                                               let val w2 = Array.sub (colWeight, c2)
                                               in
                                                 Array.update (colWeight, c1, Array.sub (colWeight, c1) + w2);
-                                                Array.update (members, c1, Array.sub (members, c1) @ Array.sub (members, c2));
-                                                Array.update (members, c2, []);
+                                                Array.update (memNext, Array.sub (memTail, c1), c2);
+                                                Array.update (memTail, c1, Array.sub (memTail, c2));
                                                 Array.update (colWeight, c2, 0);
                                                 Array.update (aliveCol, c2, false);
                                                 Array.update (colRows, c2, emptyArr);
@@ -2011,20 +2073,14 @@ struct
           fun findPseudoPeripheral seed =
             let
               val (h0, cand0) = levelStats seed
-              fun refine (cur, curH) =
-                let val (h1, cand1) = levelStats cand0
-                in
-                  if h1 > curH then refine2 (cand0, h1, cand1)
-                  else cur
-                end
-              and refine2 (cur, curH, cand) =
+              fun refine (cur, curH, cand) =
                 let val (h1, nextCand) = levelStats cand
                 in
-                  if h1 > curH then refine2 (cand, h1, nextCand)
+                  if h1 > curH then refine (cand, h1, nextCand)
                   else cur
                 end
             in
-              refine (seed, h0)
+              refine (seed, h0, cand0)
             end
 
           fun bfsComponent root =
@@ -2197,6 +2253,7 @@ struct
                 in
                   Array.update (matchR, r, c);
                   Array.update (matchC, c, r);
+                  Array.update (dist, r, inf);
                   unwindAug (sp - 1, nextC)
                 end
             fun loop sp =
@@ -2751,7 +2808,7 @@ struct
       val order = Array.tabulate (n, fn i => i)
       (* Deterministic Fisher-Yates shuffle via Random *)
       fun shuffle (i, rng) =
-        if i <= 1 then ()
+        if i <= 0 then ()
         else
           let
             val (j, rng') = Random.int (0, i) rng
@@ -2929,6 +2986,8 @@ struct
       val side = Array.tabulate (n, fn u => if Array.sub (inA, u) then 0 else 1)
       val eaListRev = ref ([] : int list)
       val ebListRev = ref ([] : int list)
+      val eaLen = ref 0
+      val ebLen = ref 0
       val eaMap = Array.array (n, ~1)
       val ebMap = Array.array (n, ~1)
       fun findBoundary u =
@@ -2944,10 +3003,12 @@ struct
           in
             if hasOther s then
               if su = 0 then
-                (Array.update (eaMap, u, List.length (!eaListRev));
+                (Array.update (eaMap, u, !eaLen);
+                 eaLen := !eaLen + 1;
                  eaListRev := u :: !eaListRev)
               else
-                (Array.update (ebMap, u, List.length (!ebListRev));
+                (Array.update (ebMap, u, !ebLen);
+                 ebLen := !ebLen + 1;
                  ebListRev := u :: !ebListRev)
             else ();
             findBoundary (u + 1)
@@ -3162,15 +3223,18 @@ struct
           loop 0
         end
 
-      (* Max-heap for candidate FM moves: (gain, stepTag, u, toSide) *)
-      val heapCap = 2 * n + 16
-      val hGain = Array.array (heapCap, 0)
-      val hU = Array.array (heapCap, 0)
-      val hTo = Array.array (heapCap, 0)
+      (* Expandable max-heap for candidate FM moves: (gain, u, toSide) *)
+      val initHeapCap = 2 * n + 16
+      val hGainRef = ref (Array.array (initHeapCap, 0))
+      val hURef = ref (Array.array (initHeapCap, 0))
+      val hToRef = ref (Array.array (initHeapCap, 0))
       val hSize = ref 0
 
       fun hSwap (i, j) =
         let
+          val hGain = !hGainRef
+          val hU = !hURef
+          val hTo = !hToRef
           val g = Array.sub (hGain, i)
           val u = Array.sub (hU, i)
           val t = Array.sub (hTo, i)
@@ -3183,33 +3247,65 @@ struct
           Array.update (hTo, j, t)
         end
 
+      fun ensureHeapCap need =
+        let
+          val oldG = !hGainRef
+          val cap = Array.length oldG
+        in
+          if need <= cap then ()
+          else
+            let
+              val newCap = Int.max (need, 2 * cap)
+              val sz = !hSize
+              val oldU = !hURef
+              val oldT = !hToRef
+              val nG = Array.array (newCap, 0)
+              val nU = Array.array (newCap, 0)
+              val nT = Array.array (newCap, 0)
+              fun cp k =
+                if k >= sz then ()
+                else
+                  (Array.update (nG, k, Array.sub (oldG, k));
+                   Array.update (nU, k, Array.sub (oldU, k));
+                   Array.update (nT, k, Array.sub (oldT, k));
+                   cp (k + 1))
+            in
+              cp 0;
+              hGainRef := nG;
+              hURef := nU;
+              hToRef := nT
+            end
+        end
+
       fun hPush (gain, u, toSide) =
         let
           val sz = !hSize
+          val () = ensureHeapCap (sz + 1)
+          val hGain = !hGainRef
+          val hU = !hURef
+          val hTo = !hToRef
+          fun siftUp i =
+            if i = 0 then ()
+            else
+              let val p = (i - 1) div 2
+              in
+                if Array.sub (hGain, i) > Array.sub (hGain, p) then
+                  (hSwap (i, p); siftUp p)
+                else ()
+              end
         in
-          if sz >= heapCap then ()
-          else
-            let
-              fun siftUp i =
-                if i = 0 then ()
-                else
-                  let val p = (i - 1) div 2
-                  in
-                    if Array.sub (hGain, i) > Array.sub (hGain, p) then
-                      (hSwap (i, p); siftUp p)
-                    else ()
-                  end
-            in
-              Array.update (hGain, sz, gain);
-              Array.update (hU, sz, u);
-              Array.update (hTo, sz, toSide);
-              hSize := sz + 1;
-              siftUp sz
-            end
+          Array.update (hGain, sz, gain);
+          Array.update (hU, sz, u);
+          Array.update (hTo, sz, toSide);
+          hSize := sz + 1;
+          siftUp sz
         end
 
       fun hPop () =
         let
+          val hGain = !hGainRef
+          val hU = !hURef
+          val hTo = !hToRef
           val sz = !hSize - 1
           val res = (Array.sub (hGain, 0), Array.sub (hU, 0), Array.sub (hTo, 0))
           fun siftDown i =
@@ -3518,8 +3614,8 @@ struct
       pickBest (tl seeds, growFrom (hd seeds))
     end
 
-  fun ndComponent (n : int, xadj : int vector, adjncy : int vector) : int vector =
-    if n <= 64 then amdGraph (n, xadj, adjncy)
+  fun ndComponent (depth : int, n : int, xadj : int vector, adjncy : int vector) : int vector =
+    if n <= 64 orelse depth >= 30 then amdGraph (n, xadj, adjncy)
     else
       let
         val g0 : wgraph = {
@@ -3591,10 +3687,10 @@ struct
         else
           let
             val (na, xa, aa) = inducedSubgraph (aVerts, xadj, adjncy)
-            val ordA = ndComponent (na, xa, aa)
+            val ordA = ndGraph (depth + 1, na, xa, aa)
             val globA = Vector.map (fn i => Vector.sub (aVerts, i)) ordA
             val (nb, xb, ab) = inducedSubgraph (bVerts, xadj, adjncy)
-            val ordB = ndComponent (nb, xb, ab)
+            val ordB = ndGraph (depth + 1, nb, xb, ab)
             val globB = Vector.map (fn i => Vector.sub (bVerts, i)) ordB
             val (ns, xs, sa) = inducedSubgraph (sVerts, xadj, adjncy)
             val ordS = amdGraph (ns, xs, sa)
@@ -3604,71 +3700,73 @@ struct
           end
       end
 
+  and ndGraph (depth : int, n : int, xadj : int vector, adjncy : int vector) : int vector =
+    if n <= 64 orelse depth >= 30 then amdGraph (n, xadj, adjncy)
+    else
+      let
+        val vis = Array.array (n, false)
+        val q = Array.array (n, 0)
+        val compsRev = ref ([] : int vector list)
+        fun bfsComp seed =
+          let
+            val () = Array.update (vis, seed, true)
+            val () = Array.update (q, 0, seed)
+            fun loop (h, t) =
+              if h >= t then t
+              else
+                let
+                  val u = Array.sub (q, h)
+                  val s = Vector.sub (xadj, u)
+                  val e = Vector.sub (xadj, u + 1)
+                  fun step (p, nt) =
+                    if p >= e then nt
+                    else
+                      let val v = Vector.sub (adjncy, p)
+                      in
+                        if not (Array.sub (vis, v)) then
+                          (Array.update (vis, v, true); Array.update (q, nt, v); step (p + 1, nt + 1))
+                        else step (p + 1, nt)
+                      end
+                in
+                  loop (h + 1, step (s, t))
+                end
+            val compLen = loop (0, 1)
+          in
+            if compLen = n then Vector.tabulate (n, fn i => i)
+            else
+              let val arr = Array.tabulate (compLen, fn i => Array.sub (q, i))
+              in sortIntsAsc (arr, 0, compLen); Array.vector arr end
+          end
+        fun scan i =
+          if i >= n then ()
+          else
+            (if not (Array.sub (vis, i)) then
+               let val cVerts = bfsComp i
+               in
+                 if Vector.length cVerts = 1 then
+                   compsRev := cVerts :: !compsRev
+                 else if Vector.length cVerts = n then
+                   compsRev := [ndComponent (depth, n, xadj, adjncy)]
+                 else
+                   let
+                     val (nc, xc, ac) = inducedSubgraph (cVerts, xadj, adjncy)
+                     val ordC = ndComponent (depth, nc, xc, ac)
+                   in
+                     compsRev := Vector.map (fn k => Vector.sub (cVerts, k)) ordC :: !compsRev
+                   end
+               end
+             else ();
+             scan (i + 1))
+        val () = scan 0
+      in
+        Vector.concat (List.rev (!compsRev))
+      end
+
   fun ndOrder (a : 'a M.t) : int vector =
     let
       val (n, xadj, adjncy) = symmetrizeGraph a
     in
-      if n <= 64 then amdGraph (n, xadj, adjncy)
-      else
-        let
-          (* Decompose into connected components first *)
-          val vis = Array.array (n, false)
-          val q = Array.array (n, 0)
-          val compsRev = ref ([] : int vector list)
-          fun bfsComp seed =
-            let
-              val () = Array.update (vis, seed, true)
-              val () = Array.update (q, 0, seed)
-              fun loop (h, t) =
-                if h >= t then t
-                else
-                  let
-                    val u = Array.sub (q, h)
-                    val s = Vector.sub (xadj, u)
-                    val e = Vector.sub (xadj, u + 1)
-                    fun step (p, nt) =
-                      if p >= e then nt
-                      else
-                        let val v = Vector.sub (adjncy, p)
-                        in
-                          if not (Array.sub (vis, v)) then
-                            (Array.update (vis, v, true); Array.update (q, nt, v); step (p + 1, nt + 1))
-                          else step (p + 1, nt)
-                        end
-                  in
-                    loop (h + 1, step (s, t))
-                  end
-              val compLen = loop (0, 1)
-            in
-              if compLen = n then Vector.tabulate (n, fn i => i)
-              else
-                let val arr = Array.tabulate (compLen, fn i => Array.sub (q, i))
-                in sortIntsAsc (arr, 0, compLen); Array.vector arr end
-            end
-          fun scan i =
-            if i >= n then ()
-            else
-              (if not (Array.sub (vis, i)) then
-                 let val cVerts = bfsComp i
-                 in
-                   if Vector.length cVerts = 1 then
-                     compsRev := cVerts :: !compsRev
-                   else if Vector.length cVerts = n then
-                     compsRev := [ndComponent (n, xadj, adjncy)]
-                   else
-                     let
-                       val (nc, xc, ac) = inducedSubgraph (cVerts, xadj, adjncy)
-                       val ordC = ndComponent (nc, xc, ac)
-                     in
-                       compsRev := Vector.map (fn k => Vector.sub (cVerts, k)) ordC :: !compsRev
-                     end
-                 end
-               else ();
-               scan (i + 1))
-          val () = scan 0
-        in
-          Vector.concat (List.rev (!compsRev))
-        end
+      ndGraph (0, n, xadj, adjncy)
     end
 
   (* ---- Unified Ordering & Symbolic Cholesky / QR ---- *)
@@ -3883,7 +3981,7 @@ struct
               end
           | NestedDissection =>
               let val (ax, aa) = ataPattern (m, n, rp, ci, cp, ri)
-              in ndComponent (n, ax, aa) end
+              in ndGraph (0, n, ax, aa) end
 
       val (aqRp, aqCi) = permuteColsPattern (m, n, rp, ci, colPerm)
       val (aqCp, aqRi) = csrToCscPattern (m, n, aqRp, aqCi)
@@ -4046,6 +4144,29 @@ struct
       (rowScale, colScale, scaled)
     end
 
+  (* Overflow/underflow-safe product of 3 non-negative finite reals. *)
+  fun safeProd3 (a : real, b : real, c : real) : real =
+    if Real.== (a, 0.0) orelse Real.== (b, 0.0) orelse Real.== (c, 0.0) then 0.0
+    else
+      let val ab = a * b
+      in
+        if Real.isFinite ab andalso ab > 0.0 then ab * c
+        else
+          let val ac = a * c
+          in
+            if Real.isFinite ac andalso ac > 0.0 then ac * b
+            else a * (b * c)
+          end
+      end
+
+  fun scaleBoundsForDtype (dt : 'a D.dtype) : real * real * real =
+    case D.id dt of
+      D.F32 => (1.0e~35, 1.0e35, 80.0)
+    | D.C64 => (1.0e~35, 1.0e35, 80.0)
+    | D.F16 => (1.0e~4, 1.0e4, 9.0)
+    | D.BF16 => (1.0e~35, 1.0e35, 80.0)
+    | _ => (1.0e~250, 1.0e250, 500.0)
+
   (* ---- Ruiz Iterative L-inf Equilibration ---- *)
 
   fun equilibrateRuiz {maxSweeps : int, tol : real, symmetric : bool} (a : 'a M.t) : {
@@ -4069,6 +4190,8 @@ struct
              ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val (csr, mags) = extractMagnitudesAndCheck a
+      val (minScale, maxScale, _) = scaleBoundsForDtype (M.dtype csr)
+      fun clampScale s = Real.max (minScale, Real.min (maxScale, s))
       val dr = RealArray.array (nrows, 1.0)
       val dc = RealArray.array (ncols, 1.0)
     in
@@ -4101,7 +4224,7 @@ struct
                         else
                           let
                             val c = Vector.sub (ci, k)
-                            val v = dri * RealVector.sub (mags, k) * RealArray.sub (dc, c)
+                            val v = safeProd3 (dri, RealVector.sub (mags, k), RealArray.sub (dc, c))
                             val cm = RealArray.sub (cMax, c)
                           in
                             if v > cm then RealArray.update (cMax, c, v) else ();
@@ -4135,12 +4258,13 @@ struct
                             else
                               let val m = Real.max (RealArray.sub (rMax, i), RealArray.sub (cMax, i))
                               in
-                                if m > 0.0 then
+                                if m > 0.0 andalso Real.isFinite m then
                                   let
                                     val s = 1.0 / Math.sqrt m
+                                    val next = clampScale (RealArray.sub (dr, i) * s)
                                   in
-                                    RealArray.update (dr, i, RealArray.sub (dr, i) * s);
-                                    RealArray.update (dc, i, RealArray.sub (dc, i) * s)
+                                    RealArray.update (dr, i, next);
+                                    RealArray.update (dc, i, next)
                                   end
                                 else ();
                                 updSym (i + 1)
@@ -4155,7 +4279,8 @@ struct
                             else
                               let val rm = RealArray.sub (rMax, i)
                               in
-                                if rm > 0.0 then RealArray.update (dr, i, RealArray.sub (dr, i) / Math.sqrt rm)
+                                if rm > 0.0 andalso Real.isFinite rm then
+                                  RealArray.update (dr, i, clampScale (RealArray.sub (dr, i) / Math.sqrt rm))
                                 else ();
                                 updR (i + 1)
                               end
@@ -4164,7 +4289,8 @@ struct
                             else
                               let val cm = RealArray.sub (cMax, j)
                               in
-                                if cm > 0.0 then RealArray.update (dc, j, RealArray.sub (dc, j) / Math.sqrt cm)
+                                if cm > 0.0 andalso Real.isFinite cm then
+                                  RealArray.update (dc, j, clampScale (RealArray.sub (dc, j) / Math.sqrt cm))
                                 else ();
                                 updC (j + 1)
                               end
@@ -4512,8 +4638,9 @@ struct
                    loopRoots (r + 1))
               val () = loopRoots 0
 
+              val (_, _, maxExp) = scaleBoundsForDtype (M.dtype csr)
               fun clampExp e =
-                let val ec = Real.max (~500.0, Real.min (500.0, e))
+                let val ec = Real.max (~maxExp, Real.min (maxExp, e))
                 in Math.exp ec end
 
               fun setDr i =

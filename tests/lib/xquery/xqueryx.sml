@@ -139,11 +139,65 @@ struct
         evalText (cfgFt, qFt3) = "true")
     end
 
+  fun testMalformedXQueryXAndFeatureGates () =
+    let
+      fun expectXqxError (label, cfg, xmlStr, expectedCode) =
+        let
+          val got =
+            (ignore (XQuery.compileXQueryX cfg (Xml.parse xmlStr)); NONE)
+            handle XQuery.XQueryError {code, ...} => SOME (#localName code)
+        in
+          check (label ^ " (expected " ^ expectedCode ^ ", got " ^ Option.getOpt (got, "OK") ^ ")",
+            got = SOME expectedCode)
+        end
+
+      val ns = "xmlns:xqx=\"http://www.w3.org/2005/XQueryX\""
+      fun wrapBody inner =
+        "<xqx:module " ^ ns ^ "><xqx:mainModule><xqx:queryBody>" ^ inner ^ "</xqx:queryBody></xqx:mainModule></xqx:module>"
+
+      val cfgUpd = XQuery.withUpdate true XQuery.defaultConfig
+      val cfgFt = XQuery.withFullText true XQuery.defaultConfig
+      val xqxUpdNested = Xml.toString (XQuery.toXQueryX (XQuery.compile cfgUpd "for $x in <a/> return delete node $x"))
+      val xqxUpdInline = Xml.toString (XQuery.toXQueryX (XQuery.compile cfgUpd "%updating function($x) { delete node $x }"))
+      val xqxFtScore = Xml.toString (XQuery.toXQueryX (XQuery.compile cfgFt "for $x score $s in 'hi' return $s"))
+
+      val xqxNan = Xml.parse (wrapBody "<xqx:doubleConstantExpr><xqx:value>NaN</xqx:value></xqx:doubleConstantExpr>")
+      val xqxInf = Xml.parse (wrapBody "<xqx:doubleConstantExpr><xqx:value>INF</xqx:value></xqx:doubleConstantExpr>")
+      val qNan = XQuery.compileXQueryX XQuery.defaultConfig xqxNan
+      val qNanSurf = XQuery.compile XQuery.defaultConfig (XQuery.toXQuerySurface qNan)
+      val qInf = XQuery.compileXQueryX XQuery.defaultConfig xqxInf
+      val qInfSurf = XQuery.compile XQuery.defaultConfig (XQuery.toXQuerySurface qInf)
+    in
+      expectXqxError ("missing mainModule raises XPST0003 (not Option)",
+        XQuery.defaultConfig, "<xqx:module " ^ ns ^ "/>", "XPST0003");
+      expectXqxError ("missing queryBody raises XPST0003 (not Option)",
+        XQuery.defaultConfig, "<xqx:module " ^ ns ^ "><xqx:mainModule/></xqx:module>", "XPST0003");
+      expectXqxError ("missing secondOperand in addOp raises XPST0003",
+        XQuery.defaultConfig, wrapBody "<xqx:addOp><xqx:firstOperand><xqx:integerConstantExpr><xqx:value>1</xqx:value></xqx:integerConstantExpr></xqx:firstOperand></xqx:addOp>", "XPST0003");
+      expectXqxError ("huge namedFunctionRef arity raises XPST0003 (not Overflow)",
+        XQuery.defaultConfig, wrapBody "<xqx:namedFunctionRef><xqx:functionName>concat</xqx:functionName><xqx:arity>999999999999999999999999</xqx:arity></xqx:namedFunctionRef>", "XPST0003");
+      expectXqxError ("negative namedFunctionRef arity raises XPST0003",
+        XQuery.defaultConfig, wrapBody "<xqx:namedFunctionRef><xqx:functionName>concat</xqx:functionName><xqx:arity>-1</xqx:arity></xqx:namedFunctionRef>", "XPST0003");
+      expectXqxError ("nested update expr via XQueryX blocked when withUpdate false",
+        XQuery.defaultConfig, xqxUpdNested, "XPST0003");
+      expectXqxError ("%updating inline function via XQueryX blocked when withUpdate false",
+        XQuery.defaultConfig, xqxUpdInline, "XPST0003");
+      expectXqxError ("Full Text score var via XQueryX blocked when withFullText false",
+        XQuery.defaultConfig, xqxFtScore, "XPST0003");
+      check ("NaN double literal round-trips through XQueryX and surface printer",
+        evalText (XQuery.defaultConfig, qNan) = "NaN" andalso
+        evalText (XQuery.defaultConfig, qNanSurf) = "NaN");
+      check ("INF double literal round-trips through XQueryX and surface printer",
+        evalText (XQuery.defaultConfig, qInf) = "INF" andalso
+        evalText (XQuery.defaultConfig, qInfSurf) = "INF")
+    end
+
   val tests =
     Test.describe "xquery/xqueryx"
       [Test.it "roundtrip-core-constructs" testRoundTripCoreConstructs,
        Test.it "external-w3c-xqueryx-document" testExternalW3cXQueryXDocument,
-       Test.it "roundtrip-update-and-fulltext" testUpdateAndFullTextXQueryXRoundTrip]
+       Test.it "roundtrip-update-and-fulltext" testUpdateAndFullTextXQueryXRoundTrip,
+       Test.it "malformed-xqueryx-and-feature-gates" testMalformedXQueryXAndFeatureGates]
 end
 
 structure XQueryXTestsMain = Main (struct val name = "xquery/xqueryx" val tests = XQueryXTests.tests end)

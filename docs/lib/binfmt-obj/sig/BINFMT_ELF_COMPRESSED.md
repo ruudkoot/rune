@@ -21,9 +21,8 @@ structure BinfmtElfCompressed :> BINFMT_ELF_COMPRESSED
 | --- | --- | --- |
 | [`BinfmtElfCompressed`](../str/BinfmtElfCompressed.md) | SHF\_COMPRESSED payloads decompressed (docs/plans/lib/binfmt.md, M3): the header is BinfmtElf.compressionHeader's, the stream Zlib's or Zstd's. | [lib/binfmt/obj/binfmt\_elf\_compressed.sml](../../../../lib/binfmt/obj/binfmt_elf_compressed.sml) |
 
-The payload of an ELF `SHF_COMPRESSED` section, decompressed by `lib/compress`
-(zlib or zstd), within the limits' `maxDecompressedBytes`
-(docs/plans/lib/binfmt.md, M3).
+Decompression of ELF `SHF_COMPRESSED` sections ([`Zlib`](../../compress/str/Zlib.md) or [`Zstd`](../../compress/str/Zstd.md)) under
+[`BinfmtLimits.limits`](../../binfmt/sig/BINFMT_LIMITS.md#type-limits) (docs/plans/lib/binfmt.md, M3).
 
 ## Interface
 
@@ -40,11 +39,11 @@ end
 val sectionDataDecompressed : BinfmtLimits.limits -> BinfmtElf.elf * BinfmtElf.section -> Word8Vector.vector
 ```
 
-`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, transparently decompressing `SHF_COMPRESSED` ([`Zlib`](../../compress/str/Zlib.md) or [`Zstd`](../../compress/str/Zstd.md)) sections.
+`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, decompressing `SHF_COMPRESSED` ([`Zlib`](../../compress/str/Zlib.md) or [`Zstd`](../../compress/str/Zstd.md)) sections.
 
-A section without `SHF_COMPRESSED` is returned as it is. Raises
-[`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) for a truncated header, an unknown algorithm, a
-corrupt stream, or one that would exceed `#maxDecompressedBytes limits`.
+A section without `SHF_COMPRESSED` is returned unchanged.
+
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) on truncated headers, unknown algorithms, corrupt streams, size mismatches in strict mode, or output exceeding `#maxDecompressedBytes limits`.
 
 ## See also
 

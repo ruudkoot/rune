@@ -15,10 +15,11 @@ functor QuantityFn (S : UNIT_SCALAR) :> QUANTITY_POLY
 
 Its result implements [`QUANTITY_POLY`](../sig/QUANTITY_POLY.md).
 
-Dynamically checked physical quantities parameterized over a [`UNIT_SCALAR`](../sig/UNIT_SCALAR.md)
-numeric domain, enforcing unit compatibility, ISO 80000 quantity-kind
-policies, and strict separation of linear/relative quantities (`t`) from
-affine absolute-scale points (`point`).
+Dynamically checked physical quantities parameterized over [`UNIT_SCALAR`](../sig/UNIT_SCALAR.md).
+
+Enforces unit compatibility, ISO 80000 quantity-kind policies, and strict
+separation of linear/relative quantities (`t`) from affine absolute-scale
+points (`point`).
 
 ---
 

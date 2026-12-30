@@ -150,21 +150,27 @@ struct
   fun checked c = if Utf8.isScalar c then c else raise Chr
 
   (* the canonical ordering: each run of non-starters sorted by class,
-     stably, by insertion (a run is a few marks) *)
-  fun insert (x as (k, _), []) = [x]
-    | insert (x as (k, _), (y as (j, _)) :: ys) = if k < j then x :: y :: ys else y :: insert (x, ys)
-
+     stably, in O(n) when already ordered and O(n log n) tail-recursively
+     otherwise (avoiding O(n^2) / stack-overflow DoS on long mark runs) *)
   fun reorder cs =
     let
-      (* the run, in increasing class, consed onto the reversed output *)
-      fun flush (run, out) = List.foldl (fn ((_, c), out) => c :: out) out run
-      fun go ([], run, out) = rev (flush (run, out))
-        | go (c :: cs, run, out) =
+      fun revMapSnd ([], acc) = acc
+        | revMapSnd ((_, c) :: rest, acc) = revMapSnd (rest, c :: acc)
+      fun flush ([], _, out) = out
+        | flush (run, true, out) = List.revAppend (revMapSnd (run, []), out)
+        | flush (run, false, out) =
+            let
+              val ord = UnicodeUtil.sortBy (fn ((a, _), (b, _)) => a <= b) (List.rev run)
+            in
+              List.foldl (fn ((_, c), acc) => c :: acc) out ord
+            end
+      fun go ([], run, _, sorted, out) = rev (flush (run, sorted, out))
+        | go (c :: cs, run, prevK, sorted, out) =
             case combiningClass c of
-              0 => go (cs, [], c :: flush (run, out))
-            | k => go (cs, insert ((k, c), run), out)
+              0 => go (cs, [], 0, true, c :: flush (run, sorted, out))
+            | k => go (cs, (k, c) :: run, k, sorted andalso prevK <= k, out)
     in
-      go (cs, [], [])
+      go (cs, [], 0, true, [])
     end
 
   fun nfdList cs = reorder (rev (List.foldl (fn (c, acc) => decompose (checked c, acc)) [] cs))
@@ -207,7 +213,8 @@ struct
      output so far (in reverse) *)
   fun compose cs =
     let
-      fun out (s, between, acc) = between @ (if s = ~1 then acc else s :: acc)
+      fun out (s, between, acc) =
+        List.revAppend (List.rev between, if s = ~1 then acc else s :: acc)
       fun go ([], s, between, _, acc) = rev (out (s, between, acc))
         | go (c :: cs, s, between, last, acc) =
             let
@@ -244,11 +251,16 @@ struct
       (case fold step (0, Yes) of (_, result) => result) handle Stop => No
     end
 
+  fun checkAllScalars [] = ()
+    | checkAllScalars (c :: cs) = (ignore (checked c); checkAllScalars cs)
+
   fun quickCheckList cs =
-    quick quickCheckOf (fn f => fn init => List.foldl (fn (c, a) => f (checked c, a)) init cs)
+    (checkAllScalars cs;
+     quick quickCheckOf (fn f => fn init => List.foldl f init cs))
 
   fun quickCheckNFKCList cs =
-    quick quickCheckNFKCOf (fn f => fn init => List.foldl (fn (c, a) => f (checked c, a)) init cs)
+    (checkAllScalars cs;
+     quick quickCheckNFKCOf (fn f => fn init => List.foldl f init cs))
 
   fun isNFCList cs =
     case quickCheckList cs of

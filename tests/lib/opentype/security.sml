@@ -97,6 +97,18 @@ struct
       val () = expectCode ("composite mutual cycle raises RecursionLimitExceeded",
                            OpenType.RecursionLimitExceeded,
                            fn () => OpenTypeOutline.glyphOutline (fCycle, 1))
+
+      (* Binary DAG bomb: depth 20 (<= 32) but 2^20 = 1,048,576 components! *)
+      fun compDouble target = List.concat [
+        u16 65535, u16 0, u16 0, u16 100, u16 100,
+        u16 0x0023, u16 target, u16 0, u16 0,
+        u16 0x0003, u16 target, u16 1, u16 0
+      ]
+      val dagGlyphs = simpleTri :: List.tabulate (20, fn i => compDouble i)
+      val fDag = makeRawTT dagGlyphs
+      val () = expectCode ("composite binary DAG bomb (2^20 components, depth 20) raises RecursionLimitExceeded",
+                           OpenType.RecursionLimitExceeded,
+                           fn () => OpenTypeOutline.glyphOutline (fDag, 20))
     in
       ()
     end
@@ -174,6 +186,39 @@ struct
       val () = expectCode ("CFF self-recursive subr raises RecursionLimitExceeded",
                            OpenType.RecursionLimitExceeded,
                            fn () => OpenTypeOutline.glyphOutline (f, 3))
+
+      (* Binary subr DAG bomb: depth 25 (<= 64) but 2^25 calls! *)
+      val dagSubrs =
+        [0w11] :: List.tabulate (25, fn i =>
+          List.concat [csInt (i - 107), [0w29], csInt (i - 107), [0w29], [0w11]])
+      val csDag = List.concat [csInt (25 - 107), [0w29], [0w14]]
+      val fDag = makeCffWithGlobalSubrs ([[0w14], csDag], dagSubrs)
+      val () = expectCode ("CFF binary subr DAG bomb (2^25 calls, depth 25) raises RecursionLimitExceeded",
+                           OpenType.RecursionLimitExceeded,
+                           fn () => OpenTypeOutline.glyphOutline (fDag, 1))
+
+      (* Mutual seac recursion cycle: GID 1 ('A'=65) -> 'B'(66), GID 2 ('B'=66) -> 'A'(65) *)
+      val csSeacA = List.concat [csInt 0, csInt 0, csInt 66, csInt 66, [0w14]]
+      val csSeacB = List.concat [csInt 0, csInt 0, csInt 65, csInt 65, [0w14]]
+      val fSeacCycle = makeCffWithGlobalSubrs ([[0w14], csSeacA, csSeacB], [])
+      val () = expectCode ("CFF mutual seac cycle raises RecursionLimitExceeded",
+                           OpenType.RecursionLimitExceeded,
+                           fn () => OpenTypeOutline.glyphOutline (fSeacCycle, 1))
+
+      (* Arithmetic overflow into callsubr (30000^4 -> safeTrunc rejects with CorruptTable, not Overflow) *)
+      val csArithOvf = List.concat [
+        csInt 30000, [0w12, 0w27, 0w12, 0w24, 0w12, 0w27, 0w12, 0w24],
+        [0w29, 0w14]
+      ]
+      (* Truncated hintmask: 2 hstems -> 1 mask byte needed, none present *)
+      val csTruncMask = List.concat [csInt 0, csInt 10, [0w19]]
+      val fArith = makeCffWithGlobalSubrs ([[0w14], csArithOvf, csTruncMask], [[0w11]])
+      val () = expectCode ("CFF overflow operand to callgsubr raises CorruptTable",
+                           OpenType.CorruptTable,
+                           fn () => OpenTypeOutline.glyphOutline (fArith, 1))
+      val () = expectCode ("CFF truncated hintmask raises TruncatedData",
+                           OpenType.TruncatedData,
+                           fn () => OpenTypeOutline.glyphOutline (fArith, 2))
     in
       ()
     end
@@ -237,6 +282,78 @@ struct
                                        fn () => OpenTypeOutline.glyphOutline (good, 99))
       val () = expectAnyOpenTypeError ("out-of-range horizontalMetric GID raises OpenTypeError",
                                        fn () => OpenType.horizontalMetric (good, ~1))
+
+      (* Security: TTC duplicate face offset bomb & huge numFonts overflow *)
+      val ttcBase = OpenType.toCollectionBytes (Vector.fromList [good])
+      val ttcTwo = OpenType.toCollectionBytes (Vector.fromList [good, good])
+      val ttcDupFace = Word8Vector.tabulate (Word8Vector.length ttcTwo, fn i =>
+        if i >= 16 andalso i < 20 then Word8Vector.sub (ttcTwo, i - 4)
+        else Word8Vector.sub (ttcTwo, i))
+      val ttcHugeCount = Word8Vector.fromList (List.concat [
+        [0wx74, 0wx74, 0wx63, 0wx66], u16 1, u16 0, [0wx3F, 0wxFF, 0wxFF, 0wxFF]
+      ])
+      val () = expectCode ("TTC duplicate face offset -> InvalidHeader",
+                           OpenType.InvalidHeader,
+                           fn () => OpenType.parseCollection ttcDupFace)
+      val () = expectCode ("TTC huge numFonts (0x3FFFFFFF) -> InvalidHeader (no Overflow)",
+                           OpenType.InvalidHeader,
+                           fn () => OpenType.parseCollection ttcHugeCount)
+      val () = check ("valid single-face TTC parses cleanly",
+                      Vector.length (OpenType.parseCollection ttcBase) = 1)
+
+      (* Security: cmap Format 12 huge numGroups (0x3FFFFFFF) -> TruncatedData (no Overflow) *)
+      val badCmap12 = Word8Vector.fromList (List.concat [
+        u16 0, u16 1, u16 3, u16 10, u32 12,
+        u16 12, u16 0, u32 16, u32 0, [0wx3F, 0wxFF, 0wxFF, 0wxFF]
+      ])
+      val () = expectCode ("cmap Format 12 huge numGroups -> TruncatedData (no Overflow)",
+                           OpenType.TruncatedData,
+                           fn () => OpenType.parse (OpenType.toBytes (OpenType.withRawTable (good, "cmap", badCmap12))))
+
+      (* Security: cmap Format 14 huge numRecs (0x3FFFFFFF) -> TruncatedData (no Overflow) *)
+      val badCmap14 = Word8Vector.fromList (List.concat [
+        u16 0, u16 1, u16 0, u16 5, u32 12,
+        u16 14, u32 10, [0wx3F, 0wxFF, 0wxFF, 0wxFF]
+      ])
+      val () = expectCode ("cmap Format 14 huge numRecs -> TruncatedData (no Overflow)",
+                           OpenType.TruncatedData,
+                           fn () => OpenType.parse (OpenType.toBytes (OpenType.withRawTable (good, "cmap", badCmap14))))
+
+      (* Security: GSUB Multiple Substitution exponential 4^16 expansion bomb is bounded *)
+      val () =
+        let
+          fun tagB s = List.tabulate (4, fn i => Word8.fromInt (Char.ord (String.sub (s, i))))
+          (* 16 chained lookups: lookup i maps GID (i+1) -> [i+2, i+2, i+2, i+2] *)
+          fun mkMultLookup i =
+            let
+              val inG = i + 1
+              val outG = i + 2
+              val sub = List.concat [
+                u16 1, u16 8, u16 1, u16 14, (* fmt=1, cov=8, seqCnt=1, seqOff=14 *)
+                u16 1, u16 1, u16 inG,       (* cov: [inG] *)
+                u16 4, u16 outG, u16 outG, u16 outG, u16 outG
+              ]
+            in
+              List.concat [u16 2, u16 0, u16 1, u16 8, sub]
+            end
+          val lks = List.tabulate (16, mkMultLookup)
+          fun lkOffs ([], _, acc) = List.rev acc
+            | lkOffs (lk :: r, cur, acc) = lkOffs (r, cur + List.length lk, cur :: acc)
+          val lkBase = 2 + 16 * 2
+          val offs = lkOffs (lks, lkBase, [])
+          val lkList = List.concat ([u16 16] @ List.map u16 offs @ lks)
+          val featList = List.concat ([u16 1, tagB "ccmp", u16 8, u16 0, u16 16]
+                                      @ List.tabulate (16, fn i => u16 i))
+          val gsubBomb = Word8Vector.fromList (List.concat [
+            u16 1, u16 0, u16 10, u16 12, u16 (12 + List.length featList),
+            u16 0, featList, lkList
+          ])
+          val fGsubBomb = OpenType.withRawTable (good, "GSUB", gsubBomb)
+          val outBomb = OpenTypeLayout.applySimpleSubstitutions (fGsubBomb, ["ccmp"], [1])
+        in
+          check ("GSUB 4^16 exponential Multiple Substitution bomb capped safely",
+                 List.length outBomb <= 4096 andalso List.length outBomb > 0)
+        end
     in
       ()
     end

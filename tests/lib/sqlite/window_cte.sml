@@ -267,12 +267,101 @@ struct
         SqliteValue.storageClass sumOverflow = SqliteValue.RealClass)
     end
 
+  fun testAuditSliceCRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        (* 1. Exact integer Real offsets in NTH_VALUE and ROWS frame, plus count() OVER () *)
+        val () = Sqlite.exec (db, "CREATE TABLE w1(id INT, v INT); INSERT INTO w1 VALUES (1, 10), (2, 20), (3, 30), (4, 40);")
+        val nthRes = queryStrings (db,
+          "SELECT NTH_VALUE(v, 2.0) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING), " ^
+          "       SUM(v) OVER (ORDER BY id ROWS BETWEEN 2.0 PRECEDING AND CURRENT ROW), " ^
+          "       count() OVER () " ^
+          "FROM w1 ORDER BY id")
+        val () = check ("exact integer Real offsets and 0-arg count() OVER ()",
+          nthRes = ["20|10|4", "20|30|4", "20|60|4", "20|90|4"])
+        val () = check ("non-integer Real NTH_VALUE(v, 2.5) rejected",
+          raisesSqliteError (db, "SELECT NTH_VALUE(v, 2.5) OVER (ORDER BY id) FROM w1"))
+
+        (* 2. Named window frame override rejected when adding ORDER BY *)
+        val () = check ("WINDOW w2 AS (w1 ORDER BY id) over framed w1 rejected",
+          raisesSqliteError (db,
+            "SELECT SUM(v) OVER w2 FROM w1 " ^
+            "WINDOW w1 AS (ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), w2 AS (w1 ORDER BY id)"))
+
+        (* 3. Collation-aware window MIN/MAX and per-row group_concat separator *)
+        val () = Sqlite.exec (db, "CREATE TABLE ws(id INT, s TEXT, sep TEXT);")
+        val () = Sqlite.exec (db,
+          "INSERT INTO ws VALUES (1, 'b', '-'), (2, 'A', '|'), (3, 'c', NULL), (4, 'D', '/');")
+        val collMinMax = queryStrings (db,
+          "SELECT MIN(s COLLATE NOCASE) OVER (), MAX(s COLLATE NOCASE) OVER () FROM ws LIMIT 1")
+        val () = check ("window MIN/MAX honor COLLATE NOCASE", collMinMax = ["'A'|'D'"])
+        val gcWin = queryStrings (db,
+          "SELECT group_concat(s, sep) OVER (ORDER BY id) FROM ws ORDER BY id")
+        val () = check ("window group_concat uses per-row separator",
+          gcWin = ["'b'", "'b|A'", "'b|Ac'", "'b|Ac/D'"])
+
+        (* 4. O(N) SWAG sliding window exactness (MIN/MAX/SUM/TOTAL/AVG) + empty UnboundedPreceding AND 2 PRECEDING *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE sw(id INT, x REAL); " ^
+          "INSERT INTO sw VALUES (1, 10.5), (2, NULL), (3, 5.0), (4, 20.0), (5, 2.0), (6, NULL), (7, NULL);")
+        val swRes = queryStrings (db,
+          "SELECT id, " ^
+          "  MIN(x) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING), " ^
+          "  MAX(x) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING), " ^
+          "  SUM(x) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING), " ^
+          "  TOTAL(x) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING), " ^
+          "  AVG(x) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) " ^
+          "FROM sw ORDER BY id")
+        val () = check ("SWAG sliding window MIN/MAX/SUM/TOTAL/AVG with NULLs and all-NULL frame",
+          swRes = ["1|10.5|10.5|10.5|10.5|10.5",
+                   "2|5|10.5|15.5|15.5|7.75",
+                   "3|5|20|25|25|12.5",
+                   "4|2|20|27|27|9",
+                   "5|2|20|22|22|11",
+                   "6|2|2|2|2|2",
+                   "7|NULL|NULL|NULL|0|NULL"])
+
+        val unbPre = queryStrings (db,
+          "SELECT id, " ^
+          "  SUM(v) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 2 PRECEDING), " ^
+          "  COUNT(v) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 2 PRECEDING) " ^
+          "FROM w1 ORDER BY id")
+        val () = check ("UNBOUNDED PRECEDING AND 2 PRECEDING empty frames safe",
+          unbPre = ["1|NULL|0", "2|NULL|0", "3|10|1", "4|30|2"])
+
+        (* 5. Bounded sliding window with EXCLUDE CURRENT ROW *)
+        val exclRes = queryStrings (db,
+          "SELECT id, SUM(v) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) " ^
+          "FROM w1 ORDER BY id")
+        val () = check ("sliding window EXCLUDE CURRENT ROW",
+          exclRes = ["1|20", "2|40", "3|60", "4|30"])
+
+        (* 6. Window group_concat respects LimitLength *)
+        val oldLim = Sqlite.setLimit (db, Sqlite.LimitLength, 5)
+        val () = check ("window group_concat enforces LimitLength",
+          raisesSqliteError (db, "SELECT group_concat(s, ',') OVER () FROM ws"))
+        val _ = Sqlite.setLimit (db, Sqlite.LimitLength, oldLim)
+
+        (* 7. Recursive CTE with ORDER BY + LIMIT 0 and outer CTE visibility in base term *)
+        val cteOrdZero = queryStrings (db,
+          "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r WHERE x < 10 ORDER BY x LIMIT 0) " ^
+          "SELECT x FROM r")
+        val () = check ("recursive CTE ORDER BY LIMIT 0 returns empty", cteOrdZero = [])
+        val cteBaseOuter = queryStrings (db,
+          "WITH RECURSIVE b(v) AS (SELECT 10), r(x) AS (SELECT v FROM b UNION ALL SELECT x + 1 FROM r WHERE x < 12) " ^
+          "SELECT x FROM r ORDER BY x")
+        val () = check ("recursive CTE base term sees outer CTE", cteBaseOuter = ["10", "11", "12"])
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-window-cte-public"
       [Test.it "window-ast-frames" testWindowAstAndFrames,
        Test.it "window-execution-and-frames" testWindowExecutionAndFrames,
        Test.it "recursive-ctes-and-compounds" testRecursiveCtesAndCompounds,
-       Test.it "value-and-plan-contracts" testValueAndPlanContracts]
+       Test.it "value-and-plan-contracts" testValueAndPlanContracts,
+       Test.it "audit-slice-c-regressions" testAuditSliceCRegressions]
 end
 
 structure SqliteWindowCteMain =
