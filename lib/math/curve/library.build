@@ -1,14 +1,26 @@
-(* Elliptic and hyperelliptic curves over Q, number fields K, finite fields
-   F_q, C, Q_p, and generic FieldCtx domains: Weierstrass group law, Tate
-   local/global reduction, minimal models, torsion, Weil & Tate pairings, Velu
-   isogenies, CM/supersingularity, SEA point counting, complex analytic periods
-   and Weierstrass functions, heights, BSD/L-series, Heegner points, 2-descent,
-   p-adic heights/Frobenius, Cremona database, Qing Liu genus-2 reduction,
-   Igusa invariants, Stoll-Cremona reduction, Kedlaya-Harvey p-adic Frobenius,
-   Molin-Neurohr complex period matrices, Stoll ratpoints, and automorphisms
-   (docs/plans/math/pari.md, M23-M25). *)
-requires rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf end
-exports (signature ELL, structure Ell, signature ELL_DB, structure EllDb, signature HYPERELL, structure Hyperell)
+(* Algebraic curves, Jacobians, modular curves, and Shimura curves over Q,
+   number fields K, finite fields F_q, function fields K(t) / F, C, Q_p, and
+   generic FieldCtx domains: elliptic curves, Cremona database, hyperelliptic
+   curves (docs/plans/math/pari.md, M23-M25), plane conics, elliptic curves
+   over function fields, genus-one models of degrees 2-5, smooth plane
+   quartics, higher descents (2/3/4/8-descent, Cassels-Tate, saturation,
+   S-integral points, Satoh/AGM), hyperelliptic Jacobians (Cantor, Stoll
+   2-Selmer, Chabauty-Coleman, Kummer surfaces, Richelot isogenies), modular
+   curves X_0(N) and modular polynomials, and Shimura curves via Voight's
+   fundamental domains (Magma V2.30 H130-H143, Pillar 7 M2-M3). *)
+requires rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group math/commalg math/nf math/funfield math/csa end
+exports (signature ELL, structure Ell,
+         signature ELL_DB, structure EllDb,
+         signature HYPERELL, structure Hyperell,
+         signature CONIC, structure Conic,
+         signature ELL_FUN, structure EllFun,
+         signature GENUS1_MODEL, structure Genus1Model,
+         signature PLANE_QUARTIC, structure PlaneQuartic,
+         signature ELL_DESCENT, structure EllDescent,
+         signature JAC_HYP, structure JacHyp,
+         signature MOD_CURVE, structure ModCurve,
+         signature SMALL_MOD_CURVE, structure SmallModCurve,
+         signature SHIMURA_CURVE, structure ShimuraCurve)
 annotate "demand" in
   ell_sig.sml
   ell.sml
@@ -16,4 +28,20 @@ annotate "demand" in
   ell_db.sml
   hyperell_sig.sml
   hyperell.sml
+  conic_sig.sml
+  conic.sml
+  ell_fun_sig.sml
+  ell_fun.sml
+  genus1_model_sig.sml
+  genus1_model.sml
+  plane_quartic_sig.sml
+  plane_quartic.sml
+  ell_descent_sig.sml
+  ell_descent.sml
+  jac_hyp_sig.sml
+  jac_hyp.sml
+  mod_curve_sig.sml
+  mod_curve.sml
+  shimura_curve_sig.sml
+  shimura_curve.sml
 end
