@@ -195,7 +195,7 @@ both header and linked-library versions plus target and build provenance.
 The same packed encoding is used on 32-bit, 64-bit, little-endian and big-endian
 VMs. Each GMP-enabled ABI uses its own checked header and library; deployment
 and relinking records are described in [building.md](building.md#gmp-dependency).
-Image format 14 carries both arithmetic limits and fork policy. Emulated
+An image carries both arithmetic limits and the fork policy. Emulated
 fork inherits the requested mode and reporting flag; it does not reapply an
 inherited environment default. A saved world's backend selection comes from
 the restoring VM. Availability and native arithmetic objects are not
@@ -723,25 +723,33 @@ what `Runtime.stats` says is live.
 ### Watching it
 
 * `runevm --stats` prints, at exit, the number of collections, the bytes
-  allocated, the heap's size, the bytes in use (live data and the
+  allocated, the heap's size (`semispace`), the bytes in use (`live`: live data and the
   garbage since the last collection), the bytes every collection copied in
   all, the most a collection kept, the collector's processor time in
-  microseconds and the longest single collection, which is the longest the
-  program stood still; with a nursery, its size, the minor and the full
-  collections, the bytes promoted, and the large objects made, their bytes
-  and the bytes of those still live; and the boxes the program made, which
-  `--count` leaves out.
+  microseconds and that of the longest single collection; with a nursery, its
+  size, the minor and the full collections, the bytes promoted, and the large
+  objects made, their bytes and the bytes of those still live; with CAF tables
+  what those did; the cycles of the low-pause collector and their slices; the
+  boxes the program made, which `--count` leaves out; and in a program of
+  fibers what serves the operations that they wait for, and with several
+  workers what those did ([What is counted, and the
+  events](#what-is-counted-and-the-events)).
 * `Runtime.stats ()` gives the collections -- the minor ones, those of the
   whole heap (full collections and the low-pause collector's cycles), and
   the bytes the minor ones promoted -- the bytes in use (boxes left out)
-  and the heap's size to the program, deterministic counts all, and no
-  time. The bytes in use are an
+  and the heap's size to the program, counts all, and no
+  time ([Asking from inside](#asking-from-inside)). The bytes in use are an
   upper bound of what is live, and right after `Runtime.collect ()` they
   are what the collector kept, with the list above.
 * The processor time of the collector is measured around every collection,
   user and system apart, so a program can tell its own time from the
   collector's: `Timer.checkCPUTimes` gives both, `Timer.checkGCTime` the
-  user part as the Basis says, and `--stats` the two together.
+  user part as the Basis says, and `--stats` the two together. It is the
+  process's, so that of several workers it has what all of them spent on the
+  collection, and may have some of what they ran just before it, for which the
+  system had not accounted yet. How long the program stood still is another
+  figure: `pause_ns` in the collector's log, and with several workers the
+  line about the stops.
 * `runevm --nursery-piece N` cuts the nursery into pieces of N bytes (at
   least 4096), which one worker then draws one after another: every piece
   but the last is left with a little room at its end, and the walks over the
@@ -823,7 +831,18 @@ and the second the columns, by which a script reads them (`bin/rune-measure mmu`
 | `cards_young`, `fields_scanned` | a minor pass's: the marked cards that held a pointer into the nursery, and the fields of old objects it looked at |
 
 The columns of the remembered set are 0 for a full pass and without a
-nursery. At exit, `# end bytes B objects O
+nursery.
+
+Of several workers there is one log and a line for each pass still, which the
+one that stopped the world writes. Its counts are those of all: what every
+worker had allocated and executed, and what every collector copied, marked and
+visited. `pause_ns` begins once all the others stand, and does not have the
+time until they did (`--stats` and `--events` have it); `cpu_ns` is of the one
+thread, and leaves out what the others did to help. The nursery of the first
+line is that of all together. `slots`, `live_slots` and `frames` are of the
+stacks of every fiber that the pass took, with one worker too.
+
+At exit, `# end bytes B objects O
 instrs I boxes X box_bytes Y collections C gc_ns T vmpeak_kb P vmhwm_kb W`
 gives `--count`'s numbers, the passes and their time in all, and the
 process's peaks of address space and resident memory, and `# wall_ns N` the
@@ -951,10 +970,12 @@ were built apart.
 The value stack, the frames and the handlers are three arrays that start at
 1024 values, 256 frames and 64 handlers and double when they are full, so
 recursion is bounded by memory rather than by the C stack: the interpreter
-loop does not call itself. `runevm`'s frames are in the value stack itself,
+loop does not call itself. Every [fiber](#fibers) has its own, and one that is
+spawned begins smaller, with room for 64 values. `runevm`'s frames are in the
+value stack itself,
 three words of each below its registers (docs/plans/native-frames.md, M4),
 so there it is two arrays. `--stack-size N` (1 GiB by default; native
-programs take it too) bounds the bytes of the three together, so that a
+programs take it too) bounds the bytes of one fiber's three together, so that a
 runaway recursion of `runevm-stack`, whose frames are 40 bytes beside the
 values, holds no more than N: past it the run ends with `runevm: stack
 overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
@@ -977,7 +998,8 @@ writes through either stays in order, and what owns the file owns everything
 the program writes there (docs/plans/repl.md, D18 and M10).
 
 A `raise` unwinds to the innermost handler, which is an entry recording the
-code position, the stack height and the frame. With no handler left, the VM
+code position, the stack height and the frame. With no handler left, in whichever
+fiber, the VM
 writes what waits for the standard output, prints `runevm: uncaught exception
 Name payload` and the trace on standard error, writes what the streams hold,
 as far as it waits for them (*The files*, *The end of a run*), and exits with
@@ -1000,7 +1022,7 @@ The exit statuses of the VM itself:
 |---|---|
 | 0 | the program ran to its end, or called `OS.Process.exit 0` |
 | 1 | an uncaught exception, `Size` from a request the heap could not hold or from an `IntInf.int` past `--intinf-max-bits` among them |
-| 2 | a bad command line, a `.rbc` the loader refuses, a limit passed where no handler can run (below), or a fatal error of the VM |
+| 2 | a bad command line, a `.rbc` the loader refuses, a limit passed where no handler can run (below), a deadlock of the program's fibers, or a fatal error of the VM |
 | SIGABRT (134 from a shell) | the JIT's emitter found its own mistake (`runevm: jit: internal error`, `runtime/register/jit/masm.c`), or GMP allocated outside an IntInf primitive (`runtime/intinf.c`): a VM bug, never the program's |
 | the program's own | `OS.Process.exit n` and `Posix.Process.exit n` |
 
@@ -1024,7 +1046,9 @@ underflow, a bad opcode, an argument of the wrong kind -- prints
 `runevm: fatal error at pc N in FUNC: ...` and exits with 2, where FUNC is
 what the source called the function, qualified by the structures it is in.
 It means the bytecode or the VM is wrong, never the program's input, nor a
-limit: those print what they are, without `fatal error`.
+limit: those print what they are, without `fatal error`. One is the program's
+own: `deadlock: no fiber can run`, where every fiber waits for another
+([Fibers](#fibers)).
 
 ## What a program may have
 
@@ -1135,9 +1159,11 @@ Each is true where the limit is caught, and:
   true` the exception waits, and `maskInterrupt false` raises it, before
   an interrupt that waits too;
 * **kept by an image**: which limits are armed and which pending, the
-  stack's reserve, the soft limit and the two exceptions are in the image
-  (since format 17), and the world started from it catches what its program
-  caught.
+  stack's reserve, the soft limit and the two exceptions are in the image,
+  and the world started from it catches what its program caught;
+* **the program's**: a limit is armed for the whole program, whichever fiber
+  armed it, and raised in the one that passes it. The stack's is of each fiber's own stack; the heap's is raised
+  in the one whose allocation, or whose `Runtime.collect`, made the collection.
 
 Without the call nothing changes: a stack past its limit
 ends the run with `stack overflow`, a heap past `--heap-limit` with
@@ -1534,8 +1560,8 @@ gives fewer only where another fiber reads by the same descriptor before the
 rest is there. No other worker's fiber comes between a try and the question
 where it has ended, since a primitive that reads has the scheduler's lock
 except while it waits (`runtime/register/many_loop.c`, `prim_needs`). With
-`epoll` the read is made in place, its worker with it (D30 of the
-concurrent-runtime roadmap): a helper would leave the worker free too, for two
+`epoll` the read is made in place, its worker with it: a helper would leave the
+worker free too, for two
 switches of threads and a wake more to each read. On Windows it is made in
 place, since that system does not say what it has cached. And under
 `--slice=N` every file is read in place, with every backend, since the turns
@@ -2273,6 +2299,9 @@ them into FILE in the order of time as the program ends: the first
 one word, and with it a program of one worker counts what it counts without.
 Its times are the clock's and so another in every run. A program that is
 replaced (`Posix.Process.exec`) writes nothing, nor does the child of a fork.
+The first line has the format's number, how many workers there were, that of
+each fiber with a thread of its own among them, and how many events were left
+out; the second names the events and what each is about.
 
     # rune-events 1 workers=4 dropped=0
     # ns worker event: stop-asks, stop-answers, stop-sees worker, ...
@@ -2293,28 +2322,30 @@ other, are in the order of the workers and not of what came first.
 | `stop-answers` | a worker that was inside has found that, and is outside next |
 | `stop-sees K` | who asked has seen that worker K is outside. The time from `stop-asks` is the time to stop of that worker |
 | `stop-stands`, `stop-ends` | all are outside; they go on |
-| `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it |
+| `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it. It is written by the worker that stopped the world, and who helped by nobody |
 | `spawns F`, `ends F` | a fiber is made, and is over |
 | `ready F` | it may run: it was made, or what it waited for is there, or its turn is over |
 | `steals F K` | the worker had none, and takes F out of the queues of worker K, and with it perhaps half of what waits there |
 | `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
 | `sleeps`, `wakes` | the worker has no fiber to run |
 | `hears K N` | it has looked in the context of worker K, which is in C for long, and N things were over there ([The watchdog](#the-watchdog)) |
-| `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
+| `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`). A time that a fiber waits for is none: it shows as `leaves F asks` and `ready F` |
 
-While events are written compiled code switches fibers in C and not in line,
-or it would say nothing of it.
+A program of one worker has the same events but those of a stop, `steals` and
+`hears`. While they are written compiled code of one worker switches fibers in C
+and not in line, or it would say nothing of it.
 
 ## Interrupts
 
 The user's interrupt -- Ctrl-C at a terminal, `SIGINT`, Ctrl-C or
 Ctrl-Break at a Windows console -- ends a program, as the system does with
 any process, until the program calls `Runtime.catchInterrupt ()`. From then
-on it raises `SML90.Interrupt` in the fiber that called that (the incremental
-roadmap's D11; [of several fibers](#interrupts-and-fibers), below):
+on it raises `SML90.Interrupt` in the fiber that called that last ([Interrupts
+and fibers](#interrupts-and-fibers)):
 
 * the system layer's handler (`sys_interrupt_catch`, behind
-  `runtime/sys/sys.h`) sets a flag of the VM, `VM.interrupt`, and wakes a
+  `runtime/sys/sys.h`) sets a flag of the VM, `VM.interrupt`, the first
+  worker's where there are several, and wakes a
   worker that sleeps in its context (`fiber_interrupted`, `io_wake`; [What
   fibers wait for outside](#what-fibers-wait-for-outside)), and does
   nothing else; on Windows it runs on a thread of its own;
@@ -2348,7 +2379,8 @@ roadmap's D11; [of several fibers](#interrupts-and-fibers), below):
   `Poller.wait`); masked, they wait on for the time that is left. Windows,
   where no signal ends `WSAPoll`, waits in slices of 50 ms while the
   interrupt is caught. Every other call into the system is begun again,
-  as before, and the interrupt waits for the next poll; a primitive that is
+  as before, and the interrupt waits for the next poll, but where a fiber waits
+  for it (below); a primitive that is
   running finishes first, but `=`, whose walk is one primitive and may be long:
   it reads the flag every 2^16 steps and, finding it set and not masked, gives
   up, and the primitive raises it (`values_equal`, [bytecode.md](bytecode.md));
@@ -2385,13 +2417,16 @@ The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 catches the interrupt, as Ctrl-C does; `tests/repl/interrupt.in` sends the
 REPL `SIGINT` while a declaration loops.
 
-The flag has four bits: 1 the user's interrupt, which the system layer's
+The flag has five bits: 1 the user's interrupt, which the system layer's
 handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
 at its next poll; 4, that something waits in the running fiber for a poll of
 its -- a limit the program catches (*Limits a program catches*), an
 interrupt that was given to it, or a wait that a `print` left to it --, which
-makes the polls go to their slow paths; and 8, the monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
+makes the polls go to their slow paths; 8, the monitor's, that the fiber's turn
+is over ([Turns](#turns)), and 16, another worker's, that it stops the world or
+has put an interrupt into the fiber that runs here ([The stop](#the-stop)),
+neither of which a mask holds.
 Handlers and other threads write the flag too, so it is changed a bit at a time
 (`vm_interrupt_bits`), and whoever takes a request clears its bit before doing
 what it asks. A 0 in `VM.stack_room` or `VM.alloc_limit` may be overwritten by
@@ -2491,8 +2526,8 @@ for Windows ([building.md](building.md)), and `runtime/sys/sys_none.c` fails eve
 call with `ENOSYS`, which keeps the rest of the VM ISO C with no platform
 code in it (`make SYS=none`).
 
-Windows filesystem paths retain native drive or UNC syntax and backslash
-separators. The former `/C:/...` adaptation is removed. `OS.Path` uses the
+Windows filesystem paths have their native drive or UNC syntax and backslash
+separators. `OS.Path` uses the
 host syntax; `OS.FileSys.getDir` and `fullPath` include the volume and
 canonicalize path syntax while retaining native case. Windows can host
 case-sensitive directories, so lowercasing can change the named object.
@@ -2540,13 +2575,16 @@ layer holds is handed to a fork's child and cannot go into a file, so a
 restored world has no sockets, directory streams or pipes; the files the
 program opened are opened again by name, where they were left.
 
-Version 15 also carries the next unused foreign resource identity. Live
-native resources still prevent save, restore and fork. The scalar allocator
+It also carries the next unused foreign resource identity. Live
+native resources prevent save, restore and fork. The scalar allocator
 floor ensures expired callback arguments or aliases left in the SML heap
 cannot become live again when a fresh process allocates foreign resources.
 The floor only advances after successful validation; identity exhaustion
-rejects allocation without wrapping. Version 14 images must be recreated;
-the bytecode format is unchanged.
+rejects allocation without wrapping.
+
+An image has a format, 19 now, and names the instruction set of the program in
+it. A VM reads the format that it writes and its own instruction set, and refuses
+any other in words that say which it is: such an image is to be saved again.
 
 ### The files
 
@@ -2994,16 +3032,23 @@ same layout on all three VMs -- the counts of `bin/runevm`, `runevm.exe` and
 What is *not* reproducible: the addresses of objects, the number of
 collections (it follows the heap size), and anything the system answers --
 the clock, the environment, the file system -- and, by default, where a program
-with several fibers switches, which a clock decides. It is
-as reproducible as one with one fiber under `runevm --slice=N`
-([Turns](#turns)), its schedule being a matter of the count then.
+with several fibers switches, which a clock decides, and of several workers
+which fiber is first. The counts are then those of what the fibers did, all
+together: the same in every run where they do the same whoever comes first, and
+not where, say, one that finds a value there goes on and one that does not
+waits for it. A program with several fibers is
+as reproducible as one with one under `runevm --slice=N`
+([Turns](#turns)), its schedule being a matter of the count then; with several
+workers there is no such option.
 
 ## Asking from inside
 
 Most of this page is visible to a program through `Runtime`, which is Rune's
 own and not in the specification: `Runtime.stats` gives the counters of *The
 same run twice* and of *The garbage collector*, `Runtime.profile` the difference of two of
-them across a call, `Runtime.collect` a collection on demand, `Runtime.share`
+them across a call (both are the program's, whichever fiber asks: what `profile f`
+says has in it what other fibers did while `f` ran or waited, and there is no
+count of one fiber alone), `Runtime.collect` a collection on demand, `Runtime.share`
 the sharing of *Sharing*, `Runtime.trace`
 the frames of *Stacks, calls and exceptions* as data, `Runtime.save` the image
 this page describes under *The system layer*, `Runtime.same` the identity
@@ -3032,7 +3077,7 @@ debug loop is a loop of its own.
   goes on at the instruction, or raises the exception the stop was for.
   Nothing stops while the hook runs.
 * **Debug mode.** While anything can stop the program, the driver runs the
-  debug loop: a third copy of the register loop, interpreted throughout --
+  debug loop: a copy of the register loop of its own, interpreted throughout --
   it enters no compiled code, and a frame that compiled code was waiting in
   returns into the interpreter, as a frame of an image does -- which looks
   at each instruction first: the key of its line, `(file + 1) << 20 |
@@ -3066,10 +3111,11 @@ debug loop is a loop of its own.
   `rt_debug_local` and `rt_debug_env` a register of the frame and a slot of
   its closure, at any type, which the REPL reads at the type the compiler
   gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
-* **Not with native code.** A run with native code made ahead of time
-  (`runevm --native`, a native executable) has no
+* **Not with native code, nor with several workers.** A run with native code
+  made ahead of time (`runevm --native`, a native executable) has no
   debugger: debug mode has every frame return into the interpreter, which
-  cannot take up that code's.
+  cannot take up that code's. Nor has one with `--workers=N`, whose workers
+  run a loop of their own.
 * **Not in an image.** The debugger is a process's: an image keeps none of
   it, and `runevm-stack`, which has no debug loop, refuses the hook.
 * **Fibers.** While the hook runs the others are stopped: it neither waits
@@ -3130,11 +3176,7 @@ compiled for the one before invalidated first. An image carries the units loaded
 the program -- and the table of their exports, so that a session saved after
 loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
 
-The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
-`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
-`--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--watch`, `--slice`, `--quantum`, `--version` -- is described in
-[bytecode.md](bytecode.md).
+The whole command line is described in [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time
 
@@ -3486,7 +3528,7 @@ back. What a program executes finds the signal as it was. On Windows
 | a context | an epoll set and an eventfd in it | a ring of 256 entries (one issuer, completions run when it waits), and an eventfd that the ring polls | a completion port, a timer that posts to it, and handles of AFD's, the driver under Winsock | a bell (an eventfd, a pipe, an event) |
 | which it is | wherever there is Linux and no ring | the first on the list: `open` makes the ring and asks for what it needs ([The ring](#the-ring)); where anything of that is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have |
 | `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. Nothing is tried first, so a record is over at once only for a mistake. Of two that take from one stream, or write to it, the second is handed over when the first is over: the kernel would begin both | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
-| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
+| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over; `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
 | of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
 | `IO_OPEN` | a helper, since it waits for the other end of a pipe, and is cut short as [Helpers](#helpers) says | a helper: the ring's own `OPENAT` does not wait for the other end where it is made at once, and has a few threads of the kernel's for all that do | a helper | a helper, or here where there is none |
 | files' and paths' other kinds (`IO_STAT`, ...; no primitive asks for one that names a path: *Calls on a path*) | as a file's read | `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
@@ -3505,7 +3547,7 @@ back. What a program executes finds the signal as it was. On Windows
 A context may be refused what the first one of the hub was given. Then it
 has the next backend on the list, and the contexts work together all the
 same: they share descriptors through the hub, not through their backends.
-Who wants them all alike (the roadmap's D25) looks at `io_backend` and makes
+Who wants them all alike looks at `io_backend` and makes
 the hub anew by the name of the one that all can have.
 
 ### The ring
