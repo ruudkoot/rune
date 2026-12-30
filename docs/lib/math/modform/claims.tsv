@@ -1,5 +1,23 @@
 name	kind	signature	realisations	status	origin	source
+ADMISSIBLE_GL2	signature			required	declared	lib/math/modform/admissible_gl2_sig.sml
+ALG_MF	signature			required	declared	lib/math/modform/alg_mf_sig.sml
+BIANCHI_MF	signature			required	declared	lib/math/modform/bianchi_mf_sig.sml
+BRANDT_MOD	signature			required	declared	lib/math/modform/brandt_mod_sig.sml
+CONG_SUBGRP	signature			required	declared	lib/math/modform/cong_subgrp_sig.sml
+HILBERT_MF	signature			required	declared	lib/math/modform/hilbert_mf_sig.sml
+MODFORM_EXT	signature			required	declared	lib/math/modform/modform_ext_sig.sml
+MOD_AB_VAR	signature			required	declared	lib/math/modform/mod_ab_var_sig.sml
 MOD_FORM	signature			required	declared	lib/math/modform/mod_form_sig.sml
+MOD_SS	signature			required	declared	lib/math/modform/mod_ss_sig.sml
 MOD_SYM	signature			required	declared	lib/math/modform/mod_sym_sig.sml
+AdmissibleGL2	structure	ADMISSIBLE_GL2		required	ascribed	lib/math/modform/admissible_gl2.sml
+AlgMF	structure	ALG_MF		required	ascribed	lib/math/modform/alg_mf.sml
+BianchiMF	structure	BIANCHI_MF		required	ascribed	lib/math/modform/bianchi_mf.sml
+BrandtMod	structure	BRANDT_MOD		required	ascribed	lib/math/modform/brandt_mod.sml
+CongSubgrp	structure	CONG_SUBGRP		required	ascribed	lib/math/modform/cong_subgrp.sml
+HilbertMF	structure	HILBERT_MF		required	ascribed	lib/math/modform/hilbert_mf.sml
+ModAbVar	structure	MOD_AB_VAR		required	ascribed	lib/math/modform/mod_ab_var.sml
 ModForm	structure	MOD_FORM		required	ascribed	lib/math/modform/mod_form.sml
+ModFormExt	structure	MODFORM_EXT		required	ascribed	lib/math/modform/modform_ext.sml
+ModSS	structure	MOD_SS		required	ascribed	lib/math/modform/mod_ss.sml
 ModSym	structure	MOD_SYM		required	ascribed	lib/math/modform/mod_sym.sml

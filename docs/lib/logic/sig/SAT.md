@@ -257,7 +257,7 @@ val validateCnf : cnf -> unit
 
 `validateCnf cnf` verifies variable bounds `1 <= |lit| <= numVars`.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on zero literal or out-of-range variable index.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) on zero literal or out-of-range variable index.
 
 ### <a name="val-parsedimacswithlimit"></a>`parseDimacsWithLimit`
 
@@ -267,7 +267,7 @@ val parseDimacsWithLimit : int -> string -> cnf
 
 `parseDimacsWithLimit maxBytes text` parses a DIMACS CNF string bounded by `maxBytes`.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on malformed header, out-of-range variable, or size cap exceeded.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) on malformed header, out-of-range variable, or size cap exceeded.
 
 ### <a name="val-parsedimacs"></a>`parseDimacs`
 
@@ -277,7 +277,7 @@ val parseDimacs : string -> cnf
 
 `parseDimacs text` parses a standard DIMACS CNF string into [`cnf`](#type-cnf).
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on malformed header, out-of-range variable, or size cap exceeded.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) on malformed header, out-of-range variable, or size cap exceeded.
 
 ### <a name="val-todimacs"></a>`toDimacs`
 
@@ -293,7 +293,7 @@ val toDimacs : cnf -> string
 val tseitinFromTerm : prop_encoding * Term.t -> cnf * (Term.var * int) list
 ```
 
-`tseitinFromTerm (enc, tm)` converts a propositional [`Term.t`](../sig/TERM.md#type-t) to equisatisfiable CNF + var table.
+`tseitinFromTerm (enc, tm)` converts a propositional [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t) to equisatisfiable CNF + var table.
 
 ### <a name="val-cnftoterm"></a>`cnfToTerm`
 
@@ -301,7 +301,7 @@ val tseitinFromTerm : prop_encoding * Term.t -> cnf * (Term.var * int) list
 val cnfToTerm : prop_encoding * (int * Term.var) list * cnf -> Term.t
 ```
 
-`cnfToTerm (enc, varNames, cnf)` converts `cnf` back into a propositional [`Term.t`](../sig/TERM.md#type-t).
+`cnfToTerm (enc, varNames, cnf)` converts `cnf` back into a propositional [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t).
 
 ### <a name="val-solvedpll"></a>`solveDpll`
 
@@ -351,7 +351,7 @@ val verifyDpllProof : cnf * dpll_proof -> bool
 val bddFromTerm : Bdd.manager * prop_encoding * Term.t -> Bdd.node * (Term.var * int) list
 ```
 
-`bddFromTerm (mgr, enc, tm)` compiles a propositional [`Term.t`](../sig/TERM.md#type-t) into a canonical [`Bdd.node`](../../bdd/sig/BDD.md#type-node) \+ var map.
+`bddFromTerm (mgr, enc, tm)` compiles a propositional [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t) into a canonical [`Bdd.node`](../../bdd/sig/BDD.md#type-node) \+ var map.
 
 ### <a name="val-bddtoterm"></a>`bddToTerm`
 
@@ -359,7 +359,7 @@ val bddFromTerm : Bdd.manager * prop_encoding * Term.t -> Bdd.node * (Term.var *
 val bddToTerm : Bdd.manager * prop_encoding * (int * Term.var) list * Bdd.node -> Term.t
 ```
 
-`bddToTerm (mgr, enc, varMap, n)` reads a [`Bdd.node`](../../bdd/sig/BDD.md#type-node) back into a propositional [`Term.t`](../sig/TERM.md#type-t).
+`bddToTerm (mgr, enc, varMap, n)` reads a [`Bdd.node`](../../bdd/sig/BDD.md#type-node) back into a propositional [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t).
 
 ---
 

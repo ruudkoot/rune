@@ -1,0 +1,1287 @@
+{
+ "signatures": {
+  "MAGMA_ALG_AFF": {
+   "doc": "Typed Magma V2.30 affine algebra facade (`H118`: `AlgAff`), wrapping\n`AFFINE_ALG` quotients `K[x]/I`, Noether normalization, finite-dimensional\nvector-space bases, representation matrices, and homomorphisms.\n\n**Equivalents** Magma V2.30 Handbook Chapter H118 (`RngMPolRes` / `AlgAff`).\n\n",
+   "page": "sig/MAGMA_ALG_AFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "alg_aff",
+     "spec": "type 'a alg_aff",
+     "doc": "Affine commutative algebra handle `K[x_1, ..., x_n] / I`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#type-alg_aff"
+    },
+    {
+     "kind": "type",
+     "name": "alg_aff_elt",
+     "spec": "type 'a alg_aff_elt",
+     "doc": "Element of an affine algebra in canonical normal form.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#type-alg_aff_elt"
+    },
+    {
+     "kind": "val",
+     "name": "AffineAlgebra",
+     "spec": "val AffineAlgebra :\n    MathBudget.t * 'a RingCtx.field_ctx * GroebnerCtx.ring * 'a MPoly.mpoly list\n    -> ('a alg_aff, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`AffineAlgebra (bdg, fctx, r, rels)` constructs `K[x] / <rels>`.\n\n**Equivalents** Magma V2.30 `quo<P | I>`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-affinealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Elt",
+     "spec": "val Elt : 'a alg_aff * 'a MPoly.mpoly -> 'a alg_aff_elt",
+     "doc": "`Elt (A, p)` projects polynomial `p` into affine algebra `A`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-elt"
+    },
+    {
+     "kind": "val",
+     "name": "NormalForm",
+     "spec": "val NormalForm : 'a alg_aff_elt -> 'a MPoly.mpoly",
+     "doc": "`NormalForm x` extracts the canonical normal-form polynomial representative of `x`.\n\n**Equivalents** Magma V2.30 `NormalForm`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'a alg_aff -> int",
+     "doc": "`Dimension A` returns the Krull dimension of `A`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "IsFiniteDimensional",
+     "spec": "val IsFiniteDimensional : 'a alg_aff -> bool",
+     "doc": "`IsFiniteDimensional A` tests whether `dim_K A < oo`.\n\n**Equivalents** Magma V2.30 `IsFiniteDimensional`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-isfinitedimensional"
+    },
+    {
+     "kind": "val",
+     "name": "VectorSpaceBasis",
+     "spec": "val VectorSpaceBasis : 'a alg_aff -> 'a alg_aff_elt vector option",
+     "doc": "`VectorSpaceBasis A` returns a `K`\\-basis of finite-dimensional `A`, or `NONE`.\n\n**Equivalents** Magma V2.30 `VectorSpace`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-vectorspacebasis"
+    },
+    {
+     "kind": "val",
+     "name": "RepresentationMatrix",
+     "spec": "val RepresentationMatrix : 'a alg_aff * 'a alg_aff_elt -> 'a MatCtx.mat option",
+     "doc": "`RepresentationMatrix (A, x)` returns the multiplication matrix of `x` on finite-dimensional `A`, or `NONE`.\n\n**Equivalents** Magma V2.30 `RepresentationMatrix`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-representationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'a alg_aff * 'a alg_aff_elt -> 'a PolyCtx.poly option",
+     "doc": "`MinimalPolynomial (A, x)` computes the minimal polynomial of `x` in finite-dimensional `A`, or `NONE`.\n\n**Equivalents** Magma V2.30 `MinimalPolynomial`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "NoetherNormalisation",
+     "spec": "val NoetherNormalisation :\n    MathBudget.t * Random.gen * 'a alg_aff\n    -> ({freeVars : int list, transform : 'a MPoly.mpoly vector} * Random.gen,\n        'a MPoly.mpoly list) MathError.decision",
+     "doc": "`NoetherNormalisation (bdg, rng, A)` computes a Noether normalization change of variables for `A`.\n\n**Equivalents** Magma V2.30 `NoetherNormalisation`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-noethernormalisation"
+    },
+    {
+     "kind": "val",
+     "name": "Hom",
+     "spec": "val Hom : 'a alg_aff * 'a alg_aff * 'a alg_aff_elt vector -> ('a alg_aff_elt, 'a alg_aff_elt) MathMap.hom",
+     "doc": "`Hom (src, dst, images)` constructs an affine algebra homomorphism `src -> dst`.\n\n**Equivalents** Magma V2.30 `hom<src -> dst | images>`.\n\n",
+     "page": "sig/MAGMA_ALG_AFF.md#val-hom"
+    }
+   ]
+  },
+  "MAGMA_GB": {
+   "doc": "Typed Magma V2.30 Groebner basis facade (`H115`: `GB`), wrapping\n`GroebnerCtx`, `F4`, `Fglm`, `GbWalk`, and `HilbertGb`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H115 (`GroebnerBasis`, `Faugere`,\n`FGLM`, `Walk`, `HilbertDriven`).\n\n",
+   "page": "sig/MAGMA_GB.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "gb_engine",
+     "spec": "datatype gb_engine =\n    AutoEngine\n  | BuchbergerEngine\n  | F4Engine\n  | FglmEngine\n  | WalkEngine\n  | HilbertEngine",
+     "doc": "Engine selection option mirroring Magma `:` parameters (`Faugere`, `FGLM`, `Walk`, `Hilbert`).\n\n",
+     "page": "sig/MAGMA_GB.md#type-gb_engine"
+    },
+    {
+     "kind": "type",
+     "name": "gb_options",
+     "spec": "type gb_options = {\n  engine : gb_engine,\n  budget : MathBudget.t\n}",
+     "doc": "Optional parameters for `GroebnerBasis`.\n\n",
+     "page": "sig/MAGMA_GB.md#type-gb_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : gb_options",
+     "doc": "Default `GroebnerBasis` options (`AutoEngine`, `MathBudget.default`).\n\n",
+     "page": "sig/MAGMA_GB.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "GroebnerBasis",
+     "spec": "val GroebnerBasis :\n    gb_options * 'a RingCtx.field_ctx * GroebnerCtx.ring * 'a MPoly.mpoly list\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`GroebnerBasis (opts, fctx, r, gens)` computes the reduced Groebner basis of `<gens>` in `r`.\n\n**Equivalents** Magma V2.30 `GroebnerBasis`.\n\n",
+     "page": "sig/MAGMA_GB.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "GroebnerBasisZ",
+     "spec": "val GroebnerBasisZ :\n    gb_options * GroebnerCtx.ring * IntInf.int MPoly.mpoly list\n    -> (IntInf.int MPoly.mpoly list, IntInf.int MPoly.mpoly list) MathError.decision",
+     "doc": "`GroebnerBasisZ (opts, r, gens)` computes a strong Groebner basis of `<gens>` over `Z`.\n\n**Equivalents** Magma V2.30 `GroebnerBasis` over `IntegerRing()`.\n\n",
+     "page": "sig/MAGMA_GB.md#val-groebnerbasisz"
+    },
+    {
+     "kind": "val",
+     "name": "NormalForm",
+     "spec": "val NormalForm :\n    'a RingCtx.field_ctx * GroebnerCtx.ring * 'a MPoly.mpoly * 'a MPoly.mpoly list\n    -> 'a MPoly.mpoly",
+     "doc": "`NormalForm (fctx, r, f, gb)` reduces `f` modulo `gb` in `r`.\n\n**Equivalents** Magma V2.30 `NormalForm`.\n\n",
+     "page": "sig/MAGMA_GB.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "ChangeOrder",
+     "spec": "val ChangeOrder :\n    gb_options * 'a RingCtx.field_ctx\n    * {sourceRing : GroebnerCtx.ring, sourceGb : 'a MPoly.mpoly list, targetOrder : GroebnerCtx.mono_order}\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`ChangeOrder (opts, fctx, {sourceRing, sourceGb, targetOrder})` converts `sourceGb` to `targetOrder` via FGLM, Walk, or Hilbert-driven GB.\n\n**Equivalents** Magma V2.30 `ChangeOrder`.\n\n",
+     "page": "sig/MAGMA_GB.md#val-changeorder"
+    },
+    {
+     "kind": "val",
+     "name": "EliminationIdeal",
+     "spec": "val EliminationIdeal :\n    gb_options * 'a RingCtx.field_ctx * GroebnerCtx.ring * 'a MPoly.mpoly list * int\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`EliminationIdeal (opts, fctx, r, gens, keepFromIdx)` computes the elimination ideal `<gens> cap K[x_{keepFromIdx}, ...]`.\n\n**Equivalents** Magma V2.30 `EliminationIdeal`.\n\n",
+     "page": "sig/MAGMA_GB.md#val-eliminationideal"
+    }
+   ]
+  },
+  "MAGMA_IDEAL": {
+   "doc": "Typed Magma V2.30 polynomial ideal facade (`H116`: `Ideal`), wrapping\n`POLY_IDEAL` operations: intersection, colon, saturation, elimination,\nHilbert series and polynomial, dimension, radical, primary decomposition,\ntriangular decomposition, varieties, and normalization.\n\n**Equivalents** Magma V2.30 Handbook Chapter H116 (`RngMPol` ideals).\n\n",
+   "page": "sig/MAGMA_IDEAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'a ideal",
+     "doc": "Polynomial ideal handle over coefficient type `'a`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#type-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : 'a RingCtx.field_ctx * GroebnerCtx.ring * 'a MPoly.mpoly list -> 'a ideal",
+     "doc": "`Ideal (fctx, r, gens)` constructs the ideal generated by `gens` in `r`.\n\n**Equivalents** Magma V2.30 `ideal<P | gens>`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : MathBudget.t * 'a ideal -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Basis (bdg, id)` returns the reduced Groebner basis of `id`.\n\n**Equivalents** Magma V2.30 `GroebnerBasis`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "IsIn",
+     "spec": "val IsIn : MathBudget.t * 'a MPoly.mpoly * 'a ideal -> bool",
+     "doc": "`IsIn (bdg, f, id)` tests ideal membership `f in id`.\n\n**Equivalents** Magma V2.30 `f in I`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-isin"
+    },
+    {
+     "kind": "val",
+     "name": "IsEqual",
+     "spec": "val IsEqual : MathBudget.t * 'a ideal * 'a ideal -> bool",
+     "doc": "`IsEqual (bdg, i1, i2)` tests ideal equality `i1 = i2`.\n\n**Equivalents** Magma V2.30 `I eq J`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-isequal"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : MathBudget.t * 'a ideal * 'a ideal -> ('a ideal, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Meet (bdg, i1, i2)` computes the ideal intersection `i1 cap i2`.\n\n**Equivalents** Magma V2.30 `I meet J`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "ColonIdeal",
+     "spec": "val ColonIdeal : MathBudget.t * 'a ideal * 'a ideal -> ('a ideal, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`ColonIdeal (bdg, i1, i2)` computes the ideal quotient `(i1 : i2)`.\n\n**Equivalents** Magma V2.30 `ColonIdeal`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-colonideal"
+    },
+    {
+     "kind": "val",
+     "name": "Saturation",
+     "spec": "val Saturation : MathBudget.t * 'a ideal * 'a ideal -> ('a ideal * int, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Saturation (bdg, i1, i2)` computes `(i1 : i2^oo)` and its minimal exponent `k`.\n\n**Equivalents** Magma V2.30 `Saturation`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-saturation"
+    },
+    {
+     "kind": "val",
+     "name": "EliminationIdeal",
+     "spec": "val EliminationIdeal : MathBudget.t * 'a ideal * int list -> ('a ideal, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`EliminationIdeal (bdg, id, elimVars)` eliminates variable indices `elimVars` from `id`.\n\n**Equivalents** Magma V2.30 `EliminationIdeal`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-eliminationideal"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : MathBudget.t * 'a ideal -> (int, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Dimension (bdg, id)` returns the exact Krull dimension of `K[x]/id`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertSeries",
+     "spec": "val HilbertSeries : MathBudget.t * 'a ideal -> (IntPoly.t * int, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`HilbertSeries (bdg, id)` returns `(numerator, denominatorExp)` of the graded Hilbert series of `K[x]/id`.\n\n**Equivalents** Magma V2.30 `HilbertSeries`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertPolynomial",
+     "spec": "val HilbertPolynomial : MathBudget.t * 'a ideal -> (RatPoly.t, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`HilbertPolynomial (bdg, id)` returns the Hilbert polynomial of homogeneous `K[x]/id`.\n\n**Equivalents** Magma V2.30 `HilbertPolynomial`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-hilbertpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Radical",
+     "spec": "val Radical :\n    MathBudget.t * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a ideal\n    -> ('a ideal, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Radical (bdg, factorUni, id)` computes the radical ideal `sqrt(id)`.\n\n**Equivalents** Magma V2.30 `Radical`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-radical"
+    },
+    {
+     "kind": "val",
+     "name": "PrimaryDecomposition",
+     "spec": "val PrimaryDecomposition :\n    MathBudget.t * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a ideal\n    -> ('a ideal list * 'a ideal list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`PrimaryDecomposition (bdg, factorUni, id)` returns `(primaries, associatedPrimes)` in Magma multi-return order.\n\n**Equivalents** Magma V2.30 `PrimaryDecomposition`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-primarydecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "TriangularDecomposition",
+     "spec": "val TriangularDecomposition :\n    MathBudget.t * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a ideal\n    -> ('a ideal list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`TriangularDecomposition (bdg, factorUni, id)` computes triangular decomposition of zero-dimensional `id`.\n\n**Equivalents** Magma V2.30 `TriangularDecomposition`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-triangulardecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "Variety",
+     "spec": "val Variety :\n    MathBudget.t * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a ideal\n    -> ('a vector list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Variety (bdg, factorUni, id)` returns all `K`\\-rational zeros of zero-dimensional `id`.\n\n**Equivalents** Magma V2.30 `Variety`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-variety"
+    },
+    {
+     "kind": "val",
+     "name": "VarietyAlgClosure",
+     "spec": "val VarietyAlgClosure :\n    MathBudget.t * 'k AlgClosure.closure * 'k ideal\n    -> ('k AlgClosure.closure * 'k AlgClosure.elt vector list, 'k MPoly.mpoly list) MathError.decision",
+     "doc": "`VarietyAlgClosure (bdg, ac, id)` returns all geometric zeros of zero-dimensional `id` over `AlgClosure`.\n\n**Equivalents** Magma V2.30 `Variety` over `FldAC`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-varietyalgclosure"
+    },
+    {
+     "kind": "val",
+     "name": "Normalization",
+     "spec": "val Normalization :\n    MathBudget.t * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a ideal\n    -> ({spec : MPoly.ring_spec, relations : 'a MPoly.mpoly list}, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Normalization (bdg, factorUni, id)` computes the integral closure presentation of affine domain `K[x]/id`.\n\n**Equivalents** Magma V2.30 `Normalization`.\n\n",
+     "page": "sig/MAGMA_IDEAL.md#val-normalization"
+    }
+   ]
+  },
+  "MAGMA_NWTN_PGON": {
+   "doc": "Typed Magma V2.30 Newton polygon facade (`H56`: `NwtnPgon`), wrapping\n`NewtonPoly` lower convex hulls, faces, slopes, face functions, `p`\\-adic\nNewton polygons, and plane-curve Puiseux expansions.\n\n**Equivalents** Magma V2.30 Handbook Chapter H56 (`NwtnPgon`).\n\n",
+   "page": "sig/MAGMA_NWTN_PGON.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "NewtonPolygonPoints",
+     "spec": "val NewtonPolygonPoints : NewtonPoly.point list -> NewtonPoly.polygon",
+     "doc": "`NewtonPolygonPoints pts` constructs the Newton polygon of rational points `pts`.\n\n**Equivalents** Magma V2.30 `NewtonPolygon(pts)`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-newtonpolygonpoints"
+    },
+    {
+     "kind": "val",
+     "name": "NewtonPolygonPrime",
+     "spec": "val NewtonPolygonPrime : IntPoly.t * IntInf.int -> NewtonPoly.polygon",
+     "doc": "`NewtonPolygonPrime (f, p)` constructs the `p`\\-adic Newton polygon of `f in Z[x]`.\n\n**Equivalents** Magma V2.30 `NewtonPolygon(f, p)`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-newtonpolygonprime"
+    },
+    {
+     "kind": "val",
+     "name": "NewtonPolygonBivariate",
+     "spec": "val NewtonPolygonBivariate :\n    'a RingCtx.ring_ctx * {poly : 'a MPoly.mpoly, xVar : int, yVar : int} -> NewtonPoly.polygon",
+     "doc": "`NewtonPolygonBivariate (ctx, {poly, xVar, yVar})` constructs the Newton polygon of plane curve `poly(x, y)`.\n\n**Equivalents** Magma V2.30 `NewtonPolygon(f)`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-newtonpolygonbivariate"
+    },
+    {
+     "kind": "val",
+     "name": "Vertices",
+     "spec": "val Vertices : NewtonPoly.polygon -> NewtonPoly.point list",
+     "doc": "`Vertices N` returns the strict lower-hull vertices of `N`.\n\n**Equivalents** Magma V2.30 `Vertices`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "Faces",
+     "spec": "val Faces : NewtonPoly.polygon -> NewtonPoly.face list",
+     "doc": "`Faces N` returns the faces of `N` ordered by ascending slope.\n\n**Equivalents** Magma V2.30 `Faces`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-faces"
+    },
+    {
+     "kind": "val",
+     "name": "LowerFaces",
+     "spec": "val LowerFaces : NewtonPoly.polygon -> NewtonPoly.face list",
+     "doc": "`LowerFaces N` returns all negative-slope faces of `N`.\n\n**Equivalents** Magma V2.30 `LowerFaces`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-lowerfaces"
+    },
+    {
+     "kind": "val",
+     "name": "Slopes",
+     "spec": "val Slopes : NewtonPoly.polygon -> Rational.t list",
+     "doc": "`Slopes N` returns the ascending list of face slopes of `N`.\n\n**Equivalents** Magma V2.30 `Slopes`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-slopes"
+    },
+    {
+     "kind": "val",
+     "name": "FaceFunction",
+     "spec": "val FaceFunction :\n    'a RingCtx.ring_ctx * {poly : 'a MPoly.mpoly, xVar : int, yVar : int, face : NewtonPoly.face}\n    -> 'a PolyCtx.poly",
+     "doc": "`FaceFunction (ctx, {poly, xVar, yVar, face})` computes the univariate face polynomial along `face`.\n\n**Equivalents** Magma V2.30 `FaceFunction`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-facefunction"
+    },
+    {
+     "kind": "val",
+     "name": "PuiseuxExpansion",
+     "spec": "val PuiseuxExpansion :\n    'k AlgClosure.closure\n    * {poly : 'k MPoly.mpoly, xVar : int, yVar : int, precTerms : int, onlyOrigin : bool}\n    -> 'k AlgClosure.closure * 'k NewtonPoly.puiseux_branch list",
+     "doc": "`PuiseuxExpansion (ac, {poly, xVar, yVar, precTerms, onlyOrigin})` computes all Puiseux branches of `poly(x, y) = 0`.\n\n**Equivalents** Magma V2.30 `PuiseuxExpansion`.\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-puiseuxexpansion"
+    },
+    {
+     "kind": "val",
+     "name": "PuiseuxPlaces",
+     "spec": "val PuiseuxPlaces :\n    'k AlgClosure.closure\n    * {poly : 'k MPoly.mpoly, xVar : int, yVar : int, precTerms : int, onlyOrigin : bool}\n    -> 'k AlgClosure.closure * 'k NewtonPoly.puiseux_branch list",
+     "doc": "`PuiseuxPlaces (ac, {poly, xVar, yVar, precTerms, onlyOrigin})` returns one representative branch per geometric place of `poly(x, y) = 0`.\n\n**Equivalents** Magma V2.30 `PuiseuxExpansion` (conjugacy representatives).\n\n",
+     "page": "sig/MAGMA_NWTN_PGON.md#val-puiseuxplaces"
+    }
+   ]
+  },
+  "MAGMA_PMOD": {
+   "doc": "Typed Magma V2.30 multivariate polynomial module facade (`H119`: `ModMPol`),\nwrapping `P_MODULE` free/sub/quotient graded modules, syzygies, minimal\nfree resolutions, Betti tables, regularity, depth, `Hom`, `Ext`, `Tor`,\nannihilators, and Fitting ideals.\n\n**Equivalents** Magma V2.30 Handbook Chapter H119 (`ModMPol`).\n\n",
+   "page": "sig/MAGMA_PMOD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mod_mpol",
+     "spec": "type 'a mod_mpol",
+     "doc": "Graded multivariate polynomial module handle over `K[x_1, ..., x_n]`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#type-mod_mpol"
+    },
+    {
+     "kind": "type",
+     "name": "betti_table",
+     "spec": "type betti_table = {\n  minShift : int,\n  maxShift : int,\n  maxHomDeg : int,\n  entries : int vector vector\n}",
+     "doc": "Graded Betti table matching `P_MODULE.betti_table`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#type-betti_table"
+    },
+    {
+     "kind": "type",
+     "name": "free_res",
+     "spec": "type 'a free_res = {\n  ranks : int vector,\n  shifts : int vector vector,\n  differentials : 'a MPoly.mpoly vector vector vector,\n  betti : betti_table,\n  isMinimal : bool\n}",
+     "doc": "Free resolution record matching `P_MODULE.free_resolution`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#type-free_res"
+    },
+    {
+     "kind": "val",
+     "name": "FreeModule",
+     "spec": "val FreeModule : 'a RingCtx.field_ctx * string vector * int vector -> 'a mod_mpol",
+     "doc": "`FreeModule (fctx, vars, shifts)` constructs the graded free module over `K[vars]` with shifts `shifts`.\n\n**Equivalents** Magma V2.30 `FreeModule`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-freemodule"
+    },
+    {
+     "kind": "val",
+     "name": "Submodule",
+     "spec": "val Submodule : 'a mod_mpol * 'a MPoly.mpoly vector list -> 'a mod_mpol",
+     "doc": "`Submodule (M, gens)` constructs the submodule generated by polynomial vectors `gens` in `M`.\n\n**Equivalents** Magma V2.30 `sub<M | gens>`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "QuotientModule",
+     "spec": "val QuotientModule : 'a mod_mpol * 'a MPoly.mpoly vector list -> 'a mod_mpol",
+     "doc": "`QuotientModule (M, rels)` constructs the quotient module `M / <rels>`.\n\n**Equivalents** Magma V2.30 `quo<M | rels>`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-quotientmodule"
+    },
+    {
+     "kind": "val",
+     "name": "SyzygyModule",
+     "spec": "val SyzygyModule : MathBudget.t * 'a mod_mpol -> ('a mod_mpol, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`SyzygyModule (bdg, M)` computes the first syzygy module of `M`.\n\n**Equivalents** Magma V2.30 `SyzygyModule`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-syzygymodule"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalFreeResolution",
+     "spec": "val MinimalFreeResolution :\n    MathBudget.t * 'a mod_mpol -> ('a free_res, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`MinimalFreeResolution (bdg, M)` computes the minimal graded free resolution of `M`.\n\n**Equivalents** Magma V2.30 `MinimalFreeResolution`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-minimalfreeresolution"
+    },
+    {
+     "kind": "val",
+     "name": "BettiTable",
+     "spec": "val BettiTable : MathBudget.t * 'a mod_mpol -> (betti_table, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`BettiTable (bdg, M)` returns the graded Betti table of `M`.\n\n**Equivalents** Magma V2.30 `BettiTable`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-bettitable"
+    },
+    {
+     "kind": "val",
+     "name": "Regularity",
+     "spec": "val Regularity : MathBudget.t * 'a mod_mpol -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Regularity (bdg, M)` returns the Castelnuovo-Mumford regularity of `M`.\n\n**Equivalents** Magma V2.30 `Regularity`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-regularity"
+    },
+    {
+     "kind": "val",
+     "name": "HomologicalDimension",
+     "spec": "val HomologicalDimension : MathBudget.t * 'a mod_mpol -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`HomologicalDimension (bdg, M)` returns the projective dimension of `M`.\n\n**Equivalents** Magma V2.30 `HomologicalDimension`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-homologicaldimension"
+    },
+    {
+     "kind": "val",
+     "name": "Depth",
+     "spec": "val Depth : MathBudget.t * 'a mod_mpol -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Depth (bdg, M)` returns the Auslander-Buchsbaum depth of `M`.\n\n**Equivalents** Magma V2.30 `Depth`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-depth"
+    },
+    {
+     "kind": "val",
+     "name": "Hom",
+     "spec": "val Hom : MathBudget.t * 'a mod_mpol * 'a mod_mpol -> ('a mod_mpol, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Hom (bdg, M, N)` computes `Hom_P(M, N)`.\n\n**Equivalents** Magma V2.30 `Hom`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-hom"
+    },
+    {
+     "kind": "val",
+     "name": "Ext",
+     "spec": "val Ext : MathBudget.t * int * 'a mod_mpol * 'a mod_mpol -> ('a mod_mpol, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Ext (bdg, k, M, N)` computes `Ext^k_P(M, N)`.\n\n**Equivalents** Magma V2.30 `Ext`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-ext"
+    },
+    {
+     "kind": "val",
+     "name": "Tor",
+     "spec": "val Tor : MathBudget.t * int * 'a mod_mpol * 'a mod_mpol -> ('a mod_mpol, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Tor (bdg, k, M, N)` computes `Tor_k^P(M, N)`.\n\n**Equivalents** Magma V2.30 `Tor`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-tor"
+    },
+    {
+     "kind": "val",
+     "name": "Annihilator",
+     "spec": "val Annihilator : MathBudget.t * 'a mod_mpol -> ('a MPoly.mpoly list, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`Annihilator (bdg, M)` returns generators of `Ann_P(M)`.\n\n**Equivalents** Magma V2.30 `Annihilator`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-annihilator"
+    },
+    {
+     "kind": "val",
+     "name": "FittingIdeal",
+     "spec": "val FittingIdeal : MathBudget.t * 'a mod_mpol * int -> ('a MPoly.mpoly list, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`FittingIdeal (bdg, M, k)` returns generators of the `k`\\-th Fitting ideal of `M`.\n\n**Equivalents** Magma V2.30 `FittingIdeal`.\n\n",
+     "page": "sig/MAGMA_PMOD.md#val-fittingideal"
+    }
+   ]
+  },
+  "MAGMA_RNG_DIFF": {
+   "doc": "Typed Magma V2.30 differential rings and operators facade (`H121`: `RngDiff`),\nwrapping `DIFF_RING` differential fields, Ore operator arithmetic, LCLM/GCRD,\nadjoints, symmetric/exterior powers, van Hoeij/Beke factorization, and\nformal Frobenius local solutions.\n\n**Equivalents** Magma V2.30 Handbook Chapter H121 (`RngDiff`, `RngDiffOp`).\n\n",
+   "page": "sig/MAGMA_RNG_DIFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_diff",
+     "spec": "type 'a rng_diff",
+     "doc": "Differential field handle `(F, delta)`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#type-rng_diff"
+    },
+    {
+     "kind": "type",
+     "name": "rng_diff_op",
+     "spec": "type 'a rng_diff_op",
+     "doc": "Differential operator handle `L in F[D]`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#type-rng_diff_op"
+    },
+    {
+     "kind": "val",
+     "name": "RationalDifferentialField",
+     "spec": "val RationalDifferentialField : 'a RingCtx.field_ctx -> 'a RatFunc.rfrac rng_diff",
+     "doc": "`RationalDifferentialField fctx` builds `(K(t), d/dt)`.\n\n**Equivalents** Magma V2.30 `RationalDifferentialField`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-rationaldifferentialfield"
+    },
+    {
+     "kind": "val",
+     "name": "DifferentialOperator",
+     "spec": "val DifferentialOperator : 'a rng_diff * 'a vector -> 'a rng_diff_op",
+     "doc": "`DifferentialOperator (F, coeffs)` builds `sum c_k D^k` in `F[D]`.\n\n**Equivalents** Magma V2.30 `DifferentialOperatorRing`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-differentialoperator"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : 'a rng_diff_op -> int",
+     "doc": "`Order L` returns the order of differential operator `L` (`~1` for zero).\n\n**Equivalents** Magma V2.30 `Order`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "GreatestCommonRightDivisor",
+     "spec": "val GreatestCommonRightDivisor : 'a rng_diff * 'a rng_diff_op * 'a rng_diff_op -> 'a rng_diff_op",
+     "doc": "`GreatestCommonRightDivisor (F, A, B)` computes `GCRD(A, B)` in `F[D]`.\n\n**Equivalents** Magma V2.30 `GreatestCommonRightDivisor`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-greatestcommonrightdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "LeastCommonLeftMultiple",
+     "spec": "val LeastCommonLeftMultiple : 'a rng_diff * 'a rng_diff_op * 'a rng_diff_op -> 'a rng_diff_op",
+     "doc": "`LeastCommonLeftMultiple (F, A, B)` computes `LCLM(A, B)` in `F[D]`.\n\n**Equivalents** Magma V2.30 `LeastCommonLeftMultiple`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-leastcommonleftmultiple"
+    },
+    {
+     "kind": "val",
+     "name": "Adjoint",
+     "spec": "val Adjoint : 'a rng_diff * 'a rng_diff_op -> 'a rng_diff_op",
+     "doc": "`Adjoint (F, L)` computes the Lagrange formal adjoint of `L`.\n\n**Equivalents** Magma V2.30 `Adjoint`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-adjoint"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricPower",
+     "spec": "val SymmetricPower : MathBudget.t * 'a rng_diff * 'a rng_diff_op * int -> ('a rng_diff_op, unit) MathError.decision",
+     "doc": "`SymmetricPower (bdg, F, L, m)` computes `Sym^m(L)`.\n\n**Equivalents** Magma V2.30 `SymmetricPower`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-symmetricpower"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorPower",
+     "spec": "val ExteriorPower : MathBudget.t * 'a rng_diff * 'a rng_diff_op * int -> ('a rng_diff_op, unit) MathError.decision",
+     "doc": "`ExteriorPower (bdg, F, L, m)` computes `Lambda^m(L)`.\n\n**Equivalents** Magma V2.30 `ExteriorPower`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-exteriorpower"
+    },
+    {
+     "kind": "val",
+     "name": "IndicialPolynomial",
+     "spec": "val IndicialPolynomial : 'a RingCtx.field_ctx * 'a RatFunc.rfrac rng_diff_op * 'a option -> 'a PolyCtx.poly",
+     "doc": "`IndicialPolynomial (fctx, L, ptOpt)` computes the indicial polynomial of `L` at `ptOpt`.\n\n**Equivalents** Magma V2.30 `IndicialPolynomial`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-indicialpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "RationalSolutions",
+     "spec": "val RationalSolutions :\n    MathBudget.t * 'a RingCtx.field_ctx * 'a RatFunc.rfrac rng_diff_op\n    -> ('a RatFunc.rfrac list, unit) MathError.decision",
+     "doc": "`RationalSolutions (bdg, fctx, L)` computes a `K`\\-basis of rational solutions of `L(y) = 0`.\n\n**Equivalents** Magma V2.30 `RationalSolutions`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-rationalsolutions"
+    },
+    {
+     "kind": "val",
+     "name": "Factorisation",
+     "spec": "val Factorisation :\n    MathBudget.t * 'a RingCtx.field_ctx * 'a RatFunc.rfrac rng_diff_op\n    -> ('a RatFunc.rfrac rng_diff_op list * 'a RatFunc.rfrac, 'a RatFunc.rfrac rng_diff_op list) MathError.decision",
+     "doc": "`Factorisation (bdg, fctx, L)` factors `L` into irreducible operators `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorisation` on `RngDiffOp`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-factorisation"
+    },
+    {
+     "kind": "val",
+     "name": "FormalSolutionData",
+     "spec": "val FormalSolutionData :\n    MathBudget.t * 'k AlgClosure.closure * 'k RatFunc.rfrac rng_diff_op * 'k option * int\n    -> ('k AlgClosure.closure * ('k AlgClosure.elt PuiseuxSeries.pser * 'k AlgClosure.elt PuiseuxSeries.pser list) list,\n        unit) MathError.decision",
+     "doc": "`FormalSolutionData (bdg, ac, L, ptOpt, precTerms)` computes formal local Puiseux/log solutions around `ptOpt`.\n\n**Equivalents** Magma V2.30 `FormalSolutionData`.\n\n",
+     "page": "sig/MAGMA_RNG_DIFF.md#val-formalsolutiondata"
+    }
+   ]
+  },
+  "MAGMA_RNG_INVAR": {
+   "doc": "Typed Magma V2.30 invariant theory facade (`H120`: `RngInvar`), wrapping\n`INVAR_RING` for finite matrix groups, permutation groups, and reductive\nalgebraic groups (`SL_n`, tori) without depending on `lib/math/group`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H120 (`RngInvar`).\n\n",
+   "page": "sig/MAGMA_RNG_INVAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_invar",
+     "spec": "type 'a rng_invar",
+     "doc": "Invariant ring handle `K[x_1, ..., x_n]^G`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#type-rng_invar"
+    },
+    {
+     "kind": "val",
+     "name": "InvariantRingMatrix",
+     "spec": "val InvariantRingMatrix : 'a RingCtx.field_ctx * string vector * 'a MatCtx.mat list -> 'a rng_invar",
+     "doc": "`InvariantRingMatrix (fctx, vars, matGens)` constructs `K[vars]^G` for matrix group generated by `matGens`.\n\n**Equivalents** Magma V2.30 `InvariantRing(G)`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-invariantringmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "InvariantRingPerm",
+     "spec": "val InvariantRingPerm : 'a RingCtx.field_ctx * string vector * Perm.t list -> 'a rng_invar",
+     "doc": "`InvariantRingPerm (fctx, vars, permGens)` constructs `K[vars]^G` for permutation group generated by `permGens`.\n\n**Equivalents** Magma V2.30 `InvariantRing(G, K)`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-invariantringperm"
+    },
+    {
+     "kind": "val",
+     "name": "InvariantRingTorus",
+     "spec": "val InvariantRingTorus : 'a RingCtx.field_ctx * string vector * IntInf.int vector vector -> 'a rng_invar",
+     "doc": "`InvariantRingTorus (fctx, vars, weights)` constructs `K[vars]^T` for multiplicative torus weight matrix `weights`.\n\n**Equivalents** Magma V2.30 `InvariantRing` for tori.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-invariantringtorus"
+    },
+    {
+     "kind": "val",
+     "name": "IsInvariant",
+     "spec": "val IsInvariant : 'a rng_invar * 'a MPoly.mpoly -> bool",
+     "doc": "`IsInvariant (R, f)` tests whether `f` is invariant under the group of `R`.\n\n**Equivalents** Magma V2.30 `IsInvariant`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-isinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "MolienSeries",
+     "spec": "val MolienSeries : MathBudget.t * 'a rng_invar -> (Rational.t RatFunc.rfrac, unit) MathError.decision",
+     "doc": "`MolienSeries (bdg, R)` computes the rational Molien series of non-modular finite `R`.\n\n**Equivalents** Magma V2.30 `MolienSeries`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-molienseries"
+    },
+    {
+     "kind": "val",
+     "name": "ReynoldsOperator",
+     "spec": "val ReynoldsOperator : MathBudget.t * 'a rng_invar * 'a MPoly.mpoly -> ('a MPoly.mpoly, unit) MathError.decision",
+     "doc": "`ReynoldsOperator (bdg, R, f)` projects `f` onto `R` via the Reynolds operator.\n\n**Equivalents** Magma V2.30 `ReynoldsOperator`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-reynoldsoperator"
+    },
+    {
+     "kind": "val",
+     "name": "InvariantsOfDegree",
+     "spec": "val InvariantsOfDegree : MathBudget.t * 'a rng_invar * int -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`InvariantsOfDegree (bdg, R, d)` returns a basis of homogeneous degree-`d` invariants in `R`.\n\n**Equivalents** Magma V2.30 `InvariantsOfDegree`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-invariantsofdegree"
+    },
+    {
+     "kind": "val",
+     "name": "PrimaryInvariants",
+     "spec": "val PrimaryInvariants : MathBudget.t * 'a rng_invar -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`PrimaryInvariants (bdg, R)` computes optimal primary invariants of `R`.\n\n**Equivalents** Magma V2.30 `PrimaryInvariants`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-primaryinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "SecondaryInvariants",
+     "spec": "val SecondaryInvariants :\n    MathBudget.t * 'a rng_invar * 'a MPoly.mpoly list\n    -> ('a MPoly.mpoly list * 'a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`SecondaryInvariants (bdg, R, primaries)` returns `(secondaries, irreducibleSecondaries)` relative to `primaries`.\n\n**Equivalents** Magma V2.30 `SecondaryInvariants`, `IrreducibleSecondaryInvariants`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-secondaryinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalInvariants",
+     "spec": "val FundamentalInvariants : MathBudget.t * 'a rng_invar -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`FundamentalInvariants (bdg, R)` computes minimal algebra generators of `R`.\n\n**Equivalents** Magma V2.30 `FundamentalInvariants`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-fundamentalinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "DerksenIdeal",
+     "spec": "val DerksenIdeal : MathBudget.t * 'a rng_invar -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`DerksenIdeal (bdg, R)` computes the Derksen ideal of reductive invariant ring `R`.\n\n**Equivalents** Magma V2.30 `DerksenIdeal`.\n\n",
+     "page": "sig/MAGMA_RNG_INVAR.md#val-derksenideal"
+    }
+   ]
+  },
+  "MAGMA_RNG_LAZ": {
+   "doc": "Typed Magma V2.30 lazy power series ring facade (`H52`: `RngLaz`), wrapping\npure immutable `LazySeries` univariate and multivariate streams.\n\n**Equivalents** Magma V2.30 Handbook Chapter H52 (`RngSerLaz`).\n\n",
+   "page": "sig/MAGMA_RNG_LAZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_laz",
+     "spec": "type 'a rng_laz",
+     "doc": "Lazy multivariate power series ring handle `K[[x_0, ..., x_{n-1}]]`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#type-rng_laz"
+    },
+    {
+     "kind": "val",
+     "name": "LazyPowerSeriesRing",
+     "spec": "val LazyPowerSeriesRing : 'a RingCtx.field_ctx * string vector -> 'a rng_laz",
+     "doc": "`LazyPowerSeriesRing (fctx, vars)` constructs the multivariate lazy power series ring over `fctx`.\n\n**Equivalents** Magma V2.30 `LazyPowerSeriesRing`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-lazypowerseriesring"
+    },
+    {
+     "kind": "val",
+     "name": "Elt",
+     "spec": "val Elt : 'a rng_laz * (MPoly.mono -> 'a) -> 'a LazySeries.mser",
+     "doc": "`Elt (R, f)` constructs a multivariate lazy series from monomial coefficient function `f`.\n\n**Equivalents** Magma V2.30 `elt<R | map>`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-elt"
+    },
+    {
+     "kind": "val",
+     "name": "Coefficient",
+     "spec": "val Coefficient : 'a rng_laz * 'a LazySeries.mser * MPoly.mono -> 'a",
+     "doc": "`Coefficient (R, s, m)` returns the exact coefficient of monomial `m` in `s`.\n\n**Equivalents** Magma V2.30 `Coefficient`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-coefficient"
+    },
+    {
+     "kind": "val",
+     "name": "PolynomialCoefficient",
+     "spec": "val PolynomialCoefficient : 'a rng_laz * 'a LazySeries.mser * int -> 'a MPoly.mpoly",
+     "doc": "`PolynomialCoefficient (R, s, d)` returns the homogeneous polynomial component of total degree `d`.\n\n**Equivalents** Magma V2.30 `PolynomialCoefficient`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-polynomialcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "Truncate",
+     "spec": "val Truncate : 'a LazySeries.mser * int -> 'a MPoly.mpoly",
+     "doc": "`Truncate (s, d)` returns the exact polynomial truncation up to total degree `d`.\n\n**Equivalents** Magma V2.30 `Truncate`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-truncate"
+    },
+    {
+     "kind": "val",
+     "name": "Derivative",
+     "spec": "val Derivative : 'a rng_laz * 'a LazySeries.mser * int -> 'a LazySeries.mser",
+     "doc": "`Derivative (R, s, varIdx)` returns the partial derivative of `s` with respect to `x_{varIdx}`.\n\n**Equivalents** Magma V2.30 `Derivative`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-derivative"
+    },
+    {
+     "kind": "val",
+     "name": "Integral",
+     "spec": "val Integral : 'a rng_laz * 'a LazySeries.mser * int -> 'a LazySeries.mser",
+     "doc": "`Integral (R, s, varIdx)` returns the formal partial integral of `s` with respect to `x_{varIdx}`.\n\n**Equivalents** Magma V2.30 `Integral`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-integral"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a rng_laz * 'a LazySeries.mser * 'a LazySeries.mser vector -> 'a LazySeries.mser",
+     "doc": "`Evaluate (R, f, gs)` composes `f` with zero-constant-term lazy series vector `gs`.\n\n**Equivalents** Magma V2.30 `Evaluate`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Reversion",
+     "spec": "val Reversion : 'a rng_laz * 'a LazySeries.mser vector -> 'a LazySeries.mser vector",
+     "doc": "`Reversion (R, gs)` computes the compositional inverse of multivariate lazy series tuple `gs`.\n\n**Equivalents** Magma V2.30 `Reversion`.\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-reversion"
+    },
+    {
+     "kind": "val",
+     "name": "RecursiveSeries",
+     "spec": "val RecursiveSeries : 'a rng_laz * ('a LazySeries.mser -> 'a LazySeries.mser) -> 'a LazySeries.mser",
+     "doc": "`RecursiveSeries (R, phi)` defines the unique causal fixed-point series `s = phi s`.\n\n**Equivalents** Magma V2.30 `Assign` (pure functional equivalent).\n\n",
+     "page": "sig/MAGMA_RNG_LAZ.md#val-recursiveseries"
+    }
+   ]
+  },
+  "MAGMA_RNG_MPOL": {
+   "doc": "Typed Magma V2.30 multivariate polynomial ring facade (`H25`: `RngMPol`),\nwrapping `MPoly` GCD, exact division, resultants, discriminants, evaluation,\nsubstitution, and multivariate factorization over `Z`, `Q`, `F_q`, and\narbitrary `FieldCtx` domains.\n\n**Equivalents** Magma V2.30 Handbook Chapter H25 (`RngMPol`).\n\n",
+   "page": "sig/MAGMA_RNG_MPOL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_mpol",
+     "spec": "type 'a rng_mpol",
+     "doc": "Multivariate polynomial ring parent handle over coefficient type `'a`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#type-rng_mpol"
+    },
+    {
+     "kind": "type",
+     "name": "rng_mpol_elt",
+     "spec": "type 'a rng_mpol_elt = 'a MPoly.mpoly",
+     "doc": "Multivariate polynomial element belonging to an `'a rng_mpol`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#type-rng_mpol_elt"
+    },
+    {
+     "kind": "val",
+     "name": "PolynomialRing",
+     "spec": "val PolynomialRing : 'a RingCtx.field_ctx * string vector -> 'a rng_mpol",
+     "doc": "`PolynomialRing (fctx, vars)` constructs `K[vars_0, ..., vars_{n-1}]`.\n\n**Equivalents** Magma V2.30 `PolynomialRing(K, n)`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-polynomialring"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : 'a rng_mpol -> int",
+     "doc": "`Rank P` returns the number of indeterminates of `P`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Name",
+     "spec": "val Name : 'a rng_mpol * int -> 'a rng_mpol_elt",
+     "doc": "`Name (P, i)` returns the `i`\\-th indeterminate `x_i` (0-based) of `P`.\n\n**Equivalents** Magma V2.30 `P.i`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "TotalDegree",
+     "spec": "val TotalDegree : 'a rng_mpol_elt -> int",
+     "doc": "`TotalDegree f` returns the total degree of `f` (`~1` for zero).\n\n**Equivalents** Magma V2.30 `TotalDegree`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-totaldegree"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : 'a rng_mpol_elt * int -> int",
+     "doc": "`Degree (f, i)` returns the degree of `f` in variable `i`.\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Derivative",
+     "spec": "val Derivative : 'a rng_mpol * 'a rng_mpol_elt * int -> 'a rng_mpol_elt",
+     "doc": "`Derivative (P, f, i)` returns the partial derivative `df / dx_i`.\n\n**Equivalents** Magma V2.30 `Derivative`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-derivative"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a rng_mpol * 'a rng_mpol_elt * 'a vector -> 'a",
+     "doc": "`Evaluate (P, f, pt)` evaluates `f` at coordinate vector `pt`.\n\n**Equivalents** Magma V2.30 `Evaluate`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "IsDivisibleBy",
+     "spec": "val IsDivisibleBy : 'a rng_mpol * 'a rng_mpol_elt * 'a rng_mpol_elt -> bool * 'a rng_mpol_elt",
+     "doc": "`IsDivisibleBy (P, a, b)` returns `(true, q)` if `b | a` in `P`, else `(false, zero)`.\n\n**Equivalents** Magma V2.30 `IsDivisibleBy`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-isdivisibleby"
+    },
+    {
+     "kind": "val",
+     "name": "Gcd",
+     "spec": "val Gcd : 'a rng_mpol * 'a rng_mpol_elt * 'a rng_mpol_elt -> 'a rng_mpol_elt",
+     "doc": "`Gcd (P, a, b)` computes the canonical multivariate GCD in `P`.\n\n**Equivalents** Magma V2.30 `GCD`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "GcdInt",
+     "spec": "val GcdInt : IntInf.int rng_mpol_elt * IntInf.int rng_mpol_elt -> IntInf.int rng_mpol_elt",
+     "doc": "`GcdInt (a, b)` computes the exact multivariate GCD in `Z[x_1, ..., x_n]`.\n\n**Equivalents** Magma V2.30 `GCD`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-gcdint"
+    },
+    {
+     "kind": "val",
+     "name": "Resultant",
+     "spec": "val Resultant : 'a rng_mpol * 'a rng_mpol_elt * 'a rng_mpol_elt * int -> 'a rng_mpol_elt",
+     "doc": "`Resultant (P, a, b, varIdx)` computes `Res_{x_{varIdx}}(a, b)` in `P`.\n\n**Equivalents** Magma V2.30 `Resultant`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-resultant"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : 'a rng_mpol * 'a rng_mpol_elt * int -> 'a rng_mpol_elt",
+     "doc": "`Discriminant (P, f, varIdx)` computes `Disc_{x_{varIdx}}(f)` in `P`.\n\n**Equivalents** Magma V2.30 `Discriminant`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationQ",
+     "spec": "val FactorizationQ : Rational.t rng_mpol_elt -> (Rational.t rng_mpol_elt * int) list * Rational.t",
+     "doc": "`FactorizationQ f` factors `f in Q[x_1, ..., x_n]` returning `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-factorizationq"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationFF",
+     "spec": "val FactorizationFF : 'a RingCtx.finite_field_ctx * 'a rng_mpol_elt -> ('a rng_mpol_elt * int) list * 'a",
+     "doc": "`FactorizationFF (ffctx, f)` factors `f in F_q[x_1, ..., x_n]` returning `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-factorizationff"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationAlgExtQ",
+     "spec": "val FactorizationAlgExtQ :\n    RatPoly.t * Rational.t PolyCtx.poly rng_mpol_elt\n    -> (Rational.t PolyCtx.poly rng_mpol_elt * int) list * Rational.t PolyCtx.poly",
+     "doc": "`FactorizationAlgExtQ (minPoly, f)` factors `f in Q(alpha)[x_1, ..., x_n]` returning `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL.md#val-factorizationalgextq"
+    }
+   ]
+  },
+  "MAGMA_RNG_MPOL_LOC": {
+   "doc": "Typed Magma V2.30 local polynomial ring facade (`H117`: `RngMPolLoc`),\nwrapping `LOCAL_POLY` Mora standard bases, local dimension, tangent cones,\nand Milnor and Tjurina numbers.\n\n**Equivalents** Magma V2.30 Handbook Chapter H117 (`RngMPolLoc`).\n\n",
+   "page": "sig/MAGMA_RNG_MPOL_LOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_mpol_loc",
+     "spec": "type 'a rng_mpol_loc",
+     "doc": "Local polynomial ring handle `K[x_1, ..., x_n]_{<x_1, ..., x_n>}`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#type-rng_mpol_loc"
+    },
+    {
+     "kind": "type",
+     "name": "loc_ideal",
+     "spec": "type 'a loc_ideal",
+     "doc": "Ideal of a local polynomial ring.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#type-loc_ideal"
+    },
+    {
+     "kind": "val",
+     "name": "LocalPolynomialRing",
+     "spec": "val LocalPolynomialRing : 'a RingCtx.field_ctx * string vector * GroebnerCtx.mono_order -> 'a rng_mpol_loc",
+     "doc": "`LocalPolynomialRing (fctx, vars, order)` constructs `K[vars]_<vars>` with local monomial order `order`.\n\n**Equivalents** Magma V2.30 `LocalPolynomialRing`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-localpolynomialring"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : 'a rng_mpol_loc * 'a MPoly.mpoly list -> 'a loc_ideal",
+     "doc": "`Ideal (R, gens)` constructs the local ideal generated by `gens` in `R`.\n\n**Equivalents** Magma V2.30 `ideal<R | gens>`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "StandardBasis",
+     "spec": "val StandardBasis : MathBudget.t * 'a loc_ideal -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`StandardBasis (bdg, id)` computes the Mora tangent-cone standard basis of `id`.\n\n**Equivalents** Magma V2.30 `StandardBasis`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-standardbasis"
+    },
+    {
+     "kind": "val",
+     "name": "NormalForm",
+     "spec": "val NormalForm : MathBudget.t * 'a MPoly.mpoly * 'a loc_ideal -> ('a MPoly.mpoly, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`NormalForm (bdg, f, id)` computes Mora's ecart-ordered normal form of `f` modulo `id`.\n\n**Equivalents** Magma V2.30 `NormalForm`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "IsIn",
+     "spec": "val IsIn : MathBudget.t * 'a MPoly.mpoly * 'a loc_ideal -> bool",
+     "doc": "`IsIn (bdg, f, id)` tests local ideal membership `f in id`.\n\n**Equivalents** Magma V2.30 `f in I`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-isin"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : MathBudget.t * 'a loc_ideal -> (int, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`Dimension (bdg, id)` computes the local Krull dimension of `R / id`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "MilnorNumber",
+     "spec": "val MilnorNumber : MathBudget.t * 'a rng_mpol_loc * 'a MPoly.mpoly -> (int option, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`MilnorNumber (bdg, R, f)` computes the Milnor number `mu(f)` at the origin (`NONE` if non-isolated).\n\n**Equivalents** Magma V2.30 `MilnorNumber`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-milnornumber"
+    },
+    {
+     "kind": "val",
+     "name": "TjurinaNumber",
+     "spec": "val TjurinaNumber : MathBudget.t * 'a rng_mpol_loc * 'a MPoly.mpoly -> (int option, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`TjurinaNumber (bdg, R, f)` computes the Tjurina number `tau(f)` at the origin (`NONE` if non-isolated).\n\n**Equivalents** Magma V2.30 `TjurinaNumber`.\n\n",
+     "page": "sig/MAGMA_RNG_MPOL_LOC.md#val-tjurinanumber"
+    }
+   ]
+  },
+  "MAGMA_RNG_POL": {
+   "doc": "Typed Magma V2.30 univariate polynomial ring facade (`H24`: `RngPol`),\nwrapping `IntPoly`, `RatPoly`, `PolyCtx`, and `PolyFactor` over `Z`, `Q`,\nfinite fields, rational function fields `K(t)`, local rings `Z/p^k Z`,\nalgebraic extensions, and `AlgClosure`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H24 (`RngUPol`).\n\n",
+   "page": "sig/MAGMA_RNG_POL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_upol",
+     "spec": "type 'a rng_upol",
+     "doc": "Univariate polynomial ring parent handle over coefficient type `'a`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#type-rng_upol"
+    },
+    {
+     "kind": "type",
+     "name": "rng_upol_elt",
+     "spec": "type 'a rng_upol_elt = 'a PolyCtx.poly",
+     "doc": "Univariate polynomial element belonging to an `'a rng_upol`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#type-rng_upol_elt"
+    },
+    {
+     "kind": "val",
+     "name": "PolynomialRing",
+     "spec": "val PolynomialRing : 'a RingCtx.field_ctx -> 'a rng_upol",
+     "doc": "`PolynomialRing ctx` constructs the univariate polynomial ring `R[x]` over `ctx`.\n\n**Equivalents** Magma V2.30 `PolynomialRing(R)`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-polynomialring"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : 'a rng_upol_elt -> int",
+     "doc": "`Degree f` returns the degree of `f` (`~1` for zero).\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "LeadingCoefficient",
+     "spec": "val LeadingCoefficient : 'a rng_upol * 'a rng_upol_elt -> 'a",
+     "doc": "`LeadingCoefficient (P, f)` returns the leading coefficient of `f` in `P`.\n\n**Equivalents** Magma V2.30 `LeadingCoefficient`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-leadingcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "Derivative",
+     "spec": "val Derivative : 'a rng_upol * 'a rng_upol_elt -> 'a rng_upol_elt",
+     "doc": "`Derivative (P, f)` computes the formal derivative `f'` in `P`.\n\n**Equivalents** Magma V2.30 `Derivative`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-derivative"
+    },
+    {
+     "kind": "val",
+     "name": "Gcd",
+     "spec": "val Gcd : 'a rng_upol * 'a rng_upol_elt * 'a rng_upol_elt -> 'a rng_upol_elt",
+     "doc": "`Gcd (P, f, g)` returns the monic GCD of `f` and `g` in `P`.\n\n**Equivalents** Magma V2.30 `GCD`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "Xgcd",
+     "spec": "val Xgcd : 'a rng_upol * 'a rng_upol_elt * 'a rng_upol_elt -> 'a rng_upol_elt * 'a rng_upol_elt * 'a rng_upol_elt",
+     "doc": "`Xgcd (P, f, g)` returns `(g, u, v)` satisfying `u*f + v*g = gcd(f, g)` in `P`.\n\n**Equivalents** Magma V2.30 `XGCD`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-xgcd"
+    },
+    {
+     "kind": "val",
+     "name": "Resultant",
+     "spec": "val Resultant : 'a rng_upol * 'a rng_upol_elt * 'a rng_upol_elt -> 'a",
+     "doc": "`Resultant (P, f, g)` computes `Res(f, g)` in the base field of `P`.\n\n**Equivalents** Magma V2.30 `Resultant`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-resultant"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : 'a rng_upol * 'a rng_upol_elt -> 'a",
+     "doc": "`Discriminant (P, f)` computes `Disc(f)` in the base field of `P`.\n\n**Equivalents** Magma V2.30 `Discriminant`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationQ",
+     "spec": "val FactorizationQ : RatPoly.t -> (RatPoly.t * int) list * Rational.t",
+     "doc": "`FactorizationQ f` factors `f in Q[x]` returning `(factors, leadCoeff)` in Magma multi-return order.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-factorizationq"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationFF",
+     "spec": "val FactorizationFF : 'a RingCtx.finite_field_ctx * 'a rng_upol_elt -> ('a rng_upol_elt * int) list * 'a",
+     "doc": "`FactorizationFF (ffctx, f)` factors `f in F_q[x]` returning `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-factorizationff"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationRatFuncQ",
+     "spec": "val FactorizationRatFuncQ :\n    Rational.t RatFunc.rfrac rng_upol_elt\n    -> (Rational.t RatFunc.rfrac rng_upol_elt * int) list * Rational.t RatFunc.rfrac",
+     "doc": "`FactorizationRatFuncQ f` factors `f in Q(t)[x]` returning `(factors, leadCoeff)`.\n\n**Equivalents** Magma V2.30 `Factorization` over `FldFunRat`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-factorizationratfuncq"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationPrimePower",
+     "spec": "val FactorizationPrimePower :\n    {prime : IntInf.int, exp : int, poly : IntPoly.t} -> PolyFactor.prime_power_factorization",
+     "doc": "`FactorizationPrimePower {prime, exp, poly}` factors `poly` over local ring `(Z/prime^exp Z)[x]`.\n\n**Equivalents** Magma V2.30 `Factorization` over `RngIntRes`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-factorizationprimepower"
+    },
+    {
+     "kind": "val",
+     "name": "FactorizationAlgClosure",
+     "spec": "val FactorizationAlgClosure :\n    'k AlgClosure.closure * 'k AlgClosure.elt rng_upol_elt\n    -> 'k AlgClosure.closure * (('k AlgClosure.elt rng_upol_elt * int) list * 'k AlgClosure.elt)",
+     "doc": "`FactorizationAlgClosure (ac, f)` splits `f` completely into linear factors over `AlgClosure`.\n\n**Equivalents** Magma V2.30 `Factorization` over `FldAC`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-factorizationalgclosure"
+    },
+    {
+     "kind": "val",
+     "name": "RootsFF",
+     "spec": "val RootsFF : 'a RingCtx.finite_field_ctx * 'a rng_upol_elt -> ('a * int) list",
+     "doc": "`RootsFF (ffctx, f)` returns all roots of `f` in finite field `ffctx` with multiplicities.\n\n**Equivalents** Magma V2.30 `Roots`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-rootsff"
+    },
+    {
+     "kind": "val",
+     "name": "RootsAlgClosure",
+     "spec": "val RootsAlgClosure :\n    'k AlgClosure.closure * 'k rng_upol_elt\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt * int) list",
+     "doc": "`RootsAlgClosure (ac, f)` returns all roots of `f` in `AlgClosure` with multiplicities.\n\n**Equivalents** Magma V2.30 `Roots` over `FldAC`.\n\n",
+     "page": "sig/MAGMA_RNG_POL.md#val-rootsalgclosure"
+    }
+   ]
+  },
+  "MAGMA_RNG_POW_ALG": {
+   "doc": "Typed Magma V2.30 algebraic power series ring facade (`H53`: `RngPowAlg`),\nwrapping `AlgSeries` exact implicit-polynomial + Hensel-lifted power series.\n\n**Equivalents** Magma V2.30 Handbook Chapter H53 (`RngPowAlg`).\n\n",
+   "page": "sig/MAGMA_RNG_POW_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_pow_alg",
+     "spec": "type 'a rng_pow_alg",
+     "doc": "Algebraic power series domain handle over `K[[x_0, ..., x_{n-1}]]_alg`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#type-rng_pow_alg"
+    },
+    {
+     "kind": "val",
+     "name": "AlgebraicPowerSeriesDomain",
+     "spec": "val AlgebraicPowerSeriesDomain : 'a RingCtx.field_ctx * string vector -> 'a rng_pow_alg",
+     "doc": "`AlgebraicPowerSeriesDomain (fctx, vars)` constructs the algebraic power series domain handle.\n\n**Equivalents** Magma V2.30 `AlgebraicPowerSeries`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-algebraicpowerseriesdomain"
+    },
+    {
+     "kind": "val",
+     "name": "AlgebraicPowerSeries",
+     "spec": "val AlgebraicPowerSeries :\n    'a rng_pow_alg * {poly : 'a MPoly.mpoly, initApprox : 'a MPoly.mpoly, initPrec : int}\n    -> 'a AlgSeries.aser",
+     "doc": "`AlgebraicPowerSeries (D, {poly, initApprox, initPrec})` constructs an exact algebraic power series from implicit `poly(x, y) = 0`.\n\n**Equivalents** Magma V2.30 `AlgebraicPowerSeries`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-algebraicpowerseries"
+    },
+    {
+     "kind": "val",
+     "name": "PolyToSeries",
+     "spec": "val PolyToSeries : 'a rng_pow_alg * 'a MPoly.mpoly -> 'a AlgSeries.aser",
+     "doc": "`PolyToSeries (D, p)` converts polynomial `p` to an exact algebraic power series.\n\n**Equivalents** Magma V2.30 `PolyToSeries`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-polytoseries"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningPolynomial",
+     "spec": "val DefiningPolynomial : 'a AlgSeries.aser -> 'a MPoly.mpoly",
+     "doc": "`DefiningPolynomial s` returns the square-free implicit defining polynomial `F(x, y)` of `s`.\n\n**Equivalents** Magma V2.30 `DefiningPolynomial`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-definingpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Expand",
+     "spec": "val Expand : 'a rng_pow_alg * 'a AlgSeries.aser * int -> 'a MPoly.mpoly",
+     "doc": "`Expand (D, s, deg)` expands `s` to exact total degree `deg`.\n\n**Equivalents** Magma V2.30 `Expand`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "IsEqual",
+     "spec": "val IsEqual : 'a rng_pow_alg * 'a AlgSeries.aser * 'a AlgSeries.aser -> bool",
+     "doc": "`IsEqual (D, a, b)` decides exact equality `a = b` of two algebraic power series.\n\n**Equivalents** Magma V2.30 `IsEqual`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-isequal"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : 'a rng_pow_alg * 'a AlgSeries.aser * 'a AlgSeries.aser -> 'a AlgSeries.aser",
+     "doc": "`Add (D, a, b)` computes the exact algebraic sum `a + b`.\n\n**Equivalents** Magma V2.30 `+` on `RngPowAlgElt`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : 'a rng_pow_alg * 'a AlgSeries.aser * 'a AlgSeries.aser -> 'a AlgSeries.aser",
+     "doc": "`Mul (D, a, b)` computes the exact algebraic product `a * b`.\n\n**Equivalents** Magma V2.30 `*` on `RngPowAlgElt`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a rng_pow_alg * 'a AlgSeries.aser * 'a MPoly.mpoly vector -> 'a AlgSeries.aser",
+     "doc": "`Evaluate (D, s, replacements)` substitutes zero-constant-term polynomials into `s`.\n\n**Equivalents** Magma V2.30 `Evaluate`.\n\n",
+     "page": "sig/MAGMA_RNG_POW_ALG.md#val-evaluate"
+    }
+   ]
+  },
+  "MAGMA_RNG_SER": {
+   "doc": "Typed Magma V2.30 power, Laurent, and Puiseux series facade (`H51`: `RngSer`),\nwrapping `PowerSeries` and `PuiseuxSeries`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H51 (`RngSerPow`, `RngSerLaur`,\n`RngSerPuis`).\n\n",
+   "page": "sig/MAGMA_RNG_SER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_ser_laur",
+     "spec": "type 'a rng_ser_laur",
+     "doc": "Laurent series ring handle `K((x))` with default precision.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#type-rng_ser_laur"
+    },
+    {
+     "kind": "type",
+     "name": "rng_ser_puis",
+     "spec": "type 'a rng_ser_puis",
+     "doc": "Puiseux series ring handle `K{{x}}` with default precision.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#type-rng_ser_puis"
+    },
+    {
+     "kind": "val",
+     "name": "LaurentSeriesRing",
+     "spec": "val LaurentSeriesRing : 'a RingCtx.field_ctx * int -> 'a rng_ser_laur",
+     "doc": "`LaurentSeriesRing (fctx, defaultPrec)` constructs `K((x))` with default precision `defaultPrec`.\n\n**Equivalents** Magma V2.30 `LaurentSeriesRing`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-laurentseriesring"
+    },
+    {
+     "kind": "val",
+     "name": "PuiseuxSeriesRing",
+     "spec": "val PuiseuxSeriesRing : 'a RingCtx.field_ctx * int -> 'a rng_ser_puis",
+     "doc": "`PuiseuxSeriesRing (fctx, defaultPrec)` constructs `K{{x}}` with default precision `defaultPrec`.\n\n**Equivalents** Magma V2.30 `PuiseuxSeriesRing`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-puiseuxseriesring"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : 'a PuiseuxSeries.pser -> Rational.t",
+     "doc": "`Valuation s` returns the exact rational valuation of Puiseux series `s`.\n\n**Equivalents** Magma V2.30 `Valuation`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "ExponentDenominator",
+     "spec": "val ExponentDenominator : 'a PuiseuxSeries.pser -> int",
+     "doc": "`ExponentDenominator s` returns the normalized fractional exponent denominator of `s`.\n\n**Equivalents** Magma V2.30 `ExponentDenominator`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-exponentdenominator"
+    },
+    {
+     "kind": "val",
+     "name": "AbsolutePrecision",
+     "spec": "val AbsolutePrecision : 'a PuiseuxSeries.pser -> Rational.t",
+     "doc": "`AbsolutePrecision s` returns the absolute rational truncation precision of `s`.\n\n**Equivalents** Magma V2.30 `AbsolutePrecision`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-absoluteprecision"
+    },
+    {
+     "kind": "val",
+     "name": "RelativePrecision",
+     "spec": "val RelativePrecision : 'a PuiseuxSeries.pser -> Rational.t",
+     "doc": "`RelativePrecision s` returns the relative rational precision of `s`.\n\n**Equivalents** Magma V2.30 `RelativePrecision`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-relativeprecision"
+    },
+    {
+     "kind": "val",
+     "name": "Coefficient",
+     "spec": "val Coefficient : 'a rng_ser_puis * 'a PuiseuxSeries.pser * Rational.t -> 'a",
+     "doc": "`Coefficient (R, s, q)` extracts the coefficient of `x^q` in `s`.\n\n**Equivalents** Magma V2.30 `Coefficient`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-coefficient"
+    },
+    {
+     "kind": "val",
+     "name": "Derivative",
+     "spec": "val Derivative : 'a rng_ser_puis * 'a PuiseuxSeries.pser -> 'a PuiseuxSeries.pser",
+     "doc": "`Derivative (R, s)` differentiates Puiseux series `s`.\n\n**Equivalents** Magma V2.30 `Derivative`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-derivative"
+    },
+    {
+     "kind": "val",
+     "name": "Integral",
+     "spec": "val Integral : 'a rng_ser_puis * 'a PuiseuxSeries.pser -> 'a PuiseuxSeries.pser",
+     "doc": "`Integral (R, s)` formally integrates Puiseux series `s`.\n\n**Equivalents** Magma V2.30 `Integral`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-integral"
+    },
+    {
+     "kind": "val",
+     "name": "Reversion",
+     "spec": "val Reversion :\n    'a rng_ser_puis * ('a * int -> 'a option) * 'a PuiseuxSeries.pser -> 'a PuiseuxSeries.pser",
+     "doc": "`Reversion (R, rootFn, s)` computes the compositional inverse of Puiseux series `s`.\n\n**Equivalents** Magma V2.30 `Reversion`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-reversion"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots :\n    'k AlgClosure.closure * 'k AlgClosure.elt PuiseuxSeries.pser PolyCtx.poly * int\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt PuiseuxSeries.pser * int) list",
+     "doc": "`Roots (ac, poly, precTerms)` extracts all Puiseux series roots of `poly(y)` over `AlgClosure`.\n\n**Equivalents** Magma V2.30 `Roots` over `RngSerPuis`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization :\n    'k AlgClosure.closure * 'k AlgClosure.elt PuiseuxSeries.pser PolyCtx.poly * int\n    -> 'k AlgClosure.closure\n       * (('k AlgClosure.elt PuiseuxSeries.pser PolyCtx.poly * int) list * 'k AlgClosure.elt PuiseuxSeries.pser)",
+     "doc": "`Factorization (ac, poly, precTerms)` factors `poly(y)` over `AlgClosure` Puiseux series.\n\n**Equivalents** Magma V2.30 `Factorization` over `RngSerPuis`.\n\n",
+     "page": "sig/MAGMA_RNG_SER.md#val-factorization"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaAlgAff": "MAGMA_ALG_AFF",
+  "MagmaGB": "MAGMA_GB",
+  "MagmaIdeal": "MAGMA_IDEAL",
+  "MagmaNwtnPgon": "MAGMA_NWTN_PGON",
+  "MagmaPMod": "MAGMA_PMOD",
+  "MagmaRngDiff": "MAGMA_RNG_DIFF",
+  "MagmaRngInvar": "MAGMA_RNG_INVAR",
+  "MagmaRngLaz": "MAGMA_RNG_LAZ",
+  "MagmaRngMPol": "MAGMA_RNG_MPOL",
+  "MagmaRngMPolLoc": "MAGMA_RNG_MPOL_LOC",
+  "MagmaRngPol": "MAGMA_RNG_POL",
+  "MagmaRngPowAlg": "MAGMA_RNG_POW_ALG",
+  "MagmaRngSer": "MAGMA_RNG_SER"
+ }
+}

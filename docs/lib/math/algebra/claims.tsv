@@ -1,28 +1,40 @@
 name	kind	signature	realisations	status	origin	source
 ABELIAN_GROUP	signature			required	declared	lib/math/algebra/abelian_group_sig.sml
+ALG_CLOSURE	signature			required	declared	lib/math/algebra/alg_closure_sig.sml
 COMM_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+DEDEKIND_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 EQ_TYPE	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 EUCLIDEAN_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 FINITE_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 FINITE_FIELD_MOD	signature			required	declared	lib/math/algebra/finite_field_sig.sml
+GALOIS_RING	signature			required	declared	lib/math/algebra/galois_ring_sig.sml
 GROUP	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 INTEGRAL_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+LOCAL_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 MATH_ALG	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 MATH_ALGEBRA_REPL	signature			required	declared	lib/math/algebra/math_algebra_repl_sig.sml
 MATH_BITS	signature			required	declared	lib/math/algebra/math_bits_sig.sml
 MATH_BUDGET	signature			required	declared	lib/math/algebra/math_budget_sig.sml
 MATH_ERROR	signature			required	declared	lib/math/algebra/math_error_sig.sml
+MATH_MAP	signature			required	declared	lib/math/algebra/math_map_sig.sml
 MONOID	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+NEAR_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+NEAR_FIELD_MOD	signature			required	declared	lib/math/algebra/near_field_sig.sml
 ORDERED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 PERM	signature			required	declared	lib/math/algebra/perm_sig.sml
+PID	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 RING_CTX	signature			required	declared	lib/math/algebra/ring_ctx_sig.sml
 SEMI_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+UFD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 VALUED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+VAL_RING	signature			required	declared	lib/math/algebra/val_ring_sig.sml
 ZN	signature			required	declared	lib/math/algebra/zn_sig.sml
 AbelianGroup	structure	ABELIAN_GROUP		required	ascribed	lib/math/algebra/abelian_group.sml
+AlgClosure	structure	ALG_CLOSURE		required	ascribed	lib/math/algebra/alg_closure.sml
 FiniteField	structure	FINITE_FIELD_MOD		required	ascribed	lib/math/algebra/finite_field.sml
+GaloisRing	structure	GALOIS_RING		required	ascribed	lib/math/algebra/galois_ring.sml
 MathAlg	structure	MATH_ALG		required	ascribed	lib/math/algebra/math_alg.sml
 MathAlg.Gf2Field	structure	FINITE_FIELD	where type t = bool	required	ascribed	lib/math/algebra/math_alg.sml
 MathAlg.IntRing	structure	EUCLIDEAN_DOMAIN	where type t = IntInf.int	required	ascribed	lib/math/algebra/math_alg.sml
@@ -31,7 +43,10 @@ MathAlgebraRepl	structure	MATH_ALGEBRA_REPL		required	claimed	lib/math/algebra/m
 MathBits	structure	MATH_BITS		required	ascribed	lib/math/algebra/math_bits.sml
 MathBudget	structure	MATH_BUDGET		required	ascribed	lib/math/algebra/math_budget.sml
 MathError	structure	MATH_ERROR		required	ascribed	lib/math/algebra/math_error.sml
+MathMap	structure	MATH_MAP		required	ascribed	lib/math/algebra/math_map.sml
 MathPrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
+NearField	structure	NEAR_FIELD_MOD		required	ascribed	lib/math/algebra/near_field.sml
 Perm	structure	PERM		required	ascribed	lib/math/algebra/perm.sml
 RingCtx	structure	RING_CTX		required	ascribed	lib/math/algebra/ring_ctx.sml
+ValRing	structure	VAL_RING		required	ascribed	lib/math/algebra/val_ring.sml
 Zn	structure	ZN		required	ascribed	lib/math/algebra/zn.sml

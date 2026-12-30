@@ -1,6 +1,8 @@
-(* Bounded pure-SML reader for PARI/GP external mathematical data packages
-   (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),
-   supporting plain-text and pre-allocation bounded `.gz` files.
+(* Bounded pure-SML reader for external mathematical data packages
+   (PARI/GP `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`
+   plus Magma-domain open datasets `conway`, `smallgrp`, `transgrp`, `primgrp`,
+   `perfgrp`, `bklc`, `polytopes`, `lmfdb`, and custom packages), supporting
+   plain-text, raw binary, TSV, and pre-allocation bounded `.gz` files.
 
    Implements: MATH_DATA *)
 
@@ -26,6 +28,15 @@ struct
     | GalPol
     | NfListData
     | NfTables
+    | ConwayPolys
+    | SmallGroups
+    | TransGroups
+    | PrimGroups
+    | PerfectGroups
+    | BklcCodes
+    | ReflexivePolytopes
+    | LmfdbTables
+    | CustomPkg of string
 
   type config = {
     dataDir : string option,
@@ -47,6 +58,15 @@ struct
     | GalPol => "galpol"
     | NfListData => "nflistdata"
     | NfTables => "nftables"
+    | ConwayPolys => "conway"
+    | SmallGroups => "smallgrp"
+    | TransGroups => "transgrp"
+    | PrimGroups => "primgrp"
+    | PerfectGroups => "perfgrp"
+    | BklcCodes => "bklc"
+    | ReflexivePolytopes => "polytopes"
+    | LmfdbTables => "lmfdb"
+    | CustomPkg name => name
 
   fun nonEmptyEnv (name : string) : string option =
     case OS.Process.getEnv name of
@@ -61,15 +81,52 @@ struct
            SOME d => SOME d
          | NONE => nonEmptyEnv "PARI_DATADIR")
 
-  fun hasPackage (cfg : config, pkg : package) : bool =
-    case resolveDataDir cfg of
-      NONE => false
-    | SOME root =>
+  fun validateRelPath (oper : string, relPath : string) : unit =
+    let
+      fun bad msg = MathError.raiseError (MathError.Domain, oper, msg)
+      val n = String.size relPath
+      fun hasForbidden i =
+        if i >= n then false
+        else
+          let val c = String.sub (relPath, i)
+          in c = #"\000" orelse c = #"\\" orelse hasForbidden (i + 1) end
+    in
+      if n = 0 then bad "empty relative data path"
+      else if hasForbidden 0 then bad ("invalid character in data path '" ^ relPath ^ "'")
+      else
         let
-          val p = OS.Path.concat (root, packageName pkg)
+          val {isAbs, vol, arcs} = OS.Path.fromString relPath
         in
-          OS.FileSys.isDir p handle OS.SysErr _ => false
+          if isAbs orelse String.size vol > 0 orelse null arcs then
+            bad ("data path must be relative: '" ^ relPath ^ "'")
+          else if List.exists (fn a => a = "" orelse a = "." orelse a = "..") arcs then
+            bad ("path traversal not permitted in data path: '" ^ relPath ^ "'")
+          else ()
         end
+    end
+
+  fun validatePkg (oper : string, pkg : package) : unit =
+    case pkg of
+      CustomPkg name => validateRelPath (oper, name)
+    | _ => ()
+
+  fun hasPackage (cfg : config, pkg : package) : bool =
+    let
+      val validPkg =
+        (validatePkg ("MathData.hasPackage", pkg); true)
+        handle MathError.Error _ => false
+    in
+      if not validPkg then false
+      else
+        case resolveDataDir cfg of
+          NONE => false
+        | SOME root =>
+            let
+              val p = OS.Path.concat (root, packageName pkg)
+            in
+              OS.FileSys.isDir p handle OS.SysErr _ => false
+            end
+    end
 
   datatype tok =
       TInt of IntInf.int
@@ -180,6 +237,8 @@ struct
             val c = ch i
           in
             if Char.isSpace c then go (i + 1, acc)
+            else if c = #"#" then
+              go (skipLineComment (i + 1), acc)
             else if c = #"\\" andalso i + 1 < n andalso ch (i + 1) = #"\\" then
               go (skipLineComment (i + 2), acc)
             else if c = #"/" andalso i + 1 < n andalso ch (i + 1) = #"*" then
@@ -419,39 +478,63 @@ struct
       | _ => parseExpr toks
     end
 
-  fun validateRelPath (oper : string, relPath : string) : unit =
+  fun parseTsvLines (bdg : MathBudget.t, text : string) : string vector list =
     let
-      fun bad msg = MathError.raiseError (MathError.Domain, oper, msg)
-      val n = String.size relPath
-      fun hasForbidden i =
-        if i >= n then false
-        else
-          let val c = String.sub (relPath, i)
-          in c = #"\000" orelse c = #"\\" orelse hasForbidden (i + 1) end
-    in
-      if n = 0 then bad "empty relative data path"
-      else if hasForbidden 0 then bad ("invalid character in data path '" ^ relPath ^ "'")
-      else
+      val () = MathBudget.checkDataBytes (bdg, "MathData.parseTsvLines", String.size text)
+      val lines = String.fields (fn c => c = #"\n") text
+      fun stripTrailingCr (s : string) : string =
         let
-          val {isAbs, vol, arcs} = OS.Path.fromString relPath
+          val n = String.size s
         in
-          if isAbs orelse String.size vol > 0 orelse null arcs then
-            bad ("data path must be relative: '" ^ relPath ^ "'")
-          else if List.exists (fn a => a = "" orelse a = "." orelse a = "..") arcs then
-            bad ("path traversal not permitted in data path: '" ^ relPath ^ "'")
-          else ()
+          if n > 0 andalso String.sub (s, n - 1) = #"\r" then
+            String.substring (s, 0, n - 1)
+          else s
         end
+      fun isBlank (s : string) : bool =
+        let
+          val n = String.size s
+          fun go i =
+            if i >= n then true
+            else if Char.isSpace (String.sub (s, i)) then go (i + 1)
+            else false
+        in
+          go 0
+        end
+      fun isComment (s : string) : bool =
+        let
+          val n = String.size s
+          fun go i =
+            if i >= n then false
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #" " then go (i + 1)
+                else c = #"#"
+              end
+        in
+          go 0
+        end
+      fun step (rawLine : string, acc : string vector list) : string vector list =
+        let
+          val line = stripTrailingCr rawLine
+        in
+          if isBlank line orelse isComment line then acc
+          else Vector.fromList (String.fields (fn c => c = #"\t") line) :: acc
+        end
+    in
+      List.rev (List.foldl step [] lines)
     end
 
   fun packageFilePath (cfg : config, pkg : package, relPath : string, oper : string) : string =
     let
+      val () = validatePkg (oper, pkg)
       val () = validateRelPath (oper, relPath)
     in
       case resolveDataDir cfg of
         NONE =>
           MathError.raiseError
             (MathError.DataMissing, oper,
-             "no PARI data directory configured (set dataDir, RUNE_MATH_DATA, or PARI_DATADIR)")
+             "no math data directory configured (set dataDir, RUNE_MATH_DATA, or PARI_DATADIR)")
       | SOME root =>
           let
             val pkgDir = OS.Path.concat (root, packageName pkg)
@@ -474,7 +557,7 @@ struct
       andalso (OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false)
     end
 
-  fun readBoundedGzText (maxB : int, oper : string, gzPath : string) : string =
+  fun readBoundedGzBytes (maxB : int, oper : string, gzPath : string) : Word8Vector.vector =
     let
       val maxInf = IntInf.fromInt maxB
       val src =
@@ -514,18 +597,47 @@ struct
             end
         end
         handle e => (cleanup (); raise e)
-      val decomp =
-        Gzip.decompressWith (SOME maxInf) compressed
-        handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, ...} =>
-          MathError.raiseError
-            (MathError.Budget, oper,
-             "decompressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes: " ^ message)
-        | Deflate.CompressError {message, ...} =>
-          MathError.raiseError
-            (MathError.Domain, oper,
-             "corrupt gzip data file '" ^ gzPath ^ "': " ^ message)
     in
-      Byte.bytesToString decomp
+      Gzip.decompressWith (SOME maxInf) compressed
+      handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, ...} =>
+        MathError.raiseError
+          (MathError.Budget, oper,
+           "decompressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes: " ^ message)
+      | Deflate.CompressError {message, ...} =>
+        MathError.raiseError
+          (MathError.Domain, oper,
+           "corrupt gzip data file '" ^ gzPath ^ "': " ^ message)
+    end
+
+  fun readPackageBytesWithOper (cfg : config, pkg : package, relPath : string, oper : string)
+      : Word8Vector.vector =
+    let
+      val maxB = #maxDataBytes (#budget cfg)
+      val () =
+        if maxB < 0 then
+          MathError.raiseError (MathError.Budget, oper, "negative maxDataBytes budget")
+        else ()
+      val plainPath = packageFilePath (cfg, pkg, relPath, oper)
+    in
+      if isReadableRegularFile plainPath then
+        if String.isSuffix ".gz" plainPath then
+          readBoundedGzBytes (maxB, oper, plainPath)
+        else
+          FileIo.readBytesBounded (IntInf.fromInt maxB, plainPath)
+          handle FileIo.FileTooLarge {limit, ...} =>
+            MathError.raiseError
+              (MathError.Budget, oper,
+               "data file '" ^ plainPath ^ "' exceeds budget of " ^ IntInf.toString limit ^ " bytes")
+          | OS.SysErr (msg, _) =>
+              MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ plainPath ^ "': " ^ msg)
+          | IO.Io {name, ...} =>
+              MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+      else if not (String.isSuffix ".gz" plainPath) andalso isReadableRegularFile (plainPath ^ ".gz") then
+        readBoundedGzBytes (maxB, oper, plainPath ^ ".gz")
+      else
+        MathError.raiseError
+          (MathError.DataMissing, oper,
+           "data file '" ^ plainPath ^ "' (or '.gz') not found")
     end
 
   fun readPackageTextWithOper (cfg : config, pkg : package, relPath : string, oper : string) : string =
@@ -539,7 +651,7 @@ struct
     in
       if isReadableRegularFile plainPath then
         if String.isSuffix ".gz" plainPath then
-          readBoundedGzText (maxB, oper, plainPath)
+          Byte.bytesToString (readBoundedGzBytes (maxB, oper, plainPath))
         else
           FileIo.readTextBounded (IntInf.fromInt maxB, plainPath)
           handle FileIo.FileTooLarge {limit, ...} =>
@@ -551,7 +663,7 @@ struct
           | IO.Io {name, ...} =>
               MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
       else if not (String.isSuffix ".gz" plainPath) andalso isReadableRegularFile (plainPath ^ ".gz") then
-        readBoundedGzText (maxB, oper, plainPath ^ ".gz")
+        Byte.bytesToString (readBoundedGzBytes (maxB, oper, plainPath ^ ".gz"))
       else
         MathError.raiseError
           (MathError.DataMissing, oper,
@@ -560,6 +672,9 @@ struct
 
   fun readPackageText (cfg : config, pkg : package, relPath : string) : string =
     readPackageTextWithOper (cfg, pkg, relPath, "MathData.readPackageText")
+
+  fun readPackageBytes (cfg : config, pkg : package, relPath : string) : Word8Vector.vector =
+    readPackageBytesWithOper (cfg, pkg, relPath, "MathData.readPackageBytes")
 
   fun loadPackageFile (cfg : config, pkg : package, relPath : string) : datum =
     let

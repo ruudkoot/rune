@@ -19,7 +19,7 @@ structure SparseExact :> SPARSE_EXACT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`SparseExact`](../str/SparseExact.md) | Exact and algebraic sparse linear algebra over `Rational.t`, prime fields GF(p), GF(2), and open `TensorDtype.field` witnesses, including Markowitz-pivoted sparse LU/RREF, structured Gaussian elimination, scalar and block Wiedemann solvers, and Dixon p-adic lifting. | [lib/sparse/sparse\_exact.sml](../../../../lib/sparse/sparse_exact.sml) |
+| [`SparseExact`](../str/SparseExact.md) | Exact and algebraic sparse linear algebra over `Rational.t`, prime fields GF(p), GF(2), and open `TensorDtype.field` witnesses, delegating its exact sparse Markowitz LU, structured GE, scalar and block Wiedemann (including 64-bit GF(2) bit-packing), and Dixon p-adic lifting kernels to `SparseExactCore`. | [lib/sparse/sparse\_exact.sml](../../../../lib/sparse/sparse_exact.sml) |
 
 Exact and algebraic sparse linear algebra over [`Rational.t`](../../rational/sig/RATIONAL.md#type-t), prime fields
 GF(p), GF(2), and open [`TensorDtype.field`](../../tensor/sig/TENSOR_DTYPE.md#val-field) witnesses, including

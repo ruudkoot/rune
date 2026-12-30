@@ -1,5 +1,1383 @@
 {
  "signatures": {
+  "ADMISSIBLE_GL2": {
+   "doc": "Loeffler-Weinstein smooth admissible representations of `GL_2(Q_p)` and\nlocal components of classical newforms: principal series, Steinberg and\ntwisted special, dihedral and exceptional supercuspidal types, minimal twist\nconductors, Euler factors, local root numbers, and `LocalGalRep` bridge.\n\n**Equivalents** Magma V2.30 H152 `LocalComponent`, `PrincipalSeries`,\n`SpecialRepresentation`, `SupercuspidalRepresentation`, `Conductor`,\n`IsMinimal`, `EulerFactor`, `RootNumber`, `WeilDeligneRepresentation`.\n\n",
+   "page": "sig/ADMISSIBLE_GL2.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Smooth irreducible admissible representation `pi` of `GL_2(Q_p)`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "rep_kind",
+     "spec": "datatype rep_kind =\n    PrincipalSeries\n  | Special\n  | Supercuspidal",
+     "doc": "Langlands classification type of an admissible representation of `GL_2(Q_p)`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#type-rep_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "supercuspidal_kind",
+     "spec": "datatype supercuspidal_kind =\n    DihedralUnramified\n  | DihedralRamified\n  | Exceptional",
+     "doc": "Fine subtype of a supercuspidal representation of `GL_2(Q_p)`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#type-supercuspidal_kind"
+    },
+    {
+     "kind": "type",
+     "name": "newform_data",
+     "spec": "type newform_data = {\n  prime : IntInf.int,\n  level : IntInf.int,\n  weight : int,\n  nebentypusConductor : IntInf.int,\n  ap : Rational.t,\n  apCharPoly : RatPoly.t option,\n  atkinLehnerSign : int option,\n  minimalTwistLevel : IntInf.int option\n}",
+     "doc": "Explicit classical newform invariants used by Loeffler-Weinstein local classification at `prime`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#type-newform_data"
+    },
+    {
+     "kind": "val",
+     "name": "principalSeries",
+     "spec": "val principalSeries : {\n  prime : IntInf.int,\n  chi1 : LocalGalRep.rep,\n  chi2 : LocalGalRep.rep\n} -> t",
+     "doc": "`principalSeries {prime, chi1, chi2}` constructs `PS(chi1, chi2)` from two 1D `LocalGalRep.rep` characters at `prime`.\n\n**Raises** `MathError.Error` with `NotPrime`, `RingMismatch`, or `Domain` on invalid prime or non-1D characters.\n\n**Equivalents** Magma V2.30 H152 `PrincipalSeries`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-principalseries"
+    },
+    {
+     "kind": "val",
+     "name": "unramifiedPrincipalSeries",
+     "spec": "val unramifiedPrincipalSeries : {\n  prime : IntInf.int,\n  weight : int,\n  ap : Rational.t,\n  chiAtP : Rational.t\n} -> t",
+     "doc": "`unramifiedPrincipalSeries {prime, weight, ap, chiAtP}` constructs an unramified `PS` with Euler factor `1 - ap*T + chiAtP*p^(weight-1)*T^2`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `prime` is not prime, `weight < 1`, or `chiAtP = 0`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-unramifiedprincipalseries"
+    },
+    {
+     "kind": "val",
+     "name": "steinberg",
+     "spec": "val steinberg : {\n  prime : IntInf.int,\n  sign : int,\n  weight : int\n} -> t",
+     "doc": "`steinberg {prime, sign, weight}` constructs the unramified-twisted Steinberg representation `St_p` with `a_p = sign * p^((weight-2)/2)`.\n\nRequires `sign in {~1, 1}` and even `weight >= 2`. Local root number is `~sign`, conductor exponent is `1`, and monodromy `N <> 0`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 H152 `SpecialRepresentation`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-steinberg"
+    },
+    {
+     "kind": "val",
+     "name": "special",
+     "spec": "val special : {\n  prime : IntInf.int,\n  twist : LocalGalRep.rep\n} -> t",
+     "doc": "`special {prime, twist}` constructs the twisted special representation `Sp(2) (x) twist` from 1D character `twist`.\n\n**Raises** `MathError.Error` with `NotPrime`, `RingMismatch`, or `Domain` on invalid prime or non-1D `twist`.\n\n**Equivalents** Magma V2.30 H152 `SpecialRepresentation`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-special"
+    },
+    {
+     "kind": "val",
+     "name": "dihedralSupercuspidal",
+     "spec": "val dihedralSupercuspidal : {\n  prime : IntInf.int,\n  quadField : LocalField.field,\n  condExp : int,\n  centralCharCond : int,\n  frobVal : ComplexBall.t,\n  unitPhase : PadicExt.elt -> Rational.t\n} -> t",
+     "doc": "`dihedralSupercuspidal {prime, quadField, condExp, centralCharCond, frobVal, unitPhase}` builds `Ind_{E/Q_p}(chi)` on quadratic `quadField`.\n\n**Raises** `MathError.Error` with `NotPrime`, `RingMismatch`, or `Domain` on invalid quadratic field or conductor.\n\n**Equivalents** Magma V2.30 H152 `SupercuspidalRepresentation`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-dihedralsupercuspidal"
+    },
+    {
+     "kind": "val",
+     "name": "localComponent",
+     "spec": "val localComponent : newform_data -> t",
+     "doc": "`localComponent data` classifies the local representation `pi_p(f)` at `#prime data` using Loeffler-Weinstein criteria.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` on inconsistent level, weight, conductor, or Atkin-Lehner sign.\n\n**Equivalents** Magma V2.30 H152 `LocalComponent`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-localcomponent"
+    },
+    {
+     "kind": "val",
+     "name": "localComponentFromModForm",
+     "spec": "val localComponentFromModForm : ModForm.space * ModForm.form * IntInf.int -> t",
+     "doc": "`localComponentFromModForm (space, form, prime)` computes the local component `pi_p(form)` of a `ModForm.form` newform at `prime`.\n\nUses `ModForm.params`, `ModForm.coef`, `ModForm.isCm`, and quadratic-twist conductor testing to determine the exact local type.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `prime` is not prime or `form` is invalid.\n\n**Equivalents** Magma V2.30 H152 `LocalComponent`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-localcomponentfrommodform"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : t -> IntInf.int",
+     "doc": "`prime pi` returns the residue prime `p` of `pi`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "kind",
+     "spec": "val kind : t -> rep_kind",
+     "doc": "`kind pi` returns the Langlands classification type (`PrincipalSeries`, `Special`, or `Supercuspidal`).\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-kind"
+    },
+    {
+     "kind": "val",
+     "name": "supercuspidalKind",
+     "spec": "val supercuspidalKind : t -> supercuspidal_kind option",
+     "doc": "`supercuspidalKind pi` returns `SOME sk` if `pi` is supercuspidal, else `NONE`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-supercuspidalkind"
+    },
+    {
+     "kind": "val",
+     "name": "conductorExponent",
+     "spec": "val conductorExponent : t -> int",
+     "doc": "`conductorExponent pi` returns the exact Artin conductor exponent `c(pi) >= 0` (`p^c || N`).\n\n**Equivalents** Magma V2.30 H152 `Conductor`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-conductorexponent"
+    },
+    {
+     "kind": "val",
+     "name": "centralCharacterConductor",
+     "spec": "val centralCharacterConductor : t -> int",
+     "doc": "`centralCharacterConductor pi` returns the conductor exponent `c(omega_pi) >= 0` of the central character.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-centralcharacterconductor"
+    },
+    {
+     "kind": "val",
+     "name": "isUnramified",
+     "spec": "val isUnramified : t -> bool",
+     "doc": "`isUnramified pi` returns `true` iff `conductorExponent pi = 0`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-isunramified"
+    },
+    {
+     "kind": "val",
+     "name": "isPrincipalSeries",
+     "spec": "val isPrincipalSeries : t -> bool",
+     "doc": "`isPrincipalSeries pi` returns `true` iff `kind pi = PrincipalSeries`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-isprincipalseries"
+    },
+    {
+     "kind": "val",
+     "name": "isSpecial",
+     "spec": "val isSpecial : t -> bool",
+     "doc": "`isSpecial pi` returns `true` iff `kind pi = Special`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-isspecial"
+    },
+    {
+     "kind": "val",
+     "name": "isSteinberg",
+     "spec": "val isSteinberg : t -> bool",
+     "doc": "`isSteinberg pi` returns `true` iff `pi` is an unramified-twisted Steinberg representation (`Special` with `conductorExponent = 1`).\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-issteinberg"
+    },
+    {
+     "kind": "val",
+     "name": "isSupercuspidal",
+     "spec": "val isSupercuspidal : t -> bool",
+     "doc": "`isSupercuspidal pi` returns `true` iff `kind pi = Supercuspidal`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-issupercuspidal"
+    },
+    {
+     "kind": "val",
+     "name": "isTempered",
+     "spec": "val isTempered : t -> bool",
+     "doc": "`isTempered pi` returns `true` iff `pi` is tempered (always true for local components of classical newforms).\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-istempered"
+    },
+    {
+     "kind": "val",
+     "name": "isMinimal",
+     "spec": "val isMinimal : t -> bool",
+     "doc": "`isMinimal pi` returns `true` iff `conductorExponent pi = minimalTwistConductor pi`.\n\n**Equivalents** Magma V2.30 H152 `IsMinimal`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-isminimal"
+    },
+    {
+     "kind": "val",
+     "name": "minimalTwistConductor",
+     "spec": "val minimalTwistConductor : t -> int",
+     "doc": "`minimalTwistConductor pi` returns the minimal conductor exponent over all 1D character twists `pi (x) chi`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-minimaltwistconductor"
+    },
+    {
+     "kind": "val",
+     "name": "hasNonzeroMonodromy",
+     "spec": "val hasNonzeroMonodromy : t -> bool",
+     "doc": "`hasNonzeroMonodromy pi` returns `true` iff the attached Weil-Deligne monodromy operator `N` is nonzero (`isSpecial pi`).\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-hasnonzeromonodromy"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactor",
+     "spec": "val eulerFactor : t -> RatPoly.t",
+     "doc": "`eulerFactor pi` returns the exact local Euler polynomial `L_p(pi, T)^(-1)` in `Q[T]`.\n\nEquals `1 - a_p*T + chi(p)*p^(k-1)*T^2` for unramified `PrincipalSeries`, `1 - alpha*T` for unramified-twist `Steinberg`\nand conductor-matching ramified `PrincipalSeries`, and `1` for supercuspidal and totally ramified representations.\n\n**Equivalents** Magma V2.30 H152 `EulerFactor`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "localRootNumber",
+     "spec": "val localRootNumber : int -> t -> ComplexBall.t option",
+     "doc": "`localRootNumber prec pi` returns `SOME w_p` (local root number on the unit circle at `prec` bits) when determined, else `NONE`.\n\n**Equivalents** Magma V2.30 H152 `RootNumber`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-localrootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "weilDeligne",
+     "spec": "val weilDeligne : t -> LocalGalRep.rep option",
+     "doc": "`weilDeligne pi` returns `SOME wd` giving the attached 2-dimensional `LocalGalRep.rep` via local Langlands, or `NONE` if unspecified.\n\n**Equivalents** Magma V2.30 H152 `WeilDeligneRepresentation`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-weildeligne"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString pi` returns a concise human-readable ASCII summary of `pi`.\n\n",
+     "page": "sig/ADMISSIBLE_GL2.md#val-tostring"
+    }
+   ]
+  },
+  "ALG_MF": {
+   "doc": "Assaf-Greenberg-Hein-Voight algebraic modular forms on definite orthogonal\nand unitary groups via `LatticeExt` genus certification and Kneser\n`p`\\-neighbor Hecke operators `T_p` and `T_{p,k}`, Petersson inner products,\ncuspidal subspaces, and eigenform decomposition.\n\n**Equivalents** Magma V2.30 H151 `OrthogonalModularForms`,\n`UnitaryModularForms`, `Dimension`, `GenusRepresentatives`, `Mass`,\n`HeckeOperator`, `CuspidalSubspace`, `Decomposition`.\n\n",
+   "page": "sig/ALG_MF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Space of algebraic modular forms on a definite orthogonal or unitary lattice genus.\n\n",
+     "page": "sig/ALG_MF.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "eigenform",
+     "spec": "type eigenform = {\n  dimension : int,\n  basis : RatMat.t,\n  eigenvalue : IntInf.int -> Rational.t option,\n  minPoly : IntInf.int -> RatPoly.t\n}",
+     "doc": "Hecke-irreducible eigenform subspace with exact rational eigenvalues and minimal polynomials.\n\n",
+     "page": "sig/ALG_MF.md#type-eigenform"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalSpace",
+     "spec": "val orthogonalSpace : {\n  gram : IntMat.t,\n  weight : int,\n  character : (IntMat.t -> Rational.t) option,\n  budget : MathBudget.t\n} -> (t, t) MathError.decision",
+     "doc": "`orthogonalSpace {gram, weight, character, budget}` builds algebraic modular forms on the orthogonal genus of `gram`.\n\nCertifies the genus via `LatticeExt.genusRepresentatives` and Smith-Minkowski-Siegel mass. Supports trivial weight `0`\nand harmonic polynomial weights `weight > 0`, with optional group character twist `character` on lattice automorphisms.\nReturns `MathError.Decided sp` once mass-certified, or `MathError.Undetermined` with partial witness if `budget` stops first.\n\n**Raises** `MathError.Error` with `Domain` if `gram` is not positive definite or `weight < 0`.\n\n**Equivalents** Magma V2.30 H151 `OrthogonalModularForms`.\n\n",
+     "page": "sig/ALG_MF.md#val-orthogonalspace"
+    },
+    {
+     "kind": "val",
+     "name": "unitarySpace",
+     "spec": "val unitarySpace : {\n  hermitianGram : (Rational.t * Rational.t) vector vector,\n  disc : IntInf.int,\n  budget : MathBudget.t\n} -> (t, t) MathError.decision",
+     "doc": "`unitarySpace {hermitianGram, disc, budget}` builds algebraic modular forms on a definite Hermitian lattice over `Q(sqrt(disc))`.\n\nEntries `(a, b)` of `hermitianGram` represent `a + b * w` in the canonical integral basis `O_K = Z[w]` of `QuadField.poly disc`\n(`disc < 0` fundamental). Certifies unitary genus via unitary `p`\\-neighbors and returns `MathError.Undetermined` if `budget` stops first.\n\n**Raises** `MathError.Error` with `Domain` if `disc` is invalid or `hermitianGram` is not positive-definite Hermitian.\n\n**Equivalents** Magma V2.30 H151 `UnitaryModularForms`.\n\n",
+     "page": "sig/ALG_MF.md#val-unitaryspace"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension sp` returns the exact `Q`\\-dimension of algebraic modular form space `sp`.\n\n**Equivalents** Magma V2.30 H151 `Dimension`.\n\n",
+     "page": "sig/ALG_MF.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "genusSize",
+     "spec": "val genusSize : t -> int",
+     "doc": "`genusSize sp` returns the number of isometry classes in the underlying lattice genus.\n\n",
+     "page": "sig/ALG_MF.md#val-genussize"
+    },
+    {
+     "kind": "val",
+     "name": "genusRepresentatives",
+     "spec": "val genusRepresentatives : t -> IntMat.t list",
+     "doc": "`genusRepresentatives sp` returns the reduced integer Gram matrices of all genus class representatives.\n\n**Equivalents** Magma V2.30 H151 `GenusRepresentatives`.\n\n",
+     "page": "sig/ALG_MF.md#val-genusrepresentatives"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismOrders",
+     "spec": "val automorphismOrders : t -> IntInf.int vector",
+     "doc": "`automorphismOrders sp` returns `[|Aut(L_1)|, ..., |Aut(L_h)|]` across the genus representatives.\n\n",
+     "page": "sig/ALG_MF.md#val-automorphismorders"
+    },
+    {
+     "kind": "val",
+     "name": "mass",
+     "spec": "val mass : t -> Rational.t",
+     "doc": "`mass sp` returns the certified genus mass `sum_i 1 / |Aut(L_i)|`.\n\n**Equivalents** Magma V2.30 H151 `Mass`.\n\n",
+     "page": "sig/ALG_MF.md#val-mass"
+    },
+    {
+     "kind": "val",
+     "name": "peterssonWeights",
+     "spec": "val peterssonWeights : t -> Rational.t vector",
+     "doc": "`peterssonWeights sp` returns the positive diagonal weights `W = diag(w_1, ..., w_d)` of the Petersson inner product.\n\nFor trivial weight `0`, `w_i = 1 / |Aut(L_i)|`.\n\n",
+     "page": "sig/ALG_MF.md#val-peterssonweights"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * IntInf.int -> RatMat.t",
+     "doc": "`heckeOperator (sp, p)` computes the exact Kneser `p`\\-neighbor Hecke adjacency matrix `T_p` on `sp`.\n\nUses column-action convention `v |-> T_p * v` satisfying `W * T_p = T_p^T * W` for `W = diag(peterssonWeights sp)`.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `Budget` on invalid or bad prime `p` or oversized projective space.\n\n**Equivalents** Magma V2.30 H151 `HeckeOperator`.\n\n",
+     "page": "sig/ALG_MF.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperatorK",
+     "spec": "val heckeOperatorK : t * IntInf.int * int -> RatMat.t",
+     "doc": "`heckeOperatorK (sp, p, k)` computes the higher Kneser `p`\\-neighbor Hecke matrix `T_{p,k}` over `k`\\-dimensional isotropic subspaces.\n\nSupported on orthogonal spaces for `1 <= k <= rank div 2` at good primes `p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, `Budget`, or `Unsupported` on invalid inputs.\n\n**Equivalents** Magma V2.30 H151 `HeckeOperator`.\n\n",
+     "page": "sig/ALG_MF.md#val-heckeoperatork"
+    },
+    {
+     "kind": "val",
+     "name": "eisensteinSubspace",
+     "spec": "val eisensteinSubspace : t -> RatMat.t",
+     "doc": "`eisensteinSubspace sp` returns a row-basis matrix spanning the Eisenstein subspace (constant forms for trivial weight/character).\n\n",
+     "page": "sig/ALG_MF.md#val-eisensteinsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalSubspace",
+     "spec": "val cuspidalSubspace : t -> RatMat.t",
+     "doc": "`cuspidalSubspace sp` returns a row-basis matrix spanning the Petersson orthogonal complement of `eisensteinSubspace sp`.\n\n**Equivalents** Magma V2.30 H151 `CuspidalSubspace`.\n\n",
+     "page": "sig/ALG_MF.md#val-cuspidalsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfAdjoint",
+     "spec": "val isSelfAdjoint : t * RatMat.t -> bool",
+     "doc": "`isSelfAdjoint (sp, opMat)` verifies `W * opMat = opMat^T * W` for `W = diag(peterssonWeights sp)`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `opMat` is not `dimension sp`\\-by-`dimension sp`.\n\n",
+     "page": "sig/ALG_MF.md#val-isselfadjoint"
+    },
+    {
+     "kind": "val",
+     "name": "eigenformDecomposition",
+     "spec": "val eigenformDecomposition : t * IntInf.int list -> eigenform list",
+     "doc": "`eigenformDecomposition (sp, primes)` decomposes `cuspidalSubspace sp` into Hecke-irreducible eigenforms using `primes`.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `Budget` if any prime in `primes` is invalid.\n\n**Equivalents** Magma V2.30 H151 `Decomposition`.\n\n",
+     "page": "sig/ALG_MF.md#val-eigenformdecomposition"
+    }
+   ]
+  },
+  "BIANCHI_MF": {
+   "doc": "Cremona / Gunnells-Yasaki Bianchi modular forms over imaginary quadratic\nfields via hyperbolic 3-space polyhedral tessellations and M-symbols:\ncusps, relative and cuspidal homology, Euclidean continued-fraction Hecke\noperators `T_p`, Atkin-Lehner involutions `W_p`, and newform splitting.\n\n**Equivalents** Magma V2.30 H150 `BianchiCuspForms`, `Dimension`, `Cusps`,\n`HeckeOperator`, `AtkinLehnerOperator`, `NewformDecomposition`.\n\n",
+   "page": "sig/BIANCHI_MF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Space of weight-2 Bianchi modular symbols and cuspidal homology `S_2(Gamma_0(level))` over an imaginary quadratic field.\n\n",
+     "page": "sig/BIANCHI_MF.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "newform",
+     "spec": "type newform = {\n  dimension : int,\n  basis : RatMat.t,\n  eigenvalue : Ideal.t -> Rational.t option,\n  minPoly : Ideal.t -> RatPoly.t\n}",
+     "doc": "Hecke-irreducible cuspidal Bianchi newform eigenspace with exact eigenvalues and minimal polynomials.\n\n",
+     "page": "sig/BIANCHI_MF.md#type-newform"
+    },
+    {
+     "kind": "val",
+     "name": "bianchiSpace",
+     "spec": "val bianchiSpace : {\n  disc : IntInf.int,\n  level : Ideal.t,\n  weight : int,\n  budget : MathBudget.t\n} -> t",
+     "doc": "`bianchiSpace {disc, level, weight, budget}` constructs weight-`weight` Bianchi modular symbols over `Q(sqrt(disc))`.\n\nSupports all five norm-Euclidean imaginary quadratic fundamental discriminants `disc in {~3, ~4, ~7, ~8, ~11}`\nwith exact hyperbolic 3-space ideal polyhedral tessellation relations (tetrahedra, octahedra, prisms, and hexagons)\nfor `weight = 2`.\n\n**Raises** `MathError.Error` with `Domain`, `Budget`, or `Unsupported` on invalid discriminant, level, weight, or budget.\n\n**Equivalents** Magma V2.30 H150 `BianchiCuspForms`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-bianchispace"
+    },
+    {
+     "kind": "val",
+     "name": "fromField",
+     "spec": "val fromField : {\n  field : Nf.t,\n  level : Ideal.t,\n  weight : int,\n  budget : MathBudget.t\n} -> t",
+     "doc": "`fromField {field, level, weight, budget}` constructs Bianchi modular symbols directly from an imaginary quadratic `Nf.t`.\n\n**Raises** `MathError.Error` with `Domain`, `Budget`, or `Unsupported` if `field` is not a supported imaginary quadratic field.\n\n**Equivalents** Magma V2.30 H150 `BianchiCuspForms`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-fromfield"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> Nf.t",
+     "doc": "`field sp` returns the imaginary quadratic base number field `K` of `sp`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : t -> IntInf.int",
+     "doc": "`discriminant sp` returns the negative fundamental discriminant `D < 0` of `field sp`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> Ideal.t",
+     "doc": "`level sp` returns the level ideal `N` of `sp`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : t -> int",
+     "doc": "`weight sp` returns the modular weight (`2`) of `sp`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "cusps",
+     "spec": "val cusps : t -> Nf.elt option list",
+     "doc": "`cusps sp` returns inequivalent cusp representatives of `Gamma_0(N) \\ P^1(K)` (`NONE` denotes `oo`).\n\n**Equivalents** Magma V2.30 H150 `Cusps`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-cusps"
+    },
+    {
+     "kind": "val",
+     "name": "cuspCount",
+     "spec": "val cuspCount : t -> int",
+     "doc": "`cuspCount sp` returns the exact number of inequivalent cusps of `Gamma_0(N)` in `P^1(K)`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-cuspcount"
+    },
+    {
+     "kind": "val",
+     "name": "homologyDim",
+     "spec": "val homologyDim : t -> int",
+     "doc": "`homologyDim sp` returns `dim_Q H_1(Gamma_0(N) \\ H_3^*, cusps; Q)` (relative Bianchi modular symbol dimension).\n\n",
+     "page": "sig/BIANCHI_MF.md#val-homologydim"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalDimension",
+     "spec": "val cuspidalDimension : t -> int",
+     "doc": "`cuspidalDimension sp` returns `dim_Q S_2(Gamma_0(N)) = dim_Q H_1^{cusp}(Gamma_0(N) \\ H_3, Q)`.\n\n**Equivalents** Magma V2.30 H150 `Dimension`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-cuspidaldimension"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * Ideal.t -> RatMat.t",
+     "doc": "`heckeOperator (sp, primeIdeal)` computes the exact Hecke operator `T_p` on cuspidal homology `S_2(Gamma_0(N))`.\n\nUses exact Euclidean continued-fraction reduction of Cremona-Heilbronn coset actions in `O_K`.\n\n**Raises** `MathError.Error` with `NotPrime` if `primeIdeal` is not prime, or `Domain` if it divides `level`.\n\n**Equivalents** Magma V2.30 H150 `HeckeOperator`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehner",
+     "spec": "val atkinLehner : t * Ideal.t -> RatMat.t",
+     "doc": "`atkinLehner (sp, primeIdeal)` computes the exact Atkin-Lehner involution `W_{p^e}` on `S_2(Gamma_0(N))` for `p^e || level`.\n\n**Raises** `MathError.Error` with `NotPrime` if `primeIdeal` is not prime, or `Domain` if it does not divide `level`.\n\n**Equivalents** Magma V2.30 H150 `AtkinLehnerOperator`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-atkinlehner"
+    },
+    {
+     "kind": "val",
+     "name": "newformDecomposition",
+     "spec": "val newformDecomposition : t * Ideal.t list -> newform list",
+     "doc": "`newformDecomposition (sp, primes)` decomposes `S_2(Gamma_0(N))` into Hecke-irreducible eigenspaces using `primes`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if any ideal in `primes` is not a good prime ideal.\n\n**Equivalents** Magma V2.30 H150 `NewformDecomposition`.\n\n",
+     "page": "sig/BIANCHI_MF.md#val-newformdecomposition"
+    }
+   ]
+  },
+  "BRANDT_MOD": {
+   "doc": "Pizer-Kohel Brandt modules over definite quaternion Eichler orders: ideal\nclasses, Brandt/Hecke matrices in weight `2` and higher even weight `k >= 4`,\nEichler trace formula, theta series, and Hecke eigenform decomposition.\n\n**Equivalents** Magma V2.30 H146 `BrandtModule`, `HeckeOperator`,\n`BrandtMatrix`, `Dimension`, `Discriminant`, `Conductor`, `Level`,\n`Weight`, `GramMatrix`, `MonodromyWeights`, `EisensteinSubspace`,\n`CuspidalSubspace`, `Decomposition`, `ThetaSeries`, `qExpansion`.\n\n",
+   "page": "sig/BRANDT_MOD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Brandt module `M_k(D, N)` attached to a definite Eichler order of discriminant `D`, level `N`, and even weight `k >= 2`.\n\n",
+     "page": "sig/BRANDT_MOD.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "subspace",
+     "spec": "type subspace",
+     "doc": "Hecke-invariant subspace of a Brandt module represented by a row-basis matrix over `Q`.\n\n",
+     "page": "sig/BRANDT_MOD.md#type-subspace"
+    },
+    {
+     "kind": "type",
+     "name": "eigen_qexp",
+     "spec": "type eigen_qexp = {\n  fieldPoly : RatPoly.t,\n  coeffs : RatPoly.t vector\n}",
+     "doc": "Normalized Hecke eigenform q-expansion over its eigenvalue field `Q[y]/(fieldPoly)`.\n\n",
+     "page": "sig/BRANDT_MOD.md#type-eigen_qexp"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {disc : IntInf.int, level : IntInf.int, weight : int} -> t",
+     "doc": "`init {disc, level, weight}` constructs the Brandt module `M_weight(disc, level)` over a definite Eichler order.\n\nRequires `disc > 1` squarefree with an odd number of prime factors, `level >= 1` coprime to `disc`, and `weight >= 2` even.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 H146 `BrandtModule`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "fromOrder",
+     "spec": "val fromOrder : QuatAlg.order_q * int -> t",
+     "doc": "`fromOrder (ord, weight)` constructs the Brandt module of even weight `weight >= 2` from definite Eichler order `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order or `weight < 2` is odd.\n\n**Equivalents** Magma V2.30 H146 `BrandtModule`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-fromorder"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : t -> IntInf.int",
+     "doc": "`discriminant bm` returns the ramified quaternion discriminant `D`.\n\n**Equivalents** Magma V2.30 H146 `Discriminant`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> IntInf.int",
+     "doc": "`level bm` returns the auxiliary Eichler level `N` coprime to `D`.\n\n**Equivalents** Magma V2.30 H146 `Conductor`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "fullLevel",
+     "spec": "val fullLevel : t -> IntInf.int",
+     "doc": "`fullLevel bm` returns the full modular level `D * N`.\n\n**Equivalents** Magma V2.30 H146 `Level`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-fulllevel"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : t -> int",
+     "doc": "`weight bm` returns the even modular weight `k >= 2`.\n\n**Equivalents** Magma V2.30 H146 `Weight`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension bm` returns the exact `Q`\\-dimension of the Brandt module `bm`.\n\n**Equivalents** Magma V2.30 H146 `Dimension`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "classNumber",
+     "spec": "val classNumber : t -> int",
+     "doc": "`classNumber bm` returns the left ideal class number `h(O_{D,N})` of the underlying Eichler order.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-classnumber"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> QuatAlg.order_q",
+     "doc": "`order bm` returns the definite Eichler order `O_{D,N}` backing `bm`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "idealClasses",
+     "spec": "val idealClasses : t -> QuatAlg.ideal_q list",
+     "doc": "`idealClasses bm` returns the complete list `[I_1, ..., I_h]` of left `O_{D,N}`\\-ideal class representatives.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-idealclasses"
+    },
+    {
+     "kind": "val",
+     "name": "unitWeights",
+     "spec": "val unitWeights : t -> int vector",
+     "doc": "`unitWeights bm` returns `[w_1, ..., w_h]` where `w_j = |O_R(I_j)^* / {+/- 1}|`.\n\n**Equivalents** Magma V2.30 H146 `MonodromyWeights`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-unitweights"
+    },
+    {
+     "kind": "val",
+     "name": "mass",
+     "spec": "val mass : t -> Rational.t",
+     "doc": "`mass bm` returns the Eichler mass `sum_j 1 / |O_R(I_j)^*| = (1/24) * Phi(D) * Psi(N)`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-mass"
+    },
+    {
+     "kind": "val",
+     "name": "monodromyPairing",
+     "spec": "val monodromyPairing : t -> IntMat.t",
+     "doc": "`monodromyPairing bm` returns the diagonal pairing matrix `diag(w_1, ..., w_h)` for weight `2`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2`.\n\n**Equivalents** Magma V2.30 H146 `GramMatrix`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-monodromypairing"
+    },
+    {
+     "kind": "val",
+     "name": "brandtMatrix",
+     "spec": "val brandtMatrix : t * int -> IntMat.t",
+     "doc": "`brandtMatrix (bm, m)` returns the exact integer weight-2 Brandt matrix `B(m)` for `m >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2` or `m < 1`.\n\n**Equivalents** Magma V2.30 H146 `BrandtMatrix`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-brandtmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "brandtMatrix0",
+     "spec": "val brandtMatrix0 : t -> RatMat.t",
+     "doc": "`brandtMatrix0 bm` returns the constant-term matrix `B(0)` with entries `B(0)_{i,j} = 1 / |O_R(I_j)^*|`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-brandtmatrix0"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * int -> RatMat.t",
+     "doc": "`heckeOperator (bm, m)` returns the exact rational Hecke/Brandt matrix `B_k(m)` for `m >= 1` and any even `k >= 2`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma V2.30 H146 `HeckeOperator`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerTrace",
+     "spec": "val eichlerTrace : t * int -> Rational.t",
+     "doc": "`eichlerTrace (bm, m)` evaluates Eichler's trace formula for `tr(B_2(m))` with squarefree `N` and `gcd(m, D*N) = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2`, `m < 1`, `N` is not squarefree, or `gcd(m, D*N) <> 1`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-eichlertrace"
+    },
+    {
+     "kind": "val",
+     "name": "thetaSeries",
+     "spec": "val thetaSeries : t * int * int * int -> Rational.t vector",
+     "doc": "`thetaSeries (bm, i, j, prec)` returns `[B(0)_{i,j}, B(1)_{i,j}, ..., B(prec)_{i,j}]` for weight `2`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2`, `prec < 0`, or indices are out of range.\n\n**Equivalents** Magma V2.30 H146 `ThetaSeries`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-thetaseries"
+    },
+    {
+     "kind": "val",
+     "name": "thetaSeriesMatrix",
+     "spec": "val thetaSeriesMatrix : t * int -> Rational.t vector vector vector",
+     "doc": "`thetaSeriesMatrix (bm, prec)` computes all `h`\\-by-`h` theta series `theta_{i,j}(q)` up to `q^prec` in weight `2`.\n\n**Raises** `MathError.Error` with `Domain` if `weight bm <> 2` or `prec < 0`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-thetaseriesmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "eisensteinSubspace",
+     "spec": "val eisensteinSubspace : t -> subspace",
+     "doc": "`eisensteinSubspace bm` returns the 1-dimensional Eisenstein subspace for weight `2` (or zero subspace for `k >= 4`).\n\n**Equivalents** Magma V2.30 H146 `EisensteinSubspace`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-eisensteinsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalSubspace",
+     "spec": "val cuspidalSubspace : t -> subspace",
+     "doc": "`cuspidalSubspace bm` returns the degree-0 cuspidal subspace for weight `2` (or the full module for `k >= 4`).\n\n**Equivalents** Magma V2.30 H146 `CuspidalSubspace`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-cuspidalsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "subspaceDim",
+     "spec": "val subspaceDim : subspace -> int",
+     "doc": "`subspaceDim sub` returns the `Q`\\-dimension of subspace `sub`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-subspacedim"
+    },
+    {
+     "kind": "val",
+     "name": "subspaceBasis",
+     "spec": "val subspaceBasis : subspace -> RatMat.t",
+     "doc": "`subspaceBasis sub` returns the row-basis matrix of subspace `sub` inside `bm`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-subspacebasis"
+    },
+    {
+     "kind": "val",
+     "name": "restrictHecke",
+     "spec": "val restrictHecke : t * subspace * int -> RatMat.t",
+     "doc": "`restrictHecke (bm, sub, m)` returns the matrix of `B_k(m)` restricted to Hecke-invariant subspace `sub`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `m < 1` or `sub` is not invariant.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-restricthecke"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : t * subspace option -> subspace list",
+     "doc": "`decompose (bm, subOpt)` decomposes `bm` (or `subOpt`) into Hecke-irreducible eigenspaces.\n\n**Equivalents** Magma V2.30 H146 `Decomposition`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "eigenformQExpansion",
+     "spec": "val eigenformQExpansion : t * subspace * int -> eigen_qexp",
+     "doc": "`eigenformQExpansion (bm, sub, maxN)` extracts `[a_1, ..., a_maxN]` from Hecke-irreducible cuspidal subspace `sub`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is zero, not Hecke-irreducible, or `maxN < 0`.\n\n**Equivalents** Magma V2.30 H146 `qExpansion`.\n\n",
+     "page": "sig/BRANDT_MOD.md#val-eigenformqexpansion"
+    }
+   ]
+  },
+  "CONG_SUBGRP": {
+   "doc": "Congruence and finite-index subgroups of `PSL_2(Z)` via Kulkarni Farey\nsymbols: `Gamma_0(N)`, `Gamma_1(N)`, `Gamma(N)`, cusps, widths, elliptic\npoints, genus, independent generators, fundamental domains, and word\ndecomposition.\n\n**Equivalents** Magma V2.30 H142 `PSL2`, `CongruenceSubgroup`, `Gamma0`,\n`Gamma1`, `Gamma`, `Index`, `Level`, `Genus`, `Cusps`, `CuspWidth`,\n`EllipticPoints`, `FareySymbol`, `Generators`, `FundamentalDomain`,\n`FindWord`; PARI/GP `msfarey`, `mspolygon`, `mspathlog`.\n\n",
+   "page": "sig/CONG_SUBGRP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Finite-index subgroup of `PSL_2(Z)` represented by its Kulkarni Farey symbol and coset automaton.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "mat",
+     "spec": "type mat = Qfb.sl2",
+     "doc": "Unimodular `2`\\-by-`2` integer matrix in `SL_2(Z)` representing an element of `PSL_2(Z)`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-mat"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_label",
+     "spec": "datatype edge_label =\n    Even\n  | Odd\n  | Free of int",
+     "doc": "Side-pairing label on a Farey interval in a Kulkarni Farey symbol.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-edge_label"
+    },
+    {
+     "kind": "type",
+     "name": "farey_symbol",
+     "spec": "type farey_symbol = {\n  cusps : Rational.t option vector,\n  labels : edge_label vector,\n  generators : mat vector\n}",
+     "doc": "Generalized Kulkarni Farey symbol: cusps `[-oo, x_0, ..., x_m, +oo]`, side labels, and edge matrices.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-farey_symbol"
+    },
+    {
+     "kind": "datatype",
+     "name": "domain_vertex",
+     "spec": "datatype domain_vertex =\n    VertexCusp of Rational.t option\n  | VertexElliptic of {\n      re : Rational.t,\n      imFactor : Rational.t,\n      rad : int\n    }",
+     "doc": "Exact algebraic vertex of a hyperbolic fundamental domain in `H union P^1(Q)`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-domain_vertex"
+    },
+    {
+     "kind": "type",
+     "name": "cusp_info",
+     "spec": "type cusp_info = {\n  cusp : Rational.t option,\n  width : int\n}",
+     "doc": "Inequivalent cusp representative paired with its exact cusp width.\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-cusp_info"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = (int * int) list",
+     "doc": "Compressed word `[(genIdx, exp), ...]` in the independent Farey generators (`0 <= genIdx`, `exp <> 0`).\n\n",
+     "page": "sig/CONG_SUBGRP.md#type-word"
+    },
+    {
+     "kind": "val",
+     "name": "psl2z",
+     "spec": "val psl2z : unit -> t",
+     "doc": "`psl2z ()` constructs the full modular group `PSL_2(Z) = Gamma(1)`.\n\n**Equivalents** Magma V2.30 H142 `PSL2(Integers())`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-psl2z"
+    },
+    {
+     "kind": "val",
+     "name": "gamma0",
+     "spec": "val gamma0 : int -> t",
+     "doc": "`gamma0 level` constructs the congruence subgroup `Gamma_0(level)` in `PSL_2(Z)`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1` or `Budget` if index exceeds limit.\n\n**Equivalents** Magma V2.30 H142 `Gamma0`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-gamma0"
+    },
+    {
+     "kind": "val",
+     "name": "gamma1",
+     "spec": "val gamma1 : int -> t",
+     "doc": "`gamma1 level` constructs the image of `Gamma_1(level)` in `PSL_2(Z)`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1` or `Budget` if index exceeds limit.\n\n**Equivalents** Magma V2.30 H142 `Gamma1`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-gamma1"
+    },
+    {
+     "kind": "val",
+     "name": "gamma",
+     "spec": "val gamma : int -> t",
+     "doc": "`gamma level` constructs the image of the principal congruence subgroup `Gamma(level)` in `PSL_2(Z)`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1` or `Budget` if index exceeds limit.\n\n**Equivalents** Magma V2.30 H142 `Gamma`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-gamma"
+    },
+    {
+     "kind": "val",
+     "name": "fromPredicate",
+     "spec": "val fromPredicate : {name : string, level : int, member : mat -> bool} -> t",
+     "doc": "`fromPredicate {name, level, member}` builds a finite-index subgroup of `PSL_2(Z)` via Kulkarni's algorithm.\n\nThe predicate `member` must define a finite-index subgroup invariant under negation `m |-> -m`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1` or `member I` is false, or `Budget` if index exceeds limit.\n\n**Equivalents** Magma V2.30 H142 `CongruenceSubgroup`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-frompredicate"
+    },
+    {
+     "kind": "val",
+     "name": "fromFareySymbol",
+     "spec": "val fromFareySymbol : {cusps : Rational.t option vector, labels : edge_label vector} -> t",
+     "doc": "`fromFareySymbol {cusps, labels}` reconstructs the unique finite-index subgroup defined by a valid Farey symbol.\n\n**Raises** `MathError.Error` with `Domain` if the sequence or pairing labels are invalid.\n\n**Equivalents** Magma V2.30 H142 `FareySymbol`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-fromfareysymbol"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : t * t -> t",
+     "doc": "`intersect (g1, g2)` computes the intersection `g1 cap g2` as a finite-index subgroup of `PSL_2(Z)`.\n\n**Raises** `MathError.Error` with `Budget` if the intersection index exceeds limit.\n\n**Equivalents** Magma V2.30 H142 `meet`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string",
+     "doc": "`name g` returns the descriptive name of subgroup `g`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> int",
+     "doc": "`level g` returns the exact Wohlfahrt level (LCM of all cusp widths) of `g`.\n\n**Equivalents** Magma V2.30 H142 `Level`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : t -> int",
+     "doc": "`index g` returns the exact index `[PSL_2(Z) : g]`.\n\n**Equivalents** Magma V2.30 H142 `Index`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "cusps",
+     "spec": "val cusps : t -> cusp_info list",
+     "doc": "`cusps g` returns all inequivalent cusps of `g` together with their exact cusp widths.\n\n**Equivalents** Magma V2.30 H142 `Cusps`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-cusps"
+    },
+    {
+     "kind": "val",
+     "name": "numCusps",
+     "spec": "val numCusps : t -> int",
+     "doc": "`numCusps g` returns the exact number of inequivalent cusps of `g`.\n\n**Equivalents** Magma V2.30 H142 `Cusps`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-numcusps"
+    },
+    {
+     "kind": "val",
+     "name": "cuspWidth",
+     "spec": "val cuspWidth : t * Rational.t option -> int",
+     "doc": "`cuspWidth (g, c)` returns the exact width of cusp `c` for subgroup `g`.\n\n**Equivalents** Magma V2.30 H142 `CuspWidth`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-cuspwidth"
+    },
+    {
+     "kind": "val",
+     "name": "cuspEquivalent",
+     "spec": "val cuspEquivalent : t * Rational.t option * Rational.t option -> mat option",
+     "doc": "`cuspEquivalent (g, c1, c2)` returns `SOME m` with `m in g` mapping `c1 |-> c2`, or `NONE` if inequivalent.\n\n**Equivalents** Magma V2.30 H142 `EquivalentCusps`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-cuspequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "ellipticPoints",
+     "spec": "val ellipticPoints : t -> {nu2 : int, nu3 : int}",
+     "doc": "`ellipticPoints g` returns the counts `{nu2, nu3}` of inequivalent elliptic points of orders `2` and `3`.\n\n**Equivalents** Magma V2.30 H142 `EllipticPoints`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-ellipticpoints"
+    },
+    {
+     "kind": "val",
+     "name": "ellipticReps",
+     "spec": "val ellipticReps : t -> {order2 : domain_vertex list, order3 : domain_vertex list}",
+     "doc": "`ellipticReps g` returns exact algebraic representatives of order-2 and order-3 elliptic points in `H`.\n\n**Equivalents** Magma V2.30 H142 `EllipticPoints`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-ellipticreps"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : t -> int",
+     "doc": "`genus g` returns the exact genus of the compactified modular curve `X(g)`.\n\n**Equivalents** Magma V2.30 H142 `Genus`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "fareySymbol",
+     "spec": "val fareySymbol : t -> farey_symbol",
+     "doc": "`fareySymbol g` returns the generalized Kulkarni Farey symbol of `g`.\n\n**Equivalents** Magma V2.30 H142 `FareySymbol`; PARI/GP `msfarey`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-fareysymbol"
+    },
+    {
+     "kind": "val",
+     "name": "generators",
+     "spec": "val generators : t -> mat list",
+     "doc": "`generators g` returns independent side-pairing generators of `g` in `SL_2(Z)`.\n\n**Equivalents** Magma V2.30 H142 `Generators`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "fundamentalDomain",
+     "spec": "val fundamentalDomain : t -> domain_vertex list",
+     "doc": "`fundamentalDomain g` returns certified boundary vertices of the Farey fundamental domain in `H union P^1(Q)`.\n\n**Equivalents** Magma V2.30 H142 `FundamentalDomain`; PARI/GP `mspolygon`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-fundamentaldomain"
+    },
+    {
+     "kind": "val",
+     "name": "cosetReps",
+     "spec": "val cosetReps : t -> mat vector",
+     "doc": "`cosetReps g` returns a complete set of right coset representatives of `g` in `PSL_2(Z)`.\n\n**Equivalents** Magma V2.30 H142 `CosetRepresentatives`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-cosetreps"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * mat -> bool",
+     "doc": "`member (g, m)` returns `true` iff `det(m) = 1` and `m` belongs to `g` modulo `+/- I`.\n\n**Equivalents** Magma V2.30 H142 `in`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "wordDecomposition",
+     "spec": "val wordDecomposition : t * mat -> word",
+     "doc": "`wordDecomposition (g, m)` expresses `m in g` as a compressed word in `generators g` modulo `+/- I`.\n\n**Raises** `MathError.Error` with `Domain` if `m` is not in `g`.\n\n**Equivalents** Magma V2.30 H142 `FindWord`; PARI/GP `mspathlog`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-worddecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "evalWord",
+     "spec": "val evalWord : t * word -> mat",
+     "doc": "`evalWord (g, w)` evaluates compressed word `w` in `generators g` to a matrix in `SL_2(Z)`.\n\n**Raises** `MathError.Error` with `Domain` if any generator index is out of range.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-evalword"
+    },
+    {
+     "kind": "val",
+     "name": "isSubgroup",
+     "spec": "val isSubgroup : t * t -> bool",
+     "doc": "`isSubgroup (g1, g2)` returns `true` iff `g1` is contained in `g2` in `PSL_2(Z)`.\n\n**Equivalents** Magma V2.30 H142 `subset`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-issubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (g1, g2)` returns `true` iff `g1` and `g2` define the same subgroup of `PSL_2(Z)`.\n\n",
+     "page": "sig/CONG_SUBGRP.md#val-equal"
+    }
+   ]
+  },
+  "HILBERT_MF": {
+   "doc": "Dembele-Donnelly-Voight Hilbert modular forms over totally real number fields\nvia definite quaternion Eichler orders: left ideal classes, Eichler mass,\nparallel and higher even-weight spaces, Hecke operators `T_p`, Atkin-Lehner\ninvolutions `W_p`, cuspidal subspaces, and Hecke newform decomposition.\n\n**Equivalents** Magma V2.30 H149 `HilbertCuspForms`, `QuaternionAlgebra`,\n`Dimension`, `HeckeOperator`, `AtkinLehnerOperator`, `NewformDecomposition`,\n`HeckeEigenvalue`, `Mass`.\n\n",
+   "page": "sig/HILBERT_MF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Space of Hilbert modular forms `M_k(level)` over a totally real number field via a definite quaternion algebra.\n\n",
+     "page": "sig/HILBERT_MF.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "newform",
+     "spec": "type newform = {\n  dimension : int,\n  basis : RatMat.t,\n  eigenvalue : Ideal.t -> Rational.t option,\n  minPoly : Ideal.t -> RatPoly.t\n}",
+     "doc": "Hecke-irreducible cuspidal newform eigenspace with exact eigenvalues and minimal polynomials.\n\n",
+     "page": "sig/HILBERT_MF.md#type-newform"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSpace",
+     "spec": "val hilbertSpace : {\n  field : Nf.t,\n  level : Ideal.t,\n  weight : int list,\n  budget : MathBudget.t\n} -> t",
+     "doc": "`hilbertSpace {field, level, weight, budget}` constructs `M_weight(level)` over totally real `field`.\n\nSelects a totally definite quaternion algebra over `field` (unramified at all finite primes when `[field : Q]` is even,\nor ramified at a finite prime dividing `level` when `[field : Q]` is odd), builds the Eichler order, and enumerates\nall left ideal classes certified by the Eichler mass formula.\n\nRequires `field` totally real, `level` nonzero integral, and `weight` of length `[field : Q]` with even entries `>= 2`.\n\n**Raises** `MathError.Error` with `Domain`, `Budget`, or `Unsupported` on invalid inputs or resource ceilings.\n\n**Equivalents** Magma V2.30 H149 `HilbertCuspForms`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-hilbertspace"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> Nf.t",
+     "doc": "`field sp` returns the totally real base number field `F` of `sp`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> Ideal.t",
+     "doc": "`level sp` returns the level ideal `N` of `sp`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : t -> int list",
+     "doc": "`weight sp` returns the weight vector `[k_1, ..., k_d]` of `sp`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension sp` returns the total `Q`\\-dimension of the quaternionic modular form space `sp`.\n\n**Equivalents** Magma V2.30 H149 `Dimension`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalDimension",
+     "spec": "val cuspidalDimension : t -> int",
+     "doc": "`cuspidalDimension sp` returns the `Q`\\-dimension of the cuspidal subspace `S_k(N)` of `sp`.\n\n**Equivalents** Magma V2.30 H149 `Dimension`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-cuspidaldimension"
+    },
+    {
+     "kind": "val",
+     "name": "quaternionAlgebra",
+     "spec": "val quaternionAlgebra : t -> QuatAlg.quat_nf",
+     "doc": "`quaternionAlgebra sp` returns the totally definite quaternion algebra `B / F` backing `sp`.\n\n**Equivalents** Magma V2.30 H149 `QuaternionAlgebra`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-quaternionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> QuatAlg.order_nf",
+     "doc": "`order sp` returns the definite Eichler `O_F`\\-order inside `quaternionAlgebra sp`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "leftIdealClassCount",
+     "spec": "val leftIdealClassCount : t -> int",
+     "doc": "`leftIdealClassCount sp` returns the exact number `h(O)` of left `O`\\-ideal classes.\n\n",
+     "page": "sig/HILBERT_MF.md#val-leftidealclasscount"
+    },
+    {
+     "kind": "val",
+     "name": "unitIndices",
+     "spec": "val unitIndices : t -> int vector",
+     "doc": "`unitIndices sp` returns `[w_1, ..., w_h]` where `w_i = [O_R(I_i)^* : O_F^*]`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-unitindices"
+    },
+    {
+     "kind": "val",
+     "name": "mass",
+     "spec": "val mass : t -> Rational.t",
+     "doc": "`mass sp` returns the certified Eichler mass `sum_i 1 / w_i = 2^(1-d) * |zeta_F(-1)| * h_F * Phi(D) * Psi(N')`.\n\n**Equivalents** Magma V2.30 H149 `Mass`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-mass"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * Ideal.t -> RatMat.t",
+     "doc": "`heckeOperator (sp, primeIdeal)` computes the exact Hecke matrix `T_p` on `sp` for prime `primeIdeal` coprime to `level`.\n\nUses column-action convention `v |-> T_p * v` satisfying `W * T_p = T_p^T * W` under unit-weighted inner product `W = diag(1 / w_i)`\nin parallel weight `[2, ..., 2]` (up to central character when `h_F > 1`).\n\n**Raises** `MathError.Error` with `NotPrime` if `primeIdeal` is not prime, or `Domain` if it divides `level`.\n\n**Equivalents** Magma V2.30 H149 `HeckeOperator`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehner",
+     "spec": "val atkinLehner : t * Ideal.t -> RatMat.t",
+     "doc": "`atkinLehner (sp, primeIdeal)` computes the exact Atkin-Lehner involution `W_p` on `sp` for prime `primeIdeal | level`.\n\n**Raises** `MathError.Error` with `NotPrime` if `primeIdeal` is not prime, or `Domain` if it does not divide `level`.\n\n**Equivalents** Magma V2.30 H149 `AtkinLehnerOperator`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-atkinlehner"
+    },
+    {
+     "kind": "val",
+     "name": "eisensteinSubspace",
+     "spec": "val eisensteinSubspace : t -> RatMat.t",
+     "doc": "`eisensteinSubspace sp` returns a row-basis matrix spanning the Eisenstein subspace of `sp`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-eisensteinsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalSubspace",
+     "spec": "val cuspidalSubspace : t -> RatMat.t",
+     "doc": "`cuspidalSubspace sp` returns a row-basis matrix spanning the cuspidal subspace orthogonal to Eisenstein forms.\n\n",
+     "page": "sig/HILBERT_MF.md#val-cuspidalsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "restrictOperator",
+     "spec": "val restrictOperator : t * RatMat.t * RatMat.t -> RatMat.t",
+     "doc": "`restrictOperator (sp, basisMat, opMat)` restricts column-acting operator `opMat` to the invariant subspace spanned by rows of `basisMat`.\n\nSolves `opMat * basisMat^T = basisMat^T * res` so `res` acts on subspace coordinates in column-action convention.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if dimensions disagree or the subspace is not invariant.\n\n",
+     "page": "sig/HILBERT_MF.md#val-restrictoperator"
+    },
+    {
+     "kind": "val",
+     "name": "newformDecomposition",
+     "spec": "val newformDecomposition : t * Ideal.t list -> newform list",
+     "doc": "`newformDecomposition (sp, primes)` splits `cuspidalSubspace sp` into Hecke-irreducible newform eigenspaces using `primes`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if any ideal in `primes` is not a good prime ideal.\n\n**Equivalents** Magma V2.30 H149 `NewformDecomposition`.\n\n",
+     "page": "sig/HILBERT_MF.md#val-newformdecomposition"
+    }
+   ]
+  },
+  "MODFORM_EXT": {
+   "doc": "Magma H144-H145 extensions over `ModForm` and `ModSym`: half-integral weight\nforms, Kohnen plus-space, Shimura lift, Pollack-Stevens truncated\ndistributions `D_k(p^M)` with explicit `U_p`, winding elements, and modular\ndegree.\n\n**Equivalents** Magma V2.30 H144 `HalfIntegralWeightForms`, `KohnenPlusSpace`,\n`ShimuraLift`, `CohenEisenstein`; Magma V2.30 H145 `OverconvergentModularSymbols`,\n`WindingElement`, `ModularDegree`, `IntersectionPairing`.\n\n",
+   "page": "sig/MODFORM_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "half_space",
+     "spec": "type half_space",
+     "doc": "Half-integral weight modular form space `M_{k+1/2}(Gamma_0(4N), chi)` (or cuspidal / Kohnen plus-space).\n\n",
+     "page": "sig/MODFORM_EXT.md#type-half_space"
+    },
+    {
+     "kind": "type",
+     "name": "dist",
+     "spec": "type dist",
+     "doc": "Pollack-Stevens truncated p-adic distribution in `D_k(p^M)` stored by its first `M` moments.\n\n",
+     "page": "sig/MODFORM_EXT.md#type-dist"
+    },
+    {
+     "kind": "type",
+     "name": "oms_space",
+     "spec": "type oms_space",
+     "doc": "Ambient Pollack-Stevens overconvergent modular symbols context at level `N`, weight `k`, prime `p`, precision `M`.\n\n",
+     "page": "sig/MODFORM_EXT.md#type-oms_space"
+    },
+    {
+     "kind": "type",
+     "name": "oms",
+     "spec": "type oms",
+     "doc": "Overconvergent modular symbol `Phi` valued in truncated distributions `D_k(p^M)` on `Gamma_0(lcm(N, p))`.\n\n",
+     "page": "sig/MODFORM_EXT.md#type-oms"
+    },
+    {
+     "kind": "val",
+     "name": "halfWeightSpace",
+     "spec": "val halfWeightSpace : {\n  level4N : int,\n  twoWeight : int,\n  nebentypusOpt : (ZnStar.group * ZnStar.dchar) option,\n  cuspidal : bool\n} -> half_space",
+     "doc": "`halfWeightSpace {level4N, twoWeight, nebentypusOpt, cuspidal}` initializes `M_{twoWeight/2}(Gamma_0(level4N), chi)`.\n\nRequires `level4N >= 4` divisible by `4` and odd `twoWeight >= 1`. Uses trivial character when `nebentypusOpt = NONE`.\n\n**Raises** `MathError.Error` with `Domain` on invalid level, weight, or character.\n\n**Equivalents** Magma V2.30 H144 `HalfIntegralWeightForms`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-halfweightspace"
+    },
+    {
+     "kind": "val",
+     "name": "halfWeightDim",
+     "spec": "val halfWeightDim : half_space -> int",
+     "doc": "`halfWeightDim hs` returns the exact dimension of half-integral weight space `hs`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-halfweightdim"
+    },
+    {
+     "kind": "val",
+     "name": "halfWeightBasis",
+     "spec": "val halfWeightBasis : half_space -> ModForm.form list",
+     "doc": "`halfWeightBasis hs` returns a basis of `ModForm.form` spanning `hs`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-halfweightbasis"
+    },
+    {
+     "kind": "val",
+     "name": "jacobiTheta",
+     "spec": "val jacobiTheta : unit -> ModForm.form",
+     "doc": "`jacobiTheta ()` returns the classical weight-`1/2` Jacobi theta series `theta(z) = 1 + 2*sum_{n>=1} q^{n^2}`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-jacobitheta"
+    },
+    {
+     "kind": "val",
+     "name": "cohenEisenstein",
+     "spec": "val cohenEisenstein : int -> ModForm.form",
+     "doc": "`cohenEisenstein twoWeight` constructs Cohen's half-integral weight Eisenstein series `H_{twoWeight/2}` for odd `twoWeight >= 3`.\n\n**Raises** `MathError.Error` with `Domain` if `twoWeight < 3` or even.\n\n**Equivalents** Magma V2.30 H144 `CohenEisenstein`; PARI/GP `mfEH`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-coheneisenstein"
+    },
+    {
+     "kind": "val",
+     "name": "kohnenPlusDim",
+     "spec": "val kohnenPlusDim : {level4N : int, twoWeight : int, cuspidal : bool} -> int",
+     "doc": "`kohnenPlusDim {level4N, twoWeight, cuspidal}` returns the exact dimension of the Kohnen plus-space `M^+` or `S^+` on `Gamma_0(level4N)`.\n\nRequires `4 | level4N` with `level4N / 4` squarefree and odd `twoWeight >= 3`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 H144 `KohnenPlusSpace`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-kohnenplusdim"
+    },
+    {
+     "kind": "val",
+     "name": "kohnenPlusBasis",
+     "spec": "val kohnenPlusBasis : half_space -> ModForm.form list",
+     "doc": "`kohnenPlusBasis hs` computes a basis of the Kohnen plus-space inside `hs`.\n\nFor `cuspidal = true`, computes `S^+_{k+1/2}(4N, chi)`; for `cuspidal = false`, includes Cohen-Eisenstein plus-space forms.\n\n**Raises** `MathError.Error` with `Domain` if `twoWeight < 3` or character does not admit a Kohnen plus-space.\n\n**Equivalents** Magma V2.30 H144 `KohnenPlusSpace`; PARI/GP `mfkohnenbasis`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-kohnenplusbasis"
+    },
+    {
+     "kind": "val",
+     "name": "shimuraLift",
+     "spec": "val shimuraLift : half_space * ModForm.form * IntInf.int -> ModForm.space * ModForm.form",
+     "doc": "`shimuraLift (hs, f, disc)` computes the Shimura lift of `f in hs` at positive squarefree `disc` to integer weight `2k`.\n\n**Raises** `MathError.Error` with `Domain` if `disc < 1` is not squarefree or `twoWeight < 3`.\n\n**Equivalents** Magma V2.30 H144 `ShimuraLift`; PARI/GP `mfshimura`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-shimuralift"
+    },
+    {
+     "kind": "val",
+     "name": "shimuraCoefs",
+     "spec": "val shimuraCoefs : ModForm.form * int * IntInf.int * int -> RatPoly.t vector",
+     "doc": "`shimuraCoefs (f, twoWeight, disc, maxN)` directly computes `[b_1, ..., b_maxN]` of the Shimura lift at squarefree `disc`.\n\n**Raises** `MathError.Error` with `Domain` if `twoWeight < 3` is even, `disc < 1` is not squarefree, or `maxN < 0`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-shimuracoefs"
+    },
+    {
+     "kind": "val",
+     "name": "distZero",
+     "spec": "val distZero : {prime : IntInf.int, weight : int, prec : int} -> dist",
+     "doc": "`distZero {prime, weight, prec}` returns the zero distribution in `D_weight(prime^prec)`.\n\n**Raises** `MathError.Error` with `NotPrime` if `prime` is not prime or `Domain` if `weight < 2` or `prec < 1`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distzero"
+    },
+    {
+     "kind": "val",
+     "name": "distFromMoments",
+     "spec": "val distFromMoments : {prime : IntInf.int, weight : int, prec : int, moments : IntInf.int vector} -> dist",
+     "doc": "`distFromMoments {prime, weight, prec, moments}` constructs a truncated distribution in `D_weight(prime^prec)` from integer moments.\n\nMoment `j` (`0 <= j < prec`) is reduced modulo `prime^(prec - j)` (Pollack-Stevens filtration `Fil^prec`).\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `DimensionMismatch` on invalid arguments.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distfrommoments"
+    },
+    {
+     "kind": "val",
+     "name": "distMoments",
+     "spec": "val distMoments : dist -> IntInf.int vector",
+     "doc": "`distMoments d` returns the canonical filtration-reduced moment vector `[mu_0, ..., mu_{M-1}]` of `d`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distmoments"
+    },
+    {
+     "kind": "val",
+     "name": "distAdd",
+     "spec": "val distAdd : dist * dist -> dist",
+     "doc": "`distAdd (d1, d2)` adds two truncated distributions in the same `D_k(p^M)`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `(prime, weight, prec)` differ.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distadd"
+    },
+    {
+     "kind": "val",
+     "name": "distScale",
+     "spec": "val distScale : IntInf.int * dist -> dist",
+     "doc": "`distScale (c, d)` scales truncated distribution `d` by integer `c`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distscale"
+    },
+    {
+     "kind": "val",
+     "name": "distAct",
+     "spec": "val distAct : dist * Qfb.sl2 -> dist",
+     "doc": "`distAct (d, g)` applies the right Pollack-Stevens action of `g in Sigma_0(p)` (`p nmid a`, `p | c`) to `d`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is not in `Sigma_0(p)`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distact"
+    },
+    {
+     "kind": "val",
+     "name": "distSpecialize",
+     "spec": "val distSpecialize : dist -> IntInf.int vector",
+     "doc": "`distSpecialize d` projects `d in D_k(p^M)` onto its classical degree-`(k-2)` polynomial moments `[mu_0, ..., mu_{k-2}]`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-distspecialize"
+    },
+    {
+     "kind": "val",
+     "name": "omsInit",
+     "spec": "val omsInit : {level : int, weight : int, prime : IntInf.int, prec : int} -> oms_space",
+     "doc": "`omsInit {level, weight, prime, prec}` initializes Pollack-Stevens overconvergent modular symbols on `Gamma_0(lcm(level, prime))`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 H145 `OverconvergentModularSymbols`; PARI/GP `mspadicinit`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-omsinit"
+    },
+    {
+     "kind": "val",
+     "name": "omsLiftClassical",
+     "spec": "val omsLiftClassical : oms_space * ModSym.sym -> {\n  symbol : oms,\n  upEigenvalue : Padic.t,\n  slope : int\n}",
+     "doc": "`omsLiftClassical (sp, eigSym)` lifts classical `T_p`\\-eigensymbol `eigSym` to the unique overconvergent `U_p`\\-eigensymbol in `sp`.\n\nReturns `{symbol, upEigenvalue, slope}` where `symbol` satisfies `U_p(symbol) = upEigenvalue * symbol` to precision `M`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if `eigSym` is not a valid non-critical eigensymbol for `sp`.\n\n**Equivalents** PARI/GP `mstooms`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-omsliftclassical"
+    },
+    {
+     "kind": "val",
+     "name": "omsEval",
+     "spec": "val omsEval : oms_space * oms * (Rational.t option * Rational.t option) -> dist",
+     "doc": "`omsEval (sp, phi, path)` evaluates overconvergent modular symbol `phi` on unimodular path `(a, b)` as a distribution in `D_k(p^M)`.\n\n**Equivalents** PARI/GP `msomseval`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-omseval"
+    },
+    {
+     "kind": "val",
+     "name": "omsApplyUp",
+     "spec": "val omsApplyUp : oms_space * oms -> oms",
+     "doc": "`omsApplyUp (sp, phi)` directly applies the Pollack-Stevens `U_p` operator `sum_{a=0}^{p-1} phi | [1, a; 0, p]` to `phi`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-omsapplyup"
+    },
+    {
+     "kind": "val",
+     "name": "omsIsUpEigen",
+     "spec": "val omsIsUpEigen : oms_space * oms * Padic.t -> bool",
+     "doc": "`omsIsUpEigen (sp, phi, alpha)` checks whether `omsApplyUp (sp, phi)` agrees with `alpha * phi` on all paths to precision `M`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-omsisupeigen"
+    },
+    {
+     "kind": "val",
+     "name": "windingEval",
+     "spec": "val windingEval : ModSym.space * ModSym.sym -> RatPoly.t",
+     "doc": "`windingEval (m, s)` evaluates modular symbol `s` at the winding element `{0, oo}` of `m`.\n\n**Equivalents** Magma V2.30 H145 `WindingElement`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-windingeval"
+    },
+    {
+     "kind": "val",
+     "name": "windingElement",
+     "spec": "val windingElement : ModSym.space * ModSym.subspace option -> {\n  coords : Rational.t vector,\n  cuspidalOrder : IntInf.int\n}",
+     "doc": "`windingElement (m, subOpt)` returns the winding element `{0, oo}` as a rational coordinate vector on the cuspidal `+1` lattice.\n\nFor weight `2` and `sign = 1`, computes the Manin-Drinfeld projection whose denominator gives the cuspidal order of `[0] - [oo]`.\n\n**Raises** `MathError.Error` with `Domain` if `ModSym.getWeight m <> 2` or `ModSym.getSign m <> 1`.\n\n**Equivalents** Magma V2.30 H145 `WindingElement`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-windingelement"
+    },
+    {
+     "kind": "val",
+     "name": "intersectionPairing",
+     "spec": "val intersectionPairing : ModSym.space * ModSym.subspace option -> IntMat.t",
+     "doc": "`intersectionPairing (m, subOpt)` returns the skew-symmetric integer intersection pairing matrix on `H_1(X_0(N), Z)` (or `subOpt`).\n\nRequires `ModSym.getWeight m = 2` and `ModSym.getSign m = 0`.\n\n**Raises** `MathError.Error` with `Domain` if `ModSym.getWeight m <> 2` or `ModSym.getSign m <> 0`.\n\n**Equivalents** Magma V2.30 H145 `IntersectionPairing`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-intersectionpairing"
+    },
+    {
+     "kind": "val",
+     "name": "modularDegree",
+     "spec": "val modularDegree : ModSym.space * ModSym.subspace -> IntInf.int",
+     "doc": "`modularDegree (m, eigSub)` computes the exact algebraic modular degree of optimal quotient `eigSub` in weight-2 `sign = 0` space `m`.\n\n**Raises** `MathError.Error` with `Domain` if `ModSym.getWeight m <> 2`, `ModSym.getSign m <> 0`, or `eigSub` is zero.\n\n**Equivalents** Magma V2.30 H145 `ModularDegree`.\n\n",
+     "page": "sig/MODFORM_EXT.md#val-modulardegree"
+    }
+   ]
+  },
+  "MOD_AB_VAR": {
+   "doc": "William Stein's modular abelian varieties `J_0(N)`, `J_1(N)`, and `A_f`\nbacked by `ModSym` homology lattices: isogeny decomposition, Hecke and\nAtkin-Lehner operators, endomorphisms, torsion bounds, component groups,\nmodular degree, and L-series.\n\n**Equivalents** Magma V2.30 H148 `JZero`, `JOne`, `ModularAbelianVariety`,\n`Dimension`, `Level`, `Decomposition`, `HeckeOperator`,\n`AtkinLehnerOperator`, `EndomorphismAlgebra`, `TorsionMultiple`,\n`TorsionLowerBound`, `ComponentGroupOrder`, `TamagawaNumber`,\n`ModularDegree`, `LSeries`.\n\n",
+   "page": "sig/MOD_AB_VAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Modular abelian variety over `Q` (`J_0(N)`, `J_1(N)`, or an optimal quotient `A_f`).\n\n",
+     "page": "sig/MOD_AB_VAR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "isogeny_factor",
+     "spec": "type isogeny_factor = {\n  variety : t,\n  multiplicity : int,\n  newLevel : int\n}",
+     "doc": "Simple factor and multiplicity `(factor, mult)` in an isogeny decomposition `A ~ prod A_i^{e_i}`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#type-isogeny_factor"
+    },
+    {
+     "kind": "type",
+     "name": "l_series_data",
+     "spec": "type l_series_data = {\n  conductor : IntInf.int,\n  degree : int,\n  rootNumber : int option,\n  spec : LSeries.spec\n}",
+     "doc": "L-series invariants and analytic `LSeries.spec` attached to a modular abelian variety.\n\n",
+     "page": "sig/MOD_AB_VAR.md#type-l_series_data"
+    },
+    {
+     "kind": "val",
+     "name": "jZero",
+     "spec": "val jZero : int -> t",
+     "doc": "`jZero level` constructs the modular Jacobian `J_0(level)` backed by `ModSym` homology lattices.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1`.\n\n**Equivalents** Magma V2.30 H148 `JZero`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-jzero"
+    },
+    {
+     "kind": "val",
+     "name": "jOne",
+     "spec": "val jOne : int -> t",
+     "doc": "`jOne level` constructs the modular Jacobian `J_1(level)` over `Q` across all even Nebentypus orbits.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1`.\n\n**Equivalents** Magma V2.30 H148 `JOne`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-jone"
+    },
+    {
+     "kind": "val",
+     "name": "fromNewform",
+     "spec": "val fromNewform : ModSym.space * ModSym.subspace -> t",
+     "doc": "`fromNewform (ms, eigSub)` constructs the optimal quotient `A_f` attached to a Hecke-irreducible cuspidal eigenspace `eigSub` of `ms`.\n\nRequires `ModSym.getWeight ms = 2` and `ModSym.getSign ms = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `ms` does not have weight `2` and sign `+1` or `eigSub` is zero.\n\n**Equivalents** Magma V2.30 H148 `ModularAbelianVariety`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-fromnewform"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension a` returns the dimension `g = dim(a)` of modular abelian variety `a`.\n\n**Equivalents** Magma V2.30 H148 `Dimension`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> int",
+     "doc": "`level a` returns the ambient modular level `N` of `a`.\n\n**Equivalents** Magma V2.30 H148 `Level`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : t -> bool",
+     "doc": "`isSimple a` returns `true` iff `a` is simple over `Q` (non-zero and indecomposable up to isogeny).\n\n**Equivalents** Magma V2.30 H148 `IsSimple`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "integralHomology",
+     "spec": "val integralHomology : t -> IntMat.t",
+     "doc": "`integralHomology a` returns a canonical saturated integral basis of `H_1(a, Z)^+` when `a` is a `J_0`\\-variety.\n\n**Raises** `MathError.Error` with `Unsupported` if `a` has nontrivial Nebentypus (`J_1` non-`J_0` part).\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-integralhomology"
+    },
+    {
+     "kind": "val",
+     "name": "isogenyDecomposition",
+     "spec": "val isogenyDecomposition : t -> isogeny_factor list",
+     "doc": "`isogenyDecomposition a` splits `a` into simple modular abelian varieties `A_f` with multiplicities.\n\n**Equivalents** Magma V2.30 H148 `Decomposition`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-isogenydecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * int -> RatMat.t",
+     "doc": "`heckeOperator (a, m)` returns the `dim(a)`\\-by-`dim(a)` rational matrix of Hecke operator `T_m` (`m >= 1`) on `a`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma V2.30 H148 `HeckeOperator`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehner",
+     "spec": "val atkinLehner : t * int -> RatMat.t",
+     "doc": "`atkinLehner (a, q)` returns the Atkin-Lehner involution `W_q` on `a` for exact Hall divisor `q || level a`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `q` is not a Hall divisor or `a` is not a `J_0`\\-variety.\n\n**Equivalents** Magma V2.30 H148 `AtkinLehnerOperator`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-atkinlehner"
+    },
+    {
+     "kind": "val",
+     "name": "endomorphismAlgebraDim",
+     "spec": "val endomorphismAlgebraDim : t -> int",
+     "doc": "`endomorphismAlgebraDim a` returns `dim_Q End_Q^0(a) = sum m_i^2 * dim(A_{f_i})`.\n\n**Equivalents** Magma V2.30 H148 `EndomorphismAlgebra`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-endomorphismalgebradim"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusCard",
+     "spec": "val frobeniusCard : t * int -> IntInf.int",
+     "doc": "`frobeniusCard (a, ell)` computes `#a(F_ell) = det(1 - T_ell + ell * <ell>)` at good prime `ell` not dividing `level a`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `ell` is not a good prime for `a`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-frobeniuscard"
+    },
+    {
+     "kind": "val",
+     "name": "torsionMultiple",
+     "spec": "val torsionMultiple : t * int -> IntInf.int",
+     "doc": "`torsionMultiple (a, primeBound)` computes a proven upper multiple of `|a(Q)_tors|` via odd good Frobenius traces up to `primeBound`.\n\n**Raises** `MathError.Error` with `Domain` if `primeBound < 3`.\n\n**Equivalents** Magma V2.30 H148 `TorsionMultiple`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-torsionmultiple"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalTorsionOrder",
+     "spec": "val cuspidalTorsionOrder : t -> IntInf.int",
+     "doc": "`cuspidalTorsionOrder a` returns the exact Ogg-Mazur / rational cuspidal torsion lower bound on `|a(Q)_tors|`.\n\nFor `J_0(p)` with prime `p`, returns `numerator((p - 1) / 12)`.\n\n**Equivalents** Magma V2.30 H148 `TorsionLowerBound`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-cuspidaltorsionorder"
+    },
+    {
+     "kind": "val",
+     "name": "componentGroup",
+     "spec": "val componentGroup : t * IntInf.int -> ModSS.component_group_data",
+     "doc": "`componentGroup (a, p)` computes the geometric and `F_p`\\-rational component groups and Tamagawa number `c_p` at `p || level a`.\n\nUses the Mestre-Oesterle / Ribet / Conrad-Stein monodromy pairing on `ModSS`.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `Unsupported` if `p` does not exactly divide `level a` or `a` is not a `J_0`\\-variety.\n\n**Equivalents** Magma V2.30 H148 `ComponentGroupOrder`, `TamagawaNumber`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-componentgroup"
+    },
+    {
+     "kind": "val",
+     "name": "modularDegree",
+     "spec": "val modularDegree : t -> IntInf.int",
+     "doc": "`modularDegree a` computes the exact algebraic modular degree of optimal quotient `a` of `J_0(N)`.\n\nComputed as the Pfaffian of the unimodular intersection pairing restricted to the saturated integral homology `H_1(a^v, Z)`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `a` is zero or not a `J_0`\\-variety.\n\n**Equivalents** Magma V2.30 H148 `ModularDegree`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-modulardegree"
+    },
+    {
+     "kind": "val",
+     "name": "lSeriesData",
+     "spec": "val lSeriesData : t -> l_series_data",
+     "doc": "`lSeriesData a` builds the analytic conductor, degree, root number, and Dokchitser `LSeries.spec` of `L(a, s)`.\n\n**Equivalents** Magma V2.30 H148 `LSeries`.\n\n",
+     "page": "sig/MOD_AB_VAR.md#val-lseriesdata"
+    }
+   ]
+  },
   "MOD_FORM": {
    "doc": "Classical modular forms of integer and half-integral weight on `Gamma_0(N)`\nand `Gamma_1(N)` with Nebentypus: trace formula, basis and newform\neigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps,\nPetersson inner products, period polynomials, Rankin-Cohen brackets,\nShimura/Kohnen lifts, and modular Galois representations.\n\n**Equivalents** PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,\n`mfeigenbasis`, `mfeigensearch`, `mfsplit`, `mfhecke`, `mfheckemat`,\n`mfcoef`, `mfcoefs`, `mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`,\n`mffromell`, `mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,\n`mfatkineigenvalues`, `mfcusps`, `mfnumcusps`, `mfcuspval`, `mfcuspwidth`,\n`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfeval`,\n`mfperiodpol`, `mfperiodpolbasis`, `mfpetersson`, `mfderiv`, `mfderivE2`,\n`mfbracket`, `mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`,\n`mftonew`, `mftwist`, `mfshimura`, `mfkohnenbasis`, `mfkohnenbijection`,\n`mfkohneneigenbasis`, `mfgaloisprojrep`, `mfgaloistype`, `mftraceform`,\n`mfsturm`, `mfsymbol`, `mfsymboleval`, `mftaylor`, `mftobasis`, `mfembed`,\n`mffields`, `mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`,\n`mfmanin`, `mfslashexpansion`, `mfsearch`, `lfunmf`; SageMath `ModularForms`.\n\n",
    "page": "sig/MOD_FORM.md",
@@ -524,6 +1902,187 @@
     }
    ]
   },
+  "MOD_SS": {
+   "doc": "Mestre-Oesterle supersingular modules over `F_{p^2}`: Hasse invariant\npolynomial, all supersingular `j`\\-invariants, Eichler-Deuring mass,\nmonodromy pairing, Hecke operators via modular polynomials, and component\ngroups.\n\n**Equivalents** Magma V2.30 H147 `SupersingularModule`, `Prime`, `Level`,\n`Dimension`, `Basis`, `MonodromyWeights`, `MonodromyPairing`,\n`HeckeOperator`, `CuspidalSubspace`, `EisensteinSubspace`,\n`Decomposition`, `ComponentGroup`.\n\n",
+   "page": "sig/MOD_SS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Mestre-Oesterle supersingular divisor module `M_ss(p, N)` at prime `p` and auxiliary level `N` coprime to `p`.\n\n",
+     "page": "sig/MOD_SS.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "subspace",
+     "spec": "type subspace",
+     "doc": "Hecke-invariant subspace of a supersingular module represented by a row-basis matrix over `Q`.\n\n",
+     "page": "sig/MOD_SS.md#type-subspace"
+    },
+    {
+     "kind": "type",
+     "name": "ss_point",
+     "spec": "type ss_point = {\n  jInv : FiniteField.elt option,\n  autOrder : int,\n  weight : int\n}",
+     "doc": "Supersingular curve (or enhanced `(E, C)` pair) basis element with its automorphism order and monodromy weight.\n\n",
+     "page": "sig/MOD_SS.md#type-ss_point"
+    },
+    {
+     "kind": "type",
+     "name": "component_group_data",
+     "spec": "type component_group_data = {\n  geomGroup : AbelianGroup.t,\n  ratGroup : AbelianGroup.t,\n  tamagawa : IntInf.int\n}",
+     "doc": "Exact geometric and `F_p`\\-rational Neron component group data from the monodromy pairing.\n\n",
+     "page": "sig/MOD_SS.md#type-component_group_data"
+    },
+    {
+     "kind": "val",
+     "name": "hassePoly",
+     "spec": "val hassePoly : IntInf.int -> IntPoly.t",
+     "doc": "`hassePoly p` returns the Hasse invariant polynomial `H_p(x) = sum binom((p-1)/2, k)^2 x^k` in `F_p[x]`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `p = 2`.\n\n",
+     "page": "sig/MOD_SS.md#val-hassepoly"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : IntInf.int -> t",
+     "doc": "`init p` builds the level-1 Mestre-Oesterle supersingular module at prime `p` directly over `F_{p^2}`.\n\nComputes all supersingular `j`\\-invariants from `hassePoly p` (and `j = 0` for `p = 2, 3`) and verifies the Eichler-Deuring mass `(p-1)/24`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma V2.30 H147 `SupersingularModule`.\n\n",
+     "page": "sig/MOD_SS.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "initWithLevel",
+     "spec": "val initWithLevel : {prime : IntInf.int, auxLevel : int} -> t",
+     "doc": "`initWithLevel {prime, auxLevel}` builds the supersingular module `M_ss(prime, auxLevel)` with `gcd(prime, auxLevel) = 1`.\n\nUses pure `F_{p^2}` Hasse/modular-polynomial arithmetic when `auxLevel = 1` and Deuring Eichler orders when `auxLevel > 1`.\n\n**Raises** `MathError.Error` with `NotPrime` if `prime` is not prime or `Domain` if `auxLevel < 1` or `prime | auxLevel`.\n\n**Equivalents** Magma V2.30 H147 `SupersingularModule`.\n\n",
+     "page": "sig/MOD_SS.md#val-initwithlevel"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : t -> IntInf.int",
+     "doc": "`prime ms` returns the characteristic prime `p`.\n\n**Equivalents** Magma V2.30 H147 `Prime`.\n\n",
+     "page": "sig/MOD_SS.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "auxLevel",
+     "spec": "val auxLevel : t -> int",
+     "doc": "`auxLevel ms` returns the auxiliary level `N` coprime to `p`.\n\n**Equivalents** Magma V2.30 H147 `Level`.\n\n",
+     "page": "sig/MOD_SS.md#val-auxlevel"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> FiniteField.field",
+     "doc": "`field ms` returns the finite field `F_{p^2}` containing all supersingular `j`\\-invariants.\n\n",
+     "page": "sig/MOD_SS.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank ms` returns the rank (number of supersingular basis points) of `ms`.\n\n**Equivalents** Magma V2.30 H147 `Dimension`.\n\n",
+     "page": "sig/MOD_SS.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "points",
+     "spec": "val points : t -> ss_point vector",
+     "doc": "`points ms` returns the ordered vector of supersingular basis points with automorphism orders and weights.\n\n**Equivalents** Magma V2.30 H147 `Basis`.\n\n",
+     "page": "sig/MOD_SS.md#val-points"
+    },
+    {
+     "kind": "val",
+     "name": "jInvariants",
+     "spec": "val jInvariants : t -> FiniteField.elt list",
+     "doc": "`jInvariants ms` returns all supersingular `j`\\-invariants in `F_{p^2}` (requires `auxLevel ms = 1`).\n\n**Raises** `MathError.Error` with `Domain` if `auxLevel ms <> 1`.\n\n",
+     "page": "sig/MOD_SS.md#val-jinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "monodromyWeights",
+     "spec": "val monodromyWeights : t -> int vector",
+     "doc": "`monodromyWeights ms` returns `[w_1, ..., w_h]` with `w_i = |Aut(E_i)| / 2`.\n\n**Equivalents** Magma V2.30 H147 `MonodromyWeights`.\n\n",
+     "page": "sig/MOD_SS.md#val-monodromyweights"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerDeuringMass",
+     "spec": "val eichlerDeuringMass : t -> Rational.t",
+     "doc": "`eichlerDeuringMass ms` returns `sum_i 1 / |Aut(E_i)| = ((p - 1) / 24) * Psi(N)`.\n\n",
+     "page": "sig/MOD_SS.md#val-eichlerdeuringmass"
+    },
+    {
+     "kind": "val",
+     "name": "monodromyPairing",
+     "spec": "val monodromyPairing : t -> IntMat.t",
+     "doc": "`monodromyPairing ms` returns the diagonal monodromy pairing matrix `diag(w_1, ..., w_h)`.\n\n**Equivalents** Magma V2.30 H147 `MonodromyPairing`.\n\n",
+     "page": "sig/MOD_SS.md#val-monodromypairing"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOperator",
+     "spec": "val heckeOperator : t * int -> IntMat.t",
+     "doc": "`heckeOperator (ms, m)` computes the exact integer Hecke operator matrix `T_m` (`m >= 1`) on `ms`.\n\nFor prime `ell <> p` at `auxLevel = 1`, computes exact root multiplicities of `Phi_ell(j_i, Y) = 0` in `F_{p^2}`.\nFor `ell = p`, returns the Frobenius operator `j |-> j^p`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma V2.30 H147 `HeckeOperator`.\n\n",
+     "page": "sig/MOD_SS.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusOperator",
+     "spec": "val frobeniusOperator : t -> IntMat.t",
+     "doc": "`frobeniusOperator ms` returns the Frobenius operator `F_p = T_p` (`j |-> j^p` at `auxLevel = 1`).\n\n",
+     "page": "sig/MOD_SS.md#val-frobeniusoperator"
+    },
+    {
+     "kind": "val",
+     "name": "eisensteinSubspace",
+     "spec": "val eisensteinSubspace : t -> subspace",
+     "doc": "`eisensteinSubspace ms` returns the 1-dimensional Eisenstein line spanned by `(1/w_1, ..., 1/w_h)`.\n\n**Equivalents** Magma V2.30 H147 `EisensteinSubspace`.\n\n",
+     "page": "sig/MOD_SS.md#val-eisensteinsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidalSubspace",
+     "spec": "val cuspidalSubspace : t -> subspace",
+     "doc": "`cuspidalSubspace ms` returns the degree-0 cuspidal subspace `Div^0` of rank `rank ms - 1`.\n\n**Equivalents** Magma V2.30 H147 `CuspidalSubspace`.\n\n",
+     "page": "sig/MOD_SS.md#val-cuspidalsubspace"
+    },
+    {
+     "kind": "val",
+     "name": "subspaceDim",
+     "spec": "val subspaceDim : subspace -> int",
+     "doc": "`subspaceDim sub` returns the `Q`\\-dimension of `sub`.\n\n",
+     "page": "sig/MOD_SS.md#val-subspacedim"
+    },
+    {
+     "kind": "val",
+     "name": "subspaceBasis",
+     "spec": "val subspaceBasis : subspace -> RatMat.t",
+     "doc": "`subspaceBasis sub` returns the row-basis matrix of `sub` inside `ms`.\n\n",
+     "page": "sig/MOD_SS.md#val-subspacebasis"
+    },
+    {
+     "kind": "val",
+     "name": "restrictHecke",
+     "spec": "val restrictHecke : t * subspace * int -> RatMat.t",
+     "doc": "`restrictHecke (ms, sub, m)` restricts Hecke operator `T_m` to Hecke-invariant subspace `sub`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `m < 1` or `sub` is not invariant.\n\n",
+     "page": "sig/MOD_SS.md#val-restricthecke"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : t * subspace option -> subspace list",
+     "doc": "`decompose (ms, subOpt)` splits `ms` (or `subOpt`) into Hecke-irreducible eigenspaces.\n\n**Equivalents** Magma V2.30 H147 `Decomposition`.\n\n",
+     "page": "sig/MOD_SS.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "componentGroup",
+     "spec": "val componentGroup : t * subspace option -> component_group_data",
+     "doc": "`componentGroup (ms, subOpt)` computes the Conrad-Stein Neron component group at `p` of `J_0(pN)` or optimal quotient `subOpt`.\n\n**Raises** `MathError.Error` with `Domain` if `subOpt` is not contained in `cuspidalSubspace ms`.\n\n**Equivalents** Magma V2.30 H147 `ComponentGroup`.\n\n",
+     "page": "sig/MOD_SS.md#val-componentgroup"
+    }
+   ]
+  },
   "MOD_SYM": {
    "doc": "Modular symbols on `Gamma_0(N)` (Manin symbols, Farey symbols, Hecke and\nAtkin-Lehner operators, eigenform splitting, q-expansions, elliptic Weil\ncurves) and Pollack-Stevens overconvergent p-adic modular symbols &amp; p-adic\nL-functions (`mspadic*`, `ellpadicL`, `ellpadicbsd`, `ellpadiclambdamu`).\n\n**Equivalents** PARI/GP `msinit`, `msdim`, `mscuspidal`, `mseisenstein`,\n`msnew`, `mshecke`, `msatkinlehner`, `msstar`, `mssplit`, `mslattice`,\n`msqexpansion`, `mspetersson`, `msfromell`, `msfromhecke`, `msfromcusp`,\n`mseval`, `msissymbol`, `msgetlevel`, `msgetsign`, `msgetweight`,\n`mscosets`, `msfarey`, `mspolygon`, `mspathgens`, `mspathlog`, `mstooms`,\n`msomseval`, `mspadicinit`, `mspadicL`, `mspadicmoments`, `mspadicseries`,\n`ellweilcurve`, `ellpadicL`, `ellpadiclambdamu`, `ellpadicbsd`; SageMath\n`ModularSymbols`.\n\n",
    "page": "sig/MOD_SYM.md",
@@ -826,7 +2385,16 @@
   }
  },
  "structures": {
+  "AdmissibleGL2": "ADMISSIBLE_GL2",
+  "AlgMF": "ALG_MF",
+  "BianchiMF": "BIANCHI_MF",
+  "BrandtMod": "BRANDT_MOD",
+  "CongSubgrp": "CONG_SUBGRP",
+  "HilbertMF": "HILBERT_MF",
+  "ModAbVar": "MOD_AB_VAR",
   "ModForm": "MOD_FORM",
+  "ModFormExt": "MODFORM_EXT",
+  "ModSS": "MOD_SS",
   "ModSym": "MOD_SYM"
  }
 }

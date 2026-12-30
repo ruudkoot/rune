@@ -1,7 +1,9 @@
-(* libraries: test/unit rational collections math/algebra *)
-(* M3 black-box acceptance tests for lib/math/algebra core modules:
-   MathError, MathBudget, MathAlg (IntRing, RatField, Gf2Field, MathPrimeFieldFn),
-   RingCtx (contexts, generic ops, polyQuotientRing), and MathBits. *)
+(* libraries: test/unit rational random collections math/algebra *)
+(* M3 / P0.M3-P0.M4 black-box acceptance tests for lib/math/algebra core modules:
+   MathError (including rand_mode, decision, verified), MathBudget,
+   MathAlg (IntRing, RatField, Gf2Field, MathPrimeFieldFn),
+   RingCtx v2 (contexts, caps, adapters, group/module/algebra_ctx, polyQuotientRing),
+   MathMap (maps, homs, isos, diagrammatic composition), and MathBits. *)
 
 structure AlgebraCoreTest =
 struct
@@ -63,7 +65,38 @@ struct
         fn () => MathError.format {kind = MathError.Domain, oper = "", msg = "bad"});
       Expect.that ("provenance-distinct", MathError.Proven <> MathError.Probable);
       Expect.that ("grh-distinct", MathError.Unconditional <> MathError.AssumedGRH);
-      Expect.that ("rigor-distinct", MathError.Certified <> MathError.Heuristic)
+      Expect.that ("rigor-distinct", MathError.Certified <> MathError.Heuristic);
+
+      (* P0.M3 rand_mode, decision, verified *)
+      let
+        val lv : MathError.rand_mode = MathError.LasVegas
+        val mc : MathError.rand_mode = MathError.MonteCarlo {errorBound = q (1, 1000000)}
+        val decOk : (IntInf.int, IntInf.int list) MathError.decision = MathError.Decided (z 42)
+        val decUn : (IntInf.int, IntInf.int list) MathError.decision =
+          MathError.Undetermined {reason = "step budget reached", partial = [z 2, z 3]}
+        val vProv : IntInf.int MathError.verified = {value = z 101, provenance = MathError.Proven}
+        val vProb : IntInf.int MathError.verified = {value = z 101, provenance = MathError.Probable}
+      in
+        Expect.that ("rand_mode-lasvegas",
+          case lv of MathError.LasVegas => true | MathError.MonteCarlo _ => false);
+        Expect.that ("rand_mode-montecarlo",
+          case mc of
+            MathError.MonteCarlo {errorBound} => R.compare (errorBound, q (1, 1000000)) = EQUAL
+          | MathError.LasVegas => false);
+        Expect.that ("decision-decided",
+          case decOk of
+            MathError.Decided n => n = z 42
+          | MathError.Undetermined _ => false);
+        Expect.that ("decision-undetermined",
+          case decUn of
+            MathError.Decided _ => false
+          | MathError.Undetermined {reason, partial} =>
+              reason = "step budget reached" andalso partial = [z 2, z 3]);
+        Expect.that ("verified-proven",
+          #value vProv = z 101 andalso #provenance vProv = MathError.Proven);
+        Expect.that ("verified-probable",
+          #value vProb = z 101 andalso #provenance vProb = MathError.Probable)
+      end
     end
 
   (* ---- 2. MathBudget ---- *)
@@ -519,7 +552,500 @@ struct
       expectMathError ("polyQuotientRing-const", MathError.Domain,
         fn () => RingCtx.polyQuotientRing qField (Vector.fromList [q (5, 1)], "x"));
       expectMathError ("polyQuotientRing-padded-const", MathError.Domain,
-        fn () => RingCtx.polyQuotientRing qField (Vector.fromList [q (5, 1), R.zero, R.zero], "x"))
+        fn () => RingCtx.polyQuotientRing qField (Vector.fromList [q (5, 1), R.zero, R.zero], "x"));
+
+      (* ---- RingCtx v2: ratOrderedFieldCtx, caps, adapters, group/module/algebra_ctx ---- *)
+      let
+        val qOrd = RingCtx.ratOrderedFieldCtx
+        val zDom = RingCtx.euclideanToDomain zEuc
+        val zAlg = RingCtx.ringToAlgebra zRing
+        val defCaps = RingCtx.defaultCaps zRing
+        val qCaps = RingCtx.fieldCaps qField
+        val f2Caps = RingCtx.finiteFieldCaps f2Ctx
+        val f5_2 = FiniteField.init (z 5, 2)
+        val f5_2Caps = RingCtx.finiteFieldCaps (FiniteField.finiteFieldCtx f5_2)
+
+        (* Custom rank-2 free Z-module_ctx *)
+        val z2Mod : (IntInf.int, IntInf.int * IntInf.int) RingCtx.module_ctx = {
+          name = "Z^2",
+          ring = zRing,
+          zero = (z 0, z 0),
+          isZero = fn (a, b) => a = z 0 andalso b = z 0,
+          equal = fn (u, v) => u = v,
+          compare = fn ((a1, b1), (a2, b2)) =>
+            (case IntInf.compare (a1, a2) of EQUAL => IntInf.compare (b1, b2) | ord => ord),
+          toString = fn (a, b) => "(" ^ IntInf.toString a ^ ", " ^ IntInf.toString b ^ ")",
+          add = fn ((a1, b1), (a2, b2)) => (IntInf.+ (a1, a2), IntInf.+ (b1, b2)),
+          sub = fn ((a1, b1), (a2, b2)) => (IntInf.- (a1, a2), IntInf.- (b1, b2)),
+          neg = fn (a, b) => (IntInf.~ a, IntInf.~ b),
+          scale = fn (c, (a, b)) => (IntInf.* (c, a), IntInf.* (c, b)),
+          isFree = true,
+          rankOpt = SOME 2
+        }
+
+        (* Custom non-commutative 2x2 integer matrix algebra_ctx *)
+        type mat2 = IntInf.int * IntInf.int * IntInf.int * IntInf.int
+        val m2Mod : (IntInf.int, mat2) RingCtx.module_ctx = {
+          name = "M_2(Z)",
+          ring = zRing,
+          zero = (z 0, z 0, z 0, z 0),
+          isZero = fn (a, b, c, d) => a = z 0 andalso b = z 0 andalso c = z 0 andalso d = z 0,
+          equal = fn (x, y) => x = y,
+          compare = fn ((a1, b1, c1, d1), (a2, b2, c2, d2)) =>
+            (case IntInf.compare (a1, a2) of
+               EQUAL =>
+                 (case IntInf.compare (b1, b2) of
+                    EQUAL =>
+                      (case IntInf.compare (c1, c2) of
+                         EQUAL => IntInf.compare (d1, d2)
+                       | ord => ord)
+                  | ord => ord)
+             | ord => ord),
+          toString = fn (a, b, c, d) =>
+            "[[" ^ IntInf.toString a ^ "," ^ IntInf.toString b ^ "],["
+            ^ IntInf.toString c ^ "," ^ IntInf.toString d ^ "]]",
+          add = fn ((a1, b1, c1, d1), (a2, b2, c2, d2)) =>
+            (IntInf.+ (a1, a2), IntInf.+ (b1, b2), IntInf.+ (c1, c2), IntInf.+ (d1, d2)),
+          sub = fn ((a1, b1, c1, d1), (a2, b2, c2, d2)) =>
+            (IntInf.- (a1, a2), IntInf.- (b1, b2), IntInf.- (c1, c2), IntInf.- (d1, d2)),
+          neg = fn (a, b, c, d) => (IntInf.~ a, IntInf.~ b, IntInf.~ c, IntInf.~ d),
+          scale = fn (k, (a, b, c, d)) => (IntInf.* (k, a), IntInf.* (k, b), IntInf.* (k, c), IntInf.* (k, d)),
+          isFree = true,
+          rankOpt = SOME 4
+        }
+        val m2Alg : (IntInf.int, mat2) RingCtx.algebra_ctx = {
+          moduleCtx = m2Mod,
+          oneOpt = SOME (z 1, z 0, z 0, z 1),
+          mul = fn ((a1, b1, c1, d1), (a2, b2, c2, d2)) =>
+            (IntInf.+ (IntInf.* (a1, a2), IntInf.* (b1, c2)),
+             IntInf.+ (IntInf.* (a1, b2), IntInf.* (b1, d2)),
+             IntInf.+ (IntInf.* (c1, a2), IntInf.* (d1, c2)),
+             IntInf.+ (IntInf.* (c1, b2), IntInf.* (d1, d2))),
+          isAssociative = true,
+          isCommutative = false,
+          dimOpt = SOME 4
+        }
+
+        (* Custom additive group_ctx Z/5Z *)
+        val g5Ctx : IntInf.int RingCtx.group_ctx = {
+          name = "C_5",
+          isAbelian = true,
+          identity = z 0,
+          isIdentity = fn x => IntInf.mod (x, z 5) = z 0,
+          equal = fn (a, b) => IntInf.mod (a, z 5) = IntInf.mod (b, z 5),
+          compare = fn (a, b) => IntInf.compare (IntInf.mod (a, z 5), IntInf.mod (b, z 5)),
+          toString = fn a => IntInf.toString (IntInf.mod (a, z 5)),
+          mul = fn (a, b) => IntInf.mod (IntInf.+ (a, b), z 5),
+          inv = fn a => IntInf.mod (IntInf.~ a, z 5),
+          pow = fn (a, k) => IntInf.mod (IntInf.* (a, k), z 5),
+          orderOpt = SOME (z 5),
+          randomOpt = SOME (fn rng =>
+            let val (k, rng') = Random.int (0, 4) rng
+            in (z k, rng') end)
+        }
+      in
+        (* ratOrderedFieldCtx *)
+        Expect.eq Int.toString ("ratOrdered-sign-neg", ~1, fn () => #sign qOrd (q (~7, 3)));
+        Expect.eq Int.toString ("ratOrdered-sign-0", 0, fn () => #sign qOrd R.zero);
+        Expect.eq Int.toString ("ratOrdered-sign-pos", 1, fn () => #sign qOrd (q (7, 3)));
+        Expect.equal (Q.equal, R.toString) ("ratOrdered-abs", q (7, 3), fn () => #abs qOrd (q (~7, 3)));
+        Expect.equal (Q.equal, R.toString) ("ratOrdered-field-inv", q (~3, 7),
+          fn () => #inv (#field qOrd) (q (~7, 3)));
+
+        (* euclideanToDomain *)
+        Expect.that ("euclideanToDomain-ring", #name (#ring zDom) = "Z");
+        Expect.that ("euclideanToDomain-exactDiv",
+          #exactDiv zDom (z ~24, z 6) = SOME (z ~4)
+          andalso #exactDiv zDom (z 25, z 6) = NONE
+          andalso #exactDiv zDom (z 5, z 0) = NONE);
+        Expect.that ("euclideanToDomain-unitNormal",
+          let val {unitPart, canonical} = #unitNormal zDom (z ~18)
+          in unitPart = z ~1 andalso canonical = z 18 end);
+
+        (* ringToAlgebra *)
+        Expect.that ("ringToAlgebra-meta",
+          #name (#moduleCtx zAlg) = "Z"
+          andalso #isFree (#moduleCtx zAlg)
+          andalso #rankOpt (#moduleCtx zAlg) = SOME 1
+          andalso #dimOpt zAlg = SOME 1
+          andalso #isAssociative zAlg
+          andalso #isCommutative zAlg
+          andalso #oneOpt zAlg = SOME (z 1));
+        Expect.eq IntInf.toString ("ringToAlgebra-scale-mul", z ~42,
+          fn () => #mul zAlg (#scale (#moduleCtx zAlg) (z 3, z ~2), z 7));
+
+        (* defaultCaps *)
+        Expect.that ("defaultCaps-conservative",
+          not (#isField defCaps)
+          andalso not (#isIntegralDomain defCaps)
+          andalso not (#isUfd defCaps)
+          andalso not (#isFinite defCaps)
+          andalso #orderOpt defCaps = NONE
+          andalso not (Option.isSome (#exactDivOpt defCaps))
+          andalso not (Option.isSome (#gcdOpt defCaps))
+          andalso not (Option.isSome (#factorOpt defCaps))
+          andalso not (Option.isSome (#randomOpt defCaps)));
+
+        (* fieldCaps *)
+        Expect.that ("fieldCaps-flags",
+          #isField qCaps andalso #isIntegralDomain qCaps andalso #isUfd qCaps
+          andalso not (#isFinite qCaps) andalso #orderOpt qCaps = NONE
+          andalso not (Option.isSome (#randomOpt qCaps)));
+        (case #exactDivOpt qCaps of
+           NONE => Expect.fail "fieldCaps missing exactDivOpt"
+         | SOME ed =>
+             Expect.that ("fieldCaps-exactDiv",
+               ed (q (2, 3), q (4, 5)) = SOME (q (5, 6)) andalso ed (R.one, R.zero) = NONE));
+        (case #gcdOpt qCaps of
+           NONE => Expect.fail "fieldCaps missing gcdOpt"
+         | SOME g =>
+             Expect.that ("fieldCaps-gcd",
+               Q.equal (g (R.zero, R.zero), R.zero) andalso Q.equal (g (q (3, 7), R.zero), R.one)));
+        (case #factorOpt qCaps of
+           NONE => Expect.fail "fieldCaps missing factorOpt"
+         | SOME fac =>
+             let val {unitPart, factors} = fac (q (~5, 3))
+             in
+               Expect.that ("fieldCaps-factor-nz", Q.equal (unitPart, q (~5, 3)) andalso List.null factors);
+               expectMathError ("fieldCaps-factor-0", MathError.Domain, fn () => fac R.zero)
+             end);
+
+        (* finiteFieldCaps + uniform randomOpt *)
+        Expect.that ("f2Caps-meta",
+          #isField f2Caps andalso #isFinite f2Caps andalso #orderOpt f2Caps = SOME (z 2));
+        (case #randomOpt f2Caps of
+           NONE => Expect.fail "gf2 finiteFieldCaps missing randomOpt"
+         | SOME draw =>
+             let
+               fun sample (0, rng, tCnt, fCnt) = (tCnt, fCnt)
+                 | sample (n, rng, tCnt, fCnt) =
+                     let val (b, rng') = draw rng
+                     in sample (n - 1, rng', if b then tCnt + 1 else tCnt, if b then fCnt else fCnt + 1) end
+               val (tc1, fc1) = sample (64, Random.fromSeed 0w42, 0, 0)
+               val (tc2, fc2) = sample (64, Random.fromSeed 0w42, 0, 0)
+             in
+               Expect.that ("f2Caps-random-deterministic-and-covers",
+                 tc1 = tc2 andalso fc1 = fc2 andalso tc1 > 0 andalso fc1 > 0)
+             end);
+        Expect.that ("f5_2Caps-meta",
+          #isField f5_2Caps andalso #isFinite f5_2Caps andalso #orderOpt f5_2Caps = SOME (z 25));
+        (case #randomOpt f5_2Caps of
+           NONE => Expect.fail "F_25 finiteFieldCaps missing randomOpt"
+         | SOME draw =>
+             let
+               fun insertUniq (x, xs) = if List.exists (fn y => y = x) xs then xs else x :: xs
+               fun sample (0, rng, acc) = acc
+                 | sample (n, rng, acc) =
+                     let val (e, rng') = draw rng
+                     in sample (n - 1, rng', insertUniq (e, acc)) end
+               val uniq1 = sample (120, Random.fromSeed 0w12345, [])
+               val uniq2 = sample (120, Random.fromSeed 0w12345, [])
+             in
+               Expect.that ("f5_2Caps-random-uniform-and-deterministic",
+                 uniq1 = uniq2 andalso List.length uniq1 >= 18 andalso List.length uniq1 <= 25)
+             end);
+
+        (* group_ctx *)
+        Expect.that ("group_ctx-C5",
+          #isAbelian g5Ctx
+          andalso #orderOpt g5Ctx = SOME (z 5)
+          andalso #isIdentity g5Ctx (#mul g5Ctx (z 3, #inv g5Ctx (z 3)))
+          andalso #equal g5Ctx (#pow g5Ctx (z 2, z 4), z 3)
+          andalso #equal g5Ctx (#pow g5Ctx (z 2, z ~1), z 3));
+        (case #randomOpt g5Ctx of
+           NONE => Expect.fail "g5Ctx missing randomOpt"
+         | SOME draw =>
+             let val (x, _) = draw (Random.fromSeed 0w7)
+             in Expect.that ("group_ctx-C5-random", x >= z 0 andalso x < z 5) end);
+
+        (* module_ctx *)
+        let
+          val u = (z 2, z ~3)
+          val v = (z ~5, z 4)
+        in
+          Expect.that ("module_ctx-Z2-laws",
+            #isFree z2Mod andalso #rankOpt z2Mod = SOME 2
+            andalso #equal z2Mod (#scale z2Mod (z 1, u), u)
+            andalso #equal z2Mod (#scale z2Mod (z 3, #add z2Mod (u, v)),
+                                  #add z2Mod (#scale z2Mod (z 3, u), #scale z2Mod (z 3, v)))
+            andalso #equal z2Mod (#scale z2Mod (z 5, u),
+                                  #add z2Mod (#scale z2Mod (z 2, u), #scale z2Mod (z 3, u)))
+            andalso #isZero z2Mod (#add z2Mod (u, #neg z2Mod u)))
+        end;
+
+        (* algebra_ctx *)
+        let
+          val e12 : mat2 = (z 0, z 1, z 0, z 0)
+          val e21 : mat2 = (z 0, z 0, z 1, z 0)
+          val id2 = Option.valOf (#oneOpt m2Alg)
+        in
+          Expect.that ("algebra_ctx-M2-laws",
+            #isAssociative m2Alg andalso not (#isCommutative m2Alg)
+            andalso #dimOpt m2Alg = SOME 4
+            andalso #equal (#moduleCtx m2Alg) (#mul m2Alg (id2, e12), e12)
+            andalso not (#equal (#moduleCtx m2Alg) (#mul m2Alg (e12, e21), #mul m2Alg (e21, e12))))
+        end
+      end
+    end
+
+  (* ---- 4b. MathMap ---- *)
+  fun testMathMap () =
+    let
+      (* Non-commuting affine maps on Z to prove diagrammatic order x |-> g(f(x)) *)
+      val mAdd1 : (IntInf.int, IntInf.int) MathMap.map =
+        MathMap.totalMap {
+          domainName = "Z",
+          codomainName = "Z",
+          apply = fn x => IntInf.+ (x, z 1),
+          preimageOpt = SOME (fn y => SOME (IntInf.- (y, z 1)))
+        }
+      val mMul2 : (IntInf.int, IntInf.int) MathMap.map =
+        MathMap.totalMap {
+          domainName = "Z",
+          codomainName = "Z",
+          apply = fn x => IntInf.* (x, z 2),
+          preimageOpt = SOME (fn y => if IntInf.rem (y, z 2) = z 0 then SOME (IntInf.quot (y, z 2)) else NONE)
+        }
+      val mNoPre : (IntInf.int, IntInf.int) MathMap.map =
+        MathMap.totalMap {
+          domainName = "Z",
+          codomainName = "Z",
+          apply = fn x => IntInf.* (x, x),
+          preimageOpt = NONE
+        }
+      val mPosHalf : (IntInf.int, IntInf.int) MathMap.map =
+        MathMap.partialMap {
+          domainName = "2Z>=0",
+          codomainName = "Z>=0",
+          applyOpt = fn x =>
+            if x >= z 0 andalso IntInf.rem (x, z 2) = z 0 then SOME (IntInf.quot (x, z 2))
+            else NONE,
+          preimageOpt = SOME (fn y => if y >= z 0 then SOME (IntInf.* (y, z 2)) else NONE)
+        }
+      val mComp12 = MathMap.composeMap (mAdd1, mMul2) (* x |-> 2 * (x + 1) *)
+      val mComp21 = MathMap.composeMap (mMul2, mAdd1) (* x |-> 2 * x + 1 *)
+      val mId = MathMap.identityMap "Z"
+
+      (* Homomorphisms: Z -> Z/6Z (mod 6) and Z/6Z -> Z/3Z (mod 3) *)
+      val hMod6 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.RingHom,
+          map = MathMap.totalMap {
+            domainName = "Z",
+            codomainName = "Z/6Z",
+            apply = fn x => IntInf.mod (x, z 6),
+            preimageOpt = SOME (fn y => if y >= z 0 andalso y < z 6 then SOME y else NONE)
+          },
+          isInjectiveOpt = SOME false,
+          isSurjectiveOpt = SOME true,
+          kernelGensOpt = SOME [z 6],
+          imageGensOpt = SOME [z 1]
+        }
+      val hMod3 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.RingHom,
+          map = MathMap.totalMap {
+            domainName = "Z/6Z",
+            codomainName = "Z/3Z",
+            apply = fn x => IntInf.mod (x, z 3),
+            preimageOpt = SOME (fn y => if y >= z 0 andalso y < z 3 then SOME y else NONE)
+          },
+          isInjectiveOpt = SOME false,
+          isSurjectiveOpt = SOME true,
+          kernelGensOpt = SOME [z 3],
+          imageGensOpt = SOME [z 1]
+        }
+      val hComp = MathMap.composeHom (hMod6, hMod3)
+
+      (* Injective hom composition preserves injectivity and kernelGensOpt *)
+      val hInc2 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.GroupHom,
+          map = MathMap.totalMap {
+            domainName = "Z",
+            codomainName = "Z",
+            apply = fn x => IntInf.* (z 2, x),
+            preimageOpt = SOME (fn y => if IntInf.rem (y, z 2) = z 0 then SOME (IntInf.quot (y, z 2)) else NONE)
+          },
+          isInjectiveOpt = SOME true,
+          isSurjectiveOpt = SOME false,
+          kernelGensOpt = SOME [],
+          imageGensOpt = SOME [z 2]
+        }
+      val hInc3 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.GroupHom,
+          map = MathMap.totalMap {
+            domainName = "Z",
+            codomainName = "Z",
+            apply = fn x => IntInf.* (z 3, x),
+            preimageOpt = SOME (fn y => if IntInf.rem (y, z 3) = z 0 then SOME (IntInf.quot (y, z 3)) else NONE)
+          },
+          isInjectiveOpt = SOME true,
+          isSurjectiveOpt = SOME false,
+          kernelGensOpt = SOME [],
+          imageGensOpt = SOME [z 3]
+        }
+      val hInc6 = MathMap.composeHom (hInc2, hInc3)
+
+      (* Non-trivial isomorphisms on (Z/12Z, +): x |-> 5x mod 12 and x |-> 7x mod 12, plus Z/6Z <-> Z/2Z x Z/3Z *)
+      val hTimes5 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.GroupHom,
+          map = MathMap.totalMap {
+            domainName = "Z/12Z",
+            codomainName = "Z/12Z",
+            apply = fn x => IntInf.mod (IntInf.* (z 5, x), z 12),
+            preimageOpt = NONE
+          },
+          isInjectiveOpt = NONE,
+          isSurjectiveOpt = NONE,
+          kernelGensOpt = NONE,
+          imageGensOpt = NONE
+        }
+      val hTimes7 : (IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.GroupHom,
+          map = MathMap.totalMap {
+            domainName = "Z/12Z",
+            codomainName = "Z/12Z",
+            apply = fn x => IntInf.mod (IntInf.* (z 7, x), z 12),
+            preimageOpt = NONE
+          },
+          isInjectiveOpt = NONE,
+          isSurjectiveOpt = NONE,
+          kernelGensOpt = NONE,
+          imageGensOpt = NONE
+        }
+      val iso5 = MathMap.makeIso (hTimes5, hTimes5) (* 5*5 = 25 == 1 mod 12 *)
+      val iso7 = MathMap.makeIso (hTimes7, hTimes7) (* 7*7 = 49 == 1 mod 12 *)
+      val iso57 = MathMap.composeIso (iso5, iso7)   (* 5*7 = 35 == 11 mod 12 *)
+
+      (* CRT isomorphism Z/6Z <-> Z/2Z x Z/3Z *)
+      val crtFwd : (IntInf.int, IntInf.int * IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.RingHom,
+          map = MathMap.totalMap {
+            domainName = "Z/6Z",
+            codomainName = "Z/2Z x Z/3Z",
+            apply = fn x => (IntInf.mod (x, z 2), IntInf.mod (x, z 3)),
+            preimageOpt = NONE
+          },
+          isInjectiveOpt = SOME true,
+          isSurjectiveOpt = SOME true,
+          kernelGensOpt = SOME [],
+          imageGensOpt = SOME [(z 1, z 1)]
+        }
+      val crtBwd : (IntInf.int * IntInf.int, IntInf.int) MathMap.hom =
+        MathMap.makeHom {
+          kind = MathMap.RingHom,
+          map = MathMap.totalMap {
+            domainName = "Z/2Z x Z/3Z",
+            codomainName = "Z/6Z",
+            apply = fn (a, b) => IntInf.mod (IntInf.+ (IntInf.* (z 3, a), IntInf.* (z 4, b)), z 6),
+            preimageOpt = NONE
+          },
+          isInjectiveOpt = SOME true,
+          isSurjectiveOpt = SOME true,
+          kernelGensOpt = SOME [],
+          imageGensOpt = SOME [z 1]
+        }
+      val crtIso = MathMap.makeIso (crtFwd, crtBwd)
+      val crtInv = MathMap.invertIso crtIso
+      val z6Elems = [z 0, z 1, z 2, z 3, z 4, z 5]
+      val z2x3Elems = [(z 0, z 0), (z 0, z 1), (z 0, z 2), (z 1, z 0), (z 1, z 1), (z 1, z 2)]
+      val z12Elems = List.tabulate (12, z)
+
+      (* Distinct hom_kind meet tests *)
+      val idField = MathMap.identityHom (MathMap.FieldHom, "F")
+      val idRing = MathMap.identityHom (MathMap.RingHom, "F")
+      val idAlg = MathMap.identityHom (MathMap.AlgebraHom, "A")
+      val idMod = MathMap.identityHom (MathMap.ModuleHom, "A")
+      val idGrp = MathMap.identityHom (MathMap.GroupHom, "G")
+      val idSch = MathMap.identityHom (MathMap.SchemeMap, "X")
+      val idGen = MathMap.identityHom (MathMap.GeneralMap, "S")
+    in
+      (* totalMap, partialMap, identityMap, preimage *)
+      Expect.eq IntInf.toString ("map-apply-add1", z 4, fn () => MathMap.apply (mAdd1, z 3));
+      Expect.that ("map-preimage-mul2-even", MathMap.preimage (mMul2, z 10) = SOME (z 5));
+      Expect.that ("map-preimage-mul2-odd", MathMap.preimage (mMul2, z 9) = NONE);
+      expectMathError ("map-preimage-unsupported", MathError.Unsupported,
+        fn () => MathMap.preimage (mNoPre, z 4));
+
+      Expect.eq IntInf.toString ("partialMap-ok", z 3, fn () => MathMap.apply (mPosHalf, z 6));
+      expectMathError ("partialMap-odd-domain", MathError.Domain, fn () => MathMap.apply (mPosHalf, z 5));
+      expectMathError ("partialMap-neg-domain", MathError.Domain, fn () => MathMap.apply (mPosHalf, z ~4));
+      Expect.that ("partialMap-preimage",
+        MathMap.preimage (mPosHalf, z 3) = SOME (z 6)
+        andalso MathMap.preimage (mPosHalf, z ~1) = NONE);
+
+      Expect.eq IntInf.toString ("identityMap-apply", z 9, fn () => MathMap.apply (mId, z 9));
+      Expect.that ("identityMap-preimage", MathMap.preimage (mId, z 9) = SOME (z 9));
+
+      (* Diagrammatic composeMap order: composeMap(f, g)(x) = g(f(x)) *)
+      Expect.eq IntInf.toString ("composeMap-diagrammatic-12", z 8, fn () => MathMap.apply (mComp12, z 3));
+      Expect.eq IntInf.toString ("composeMap-diagrammatic-21", z 7, fn () => MathMap.apply (mComp21, z 3));
+      Expect.that ("composeMap-preimage-ok", MathMap.preimage (mComp12, z 8) = SOME (z 3));
+      Expect.that ("composeMap-preimage-none", MathMap.preimage (mComp12, z 7) = NONE);
+      expectMathError ("composeMap-nopre-unsupported", MathError.Unsupported,
+        fn () => MathMap.preimage (MathMap.composeMap (mAdd1, mNoPre), z 9));
+
+      (* makeHom, applyHom, preimageHom, composeHom *)
+      Expect.eq IntInf.toString ("hom-apply-mod6", z 5, fn () => MathMap.applyHom (hMod6, z 11));
+      Expect.eq IntInf.toString ("composeHom-mod6-mod3", z 2, fn () => MathMap.applyHom (hComp, z 11));
+      Expect.that ("composeHom-meta-surj",
+        #kind hComp = MathMap.RingHom
+        andalso #domainName (#map hComp) = "Z"
+        andalso #codomainName (#map hComp) = "Z/3Z"
+        andalso #isSurjectiveOpt hComp = SOME true
+        andalso #isInjectiveOpt hComp = NONE
+        andalso #kernelGensOpt hComp = NONE
+        andalso #imageGensOpt hComp = SOME [z 1]);
+      Expect.that ("composeHom-preimage",
+        case MathMap.preimageHom (hComp, z 2) of
+          SOME x => MathMap.applyHom (hComp, x) = z 2
+        | NONE => false);
+
+      Expect.eq IntInf.toString ("composeHom-inj-apply", z 30, fn () => MathMap.applyHom (hInc6, z 5));
+      Expect.that ("composeHom-inj-meta",
+        #kind hInc6 = MathMap.GroupHom
+        andalso #isInjectiveOpt hInc6 = SOME true
+        andalso #kernelGensOpt hInc6 = SOME []
+        andalso #imageGensOpt hInc6 = SOME [z 6]);
+      Expect.that ("composeHom-inj-preimage",
+        MathMap.preimageHom (hInc6, z 18) = SOME (z 3)
+        andalso MathMap.preimageHom (hInc6, z 10) = NONE);
+
+      (* hom_kind meet rules *)
+      Expect.that ("homKind-meets",
+        #kind (MathMap.composeHom (idField, idRing)) = MathMap.RingHom
+        andalso #kind (MathMap.composeHom (idRing, idField)) = MathMap.RingHom
+        andalso #kind (MathMap.composeHom (idAlg, idRing)) = MathMap.RingHom
+        andalso #kind (MathMap.composeHom (idAlg, idMod)) = MathMap.ModuleHom
+        andalso #kind (MathMap.composeHom (idGrp, idRing)) = MathMap.GeneralMap
+        andalso #kind idSch = MathMap.SchemeMap
+        andalso #kind idGen = MathMap.GeneralMap);
+
+      (* makeIso, invertIso, composeIso, verifyIsoOn *)
+      Expect.that ("makeIso-auto-preimage-and-flags",
+        #isInjectiveOpt (#forward iso5) = SOME true
+        andalso #isSurjectiveOpt (#forward iso5) = SOME true
+        andalso MathMap.preimageHom (#forward iso5, z 7) = SOME (z 11));
+      Expect.that ("composeIso-5-7",
+        MathMap.verifyIsoOn (op =, op =) (iso57, z12Elems, z12Elems)
+        andalso MathMap.applyHom (#forward iso57, z 1) = z 11);
+      Expect.that ("crtIso-verify",
+        MathMap.verifyIsoOn (op =, op =) (crtIso, z6Elems, z2x3Elems)
+        andalso MathMap.verifyIsoOn (op =, op =) (crtInv, z2x3Elems, z6Elems));
+      Expect.that ("crtIso-preimage",
+        MathMap.preimageHom (#forward crtIso, (z 1, z 2)) = SOME (z 5)
+        andalso MathMap.preimageHom (#forward crtInv, z 5) = SOME (z 1, z 2));
+      let
+        val badIso = MathMap.makeIso (hTimes5, hTimes7)
+      in
+        Expect.that ("verifyIsoOn-detects-mismatch",
+          not (MathMap.verifyIsoOn (op =, op =) (badIso, z12Elems, z12Elems)))
+      end
     end
 
   (* ---- 5. MathBits ---- *)
@@ -721,6 +1247,7 @@ struct
        Test.it "math-alg-int-rat-gf2" testIntAndRatAndGf2,
        Test.it "math-alg-prime-field" testPrimeFieldFn,
        Test.it "ring-ctx" testRingCtx,
+       Test.it "math-map" testMathMap,
        Test.it "math-bits" testMathBits]
 end
 

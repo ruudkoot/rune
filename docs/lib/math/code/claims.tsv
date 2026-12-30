@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+ADD_CODE	signature			required	declared	lib/math/code/add_code_sig.sml
+AG_CODE	signature			required	declared	lib/math/code/ag_code_sig.sml
+CODE_BUDGET	signature			required	declared	lib/math/code/code_budget_sig.sml
+LDPC_CODE	signature			required	declared	lib/math/code/ldpc_code_sig.sml
+LFSR	signature			required	declared	lib/math/code/lfsr_sig.sml
+LIN_CODE	signature			required	declared	lib/math/code/lin_code_sig.sml
+QUANTUM_CODE	signature			required	declared	lib/math/code/quantum_code_sig.sml
+RING_CODE	signature			required	declared	lib/math/code/ring_code_sig.sml
+Z4_CODE	signature			required	declared	lib/math/code/z4_code_sig.sml
+AddCode	structure	ADD_CODE		required	claimed	lib/math/code/add_code.sml
+AgCode	structure	AG_CODE		required	claimed	lib/math/code/ag_code.sml
+CodeBudget	structure	CODE_BUDGET		required	claimed	lib/math/code/code_budget.sml
+LdpcCode	structure	LDPC_CODE		required	claimed	lib/math/code/ldpc_code.sml
+Lfsr	structure	LFSR		required	claimed	lib/math/code/lfsr.sml
+LinCode	structure	LIN_CODE		required	claimed	lib/math/code/lin_code.sml
+QuantumCode	structure	QUANTUM_CODE		required	claimed	lib/math/code/quantum_code.sml
+RingCode	structure	RING_CODE		required	claimed	lib/math/code/ring_code.sml
+Z4Code	structure	Z4_CODE		required	claimed	lib/math/code/z4_code.sml

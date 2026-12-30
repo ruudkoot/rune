@@ -14,12 +14,15 @@ struct
 
   type elt = IntInf.int vector
 
+  type conway_hook = IntInf.int * int -> IntInf.int vector option
+
   type field = {
     p : IntInf.int,
     n : int,
     q : IntInf.int,
     modPoly : IntInf.int vector,
-    frobCols : IntInf.int vector vector
+    frobCols : IntInf.int vector vector,
+    conway : bool
   }
 
   (* ---- Integer helpers ---- *)
@@ -588,7 +591,7 @@ struct
                     | NONE => searchFallback oneI
       end
 
-  fun buildField (p : IntInf.int, modPoly : IntInf.int vector) : field =
+  fun buildField (p : IntInf.int, modPoly : IntInf.int vector, conway : bool) : field =
     let
       val n = Vector.length modPoly - 1
       val q = powInt (p, n)
@@ -615,9 +618,176 @@ struct
         n = n,
         q = q,
         modPoly = modPoly,
-        frobCols = Array.vector colsArr
+        frobCols = Array.vector colsArr,
+        conway = conway
       }
     end
+
+  (* ---- Verified Conway polynomial tables and degree 1-2 generators ---- *)
+
+  fun vecOfInts (xs : int list) : IntInf.int vector =
+    Vector.fromList (List.map IntInf.fromInt xs)
+
+  fun smallestPrimRootModP (p : IntInf.int) : IntInf.int =
+    if p = twoI then oneI
+    else
+      let
+        val pm1 = IntInf.- (p, oneI)
+        val qs = MathAlgNtInternal.distinctPrimes pm1
+        val exps = List.map (fn q => IntInf.quot (pm1, q)) qs
+        fun search g =
+          if List.all (fn e => MathAlgNtInternal.modPow (g, e, p) <> oneI) exps then g
+          else search (IntInf.+ (g, oneI))
+      in
+        search twoI
+      end
+
+  fun isPrimitivePoly (p : IntInf.int, f : IntInf.int vector) : bool =
+    let
+      val n = Vector.length f - 1
+    in
+      if not (isIrredOverFp (p, f)) then false
+      else
+        let
+          val qm1 = IntInf.- (powInt (p, n), oneI)
+          val facs = factorPnm1 (p, n)
+          val xPoly = remP (p, Vector.fromList [zeroI, oneI], f)
+        in
+          List.all (fn (qi, _) => polyPowModP (p, xPoly, IntInf.quot (qm1, qi), f) <> oneV) facs
+        end
+    end
+
+  (* Official Lubeck/GAP/Magma Conway polynomials C_{p,n}(t) in ascending order. *)
+  fun lookupConwayTable (p : IntInf.int, n : int) : IntInf.int vector option =
+    if IntInf.> (p, IntInf.fromInt 31) then NONE
+    else
+      case (IntInf.toInt p, n) of
+        (* p = 2, degrees 1..24 *)
+        (2, 1) => SOME (vecOfInts [1, 1])
+      | (2, 2) => SOME (vecOfInts [1, 1, 1])
+      | (2, 3) => SOME (vecOfInts [1, 1, 0, 1])
+      | (2, 4) => SOME (vecOfInts [1, 1, 0, 0, 1])
+      | (2, 5) => SOME (vecOfInts [1, 0, 1, 0, 0, 1])
+      | (2, 6) => SOME (vecOfInts [1, 1, 0, 1, 1, 0, 1])
+      | (2, 7) => SOME (vecOfInts [1, 1, 0, 0, 0, 0, 0, 1])
+      | (2, 8) => SOME (vecOfInts [1, 0, 1, 1, 1, 0, 0, 0, 1])
+      | (2, 9) => SOME (vecOfInts [1, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+      | (2, 10) => SOME (vecOfInts [1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 1])
+      | (2, 11) => SOME (vecOfInts [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 12) => SOME (vecOfInts [1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1])
+      | (2, 13) => SOME (vecOfInts [1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 14) => SOME (vecOfInts [1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 15) => SOME (vecOfInts [1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 16) => SOME (vecOfInts [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 17) => SOME (vecOfInts [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 18) => SOME (vecOfInts [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1])
+      | (2, 19) => SOME (vecOfInts [1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 20) => SOME (vecOfInts [1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 21) => SOME (vecOfInts [1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 22) => SOME (vecOfInts [1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 23) => SOME (vecOfInts [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (2, 24) => SOME (vecOfInts [1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1])
+        (* p = 3, degrees 1..14 *)
+      | (3, 1) => SOME (vecOfInts [1, 1])
+      | (3, 2) => SOME (vecOfInts [2, 2, 1])
+      | (3, 3) => SOME (vecOfInts [1, 2, 0, 1])
+      | (3, 4) => SOME (vecOfInts [2, 0, 0, 2, 1])
+      | (3, 5) => SOME (vecOfInts [1, 2, 0, 0, 0, 1])
+      | (3, 6) => SOME (vecOfInts [2, 2, 1, 0, 2, 0, 1])
+      | (3, 7) => SOME (vecOfInts [1, 0, 2, 0, 0, 0, 0, 1])
+      | (3, 8) => SOME (vecOfInts [2, 2, 2, 0, 1, 2, 0, 0, 1])
+      | (3, 9) => SOME (vecOfInts [1, 1, 2, 2, 0, 0, 0, 0, 0, 1])
+      | (3, 10) => SOME (vecOfInts [2, 1, 0, 0, 2, 2, 2, 0, 0, 0, 1])
+      | (3, 11) => SOME (vecOfInts [1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (3, 12) => SOME (vecOfInts [2, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1])
+      | (3, 13) => SOME (vecOfInts [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+      | (3, 14) => SOME (vecOfInts [2, 0, 1, 2, 0, 1, 2, 1, 1, 2, 0, 0, 0, 0, 1])
+        (* p = 5, degrees 1..10 *)
+      | (5, 1) => SOME (vecOfInts [3, 1])
+      | (5, 2) => SOME (vecOfInts [2, 4, 1])
+      | (5, 3) => SOME (vecOfInts [3, 3, 0, 1])
+      | (5, 4) => SOME (vecOfInts [2, 4, 4, 0, 1])
+      | (5, 5) => SOME (vecOfInts [3, 4, 0, 0, 0, 1])
+      | (5, 6) => SOME (vecOfInts [2, 0, 1, 4, 1, 0, 1])
+      | (5, 7) => SOME (vecOfInts [3, 3, 0, 0, 0, 0, 0, 1])
+      | (5, 8) => SOME (vecOfInts [2, 4, 3, 0, 1, 0, 0, 0, 1])
+      | (5, 9) => SOME (vecOfInts [3, 1, 0, 2, 0, 0, 0, 0, 0, 1])
+      | (5, 10) => SOME (vecOfInts [2, 1, 4, 2, 3, 3, 0, 0, 0, 0, 1])
+        (* p = 7, degrees 1..8 *)
+      | (7, 1) => SOME (vecOfInts [4, 1])
+      | (7, 2) => SOME (vecOfInts [3, 6, 1])
+      | (7, 3) => SOME (vecOfInts [4, 0, 6, 1])
+      | (7, 4) => SOME (vecOfInts [3, 4, 5, 0, 1])
+      | (7, 5) => SOME (vecOfInts [4, 1, 0, 0, 0, 1])
+      | (7, 6) => SOME (vecOfInts [3, 6, 4, 5, 1, 0, 1])
+      | (7, 7) => SOME (vecOfInts [4, 6, 0, 0, 0, 0, 0, 1])
+      | (7, 8) => SOME (vecOfInts [3, 2, 6, 4, 0, 0, 0, 0, 1])
+        (* p = 11, degrees 1..6 *)
+      | (11, 1) => SOME (vecOfInts [9, 1])
+      | (11, 2) => SOME (vecOfInts [2, 7, 1])
+      | (11, 3) => SOME (vecOfInts [9, 2, 0, 1])
+      | (11, 4) => SOME (vecOfInts [2, 10, 8, 0, 1])
+      | (11, 5) => SOME (vecOfInts [9, 0, 10, 0, 0, 1])
+      | (11, 6) => SOME (vecOfInts [2, 7, 6, 4, 3, 0, 1])
+        (* p = 13, degrees 1..6 *)
+      | (13, 1) => SOME (vecOfInts [11, 1])
+      | (13, 2) => SOME (vecOfInts [2, 12, 1])
+      | (13, 3) => SOME (vecOfInts [11, 2, 0, 1])
+      | (13, 4) => SOME (vecOfInts [2, 12, 3, 0, 1])
+      | (13, 5) => SOME (vecOfInts [11, 4, 0, 0, 0, 1])
+      | (13, 6) => SOME (vecOfInts [2, 11, 11, 10, 0, 0, 1])
+        (* p = 17, 19, 23, 29, 31, degrees 1..4 *)
+      | (17, 1) => SOME (vecOfInts [14, 1])
+      | (17, 2) => SOME (vecOfInts [3, 16, 1])
+      | (17, 3) => SOME (vecOfInts [14, 1, 0, 1])
+      | (17, 4) => SOME (vecOfInts [3, 10, 7, 0, 1])
+      | (19, 1) => SOME (vecOfInts [17, 1])
+      | (19, 2) => SOME (vecOfInts [2, 18, 1])
+      | (19, 3) => SOME (vecOfInts [17, 4, 0, 1])
+      | (19, 4) => SOME (vecOfInts [2, 11, 2, 0, 1])
+      | (23, 1) => SOME (vecOfInts [18, 1])
+      | (23, 2) => SOME (vecOfInts [5, 21, 1])
+      | (23, 3) => SOME (vecOfInts [18, 2, 0, 1])
+      | (23, 4) => SOME (vecOfInts [5, 19, 3, 0, 1])
+      | (29, 1) => SOME (vecOfInts [27, 1])
+      | (29, 2) => SOME (vecOfInts [2, 24, 1])
+      | (29, 3) => SOME (vecOfInts [27, 2, 0, 1])
+      | (29, 4) => SOME (vecOfInts [2, 15, 2, 0, 1])
+      | (31, 1) => SOME (vecOfInts [28, 1])
+      | (31, 2) => SOME (vecOfInts [3, 29, 1])
+      | (31, 3) => SOME (vecOfInts [28, 1, 0, 1])
+      | (31, 4) => SOME (vecOfInts [3, 16, 3, 0, 1])
+      | _ => NONE
+
+  fun conwayPolyOpt (p : IntInf.int, n : int) : IntInf.int vector option =
+    case lookupConwayTable (p, n) of
+      SOME poly => SOME poly
+    | NONE =>
+        if n = 1 then
+          let val g = smallestPrimRootModP p
+          in SOME (Vector.fromList [IntInf.mod (IntInf.~ g, p), oneI]) end
+        else if n = 2 then
+          let
+            val g = smallestPrimRootModP p
+            fun search b =
+              if IntInf.>= (b, p) then NONE
+              else
+                let
+                  val a1 = IntInf.mod (IntInf.~ b, p)
+                  val cand = Vector.fromList [g, a1, oneI]
+                in
+                  if isPrimitivePoly (p, cand) then SOME cand
+                  else search (IntInf.+ (b, oneI))
+                end
+          in
+            search zeroI
+          end
+        else NONE
+
+  fun isKnownConway (p : IntInf.int, n : int, monic : IntInf.int vector) : bool =
+    case conwayPolyOpt (p, n) of
+      SOME cp => cp = monic
+    | NONE => false
 
   (* ---- Field construction and inspection ---- *)
 
@@ -631,7 +801,60 @@ struct
         (MathError.Domain, "FiniteField.init",
          "degree must be >= 1, got " ^ Int.toString n)
     else
-      buildField (p, selectSparseIrred (p, n))
+      case conwayPolyOpt (p, n) of
+        SOME cp => buildField (p, cp, true)
+      | NONE => buildField (p, selectSparseIrred (p, n), false)
+
+  fun initWithHook (hook : conway_hook) (p : IntInf.int, n : int) : field =
+    if not (isPrime p) then
+      MathError.raiseError
+        (MathError.NotPrime, "FiniteField.initWithHook",
+         "characteristic " ^ intInfToAscii p ^ " is not prime")
+    else if n < 1 then
+      MathError.raiseError
+        (MathError.Domain, "FiniteField.initWithHook",
+         "degree must be >= 1, got " ^ Int.toString n)
+    else
+      case hook (p, n) of
+        NONE => init (p, n)
+      | SOME rawPoly =>
+          let
+            val trimmed = trimP (p, rawPoly)
+            val deg = Vector.length trimmed - 1
+          in
+            if deg <> n then
+              MathError.raiseError
+                (MathError.NotIrreducible, "FiniteField.initWithHook",
+                 "hook polynomial degree does not match requested degree")
+            else
+              let
+                val lc = Vector.sub (trimmed, deg)
+                val monic = if lc = oneI then trimmed else scaleP (p, invModP (lc, p), trimmed)
+              in
+                if not (isIrredOverFp (p, monic)) then
+                  MathError.raiseError
+                    (MathError.NotIrreducible, "FiniteField.initWithHook",
+                     "hook polynomial is reducible over F_p")
+                else
+                  buildField (p, monic, true)
+              end
+          end
+
+  fun initSparse (p : IntInf.int, n : int) : field =
+    if not (isPrime p) then
+      MathError.raiseError
+        (MathError.NotPrime, "FiniteField.initSparse",
+         "characteristic " ^ intInfToAscii p ^ " is not prime")
+    else if n < 1 then
+      MathError.raiseError
+        (MathError.Domain, "FiniteField.initSparse",
+         "degree must be >= 1, got " ^ Int.toString n)
+    else
+      let
+        val poly = selectSparseIrred (p, n)
+      in
+        buildField (p, poly, isKnownConway (p, n, poly))
+      end
 
   fun fromPoly (p : IntInf.int, coeffs : IntInf.int vector) : field =
     if not (isPrime p) then
@@ -657,10 +880,11 @@ struct
                 (MathError.NotIrreducible, "FiniteField.fromPoly",
                  "defining polynomial is reducible over F_p")
             else
-              buildField (p, monic)
+              buildField (p, monic, isKnownConway (p, deg, monic))
           end
       end
 
+  fun isConway (f : field) : bool = #conway f
   fun prime (f : field) : IntInf.int = #p f
   fun degree (f : field) : int = #n f
   fun order (f : field) : IntInf.int = #q f
@@ -980,33 +1204,40 @@ struct
       val exps = List.map (fn (qi, _) => IntInf.quot (qm1, qi)) factors
       fun isPrim g =
         not (isZero g) andalso List.all (fn e => pow (f, g, e) <> oneV) exps
-      fun decodeIndex (idx : IntInf.int) : elt =
-        let
-          fun collect (x, acc) =
-            if x = zeroI then List.rev acc
-            else
-              let val (q, r) = IntInf.quotRem (x, p)
-              in collect (q, r :: acc) end
-        in
-          fromCoeffs (f, Vector.fromList (collect (idx, [])))
-        end
-      fun searchPrime (k : IntInf.int) : elt =
-        let val g = ofInt (f, k)
-        in if isPrim g then g else searchPrime (IntInf.+ (k, oneI)) end
-      fun searchExt (idx : IntInf.int) : elt =
-        let
-          val g = decodeIndex idx
-        in
-          if Vector.length g > 1 andalso isPrim g then g
-          else searchExt (IntInf.+ (idx, oneI))
-        end
-      val g =
-        if n = 1 then
-          if p = twoI then oneV else searchPrime twoI
-        else
-          searchExt p
+      val genF = gen f
     in
-      {gen = g, groupOrderFactors = factors}
+      if #conway f andalso isPrim genF then
+        {gen = genF, groupOrderFactors = factors}
+      else
+        let
+          fun decodeIndex (idx : IntInf.int) : elt =
+            let
+              fun collect (x, acc) =
+                if x = zeroI then List.rev acc
+                else
+                  let val (q, r) = IntInf.quotRem (x, p)
+                  in collect (q, r :: acc) end
+            in
+              fromCoeffs (f, Vector.fromList (collect (idx, [])))
+            end
+          fun searchPrime (k : IntInf.int) : elt =
+            let val g = ofInt (f, k)
+            in if isPrim g then g else searchPrime (IntInf.+ (k, oneI)) end
+          fun searchExt (idx : IntInf.int) : elt =
+            let
+              val g = decodeIndex idx
+            in
+              if Vector.length g > 1 andalso isPrim g then g
+              else searchExt (IntInf.+ (idx, oneI))
+            end
+          val g =
+            if n = 1 then
+              if p = twoI then oneV else searchPrime twoI
+            else
+              searchExt p
+        in
+          {gen = g, groupOrderFactors = factors}
+        end
     end
 
   fun elemOrderWithFactors (f : field, x : elt, orderOpt : (IntInf.int * int) list option)
@@ -1952,9 +2183,14 @@ struct
       val rn = init (p, n)
     in
       if m = n then idMor rm
+      else if #conway rm andalso #conway rn then
+        let
+          val exp = IntInf.quot (IntInf.- (#q rn, oneI), IntInf.- (#q rm, oneI))
+        in
+          buildFwd (rm, rn, pow (rn, gen rn, exp))
+        end
       else if m = 1 then
-        (* gen(init(p, 1)) = 0 -> 0 in R_{p,n}, 1 -> 1 *)
-        buildFwd (rm, rn, zeroV)
+        buildFwd (rm, rn, gen rm)
       else
         let
           val nFactors = factorDegSmall n
@@ -2072,6 +2308,12 @@ struct
          "no field embedding exists between incompatible fields")
     else if sameField (src, dst) then
       idMor src
+    else if #conway src andalso #conway dst then
+      let
+        val exp = IntInf.quot (IntInf.- (#q dst, oneI), IntInf.- (#q src, oneI))
+      in
+        buildFwd (src, dst, pow (dst, gen dst, exp))
+      end
     else
       let
         val m1 = isoToRef src
@@ -2253,13 +2495,53 @@ struct
             Vector.map (fn c => applyMap (m, c)) relPoly
     end
 
+  fun fieldName (f : field) : string =
+    "F_{" ^ intInfToAscii (#p f) ^ "^" ^ Int.toString (#n f) ^ "}"
+
+  fun toMathHom (m : morphism) : (elt, elt) MathMap.hom =
+    let
+      val dom = domField m
+      val cod = codField m
+      val invM = invMap m
+      fun appOpt x =
+        (SOME (applyMap (m, x)))
+        handle MathError.Error {kind = MathError.Domain, ...} => NONE
+      fun preOpt y =
+        (SOME (applyMap (invM, y)))
+        handle MathError.Error {kind = MathError.Domain, ...} => NONE
+      val isSurjOpt =
+        case m of
+          Mor (Fwd _) => SOME (#n dom = #n cod)
+        | Mor (Inv _) => SOME true
+        | Mor (Comp _) => if #n dom = #n cod then SOME true else NONE
+      val imgGensOpt =
+        case m of
+          Mor (Fwd _) => SOME [applyMap (m, gen dom)]
+        | Mor (Inv _) => SOME [gen cod]
+        | Mor (Comp _) => NONE
+    in
+      MathMap.makeHom {
+        kind = MathMap.FieldHom,
+        map = MathMap.partialMap {
+          domainName = fieldName dom,
+          codomainName = fieldName cod,
+          applyOpt = appOpt,
+          preimageOpt = SOME preOpt
+        },
+        isInjectiveOpt = SOME true,
+        isSurjectiveOpt = isSurjOpt,
+        kernelGensOpt = SOME [],
+        imageGensOpt = imgGensOpt
+      }
+    end
+
   (* ---- Runtime algebraic contexts ---- *)
 
   fun fieldCtx (f : field) : elt RingCtx.field_ctx =
     let
       val p = #p f
       val rc : elt RingCtx.ring_ctx = {
-        name = "F_{" ^ intInfToAscii p ^ "^" ^ Int.toString (#n f) ^ "}",
+        name = fieldName f,
         isCommutative = true,
         characteristic = p,
         zero = zero f,

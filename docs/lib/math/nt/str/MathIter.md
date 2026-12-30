@@ -34,7 +34,7 @@ What each means is on [`MATH_ITER`](../sig/MATH_ITER.md); the types are this str
 | val | [`primeStep`](../sig/MATH_ITER.md#val-primestep) | `IntInf.int * IntInf.int option * IntInf.int * IntInf.int -> IntInf.int stream` |
 | val | [`primes`](../sig/MATH_ITER.md#val-primes) | `IntInf.int * IntInf.int option -> IntInf.int stream` |
 | val | [`squareFree`](../sig/MATH_ITER.md#val-squarefree) | `IntInf.int * IntInf.int -> (IntInf.int * {factors : (IntInf.int * int) list, provenance : MathError.provenance, sign : int}) stream` |
-| val | [`subgroups`](../sig/MATH_ITER.md#val-subgroups) | `{bound : IntInf.int option, exactIndex : bool} -> {cyc : IntInf.int list, order : IntInf.int} -> {hnfCols : IntInf.int vector vector, index : IntInf.int} stream` |
+| val | [`subgroups`](../sig/MATH_ITER.md#val-subgroups) | `{bound : IntInf.int option, exactIndex : bool} -> {freeRank : int, invariants : IntInf.int list} -> {hnfRows : IntInf.int vector vector, index : IntInf.int option} stream` |
 | val | [`subsets`](../sig/MATH_ITER.md#val-subsets) | `int * int option -> int vector stream` |
 | val | [`take`](../sig/MATH_ITER.md#val-take) | `int * 'a stream -> 'a list` |
 | val | [`vecs`](../sig/MATH_ITER.md#val-vecs) | `{bounds : (IntInf.int * IntInf.int) vector, ordering : int} -> IntInf.int vector stream` |

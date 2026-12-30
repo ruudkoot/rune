@@ -1,4 +1,4 @@
-(* libraries: test/unit rational math/algebra math/realinf geom2d draw compat/pari compat/pari/plot *)
+(* libraries: test/unit rational random math/algebra math/realinf math/ncalg geom2d draw compat/pari compat/pari/plot *)
 (* M31 Part B black-box acceptance tests for lib/compat/pari/plot:
    PariPlot (all 33 PARI/GP 2.19.1 graphic functions, emptyCanvas,
    and SVG/PS/PNG/PDF export formats). *)

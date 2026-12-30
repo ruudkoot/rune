@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MATH_DATA`](../sig/MATH_DATA.md) |
 | Status | required |
-| Members | 11 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/math/data/math\_data.sml](../../../../../lib/math/data/math_data.sml) |
 
@@ -24,13 +24,15 @@ What each means is on [`MATH_DATA`](../sig/MATH_DATA.md); the types are this str
 | --- | --- | --- |
 | type | [`config`](../sig/MATH_DATA.md#type-config) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option}` |
 | datatype | [`datum`](../sig/MATH_DATA.md#type-datum) | `DInt` &#124; `DRat` &#124; `DStr` &#124; `DVec` &#124; `DVecSmall` &#124; `DVar` &#124; `DAdd` &#124; `DSub` &#124; `DMul` &#124; `DPow` &#124; `DNeg` |
-| datatype | [`package`](../sig/MATH_DATA.md#type-package) | `EllData` &#124; `SeaData` &#124; `GalData` &#124; `GalPol` &#124; `NfListData` &#124; `NfTables` |
+| datatype | [`package`](../sig/MATH_DATA.md#type-package) | `EllData` &#124; `SeaData` &#124; `GalData` &#124; `GalPol` &#124; `NfListData` &#124; `NfTables` &#124; `ConwayPolys` &#124; `SmallGroups` &#124; `TransGroups` &#124; `PrimGroups` &#124; `PerfectGroups` &#124; `BklcCodes` &#124; `ReflexivePolytopes` &#124; `LmfdbTables` &#124; `CustomPkg` |
 | val | [`defaultConfig`](../sig/MATH_DATA.md#val-defaultconfig) | `config` |
 | val | [`hasPackage`](../sig/MATH_DATA.md#val-haspackage) | `config * package -> bool` |
 | val | [`loadPackageFile`](../sig/MATH_DATA.md#val-loadpackagefile) | `config * package * string -> datum` |
 | val | [`loadPackageLines`](../sig/MATH_DATA.md#val-loadpackagelines) | `config * package * string -> datum list` |
 | val | [`packageName`](../sig/MATH_DATA.md#val-packagename) | `package -> string` |
 | val | [`parseDatum`](../sig/MATH_DATA.md#val-parsedatum) | `{maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int} * string -> datum` |
+| val | [`parseTsvLines`](../sig/MATH_DATA.md#val-parsetsvlines) | `{maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int} * string -> string vector list` |
+| val | [`readPackageBytes`](../sig/MATH_DATA.md#val-readpackagebytes) | `config * package * string -> Word8Vector.vector` |
 | val | [`readPackageText`](../sig/MATH_DATA.md#val-readpackagetext) | `config * package * string -> string` |
 | val | [`resolveDataDir`](../sig/MATH_DATA.md#val-resolvedatadir) | `config -> string option` |
 

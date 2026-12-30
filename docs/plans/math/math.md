@@ -1,31 +1,44 @@
 # Overall Design: Rune's Mathematical Libraries
 
-Architecture and standing design principles for Rune's three-layer mathematical
-ecosystem, refined during the 2026-12-20 `/grill-me` review alongside the first
-major Layer 1 roadmap ([pari.md](pari.md)).
+Architecture, global mathematical conventions, and standing design principles
+for Rune's three-layer mathematical ecosystem, established during the
+2026-12-20 PARI/GP `/grill-me` review ([pari.md](pari.md)) and evolved during
+the 2026-12-29 Magma V2.30 `/grill-me` review ([magma.md](magma.md)).
 
 ## Three-Layer Mathematical Architecture
 
 Rune's mathematical ecosystem is organized into three strictly layered tiers
 with acyclic dependencies:
 
-1. **Layer 1 -- Domain-Specific Algorithmic Libraries (`lib/math/*`, plus Tier-A `lib/rational`):**
-   A coherent, strictly acyclic suite of pure-SML '97 libraries implementing
-   high-performance mathematical algorithms and data structures over Rune's
-   GMP-backed `IntInf` (zero `_prim`, zero C FFI, Rune-only; `lib/rational`
+1. **Layer 1 -- Domain-Specific Algorithmic Libraries (`lib/math/*`, plus Tier-A `lib/rational` and pure lightweight solver cores `lib/sparse/exact`, `lib/logic/rewrite`, `lib/graph`, `lib/simplex`):**
+   A coherent, strictly acyclic suite of 100% pure-SML '97 libraries
+   implementing high-performance mathematical algorithms and data structures
+   over Rune's GMP-backed `IntInf` (zero `_prim`, zero C FFI, zero graphics,
+   zero `io`/`compress` outside `lib/math/data`, Rune-only; `lib/rational`
    remains Tier-A 6-host portable at `lib/rational`). Counterparts outside Rune
-   include PARI/GP, FLINT/Arb/Calcium, BLAS/LAPACK, NAG, CPLEX, NumPy/SciPy,
-   and GAP.
+   include PARI/GP, Magma, FLINT/Arb/Calcium, GAP, Singular, Normaliz,
+   Polymake, BLAS/LAPACK, NAG, CPLEX, and NumPy/SciPy.
+
+   **Core & Algebraic Foundations:**
    - `lib/math/algebra` -- core algebraic signature hierarchy (`EQ_TYPE` through
-     `VALUED_FIELD`), first-class runtime domain dictionaries (`RingCtx`,
-     `FieldCtx`, `EuclideanCtx`, `FiniteFieldCtx`, `ValuedFieldCtx`), `Zn`,
-     `FiniteField`, `AbelianGroup`, `Perm`, `MathBits`, `MathError`,
-     `MathBudget`, and `MathData`.
+     `UFD`, `PID`, `DEDEKIND_DOMAIN`, `LOCAL_RING`, `VALUED_FIELD`,
+     `NEAR_FIELD`), first-class runtime domain dictionaries (`RingCtx` v2:
+     `ring_ctx`, `ring_caps`, `integral_domain_ctx`, `ufd_ctx`, `pid_ctx`,
+     `euclidean_ctx`, `dedekind_ctx`, `field_ctx`, `ordered_field_ctx`,
+     `finite_field_ctx`, `valued_field_ctx`, `group_ctx`, `module_ctx`,
+     `algebra_ctx`), first-class morphisms (`MathMap`: `map`, `hom`, `iso`),
+     `Zn`, Conway-default `FiniteField`, finitely generated `AbelianGroup`,
+     right-action `Perm`, `GaloisRing`, constructive `AlgClosure`, `ValRing`,
+     `NearField`, `MathBits`, `MathError`, and `MathBudget`.
+   - `lib/math/data` -- pure-hook isolation boundary (`MathData`, `MathTables`)
+     handling all bounded plain/binary/`.gz` external dataset I/O (PARI data
+     packages, Conway polynomials, GAP group libraries, BKLC code bounds,
+     PALP/Kreuzer-Skarke reflexive polytopes, LMFDB JSON/TSV tables) so every
+     core `lib/math/*` library remains 100% I/O-free.
    - `lib/math/float` -- IEEE-754 binary64 numerical analysis (`Complex`,
-     `Special`, `LinAlg`, `Optimize`, `Spline`, `Ode`), split out from legacy
-     `lib/math`.
-   - `lib/math/stats` -- binary64 probability distributions and R-compatible
-     statistics (`Dist`, `Stats`), split out from legacy `lib/math`.
+     `Special`, `Integrate`, `Optimize`, `Spline`, `Ode`); statistical modeling
+     lives in `lib/stats` and dense/sparse numerical arrays in `lib/tensor` and
+     `lib/sparse`.
    - `lib/math/realinf` -- arbitrary-precision dyadic floats (`BigFloat`),
      certified Arb-style balls (`Mag`, `RealBall`, `ComplexBall`), constants,
      elementary & special functions (`SpecialBall`), power series (`BallSeries`),
@@ -33,50 +46,146 @@ with acyclic dependencies:
      calculus (`BallCalc`), numerical analysis (`BallAnalysis`), analytic
      Dokchitser/Molin $L$-series core (`LSeries`), demand-driven computable
      reals/complexes (`RealInf`, `ComplexInf`), and REPL printers
-     (`RealInfRepl`), moved from `lib/realinf`.
+     (`RealInfRepl`).
+
+   **Number Theory, Polynomials, Local/Global Fields & Linear/Multilinear Algebra:**
    - `lib/math/nt` -- primes, APR-CL/ECPP certificates, integer factoring
      (Rho/SQUFOF/ECM/MPQS), arithmetic functions, Dirichlet series,
      $(\mathbb{Z}/N\mathbb{Z})^\times$ & Conrey Dirichlet characters,
-     combinatorics, lazy mathematical streams, and binary quadratic forms
-     (`Qfb`).
+     enumerative combinatorics, lazy mathematical streams, and binary quadratic
+     forms (`Qfb`).
    - `lib/math/poly` -- univariate & multivariate polynomials, rational
-     functions, formal power/Laurent series, finite-field & $\mathbb{Z}[x]$
-     factorization (van Hoeij LLL), Sturm/VCA real roots, Sch\"onhage complex
-     roots, special/class/modular polynomials, and unified Groebner bridge with
-     `lib/logic`.
-   - `lib/math/padic` -- $p$-adic fields $\mathbb{Q}_p$, Teichm\"uller lifts,
-     $p$-adic transcendental/Gamma functions, $p$-adic polynomial factorization,
-     and local field enumeration.
+     functions, formal power/Laurent/Puiseux/lazy/algebraic series, Newton
+     polygons, finite-field & $\mathbb{Z}[x]$/$K[x_1,\dots,x_n]$ factorization,
+     Sturm/VCA real roots, Sch\"onhage complex roots, special/class/modular
+     polynomials, and runtime-context Groebner bases (`Groebner`, `GroebnerCtx`).
+   - `lib/math/padic` -- $p$-adic rings/fields $\mathbb{Q}_p$, general
+     unramified/ramified local extensions (`LocalField`), $p$-adic slope rings,
+     Teichm\"uller lifts, $p$-adic transcendental/Gamma functions, Montes/Round-4
+     factorization, local Galois groups & local Galois/Weil-Deligne
+     representations.
    - `lib/math/linalg` -- exact dense/modular linear algebra over $\mathbb{Z}$,
-     $\mathbb{Q}$, $\mathbb{Z}/d\mathbb{Z}$, $\mathbb{F}_q$, and $K[x]$ (HNF,
-     SNF, Frobenius/Hessenberg), LLL/L$^2$, Fincke-Pohst SVP/CVP,
-     Plesken-Souvignier lattice automorphisms/isomorphisms, and $n$-ary
-     quadratic forms (Simon's `qfsolve`, `qfparam`).
+     $\mathbb{Q}$, $\mathbb{Z}/d\mathbb{Z}$, $\mathbb{F}_q$, and Euclidean
+     domains (row HNF, ascending SNF, left kernels, Frobenius/PrimaryRational/
+     Jordan/Hessenberg, Pfaffian), exact sparse linear algebra bridge over
+     `lib/sparse/exact`, vector spaces & free/Dedekind modules, polar/
+     sesquilinear spaces, multilinear tensor spaces (centroids/nuclei/
+     derivations), row-basis lattices (LLL/L$^2$/BKZ/Seysen, Fincke-Pohst,
+     Plesken-Souvignier, Kneser neighbours, genus, lattices over number fields
+     & with group action), and quadratic forms (Simon `qfsolve`/`qfparam`,
+     Witt/Hasse invariants).
    - `lib/math/nf` -- algebraic number fields (`Nf`), Dedekind ideals (`Ideal`),
      Buchmann class/unit groups with unconditional certification (`Bnf`),
-     quadratic fields (`QuadField`), Thue equations (`Thue`), relative
-     extensions & pseudo-matrices (`Rnf`), ray class groups & Class Field Theory
-     (`Bnr`, Kummer, Stark), Galois groups & resolvents (`Galois`), Hecke
-     Grossencharacters (`GChar`), and field tables (`NfTables`).
-   - `lib/math/csa` -- finite-dimensional associative algebras (`AssocAlg`,
-     Wedderburn-Malcev) and central simple / cyclic / quaternion algebras over
-     number fields (`CsAlg`, Hasse invariants, splitting, Skolem-Noether,
-     maximal orders & lattices).
-   - `lib/math/curve` -- elliptic curves over $\mathbb{Q}, K, \mathbb{R},
-     \mathbb{C}, \mathbb{Q}_p, \mathbb{F}_q$ (`Ell`: group law, Tate reduction,
-     SEA, pairings, isogenies, Weierstrass/periods, heights, BSD, Heegner,
-     2-descent, $p$-adic heights, Cremona `EllDb`) and hyperelliptic / genus-2
-     curves (`Hyperell`: Liu reduction, Igusa, Kedlaya-Harvey Frobenius,
-     periods, rational points).
-   - `lib/math/modform` -- modular forms (`ModForm`: trace formula, Hecke,
-     Atkin-Lehner, Petersson, period polynomials, Shimura/Kohnen, Galois reps)
-     and modular symbols (`ModSym`: Farey, Weil curves, Pollack-Stevens
-     overconvergent $p$-adic $L$-functions).
-   - `lib/math/lfun` -- general motivic $L$-functions (`LFun`) and
+     quadratic & cyclotomic fields, Thue equations (`Thue`), relative
+     extensions & Dedekind pseudo-matrices (`Rnf`), ray class groups & Class
+     Field Theory (`Bnr`, Kummer, Stark), Galois groups (`Galois`, Fieker-Kl\"uners),
+     \'etale algebras over $\mathbb{Q}$ (`EtaleAlg`), Hecke Grossencharacters
+     (`GChar`), Artin representations (`ArtinRep`), and field tables (`NfTables`).
+   - `lib/math/funfield` -- rational & algebraic function fields $F/k(x)$
+     (finite/infinite maximal orders, places, valuations, divisors, Hess
+     Riemann-Roch spaces, differentials, class/unit groups, global function
+     field CFT, Witt vectors, Artin-Schreier-Witt extensions, rank-1 Drinfeld
+     & Carlitz modules).
+
+   **Group Theory, Non-Commutative Algebras, Representation Theory & Lie Theory:**
+   - `lib/math/group` -- finite & infinite groups: permutation groups
+     (Schreier-Sims BSGS, backtrack, subgroup lattice, conjugacy, automorphisms),
+     matrix groups over finite/infinite/$\mathbb{Q}$/$\mathbb{Z}$ fields
+     (Aschbacher/Composition Tree, Polenta), soluble/PC groups & infinite
+     polycyclic groups, black-box/SLP/almost-simple groups, free & finitely
+     presented groups (Todd-Coxeter, Reidemeister-Schreier, Tietze, quotients),
+     braid groups (Garside/BKL), dedicated free-monoid/group string rewriting
+     & automatic/hyperbolic groups (KBMAG), FP semigroups/monoids, group
+     cohomology ($H^0, H^1, H^2$ & extensions), and group databases via
+     `MathTables`.
+   - `lib/math/ncalg` -- finite-dimensional general, structure-constant,
+     associative (`AssocAlg`, split out from `lib/math/csa` with zero
+     `lib/math/nf` dependency), matrix, group, basic/quiver (projective
+     resolutions, Ext/Tor, $A_\infty$), finitely presented (non-commutative
+     Groebner/PBW), involution ($*$-algebras), Clifford, and non-associative
+     (composition/octonion/Jordan) algebras.
+   - `lib/math/rep` -- $K[G]$-modules & $A$-modules (Holt-Rees MeatAxe,
+     indecomposables, Hom/tensor/induction), ordinary & Brauer character tables
+     (Dixon-Schneider, Schur indices), symmetric group Specht representations,
+     mod-$p$ $(\varphi,\Gamma)$/Breuil-Kisin Galois representations, and
+     abstract group representations.
+   - `lib/math/lie` -- Cartan/Coxeter systems, root systems & root data,
+     Coxeter & real/complex reflection groups, reductive algebraic groups,
+     semisimple/reductive/solvable/FP Lie algebras, Kac-Moody algebras,
+     quantized universal enveloping algebras (quantum groups & Lusztig
+     canonical bases), groups of Lie type (Chevalley/twisted), and
+     highest-weight / Weyl / Freudenthal / crystal representations.
+
+   **Commutative Algebra, Algebraic/Arithmetic Geometry & Modular Forms:**
+   - `lib/math/commalg` -- Faug\`ere $F_4$, FGLM, Groebner walk, Hilbert-driven
+     Groebner bases, polynomial ideal theory (GTZ/SY primary decomposition,
+     radical, saturation, colon, normalization, triangular sets), local
+     polynomial rings (Mora standard bases), affine algebras (Noether
+     normalization), graded/free modules (syzygies, minimal free resolutions,
+     Betti tables, Ext/Tor), finite & reductive invariant theory (Molien,
+     primary/secondary invariants, Derksen), and differential rings/operators.
+   - `lib/math/scheme` -- affine/projective/weighted/product schemes, coherent
+     sheaves & cohomology, general algebraic curves (singularities, places,
+     Riemann-Roch, canonical maps, Weierstrass points, parametrization),
+     resolution graphs & splice diagrams, algebraic surfaces (Kodaira-Enriques,
+     Del Pezzo, K3, formal desingularization), numerical Riemann surfaces
+     (period matrices, Abel-Jacobi), Hilbert series of polarised varieties, and
+     toric varieties.
+   - `lib/math/csa` -- central simple, cyclic, and quaternion algebras over
+     global fields (number fields and function fields), local Hasse invariants,
+     Schur index, splitting, Skolem-Noether, maximal & Eichler orders, left
+     ideal classes, and lattices.
+   - `lib/math/curve` -- rational curves & conics, elliptic curves over
+     $\mathbb{Q}, K, \mathbb{F}_q, F(t), \mathbb{R}, \mathbb{C}, \mathbb{Q}_p$
+     (Tate reduction, SEA/Satoh/Kedlaya, pairings, V\'elu isogenies, heights,
+     BSD, Heegner, 2/3/4/8-descent, Cassels-Tate, $S$-integral points, Cremona
+     `EllDb`), genus-1 models (degrees 2-5), plane quartics (genus-3,
+     Dixmier-Ohno), hyperelliptic curves & Jacobians (Liu reduction, Igusa/
+     Shioda, Cantor arithmetic, Kedlaya-Harvey, 2-Selmer, Chabauty-Coleman,
+     Richelot isogenies, Kummer surfaces), modular curves $X_0(N)/X_1(N)$, and
+     Shimura curves / arithmetic Fuchsian groups.
+   - `lib/math/modform` -- congruence subgroups of $\mathrm{PSL}_2(\mathbb{R})$,
+     classical & half-integral modular forms, modular symbols & Pollack-Stevens
+     overconvergent $p$-adic $L$-functions, Brandt modules, supersingular
+     modules, modular abelian varieties (`ModAbVar`), Hilbert modular forms,
+     Bianchi modular forms, algebraic/orthogonal/unitary modular forms, and
+     admissible representations of $\mathrm{GL}_2(\mathbb{Q}_p)$.
+   - `lib/math/lfun` -- general motivic/automorphic $L$-functions (`LFun`) and
      hypergeometric motives (`Hgm`).
-   - Future Layer 1 libraries (dense/sparse BLAS/LAPACK, convex/MIP optimization
-     beyond `lib/simplex`, group theory, graph theory, PDE/ODE) slot into the
-     same `lib/math/*` taxonomy over `lib/math/algebra`.
+
+   **Topology, Discrete Geometry, Algebraic Combinatorics & Coding Theory:**
+   - `lib/math/topology` -- abstract simplicial complexes, chain complexes,
+     boundary matrices, and integral/field homology & cohomology.
+   - `lib/math/polytope` -- exact rational convex polytopes, cones, and
+     polyhedra (vertices/facets, Ehrhart polynomials, lattice points,
+     triangulations, polar duality, reflexive/Fano polytopes, bridged to
+     `lib/simplex` for exact rational LP/MILP), plus finite projective/affine
+     planes and Buekenhout-Tits incidence/coset geometries.
+   - `lib/math/comb` -- partitions, words, Young tableaux (RSK, Jeu de Taquin,
+     plactic monoid), symmetric functions (Schur/elementary/homogeneous/
+     power-sum/monomial, plethysm, Kostka, Littlewood-Richardson), incidence
+     structures & $t$-designs, Hadamard matrices, and algebraic graph/multigraph/
+     network bridges over `lib/graph` (automorphism groups via `GraphIso.canonicalNauty`
+     + `lib/math/group`, Cayley/strongly-regular graphs, Tutte/chromatic
+     polynomials, exact integer capacities).
+   - `lib/math/code` -- linear codes over $\mathbb{F}_q$ (BCH, RS, RM, Golay,
+     cyclic, QR, Zimmermann minimum weight, weight enumerators, MacWilliams,
+     decoding, automorphism groups, BKLC hook), algebraic-geometric Goppa codes
+     over `lib/math/funfield`, LDPC codes, linear codes over finite rings &
+     $\mathbb{Z}_4$ (Kerdock, Preparata, Gray maps), additive codes, quantum
+     stabilizer & CSS codes, and pseudo-random bit sequences / LFSRs /
+     Berlekamp-Massey.
+
+   **Shared Pure Lightweight Cores Outside `lib/math/*`:**
+   - `lib/sparse/exact` -- pure zero-`io`/zero-`pretty`/zero-`tensor` exact
+     sparse linear algebra over `RingCtx` extracted from `lib/sparse` (CSR/CSC,
+     Markowitz LU, structured GE, Wiedemann, 64-bit GF(2) Block Wiedemann,
+     Dixon lifting, sparse HNF/SNF).
+   - `lib/logic/rewrite` -- pure zero-`bdd`/zero-`dot` first-order term
+     rewriting and Knuth-Bendix completion extracted from `lib/logic`.
+   - `lib/graph` (+ `lib/graph/exact`) and `lib/simplex` -- lightweight
+     existing libraries reused directly by `lib/math/comb`, `lib/math/polytope`,
+     and Magma Optimization (`H173`) without duplication.
 
 2. **Layer 2 -- Symbolic Mathematics (`lib/symbolic`, future roadmap):**
    A Rune/SML '97 library for symbolic expressions, simplification, symbolic
@@ -87,47 +196,110 @@ with acyclic dependencies:
 
 3. **Layer 3 -- Interactive Computer Algebra System (`src/rsym`, future roadmap):**
    A user-friendly interactive CAS over `lib/symbolic` and Layer 1 `lib/math/*`
-   with rich REPL / Jupyter / MathML / plotting ergonomics. Counterparts outside
-   Rune: Wolfram Mathematica and SageMath.
+   with rich REPL / Jupyter / MathML / plotting ergonomics and interactive
+   automatic coercion. Counterparts outside Rune: Wolfram Mathematica and
+   SageMath.
+
+## Global Layer 1 Mathematical Conventions
+
+To keep Rune's Layer 1 ecosystem completely uniform across PARI, Magma, GAP,
+Singular, FLINT, and future SageMath-class ports (zero split-brain between
+column-oriented and row-oriented libraries), Layer 1 adopts the **Magma / GAP
+row-vector and right-action algebraic conventions globally** (refactored
+uniformly in Magma Pillar 0, with `lib/compat/pari` cleanly adapting back to
+PARI/GP conventions and `pariconf` proving zero regressions):
+
+- **Permutations (`Perm`):** 1-based points `{1, ..., n}` with **right-action
+  multiplication** `i^(p * q) = (i^p)^q = q(p(i))` (`compose (p, q)`),
+  conjugation `g^-1 * p * g`, and commutator `p^-1 * q^-1 * p * q` (with
+  explicit `composeLeft` retained for PARI compatibility).
+- **Matrices & Subspaces (`IntMat`, `RatMat`, `MatCtx`, `SparseExactCore`):**
+  SML-native **0-based** indexing `(row, col)` with **row-vector** action
+  `v * A`: `hnf` is **row** Hermite Normal Form (`T * A = H`), `snf` /
+  `elementaryDivisors` are in **ascending** divisibility order
+  `d_1 | d_2 | ... | d_k` (followed by zeros in `snf`), `ker` / `kerInt` is
+  the **left** kernel `{v : v * A = 0}` as rows, `image` is the **row space**,
+  and `solveOpt` solves `X * A = B` (with explicit `colHnf`, `rightKer`,
+  `colSpace`, `solveRightOpt` helpers available where column orientation is
+  needed).
+- **Lattices (`Lattice`):** **Row-basis** vectors (`G = B * B^T`, reduction
+  `T * B` and `T * G * T^T`, norm `v * G * v^T`, automorphisms
+  `U * G * U^T = G`).
+- **Abelian Groups (`AbelianGroup`):** Finitely generated abelian groups
+  $\mathbb{Z}^r \oplus \bigoplus \mathbb{Z}/d_i\mathbb{Z}$ with explicit
+  `freeRank : int` and **ascending** torsion invariants `1 < d_1 | ... | d_k`.
+- **Finite Fields (`FiniteField`):** **Conway polynomials** by default
+  (built-in table + `MathTables.conwayHook`, deterministic fallback outside
+  table) so subfield embeddings form a canonical compatible lattice (`initSparse`
+  retained for explicit PARI `ffinit` compatibility).
 
 ## Standing Engineering Principles
 
-- **Dual-Layer SML '97 Algebraic API:** Combine zero-overhead monomorphic
-  structures (`IntPoly`, `RatPoly`, `IntMat`, `RatMat`) and static SML functors
-  (`RING`..`VALUED_FIELD`, `PolyFn`, `MatrixFn`, `GroebnerFn`) with first-class
-  immutable runtime domain dictionaries (`'a RingCtx.ring_ctx`, `'a field_ctx`,
-  inspired by FLINT 3's `gr_ctx`) so dynamic domains ($\mathbb{Z}/n\mathbb{Z}$,
-  $\mathbb{F}_{p^n}$, $\mathbb{Q}_p$, $K = \mathbb{Q}(\alpha)$, $L/K$) compose
-  uniformly across arbitrary algebraic towers without dynamic-tag pollution.
+- **Dual-Layer SML '97 Algebraic API + First-Class Morphisms:** Combine
+  zero-overhead monomorphic structures (`IntPoly`, `RatPoly`, `IntMat`, `RatMat`)
+  and static SML functors (`RING`..`VALUED_FIELD`, `PolyFn`, `MatFn`,
+  `GroebnerFn`) with first-class immutable runtime domain dictionaries
+  (`RingCtx` v2: rings, domains, UFDs, PIDs, Dedekind domains, fields, groups,
+  modules, algebras + `ring_caps` probes) and first-class morphisms (`MathMap`).
+  Conversions in Layer 1 are **strictly explicit**; automatic coercion belongs
+  solely to `lib/compat/magma` (`MagmaVal`), Layer 2 (`lib/symbolic`), and
+  Layer 3 (`src/rsym`).
+- **Strict Zero-`ref` Immutability in Layer 1:** Every Layer 1 `lib/math/*`
+  domain type is purely immutable with zero hidden mutable caches. Expensive
+  derived invariants (BSGS chains, reduced Groebner bases, maximal orders,
+  Riemann-Roch bases, character tables, dynamic algebraic closure splits) are
+  explicit immutable enriched handles or returned witnesses (`with*`
+  constructors / state-threading). Any stateful convenience caching lives
+  solely in `lib/compat/*` or Layer 3 `src/rsym`.
 - **Continuous Refactoring & Zero Duplication:** Whenever porting a new
   mathematical domain, refactor shared abstractions across `lib/math/*` and
-  `lib/logic` so the ecosystem stays uniform with minimal duplication. Rune is
-  a research language with no external users; backwards compatibility never
+  adjacent libraries (`lib/sparse/exact`, `lib/logic/rewrite`, `lib/graph`,
+  `lib/simplex`) so the ecosystem stays uniform with minimal duplication. Rune
+  is a research language with no external users; backwards compatibility never
   overrides clean architecture.
-- **Explicit Precision, Rigor & Proof Provenance:** Never hide numerical
-  precision or proof assumptions in mutable globals. Arbitrary-precision
-  routines take explicit `prec : int` (bits), default to certified
-  `RealBall.t`/`ComplexBall.t` enclosures, honestly distinguish `Certified` vs
-  `Heuristic` numerical methods, and record `Proven | Probable` and
-  `Unconditional | AssumedGRH` explicitly in result types.
-- **Isolated Compatibility Facades (`lib/compat/*`):** Shallow compatibility
-  inventories (such as `lib/compat/pari` and `lib/compat/pari/plot`) may wrap
-  Layer 1 libraries for completeness tracking and 1-to-1 differential oracle
-  testing, but **no library under `lib/` may ever depend on `lib/compat/*`**
-  (enforced mechanically in `bin/rune-doc-check` / CI).
-- **Multi-Oracle Correctness Verification:** Every ported library is tested
-  against multiple independent live reference oracles (PARI/GP 2.19.1, FLINT
-  3.0.1 / Arb / Calcium, SymPy, `mpmath`, `gmpy2`, SciPy, published LMFDB /
-  Cremona / DLMF fixtures) plus independent mathematical self-verifiers
-  (primality certificates, unimodular decompositions, functional equations,
-  Hecke/pairing identities).
+- **Explicit Precision, Determinism, Rigor & Semi-Decidability:** Never hide
+  numerical precision, RNG state, or proof assumptions in mutable globals.
+  - Arbitrary-precision routines take explicit `prec : int` (bits), default to
+    certified `RealBall.t`/`ComplexBall.t` enclosures, and tag `Certified` vs
+    `Heuristic`.
+  - Randomized algebraic algorithms (Schreier-Sims, Product Replacement,
+    MeatAxe, Composition Tree, Wiedemann, Cantor-Zassenhaus) take explicit
+    `Random.gen`, default to `LasVegas` (verified exact, `Proven`), and offer
+    opt-in `MonteCarlo {errorBound}` tagged `Probable`.
+  - Semi-decidable procedures (Todd-Coxeter coset enumeration, Knuth-Bendix
+    completion, higher descent, integral points) return explicit
+    `('a, 'p) MathError.decision = Decided of 'a | Undetermined of {reason, partial}`
+    bounded by `MathBudget.t` + domain-specific budgets (keeping `MathBudget.t`'s
+    7-field record stable).
+  - Primality, factoring, and class groups record `Proven | Probable` and
+    `Unconditional | AssumedGRH` explicitly in result types.
+- **Per-Vendor Isolated Compatibility Facades (`lib/compat/*`):** Shallow
+  compatibility inventories (`lib/compat/pari*`, `lib/compat/magma/*`) wrap
+  Layer 1 libraries for completeness tracking and differential oracle testing.
+  **No library under `lib/` outside `lib/compat/*` may depend on `lib/compat/*`,
+  and `lib/compat/<vendor>/*` may depend only on `compat/<vendor>` or
+  `compat/<vendor>/*`** (enforced mechanically by `docs-compat-isolation` in
+  `bin/rune-doc-check` / CI).
+- **Offline-First Multi-Oracle Correctness Verification:** Every ported library
+  is tested against local installed independent reference oracles (PARI/GP
+  2.19.1, FLINT 3 / Arb / Calcium, GAP 4.12, Singular 4.3, Normaliz, Polymake,
+  nauty/bliss, SymPy, `mpmath`, `gmpy2`, SciPy, NetworkX, Z3, published LMFDB /
+  Cremona / DLMF fixtures) plus independent mathematical self-verifiers,
+  supplemented for Magma-unique domains by a strictly sequential, throttled,
+  cache-backed `https://magma-maths.org/calc/` golden-vector recorder
+  committing deterministic offline fixtures.
 - **First-Class External Cross-References (`Equivalents:`):** Every `lib/math/*`
-  signature and member documents its external counterparts (PARI/GP, FLINT/Arb,
-  SageMath, Mathematica, Magma, SymPy) using `runedoc`'s checked `Equivalents:`
-  reserved paragraph so generated documentation renders structured cross-system
-  mappings automatically.
+  signature and member documents its external counterparts (PARI/GP, Magma,
+  FLINT/Arb, GAP, Singular, SageMath, Mathematica, SymPy) using `runedoc`'s
+  checked `Equivalents:` reserved paragraph.
 
 ## Roadmaps
 
-- [pari.md](pari.md) -- Full roadmap porting PARI/GP 2.19.1 into `lib/math/*`,
-  `lib/compat/pari`, and `lib/compat/pari/plot` (`M0`-`M34`).
+- [pari.md](pari.md) -- Completed roadmap porting PARI/GP 2.19.1 into
+  `lib/math/*`, `lib/compat/pari`, and `lib/compat/pari/plot` (`M0`-`M34`,
+  done 2026-12-21).
+- [magma.md](magma.md) -- Master umbrella roadmap porting Magma V2.30 (all 173
+  Handbook chapters across 23 Parts: 156 mathematical chapters in scope, 17
+  language/aggregate chapters mapped cleanly to SML '97 / `MathMap`) via
+  Pillar 0 (foundations & refactoring) and nine domain pillar sub-roadmaps
+  under [docs/plans/math/magma/](magma/).

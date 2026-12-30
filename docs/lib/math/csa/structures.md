@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Associative &amp; Central Simple Algebras](README.md)
+[Central Simple Algebras](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -14,8 +14,8 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`AssocAlg`](str/AssocAlg.md) | :> | [`ASSOC_ALG`](sig/ASSOC_ALG.md) |  |  | [lib/math/csa/assoc\_alg.sml](../../../../lib/math/csa/assoc_alg.sml) |
 | [`CsAlg`](str/CsAlg.md) | :> | [`CS_ALG`](sig/CS_ALG.md) |  |  | [lib/math/csa/cs\_alg.sml](../../../../lib/math/csa/cs_alg.sml) |
+| [`QuatAlg`](str/QuatAlg.md) | :> | [`QUAT_ALG`](sig/QUAT_ALG.md) |  |  | [lib/math/csa/quat\_alg.sml](../../../../lib/math/csa/quat_alg.sml) |
 
 ---
 

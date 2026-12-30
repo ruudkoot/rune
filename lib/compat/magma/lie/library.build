@@ -1,0 +1,43 @@
+(* Typed Magma V2.30 Lie Theory and Reductive Groups compatibility facade
+   (`lib/compat/magma/lie`) covering all 12 Lie and reductive-group chapters
+   (`H76` and `H104`-`H114`), strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/lie.md, P3.M6). *)
+requires random rational math/algebra math/poly math/linalg math/group math/rep math/lie end
+exports (signature MAGMA_LIE, structure MagmaLie,
+         signature MAGMA_CARTAN, structure MagmaCartan,
+         signature MAGMA_ROOT_SYS, structure MagmaRootSys,
+         signature MAGMA_ROOT_DTM, structure MagmaRootDtm,
+         signature MAGMA_GRP_COX, structure MagmaGrpCox,
+         signature MAGMA_GRP_RFL, structure MagmaGrpRfl,
+         signature MAGMA_ALG_LIE, structure MagmaAlgLie,
+         signature MAGMA_ALG_LIE_KM, structure MagmaAlgLieKM,
+         signature MAGMA_ALG_QEA, structure MagmaAlgQEA,
+         signature MAGMA_GRP_LIE, structure MagmaGrpLie,
+         signature MAGMA_GRP_RED, structure MagmaGrpRed,
+         signature MAGMA_LIE_REPS, structure MagmaLieReps)
+annotate "demand" in
+  magma_cartan_sig.sml
+  magma_cartan.sml
+  magma_root_sys_sig.sml
+  magma_root_sys.sml
+  magma_root_dtm_sig.sml
+  magma_root_dtm.sml
+  magma_grp_cox_sig.sml
+  magma_grp_cox.sml
+  magma_grp_rfl_sig.sml
+  magma_grp_rfl.sml
+  magma_alg_lie_sig.sml
+  magma_alg_lie.sml
+  magma_alg_lie_km_sig.sml
+  magma_alg_lie_km.sml
+  magma_alg_qea_sig.sml
+  magma_alg_qea.sml
+  magma_grp_lie_sig.sml
+  magma_grp_lie.sml
+  magma_grp_red_sig.sml
+  magma_grp_red.sml
+  magma_lie_reps_sig.sml
+  magma_lie_reps.sml
+  magma_lie_sig.sml
+  magma_lie.sml
+end

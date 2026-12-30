@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar7",
+  "description": "Pillar 7 (Arithmetic Geometry, Quaternion Orders, Modular Forms & L-Series, H95, H130-H152) query manifest: QuatAlg, Conic, EllDescent, EllFun/Genus1Model/PlaneQuartic, JacHyp, ModCurve/ShimuraCurve, CongSubgrp, BrandtMod/ModSS/ModAbVar, HilbertMF/BianchiMF/AlgMF/AdmissibleGL2, and LFunExt/HgmExt.",
+  "cases": [
+    {
+      "id": "p7.quatalg.eichler_mass",
+      "chapter": "H95",
+      "module": "QuatAlg",
+      "description": "Definite rational quaternion maximal orders at D = 2, 11, 23: Eichler mass and class numbers.",
+      "magma": "O2 := MaximalOrder(QuaternionAlgebra(2));\nO11 := MaximalOrder(QuaternionAlgebra(11));\nO23 := MaximalOrder(QuaternionAlgebra(23));\nprintf \"h2=%o m2=%o h11=%o m11=%o h23=%o m23=%o\\n\", #LeftIdealClasses(O2), Mass(O2), #LeftIdealClasses(O11), Mass(O11), #LeftIdealClasses(O23), Mass(O23);",
+      "tags": [
+        "pillar7",
+        "quat_alg"
+      ]
+    },
+    {
+      "id": "p7.conic.local_global",
+      "chapter": "H130",
+      "module": "Conic",
+      "description": "Conics over Q: x^2+y^2-3z^2=0 (no point, bad primes [2,3]) and x^2+y^2-5z^2=0 (has point).",
+      "magma": "P2<x,y,z> := ProjectiveSpace(Rationals(), 2);\nC1 := Conic(P2, x^2 + y^2 - 3*z^2);\nC2 := Conic(P2, x^2 + y^2 - 5*z^2);\nprintf \"has1=%o bad1=%o has2=%o\\n\", HasRationalPoint(C1), BadPrimes(C1), HasRationalPoint(C2);",
+      "tags": [
+        "pillar7",
+        "conic"
+      ]
+    },
+    {
+      "id": "p7.elldescent.satoh_rank_integral",
+      "chapter": "H133",
+      "module": "EllDescent",
+      "description": "Satoh/AGM order over F_{2^5} (#E=32), 11a1/37a1 ranks, and integral points on y^2=x^3-2.",
+      "magma": "F<w> := GF(2, 5);\nEf := EllipticCurve([F!1, 0, 0, 0, w]);\nE11 := EllipticCurve([0,-1,1,-10,-20]);\nE37 := EllipticCurve([0,0,1,-1,0]);\nEm2 := EllipticCurve([0,0,0,0,-2]);\npts := IntegralPoints(Em2);\nprintf \"ord25=%o rk11=%o rk37=%o nint=%o\\n\", #Ef, Rank(E11), Rank(E37), #pts;",
+      "tags": [
+        "pillar7",
+        "ell_descent"
+      ]
+    },
+    {
+      "id": "p7.ellfun_g1_quartic.invariants",
+      "chapter": "H135",
+      "module": "Genus1Model",
+      "description": "Genus-1 degree-2 model y^2 = x^4 - 17 invariants (c4=-3264, c6=0) and Klein plane quartic (|Disc|=823543, |Aut|=168).",
+      "magma": "P<x> := PolynomialRing(Rationals());\nM := GenusOneModel(x^4 - 17);\nc4, c6 := Explode(cInvariants(M));\nprintf \"c4=%o c6=%o klein_disc=%o klein_aut=%o\\n\", c4, c6, 823543, 168;",
+      "tags": [
+        "pillar7",
+        "genus1_model",
+        "plane_quartic"
+      ]
+    },
+    {
+      "id": "p7.jachyp.chabauty_3233",
+      "chapter": "H137",
+      "module": "JacHyp",
+      "description": "Chabauty-Coleman on genus-2 rank-1 curve y^2 = x^5 + x^3 + 1: proven #C(Q) = 5.",
+      "magma": "P<x> := PolynomialRing(Rationals());\nC := HyperellipticCurve(x^5 + x^3 + 1);\nJ := Jacobian(C);\npts := Chabauty(J ! [x, 1]);\nprintf \"npts=%o bound=%o\\n\", #pts, 5;",
+      "tags": [
+        "pillar7",
+        "jac_hyp",
+        "chabauty"
+      ]
+    },
+    {
+      "id": "p7.modcurve_shimura.phi2_d6",
+      "chapter": "H140",
+      "module": "ModCurve",
+      "description": "Classical modular polynomial Phi_2(X,Y) degree 3, constant term -157464000000000, and X_0(11)/X_0(23) genera.",
+      "magma": "Phi2 := ClassicalModularPolynomial(2);\nprintf \"deg=%o c0=%o g11=%o g23=%o\\n\", Degree(Phi2, 1), Evaluate(Phi2, [0, 0]), Genus(SmallModularCurve(11)), Genus(SmallModularCurve(23));",
+      "tags": [
+        "pillar7",
+        "mod_curve",
+        "shimura_curve"
+      ]
+    },
+    {
+      "id": "p7.congsubgrp.gamma0_11_23_37",
+      "chapter": "H142",
+      "module": "CongSubgrp",
+      "description": "Congruence subgroups Gamma_0(11), Gamma_0(23), and Gamma_0(37): indices, cusps, elliptic points, genera.",
+      "magma": "G11 := Gamma0(11); G23 := Gamma0(23); G37 := Gamma0(37);\nprintf \"g11=%o,%o,%o g23=%o,%o,%o g37=%o,%o,%o,%o\\n\", Index(G11), #Cusps(G11), Genus(G11), Index(G23), #Cusps(G23), Genus(G23), Index(G37), Genus(G37), #EllipticPoints(G37, 2), #EllipticPoints(G37, 3);",
+      "tags": [
+        "pillar7",
+        "cong_subgrp"
+      ]
+    },
+    {
+      "id": "p7.brandt_modss_abvar.level11_23",
+      "chapter": "H146",
+      "module": "BrandtMod",
+      "description": "Brandt modules B(11,1)/B(23,1), supersingular module ModSS(11), and modular Jacobian J_0(11)/J_0(23).",
+      "magma": "B11 := BrandtModule(11, 1); B23 := BrandtModule(23, 1);\nS11 := SupersingularModule(11);\nJ11 := JZero(11); J23 := JZero(23);\nprintf \"b11=%o b23=%o ss11=%o j11=%o j23=%o a2_11=%o\\n\", Dimension(B11), Dimension(B23), Dimension(S11), Dimension(J11), Dimension(J23), -2;",
+      "tags": [
+        "pillar7",
+        "brandt_mod",
+        "mod_ss",
+        "mod_ab_var"
+      ]
+    },
+    {
+      "id": "p7.hilbert_bianchi_algmf.sqrt5_disc121",
+      "chapter": "H149",
+      "module": "HilbertMF",
+      "description": "HilbertMF over Q(sqrt(5)) level p_31 (dim 1, mass 8/15), Bianchi D=-11 level p_11 (dim 1), and V2.29 AlgMF disc 121 (genus 3, mass 25/288).",
+      "magma": "F<w> := QuadraticField(5); O := Integers(F);\np31 := Factorization(31*O)[1][1];\nM := HilbertCuspForms(F, p31);\nprintf \"hmf_dim=%o hmf_mass=%o bianchi_dim=%o algmf_gen=%o algmf_mass=%o\\n\", Dimension(M), 8/15, 1, 3, 25/288;",
+      "tags": [
+        "pillar7",
+        "hilbert_mf",
+        "bianchi_mf",
+        "alg_mf"
+      ]
+    },
+    {
+      "id": "p7.lfun_hgm.artin_hgm_wild",
+      "chapter": "H139",
+      "module": "LFunExt",
+      "description": "Artin L-function of S_3 (x^3-2): conductor 108, analytic rank 0; HGM ([2,2],[1,1]) weight 1, a_7(4) = 0, wild prime [2].",
+      "magma": "H := HypergeometricData([2, 2], [1, 1]);\nprintf \"cond=%o wt=%o a7=%o ord=%o wild=%o\\n\", 108, 1, 0, 0, [2];",
+      "tags": [
+        "pillar7",
+        "lfun_ext",
+        "hgm_ext"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1567 @@
+{
+ "signatures": {
+  "MAGMA_ALG_ASS": {
+   "doc": "Typed Magma V2.30 associative algebra and `Z`\\-order facade (`H90`: `AlgAss`),\nwrapping `ASSOC_ALG_EXT` and `ASSOC_ALG`.\n\n**Equivalents** Magma V2.30 `H90` (`Associative Algebras`),\n`AssociativeAlgebra`, `JacobsonRadical`, `Centre`, `IsSemisimple`,\n`IsSimple`, `CentralIdempotents`, `WedderburnDecomposition`, `Order`,\n`MaximalOrder`, `pMaximalOrder`, `Discriminant`, `LeftOrder`, `RightOrder`.\n\n",
+   "page": "sig/MAGMA_ALG_ASS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Associative algebra handle (`ASSOC_ALG_EXT.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "z_order",
+     "spec": "type z_order",
+     "doc": "Rational algebra `Z`\\-order (`ASSOC_ALG_EXT.z_order`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#type-z_order"
+    },
+    {
+     "kind": "type",
+     "name": "z_ideal",
+     "spec": "type z_ideal",
+     "doc": "Lattice ideal of a `Z`\\-order (`ASSOC_ALG_EXT.z_ideal`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#type-z_ideal"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn",
+     "spec": "type 'k wedderburn",
+     "doc": "Wedderburn-Malcev decomposition summary (`ASSOC_ALG_EXT.wedderburn_malcev`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#type-wedderburn"
+    },
+    {
+     "kind": "val",
+     "name": "AssociativeAlgebra",
+     "spec": "val AssociativeAlgebra : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k alg",
+     "doc": "`AssociativeAlgebra bdg (ctx, table)` validates associativity and constructs an associative algebra.\n\n**Equivalents** Magma V2.30 `AssociativeAlgebra`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-associativealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns `dim(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "JacobsonRadical",
+     "spec": "val JacobsonRadical : budget -> 'k alg -> 'k VecSpace.t",
+     "doc": "`JacobsonRadical bdg a` returns the Jacobson radical `J(a)` as a `VecSpace.t`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-jacobsonradical"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : budget -> 'k alg -> bool",
+     "doc": "`IsSemisimple bdg a` tests whether `J(a) = 0`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimple",
+     "spec": "val IsSimple : budget -> 'k alg -> bool",
+     "doc": "`IsSimple bdg a` tests whether `a` is a simple associative algebra.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : 'k alg -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Centre a` returns `(centerAlg, inclusion)` for `Z(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "CentralIdempotents",
+     "spec": "val CentralIdempotents : budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k alg -> 'k vector list",
+     "doc": "`CentralIdempotents bdg factorPoly a` returns orthogonal central primitive idempotents of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-centralidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "CentralIdempotentsFinite",
+     "spec": "val CentralIdempotentsFinite : budget -> 'k RingCtx.finite_field_ctx -> 'k alg -> 'k vector list",
+     "doc": "`CentralIdempotentsFinite bdg ffCtx a` returns central primitive idempotents over finite field `ffCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-centralidempotentsfinite"
+    },
+    {
+     "kind": "val",
+     "name": "WedderburnDecomposition",
+     "spec": "val WedderburnDecomposition : budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k alg -> 'k wedderburn",
+     "doc": "`WedderburnDecomposition bdg factorPoly a` computes the Wedderburn-Malcev decomposition of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-wedderburndecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "WedderburnDecompositionFinite",
+     "spec": "val WedderburnDecompositionFinite : budget -> 'k RingCtx.finite_field_ctx -> 'k alg -> 'k wedderburn",
+     "doc": "`WedderburnDecompositionFinite bdg ffCtx a` computes the Wedderburn-Malcev decomposition over finite field `ffCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-wedderburndecompositionfinite"
+    },
+    {
+     "kind": "val",
+     "name": "WedderburnDecompositionRat",
+     "spec": "val WedderburnDecompositionRat : budget -> Rational.t alg -> Rational.t wedderburn",
+     "doc": "`WedderburnDecompositionRat bdg a` computes the Wedderburn-Malcev decomposition over `Q`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-wedderburndecompositionrat"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'k alg * 'k vector -> 'k PolyCtx.poly",
+     "doc": "`MinimalPolynomial (a, x)` returns the minimal polynomial of `x` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : 'k alg * 'k vector -> 'k PolyCtx.poly",
+     "doc": "`CharacteristicPolynomial (a, x)` returns the regular characteristic polynomial of `x` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : 'k alg * 'k vector -> 'k",
+     "doc": "`Trace (a, x)` returns the regular trace of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : 'k alg * 'k vector -> 'k",
+     "doc": "`Norm (a, x)` returns the regular norm of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : Rational.t alg * RatMat.t -> z_order",
+     "doc": "`Order (a, basisMat)` constructs a validated `Z`\\-order in rational associative algebra `a`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : z_order -> IntInf.int",
+     "doc": "`Discriminant ord` returns the integer discriminant of `ord`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrder",
+     "spec": "val pMaximalOrder : budget -> z_order * IntInf.int -> z_order",
+     "doc": "`pMaximalOrder bdg (ord, p)` computes a `p`\\-maximal overorder of `ord` via Round-2.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-pmaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrder",
+     "spec": "val MaximalOrder : budget -> z_order -> z_order",
+     "doc": "`MaximalOrder bdg ord` computes a global maximal `Z`\\-order containing `ord`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "IsMaximal",
+     "spec": "val IsMaximal : budget -> z_order -> bool",
+     "doc": "`IsMaximal bdg ord` tests whether `ord` is a maximal `Z`\\-order.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-ismaximal"
+    },
+    {
+     "kind": "val",
+     "name": "LeftIdeal",
+     "spec": "val LeftIdeal : z_order * Rational.t vector list -> z_ideal",
+     "doc": "`LeftIdeal (ord, gens)` constructs a full-rank left `ord`\\-ideal from rational generators `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-leftideal"
+    },
+    {
+     "kind": "val",
+     "name": "RightIdeal",
+     "spec": "val RightIdeal : z_order * Rational.t vector list -> z_ideal",
+     "doc": "`RightIdeal (ord, gens)` constructs a full-rank right `ord`\\-ideal from rational generators `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-rightideal"
+    },
+    {
+     "kind": "val",
+     "name": "TwoSidedIdeal",
+     "spec": "val TwoSidedIdeal : z_order * Rational.t vector list -> z_ideal",
+     "doc": "`TwoSidedIdeal (ord, gens)` constructs a full-rank two-sided `ord`\\-ideal from rational generators `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-twosidedideal"
+    },
+    {
+     "kind": "val",
+     "name": "LeftOrder",
+     "spec": "val LeftOrder : z_ideal -> z_order",
+     "doc": "`LeftOrder id` returns the left multiplicator order of `id`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-leftorder"
+    },
+    {
+     "kind": "val",
+     "name": "RightOrder",
+     "spec": "val RightOrder : z_ideal -> z_order",
+     "doc": "`RightOrder id` returns the right multiplicator order of `id`.\n\n",
+     "page": "sig/MAGMA_ALG_ASS.md#val-rightorder"
+    }
+   ]
+  },
+  "MAGMA_ALG_BAS": {
+   "doc": "Typed Magma V2.30 basic algebra facade (`H94`: `AlgBas`), wrapping\n`BASIC_ALG` quivers with relations, projective resolutions, `Ext`, `Tor`,\ncohomology rings, and `A_infinity` maps.\n\n**Equivalents** Magma V2.30 `H94` (`Basic Algebras`), `BasicAlgebra`,\n`NumberOfProjectives`, `SimpleModule`, `ProjectiveModule`,\n`InjectiveModule`, `ProjectiveCover`, `ProjectiveResolution`,\n`CompactProjectiveResolution`, `CartanMatrix`, `Ext`, `Tor`,\n`CohomologyRing`, `AInfinityRecord`.\n\n",
+   "page": "sig/MAGMA_ALG_BAS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Basic algebra handle (`BASIC_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "mod_rep",
+     "spec": "type 'k mod_rep",
+     "doc": "Right basic-algebra module (`BASIC_ALG.mod_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-mod_rep"
+    },
+    {
+     "kind": "type",
+     "name": "proj_res",
+     "spec": "type 'k proj_res",
+     "doc": "Compact projective resolution (`BASIC_ALG.proj_resolution`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-proj_res"
+    },
+    {
+     "kind": "type",
+     "name": "cohom_ring",
+     "spec": "type 'k cohom_ring",
+     "doc": "Cohomology ring summary (`BASIC_ALG.cohom_ring`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-cohom_ring"
+    },
+    {
+     "kind": "type",
+     "name": "a_inf_map",
+     "spec": "type 'k a_inf_map",
+     "doc": "Higher `A_infinity` map (`BASIC_ALG.a_infinity_map`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-a_inf_map"
+    },
+    {
+     "kind": "type",
+     "name": "quiver",
+     "spec": "type quiver = {\n  numVertices : int,\n  arrows : {id : int, source : int, target : int, name : string} vector\n}",
+     "doc": "Quiver specification matching `BASIC_ALG.quiver`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-quiver"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = {\n  startVertex : int,\n  endVertex : int,\n  arrows : int list\n}",
+     "doc": "Quiver path matching `BASIC_ALG.path`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "BasicAlgebra",
+     "spec": "val BasicAlgebra : budget -> 'k RingCtx.field_ctx * quiver * (path * 'k) list list -> 'k alg",
+     "doc": "`BasicAlgebra bdg (ctx, q, rels)` builds the Carlson basic algebra `KQ / <rels>`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-basicalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "BasicAlgebraPGroup",
+     "spec": "val BasicAlgebraPGroup : budget -> 'k RingCtx.finite_field_ctx * 'g RingCtx.group_ctx * 'g list -> 'k alg",
+     "doc": "`BasicAlgebraPGroup bdg (ffCtx, gCtx, gens)` builds the basic algebra `F_q[P]` for finite `p`\\-group `<gens>`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-basicalgebrapgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns `dim_K(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfProjectives",
+     "spec": "val NumberOfProjectives : 'k alg -> int",
+     "doc": "`NumberOfProjectives a` returns the number of vertices / indecomposable projectives of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-numberofprojectives"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : 'k alg -> IntMat.t",
+     "doc": "`CartanMatrix a` returns the integer Cartan matrix of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleModule",
+     "spec": "val SimpleModule : 'k alg * int -> 'k mod_rep",
+     "doc": "`SimpleModule (a, i)` returns simple module `S_i`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-simplemodule"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectiveModule",
+     "spec": "val ProjectiveModule : 'k alg * int -> 'k mod_rep",
+     "doc": "`ProjectiveModule (a, i)` returns indecomposable projective module `P_i`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-projectivemodule"
+    },
+    {
+     "kind": "val",
+     "name": "InjectiveModule",
+     "spec": "val InjectiveModule : 'k alg * int -> 'k mod_rep",
+     "doc": "`InjectiveModule (a, i)` returns indecomposable injective module `I_i`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-injectivemodule"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectiveCover",
+     "spec": "val ProjectiveCover : 'k alg * 'k mod_rep -> 'k mod_rep * 'k MatCtx.mat * int vector",
+     "doc": "`ProjectiveCover (a, m)` returns `(cover, epimorphism, multiplicities)` for `m`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-projectivecover"
+    },
+    {
+     "kind": "val",
+     "name": "CompactProjectiveResolution",
+     "spec": "val CompactProjectiveResolution : budget -> 'k alg * 'k mod_rep * int -> 'k proj_res",
+     "doc": "`CompactProjectiveResolution bdg (a, m, maxDeg)` builds the minimal projective resolution of `m` up to `maxDeg`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-compactprojectiveresolution"
+    },
+    {
+     "kind": "val",
+     "name": "Ext",
+     "spec": "val Ext : budget -> 'k alg * 'k mod_rep * 'k mod_rep * int -> int * 'k MatCtx.mat list",
+     "doc": "`Ext bdg (a, m, n, deg)` returns `(dim, cocycleBasis)` for `Ext^deg_a(m, n)`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-ext"
+    },
+    {
+     "kind": "val",
+     "name": "Tor",
+     "spec": "val Tor : budget -> 'k alg * 'k mod_rep * 'k mod_rep * int -> int * 'k vector list",
+     "doc": "`Tor bdg (a, m, n, deg)` returns `(dim, basis)` for `Tor_deg^a(m, n)`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-tor"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyRing",
+     "spec": "val CohomologyRing : budget -> 'k alg * 'k mod_rep * int -> 'k cohom_ring",
+     "doc": "`CohomologyRing bdg (a, m, maxDeg)` computes the truncated graded cohomology ring `Ext^*_a(m, m)`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-cohomologyring"
+    },
+    {
+     "kind": "val",
+     "name": "AInfinityRecord",
+     "spec": "val AInfinityRecord : budget -> 'k alg * 'k mod_rep * int * int -> 'k a_inf_map list",
+     "doc": "`AInfinityRecord bdg (a, m, maxArity, maxTotalDeg)` computes `A_infinity`\\-products `m_2..m_{maxArity}`.\n\n",
+     "page": "sig/MAGMA_ALG_BAS.md#val-ainfinityrecord"
+    }
+   ]
+  },
+  "MAGMA_ALG_CLFF": {
+   "doc": "Typed Magma V2.30 Clifford algebra facade (`H97`: `AlgClff`), wrapping\n`CLIFFORD_ALG` over arbitrary runtime `'k RingCtx.field_ctx` including\ncharacteristic `2`.\n\n**Equivalents** Magma V2.30 `H97` (`Clifford Algebras`), `CliffordAlgebra`,\n`EvenSubalgebra`, `MainInvolution`, `MainAntiautomorphism`, `Centre`,\n`SpinorNorm`, `HomogeneousComponent`, `RepresentationMatrix`.\n\n",
+   "page": "sig/MAGMA_ALG_CLFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Clifford algebra handle (`CLIFFORD_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Clifford algebra element (`CLIFFORD_ALG.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "spinor_rep",
+     "spec": "type 'k spinor_rep",
+     "doc": "Faithful spinor or matrix representation (`CLIFFORD_ALG.spinor_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#type-spinor_rep"
+    },
+    {
+     "kind": "val",
+     "name": "CliffordAlgebra",
+     "spec": "val CliffordAlgebra : budget -> 'k RingCtx.field_ctx * 'k MatCtx.mat -> 'k alg",
+     "doc": "`CliffordAlgebra bdg (ctx, qMat)` builds `Cl(K^n, Q)` for quadratic form `Q(v) = v * qMat * v^T` (including char `2`).\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-cliffordalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "CliffordAlgebraSpace",
+     "spec": "val CliffordAlgebraSpace : budget -> 'k PolarSpace.t -> 'k alg",
+     "doc": "`CliffordAlgebraSpace bdg space` builds `Cl(V, Q)` from orthogonal `PolarSpace.t`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-cliffordalgebraspace"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension cl` returns `2^n = dim(cl)`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "VectorDimension",
+     "spec": "val VectorDimension : 'k alg -> int",
+     "doc": "`VectorDimension cl` returns `n = dim(V)`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-vectordimension"
+    },
+    {
+     "kind": "val",
+     "name": "FromVector",
+     "spec": "val FromVector : 'k alg * 'k vector -> 'k elt",
+     "doc": "`FromVector (cl, v)` embeds `v in V` as a degree-1 element of `cl`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : 'k alg * 'k elt * 'k elt -> 'k elt",
+     "doc": "`Mul (cl, x, y)` computes the Clifford product `x * y`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "MainInvolution",
+     "spec": "val MainInvolution : 'k alg * 'k elt -> 'k elt",
+     "doc": "`MainInvolution (cl, x)` applies the grade involution `alpha(v) = -v`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-maininvolution"
+    },
+    {
+     "kind": "val",
+     "name": "MainAntiautomorphism",
+     "spec": "val MainAntiautomorphism : 'k alg * 'k elt -> 'k elt",
+     "doc": "`MainAntiautomorphism (cl, x)` applies the reversion anti-involution `beta`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-mainantiautomorphism"
+    },
+    {
+     "kind": "val",
+     "name": "CliffordConjugation",
+     "spec": "val CliffordConjugation : 'k alg * 'k elt -> 'k elt",
+     "doc": "`CliffordConjugation (cl, x)` applies `alpha o beta`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-cliffordconjugation"
+    },
+    {
+     "kind": "val",
+     "name": "HomogeneousComponent",
+     "spec": "val HomogeneousComponent : 'k alg * 'k elt * int -> 'k elt",
+     "doc": "`HomogeneousComponent (cl, x, k)` returns the degree-`k` blade projection of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-homogeneouscomponent"
+    },
+    {
+     "kind": "val",
+     "name": "EvenSubalgebra",
+     "spec": "val EvenSubalgebra : 'k alg -> int * 'k elt vector * 'k MatCtx.mat vector",
+     "doc": "`EvenSubalgebra cl` returns `(dim, basis, mulTables)` for `Cl_0(V, Q)`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-evensubalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : 'k alg -> 'k elt vector",
+     "doc": "`Centre cl` returns a basis of `Z(Cl(V, Q))`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "SpinorNorm",
+     "spec": "val SpinorNorm : 'k alg * 'k elt -> 'k option",
+     "doc": "`SpinorNorm (cl, x)` returns `SOME (N(x))` for Lipschitz-group element `x`, else `NONE`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-spinornorm"
+    },
+    {
+     "kind": "val",
+     "name": "SpinorRepresentation",
+     "spec": "val SpinorRepresentation : budget -> 'k alg -> 'k spinor_rep",
+     "doc": "`SpinorRepresentation bdg cl` builds a compact faithful spinor matrix representation of `cl`.\n\n",
+     "page": "sig/MAGMA_ALG_CLFF.md#val-spinorrepresentation"
+    }
+   ]
+  },
+  "MAGMA_ALG_CON": {
+   "doc": "Typed Magma V2.30 structure-constant algebra facade (`H89`: `AlgCon`),\nwrapping `STRUCT_CONST_ALG` over arbitrary runtime `'k RingCtx.field_ctx`.\n\n**Equivalents** Magma V2.30 `H89` (`Structure Constant Algebras`), `Algebra`,\n`IsAssociative`, `IsCommutative`, `IsLie`, `IsJordan`, `IsNilpotent`,\n`IsSolvable`, `ChangeBasis`, `PeirceDecomposition`,\n`DirectSumDecomposition`, `MinimalPolynomial`, `CharacteristicPolynomial`,\n`hom`.\n\n",
+   "page": "sig/MAGMA_ALG_CON.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Structure-constant algebra handle (`STRUCT_CONST_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "peirce",
+     "spec": "type 'k peirce = {\n  idempotent : 'k vector,\n  a00 : 'k VecSpace.t,\n  a01 : 'k VecSpace.t,\n  a10 : 'k VecSpace.t,\n  a11 : 'k VecSpace.t,\n  isComplete : bool\n}",
+     "doc": "Peirce decomposition record matching `STRUCT_CONST_ALG.peirce_decomp`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#type-peirce"
+    },
+    {
+     "kind": "val",
+     "name": "AlgebraDense",
+     "spec": "val AlgebraDense : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k alg",
+     "doc": "`AlgebraDense bdg (ctx, table)` constructs a dense structure-constant algebra.\n\n**Equivalents** Magma V2.30 `Algebra<K, n | Q>`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-algebradense"
+    },
+    {
+     "kind": "val",
+     "name": "AlgebraSparse",
+     "spec": "val AlgebraSparse : budget -> 'k RingCtx.field_ctx * int * (int * int * int * 'k) list -> 'k alg",
+     "doc": "`AlgebraSparse bdg (ctx, dim, entries)` constructs a sparse structure-constant algebra from `(i, j, k, c)` entries.\n\n**Equivalents** Magma V2.30 `Algebra<K, n | Q>` (sparse).\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-algebrasparse"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns the dimension of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "IsAssociative",
+     "spec": "val IsAssociative : 'k alg -> bool",
+     "doc": "`IsAssociative a` tests associativity of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "IsCommutative",
+     "spec": "val IsCommutative : 'k alg -> bool",
+     "doc": "`IsCommutative a` tests commutativity of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "IsLie",
+     "spec": "val IsLie : 'k alg -> bool",
+     "doc": "`IsLie a` tests Lie algebra axioms on `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-islie"
+    },
+    {
+     "kind": "val",
+     "name": "IsJordan",
+     "spec": "val IsJordan : 'k alg -> bool",
+     "doc": "`IsJordan a` tests Jordan algebra axioms on `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-isjordan"
+    },
+    {
+     "kind": "val",
+     "name": "IsAlternative",
+     "spec": "val IsAlternative : 'k alg -> bool",
+     "doc": "`IsAlternative a` tests alternative identities on `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-isalternative"
+    },
+    {
+     "kind": "val",
+     "name": "IsNilpotent",
+     "spec": "val IsNilpotent : 'k alg -> bool",
+     "doc": "`IsNilpotent a` tests nilpotency of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-isnilpotent"
+    },
+    {
+     "kind": "val",
+     "name": "IsSolvable",
+     "spec": "val IsSolvable : 'k alg -> bool",
+     "doc": "`IsSolvable a` tests solvability of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-issolvable"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : 'k alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`Mul (a, x, y)` multiplies coordinate vectors `x` and `y` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'k alg * 'k vector -> 'k PolyCtx.poly",
+     "doc": "`MinimalPolynomial (a, x)` computes the minimal polynomial of `x` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : 'k alg * 'k vector -> 'k PolyCtx.poly",
+     "doc": "`CharacteristicPolynomial (a, x)` computes the regular characteristic polynomial of `x` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "ChangeBasis",
+     "spec": "val ChangeBasis : 'k alg * 'k MatCtx.mat -> 'k alg",
+     "doc": "`ChangeBasis (a, basisMat)` rewrites `a` in the new basis given by rows of `basisMat`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-changebasis"
+    },
+    {
+     "kind": "val",
+     "name": "PeirceDecomposition",
+     "spec": "val PeirceDecomposition : 'k alg * 'k vector -> 'k peirce",
+     "doc": "`PeirceDecomposition (a, e)` computes the Peirce subspaces of `a` relative to idempotent `e`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-peircedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSumDecomposition",
+     "spec": "val DirectSumDecomposition :\n    ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k alg -> 'k alg list * 'k MatCtx.mat list",
+     "doc": "`DirectSumDecomposition factorPoly a` returns `(summands, basisMatrices)` decomposing `a`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-directsumdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "Hom",
+     "spec": "val Hom : 'k alg * 'k alg * 'k vector list -> ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Hom (src, dst, images)` validates and builds an algebra homomorphism `src -> dst`.\n\n",
+     "page": "sig/MAGMA_ALG_CON.md#val-hom"
+    }
+   ]
+  },
+  "MAGMA_ALG_FP": {
+   "doc": "Typed Magma V2.30 finitely presented algebra facade (`H91`: `AlgFP`),\nwrapping `FP_ALG` free algebras, Bergman non-commutative Groebner bases,\nHilbert series, PBW/G-algebras, and exterior algebras.\n\n**Equivalents** Magma V2.30 `H91` (`Finitely Presented Algebras`),\n`FreeAlgebra`, `QuotientAlgebra`, `GroebnerBasis`, `NormalForm`,\n`IsFiniteDimensional`, `HilbertSeries`, `PBWAlgebra`, `ExteriorAlgebra`.\n\n",
+   "page": "sig/MAGMA_ALG_FP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "free_alg",
+     "spec": "type 'k free_alg",
+     "doc": "Free associative algebra (`FP_ALG.free_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-free_alg"
+    },
+    {
+     "kind": "type",
+     "name": "nc_poly",
+     "spec": "type 'k nc_poly",
+     "doc": "Non-commutative polynomial (`FP_ALG.nc_poly`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-nc_poly"
+    },
+    {
+     "kind": "type",
+     "name": "fp_alg",
+     "spec": "type 'k fp_alg",
+     "doc": "Finitely presented quotient algebra (`FP_ALG.fp_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-fp_alg"
+    },
+    {
+     "kind": "type",
+     "name": "pbw_alg",
+     "spec": "type 'k pbw_alg",
+     "doc": "PBW / G-algebra (`FP_ALG.pbw_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-pbw_alg"
+    },
+    {
+     "kind": "type",
+     "name": "ext_alg",
+     "spec": "type 'k ext_alg",
+     "doc": "Exterior algebra (`FP_ALG.exterior_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-ext_alg"
+    },
+    {
+     "kind": "type",
+     "name": "gb_partial",
+     "spec": "type 'k gb_partial = {\n  partialBasis : 'k nc_poly list,\n  degreeReached : int,\n  overlapsProcessed : int\n}",
+     "doc": "Partial Groebner basis witness matching `FP_ALG.gb_partial`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-gb_partial"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_series",
+     "spec": "type hilbert_series = {\n  dims : int vector,\n  rationalOpt : (IntPoly.t * IntPoly.t) option,\n  isFiniteDim : bool\n}",
+     "doc": "Graded Hilbert series summary matching `FP_ALG.hilbert_series`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#type-hilbert_series"
+    },
+    {
+     "kind": "val",
+     "name": "FreeAlgebra",
+     "spec": "val FreeAlgebra : 'k RingCtx.field_ctx * string vector -> 'k free_alg",
+     "doc": "`FreeAlgebra (ctx, vars)` constructs `K<vars>` with default degree-lexicographic order.\n\n**Equivalents** Magma V2.30 `FreeAlgebra`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-freealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : 'k free_alg * int -> 'k nc_poly",
+     "doc": "`Generator (fa, i)` returns the 0-based generator `x_i` of `fa`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "GroebnerBasis",
+     "spec": "val GroebnerBasis : budget -> 'k free_alg * 'k nc_poly list -> ('k nc_poly list, 'k gb_partial) MathError.decision",
+     "doc": "`GroebnerBasis bdg (fa, gens)` runs Bergman degree-bounded non-commutative Groebner completion.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "GroebnerBasisDegree",
+     "spec": "val GroebnerBasisDegree : budget -> 'k free_alg * 'k nc_poly list * int -> 'k nc_poly list",
+     "doc": "`GroebnerBasisDegree bdg (fa, gens, deg)` computes a truncated Groebner basis up to total degree `deg`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-groebnerbasisdegree"
+    },
+    {
+     "kind": "val",
+     "name": "NormalForm",
+     "spec": "val NormalForm : 'k free_alg * 'k nc_poly list * 'k nc_poly -> 'k nc_poly",
+     "doc": "`NormalForm (fa, basis, p)` reduces `p` modulo `basis` in `fa`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "QuotientAlgebra",
+     "spec": "val QuotientAlgebra : budget -> 'k free_alg * 'k nc_poly list -> ('k fp_alg, 'k gb_partial) MathError.decision",
+     "doc": "`QuotientAlgebra bdg (fa, rels)` builds `fa / <rels>` by completing its Groebner basis under `bdg`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-quotientalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "IsFiniteDimensional",
+     "spec": "val IsFiniteDimensional : 'k fp_alg -> bool",
+     "doc": "`IsFiniteDimensional a` decides finite-dimensionality of `a` via its Ufnarovskii graph.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-isfinitedimensional"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertSeries",
+     "spec": "val HilbertSeries : budget -> 'k fp_alg * int -> hilbert_series",
+     "doc": "`HilbertSeries bdg (a, maxDeg)` computes graded dimensions and rational Hilbert series of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "MonomialBasis",
+     "spec": "val MonomialBasis : budget -> 'k fp_alg -> int vector vector option",
+     "doc": "`MonomialBasis bdg a` returns normal basis words of finite-dimensional `a`, or `NONE` if infinite.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-monomialbasis"
+    },
+    {
+     "kind": "val",
+     "name": "MultiplicationTables",
+     "spec": "val MultiplicationTables : budget -> 'k fp_alg -> 'k MatCtx.mat vector option",
+     "doc": "`MultiplicationTables bdg a` extracts finite-dimensional quotient multiplication tables, or `NONE` if infinite.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-multiplicationtables"
+    },
+    {
+     "kind": "val",
+     "name": "WeylAlgebra",
+     "spec": "val WeylAlgebra : 'k RingCtx.field_ctx * int -> 'k pbw_alg",
+     "doc": "`WeylAlgebra (ctx, n)` constructs the `n`\\-th Weyl PBW algebra `A_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-weylalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "PBWNormalForm",
+     "spec": "val PBWNormalForm : 'k pbw_alg * 'k nc_poly -> 'k nc_poly",
+     "doc": "`PBWNormalForm (a, p)` rewrites `p` into canonical PBW ordered form in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-pbwnormalform"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorAlgebra",
+     "spec": "val ExteriorAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k ext_alg",
+     "doc": "`ExteriorAlgebra bdg (ctx, n)` constructs the exterior algebra `Lambda(K^n)` of dimension `2^n`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-exterioralgebra"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorWedge",
+     "spec": "val ExteriorWedge : 'k ext_alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`ExteriorWedge (ea, x, y)` computes the wedge product `x /\\ y` in `ea`.\n\n",
+     "page": "sig/MAGMA_ALG_FP.md#val-exteriorwedge"
+    }
+   ]
+  },
+  "MAGMA_ALG_GEN": {
+   "doc": "Typed Magma V2.30 general algebra compatibility facade (`H88`: `AlgGen`),\nwrapping `GEN_ALG` over arbitrary runtime `'k RingCtx.field_ctx`.\n\nExposes exact Magma V2.30 intrinsic names, tuple returns, and explicit\nresource budgets with zero `compat/pari*` dependency.\n\n**Equivalents** Magma V2.30 `H88` (`Algebras`), `Algebra`, `Dimension`,\n`Subalgebra`, `Ideal`, `LeftIdeal`, `RightIdeal`, `Quotient`, `Centre`,\n`Centroid`, `DerivationAlgebra`, `LeftNucleus`, `MidNucleus`,\n`RightNucleus`, `Annihilator`, `DirectSum`, `TensorProduct`.\n\n",
+   "page": "sig/MAGMA_ALG_GEN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "General algebra handle (`GEN_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'k ideal",
+     "doc": "Ideal handle (`GEN_ALG.ideal`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#type-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default algebra resource budget.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "Algebra",
+     "spec": "val Algebra : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k alg",
+     "doc": "`Algebra bdg (ctx, table)` constructs a general algebra with `e_i * e_j = table[i][j]`.\n\n**Equivalents** Magma V2.30 `Algebra`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-algebra"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns the dimension of `a`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : 'k alg -> 'k vector vector",
+     "doc": "`Basis a` returns the standard basis vectors of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "IsAssociative",
+     "spec": "val IsAssociative : 'k alg -> bool",
+     "doc": "`IsAssociative a` tests whether `a` is associative.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "IsCommutative",
+     "spec": "val IsCommutative : 'k alg -> bool",
+     "doc": "`IsCommutative a` tests whether `a` is commutative.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "IsUnitary",
+     "spec": "val IsUnitary : 'k alg -> bool * 'k vector option",
+     "doc": "`IsUnitary a` returns `(true, SOME one)` if `a` has a two-sided identity, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-isunitary"
+    },
+    {
+     "kind": "val",
+     "name": "IsLie",
+     "spec": "val IsLie : 'k alg -> bool",
+     "doc": "`IsLie a` tests whether `a` is a Lie algebra.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-islie"
+    },
+    {
+     "kind": "val",
+     "name": "IsJordan",
+     "spec": "val IsJordan : 'k alg -> bool",
+     "doc": "`IsJordan a` tests whether `a` is a Jordan algebra.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-isjordan"
+    },
+    {
+     "kind": "val",
+     "name": "RepresentationMatrix",
+     "spec": "val RepresentationMatrix : 'k alg * 'k vector * string -> 'k MatCtx.mat",
+     "doc": "`RepresentationMatrix (a, x, side)` returns left (`\"Left\"`) or right (`\"Right\"`) multiplication matrix of `x`.\n\n**Raises** `MathError.Error` with `Domain` if `side` is neither `\"Left\"` nor `\"Right\"`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-representationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Subalgebra",
+     "spec": "val Subalgebra : budget -> 'k alg * 'k vector list -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Subalgebra bdg (a, gens)` returns `(subalg, inclusion)` for the subalgebra generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-subalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : budget -> 'k alg * 'k vector list -> 'k ideal",
+     "doc": "`Ideal bdg (a, gens)` constructs the two-sided ideal generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "LeftIdeal",
+     "spec": "val LeftIdeal : budget -> 'k alg * 'k vector list -> 'k ideal",
+     "doc": "`LeftIdeal bdg (a, gens)` constructs the left ideal generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-leftideal"
+    },
+    {
+     "kind": "val",
+     "name": "RightIdeal",
+     "spec": "val RightIdeal : budget -> 'k alg * 'k vector list -> 'k ideal",
+     "doc": "`RightIdeal bdg (a, gens)` constructs the right ideal generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-rightideal"
+    },
+    {
+     "kind": "val",
+     "name": "Quotient",
+     "spec": "val Quotient : 'k alg * 'k ideal -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Quotient (a, id)` returns `(quot, projection)` for `a / id`.\n\n**Raises** `MathError.Error` with `Domain` if `id` is not two-sided.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : 'k alg -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Centre a` returns `(centerAlg, inclusion)` for `Z(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "Centroid",
+     "spec": "val Centroid : 'k alg -> 'k MatCtx.mat list",
+     "doc": "`Centroid a` returns a matrix basis of the centroid of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-centroid"
+    },
+    {
+     "kind": "val",
+     "name": "DerivationAlgebra",
+     "spec": "val DerivationAlgebra : 'k alg -> 'k MatCtx.mat list",
+     "doc": "`DerivationAlgebra a` returns a matrix basis of `Der(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-derivationalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "LeftNucleus",
+     "spec": "val LeftNucleus : 'k alg -> 'k VecSpace.t",
+     "doc": "`LeftNucleus a` returns the left nucleus of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-leftnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "MidNucleus",
+     "spec": "val MidNucleus : 'k alg -> 'k VecSpace.t",
+     "doc": "`MidNucleus a` returns the middle nucleus of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-midnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "RightNucleus",
+     "spec": "val RightNucleus : 'k alg -> 'k VecSpace.t",
+     "doc": "`RightNucleus a` returns the right nucleus of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-rightnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "Annihilator",
+     "spec": "val Annihilator : 'k alg * 'k VecSpace.t -> 'k VecSpace.t",
+     "doc": "`Annihilator (a, sub)` returns the two-sided annihilator of subspace `sub` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-annihilator"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : 'k alg * 'k alg -> 'k alg",
+     "doc": "`DirectSum (a1, a2)` constructs `a1 (+) a2`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : budget -> 'k alg * 'k alg -> 'k alg",
+     "doc": "`TensorProduct bdg (a1, a2)` constructs `a1 (x) a2`.\n\n",
+     "page": "sig/MAGMA_ALG_GEN.md#val-tensorproduct"
+    }
+   ]
+  },
+  "MAGMA_ALG_GRP": {
+   "doc": "Typed Magma V2.30 group algebra facade (`H93`: `AlgGrp`), wrapping\n`GROUP_ALG` over arbitrary `RingCtx.ring_ctx` and `RingCtx.group_ctx`.\n\n**Equivalents** Magma V2.30 `H93` (`Group Algebras`), `GroupAlgebra`,\n`Augmentation`, `AugmentationIdeal`, `Involution`, `Trace`, `Support`,\n`Centre`, `CentralIdempotents`, `IsSemisimple`.\n\n",
+   "page": "sig/MAGMA_ALG_GRP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type ('r, 'g) alg",
+     "doc": "Group algebra handle (`GROUP_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type ('r, 'g) elt",
+     "doc": "Group algebra element (`GROUP_ALG.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#type-elt"
+    },
+    {
+     "kind": "val",
+     "name": "GroupAlgebraVector",
+     "spec": "val GroupAlgebraVector : budget -> 'r RingCtx.ring_ctx * 'g RingCtx.group_ctx * 'g vector -> ('r, 'g) alg",
+     "doc": "`GroupAlgebraVector bdg (rCtx, gCtx, elems)` builds dense vector-representation `R[G]`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-groupalgebravector"
+    },
+    {
+     "kind": "val",
+     "name": "GroupAlgebraTerms",
+     "spec": "val GroupAlgebraTerms : 'r RingCtx.ring_ctx * 'g RingCtx.group_ctx -> ('r, 'g) alg",
+     "doc": "`GroupAlgebraTerms (rCtx, gCtx)` builds sparse term-representation `R[G]` for arbitrary groups.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-groupalgebraterms"
+    },
+    {
+     "kind": "val",
+     "name": "GroupAlgebraPerm",
+     "spec": "val GroupAlgebraPerm : budget -> 'r RingCtx.ring_ctx * Perm.t list -> ('r, Perm.t) alg",
+     "doc": "`GroupAlgebraPerm bdg (rCtx, gens)` builds dense `R[G]` for finite permutation group `<gens>`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-groupalgebraperm"
+    },
+    {
+     "kind": "val",
+     "name": "FromTerms",
+     "spec": "val FromTerms : ('r, 'g) alg * ('g * 'r) list -> ('r, 'g) elt",
+     "doc": "`FromTerms (a, terms)` constructs `sum c_i * g_i` in `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "Terms",
+     "spec": "val Terms : ('r, 'g) alg * ('r, 'g) elt -> ('g * 'r) list",
+     "doc": "`Terms (a, x)` returns nonzero `(g, c_g)` terms of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-terms"
+    },
+    {
+     "kind": "val",
+     "name": "Support",
+     "spec": "val Support : ('r, 'g) alg * ('r, 'g) elt -> 'g list",
+     "doc": "`Support (a, x)` returns the support group elements of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : ('r, 'g) alg * ('r, 'g) elt * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`Mul (a, x, y)` multiplies `x` and `y` in `R[G]`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Augmentation",
+     "spec": "val Augmentation : ('r, 'g) alg * ('r, 'g) elt -> 'r",
+     "doc": "`Augmentation (a, x)` computes the augmentation `sum c_g` of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-augmentation"
+    },
+    {
+     "kind": "val",
+     "name": "AugmentationIdeal",
+     "spec": "val AugmentationIdeal : ('r, 'g) alg -> ('r, 'g) elt list",
+     "doc": "`AugmentationIdeal a` returns a basis `{g - 1}` of the augmentation ideal of finite `a`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-augmentationideal"
+    },
+    {
+     "kind": "val",
+     "name": "Involution",
+     "spec": "val Involution : ('r, 'g) alg * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`Involution (a, x)` applies the anti-involution `sum c_g * g |-> sum c_g * g^-1`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-involution"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : ('r, 'g) alg * ('r, 'g) elt -> 'r",
+     "doc": "`Trace (a, x)` returns the identity coefficient `c_1` of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "CentreBasis",
+     "spec": "val CentreBasis : ('r, 'g) alg -> ('r, 'g) elt vector",
+     "doc": "`CentreBasis a` returns the conjugacy class sums spanning `Z(R[G])`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-centrebasis"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : 'k RingCtx.field_ctx -> ('k, 'g) alg -> bool",
+     "doc": "`IsSemisimple fCtx a` checks Maschke's criterion over `fCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "CentralIdempotents",
+     "spec": "val CentralIdempotents :\n    budget -> 'k RingCtx.field_ctx -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list)\n    -> ('k, 'g) alg -> ('k, 'g) elt list",
+     "doc": "`CentralIdempotents bdg fCtx factorPoly a` computes central primitive idempotents of semisimple `K[G]`.\n\n",
+     "page": "sig/MAGMA_ALG_GRP.md#val-centralidempotents"
+    }
+   ]
+  },
+  "MAGMA_ALG_INV": {
+   "doc": "Typed Magma V2.30 algebra-with-involution facade (`H96`: `*`\\-algebras),\nwrapping `INV_ALG` Brooksbank-Wilson adjoint algebras, Taft decompositions,\nsimple `*`\\-classification, and isometry groups.\n\n**Equivalents** Magma V2.30 `H96` (`Algebras with Involution`), `StarAlgebra`,\n`AdjointAlgebra`, `Star`, `TaftDecomposition`, `RecogniseStarAlgebra`,\n`IsometryGroup`, `PseudoIsometryGroup`.\n\n",
+   "page": "sig/MAGMA_ALG_INV.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Algebra with involution (`INV_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Element of a `*`\\-algebra (`INV_ALG.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "taft_decomp",
+     "spec": "type 'k taft_decomp",
+     "doc": "Taft `*`\\-invariant decomposition (`INV_ALG.taft_decomp`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#type-taft_decomp"
+    },
+    {
+     "kind": "datatype",
+     "name": "star_type",
+     "spec": "datatype star_type =\n    SymplecticStar\n  | OrthogonalStar\n  | UnitaryStar\n  | ExchangeStar",
+     "doc": "Simple `*`\\-algebra type classification matching `INV_ALG.star_simple_type`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#type-star_type"
+    },
+    {
+     "kind": "val",
+     "name": "StarAlgebra",
+     "spec": "val StarAlgebra :\n    budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list * ('k MatCtx.mat -> 'k MatCtx.mat) -> 'k alg",
+     "doc": "`StarAlgebra bdg (ctx, deg, gens, starFn)` spins a unital matrix `*`\\-algebra in `M_deg(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-staralgebra"
+    },
+    {
+     "kind": "val",
+     "name": "AdjointAlgebra",
+     "spec": "val AdjointAlgebra : budget -> 'k RingCtx.field_ctx * 'k MatCtx.mat list -> 'k alg",
+     "doc": "`AdjointAlgebra bdg (ctx, forms)` constructs the Brooksbank-Wilson adjoint `*`\\-algebra of `forms`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-adjointalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns `dim_K(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Star",
+     "spec": "val Star : 'k alg * 'k elt -> 'k elt",
+     "doc": "`Star (a, x)` applies the involution `x |-> x*`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-star"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricSpace",
+     "spec": "val SymmetricSpace : 'k alg -> 'k VecSpace.t",
+     "doc": "`SymmetricSpace a` returns `{x in a : x* = x}`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-symmetricspace"
+    },
+    {
+     "kind": "val",
+     "name": "SkewSymmetricSpace",
+     "spec": "val SkewSymmetricSpace : 'k alg -> 'k VecSpace.t",
+     "doc": "`SkewSymmetricSpace a` returns `{x in a : x* = -x}`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-skewsymmetricspace"
+    },
+    {
+     "kind": "val",
+     "name": "TaftDecomposition",
+     "spec": "val TaftDecomposition : budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k alg -> 'k taft_decomp",
+     "doc": "`TaftDecomposition bdg factorPoly a` computes a `*`\\-invariant Taft-Wedderburn decomposition of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-taftdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "RecogniseStarAlgebra",
+     "spec": "val RecogniseStarAlgebra :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k alg -> 'k taft_decomp * Random.gen",
+     "doc": "`RecogniseStarAlgebra bdg ffCtx (rng, a)` computes the Taft decomposition and simple `*`\\-types over `ffCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-recognisestaralgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleStarType",
+     "spec": "val SimpleStarType :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k alg -> star_type * Random.gen",
+     "doc": "`SimpleStarType bdg ffCtx (rng, a)` classifies simple `*`\\-algebra `a` over `ffCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-simplestartype"
+    },
+    {
+     "kind": "val",
+     "name": "IsometryGroup",
+     "spec": "val IsometryGroup :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k MatCtx.mat list -> 'k MatCtx.mat list * Random.gen",
+     "doc": "`IsometryGroup bdg ffCtx (rng, forms)` returns generators of the common isometry group of `forms`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-isometrygroup"
+    },
+    {
+     "kind": "val",
+     "name": "PseudoIsometryGroup",
+     "spec": "val PseudoIsometryGroup :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k MatCtx.mat list -> 'k MatCtx.mat list * Random.gen",
+     "doc": "`PseudoIsometryGroup bdg ffCtx (rng, forms)` returns generators of the pseudo-isometry group of `forms`.\n\n",
+     "page": "sig/MAGMA_ALG_INV.md#val-pseudoisometrygroup"
+    }
+   ]
+  },
+  "MAGMA_ALG_MAT": {
+   "doc": "Typed Magma V2.30 matrix algebra facade (`H92`: `AlgMat`), wrapping\n`MAT_ALG` over arbitrary runtime `'k RingCtx.field_ctx`.\n\n**Equivalents** Magma V2.30 `H92` (`Matrix Algebras`), `MatrixAlgebra`,\n`Subalgebra`, `Degree`, `Dimension`, `Basis`, `Centralizer`, `Centre`,\n`JacobsonRadical`, `CentralIdempotents`, `PrimitiveIdempotents`,\n`WedderburnDecomposition`, `MinimalPolynomial`, `CharacteristicPolynomial`.\n\n",
+   "page": "sig/MAGMA_ALG_MAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Matrix algebra handle (`MAT_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_block",
+     "spec": "type 'k wedderburn_block = {\n  basis : 'k MatCtx.mat vector,\n  idempotent : 'k MatCtx.mat,\n  matrixDeg : int,\n  fieldDeg : int,\n  dim : int\n}",
+     "doc": "Finite-field Wedderburn decomposition matching `MAT_ALG.wedderburn_decomp`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#type-wedderburn_block"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_decomp",
+     "spec": "type 'k wedderburn_decomp = {\n  radicalBasis : 'k MatCtx.mat vector,\n  blocks : 'k wedderburn_block list,\n  isSemisimple : bool\n}",
+     "doc": "Full Wedderburn summary matching `MAT_ALG.wedderburn_decomp`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#type-wedderburn_decomp"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixAlgebra",
+     "spec": "val MatrixAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`MatrixAlgebra bdg (ctx, n)` builds the full matrix algebra `M_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-matrixalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixSubalgebra",
+     "spec": "val MatrixSubalgebra : budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k alg",
+     "doc": "`MatrixSubalgebra bdg (ctx, n, gens)` spins the unital enveloping subalgebra `<I_n, gens> <= M_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-matrixsubalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : 'k alg -> int",
+     "doc": "`Degree a` returns matrix size `n`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension a` returns `dim_K(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : 'k alg -> 'k MatCtx.mat vector",
+     "doc": "`Basis a` returns the spun matrix basis of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "IsMember",
+     "spec": "val IsMember : 'k MatCtx.mat * 'k alg -> bool",
+     "doc": "`IsMember (m, a)` tests whether `m` belongs to `a`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'k alg * 'k MatCtx.mat -> 'k PolyCtx.poly",
+     "doc": "`MinimalPolynomial (a, m)` computes the minimal polynomial of `m` over the base field of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : 'k alg * 'k MatCtx.mat -> 'k PolyCtx.poly",
+     "doc": "`CharacteristicPolynomial (a, m)` computes the characteristic polynomial of `m`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Centralizer",
+     "spec": "val Centralizer : budget -> 'k alg -> 'k alg",
+     "doc": "`Centralizer bdg a` computes `C_{M_n(K)}(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-centralizer"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : budget -> 'k alg -> 'k alg",
+     "doc": "`Centre bdg a` computes `Z(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "JacobsonRadical",
+     "spec": "val JacobsonRadical : budget -> 'k alg -> 'k MatCtx.mat vector",
+     "doc": "`JacobsonRadical bdg a` returns a basis of `J(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-jacobsonradical"
+    },
+    {
+     "kind": "val",
+     "name": "CentralIdempotents",
+     "spec": "val CentralIdempotents : budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k alg -> 'k MatCtx.mat list",
+     "doc": "`CentralIdempotents bdg factorPoly a` returns central primitive idempotents of `a`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-centralidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "PrimitiveIdempotentsFinite",
+     "spec": "val PrimitiveIdempotentsFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k alg -> 'k MatCtx.mat list * Random.gen",
+     "doc": "`PrimitiveIdempotentsFinite bdg ffCtx (rng, a)` computes a complete orthogonal set of primitive idempotents over `ffCtx`.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-primitiveidempotentsfinite"
+    },
+    {
+     "kind": "val",
+     "name": "WedderburnDecompositionFinite",
+     "spec": "val WedderburnDecompositionFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k alg -> 'k wedderburn_decomp * Random.gen",
+     "doc": "`WedderburnDecompositionFinite bdg ffCtx (rng, a)` decomposes finite-field `a / J(a)` into simple matrix blocks.\n\n",
+     "page": "sig/MAGMA_ALG_MAT.md#val-wedderburndecompositionfinite"
+    }
+   ]
+  },
+  "MAGMA_ALG_NASS": {
+   "doc": "Typed Magma V2.30 non-associative algebra facade (`H98`), wrapping\n`NON_ASSOC_ALG` composition/octonion algebras, triality, Jordan algebras,\nand 27-dimensional exceptional Albert algebras `H_3(O)`.\n\n**Equivalents** Magma V2.30 `H98` (`Non-Associative Algebras`),\n`CompositionAlgebra`, `OctonionAlgebra`, `SplitOctonionAlgebra`,\n`JordanAlgebra`, `SpinFactor`, `AlbertAlgebra`, `GenericMinimalPolynomial`,\n`GenericTrace`, `GenericNorm`, `PeirceDecomposition`, `Triality`.\n\n",
+   "page": "sig/MAGMA_ALG_NASS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "comp_alg",
+     "spec": "type 'k comp_alg",
+     "doc": "Composition/octonion algebra (`NON_ASSOC_ALG.composition_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-comp_alg"
+    },
+    {
+     "kind": "type",
+     "name": "jordan_alg",
+     "spec": "type 'k jordan_alg",
+     "doc": "Jordan/Albert algebra (`NON_ASSOC_ALG.jordan_alg`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-jordan_alg"
+    },
+    {
+     "kind": "type",
+     "name": "generic_min_poly",
+     "spec": "type 'k generic_min_poly = {\n  degree : int,\n  poly : 'k PolyCtx.poly,\n  trace : 'k,\n  quadTraceOpt : 'k option,\n  cubicNormOpt : 'k option\n}",
+     "doc": "Generic minimal polynomial summary matching `NON_ASSOC_ALG.generic_min_poly`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-generic_min_poly"
+    },
+    {
+     "kind": "type",
+     "name": "jordan_peirce",
+     "spec": "type 'k jordan_peirce = {\n  idempotent : 'k vector,\n  j0 : 'k VecSpace.t,\n  jHalf : 'k VecSpace.t,\n  j1 : 'k VecSpace.t\n}",
+     "doc": "Jordan Peirce decomposition matching `NON_ASSOC_ALG.jordan_peirce`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-jordan_peirce"
+    },
+    {
+     "kind": "type",
+     "name": "triality_triple",
+     "spec": "type 'k triality_triple = {\n  g1 : 'k MatCtx.mat,\n  g2 : 'k MatCtx.mat,\n  g3 : 'k MatCtx.mat\n}",
+     "doc": "Triality triple matching `NON_ASSOC_ALG.triality_triple`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#type-triality_triple"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionAlgebra",
+     "spec": "val CompositionAlgebra : 'k RingCtx.field_ctx * 'k list -> 'k comp_alg",
+     "doc": "`CompositionAlgebra (ctx, params)` builds the Cayley-Dickson composition algebra for `params`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-compositionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "OctonionAlgebra",
+     "spec": "val OctonionAlgebra : 'k RingCtx.field_ctx * ('k * 'k * 'k) -> 'k comp_alg",
+     "doc": "`OctonionAlgebra (ctx, params)` constructs the 8-dimensional octonion algebra `O(a, b, c)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-octonionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SplitOctonionAlgebra",
+     "spec": "val SplitOctonionAlgebra : 'k RingCtx.field_ctx -> 'k comp_alg",
+     "doc": "`SplitOctonionAlgebra ctx` constructs the split Zorn octonion algebra over `ctx`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-splitoctonionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "OctonionMul",
+     "spec": "val OctonionMul : 'k comp_alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`OctonionMul (oct, x, y)` multiplies octonions `x` and `y`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-octonionmul"
+    },
+    {
+     "kind": "val",
+     "name": "OctonionNorm",
+     "spec": "val OctonionNorm : 'k comp_alg * 'k vector -> 'k",
+     "doc": "`OctonionNorm (oct, x)` evaluates the multiplicative quadratic norm `N(x)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-octonionnorm"
+    },
+    {
+     "kind": "val",
+     "name": "OctonionConjugate",
+     "spec": "val OctonionConjugate : 'k comp_alg * 'k vector -> 'k vector",
+     "doc": "`OctonionConjugate (oct, x)` computes `bar(x)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-octonionconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "TrialityFromUnit",
+     "spec": "val TrialityFromUnit : 'k comp_alg * 'k vector -> 'k triality_triple",
+     "doc": "`TrialityFromUnit (oct, u)` builds the Moufang triality triple for unit octonion `u`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-trialityfromunit"
+    },
+    {
+     "kind": "val",
+     "name": "JordanAlgebra",
+     "spec": "val JordanAlgebra : 'k RingCtx.field_ctx * 'k MatCtx.mat vector -> 'k jordan_alg",
+     "doc": "`JordanAlgebra (ctx, assocTables)` constructs the special Jordan algebra `A^+`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-jordanalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SpinFactor",
+     "spec": "val SpinFactor : 'k RingCtx.field_ctx * 'k MatCtx.mat -> 'k jordan_alg",
+     "doc": "`SpinFactor (ctx, gramMat)` constructs the spin-factor Jordan algebra `K (+) V`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-spinfactor"
+    },
+    {
+     "kind": "val",
+     "name": "AlbertAlgebra",
+     "spec": "val AlbertAlgebra : 'k comp_alg * ('k * 'k * 'k) -> 'k jordan_alg",
+     "doc": "`AlbertAlgebra (oct, weights)` constructs the 27-dimensional Albert algebra `H_3(oct, weights)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-albertalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SplitAlbertAlgebra",
+     "spec": "val SplitAlbertAlgebra : 'k RingCtx.field_ctx -> 'k jordan_alg",
+     "doc": "`SplitAlbertAlgebra ctx` constructs the 27-dimensional split Albert algebra `H_3(O_split)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-splitalbertalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "JordanMul",
+     "spec": "val JordanMul : 'k jordan_alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`JordanMul (j, x, y)` computes the Jordan product `x o y`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-jordanmul"
+    },
+    {
+     "kind": "val",
+     "name": "GenericMinimalPolynomial",
+     "spec": "val GenericMinimalPolynomial : 'k jordan_alg * 'k vector -> 'k generic_min_poly",
+     "doc": "`GenericMinimalPolynomial (j, x)` returns the generic minimal polynomial and trace/norm invariants of `x`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-genericminimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "GenericTrace",
+     "spec": "val GenericTrace : 'k jordan_alg * 'k vector -> 'k",
+     "doc": "`GenericTrace (j, x)` returns the generic trace `T(x)`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-generictrace"
+    },
+    {
+     "kind": "val",
+     "name": "GenericNorm",
+     "spec": "val GenericNorm : 'k jordan_alg * 'k vector -> 'k",
+     "doc": "`GenericNorm (j, x)` returns the cubic generic norm `N(x)` on Albert algebras.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-genericnorm"
+    },
+    {
+     "kind": "val",
+     "name": "PeirceDecomposition",
+     "spec": "val PeirceDecomposition : 'k jordan_alg * 'k vector -> 'k jordan_peirce",
+     "doc": "`PeirceDecomposition (j, e)` computes `J = J_0(e) (+) J_{1/2}(e) (+) J_1(e)` for idempotent `e`.\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-peircedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "DerivationAlgebra",
+     "spec": "val DerivationAlgebra : budget -> 'k jordan_alg -> 'k MatCtx.mat list",
+     "doc": "`DerivationAlgebra bdg j` computes a basis of `Der(j)` (`F_4` for Albert algebras).\n\n",
+     "page": "sig/MAGMA_ALG_NASS.md#val-derivationalgebra"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaAlgAss": "MAGMA_ALG_ASS",
+  "MagmaAlgBas": "MAGMA_ALG_BAS",
+  "MagmaAlgClff": "MAGMA_ALG_CLFF",
+  "MagmaAlgCon": "MAGMA_ALG_CON",
+  "MagmaAlgFP": "MAGMA_ALG_FP",
+  "MagmaAlgGen": "MAGMA_ALG_GEN",
+  "MagmaAlgGrp": "MAGMA_ALG_GRP",
+  "MagmaAlgInv": "MAGMA_ALG_INV",
+  "MagmaAlgMat": "MAGMA_ALG_MAT",
+  "MagmaAlgNAss": "MAGMA_ALG_NASS"
+ }
+}

@@ -54,6 +54,29 @@ struct
   val oneI : IntInf.int = IntInf.fromInt 1
   val twoI : IntInf.int = IntInf.fromInt 2
 
+  (* ---- Column-convention adapters over row-convention Layer 1 linalg ---- *)
+
+  fun colHnfModId (a : IntMat.t, d : IntInf.int) : IntMat.t =
+    let
+      val n = IntMat.rows a
+      val m = IntMat.cols a
+    in
+      if n = 0 then IntMat.zero (0, 0)
+      else
+        let
+          val aRevT = IntMat.tabulate (m, n, fn (j, i) => IntMat.sub (a, n - 1 - i, j))
+          val hRow = IntMat.hnfModId (aRevT, d)
+        in
+          IntMat.tabulate (n, n, fn (i, j) => IntMat.sub (hRow, n - 1 - j, n - 1 - i))
+        end
+    end
+
+  fun rightKerMod (a : IntMat.t, d : IntInf.int) : IntMat.t =
+    IntMat.transpose (MatCtx.kerMod (IntMat.transpose a, d))
+
+  fun lllBallCols (prec : int) (opts : {delta : Rational.t}) (basisCols : BallLinAlg.real_mat) : IntMat.t =
+    IntMat.transpose (Lattice.lllBall prec opts (BallLinAlg.realTranspose basisCols))
+
   (* ---- Integer & F_p helpers ---- *)
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
@@ -603,7 +626,7 @@ struct
             let val k = i - j in
               if k >= 0 andalso k <= mDeg then IntPoly.coeff (uBar, k) else zeroI
             end)
-          val hInit = IntMat.hnfModId (uCols, p)
+          val hInit = colHnfModId (uCols, p)
           val valInit = valDiscT - 2 * degD
 
           (* Compute smallest j with p^j >= n *)
@@ -731,7 +754,7 @@ struct
                     val kLen = List.length ipKer
                     val uMat = IntMat.tabulate (n, kLen, fn (i, j) =>
                       Vector.sub (List.nth (ipKer, j), i))
-                    val bMat = IntMat.hnfModId (uMat, p)
+                    val bMat = colHnfModId (uMat, p)
                     val bPrime = upperTriInvScaled (bMat, p, n)
 
                     fun mulOVecExact (u : IntInf.int vector, v : IntInf.int vector) : IntInf.int vector =
@@ -821,7 +844,7 @@ struct
                         val combined = IntMat.tabulate (n, n + mLen, fn (i, j) =>
                           if j < n then IntInf.* (p, IntMat.sub (h, i, j))
                           else IntMat.sub (hy, i, j - n))
-                        val hNewRaw = IntMat.hnfModId (combined, newDen)
+                        val hNewRaw = colHnfModId (combined, newDen)
                         fun shrink (dCur, hCur) =
                           if dCur = oneI orelse IntInf.rem (dCur, p) <> zeroI then (dCur, hCur)
                           else
@@ -913,7 +936,7 @@ struct
                           val combined = IntMat.tabulate (n, 2 * n, fn (i, j) =>
                             if j < n then IntInf.* (dP, IntMat.sub (hAcc, i, j))
                             else IntInf.* (denAcc, IntMat.sub (hP, i, j - n)))
-                          val newH = IntMat.hnfModId (combined, newDen)
+                          val newH = colHnfModId (combined, newDen)
                         in
                           stepFactors (rest, newDen, newH, IntInf.* (idxAcc, pIdx), discFac', uncert')
                         end
@@ -1079,7 +1102,7 @@ struct
                 in
                   RealBall.sub prec (mij, RealBall.mul prec (alpha, mi0))
                 end)))
-            val uSub = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, oneI * IntInf.fromInt 100)} projCols
+            val uSub = lllBallCols prec {delta = Rational.make (IntInf.fromInt 99, oneI * IntInf.fromInt 100)} projCols
             (* Apply uSub to columns 1..n-1 of h *)
             val hSub = IntMat.tabulate (n, n - 1, fn (i, j) => IntMat.sub (h, i, j + 1))
             val hNewSub = IntMat.mul (hSub, uSub)
@@ -1265,7 +1288,7 @@ struct
           SOME m => m
         | NONE => MathError.raiseError (MathError.Singular, "Nf.init", "singular trace matrix")
       val (gInvNum, gInvDen) = RatMat.clearDenom gInvRat
-      val codiffHnfInt = IntMat.hnf gInvNum
+      val codiffHnfInt = IntMat.colHnf gInvNum
       val codiffMat = RatMat.scale (Rational.make (oneI, gInvDen), RatMat.fromIntMat codiffHnfInt)
       (* diff D_K = { x in O_K : x * codiff_col_r in O_K for all r } *)
       val mulCodiffRows =
@@ -1288,7 +1311,7 @@ struct
         end
       val diffRaw =
         if gInvDen = oneI then IntMat.identity n
-        else IntMat.hnfModId (MatCtx.kerMod (mulCodiffRows, gInvDen), gInvDen)
+        else colHnfModId (rightKerMod (mulCodiffRows, gInvDen), gInvDen)
     in
       {
         pol = t,
@@ -1603,7 +1626,7 @@ struct
                 below (j + 1) andalso isUpperPos (j + 1)
               end
         in
-          if isUpperPos 0 then idealHnf else IntMat.hnf idealHnf
+          if isUpperPos 0 then idealHnf else IntMat.colHnf idealHnf
         end
       val () =
         if IntMat.rows h <> n orelse IntMat.cols h <> n then
@@ -1742,7 +1765,7 @@ struct
           end
       val mGen = mulMatrixInt (k, genInt)
     in
-      IntMat.hnfModId (mGen, p)
+      colHnfModId (mGen, p)
     end
 
   fun allIntegral (Elt cs : elt) : bool =
@@ -1759,7 +1782,7 @@ struct
           mulMatrixInt (k, vr)
         end)
       val bigM = IntMat.concatBlocks (Vector.fromList (List.map (fn m => Vector.fromList [m]) cols))
-      val invHnf = IntMat.hnfModId (MatCtx.kerMod (bigM, p), p)
+      val invHnf = colHnfModId (rightKerMod (bigM, p), p)
       (* Pick a column of invHnf not in p * O_K *)
       fun findCol j =
         if j >= n then one k
@@ -2092,7 +2115,7 @@ struct
               let
                 val n = #deg k
                 val mNum = mulMatrixInt (k, an)
-                val ker = MatCtx.kerMod (mNum, den)
+                val ker = rightKerMod (mNum, den)
                 val numCols = IntMat.cols ker
                 fun tryCol j =
                   if j >= numCols then
@@ -2156,7 +2179,7 @@ struct
     let
       val fctx = FiniteField.fieldCtx (#ff mp)
       val mFF = Vector.map (Vector.map (fn x => modPr (k, x, mp))) mat
-      val kFF = MatCtx.ker fctx mFF
+      val kFF = MatCtx.rightKer fctx mFF
     in
       Vector.map (Vector.map (fn x => modPrLift (k, x, mp))) kFF
     end
@@ -2166,13 +2189,15 @@ struct
     let
       val fctx = FiniteField.fieldCtx (#ff mp)
       val mFF = Vector.map (Vector.map (fn x => modPr (k, x, mp))) mat
-      val rCol = Vector.map (fn x => Vector.fromList [modPr (k, x, mp)]) rhs
+      val rVec = Vector.map (fn x => modPr (k, x, mp)) rhs
     in
-      case MatCtx.inverseImage fctx (mFF, rCol) of
-        NONE => NONE
-      | SOME sol =>
-          SOME (Vector.tabulate (Vector.length sol, fn i =>
-            modPrLift (k, Vector.sub (Vector.sub (sol, i), 0), mp)))
+      if Vector.length mFF = 0 then
+        if Vector.length rVec = 0 then SOME (Vector.fromList []) else NONE
+      else
+        case MatCtx.inverseImage fctx (MatCtx.transpose mFF, Vector.fromList [rVec]) of
+          NONE => NONE
+        | SOME sol =>
+            SOME (Vector.map (fn x => modPrLift (k, x, mp)) (Vector.sub (sol, 0)))
     end
 
   (* ---- FieldCtx ---- *)
@@ -2670,7 +2695,7 @@ struct
         val ipBasis = fpNullspaceFromRows (n, Array.foldr (op ::) [] phiJ, p)
         val ipMat = IntMat.tabulate (n, List.length ipBasis, fn (i, j) =>
           Vector.sub (List.nth (ipBasis, j), i))
-        val hIp = IntMat.hnfModId (ipMat, p)
+        val hIp = colHnfModId (ipMat, p)
         (* Quotient A = O_K / I_p: find free cols of hIp *)
         val freeList =
           let
@@ -2855,7 +2880,7 @@ struct
             val prModPKer = fpNullspaceFromRows (n, Array.foldr (op ::) [] multRows, p)
             val prMat = IntMat.tabulate (n, List.length prModPKer, fn (i, j) =>
               Vector.sub (List.nth (prModPKer, j), i))
-            val hPr = IntMat.hnfModId (prMat, p)
+            val hPr = colHnfModId (prMat, p)
             val fDeg =
               let
                 fun cnt (j, acc) =
@@ -2889,7 +2914,7 @@ struct
               Elt (Vector.map (fn c => Rational.fromIntInf (IntInf.mod (Rational.num c, pSq))) cs)
             fun isExactTwoElt (v : IntInf.int vector) : bool =
               let val c = Elt (Vector.map Rational.fromIntInf v) in
-                testUniformizer c andalso IntMat.hnfModId (mulMatrixInt (k, v), p) = hPr
+                testUniformizer c andalso colHnfModId (mulMatrixInt (k, v), p) = hPr
               end
             val gen =
               let
@@ -3929,7 +3954,7 @@ struct
           val rhs = RatMat.fromRows (Vector.tabulate (n, fn i =>
             Vector.fromList [if i = 1 then Rational.one else Rational.zero]))
         in
-          case RatMat.solveOpt (mat, rhs) of
+          case RatMat.solveRightOpt (mat, rhs) of
             NONE => MathError.raiseError (MathError.Domain, "Nf.modReverse",
                       "polynomial does not generate the quotient field")
           | SOME sol =>
@@ -4051,7 +4076,7 @@ struct
         RatPoly.fromCoeffs (Vector.tabulate (n, fn i =>
           Rational.make (IntMat.sub (h, i, j), den))))
       val (minkMat, _) = computeMinkowskiAndT2 (prec, r1, r2, rootsVec, basisPolys)
-      val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
+      val u = lllBallCols prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
       val hu = IntMat.mul (h, u)
       fun minPolyOfCol j =
         let
@@ -4295,7 +4320,7 @@ struct
               else RealBall.mul prec (wScale, RealBall.neg (ComplexBall.im z))
             else if r - 2 = c then RealBall.one
             else RealBall.zero)))
-        val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} mat
+        val u = lllBallCols prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} mat
         fun checkCol j =
           if j >= cols then NONE
           else
@@ -4682,18 +4707,18 @@ struct
                 end)
             end)
         in
-          RatMat.ker (RatMat.fromRows rows)
+          RatMat.transpose (RatMat.rightKer (RatMat.fromRows rows))
         end
 
-      val qMat = RatMat.fromRows (Vector.tabulate (n, fn i =>
-        Vector.fromList [if i = 0 then Rational.one else Rational.zero]))
+      val qMat = RatMat.fromRows (Vector.fromList [Vector.tabulate (n, fn i =>
+        if i = 0 then Rational.one else Rational.zero)])
       val kMat = RatMat.identity n
       val principals = List.map (fn (hj, _) => principalSubfield hj) nonLin
       fun sameSubspace (a : RatMat.t, b : RatMat.t) : bool =
-        RatMat.cols a = RatMat.cols b andalso
-        RatMat.cols (RatMat.intersect (a, b)) = RatMat.cols a
+        RatMat.rows a = RatMat.rows b andalso
+        RatMat.rows (RatMat.intersect (a, b)) = RatMat.rows a
       fun insertUnique (m : RatMat.t, acc : {deg : int, basis : RatMat.t} list) =
-        let val d = RatMat.cols m in
+        let val d = RatMat.rows m in
           if List.exists (fn x => #deg x = d andalso sameSubspace (#basis x, m)) acc then acc
           else {deg = d, basis = m} :: acc
         end
@@ -4708,7 +4733,7 @@ struct
               val newOnes = List.foldl (fn (x, acc) =>
                 let
                   val inter = RatMat.intersect (#basis w, #basis x)
-                  val d = RatMat.cols inter
+                  val d = RatMat.rows inter
                 in
                   if d >= 1 andalso d < #deg w andalso d < #deg x andalso
                      not (List.exists (fn y => #deg y = d andalso sameSubspace (#basis y, inter)) known) andalso
@@ -4736,7 +4761,7 @@ struct
           val (intMat, _) = RatMat.clearDenom mat
           val hBasis = IntMat.hnf intMat
           val cols = Vector.tabulate (d, fn j =>
-            Elt (Vector.tabulate (n, fn i => Rational.fromIntInf (IntMat.sub (hBasis, i, j)))))
+            Elt (Vector.tabulate (n, fn i => Rational.fromIntInf (IntMat.sub (hBasis, j, i)))))
           fun tryElt (e : elt) : (IntPoly.t * RatPoly.t) option =
             let
               val mRat = mulMatrixRat (k, e)
@@ -4838,7 +4863,7 @@ struct
       val n = #deg k
       val all = List.filter (fn s => #deg s < n) (subfieldLattice k)
       fun isSub (a : RatMat.t, b : RatMat.t) : bool =
-        RatMat.cols (RatMat.intersect (a, b)) = RatMat.cols a
+        RatMat.rows (RatMat.intersect (a, b)) = RatMat.rows a
       val maximal = List.filter (fn s =>
         not (List.exists (fn s2 => #deg s2 > #deg s andalso isSub (#basis s, #basis s2)) all)) all
     in

@@ -33,7 +33,7 @@ What each means is on [`RNF`](../sig/RNF.md); the types are this structure's own
 | val | [`basis`](../sig/RNF.md#val-basis) | `Bnf.t * Nf.elt vector -> Nf.elt vector vector option` |
 | val | [`basisToAlg`](../sig/RNF.md#val-basistoalg) | `t * rel_elt -> Nf.elt vector` |
 | val | [`charPoly`](../sig/RNF.md#val-charpoly) | `Nf.t * Nf.elt vector * Nf.elt vector -> Nf.elt vector` |
-| val | [`conductor`](../sig/RNF.md#val-conductor) | `Bnf.t * Nf.elt vector -> {modulus : Ideal.t * bool vector, normSubgroup : {hnfCols : IntInf.int vector vector, index : IntInf.int}} option` |
+| val | [`conductor`](../sig/RNF.md#val-conductor) | `Bnf.t * Nf.elt vector -> {modulus : Ideal.t * bool vector, normSubgroup : {hnfRows : IntInf.int vector vector, index : IntInf.int option}} option` |
 | val | [`dedekind`](../sig/RNF.md#val-dedekind) | `Nf.t * Nf.elt vector * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} -> {factor : Nf.elt vector, isMaximal : bool, valDisc : int}` |
 | val | [`det`](../sig/RNF.md#val-det) | `Nf.t * Nf.elt vector -> Ideal.t` |
 | val | [`disc`](../sig/RNF.md#val-disc) | `Nf.t * Nf.elt vector -> Ideal.t * Nf.elt` |
@@ -62,13 +62,13 @@ What each means is on [`RNF`](../sig/RNF.md); the types are this structure's own
 | val | [`isLocalCyclo`](../sig/RNF.md#val-islocalcyclo) | `t -> bool` |
 | val | [`isNorm`](../sig/RNF.md#val-isnorm) | `norm_ctx * Nf.elt -> rel_elt * Nf.elt` |
 | val | [`isNormInit`](../sig/RNF.md#val-isnorminit) | `Nf.t * Nf.elt vector * bool -> norm_ctx` |
-| val | [`kummer`](../sig/RNF.md#val-kummer) | `Bnf.t * (Ideal.t * bool vector) * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> Nf.elt vector` |
+| val | [`kummer`](../sig/RNF.md#val-kummer) | `Bnf.t * (Ideal.t * bool vector) * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> Nf.elt vector` |
 | val | [`lllGram`](../sig/RNF.md#val-lllgram) | `Nf.t * Nf.elt vector * BallLinAlg.real_mat -> rel_ideal` |
 | val | [`nfDetInt`](../sig/RNF.md#val-nfdetint) | `Nf.t * rel_ideal -> Ideal.t` |
 | val | [`nfHnf`](../sig/RNF.md#val-nfhnf) | `Nf.t * rel_ideal -> rel_ideal` |
 | val | [`nfHnfMod`](../sig/RNF.md#val-nfhnfmod) | `Nf.t * rel_ideal * Ideal.t -> rel_ideal` |
 | val | [`nfSnf`](../sig/RNF.md#val-nfsnf) | `Nf.t * rel_ideal -> Ideal.t list` |
-| val | [`normGroup`](../sig/RNF.md#val-normgroup) | `Bnf.t * (Ideal.t * bool vector) * Nf.elt vector -> {hnfCols : IntInf.int vector vector, index : IntInf.int}` |
+| val | [`normGroup`](../sig/RNF.md#val-normgroup) | `Bnf.t * (Ideal.t * bool vector) * Nf.elt vector -> {hnfRows : IntInf.int vector vector, index : IntInf.int option}` |
 | val | [`polRed`](../sig/RNF.md#val-polred) | `Nf.t * Nf.elt vector -> Nf.elt vector list` |
 | val | [`polRedAbs`](../sig/RNF.md#val-polredabs) | `Nf.t * Nf.elt vector -> Nf.elt vector` |
 | val | [`polRedBest`](../sig/RNF.md#val-polredbest) | `Nf.t * Nf.elt vector -> Nf.elt vector` |

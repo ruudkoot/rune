@@ -137,7 +137,7 @@ val nf : t -> Nf.t
 val classGroup : t -> {group : AbelianGroup.t, gens : Ideal.t list}
 ```
 
-`classGroup b` returns the finite abelian class group `Cl(K)` ([`order`](../../../basis/sig/GENERAL.md#type-order), `cyc`) and generator ideals.
+`classGroup b` returns the finite abelian class group `Cl(K)` ([`order`](../../../basis/sig/GENERAL.md#type-order), `invariants`) and generator ideals.
 
 **Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.
 

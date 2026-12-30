@@ -1,0 +1,286 @@
+{
+ "signatures": {
+  "MAGMA": {
+   "doc": "Unified cross-domain Magma V2.30 polymorphic intrinsic dispatcher (`MAGMA`).\n\nDispatches Magma's 25 heavily overloaded cross-domain intrinsics over\n`MagmaVal.t` directly into the nine typed domain facades under\n`lib/compat/magma/*` with zero mathematical algorithms implemented in the\ncompatibility layer.\n\n**Equivalents** Magma V2.30 `Order`, `Dimension`, `Rank`, `Basis`, `Generators`,\n`Kernel`, `Image`, `Quotient`, `Substructure`, `Ideal`, `Factorization`,\n`Roots`, `MinimalPolynomial`, `CharacteristicPolynomial`, `Discriminant`,\n`Norm`, `Trace`, `AutomorphismGroup`, `IsIsomorphic`, `Evaluate`, `Points`,\n`Divisor`, `LSeries`, `HeckeOperator`, `WeightDistribution`.\n\n",
+   "page": "sig/MAGMA.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Order (ctx, v)` returns the order or cardinality of group, element, code, graph, tableau, character table, or container `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Order` is not defined on `v` or `Budget` if bounded enumeration hits `ctx` ceilings.\n\n**Equivalents** Magma V2.30 `Order`.\n\n",
+     "page": "sig/MAGMA.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Dimension (ctx, v)` returns the algebraic, vector-space, Krull, affine, or Riemann-Roch dimension of `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Dimension` is not defined on `v` or `Budget` on budget exhaustion.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAGMA.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Rank (ctx, v)` returns the matrix, lattice, root-datum, Coxeter, torsion-free abelian, or analytic L-series rank of `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Rank` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/MAGMA.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Basis (ctx, v)` returns a canonical basis of ideal, lattice, code, modular-form space, number field, matrix row space, or algebra `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Basis` is not defined on `v` or `Budget` on budget exhaustion.\n\n**Equivalents** Magma V2.30 `Basis`.\n\n",
+     "page": "sig/MAGMA.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Generators (ctx, v)` returns the defining generators, vertices, or equations of `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Generators` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Generators`.\n\n",
+     "page": "sig/MAGMA.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Kernel",
+     "spec": "val Kernel : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Kernel (ctx, v)` returns the left nullspace, dual code, or character kernel of `v`.\n\n**Raises** `MathError.Error` with `Domain` if `Kernel` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Kernel`.\n\n",
+     "page": "sig/MAGMA.md#val-kernel"
+    },
+    {
+     "kind": "val",
+     "name": "Image",
+     "spec": "val Image : MagmaVal.ctx * MagmaVal.t * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Image (ctx, f, x)` computes the image of `x` under map, matrix, permutation, group action, or code encoder `f`.\n\n**Raises** `MathError.Error` with `Domain` if `(f, x)` is not a supported image pair.\n\n**Equivalents** Magma V2.30 `Image`.\n\n",
+     "page": "sig/MAGMA.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "Quotient",
+     "spec": "val Quotient : MagmaVal.ctx * MagmaVal.t * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Quotient (ctx, a, b)` computes the quotient group, colon ideal, Lie quotient, exact scalar/polynomial quotient, or L-function quotient `a / b`.\n\n**Raises** `MathError.Error` with `Domain`, `DivByZero`, or `Budget` on invalid quotient arguments.\n\n**Equivalents** Magma V2.30 `quo`, `ColonIdeal`, `ExactQuotient`.\n\n",
+     "page": "sig/MAGMA.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "Substructure",
+     "spec": "val Substructure : MagmaVal.ctx * MagmaVal.t * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Substructure (ctx, parent, gens)` builds the subgroup, sublattice, subcode, Lie subalgebra, subscheme, or enlarged ideal spanned by `gens` in `parent`.\n\n**Raises** `MathError.Error` with `Domain` if `(parent, gens)` is unsupported or invalid.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/MAGMA.md#val-substructure"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Ideal (ctx, v)` builds a polynomial ideal from generators, a polynomial, or a scheme's defining equations.\n\n**Raises** `MathError.Error` with `Domain` if `v` cannot define a polynomial ideal.\n\n**Equivalents** Magma V2.30 `ideal`.\n\n",
+     "page": "sig/MAGMA.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Factorization (ctx, v)` computes the exact prime or irreducible factorization of integer or polynomial `v`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is zero or unsupported.\n\n**Equivalents** Magma V2.30 `Factorization`.\n\n",
+     "page": "sig/MAGMA.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Roots (ctx, v)` returns exact roots with multiplicities for polynomials, embeddings for number fields, or simple roots for root data.\n\n**Raises** `MathError.Error` with `Domain` if `Roots` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Roots`.\n\n",
+     "page": "sig/MAGMA.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`MinimalPolynomial (ctx, v)` returns the monic minimal polynomial of a matrix, finite-field element, number field, number-field element, or algebra element.\n\n**Raises** `MathError.Error` with `Domain` if `MinimalPolynomial` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `MinimalPolynomial`.\n\n",
+     "page": "sig/MAGMA.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`CharacteristicPolynomial (ctx, v)` returns the characteristic polynomial of a matrix, graph, finite-field element, number-field element, or algebra element.\n\n**Raises** `MathError.Error` with `Domain` if `CharacteristicPolynomial` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `CharacteristicPolynomial`.\n\n",
+     "page": "sig/MAGMA.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Discriminant (ctx, v)` returns the exact discriminant of a polynomial, number field, lattice, elliptic curve, hyperelliptic curve, or Brandt module.\n\n**Raises** `MathError.Error` with `Domain` if `Discriminant` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Discriminant`.\n\n",
+     "page": "sig/MAGMA.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Norm (ctx, v)` returns the absolute norm of a scalar, finite-field element, Galois-ring element, or number-field element.\n\n**Raises** `MathError.Error` with `Domain` if `Norm` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Norm`.\n\n",
+     "page": "sig/MAGMA.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Trace (ctx, v)` returns the trace of a scalar, square matrix, finite-field element, Galois-ring element, or number-field element.\n\n**Raises** `MathError.Error` with `Domain` if `Trace` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Trace`.\n\n",
+     "page": "sig/MAGMA.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroup",
+     "spec": "val AutomorphismGroup : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`AutomorphismGroup (ctx, v)` computes the automorphism group of a group, lattice, linear code, or algebraic graph.\n\n**Raises** `MathError.Error` with `Domain` if `AutomorphismGroup` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`.\n\n",
+     "page": "sig/MAGMA.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : MagmaVal.ctx * MagmaVal.t * MagmaVal.t -> MagmaVal.t",
+     "doc": "`IsIsomorphic (ctx, a, b)` tests isomorphism, isometry, or code equivalence of two objects of the same domain.\n\n**Raises** `MathError.Error` with `Domain` if `(a, b)` is not a supported isomorphism pair.\n\n**Equivalents** Magma V2.30 `IsIsomorphic`, `IsIsometric`, `IsEquivalent`.\n\n",
+     "page": "sig/MAGMA.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : MagmaVal.ctx * MagmaVal.t * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Evaluate (ctx, f, x)` evaluates polynomial, L-function, modular form, or dynamic map `f` at argument `x`.\n\n**Raises** `MathError.Error` with `Domain` if `(f, x)` is not a supported evaluation pair.\n\n**Equivalents** Magma V2.30 `Evaluate`.\n\n",
+     "page": "sig/MAGMA.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Points",
+     "spec": "val Points : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Points (ctx, v)` enumerates lattice points of a polytope or rational points of a scheme or elliptic curve.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `Points` is unsupported or exceeds `ctx` ceilings.\n\n**Equivalents** Magma V2.30 `Points`, `RationalPoints`, `PointSearch`.\n\n",
+     "page": "sig/MAGMA.md#val-points"
+    },
+    {
+     "kind": "val",
+     "name": "Divisor",
+     "spec": "val Divisor : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`Divisor (ctx, v)` returns the canonical divisor of a function field, passes through a divisor, or returns integer divisors of an integer.\n\n**Raises** `MathError.Error` with `Domain` if `Divisor` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `Divisor`, `CanonicalDivisor`, `Divisors`.\n\n",
+     "page": "sig/MAGMA.md#val-divisor"
+    },
+    {
+     "kind": "val",
+     "name": "LSeries",
+     "spec": "val LSeries : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`LSeries (ctx, v)` attaches the motivic L-function to an elliptic curve, hyperelliptic curve, modular form, number field, or even lattice.\n\n**Raises** `MathError.Error` with `Domain` if `LSeries` is not defined on `v`.\n\n**Equivalents** Magma V2.30 `LSeries`.\n\n",
+     "page": "sig/MAGMA.md#val-lseries"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeOperator",
+     "spec": "val HeckeOperator : MagmaVal.ctx * MagmaVal.t * IntInf.int -> MagmaVal.t",
+     "doc": "`HeckeOperator (ctx, v, n)` applies or builds the `n`\\-th Hecke operator matrix `T_n` on a modular-form space, modular form, or Brandt module.\n\n**Raises** `MathError.Error` with `Domain` if `v` is unsupported or `n < 1`.\n\n**Equivalents** Magma V2.30 `HeckeOperator`.\n\n",
+     "page": "sig/MAGMA.md#val-heckeoperator"
+    },
+    {
+     "kind": "val",
+     "name": "WeightDistribution",
+     "spec": "val WeightDistribution : MagmaVal.ctx * MagmaVal.t -> MagmaVal.t",
+     "doc": "`WeightDistribution (ctx, v)` computes the exact Hamming weight distribution `[ <w, A_w>, ... ]` of linear code `v`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is not a linear code.\n\n**Equivalents** Magma V2.30 `WeightDistribution`.\n\n",
+     "page": "sig/MAGMA.md#val-weightdistribution"
+    }
+   ]
+  },
+  "MAGMA_VAL": {
+   "doc": "Unified dynamic Magma V2.30 value model (`MagmaVal.t`), immutable execution\ncontext (`MagmaVal.ctx`), and canonical Magma ASCII literal parser and\nformatter.\n\nEvery `MagmaVal.t` value is a thin concrete wrapper around Rune's strongly\ntyped Layer 1 `lib/math/*` handles across all nine Magma domain facades.\nZero hidden mutable globals exist; execution budgets, precision, random\nseeds, verification mode, and external table configuration travel explicitly\nin `ctx`.\n\n**Equivalents** Magma V2.30 `Type`, `Sprint`, `eval`, `SetSeed`, `SetMemoryLimit`.\n\n",
+   "page": "sig/MAGMA_VAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ctx",
+     "spec": "type ctx = {\n  budget : MathBudget.t,\n  prec : int,\n  rng : Random.gen,\n  randMode : MathError.rand_mode,\n  tables : MathData.config\n}",
+     "doc": "Immutable execution context carrying explicit resource budget, bit precision, PRNG state, verification mode, and table configuration.\n\n",
+     "page": "sig/MAGMA_VAL.md#type-ctx"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    MInt of IntInf.int\n  | MRat of Rational.t\n  | MReal of RealBall.t\n  | MComplex of ComplexBall.t\n  | MBool of bool\n  | MString of string\n  | MFinField of FiniteField.field * FiniteField.elt\n  | MGaloisRing of GaloisRing.ring * GaloisRing.elt\n  | MIntPoly of IntPoly.t\n  | MRatPoly of Rational.t PolyCtx.poly\n  | MMPolyQ of Rational.t MPoly.mpoly\n  | MIntMat of IntMat.t\n  | MRatMat of RatMat.t\n  | MSMatQ of Rational.t SparseExactCore.csr\n  | MLat of LatticeExt.t\n  | MPerm of Perm.t\n  | MPermGrp of PermGroup.t\n  | MMatGrp of FiniteField.elt MatGroupFF.t\n  | MPcGrp of PcGroup.t\n  | MFpGrp of FpGroup.t\n  | MAbelGrp of AbelianGroup.t\n  | MAlgQ of Rational.t StructConstAlg.t\n  | MCharTable of Perm.t CharTable.t\n  | MRootDatum of RootDatum.t\n  | MCoxeterGrp of CoxeterGroup.t\n  | MLieAlgQ of Rational.t LieAlg.t\n  | MIdealQ of Rational.t PolyIdeal.ideal\n  | MNumField of Nf.t\n  | MNumFieldElt of Nf.t * Nf.elt\n  | MFunFieldQ of Rational.t AlgFunField.field\n  | MDivisorQ of Rational.t Divisor.divisor\n  | MPolytope of Polytope.t\n  | MSchemeQ of Rational.t Scheme.scheme\n  | MEllCurveQ of Ell.curve_q\n  | MHypCurveQ of Rational.t Hyperell.curve\n  | MModForm of ModForm.space\n  | MModFormElt of ModForm.space * ModForm.form\n  | MBrandtMod of BrandtMod.t\n  | MLFun of LFun.t\n  | MCode of LinCode.t\n  | MGraph of AlgGraph.t\n  | MTableau of Tableau.t\n  | MList of t list\n  | MTuple of t list\n  | MSet of t list\n  | MMap of (t -> t)",
+     "doc": "Concrete monomorphic tagged dynamic value covering all nine Magma compatibility domains and composite containers.\n\n",
+     "page": "sig/MAGMA_VAL.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCtx",
+     "spec": "val defaultCtx : ctx",
+     "doc": "Default workstation execution context (`MathBudget.default`, `prec = 128`, `LasVegas`).\n\n",
+     "page": "sig/MAGMA_VAL.md#val-defaultctx"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiBCtx",
+     "spec": "val strict16MiBCtx : ctx",
+     "doc": "Tight execution context proven safe inside a 16 MiB fixed-heap VM (`MathBudget.strict16MiB`, `prec = 64`).\n\n",
+     "page": "sig/MAGMA_VAL.md#val-strict16mibctx"
+    },
+    {
+     "kind": "val",
+     "name": "withBudget",
+     "spec": "val withBudget : ctx * MathBudget.t -> ctx",
+     "doc": "`withBudget (c, b)` returns `c` with its mathematical resource budget replaced by `b`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-withbudget"
+    },
+    {
+     "kind": "val",
+     "name": "withPrec",
+     "spec": "val withPrec : ctx * int -> ctx",
+     "doc": "`withPrec (c, p)` returns `c` with its working bit precision replaced by `p`.\n\n**Raises** `MathError.Error` with `Domain` if `p < 1`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-withprec"
+    },
+    {
+     "kind": "val",
+     "name": "withSeed",
+     "spec": "val withSeed : ctx * Word64.word -> ctx",
+     "doc": "`withSeed (c, s)` returns `c` with its PRNG deterministically reseeded from `s`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-withseed"
+    },
+    {
+     "kind": "val",
+     "name": "withRandMode",
+     "spec": "val withRandMode : ctx * MathError.rand_mode -> ctx",
+     "doc": "`withRandMode (c, m)` returns `c` with its randomized verification mode replaced by `m`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-withrandmode"
+    },
+    {
+     "kind": "val",
+     "name": "withTables",
+     "spec": "val withTables : ctx * MathData.config -> ctx",
+     "doc": "`withTables (c, cfg)` returns `c` with its external mathematical data configuration replaced by `cfg`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-withtables"
+    },
+    {
+     "kind": "val",
+     "name": "typeName",
+     "spec": "val typeName : t -> string",
+     "doc": "`typeName v` returns the canonical Magma V2.30 category name of `v` (such as `\"RngIntElt\"`, `\"GrpPerm\"`, or `\"SeqEnum\"`).\n\n**Equivalents** Magma V2.30 `Type`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-typename"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (a, b)` tests exact structural or mathematical equality of two dynamic values `a` and `b`.\n\n**Equivalents** Magma V2.30 `eq`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : t -> string",
+     "doc": "`format v` renders `v` in canonical Magma V2.30 ASCII notation (`[ a, b ]`, `<a, b>`, `{ a, b }`, `true`/`false`, exact scalars, and domain summaries).\n\n**Equivalents** Magma V2.30 `Sprint`.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "parseLiteral",
+     "spec": "val parseLiteral : string -> t",
+     "doc": "`parseLiteral text` parses a canonical Magma V2.30 ASCII literal into `t`.\n\nAccepts signed arbitrary-precision integers, exact rationals `a/b`,\nbooleans `true`/`false`, double-quoted strings with standard escapes,\nsequences `[ ... ]`, tuples `< ... >`, and sets `{ ... }`.\n\n**Raises** `MathError.Error` with `Domain` on malformed input, trailing tokens, excessive nesting, or zero rational denominator.\n\n",
+     "page": "sig/MAGMA_VAL.md#val-parseliteral"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Magma": "MAGMA",
+  "MagmaVal": "MAGMA_VAL"
+ }
+}

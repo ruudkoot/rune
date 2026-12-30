@@ -1,8 +1,12 @@
-(* Exact dense rational linear algebra over `Q` (`Rational.t`): row-scaled
-   `IntMat` determinant, Gauss-Jordan and Dixon p-adic lifting solves,
-   exact RREF for `inverseImage`, `ker`, `image`, `imageCompl`, `intersect`,
-   `supplement`, exact upper Hessenberg reduction, `charPoly`, Krylov `minPoly`,
-   and deterministic Frobenius rational canonical form.
+(* Exact dense rational linear algebra over `Q` (`Rational.t`) following Rune's
+   global Magma/GAP row-vector convention: row-scaled `IntMat` determinant,
+   exact Pfaffian, Gauss-Jordan and Dixon p-adic lifting solves (`solveOpt`
+   for `X * A = B`, `solveRightOpt` for `A * X = B`), exact RREF with
+   transform (`echelonForm`), left/right kernels (`ker`, `rightKer`), row/col
+   spaces (`image`, `colSpace`), `inverseImage`, `imageCompl`, `intersect`,
+   `supplement`, `directSum`, `kronecker`, upper Hessenberg reduction,
+   `charPoly`, Krylov `minPoly`, and deterministic Frobenius, Primary Rational,
+   and Jordan normal forms (`basis * A * basis^-1 = form`).
 
    Implements: RAT_MAT *)
 
@@ -153,6 +157,65 @@ struct
       {r = c, c = r, rows = rowsOut}
     end
 
+  fun directSum (mats : t list) : t =
+    case mats of
+      [] => zero (0, 0)
+    | _ =>
+        let
+          val totalR = List.foldl (fn (m, acc) => acc + #r m) 0 mats
+          val totalC = List.foldl (fn (m, acc) => acc + #c m) 0 mats
+          val () = MathBudget.checkMatrixDim (MathBudget.default, "RatMat.directSum", totalR, totalC)
+          val out = Array.tabulate (totalR, fn _ => Array.array (totalC, Rational.zero))
+          fun copyBlocks ([], _, _) = ()
+            | copyBlocks (m :: rest, rOff, cOff) =
+                let
+                  val rm = #r m
+                  val cm = #c m
+                  fun copyR i =
+                    if i >= rm then ()
+                    else
+                      let
+                        val src = Vector.sub (#rows m, i)
+                        val dst = Array.sub (out, rOff + i)
+                        fun copyC j =
+                          if j >= cm then ()
+                          else (Array.update (dst, cOff + j, Vector.sub (src, j)); copyC (j + 1))
+                      in
+                        copyC 0;
+                        copyR (i + 1)
+                      end
+                in
+                  copyR 0;
+                  copyBlocks (rest, rOff + rm, cOff + cm)
+                end
+          val () = copyBlocks (mats, 0, 0)
+        in
+          fromArray2 (totalR, totalC, out)
+        end
+
+  fun kronecker (a : t, b : t) : t =
+    let
+      val ra = #r a
+      val ca = #c a
+      val rb = #r b
+      val cb = #c b
+      val totalR = ra * rb
+      val totalC = ca * cb
+      val () = MathBudget.checkMatrixDim (MathBudget.default, "RatMat.kronecker", totalR, totalC)
+    in
+      if totalR = 0 orelse totalC = 0 then zero (totalR, totalC)
+      else
+        {r = totalR, c = totalC,
+         rows = Vector.tabulate (totalR, fn r =>
+           let
+             val rowA = Vector.sub (#rows a, r div rb)
+             val rowB = Vector.sub (#rows b, r mod rb)
+           in
+             Vector.tabulate (totalC, fn c =>
+               Rational.* (Vector.sub (rowA, c div cb), Vector.sub (rowB, c mod cb)))
+           end)}
+    end
+
   (* ---- Basic arithmetic ---- *)
 
   fun add (a : t, b : t) : t =
@@ -247,6 +310,131 @@ struct
             Rational.make (dInt, denProd)
           end
       end
+
+  fun pfaffian (a : t) : Rational.t =
+    if #r a <> #c a then
+      MathError.raiseError (MathError.Domain, "RatMat.pfaffian", "matrix must be square and skew-symmetric")
+    else
+      let
+        val n = #r a
+        fun checkSkew i =
+          if i >= n then ()
+          else if not (Rational.isZero (sub (a, i, i))) then
+            MathError.raiseError (MathError.Domain, "RatMat.pfaffian", "matrix is not skew-symmetric")
+          else
+            let
+              fun checkJ j =
+                if j >= n then ()
+                else if sub (a, i, j) <> Rational.~ (sub (a, j, i)) then
+                  MathError.raiseError (MathError.Domain, "RatMat.pfaffian", "matrix is not skew-symmetric")
+                else checkJ (j + 1)
+            in
+              checkJ (i + 1);
+              checkSkew (i + 1)
+            end
+        val () = checkSkew 0
+      in
+        if n = 0 then Rational.one
+        else if n mod 2 = 1 then Rational.zero
+        else if n = 2 then sub (a, 0, 1)
+        else
+          let
+            val (intM, den) = clearDenom a
+            val pfInt = IntMat.pfaffian intM
+          in
+            Rational.make (pfInt, IntInf.pow (den, n div 2))
+          end
+      end
+
+  fun echelonForm (a : t) : {echelon : t, transform : t, pivots : int vector, rank : int} =
+    let
+      val m = #r a
+      val n = #c a
+    in
+      if m = 0 then
+        {echelon = zero (0, n), transform = zero (0, 0), pivots = Vector.fromList [], rank = 0}
+      else if n = 0 then
+        {echelon = zero (m, 0), transform = identity m, pivots = Vector.fromList [], rank = 0}
+      else
+        let
+          val totC = n + m
+          val arr = Array.tabulate (m, fn i =>
+            let val ra = Vector.sub (#rows a, i) in
+              Array.tabulate (totC, fn j =>
+                if j < n then Vector.sub (ra, j)
+                else if j - n = i then Rational.one
+                else Rational.zero)
+            end)
+          fun swapRows (i, j) =
+            if i = j then ()
+            else
+              let val tmp = Array.sub (arr, i)
+              in Array.update (arr, i, Array.sub (arr, j)); Array.update (arr, j, tmp) end
+          fun step (j, rowPiv, pivColsRev) =
+            if j >= n orelse rowPiv >= m then List.rev pivColsRev
+            else
+              let
+                fun findPiv i =
+                  if i >= m then ~1
+                  else if not (Rational.isZero (Array.sub (Array.sub (arr, i), j))) then i
+                  else findPiv (i + 1)
+                val pi = findPiv rowPiv
+              in
+                if pi < 0 then step (j + 1, rowPiv, pivColsRev)
+                else
+                  let
+                    val () = swapRows (rowPiv, pi)
+                    val rp = Array.sub (arr, rowPiv)
+                    val piv = Array.sub (rp, j)
+                    fun scaleRow l =
+                      if l >= totC then ()
+                      else (Array.update (rp, l, Rational./ (Array.sub (rp, l), piv)); scaleRow (l + 1))
+                    val () = scaleRow j
+                    fun elim i =
+                      if i >= m then ()
+                      else if i = rowPiv then elim (i + 1)
+                      else
+                        let
+                          val ri = Array.sub (arr, i)
+                          val f = Array.sub (ri, j)
+                        in
+                          if Rational.isZero f then elim (i + 1)
+                          else
+                            let
+                              fun upd l =
+                                if l >= totC then ()
+                                else
+                                  (Array.update (ri, l,
+                                     Rational.- (Array.sub (ri, l), Rational.* (f, Array.sub (rp, l))));
+                                   upd (l + 1))
+                            in
+                              upd j;
+                              elim (i + 1)
+                            end
+                        end
+                  in
+                    elim 0;
+                    step (j + 1, rowPiv + 1, j :: pivColsRev)
+                  end
+              end
+          val pivList = step (0, 0, [])
+          val pivVec = Vector.fromList pivList
+          val echMat =
+            {r = m, c = n,
+             rows = Vector.tabulate (m, fn i =>
+               let val ri = Array.sub (arr, i) in
+                 Vector.tabulate (n, fn j => Array.sub (ri, j))
+               end)}
+          val trMat =
+            {r = m, c = m,
+             rows = Vector.tabulate (m, fn i =>
+               let val ri = Array.sub (arr, i) in
+                 Vector.tabulate (m, fn j => Array.sub (ri, n + j))
+               end)}
+        in
+          {echelon = echMat, transform = trMat, pivots = pivVec, rank = Vector.length pivVec}
+        end
+    end
 
   (* Full RREF of m x n matrix, returning (rref, pivotCols) *)
   fun rref (mMat : t) : Rational.t array array * int list =
@@ -646,11 +834,11 @@ struct
         end
     end
 
-  fun solveOpt (a : t, b : t) : t option =
+  fun solveRightOpt (a : t, b : t) : t option =
     if #r a <> #c a then
-      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveOpt", "matrix a must be square")
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveRightOpt", "matrix a must be square")
     else if #r a <> #r b then
-      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveOpt", "row counts differ")
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveRightOpt", "row counts differ")
     else if #r a = 0 then
       SOME (zero (0, #c b))
     else if #r a <= 16 then
@@ -658,13 +846,23 @@ struct
     else
       solveDixon (a, b)
 
+  fun solveOpt (a : t, b : t) : t option =
+    if #r a <> #c a then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveOpt", "matrix a must be square")
+    else if #c b <> #r a then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.solveOpt", "column count of b differs from size of a")
+    else if #r a = 0 then
+      SOME (zero (#r b, 0))
+    else
+      Option.map transpose (solveRightOpt (transpose a, transpose b))
+
   fun invOpt (a : t) : t option =
     if #r a <> #c a then
       MathError.raiseError (MathError.DimensionMismatch, "RatMat.invOpt", "matrix must be square")
     else
-      solveOpt (a, identity (#r a))
+      solveRightOpt (a, identity (#r a))
 
-  fun inverseImage (a : t, b : t) : t option =
+  fun inverseImageRight (a : t, b : t) : t option =
     if #r a <> #r b then
       MathError.raiseError (MathError.DimensionMismatch, "RatMat.inverseImage", "row counts differ")
     else
@@ -712,7 +910,17 @@ struct
           end
       end
 
-  fun ker (a : t) : t =
+  fun inverseImage (a : t, b : t) : t option =
+    if #c a <> #c b then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.inverseImage", "column counts differ")
+    else if #r b = 0 then
+      SOME (zero (0, #r a))
+    else if #c a = 0 then
+      SOME (zero (#r b, #r a))
+    else
+      Option.map transpose (inverseImageRight (transpose a, transpose b))
+
+  fun rightKer (a : t) : t =
     let
       val n = #c a
     in
@@ -754,7 +962,16 @@ struct
         end
     end
 
-  fun image (a : t) : t =
+  fun ker (a : t) : t =
+    let
+      val m = #r a
+    in
+      if m = 0 then zero (0, 0)
+      else if #c a = 0 then identity m
+      else transpose (rightKer (transpose a))
+    end
+
+  fun colSpace (a : t) : t =
     let
       val m = #r a
       val (_, pivCols) = rref a
@@ -764,48 +981,56 @@ struct
       fromCols (m, colsOut)
     end
 
+  fun image (a : t) : t =
+    let
+      val n = #c a
+      val (refArr, pivCols) = rref a
+      val rk = List.length pivCols
+    in
+      if rk = 0 then zero (0, n)
+      else
+        {r = rk, c = n,
+         rows = Vector.tabulate (rk, fn i => Array.vector (Array.sub (refArr, i)))}
+    end
+
   fun imageCompl (a : t) : int vector =
     let
-      val m = #r a
-      val (_, pivRows) = rref (transpose a)
-      val inPiv = Array.array (m, false)
-      val () = List.app (fn r => Array.update (inPiv, r, true)) pivRows
-      fun collect (i, acc) =
-        if i >= m then List.rev acc
-        else if Array.sub (inPiv, i) then collect (i + 1, acc)
-        else collect (i + 1, i :: acc)
+      val n = #c a
+      val (_, pivCols) = rref a
+      val inPiv = Array.array (n, false)
+      val () = List.app (fn c => Array.update (inPiv, c, true)) pivCols
+      fun collect (j, acc) =
+        if j >= n then List.rev acc
+        else if Array.sub (inPiv, j) then collect (j + 1, acc)
+        else collect (j + 1, j :: acc)
     in
       Vector.fromList (collect (0, []))
     end
 
   fun intersect (a : t, b : t) : t =
-    if #r a <> #r b then
-      MathError.raiseError (MathError.DimensionMismatch, "RatMat.intersect", "row counts differ")
+    if #c a <> #c b then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.intersect", "column counts differ")
     else
       let
-        val m = #r a
-        val na = #c a
-        val nb = #c b
+        val ma = #r a
+        val mb = #r b
+        val n = #c a
       in
-        if na = 0 orelse nb = 0 orelse m = 0 then zero (m, 0)
+        if ma = 0 orelse mb = 0 orelse n = 0 then zero (0, n)
         else
           let
             val combined =
-              {r = m, c = na + nb,
-               rows = Vector.tabulate (m, fn i =>
-                 let
-                   val ra = Vector.sub (#rows a, i)
-                   val rb = Vector.sub (#rows b, i)
-                 in
-                   Vector.tabulate (na + nb, fn j =>
-                     if j < na then Vector.sub (ra, j) else Vector.sub (rb, j - na))
-                 end)}
+              {r = ma + mb, c = n,
+               rows = Vector.concat [#rows a, #rows b]}
             val kMat = ker combined
-            val kTop =
-              {r = na, c = #c kMat,
-               rows = Vector.tabulate (na, fn i => Vector.sub (#rows kMat, i))}
+            val kLeft =
+              {r = #r kMat, c = ma,
+               rows = Vector.tabulate (#r kMat, fn i =>
+                 let val rk = Vector.sub (#rows kMat, i) in
+                   Vector.tabulate (ma, fn j => Vector.sub (rk, j))
+                 end)}
           in
-            image (mul (a, kTop))
+            image (mul (kLeft, a))
           end
       end
 
@@ -821,18 +1046,16 @@ struct
       val m = #r a
       val n = #c a
     in
-      if rank a < n then
-        MathError.raiseError (MathError.Singular, "RatMat.supplement", "columns are not linearly independent")
+      if rank a < m then
+        MathError.raiseError (MathError.Singular, "RatMat.supplement", "rows are not linearly independent")
       else
         let
           val comp = imageCompl a
-          val compCols = Vector.map (fn rIdx =>
-            Vector.tabulate (m, fn i => if i = rIdx then Rational.one else Rational.zero)) comp
-          val origCols = Vector.tabulate (n, fn j =>
-            Vector.tabulate (m, fn i => sub (a, i, j)))
-          val allCols = Vector.concat [origCols, compCols]
+          val compRows = Vector.map (fn cIdx =>
+            Vector.tabulate (n, fn j => if j = cIdx then Rational.one else Rational.zero)) comp
+          val allRows = Vector.concat [#rows a, compRows]
         in
-          fromCols (m, allCols)
+          {r = n, c = n, rows = allRows}
         end
     end
 
@@ -1099,7 +1322,93 @@ struct
           end
       end
 
-  fun companionRat (p : RatPoly.t) : t =
+  fun rowVecMatQ (v : Rational.t vector, a : t) : Rational.t vector =
+    let
+      val n = #r a
+    in
+      Vector.tabulate (n, fn j =>
+        let
+          fun dot (i, acc) =
+            if i >= n then acc
+            else dot (i + 1, Rational.+ (acc, Rational.* (Vector.sub (v, i), sub (a, i, j))))
+        in
+          dot (0, Rational.zero)
+        end)
+    end
+
+  fun evalPolyRowVecQ (p : RatPoly.t, a : t, v : Rational.t vector) : Rational.t vector =
+    let
+      val n = #r a
+      val d = RatPoly.degree p
+    in
+      if d < 0 then Vector.tabulate (n, fn _ => Rational.zero)
+      else
+        let
+          val init = Vector.map (fn x => Rational.* (RatPoly.coeff (p, d), x)) v
+          fun horner (k, acc) =
+            if k < 0 then acc
+            else
+              let
+                val accA = rowVecMatQ (acc, a)
+                val ck = RatPoly.coeff (p, k)
+              in
+                horner (k - 1, Vector.tabulate (n, fn i =>
+                  Rational.+ (Vector.sub (accA, i), Rational.* (ck, Vector.sub (v, i)))))
+              end
+        in
+          horner (d - 1, init)
+        end
+    end
+
+  fun minPolyOfRowVecQ (a : t, w0 : Rational.t vector) : RatPoly.t =
+    let
+      val n = #r a
+      fun loop (k, curV, basis : (int * Rational.t vector * Rational.t vector) list) =
+        let
+          val vArr = Array.tabulate (n, fn i => Vector.sub (curV, i))
+          val cArr = Array.tabulate (k + 1, fn i => if i = k then Rational.one else Rational.zero)
+          fun reduce [] = ()
+            | reduce ((pivCol, bVec, bComb) :: rest) =
+                let val f = Array.sub (vArr, pivCol) in
+                  if Rational.isZero f then reduce rest
+                  else
+                    let
+                      fun updV i =
+                        if i >= n then ()
+                        else (Array.update (vArr, i, Rational.- (Array.sub (vArr, i), Rational.* (f, Vector.sub (bVec, i))));
+                              updV (i + 1))
+                      fun updC i =
+                        if i >= Vector.length bComb then ()
+                        else (Array.update (cArr, i, Rational.- (Array.sub (cArr, i), Rational.* (f, Vector.sub (bComb, i))));
+                              updC (i + 1))
+                    in
+                      updV 0;
+                      updC 0;
+                      reduce rest
+                    end
+                end
+          val () = reduce basis
+          fun findPiv i =
+            if i >= n then ~1
+            else if not (Rational.isZero (Array.sub (vArr, i))) then i
+            else findPiv (i + 1)
+          val piv = findPiv 0
+        in
+          if piv < 0 then RatPoly.fromCoeffs (Array.vector cArr)
+          else
+            let
+              val pv = Array.sub (vArr, piv)
+              val normV = Vector.tabulate (n, fn i => Rational./ (Array.sub (vArr, i), pv))
+              val normC = Vector.tabulate (k + 1, fn i => Rational./ (Array.sub (cArr, i), pv))
+            in
+              loop (k + 1, rowVecMatQ (curV, a), basis @ [(piv, normV, normC)])
+            end
+        end
+    in
+      loop (0, w0, [])
+    end
+
+  fun rowCompanionRat (p : RatPoly.t) : t =
     let
       val d = RatPoly.degree p
     in
@@ -1108,8 +1417,8 @@ struct
         {r = d, c = d,
          rows = Vector.tabulate (d, fn i =>
            Vector.tabulate (d, fn j =>
-             if j = d - 1 then Rational.~ (RatPoly.coeff (p, i))
-             else if i = j + 1 then Rational.one
+             if i = d - 1 then Rational.~ (RatPoly.coeff (p, j))
+             else if j = i + 1 then Rational.one
              else Rational.zero))}
     end
 
@@ -1163,23 +1472,23 @@ struct
             else
               let
                 val e0 = Vector.tabulate (n, fn j => if j = 0 then Rational.one else Rational.zero)
-                val m0 = minPolyOfVecQ (mat, e0)
+                val m0 = minPolyOfRowVecQ (mat, e0)
                 fun findMaxVec (i, vCur, mCur) =
                   if i >= n orelse RatPoly.degree mCur >= n then (vCur, mCur)
                   else
                     let
                       val ei = Vector.tabulate (n, fn j => if j = i then Rational.one else Rational.zero)
-                      val w = evalPolyMatVecQ (mCur, mat, ei)
+                      val w = evalPolyRowVecQ (mCur, mat, ei)
                     in
                       if Vector.all Rational.isZero w then findMaxVec (i + 1, vCur, mCur)
                       else
                         let
-                          val mi = minPolyOfVecQ (mat, ei)
+                          val mi = minPolyOfRowVecQ (mat, ei)
                           val (f1, f2) = coprimeLcmSplitQ (mCur, mi)
                           val q1 = #1 (RatPoly.divRem (mCur, f1))
                           val q2 = #1 (RatPoly.divRem (mi, f2))
-                          val u1 = evalPolyMatVecQ (q1, mat, vCur)
-                          val u2 = evalPolyMatVecQ (q2, mat, ei)
+                          val u1 = evalPolyRowVecQ (q1, mat, vCur)
+                          val u2 = evalPolyRowVecQ (q2, mat, ei)
                           val vNext = Vector.tabulate (n, fn r =>
                             Rational.+ (Vector.sub (u1, r), Vector.sub (u2, r)))
                         in
@@ -1190,10 +1499,10 @@ struct
                 val d = RatPoly.degree mPoly
                 fun buildKrylov (k, cur, acc) =
                   if k >= d then Vector.fromList (List.rev acc)
-                  else buildKrylov (k + 1, matVecQ (mat, cur), cur :: acc)
-                val kCols = buildKrylov (0, vMax, [])
-                val kMat = fromCols (n, kCols)
-                val compM = companionRat mPoly
+                  else buildKrylov (k + 1, rowVecMatQ (cur, mat), cur :: acc)
+                val kRows = buildKrylov (0, vMax, [])
+                val kMat = {r = d, c = n, rows = kRows}
+                val compM = rowCompanionRat mPoly
               in
                 if d = n then
                   {form = compM, basis = kMat, invariantFactors = [mPoly]}
@@ -1204,30 +1513,19 @@ struct
                       case invOpt extMat of
                         SOME im => im
                       | NONE => MathError.raiseError (MathError.Singular, "RatMat.frobenius", "supplement inversion failed")
-                    val pi0 = Vector.sub (#rows invExt, d - 1)
-                    fun rowMulMat (rowV : Rational.t vector) : Rational.t vector =
-                      Vector.tabulate (n, fn j =>
-                        let
-                          fun dot (i, acc) =
-                            if i >= n then acc
-                            else dot (i + 1, Rational.+ (acc, Rational.* (Vector.sub (rowV, i), sub (mat, i, j))))
-                        in
-                          dot (0, Rational.zero)
-                        end)
-                    fun buildS (k, curRow, acc) =
-                      if k >= d then {r = d, c = n, rows = Vector.fromList (List.rev acc)}
-                      else buildS (k + 1, rowMulMat curRow, curRow :: acc)
+                    val pi0 = Vector.tabulate (n, fn i => sub (invExt, i, d - 1))
+                    fun buildS (k, curCol, acc) =
+                      if k >= d then fromCols (n, Vector.fromList (List.rev acc))
+                      else buildS (k + 1, matVecQ (mat, curCol), curCol :: acc)
                     val sMat = buildS (0, pi0, [])
                     val bW = ker sMat
                     val aW =
-                      case inverseImage (bW, mul (mat, bW)) of
+                      case inverseImage (bW, mul (bW, mat)) of
                         SOME res => res
                       | NONE => MathError.raiseError (MathError.Singular, "RatMat.frobenius", "invariant subspace restriction failed")
                     val {form = fW, basis = pW, invariantFactors = invW} = solveRec aW
-                    val prod = mul (bW, pW)
-                    val bWCols = Vector.tabulate (#c prod, fn j =>
-                      Vector.tabulate (n, fn i => sub (prod, i, j)))
-                    val fullBasis = fromCols (n, Vector.concat [kCols, bWCols])
+                    val wRows = #rows (mul (pW, bW))
+                    val fullBasis = {r = n, c = n, rows = Vector.concat [kRows, wRows]}
                   in
                     {form = diagBlockCat (compM, fW),
                      basis = fullBasis,
@@ -1237,5 +1535,92 @@ struct
           end
       in
         solveRec a
+      end
+
+  fun primaryRationalForm (a : t) : {form : t, basis : t, elementaryDivisors : (RatPoly.t * int) list} =
+    if #r a <> #c a then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.primaryRationalForm", "matrix must be square")
+    else if #r a = 0 then
+      {form = zero (0, 0), basis = zero (0, 0), elementaryDivisors = []}
+    else
+      let
+        val {basis = fBasis, invariantFactors, ...} = frobenius a
+        fun splitInvariantFactor (f : RatPoly.t) : t * t list * (RatPoly.t * int) list =
+          let
+            val d = RatPoly.degree f
+            val cf = rowCompanionRat f
+            val (_, facsRaw) = PolyFactor.factorRatPoly f
+            val facs = List.filter (fn (p, e) => RatPoly.degree p >= 1 andalso e >= 1) facsRaw
+            fun buildForFactor (p, e) =
+              let
+                val pMonic = RatPoly.makeMonic p
+                val q = RatPoly.pow (pMonic, e)
+                val dq = RatPoly.degree q
+                val g = #1 (RatPoly.divRem (f, q))
+                val w0 = Vector.tabulate (d, fn j => RatPoly.coeff (g, j))
+                fun buildRows (k, cur, acc) =
+                  if k >= dq then List.rev acc
+                  else buildRows (k + 1, rowVecMatQ (cur, cf), cur :: acc)
+              in
+                (buildRows (0, w0, []), rowCompanionRat q, (pMonic, e))
+              end
+            val pieces = List.map buildForFactor facs
+            val pRows = Vector.fromList (List.concat (List.map #1 pieces))
+            val pMat = {r = d, c = d, rows = pRows}
+            val cBlocks = List.map #2 pieces
+            val eds = List.map #3 pieces
+          in
+            (pMat, cBlocks, eds)
+          end
+        val splitAll = List.map splitInvariantFactor invariantFactors
+        val pAll = directSum (List.map #1 splitAll)
+        val formAll = directSum (List.concat (List.map #2 splitAll))
+        val edsAll = List.concat (List.map #3 splitAll)
+      in
+        {form = formAll, basis = mul (pAll, fBasis), elementaryDivisors = edsAll}
+      end
+
+  fun jordanBlockRat (lambda : Rational.t, e : int) : t =
+    {r = e, c = e,
+     rows = Vector.tabulate (e, fn i =>
+       Vector.tabulate (e, fn j =>
+         if i = j then lambda
+         else if j = i + 1 then Rational.one
+         else Rational.zero))}
+
+  fun jordanFormOpt (a : t) : {form : t, basis : t, blocks : (Rational.t * int) list} option =
+    if #r a <> #c a then
+      MathError.raiseError (MathError.DimensionMismatch, "RatMat.jordanFormOpt", "matrix must be square")
+    else if #r a = 0 then
+      SOME {form = zero (0, 0), basis = zero (0, 0), blocks = []}
+    else
+      let
+        val {basis = pBasis, elementaryDivisors, ...} = primaryRationalForm a
+        val allLinear = List.all (fn (p, _) => RatPoly.degree p = 1) elementaryDivisors
+      in
+        if not allLinear then NONE
+        else
+          let
+            fun convertBlock (p, e) =
+              let
+                val lambda = Rational.~ (RatPoly.coeff (p, 0))
+                val cBlk = rowCompanionRat (RatPoly.pow (p, e))
+                val nMat = subMat (cBlk, scale (lambda, identity e))
+                val e0 = Vector.tabulate (e, fn j => if j = 0 then Rational.one else Rational.zero)
+                fun buildQ (k, cur, acc) =
+                  if k >= e then {r = e, c = e, rows = Vector.fromList (List.rev acc)}
+                  else buildQ (k + 1, rowVecMatQ (cur, nMat), cur :: acc)
+                val qBlk = buildQ (0, e0, [])
+                val jBlk = jordanBlockRat (lambda, e)
+              in
+                (qBlk, jBlk, (lambda, e))
+              end
+            val converted = List.map convertBlock elementaryDivisors
+            val qAll = directSum (List.map #1 converted)
+            val jForm = directSum (List.map #2 converted)
+            val blocks = List.map #3 converted
+          in
+            SOME {form = jForm, basis = mul (qAll, pBasis), blocks = blocks}
+          end
       end
 end

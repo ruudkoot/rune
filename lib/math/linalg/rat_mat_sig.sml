@@ -1,16 +1,18 @@
-(* Exact dense rational linear algebra over `Q`: Gaussian elimination, kernel,
-   image, inverse image, intersection, basis supplement, Hilbert matrices,
-   Frobenius and Hessenberg normal forms, and exact linear solves.
+(* Exact dense rational linear algebra over `Q` following Rune's global Magma/GAP
+   row-vector convention: RREF with transform (`transform * A = echelon`), left
+   kernel (`{v : v * A = 0}`), row space (`image`), left linear solves
+   (`X * A = B`), Jordan/Frobenius/PrimaryRational/Hessenberg normal forms,
+   Kronecker/direct-sum/Pfaffian, and explicit right-action helpers.
 
    Area: Mathematics
 
-   Equivalents: PARI/GP `matsolve`, `matinverseimage`, `matker`, `matimage`,
-   `matimagecompl`, `matintersect`, `matsupplement`, `mathilbert`,
-   `matfrobenius`, `mathess`, `matreduce`, `charpoly`, `minpoly`; FLINT
-   `fmpq_mat.h`; SageMath `MatrixSpace(QQ)`. *)
+   Equivalents: Magma `EchelonForm`, `Kernel`, `Image`, `Solution`,
+   `FrobeniusForm`, `JordanForm`, `PrimaryRationalForm`, `Pfaffian`;
+   PARI/GP `matsolve`, `matker`, `matimage`, `matfrobenius`, `mathess`;
+   FLINT `fmpq_mat.h`; SageMath `MatrixSpace(QQ)`. *)
 signature RAT_MAT =
 sig
-  (* Immutable exact `m`-by-`n` rational matrix stored row-major. *)
+  (* Immutable exact `m`-by-`n` rational matrix stored row-major (0-based indexing). *)
   eqtype t
 
   (* ---- Construction and inspection ---- *)
@@ -47,7 +49,13 @@ sig
   (* `transpose m` returns `m^T`. *)
   val transpose : t -> t
 
-  (* ---- Exact arithmetic and subspaces ---- *)
+  (* `directSum mats` forms the block-diagonal direct sum of `mats`. *)
+  val directSum : t list -> t
+
+  (* `kronecker (a, b)` computes the Kronecker tensor product `a (x) b`. *)
+  val kronecker : t * t -> t
+
+  (* ---- Exact arithmetic, RREF, and row-vector subspaces ---- *)
 
   (* `add (a, b)` returns `a + b`. *)
   val add : t * t -> t
@@ -64,46 +72,69 @@ sig
   (* `det a` computes exact `det(a)` in `Q`. *)
   val det : t -> Rational.t
 
+  (* `pfaffian a` computes the exact Pfaffian of skew-symmetric square rational matrix `a`.
+
+     Raises: `MathError.Error` with `Domain` if `a` is not skew-symmetric. *)
+  val pfaffian : t -> Rational.t
+
   (* `invOpt a` computes exact `a^(-1)` in `Q`, or `NONE` if singular. *)
   val invOpt : t -> t option
 
-  (* `solveOpt (a, b)` solves `a * X = b` for nonsingular square `a`, or `NONE` if singular.
+  (* `echelonForm a` computes reduced row echelon form `{echelon, transform, pivots, rank}` with `transform * a = echelon`.
 
-     Equivalents: PARI/GP `matsolve`; FLINT `fmpq_mat_solve_dixon`. *)
+     Equivalents: Magma `EchelonForm`. *)
+  val echelonForm : t -> {echelon : t, transform : t, pivots : int vector, rank : int}
+
+  (* `solveOpt (a, b)` solves `X * a = b` (Magma left-solution convention) for nonsingular square `a`, or `NONE`.
+
+     Equivalents: Magma `Solution`. *)
   val solveOpt : t * t -> t option
 
-  (* `inverseImage (a, b)` finds one `X` with `a * X = b` for arbitrary rectangular `a`, or `NONE` if inconsistent.
+  (* `solveRightOpt (a, b)` solves `a * X = b` for nonsingular square `a`, or `NONE` (explicit PARI helper).
 
-     Equivalents: PARI/GP `matinverseimage`. *)
+     Equivalents: PARI/GP `matsolve`. *)
+  val solveRightOpt : t * t -> t option
+
+  (* `inverseImage (a, b)` finds one `X` with `X * a = b` for arbitrary rectangular `a`, or `NONE` if inconsistent.
+
+     Equivalents: Magma `Solution`. *)
   val inverseImage : t * t -> t option
 
-  (* `ker a` returns a matrix whose columns form a basis of `ker(a)`.
+  (* `ker a` returns a matrix whose rows form a basis of the left kernel `{v : v * a = 0}`.
 
-     Equivalents: PARI/GP `matker`. *)
+     Equivalents: Magma `Kernel`, `NullspaceMatrix`. *)
   val ker : t -> t
 
-  (* `image a` returns a matrix whose columns form a basis of `im(a)`.
+  (* `rightKer a` returns a matrix whose columns form a basis of the right kernel `{x : a * x = 0}` (explicit PARI helper).
 
-     Equivalents: PARI/GP `matimage`. *)
+     Equivalents: PARI/GP `matker`. *)
+  val rightKer : t -> t
+
+  (* `image a` returns a matrix whose rows form a basis of the row space `im(v |-> v * a)`.
+
+     Equivalents: Magma `Image`, `RowSpace`. *)
   val image : t -> t
 
-  (* `imageCompl a` returns the column indices of a basis of a complement of `im(a)`.
+  (* `colSpace a` returns a matrix whose columns form a basis of the column space `im(x |-> a * x)` (explicit PARI helper).
 
-     Equivalents: PARI/GP `matimagecompl`. *)
+     Equivalents: PARI/GP `matimage`. *)
+  val colSpace : t -> t
+
+  (* `imageCompl a` returns the pivot-complement indices for a complement of the row space of `a`. *)
   val imageCompl : t -> int vector
 
-  (* `intersect (a, b)` returns a basis of `im(a) cap im(b)`.
+  (* `intersect (a, b)` returns a row basis of `rowSpace(a) cap rowSpace(b)`.
 
-     Equivalents: PARI/GP `matintersect`. *)
+     Equivalents: Magma `meet` on subspaces; PARI/GP `matintersect` (on rows). *)
   val intersect : t * t -> t
 
-  (* `supplement a` extends linearly independent columns of `a` to an invertible square matrix.
-
-     Equivalents: PARI/GP `matsupplement`. *)
+  (* `supplement a` extends linearly independent rows of `a` to an invertible square matrix. *)
   val supplement : t -> t
 
   (* `rank a` returns `rank(a)`. *)
   val rank : t -> int
+
+  (* ---- Normal forms ---- *)
 
   (* `charPoly a` computes `det(x * I - a)` in `Q[x]`. *)
   val charPoly : t -> RatPoly.t
@@ -111,10 +142,20 @@ sig
   (* `minPoly a` computes the monic minimal polynomial of `a` in `Q[x]`. *)
   val minPoly : t -> RatPoly.t
 
-  (* `frobenius a` returns `{form, basis, blocks}` giving the rational canonical (Frobenius) normal form of `a`.
+  (* `frobenius a` returns `{form, basis, invariantFactors}` with `basis * a * basis^-1 = form` (rational canonical form).
 
-     Equivalents: PARI/GP `matfrobenius`. *)
+     Equivalents: Magma `FrobeniusForm`; PARI/GP `matfrobenius`. *)
   val frobenius : t -> {form : t, basis : t, invariantFactors : RatPoly.t list}
+
+  (* `primaryRationalForm a` returns the primary rational (Weierstrass) canonical form `{form, basis, elementaryDivisors}` over `Q`.
+
+     Equivalents: Magma `PrimaryRationalForm`. *)
+  val primaryRationalForm : t -> {form : t, basis : t, elementaryDivisors : (RatPoly.t * int) list}
+
+  (* `jordanFormOpt a` returns `SOME {form, basis, blocks}` if all eigenvalues of `a` lie in `Q`, else `NONE`.
+
+     Equivalents: Magma `JordanForm`. *)
+  val jordanFormOpt : t -> {form : t, basis : t, blocks : (Rational.t * int) list} option
 
   (* `hessenberg a` reduces `a` to upper Hessenberg form via exact similarity transforms.
 

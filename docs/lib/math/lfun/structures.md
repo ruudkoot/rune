@@ -15,7 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Hgm`](str/Hgm.md) | :> | [`HGM`](sig/HGM.md) |  |  | [lib/math/lfun/hgm.sml](../../../../lib/math/lfun/hgm.sml) |
+| [`HgmExt`](str/HgmExt.md) | :> | [`HGM_EXT`](sig/HGM_EXT.md) |  |  | [lib/math/lfun/hgm\_ext.sml](../../../../lib/math/lfun/hgm_ext.sml) |
 | [`LFun`](str/LFun.md) | :> | [`LFUN`](sig/LFUN.md) |  |  | [lib/math/lfun/lfun.sml](../../../../lib/math/lfun/lfun.sml) |
+| [`LFunExt`](str/LFunExt.md) | :> | [`LFUN_EXT`](sig/LFUN_EXT.md) |  |  | [lib/math/lfun/lfun\_ext.sml](../../../../lib/math/lfun/lfun_ext.sml) |
 
 ---
 

@@ -1,0 +1,2736 @@
+{
+ "signatures": {
+  "MAGMA_ALG_LIE": {
+   "doc": "Typed Magma V2.30 Lie algebra and universal enveloping algebra facade\n(`H110`: `MagmaAlgLie`), wrapping `LIE_ALG`, `LIE_STRUCT`, and `UEA`.\n\n**Equivalents** Magma V2.30 `H110` (`Lie Algebras`), `LieAlgebra`,\n`MatrixLieAlgebra`, `SimpleLieAlgebra`, `AbelianLieAlgebra`,\n`WittLieAlgebra`, `FPLieAlgebra`, `IsLieAlgebra`, `DerivedSeries`,\n`LowerCentralSeries`, `UpperCentralSeries`, `SolvableRadical`, `Nilradical`,\n`KillingMatrix`, `IsSemisimple`, `IsReductive`, `IsSolvable`, `IsNilpotent`,\n`CartanSubalgebra`, `RootSpaceDecomposition`, `ChevalleyBasis`,\n`LeviDecomposition`, `SemisimpleType`, `ReductiveType`, `NilpotentOrbits`,\n`UniversalEnvelopingAlgebra`, `CasimirElement`.\n\n",
+   "page": "sig/MAGMA_ALG_LIE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'k alg",
+     "doc": "Lie algebra handle (`LIE_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'k ideal",
+     "doc": "Lie ideal handle (`LIE_ALG.ideal`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-ideal"
+    },
+    {
+     "kind": "type",
+     "name": "cartan_type_kind",
+     "spec": "type cartan_type_kind",
+     "doc": "Cartan-type modular family handle (`LIE_ALG.cartan_type_kind`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-cartan_type_kind"
+    },
+    {
+     "kind": "type",
+     "name": "fp_lie",
+     "spec": "type 'k fp_lie",
+     "doc": "Finitely presented Lie algebra handle (`LIE_ALG.fp_lie`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-fp_lie"
+    },
+    {
+     "kind": "type",
+     "name": "fp_truncation",
+     "spec": "type 'k fp_truncation",
+     "doc": "Degree-bounded FP Lie truncation handle (`LIE_ALG.fp_truncation`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-fp_truncation"
+    },
+    {
+     "kind": "type",
+     "name": "chevalley_basis",
+     "spec": "type 'k chevalley_basis",
+     "doc": "Chevalley basis handle (`LIE_STRUCT.chevalley_basis`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-chevalley_basis"
+    },
+    {
+     "kind": "type",
+     "name": "nilpotent_orbit",
+     "spec": "type 'k nilpotent_orbit",
+     "doc": "Nilpotent orbit descriptor handle (`LIE_STRUCT.nilpotent_orbit`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-nilpotent_orbit"
+    },
+    {
+     "kind": "type",
+     "name": "uea",
+     "spec": "type 'k uea",
+     "doc": "Universal enveloping algebra handle (`UEA.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-uea"
+    },
+    {
+     "kind": "type",
+     "name": "uea_elt",
+     "spec": "type 'k uea_elt",
+     "doc": "Universal enveloping algebra element handle (`UEA.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#type-uea_elt"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebra",
+     "spec": "val LieAlgebra : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k alg",
+     "doc": "`LieAlgebra bdg (ctx, table)` builds a structure-constant Lie algebra over `ctx`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n**Equivalents** Magma V2.30 `LieAlgebra`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-liealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebraFromRootDatum",
+     "spec": "val LieAlgebraFromRootDatum : budget -> 'k RingCtx.field_ctx * root_dtm -> 'k alg",
+     "doc": "`LieAlgebraFromRootDatum bdg (ctx, rd)` builds the split Chevalley Lie algebra of `rd` over `ctx`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-liealgebrafromrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixLieAlgebra",
+     "spec": "val MatrixLieAlgebra : budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k alg",
+     "doc": "`MatrixLieAlgebra bdg (ctx, deg, mats)` builds the Lie subalgebra of `gl_deg(K)` generated by `mats`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-matrixliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleLieAlgebra",
+     "spec": "val SimpleLieAlgebra : budget -> 'k RingCtx.field_ctx * string -> 'k alg",
+     "doc": "`SimpleLieAlgebra bdg (ctx, name)` builds the split simple Chevalley Lie algebra `name` over `ctx`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-simpleliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "GeneralLinearLieAlgebra",
+     "spec": "val GeneralLinearLieAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`GeneralLinearLieAlgebra bdg (ctx, n)` builds `gl_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-generallinearliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialLinearLieAlgebra",
+     "spec": "val SpecialLinearLieAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`SpecialLinearLieAlgebra bdg (ctx, n)` builds `sl_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-speciallinearliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "OrthogonalLieAlgebra",
+     "spec": "val OrthogonalLieAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`OrthogonalLieAlgebra bdg (ctx, n)` builds `so_n(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-orthogonalliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "SymplecticLieAlgebra",
+     "spec": "val SymplecticLieAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`SymplecticLieAlgebra bdg (ctx, twoN)` builds `sp_{2n}(K)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-symplecticliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "AbelianLieAlgebra",
+     "spec": "val AbelianLieAlgebra : 'k RingCtx.field_ctx * int -> 'k alg",
+     "doc": "`AbelianLieAlgebra (ctx, d)` builds the `d`\\-dimensional abelian Lie algebra.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-abelianliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "CartanTypeLieAlgebra",
+     "spec": "val CartanTypeLieAlgebra : budget -> 'k RingCtx.field_ctx * cartan_type_kind * int vector -> 'k alg",
+     "doc": "`CartanTypeLieAlgebra bdg (ctx, kind, heights)` builds a modular Cartan-type Lie algebra in char `p > 0`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-cartantypeliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "FreeLieAlgebra",
+     "spec": "val FreeLieAlgebra : 'k RingCtx.field_ctx * string vector -> 'k fp_lie",
+     "doc": "`FreeLieAlgebra (ctx, vars)` builds the free Lie algebra on `vars`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-freeliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "TruncateFPLie",
+     "spec": "val TruncateFPLie : budget -> 'k fp_lie * int -> ('k fp_truncation, 'k fp_truncation) MathError.decision",
+     "doc": "`TruncateFPLie bdg (fp, maxDeg)` computes the Hall/Shirshov basis truncation of `fp` up to `maxDeg`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-truncatefplie"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k alg -> int",
+     "doc": "`Dimension l` returns `dim l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Bracket",
+     "spec": "val Bracket : 'k alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`Bracket (l, x, y)` computes `[x, y]` in `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-bracket"
+    },
+    {
+     "kind": "val",
+     "name": "Subalgebra",
+     "spec": "val Subalgebra : budget -> 'k alg * 'k vector list -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Subalgebra bdg (l, gens)` returns `(subalg, inclusion)` for `<gens>`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-subalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : budget -> 'k alg * 'k vector list -> 'k ideal",
+     "doc": "`Ideal bdg (l, gens)` returns the Lie ideal generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "Quotient",
+     "spec": "val Quotient : 'k alg * 'k ideal -> 'k alg * ('k vector, 'k vector) MathMap.hom",
+     "doc": "`Quotient (l, id)` returns `(quot, projection)` for `l / id`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "IsLieAlgebra",
+     "spec": "val IsLieAlgebra : 'k RingCtx.field_ctx * 'k vector vector vector -> bool",
+     "doc": "`IsLieAlgebra (ctx, table)` checks skew-symmetry and the Jacobi identity on structure constants.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-isliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "DerivedSeries",
+     "spec": "val DerivedSeries : 'k alg -> 'k VecSpace.t list",
+     "doc": "`DerivedSeries l` returns the derived series of `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-derivedseries"
+    },
+    {
+     "kind": "val",
+     "name": "LowerCentralSeries",
+     "spec": "val LowerCentralSeries : 'k alg -> 'k VecSpace.t list",
+     "doc": "`LowerCentralSeries l` returns the lower central series of `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-lowercentralseries"
+    },
+    {
+     "kind": "val",
+     "name": "UpperCentralSeries",
+     "spec": "val UpperCentralSeries : 'k alg -> 'k VecSpace.t list",
+     "doc": "`UpperCentralSeries l` returns the upper central series of `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-uppercentralseries"
+    },
+    {
+     "kind": "val",
+     "name": "SolvableRadical",
+     "spec": "val SolvableRadical : 'k alg -> 'k VecSpace.t",
+     "doc": "`SolvableRadical l` returns `Rad(l)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-solvableradical"
+    },
+    {
+     "kind": "val",
+     "name": "Nilradical",
+     "spec": "val Nilradical : 'k alg -> 'k VecSpace.t",
+     "doc": "`Nilradical l` returns `Nil(l)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-nilradical"
+    },
+    {
+     "kind": "val",
+     "name": "KillingMatrix",
+     "spec": "val KillingMatrix : 'k alg -> 'k MatCtx.mat",
+     "doc": "`KillingMatrix l` returns the Killing form Gram matrix of `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-killingmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : 'k alg -> bool",
+     "doc": "`IsSemisimple l` tests whether `l` is semisimple.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsReductive",
+     "spec": "val IsReductive : 'k alg -> bool",
+     "doc": "`IsReductive l` tests whether `l` is reductive.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-isreductive"
+    },
+    {
+     "kind": "val",
+     "name": "IsSolvable",
+     "spec": "val IsSolvable : 'k alg -> bool",
+     "doc": "`IsSolvable l` tests whether `l` is solvable.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-issolvable"
+    },
+    {
+     "kind": "val",
+     "name": "IsNilpotent",
+     "spec": "val IsNilpotent : 'k alg -> bool",
+     "doc": "`IsNilpotent l` tests whether `l` is nilpotent.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-isnilpotent"
+    },
+    {
+     "kind": "val",
+     "name": "CartanSubalgebra",
+     "spec": "val CartanSubalgebra : budget -> Random.gen * 'k alg -> 'k VecSpace.t * Random.gen",
+     "doc": "`CartanSubalgebra bdg (rng, l)` returns `(cartanSpace, rng')` for `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-cartansubalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "RootSpaceDecomposition",
+     "spec": "val RootSpaceDecomposition : budget -> 'k alg * 'k VecSpace.t -> 'k vector list * 'k vector list list",
+     "doc": "`RootSpaceDecomposition bdg (l, h)` returns `(roots, rootBases)` relative to split Cartan `h`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-rootspacedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "ChevalleyBasis",
+     "spec": "val ChevalleyBasis : budget -> 'k alg * 'k VecSpace.t -> 'k chevalley_basis",
+     "doc": "`ChevalleyBasis bdg (l, h)` computes a canonical Chevalley basis relative to split Cartan `h`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-chevalleybasis"
+    },
+    {
+     "kind": "val",
+     "name": "LeviDecomposition",
+     "spec": "val LeviDecomposition : budget -> 'k alg -> 'k alg * 'k alg",
+     "doc": "`LeviDecomposition bdg l` returns `(leviSubalg, radicalSubalg)` for `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-levidecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "SemisimpleType",
+     "spec": "val SemisimpleType : budget -> 'k alg -> string",
+     "doc": "`SemisimpleType bdg l` returns the canonical Cartan name string of split semisimple `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-semisimpletype"
+    },
+    {
+     "kind": "val",
+     "name": "ReductiveType",
+     "spec": "val ReductiveType : budget -> 'k alg -> string * int",
+     "doc": "`ReductiveType bdg l` returns `(semisimpleName, toralDim)` for reductive `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-reductivetype"
+    },
+    {
+     "kind": "val",
+     "name": "NilpotentOrbits",
+     "spec": "val NilpotentOrbits : budget -> 'k alg -> 'k nilpotent_orbit list",
+     "doc": "`NilpotentOrbits bdg l` returns the Bala-Carter / Dynkin-Kostant nilpotent orbits of split char-0 semisimple `l`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-nilpotentorbits"
+    },
+    {
+     "kind": "val",
+     "name": "UniversalEnvelopingAlgebra",
+     "spec": "val UniversalEnvelopingAlgebra : budget -> 'k alg -> 'k uea",
+     "doc": "`UniversalEnvelopingAlgebra bdg l` builds the PBW universal enveloping algebra `U(l)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-universalenvelopingalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "CasimirElement",
+     "spec": "val CasimirElement : budget -> 'k uea -> 'k uea_elt",
+     "doc": "`CasimirElement bdg u` computes the quadratic Casimir element in `U(g)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE.md#val-casimirelement"
+    }
+   ]
+  },
+  "MAGMA_ALG_LIE_KM": {
+   "doc": "Typed Magma V2.30 Kac-Moody Lie algebra compatibility facade (`H111`:\n`MagmaAlgLieKM`), wrapping `KAC_MOODY` for generalized Cartan matrices,\nPeterson/Berman-Moody root multiplicities, affine algebras, and Weyl-Kac\ncharacters.\n\n**Equivalents** Magma V2.30 `H111` (`Kac-Moody Lie Algebras`),\n`KacMoodyLieAlgebra`, `AffineLieAlgebra`, `CartanMatrix`, `IsRealRoot`,\n`IsImaginaryRoot`, `RootMultiplicity`, `NullRoot`, `WeylKacCharacter`.\n\n",
+   "page": "sig/MAGMA_ALG_LIE_KM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "km_alg",
+     "spec": "type km_alg",
+     "doc": "Kac-Moody Lie algebra handle (`KAC_MOODY.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#type-km_alg"
+    },
+    {
+     "kind": "type",
+     "name": "km_root",
+     "spec": "type km_root = {\n  coords : IntInf.int vector,\n  height : IntInf.int,\n  isReal : bool,\n  normSquared : Rational.t,\n  multiplicity : IntInf.int\n}",
+     "doc": "Root record matching `KAC_MOODY.km_root`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#type-km_root"
+    },
+    {
+     "kind": "type",
+     "name": "weight_mult",
+     "spec": "type weight_mult = {\n  weight : IntInf.int vector,\n  mult : IntInf.int\n}",
+     "doc": "Weight multiplicity pair matching `KAC_MOODY.weight_mult`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#type-weight_mult"
+    },
+    {
+     "kind": "type",
+     "name": "affine_elt",
+     "spec": "type affine_elt = {\n  finitePart : (int * Rational.t vector) list,\n  centralCoeff : Rational.t,\n  derivationCoeff : Rational.t\n}",
+     "doc": "Affine algebra element matching `KAC_MOODY.affine_elt`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#type-affine_elt"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "KacMoodyLieAlgebra",
+     "spec": "val KacMoodyLieAlgebra : budget -> IntMat.t -> km_alg",
+     "doc": "`KacMoodyLieAlgebra bdg mat` constructs the Kac-Moody algebra for generalized Cartan matrix `mat`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n**Equivalents** Magma V2.30 `KacMoodyLieAlgebra`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-kacmoodyliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "AffineLieAlgebra",
+     "spec": "val AffineLieAlgebra : budget -> string -> km_alg",
+     "doc": "`AffineLieAlgebra bdg name` constructs the untwisted affine Kac-Moody algebra `g~` for finite `name`.\n\n**Equivalents** Magma V2.30 `AffineLieAlgebra`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-affineliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "TwistedAffineLieAlgebra",
+     "spec": "val TwistedAffineLieAlgebra : budget -> string * int -> km_alg",
+     "doc": "`TwistedAffineLieAlgebra bdg (name, order)` constructs twisted affine Kac-Moody algebra `X_n^(order)`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-twistedaffineliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : km_alg -> IntMat.t",
+     "doc": "`CartanMatrix km` returns the generalized Cartan matrix of `km`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : km_alg -> int",
+     "doc": "`Rank km` returns the simple-root rank of `km`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "IsFiniteType",
+     "spec": "val IsFiniteType : km_alg -> bool",
+     "doc": "`IsFiniteType km` tests whether `km` is of finite type.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-isfinitetype"
+    },
+    {
+     "kind": "val",
+     "name": "IsAffineType",
+     "spec": "val IsAffineType : km_alg -> bool",
+     "doc": "`IsAffineType km` tests whether `km` is of affine type.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-isaffinetype"
+    },
+    {
+     "kind": "val",
+     "name": "IsIndefiniteType",
+     "spec": "val IsIndefiniteType : km_alg -> bool",
+     "doc": "`IsIndefiniteType km` tests whether `km` is of indefinite type.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-isindefinitetype"
+    },
+    {
+     "kind": "val",
+     "name": "IsSymmetrizable",
+     "spec": "val IsSymmetrizable : km_alg -> bool",
+     "doc": "`IsSymmetrizable km` tests whether the GCM of `km` is symmetrizable.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-issymmetrizable"
+    },
+    {
+     "kind": "val",
+     "name": "IsRealRoot",
+     "spec": "val IsRealRoot : budget -> km_alg * IntInf.int vector -> bool",
+     "doc": "`IsRealRoot bdg (km, alpha)` tests whether `alpha` is a real root of `km`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-isrealroot"
+    },
+    {
+     "kind": "val",
+     "name": "IsImaginaryRoot",
+     "spec": "val IsImaginaryRoot : budget -> km_alg * IntInf.int vector -> bool",
+     "doc": "`IsImaginaryRoot bdg (km, alpha)` tests whether `alpha` is an imaginary root of `km`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-isimaginaryroot"
+    },
+    {
+     "kind": "val",
+     "name": "RootMultiplicity",
+     "spec": "val RootMultiplicity : budget -> km_alg * IntInf.int vector -> (IntInf.int, int) MathError.decision",
+     "doc": "`RootMultiplicity bdg (km, alpha)` computes exact `dim g_alpha` via Peterson / Berman-Moody recursion.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-rootmultiplicity"
+    },
+    {
+     "kind": "val",
+     "name": "PositiveRootsUpToHeight",
+     "spec": "val PositiveRootsUpToHeight : budget -> km_alg * int -> (km_root list, km_root list) MathError.decision",
+     "doc": "`PositiveRootsUpToHeight bdg (km, maxHeight)` enumerates all positive roots of height `<= maxHeight`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-positiverootsuptoheight"
+    },
+    {
+     "kind": "val",
+     "name": "NullRoot",
+     "spec": "val NullRoot : km_alg -> IntInf.int vector option",
+     "doc": "`NullRoot km` returns `SOME delta` for affine `km`, else `NONE`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-nullroot"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalCentralElement",
+     "spec": "val CanonicalCentralElement : km_alg -> IntInf.int vector option",
+     "doc": "`CanonicalCentralElement km` returns `SOME c` for affine `km`, else `NONE`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-canonicalcentralelement"
+    },
+    {
+     "kind": "val",
+     "name": "AffineBracket",
+     "spec": "val AffineBracket : budget -> km_alg * affine_elt * affine_elt -> affine_elt",
+     "doc": "`AffineBracket bdg (km, x, y)` evaluates the bracket `[x, y]` in untwisted affine `km`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-affinebracket"
+    },
+    {
+     "kind": "val",
+     "name": "WeylKacCharacter",
+     "spec": "val WeylKacCharacter :\n    budget -> km_alg * IntInf.int vector * int -> (weight_mult list, weight_mult list) MathError.decision",
+     "doc": "`WeylKacCharacter bdg (km, highestWeight, maxDepth)` computes truncated integrable character weights up to `maxDepth`.\n\n",
+     "page": "sig/MAGMA_ALG_LIE_KM.md#val-weylkaccharacter"
+    }
+   ]
+  },
+  "MAGMA_ALG_QEA": {
+   "doc": "Typed Magma V2.30 quantum group compatibility facade (`H112`: `MagmaAlgQEA`),\nwrapping `QUANTUM_GRP` for `U_q(g)` over `Q(q)`, Lusztig PBW and canonical\nbases, bar involution, braid actions `T_i`, crystals, and `R`\\-matrices.\n\n**Equivalents** Magma V2.30 `H112` (`Quantum Groups`), `QuantizedUEA`,\n`BarMap`, `BraidGroupAction`, `CanonicalElements`,\n`HighestWeightRepresentation`, `CrystalGraph`, `RMatrix`.\n\n",
+   "page": "sig/MAGMA_ALG_QEA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "qea",
+     "spec": "type qea",
+     "doc": "Quantized UEA handle (`QUANTUM_GRP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-qea"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type elt",
+     "doc": "Quantized UEA element handle (`QUANTUM_GRP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "canonical_elt",
+     "spec": "type canonical_elt",
+     "doc": "Canonical basis element handle (`QUANTUM_GRP.canonical_elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-canonical_elt"
+    },
+    {
+     "kind": "type",
+     "name": "q_rep",
+     "spec": "type q_rep",
+     "doc": "Quantum highest-weight representation handle (`QUANTUM_GRP.q_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-q_rep"
+    },
+    {
+     "kind": "type",
+     "name": "crystal_graph",
+     "spec": "type crystal_graph",
+     "doc": "Crystal basis graph handle (`QUANTUM_GRP.crystal_graph`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-crystal_graph"
+    },
+    {
+     "kind": "type",
+     "name": "q_scalar",
+     "spec": "type q_scalar = Rational.t RatFunc.rfrac",
+     "doc": "Quantum scalar in `Q(q)` matching `QUANTUM_GRP.q_scalar`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#type-q_scalar"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "QuantizedUEA",
+     "spec": "val QuantizedUEA : budget -> root_dtm -> qea",
+     "doc": "`QuantizedUEA bdg rd` constructs `U_q(g)` for semisimple root datum `rd` over `Q(q)`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `QuantizedUEA`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-quantizeduea"
+    },
+    {
+     "kind": "val",
+     "name": "QuantizedUEAWithWord",
+     "spec": "val QuantizedUEAWithWord : budget -> root_dtm * int vector -> qea",
+     "doc": "`QuantizedUEAWithWord bdg (rd, w0Word)` constructs `U_q(g)` using reduced expression `w0Word` of `w_0`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-quantizedueawithword"
+    },
+    {
+     "kind": "val",
+     "name": "QuantizedUEAFromName",
+     "spec": "val QuantizedUEAFromName : budget -> string -> qea",
+     "doc": "`QuantizedUEAFromName bdg name` constructs `U_q(g)` for finite semisimple Cartan name `name`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-quantizedueafromname"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatum",
+     "spec": "val RootDatum : qea -> root_dtm",
+     "doc": "`RootDatum uq` returns the `ROOT_DATUM.t` of `uq`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-rootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : qea -> int",
+     "doc": "`Rank uq` returns the semisimple rank of `uq`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : qea -> elt list * elt list * elt list",
+     "doc": "`Generators uq` returns `(fGens, kGens, eGens)` for simple generators `F_i`, `K_i`, `E_i`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : budget -> qea * elt * elt -> elt",
+     "doc": "`Mul bdg (uq, x, y)` multiplies `x * y` in `uq` via Lusztig PBW straightening.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "BarMap",
+     "spec": "val BarMap : budget -> qea * elt -> elt",
+     "doc": "`BarMap bdg (uq, x)` applies the bar involution `q |-> q^-1`, `E_i |-> E_i`, `F_i |-> F_i`, `K_i |-> K_i^-1`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-barmap"
+    },
+    {
+     "kind": "val",
+     "name": "BraidGroupAction",
+     "spec": "val BraidGroupAction : budget -> qea * int * elt -> elt",
+     "doc": "`BraidGroupAction bdg (uq, i, x)` applies Lusztig braid automorphism `T_i` (`1 <= i <= Rank uq`) to `x`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-braidgroupaction"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalElements",
+     "spec": "val CanonicalElements :\n    budget -> qea * IntInf.int vector -> (canonical_elt list, canonical_elt list) MathError.decision",
+     "doc": "`CanonicalElements bdg (uq, beta)` returns Lusztig's canonical basis of `U_q^-(g)` at weight `beta`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-canonicalelements"
+    },
+    {
+     "kind": "val",
+     "name": "HighestWeightRepresentation",
+     "spec": "val HighestWeightRepresentation : budget -> qea * IntInf.int vector -> (q_rep, int) MathError.decision",
+     "doc": "`HighestWeightRepresentation bdg (uq, lambda)` builds finite-dimensional irreducible `V_q(lambda)` over `Q(q)`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-highestweightrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "CrystalGraph",
+     "spec": "val CrystalGraph : budget -> qea * IntInf.int vector -> (crystal_graph, int) MathError.decision",
+     "doc": "`CrystalGraph bdg (uq, lambda)` computes the Kashiwara crystal basis graph `B(lambda)` from canonical basis elements.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-crystalgraph"
+    },
+    {
+     "kind": "val",
+     "name": "RMatrix",
+     "spec": "val RMatrix : budget -> qea * q_rep * q_rep -> (q_scalar MatCtx.mat, int) MathError.decision",
+     "doc": "`RMatrix bdg (uq, r1, r2)` computes the quantum `R`\\-matrix on `r1 (x) r2` over `Q(q)`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-rmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "CheckYangBaxter",
+     "spec": "val CheckYangBaxter : budget -> qea * q_rep * q_rep * q_rep -> bool",
+     "doc": "`CheckYangBaxter bdg (uq, r1, r2, r3)` verifies the quantum Yang-Baxter identity on `r1 (x) r2 (x) r3`.\n\n",
+     "page": "sig/MAGMA_ALG_QEA.md#val-checkyangbaxter"
+    }
+   ]
+  },
+  "MAGMA_CARTAN": {
+   "doc": "Typed Magma V2.30 Coxeter system compatibility facade (`H105`: `MagmaCartan`),\nwrapping `CARTAN` for Cartan names, matrices, Coxeter graphs, Dynkin diagrams,\nexponents, Coxeter numbers, and highest roots.\n\n**Equivalents** Magma V2.30 `H105` (`Coxeter Systems`), `CartanName`,\n`CartanMatrix`, `CoxeterMatrix`, `CoxeterGraph`, `DynkinDiagram`,\n`IsCartanMatrix`, `IsCoxeterMatrix`, `IsCrystallographic`, `IsFinite`,\n`IsAffine`, `IsIrreducible`, `IsSimplyLaced`, `CoxeterNumber`,\n`DualCoxeterNumber`, `Exponents`, `FundamentalDegrees`, `HighestRoot`,\n`CoxeterGroupOrder`.\n\n",
+   "page": "sig/MAGMA_CARTAN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cartan",
+     "spec": "type cartan",
+     "doc": "Coxeter/Cartan system handle (`CARTAN.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CARTAN.md#type-cartan"
+    },
+    {
+     "kind": "type",
+     "name": "cartan_name",
+     "spec": "type cartan_name",
+     "doc": "Canonical Cartan name handle (`CARTAN.cartan_name`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CARTAN.md#type-cartan_name"
+    },
+    {
+     "kind": "type",
+     "name": "coxeter_graph",
+     "spec": "type coxeter_graph = {\n  rank : int,\n  edges : {src : int, dst : int, weight : int} list\n}",
+     "doc": "Coxeter graph descriptor matching `CARTAN.coxeter_graph`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#type-coxeter_graph"
+    },
+    {
+     "kind": "type",
+     "name": "dynkin_diagram",
+     "spec": "type dynkin_diagram = {\n  rank : int,\n  edges : {src : int, dst : int, multiplicity : int} list\n}",
+     "doc": "Dynkin diagram descriptor matching `CARTAN.dynkin_diagram`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#type-dynkin_diagram"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "CartanSystem",
+     "spec": "val CartanSystem : string -> cartan",
+     "doc": "`CartanSystem name` parses Cartan name `name` and builds its `CARTAN.t` descriptor.\n\n**Raises** `MathError.Error` with `Domain` if `name` is invalid.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-cartansystem"
+    },
+    {
+     "kind": "val",
+     "name": "CartanName",
+     "spec": "val CartanName : cartan -> string",
+     "doc": "`CartanName c` formats the canonical Cartan name string of `c`.\n\n**Equivalents** Magma V2.30 `CartanName`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-cartanname"
+    },
+    {
+     "kind": "val",
+     "name": "ParseCartanName",
+     "spec": "val ParseCartanName : string -> cartan_name",
+     "doc": "`ParseCartanName text` parses `text` into a canonical `CARTAN.cartan_name`.\n\n**Raises** `MathError.Error` with `Domain` on malformed names.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-parsecartanname"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : string -> IntMat.t",
+     "doc": "`CartanMatrix name` returns the generalized Cartan matrix for Cartan name `name`.\n\n**Raises** `MathError.Error` with `Domain` if `name` is invalid or non-crystallographic.\n\n**Equivalents** Magma V2.30 `CartanMatrix`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrixOf",
+     "spec": "val CartanMatrixOf : cartan -> IntMat.t",
+     "doc": "`CartanMatrixOf c` returns the Cartan matrix of crystallographic `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is non-crystallographic.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-cartanmatrixof"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterMatrix",
+     "spec": "val CoxeterMatrix : string -> IntMat.t",
+     "doc": "`CoxeterMatrix name` returns the symmetric Coxeter matrix for `name` (`0` encodes infinity).\n\n**Raises** `MathError.Error` with `Domain` if `name` is invalid.\n\n**Equivalents** Magma V2.30 `CoxeterMatrix`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-coxetermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterMatrixOf",
+     "spec": "val CoxeterMatrixOf : cartan -> IntMat.t",
+     "doc": "`CoxeterMatrixOf c` returns the symmetric Coxeter matrix of `c`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-coxetermatrixof"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGraph",
+     "spec": "val CoxeterGraph : cartan -> coxeter_graph",
+     "doc": "`CoxeterGraph c` returns the undirected Coxeter graph of `c`.\n\n**Equivalents** Magma V2.30 `CoxeterGraph`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-coxetergraph"
+    },
+    {
+     "kind": "val",
+     "name": "DynkinDiagram",
+     "spec": "val DynkinDiagram : cartan -> dynkin_diagram",
+     "doc": "`DynkinDiagram c` returns the directed Dynkin diagram of crystallographic `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is non-crystallographic.\n\n**Equivalents** Magma V2.30 `DynkinDiagram`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-dynkindiagram"
+    },
+    {
+     "kind": "val",
+     "name": "FromCartanMatrix",
+     "spec": "val FromCartanMatrix : IntMat.t -> cartan",
+     "doc": "`FromCartanMatrix mat` constructs a system from generalized Cartan matrix `mat`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not a valid Cartan matrix.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-fromcartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "FromCoxeterMatrix",
+     "spec": "val FromCoxeterMatrix : IntMat.t -> cartan",
+     "doc": "`FromCoxeterMatrix mat` constructs a system from Coxeter matrix `mat`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not a valid Coxeter matrix.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-fromcoxetermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsCartanMatrix",
+     "spec": "val IsCartanMatrix : IntMat.t -> bool",
+     "doc": "`IsCartanMatrix mat` tests whether `mat` is a valid generalized Cartan matrix.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-iscartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsCoxeterMatrix",
+     "spec": "val IsCoxeterMatrix : IntMat.t -> bool",
+     "doc": "`IsCoxeterMatrix mat` tests whether `mat` is a valid symmetric Coxeter matrix.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-iscoxetermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsCrystallographic",
+     "spec": "val IsCrystallographic : cartan -> bool",
+     "doc": "`IsCrystallographic c` tests whether `c` is crystallographic.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-iscrystallographic"
+    },
+    {
+     "kind": "val",
+     "name": "IsFinite",
+     "spec": "val IsFinite : cartan -> bool",
+     "doc": "`IsFinite c` tests whether `c` is finite.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "IsAffine",
+     "spec": "val IsAffine : cartan -> bool",
+     "doc": "`IsAffine c` tests whether `c` is affine.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-isaffine"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : cartan -> bool",
+     "doc": "`IsIrreducible c` tests whether `c` is irreducible.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimplyLaced",
+     "spec": "val IsSimplyLaced : cartan -> bool",
+     "doc": "`IsSimplyLaced c` tests whether `c` is simply laced.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-issimplylaced"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : cartan -> int",
+     "doc": "`Rank c` returns the rank of `c`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterNumber",
+     "spec": "val CoxeterNumber : cartan -> int",
+     "doc": "`CoxeterNumber c` returns the Coxeter number `h` of irreducible finite `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is reducible or infinite.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-coxeternumber"
+    },
+    {
+     "kind": "val",
+     "name": "DualCoxeterNumber",
+     "spec": "val DualCoxeterNumber : cartan -> int",
+     "doc": "`DualCoxeterNumber c` returns the dual Coxeter number `h^v` of irreducible finite crystallographic `c`.\n\n**Raises** `MathError.Error` with `Domain` if undefined.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-dualcoxeternumber"
+    },
+    {
+     "kind": "val",
+     "name": "Exponents",
+     "spec": "val Exponents : cartan -> int list",
+     "doc": "`Exponents c` returns the sorted Coxeter exponents of finite `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is infinite.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-exponents"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalDegrees",
+     "spec": "val FundamentalDegrees : cartan -> int list",
+     "doc": "`FundamentalDegrees c` returns fundamental invariant degrees `[e_1 + 1, ..., e_r + 1]` of finite `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is infinite.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-fundamentaldegrees"
+    },
+    {
+     "kind": "val",
+     "name": "HighestRoot",
+     "spec": "val HighestRoot : cartan -> IntInf.int vector",
+     "doc": "`HighestRoot c` returns simple-root coordinates of the highest root of irreducible finite crystallographic `c`.\n\n**Raises** `MathError.Error` with `Domain` if undefined.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-highestroot"
+    },
+    {
+     "kind": "val",
+     "name": "HighestShortRoot",
+     "spec": "val HighestShortRoot : cartan -> IntInf.int vector",
+     "doc": "`HighestShortRoot c` returns simple-root coordinates of the highest short root of irreducible finite crystallographic `c`.\n\n**Raises** `MathError.Error` with `Domain` if undefined.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-highestshortroot"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroupOrder",
+     "spec": "val CoxeterGroupOrder : cartan -> IntInf.int",
+     "doc": "`CoxeterGroupOrder c` returns `|W|` for finite `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is infinite.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-coxetergrouporder"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : cartan * cartan -> cartan",
+     "doc": "`DirectSum (c1, c2)` forms the orthogonal direct sum of `c1` and `c2`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : cartan -> cartan",
+     "doc": "`Dual c` returns the dual system of `c`.\n\n",
+     "page": "sig/MAGMA_CARTAN.md#val-dual"
+    }
+   ]
+  },
+  "MAGMA_GRP_COX": {
+   "doc": "Typed Magma V2.30 Coxeter group compatibility facade (`H108`: `MagmaGrpCox`),\nwrapping `COXETER_GROUP` across `FpCoxeter`, `PermCoxeter`, and `MatCoxeter`\nrealizations, Bruhat order, Kazhdan-Lusztig polynomials, and braids.\n\n**Equivalents** Magma V2.30 `H108` (`Coxeter Groups`), `CoxeterGroup`, `Rank`,\n`Order`, `IsFinite`, `Identity`, `Generators`, `Length`, `LongestElement`,\n`ReducedWord`, `LeftDescentSet`, `RightDescentSet`, `BruhatLessOrEqual`,\n`BruhatDescendants`, `ReflectionSubgroup`, `Transversal`,\n`PoincarePolynomial`, `RPolynomial`, `KazhdanLusztigPolynomial`,\n`BraidGroup`.\n\n",
+   "page": "sig/MAGMA_GRP_COX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Coxeter group handle (`COXETER_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#type-grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Canonical Coxeter group element (`COXETER_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "braid_grp",
+     "spec": "type braid_grp",
+     "doc": "Artin braid group handle (`BRAID_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#type-braid_grp"
+    },
+    {
+     "kind": "type",
+     "name": "parabolic_sub",
+     "spec": "type parabolic_sub = {\n  group : grp,\n  gens : int list,\n  rank : int\n}",
+     "doc": "Parabolic subgroup descriptor matching `COXETER_GROUP.parabolic_sub`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#type-parabolic_sub"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroup",
+     "spec": "val CoxeterGroup : budget -> string -> grp",
+     "doc": "`CoxeterGroup bdg name` constructs the Coxeter group for `name` in default permutation/FP realization.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `CoxeterGroup`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-coxetergroup"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroupFp",
+     "spec": "val CoxeterGroupFp : budget -> string -> grp",
+     "doc": "`CoxeterGroupFp bdg name` constructs the Coxeter group for `name` in `FpCoxeter` realization.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-coxetergroupfp"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroupPerm",
+     "spec": "val CoxeterGroupPerm : budget -> string -> grp",
+     "doc": "`CoxeterGroupPerm bdg name` constructs finite Coxeter group `name` in `PermCoxeter` root-permutation realization.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-coxetergroupperm"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroupMat",
+     "spec": "val CoxeterGroupMat : budget -> string -> grp",
+     "doc": "`CoxeterGroupMat bdg name` constructs the Coxeter group for `name` in `MatCoxeter` Tits reflection realization.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-coxetergroupmat"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterGroupFromMatrix",
+     "spec": "val CoxeterGroupFromMatrix : budget -> IntMat.t -> grp",
+     "doc": "`CoxeterGroupFromMatrix bdg mat` builds the Coxeter group from Coxeter matrix `mat`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-coxetergroupfrommatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : grp -> int",
+     "doc": "`Rank w` returns the number of simple reflections of `w`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "IsFinite",
+     "spec": "val IsFinite : grp -> bool",
+     "doc": "`IsFinite w` tests whether `w` is finite.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : grp -> IntInf.int",
+     "doc": "`Order w` returns `|w|` for finite `w`.\n\n**Raises** `MathError.Error` with `Domain` if `w` is infinite.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Identity",
+     "spec": "val Identity : grp -> elt",
+     "doc": "`Identity w` returns the identity element `1` of `w`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> elt list",
+     "doc": "`Generators w` returns `[s_1, ..., s_r]`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "FromWord",
+     "spec": "val FromWord : grp * int vector -> elt",
+     "doc": "`FromWord (w, word)` constructs the canonical element for 1-based Coxeter word `word`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-fromword"
+    },
+    {
+     "kind": "val",
+     "name": "ReducedWord",
+     "spec": "val ReducedWord : grp * elt -> int vector",
+     "doc": "`ReducedWord (w, x)` returns the canonical shortlex-minimal 1-based reduced word of `x`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-reducedword"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : grp * elt * elt -> elt",
+     "doc": "`Mul (w, x, y)` multiplies `x * y` in `w`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Inv",
+     "spec": "val Inv : grp * elt -> elt",
+     "doc": "`Inv (w, x)` computes `x^-1` in `w`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "Length",
+     "spec": "val Length : grp * elt -> int",
+     "doc": "`Length (w, x)` returns the Coxeter length `l(x)`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "LongestElement",
+     "spec": "val LongestElement : grp -> elt",
+     "doc": "`LongestElement w` returns the longest element `w_0` of finite `w`.\n\n**Raises** `MathError.Error` with `Domain` if `w` is infinite.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-longestelement"
+    },
+    {
+     "kind": "val",
+     "name": "LeftDescentSet",
+     "spec": "val LeftDescentSet : grp * elt -> int list",
+     "doc": "`LeftDescentSet (w, x)` returns sorted 1-based left descents of `x`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-leftdescentset"
+    },
+    {
+     "kind": "val",
+     "name": "RightDescentSet",
+     "spec": "val RightDescentSet : grp * elt -> int list",
+     "doc": "`RightDescentSet (w, x)` returns sorted 1-based right descents of `x`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-rightdescentset"
+    },
+    {
+     "kind": "val",
+     "name": "BruhatLessOrEqual",
+     "spec": "val BruhatLessOrEqual : grp * elt * elt -> bool",
+     "doc": "`BruhatLessOrEqual (w, x, y)` decides strong Bruhat order `x <= y`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-bruhatlessorequal"
+    },
+    {
+     "kind": "val",
+     "name": "BruhatDescendants",
+     "spec": "val BruhatDescendants : budget -> grp * elt -> (elt list, elt list) MathError.decision",
+     "doc": "`BruhatDescendants bdg (w, x)` enumerates `{z : z <= x}` in strong Bruhat order.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-bruhatdescendants"
+    },
+    {
+     "kind": "val",
+     "name": "ReflectionSubgroup",
+     "spec": "val ReflectionSubgroup : grp * int list -> parabolic_sub",
+     "doc": "`ReflectionSubgroup (w, gens)` constructs standard parabolic subgroup `W_J`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-reflectionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Transversal",
+     "spec": "val Transversal : budget -> grp * int list -> (elt list, elt list) MathError.decision",
+     "doc": "`Transversal bdg (w, gens)` enumerates minimal right coset representatives `W^J`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-transversal"
+    },
+    {
+     "kind": "val",
+     "name": "PoincarePolynomial",
+     "spec": "val PoincarePolynomial : grp -> IntPoly.t",
+     "doc": "`PoincarePolynomial w` returns the Poincare polynomial of finite `w`.\n\n**Raises** `MathError.Error` with `Domain` if `w` is infinite.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-poincarepolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "RPolynomial",
+     "spec": "val RPolynomial : budget -> grp * elt * elt -> (IntPoly.t, int) MathError.decision",
+     "doc": "`RPolynomial bdg (w, x, y)` computes the Kazhdan-Lusztig `R`\\-polynomial `R_{x,y}(q)`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-rpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "KazhdanLusztigPolynomial",
+     "spec": "val KazhdanLusztigPolynomial : budget -> grp * elt * elt -> (IntPoly.t, int) MathError.decision",
+     "doc": "`KazhdanLusztigPolynomial bdg (w, x, y)` computes the Kazhdan-Lusztig polynomial `P_{x,y}(q)`.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-kazhdanlusztigpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "BraidGroup",
+     "spec": "val BraidGroup : grp -> braid_grp option",
+     "doc": "`BraidGroup w` returns `SOME B_{n+1}` for type `A_n`, or `NONE` otherwise.\n\n",
+     "page": "sig/MAGMA_GRP_COX.md#val-braidgroup"
+    }
+   ]
+  },
+  "MAGMA_GRP_LIE": {
+   "doc": "Typed Magma V2.30 group of Lie type compatibility facade (`H113`:\n`MagmaGrpLie`), wrapping `GROUP_OF_LIE_TYPE` for Chevalley and twisted\nSteinberg/Suzuki/Ree groups, Bruhat normal forms, orders, and representations.\n\n**Equivalents** Magma V2.30 `H113` (`Groups of Lie Type`), `GroupOfLieType`,\n`TwistedGroupOfLieType`, `RootDatum`, `BaseRing`, `WeylGroup`, `Order`,\n`FactoredOrder`, `Bruhat`, `StandardRepresentation`,\n`AdjointRepresentation`, `HighestWeightRepresentation`, `FrobeniusMap`,\n`GraphAutomorphism`.\n\n",
+   "page": "sig/MAGMA_GRP_LIE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "weyl_grp",
+     "spec": "type weyl_grp",
+     "doc": "Coxeter/Weyl group handle (`COXETER_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-weyl_grp"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'k grp",
+     "doc": "Group of Lie type handle (`GROUP_OF_LIE_TYPE.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Group of Lie type element handle (`GROUP_OF_LIE_TYPE.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "bruhat_form",
+     "spec": "type 'k bruhat_form = {\n  u1 : {rootIdx : int, param : 'k} list,\n  h : 'k vector,\n  w : int vector,\n  u2 : {rootIdx : int, param : 'k} list\n}",
+     "doc": "Bruhat normal form matching `GROUP_OF_LIE_TYPE.bruhat_form`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-bruhat_form"
+    },
+    {
+     "kind": "type",
+     "name": "grp_rep",
+     "spec": "type ('g, 'k) grp_rep",
+     "doc": "Group representation handle (`GROUP_OF_LIE_TYPE.grp_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#type-grp_rep"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "GroupOfLieType",
+     "spec": "val GroupOfLieType : budget -> root_dtm * 'k RingCtx.field_ctx -> 'k grp",
+     "doc": "`GroupOfLieType bdg (rd, ctx)` builds the split Chevalley group `G(rd, ctx)`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `GroupOfLieType`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-groupoflietype"
+    },
+    {
+     "kind": "val",
+     "name": "GroupOfLieTypeByName",
+     "spec": "val GroupOfLieTypeByName : budget -> string * 'k RingCtx.field_ctx -> 'k grp",
+     "doc": "`GroupOfLieTypeByName bdg (name, ctx)` builds the adjoint split Chevalley group for Cartan name `name`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-groupoflietypebyname"
+    },
+    {
+     "kind": "val",
+     "name": "TwistedGroupOfLieType",
+     "spec": "val TwistedGroupOfLieType : budget -> root_dtm * 'k RingCtx.field_ctx * ('k -> 'k) * int -> 'k grp",
+     "doc": "`TwistedGroupOfLieType bdg (rd, ctx, fieldAuto, autoOrder)` builds a twisted Steinberg, Suzuki, or Ree group.\n\n**Equivalents** Magma V2.30 `TwistedGroupOfLieType`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-twistedgroupoflietype"
+    },
+    {
+     "kind": "val",
+     "name": "GroupOfLieTypeFinite",
+     "spec": "val GroupOfLieTypeFinite : budget -> root_dtm * 'k RingCtx.finite_field_ctx -> 'k grp",
+     "doc": "`GroupOfLieTypeFinite bdg (rd, ffCtx)` builds split or twisted `G(rd, F_q)` over finite field `ffCtx`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-groupoflietypefinite"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatum",
+     "spec": "val RootDatum : 'k grp -> root_dtm",
+     "doc": "`RootDatum g` returns the underlying `ROOT_DATUM.t` of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-rootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "BaseRing",
+     "spec": "val BaseRing : 'k grp -> 'k RingCtx.field_ctx",
+     "doc": "`BaseRing g` returns the base `RingCtx.field_ctx` of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-basering"
+    },
+    {
+     "kind": "val",
+     "name": "WeylGroup",
+     "spec": "val WeylGroup : 'k grp -> weyl_grp",
+     "doc": "`WeylGroup g` returns the Weyl group of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-weylgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Identity",
+     "spec": "val Identity : 'k grp -> 'k elt",
+     "doc": "`Identity g` returns the identity element `1` of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "RootSubgroupElement",
+     "spec": "val RootSubgroupElement : 'k grp * int * 'k -> 'k elt",
+     "doc": "`RootSubgroupElement (g, rootIdx, tVal)` builds Steinberg generator `x_{rootIdx}(tVal)`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-rootsubgroupelement"
+    },
+    {
+     "kind": "val",
+     "name": "TorusElement",
+     "spec": "val TorusElement : 'k grp * 'k vector -> 'k elt",
+     "doc": "`TorusElement (g, coords)` builds torus element `h(coords)` in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-toruselement"
+    },
+    {
+     "kind": "val",
+     "name": "WeylElement",
+     "spec": "val WeylElement : 'k grp * int vector -> 'k elt",
+     "doc": "`WeylElement (g, word)` builds extended Weyl element `n_w` for 1-based Coxeter word `word`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-weylelement"
+    },
+    {
+     "kind": "val",
+     "name": "Bruhat",
+     "spec": "val Bruhat : 'k grp * 'k elt -> 'k bruhat_form",
+     "doc": "`Bruhat (g, x)` returns `(u1, h, w, u2)` for the canonical Bruhat normal form of `x`.\n\n**Equivalents** Magma V2.30 `Bruhat`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-bruhat"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : budget -> 'k grp * 'k elt * 'k elt -> 'k elt",
+     "doc": "`Mul bdg (g, x, y)` multiplies `x * y` in canonical Bruhat normal form.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Inv",
+     "spec": "val Inv : budget -> 'k grp * 'k elt -> 'k elt",
+     "doc": "`Inv bdg (g, x)` computes `x^-1` in canonical Bruhat normal form.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : 'k grp * IntInf.int -> IntInf.int",
+     "doc": "`Order (g, q)` computes exact `|G(F_q)|`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "FactoredOrder",
+     "spec": "val FactoredOrder : 'k grp * IntInf.int -> (IntInf.int * int) list",
+     "doc": "`FactoredOrder (g, q)` computes the prime-power factorization of `|G(F_q)|`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-factoredorder"
+    },
+    {
+     "kind": "val",
+     "name": "StandardRepresentation",
+     "spec": "val StandardRepresentation : budget -> 'k grp -> ('k elt, 'k) grp_rep",
+     "doc": "`StandardRepresentation bdg g` constructs the standard representation of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-standardrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "AdjointRepresentation",
+     "spec": "val AdjointRepresentation : budget -> 'k grp -> ('k elt, 'k) grp_rep",
+     "doc": "`AdjointRepresentation bdg g` constructs the adjoint representation of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-adjointrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "HighestWeightRepresentation",
+     "spec": "val HighestWeightRepresentation :\n    budget -> 'k grp * IntInf.int vector -> (('k elt, 'k) grp_rep, int) MathError.decision",
+     "doc": "`HighestWeightRepresentation bdg (g, lambda)` constructs the highest-weight representation for dominant `lambda`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-highestweightrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "FrobeniusMap",
+     "spec": "val FrobeniusMap : 'k grp * ('k -> 'k) -> ('k elt, 'k elt) MathMap.hom",
+     "doc": "`FrobeniusMap (g, fieldAuto)` constructs the Frobenius endomorphism induced by `fieldAuto`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-frobeniusmap"
+    },
+    {
+     "kind": "val",
+     "name": "GraphAutomorphism",
+     "spec": "val GraphAutomorphism : 'k grp * Perm.t -> ('k elt, 'k elt) MathMap.hom",
+     "doc": "`GraphAutomorphism (g, perm)` constructs the diagram automorphism induced by `perm`.\n\n",
+     "page": "sig/MAGMA_GRP_LIE.md#val-graphautomorphism"
+    }
+   ]
+  },
+  "MAGMA_GRP_RED": {
+   "doc": "Typed Magma V2.30 reductive algebraic group compatibility facade (`H76`:\n`MagmaGrpRed`, new in V2.29), wrapping `REDUCTIVE_GROUP`.\n\n**Equivalents** Magma V2.30 `H76` (`Reductive Groups`), `ReductiveGroup`,\n`RootDatum`, `CartanName`, `ConnectedComponent`, `ComponentGroup`,\n`SplittingField`, `MaximalTorus`, `IsSplit`, `IsQuasiSplit`, `IsReductive`,\n`IsSemisimple`, `LieAlgebra`, `GroupOfLieType`.\n\n",
+   "page": "sig/MAGMA_GRP_RED.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'k grp",
+     "doc": "Reductive group handle (`REDUCTIVE_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "lie_alg",
+     "spec": "type 'k lie_alg",
+     "doc": "Lie algebra handle (`LIE_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-lie_alg"
+    },
+    {
+     "kind": "type",
+     "name": "grp_lie",
+     "spec": "type 'k grp_lie",
+     "doc": "Group of Lie type handle (`GROUP_OF_LIE_TYPE.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-grp_lie"
+    },
+    {
+     "kind": "type",
+     "name": "torus",
+     "spec": "type 'k torus = {\n  rank : int,\n  isSplit : bool,\n  basisMatrices : 'k MatCtx.mat list,\n  splittingPolyOpt : 'k PolyCtx.poly option\n}",
+     "doc": "Algebraic torus descriptor matching `REDUCTIVE_GROUP.torus`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-torus"
+    },
+    {
+     "kind": "type",
+     "name": "splitting_field_info",
+     "spec": "type 'k splitting_field_info = {\n  degree : int,\n  definingPoly : 'k PolyCtx.poly,\n  isAlreadySplit : bool,\n  galoisOrder : int\n}",
+     "doc": "Splitting field descriptor matching `REDUCTIVE_GROUP.splitting_field_info`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-splitting_field_info"
+    },
+    {
+     "kind": "type",
+     "name": "inner_form_class",
+     "spec": "type 'k inner_form_class",
+     "doc": "Galois inner-form classification handle (`REDUCTIVE_GROUP.inner_form_class`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#type-inner_form_class"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "ReductiveGroup",
+     "spec": "val ReductiveGroup : budget -> 'k RingCtx.field_ctx * root_dtm -> 'k grp",
+     "doc": "`ReductiveGroup bdg (ctx, rd)` constructs the split or quasi-split reductive group for root datum `rd`.\n\n**Equivalents** Magma V2.30 `ReductiveGroup`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-reductivegroup"
+    },
+    {
+     "kind": "val",
+     "name": "GeneralLinearGroup",
+     "spec": "val GeneralLinearGroup : 'k RingCtx.field_ctx * int -> 'k grp",
+     "doc": "`GeneralLinearGroup (ctx, n)` constructs `GL_n` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-generallineargroup"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialLinearGroup",
+     "spec": "val SpecialLinearGroup : 'k RingCtx.field_ctx * int -> 'k grp",
+     "doc": "`SpecialLinearGroup (ctx, n)` constructs `SL_n` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-speciallineargroup"
+    },
+    {
+     "kind": "val",
+     "name": "SymplecticGroup",
+     "spec": "val SymplecticGroup : 'k RingCtx.field_ctx * int -> 'k grp",
+     "doc": "`SymplecticGroup (ctx, twoN)` constructs `Sp_{2n}` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-symplecticgroup"
+    },
+    {
+     "kind": "val",
+     "name": "OrthogonalGroup",
+     "spec": "val OrthogonalGroup : 'k RingCtx.field_ctx * 'k PolarSpace.t -> 'k grp",
+     "doc": "`OrthogonalGroup (ctx, ps)` constructs `O(V, Q)` from orthogonal `PolarSpace.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-orthogonalgroup"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialOrthogonalGroup",
+     "spec": "val SpecialOrthogonalGroup : 'k RingCtx.field_ctx * 'k PolarSpace.t -> 'k grp",
+     "doc": "`SpecialOrthogonalGroup (ctx, ps)` constructs `SO(V, Q)` from orthogonal `PolarSpace.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-specialorthogonalgroup"
+    },
+    {
+     "kind": "val",
+     "name": "UnitaryGroup",
+     "spec": "val UnitaryGroup : 'k RingCtx.field_ctx * 'k PolarSpace.t -> 'k grp",
+     "doc": "`UnitaryGroup (ctx, ps)` constructs `U(V, H)` from Hermitian `PolarSpace.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-unitarygroup"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialUnitaryGroup",
+     "spec": "val SpecialUnitaryGroup : 'k RingCtx.field_ctx * 'k PolarSpace.t -> 'k grp",
+     "doc": "`SpecialUnitaryGroup (ctx, ps)` constructs `SU(V, H)` from Hermitian `PolarSpace.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-specialunitarygroup"
+    },
+    {
+     "kind": "val",
+     "name": "InnerFormFromQuaternion",
+     "spec": "val InnerFormFromQuaternion : budget -> 'k RingCtx.field_ctx * ('k * 'k) * int -> 'k grp",
+     "doc": "`InnerFormFromQuaternion bdg (ctx, (a, b), n)` builds inner form `SL_n(D)` from quaternion algebra `(a, b)_K`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-innerformfromquaternion"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k grp -> int",
+     "doc": "`Dimension g` returns the algebraic group dimension `dim g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : 'k grp -> int",
+     "doc": "`Rank g` returns the absolute reductive rank of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "SemisimpleRank",
+     "spec": "val SemisimpleRank : 'k grp -> int",
+     "doc": "`SemisimpleRank g` returns the semisimple rank of `[G^0, G^0]`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-semisimplerank"
+    },
+    {
+     "kind": "val",
+     "name": "RelativeRank",
+     "spec": "val RelativeRank : 'k grp -> int",
+     "doc": "`RelativeRank g` returns the `K`\\-split rank of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-relativerank"
+    },
+    {
+     "kind": "val",
+     "name": "IsConnected",
+     "spec": "val IsConnected : 'k grp -> bool",
+     "doc": "`IsConnected g` tests whether `g = G^0`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-isconnected"
+    },
+    {
+     "kind": "val",
+     "name": "ComponentGroup",
+     "spec": "val ComponentGroup : 'k grp -> AbelianGroup.t",
+     "doc": "`ComponentGroup g` returns `G / G^0` as an `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-componentgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ConnectedComponent",
+     "spec": "val ConnectedComponent : 'k grp -> 'k grp",
+     "doc": "`ConnectedComponent g` returns the identity component `G^0` of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-connectedcomponent"
+    },
+    {
+     "kind": "val",
+     "name": "IsReductive",
+     "spec": "val IsReductive : 'k grp -> bool",
+     "doc": "`IsReductive g` tests whether `g` is reductive.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-isreductive"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : 'k grp -> bool",
+     "doc": "`IsSemisimple g` tests whether `g` is semisimple.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsSplit",
+     "spec": "val IsSplit : 'k grp -> bool",
+     "doc": "`IsSplit g` tests whether `g` is split over its base field.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-issplit"
+    },
+    {
+     "kind": "val",
+     "name": "IsQuasiSplit",
+     "spec": "val IsQuasiSplit : 'k grp -> bool",
+     "doc": "`IsQuasiSplit g` tests whether `g` is quasi-split over its base field.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-isquasisplit"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatum",
+     "spec": "val RootDatum : budget -> 'k grp -> root_dtm",
+     "doc": "`RootDatum bdg g` returns the root datum of `G^0`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-rootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "CartanName",
+     "spec": "val CartanName : budget -> 'k grp -> string",
+     "doc": "`CartanName bdg g` returns the canonical Cartan name string of `G^0`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-cartanname"
+    },
+    {
+     "kind": "val",
+     "name": "SplittingField",
+     "spec": "val SplittingField : budget -> 'k grp -> 'k splitting_field_info",
+     "doc": "`SplittingField bdg g` computes the minimal splitting field descriptor of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-splittingfield"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalTorus",
+     "spec": "val MaximalTorus : budget -> 'k grp -> 'k torus",
+     "doc": "`MaximalTorus bdg g` computes a maximal `K`\\-torus of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-maximaltorus"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalSplitTorus",
+     "spec": "val MaximalSplitTorus : budget -> 'k grp -> 'k torus",
+     "doc": "`MaximalSplitTorus bdg g` computes a maximal `K`\\-split torus of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-maximalsplittorus"
+    },
+    {
+     "kind": "val",
+     "name": "InnerFormInvariants",
+     "spec": "val InnerFormInvariants : budget -> 'k grp -> 'k inner_form_class",
+     "doc": "`InnerFormInvariants bdg g` returns the Galois cohomology / quaternion-algebra and Tits-index invariants of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-innerforminvariants"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebra",
+     "spec": "val LieAlgebra : budget -> 'k grp -> 'k lie_alg",
+     "doc": "`LieAlgebra bdg g` returns the tangent Lie algebra `Lie(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-liealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "GroupOfLieType",
+     "spec": "val GroupOfLieType : budget -> 'k grp -> 'k grp_lie option",
+     "doc": "`GroupOfLieType bdg g` returns `SOME G_lie` when `g` is split or quasi-split connected, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_RED.md#val-groupoflietype"
+    }
+   ]
+  },
+  "MAGMA_GRP_RFL": {
+   "doc": "Typed Magma V2.30 reflection group compatibility facade (`H109`:\n`MagmaGrpRfl`), wrapping `REFLECTION_GROUP` for real finite reflection groups\nand Shephard-Todd complex reflection groups `G(m, p, n)` and `G_4..G_37`.\n\n**Equivalents** Magma V2.30 `H109` (`Reflection Groups`), `ShephardTodd`,\n`ComplexReflectionGroup`, `ReflectionGroup`, `Rank`, `Dimension`, `Order`,\n`IsRealReflectionGroup`, `IsCrystallographic`, `IsIrreducible`,\n`IsWellGenerated`, `BasicDegrees`, `BasicCodegrees`, `Roots`, `Coroots`,\n`Reflections`, `ReflectionSubgroup`.\n\n",
+   "page": "sig/MAGMA_GRP_RFL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cyc_val",
+     "spec": "type cyc_val = {\n  conductor : int,\n  coeffs : Rational.t vector\n}",
+     "doc": "Exact cyclotomic value matching `ROOT_SYS.cyc_val`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#type-cyc_val"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Reflection group handle (`REFLECTION_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "pseudo_reflection",
+     "spec": "type pseudo_reflection = {\n  root : cyc_val vector,\n  coroot : cyc_val vector,\n  order : int,\n  eigenvalue : cyc_val,\n  matrix : cyc_val MatCtx.mat\n}",
+     "doc": "Pseudo-reflection descriptor matching `REFLECTION_GROUP.pseudo_reflection`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#type-pseudo_reflection"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "ShephardTodd",
+     "spec": "val ShephardTodd : budget -> int -> grp",
+     "doc": "`ShephardTodd bdg k` constructs exceptional Shephard-Todd complex reflection group `G_k` (`4 <= k <= 37`).\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `ShephardTodd(k)`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-shephardtodd"
+    },
+    {
+     "kind": "val",
+     "name": "ShephardToddImprimitive",
+     "spec": "val ShephardToddImprimitive : budget -> int * int * int -> grp",
+     "doc": "`ShephardToddImprimitive bdg (m, p, n)` constructs imprimitive complex reflection group `G(m, p, n)`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `ShephardTodd(m, p, n)`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-shephardtoddimprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "ReflectionGroup",
+     "spec": "val ReflectionGroup : budget -> string -> grp",
+     "doc": "`ReflectionGroup bdg name` constructs the real finite reflection group for Cartan name `name`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-reflectiongroup"
+    },
+    {
+     "kind": "val",
+     "name": "ComplexReflectionGroup",
+     "spec": "val ComplexReflectionGroup : budget -> cyc_val MatCtx.mat * cyc_val MatCtx.mat * int vector -> grp",
+     "doc": "`ComplexReflectionGroup bdg (roots, coroots, orders)` builds a reflection group from root/coroot matrices and orders.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-complexreflectiongroup"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : grp -> int",
+     "doc": "`Rank g` returns the essential reflection rank of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : grp -> int",
+     "doc": "`Dimension g` returns the ambient dimension of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : grp -> IntInf.int",
+     "doc": "`Order g` returns the exact order `|g|`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "IsRealReflectionGroup",
+     "spec": "val IsRealReflectionGroup : grp -> bool",
+     "doc": "`IsRealReflectionGroup g` tests whether `g` is a real reflection group.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-isrealreflectiongroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsCrystallographic",
+     "spec": "val IsCrystallographic : grp -> bool",
+     "doc": "`IsCrystallographic g` tests whether `g` is crystallographic.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-iscrystallographic"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : grp -> bool",
+     "doc": "`IsIrreducible g` tests whether `g` acts irreducibly on its essential space.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "IsWellGenerated",
+     "spec": "val IsWellGenerated : grp -> bool",
+     "doc": "`IsWellGenerated g` tests whether `g` is generated by `Rank g` reflections.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-iswellgenerated"
+    },
+    {
+     "kind": "val",
+     "name": "BasicDegrees",
+     "spec": "val BasicDegrees : grp -> int list",
+     "doc": "`BasicDegrees g` returns the sorted fundamental invariant degrees of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-basicdegrees"
+    },
+    {
+     "kind": "val",
+     "name": "BasicCodegrees",
+     "spec": "val BasicCodegrees : grp -> int list",
+     "doc": "`BasicCodegrees g` returns the sorted fundamental codegrees of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-basiccodegrees"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : grp -> cyc_val MatCtx.mat",
+     "doc": "`Roots g` returns the generating root matrix of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Coroots",
+     "spec": "val Coroots : grp -> cyc_val MatCtx.mat",
+     "doc": "`Coroots g` returns the generating coroot matrix of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-coroots"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> cyc_val MatCtx.mat list",
+     "doc": "`Generators g` returns the generating pseudo-reflection matrices of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Reflections",
+     "spec": "val Reflections : budget -> grp -> (pseudo_reflection list, pseudo_reflection list) MathError.decision",
+     "doc": "`Reflections bdg g` enumerates all pseudo-reflections of `g` within budget.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-reflections"
+    },
+    {
+     "kind": "val",
+     "name": "ReflectionSubgroup",
+     "spec": "val ReflectionSubgroup : budget -> grp * int list -> grp",
+     "doc": "`ReflectionSubgroup bdg (g, genIndices)` constructs the reflection subgroup generated by 1-based `genIndices`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-reflectionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "SteinbergPoincarePolynomial",
+     "spec": "val SteinbergPoincarePolynomial : grp -> IntPoly.t",
+     "doc": "`SteinbergPoincarePolynomial g` returns the Steinberg invariant degree polynomial `prod (1 + (d_i - 1) * t)`.\n\n",
+     "page": "sig/MAGMA_GRP_RFL.md#val-steinbergpoincarepolynomial"
+    }
+   ]
+  },
+  "MAGMA_LIE": {
+   "doc": "Typed Magma V2.30 unified Lie-theory facade (`H104`: `MagmaLie`), wrapping\n`LIE` for cross-conversions across Cartan systems, root systems, root data,\nCoxeter/reflection groups, Lie algebras, groups of Lie type, and reductive\ngroups.\n\n**Equivalents** Magma V2.30 `H104` (`Introduction to Lie Theory`),\n`CartanName`, `RootSystem`, `RootDatum`, `CoxeterGroup`, `WeylGroup`,\n`ReflectionGroup`, `LieAlgebra`, `GroupOfLieType`, `ReductiveGroup`, `Dual`.\n\n",
+   "page": "sig/MAGMA_LIE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_LIE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cartan",
+     "spec": "type cartan",
+     "doc": "Coxeter/Cartan system handle (`CARTAN.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-cartan"
+    },
+    {
+     "kind": "type",
+     "name": "root_sys",
+     "spec": "type root_sys",
+     "doc": "Root system handle (`ROOT_SYS.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-root_sys"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "isogeny_type",
+     "spec": "type isogeny_type",
+     "doc": "Isogeny specification handle (`ROOT_DATUM.isogeny_type`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-isogeny_type"
+    },
+    {
+     "kind": "type",
+     "name": "coxeter_grp",
+     "spec": "type coxeter_grp",
+     "doc": "Coxeter/Weyl group handle (`COXETER_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-coxeter_grp"
+    },
+    {
+     "kind": "type",
+     "name": "reflection_grp",
+     "spec": "type reflection_grp",
+     "doc": "Reflection group handle (`REFLECTION_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-reflection_grp"
+    },
+    {
+     "kind": "type",
+     "name": "lie_alg",
+     "spec": "type 'k lie_alg",
+     "doc": "Lie algebra handle (`LIE_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-lie_alg"
+    },
+    {
+     "kind": "type",
+     "name": "grp_lie",
+     "spec": "type 'k grp_lie",
+     "doc": "Group of Lie type handle (`GROUP_OF_LIE_TYPE.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-grp_lie"
+    },
+    {
+     "kind": "type",
+     "name": "reductive_grp",
+     "spec": "type 'k reductive_grp",
+     "doc": "Reductive algebraic group handle (`REDUCTIVE_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-reductive_grp"
+    },
+    {
+     "kind": "type",
+     "name": "lie_bundle",
+     "spec": "type 'k lie_bundle",
+     "doc": "Unified Lie bundle handle (`LIE.lie_bundle`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE.md#type-lie_bundle"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "LieBundle",
+     "spec": "val LieBundle : budget -> 'k RingCtx.field_ctx * string * isogeny_type -> 'k lie_bundle",
+     "doc": "`LieBundle bdg (ctx, name, isog)` builds a coherent bundle of all Lie structures for `name` over `ctx`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-liebundle"
+    },
+    {
+     "kind": "val",
+     "name": "RootSystemOfCartan",
+     "spec": "val RootSystemOfCartan : budget -> cartan -> root_sys",
+     "doc": "`RootSystemOfCartan bdg c` converts finite `c` to its `ROOT_SYS.t`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootsystemofcartan"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumOfCartan",
+     "spec": "val RootDatumOfCartan : budget -> cartan * isogeny_type -> root_dtm",
+     "doc": "`RootDatumOfCartan bdg (c, isog)` converts finite crystallographic `c` to a `ROOT_DATUM.t`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootdatumofcartan"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumOfRootSystem",
+     "spec": "val RootDatumOfRootSystem : budget -> root_sys * isogeny_type -> root_dtm",
+     "doc": "`RootDatumOfRootSystem bdg (rs, isog)` upgrades crystallographic `rs` to a `ROOT_DATUM.t`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootdatumofrootsystem"
+    },
+    {
+     "kind": "val",
+     "name": "RootSystemOfRootDatum",
+     "spec": "val RootSystemOfRootDatum : root_dtm -> root_sys",
+     "doc": "`RootSystemOfRootDatum rd` extracts the `ROOT_SYS.t` of `rd`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootsystemofrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "WeylGroupOfRootSystem",
+     "spec": "val WeylGroupOfRootSystem : budget -> root_sys -> coxeter_grp",
+     "doc": "`WeylGroupOfRootSystem bdg rs` builds the Weyl/Coxeter group of `rs`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-weylgroupofrootsystem"
+    },
+    {
+     "kind": "val",
+     "name": "WeylGroupOfRootDatum",
+     "spec": "val WeylGroupOfRootDatum : budget -> root_dtm -> coxeter_grp",
+     "doc": "`WeylGroupOfRootDatum bdg rd` builds the Weyl group of `rd`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-weylgroupofrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "ReflectionGroupOfRootSystem",
+     "spec": "val ReflectionGroupOfRootSystem : budget -> root_sys -> reflection_grp",
+     "doc": "`ReflectionGroupOfRootSystem bdg rs` builds the real reflection group of `rs`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-reflectiongroupofrootsystem"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebraOfRootDatum",
+     "spec": "val LieAlgebraOfRootDatum : budget -> 'k RingCtx.field_ctx * root_dtm -> 'k lie_alg",
+     "doc": "`LieAlgebraOfRootDatum bdg (ctx, rd)` builds the split Chevalley Lie algebra of `rd` over `ctx`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-liealgebraofrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "GroupOfLieTypeOfRootDatum",
+     "spec": "val GroupOfLieTypeOfRootDatum : budget -> 'k RingCtx.field_ctx * root_dtm -> 'k grp_lie",
+     "doc": "`GroupOfLieTypeOfRootDatum bdg (ctx, rd)` builds the split Chevalley group of Lie type `G(rd, ctx)`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-groupoflietypeofrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "ReductiveGroupOfRootDatum",
+     "spec": "val ReductiveGroupOfRootDatum : budget -> 'k RingCtx.field_ctx * root_dtm -> 'k reductive_grp",
+     "doc": "`ReductiveGroupOfRootDatum bdg (ctx, rd)` builds the reductive algebraic group of `rd` over `ctx`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-reductivegroupofrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumOfLieAlgebra",
+     "spec": "val RootDatumOfLieAlgebra : budget -> 'k lie_alg -> root_dtm option",
+     "doc": "`RootDatumOfLieAlgebra bdg l` extracts or classifies the root datum of split reductive `l`, else `NONE`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootdatumofliealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumOfGroupOfLieType",
+     "spec": "val RootDatumOfGroupOfLieType : 'k grp_lie -> root_dtm",
+     "doc": "`RootDatumOfGroupOfLieType g` extracts the root datum of `g`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootdatumofgroupoflietype"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumOfReductiveGroup",
+     "spec": "val RootDatumOfReductiveGroup : budget -> 'k reductive_grp -> root_dtm",
+     "doc": "`RootDatumOfReductiveGroup bdg g` extracts the root datum of reductive group `g`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-rootdatumofreductivegroup"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebraOfGroupOfLieType",
+     "spec": "val LieAlgebraOfGroupOfLieType : budget -> 'k grp_lie -> 'k lie_alg",
+     "doc": "`LieAlgebraOfGroupOfLieType bdg g` constructs the Chevalley Lie algebra of `g`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-liealgebraofgroupoflietype"
+    },
+    {
+     "kind": "val",
+     "name": "LieAlgebraOfReductiveGroup",
+     "spec": "val LieAlgebraOfReductiveGroup : budget -> 'k reductive_grp -> 'k lie_alg",
+     "doc": "`LieAlgebraOfReductiveGroup bdg g` constructs the tangent Lie algebra of reductive group `g`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-liealgebraofreductivegroup"
+    },
+    {
+     "kind": "val",
+     "name": "DualRootSystem",
+     "spec": "val DualRootSystem : root_sys -> root_sys",
+     "doc": "`DualRootSystem rs` returns the dual root system of `rs`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-dualrootsystem"
+    },
+    {
+     "kind": "val",
+     "name": "DualRootDatum",
+     "spec": "val DualRootDatum : root_dtm -> root_dtm",
+     "doc": "`DualRootDatum rd` returns the Langlands dual root datum of `rd`.\n\n",
+     "page": "sig/MAGMA_LIE.md#val-dualrootdatum"
+    }
+   ]
+  },
+  "MAGMA_LIE_REPS": {
+   "doc": "Typed Magma V2.30 Lie representation compatibility facade (`H114`:\n`MagmaLieReps`), wrapping `LIE_REPS` for highest-weight modules, Weyl\ndimension, Freudenthal multiplicities, tensor/plethysm/branching rules, and\ncrystals.\n\n**Equivalents** Magma V2.30 `H114` (`Representations of Lie Groups and Algebras`), `HighestWeightModule`, `HighestWeightRepresentation`,\n`RepresentationDimension`, `DominantWeights`, `WeightMultiplicity`,\n`Weights`, `LieRepresentationDecomposition`, `TensorProduct`, `DirectSum`,\n`Dual`, `AdamsOperator`, `SymmetricPower`, `ExteriorPower`, `Plethysm`,\n`Branch`, `CrystalGraph`.\n\n",
+   "page": "sig/MAGMA_LIE_REPS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "lie_alg",
+     "spec": "type 'k lie_alg",
+     "doc": "Lie algebra handle (`LIE_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-lie_alg"
+    },
+    {
+     "kind": "type",
+     "name": "weight",
+     "spec": "type weight = IntInf.int vector",
+     "doc": "Integral weight in fundamental-weight coordinates matching `LIE_REPS.weight`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-weight"
+    },
+    {
+     "kind": "type",
+     "name": "weight_mult",
+     "spec": "type weight_mult = {\n  weight : weight,\n  mult : IntInf.int\n}",
+     "doc": "Weight multiplicity record matching `LIE_REPS.weight_mult`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-weight_mult"
+    },
+    {
+     "kind": "type",
+     "name": "rep_decomp",
+     "spec": "type rep_decomp",
+     "doc": "Formal representation decomposition handle (`LIE_REPS.rep_decomp`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-rep_decomp"
+    },
+    {
+     "kind": "type",
+     "name": "hw_module",
+     "spec": "type 'k hw_module",
+     "doc": "Explicit highest-weight module handle (`LIE_REPS.hw_module`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-hw_module"
+    },
+    {
+     "kind": "type",
+     "name": "subalgebra_embedding",
+     "spec": "type subalgebra_embedding",
+     "doc": "Subalgebra embedding handle (`LIE_REPS.subalgebra_embedding`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-subalgebra_embedding"
+    },
+    {
+     "kind": "type",
+     "name": "crystal_graph",
+     "spec": "type crystal_graph",
+     "doc": "Crystal graph handle (`LIE_REPS.crystal_graph`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#type-crystal_graph"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "RepresentationDimension",
+     "spec": "val RepresentationDimension : root_dtm * weight -> IntInf.int",
+     "doc": "`RepresentationDimension (rd, lambda)` returns exact `dim V(lambda)` via the Weyl dimension formula.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is not dominant integral.\n\n**Equivalents** Magma V2.30 `RepresentationDimension`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-representationdimension"
+    },
+    {
+     "kind": "val",
+     "name": "DominantWeights",
+     "spec": "val DominantWeights : budget -> root_dtm * weight -> (weight_mult list, weight_mult list) MathError.decision",
+     "doc": "`DominantWeights bdg (rd, lambda)` computes dominant weights and exact Freudenthal multiplicities of `V(lambda)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-dominantweights"
+    },
+    {
+     "kind": "val",
+     "name": "WeightMultiplicity",
+     "spec": "val WeightMultiplicity : budget -> root_dtm * weight * weight -> (IntInf.int, int) MathError.decision",
+     "doc": "`WeightMultiplicity bdg (rd, lambda, mu)` computes exact Freudenthal multiplicity of `mu` in `V(lambda)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-weightmultiplicity"
+    },
+    {
+     "kind": "val",
+     "name": "Weights",
+     "spec": "val Weights : budget -> root_dtm * weight -> (weight_mult list, weight_mult list) MathError.decision",
+     "doc": "`Weights bdg (rd, lambda)` enumerates all weights of `V(lambda)` with exact multiplicities.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-weights"
+    },
+    {
+     "kind": "val",
+     "name": "LieRepresentationDecomposition",
+     "spec": "val LieRepresentationDecomposition : root_dtm * weight -> rep_decomp",
+     "doc": "`LieRepresentationDecomposition (rd, lambda)` constructs singleton formal decomposition `1 * V(lambda)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-lierepresentationdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "DecompositionDimension",
+     "spec": "val DecompositionDimension : rep_decomp -> IntInf.int",
+     "doc": "`DecompositionDimension d` returns total dimension of formal decomposition `d`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-decompositiondimension"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : rep_decomp * rep_decomp -> rep_decomp",
+     "doc": "`DirectSum (d1, d2)` computes `d1 (+) d2`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : rep_decomp -> rep_decomp",
+     "doc": "`Dual d` computes the contragredient dual decomposition of `d`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : budget -> rep_decomp * rep_decomp -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`TensorProduct bdg (d1, d2)` decomposes `d1 (x) d2` via the Klimyk / Brauer-Klimyk formula.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "AdamsOperator",
+     "spec": "val AdamsOperator : budget -> rep_decomp * int -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`AdamsOperator bdg (d, k)` computes the `k`\\-th Adams operation `psi^k(d)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-adamsoperator"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricPower",
+     "spec": "val SymmetricPower : budget -> rep_decomp * int -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`SymmetricPower bdg (d, k)` decomposes `Sym^k(d)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-symmetricpower"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorPower",
+     "spec": "val ExteriorPower : budget -> rep_decomp * int -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`ExteriorPower bdg (d, k)` decomposes `Lambda^k(d)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-exteriorpower"
+    },
+    {
+     "kind": "val",
+     "name": "Plethysm",
+     "spec": "val Plethysm : budget -> rep_decomp * int list -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`Plethysm bdg (d, partition)` decomposes Schur-functor plethysm `S_partition(d)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-plethysm"
+    },
+    {
+     "kind": "val",
+     "name": "RegularSubalgebras",
+     "spec": "val RegularSubalgebras : root_dtm -> subalgebra_embedding list",
+     "doc": "`RegularSubalgebras rd` returns Borel-de Siebenthal maximal regular subalgebra embeddings into `rd`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-regularsubalgebras"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalSubalgebras",
+     "spec": "val MaximalSubalgebras : root_dtm -> subalgebra_embedding list",
+     "doc": "`MaximalSubalgebras rd` returns maximal regular and special subalgebra embeddings into `rd`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-maximalsubalgebras"
+    },
+    {
+     "kind": "val",
+     "name": "Branch",
+     "spec": "val Branch : budget -> subalgebra_embedding * rep_decomp -> (rep_decomp, rep_decomp) MathError.decision",
+     "doc": "`Branch bdg (emb, d)` branches representation decomposition `d` along subalgebra embedding `emb`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-branch"
+    },
+    {
+     "kind": "val",
+     "name": "HighestWeightModule",
+     "spec": "val HighestWeightModule : budget -> 'k lie_alg * root_dtm * weight -> ('k hw_module, int) MathError.decision",
+     "doc": "`HighestWeightModule bdg (l, rd, lambda)` builds explicit matrix module `V(lambda)` over Lie algebra `l`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-highestweightmodule"
+    },
+    {
+     "kind": "val",
+     "name": "StandardRepresentation",
+     "spec": "val StandardRepresentation : budget -> 'k lie_alg * root_dtm -> ('k hw_module, int) MathError.decision",
+     "doc": "`StandardRepresentation bdg (l, rd)` builds the natural/minimal faithful highest-weight module of `l`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-standardrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "AdjointRepresentation",
+     "spec": "val AdjointRepresentation : 'k lie_alg * root_dtm -> 'k hw_module",
+     "doc": "`AdjointRepresentation (l, rd)` builds the adjoint highest-weight module of `l`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-adjointrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "CrystalGraph",
+     "spec": "val CrystalGraph : budget -> root_dtm * weight -> (crystal_graph, int) MathError.decision",
+     "doc": "`CrystalGraph bdg (rd, lambda)` builds the Littelmann / Kashiwara crystal graph `B(lambda)`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-crystalgraph"
+    },
+    {
+     "kind": "val",
+     "name": "CrystalE",
+     "spec": "val CrystalE : crystal_graph * int * int -> int option",
+     "doc": "`CrystalE (cg, i, vId)` applies Kashiwara raising operator `e_i` to vertex `vId`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-crystale"
+    },
+    {
+     "kind": "val",
+     "name": "CrystalF",
+     "spec": "val CrystalF : crystal_graph * int * int -> int option",
+     "doc": "`CrystalF (cg, i, vId)` applies Kashiwara lowering operator `f_i` to vertex `vId`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-crystalf"
+    },
+    {
+     "kind": "val",
+     "name": "CrystalTensorProduct",
+     "spec": "val CrystalTensorProduct : budget -> crystal_graph * crystal_graph -> (crystal_graph, int) MathError.decision",
+     "doc": "`CrystalTensorProduct bdg (cg1, cg2)` forms the tensor product crystal `cg1 (x) cg2`.\n\n",
+     "page": "sig/MAGMA_LIE_REPS.md#val-crystaltensorproduct"
+    }
+   ]
+  },
+  "MAGMA_ROOT_DTM": {
+   "doc": "Typed Magma V2.30 root datum compatibility facade (`H107`: `MagmaRootDtm`),\nwrapping `ROOT_DATUM` for split, twisted, extended, and non-reduced root\ndata, isogenies, duality, fundamental groups, and morphisms.\n\n**Equivalents** Magma V2.30 `H107` (`Root Data`), `RootDatum`,\n`TwistedRootDatum`, `ToralRootDatum`, `ExtendedRootDatum`,\n`IrreducibleRootDatum`, `IsogenyType`, `IsAdjoint`, `IsSimplyConnected`,\n`IsSemisimple`, `IsTwisted`, `IsReduced`, `FundamentalGroup`,\n`IsogenyGroup`, `CoisogenyGroup`, `Dual`, `DirectSum`, `IsIsomorphic`,\n`IsIsogenous`.\n\n",
+   "page": "sig/MAGMA_ROOT_DTM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "root_dtm",
+     "spec": "type root_dtm",
+     "doc": "Root datum handle (`ROOT_DATUM.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#type-root_dtm"
+    },
+    {
+     "kind": "type",
+     "name": "isogeny_type",
+     "spec": "type isogeny_type",
+     "doc": "Isogeny specification handle (`ROOT_DATUM.isogeny_type`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#type-isogeny_type"
+    },
+    {
+     "kind": "type",
+     "name": "datum_hom",
+     "spec": "type datum_hom",
+     "doc": "Root datum morphism handle (`ROOT_DATUM.datum_hom`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#type-datum_hom"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatum",
+     "spec": "val RootDatum : budget -> string * isogeny_type -> root_dtm",
+     "doc": "`RootDatum bdg (name, isog)` builds a root datum for Cartan name `name` and isogeny `isog`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `RootDatum`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-rootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "RootDatumFromMatrices",
+     "spec": "val RootDatumFromMatrices : budget -> IntMat.t * IntMat.t -> root_dtm",
+     "doc": "`RootDatumFromMatrices bdg (simpleRoots, simpleCoroots)` builds a root datum from integral matrices `A, B`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-rootdatumfrommatrices"
+    },
+    {
+     "kind": "val",
+     "name": "IrreducibleRootDatum",
+     "spec": "val IrreducibleRootDatum : budget -> string * int * isogeny_type -> root_dtm",
+     "doc": "`IrreducibleRootDatum bdg (family, rank, isog)` builds irreducible root datum `family_rank` with isogeny `isog`.\n\n**Equivalents** Magma V2.30 `IrreducibleRootDatum`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-irreduciblerootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "TwistedRootDatum",
+     "spec": "val TwistedRootDatum : budget -> string * isogeny_type * int * Perm.t -> root_dtm",
+     "doc": "`TwistedRootDatum bdg (name, isog, order, perm)` constructs a twisted root datum with diagram automorphism `perm`.\n\n**Equivalents** Magma V2.30 `TwistedRootDatum`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-twistedrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "ToralRootDatum",
+     "spec": "val ToralRootDatum : int -> root_dtm",
+     "doc": "`ToralRootDatum d` constructs the `d`\\-dimensional pure toral root datum.\n\n**Equivalents** Magma V2.30 `ToralRootDatum`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-toralrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "ExtendedRootDatum",
+     "spec": "val ExtendedRootDatum : budget -> root_dtm * int -> root_dtm",
+     "doc": "`ExtendedRootDatum bdg (rd, toralDim)` extends `rd` by a `toralDim`\\-dimensional central torus.\n\n**Equivalents** Magma V2.30 `ExtendedRootDatum`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-extendedrootdatum"
+    },
+    {
+     "kind": "val",
+     "name": "NonReducedBC",
+     "spec": "val NonReducedBC : budget -> int * isogeny_type -> root_dtm",
+     "doc": "`NonReducedBC bdg (n, isog)` builds the non-reduced `BC_n` root datum.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-nonreducedbc"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : root_dtm -> root_dtm",
+     "doc": "`Dual rd` returns the dual root datum of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : root_dtm * root_dtm -> root_dtm",
+     "doc": "`DirectSum (rd1, rd2)` returns the orthogonal direct sum `rd1 (+) rd2`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : root_dtm -> int",
+     "doc": "`Rank rd` returns the semisimple rank of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : root_dtm -> int",
+     "doc": "`Dimension rd` returns the lattice dimension of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : root_dtm -> IntMat.t",
+     "doc": "`CartanMatrix rd` returns the Cartan matrix of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsogenyType",
+     "spec": "val IsogenyType : root_dtm -> isogeny_type",
+     "doc": "`IsogenyType rd` returns the `ROOT_DATUM.isogeny_type` of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isogenytype"
+    },
+    {
+     "kind": "val",
+     "name": "IsAdjoint",
+     "spec": "val IsAdjoint : root_dtm -> bool",
+     "doc": "`IsAdjoint rd` tests whether `rd` is adjoint.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isadjoint"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimplyConnected",
+     "spec": "val IsSimplyConnected : root_dtm -> bool",
+     "doc": "`IsSimplyConnected rd` tests whether `rd` is simply connected.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-issimplyconnected"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : root_dtm -> bool",
+     "doc": "`IsSemisimple rd` tests whether `Rank rd = Dimension rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsTwisted",
+     "spec": "val IsTwisted : root_dtm -> bool",
+     "doc": "`IsTwisted rd` tests whether `rd` carries a non-trivial twist.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-istwisted"
+    },
+    {
+     "kind": "val",
+     "name": "IsReduced",
+     "spec": "val IsReduced : root_dtm -> bool",
+     "doc": "`IsReduced rd` tests whether `rd` is reduced.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isreduced"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalGroup",
+     "spec": "val FundamentalGroup : root_dtm -> AbelianGroup.t",
+     "doc": "`FundamentalGroup rd` computes the algebraic fundamental group `P(Phi) / X` as an `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-fundamentalgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsogenyGroup",
+     "spec": "val IsogenyGroup : root_dtm -> AbelianGroup.t",
+     "doc": "`IsogenyGroup rd` computes `X / Z*Phi` as an `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isogenygroup"
+    },
+    {
+     "kind": "val",
+     "name": "CoisogenyGroup",
+     "spec": "val CoisogenyGroup : root_dtm -> AbelianGroup.t",
+     "doc": "`CoisogenyGroup rd` computes `Y / Z*Phi^v` as an `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-coisogenygroup"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleRoots",
+     "spec": "val SimpleRoots : root_dtm -> IntMat.t",
+     "doc": "`SimpleRoots rd` returns the integral simple roots matrix of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-simpleroots"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleCoroots",
+     "spec": "val SimpleCoroots : root_dtm -> IntMat.t",
+     "doc": "`SimpleCoroots rd` returns the integral simple coroots matrix of `rd`.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-simplecoroots"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : root_dtm * root_dtm -> bool * datum_hom option",
+     "doc": "`IsIsomorphic (rd1, rd2)` returns `(true, SOME hom)` iff `rd1` and `rd2` are isomorphic root data.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsogenous",
+     "spec": "val IsIsogenous : root_dtm * root_dtm -> bool * datum_hom option",
+     "doc": "`IsIsogenous (rd1, rd2)` returns `(true, SOME hom)` iff `rd1` and `rd2` are isogenous root data.\n\n",
+     "page": "sig/MAGMA_ROOT_DTM.md#val-isisogenous"
+    }
+   ]
+  },
+  "MAGMA_ROOT_SYS": {
+   "doc": "Typed Magma V2.30 root system compatibility facade (`H106`: `MagmaRootSys`),\nwrapping `ROOT_SYS` over `Q`, real cyclotomic subfields, and `AlgClosure`.\n\n**Equivalents** Magma V2.30 `H106` (`Root Systems`), `RootSystem`, `Rank`,\n`Dimension`, `SimpleRoots`, `SimpleCoroots`, `PositiveRoots`,\n`NegativeRoots`, `Roots`, `Coroots`, `NumPosRoots`, `RootPosition`,\n`RootHeight`, `HighestRoot`, `ExtraspecialPairs`, `LieConstant_N`,\n`CoxeterForm`, `SimpleReflectionMatrices`, `SimpleReflectionPermutations`,\n`DominantWeight`, `WeightOrbit`, `Dual`.\n\n",
+   "page": "sig/MAGMA_ROOT_SYS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxLieDim : int,\n  maxRoots : int,\n  maxWeylOrder : int,\n  maxPbwDegree : int,\n  maxWeightDim : int,\n  maxKlLength : int,\n  maxKmHeight : int\n}",
+     "doc": "Explicit Lie-theory resource budget matching `LIE_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cyc_val",
+     "spec": "type cyc_val = {\n  conductor : int,\n  coeffs : Rational.t vector\n}",
+     "doc": "Exact cyclotomic value matching `ROOT_SYS.cyc_val`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#type-cyc_val"
+    },
+    {
+     "kind": "type",
+     "name": "root_sys",
+     "spec": "type root_sys",
+     "doc": "Root system handle (`ROOT_SYS.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#type-root_sys"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default Lie-theory resource budget.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "RootSystem",
+     "spec": "val RootSystem : budget -> string -> root_sys",
+     "doc": "`RootSystem bdg name` constructs the finite root system named by `name`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 `RootSystem`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rootsystem"
+    },
+    {
+     "kind": "val",
+     "name": "RootSystemFromCartanMatrix",
+     "spec": "val RootSystemFromCartanMatrix : budget -> IntMat.t -> root_sys",
+     "doc": "`RootSystemFromCartanMatrix bdg mat` constructs the crystallographic root system for finite Cartan matrix `mat`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rootsystemfromcartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "RootSystemFromMatrices",
+     "spec": "val RootSystemFromMatrices : budget -> RatMat.t * RatMat.t -> root_sys",
+     "doc": "`RootSystemFromMatrices bdg (simpleRoots, simpleCoroots)` constructs a rational root system from simple root/coroot matrices.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rootsystemfrommatrices"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : root_sys -> int",
+     "doc": "`Rank rs` returns the semisimple rank of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : root_sys -> int",
+     "doc": "`Dimension rs` returns the ambient space dimension of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "NumPosRoots",
+     "spec": "val NumPosRoots : root_sys -> int",
+     "doc": "`NumPosRoots rs` returns the number `N` of positive roots of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-numposroots"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : root_sys -> IntMat.t",
+     "doc": "`CartanMatrix rs` returns the integral Cartan matrix of crystallographic `rs`.\n\n**Raises** `MathError.Error` with `Domain` if `rs` is non-crystallographic.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterMatrix",
+     "spec": "val CoxeterMatrix : root_sys -> IntMat.t",
+     "doc": "`CoxeterMatrix rs` returns the Coxeter matrix of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-coxetermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsCrystallographic",
+     "spec": "val IsCrystallographic : root_sys -> bool",
+     "doc": "`IsCrystallographic rs` tests whether `rs` is crystallographic.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-iscrystallographic"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : root_sys -> bool",
+     "doc": "`IsIrreducible rs` tests whether `rs` is irreducible.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleRoots",
+     "spec": "val SimpleRoots : root_sys -> RatMat.t",
+     "doc": "`SimpleRoots rs` returns the rational simple roots matrix of `rs`.\n\n**Raises** `MathError.Error` with `Domain` if `rs` is non-crystallographic.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simpleroots"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleCoroots",
+     "spec": "val SimpleCoroots : root_sys -> RatMat.t",
+     "doc": "`SimpleCoroots rs` returns the rational simple coroots matrix of `rs`.\n\n**Raises** `MathError.Error` with `Domain` if `rs` is non-crystallographic.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simplecoroots"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleRootsCyc",
+     "spec": "val SimpleRootsCyc : root_sys -> cyc_val MatCtx.mat",
+     "doc": "`SimpleRootsCyc rs` returns the exact cyclotomic simple roots matrix (supporting `H_3`, `H_4`, `I_2(m)`).\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simplerootscyc"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleCorootsCyc",
+     "spec": "val SimpleCorootsCyc : root_sys -> cyc_val MatCtx.mat",
+     "doc": "`SimpleCorootsCyc rs` returns the exact cyclotomic simple coroots matrix.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simplecorootscyc"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : root_sys -> Rational.t vector vector",
+     "doc": "`Roots rs` returns all `2*N` rational roots of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Coroots",
+     "spec": "val Coroots : root_sys -> Rational.t vector vector",
+     "doc": "`Coroots rs` returns all `2*N` rational coroots of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-coroots"
+    },
+    {
+     "kind": "val",
+     "name": "PositiveRoots",
+     "spec": "val PositiveRoots : root_sys -> Rational.t vector vector",
+     "doc": "`PositiveRoots rs` returns the `N` positive rational roots of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-positiveroots"
+    },
+    {
+     "kind": "val",
+     "name": "NegativeRoots",
+     "spec": "val NegativeRoots : root_sys -> Rational.t vector vector",
+     "doc": "`NegativeRoots rs` returns the `N` negative rational roots of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-negativeroots"
+    },
+    {
+     "kind": "val",
+     "name": "RootPosition",
+     "spec": "val RootPosition : root_sys * Rational.t vector -> int option",
+     "doc": "`RootPosition (rs, v)` returns `SOME idx` if `v` is a root of `rs`, else `NONE`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rootposition"
+    },
+    {
+     "kind": "val",
+     "name": "RootHeight",
+     "spec": "val RootHeight : root_sys * int -> IntInf.int",
+     "doc": "`RootHeight (rs, idx)` returns the integer height of 0-based root `idx`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-rootheight"
+    },
+    {
+     "kind": "val",
+     "name": "HighestRoot",
+     "spec": "val HighestRoot : root_sys -> int",
+     "doc": "`HighestRoot rs` returns the 0-based index of the highest root for irreducible crystallographic `rs`.\n\n**Raises** `MathError.Error` with `Domain` if undefined.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-highestroot"
+    },
+    {
+     "kind": "val",
+     "name": "ExtraspecialPairs",
+     "spec": "val ExtraspecialPairs : root_sys -> (int * int) vector",
+     "doc": "`ExtraspecialPairs rs` returns canonical extraspecial root index pairs of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-extraspecialpairs"
+    },
+    {
+     "kind": "val",
+     "name": "LieConstant_N",
+     "spec": "val LieConstant_N : root_sys * int * int -> IntInf.int",
+     "doc": "`LieConstant_N (rs, i, j)` returns the Chevalley structure constant `N_{alpha_i, alpha_j}`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-lieconstant_n"
+    },
+    {
+     "kind": "val",
+     "name": "CoxeterForm",
+     "spec": "val CoxeterForm : root_sys -> RatMat.t",
+     "doc": "`CoxeterForm rs` returns a Weyl-invariant symmetric Gram matrix on root space.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-coxeterform"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleReflectionMatrices",
+     "spec": "val SimpleReflectionMatrices : root_sys -> RatMat.t vector",
+     "doc": "`SimpleReflectionMatrices rs` returns rational simple reflection matrices `[s_1, ..., s_r]`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simplereflectionmatrices"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleReflectionPermutations",
+     "spec": "val SimpleReflectionPermutations : root_sys -> Perm.t vector",
+     "doc": "`SimpleReflectionPermutations rs` returns right-action simple reflection permutations on `{1, ..., 2*N}`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-simplereflectionpermutations"
+    },
+    {
+     "kind": "val",
+     "name": "DominantWeight",
+     "spec": "val DominantWeight : root_sys * Rational.t vector -> Rational.t vector * int vector",
+     "doc": "`DominantWeight (rs, w)` returns `(dominant, word)` for fundamental-weight vector `w`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-dominantweight"
+    },
+    {
+     "kind": "val",
+     "name": "WeightOrbit",
+     "spec": "val WeightOrbit :\n    budget -> root_sys * Rational.t vector\n    -> (Rational.t vector list, Rational.t vector list) MathError.decision",
+     "doc": "`WeightOrbit bdg (rs, w)` computes the Weyl-group orbit of fundamental-weight vector `w`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-weightorbit"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : root_sys -> root_sys",
+     "doc": "`Dual rs` returns the dual root system of `rs`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : root_sys * root_sys -> root_sys",
+     "doc": "`DirectSum (rs1, rs2)` forms the orthogonal direct sum `rs1 (+) rs2`.\n\n",
+     "page": "sig/MAGMA_ROOT_SYS.md#val-directsum"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaAlgLie": "MAGMA_ALG_LIE",
+  "MagmaAlgLieKM": "MAGMA_ALG_LIE_KM",
+  "MagmaAlgQEA": "MAGMA_ALG_QEA",
+  "MagmaCartan": "MAGMA_CARTAN",
+  "MagmaGrpCox": "MAGMA_GRP_COX",
+  "MagmaGrpLie": "MAGMA_GRP_LIE",
+  "MagmaGrpRed": "MAGMA_GRP_RED",
+  "MagmaGrpRfl": "MAGMA_GRP_RFL",
+  "MagmaLie": "MAGMA_LIE",
+  "MagmaLieReps": "MAGMA_LIE_REPS",
+  "MagmaRootDtm": "MAGMA_ROOT_DTM",
+  "MagmaRootSys": "MAGMA_ROOT_SYS"
+ }
+}

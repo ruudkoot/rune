@@ -1,12 +1,16 @@
-(* Arbitrary finite fields `F_{p^n}` with Conway/sparse irreducible defining
-   polynomials, Frobenius endomorphisms, discrete logarithms, subfield
-   embeddings, extensions, and first-class `FiniteFieldCtx` adapters.
+(* Arbitrary finite fields `F_{p^n}` with canonical Conway-polynomial default
+   construction (Magma/GAP compatible subfield embedding lattice), pure lookup
+   hook for external Conway tables, sparse irreducible option, Frobenius,
+   discrete logarithms, subfield embeddings, extensions, and `FiniteFieldCtx`
+   adapters.
 
    Area: Mathematics
 
-   Equivalents: PARI/GP `ffinit`, `ffgen`, `ffprimroot`, `fforder`, `fflog`,
-   `fffrobenius`, `ffnbirred`, `ffmap`, `ffcompomap`, `ffinvmap`, `ffembed`,
-   `ffextend`, `ffmaprel`; FLINT `fq_default`; SageMath `GF`. *)
+   Equivalents: Magma `GF`, `FiniteField`, `ConwayPolynomial`, `Embed`,
+   `PrimitiveElement`, `Frobenius`, `Log`; PARI/GP `ffinit`, `ffgen`,
+   `ffprimroot`, `fforder`, `fflog`, `fffrobenius`, `ffnbirred`, `ffmap`,
+   `ffcompomap`, `ffinvmap`, `ffembed`, `ffextend`, `ffmaprel`; FLINT
+   `fq_default`; SageMath `GF`. *)
 signature FINITE_FIELD_MOD =
 sig
   (* ---- Types ---- *)
@@ -20,21 +24,41 @@ sig
   (* Field homomorphism `sigma : F_{p^m} -> F_{p^n}` (`m | n`). *)
   type morphism
 
+  (* Pure lookup hook supplying ascending coefficients of the Conway polynomial `C_{p,n}(t)`. *)
+  type conway_hook = IntInf.int * int -> IntInf.int vector option
+
   (* ---- Construction and inspection ---- *)
 
-  (* `init (p, n)` constructs `F_{p^n}` using a deterministic sparse monic irreducible polynomial over `F_p`.
+  (* `init (p, n)` constructs `F_{p^n}` using the built-in Conway polynomial when tabulated, falling back to a deterministic monic irreducible over `F_p`.
 
      Raises: `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `n < 1`.
 
-     Equivalents: PARI/GP `ffinit`, `ffgen`; FLINT `fq_ctx_init`; SageMath `GF(p^n)`. *)
+     Equivalents: Magma `GF(p, n)`, `FiniteField(p, n)`; FLINT `fq_ctx_init`; SageMath `GF(p^n)`. *)
   val init : IntInf.int * int -> field
+
+  (* `initWithHook hook (p, n)` consults `hook (p, n)` for a Conway polynomial before falling back to built-in tables or deterministic construction.
+
+     Raises: `MathError.Error` with `NotPrime`, `Domain`, or `NotIrreducible`. *)
+  val initWithHook : conway_hook -> IntInf.int * int -> field
+
+  (* `initSparse (p, n)` constructs `F_{p^n}` using a deterministic sparse monic irreducible polynomial over `F_p` (PARI `ffinit` convention).
+
+     Raises: `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `n < 1`.
+
+     Equivalents: PARI/GP `ffinit`. *)
+  val initSparse : IntInf.int * int -> field
 
   (* `fromPoly (p, coeffs)` constructs `F_p[t]/(P)` from ascending `F_p` coefficients `coeffs` of monic irreducible `P`.
 
      Raises: `MathError.Error` with `NotPrime` or `NotIrreducible` if invalid.
 
-     Equivalents: PARI/GP `ffgen(T)`. *)
+     Equivalents: Magma `ext<GF(p) | P>`; PARI/GP `ffgen(T)`. *)
   val fromPoly : IntInf.int * IntInf.int vector -> field
+
+  (* `isConway f` returns `true` iff the defining polynomial of `f` is certified to be the Conway polynomial `C_{p,n}`.
+
+     Equivalents: Magma `ExistsConwayPolynomial`. *)
+  val isConway : field -> bool
 
   (* `prime f` returns the prime characteristic `p` of `f`. *)
   val prime : field -> IntInf.int
@@ -50,7 +74,7 @@ sig
 
   (* `gen f` returns the canonical generator `t mod P(t)` of `f`.
 
-     Equivalents: PARI/GP `ffgen`. *)
+     Equivalents: Magma `Generator`; PARI/GP `ffgen`. *)
   val gen : field -> elt
 
   (* `nbIrred (p, n)` returns the exact number of monic irreducible polynomials of degree `n` over `F_p`.
@@ -107,7 +131,7 @@ sig
 
   (* `frobenius (f, x, k)` computes `x^(p^k)` for integer `k` (supporting negative `k` mod `degree f`).
 
-     Equivalents: PARI/GP `fffrobenius`; FLINT `fq_frobenius`; SageMath `FiniteField.frobenius_endomorphism`. *)
+     Equivalents: Magma `Frobenius`; PARI/GP `fffrobenius`; FLINT `fq_frobenius`. *)
   val frobenius : field * elt * int -> elt
 
   (* `trace (f, x)` returns the absolute trace `Tr_{F_q/F_p}(x)` in `[0, p)`. *)
@@ -124,19 +148,19 @@ sig
 
   (* `primRoot f` returns a multiplicative generator of `F_q^*` along with the factorization of `q - 1`.
 
-     Equivalents: PARI/GP `ffprimroot`; SageMath `FiniteField.multiplicative_generator`. *)
+     Equivalents: Magma `PrimitiveElement`; PARI/GP `ffprimroot`. *)
   val primRoot : field -> {gen : elt, groupOrderFactors : (IntInf.int * int) list}
 
   (* `elemOrder (f, x, orderOpt)` computes the exact multiplicative order of nonzero `x` in `F_q^*`.
 
      Raises: `MathError.Error` with `Domain` if `isZero x`.
 
-     Equivalents: PARI/GP `fforder`; SageMath `FiniteFieldElement.multiplicative_order`. *)
+     Equivalents: Magma `Order`; PARI/GP `fforder`. *)
   val elemOrder : field * elt * (IntInf.int * int) list option -> IntInf.int
 
   (* `dlog (f, x, base, baseOrderOpt)` computes the discrete logarithm `e >= 0` such that `base^e = x`, or `NONE` if no solution exists.
 
-     Equivalents: PARI/GP `fflog`; SageMath `FiniteFieldElement.log`. *)
+     Equivalents: Magma `Log`; PARI/GP `fflog`. *)
   val dlog : field * elt * elt * (IntInf.int * int) list option -> IntInf.int option
 
   (* `sqrtOpt (f, x)` returns `SOME r` with `r^2 = x` in `f`, or `NONE` if `x` is a non-square. *)
@@ -149,16 +173,18 @@ sig
 
   (* `embed (src, dst)` constructs a canonical embedding `src -> dst` whenever `prime src = prime dst` and `degree src | degree dst`.
 
+     When both fields are Conway, the embedding respects the Conway compatibility lattice `gen_src |-> gen_dst^((q_dst-1)/(q_src-1))`.
+
      Raises: `MathError.Error` with `Domain` if no embedding exists.
 
-     Equivalents: PARI/GP `ffembed`. *)
+     Equivalents: Magma `Embed`; PARI/GP `ffembed`. *)
   val embed : field * field -> morphism
 
   (* `extend (base, relPoly)` constructs an extension `L/base` defined by irreducible `relPoly` over `base`, returning `(L, embedding)`.
 
      Raises: `MathError.Error` with `NotIrreducible` if `relPoly` is reducible over `base`.
 
-     Equivalents: PARI/GP `ffextend`. *)
+     Equivalents: Magma `ext<base | relPoly>`; PARI/GP `ffextend`. *)
   val extend : field * elt vector -> field * morphism
 
   (* `applyMap (m, x)` evaluates morphism `m` at `x`.
@@ -182,6 +208,9 @@ sig
 
      Equivalents: PARI/GP `ffmaprel`. *)
   val mapRel : morphism * elt vector -> elt vector
+
+  (* `toMathHom m` lifts finite-field morphism `m` into a first-class `MathMap.hom`. *)
+  val toMathHom : morphism -> (elt, elt) MathMap.hom
 
   (* ---- Runtime algebraic contexts ---- *)
 

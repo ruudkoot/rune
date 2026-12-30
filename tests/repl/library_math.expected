@@ -1,8 +1,8 @@
 - = = - marked: :reload! comes back here
-- loaded lib/rational, lib/math/algebra
-- loaded lib/random, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly
-- loaded lib/math/padic
-- loaded lib/math/linalg
+- loaded lib/rational, lib/random, lib/math/algebra
+- loaded lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly
+- loaded lib/sparse/exact, lib/math/linalg, lib/math/padic
+- already loaded math/linalg
 - val r = Z/13Z : Zn.ring
 - val x = 5 : Zn.elem
 - val ff = F_{5^2} : FiniteField.field

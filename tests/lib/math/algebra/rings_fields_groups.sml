@@ -1,7 +1,9 @@
-(* libraries: test/unit rational io math/algebra *)
-(* M4 black-box acceptance tests for lib/math/algebra modules:
-   Zn, FiniteField, AbelianGroup, and Perm, with differential vectors
-   checked against PARI/GP and FLINT. *)
+(* libraries: test/unit rational random io math/algebra *)
+(* M4 / P0.M3-P0.M4 black-box acceptance tests for lib/math/algebra modules:
+   Zn, FiniteField (Conway default, initSparse, initWithHook, toMathHom),
+   AbelianGroup (finitely generated, ascending invariants, row-HNF, ops, homs),
+   and Perm (right-action compose, composeLeft, fromCycles, conjugate, commutator, groupCtx),
+   with differential vectors checked against PARI/GP, FLINT, and Magma/GAP. *)
 
 structure RingsFieldsGroupsTest =
 struct
@@ -710,79 +712,207 @@ struct
           fn () => FiniteField.frobenius (f2_1, y2, 1));
         expectMathError ("frob-ring-mismatch-deg2", MathError.RingMismatch,
           fn () => FiniteField.frobenius (FiniteField.init (z 2, 2), y2, 1))
+      end;
+
+      (* ---- P0.M3 Conway polynomial default, initSparse, initWithHook, and toMathHom ---- *)
+      let
+        val gf2_2 = FiniteField.init (z 2, 2)
+        val gf2_3 = FiniteField.init (z 2, 3)
+        val gf2_4 = FiniteField.init (z 2, 4)
+        val gf2_6 = FiniteField.init (z 2, 6)
+        val gf2_12 = FiniteField.init (z 2, 12)
+        val gf3_2 = FiniteField.init (z 3, 2)
+        val gf3_4 = FiniteField.init (z 3, 4)
+        val gf3_6 = FiniteField.init (z 3, 6)
+        val gf5_2 = FiniteField.init (z 5, 2)
+        val gf2_6_sparse = FiniteField.initSparse (z 2, 6)
+        val gf5_2_sparse = FiniteField.initSparse (z 5, 2)
+        val gf37_3 = FiniteField.init (z 37, 3)
+
+        fun checkConwayEmbed (tag : string, src : FiniteField.field, dst : FiniteField.field) : unit =
+          let
+            val m = FiniteField.embed (src, dst)
+            val exp = IntInf.quot (IntInf.- (FiniteField.order dst, z 1), IntInf.- (FiniteField.order src, z 1))
+            val expectedGenImg = FiniteField.pow (dst, FiniteField.gen dst, exp)
+            val gotGenImg = FiniteField.applyMap (m, FiniteField.gen src)
+          in
+            Expect.that (tag ^ "-conway-flags", FiniteField.isConway src andalso FiniteField.isConway dst);
+            Expect.that (tag ^ "-gen-power", gotGenImg = expectedGenImg)
+          end
+
+        val m2_4 = FiniteField.embed (gf2_2, gf2_4)
+        val m3_6 = FiniteField.embed (gf2_3, gf2_6)
+        val m4_12 = FiniteField.embed (gf2_4, gf2_12)
+        val m2_12 = FiniteField.embed (gf2_2, gf2_12)
+        val h2_4 = FiniteField.toMathHom m2_4
+        val h4_12 = FiniteField.toMathHom m4_12
+        val h2_12_comp = MathMap.composeHom (h2_4, h4_12)
+        val h2_12_direct = FiniteField.toMathHom m2_12
+
+        val isoSparseConway = FiniteField.embed (gf5_2_sparse, gf5_2)
+        val isoMath =
+          MathMap.makeIso (FiniteField.toMathHom isoSparseConway,
+                           FiniteField.toMathHom (FiniteField.invMap isoSparseConway))
+
+        val customHook : FiniteField.conway_hook = fn (p, n) =>
+          if p = z 5 andalso n = 2 then SOME (zVec [2, 0, 1]) else NONE
+        val hookedF5_2 = FiniteField.initWithHook customHook (z 5, 2)
+        val hookedFallback = FiniteField.initWithHook customHook (z 2, 4)
+      in
+        (* isConway vs initSparse vs non-tabulated *)
+        Expect.that ("Conway-tabulated-true",
+          FiniteField.isConway gf2_2 andalso FiniteField.isConway gf2_3
+          andalso FiniteField.isConway gf2_4 andalso FiniteField.isConway gf2_6
+          andalso FiniteField.isConway gf2_12 andalso FiniteField.isConway gf5_2);
+        Expect.that ("Conway-unlisted-37-3-false", not (FiniteField.isConway gf37_3));
+        Expect.that ("initSparse-2-6-not-conway",
+          not (FiniteField.isConway gf2_6_sparse)
+          andalso FiniteField.modulusPoly gf2_6 <> FiniteField.modulusPoly gf2_6_sparse);
+        Expect.equal (zVecEq, zVecShow) ("Conway-2-6-poly", zVec [1, 1, 0, 1, 1, 0, 1],
+          fn () => FiniteField.modulusPoly gf2_6);
+        Expect.equal (zVecEq, zVecShow) ("Conway-5-2-poly", zVec [2, 4, 1],
+          fn () => FiniteField.modulusPoly gf5_2);
+        Expect.that ("initSparse-5-2-not-conway",
+          not (FiniteField.isConway gf5_2_sparse)
+          andalso FiniteField.modulusPoly gf5_2_sparse <> FiniteField.modulusPoly gf5_2);
+
+        (* initWithHook *)
+        Expect.that ("initWithHook-override",
+          FiniteField.isConway hookedF5_2
+          andalso zVecEq (FiniteField.modulusPoly hookedF5_2, zVec [2, 0, 1]));
+        Expect.that ("initWithHook-fallback",
+          FiniteField.isConway hookedFallback
+          andalso zVecEq (FiniteField.modulusPoly hookedFallback, FiniteField.modulusPoly gf2_4));
+        expectMathError ("initWithHook-reducible", MathError.NotIrreducible,
+          fn () => FiniteField.initWithHook (fn _ => SOME (zVec [1, 0, 1])) (z 5, 2));
+        expectMathError ("initWithHook-wrong-deg", MathError.NotIrreducible,
+          fn () => FiniteField.initWithHook (fn _ => SOME (zVec [1, 1, 1])) (z 2, 3));
+
+        (* Conway compatibility lattice *)
+        checkConwayEmbed ("Conway-GF(2,2)->GF(2,4)", gf2_2, gf2_4);
+        checkConwayEmbed ("Conway-GF(2,3)->GF(2,6)", gf2_3, gf2_6);
+        checkConwayEmbed ("Conway-GF(2,2)->GF(2,6)", gf2_2, gf2_6);
+        checkConwayEmbed ("Conway-GF(2,4)->GF(2,12)", gf2_4, gf2_12);
+        checkConwayEmbed ("Conway-GF(2,6)->GF(2,12)", gf2_6, gf2_12);
+        checkConwayEmbed ("Conway-GF(2,2)->GF(2,12)", gf2_2, gf2_12);
+        checkConwayEmbed ("Conway-GF(3,2)->GF(3,4)", gf3_2, gf3_4);
+        checkConwayEmbed ("Conway-GF(3,2)->GF(3,6)", gf3_2, gf3_6);
+
+        (* Commuting diagram via both compoMap and MathMap.composeHom *)
+        let
+          val x2 = FiniteField.add (gf2_2, FiniteField.gen gf2_2, FiniteField.one gf2_2)
+          val x3 = FiniteField.add (gf2_3, FiniteField.pow (gf2_3, FiniteField.gen gf2_3, z 2), FiniteField.one gf2_3)
+          val img24 = MathMap.applyHom (h2_4, x2)
+          val img36 = FiniteField.applyMap (m3_6, x3)
+        in
+          Expect.that ("toMathHom-meta",
+            #kind h2_4 = MathMap.FieldHom
+            andalso #isInjectiveOpt h2_4 = SOME true
+            andalso #isSurjectiveOpt h2_4 = SOME false
+            andalso #kernelGensOpt h2_4 = SOME []);
+          Expect.that ("toMathHom-apply-and-preimage",
+            img24 = FiniteField.applyMap (m2_4, x2)
+            andalso MathMap.preimageHom (h2_4, img24) = SOME x2
+            andalso MathMap.preimageHom (h2_4, FiniteField.gen gf2_4) = NONE);
+          Expect.that ("toMathHom-commute-diagrammatic",
+            MathMap.applyHom (h2_12_comp, x2) = MathMap.applyHom (h2_12_direct, x2)
+            andalso MathMap.applyHom (h2_12_comp, FiniteField.gen gf2_2)
+                    = MathMap.applyHom (h2_12_direct, FiniteField.gen gf2_2));
+          Expect.that ("toMathHom-GF(2,3)->GF(2,6)-preimage",
+            MathMap.preimageHom (FiniteField.toMathHom m3_6, img36) = SOME x3);
+          Expect.that ("toMathHom-iso-verify",
+            MathMap.verifyIsoOn (op =, op =)
+              (isoMath,
+               [FiniteField.zero gf5_2_sparse, FiniteField.one gf5_2_sparse, FiniteField.gen gf5_2_sparse],
+               [FiniteField.zero gf5_2, FiniteField.one gf5_2, FiniteField.gen gf5_2]))
+        end
       end
     end
 
   (* ---- 3. AbelianGroup ---- *)
   fun testAbelianGroup () =
     let
-      val g0 = AbelianGroup.fromCyc []
-      val g1 = AbelianGroup.fromCyc [z 1, z 1]
-      val g6 = AbelianGroup.fromCyc [z 2, z 3]
-      val g422 = AbelianGroup.fromCyc [z 2, z 4, z 2]
-      val g3030 = AbelianGroup.fromCyc [z 6, z 10, z 15]
+      val g0 = AbelianGroup.fromInvariants (0, [])
+      val g1 = AbelianGroup.fromInvariants (0, [z 1, z 1])
+      val g6 = AbelianGroup.fromInvariants (0, [z 2, z 3])
+      val g224 = AbelianGroup.fromInvariants (0, [z 2, z 4, z 2])
+      val g3030 = AbelianGroup.fromInvariants (0, [z 6, z 10, z 15])
 
-      val g42 = AbelianGroup.fromCyc [z 4, z 2]
-      val g62 = AbelianGroup.fromCyc [z 6, z 2]
-      val g222 = AbelianGroup.fromCyc [z 2, z 2, z 2]
-      val g126 = AbelianGroup.fromCyc [z 12, z 6]
+      val g24 = AbelianGroup.fromInvariants (0, [z 4, z 2])
+      val g26 = AbelianGroup.fromInvariants (0, [z 6, z 2])
+      val g222 = AbelianGroup.fromInvariants (0, [z 2, z 2, z 2])
+      val g612 = AbelianGroup.fromInvariants (0, [z 12, z 6]) (* ascending: [6, 12] *)
 
       val c0 = zList [0, 0]
-      val c1 = zList [2, 3]
-      val c2 = zList [5, 2]
-      val ker1 = AbelianGroup.charKer (g126, c1)
+      val c1 = zList [3, 2]
+      val c2 = zList [2, 5]
+      val ker1 = AbelianGroup.charKer (g612, c1)
 
       fun checkHnfInvariant (g : AbelianGroup.t, sg : AbelianGroup.subgroup) : bool =
         let
-          val r = List.length (AbelianGroup.cyc g)
-          val cols = #hnfCols sg
+          val r = List.length (AbelianGroup.invariants g)
+          val rows = #hnfRows sg
         in
-          Vector.length cols = r andalso
-          IntInf.rem (AbelianGroup.order g, #index sg) = z 0 andalso
-          let
-            fun prodDiag (i, acc) =
-              if i >= r then acc = #index sg
-              else
-                let
-                  val col = Vector.sub (cols, i)
-                in
-                  Vector.length col = r andalso
-                  Vector.sub (col, i) > z 0 andalso
-                  prodDiag (i + 1, IntInf.* (acc, Vector.sub (col, i)))
-                end
-          in
-            prodDiag (0, z 1)
-          end
+          case #index sg of
+            NONE => false
+          | SOME idx =>
+              Vector.length rows = r andalso
+              IntInf.rem (AbelianGroup.order g, idx) = z 0 andalso
+              let
+                fun prodDiag (i, acc) =
+                  if i >= r then acc = idx
+                  else
+                    let
+                      val row = Vector.sub (rows, i)
+                      fun belowZero j =
+                        if j >= i then true
+                        else Vector.sub (row, j) = z 0 andalso belowZero (j + 1)
+                    in
+                      Vector.length row = r andalso
+                      belowZero 0 andalso
+                      Vector.sub (row, i) > z 0 andalso
+                      prodDiag (i + 1, IntInf.* (acc, Vector.sub (row, i)))
+                    end
+              in
+                prodDiag (0, z 1)
+              end
         end
     in
-      expectMathError ("fromCyc-0", MathError.Domain, fn () => AbelianGroup.fromCyc [z 0]);
-      expectMathError ("fromCyc-neg", MathError.Domain, fn () => AbelianGroup.fromCyc [z ~2, z 3]);
+      expectMathError ("fromInvariants-0", MathError.Domain, fn () => AbelianGroup.fromInvariants (0, [z 0]));
+      expectMathError ("fromInvariants-neg", MathError.Domain, fn () => AbelianGroup.fromInvariants (0, [z ~2, z 3]));
+      expectMathError ("fromInvariants-neg-rank", MathError.Domain, fn () => AbelianGroup.fromInvariants (~1, [z 2]));
 
-      (* fromCyc normalization *)
-      Expect.that ("fromCyc-empty", AbelianGroup.order g0 = z 1 andalso AbelianGroup.cyc g0 = []);
-      Expect.that ("fromCyc-ones", AbelianGroup.order g1 = z 1 andalso AbelianGroup.cyc g1 = []);
-      Expect.that ("fromCyc-[2,3]", AbelianGroup.order g6 = z 6 andalso AbelianGroup.cyc g6 = zList [6]);
-      Expect.that ("fromCyc-[2,4,2]", AbelianGroup.order g422 = z 16 andalso AbelianGroup.cyc g422 = zList [4, 2, 2]);
-      Expect.that ("fromCyc-[6,10,15]", AbelianGroup.order g3030 = z 900 andalso AbelianGroup.cyc g3030 = zList [30, 30]);
+      (* fromInvariants ascending normalization *)
+      Expect.that ("fromInvariants-empty",
+        AbelianGroup.isFinite g0 andalso AbelianGroup.freeRank g0 = 0
+        andalso AbelianGroup.order g0 = z 1 andalso AbelianGroup.invariants g0 = []);
+      Expect.that ("fromInvariants-ones", AbelianGroup.order g1 = z 1 andalso AbelianGroup.invariants g1 = []);
+      Expect.that ("fromInvariants-[2,3]", AbelianGroup.order g6 = z 6 andalso AbelianGroup.invariants g6 = zList [6]);
+      Expect.that ("fromInvariants-[2,4,2]-asc",
+        AbelianGroup.order g224 = z 16 andalso AbelianGroup.invariants g224 = zList [2, 2, 4]);
+      Expect.that ("fromInvariants-[6,10,15]",
+        AbelianGroup.order g3030 = z 900 andalso AbelianGroup.invariants g3030 = zList [30, 30]);
+      Expect.that ("fromInvariants-[12,6]-asc",
+        AbelianGroup.order g612 = z 72 andalso AbelianGroup.invariants g612 = zList [6, 12]);
 
-      (* subgroupList counts vs PARI subgrouplist *)
-      Expect.eq Int.toString ("subgroups-[4,2]-all", 8,
-        fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g42));
-      Expect.eq Int.toString ("subgroups-[4,2]-idx2", 3,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g42));
-      Expect.eq Int.toString ("subgroups-[4,2]-le2", 4,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = false} g42));
-      Expect.eq Int.toString ("subgroups-[4,2]-idx4", 3,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = true} g42));
+      (* subgroupList counts vs PARI subgrouplist / Magma Subgroups *)
+      Expect.eq Int.toString ("subgroups-[2,4]-all", 8,
+        fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g24));
+      Expect.eq Int.toString ("subgroups-[2,4]-idx2", 3,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g24));
+      Expect.eq Int.toString ("subgroups-[2,4]-le2", 4,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = false} g24));
+      Expect.eq Int.toString ("subgroups-[2,4]-idx4", 3,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = true} g24));
 
-      Expect.eq Int.toString ("subgroups-[6,2]-all", 10,
-        fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g62));
-      Expect.eq Int.toString ("subgroups-[6,2]-idx2", 3,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g62));
-      Expect.eq Int.toString ("subgroups-[6,2]-idx3", 1,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = true} g62));
-      Expect.eq Int.toString ("subgroups-[6,2]-le3", 5,
-        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = false} g62));
+      Expect.eq Int.toString ("subgroups-[2,6]-all", 10,
+        fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g26));
+      Expect.eq Int.toString ("subgroups-[2,6]-idx2", 3,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g26));
+      Expect.eq Int.toString ("subgroups-[2,6]-idx3", 1,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = true} g26));
+      Expect.eq Int.toString ("subgroups-[2,6]-le3", 5,
+        fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = false} g26));
 
       Expect.eq Int.toString ("subgroups-[2,2,2]-all", 16,
         fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g222));
@@ -792,63 +922,63 @@ struct
         fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = true} g222));
 
       let
-        val all126 = AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g126
+        val all612 = AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g612
       in
-        Expect.eq Int.toString ("subgroups-[12,6]-all", 48, fn () => List.length all126);
-        Expect.that ("subgroups-[12,6]-hnf-invariants",
-          List.all (fn sg => checkHnfInvariant (g126, sg)) all126);
-        Expect.eq Int.toString ("subgroups-[12,6]-idx2", 3,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g126));
-        Expect.eq Int.toString ("subgroups-[12,6]-idx3", 4,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = true} g126));
-        Expect.eq Int.toString ("subgroups-[12,6]-idx6", 12,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true} g126));
-        Expect.eq Int.toString ("subgroups-[12,6]-le4", 11,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = false} g126))
+        Expect.eq Int.toString ("subgroups-[6,12]-all", 48, fn () => List.length all612);
+        Expect.that ("subgroups-[6,12]-hnf-invariants",
+          List.all (fn sg => checkHnfInvariant (g612, sg)) all612);
+        Expect.eq Int.toString ("subgroups-[6,12]-idx2", 3,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g612));
+        Expect.eq Int.toString ("subgroups-[6,12]-idx3", 4,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 3), exactIndex = true} g612));
+        Expect.eq Int.toString ("subgroups-[6,12]-idx6", 12,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true} g612));
+        Expect.eq Int.toString ("subgroups-[6,12]-le4", 11,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = false} g612))
       end;
 
-      (* Character operations vs PARI *)
-      Expect.eq IntInf.toString ("charOrder(c0)", z 1, fn () => AbelianGroup.charOrder (g126, c0));
-      Expect.eq IntInf.toString ("charOrder(c1)", z 6, fn () => AbelianGroup.charOrder (g126, c1));
-      Expect.eq IntInf.toString ("charOrder(c2)", z 12, fn () => AbelianGroup.charOrder (g126, c2));
+      (* Character operations vs PARI (ascending [6, 12] coordinates) *)
+      Expect.eq IntInf.toString ("charOrder(c0)", z 1, fn () => AbelianGroup.charOrder (g612, c0));
+      Expect.eq IntInf.toString ("charOrder(c1)", z 6, fn () => AbelianGroup.charOrder (g612, c1));
+      Expect.eq IntInf.toString ("charOrder(c2)", z 12, fn () => AbelianGroup.charOrder (g612, c2));
 
-      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charMul", zList [7, 5],
-        fn () => AbelianGroup.charMul (g126, c1, c2));
-      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charDiv", zList [9, 1],
-        fn () => AbelianGroup.charDiv (g126, c1, c2));
-      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charConj", zList [10, 3],
-        fn () => AbelianGroup.charConj (g126, c1));
-      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charPow(c2,-3)", zList [9, 0],
-        fn () => AbelianGroup.charPow (g126, c2, z ~3));
+      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charMul", zList [5, 7],
+        fn () => AbelianGroup.charMul (g612, c1, c2));
+      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charDiv", zList [1, 9],
+        fn () => AbelianGroup.charDiv (g612, c1, c2));
+      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charConj", zList [3, 10],
+        fn () => AbelianGroup.charConj (g612, c1));
+      Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charPow(c2,-3)", zList [0, 9],
+        fn () => AbelianGroup.charPow (g612, c2, z ~3));
       Expect.equal (listEq (fn (a, b) => a = b), zListShow) ("charPow(c1,0)", c0,
-        fn () => AbelianGroup.charPow (g126, c1, z 0));
+        fn () => AbelianGroup.charPow (g612, c1, z 0));
 
-      (* charKer *)
-      Expect.eq IntInf.toString ("charKer-index", z 6, fn () => #index ker1);
-      Expect.equal (hnfEq, hnfShow) ("charKer-hnfCols",
-        Vector.fromList [zVec [6, 0], zVec [3, 1]],
-        fn () => #hnfCols ker1);
-      Expect.that ("charKer-vanishes-on-cols",
-        List.tabulate (Vector.length (#hnfCols ker1), fn j =>
+      (* charKer row-HNF *)
+      Expect.that ("charKer-index", #index ker1 = SOME (z 6));
+      Expect.equal (hnfEq, hnfShow) ("charKer-hnfRows",
+        Vector.fromList [zVec [1, 3], zVec [0, 6]],
+        fn () => #hnfRows ker1);
+      Expect.that ("charKer-vanishes-on-rows",
+        List.tabulate (Vector.length (#hnfRows ker1), fn i =>
           let
-            val col = Vector.sub (#hnfCols ker1, j)
-            val x = List.tabulate (Vector.length col, fn i => Vector.sub (col, i))
+            val row = Vector.sub (#hnfRows ker1, i)
+            val x = List.tabulate (Vector.length row, fn j => Vector.sub (row, j))
           in
-            R.compare (AbelianGroup.charEvalRational (g126, c1, x), R.zero) = EQUAL
+            R.compare (AbelianGroup.charEvalRational (g612, c1, x), R.zero) = EQUAL
           end) = [true, true]);
 
       (* charEvalRational *)
-      Expect.equal (fn (a, b) => R.compare (a, b) = EQUAL, R.toString) ("charEval(c1,[3,1])",
+      Expect.equal (fn (a, b) => R.compare (a, b) = EQUAL, R.toString) ("charEval(c1,[1,3])",
         R.zero,
-        fn () => AbelianGroup.charEvalRational (g126, c1, zList [3, 1]));
+        fn () => AbelianGroup.charEvalRational (g612, c1, zList [1, 3]));
       Expect.equal (fn (a, b) => R.compare (a, b) = EQUAL, R.toString) ("charEval(c2,[1,1])",
         R.make (z 3, z 4),
-        fn () => AbelianGroup.charEvalRational (g126, c2, zList [1, 1]));
+        fn () => AbelianGroup.charEvalRational (g612, c2, zList [1, 1]));
       let
-        val x = zList [5, 4]
-        val r1 = AbelianGroup.charEvalRational (g126, c1, x)
-        val r2 = AbelianGroup.charEvalRational (g126, c2, x)
-        val rMul = AbelianGroup.charEvalRational (g126, AbelianGroup.charMul (g126, c1, c2), x)
+        val x = zList [4, 5]
+        val r1 = AbelianGroup.charEvalRational (g612, c1, x)
+        val r2 = AbelianGroup.charEvalRational (g612, c2, x)
+        val rMul = AbelianGroup.charEvalRational (g612, AbelianGroup.charMul (g612, c1, c2), x)
         val rSum = R.+ (r1, r2)
         val rSumMod1 = if R.compare (rSum, R.one) <> LESS then R.- (rSum, R.one) else rSum
       in
@@ -857,27 +987,27 @@ struct
       end;
 
       (* charGalois *)
-      Expect.that ("charGalois(c0)", AbelianGroup.charGalois (g126, c0) = [c0]);
+      Expect.that ("charGalois(c0)", AbelianGroup.charGalois (g612, c0) = [c0]);
       Expect.that ("charGalois(c1)",
-        AbelianGroup.charGalois (g126, c1) = [zList [2, 3], zList [10, 3]]);
+        AbelianGroup.charGalois (g612, c1) = [zList [3, 2], zList [3, 10]]);
       Expect.that ("charGalois(c2)",
-        AbelianGroup.charGalois (g126, c2) = [zList [5, 2], zList [1, 4], zList [11, 2], zList [7, 4]]);
+        AbelianGroup.charGalois (g612, c2) = [zList [2, 5], zList [4, 1], zList [2, 11], zList [4, 7]]);
 
       expectMathError ("charMul-mismatch", MathError.DimensionMismatch,
-        fn () => AbelianGroup.charMul (g126, zList [1], c2));
+        fn () => AbelianGroup.charMul (g612, zList [1], c2));
       expectMathError ("charEval-mismatch", MathError.DimensionMismatch,
-        fn () => AbelianGroup.charEvalRational (g126, c1, zList [1, 2, 3]));
+        fn () => AbelianGroup.charEvalRational (g612, c1, zList [1, 2, 3]));
 
-      (* Trivial group, invalid bounds, 3-prime group [30, 6], high-rank charKer,
+      (* Trivial group, invalid bounds, 3-prime group [6, 30], high-rank charKer,
          and unnormalized / invalid group record regressions *)
       let
-        val g30_6 = AbelianGroup.fromCyc [z 30, z 6]
-        val g4rank = AbelianGroup.fromCyc [z 24, z 12, z 6, z 2]
-        val c4rank = zList [5, 7, 3, 1]
+        val g6_30 = AbelianGroup.fromInvariants (0, [z 30, z 6])
+        val g4rank = AbelianGroup.fromInvariants (0, [z 24, z 12, z 6, z 2]) (* ascending [2, 6, 12, 24] *)
+        val c4rank = zList [1, 3, 7, 5]
         val ker4 = AbelianGroup.charKer (g4rank, c4rank)
-        val unnormG : AbelianGroup.t = {order = z 6, cyc = [z 2, z 3]}
-        val badZeroG : AbelianGroup.t = {order = z 0, cyc = [z 0]}
-        val kerUnnorm = AbelianGroup.charKer (unnormG, zList [1, 1])
+        val unnormDescG : AbelianGroup.t = {freeRank = 0, invariants = [z 6, z 2]}
+        val unnormCoprimeG : AbelianGroup.t = {freeRank = 0, invariants = [z 2, z 3]}
+        val badZeroG : AbelianGroup.t = {freeRank = 0, invariants = [z 0]}
       in
         (* Trivial group g0 *)
         Expect.eq Int.toString ("subgroups-triv-all", 1,
@@ -892,58 +1022,300 @@ struct
           fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 5), exactIndex = false} g0));
         Expect.that ("char-triv-ops",
           AbelianGroup.charOrder (g0, []) = z 1
-          andalso #index (AbelianGroup.charKer (g0, [])) = z 1
+          andalso #index (AbelianGroup.charKer (g0, [])) = SOME (z 1)
           andalso R.compare (AbelianGroup.charEvalRational (g0, [], []), R.zero) = EQUAL
           andalso AbelianGroup.charGalois (g0, []) = [[]]);
 
         (* Invalid subgroupList bounds *)
         expectMathError ("subgroups-bound-0", MathError.Domain,
-          fn () => AbelianGroup.subgroupList {bound = SOME (z 0), exactIndex = false} g42);
+          fn () => AbelianGroup.subgroupList {bound = SOME (z 0), exactIndex = false} g24);
         expectMathError ("subgroups-bound-neg", MathError.Domain,
-          fn () => AbelianGroup.subgroupList {bound = SOME (z ~3), exactIndex = true} g42);
+          fn () => AbelianGroup.subgroupList {bound = SOME (z ~3), exactIndex = true} g24);
         expectMathError ("subgroups-exact-none", MathError.Domain,
-          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = true} g42);
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = true} g24);
 
-        (* 3-prime group [30, 6] counts vs exact formula *)
-        Expect.eq Int.toString ("subgroups-[30,6]-all", 60,
-          fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g30_6));
-        Expect.eq Int.toString ("subgroups-[30,6]-idx6", 12,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true} g30_6));
-        Expect.eq Int.toString ("subgroups-[30,6]-idx15", 4,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 15), exactIndex = true} g30_6));
-        Expect.eq Int.toString ("subgroups-[30,6]-le6", 22,
-          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = false} g30_6));
+        (* 3-prime group [6, 30] counts vs exact formula *)
+        Expect.eq Int.toString ("subgroups-[6,30]-all", 60,
+          fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g6_30));
+        Expect.eq Int.toString ("subgroups-[6,30]-idx6", 12,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true} g6_30));
+        Expect.eq Int.toString ("subgroups-[6,30]-idx15", 4,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 15), exactIndex = true} g6_30));
+        Expect.eq Int.toString ("subgroups-[6,30]-le6", 22,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = false} g6_30));
 
         (* High-rank charKer modular reduction *)
         Expect.eq IntInf.toString ("charOrder-4rank", z 24,
           fn () => AbelianGroup.charOrder (g4rank, c4rank));
-        Expect.that ("charKer-4rank-hnf", checkHnfInvariant (g4rank, ker4) andalso #index ker4 = z 24);
+        Expect.that ("charKer-4rank-hnf", checkHnfInvariant (g4rank, ker4) andalso #index ker4 = SOME (z 24));
         Expect.that ("charKer-4rank-vanishes",
           List.all (fn ok => ok)
-            (List.tabulate (4, fn j =>
+            (List.tabulate (4, fn i =>
               let
-                val col = Vector.sub (#hnfCols ker4, j)
-                val x = List.tabulate (4, fn i => Vector.sub (col, i))
+                val row = Vector.sub (#hnfRows ker4, i)
+                val x = List.tabulate (4, fn j => Vector.sub (row, j))
               in
                 R.compare (AbelianGroup.charEvalRational (g4rank, c4rank, x), R.zero) = EQUAL
               end)));
 
-        (* Unnormalized / invalid group records *)
-        expectMathError ("subgroups-unnorm-domain", MathError.Domain,
-          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = false} unnormG);
-        Expect.eq IntInf.toString ("charOrder-unnorm", z 6,
-          fn () => AbelianGroup.charOrder (unnormG, zList [1, 1]));
-        Expect.eq IntInf.toString ("charKer-unnorm-index", z 6,
-          fn () => #index kerUnnorm);
-        Expect.equal (fn (a, b) => R.compare (a, b) = EQUAL, R.toString) ("charEval-unnorm",
-          R.make (z 5, z 6),
-          fn () => AbelianGroup.charEvalRational (unnormG, zList [1, 1], zList [1, 1]));
+        (* Unnormalized / invalid group records rejected uniformly *)
+        expectMathError ("subgroups-unnorm-desc", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = false} unnormDescG);
+        expectMathError ("subgroups-unnorm-coprime", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = false} unnormCoprimeG);
+        expectMathError ("charOrder-unnorm-desc", MathError.Domain,
+          fn () => AbelianGroup.charOrder (unnormDescG, zList [1, 1]));
         expectMathError ("charOrder-zero-cyc", MathError.Domain,
           fn () => AbelianGroup.charOrder (badZeroG, zList [0]));
         expectMathError ("charKer-zero-cyc", MathError.Domain,
           fn () => AbelianGroup.charKer (badZeroG, zList [0]));
         expectMathError ("charMul-zero-cyc", MathError.Domain,
           fn () => AbelianGroup.charMul (badZeroG, zList [0], zList [0]))
+      end;
+
+      (* ---- P0.M3 Finitely generated abelian group operations ---- *)
+      let
+        val zFree0 = AbelianGroup.freeAbelian 0
+        val zFree2 = AbelianGroup.freeAbelian 2
+        val gMix = AbelianGroup.fromInvariants (1, [z 6, z 2]) (* Z (+) Z/2Z (+) Z/6Z *)
+        val gSum = AbelianGroup.directSum (gMix, AbelianGroup.fromInvariants (2, [z 3, z 4]))
+        val e0 = AbelianGroup.zero gMix
+        val ea = AbelianGroup.fromCoords (gMix, zVec [~3, 5, 11]) (* [~3, 1, 5] *)
+        val eb = AbelianGroup.fromCoords (gMix, zVec [2, 1, 4])   (* [2, 1, 4] *)
+        val eFree = AbelianGroup.fromCoords (gMix, zVec [1, 0, 0])
+        val eTors2 = AbelianGroup.fromCoords (gMix, zVec [0, 1, 0])
+        val eTors6 = AbelianGroup.fromCoords (gMix, zVec [0, 1, 5])
+        val eTors3 = AbelianGroup.fromCoords (gMix, zVec [0, 0, 2])
+
+        (* fromRelations: Z^2 / <(2, 4), (4, 2)> ~= Z/2Z (+) Z/6Z *)
+        val relFin = AbelianGroup.fromRelations (2, Vector.fromList [zVec [2, 4], zVec [4, 2]])
+        (* fromRelations: Z^3 / <(2, 4, 6)> ~= Z^2 (+) Z/2Z *)
+        val relInf = AbelianGroup.fromRelations (3, Vector.fromList [zVec [2, 4, 6]])
+        (* fromRelations: Z^2 / <(1, 0), (0, 1)> ~= 0 *)
+        val relTriv = AbelianGroup.fromRelations (2, Vector.fromList [zVec [1, 0], zVec [0, 1]])
+
+        (* subgroup & quotient *)
+        val subFin = AbelianGroup.subgroup (g26, [AbelianGroup.fromCoords (g26, zVec [1, 2])])
+        val subFree = AbelianGroup.subgroup (zFree2, [AbelianGroup.fromCoords (zFree2, zVec [2, 0]),
+                                                      AbelianGroup.fromCoords (zFree2, zVec [0, 6])])
+        val quotFin = AbelianGroup.quotient (g26, [AbelianGroup.fromCoords (g26, zVec [1, 3])])
+        val quotFromFree = AbelianGroup.quotient (zFree2, [AbelianGroup.fromCoords (zFree2, zVec [2, 0]),
+                                                           AbelianGroup.fromCoords (zFree2, zVec [0, 6])])
+        val quotMixed = AbelianGroup.quotient (zFree2, [AbelianGroup.fromCoords (zFree2, zVec [2, 4])])
+
+        (* homFromImages *)
+        val gZ6 = AbelianGroup.fromInvariants (0, [z 6])
+        val gZ2 = AbelianGroup.fromInvariants (0, [z 2])
+        val gZ4 = AbelianGroup.fromInvariants (0, [z 4])
+        val homMixTo6 =
+          AbelianGroup.homFromImages (gMix, gZ6,
+            [AbelianGroup.fromCoords (gZ6, zVec [1]),
+             AbelianGroup.fromCoords (gZ6, zVec [3]),
+             AbelianGroup.fromCoords (gZ6, zVec [2])])
+        val hom2To4 =
+          AbelianGroup.homFromImages (gZ2, gZ4, [AbelianGroup.fromCoords (gZ4, zVec [2])])
+
+        (* groupCtx *)
+        val ctxFin = AbelianGroup.groupCtx g26
+        val ctxMix = AbelianGroup.groupCtx gMix
+      in
+        (* freeAbelian, orderOpt, order, torsionSubgroup, primaryInvariants, directSum *)
+        Expect.that ("freeAbelian-0",
+          AbelianGroup.isFinite zFree0 andalso AbelianGroup.freeRank zFree0 = 0
+          andalso AbelianGroup.orderOpt zFree0 = SOME (z 1));
+        Expect.that ("freeAbelian-2",
+          not (AbelianGroup.isFinite zFree2) andalso AbelianGroup.freeRank zFree2 = 2
+          andalso AbelianGroup.invariants zFree2 = []
+          andalso AbelianGroup.orderOpt zFree2 = NONE);
+        expectMathError ("freeAbelian-neg", MathError.Domain, fn () => AbelianGroup.freeAbelian (~1));
+        expectMathError ("order-infinite", MathError.Domain, fn () => AbelianGroup.order zFree2);
+        expectMathError ("subgroupList-infinite", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = false} gMix);
+
+        Expect.that ("gMix-structure",
+          not (AbelianGroup.isFinite gMix)
+          andalso AbelianGroup.freeRank gMix = 1
+          andalso AbelianGroup.invariants gMix = zList [2, 6]
+          andalso AbelianGroup.primaryInvariants gMix = zList [2, 2, 3]
+          andalso AbelianGroup.torsionSubgroup gMix = g26);
+        Expect.that ("directSum-mixed",
+          AbelianGroup.freeRank gSum = 3
+          andalso AbelianGroup.invariants gSum = zList [2, 6, 12]
+          andalso AbelianGroup.primaryInvariants gSum = zList [2, 2, 3, 3, 4]);
+
+        (* Element arithmetic *)
+        Expect.equal (zVecEq, zVecShow) ("fromCoords-norm", zVec [~3, 1, 5],
+          fn () => AbelianGroup.toCoords ea);
+        Expect.equal (zVecEq, zVecShow) ("add-mixed", zVec [~1, 0, 3],
+          fn () => AbelianGroup.toCoords (AbelianGroup.add (gMix, ea, eb)));
+        Expect.equal (zVecEq, zVecShow) ("sub-mixed", zVec [~5, 0, 1],
+          fn () => AbelianGroup.toCoords (AbelianGroup.sub (gMix, ea, eb)));
+        Expect.equal (zVecEq, zVecShow) ("neg-mixed", zVec [3, 1, 1],
+          fn () => AbelianGroup.toCoords (AbelianGroup.neg (gMix, ea)));
+        Expect.equal (zVecEq, zVecShow) ("scale-mixed-neg", zVec [6, 0, 2],
+          fn () => AbelianGroup.toCoords (AbelianGroup.scale (gMix, z ~2, ea)));
+        Expect.that ("add-inv-zero",
+          AbelianGroup.add (gMix, ea, AbelianGroup.neg (gMix, ea)) = e0);
+        Expect.that ("elemOrderOpt-values",
+          AbelianGroup.elemOrderOpt (gMix, e0) = SOME (z 1)
+          andalso AbelianGroup.elemOrderOpt (gMix, eFree) = NONE
+          andalso AbelianGroup.elemOrderOpt (gMix, ea) = NONE
+          andalso AbelianGroup.elemOrderOpt (gMix, eTors2) = SOME (z 2)
+          andalso AbelianGroup.elemOrderOpt (gMix, eTors6) = SOME (z 6)
+          andalso AbelianGroup.elemOrderOpt (gMix, eTors3) = SOME (z 3));
+        expectMathError ("fromCoords-dim", MathError.DimensionMismatch,
+          fn () => AbelianGroup.fromCoords (gMix, zVec [1, 2]));
+
+        (* fromRelations *)
+        Expect.that ("fromRelations-finite",
+          AbelianGroup.freeRank (#group relFin) = 0
+          andalso AbelianGroup.invariants (#group relFin) = zList [2, 6]
+          andalso #project relFin (zVec [2, 4]) = AbelianGroup.zero (#group relFin)
+          andalso #project relFin (zVec [4, 2]) = AbelianGroup.zero (#group relFin)
+          andalso
+            let
+              val x = #project relFin (zVec [1, 3])
+              val y = #project relFin (zVec [5, ~2])
+            in
+              #project relFin (#lift relFin x) = x
+              andalso #project relFin (#lift relFin y) = y
+              andalso #project relFin (zVec [6, 1]) = AbelianGroup.add (#group relFin, x, y)
+            end);
+        Expect.that ("fromRelations-infinite-mixed",
+          AbelianGroup.freeRank (#group relInf) = 2
+          andalso AbelianGroup.invariants (#group relInf) = zList [2]
+          andalso #project relInf (zVec [2, 4, 6]) = AbelianGroup.zero (#group relInf)
+          andalso AbelianGroup.elemOrderOpt (#group relInf, #project relInf (zVec [1, 2, 3])) = SOME (z 2)
+          andalso
+            let val e = #project relInf (zVec [7, ~3, 5])
+            in #project relInf (#lift relInf e) = e end);
+        Expect.that ("fromRelations-trivial",
+          AbelianGroup.freeRank (#group relTriv) = 0
+          andalso AbelianGroup.invariants (#group relTriv) = []);
+        expectMathError ("fromRelations-neg-gens", MathError.Domain,
+          fn () => AbelianGroup.fromRelations (~1, Vector.fromList []));
+        expectMathError ("fromRelations-bad-row", MathError.DimensionMismatch,
+          fn () => AbelianGroup.fromRelations (2, Vector.fromList [zVec [1, 2, 3]]));
+
+        (* subgroup *)
+        Expect.that ("subgroup-finite",
+          AbelianGroup.freeRank (#sub subFin) = 0
+          andalso AbelianGroup.invariants (#sub subFin) = zList [6]
+          andalso #isInjectiveOpt (#inclusion subFin) = SOME true
+          andalso #isSurjectiveOpt (#inclusion subFin) = SOME false
+          andalso
+            let
+              val g12 = AbelianGroup.fromCoords (g26, zVec [1, 2])
+              val g04 = AbelianGroup.fromCoords (g26, zVec [0, 4])
+              val g10 = AbelianGroup.fromCoords (g26, zVec [1, 0])
+              val g01 = AbelianGroup.fromCoords (g26, zVec [0, 1])
+            in
+              (case MathMap.preimageHom (#inclusion subFin, g12) of
+                 SOME p => MathMap.applyHom (#inclusion subFin, p) = g12
+               | NONE => false)
+              andalso
+              (case MathMap.preimageHom (#inclusion subFin, g04) of
+                 SOME p => MathMap.applyHom (#inclusion subFin, p) = g04
+               | NONE => false)
+              andalso
+              (case MathMap.preimageHom (#inclusion subFin, g10) of
+                 SOME p => MathMap.applyHom (#inclusion subFin, p) = g10
+               | NONE => false)
+              andalso MathMap.preimageHom (#inclusion subFin, g01) = NONE
+            end);
+        Expect.that ("subgroup-free",
+          AbelianGroup.freeRank (#sub subFree) = 2
+          andalso AbelianGroup.invariants (#sub subFree) = []
+          andalso #isInjectiveOpt (#inclusion subFree) = SOME true
+          andalso #isSurjectiveOpt (#inclusion subFree) = SOME false
+          andalso
+            let
+              val inSub = AbelianGroup.fromCoords (zFree2, zVec [4, ~12])
+              val outSub = AbelianGroup.fromCoords (zFree2, zVec [1, 0])
+            in
+              (case MathMap.preimageHom (#inclusion subFree, inSub) of
+                 SOME p => MathMap.applyHom (#inclusion subFree, p) = inSub
+               | NONE => false)
+              andalso MathMap.preimageHom (#inclusion subFree, outSub) = NONE
+            end);
+
+        (* quotient *)
+        Expect.that ("quotient-finite",
+          AbelianGroup.freeRank (#quot quotFin) = 0
+          andalso AbelianGroup.invariants (#quot quotFin) = zList [6]
+          andalso #isSurjectiveOpt (#projection quotFin) = SOME true
+          andalso MathMap.applyHom (#projection quotFin, AbelianGroup.fromCoords (g26, zVec [1, 3]))
+                  = AbelianGroup.zero (#quot quotFin));
+        Expect.that ("quotient-free-to-finite",
+          AbelianGroup.freeRank (#quot quotFromFree) = 0
+          andalso AbelianGroup.invariants (#quot quotFromFree) = zList [2, 6]
+          andalso
+            let
+              val y = AbelianGroup.fromCoords (#quot quotFromFree, zVec [1, 5])
+            in
+              case MathMap.preimageHom (#projection quotFromFree, y) of
+                SOME x => MathMap.applyHom (#projection quotFromFree, x) = y
+              | NONE => false
+            end);
+        Expect.that ("quotient-free-to-mixed",
+          AbelianGroup.freeRank (#quot quotMixed) = 1
+          andalso AbelianGroup.invariants (#quot quotMixed) = zList [2]);
+
+        (* homFromImages *)
+        Expect.that ("homFromImages-mix-to-Z6",
+          #kind homMixTo6 = MathMap.GroupHom
+          andalso #isSurjectiveOpt homMixTo6 = SOME true
+          andalso #isInjectiveOpt homMixTo6 = SOME false
+          andalso MathMap.applyHom (homMixTo6, AbelianGroup.add (gMix, ea, eb))
+                  = AbelianGroup.add (gZ6, MathMap.applyHom (homMixTo6, ea), MathMap.applyHom (homMixTo6, eb))
+          andalso
+            (case #kernelGensOpt homMixTo6 of
+               SOME ks =>
+                 not (List.null ks)
+                 andalso List.all (fn k => MathMap.applyHom (homMixTo6, k) = AbelianGroup.zero gZ6) ks
+             | NONE => false)
+          andalso
+            (case MathMap.preimageHom (homMixTo6, AbelianGroup.fromCoords (gZ6, zVec [5])) of
+               SOME x => MathMap.applyHom (homMixTo6, x) = AbelianGroup.fromCoords (gZ6, zVec [5])
+             | NONE => false));
+        Expect.that ("homFromImages-Z2-to-Z4",
+          #isInjectiveOpt hom2To4 = SOME true
+          andalso #isSurjectiveOpt hom2To4 = SOME false
+          andalso MathMap.preimageHom (hom2To4, AbelianGroup.fromCoords (gZ4, zVec [2]))
+                  = SOME (AbelianGroup.fromCoords (gZ2, zVec [1]))
+          andalso MathMap.preimageHom (hom2To4, AbelianGroup.fromCoords (gZ4, zVec [1])) = NONE);
+        expectMathError ("homFromImages-bad-torsion", MathError.Domain,
+          fn () => AbelianGroup.homFromImages (gZ2, gZ6, [AbelianGroup.fromCoords (gZ6, zVec [1])]));
+        expectMathError ("homFromImages-bad-len", MathError.DimensionMismatch,
+          fn () => AbelianGroup.homFromImages (gMix, gZ6, [AbelianGroup.zero gZ6]));
+
+        (* groupCtx *)
+        Expect.that ("groupCtx-finite",
+          #isAbelian ctxFin andalso #orderOpt ctxFin = SOME (z 12)
+          andalso #isIdentity ctxFin (#identity ctxFin)
+          andalso
+            let
+              val x = AbelianGroup.fromCoords (g26, zVec [1, 5])
+            in
+              #isIdentity ctxFin (#mul ctxFin (x, #inv ctxFin x))
+              andalso #equal ctxFin (#pow ctxFin (x, z 6), #identity ctxFin)
+            end);
+        (case #randomOpt ctxFin of
+           NONE => Expect.fail "finite AbelianGroup.groupCtx missing randomOpt"
+         | SOME draw =>
+             let
+               val (x1, rng1) = draw (Random.fromSeed 0w99)
+               val (x2, _) = draw rng1
+               val (x1b, _) = draw (Random.fromSeed 0w99)
+             in
+               Expect.that ("groupCtx-finite-random",
+                 x1 = x1b
+                 andalso AbelianGroup.add (g26, x1, x2) = #mul ctxFin (x1, x2))
+             end);
+        Expect.that ("groupCtx-infinite",
+          #isAbelian ctxMix andalso #orderOpt ctxMix = NONE
+          andalso not (Option.isSome (#randomOpt ctxMix))
+          andalso #equal ctxMix (#pow ctxMix (ea, z ~3), AbelianGroup.scale (gMix, z ~3, ea)))
       end
     end
 
@@ -955,6 +1327,11 @@ struct
       val p = Perm.fromImages (Vector.fromList [3, 1, 4, 2])
       val q = Perm.fromImages (Vector.fromList [2, 4, 1, 3])
       val pq = Perm.compose (p, q)
+      (* Non-commuting transpositions in S_4 to verify right-action vs left-action *)
+      val s12 = Perm.fromCycles (4, [[1, 2]])
+      val s23 = Perm.fromCycles (4, [[2, 3]])
+      val s12_23_right = Perm.compose (s12, s23)     (* 1->2->3, 2->1->1, 3->3->2 => [3, 1, 2, 4] *)
+      val s12_23_left = Perm.composeLeft (s12, s23)  (* 1->1->2, 2->3->3, 3->2->1 => [2, 3, 1, 4] *)
 
       (* Exhaustive S_4 PARI/GP reference table *)
       val s4Table =
@@ -985,13 +1362,18 @@ struct
     in
       Expect.that ("Perm.identity-0",
         Perm.degree id0 = 0
+        andalso Perm.isIdentity id0
         andalso Vector.length (Perm.toImages id0) = 0
         andalso Perm.cycles id0 = []
+        andalso Perm.support id0 = []
         andalso Perm.order id0 = z 1
         andalso Perm.sign id0 = 1);
       Expect.that ("Perm.identity-4",
         Perm.degree id4 = 4
+        andalso Perm.isIdentity id4
+        andalso not (Perm.isIdentity p)
         andalso Perm.apply (id4, 3) = 3
+        andalso Perm.support id4 = []
         andalso Perm.order id4 = z 1
         andalso Perm.sign id4 = 1);
 
@@ -1005,15 +1387,87 @@ struct
       expectMathError ("Perm.apply-5", MathError.Domain, fn () => Perm.apply (p, 5));
       expectMathError ("Perm.compose-mismatch", MathError.DimensionMismatch,
         fn () => Perm.compose (p, Perm.identity 3));
+      expectMathError ("Perm.composeLeft-mismatch", MathError.DimensionMismatch,
+        fn () => Perm.composeLeft (p, Perm.identity 3));
 
-      Expect.that ("Perm.compose-law",
-        Perm.apply (pq, 1) = Perm.apply (p, Perm.apply (q, 1))
-        andalso Perm.apply (pq, 2) = Perm.apply (p, Perm.apply (q, 2))
-        andalso Perm.apply (pq, 3) = Perm.apply (p, Perm.apply (q, 3))
-        andalso Perm.apply (pq, 4) = Perm.apply (p, Perm.apply (q, 4)));
+      (* Global Magma/GAP right-action convention i^(p * q) = q(p(i)) and explicit composeLeft *)
+      Expect.that ("Perm.compose-right-action-law",
+        Perm.apply (pq, 1) = Perm.apply (q, Perm.apply (p, 1))
+        andalso Perm.apply (pq, 2) = Perm.apply (q, Perm.apply (p, 2))
+        andalso Perm.apply (pq, 3) = Perm.apply (q, Perm.apply (p, 3))
+        andalso Perm.apply (pq, 4) = Perm.apply (q, Perm.apply (p, 4)));
+      Expect.that ("Perm.compose-noncomm-right-vs-left",
+        s12_23_right <> s12_23_left
+        andalso Perm.toImages s12_23_right = Vector.fromList [3, 1, 2, 4]
+        andalso Perm.toImages s12_23_left = Vector.fromList [2, 3, 1, 4]
+        andalso s12_23_right = Perm.composeLeft (s23, s12)
+        andalso Perm.fromCycles (4, [[1, 2], [2, 3]]) = s12_23_right);
       Expect.that ("Perm.inv-law",
         Perm.compose (p, Perm.inv p) = id4
         andalso Perm.compose (Perm.inv p, p) = id4);
+
+      (* P0.M3 fromCycles, pow, conjugate, commutator, support, groupCtx *)
+      let
+        val c3 = Perm.fromCycles (5, [[1, 3, 5], [2, 4]])
+        val g5 = Perm.fromCycles (5, [[1, 2, 3, 4, 5]])
+        val conj = Perm.conjugate (c3, g5)
+        val comm = Perm.commutator (s12, s23)
+        val s4Ctx = Perm.groupCtx 4
+        val s2Ctx = Perm.groupCtx 2
+      in
+        Expect.that ("Perm.fromCycles-errors",
+          (ignore (Perm.fromCycles (3, [[1, 4]])); false)
+          handle MathError.Error {kind = MathError.Domain, ...} => true);
+        expectMathError ("Perm.fromCycles-dup", MathError.Domain,
+          fn () => Perm.fromCycles (4, [[1, 2, 1]]));
+        expectMathError ("Perm.fromCycles-neg-n", MathError.Domain,
+          fn () => Perm.fromCycles (~1, []));
+
+        Expect.equal (listEq (fn (a, b) => a = b), iListShow) ("Perm.support-s12", [1, 2],
+          fn () => Perm.support s12);
+        Expect.equal (listEq (fn (a, b) => a = b), iListShow) ("Perm.support-c3", [1, 2, 3, 4, 5],
+          fn () => Perm.support c3);
+        Expect.that ("Perm.pow",
+          Perm.pow (c3, z 0) = Perm.identity 5
+          andalso Perm.pow (c3, z 1) = c3
+          andalso Perm.pow (c3, z ~1) = Perm.inv c3
+          andalso Perm.pow (c3, z 6) = Perm.identity 5
+          andalso Perm.pow (c3, z 601) = c3
+          andalso Perm.pow (c3, z ~601) = Perm.inv c3);
+        Expect.that ("Perm.conjugate-right-action",
+          conj = Perm.compose (Perm.compose (Perm.inv g5, c3), g5)
+          andalso List.all
+            (fn i => Perm.apply (conj, Perm.apply (g5, i)) = Perm.apply (g5, Perm.apply (c3, i)))
+            [1, 2, 3, 4, 5]);
+        Expect.that ("Perm.commutator-right-action",
+          comm = Perm.compose (Perm.compose (Perm.inv s12, Perm.inv s23), Perm.compose (s12, s23))
+          andalso Perm.order comm = z 3);
+        expectMathError ("Perm.conjugate-mismatch", MathError.DimensionMismatch,
+          fn () => Perm.conjugate (s12, g5));
+        expectMathError ("Perm.commutator-mismatch", MathError.DimensionMismatch,
+          fn () => Perm.commutator (s12, g5));
+
+        Expect.that ("Perm.groupCtx-meta",
+          not (#isAbelian s4Ctx) andalso #isAbelian s2Ctx
+          andalso #orderOpt s4Ctx = SOME (z 24)
+          andalso #orderOpt s2Ctx = SOME (z 2)
+          andalso #isIdentity s4Ctx (#identity s4Ctx)
+          andalso #equal s4Ctx (#mul s4Ctx (s12, s23), s12_23_right)
+          andalso #equal s4Ctx (#pow s4Ctx (s12_23_right, z 3), id4)
+          andalso #toString s4Ctx id4 = "()");
+        (case #randomOpt s4Ctx of
+           NONE => Expect.fail "Perm.groupCtx missing randomOpt"
+         | SOME draw =>
+             let
+               val (r1, rng1) = draw (Random.fromSeed 0w2026)
+               val (r2, _) = draw rng1
+               val (r1b, _) = draw (Random.fromSeed 0w2026)
+             in
+               Expect.that ("Perm.groupCtx-random",
+                 r1 = r1b andalso Perm.degree r1 = 4 andalso Perm.degree r2 = 4)
+             end);
+        expectMathError ("Perm.groupCtx-neg", MathError.Domain, fn () => Perm.groupCtx (~1))
+      end;
 
       (* Exhaustive S_4 bijection & PARI Lehmer order *)
       List.app

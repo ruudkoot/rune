@@ -25,6 +25,9 @@ struct
   val fourI : IntInf.int = IntInf.fromInt 4
   val eightI : IntInf.int = IntInf.fromInt 8
 
+  fun lllCols (opts : {delta : Rational.t, removeDeps : bool}) (basisCols : IntMat.t) : IntMat.t =
+    IntMat.transpose (Lattice.lll opts (IntMat.transpose basisCols))
+
   (* ---- Validation and integer helpers ---- *)
 
   fun checkValidDisc (oper : string, d : IntInf.int) : unit =
@@ -378,7 +381,7 @@ struct
         if h = oneI then
           {
             disc = d,
-            group = AbelianGroup.fromCyc [],
+            group = AbelianGroup.fromInvariants (0, []),
             gens = [],
             regulator = regBall,
             status = MathError.Unconditional
@@ -434,22 +437,25 @@ struct
                               else IntMat.tabulate (kGen, kGen, fn (i, j) => IntInf.quot (IntMat.sub (nm, i, j), dn))
                             end
                         | NONE => IntMat.identity kGen
-                      val cycS =
+                      val keptPairs =
                         let
                           fun collect (i, acc) =
                             if i >= kGen then List.rev acc
                             else
                               let val di = Vector.sub (snfD, i) in
-                                if IntInf.> (di, oneI) then collect (i + 1, di :: acc)
-                                else List.rev acc
+                                if IntInf.> (di, oneI) then collect (i + 1, (i, di) :: acc)
+                                else collect (i + 1, acc)
                               end
                         in
                           collect (0, [])
                         end
+                      val keptIdx = Vector.fromList (List.map #1 keptPairs)
+                      val cycS = List.map #2 keptPairs
                       val gensVec = Vector.fromList curGens
-                      val sylowExp = case cycS of d0 :: _ => d0 | [] => sylowOrd
-                      val gensOut = List.tabulate (List.length cycS, fn colIdx =>
+                      val sylowExp = if List.null cycS then sylowOrd else List.last cycS
+                      val gensOut = List.tabulate (List.length cycS, fn cIdx =>
                         let
+                          val colIdx = Vector.sub (keptIdx, cIdx)
                           fun mulRow (i, acc) =
                             if i >= kGen then acc
                             else
@@ -520,16 +526,20 @@ struct
             val maxRank = List.foldl (fn ((cs, _), acc) => Int.max (acc, List.length cs)) 0 sylowResults
             val cycAll = List.tabulate (maxRank, fn i =>
               List.foldl (fn ((cs, _), acc) =>
-                if i < List.length cs then IntInf.* (acc, List.nth (cs, i)) else acc)
+                let val off = maxRank - List.length cs in
+                  if i >= off then IntInf.* (acc, List.nth (cs, i - off)) else acc
+                end)
                 oneI sylowResults)
             val gensAll = List.tabulate (maxRank, fn i =>
               List.foldl (fn ((_, gs), acc) =>
-                if i < List.length gs then mulC (acc, List.nth (gs, i)) else acc)
+                let val off = maxRank - List.length gs in
+                  if i >= off then mulC (acc, List.nth (gs, i - off)) else acc
+                end)
                 idForm sylowResults)
           in
             {
               disc = d,
-              group = AbelianGroup.fromCyc cycAll,
+              group = AbelianGroup.fromInvariants (0, cycAll),
               gens = gensAll,
               regulator = regBall,
               status = MathError.Unconditional
@@ -792,7 +802,7 @@ struct
       val k = Bnf.nf bnfK
       val fNormVal = Rational.num (Ideal.norm (k, fIdl))
       val {group = clGrp, gens = clGens} = Bnf.classGroup bnfK
-      val clCyc = AbelianGroup.cyc clGrp
+      val clCyc = AbelianGroup.invariants clGrp
       val fNormOne = Rational.num (Ideal.norm (k, fIdl)) = oneI andalso
                      Rational.den (Ideal.norm (k, fIdl)) = oneI
       val clGensCop = ListPair.map (fn (di, gi) =>
@@ -805,7 +815,7 @@ struct
             (di, gCop)
           end) (clCyc, clGens)
       val bid = Ideal.star (k, (fIdl, archMask))
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
+      val bidCyc = AbelianGroup.invariants (Ideal.bidGroup bid)
       val bidGens = Ideal.bidGens bid
       val sLen = List.length clGensCop
       val tLen = List.length bidCyc
@@ -843,7 +853,7 @@ struct
               let val uIdx = c - dim in
                 if r >= sLen then List.nth (List.nth (uLogs, uIdx), r - sLen) else zeroI
               end)
-          val hFull = IntMat.hnf mat
+          val hFull = IntMat.colHnf mat
           val hCols = IntMat.cols hFull
           val hSq = IntMat.tabulate (dim, dim, fn (r, c) => IntMat.sub (hFull, r, hCols - dim + c))
           val {u = snfU, d = snfDiag, ...} = IntMat.snfWithTransforms hSq
@@ -1461,8 +1471,8 @@ struct
         Vector.fromList [zeroI, oneI, zeroI],
         Vector.fromList [qC, cScale, qW]
       ])
-      val uRed = Lattice.lll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
-                              removeDeps = false} lat
+      val uRed = lllCols {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
+                          removeDeps = false} lat
       val r0 = IntMat.sub (uRed, 0, 0)
       val r1 = IntMat.sub (uRed, 1, 0)
       val r2 = IntMat.sub (uRed, 2, 0)
@@ -2746,7 +2756,7 @@ struct
       val bid = Ideal.star (k, (fIdl, archMask))
       val bidOrd = AbelianGroup.order (Ideal.bidGroup bid)
       val allUnits = #2 (Bnf.torsionUnit bnfK) :: Bnf.fundUnits bnfK
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
+      val bidCyc = AbelianGroup.invariants (Ideal.bidGroup bid)
       val bLen = List.length bidCyc
     in
       if bLen = 0 then h
@@ -2758,7 +2768,7 @@ struct
             if j < List.length uLogs then List.nth (List.nth (uLogs, j), i)
             else if j - List.length uLogs = i then List.nth (bidCyc, i)
             else zeroI)
-          val hMat = IntMat.hnf mat
+          val hMat = IntMat.colHnf mat
           fun prodDiag (i, acc) =
             if i >= bLen then acc
             else prodDiag (i + 1, IntInf.* (acc, IntMat.sub (hMat, i, i)))

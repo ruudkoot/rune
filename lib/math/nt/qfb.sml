@@ -16,6 +16,11 @@ struct
 
   type sl2 = {u00 : IntInf.int, u01 : IntInf.int, u10 : IntInf.int, u11 : IntInf.int}
 
+  type class_group_result = {
+    group : AbelianGroup.t,
+    generators : t list
+  }
+
   val sl2Id : sl2 = {u00 = oneI, u01 = zeroI, u10 = zeroI, u11 = oneI}
 
   fun sl2Mul (m1 : sl2, m2 : sl2) : sl2 =
@@ -191,13 +196,26 @@ struct
 
   (* ---- Composition and exponentiation ---- *)
 
-  fun principalForm (d : IntInf.int) : t =
+  fun rawPrincipalForm (d : IntInf.int) : t =
     let
       val b = IntInf.andb (d, oneI)
       val c = IntInf.quot (IntInf.- (b, d), fourI)
     in
       Form {a = oneI, b = b, c = c, d = d}
     end
+
+  fun validateDisc (oper : string, d : IntInf.int) : unit =
+    let
+      val m4 = IntInf.mod (d, fourI)
+    in
+      if d = zeroI orelse (m4 <> zeroI andalso m4 <> oneI) orelse Option.isSome (MathBits.isSquare d) then
+        MathError.raiseError (MathError.Domain, oper, "invalid non-square discriminant")
+      else ()
+    end
+
+  fun principalForm (d : IntInf.int) : t =
+    (validateDisc ("Qfb.principalForm", d);
+     red (rawPrincipalForm d))
 
   fun compRaw (Form {a = a1, b = b1, c = c1, d = d1} : t, Form {a = a2, b = b2, c = c2, d = d2} : t) : t =
     if d1 <> d2 then
@@ -302,7 +320,7 @@ struct
   fun pow (q : t, n : IntInf.int) : t = powWith comp (q, n)
 
   fun powRaw (q as Form {d, ...} : t, n : IntInf.int) : t =
-    if n = zeroI then principalForm d
+    if n = zeroI then rawPrincipalForm d
     else
       let
         val (base, exp) = if IntInf.< (n, zeroI) then (formInv q, IntInf.~ n) else (q, n)
@@ -317,7 +335,7 @@ struct
               go (b', e', acc')
             end
       in
-        go (base, exp, principalForm d)
+        go (base, exp, rawPrincipalForm d)
       end
 
   fun nupow (q : t, n : IntInf.int, l : IntInf.int) : t =
@@ -1435,4 +1453,730 @@ struct
               end
           end
       end
+
+  (* ---- Magma H35 extensions: discriminants, equivalence, class group, genus, class polys ---- *)
+
+  fun isFundamentalDiscriminant (d : IntInf.int) : bool =
+    d <> oneI andalso ArithFn.isFundamental d
+
+  fun conductor (d : IntInf.int) : IntInf.int =
+    (validateDisc ("Qfb.conductor", d);
+     #2 (ArithFn.coreDisc d))
+
+  fun fundamentalDiscriminant (n : IntInf.int) : IntInf.int =
+    if n = zeroI orelse Option.isSome (MathBits.isSquare n) then
+      MathError.raiseError (MathError.Domain, "Qfb.fundamentalDiscriminant",
+        "argument must be a nonzero non-square integer")
+    else
+      let
+        val (c, _) = ArithFn.core n
+      in
+        if IntInf.mod (c, fourI) = oneI then c
+        else IntInf.* (fourI, c)
+      end
+
+  fun equivalentTransform (q1 as Form {d = d1, ...} : t, q2 as Form {d = d2, ...} : t) : sl2 option =
+    if d1 <> d2 then NONE
+    else if IntInf.< (d1, zeroI) then
+      if isPositiveDefinite q1 <> isPositiveDefinite q2 then NONE
+      else
+        let
+          val (r1, m1) = redSl2 q1
+          val (r2, m2) = redSl2 q2
+        in
+          if r1 = r2 then SOME (sl2Mul (m1, sl2Inv m2))
+          else NONE
+        end
+    else
+      let
+        val (r1, m1) = redSl2 q1
+        val (r2, m2) = redSl2 q2
+        val sD = #1 (MathBits.sqrtInt d1)
+        val cap = #maxIters MathBudget.default
+        fun walk (cur, mCyc, steps) =
+          if cur = r2 then SOME (sl2Mul (m1, sl2Mul (mCyc, sl2Inv m2)))
+          else if steps > 0 andalso cur = r1 then NONE
+          else if steps > cap then
+            MathError.raiseError (MathError.Budget, "Qfb.equivalentTransform",
+              "indefinite reduction cycle exceeded budget")
+          else
+            let val (nxt, mStep) = rhoStepSl2 (cur, sD) in
+              walk (nxt, sl2Mul (mCyc, mStep), steps + 1)
+            end
+      in
+        walk (r1, sl2Id, 0)
+      end
+
+  fun isEquivalent (q1 : t, q2 : t) : bool =
+    Option.isSome (equivalentTransform (q1, q2))
+
+  local
+    fun formCmp (Form {a = a1, b = b1, c = c1, ...}, Form {a = a2, b = b2, c = c2, ...}) : order =
+      case IntInf.compare (a1, a2) of
+        EQUAL =>
+          (case IntInf.compare (b1, b2) of
+             EQUAL => IntInf.compare (c1, c2)
+           | ord => ord)
+      | ord => ord
+
+    fun sortUniqueForms (xs : t list) : t list =
+      let
+        fun merge ([], ys) = ys
+          | merge (xs, []) = xs
+          | merge (x :: xs', y :: ys') =
+              (case formCmp (x, y) of
+                 LESS => x :: merge (xs', y :: ys')
+               | GREATER => y :: merge (x :: xs', ys')
+               | EQUAL => x :: merge (xs', ys'))
+        fun msort [] = []
+          | msort [x] = [x]
+          | msort ys =
+              let
+                fun split ([], a, b) = (a, b)
+                  | split ([x], a, b) = (x :: a, b)
+                  | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
+                val (l, r) = split (ys, [], [])
+              in
+                merge (msort l, msort r)
+              end
+      in
+        msort xs
+      end
+
+    (* Canonical representative of the proper SL_2(Z)-equivalence class of q *)
+    fun canonClassRep (q as Form {d, ...} : t) : t =
+      let
+        val r0 = red q
+      in
+        if IntInf.< (d, zeroI) then r0
+        else
+          let
+            val sD = #1 (MathBits.sqrtInt d)
+            val cap = #maxIters MathBudget.default
+            fun walk (cur, best, steps) =
+              if steps > 0 andalso cur = r0 then best
+              else if steps > cap then
+                MathError.raiseError (MathError.Budget, "Qfb.canonClassRep",
+                  "indefinite reduction cycle exceeded budget")
+              else
+                let
+                  val best' = if formCmp (cur, best) = LESS then cur else best
+                  val (nxt, _) = rhoStepSl2 (cur, sD)
+                in
+                  walk (nxt, best', steps + 1)
+                end
+          in
+            walk (r0, r0, 0)
+          end
+      end
+
+    (* Purely functional AVL map keyed by canonical form *)
+    datatype 'a fmap =
+        FLeaf
+      | FNode of int * t * 'a * 'a fmap * 'a fmap
+
+    fun fmH FLeaf = 0
+      | fmH (FNode (h, _, _, _, _)) = h
+
+    fun fmMk (k, v, l, r) = FNode (1 + Int.max (fmH l, fmH r), k, v, l, r)
+
+    fun fmRotR (FNode (_, k, v, FNode (_, lk, lv, ll, lr), r)) =
+          fmMk (lk, lv, ll, fmMk (k, v, lr, r))
+      | fmRotR t = t
+
+    fun fmRotL (FNode (_, k, v, l, FNode (_, rk, rv, rl, rr))) =
+          fmMk (rk, rv, fmMk (k, v, l, rl), rr)
+      | fmRotL t = t
+
+    fun fmBal (k, v, l, r) =
+      let val hl = fmH l val hr = fmH r in
+        if hl > hr + 1 then
+          case l of
+            FNode (_, _, _, ll, lr) =>
+              if fmH ll >= fmH lr then fmRotR (fmMk (k, v, l, r))
+              else fmRotR (fmMk (k, v, fmRotL l, r))
+          | FLeaf => fmMk (k, v, l, r)
+        else if hr > hl + 1 then
+          case r of
+            FNode (_, _, _, rl, rr) =>
+              if fmH rr >= fmH rl then fmRotL (fmMk (k, v, l, r))
+              else fmRotL (fmMk (k, v, l, fmRotR r))
+          | FLeaf => fmMk (k, v, l, r)
+        else fmMk (k, v, l, r)
+      end
+
+    fun fmLookup (FLeaf, _) = NONE
+      | fmLookup (FNode (_, k, v, l, r), key) =
+          (case formCmp (key, k) of
+             EQUAL => SOME v
+           | LESS => fmLookup (l, key)
+           | GREATER => fmLookup (r, key))
+
+    fun fmInsert (FLeaf, key, value) = FNode (1, key, value, FLeaf, FLeaf)
+      | fmInsert (FNode (_, k, v, l, r), key, value) =
+          (case formCmp (key, k) of
+             EQUAL => fmMk (k, value, l, r)
+           | LESS => fmBal (k, v, fmInsert (l, key, value), r)
+           | GREATER => fmBal (k, v, l, fmInsert (r, key, value)))
+
+    fun fmToList FLeaf acc = acc
+      | fmToList (FNode (_, k, v, l, r)) acc = fmToList l ((k, v) :: fmToList r acc)
+
+    fun mulC (f1 : t, f2 : t) : t = canonClassRep (comp (f1, f2))
+
+    fun powC (f : t, e : IntInf.int) : t = canonClassRep (pow (f, e))
+
+    fun reducedPrimFormsNeg (d : IntInf.int) : t list =
+      let
+        val n = IntInf.~ d
+        val maxA = #1 (MathBits.sqrtInt (IntInf.quot (n, threeI)))
+        val bStart = IntInf.andb (n, oneI)
+        fun loopA (a, acc) =
+          if IntInf.> (a, maxA) then List.rev acc
+          else
+            let
+              val fourA = IntInf.* (fourI, a)
+              fun loopB (b, bAcc) =
+                if IntInf.> (b, a) then bAcc
+                else
+                  let
+                    val (c, r) = IntInf.quotRem (IntInf.+ (IntInf.* (b, b), n), fourA)
+                  in
+                    if r <> zeroI orelse IntInf.< (c, a) then loopB (IntInf.+ (b, twoI), bAcc)
+                    else if FactorInt.gcd (a, FactorInt.gcd (b, c)) <> oneI then
+                      loopB (IntInf.+ (b, twoI), bAcc)
+                    else if b = zeroI orelse b = a orelse a = c then
+                      loopB (IntInf.+ (b, twoI), Form {a = a, b = b, c = c, d = d} :: bAcc)
+                    else
+                      loopB (IntInf.+ (b, twoI),
+                        Form {a = a, b = b, c = c, d = d} ::
+                        Form {a = a, b = IntInf.~ b, c = c, d = d} :: bAcc)
+                  end
+            in
+              loopA (IntInf.+ (a, oneI), loopB (bStart, acc))
+            end
+      in
+        loopA (oneI, [])
+      end
+  in
+    fun classGroup (d : IntInf.int) : class_group_result =
+      let
+        val () = validateDisc ("Qfb.classGroup", d)
+        val idC = canonClassRep (rawPrincipalForm d)
+        val b0 = IntInf.andb (d, oneI)
+        val negIdOpt =
+          if IntInf.< (d, zeroI) then NONE
+          else
+            let
+              val negId = canonClassRep (Form {a = IntInf.fromInt ~1, b = b0,
+                                               c = IntInf.quot (IntInf.- (d, b0), fourI), d = d})
+            in
+              if negId = idC then NONE else SOME negId
+            end
+        val hBase = classNo d
+        val hPlus =
+          case negIdOpt of
+            SOME _ => IntInf.* (twoI, hBase)
+          | NONE => hBase
+        val cap = #maxIters MathBudget.default
+        val () =
+          if IntInf.> (hPlus, IntInf.fromInt cap) then
+            MathError.raiseError (MathError.Budget, "Qfb.classGroup",
+              "class group order exceeds enumeration budget")
+          else ()
+      in
+        if hPlus = oneI then
+          {group = AbelianGroup.fromInvariants (0, []), generators = []}
+        else
+          let
+            val hPlusInt = IntInf.toInt hPlus
+            (* Add candidate generator g to subgroup map if not already contained *)
+            fun tryAddGen (g : t, subMap : IntInf.int list fmap, subSize : int,
+                           gensRev : t list, relsRev : IntInf.int list list) =
+              if subSize >= hPlusInt then (subMap, subSize, gensRev, relsRev)
+              else
+                case fmLookup (subMap, g) of
+                  SOME _ => (subMap, subSize, gensRev, relsRev)
+                | NONE =>
+                    let
+                      fun findOrder (m : int, cur : t) =
+                        case fmLookup (subMap, cur) of
+                          SOME coords => (m, coords)
+                        | NONE =>
+                            if m > hPlusInt then
+                              MathError.raiseError (MathError.Budget, "Qfb.classGroup",
+                                "generator order exceeded class number")
+                            else findOrder (m + 1, mulC (cur, g))
+                      val (m, hitCoords) = findOrder (1, g)
+                      (* Relation: -hitCoords[0]*g0 - ... - hitCoords[k-1]*g_{k-1} + m*g_k = 0 *)
+                      val relRow = List.map IntInf.~ hitCoords @ [IntInf.fromInt m]
+                      val curElems = fmToList subMap []
+                      (* Update existing elements with trailing 0, and add cosets j = 1..m-1 *)
+                      val baseMap =
+                        List.foldl (fn ((f, cs), mp) => fmInsert (mp, f, cs @ [zeroI])) FLeaf curElems
+                      fun addCosets (j, gPow, mp) =
+                        if j >= m then mp
+                        else
+                          let
+                            val jInf = IntInf.fromInt j
+                            val mp' =
+                              List.foldl (fn ((f, cs), mAcc) =>
+                                fmInsert (mAcc, mulC (f, gPow), cs @ [jInf])) mp curElems
+                          in
+                            addCosets (j + 1, mulC (gPow, g), mp')
+                          end
+                      val newMap = addCosets (1, g, baseMap)
+                    in
+                      (newMap, subSize * m, g :: gensRev, relRow :: relsRev)
+                    end
+
+            val initMap = fmInsert (FLeaf, idC, [])
+            val state0 =
+              case negIdOpt of
+                SOME negF => tryAddGen (negF, initMap, 1, [], [])
+              | NONE => (initMap, 1, [], [])
+
+            (* Scan prime forms in ascending order *)
+            fun scanPrimes (pCur, st as (_, sz, _, _), steps) =
+              if sz >= hPlusInt orelse steps > cap then st
+              else
+                let
+                  val p = Prime.nextPrime pCur
+                  val st' =
+                    case primeForm (d, p) of
+                      SOME pf => tryAddGen (canonClassRep pf, #1 st, #2 st, #3 st, #4 st)
+                    | NONE => st
+                in
+                  scanPrimes (IntInf.+ (p, oneI), st', steps + 1)
+                end
+
+            val state1 = scanPrimes (twoI, state0, 0)
+            val (_, finalSize, gensRev, relsRev) =
+              if #2 state1 >= hPlusInt then state1
+              else if IntInf.< (d, zeroI) then
+                (* Fallback for high-conductor negative discriminants: scan all reduced primitive forms *)
+                List.foldl (fn (f, st) => tryAddGen (f, #1 st, #2 st, #3 st, #4 st))
+                  state1 (reducedPrimFormsNeg d)
+              else state1
+            val () =
+              if finalSize <> hPlusInt then
+                MathError.raiseError (MathError.Budget, "Qfb.classGroup",
+                  "failed to generate full class group within prime search budget")
+              else ()
+            val gens = Vector.fromList (List.rev gensRev)
+            val k = Vector.length gens
+            val rels = List.rev relsRev
+            val relMat =
+              Vector.fromList (List.map (fn row =>
+                let val len = List.length row in
+                  Vector.fromList (row @ List.tabulate (k - len, fn _ => zeroI))
+                end) rels)
+            val {group = abGrp, lift, ...} = AbelianGroup.fromRelations (k, relMat)
+            val invs = AbelianGroup.invariants abGrp
+            val r = List.length invs
+            val canonGens =
+              List.tabulate (r, fn i =>
+                let
+                  val unitV = Vector.tabulate (r, fn j => if i = j then oneI else zeroI)
+                  val elt = AbelianGroup.fromCoords (abGrp, unitV)
+                  val exps = lift elt
+                  fun buildProd (j, acc) =
+                    if j >= k then acc
+                    else
+                      let val ej = Vector.sub (exps, j) in
+                        if ej = zeroI then buildProd (j + 1, acc)
+                        else buildProd (j + 1, mulC (acc, powC (Vector.sub (gens, j), ej)))
+                      end
+                in
+                  buildProd (0, idC)
+                end)
+          in
+            {group = abGrp, generators = canonGens}
+          end
+      end
+
+    fun ambiguousForms (d : IntInf.int) : t list =
+      let
+        val () = validateDisc ("Qfb.ambiguousForms", d)
+      in
+        if IntInf.< (d, zeroI) then
+          let
+            val n = IntInf.~ d
+            val divsN = FactorInt.divisors n
+            (* Type 1: b = 0, 4*a*c = n, a <= c, gcd(a, c) = 1 *)
+            val type1 =
+              if IntInf.rem (n, fourI) <> zeroI then []
+              else
+                let
+                  val m = IntInf.quot (n, fourI)
+                  val divsM = FactorInt.divisors m
+                in
+                  Vector.foldl (fn (a, acc) =>
+                    let val c = IntInf.quot (m, a) in
+                      if IntInf.<= (a, c) andalso FactorInt.gcd (a, c) = oneI then
+                        Form {a = a, b = zeroI, c = c, d = d} :: acc
+                      else acc
+                    end) [] divsM
+                end
+            (* Type 2: b = a, a*(4*c - a) = n, a <= c, gcd(a, c) = 1 *)
+            val type2 =
+              Vector.foldl (fn (a, acc) =>
+                let
+                  val q = IntInf.quot (n, a)
+                  val (c, r) = IntInf.quotRem (IntInf.+ (q, a), fourI)
+                in
+                  if r = zeroI andalso IntInf.<= (a, c) andalso FactorInt.gcd (a, c) = oneI then
+                    Form {a = a, b = a, c = c, d = d} :: acc
+                  else acc
+                end) [] divsN
+            (* Type 3: a = c, 0 < b < a, (2a - b)(2a + b) = n, gcd(a, b) = 1 *)
+            val type3 =
+              Vector.foldl (fn (u, acc) =>
+                let val v = IntInf.quot (n, u) in
+                  if IntInf.>= (u, v) then acc
+                  else
+                    let
+                      val (a, r1) = IntInf.quotRem (IntInf.+ (u, v), fourI)
+                      val (b, r2) = IntInf.quotRem (IntInf.- (v, u), twoI)
+                    in
+                      if r1 = zeroI andalso r2 = zeroI andalso
+                         IntInf.> (b, zeroI) andalso IntInf.< (b, a) andalso
+                         FactorInt.gcd (a, b) = oneI then
+                        Form {a = a, b = b, c = a, d = d} :: acc
+                      else acc
+                    end
+                end) [] divsN
+          in
+            sortUniqueForms (type1 @ type2 @ type3)
+          end
+        else
+          let
+            val {group = abGrp, generators = gens} = classGroup d
+            val invs = AbelianGroup.invariants abGrp
+            val idC = canonClassRep (rawPrincipalForm d)
+            val twoTorsGens =
+              ListPair.foldr (fn (di, gi, acc) =>
+                if IntInf.rem (di, twoI) = zeroI then
+                  powC (gi, IntInf.quot (di, twoI)) :: acc
+                else acc) [] (invs, gens)
+            val allTwo =
+              List.foldl (fn (g, cur) =>
+                cur @ List.map (fn f => mulC (f, g)) cur) [idC] twoTorsGens
+          in
+            sortUniqueForms allTwo
+          end
+      end
+
+    fun genusCharacters (q as Form {a, b, c, d} : t) : int list =
+      if FactorInt.gcd (a, FactorInt.gcd (b, c)) <> oneI then
+        MathError.raiseError (MathError.Domain, "Qfb.genusCharacters", "form must be primitive")
+      else if IntInf.< (d, zeroI) andalso IntInf.< (a, zeroI) then
+        MathError.raiseError (MathError.Domain, "Qfb.genusCharacters",
+          "definite form must be positive definite")
+      else
+        let
+          val {factors = dFacs, ...} = FactorInt.factorInt (IntInf.abs d)
+          (* Deterministic CRT over primes dividing d to pick (x, y) with gcd(q(x, y), d) = 1 *)
+          val initMod = Zn.make oneI
+          val initPair = ((initMod, Zn.ofInt (initMod, zeroI)), (initMod, Zn.ofInt (initMod, zeroI)))
+          val ((_, xRes), (_, yRes)) =
+            List.foldl (fn ((p, _), (xEq, yEq)) =>
+              let
+                val (xp, yp) =
+                  if IntInf.rem (a, p) <> zeroI then (oneI, zeroI)
+                  else if IntInf.rem (c, p) <> zeroI then (zeroI, oneI)
+                  else (oneI, oneI)
+                val zp = Zn.make p
+              in
+                (Option.valOf (Zn.chinese (xEq, (zp, Zn.ofInt (zp, xp)))),
+                 Option.valOf (Zn.chinese (yEq, (zp, Zn.ofInt (zp, yp)))))
+              end) initPair dFacs
+          val x = Zn.lift xRes
+          val y = Zn.lift yRes
+          val n = eval (q, x, y)
+          val oddChars =
+            List.mapPartial (fn (p, _) =>
+              if p = twoI then NONE
+              else SOME (ArithFn.kronecker (n, p))) dFacs
+          val twoChars =
+            if IntInf.rem (d, fourI) <> zeroI then []
+            else
+              let
+                val m = IntInf.quot (d, fourI)
+                val m8 = IntInf.toInt (IntInf.mod (m, eightI))
+                val neg4 = IntInf.fromInt ~4
+                val neg8 = IntInf.fromInt ~8
+              in
+                if m8 = 3 orelse m8 = 7 orelse m8 = 4 then [ArithFn.kronecker (neg4, n)]
+                else if m8 = 2 then [ArithFn.kronecker (eightI, n)]
+                else if m8 = 6 then [ArithFn.kronecker (neg8, n)]
+                else if m8 = 0 then [ArithFn.kronecker (neg4, n), ArithFn.kronecker (eightI, n)]
+                else []
+              end
+        in
+          oddChars @ twoChars
+        end
+
+    fun representPrime (q as Form {a, b, c, d} : t, p : IntInf.int) : (IntInf.int * IntInf.int) option =
+      if IntInf.< (p, twoI) orelse not (Prime.isPrime p) then
+        MathError.raiseError (MathError.NotPrime, "Qfb.representPrime", "p must be prime")
+      else if IntInf.< (d, zeroI) andalso IntInf.< (a, zeroI) then NONE
+      else
+        let
+          val g = FactorInt.gcd (a, FactorInt.gcd (b, c))
+        in
+          if g <> oneI then
+            if g <> p then NONE
+            else
+              let
+                val qPrim = make (IntInf.quot (a, p), IntInf.quot (b, p), IntInf.quot (c, p))
+                val idP = principalForm (disc qPrim)
+              in
+                case equivalentTransform (qPrim, idP) of
+                  SOME m => SOME (#u00 m, #u10 m)
+                | NONE => NONE
+              end
+          else
+            (* Cornacchia fast path for principal form x^2 + c*y^2 when c > 0 *)
+            let
+              val fastOpt =
+                if IntInf.< (d, zeroI) andalso a = oneI andalso b = zeroI andalso IntInf.> (c, zeroI) then
+                  if p = c then SOME (zeroI, oneI)
+                  else cornacchia (c, p)
+                else NONE
+            in
+              case fastOpt of
+                SOME xy => SOME xy
+              | NONE =>
+                  (case primeForm (d, p) of
+                     NONE => NONE
+                   | SOME pf =>
+                       (case equivalentTransform (q, pf) of
+                          SOME m => SOME (#u00 m, #u10 m)
+                        | NONE =>
+                            (case equivalentTransform (q, formInv pf) of
+                               SOME m => SOME (#u00 m, #u10 m)
+                             | NONE => NONE)))
+            end
+        end
+
+    (* ---- Hilbert and Weber class polynomials via certified ComplexBall arithmetic ---- *)
+
+    fun polyFromComplexRoots (prec : int, roots : ComplexBall.t list) : ComplexBall.t vector =
+      let
+        fun mulLin (r : ComplexBall.t, poly : ComplexBall.t vector) : ComplexBall.t vector =
+          let
+            val n = Vector.length poly
+            val negR = ComplexBall.neg r
+          in
+            Vector.tabulate (n + 1, fn i =>
+              let
+                val low = if i < n then ComplexBall.mul prec (Vector.sub (poly, i), negR) else ComplexBall.zero
+                val hi = if i > 0 then Vector.sub (poly, i - 1) else ComplexBall.zero
+              in
+                ComplexBall.add prec (low, hi)
+              end)
+          end
+      in
+        List.foldl mulLin (Vector.fromList [ComplexBall.one]) roots
+      end
+
+    fun certifyIntPoly (cs : ComplexBall.t vector) : IntInf.int vector option =
+      let
+        val n = Vector.length cs
+        fun go (i, acc) =
+          if i >= n then SOME (Vector.fromList (List.rev acc))
+          else
+            let
+              val z = Vector.sub (cs, i)
+              val re = ComplexBall.re z
+              val im = ComplexBall.im z
+            in
+              if not (RealBall.containsZero im) then NONE
+              else
+                case RealBall.roundInt re of
+                  NONE => NONE
+                | SOME k =>
+                    if RealBall.containsInt (re, k) then go (i + 1, k :: acc)
+                    else NONE
+            end
+      in
+        go (0, [])
+      end
+
+    fun formToTauBall (prec : int, a : IntInf.int, b : IntInf.int, d : IntInf.int) : ComplexBall.t =
+      let
+        val absD = RealBall.fromIntInf (IntInf.~ d)
+        val sqrtAbsD = RealBall.sqrt prec absD
+        val twoA = RealBall.fromIntInf (IntInf.* (twoI, a))
+        val re = RealBall.divide prec (RealBall.fromIntInf (IntInf.~ b), twoA)
+        val im = RealBall.divide prec (sqrtAbsD, twoA)
+      in
+        ComplexBall.rect (re, im)
+      end
+
+    fun normalizeFormMod6And48 (a0 : IntInf.int, b0 : IntInf.int, c0 : IntInf.int, bTarget : IntInf.int)
+        : IntInf.int * IntInf.int * IntInf.int =
+      let
+        val sixI = IntInf.fromInt 6
+        val twentyFourI = IntInf.fromInt 24
+        fun tryPair (x, y) =
+          let
+            val xi = IntInf.fromInt x
+            val yi = IntInf.fromInt y
+          in
+            if FactorInt.gcd (xi, yi) <> oneI then NONE
+            else
+              let
+                val aNew = IntInf.+ (IntInf.* (a0, IntInf.* (xi, xi)),
+                             IntInf.+ (IntInf.* (b0, IntInf.* (xi, yi)),
+                                       IntInf.* (c0, IntInf.* (yi, yi))))
+              in
+                if FactorInt.gcd (aNew, sixI) = oneI then
+                  let
+                    val {u = gU, v = gV, ...} = FactorInt.gcdExt (xi, yi)
+                    val u = IntInf.~ gV
+                    val v = gU
+                    val bNew =
+                      IntInf.+ (IntInf.* (twoI, IntInf.* (a0, IntInf.* (xi, u))),
+                        IntInf.+ (IntInf.* (b0, IntInf.+ (IntInf.* (xi, v), IntInf.* (yi, u))),
+                                  IntInf.* (twoI, IntInf.* (c0, IntInf.* (yi, v)))))
+                    val cNew =
+                      IntInf.+ (IntInf.* (a0, IntInf.* (u, u)),
+                        IntInf.+ (IntInf.* (b0, IntInf.* (u, v)),
+                                  IntInf.* (c0, IntInf.* (v, v))))
+                    val k = IntInf.mod (IntInf.* (IntInf.quot (IntInf.- (bTarget, bNew), twoI),
+                                                  invMod (aNew, twentyFourI)), twentyFourI)
+                    val cFin = IntInf.+ (cNew, IntInf.+ (IntInf.* (bNew, k), IntInf.* (aNew, IntInf.* (k, k))))
+                    val bFin = IntInf.+ (bNew, IntInf.* (twoI, IntInf.* (aNew, k)))
+                  in
+                    SOME (aNew, bFin, cFin)
+                  end
+                else NONE
+              end
+          end
+        fun searchY (x, y) =
+          if y > 40 then NONE
+          else
+            case tryPair (x, y) of
+              SOME res => SOME res
+            | NONE =>
+                if y > 0 then
+                  (case tryPair (x, ~ y) of
+                     SOME res => SOME res
+                   | NONE => searchY (x, y + 1))
+                else searchY (x, y + 1)
+        fun searchX x =
+          if x > 40 then NONE
+          else
+            case searchY (x, 0) of
+              SOME res => SOME res
+            | NONE => searchX (x + 1)
+      in
+        case tryPair (1, 0) of
+          SOME res => res
+        | NONE =>
+            (case tryPair (0, 1) of
+               SOME res => res
+             | NONE =>
+                 (case searchX 1 of
+                    SOME res => res
+                  | NONE =>
+                      MathError.raiseError (MathError.Domain, "Qfb.weberClassPoly",
+                        "failed to normalize form coprime to 6")))
+      end
+
+    fun hilbertClassPoly (d : IntInf.int) : IntInf.int vector =
+      let
+        val () = validateDisc ("Qfb.hilbertClassPoly", d)
+        val () =
+          if IntInf.>= (d, zeroI) then
+            MathError.raiseError (MathError.Domain, "Qfb.hilbertClassPoly",
+              "discriminant must be negative")
+          else ()
+        val forms = reducedPrimFormsNeg d
+        val absDReal = Real.fromLargeInt (IntInf.toLarge (IntInf.~ d))
+        val estBits =
+          List.foldl (fn (Form {a, ...}, s) =>
+            let val aR = Real.fromLargeInt (IntInf.toLarge a) in
+              s + Real.ceil (4.6 * Math.sqrt absDReal / aR)
+            end) 96 forms
+        fun loop prec =
+          let
+            val roots =
+              List.map (fn Form {a, b, ...} =>
+                let
+                  val tau = formToTauBall (prec, a, b, d)
+                  val {g2, delta, ...} = SpecialBall.weierstrassInvariants prec tau
+                  val g2Cube = ComplexBall.powInt prec (g2, threeI)
+                in
+                  ComplexBall.divide prec (ComplexBall.mul prec (ComplexBall.fromInt 1728, g2Cube), delta)
+                end) forms
+          in
+            case certifyIntPoly (polyFromComplexRoots (prec, roots)) of
+              SOME vec => vec
+            | NONE =>
+                if prec >= 8192 then
+                  MathError.raiseError (MathError.Precision, "Qfb.hilbertClassPoly",
+                    "precision limit exceeded certifying Hilbert class polynomial")
+                else loop (prec * 2)
+          end
+      in
+        loop (Int.max (96, estBits))
+      end
+
+    fun weberClassPoly (d : IntInf.int) : IntInf.int vector =
+      let
+        val () = validateDisc ("Qfb.weberClassPoly", d)
+        val () =
+          if IntInf.>= (d, zeroI) orelse IntInf.mod (d, eightI) <> oneI then
+            MathError.raiseError (MathError.Domain, "Qfb.weberClassPoly",
+              "Weber class polynomial requires negative discriminant D == 1 (mod 8)")
+          else ()
+        val useCube = (IntInf.rem (d, threeI) = zeroI)
+        val forms = reducedPrimFormsNeg d
+        val m32 = IntInf.fromInt 32
+        val m48 = IntInf.fromInt 48
+        fun findB0 t =
+          if t >= 96 then threeI
+          else
+            let val tI = IntInf.fromInt t in
+              if IntInf.rem (IntInf.- (IntInf.* (tI, tI), d), m32) = zeroI then tI
+              else findB0 (t + 6)
+            end
+        val b0Weber = findB0 3
+        val absDReal = Real.fromLargeInt (IntInf.toLarge (IntInf.~ d))
+        val estBits =
+          List.foldl (fn (Form {a, ...}, s) =>
+            let val aR = Real.fromLargeInt (IntInf.toLarge a) in
+              s + Real.ceil (1.5 * Math.sqrt absDReal / aR)
+            end) 96 forms
+        fun loop prec =
+          let
+            val roots =
+              List.map (fn Form {a, b, c, ...} =>
+                let
+                  val (a', b', _) = normalizeFormMod6And48 (a, b, c, b0Weber)
+                  val tau = formToTauBall (prec, a', b', d)
+                  val w2 = SpecialBall.weber prec (2, tau)
+                  val exp48 = IntInf.mod (IntInf.+ (IntInf.* (a', b0Weber), IntInf.fromInt 24), m48)
+                  val zeta48 = ComplexElem.expPiI prec
+                    (ComplexBall.fromRational prec (Rational.make (IntInf.* (twoI, exp48), m48)))
+                  val root1 = ComplexBall.mul prec (zeta48, w2)
+                in
+                  if useCube then ComplexBall.powInt prec (root1, threeI) else root1
+                end) forms
+          in
+            case certifyIntPoly (polyFromComplexRoots (prec, roots)) of
+              SOME vec => vec
+            | NONE =>
+                if prec >= 8192 then
+                  MathError.raiseError (MathError.Precision, "Qfb.weberClassPoly",
+                    "precision limit exceeded certifying Weber class polynomial")
+                else loop (prec * 2)
+          end
+      in
+        loop (Int.max (96, estBits))
+      end
+  end
 end

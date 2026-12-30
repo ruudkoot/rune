@@ -1,4 +1,4 @@
-(* libraries: test/unit rational math/algebra math/nt math/poly math/realinf math/linalg *)
+(* libraries: test/unit rational random math/algebra math/nt math/poly math/realinf math/linalg *)
 (* Unit tests for MathLinalgRepl: print_options, setPrintOptions/getPrintOptions,
    IntMat.t and RatMat.t single-line, multi-line, and truncated formatting. *)
 structure MathLinalgReplTest =

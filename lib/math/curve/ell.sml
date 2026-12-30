@@ -3797,7 +3797,7 @@ struct
       val card = cardFf (seaHookOpt, e)
     in
       if card = oneI then
-        {group = AbelianGroup.fromCyc [], gens = []}
+        {group = AbelianGroup.fromInvariants (0, []), gens = []}
       else
         let
           val qm1 = IntInf.- (FiniteField.order f, oneI)
@@ -3895,9 +3895,9 @@ struct
             case g2Opt of NONE => a | SOME g2 => addCtx ctx (w, a, g2)) Inf sylows
         in
           if n2 = oneI then
-            {group = AbelianGroup.fromCyc [n1], gens = [gen1]}
+            {group = AbelianGroup.fromInvariants (0, [n1]), gens = [gen1]}
           else
-            {group = AbelianGroup.fromCyc [n1, n2], gens = [gen1, gen2]}
+            {group = AbelianGroup.fromInvariants (0, [n2, n1]), gens = [gen2, gen1]}
         end
     end
 
@@ -4311,11 +4311,11 @@ struct
     in
       case twoComp2 of
         SOME g2 =>
-          {group = AbelianGroup.fromCyc [IntInf.fromInt d1, twoI],
-           gens = [mapBack cyc1Gen, mapBack g2]}
+          {group = AbelianGroup.fromInvariants (0, [twoI, IntInf.fromInt d1]),
+           gens = [mapBack g2, mapBack cyc1Gen]}
       | NONE =>
-          if d1 <= 1 then {group = AbelianGroup.fromCyc [], gens = []}
-          else {group = AbelianGroup.fromCyc [IntInf.fromInt d1], gens = [mapBack cyc1Gen]}
+          if d1 <= 1 then {group = AbelianGroup.fromInvariants (0, []), gens = []}
+          else {group = AbelianGroup.fromInvariants (0, [IntInf.fromInt d1]), gens = [mapBack cyc1Gen]}
     end
 
   fun orderQ (e : curve_q, p : Rational.t point) : int option =
@@ -5431,7 +5431,7 @@ struct
 
       val bound = collectBounds (Prime.nextPrime (IntInf.fromInt (Int.max (3, degK + 2))), 0, zeroI)
     in
-      if bound <= oneI then {group = AbelianGroup.fromCyc [], gens = []}
+      if bound <= oneI then {group = AbelianGroup.fromInvariants (0, []), gens = []}
       else
         let
           val {factors = boundFacs, ...} = FactorInt.factorInt bound
@@ -5560,9 +5560,9 @@ struct
           val g2 = List.foldl (fn ((_, _, _, p2Opt), a) =>
             case p2Opt of NONE => a | SOME p2 => addCtx ctx (w, a, p2)) Inf sylows
         in
-          if d1 <= oneI then {group = AbelianGroup.fromCyc [], gens = []}
-          else if d2 <= oneI then {group = AbelianGroup.fromCyc [d1], gens = [g1]}
-          else {group = AbelianGroup.fromCyc [d1, d2], gens = [g1, g2]}
+          if d1 <= oneI then {group = AbelianGroup.fromInvariants (0, []), gens = []}
+          else if d2 <= oneI then {group = AbelianGroup.fromInvariants (0, [d1]), gens = [g1]}
+          else {group = AbelianGroup.fromInvariants (0, [d2, d1]), gens = [g2, g1]}
         end
     end
 
@@ -8027,7 +8027,7 @@ struct
               val unitGens =
                 (if wTu mod 2 = 0 then [tuElt] else []) @ Bnf.fundUnits bnfUse
               val {group = clGrp, gens = clGens} = Bnf.classGroup bnfUse
-              val clCycs = #cyc clGrp
+              val clCycs = AbelianGroup.invariants clGrp
               val cl2Gens =
                 ListPair.foldr (fn (dC, gIdl, acc) =>
                   if IntInf.rem (dC, twoI) = zeroI then
@@ -8334,7 +8334,7 @@ struct
                       else
                         List.foldl (fn (qI, a) => Ideal.mul (nfUse, a, Ideal.fromPrime (nfUse, qI))) (Ideal.fromInt (nfUse, oneI)) prs
                     val bidP = Ideal.star (nfUse, (modlIdl, Vector.tabulate (rSig, fn _ => false)))
-                    val cycP = #cyc (Ideal.bidGroup bidP)
+                    val cycP = AbelianGroup.invariants (Ideal.bidGroup bidP)
                     val evenBidIdx =
                       let fun go ([], _, a) = List.rev a
                             | go (dC :: ds, j, a) = go (ds, j + 1, if IntInf.rem (dC, twoI) = zeroI then j :: a else a)

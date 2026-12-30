@@ -1,9 +1,14 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tj](ta-tj.md) [tk-to](tk-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fi](fa-fi.md) [fj-fp](fj-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na-nn](na-nn.md) [no-nz](no-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sh](se-sh.md) [si-sp](si-sp.md) [sq-st](sq-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `X` (con): [A64](../aarch64/sig/A64.md#con-x) (`aarch64`), [X64](../x64/sig/X64.md#con-x) (`x64`)
 - `x` (val): [INT_POLY](../math/poly/sig/INT_POLY.md#val-x) (`math/poly`), [POLY](../math/poly/sig/POLY.md#val-x) (`math/poly`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-x) (`math/poly`)
+- `x0_curve` (type): [MAGMA_CRV_MOD](../compat/magma-arith/sig/MAGMA_CRV_MOD.md#type-x0_curve) (`compat/magma/arith`), [MOD_CURVE](../math/curve/sig/MOD_CURVE.md#type-x0_curve) (`math/curve`)
+- `X0Genus` (val): [MAGMA_CRV_MOD](../compat/magma-arith/sig/MAGMA_CRV_MOD.md#val-x0genus) (`compat/magma/arith`)
+- `x0Genus` (val): [MOD_CURVE](../math/curve/sig/MOD_CURVE.md#val-x0genus) (`math/curve`)
+- `X0Invariants` (val): [MAGMA_CRV_MOD](../compat/magma-arith/sig/MAGMA_CRV_MOD.md#val-x0invariants) (`compat/magma/arith`)
+- `x0Invariants` (val): [MOD_CURVE](../math/curve/sig/MOD_CURVE.md#val-x0invariants) (`math/curve`)
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
 - `x25519` (val): [EC](../crypto/sig/EC.md#val-x25519) (`crypto`)
 - `x25519Base` (val): [EC](../crypto/sig/EC.md#val-x25519base) (`crypto`)
@@ -35,7 +40,6 @@
 - `xavierUniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xavieruniform) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
 - `xchacha20Crypt` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-xchacha20crypt) (`crypto`)
 - `Xchg` (con): [X64](../x64/sig/X64.md#con-xchg) (`x64`)
-- `xchgMR` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-xchgmr) (`native`)
 - `xcorr` (val): [FFT_CONV](../fft/sig/FFT_CONV.md#val-xcorr) (`fft`)
 - `xdev` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-xdev) (`basis`)
 - `XDM` (sig): [`xdm`](../xdm/sig/XDM.md)
@@ -56,6 +60,8 @@
 - `xFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-xfromlparam) (`ffi/win32/common`)
 - `XFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-xfx) (`language/prolog`)
 - `XFY` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-xfy) (`language/prolog`)
+- `XGCD` (val): [MAGMA_RING](../compat/magma-discrete/sig/MAGMA_RING.md#val-xgcd) (`compat/magma/discrete`)
+- `Xgcd` (val): [MAGMA_RNG_POL](../compat/magma-commalg/sig/MAGMA_RNG_POL.md#val-xgcd) (`compat/magma/commalg`)
 - `Xhtml` (con): [XDM_SERIALIZE](../xdm/sig/XDM_SERIALIZE.md#con-xhtml) (`xdm`)
 - `Xhtml1Lat1` (con): [ENTITIES](../entities/sig/ENTITIES.md#con-xhtml1lat1) (`entities`)
 - `Xhtml1Special` (con): [ENTITIES](../entities/sig/ENTITIES.md#con-xhtml1special) (`entities`)

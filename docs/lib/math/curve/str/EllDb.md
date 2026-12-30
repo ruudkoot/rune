@@ -1,6 +1,6 @@
 # structure EllDb
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **EllDb**
+[Algebraic, Modular, and Shimura Curves](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **EllDb**
 
 |  |  |
 | --- | --- |

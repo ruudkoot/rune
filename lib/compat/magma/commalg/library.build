@@ -1,0 +1,46 @@
+(* Typed Magma V2.30 commutative algebra, polynomial, series, Newton polygon,
+   invariant theory, and differential ring facades covering all 13 chapters
+   of Pillar 4 (H24-H25 ext, H51-H53, H56, H115-H121)
+   (docs/plans/math/magma/commalg.md, P4.M0). *)
+requires random rational math/algebra math/poly math/linalg math/commalg end
+exports (signature MAGMA_RNG_POL, structure MagmaRngPol,
+         signature MAGMA_RNG_MPOL, structure MagmaRngMPol,
+         signature MAGMA_RNG_SER, structure MagmaRngSer,
+         signature MAGMA_RNG_LAZ, structure MagmaRngLaz,
+         signature MAGMA_RNG_POW_ALG, structure MagmaRngPowAlg,
+         signature MAGMA_NWTN_PGON, structure MagmaNwtnPgon,
+         signature MAGMA_GB, structure MagmaGB,
+         signature MAGMA_IDEAL, structure MagmaIdeal,
+         signature MAGMA_RNG_MPOL_LOC, structure MagmaRngMPolLoc,
+         signature MAGMA_ALG_AFF, structure MagmaAlgAff,
+         signature MAGMA_PMOD, structure MagmaPMod,
+         signature MAGMA_RNG_INVAR, structure MagmaRngInvar,
+         signature MAGMA_RNG_DIFF, structure MagmaRngDiff)
+annotate "demand" in
+  magma_rng_pol_sig.sml
+  magma_rng_pol.sml
+  magma_rng_mpol_sig.sml
+  magma_rng_mpol.sml
+  magma_rng_ser_sig.sml
+  magma_rng_ser.sml
+  magma_rng_laz_sig.sml
+  magma_rng_laz.sml
+  magma_rng_pow_alg_sig.sml
+  magma_rng_pow_alg.sml
+  magma_nwtn_pgon_sig.sml
+  magma_nwtn_pgon.sml
+  magma_gb_sig.sml
+  magma_gb.sml
+  magma_ideal_sig.sml
+  magma_ideal.sml
+  magma_rng_mpol_loc_sig.sml
+  magma_rng_mpol_loc.sml
+  magma_alg_aff_sig.sml
+  magma_alg_aff.sml
+  magma_pmod_sig.sml
+  magma_pmod.sml
+  magma_rng_invar_sig.sml
+  magma_rng_invar.sml
+  magma_rng_diff_sig.sml
+  magma_rng_diff.sml
+end

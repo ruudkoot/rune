@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+ALG_GRAPH	signature			required	declared	lib/math/comb/alg_graph_sig.sml
+ALG_NETWORK	signature			required	declared	lib/math/comb/alg_network_sig.sml
+DESIGN	signature			required	declared	lib/math/comb/design_sig.sml
+HADAMARD	signature			required	declared	lib/math/comb/hadamard_sig.sml
+SYM_FN	signature			required	declared	lib/math/comb/sym_fn_sig.sml
+TABLEAU	signature			required	declared	lib/math/comb/tableau_sig.sml
+AlgGraph	structure	ALG_GRAPH		required	claimed	lib/math/comb/alg_graph.sml
+AlgNetwork	structure	ALG_NETWORK		required	claimed	lib/math/comb/alg_network.sml
+Design	structure	DESIGN		required	claimed	lib/math/comb/design.sml
+Hadamard	structure	HADAMARD		required	claimed	lib/math/comb/hadamard.sml
+SymFn	structure	SYM_FN		required	ascribed	lib/math/comb/sym_fn.sml
+Tableau	structure	TABLEAU		required	ascribed	lib/math/comb/tableau.sml

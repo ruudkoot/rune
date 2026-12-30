@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+ALG_FUN_FIELD	signature			required	declared	lib/math/funfield/alg_fun_field_sig.sml
+DIVISOR	signature			required	declared	lib/math/funfield/divisor_sig.sml
+DRINFELD_MOD	signature			required	declared	lib/math/funfield/drinfeld_mod_sig.sml
+FUNFIELD_BUDGET	signature			required	declared	lib/math/funfield/funfield_budget_sig.sml
+FUN_CFT	signature			required	declared	lib/math/funfield/fun_cft_sig.sml
+FUN_CLASS_GROUP	signature			required	declared	lib/math/funfield/fun_class_group_sig.sml
+FUN_ORDER	signature			required	declared	lib/math/funfield/fun_order_sig.sml
+PLACES	signature			required	declared	lib/math/funfield/places_sig.sml
+RAT_FUN_FIELD	signature			required	declared	lib/math/funfield/rat_fun_field_sig.sml
+RIEMANN_ROCH	signature			required	declared	lib/math/funfield/riemann_roch_sig.sml
+WITT_RING	signature			required	declared	lib/math/funfield/witt_ring_sig.sml
+AlgFunField	structure	ALG_FUN_FIELD		required	ascribed	lib/math/funfield/alg_fun_field.sml
+Divisor	structure	DIVISOR		required	ascribed	lib/math/funfield/divisor.sml
+DrinfeldMod	structure	DRINFELD_MOD		required	ascribed	lib/math/funfield/drinfeld_mod.sml
+FunCft	structure	FUN_CFT		required	ascribed	lib/math/funfield/fun_cft.sml
+FunClassGroup	structure	FUN_CLASS_GROUP		required	ascribed	lib/math/funfield/fun_class_group.sml
+FunFieldBudget	structure	FUNFIELD_BUDGET		required	ascribed	lib/math/funfield/funfield_budget.sml
+FunOrder	structure	FUN_ORDER		required	ascribed	lib/math/funfield/fun_order.sml
+Places	structure	PLACES		required	ascribed	lib/math/funfield/places.sml
+RatFunField	structure	RAT_FUN_FIELD		required	ascribed	lib/math/funfield/rat_fun_field.sml
+RiemannRoch	structure	RIEMANN_ROCH		required	ascribed	lib/math/funfield/riemann_roch.sml
+WittRing	structure	WITT_RING		required	ascribed	lib/math/funfield/witt_ring.sml

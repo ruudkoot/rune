@@ -1,26 +1,21 @@
-# Associative & Central Simple Algebras
+# Central Simple Algebras
 
 <!-- Area: Mathematics -->
 
-Finite-dimensional associative algebras over `Q` and `F_p` and central simple
-and quaternion algebras over number fields in pure Standard ML '97 over
-Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
-`lib/math/nt`, `lib/math/poly`, `lib/math/linalg`, and `lib/math/nf`.
+Central simple, cyclic, and quaternion algebras over `Q`, number fields, and
+rational function fields in pure Standard ML '97 over Rune's GMP-backed
+`IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, `lib/math/nt`,
+`lib/math/poly`, `lib/math/linalg`, `lib/math/ncalg`, `lib/math/nf`, and
+`lib/math/funfield`.
+
+Finite-dimensional associative algebras over `Q`, `F_p`, and arbitrary runtime
+`RingCtx.field_ctx` (`AssocAlg`) live in `lib/math/ncalg` with zero `lib/math/nf`
+dependency; `CsAlg.relQuatHook` plugs number-field relative quaternion
+division and isomorphism testing into `AssocAlg.isDivisionWithHook` and
+`AssocAlg.isIsomWithHook`.
 
 ## Modules
 
-- `AssocAlg` (`ASSOC_ALG`): Finite-dimensional associative algebras over `Q` or
-  `F_p` defined by multiplication tables (`tableInit`, `groupAlg`,
-  `groupCenter`), exact element arithmetic and regular matrix representations
-  (`add`, `sub`, `neg`, `mul`, `sqr`, `pow`, `isInv`, `isDivL`, `divR`,
-  `polEval`, `toMatrix`, `charPoly`, `norm`, `trace`, `invol`, `random`),
-  structural predicates (`isAssociative`, `isCommutative`, `isSimple`,
-  `isSemisimple`, `isDivision`), Dickson/Ronyai Jacobson radical (`radical`),
-  center (`center`), Wedderburn-Malcev simple decomposition (`simpleDec`),
-  central idempotent projections (`centralProj`), subalgebras and quotients
-  (`subAlg`, `quotient`), tensor products (`tensor`), prime subalgebras
-  (`primeSubAlg`), algebra isomorphism testing (`isIsom`), and first-class
-  `RingCtx.ring_ctx` adapters (`ringCtx`).
 - `CsAlg` (`CS_ALG`): Cyclic algebras `(L/K, sigma, b)`, quaternion algebras
   `(a, b)_K`, and Hasse-invariant-specified central simple algebras over arbitrary
   number fields (`initCyclic`, `initQuaternion`, `initFromHasse`, `newPrec`),
@@ -34,23 +29,32 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   matrix isomorphisms `A -> M_d(K)` (`isSplit`, `split`, `splittingData`,
   `splittingField`), Skolem-Noether conjugation (`skolemNoether`), Eichler
   orders (`eichlerBasis`), residue matrix reductions `O_A / pr * O_A ~= M_d(F_q)`
-  (`modPrInit`, `modPr`, `modPrLift`), and canonical HNF lattice/order arithmetic
+  (`modPrInit`, `modPr`, `modPrLift`), canonical HNF lattice/order arithmetic
   (`latHnf`, `latAdd`, `latInter`, `latMul`, `latContains`, `latElement`,
-  `latIndex`, `latSubset`, `latLeftTransporter`, `latRightTransporter`).
+  `latIndex`, `latSubset`, `latLeftTransporter`, `latRightTransporter`), and
+  the pure relative-quaternion hook `relQuatHook` for `AssocAlg`.
+- `QuatAlg` (`QUAT_ALG`): Dedicated Magma V2.30 H95 quaternion algebras over
+  `Q` (`quat_q`), number fields `K` (`quat_nf`), and rational function fields
+  `K(t)` / `F_q(t)` (`quat_fun`, supporting both standard Hilbert symbols
+  `(a, b)_K` in char <> 2 and Artin-Schreier `[a, b)_K` in char = 2): local
+  Hilbert and Schmid-Witt symbols, exact `ramifiedPlaces*`, reduced
+  discriminants, explicit `isMatrixRing*` splitting isomorphisms, `normSpace*`
+  and `normConic*`, maximal and Eichler orders (`maximalOrder*`, `eichlerOrder*`,
+  `pMaximalOrder*`, `isMaximalOrder*`, `isEichlerOrder*`, `orderIntersection*`)
+  backed by row-HNF over `Z` and `K[t]` and `ModDed` pseudomatrices over `O_K`,
+  full fractional ideal arithmetic (`leftOrder*`, `rightOrder*`, `idealNorm*`,
+  `conjugateIdeal*`, `idealMul*`, `idealColonLeft*`, `idealColonRight*`,
+  `connectingIdeal*`), and definite Kirschmer-Voight `p`-neighbor ideal class
+  enumeration certified against the exact Eichler mass formula (`eichlerMass*`,
+  `unitGroupQ`, `unitGroupNormOneNf`, `unitIndexNf`, `pNeighbors*`,
+  `leftIdealClasses*`, `classNumber*`, `isIsomorphicIdeal*`, `gramMatrixQ`,
+  `representationNumbersQ`, `thetaSeriesQ`).
 
 ## Quick start
 
-    (* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/nf --library math/csa` *)
-    val s3 = List.map (fn xs => Perm.fromImages (Vector.fromList xs))
-               [[1,2,3], [2,1,3], [2,3,1], [3,1,2], [1,3,2], [3,2,1]]
-    val alg = AssocAlg.groupAlg (s3, NONE)
-    val (rad, factors) = AssocAlg.simpleDec alg
-    val dims = List.map (fn (f, _) => AssocAlg.dim f) factors  (* [1, 1, 4] *)
-
-    (* Quaternion algebra (-1, -1)_Q (Hurwitz quaternions) *)
-    val qField = Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt 0, IntInf.fromInt 1]),
-                          prec = 64, partialMaxOrder = false}
-    val m1 = Nf.eltSub (qField, Nf.zero qField, Nf.one qField)
-    val quat = CsAlg.initQuaternion {center = qField, a = m1, b = m1, maxOrder = true}
-    val d = CsAlg.disc quat        (* ~64 *)
-    val idx = CsAlg.index (quat, NONE)  (* 2 *)
+    (* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/ncalg --library math/nf --library math/funfield --library math/csa` *)
+    val b2 = QuatAlg.fromDiscQ ([IntInf.fromInt 2], true)
+    val oMax = QuatAlg.maximalOrderQ b2
+    val h = QuatAlg.classNumberQ oMax       (* 1 *)
+    val u = QuatAlg.unitGroupOrderQ oMax    (* 24 *)
+    val m = QuatAlg.eichlerMassQ oMax       (* 1/12 *)

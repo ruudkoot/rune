@@ -14,12 +14,20 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`ChainComplex`](str/ChainComplex.md) | :> | [`CHAIN_COMPLEX`](sig/CHAIN_COMPLEX.md) |  |  | [lib/math/linalg/chain\_complex.sml](../../../../lib/math/linalg/chain_complex.sml) |
 | [`IntMat`](str/IntMat.md) | :> | [`INT_MAT`](sig/INT_MAT.md) |  |  | [lib/math/linalg/int\_mat.sml](../../../../lib/math/linalg/int_mat.sml) |
 | [`Lattice`](str/Lattice.md) | :> | [`LATTICE`](sig/LATTICE.md) |  |  | [lib/math/linalg/lattice.sml](../../../../lib/math/linalg/lattice.sml) |
+| [`LatticeExt`](str/LatticeExt.md) | :> | [`LATTICE_EXT`](sig/LATTICE_EXT.md) |  |  | [lib/math/linalg/lattice\_ext.sml](../../../../lib/math/linalg/lattice_ext.sml) |
 | [`MatCtx`](str/MatCtx.md) | :> | [`MAT_CTX`](sig/MAT_CTX.md) |  |  | [lib/math/linalg/mat.sml](../../../../lib/math/linalg/mat.sml) |
 | [`MathLinalgRepl`](str/MathLinalgRepl.md) | :> | [`MATH_LINALG_REPL`](sig/MATH_LINALG_REPL.md) |  |  | [lib/math/linalg/math\_linalg\_repl.sml](../../../../lib/math/linalg/math_linalg_repl.sml) |
+| [`ModRng`](str/ModRng.md) | :> | [`MOD_RNG`](sig/MOD_RNG.md) |  |  | [lib/math/linalg/mod\_rng.sml](../../../../lib/math/linalg/mod_rng.sml) |
+| [`Multilinear`](str/Multilinear.md) | :> | [`MULTILINEAR`](sig/MULTILINEAR.md) |  |  | [lib/math/linalg/multilinear.sml](../../../../lib/math/linalg/multilinear.sml) |
+| [`PolarSpace`](str/PolarSpace.md) | :> | [`POLAR_SPACE`](sig/POLAR_SPACE.md) |  |  | [lib/math/linalg/polar\_space.sml](../../../../lib/math/linalg/polar_space.sml) |
 | [`QuadForm`](str/QuadForm.md) | :> | [`QUAD_FORM`](sig/QUAD_FORM.md) |  |  | [lib/math/linalg/quad\_form.sml](../../../../lib/math/linalg/quad_form.sml) |
+| [`QuadFormExt`](str/QuadFormExt.md) | :> | [`QUAD_FORM_EXT`](sig/QUAD_FORM_EXT.md) |  |  | [lib/math/linalg/quad\_form\_ext.sml](../../../../lib/math/linalg/quad_form_ext.sml) |
 | [`RatMat`](str/RatMat.md) | :> | [`RAT_MAT`](sig/RAT_MAT.md) |  |  | [lib/math/linalg/rat\_mat.sml](../../../../lib/math/linalg/rat_mat.sml) |
+| [`SparseMatBridge`](str/SparseMatBridge.md) | :> | [`SPARSE_MAT_BRIDGE`](sig/SPARSE_MAT_BRIDGE.md) |  |  | [lib/math/linalg/sparse\_mat\_bridge.sml](../../../../lib/math/linalg/sparse_mat_bridge.sml) |
+| [`VecSpace`](str/VecSpace.md) | :> | [`VEC_SPACE`](sig/VEC_SPACE.md) |  |  | [lib/math/linalg/vec\_space.sml](../../../../lib/math/linalg/vec_space.sml) |
 
 ---
 

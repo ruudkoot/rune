@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`RAT_MAT`](../sig/RAT_MAT.md) |
 | Status | required |
-| Members | 29 |
+| Members | 38 |
 | Tests | not listed |
 | Source | [lib/math/linalg/rat\_mat.sml](../../../../../lib/math/linalg/rat_mat.sml) |
 
@@ -26,8 +26,11 @@ What each means is on [`RAT_MAT`](../sig/RAT_MAT.md); the types are this structu
 | val | [`add`](../sig/RAT_MAT.md#val-add) | `t * t -> t` |
 | val | [`charPoly`](../sig/RAT_MAT.md#val-charpoly) | `t -> RatPoly.t` |
 | val | [`clearDenom`](../sig/RAT_MAT.md#val-cleardenom) | `t -> IntMat.t * IntInf.int` |
+| val | [`colSpace`](../sig/RAT_MAT.md#val-colspace) | `t -> t` |
 | val | [`cols`](../sig/RAT_MAT.md#val-cols) | `t -> int` |
 | val | [`det`](../sig/RAT_MAT.md#val-det) | `t -> Rational.t` |
+| val | [`directSum`](../sig/RAT_MAT.md#val-directsum) | `t list -> t` |
+| val | [`echelonForm`](../sig/RAT_MAT.md#val-echelonform) | `t -> {echelon : t, pivots : int vector, rank : int, transform : t}` |
 | val | [`frobenius`](../sig/RAT_MAT.md#val-frobenius) | `t -> {basis : t, form : t, invariantFactors : RatPoly.t list}` |
 | val | [`fromIntMat`](../sig/RAT_MAT.md#val-fromintmat) | `IntMat.t -> t` |
 | val | [`fromRows`](../sig/RAT_MAT.md#val-fromrows) | `Rational.t vector vector -> t` |
@@ -39,13 +42,19 @@ What each means is on [`RAT_MAT`](../sig/RAT_MAT.md); the types are this structu
 | val | [`intersect`](../sig/RAT_MAT.md#val-intersect) | `t * t -> t` |
 | val | [`invOpt`](../sig/RAT_MAT.md#val-invopt) | `t -> t option` |
 | val | [`inverseImage`](../sig/RAT_MAT.md#val-inverseimage) | `t * t -> t option` |
+| val | [`jordanFormOpt`](../sig/RAT_MAT.md#val-jordanformopt) | `t -> {basis : t, blocks : (Rational.t * int) list, form : t} option` |
 | val | [`ker`](../sig/RAT_MAT.md#val-ker) | `t -> t` |
+| val | [`kronecker`](../sig/RAT_MAT.md#val-kronecker) | `t * t -> t` |
 | val | [`minPoly`](../sig/RAT_MAT.md#val-minpoly) | `t -> RatPoly.t` |
 | val | [`mul`](../sig/RAT_MAT.md#val-mul) | `t * t -> t` |
+| val | [`pfaffian`](../sig/RAT_MAT.md#val-pfaffian) | `t -> Rational.t` |
+| val | [`primaryRationalForm`](../sig/RAT_MAT.md#val-primaryrationalform) | `t -> {basis : t, elementaryDivisors : (RatPoly.t * int) list, form : t}` |
 | val | [`rank`](../sig/RAT_MAT.md#val-rank) | `t -> int` |
+| val | [`rightKer`](../sig/RAT_MAT.md#val-rightker) | `t -> t` |
 | val | [`rows`](../sig/RAT_MAT.md#val-rows) | `t -> int` |
 | val | [`scale`](../sig/RAT_MAT.md#val-scale) | `Rational.t * t -> t` |
 | val | [`solveOpt`](../sig/RAT_MAT.md#val-solveopt) | `t * t -> t option` |
+| val | [`solveRightOpt`](../sig/RAT_MAT.md#val-solverightopt) | `t * t -> t option` |
 | val | [`sub`](../sig/RAT_MAT.md#val-sub) | `t * int * int -> Rational.t` |
 | val | [`subMat`](../sig/RAT_MAT.md#val-submat) | `t * t -> t` |
 | val | [`supplement`](../sig/RAT_MAT.md#val-supplement) | `t -> t` |

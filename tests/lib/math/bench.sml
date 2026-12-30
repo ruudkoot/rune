@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/float stats/core math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari *)
+(* libraries: test/unit rational random math/algebra math/float stats/core math/realinf math/nt math/poly math/padic math/linalg math/nf math/ncalg math/csa math/curve math/modform math/lfun compat/pari *)
 (* M33 benchmark and fast smoke suite across all lib/math/* and lib/compat/pari
  * libraries (docs/plans/math/pari.md, M33):
  *
@@ -146,7 +146,7 @@ struct
         else z ((i * 3 + j * 5) mod 11 - 5))
       val h = IM.hnf m
       val u = Lattice.lll {delta = q (3, 4), removeDeps = false} m
-      val gram = IM.mul (IM.transpose u, u)
+      val gram = IM.mul (u, IM.transpose u)
       val minRes = Lattice.qfMinim {gram = gram, boundOpt = NONE, maxVecsOpt = SOME 16}
     in
       (IM.sub (h, 0, 0), #count minRes, #maxNorm minRes)

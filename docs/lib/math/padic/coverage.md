@@ -6,10 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`LOCAL_FIELD`](sig/LOCAL_FIELD.md) | 50 | 50 | 100% | 42 | 42 |
+| [`LOCAL_GAL_REP`](sig/LOCAL_GAL_REP.md) | 43 | 43 | 100% | 41 | 41 |
 | [`MATH_PADIC_REPL`](sig/MATH_PADIC_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`PADIC`](sig/PADIC.md) | 28 | 28 | 100% | 26 | 26 |
+| [`PADIC_EXT`](sig/PADIC_EXT.md) | 70 | 70 | 100% | 66 | 66 |
 | [`PADIC_POLY`](sig/PADIC_POLY.md) | 7 | 7 | 100% | 6 | 6 |
-| **all** | 43 | 43 | 100% | 37 | 37 |
+| [`SLOPE_RING`](sig/SLOPE_RING.md) | 44 | 44 | 100% | 39 | 39 |
+| **all** | 250 | 250 | 100% | 225 | 225 |
 
 ## Members a signature describes
 
@@ -18,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 43 members, of which 43 (100%) are described by a signature.
+7 structures have a page, with 250 members, of which 250 (100%) are described by a signature.
 
 ---
 

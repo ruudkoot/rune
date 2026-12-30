@@ -1,0 +1,45 @@
+(* Rational and algebraic function fields K(t_1, ..., t_n) and F = K(x)[y]/(f)
+   over finite fields, rationals, and general exact fields: partial fractions,
+   PGL_2 automorphisms, finite and infinite maximal orders via Round-2 / Montes,
+   integral bases, fractional ideals, differents, places, residue fields,
+   Hensel-lifted local power/Puiseux series embeddings, divisors, differentials,
+   residues, Cartier operator, Riemann-Roch spaces, global class groups,
+   function field CFT, Witt vectors, and Drinfeld modules
+   (docs/plans/math/magma/fields-local.md, P5.M0, P5.M4, P5.M5 & P5.M6). *)
+requires rational math/algebra math/nt math/poly math/linalg end
+exports (signature FUNFIELD_BUDGET, structure FunFieldBudget,
+         signature RAT_FUN_FIELD, structure RatFunField,
+         signature ALG_FUN_FIELD, structure AlgFunField,
+         signature FUN_ORDER, structure FunOrder,
+         signature PLACES, structure Places,
+         signature DIVISOR, structure Divisor,
+         signature RIEMANN_ROCH, structure RiemannRoch,
+         signature FUN_CLASS_GROUP, structure FunClassGroup,
+         signature FUN_CFT, structure FunCft,
+         signature WITT_RING, structure WittRing,
+         signature DRINFELD_MOD, structure DrinfeldMod)
+annotate "demand" in
+  funfield_budget_sig.sml
+  funfield_budget.sml
+  rat_fun_field_sig.sml
+  rat_fun_field.sml
+  funfield_core_internal.sml
+  alg_fun_field_sig.sml
+  alg_fun_field.sml
+  fun_order_sig.sml
+  fun_order.sml
+  places_sig.sml
+  places.sml
+  divisor_sig.sml
+  divisor.sml
+  riemann_roch_sig.sml
+  riemann_roch.sml
+  fun_class_group_sig.sml
+  fun_class_group.sml
+  witt_ring_sig.sml
+  witt_ring.sml
+  drinfeld_mod_sig.sml
+  drinfeld_mod.sml
+  fun_cft_sig.sml
+  fun_cft.sml
+end

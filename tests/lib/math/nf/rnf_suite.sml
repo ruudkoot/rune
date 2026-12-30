@@ -891,9 +891,9 @@ struct
       Expect.that ("cond-h2-some",
         case condH2 of
           SOME {modulus = (m, _), normSubgroup} =>
-            Ideal.norm (k5, m) = R.fromInt 1 andalso #index normSubgroup = z 2
+            Ideal.norm (k5, m) = R.fromInt 1 andalso #index normSubgroup = SOME (z 2)
         | NONE => false);
-      Expect.that ("ng-h2-idx2", #index ngH2 = z 2);
+      Expect.that ("ng-h2-idx2", #index ngH2 = SOME (z 2));
 
       Expect.that ("kum23-deg", PolyCtx.degree kumPoly23 = 3);
       Expect.that ("kum23-disc1", #1 (Rnf.disc (k23, kumPoly23)) = Ideal.fromInt (k23, z 1));
@@ -902,16 +902,16 @@ struct
       Expect.that ("kum23-cond",
         case condKum23 of
           SOME {modulus = (m, _), normSubgroup} =>
-            Ideal.norm (k23, m) = R.fromInt 1 andalso #index normSubgroup = z 3
+            Ideal.norm (k23, m) = R.fromInt 1 andalso #index normSubgroup = SOME (z 3)
         | NONE => false);
-      Expect.that ("ng-h23-idx3", #index ngH23 = z 3);
+      Expect.that ("ng-h23-idx3", #index ngH23 = SOME (z 3));
 
       Expect.that ("kum10-deg", PolyCtx.degree kumPoly10 = 2);
       Expect.that ("kum10-disc1", #1 (Rnf.disc (k10, kumPoly10)) = Ideal.fromInt (k10, z 1));
       Expect.that ("kum10-cond",
         case condKum10 of
           SOME {modulus = (m, _), normSubgroup} =>
-            Ideal.norm (k10, m) = R.fromInt 1 andalso #index normSubgroup = z 2
+            Ideal.norm (k10, m) = R.fromInt 1 andalso #index normSubgroup = SOME (z 2)
         | NONE => false);
 
       Expect.that ("cond-cyc3-roundtrip",
@@ -950,21 +950,21 @@ struct
       Expect.that ("lllgram-t2-dims", pmDims pmLllT2 = (2, 2, 2));
       Expect.that ("lllgram-id-dims", pmDims pmLllId = (2, 2, 2));
 
-      Expect.that ("ng-q-m3-idx2", #index ngQm3 = z 2);
+      Expect.that ("ng-q-m3-idx2", #index ngQm3 = SOME (z 2));
       Expect.that ("cond-q-m3",
         case condQm3 of
           SOME {modulus = (m, mask), normSubgroup} =>
             m = Ideal.fromInt (kQ, z 3) andalso
             vecToList mask = [true] andalso
-            #index normSubgroup = z 2
+            #index normSubgroup = SOME (z 2)
         | NONE => false);
-      Expect.that ("ng-q-5-idx2", #index ngQ5 = z 2);
+      Expect.that ("ng-q-5-idx2", #index ngQ5 = SOME (z 2));
       Expect.that ("cond-q-5",
         case condQ5 of
           SOME {modulus = (m, mask), normSubgroup} =>
             m = Ideal.fromInt (kQ, z 5) andalso
             vecToList mask = [false] andalso
-            #index normSubgroup = z 2
+            #index normSubgroup = SOME (z 2)
         | NONE => false);
       Expect.that ("kum7-deg3", PolyCtx.degree kum7 = 3);
       Expect.that ("kum7-integral", List.all isIntegralElt (vecToList kum7));
@@ -994,8 +994,8 @@ struct
       }
       val badMod : Ideal.modulus = (id1, Vector.fromList [false])
       val trivialSubg : AbelianGroup.subgroup = {
-        index = z 1,
-        hnfCols = Vector.fromList [Vector.fromList [z 1]]
+        index = SOME (z 1),
+        hnfRows = Vector.fromList [Vector.fromList [z 1]]
       }
     in
       expectAnyMathError ("err-init-deg0", [MathError.Domain, MathError.NotIrreducible],
@@ -1101,7 +1101,7 @@ struct
           SOME {modulus = (m, mask), normSubgroup} =>
             m = Ideal.fromInt (kQ, z 5) andalso
             vecToList mask = [false] andalso
-            #index normSubgroup = z 2
+            #index normSubgroup = SOME (z 2)
         | NONE => false);
 
       Expect.that ("audit-isNorm-split-cancel-is-norm",

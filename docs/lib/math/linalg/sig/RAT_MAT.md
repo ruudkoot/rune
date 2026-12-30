@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 29 of 29 entries documented |
+| Documentation | 38 of 38 entries documented |
 | Tests | not listed |
 | Source | [lib/math/linalg/rat\_mat\_sig.sml](../../../../../lib/math/linalg/rat_mat_sig.sml) |
 
@@ -21,19 +21,22 @@ structure RatMat :> RAT_MAT
 | --- | --- | --- |
 | [`RatMat`](../str/RatMat.md) |  | [lib/math/linalg/rat\_mat.sml](../../../../../lib/math/linalg/rat_mat.sml) |
 
-Exact dense rational linear algebra over `Q`: Gaussian elimination, kernel,
-image, inverse image, intersection, basis supplement, Hilbert matrices,
-Frobenius and Hessenberg normal forms, and exact linear solves.
+Exact dense rational linear algebra over `Q` following Rune's global Magma/GAP
+row-vector convention: RREF with transform (`transform * A = echelon`), left
+kernel (`{v : v * A = 0}`), row space ([`image`](#val-image)), left linear solves
+(`X * A = B`), Jordan/Frobenius/PrimaryRational/Hessenberg normal forms,
+Kronecker/direct-sum/Pfaffian, and explicit right-action helpers.
 
-**Equivalents** PARI/GP `matsolve`, `matinverseimage`, `matker`, `matimage`,
-`matimagecompl`, `matintersect`, `matsupplement`, `mathilbert`,
-`matfrobenius`, `mathess`, `matreduce`, `charpoly`, `minpoly`; FLINT
-`fmpq_mat.h`; SageMath `MatrixSpace(QQ)`.
+**Equivalents** Magma `EchelonForm`, `Kernel`, `Image`, `Solution`,
+`FrobeniusForm`, `JordanForm`, `PrimaryRationalForm`, `Pfaffian`;
+PARI/GP `matsolve`, `matker`, `matimage`, `matfrobenius`, `mathess`;
+FLINT `fmpq_mat.h`; SageMath `MatrixSpace(QQ)`.
 
 ## Contents
 
 [Construction and inspection](#construction-and-inspection) &middot;
-[Exact arithmetic and subspaces](#exact-arithmetic-and-subspaces)
+[Exact arithmetic, RREF, and row-vector subspaces](#exact-arithmetic-rref-and-row-vector-subspaces) &middot;
+[Normal forms](#normal-forms)
 
 ## Interface
 
@@ -51,16 +54,23 @@ sig
   val <a href="#val-sub">sub</a> : t * int * int -&gt; Rational.t
   val <a href="#val-torows">toRows</a> : t -&gt; Rational.t vector vector
   val <a href="#val-transpose">transpose</a> : t -&gt; t
+  val <a href="#val-directsum">directSum</a> : t list -&gt; t
+  val <a href="#val-kronecker">kronecker</a> : t * t -&gt; t
   val <a href="#val-add">add</a> : t * t -&gt; t
   val <a href="#val-submat">subMat</a> : t * t -&gt; t
   val <a href="#val-mul">mul</a> : t * t -&gt; t
   val <a href="#val-scale">scale</a> : Rational.t * t -&gt; t
   val <a href="#val-det">det</a> : t -&gt; Rational.t
+  val <a href="#val-pfaffian">pfaffian</a> : t -&gt; Rational.t
   val <a href="#val-invopt">invOpt</a> : t -&gt; t option
+  val <a href="#val-echelonform">echelonForm</a> : t -&gt; {<a href="#fld-echelonform.echelon">echelon</a> : t, <a href="#fld-echelonform.transform">transform</a> : t, <a href="#fld-echelonform.pivots">pivots</a> : int vector, <a href="#fld-echelonform.rank">rank</a> : int}
   val <a href="#val-solveopt">solveOpt</a> : t * t -&gt; t option
+  val <a href="#val-solverightopt">solveRightOpt</a> : t * t -&gt; t option
   val <a href="#val-inverseimage">inverseImage</a> : t * t -&gt; t option
   val <a href="#val-ker">ker</a> : t -&gt; t
+  val <a href="#val-rightker">rightKer</a> : t -&gt; t
   val <a href="#val-image">image</a> : t -&gt; t
+  val <a href="#val-colspace">colSpace</a> : t -&gt; t
   val <a href="#val-imagecompl">imageCompl</a> : t -&gt; int vector
   val <a href="#val-intersect">intersect</a> : t * t -&gt; t
   val <a href="#val-supplement">supplement</a> : t -&gt; t
@@ -68,6 +78,8 @@ sig
   val <a href="#val-charpoly">charPoly</a> : t -&gt; RatPoly.t
   val <a href="#val-minpoly">minPoly</a> : t -&gt; RatPoly.t
   val <a href="#val-frobenius">frobenius</a> : t -&gt; {<a href="#fld-frobenius.form">form</a> : t, <a href="#fld-frobenius.basis">basis</a> : t, <a href="#fld-frobenius.invariantfactors">invariantFactors</a> : RatPoly.t list}
+  val <a href="#val-primaryrationalform">primaryRationalForm</a> : t -&gt; {<a href="#fld-primaryrationalform.form">form</a> : t, <a href="#fld-primaryrationalform.basis">basis</a> : t, <a href="#fld-primaryrationalform.elementarydivisors">elementaryDivisors</a> : (RatPoly.t * int) list}
+  val <a href="#val-jordanformopt">jordanFormOpt</a> : t -&gt; {<a href="#fld-jordanformopt.form">form</a> : t, <a href="#fld-jordanformopt.basis">basis</a> : t, <a href="#fld-jordanformopt.blocks">blocks</a> : (Rational.t * int) list} option
   val <a href="#val-hessenberg">hessenberg</a> : t -&gt; t
 end
 </pre>
@@ -78,7 +90,7 @@ end
 eqtype t
 ```
 
-Immutable exact `m`\-by-`n` rational matrix stored row-major.
+Immutable exact `m`\-by-`n` rational matrix stored row-major (0-based indexing).
 
 ## Construction and inspection
 
@@ -164,7 +176,23 @@ val transpose : t -> t
 
 `transpose m` returns `m^T`.
 
-## Exact arithmetic and subspaces
+### <a name="val-directsum"></a>`directSum`
+
+```sml
+val directSum : t list -> t
+```
+
+`directSum mats` forms the block-diagonal direct sum of `mats`.
+
+### <a name="val-kronecker"></a>`kronecker`
+
+```sml
+val kronecker : t * t -> t
+```
+
+`kronecker (a, b)` computes the Kronecker tensor product `a (x) b`.
+
+## Exact arithmetic, RREF, and row-vector subspaces
 
 ### <a name="val-add"></a>`add`
 
@@ -206,6 +234,16 @@ val det : t -> Rational.t
 
 `det a` computes exact `det(a)` in `Q`.
 
+### <a name="val-pfaffian"></a>`pfaffian`
+
+```sml
+val pfaffian : t -> Rational.t
+```
+
+`pfaffian a` computes the exact Pfaffian of skew-symmetric square rational matrix `a`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `a` is not skew-symmetric.
+
 ### <a name="val-invopt"></a>`invOpt`
 
 ```sml
@@ -214,15 +252,42 @@ val invOpt : t -> t option
 
 `invOpt a` computes exact `a^(-1)` in `Q`, or `NONE` if singular.
 
+### <a name="val-echelonform"></a>`echelonForm`
+
+```sml
+val echelonForm : t -> {echelon : t, transform : t, pivots : int vector, rank : int}
+```
+
+`echelonForm a` computes reduced row echelon form `{echelon, transform, pivots, rank}` with `transform * a = echelon`.
+
+**Equivalents** Magma `EchelonForm`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-echelonform.echelon"></a>`echelon` | `t` |  |
+| <a name="fld-echelonform.transform"></a>`transform` | `t` |  |
+| <a name="fld-echelonform.pivots"></a>`pivots` | `int vector` |  |
+| <a name="fld-echelonform.rank"></a>`rank` | `int` |  |
+
 ### <a name="val-solveopt"></a>`solveOpt`
 
 ```sml
 val solveOpt : t * t -> t option
 ```
 
-`solveOpt (a, b)` solves `a * X = b` for nonsingular square `a`, or `NONE` if singular.
+`solveOpt (a, b)` solves `X * a = b` (Magma left-solution convention) for nonsingular square `a`, or `NONE`.
 
-**Equivalents** PARI/GP `matsolve`; FLINT `fmpq_mat_solve_dixon`.
+**Equivalents** Magma `Solution`.
+
+### <a name="val-solverightopt"></a>`solveRightOpt`
+
+```sml
+val solveRightOpt : t * t -> t option
+```
+
+`solveRightOpt (a, b)` solves `a * X = b` for nonsingular square `a`, or `NONE` (explicit PARI helper).
+
+**Equivalents** PARI/GP `matsolve`.
 
 ### <a name="val-inverseimage"></a>`inverseImage`
 
@@ -230,9 +295,9 @@ val solveOpt : t * t -> t option
 val inverseImage : t * t -> t option
 ```
 
-`inverseImage (a, b)` finds one `X` with `a * X = b` for arbitrary rectangular `a`, or `NONE` if inconsistent.
+`inverseImage (a, b)` finds one `X` with `X * a = b` for arbitrary rectangular `a`, or `NONE` if inconsistent.
 
-**Equivalents** PARI/GP `matinverseimage`.
+**Equivalents** Magma `Solution`.
 
 ### <a name="val-ker"></a>`ker`
 
@@ -240,7 +305,17 @@ val inverseImage : t * t -> t option
 val ker : t -> t
 ```
 
-`ker a` returns a matrix whose columns form a basis of `ker(a)`.
+`ker a` returns a matrix whose rows form a basis of the left kernel `{v : v * a = 0}`.
+
+**Equivalents** Magma `Kernel`, `NullspaceMatrix`.
+
+### <a name="val-rightker"></a>`rightKer`
+
+```sml
+val rightKer : t -> t
+```
+
+`rightKer a` returns a matrix whose columns form a basis of the right kernel `{x : a * x = 0}` (explicit PARI helper).
 
 **Equivalents** PARI/GP `matker`.
 
@@ -250,7 +325,17 @@ val ker : t -> t
 val image : t -> t
 ```
 
-`image a` returns a matrix whose columns form a basis of `im(a)`.
+`image a` returns a matrix whose rows form a basis of the row space `im(v |-> v * a)`.
+
+**Equivalents** Magma `Image`, `RowSpace`.
+
+### <a name="val-colspace"></a>`colSpace`
+
+```sml
+val colSpace : t -> t
+```
+
+`colSpace a` returns a matrix whose columns form a basis of the column space `im(x |-> a * x)` (explicit PARI helper).
 
 **Equivalents** PARI/GP `matimage`.
 
@@ -260,9 +345,7 @@ val image : t -> t
 val imageCompl : t -> int vector
 ```
 
-`imageCompl a` returns the column indices of a basis of a complement of `im(a)`.
-
-**Equivalents** PARI/GP `matimagecompl`.
+`imageCompl a` returns the pivot-complement indices for a complement of the row space of `a`.
 
 ### <a name="val-intersect"></a>`intersect`
 
@@ -270,9 +353,9 @@ val imageCompl : t -> int vector
 val intersect : t * t -> t
 ```
 
-`intersect (a, b)` returns a basis of `im(a) cap im(b)`.
+`intersect (a, b)` returns a row basis of `rowSpace(a) cap rowSpace(b)`.
 
-**Equivalents** PARI/GP `matintersect`.
+**Equivalents** Magma `meet` on subspaces; PARI/GP `matintersect` (on rows).
 
 ### <a name="val-supplement"></a>`supplement`
 
@@ -280,9 +363,7 @@ val intersect : t * t -> t
 val supplement : t -> t
 ```
 
-`supplement a` extends linearly independent columns of `a` to an invertible square matrix.
-
-**Equivalents** PARI/GP `matsupplement`.
+`supplement a` extends linearly independent rows of `a` to an invertible square matrix.
 
 ### <a name="val-rank"></a>`rank`
 
@@ -291,6 +372,8 @@ val rank : t -> int
 ```
 
 `rank a` returns `rank(a)`.
+
+## Normal forms
 
 ### <a name="val-charpoly"></a>`charPoly`
 
@@ -314,15 +397,47 @@ val minPoly : t -> RatPoly.t
 val frobenius : t -> {form : t, basis : t, invariantFactors : RatPoly.t list}
 ```
 
-`frobenius a` returns `{form, basis, blocks}` giving the rational canonical (Frobenius) normal form of `a`.
+`frobenius a` returns `{form, basis, invariantFactors}` with `basis * a * basis^-1 = form` (rational canonical form).
 
-**Equivalents** PARI/GP `matfrobenius`.
+**Equivalents** Magma `FrobeniusForm`; PARI/GP `matfrobenius`.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-frobenius.form"></a>`form` | `t` |  |
 | <a name="fld-frobenius.basis"></a>`basis` | `t` |  |
 | <a name="fld-frobenius.invariantfactors"></a>`invariantFactors` | `RatPoly.t list` |  |
+
+### <a name="val-primaryrationalform"></a>`primaryRationalForm`
+
+```sml
+val primaryRationalForm : t -> {form : t, basis : t, elementaryDivisors : (RatPoly.t * int) list}
+```
+
+`primaryRationalForm a` returns the primary rational (Weierstrass) canonical form `{form, basis, elementaryDivisors}` over `Q`.
+
+**Equivalents** Magma `PrimaryRationalForm`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-primaryrationalform.form"></a>`form` | `t` |  |
+| <a name="fld-primaryrationalform.basis"></a>`basis` | `t` |  |
+| <a name="fld-primaryrationalform.elementarydivisors"></a>`elementaryDivisors` | `(RatPoly.t * int) list` |  |
+
+### <a name="val-jordanformopt"></a>`jordanFormOpt`
+
+```sml
+val jordanFormOpt : t -> {form : t, basis : t, blocks : (Rational.t * int) list} option
+```
+
+`jordanFormOpt a` returns `SOME {form, basis, blocks}` if all eigenvalues of `a` lie in `Q`, else `NONE`.
+
+**Equivalents** Magma `JordanForm`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-jordanformopt.form"></a>`form` | `t` |  |
+| <a name="fld-jordanformopt.basis"></a>`basis` | `t` |  |
+| <a name="fld-jordanformopt.blocks"></a>`blocks` | `(Rational.t * int) list` |  |
 
 ### <a name="val-hessenberg"></a>`hessenberg`
 

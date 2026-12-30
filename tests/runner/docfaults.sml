@@ -279,10 +279,24 @@ struct
                     "requires collections compat/pari end\n", ["docs-compat-isolation"])
         val () = attempt ("compat-isolation-libraries", "lib/synthetic_compat_test/sub.build",
                     "libraries compat end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-cross-vendor-magma-pari", "lib/compat/magma/library.build",
+                    "requires compat/pari end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-cross-vendor-pari-magma", "lib/compat/pari/plot/library.build",
+                    "requires compat/magma/group end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-cross-vendor-sub-libraries", "lib/compat/magma/group/library.build",
+                    "libraries compat/pari end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-vendor-bare-compat", "lib/compat/magma/library.build",
+                    "requires compat end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-vendor-prefix-collision", "lib/compat/magma/library.build",
+                    "requires compat/magma2 end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-no-vendor-dir", "lib/compat/library.build",
+                    "requires compat/pari end\n", ["docs-compat-isolation"])
         val () =
           let val dir = base ^ "/compat-isolation-ok"
               val () = copyRoot dir
               val () = override dir "lib/compat/pari/plot/library.build" "requires compat/pari end\n"
+              val () = override dir "lib/compat/magma/group/library.build" "requires compat/magma end\n"
+              val () = override dir "lib/compat/magma/library.build" "requires compat/magma/group end\n"
               val () = override dir "lib/synthetic_ok/library.build" "requires foo/compat end\n"
               val () = mkdirs (dir ^ "/work")
               val status = Children.exec {addressSpace = SOME (1024 * 1024 * 1024), cpuTime = SOME 600,

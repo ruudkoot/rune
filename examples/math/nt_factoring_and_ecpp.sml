@@ -544,8 +544,8 @@ struct
       print ("  ECPP verified: p64(primo=" ^ Int.toString primo64 ^ "B)"
              ^ " p128(primo=" ^ Int.toString primo128 ^ "B)"
              ^ " p200(primo=" ^ Int.toString primo200 ^ "B,json=" ^ Int.toString json200 ^ "B)\n");
-      print ("  Conrey (Z/105Z)^*: cyc=["
-             ^ String.concatWith "," (List.map Z.toString (AG.cyc ab105))
+      print ("  Conrey (Z/105Z)^*: inv=["
+             ^ String.concatWith "," (List.map Z.toString (AG.invariants ab105))
              ^ "] cond(chi_2)=" ^ Z.toString cond105
              ^ " ord=" ^ Z.toString ord105 ^ "\n");
       print ("  Gauss sum mod 23: |tau_1(chi_5)|^2 = "

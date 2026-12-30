@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA	signature			required	declared	lib/compat/magma/magma_sig.sml
+MAGMA_VAL	signature			required	declared	lib/compat/magma/magma_val_sig.sml
+Magma	structure	MAGMA		required	claimed	lib/compat/magma/magma.sml
+MagmaVal	structure	MAGMA_VAL		required	claimed	lib/compat/magma/magma_val.sml

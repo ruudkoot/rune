@@ -537,7 +537,7 @@ struct
       val n = r1 + 2 * r2
       val nu = r1 + r2 - 1
       val ns = Vector.length sAlphas
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
+      val bidCyc = AbelianGroup.invariants (Ideal.bidGroup bid)
       val nc = List.length bidCyc
       val nm = ns + nc + (r1 + r2) + r2
       val pWork = Int.max (prec, 128) + 64
@@ -903,7 +903,7 @@ struct
                   else
                     let
                       val matC = IntMat.fromCols (Vector.fromList intCols)
-                      val hC = IntMat.hnf matC
+                      val hC = IntMat.colHnf matC
                       val rk = IntMat.cols hC
                     in
                       List.tabulate (rk, fn j =>
@@ -940,7 +940,7 @@ struct
       val fFacs = Ideal.factor (nf, fIdl)
       val bid = Ideal.star (nf, modl)
       val {group = clGrp, gens = clGens} = Bnf.classGroup baseBnf
-      val clCyc = AbelianGroup.cyc clGrp
+      val clCyc = AbelianGroup.invariants clGrp
       val ns = List.length clGens
       val sPairs = List.tabulate (ns, fn i =>
         let
@@ -964,7 +964,7 @@ struct
       val (u0, mInv, torsRatInv, ntors, nfree, cycTors, uSnf, uiSnf) =
         buildMatrices (pWork, nf, bid, sAlphas, clCyc, fus, tuOrder, tuGen, NONE, 0)
       val (nalg, algFreeBasis) =
-        computeCmAlgBasis (pWork, nf, mInv, ns, List.length (AbelianGroup.cyc (Ideal.bidGroup bid)),
+        computeCmAlgBasis (pWork, nf, mInv, ns, List.length (AbelianGroup.invariants (Ideal.bidGroup bid)),
                            ntors, nfree, u0)
       val fullCyc = cycTors @ List.tabulate (nfree, fn _ => zeroI)
     in
@@ -1058,7 +1058,7 @@ struct
         case #generator (Bnf.isPrincipal (#bnf gc, quotIdl)) of
           SOME a => a
         | NONE => MathError.raiseError (MathError.Domain, "GChar.log", "quotient ideal is not principal")
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup (#bid gc))
+      val bidCyc = AbelianGroup.invariants (Ideal.bidGroup (#bid gc))
       val zm = if List.null bidCyc then [] else Ideal.log (nf, alpha, #bid gc)
       val arch = nfEmbedLog (pWork, nf, alpha)
       val normIdl = Ideal.norm (nf, idl)
@@ -1090,7 +1090,7 @@ struct
       val ntors = #ntors gc
       val nfree = #nfree gc
       val ns = Vector.length (#sPrimes gc)
-      val nc = List.length (AbelianGroup.cyc (Ideal.bidGroup (#bid gc)))
+      val nc = List.length (AbelianGroup.invariants (Ideal.bidGroup (#bid gc)))
       val n0 = ns + nc
       val () =
         if List.length (#coords c) <> ntors + nfree then
@@ -1188,7 +1188,7 @@ struct
       val nfree = #nfree gc
       val coordsVec = Vector.fromList (#coords c)
       val bid = #bid gc
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
+      val bidCyc = AbelianGroup.invariants (Ideal.bidGroup bid)
       val nc = List.length bidCyc
       val n0 = ns + nc
       val () =
@@ -1396,7 +1396,7 @@ struct
                 "infinity weights p + q must be constant")
             else ()) pairs
           val pWork = Int.max (#prec gc, 128) + 64
-          val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.cyc (Ideal.bidGroup (#bid gc)))
+          val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.invariants (Ideal.bidGroup (#bid gc)))
           val lEnd = n0 + r2
           val kReq = Vector.tabulate (r2, fn i =>
             let val (pi, qi) = Vector.sub (pairs, i) in qi - pi end)
@@ -1471,7 +1471,7 @@ struct
           else
             let
               val w = Rational.num sDoubled
-              val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.cyc (Ideal.bidGroup (#bid gc)))
+              val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.invariants (Ideal.bidGroup (#bid gc)))
               val lStart = n0
               val lEnd = n0 + r2
               (* Check phi entries are all zero *)
@@ -1568,7 +1568,7 @@ struct
             val (dl, sBall) = dualLogParts (pWork, gc, c)
             val ns = Vector.length (#sPrimes gc)
             val bid = #bid gc
-            val nc = List.length (AbelianGroup.cyc (Ideal.bidGroup bid))
+            val nc = List.length (AbelianGroup.invariants (Ideal.bidGroup bid))
             fun unitChar (uInt : Nf.elt) : ComplexBall.t =
               let
                 val uLift = Ideal.chinese (nf, (pr, e, uInt) :: otherCongs, SOME archOnes)

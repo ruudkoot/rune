@@ -1,12 +1,12 @@
 # signature CS_ALG
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; **CS_ALG**
+[Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; **CS_ALG**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 61 of 61 entries documented |
+| Documentation | 62 of 62 entries documented |
 | Tests | not listed |
 | Source | [lib/math/csa/cs\_alg\_sig.sml](../../../../../lib/math/csa/cs_alg_sig.sml) |
 
@@ -45,7 +45,8 @@ order/lattice arithmetic (`alglat*`).
 [Structure invariants, bases, and conversions](#structure-invariants-bases-and-conversions) &middot;
 [Element arithmetic, norms, traces, and characteristic polynomials](#element-arithmetic-norms-traces-and-characteristic-polynomials) &middot;
 [Hasse invariants, splitting, Skolem-Noether, Eichler orders, and \`modpr\`](#hasse-invariants-splitting-skolem-noether-eichler-orders-and-modpr) &middot;
-[Lattice and order arithmetic (\`alglat\*\`)](#lattice-and-order-arithmetic-alglat)
+[Lattice and order arithmetic (\`alglat\*\`)](#lattice-and-order-arithmetic-alglat) &middot;
+[Relative quaternion hook for \`AssocAlg\`](#relative-quaternion-hook-for-assocalg)
 
 ## Interface
 
@@ -115,6 +116,7 @@ sig
   val <a href="#val-latsubset">latSubset</a> : t * lattice * lattice -&gt; IntInf.int option
   val <a href="#val-latlefttransporter">latLeftTransporter</a> : t * lattice * lattice -&gt; lattice
   val <a href="#val-latrighttransporter">latRightTransporter</a> : t * lattice * lattice -&gt; lattice
+  val <a href="#val-relquathook">relQuatHook</a> : AssocAlg.rel_quat_hook
 end
 </pre>
 
@@ -753,6 +755,18 @@ val latRightTransporter : t * lattice * lattice -> lattice
 `latRightTransporter (a, l1, l2)` computes `{x in A : l2 * x <= l1}` (right order when `l1 = l2`).
 
 **Equivalents** PARI/GP `alglatrighttransporter`.
+
+## Relative quaternion hook for \`AssocAlg\`
+
+### <a name="val-relquathook"></a>`relQuatHook`
+
+```sml
+val relQuatHook : AssocAlg.rel_quat_hook
+```
+
+Pure number-field hook for [`AssocAlg.isDivisionWithHook`](../../ncalg/sig/ASSOC_ALG.md#val-isdivisionwithhook) and [`AssocAlg.isIsomWithHook`](../../ncalg/sig/ASSOC_ALG.md#val-isisomwithhook) on relative quaternion algebras.
+
+Handles algebras with number-field center (`dim Z > 1`, `d = 4 * dim Z`).
 
 ---
 

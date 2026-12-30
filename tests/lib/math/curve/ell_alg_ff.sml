@@ -692,9 +692,9 @@ struct
         ("66c1_Z10",    (1, 0, 0, ~45, 81),     10, [z 10]),
         ("90c3_Z12",    (1, ~1, 1, ~122, 1721), 12, [z 12]),
         ("Z2xZ2",       (0, ~17, 0, 16, 0),     4,  [z 2, z 2]),
-        ("15a1_Z2xZ4",  (1, 1, 1, ~10, ~10),    8,  [z 4, z 2]),
-        ("30a2_Z2xZ6",  (1, 0, 1, ~19, 26),     12, [z 6, z 2]),
-        ("Z2xZ8",       (1, 0, 0, ~1070, 7812), 16, [z 8, z 2])
+        ("15a1_Z2xZ4",  (1, 1, 1, ~10, ~10),    8,  [z 2, z 4]),
+        ("30a2_Z2xZ6",  (1, 0, 1, ~19, 26),     12, [z 2, z 6]),
+        ("Z2xZ8",       (1, 0, 0, ~1070, 7812), 16, [z 2, z 8])
       ]
       (* Z8 with rational coeff: [-1/2, -3, -3, 0, 0] *)
       val eZ8 = Ell.initQ {model = modelQRats (q (~1, 2), R.fromInt ~3, R.fromInt ~3, R.zero, R.zero), prec = 128}
@@ -768,7 +768,7 @@ struct
           val gens = #gens tr
         in
           Expect.eq IntInf.toString (lbl ^ ".order", z expOrd, fn () => AbelianGroup.order grp);
-          Expect.that (lbl ^ ".cyc", AbelianGroup.cyc grp = expCyc);
+          Expect.that (lbl ^ ".invariants", AbelianGroup.invariants grp = expCyc);
           Expect.eq Int.toString (lbl ^ ".gens.len", List.length expCyc, fn () => List.length gens);
           ListPair.app (fn (g, d) =>
             (Expect.that (lbl ^ ".gen on curve", Ell.isOnCurveCtx ratCtx (w, g));
@@ -778,7 +778,7 @@ struct
         end) torsCases;
 
       Expect.eq IntInf.toString ("Z8.order", z 8, fn () => AbelianGroup.order (#group trZ8));
-      Expect.that ("Z8.cyc", AbelianGroup.cyc (#group trZ8) = [z 8]);
+      Expect.that ("Z8.invariants", AbelianGroup.invariants (#group trZ8) = [z 8]);
 
       (* ordinateQ and orderQ on infinite order point *)
       Expect.that ("ordinateQ(11a1, 5) has {5, -6}",
@@ -963,14 +963,14 @@ struct
       val tQQ = Ell.tatePairingFf (e31, wpQ, wpQ, z 3)
 
       (* logFf test over F_p, F_{3^4}, F_{2^5} *)
-      val logBase34 = hd gens34
+      val logBase34 = List.nth (gens34, 1)
       val logTarget34 = Ell.mulCtx ctx34 (w34, logBase34, z 17)
       val logRes34 = Ell.logFf (seaHookFallback, e34, logTarget34, logBase34, NONE)
       val logBase25 = hd (#gens grp25)
       val logTarget25 = Ell.mulCtx ctx25 (w25, logBase25, z 19)
       val logRes25 = Ell.logFf (seaHookFallback, e25, logTarget25, logBase25, SOME card25)
-      val logBase31 = List.nth (#gens grp31, 0)
-      val logNonMember31 = List.nth (#gens grp31, 1)
+      val logBase31 = List.nth (#gens grp31, 1)
+      val logNonMember31 = List.nth (#gens grp31, 0)
 
       (* Supersingular tests *)
       val f7 = FF.init (z 7, 1)
@@ -1026,18 +1026,18 @@ struct
 
       (* F_{3^4} *)
       Expect.eq IntInf.toString ("card(E/F_3^4)", z 72, fn () => card34);
-      Expect.that ("group(E/F_3^4).cyc = [36, 2]", AbelianGroup.cyc (#group grp34) = [z 36, z 2]);
+      Expect.that ("group(E/F_3^4).invariants = [2, 36]", AbelianGroup.invariants (#group grp34) = [z 2, z 36]);
       Expect.that ("onCurve pt34", Ell.isOnCurveCtx ctx34 (w34, pt34));
       Expect.that ("(#E)*pt34 = Inf", ptEq ctx34 (Ell.mulCtx ctx34 (w34, pt34, card34), Ell.Inf));
 
       (* F_{2^5} *)
       Expect.eq IntInf.toString ("card(E/F_2^5)", z 30, fn () => card25);
-      Expect.that ("group(E/F_2^5).cyc = [30]", AbelianGroup.cyc (#group grp25) = [z 30]);
+      Expect.that ("group(E/F_2^5).invariants = [30]", AbelianGroup.invariants (#group grp25) = [z 30]);
       Expect.that ("ss(E/F_2^5) = false", not (Ell.isSupersingularFf e25));
 
       (* F_{2^8} *)
       Expect.eq IntInf.toString ("card(E/F_2^8)", z 288, fn () => card28);
-      Expect.that ("group(E/F_2^8).cyc = [96, 3]", AbelianGroup.cyc (#group grp28) = [z 96, z 3]);
+      Expect.that ("group(E/F_2^8).invariants = [3, 96]", AbelianGroup.invariants (#group grp28) = [z 3, z 96]);
       let
         val pt28 = findAffinePointFf (f28, w28)
       in
@@ -1046,7 +1046,7 @@ struct
       end;
 
       (* F_31 group & Tate pairing *)
-      Expect.that ("group(E/F_31).cyc = [12, 3]", AbelianGroup.cyc (#group grp31) = [z 12, z 3]);
+      Expect.that ("group(E/F_31).invariants = [3, 12]", AbelianGroup.invariants (#group grp31) = [z 3, z 12]);
       Expect.that ("tate^3 = 1", FF.pow (f31, tPQ, z 3) = FF.one f31);
       Expect.that ("tate non-degenerate", not (tPQ = FF.one f31));
       Expect.that ("tate bilinear left", t2PQ = FF.mul (f31, tPQ, tPQ));
@@ -1240,7 +1240,7 @@ struct
     in
       (* E / Q(i) *)
       Expect.eq IntInf.toString ("E/Q(i) tors order", z 8, fn () => AbelianGroup.order (#group trI));
-      Expect.that ("E/Q(i) tors cyc = [4, 2]", AbelianGroup.cyc (#group trI) = [z 4, z 2]);
+      Expect.that ("E/Q(i) tors invariants = [2, 4]", AbelianGroup.invariants (#group trI) = [z 2, z 4]);
       Expect.that ("E/Q(i) tors gens non-Inf and on curve",
         List.length (#gens trI) = 2 andalso
         List.all (fn g => not (ptEq ctxI (g, Ell.Inf)) andalso Ell.isOnCurveCtx ctxI (wI, g)) (#gens trI));
@@ -1269,7 +1269,7 @@ struct
 
       (* 15a1 / Q(sqrt(5)) *)
       Expect.eq IntInf.toString ("15a1/Q(sqrt(5)) tors order", z 16, fn () => AbelianGroup.order (#group tr15_K5));
-      Expect.that ("15a1/Q(sqrt(5)) tors cyc = [8, 2]", AbelianGroup.cyc (#group tr15_K5) = [z 8, z 2]);
+      Expect.that ("15a1/Q(sqrt(5)) tors invariants = [2, 8]", AbelianGroup.invariants (#group tr15_K5) = [z 2, z 8]);
       Expect.that ("15a1/Q(sqrt(5)) tors gens non-Inf and on curve",
         List.length (#gens tr15_K5) = 2 andalso
         List.all (fn g => not (ptEq ctx5 (g, Ell.Inf)) andalso Ell.isOnCurveCtx ctx5 (w15_K5, g)) (#gens tr15_K5));
@@ -1283,7 +1283,7 @@ struct
 
       (* 11a1 / Q(sqrt(5)) *)
       Expect.eq IntInf.toString ("11a1/Q(sqrt(5)) tors order", z 5, fn () => AbelianGroup.order (#group trK5));
-      Expect.that ("11a1/Q(sqrt(5)) tors cyc = [5]", AbelianGroup.cyc (#group trK5) = [z 5]);
+      Expect.that ("11a1/Q(sqrt(5)) tors invariants = [5]", AbelianGroup.invariants (#group trK5) = [z 5]);
       Expect.eq R.toString ("11a1/Q(sqrt(5)) conductor norm", R.fromInt 121, fn () => Ideal.norm (k5, #conductor grK5));
       Expect.eq IntInf.toString ("11a1/Q(sqrt(5)) tamagawaProd", z 25, fn () => #tamagawaProd grK5);
       Expect.eq Int.toString ("11a1/Q(sqrt(5)) two primes above 11", 2, fn () => List.length prs11);
@@ -1512,7 +1512,7 @@ struct
 
       (* Check Z/2 x Z/8 torsion & isDivisible *)
       Expect.eq IntInf.toString ("210e2 tors order = 16", z 16, fn () => AbelianGroup.order (#group tr210e2));
-      Expect.that ("210e2 tors cyc = [8, 2]", AbelianGroup.cyc (#group tr210e2) = [z 8, z 2]);
+      Expect.that ("210e2 tors invariants = [2, 8]", AbelianGroup.invariants (#group tr210e2) = [z 2, z 8]);
       Expect.that ("isDivisible(11a1, Inf, 2) = SOME Inf",
         case Ell.isDivisible (e11, Ell.Inf, 2) of SOME Ell.Inf => true | _ => false);
       Expect.that ("isDivisible(11a1, Inf, -2) = SOME Inf",

@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+ALG_CURVE	signature			required	declared	lib/math/scheme/alg_curve_sig.sml
+ALG_SURFACE	signature			required	declared	lib/math/scheme/alg_surface_sig.sml
+LINEAR_SYSTEM	signature			required	declared	lib/math/scheme/linear_system_sig.sml
+POLARISED_VAR	signature			required	declared	lib/math/scheme/polarised_var_sig.sml
+RES_GRAPH	signature			required	declared	lib/math/scheme/res_graph_sig.sml
+RIEMANN_SURF	signature			required	declared	lib/math/scheme/riemann_surf_sig.sml
+SCHEME	signature			required	declared	lib/math/scheme/scheme_sig.sml
+SCHEME_BUDGET	signature			required	declared	lib/math/scheme/scheme_budget_sig.sml
+SCHEME_MAP	signature			required	declared	lib/math/scheme/scheme_map_sig.sml
+SHEAF	signature			required	declared	lib/math/scheme/sheaf_sig.sml
+TORIC_VAR	signature			required	declared	lib/math/scheme/toric_var_sig.sml
+AlgCurve	structure	ALG_CURVE	where type 'a ambient = 'a Scheme.ambient where type 'a scheme = 'a Scheme.scheme where type 'a scheme_map = 'a SchemeMap.scheme_map where type 'a linear_system = 'a LinearSystem.linear_system	required	ascribed	lib/math/scheme/alg_curve.sml
+AlgSurface	structure	ALG_SURFACE	where type 'a ambient = 'a Scheme.ambient where type 'a scheme = 'a Scheme.scheme where type 'a scheme_map = 'a SchemeMap.scheme_map where type 'a linear_system = 'a LinearSystem.linear_system	required	ascribed	lib/math/scheme/alg_surface.sml
+LinearSystem	structure	LINEAR_SYSTEM	where type 'a ambient = 'a Scheme.ambient where type 'a scheme = 'a Scheme.scheme where type 'a scheme_map = 'a SchemeMap.scheme_map	required	ascribed	lib/math/scheme/linear_system.sml
+PolarisedVar	structure	POLARISED_VAR		required	ascribed	lib/math/scheme/polarised_var.sml
+ResGraph	structure	RES_GRAPH	where type 'a curve = 'a AlgCurve.curve	required	ascribed	lib/math/scheme/res_graph.sml
+RiemannSurf	structure	RIEMANN_SURF		required	ascribed	lib/math/scheme/riemann_surf.sml
+Scheme	structure	SCHEME	where type 'a ideal = 'a PolyIdeal.ideal	required	ascribed	lib/math/scheme/scheme.sml
+SchemeBudget	structure	SCHEME_BUDGET		required	ascribed	lib/math/scheme/scheme_budget.sml
+SchemeMap	structure	SCHEME_MAP	where type 'a scheme = 'a Scheme.scheme	required	ascribed	lib/math/scheme/scheme_map.sml
+Sheaf	structure	SHEAF	where type 'a scheme = 'a Scheme.scheme where type 'a ideal = 'a PolyIdeal.ideal where type 'a pmodule = 'a PModule.pmodule	required	ascribed	lib/math/scheme/sheaf.sml
+ToricVar	structure	TORIC_VAR	where type 'a scheme = 'a Scheme.scheme	required	ascribed	lib/math/scheme/toric_var.sml

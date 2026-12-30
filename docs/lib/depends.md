@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1630 requirements between the 235 libraries become 552 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1868 requirements between the 250 libraries become 595 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -18,136 +18,135 @@ the number on an arrow is how many reduced cross-area dependencies lead from the
 flowchart LR
   a0["The Basis Library<br>(1)"]
   a1["Data structures, binary, and I/O<br>(6)"]
-  a2["Mathematics<br>(20)"]
+  a2["Mathematics<br>(42)"]
   a3["Testing<br>(4)"]
   a4["Text and terminals<br>(8)"]
   a5["Data formats<br>(19)"]
   a6["XML and Web<br>(22)"]
-  a7["Concurrency<br>(8)"]
-  a8["Networking and protocols<br>(12)"]
-  a9["Cryptography and digests<br>(3)"]
-  a10["Compression and archives<br>(7)"]
-  a11["Audio and MIDI<br>(6)"]
-  a12["Graphics<br>(27)"]
-  a13["Science and engineering<br>(19)"]
-  a14["Geospatial and GIS<br>(8)"]
-  a15["Databases<br>(4)"]
-  a16["Numerical computing and statistics<br>(18)"]
-  a17["Time and finance<br>(3)"]
-  a18["Logic and solvers<br>(4)"]
-  a19["Machine learning and NLP<br>(14)"]
-  a20["Compiler and languages<br>(13)"]
-  a21["Foreign interfaces<br>(9)"]
-  a11 -- 1 --> a9
-  a11 -- 1 --> a5
-  a11 -- 6 --> a1
-  a11 -- 3 --> a2
-  a11 -- 2 --> a4
-  a11 -- 1 --> a6
-  a20 -- 1 --> a10
-  a20 -- 1 --> a9
-  a20 -- 3 --> a5
-  a20 -- 11 --> a1
-  a20 -- 4 --> a18
-  a20 -- 4 --> a2
-  a20 -- 3 --> a4
-  a20 -- 1 --> a0
-  a10 -- 3 --> a9
-  a10 -- 3 --> a1
+  a7["Networking and protocols<br>(12)"]
+  a8["Cryptography and digests<br>(3)"]
+  a9["Compression and archives<br>(7)"]
+  a10["Audio and MIDI<br>(6)"]
+  a11["Graphics<br>(27)"]
+  a12["Science and engineering<br>(19)"]
+  a13["Geospatial and GIS<br>(8)"]
+  a14["Databases<br>(4)"]
+  a15["Numerical computing and statistics<br>(18)"]
+  a16["Time and finance<br>(3)"]
+  a17["Logic and solvers<br>(5)"]
+  a18["Machine learning and NLP<br>(14)"]
+  a19["Compiler and languages<br>(13)"]
+  a20["Foreign interfaces<br>(9)"]
+  a10 -- 1 --> a8
+  a10 -- 1 --> a5
+  a10 -- 6 --> a1
   a10 -- 2 --> a2
-  a10 -- 5 --> a4
-  a10 -- 1 --> a17
-  a7 -- 2 --> a0
-  a9 -- 1 --> a5
-  a9 -- 1 --> a1
-  a9 -- 1 --> a0
-  a9 -- 1 --> a6
-  a5 -- 2 --> a10
+  a10 -- 2 --> a4
+  a10 -- 1 --> a6
+  a19 -- 1 --> a9
+  a19 -- 1 --> a8
+  a19 -- 3 --> a5
+  a19 -- 11 --> a1
+  a19 -- 4 --> a17
+  a19 -- 3 --> a2
+  a19 -- 3 --> a4
+  a19 -- 1 --> a0
+  a9 -- 3 --> a8
+  a9 -- 3 --> a1
+  a9 -- 2 --> a2
+  a9 -- 5 --> a4
+  a9 -- 1 --> a16
+  a8 -- 1 --> a5
+  a8 -- 1 --> a1
+  a8 -- 1 --> a0
+  a8 -- 1 --> a6
+  a5 -- 2 --> a9
   a5 -- 11 --> a1
-  a5 -- 6 --> a12
+  a5 -- 6 --> a11
   a5 -- 2 --> a2
-  a5 -- 1 --> a16
+  a5 -- 1 --> a15
   a5 -- 8 --> a4
-  a5 -- 4 --> a17
+  a5 -- 4 --> a16
   a5 -- 8 --> a6
   a1 -- 2 --> a4
   a1 -- 3 --> a0
-  a15 -- 3 --> a5
-  a15 -- 1 --> a1
-  a15 -- 1 --> a2
-  a15 -- 2 --> a4
-  a15 -- 1 --> a17
-  a15 -- 4 --> a6
-  a21 -- 1 --> a20
-  a21 -- 1 --> a5
-  a21 -- 1 --> a1
-  a21 -- 2 --> a4
-  a21 -- 1 --> a0
-  a14 -- 1 --> a10
-  a14 -- 2 --> a5
-  a14 -- 2 --> a1
-  a14 -- 1 --> a15
-  a14 -- 3 --> a12
-  a14 -- 2 --> a2
-  a14 -- 1 --> a8
-  a14 -- 1 --> a4
-  a14 -- 1 --> a6
-  a12 -- 4 --> a10
-  a12 -- 1 --> a9
-  a12 -- 3 --> a5
-  a12 -- 11 --> a1
-  a12 -- 5 --> a2
-  a12 -- 3 --> a16
-  a12 -- 3 --> a4
-  a12 -- 1 --> a0
-  a12 -- 4 --> a6
+  a14 -- 3 --> a5
+  a14 -- 1 --> a1
+  a14 -- 1 --> a2
+  a14 -- 2 --> a4
+  a14 -- 1 --> a16
+  a14 -- 4 --> a6
+  a20 -- 1 --> a19
+  a20 -- 1 --> a5
+  a20 -- 1 --> a1
+  a20 -- 2 --> a4
+  a20 -- 1 --> a0
+  a13 -- 1 --> a9
+  a13 -- 2 --> a5
+  a13 -- 2 --> a1
+  a13 -- 1 --> a14
+  a13 -- 3 --> a11
+  a13 -- 2 --> a2
+  a13 -- 1 --> a7
+  a13 -- 1 --> a4
+  a13 -- 1 --> a6
+  a11 -- 4 --> a9
+  a11 -- 1 --> a8
+  a11 -- 3 --> a5
+  a11 -- 11 --> a1
+  a11 -- 5 --> a2
+  a11 -- 3 --> a15
+  a11 -- 3 --> a4
+  a11 -- 1 --> a0
+  a11 -- 4 --> a6
+  a17 -- 1 --> a8
+  a17 -- 1 --> a5
+  a17 -- 5 --> a1
+  a17 -- 1 --> a2
+  a18 -- 1 --> a10
   a18 -- 1 --> a9
-  a18 -- 1 --> a5
-  a18 -- 4 --> a1
+  a18 -- 3 --> a5
+  a18 -- 1 --> a1
+  a18 -- 2 --> a14
+  a18 -- 2 --> a11
   a18 -- 1 --> a2
-  a19 -- 1 --> a11
-  a19 -- 1 --> a10
-  a19 -- 3 --> a5
-  a19 -- 1 --> a1
-  a19 -- 2 --> a15
-  a19 -- 2 --> a12
-  a19 -- 1 --> a2
-  a19 -- 6 --> a16
-  a19 -- 3 --> a4
-  a19 -- 3 --> a6
-  a2 -- 1 --> a10
-  a2 -- 4 --> a1
-  a2 -- 3 --> a12
-  a2 -- 2 --> a18
-  a2 -- 1 --> a16
+  a18 -- 6 --> a15
+  a18 -- 3 --> a4
+  a18 -- 3 --> a6
+  a2 -- 1 --> a9
+  a2 -- 1 --> a8
+  a2 -- 5 --> a1
+  a2 -- 3 --> a11
+  a2 -- 3 --> a17
+  a2 -- 1 --> a15
   a2 -- 1 --> a4
   a2 -- 2 --> a0
-  a8 -- 1 --> a11
-  a8 -- 1 --> a10
-  a8 -- 2 --> a9
-  a8 -- 3 --> a5
-  a8 -- 2 --> a1
-  a8 -- 1 --> a2
-  a8 -- 1 --> a0
-  a8 -- 1 --> a6
-  a16 -- 1 --> a11
-  a16 -- 1 --> a10
-  a16 -- 1 --> a5
-  a16 -- 2 --> a1
-  a16 -- 2 --> a15
-  a16 -- 4 --> a12
-  a16 -- 5 --> a2
-  a16 -- 1 --> a4
-  a13 -- 3 --> a10
-  a13 -- 3 --> a5
-  a13 -- 3 --> a1
-  a13 -- 3 --> a15
-  a13 -- 7 --> a12
-  a13 -- 4 --> a2
-  a13 -- 7 --> a16
-  a13 -- 1 --> a4
-  a13 -- 1 --> a17
-  a13 -- 3 --> a6
+  a7 -- 1 --> a10
+  a7 -- 1 --> a9
+  a7 -- 2 --> a8
+  a7 -- 3 --> a5
+  a7 -- 2 --> a1
+  a7 -- 1 --> a2
+  a7 -- 1 --> a0
+  a7 -- 1 --> a6
+  a15 -- 1 --> a10
+  a15 -- 1 --> a9
+  a15 -- 1 --> a5
+  a15 -- 2 --> a1
+  a15 -- 2 --> a14
+  a15 -- 4 --> a11
+  a15 -- 4 --> a2
+  a15 -- 1 --> a4
+  a12 -- 3 --> a9
+  a12 -- 3 --> a5
+  a12 -- 3 --> a1
+  a12 -- 3 --> a14
+  a12 -- 7 --> a11
+  a12 -- 4 --> a2
+  a12 -- 7 --> a15
+  a12 -- 1 --> a4
+  a12 -- 1 --> a16
+  a12 -- 3 --> a6
   a3 -- 1 --> a5
   a3 -- 1 --> a1
   a3 -- 1 --> a2
@@ -155,20 +154,20 @@ flowchart LR
   a4 -- 2 --> a5
   a4 -- 5 --> a1
   a4 -- 2 --> a0
-  a17 -- 1 --> a9
-  a17 -- 3 --> a1
-  a17 -- 1 --> a12
-  a17 -- 1 --> a2
-  a17 -- 2 --> a16
-  a17 -- 1 --> a4
-  a6 -- 3 --> a9
+  a16 -- 1 --> a8
+  a16 -- 3 --> a1
+  a16 -- 1 --> a11
+  a16 -- 1 --> a2
+  a16 -- 2 --> a15
+  a16 -- 1 --> a4
+  a6 -- 3 --> a8
   a6 -- 2 --> a5
   a6 -- 3 --> a1
-  a6 -- 2 --> a12
+  a6 -- 2 --> a11
   a6 -- 3 --> a2
-  a6 -- 2 --> a8
+  a6 -- 2 --> a7
   a6 -- 5 --> a4
-  a6 -- 1 --> a17
+  a6 -- 1 --> a16
 ```
 
 ## The Basis Library
@@ -204,72 +203,147 @@ flowchart TD
 ```mermaid
 flowchart TD
   n7["random"]
-  n137["math/algebra"]
-  n138["math/data"]
-  n139["math/nt"]
-  n140["math/float"]
-  n141["graph"]
-  n142["graph/exact"]
-  n143["graph/sparse"]
-  n144["rational"]
-  n145["math/realinf"]
-  n146["math/poly"]
-  n147["math/padic"]
-  n148["math/linalg"]
-  n149["math/nf"]
-  n150["math/csa"]
-  n151["math/curve"]
-  n152["math/modform"]
-  n153["math/lfun"]
-  n154["compat/pari"]
-  n155["compat/pari/plot"]
+  n129["math/algebra"]
+  n130["math/data"]
+  n131["math/nt"]
+  n132["math/float"]
+  n133["graph"]
+  n134["graph/exact"]
+  n135["graph/sparse"]
+  n136["rational"]
+  n137["math/realinf"]
+  n138["math/poly"]
+  n139["math/padic"]
+  n140["math/linalg"]
+  n141["math/group"]
+  n142["math/nf"]
+  n143["math/ncalg"]
+  n144["math/rep"]
+  n145["math/lie"]
+  n146["math/commalg"]
+  n147["math/funfield"]
+  n148["math/topology"]
+  n149["math/polytope"]
+  n150["math/scheme"]
+  n151["math/csa"]
+  n152["math/curve"]
+  n153["math/modform"]
+  n154["math/lfun"]
+  n155["math/comb"]
+  n156["math/code"]
+  n157["compat/pari"]
+  n158["compat/pari/plot"]
+  n159["compat/magma/group"]
+  n160["compat/magma/alg"]
+  n161["compat/magma/rep"]
+  n162["compat/magma/lie"]
+  n163["compat/magma/commalg"]
+  n164["compat/magma/fields"]
+  n165["compat/magma/geom"]
+  n166["compat/magma/arith"]
+  n167["compat/magma/discrete"]
+  n168["compat/magma"]
+  n169["sparse/exact"]
   n0(["basis"])
   n1(["collections"])
   n5(["io"])
   n16(["pretty/repl"])
-  n84(["compress"])
-  n101(["svg/draw"])
-  n112(["pdf/draw"])
-  n115(["plot"])
-  n162(["sparse"])
-  n179(["fd"])
-  n180(["simplex"])
-  n137 --> n144
-  n138 --> n137
-  n139 --> n7
-  n139 --> n145
-  n140 --> n137
-  n141 --> n7
+  n73(["digest"])
+  n76(["compress"])
+  n93(["svg/draw"])
+  n104(["pdf/draw"])
+  n107(["plot"])
+  n176(["sparse"])
+  n194(["fd"])
+  n195(["simplex"])
+  n129 --> n136
+  n129 --> n7
+  n130 --> n129
+  n131 --> n137
+  n132 --> n129
+  n133 --> n7
+  n134 --> n133
+  n135 --> n133
+  n137 --> n129
+  n138 --> n131
+  n139 --> n140
+  n140 --> n138
+  n140 --> n169
+  n141 --> n140
+  n142 --> n139
   n142 --> n141
-  n143 --> n141
-  n145 --> n137
-  n146 --> n139
-  n147 --> n146
-  n148 --> n146
-  n149 --> n148
+  n143 --> n140
+  n144 --> n139
+  n144 --> n141
+  n145 --> n143
+  n145 --> n144
+  n146 --> n140
+  n147 --> n140
+  n148 --> n140
+  n149 --> n133
+  n149 --> n140
+  n150 --> n146
+  n150 --> n147
   n150 --> n149
+  n151 --> n143
+  n151 --> n142
   n151 --> n147
-  n151 --> n149
+  n152 --> n146
   n152 --> n151
   n153 --> n152
-  n154 --> n138
-  n154 --> n150
   n154 --> n153
-  n155 --> n154
+  n155 --> n134
+  n155 --> n140
+  n156 --> n133
+  n156 --> n147
+  n157 --> n130
+  n157 --> n154
+  n158 --> n157
+  n159 --> n130
+  n159 --> n141
+  n160 --> n143
+  n161 --> n143
+  n161 --> n144
+  n162 --> n145
+  n163 --> n146
+  n164 --> n142
+  n164 --> n147
+  n165 --> n130
+  n165 --> n148
+  n165 --> n150
+  n166 --> n154
+  n167 --> n144
+  n167 --> n142
+  n167 --> n149
+  n167 --> n155
+  n167 --> n156
+  n168 --> n159
+  n168 --> n160
+  n168 --> n161
+  n168 --> n162
+  n168 --> n163
+  n168 --> n164
+  n168 --> n165
+  n168 --> n166
+  n168 --> n167
+  n169 --> n129
   n7 -.-> n0
-  n138 -.-> n5
-  n138 -.-> n84
-  n140 -.-> n1
-  n141 -.-> n1
-  n142 -.-> n180
-  n142 -.-> n179
-  n143 -.-> n162
-  n144 -.-> n0
-  n145 -.-> n1
-  n145 -.-> n16
-  n155 -.-> n115
-  n155 -.-> n101
-  n155 -.-> n112
+  n130 -.-> n5
+  n130 -.-> n76
+  n132 -.-> n1
+  n133 -.-> n1
+  n134 -.-> n195
+  n134 -.-> n194
+  n135 -.-> n176
+  n136 -.-> n0
+  n137 -.-> n1
+  n137 -.-> n16
+  n149 -.-> n195
+  n156 -.-> n73
+  n158 -.-> n107
+  n158 -.-> n93
+  n158 -.-> n104
+  n169 -.-> n1
 ```
 
 ## Testing
@@ -363,15 +437,15 @@ flowchart TD
   n55(["mathml"])
   n58(["xmldsig"])
   n59(["rdf"])
-  n86(["zip"])
-  n97(["color"])
-  n98(["geom2d"])
-  n99(["geom3d"])
-  n100(["svg"])
-  n104(["image"])
-  n141(["graph"])
-  n169(["calendar"])
-  n172(["stats/core"])
+  n78(["zip"])
+  n89(["color"])
+  n90(["geom2d"])
+  n91(["geom3d"])
+  n92(["svg"])
+  n96(["image"])
+  n133(["graph"])
+  n183(["calendar"])
+  n186(["stats/core"])
   n21 --> n20
   n22 --> n20
   n23 --> n20
@@ -392,8 +466,8 @@ flowchart TD
   n20 -.-> n5
   n21 -.-> n41
   n22 -.-> n13
-  n22 -.-> n169
-  n23 -.-> n169
+  n22 -.-> n183
+  n23 -.-> n183
   n24 -.-> n13
   n25 -.-> n1
   n25 -.-> n4
@@ -405,29 +479,29 @@ flowchart TD
   n28 -.-> n4
   n28 -.-> n13
   n28 -.-> n15
-  n28 -.-> n169
+  n28 -.-> n183
   n29 -.-> n43
-  n31 -.-> n169
-  n31 -.-> n172
-  n32 -.-> n86
+  n31 -.-> n183
+  n31 -.-> n186
+  n32 -.-> n78
   n32 -.-> n58
-  n33 -.-> n98
-  n33 -.-> n104
+  n33 -.-> n90
+  n33 -.-> n96
   n33 -.-> n55
-  n34 -.-> n86
+  n34 -.-> n78
   n34 -.-> n58
   n34 -.-> n59
-  n35 -.-> n100
-  n35 -.-> n99
-  n35 -.-> n104
+  n35 -.-> n92
+  n35 -.-> n91
+  n35 -.-> n96
   n35 -.-> n55
   n36 -.-> n14
   n36 -.-> n4
   n36 -.-> n15
-  n36 -.-> n97
-  n37 -.-> n141
+  n36 -.-> n89
+  n37 -.-> n133
   n38 -.-> n43
-  n38 -.-> n141
+  n38 -.-> n133
 ```
 
 ## XML and Web
@@ -466,15 +540,15 @@ flowchart TD
   n15(["pretty"])
   n20(["json"])
   n26(["csv"])
-  n69(["net/addr"])
-  n74(["http"])
-  n81(["digest"])
-  n83(["pki"])
-  n97(["color"])
-  n101(["svg/draw"])
-  n140(["math/float"])
-  n145(["math/realinf"])
-  n169(["calendar"])
+  n61(["net/addr"])
+  n66(["http"])
+  n73(["digest"])
+  n75(["pki"])
+  n89(["color"])
+  n93(["svg/draw"])
+  n132(["math/float"])
+  n137(["math/realinf"])
+  n183(["calendar"])
   n40 --> n39
   n42 --> n43
   n43 --> n40
@@ -500,239 +574,214 @@ flowchart TD
   n59 --> n48
   n60 --> n59
   n39 -.-> n12
-  n40 -.-> n69
+  n40 -.-> n61
   n41 -.-> n1
   n41 -.-> n12
   n43 -.-> n13
   n43 -.-> n14
   n47 -.-> n7
   n47 -.-> n20
-  n52 -.-> n81
+  n52 -.-> n73
   n53 -.-> n15
-  n53 -.-> n97
+  n53 -.-> n89
   n53 -.-> n4
   n53 -.-> n5
-  n56 -.-> n101
-  n57 -.-> n140
-  n57 -.-> n145
-  n58 -.-> n83
-  n59 -.-> n81
-  n59 -.-> n169
+  n56 -.-> n93
+  n57 -.-> n132
+  n57 -.-> n137
+  n58 -.-> n75
+  n59 -.-> n73
+  n59 -.-> n183
   n59 -.-> n26
-  n60 -.-> n74
-```
-
-## Concurrency
-
-```mermaid
-flowchart TD
-  n61["concurrent/lock"]
-  n62["concurrent/channel"]
-  n63["concurrent/task"]
-  n64["concurrent/sync"]
-  n65["concurrent/scope"]
-  n66["concurrent/actor"]
-  n67["concurrent/polyml"]
-  n68["concurrent/stm"]
-  n0(["basis"])
-  n62 --> n61
-  n63 --> n61
-  n64 --> n61
-  n65 --> n61
-  n67 --> n64
-  n68 --> n61
-  n61 -.-> n0
-  n66 -.-> n0
+  n60 -.-> n66
 ```
 
 ## Networking and protocols
 
 ```mermaid
 flowchart TD
-  n69["net/addr"]
-  n70["net"]
-  n71["net/sim"]
-  n72["tls"]
-  n73["quic"]
-  n74["http"]
-  n75["zmtp"]
-  n76["jsonrpc"]
-  n77["lsp"]
-  n78["dap"]
-  n79["jupyter"]
-  n80["midi/net"]
+  n61["net/addr"]
+  n62["net"]
+  n63["net/sim"]
+  n64["tls"]
+  n65["quic"]
+  n66["http"]
+  n67["zmtp"]
+  n68["jsonrpc"]
+  n69["lsp"]
+  n70["dap"]
+  n71["jupyter"]
+  n72["midi/net"]
   n0(["basis"])
   n1(["collections"])
   n2(["binary"])
   n7(["random"])
   n20(["json"])
   n40(["uri"])
-  n82(["crypto"])
-  n83(["pki"])
-  n84(["compress"])
-  n96(["midi"])
-  n70 --> n69
-  n71 --> n70
-  n72 --> n70
-  n73 --> n72
-  n74 --> n73
-  n75 --> n70
-  n77 --> n76
-  n78 --> n76
-  n79 --> n75
-  n80 --> n70
-  n69 -.-> n0
-  n70 -.-> n1
-  n71 -.-> n7
-  n72 -.-> n83
-  n74 -.-> n20
-  n74 -.-> n84
-  n75 -.-> n2
-  n76 -.-> n20
-  n77 -.-> n40
-  n79 -.-> n20
-  n79 -.-> n82
-  n80 -.-> n96
+  n74(["crypto"])
+  n75(["pki"])
+  n76(["compress"])
+  n88(["midi"])
+  n62 --> n61
+  n63 --> n62
+  n64 --> n62
+  n65 --> n64
+  n66 --> n65
+  n67 --> n62
+  n69 --> n68
+  n70 --> n68
+  n71 --> n67
+  n72 --> n62
+  n61 -.-> n0
+  n62 -.-> n1
+  n63 -.-> n7
+  n64 -.-> n75
+  n66 -.-> n20
+  n66 -.-> n76
+  n67 -.-> n2
+  n68 -.-> n20
+  n69 -.-> n40
+  n71 -.-> n20
+  n71 -.-> n74
+  n72 -.-> n88
 ```
 
 ## Cryptography and digests
 
 ```mermaid
 flowchart TD
-  n81["digest"]
-  n82["crypto"]
-  n83["pki"]
+  n73["digest"]
+  n74["crypto"]
+  n75["pki"]
   n0(["basis"])
   n2(["binary"])
   n28(["asn1"])
   n40(["uri"])
-  n82 --> n81
-  n83 --> n82
-  n81 -.-> n0
-  n82 -.-> n2
-  n83 -.-> n40
-  n83 -.-> n28
+  n74 --> n73
+  n75 --> n74
+  n73 -.-> n0
+  n74 -.-> n2
+  n75 -.-> n40
+  n75 -.-> n28
 ```
 
 ## Compression and archives
 
 ```mermaid
 flowchart TD
-  n84["compress"]
-  n85["archive"]
-  n86["zip"]
-  n87["arj"]
-  n88["lha"]
-  n89["7z"]
-  n90["tar"]
+  n76["compress"]
+  n77["archive"]
+  n78["zip"]
+  n79["arj"]
+  n80["lha"]
+  n81["7z"]
+  n82["tar"]
   n1(["collections"])
   n2(["binary"])
   n3(["checksum"])
   n7(["random"])
   n13(["encoding"])
   n15(["pretty"])
-  n81(["digest"])
-  n82(["crypto"])
-  n169(["calendar"])
-  n86 --> n84
-  n86 --> n85
-  n87 --> n84
-  n87 --> n85
-  n88 --> n84
-  n88 --> n85
-  n89 --> n84
-  n89 --> n85
-  n90 --> n84
-  n90 --> n85
-  n84 -.-> n2
-  n84 -.-> n1
-  n84 -.-> n81
-  n84 -.-> n3
-  n85 -.-> n169
-  n85 -.-> n15
-  n86 -.-> n13
-  n86 -.-> n7
-  n86 -.-> n82
-  n87 -.-> n13
-  n88 -.-> n13
-  n89 -.-> n13
-  n89 -.-> n7
-  n89 -.-> n82
+  n73(["digest"])
+  n74(["crypto"])
+  n183(["calendar"])
+  n78 --> n76
+  n78 --> n77
+  n79 --> n76
+  n79 --> n77
+  n80 --> n76
+  n80 --> n77
+  n81 --> n76
+  n81 --> n77
+  n82 --> n76
+  n82 --> n77
+  n76 -.-> n2
+  n76 -.-> n1
+  n76 -.-> n73
+  n76 -.-> n3
+  n77 -.-> n183
+  n77 -.-> n15
+  n78 -.-> n13
+  n78 -.-> n7
+  n78 -.-> n74
+  n79 -.-> n13
+  n80 -.-> n13
+  n81 -.-> n13
+  n81 -.-> n7
+  n81 -.-> n74
 ```
 
 ## Audio and MIDI
 
 ```mermaid
 flowchart TD
-  n91["riff"]
-  n92["ogg"]
-  n93["audio"]
-  n94["wav"]
-  n95["flac"]
-  n96["midi"]
+  n83["riff"]
+  n84["ogg"]
+  n85["audio"]
+  n86["wav"]
+  n87["flac"]
+  n88["midi"]
   n2(["binary"])
   n3(["checksum"])
   n5(["io"])
-  n7(["random"])
   n12(["unicode"])
   n13(["encoding"])
   n20(["json"])
   n43(["xml"])
-  n81(["digest"])
-  n140(["math/float"])
-  n144(["rational"])
-  n94 --> n91
-  n94 --> n93
-  n95 --> n92
-  n95 --> n93
-  n96 --> n91
-  n91 -.-> n2
-  n91 -.-> n13
-  n92 -.-> n2
-  n92 -.-> n12
-  n92 -.-> n3
-  n93 -.-> n2
-  n93 -.-> n7
-  n93 -.-> n140
-  n94 -.-> n5
-  n95 -.-> n5
-  n95 -.-> n81
-  n96 -.-> n20
-  n96 -.-> n43
-  n96 -.-> n144
+  n73(["digest"])
+  n132(["math/float"])
+  n136(["rational"])
+  n86 --> n83
+  n86 --> n85
+  n87 --> n84
+  n87 --> n85
+  n88 --> n83
+  n83 -.-> n2
+  n83 -.-> n13
+  n84 -.-> n2
+  n84 -.-> n12
+  n84 -.-> n3
+  n85 -.-> n2
+  n85 -.-> n132
+  n86 -.-> n5
+  n87 -.-> n5
+  n87 -.-> n73
+  n88 -.-> n20
+  n88 -.-> n43
+  n88 -.-> n136
 ```
 
 ## Graphics
 
 ```mermaid
 flowchart TD
-  n97["color"]
-  n98["geom2d"]
-  n99["geom3d"]
-  n100["svg"]
-  n101["svg/draw"]
-  n102["icc"]
-  n103["exif"]
-  n104["image"]
-  n105["png"]
-  n106["jpeg"]
-  n107["tiff"]
-  n108["opentype"]
-  n109["font"]
-  n110["draw"]
-  n111["pdf"]
-  n112["pdf/draw"]
-  n113["pdf/xmp"]
-  n114["viz"]
-  n115["plot"]
-  n116["graphviz"]
-  n117["dot/viz"]
-  n118["graphio/viz"]
-  n120["mesh"]
-  n121["mesh/csg"]
-  n122["mesh/geom"]
-  n123["mesh/io"]
-  n124["mesh/draw"]
+  n89["color"]
+  n90["geom2d"]
+  n91["geom3d"]
+  n92["svg"]
+  n93["svg/draw"]
+  n94["icc"]
+  n95["exif"]
+  n96["image"]
+  n97["png"]
+  n98["jpeg"]
+  n99["tiff"]
+  n100["opentype"]
+  n101["font"]
+  n102["draw"]
+  n103["pdf"]
+  n104["pdf/draw"]
+  n105["pdf/xmp"]
+  n106["viz"]
+  n107["plot"]
+  n108["graphviz"]
+  n109["dot/viz"]
+  n110["graphio/viz"]
+  n112["mesh"]
+  n113["mesh/csg"]
+  n114["mesh/geom"]
+  n115["mesh/io"]
+  n116["mesh/draw"]
   n0(["basis"])
   n1(["collections"])
   n2(["binary"])
@@ -747,242 +796,242 @@ flowchart TD
   n43(["xml"])
   n44(["xlink"])
   n59(["rdf"])
-  n81(["digest"])
-  n84(["compress"])
-  n86(["zip"])
-  n141(["graph"])
-  n144(["rational"])
-  n162(["sparse"])
-  n172(["stats/core"])
+  n73(["digest"])
+  n76(["compress"])
+  n78(["zip"])
+  n133(["graph"])
+  n136(["rational"])
+  n176(["sparse"])
+  n186(["stats/core"])
+  n91 --> n90
+  n92 --> n90
+  n93 --> n97
+  n93 --> n102
+  n93 --> n92
+  n94 --> n89
+  n96 --> n94
+  n97 --> n95
+  n97 --> n96
+  n98 --> n95
+  n98 --> n96
   n99 --> n98
-  n100 --> n98
-  n101 --> n105
-  n101 --> n110
+  n100 --> n90
   n101 --> n100
-  n102 --> n97
+  n101 --> n96
+  n102 --> n91
+  n102 --> n101
+  n103 --> n99
+  n103 --> n100
   n104 --> n102
+  n104 --> n103
   n105 --> n103
-  n105 --> n104
-  n106 --> n103
-  n106 --> n104
+  n106 --> n102
   n107 --> n106
-  n108 --> n98
+  n108 --> n106
   n109 --> n108
-  n109 --> n104
-  n110 --> n99
-  n110 --> n109
-  n111 --> n107
-  n111 --> n108
-  n112 --> n110
-  n112 --> n111
-  n113 --> n111
-  n114 --> n110
+  n110 --> n108
+  n112 --> n91
+  n113 --> n112
+  n114 --> n112
+  n115 --> n97
+  n115 --> n98
   n115 --> n114
+  n116 --> n106
   n116 --> n114
-  n117 --> n116
-  n118 --> n116
-  n120 --> n99
-  n121 --> n120
-  n122 --> n120
-  n123 --> n105
-  n123 --> n106
-  n123 --> n122
-  n124 --> n114
-  n124 --> n122
-  n97 -.-> n12
-  n97 -.-> n1
-  n98 -.-> n0
-  n100 -.-> n84
-  n100 -.-> n44
-  n102 -.-> n2
-  n102 -.-> n81
-  n102 -.-> n13
-  n103 -.-> n2
-  n103 -.-> n1
-  n105 -.-> n84
-  n105 -.-> n5
-  n106 -.-> n5
-  n107 -.-> n84
-  n108 -.-> n2
-  n108 -.-> n1
-  n108 -.-> n13
-  n109 -.-> n3
-  n109 -.-> n5
-  n111 -.-> n43
-  n113 -.-> n59
-  n114 -.-> n7
-  n115 -.-> n172
-  n116 -.-> n162
-  n116 -.-> n141
-  n117 -.-> n37
-  n118 -.-> n38
-  n120 -.-> n1
-  n120 -.-> n7
-  n121 -.-> n144
-  n122 -.-> n162
-  n122 -.-> n141
-  n123 -.-> n86
-  n123 -.-> n20
-  n123 -.-> n43
+  n89 -.-> n12
+  n89 -.-> n1
+  n90 -.-> n0
+  n92 -.-> n76
+  n92 -.-> n44
+  n94 -.-> n2
+  n94 -.-> n73
+  n94 -.-> n13
+  n95 -.-> n2
+  n95 -.-> n1
+  n97 -.-> n76
+  n97 -.-> n5
+  n98 -.-> n5
+  n99 -.-> n76
+  n100 -.-> n2
+  n100 -.-> n1
+  n100 -.-> n13
+  n101 -.-> n3
+  n101 -.-> n5
+  n103 -.-> n43
+  n105 -.-> n59
+  n106 -.-> n7
+  n107 -.-> n186
+  n108 -.-> n176
+  n108 -.-> n133
+  n109 -.-> n37
+  n110 -.-> n38
+  n112 -.-> n1
+  n112 -.-> n7
+  n113 -.-> n136
+  n114 -.-> n176
+  n114 -.-> n133
+  n115 -.-> n78
+  n115 -.-> n20
+  n115 -.-> n43
 ```
 
 ## Science and engineering
 
 ```mermaid
 flowchart TD
-  n119["chem/draw"]
-  n211["astro"]
-  n212["astro/io"]
-  n213["astro/ephem"]
-  n214["astro/healpix"]
-  n215["astro/plot"]
-  n216["astro/relation"]
-  n217["bio"]
-  n218["bio/io"]
-  n219["bio/plot"]
-  n220["bio/graph"]
-  n221["bio/relation"]
-  n222["chem"]
-  n223["chem/io"]
-  n230["units"]
-  n231["units/tensor"]
-  n232["units/realinf"]
-  n233["units/relation"]
-  n234["units/plot"]
+  n111["chem/draw"]
+  n226["astro"]
+  n227["astro/io"]
+  n228["astro/ephem"]
+  n229["astro/healpix"]
+  n230["astro/plot"]
+  n231["astro/relation"]
+  n232["bio"]
+  n233["bio/io"]
+  n234["bio/plot"]
+  n235["bio/graph"]
+  n236["bio/relation"]
+  n237["chem"]
+  n238["chem/io"]
+  n245["units"]
+  n246["units/tensor"]
+  n247["units/realinf"]
+  n248["units/relation"]
+  n249["units/plot"]
   n3(["checksum"])
   n4(["source"])
   n6(["suffix"])
   n16(["pretty/repl"])
   n20(["json"])
   n43(["xml"])
-  n84(["compress"])
-  n99(["geom3d"])
-  n101(["svg/draw"])
-  n114(["viz"])
-  n115(["plot"])
-  n120(["mesh"])
-  n135(["relation"])
-  n141(["graph"])
-  n145(["math/realinf"])
-  n148(["math/linalg"])
-  n156(["tensor"])
-  n165(["autograd"])
-  n166(["fft"])
-  n169(["calendar"])
-  n172(["stats/core"])
-  n119 --> n223
-  n211 --> n230
-  n212 --> n211
-  n213 --> n211
-  n214 --> n212
-  n215 --> n213
-  n215 --> n214
-  n216 --> n212
-  n218 --> n217
-  n219 --> n218
-  n220 --> n218
-  n221 --> n218
-  n222 --> n230
-  n223 --> n222
-  n231 --> n230
-  n232 --> n230
-  n233 --> n230
-  n234 --> n230
-  n119 -.-> n101
-  n119 -.-> n114
-  n211 -.-> n99
-  n211 -.-> n172
-  n211 -.-> n156
-  n212 -.-> n84
-  n212 -.-> n20
-  n212 -.-> n43
-  n214 -.-> n166
-  n215 -.-> n115
-  n216 -.-> n135
-  n217 -.-> n172
-  n217 -.-> n156
-  n217 -.-> n6
-  n218 -.-> n84
-  n218 -.-> n20
-  n218 -.-> n43
-  n219 -.-> n115
-  n220 -.-> n141
-  n221 -.-> n135
-  n222 -.-> n3
-  n222 -.-> n148
-  n222 -.-> n156
-  n222 -.-> n141
-  n222 -.-> n120
-  n223 -.-> n84
-  n223 -.-> n20
-  n223 -.-> n43
-  n230 -.-> n16
-  n230 -.-> n4
-  n230 -.-> n169
-  n231 -.-> n165
-  n232 -.-> n145
-  n233 -.-> n135
-  n234 -.-> n115
+  n76(["compress"])
+  n91(["geom3d"])
+  n93(["svg/draw"])
+  n106(["viz"])
+  n107(["plot"])
+  n112(["mesh"])
+  n127(["relation"])
+  n133(["graph"])
+  n137(["math/realinf"])
+  n140(["math/linalg"])
+  n170(["tensor"])
+  n179(["autograd"])
+  n180(["fft"])
+  n183(["calendar"])
+  n186(["stats/core"])
+  n111 --> n238
+  n226 --> n245
+  n227 --> n226
+  n228 --> n226
+  n229 --> n227
+  n230 --> n228
+  n230 --> n229
+  n231 --> n227
+  n233 --> n232
+  n234 --> n233
+  n235 --> n233
+  n236 --> n233
+  n237 --> n245
+  n238 --> n237
+  n246 --> n245
+  n247 --> n245
+  n248 --> n245
+  n249 --> n245
+  n111 -.-> n93
+  n111 -.-> n106
+  n226 -.-> n91
+  n226 -.-> n186
+  n226 -.-> n170
+  n227 -.-> n76
+  n227 -.-> n20
+  n227 -.-> n43
+  n229 -.-> n180
+  n230 -.-> n107
+  n231 -.-> n127
+  n232 -.-> n186
+  n232 -.-> n170
+  n232 -.-> n6
+  n233 -.-> n76
+  n233 -.-> n20
+  n233 -.-> n43
+  n234 -.-> n107
+  n235 -.-> n133
+  n236 -.-> n127
+  n237 -.-> n3
+  n237 -.-> n140
+  n237 -.-> n170
+  n237 -.-> n133
+  n237 -.-> n112
+  n238 -.-> n76
+  n238 -.-> n20
+  n238 -.-> n43
+  n245 -.-> n16
+  n245 -.-> n4
+  n245 -.-> n183
+  n246 -.-> n179
+  n247 -.-> n137
+  n248 -.-> n127
+  n249 -.-> n107
 ```
 
 ## Geospatial and GIS
 
 ```mermaid
 flowchart TD
-  n125["gis"]
-  n126["gis/io"]
-  n127["gis/sqlite"]
-  n128["gis/raster"]
-  n129["gis/viz"]
-  n130["gis/geoip"]
-  n131["gis/network"]
-  n132["gis/network/io"]
+  n117["gis"]
+  n118["gis/io"]
+  n119["gis/sqlite"]
+  n120["gis/raster"]
+  n121["gis/viz"]
+  n122["gis/geoip"]
+  n123["gis/network"]
+  n124["gis/network/io"]
   n2(["binary"])
   n5(["io"])
   n16(["pretty/repl"])
   n20(["json"])
   n27(["protobuf"])
   n43(["xml"])
-  n69(["net/addr"])
-  n86(["zip"])
-  n98(["geom2d"])
-  n107(["tiff"])
-  n114(["viz"])
-  n133(["sqlite"])
-  n140(["math/float"])
-  n141(["graph"])
-  n126 --> n125
-  n127 --> n125
-  n128 --> n125
-  n129 --> n125
-  n130 --> n125
-  n131 --> n125
-  n132 --> n126
-  n132 --> n131
-  n125 -.-> n2
-  n125 -.-> n16
-  n125 -.-> n98
-  n125 -.-> n140
-  n126 -.-> n20
-  n126 -.-> n43
-  n126 -.-> n86
-  n126 -.-> n27
-  n127 -.-> n133
-  n128 -.-> n107
-  n129 -.-> n114
-  n130 -.-> n69
-  n130 -.-> n5
-  n131 -.-> n141
+  n61(["net/addr"])
+  n78(["zip"])
+  n90(["geom2d"])
+  n99(["tiff"])
+  n106(["viz"])
+  n125(["sqlite"])
+  n132(["math/float"])
+  n133(["graph"])
+  n118 --> n117
+  n119 --> n117
+  n120 --> n117
+  n121 --> n117
+  n122 --> n117
+  n123 --> n117
+  n124 --> n118
+  n124 --> n123
+  n117 -.-> n2
+  n117 -.-> n16
+  n117 -.-> n90
+  n117 -.-> n132
+  n118 -.-> n20
+  n118 -.-> n43
+  n118 -.-> n78
+  n118 -.-> n27
+  n119 -.-> n125
+  n120 -.-> n99
+  n121 -.-> n106
+  n122 -.-> n61
+  n122 -.-> n5
+  n123 -.-> n133
 ```
 
 ## Databases
 
 ```mermaid
 flowchart TD
-  n133["sqlite"]
-  n134["rdf/sqlite"]
-  n135["relation"]
-  n136["cube"]
+  n125["sqlite"]
+  n126["rdf/sqlite"]
+  n127["relation"]
+  n128["cube"]
   n3(["checksum"])
   n7(["random"])
   n13(["encoding"])
@@ -994,169 +1043,171 @@ flowchart TD
   n41(["regex"])
   n43(["xml"])
   n59(["rdf"])
-  n169(["calendar"])
-  n134 --> n133
-  n135 --> n133
-  n136 --> n135
-  n133 -.-> n13
-  n133 -.-> n20
-  n133 -.-> n169
-  n133 -.-> n7
-  n133 -.-> n41
-  n133 -.-> n40
-  n134 -.-> n59
-  n135 -.-> n16
-  n135 -.-> n26
-  n135 -.-> n3
-  n136 -.-> n43
-  n136 -.-> n31
+  n183(["calendar"])
+  n126 --> n125
+  n127 --> n125
+  n128 --> n127
+  n125 -.-> n13
+  n125 -.-> n20
+  n125 -.-> n183
+  n125 -.-> n7
+  n125 -.-> n41
+  n125 -.-> n40
+  n126 -.-> n59
+  n127 -.-> n16
+  n127 -.-> n26
+  n127 -.-> n3
+  n128 -.-> n43
+  n128 -.-> n31
 ```
 
 ## Numerical computing and statistics
 
 ```mermaid
 flowchart TD
-  n156["tensor"]
-  n157["tensor/io"]
-  n158["tensor/image"]
-  n159["tensor/audio"]
-  n160["tensor/relation"]
-  n161["tensor/realinf"]
-  n162["sparse"]
-  n163["sparse/io"]
-  n164["sparse/plot"]
-  n165["autograd"]
-  n166["fft"]
-  n167["fft/autograd"]
-  n168["fft/plot"]
-  n172["stats/core"]
-  n173["stats"]
-  n174["stats/relation"]
-  n175["stats/io"]
-  n176["stats/plot"]
+  n170["tensor"]
+  n171["tensor/io"]
+  n172["tensor/image"]
+  n173["tensor/audio"]
+  n174["tensor/relation"]
+  n175["tensor/realinf"]
+  n176["sparse"]
+  n177["sparse/io"]
+  n178["sparse/plot"]
+  n179["autograd"]
+  n180["fft"]
+  n181["fft/autograd"]
+  n182["fft/plot"]
+  n186["stats/core"]
+  n187["stats"]
+  n188["stats/relation"]
+  n189["stats/io"]
+  n190["stats/plot"]
   n2(["binary"])
   n5(["io"])
-  n7(["random"])
   n16(["pretty/repl"])
   n20(["json"])
-  n86(["zip"])
-  n93(["audio"])
-  n104(["image"])
-  n115(["plot"])
-  n135(["relation"])
-  n140(["math/float"])
-  n145(["math/realinf"])
-  n157 --> n156
-  n158 --> n156
-  n159 --> n156
-  n160 --> n156
-  n161 --> n156
-  n162 --> n156
-  n163 --> n157
-  n163 --> n162
-  n164 --> n162
-  n165 --> n156
-  n166 --> n156
-  n166 --> n172
-  n167 --> n165
-  n167 --> n166
-  n168 --> n166
-  n173 --> n162
-  n173 --> n166
-  n173 --> n165
-  n174 --> n173
-  n175 --> n157
-  n175 --> n173
-  n176 --> n173
-  n156 -.-> n2
-  n156 -.-> n7
-  n156 -.-> n16
-  n156 -.-> n140
-  n157 -.-> n86
-  n157 -.-> n20
-  n158 -.-> n104
-  n159 -.-> n93
-  n160 -.-> n135
-  n161 -.-> n145
-  n162 -.-> n5
-  n164 -.-> n115
-  n168 -.-> n115
-  n172 -.-> n7
-  n172 -.-> n140
-  n174 -.-> n135
-  n176 -.-> n115
+  n78(["zip"])
+  n85(["audio"])
+  n96(["image"])
+  n107(["plot"])
+  n127(["relation"])
+  n132(["math/float"])
+  n137(["math/realinf"])
+  n169(["sparse/exact"])
+  n171 --> n170
+  n172 --> n170
+  n173 --> n170
+  n174 --> n170
+  n175 --> n170
+  n176 --> n170
+  n177 --> n171
+  n177 --> n176
+  n178 --> n176
+  n179 --> n170
+  n180 --> n170
+  n180 --> n186
+  n181 --> n179
+  n181 --> n180
+  n182 --> n180
+  n187 --> n176
+  n187 --> n180
+  n187 --> n179
+  n188 --> n187
+  n189 --> n171
+  n189 --> n187
+  n190 --> n187
+  n170 -.-> n2
+  n170 -.-> n16
+  n170 -.-> n132
+  n171 -.-> n78
+  n171 -.-> n20
+  n172 -.-> n96
+  n173 -.-> n85
+  n174 -.-> n127
+  n175 -.-> n137
+  n176 -.-> n5
+  n176 -.-> n169
+  n178 -.-> n107
+  n182 -.-> n107
+  n186 -.-> n132
+  n188 -.-> n127
+  n190 -.-> n107
 ```
 
 ## Time and finance
 
 ```mermaid
 flowchart TD
-  n169["calendar"]
-  n170["calendar/plot"]
-  n171["finance"]
+  n183["calendar"]
+  n184["calendar/plot"]
+  n185["finance"]
   n1(["collections"])
   n3(["checksum"])
   n5(["io"])
   n12(["unicode"])
-  n81(["digest"])
-  n115(["plot"])
-  n144(["rational"])
-  n156(["tensor"])
-  n172(["stats/core"])
-  n170 --> n169
-  n171 --> n169
-  n169 -.-> n12
-  n169 -.-> n144
-  n169 -.-> n1
-  n169 -.-> n5
-  n170 -.-> n115
-  n171 -.-> n81
-  n171 -.-> n3
-  n171 -.-> n172
-  n171 -.-> n156
+  n73(["digest"])
+  n107(["plot"])
+  n136(["rational"])
+  n170(["tensor"])
+  n186(["stats/core"])
+  n184 --> n183
+  n185 --> n183
+  n183 -.-> n12
+  n183 -.-> n136
+  n183 -.-> n1
+  n183 -.-> n5
+  n184 -.-> n107
+  n185 -.-> n73
+  n185 -.-> n3
+  n185 -.-> n186
+  n185 -.-> n170
 ```
 
 ## Logic and solvers
 
 ```mermaid
 flowchart TD
-  n177["logic"]
-  n178["bdd"]
-  n179["fd"]
-  n180["simplex"]
+  n191["logic/rewrite"]
+  n192["logic"]
+  n193["bdd"]
+  n194["fd"]
+  n195["simplex"]
   n1(["collections"])
   n2(["binary"])
   n36(["dot"])
-  n81(["digest"])
-  n144(["rational"])
-  n177 --> n178
-  n177 -.-> n2
-  n177 -.-> n81
-  n177 -.-> n36
-  n178 -.-> n1
-  n179 -.-> n1
-  n180 -.-> n1
-  n180 -.-> n144
+  n73(["digest"])
+  n136(["rational"])
+  n192 --> n193
+  n192 --> n191
+  n191 -.-> n1
+  n191 -.-> n73
+  n192 -.-> n2
+  n192 -.-> n36
+  n193 -.-> n1
+  n194 -.-> n1
+  n195 -.-> n1
+  n195 -.-> n136
 ```
 
 ## Machine learning and NLP
 
 ```mermaid
 flowchart TD
-  n181["nn"]
-  n182["nn/onnx"]
-  n183["nn/llm"]
-  n184["nn/whisper"]
-  n185["ml"]
-  n186["ml/io"]
-  n187["ml/relation"]
-  n188["ml/plot"]
-  n224["nlp"]
-  n225["nlp/tokenizers"]
-  n226["nlp/morph"]
-  n227["nlp/speech"]
-  n228["nlp/draw"]
-  n229["nlp/relation"]
+  n196["nn"]
+  n197["nn/onnx"]
+  n198["nn/llm"]
+  n199["nn/whisper"]
+  n200["ml"]
+  n201["ml/io"]
+  n202["ml/relation"]
+  n203["ml/plot"]
+  n239["nlp"]
+  n240["nlp/tokenizers"]
+  n241["nlp/morph"]
+  n242["nlp/speech"]
+  n243["nlp/draw"]
+  n244["nlp/relation"]
   n6(["suffix"])
   n7(["random"])
   n13(["encoding"])
@@ -1165,159 +1216,157 @@ flowchart TD
   n27(["protobuf"])
   n41(["regex"])
   n43(["xml"])
-  n84(["compress"])
-  n93(["audio"])
-  n114(["viz"])
-  n115(["plot"])
-  n135(["relation"])
-  n157(["tensor/io"])
-  n162(["sparse"])
-  n165(["autograd"])
-  n166(["fft"])
-  n172(["stats/core"])
-  n182 --> n181
-  n183 --> n181
-  n183 --> n225
-  n184 --> n227
-  n184 --> n183
-  n186 --> n185
-  n187 --> n185
-  n188 --> n185
-  n225 --> n224
-  n226 --> n224
-  n227 --> n224
-  n228 --> n225
-  n228 --> n227
-  n229 --> n226
-  n229 --> n227
-  n181 -.-> n157
-  n181 -.-> n165
-  n182 -.-> n27
-  n185 -.-> n162
-  n185 -.-> n172
-  n186 -.-> n43
-  n186 -.-> n157
-  n187 -.-> n135
-  n188 -.-> n115
-  n224 -.-> n6
-  n224 -.-> n7
-  n224 -.-> n41
-  n224 -.-> n20
-  n224 -.-> n16
-  n225 -.-> n13
-  n225 -.-> n27
-  n226 -.-> n13
-  n226 -.-> n84
-  n227 -.-> n43
-  n227 -.-> n93
-  n227 -.-> n166
-  n228 -.-> n114
-  n229 -.-> n135
+  n76(["compress"])
+  n85(["audio"])
+  n106(["viz"])
+  n107(["plot"])
+  n127(["relation"])
+  n171(["tensor/io"])
+  n176(["sparse"])
+  n179(["autograd"])
+  n180(["fft"])
+  n186(["stats/core"])
+  n197 --> n196
+  n198 --> n196
+  n198 --> n240
+  n199 --> n242
+  n199 --> n198
+  n201 --> n200
+  n202 --> n200
+  n203 --> n200
+  n240 --> n239
+  n241 --> n239
+  n242 --> n239
+  n243 --> n240
+  n243 --> n242
+  n244 --> n241
+  n244 --> n242
+  n196 -.-> n171
+  n196 -.-> n179
+  n197 -.-> n27
+  n200 -.-> n176
+  n200 -.-> n186
+  n201 -.-> n43
+  n201 -.-> n171
+  n202 -.-> n127
+  n203 -.-> n107
+  n239 -.-> n6
+  n239 -.-> n7
+  n239 -.-> n41
+  n239 -.-> n20
+  n239 -.-> n16
+  n240 -.-> n13
+  n240 -.-> n27
+  n241 -.-> n13
+  n241 -.-> n76
+  n242 -.-> n43
+  n242 -.-> n85
+  n242 -.-> n180
+  n243 -.-> n106
+  n244 -.-> n127
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n189["compiler"]
-  n190["binfmt"]
-  n191["binfmt/obj"]
-  n192["x64"]
-  n193["aarch64"]
-  n194["native"]
-  n195["link"]
-  n196["language/c"]
-  n197["language/cpp"]
-  n198["language/haskell"]
-  n199["language/prolog"]
-  n200["language/scheme"]
-  n201["language/lisp"]
+  n204["compiler"]
+  n205["binfmt"]
+  n206["binfmt/obj"]
+  n207["x64"]
+  n208["aarch64"]
+  n209["native"]
+  n210["link"]
+  n211["language/c"]
+  n212["language/cpp"]
+  n213["language/haskell"]
+  n214["language/prolog"]
+  n215["language/scheme"]
+  n216["language/lisp"]
   n0(["basis"])
   n1(["collections"])
   n2(["binary"])
   n4(["source"])
   n5(["io"])
-  n7(["random"])
   n12(["unicode"])
   n20(["json"])
   n25(["sexpr"])
-  n81(["digest"])
-  n84(["compress"])
-  n140(["math/float"])
-  n144(["rational"])
-  n178(["bdd"])
-  n179(["fd"])
-  n180(["simplex"])
-  n191 --> n190
-  n194 --> n192
-  n194 --> n193
-  n194 --> n190
-  n195 --> n193
-  n195 --> n190
-  n197 --> n196
-  n198 --> n197
-  n189 -.-> n12
-  n189 -.-> n1
-  n190 -.-> n2
-  n190 -.-> n12
-  n190 -.-> n81
-  n191 -.-> n84
-  n191 -.-> n20
-  n192 -.-> n2
-  n193 -.-> n0
-  n195 -.-> n1
-  n196 -.-> n1
-  n196 -.-> n5
-  n196 -.-> n12
-  n198 -.-> n4
-  n198 -.-> n144
-  n199 -.-> n2
-  n199 -.-> n178
-  n199 -.-> n180
-  n199 -.-> n179
-  n199 -.-> n4
-  n200 -.-> n2
-  n200 -.-> n140
-  n200 -.-> n25
-  n201 -.-> n140
-  n201 -.-> n178
-  n201 -.-> n7
-  n201 -.-> n5
-  n201 -.-> n25
+  n73(["digest"])
+  n76(["compress"])
+  n132(["math/float"])
+  n136(["rational"])
+  n193(["bdd"])
+  n194(["fd"])
+  n195(["simplex"])
+  n206 --> n205
+  n209 --> n207
+  n209 --> n208
+  n209 --> n205
+  n210 --> n208
+  n210 --> n205
+  n212 --> n211
+  n213 --> n212
+  n204 -.-> n12
+  n204 -.-> n1
+  n205 -.-> n2
+  n205 -.-> n12
+  n205 -.-> n73
+  n206 -.-> n76
+  n206 -.-> n20
+  n207 -.-> n2
+  n208 -.-> n0
+  n210 -.-> n1
+  n211 -.-> n1
+  n211 -.-> n5
+  n211 -.-> n12
+  n213 -.-> n4
+  n213 -.-> n136
+  n214 -.-> n2
+  n214 -.-> n193
+  n214 -.-> n195
+  n214 -.-> n194
+  n214 -.-> n4
+  n215 -.-> n2
+  n215 -.-> n132
+  n215 -.-> n25
+  n216 -.-> n132
+  n216 -.-> n193
+  n216 -.-> n5
+  n216 -.-> n25
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n202["ffi/model"]
-  n203["ffi/marshal"]
-  n204["ffi/runtime"]
-  n205["ffi/win32/common"]
-  n206["ffi/win32/model"]
-  n207["ffi/win32/mock"]
-  n208["sdl"]
-  n209["ffi/win32/sdldriver"]
-  n210["ffi/win32/native"]
+  n217["ffi/model"]
+  n218["ffi/marshal"]
+  n219["ffi/runtime"]
+  n220["ffi/win32/common"]
+  n221["ffi/win32/model"]
+  n222["ffi/win32/mock"]
+  n223["sdl"]
+  n224["ffi/win32/sdldriver"]
+  n225["ffi/win32/native"]
   n0(["basis"])
   n2(["binary"])
   n12(["unicode"])
   n20(["json"])
-  n196(["language/c"])
-  n204 --> n203
-  n206 --> n205
-  n207 --> n206
-  n208 --> n204
-  n209 --> n205
-  n209 --> n208
-  n210 --> n204
-  n210 --> n205
-  n202 -.-> n20
-  n202 -.-> n196
-  n203 -.-> n12
-  n203 -.-> n2
-  n205 -.-> n0
-  n206 -.-> n12
+  n211(["language/c"])
+  n219 --> n218
+  n221 --> n220
+  n222 --> n221
+  n223 --> n219
+  n224 --> n220
+  n224 --> n223
+  n225 --> n219
+  n225 --> n220
+  n217 -.-> n20
+  n217 -.-> n211
+  n218 -.-> n12
+  n218 -.-> n2
+  n220 -.-> n0
+  n221 -.-> n12
 ```
 
 ---

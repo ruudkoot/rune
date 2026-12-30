@@ -1,26 +1,36 @@
 name	kind	signature	realisations	status	origin	source
+ALG_SERIES_CTX	signature			required	declared	lib/math/poly/alg_series_sig.sml
 GROEBNER	signature			required	declared	lib/math/poly/groebner_sig.sml
+GROEBNER_CTX	signature			required	declared	lib/math/poly/groebner_ctx_sig.sml
 INT_POLY	signature			required	declared	lib/math/poly/int_poly_sig.sml
+LAZY_SERIES_CTX	signature			required	declared	lib/math/poly/lazy_series_sig.sml
 MATH_POLY_REPL	signature			required	declared	lib/math/poly/math_poly_repl_sig.sml
 MPOLY_CTX	signature			required	declared	lib/math/poly/mpoly_sig.sml
+NEWTON_POLY	signature			required	declared	lib/math/poly/newton_poly_sig.sml
 NTT	signature			required	declared	lib/math/poly/ntt_sig.sml
 POLY	signature			required	declared	lib/math/poly/poly_sig.sml
 POLY_CTX	signature			required	declared	lib/math/poly/poly_sig.sml
 POLY_FACTOR	signature			required	declared	lib/math/poly/poly_factor_sig.sml
 POWER_SERIES_CTX	signature			required	declared	lib/math/poly/power_series_sig.sml
+PUISEUX_SERIES_CTX	signature			required	declared	lib/math/poly/puiseux_series_sig.sml
 RAT_FUNC_CTX	signature			required	declared	lib/math/poly/rat_func_sig.sml
 RAT_POLY	signature			required	declared	lib/math/poly/rat_poly_sig.sml
 SPECIAL_POLY	signature			required	declared	lib/math/poly/special_poly_sig.sml
+AlgSeries	structure	ALG_SERIES_CTX		required	ascribed	lib/math/poly/alg_series.sml
 Gf2Groebner	structure	GROEBNER	where type coeff = bool	required	claimed	lib/math/poly/groebner.sml
+GroebnerCtx	structure	GROEBNER_CTX		required	ascribed	lib/math/poly/groebner_ctx.sml
 GroebnerFn	functor	GROEBNER		required	claimed	lib/math/poly/groebner.sml
 IntPoly	structure	INT_POLY		required	ascribed	lib/math/poly/int_poly.sml
+LazySeries	structure	LAZY_SERIES_CTX		required	ascribed	lib/math/poly/lazy_series.sml
 MPoly	structure	MPOLY_CTX		required	ascribed	lib/math/poly/mpoly.sml
 MathPolyRepl	structure	MATH_POLY_REPL		required	claimed	lib/math/poly/math_poly_repl.sml
+NewtonPoly	structure	NEWTON_POLY		required	ascribed	lib/math/poly/newton_poly.sml
 Ntt	structure	NTT		required	claimed	lib/math/poly/ntt.sml
 PolyCtx	structure	POLY_CTX		required	ascribed	lib/math/poly/poly.sml
 PolyFactor	structure	POLY_FACTOR		required	ascribed	lib/math/poly/poly_factor.sml
 PolyFn	functor	POLY	where type coeff = R.t	required	claimed	lib/math/poly/poly.sml
 PowerSeries	structure	POWER_SERIES_CTX		required	ascribed	lib/math/poly/power_series.sml
+PuiseuxSeries	structure	PUISEUX_SERIES_CTX		required	ascribed	lib/math/poly/puiseux_series.sml
 RatFunc	structure	RAT_FUNC_CTX		required	ascribed	lib/math/poly/rat_func.sml
 RatGroebner	structure	GROEBNER	where type coeff = Rational.t	required	claimed	lib/math/poly/groebner.sml
 RatPoly	structure	RAT_POLY		required	ascribed	lib/math/poly/rat_poly.sml

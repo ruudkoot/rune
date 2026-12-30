@@ -25,9 +25,9 @@ What each means is on [`NF_TABLES`](../sig/NF_TABLES.md); the types are this str
 | type | [`list_query`](../sig/NF_TABLES.md#type-list_query) | `{dataHook : nf_hook option, discMax : IntInf.int, discMin : IntInf.int, groupName : string, onlyReal : bool option}` |
 | type | [`nf_hook`](../sig/NF_TABLES.md#type-nf_hook) | `{readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option, readNfTable : string -> (IntInf.int vector * IntInf.int) list option, readQtExprs : int * int * IntInf.int -> IntInf.int vector list option}` |
 | val | [`nfList`](../sig/NF_TABLES.md#val-nflist) | `list_query -> IntPoly.t list` |
-| val | [`subcycloHMinus`](../sig/NF_TABLES.md#val-subcyclohminus) | `IntInf.int * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> IntInf.int` |
-| val | [`subcycloIwasawa`](../sig/NF_TABLES.md#val-subcycloiwasawa) | `IntInf.int * IntInf.int * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> {lambda : int, mu : int, nu : int}` |
-| val | [`subcycloPClGp`](../sig/NF_TABLES.md#val-subcyclopclgp) | `IntInf.int * IntInf.int * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> {cyc : IntInf.int list, order : IntInf.int}` |
+| val | [`subcycloHMinus`](../sig/NF_TABLES.md#val-subcyclohminus) | `IntInf.int * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> IntInf.int` |
+| val | [`subcycloIwasawa`](../sig/NF_TABLES.md#val-subcycloiwasawa) | `IntInf.int * IntInf.int * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> {lambda : int, mu : int, nu : int}` |
+| val | [`subcycloPClGp`](../sig/NF_TABLES.md#val-subcyclopclgp) | `IntInf.int * IntInf.int * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> {freeRank : int, invariants : IntInf.int list}` |
 
 ---
 

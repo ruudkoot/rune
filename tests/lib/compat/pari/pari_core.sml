@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg compat/pari *)
+(* libraries: test/unit rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg math/ncalg compat/pari *)
 (* M30 black-box acceptance tests for lib/compat/pari:
    PariGen and PariPart1 (PARI/GP 2.19.1 lower-domain compatibility). *)
 
@@ -1232,11 +1232,51 @@ struct
              val rectM = gp "[2, 0, 0; 0, 6, 0]"
              val snf1 = PP.matsnf ctx0 [rectM, gi 1]
              val dMat = case snf1 of PG.GVec v => Vector.sub (v, 2) | _ => gi 0
+             val frob2 = PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 2]
+             val frobF = case frob2 of PG.GVec v => Vector.sub (v, 0) | _ => gi 0
+             val frobP = case frob2 of PG.GVec v => Vector.sub (v, 1) | _ => gi 0
+             val gAsym = gp "[2, 1; 1, 6]"
+             val pScr = gp "[1, 2; 0, 1]"
+             val gScram = PP.qfeval ctx0 [gAsym, pScr]
+             val autAsym = PP.qfauto ctx0 [gAsym]
+             val autGens = case autAsym of PG.GVec v => Vector.sub (v, 1) | _ => gv []
+             val autGenList = case autGens of PG.GVec v => Vector.foldr op :: [] v | _ => []
+             val isoU = PP.qfisom ctx0 [gAsym, gScram]
+             val orbsAsym = PP.qforbits ctx0 [autAsym, gv [gc [gi 0, gi 1], gc [gi 1, gi ~1], gc [gi 0, gi ~1], gc [gi ~1, gi 1]]]
            in
+             expectParsed ("ffinit-5-1", "Mod(1, 5)*x", PP.ffinit ctx0 [gi 5, gi 1]);
+             expectParsed ("mathnfmod-gp", "[4, 2; 0, 2]", PP.mathnfmod ctx0 [gp "[2, 4; 6, 8]", gi 8]);
+             expectParsed ("mathnfmodid-gp", "[2, 1; 0, 3]", PP.mathnfmodid ctx0 [gp "[2, 1; 0, 3]", gi 6]);
              expectParsed ("matsnf-fl4", "[6]", PP.matsnf ctx0 [gp "[1, 0; 0, 6]", gi 4]);
+             expectParsed ("matsnf-sing", "[0, 1]", PP.matsnf ctx0 [gp "[2, 4; 1, 2]"]);
              expectParsed ("matsnf-rect-d-size", "[2, 3]", PP.matsize ctx0 [dMat]);
+             expectParsed ("matsnf-rect-d-val", "[0, 6, 0; 0, 0, 2]", dMat);
+             expectGen ("snfrank-desc-r2", gi 2, PP.snfrank ctx0 [gv [gi 6, gi 2, gi 1], gi 2]);
+             expectParsed ("matimage-col", "[1; 2]", PP.matimage ctx0 [gp "[1, 2, 3; 2, 4, 6]"]);
+             expectGen ("matimagecompl-col", gvs [2, 3], PP.matimagecompl ctx0 [gp "[1, 2, 3; 2, 4, 6]"]);
+             expectParsed ("matintersect-col-size", "[3, 1]",
+               PP.matsize ctx0 [PP.matintersect ctx0 [gp "[1, 0; 0, 1; 0, 0]", gp "[0, 0; 1, 0; 0, 1]"]]);
+             expectParsed ("matsupplement-col", "[1, 0, 0; 0, 1, 0; 0, 0, 1]",
+               PP.matsupplement ctx0 [gp "[1; 0; 0]"]);
+             expectParsed ("matfrobenius-fl0", "[0, 2; 1, 3]", PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 0]);
              expectParsed ("matfrobenius-fl1", "[x^2 - 3*x - 2]", PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 1]);
-             expectGen ("matfrobenius-fl2-len", gi 2, PP.length ctx0 [PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 2]]);
+             expectGen ("matfrobenius-fl2-len", gi 2, PP.length ctx0 [frob2]);
+             expectParsed ("matfrobenius-fl2-F", "[0, 2; 1, 3]", frobF);
+             expectParsed ("matfrobenius-fl2-P", "[1, 0; 0, 1/2]", frobP);
+             expectParsed ("matrixqz-0", "[1, 0; 0, 1]", PP.matrixqz ctx0 [gp "[2, 4; 6, 8]", gi 0]);
+             expectParsed ("matkermod-rect", "[4, 3; 1, 0; 0, 1]", PP.matkermod ctx0 [gp "[2, 4, 6; 1, 2, 3]", gi 6]);
+             expectParsed ("matimagemod-rect", "[2; 1]", PP.matimagemod ctx0 [gp "[2, 4, 6; 1, 2, 3]", gi 6]);
+             expectParsed ("matmodhnf-rect", "[2; 1]", PP.matmodhnf ctx0 [gp "[2, 4, 6; 1, 2, 3]", gi 6]);
+             expectParsed ("matsolvemod-all", "[[1, 1]~, [3, 2; 0, 2]]",
+               PP.matsolvemod ctx0 [gp "[2, 1; 0, 3]", gc [gi 6, gi 6], gc [gi 3, gi 3], gi 1]);
+             expectParsed ("qflll-col-red", "[1, 0; 0, 1]",
+               PP.qfeval ctx0 [gp "[1, 100; 100, 10001]", PP.qflll ctx0 [gp "[1, 100; 0, 1]"]]);
+             expectParsed ("qflllgram-red", "[1, 0; 0, 1]",
+               PP.qfeval ctx0 [gp "[10001, 100; 100, 1]", PP.qflllgram ctx0 [gp "[10001, 100; 100, 1]"]]);
+             Expect.that ("qfauto-col-congruence",
+               List.all (fn u => PG.equal (PP.qfeval ctx0 [gAsym, u], gAsym)) autGenList);
+             expectGen ("qfisom-col-congruence", gScram, PP.qfeval ctx0 [gAsym, isoU]);
+             expectGen ("qforbits-left-action", gi 1, PP.length ctx0 [orbsAsym]);
              Expect.eq (fn s => s) ("matinvimg-mat-empty-type", "t_MAT",
                fn () => PG.typeName (PP.matinverseimage ctx0 [gp "[1, 0; 0, 0]", gp "[0, 1; 1, 0]"]))
            end),

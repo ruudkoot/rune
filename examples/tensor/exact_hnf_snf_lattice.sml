@@ -1,6 +1,6 @@
 (* Standalone Rune-only example: Exact integer Diophantine linear systems
-   and abelian group invariants Z^n / A Z^m via IntMat.hnfWithTransform,
-   snfWithTransforms, kerInt, matrixQz, and charPoly. *)
+   and abelian group invariants Z^n / A Z^m via IntMat.colHnfWithTransform,
+   snfWithTransforms, rightKerInt, saturate, and charPoly. *)
 structure ExactHnfSnfLatticeExample =
 struct
   fun need (ok : bool, msg : string) : unit =
@@ -34,13 +34,13 @@ struct
     let
       val _ = print "=== 1. Column HNF & Diophantine System A x = b over Z ===\n"
       val a = zMat (2, 3, [2, 4, 6, 0, 3, 9])
-      val {h, u} = IntMat.hnfWithTransform a
+      val {h, u} = IntMat.colHnfWithTransform a
       val () = need (IntMat.rank a = 2, "rank = 2")
       val () = need (matToFlat (IntMat.mul (a, u)) = matToFlat h, "A * U = H")
       val () = need (IntInf.abs (IntMat.det u) = IntInf.fromInt 1, "|det U| = 1")
 
-      (* Integer kernel of A: Z-basis of {x in Z^3 : A x = 0} *)
-      val ker = IntMat.kerInt a
+      (* Right integer kernel of A: Z-basis of {x in Z^3 : A x = 0} *)
+      val ker = IntMat.rightKerInt a
       val () = need (IntMat.cols ker = 1, "kernel rank = 1")
       val () = need (matToFlat (IntMat.mul (a, ker)) = [IntInf.fromInt 0, IntInf.fromInt 0], "A * k0 = 0")
 
@@ -56,19 +56,18 @@ struct
       val relMat = zMat (3, 3, [2, 4, 4, ~6, 6, 12, 10, ~4, ~16])
       val {u = uS, v = vS, d = invariantFactors} = IntMat.snfWithTransforms relMat
       val s = IntMat.diagonal invariantFactors
-      val () = need (Vector.foldr op:: [] invariantFactors = List.map IntInf.fromInt [12, 6, 2],
-                     "Z^3 / M Z^3 ~= Z/12 + Z/6 + Z/2")
+      val () = need (Vector.foldr op:: [] invariantFactors = List.map IntInf.fromInt [2, 6, 12],
+                     "Z^3 / M Z^3 ~= Z/2 + Z/6 + Z/12")
       val () = need (matToFlat (IntMat.mul (IntMat.mul (uS, relMat), vS)) = matToFlat s, "U * M * V = S")
       val () = need (IntInf.abs (IntMat.det uS) = IntInf.fromInt 1, "|det U_snf| = 1")
       val () = need (IntInf.abs (IntMat.det vS) = IntInf.fromInt 1, "|det V_snf| = 1")
 
       val _ = print "=== 3. Lattice Saturation (Q B) intersect Z^n ===\n"
       val subLat = zMat (2, 3, [2, 4, 6, 0, 3, 9])
-      val satCols = IntMat.matrixQz (IntMat.transpose subLat, IntInf.fromInt 0)
-      val sat = IntMat.transpose satCols
+      val sat = IntMat.saturate (subLat, IntInf.fromInt 0)
       val () = need (IntMat.size sat = (2, 3), "saturated lattice rank 2")
-      (* Bottom-up column HNF of the saturated lattice has basis [1, 1, 0] and [~1, 0, 3] *)
-      val () = need (matToFlat sat = List.map IntInf.fromInt [1, 1, 0, ~1, 0, 3], "canonical saturated basis")
+      (* Canonical upper-triangular row HNF of the saturated row lattice: [1, 0, ~3] and [0, 1, 3] *)
+      val () = need (matToFlat sat = List.map IntInf.fromInt [1, 0, ~3, 0, 1, 3], "canonical saturated basis")
       val () = need (Vector.foldr op:: [] (IntMat.snf sat) = [IntInf.fromInt 1, IntInf.fromInt 1], "saturated lattice has trivial invariant factors")
 
       val _ = print "=== 4. Characteristic Polynomial ===\n"

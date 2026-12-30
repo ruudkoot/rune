@@ -1,0 +1,31 @@
+name	kind	signature	realisations	status	origin	source
+CARTAN	signature			required	declared	lib/math/lie/cartan_sig.sml
+COXETER_GROUP	signature			required	declared	lib/math/lie/coxeter_group_sig.sml
+GROUP_OF_LIE_TYPE	signature			required	declared	lib/math/lie/group_of_lie_type_sig.sml
+KAC_MOODY	signature			required	declared	lib/math/lie/kac_moody_sig.sml
+LIE	signature			required	declared	lib/math/lie/lie_sig.sml
+LIE_ALG	signature			required	declared	lib/math/lie/lie_alg_sig.sml
+LIE_BUDGET	signature			required	declared	lib/math/lie/lie_budget_sig.sml
+LIE_REPS	signature			required	declared	lib/math/lie/lie_reps_sig.sml
+LIE_STRUCT	signature			required	declared	lib/math/lie/lie_struct_sig.sml
+QUANTUM_GRP	signature			required	declared	lib/math/lie/quantum_grp_sig.sml
+REDUCTIVE_GROUP	signature			required	declared	lib/math/lie/reductive_group_sig.sml
+REFLECTION_GROUP	signature			required	declared	lib/math/lie/reflection_group_sig.sml
+ROOT_DATUM	signature			required	declared	lib/math/lie/root_datum_sig.sml
+ROOT_SYS	signature			required	declared	lib/math/lie/root_sys_sig.sml
+UEA	signature			required	declared	lib/math/lie/uea_sig.sml
+Cartan	structure	CARTAN		required	claimed	lib/math/lie/cartan.sml
+CoxeterGroup	structure	COXETER_GROUP	where type cartan_t = Cartan.t and type root_sys = RootSys.t and type root_datum = RootDatum.t and type perm_grp = PermGroup.t and type 'k mat_grp = 'k MatGroup.t and type fp_grp = FpGroup.t and type braid_grp = BraidGroup.t and type braid_elt = BraidGroup.braid	required	claimed	lib/math/lie/coxeter_group.sml
+GroupOfLieType	structure	GROUP_OF_LIE_TYPE	where type root_datum = RootDatum.t and type coxeter_grp = CoxeterGroup.t and type ('g, 'k) grp_rep = ('g, 'k) GrpRep.t	required	claimed	lib/math/lie/group_of_lie_type.sml
+KacMoody	structure	KAC_MOODY	where type cartan_t = Cartan.t and type 'k lie_alg = 'k LieAlg.t	required	claimed	lib/math/lie/kac_moody.sml
+Lie	structure	LIE	where type cartan = Cartan.t and type cartan_name = Cartan.cartan_name and type root_sys = RootSys.t and type root_datum = RootDatum.t and type isogeny_type = RootDatum.isogeny_type and type coxeter_grp = CoxeterGroup.t and type reflection_grp = ReflectionGroup.t and type 'k lie_alg = 'k LieAlg.t and type 'k grp_lie = 'k GroupOfLieType.t and type 'k reductive_grp = 'k ReductiveGroup.t	required	claimed	lib/math/lie/lie.sml
+LieAlg	structure	LIE_ALG	where type root_datum = RootDatum.t and type 'k gen_alg = 'k GenAlg.t	required	claimed	lib/math/lie/lie_alg.sml
+LieBudget	structure	LIE_BUDGET		required	claimed	lib/math/lie/lie_budget.sml
+LieReps	structure	LIE_REPS	where type root_datum = RootDatum.t and type 'k lie_alg = 'k LieAlg.t	required	claimed	lib/math/lie/lie_reps.sml
+LieStruct	structure	LIE_STRUCT	where type cartan_name = Cartan.cartan_name and type root_datum = RootDatum.t and type 'k lie_alg = 'k LieAlg.t	required	claimed	lib/math/lie/lie_struct.sml
+QuantumGrp	structure	QUANTUM_GRP	where type root_datum = RootDatum.t	required	claimed	lib/math/lie/quantum_grp.sml
+ReductiveGroup	structure	REDUCTIVE_GROUP	where type cartan_name = Cartan.cartan_name and type root_datum = RootDatum.t and type 'k lie_alg = 'k LieAlg.t and type 'k grp_lie = 'k GroupOfLieType.t	required	claimed	lib/math/lie/reductive_group.sml
+ReflectionGroup	structure	REFLECTION_GROUP	where type root_sys = RootSys.t and type coxeter_grp = CoxeterGroup.t	required	claimed	lib/math/lie/reflection_group.sml
+RootDatum	structure	ROOT_DATUM	where type cartan_t = Cartan.t and type cartan_name = Cartan.cartan_name and type root_sys = RootSys.t	required	claimed	lib/math/lie/root_datum.sml
+RootSys	structure	ROOT_SYS	where type cartan_t = Cartan.t and type cartan_name = Cartan.cartan_name	required	claimed	lib/math/lie/root_sys.sml
+Uea	structure	UEA	where type 'k lie_alg = 'k LieAlg.t	required	claimed	lib/math/lie/uea.sml

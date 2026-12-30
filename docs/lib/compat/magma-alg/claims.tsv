@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_ASS	signature			required	declared	lib/compat/magma/alg/magma_alg_ass_sig.sml
+MAGMA_ALG_BAS	signature			required	declared	lib/compat/magma/alg/magma_alg_bas_sig.sml
+MAGMA_ALG_CLFF	signature			required	declared	lib/compat/magma/alg/magma_alg_clff_sig.sml
+MAGMA_ALG_CON	signature			required	declared	lib/compat/magma/alg/magma_alg_con_sig.sml
+MAGMA_ALG_FP	signature			required	declared	lib/compat/magma/alg/magma_alg_fp_sig.sml
+MAGMA_ALG_GEN	signature			required	declared	lib/compat/magma/alg/magma_alg_gen_sig.sml
+MAGMA_ALG_GRP	signature			required	declared	lib/compat/magma/alg/magma_alg_grp_sig.sml
+MAGMA_ALG_INV	signature			required	declared	lib/compat/magma/alg/magma_alg_inv_sig.sml
+MAGMA_ALG_MAT	signature			required	declared	lib/compat/magma/alg/magma_alg_mat_sig.sml
+MAGMA_ALG_NASS	signature			required	declared	lib/compat/magma/alg/magma_alg_nass_sig.sml
+MagmaAlgAss	structure	MAGMA_ALG_ASS	where type 'k alg = 'k AssocAlgExt.t and type z_order = AssocAlgExt.z_order and type z_ideal = AssocAlgExt.z_ideal and type 'k wedderburn = 'k AssocAlgExt.wedderburn_malcev	required	claimed	lib/compat/magma/alg/magma_alg_ass.sml
+MagmaAlgBas	structure	MAGMA_ALG_BAS	where type 'k alg = 'k BasicAlg.t and type 'k mod_rep = 'k BasicAlg.mod_rep and type 'k proj_res = 'k BasicAlg.proj_resolution and type 'k cohom_ring = 'k BasicAlg.cohom_ring and type 'k a_inf_map = 'k BasicAlg.a_infinity_map	required	claimed	lib/compat/magma/alg/magma_alg_bas.sml
+MagmaAlgClff	structure	MAGMA_ALG_CLFF	where type 'k alg = 'k CliffordAlg.t and type 'k elt = 'k CliffordAlg.elt and type 'k spinor_rep = 'k CliffordAlg.spinor_rep	required	claimed	lib/compat/magma/alg/magma_alg_clff.sml
+MagmaAlgCon	structure	MAGMA_ALG_CON	where type 'k alg = 'k StructConstAlg.t	required	claimed	lib/compat/magma/alg/magma_alg_con.sml
+MagmaAlgFP	structure	MAGMA_ALG_FP	where type 'k free_alg = 'k FpAlg.free_alg and type 'k nc_poly = 'k FpAlg.nc_poly and type 'k fp_alg = 'k FpAlg.fp_alg and type 'k pbw_alg = 'k FpAlg.pbw_alg and type 'k ext_alg = 'k FpAlg.exterior_alg	required	claimed	lib/compat/magma/alg/magma_alg_fp.sml
+MagmaAlgGen	structure	MAGMA_ALG_GEN	where type 'k alg = 'k GenAlg.t and type 'k ideal = 'k GenAlg.ideal	required	claimed	lib/compat/magma/alg/magma_alg_gen.sml
+MagmaAlgGrp	structure	MAGMA_ALG_GRP	where type ('r, 'g) alg = ('r, 'g) GroupAlg.t and type ('r, 'g) elt = ('r, 'g) GroupAlg.elt	required	claimed	lib/compat/magma/alg/magma_alg_grp.sml
+MagmaAlgInv	structure	MAGMA_ALG_INV	where type 'k alg = 'k InvAlg.t and type 'k elt = 'k InvAlg.elt and type 'k taft_decomp = 'k InvAlg.taft_decomp	required	claimed	lib/compat/magma/alg/magma_alg_inv.sml
+MagmaAlgMat	structure	MAGMA_ALG_MAT	where type 'k alg = 'k MatAlg.t	required	claimed	lib/compat/magma/alg/magma_alg_mat.sml
+MagmaAlgNAss	structure	MAGMA_ALG_NASS	where type 'k comp_alg = 'k NonAssocAlg.composition_alg and type 'k jordan_alg = 'k NonAssocAlg.jordan_alg	required	claimed	lib/compat/magma/alg/magma_alg_nass.sml

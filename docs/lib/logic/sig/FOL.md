@@ -361,7 +361,7 @@ type ho_fol_encoding = {
 }
 ```
 
-Higher-order symbol encoding connecting [`HoTerm.t`](../sig/HO_TERM.md#type-t) to [`FOL.formula`](#type-formula).
+Higher-order symbol encoding connecting [`HoTerm.t`](../../logic-rewrite/sig/HO_TERM.md#type-t) to [`FOL.formula`](#type-formula).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -402,7 +402,7 @@ val clausify : Signature.t * formula list -> clause_set
 val fromHoTerm : ho_fol_encoding * HoTerm.t -> formula
 ```
 
-`fromHoTerm (enc, tm)` converts a quantified [`HoTerm.t`](../sig/HO_TERM.md#type-t) sentence into a [`FOL.formula`](#type-formula).
+`fromHoTerm (enc, tm)` converts a quantified [`HoTerm.t`](../../logic-rewrite/sig/HO_TERM.md#type-t) sentence into a [`FOL.formula`](#type-formula).
 
 ### <a name="val-tohoterm"></a>`toHoTerm`
 
@@ -410,7 +410,7 @@ val fromHoTerm : ho_fol_encoding * HoTerm.t -> formula
 val toHoTerm : ho_fol_encoding * formula -> HoTerm.t
 ```
 
-`toHoTerm (enc, phi)` converts a [`FOL.formula`](#type-formula) back into a [`HoTerm.t`](../sig/HO_TERM.md#type-t).
+`toHoTerm (enc, phi)` converts a [`FOL.formula`](#type-formula) back into a [`HoTerm.t`](../../logic-rewrite/sig/HO_TERM.md#type-t).
 
 ### <a name="val-parsetptp"></a>`parseTptp`
 
@@ -424,7 +424,7 @@ val parseTptp : string -> {
 
 `parseTptp text` parses a TPTP CNF/FOF problem string into signature, axioms, and negated conjecture.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on syntax error or size limit violation.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) on syntax error or size limit violation.
 
 | Field | Type | Description |
 | --- | --- | --- |

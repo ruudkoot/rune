@@ -15,7 +15,7 @@
      "kind": "val",
      "name": "algadd",
      "spec": "val algadd : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algadd ctx args` invokes PARI/GP `algadd` via `lib/math/csa` `AssocAlg (algadd)`.\n\n**Equivalents** PARI/GP `algadd`.\n\n",
+     "doc": "`algadd ctx args` invokes PARI/GP `algadd` via `lib/math/ncalg` `AssocAlg (algadd)`.\n\n**Equivalents** PARI/GP `algadd`.\n\n",
      "page": "sig/PARI.md#val-algadd"
     },
     {
@@ -64,28 +64,28 @@
      "kind": "val",
      "name": "algcenter",
      "spec": "val algcenter : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algcenter ctx args` invokes PARI/GP `algcenter` via `lib/math/csa` `AssocAlg (algcenter)`.\n\n**Equivalents** PARI/GP `algcenter`.\n\n",
+     "doc": "`algcenter ctx args` invokes PARI/GP `algcenter` via `lib/math/ncalg` `AssocAlg (algcenter)`.\n\n**Equivalents** PARI/GP `algcenter`.\n\n",
      "page": "sig/PARI.md#val-algcenter"
     },
     {
      "kind": "val",
      "name": "algcentralproj",
      "spec": "val algcentralproj : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algcentralproj ctx args` invokes PARI/GP `algcentralproj` via `lib/math/csa` `AssocAlg (algcentralproj)`.\n\n**Equivalents** PARI/GP `algcentralproj`.\n\n",
+     "doc": "`algcentralproj ctx args` invokes PARI/GP `algcentralproj` via `lib/math/ncalg` `AssocAlg (algcentralproj)`.\n\n**Equivalents** PARI/GP `algcentralproj`.\n\n",
      "page": "sig/PARI.md#val-algcentralproj"
     },
     {
      "kind": "val",
      "name": "algchar",
      "spec": "val algchar : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algchar ctx args` invokes PARI/GP `algchar` via `lib/math/csa` `AssocAlg (algchar)`.\n\n**Equivalents** PARI/GP `algchar`.\n\n",
+     "doc": "`algchar ctx args` invokes PARI/GP `algchar` via `lib/math/ncalg` `AssocAlg (algchar)`.\n\n**Equivalents** PARI/GP `algchar`.\n\n",
      "page": "sig/PARI.md#val-algchar"
     },
     {
      "kind": "val",
      "name": "algcharpoly",
      "spec": "val algcharpoly : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algcharpoly ctx args` invokes PARI/GP `algcharpoly` via `lib/math/csa` `AssocAlg (algcharpoly)`.\n\n**Equivalents** PARI/GP `algcharpoly`.\n\n",
+     "doc": "`algcharpoly ctx args` invokes PARI/GP `algcharpoly` via `lib/math/ncalg` `AssocAlg (algcharpoly)`.\n\n**Equivalents** PARI/GP `algcharpoly`.\n\n",
      "page": "sig/PARI.md#val-algcharpoly"
     },
     {
@@ -99,7 +99,7 @@
      "kind": "val",
      "name": "algdim",
      "spec": "val algdim : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algdim ctx args` invokes PARI/GP `algdim` via `lib/math/csa` `AssocAlg (algdim)`.\n\n**Equivalents** PARI/GP `algdim`.\n\n",
+     "doc": "`algdim ctx args` invokes PARI/GP `algdim` via `lib/math/ncalg` `AssocAlg (algdim)`.\n\n**Equivalents** PARI/GP `algdim`.\n\n",
      "page": "sig/PARI.md#val-algdim"
     },
     {
@@ -113,14 +113,14 @@
      "kind": "val",
      "name": "algdivl",
      "spec": "val algdivl : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algdivl ctx args` invokes PARI/GP `algdivl` via `lib/math/csa` `AssocAlg (algdivl)`.\n\n**Equivalents** PARI/GP `algdivl`.\n\n",
+     "doc": "`algdivl ctx args` invokes PARI/GP `algdivl` via `lib/math/ncalg` `AssocAlg (algdivl)`.\n\n**Equivalents** PARI/GP `algdivl`.\n\n",
      "page": "sig/PARI.md#val-algdivl"
     },
     {
      "kind": "val",
      "name": "algdivr",
      "spec": "val algdivr : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algdivr ctx args` invokes PARI/GP `algdivr` via `lib/math/csa` `AssocAlg (algdivr)`.\n\n**Equivalents** PARI/GP `algdivr`.\n\n",
+     "doc": "`algdivr ctx args` invokes PARI/GP `algdivr` via `lib/math/ncalg` `AssocAlg (algdivr)`.\n\n**Equivalents** PARI/GP `algdivr`.\n\n",
      "page": "sig/PARI.md#val-algdivr"
     },
     {
@@ -141,14 +141,14 @@
      "kind": "val",
      "name": "alggroup",
      "spec": "val alggroup : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`alggroup ctx args` invokes PARI/GP `alggroup` via `lib/math/csa` `AssocAlg (alggroup)`.\n\n**Equivalents** PARI/GP `alggroup`.\n\n",
+     "doc": "`alggroup ctx args` invokes PARI/GP `alggroup` via `lib/math/ncalg` `AssocAlg (alggroup)`.\n\n**Equivalents** PARI/GP `alggroup`.\n\n",
      "page": "sig/PARI.md#val-alggroup"
     },
     {
      "kind": "val",
      "name": "alggroupcenter",
      "spec": "val alggroupcenter : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`alggroupcenter ctx args` invokes PARI/GP `alggroupcenter` via `lib/math/csa` `AssocAlg (alggroupcenter)`.\n\n**Equivalents** PARI/GP `alggroupcenter`.\n\n",
+     "doc": "`alggroupcenter ctx args` invokes PARI/GP `alggroupcenter` via `lib/math/ncalg` `AssocAlg (alggroupcenter)`.\n\n**Equivalents** PARI/GP `alggroupcenter`.\n\n",
      "page": "sig/PARI.md#val-alggroupcenter"
     },
     {
@@ -190,7 +190,7 @@
      "kind": "val",
      "name": "alginv",
      "spec": "val alginv : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`alginv ctx args` invokes PARI/GP `alginv` via `lib/math/csa` `AssocAlg (alginv)`.\n\n**Equivalents** PARI/GP `alginv`.\n\n",
+     "doc": "`alginv ctx args` invokes PARI/GP `alginv` via `lib/math/ncalg` `AssocAlg (alginv)`.\n\n**Equivalents** PARI/GP `alginv`.\n\n",
      "page": "sig/PARI.md#val-alginv"
     },
     {
@@ -204,49 +204,49 @@
      "kind": "val",
      "name": "alginvol",
      "spec": "val alginvol : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`alginvol ctx args` invokes PARI/GP `alginvol` via `lib/math/csa` `AssocAlg (alginvol)`.\n\n**Equivalents** PARI/GP `alginvol`.\n\n",
+     "doc": "`alginvol ctx args` invokes PARI/GP `alginvol` via `lib/math/ncalg` `AssocAlg (alginvol)`.\n\n**Equivalents** PARI/GP `alginvol`.\n\n",
      "page": "sig/PARI.md#val-alginvol"
     },
     {
      "kind": "val",
      "name": "algisassociative",
      "spec": "val algisassociative : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algisassociative ctx args` invokes PARI/GP `algisassociative` via `lib/math/csa` `AssocAlg (algisassociative)`.\n\n**Equivalents** PARI/GP `algisassociative`.\n\n",
+     "doc": "`algisassociative ctx args` invokes PARI/GP `algisassociative` via `lib/math/ncalg` `AssocAlg (algisassociative)`.\n\n**Equivalents** PARI/GP `algisassociative`.\n\n",
      "page": "sig/PARI.md#val-algisassociative"
     },
     {
      "kind": "val",
      "name": "algiscommutative",
      "spec": "val algiscommutative : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algiscommutative ctx args` invokes PARI/GP `algiscommutative` via `lib/math/csa` `AssocAlg (algiscommutative)`.\n\n**Equivalents** PARI/GP `algiscommutative`.\n\n",
+     "doc": "`algiscommutative ctx args` invokes PARI/GP `algiscommutative` via `lib/math/ncalg` `AssocAlg (algiscommutative)`.\n\n**Equivalents** PARI/GP `algiscommutative`.\n\n",
      "page": "sig/PARI.md#val-algiscommutative"
     },
     {
      "kind": "val",
      "name": "algisdivision",
      "spec": "val algisdivision : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algisdivision ctx args` invokes PARI/GP `algisdivision` via `lib/math/csa` `AssocAlg (algisdivision)`.\n\n**Equivalents** PARI/GP `algisdivision`.\n\n",
+     "doc": "`algisdivision ctx args` invokes PARI/GP `algisdivision` via `lib/math/ncalg` `AssocAlg (algisdivision)`.\n\n**Equivalents** PARI/GP `algisdivision`.\n\n",
      "page": "sig/PARI.md#val-algisdivision"
     },
     {
      "kind": "val",
      "name": "algisdivl",
      "spec": "val algisdivl : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algisdivl ctx args` invokes PARI/GP `algisdivl` via `lib/math/csa` `AssocAlg (algisdivl)`.\n\n**Equivalents** PARI/GP `algisdivl`.\n\n",
+     "doc": "`algisdivl ctx args` invokes PARI/GP `algisdivl` via `lib/math/ncalg` `AssocAlg (algisdivl)`.\n\n**Equivalents** PARI/GP `algisdivl`.\n\n",
      "page": "sig/PARI.md#val-algisdivl"
     },
     {
      "kind": "val",
      "name": "algisinv",
      "spec": "val algisinv : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algisinv ctx args` invokes PARI/GP `algisinv` via `lib/math/csa` `AssocAlg (algisinv)`.\n\n**Equivalents** PARI/GP `algisinv`.\n\n",
+     "doc": "`algisinv ctx args` invokes PARI/GP `algisinv` via `lib/math/ncalg` `AssocAlg (algisinv)`.\n\n**Equivalents** PARI/GP `algisinv`.\n\n",
      "page": "sig/PARI.md#val-algisinv"
     },
     {
      "kind": "val",
      "name": "algisisom",
      "spec": "val algisisom : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algisisom ctx args` invokes PARI/GP `algisisom` via `lib/math/csa` `AssocAlg (algisisom)`.\n\n**Equivalents** PARI/GP `algisisom`.\n\n",
+     "doc": "`algisisom ctx args` invokes PARI/GP `algisisom` via `lib/math/ncalg` `AssocAlg (algisisom)`.\n\n**Equivalents** PARI/GP `algisisom`.\n\n",
      "page": "sig/PARI.md#val-algisisom"
     },
     {
@@ -267,14 +267,14 @@
      "kind": "val",
      "name": "algissemisimple",
      "spec": "val algissemisimple : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algissemisimple ctx args` invokes PARI/GP `algissemisimple` via `lib/math/csa` `AssocAlg (algissemisimple)`.\n\n**Equivalents** PARI/GP `algissemisimple`.\n\n",
+     "doc": "`algissemisimple ctx args` invokes PARI/GP `algissemisimple` via `lib/math/ncalg` `AssocAlg (algissemisimple)`.\n\n**Equivalents** PARI/GP `algissemisimple`.\n\n",
      "page": "sig/PARI.md#val-algissemisimple"
     },
     {
      "kind": "val",
      "name": "algissimple",
      "spec": "val algissimple : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algissimple ctx args` invokes PARI/GP `algissimple` via `lib/math/csa` `AssocAlg (algissimple)`.\n\n**Equivalents** PARI/GP `algissimple`.\n\n",
+     "doc": "`algissimple ctx args` invokes PARI/GP `algissimple` via `lib/math/ncalg` `AssocAlg (algissimple)`.\n\n**Equivalents** PARI/GP `algissimple`.\n\n",
      "page": "sig/PARI.md#val-algissimple"
     },
     {
@@ -386,21 +386,21 @@
      "kind": "val",
      "name": "algmul",
      "spec": "val algmul : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algmul ctx args` invokes PARI/GP `algmul` via `lib/math/csa` `AssocAlg (algmul)`.\n\n**Equivalents** PARI/GP `algmul`.\n\n",
+     "doc": "`algmul ctx args` invokes PARI/GP `algmul` via `lib/math/ncalg` `AssocAlg (algmul)`.\n\n**Equivalents** PARI/GP `algmul`.\n\n",
      "page": "sig/PARI.md#val-algmul"
     },
     {
      "kind": "val",
      "name": "algmultable",
      "spec": "val algmultable : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algmultable ctx args` invokes PARI/GP `algmultable` via `lib/math/csa` `AssocAlg (algmultable)`.\n\n**Equivalents** PARI/GP `algmultable`.\n\n",
+     "doc": "`algmultable ctx args` invokes PARI/GP `algmultable` via `lib/math/ncalg` `AssocAlg (algmultable)`.\n\n**Equivalents** PARI/GP `algmultable`.\n\n",
      "page": "sig/PARI.md#val-algmultable"
     },
     {
      "kind": "val",
      "name": "algneg",
      "spec": "val algneg : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algneg ctx args` invokes PARI/GP `algneg` via `lib/math/csa` `AssocAlg (algneg)`.\n\n**Equivalents** PARI/GP `algneg`.\n\n",
+     "doc": "`algneg ctx args` invokes PARI/GP `algneg` via `lib/math/ncalg` `AssocAlg (algneg)`.\n\n**Equivalents** PARI/GP `algneg`.\n\n",
      "page": "sig/PARI.md#val-algneg"
     },
     {
@@ -414,28 +414,28 @@
      "kind": "val",
      "name": "algnorm",
      "spec": "val algnorm : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algnorm ctx args` invokes PARI/GP `algnorm` via `lib/math/csa` `AssocAlg (algnorm)`.\n\n**Equivalents** PARI/GP `algnorm`.\n\n",
+     "doc": "`algnorm ctx args` invokes PARI/GP `algnorm` via `lib/math/ncalg` `AssocAlg (algnorm)`.\n\n**Equivalents** PARI/GP `algnorm`.\n\n",
      "page": "sig/PARI.md#val-algnorm"
     },
     {
      "kind": "val",
      "name": "algpoleval",
      "spec": "val algpoleval : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algpoleval ctx args` invokes PARI/GP `algpoleval` via `lib/math/csa` `AssocAlg (algpoleval)`.\n\n**Equivalents** PARI/GP `algpoleval`.\n\n",
+     "doc": "`algpoleval ctx args` invokes PARI/GP `algpoleval` via `lib/math/ncalg` `AssocAlg (algpoleval)`.\n\n**Equivalents** PARI/GP `algpoleval`.\n\n",
      "page": "sig/PARI.md#val-algpoleval"
     },
     {
      "kind": "val",
      "name": "algpow",
      "spec": "val algpow : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algpow ctx args` invokes PARI/GP `algpow` via `lib/math/csa` `AssocAlg (algpow)`.\n\n**Equivalents** PARI/GP `algpow`.\n\n",
+     "doc": "`algpow ctx args` invokes PARI/GP `algpow` via `lib/math/ncalg` `AssocAlg (algpow)`.\n\n**Equivalents** PARI/GP `algpow`.\n\n",
      "page": "sig/PARI.md#val-algpow"
     },
     {
      "kind": "val",
      "name": "algprimesubalg",
      "spec": "val algprimesubalg : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algprimesubalg ctx args` invokes PARI/GP `algprimesubalg` via `lib/math/csa` `AssocAlg (algprimesubalg)`.\n\n**Equivalents** PARI/GP `algprimesubalg`.\n\n",
+     "doc": "`algprimesubalg ctx args` invokes PARI/GP `algprimesubalg` via `lib/math/ncalg` `AssocAlg (algprimesubalg)`.\n\n**Equivalents** PARI/GP `algprimesubalg`.\n\n",
      "page": "sig/PARI.md#val-algprimesubalg"
     },
     {
@@ -449,14 +449,14 @@
      "kind": "val",
      "name": "algquotient",
      "spec": "val algquotient : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algquotient ctx args` invokes PARI/GP `algquotient` via `lib/math/csa` `AssocAlg (algquotient)`.\n\n**Equivalents** PARI/GP `algquotient`.\n\n",
+     "doc": "`algquotient ctx args` invokes PARI/GP `algquotient` via `lib/math/ncalg` `AssocAlg (algquotient)`.\n\n**Equivalents** PARI/GP `algquotient`.\n\n",
      "page": "sig/PARI.md#val-algquotient"
     },
     {
      "kind": "val",
      "name": "algradical",
      "spec": "val algradical : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algradical ctx args` invokes PARI/GP `algradical` via `lib/math/csa` `AssocAlg (algradical)`.\n\n**Equivalents** PARI/GP `algradical`.\n\n",
+     "doc": "`algradical ctx args` invokes PARI/GP `algradical` via `lib/math/ncalg` `AssocAlg (algradical)`.\n\n**Equivalents** PARI/GP `algradical`.\n\n",
      "page": "sig/PARI.md#val-algradical"
     },
     {
@@ -470,7 +470,7 @@
      "kind": "val",
      "name": "algrandom",
      "spec": "val algrandom : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algrandom ctx args` invokes PARI/GP `algrandom` via `lib/math/csa` `AssocAlg (algrandom)`.\n\n**Equivalents** PARI/GP `algrandom`.\n\n",
+     "doc": "`algrandom ctx args` invokes PARI/GP `algrandom` via `lib/math/ncalg` `AssocAlg (algrandom)`.\n\n**Equivalents** PARI/GP `algrandom`.\n\n",
      "page": "sig/PARI.md#val-algrandom"
     },
     {
@@ -484,7 +484,7 @@
      "kind": "val",
      "name": "algsimpledec",
      "spec": "val algsimpledec : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algsimpledec ctx args` invokes PARI/GP `algsimpledec` via `lib/math/csa` `AssocAlg (algsimpledec)`.\n\n**Equivalents** PARI/GP `algsimpledec`.\n\n",
+     "doc": "`algsimpledec ctx args` invokes PARI/GP `algsimpledec` via `lib/math/ncalg` `AssocAlg (algsimpledec)`.\n\n**Equivalents** PARI/GP `algsimpledec`.\n\n",
      "page": "sig/PARI.md#val-algsimpledec"
     },
     {
@@ -519,56 +519,56 @@
      "kind": "val",
      "name": "algsqr",
      "spec": "val algsqr : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algsqr ctx args` invokes PARI/GP `algsqr` via `lib/math/csa` `AssocAlg (algsqr)`.\n\n**Equivalents** PARI/GP `algsqr`.\n\n",
+     "doc": "`algsqr ctx args` invokes PARI/GP `algsqr` via `lib/math/ncalg` `AssocAlg (algsqr)`.\n\n**Equivalents** PARI/GP `algsqr`.\n\n",
      "page": "sig/PARI.md#val-algsqr"
     },
     {
      "kind": "val",
      "name": "algsub",
      "spec": "val algsub : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algsub ctx args` invokes PARI/GP `algsub` via `lib/math/csa` `AssocAlg (algsub)`.\n\n**Equivalents** PARI/GP `algsub`.\n\n",
+     "doc": "`algsub ctx args` invokes PARI/GP `algsub` via `lib/math/ncalg` `AssocAlg (algsub)`.\n\n**Equivalents** PARI/GP `algsub`.\n\n",
      "page": "sig/PARI.md#val-algsub"
     },
     {
      "kind": "val",
      "name": "algsubalg",
      "spec": "val algsubalg : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algsubalg ctx args` invokes PARI/GP `algsubalg` via `lib/math/csa` `AssocAlg (algsubalg)`.\n\n**Equivalents** PARI/GP `algsubalg`.\n\n",
+     "doc": "`algsubalg ctx args` invokes PARI/GP `algsubalg` via `lib/math/ncalg` `AssocAlg (algsubalg)`.\n\n**Equivalents** PARI/GP `algsubalg`.\n\n",
      "page": "sig/PARI.md#val-algsubalg"
     },
     {
      "kind": "val",
      "name": "algtableinit",
      "spec": "val algtableinit : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algtableinit ctx args` invokes PARI/GP `algtableinit` via `lib/math/csa` `AssocAlg (algtableinit)`.\n\n**Equivalents** PARI/GP `algtableinit`.\n\n",
+     "doc": "`algtableinit ctx args` invokes PARI/GP `algtableinit` via `lib/math/ncalg` `AssocAlg (algtableinit)`.\n\n**Equivalents** PARI/GP `algtableinit`.\n\n",
      "page": "sig/PARI.md#val-algtableinit"
     },
     {
      "kind": "val",
      "name": "algtensor",
      "spec": "val algtensor : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algtensor ctx args` invokes PARI/GP `algtensor` via `lib/math/csa` `AssocAlg (algtensor)`.\n\n**Equivalents** PARI/GP `algtensor`.\n\n",
+     "doc": "`algtensor ctx args` invokes PARI/GP `algtensor` via `lib/math/ncalg` `AssocAlg (algtensor)`.\n\n**Equivalents** PARI/GP `algtensor`.\n\n",
      "page": "sig/PARI.md#val-algtensor"
     },
     {
      "kind": "val",
      "name": "algtomatrix",
      "spec": "val algtomatrix : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algtomatrix ctx args` invokes PARI/GP `algtomatrix` via `lib/math/csa` `AssocAlg (algtomatrix)`.\n\n**Equivalents** PARI/GP `algtomatrix`.\n\n",
+     "doc": "`algtomatrix ctx args` invokes PARI/GP `algtomatrix` via `lib/math/ncalg` `AssocAlg (algtomatrix)`.\n\n**Equivalents** PARI/GP `algtomatrix`.\n\n",
      "page": "sig/PARI.md#val-algtomatrix"
     },
     {
      "kind": "val",
      "name": "algtrace",
      "spec": "val algtrace : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algtrace ctx args` invokes PARI/GP `algtrace` via `lib/math/csa` `AssocAlg (algtrace)`.\n\n**Equivalents** PARI/GP `algtrace`.\n\n",
+     "doc": "`algtrace ctx args` invokes PARI/GP `algtrace` via `lib/math/ncalg` `AssocAlg (algtrace)`.\n\n**Equivalents** PARI/GP `algtrace`.\n\n",
      "page": "sig/PARI.md#val-algtrace"
     },
     {
      "kind": "val",
      "name": "algtype",
      "spec": "val algtype : PariGen.ctx -> args -> PariGen.gen",
-     "doc": "`algtype ctx args` invokes PARI/GP `algtype` via `lib/math/csa` `AssocAlg (algtype)`.\n\n**Equivalents** PARI/GP `algtype`.\n\n",
+     "doc": "`algtype ctx args` invokes PARI/GP `algtype` via `lib/math/ncalg` `AssocAlg (algtype)`.\n\n**Equivalents** PARI/GP `algtype`.\n\n",
      "page": "sig/PARI.md#val-algtype"
     },
     {
@@ -597,7 +597,7 @@
      "name": "bernvec",
      "spec": "val bernvec : PariGen.ctx -> args -> PariGen.gen",
      "doc": "`bernvec ctx args` invokes PARI/GP `bernvec` via `lib/math/nt` `Comb (bernvec)`.\n\n**Equivalents** PARI/GP `bernvec`.\n\n",
-     "page": "sig/PARI.md#val-bernvec"
+     "page": "sig/PARI-p1.md#val-bernvec"
     },
     {
      "kind": "val",
@@ -3712,7 +3712,7 @@
      "name": "mscosets",
      "spec": "val mscosets : PariGen.ctx -> args -> PariGen.gen",
      "doc": "`mscosets ctx args` invokes PARI/GP `mscosets` via `lib/math/modform` `ModSym (mscosets)`.\n\n**Equivalents** PARI/GP `mscosets`.\n\n",
-     "page": "sig/PARI-p1.md#val-mscosets"
+     "page": "sig/PARI-p2.md#val-mscosets"
     },
     {
      "kind": "val",
@@ -6764,7 +6764,7 @@
      "name": "derivnum",
      "spec": "val derivnum : PariGen.ctx -> args -> PariGen.gen",
      "doc": "`derivnum ctx args` invokes PARI/GP `derivnum` via `lib/math/realinf` `BallAnalysis (derivnum)`.\n\n**Equivalents** PARI/GP `derivnum`.\n\n",
-     "page": "sig/PARI-p2.md#val-derivnum"
+     "page": "sig/PARI-p3.md#val-derivnum"
     },
     {
      "kind": "val",

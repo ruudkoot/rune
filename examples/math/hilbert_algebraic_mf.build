@@ -1,0 +1,2 @@
+libraries rational math/algebra math/poly math/linalg math/nf math/modform json color geom2d svg end
+files hilbert_algebraic_mf.sml end

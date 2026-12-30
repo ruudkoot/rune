@@ -6,10 +6,19 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`CONIC`](sig/CONIC.md) | 31 | 31 | 100% | 24 | 24 |
 | [`ELL`](sig/ELL.md) | 111 | 111 | 100% | 95 | 95 |
 | [`ELL_DB`](sig/ELL_DB.md) | 8 | 8 | 100% | 6 | 6 |
+| [`ELL_DESCENT`](sig/ELL_DESCENT.md) | 34 | 34 | 100% | 18 | 18 |
+| [`ELL_FUN`](sig/ELL_FUN.md) | 46 | 46 | 100% | 35 | 35 |
+| [`GENUS1_MODEL`](sig/GENUS1_MODEL.md) | 29 | 29 | 100% | 21 | 21 |
 | [`HYPERELL`](sig/HYPERELL.md) | 27 | 27 | 100% | 22 | 22 |
-| **all** | 146 | 146 | 100% | 123 | 123 |
+| [`JAC_HYP`](sig/JAC_HYP.md) | 40 | 40 | 100% | 30 | 30 |
+| [`MOD_CURVE`](sig/MOD_CURVE.md) | 17 | 17 | 100% | 12 | 12 |
+| [`PLANE_QUARTIC`](sig/PLANE_QUARTIC.md) | 28 | 28 | 100% | 24 | 24 |
+| [`SHIMURA_CURVE`](sig/SHIMURA_CURVE.md) | 25 | 25 | 100% | 18 | 18 |
+| [`SMALL_MOD_CURVE`](sig/SMALL_MOD_CURVE.md) | 7 | 7 | 100% | 4 | 4 |
+| **all** | 403 | 403 | 100% | 309 | 309 |
 
 ## Members a signature describes
 
@@ -18,7 +27,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 146 members, of which 146 (100%) are described by a signature.
+12 structures have a page, with 403 members, of which 403 (100%) are described by a signature.
 
 ---
 

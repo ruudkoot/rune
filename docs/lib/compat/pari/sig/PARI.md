@@ -147,7 +147,7 @@ sig
   val <a href="#val-bernfrac">bernfrac</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="#val-bernpol">bernpol</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="#val-bernreal">bernreal</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
-  val <a href="#val-bernvec">bernvec</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
+  val <a href="PARI-p1.md#val-bernvec">bernvec</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p1.md#val-binomial">binomial</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p1.md#val-eulerfrac">eulerfrac</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p1.md#val-eulerianpol">eulerianpol</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
@@ -592,7 +592,7 @@ sig
   val <a href="PARI-p1.md#val-mftraceform">mftraceform</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p1.md#val-mftwist">mftwist</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p1.md#val-msatkinlehner">msatkinlehner</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
-  val <a href="PARI-p1.md#val-mscosets">mscosets</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
+  val <a href="PARI-p2.md#val-mscosets">mscosets</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p2.md#val-mscuspidal">mscuspidal</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p2.md#val-msdim">msdim</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p2.md#val-mseisenstein">mseisenstein</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
@@ -1028,7 +1028,7 @@ sig
   val <a href="PARI-p2.md#val-asympnumraw">asympnumraw</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p2.md#val-contfraceval">contfraceval</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p2.md#val-contfracinit">contfracinit</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
-  val <a href="PARI-p2.md#val-derivnum">derivnum</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
+  val <a href="PARI-p3.md#val-derivnum">derivnum</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p3.md#val-intcirc">intcirc</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p3.md#val-intfuncinit">intfuncinit</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
   val <a href="PARI-p3.md#val-intnum">intnum</a> : PariGen.ctx -&gt; args -&gt; PariGen.gen
@@ -1184,7 +1184,7 @@ Argument list passed to a GP function (`[a1, a2, ...]`, matching GP's optional t
 val algadd : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algadd ctx args` invokes PARI/GP [`algadd`](#val-algadd) via `lib/math/csa` `AssocAlg (algadd)`.
+`algadd ctx args` invokes PARI/GP [`algadd`](#val-algadd) via `lib/math/ncalg` `AssocAlg (algadd)`.
 
 **Equivalents** PARI/GP [`algadd`](#val-algadd).
 
@@ -1254,7 +1254,7 @@ val algbasistoquat : PariGen.ctx -> args -> PariGen.gen
 val algcenter : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algcenter ctx args` invokes PARI/GP [`algcenter`](#val-algcenter) via `lib/math/csa` `AssocAlg (algcenter)`.
+`algcenter ctx args` invokes PARI/GP [`algcenter`](#val-algcenter) via `lib/math/ncalg` `AssocAlg (algcenter)`.
 
 **Equivalents** PARI/GP [`algcenter`](#val-algcenter).
 
@@ -1264,7 +1264,7 @@ val algcenter : PariGen.ctx -> args -> PariGen.gen
 val algcentralproj : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algcentralproj ctx args` invokes PARI/GP [`algcentralproj`](#val-algcentralproj) via `lib/math/csa` `AssocAlg (algcentralproj)`.
+`algcentralproj ctx args` invokes PARI/GP [`algcentralproj`](#val-algcentralproj) via `lib/math/ncalg` `AssocAlg (algcentralproj)`.
 
 **Equivalents** PARI/GP [`algcentralproj`](#val-algcentralproj).
 
@@ -1274,7 +1274,7 @@ val algcentralproj : PariGen.ctx -> args -> PariGen.gen
 val algchar : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algchar ctx args` invokes PARI/GP [`algchar`](#val-algchar) via `lib/math/csa` `AssocAlg (algchar)`.
+`algchar ctx args` invokes PARI/GP [`algchar`](#val-algchar) via `lib/math/ncalg` `AssocAlg (algchar)`.
 
 **Equivalents** PARI/GP [`algchar`](#val-algchar).
 
@@ -1284,7 +1284,7 @@ val algchar : PariGen.ctx -> args -> PariGen.gen
 val algcharpoly : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algcharpoly ctx args` invokes PARI/GP [`algcharpoly`](#val-algcharpoly) via `lib/math/csa` `AssocAlg (algcharpoly)`.
+`algcharpoly ctx args` invokes PARI/GP [`algcharpoly`](#val-algcharpoly) via `lib/math/ncalg` `AssocAlg (algcharpoly)`.
 
 **Equivalents** PARI/GP [`algcharpoly`](#val-algcharpoly).
 
@@ -1304,7 +1304,7 @@ val algdegree : PariGen.ctx -> args -> PariGen.gen
 val algdim : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algdim ctx args` invokes PARI/GP [`algdim`](#val-algdim) via `lib/math/csa` `AssocAlg (algdim)`.
+`algdim ctx args` invokes PARI/GP [`algdim`](#val-algdim) via `lib/math/ncalg` `AssocAlg (algdim)`.
 
 **Equivalents** PARI/GP [`algdim`](#val-algdim).
 
@@ -1324,7 +1324,7 @@ val algdisc : PariGen.ctx -> args -> PariGen.gen
 val algdivl : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algdivl ctx args` invokes PARI/GP [`algdivl`](#val-algdivl) via `lib/math/csa` `AssocAlg (algdivl)`.
+`algdivl ctx args` invokes PARI/GP [`algdivl`](#val-algdivl) via `lib/math/ncalg` `AssocAlg (algdivl)`.
 
 **Equivalents** PARI/GP [`algdivl`](#val-algdivl).
 
@@ -1334,7 +1334,7 @@ val algdivl : PariGen.ctx -> args -> PariGen.gen
 val algdivr : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algdivr ctx args` invokes PARI/GP [`algdivr`](#val-algdivr) via `lib/math/csa` `AssocAlg (algdivr)`.
+`algdivr ctx args` invokes PARI/GP [`algdivr`](#val-algdivr) via `lib/math/ncalg` `AssocAlg (algdivr)`.
 
 **Equivalents** PARI/GP [`algdivr`](#val-algdivr).
 
@@ -1364,7 +1364,7 @@ val algeltfromnf : PariGen.ctx -> args -> PariGen.gen
 val alggroup : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`alggroup ctx args` invokes PARI/GP [`alggroup`](#val-alggroup) via `lib/math/csa` `AssocAlg (alggroup)`.
+`alggroup ctx args` invokes PARI/GP [`alggroup`](#val-alggroup) via `lib/math/ncalg` `AssocAlg (alggroup)`.
 
 **Equivalents** PARI/GP [`alggroup`](#val-alggroup).
 
@@ -1374,7 +1374,7 @@ val alggroup : PariGen.ctx -> args -> PariGen.gen
 val alggroupcenter : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`alggroupcenter ctx args` invokes PARI/GP [`alggroupcenter`](#val-alggroupcenter) via `lib/math/csa` `AssocAlg (alggroupcenter)`.
+`alggroupcenter ctx args` invokes PARI/GP [`alggroupcenter`](#val-alggroupcenter) via `lib/math/ncalg` `AssocAlg (alggroupcenter)`.
 
 **Equivalents** PARI/GP [`alggroupcenter`](#val-alggroupcenter).
 
@@ -1434,7 +1434,7 @@ val alginit : PariGen.ctx -> args -> PariGen.gen
 val alginv : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`alginv ctx args` invokes PARI/GP [`alginv`](#val-alginv) via `lib/math/csa` `AssocAlg (alginv)`.
+`alginv ctx args` invokes PARI/GP [`alginv`](#val-alginv) via `lib/math/ncalg` `AssocAlg (alginv)`.
 
 **Equivalents** PARI/GP [`alginv`](#val-alginv).
 
@@ -1454,7 +1454,7 @@ val alginvbasis : PariGen.ctx -> args -> PariGen.gen
 val alginvol : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`alginvol ctx args` invokes PARI/GP [`alginvol`](#val-alginvol) via `lib/math/csa` `AssocAlg (alginvol)`.
+`alginvol ctx args` invokes PARI/GP [`alginvol`](#val-alginvol) via `lib/math/ncalg` `AssocAlg (alginvol)`.
 
 **Equivalents** PARI/GP [`alginvol`](#val-alginvol).
 
@@ -1464,7 +1464,7 @@ val alginvol : PariGen.ctx -> args -> PariGen.gen
 val algisassociative : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algisassociative ctx args` invokes PARI/GP [`algisassociative`](#val-algisassociative) via `lib/math/csa` `AssocAlg (algisassociative)`.
+`algisassociative ctx args` invokes PARI/GP [`algisassociative`](#val-algisassociative) via `lib/math/ncalg` `AssocAlg (algisassociative)`.
 
 **Equivalents** PARI/GP [`algisassociative`](#val-algisassociative).
 
@@ -1474,7 +1474,7 @@ val algisassociative : PariGen.ctx -> args -> PariGen.gen
 val algiscommutative : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algiscommutative ctx args` invokes PARI/GP [`algiscommutative`](#val-algiscommutative) via `lib/math/csa` `AssocAlg (algiscommutative)`.
+`algiscommutative ctx args` invokes PARI/GP [`algiscommutative`](#val-algiscommutative) via `lib/math/ncalg` `AssocAlg (algiscommutative)`.
 
 **Equivalents** PARI/GP [`algiscommutative`](#val-algiscommutative).
 
@@ -1484,7 +1484,7 @@ val algiscommutative : PariGen.ctx -> args -> PariGen.gen
 val algisdivision : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algisdivision ctx args` invokes PARI/GP [`algisdivision`](#val-algisdivision) via `lib/math/csa` `AssocAlg (algisdivision)`.
+`algisdivision ctx args` invokes PARI/GP [`algisdivision`](#val-algisdivision) via `lib/math/ncalg` `AssocAlg (algisdivision)`.
 
 **Equivalents** PARI/GP [`algisdivision`](#val-algisdivision).
 
@@ -1494,7 +1494,7 @@ val algisdivision : PariGen.ctx -> args -> PariGen.gen
 val algisdivl : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algisdivl ctx args` invokes PARI/GP [`algisdivl`](#val-algisdivl) via `lib/math/csa` `AssocAlg (algisdivl)`.
+`algisdivl ctx args` invokes PARI/GP [`algisdivl`](#val-algisdivl) via `lib/math/ncalg` `AssocAlg (algisdivl)`.
 
 **Equivalents** PARI/GP [`algisdivl`](#val-algisdivl).
 
@@ -1504,7 +1504,7 @@ val algisdivl : PariGen.ctx -> args -> PariGen.gen
 val algisinv : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algisinv ctx args` invokes PARI/GP [`algisinv`](#val-algisinv) via `lib/math/csa` `AssocAlg (algisinv)`.
+`algisinv ctx args` invokes PARI/GP [`algisinv`](#val-algisinv) via `lib/math/ncalg` `AssocAlg (algisinv)`.
 
 **Equivalents** PARI/GP [`algisinv`](#val-algisinv).
 
@@ -1514,7 +1514,7 @@ val algisinv : PariGen.ctx -> args -> PariGen.gen
 val algisisom : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algisisom ctx args` invokes PARI/GP [`algisisom`](#val-algisisom) via `lib/math/csa` `AssocAlg (algisisom)`.
+`algisisom ctx args` invokes PARI/GP [`algisisom`](#val-algisisom) via `lib/math/ncalg` `AssocAlg (algisisom)`.
 
 **Equivalents** PARI/GP [`algisisom`](#val-algisisom).
 
@@ -1544,7 +1544,7 @@ val algisramified : PariGen.ctx -> args -> PariGen.gen
 val algissemisimple : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algissemisimple ctx args` invokes PARI/GP [`algissemisimple`](#val-algissemisimple) via `lib/math/csa` `AssocAlg (algissemisimple)`.
+`algissemisimple ctx args` invokes PARI/GP [`algissemisimple`](#val-algissemisimple) via `lib/math/ncalg` `AssocAlg (algissemisimple)`.
 
 **Equivalents** PARI/GP [`algissemisimple`](#val-algissemisimple).
 
@@ -1554,7 +1554,7 @@ val algissemisimple : PariGen.ctx -> args -> PariGen.gen
 val algissimple : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algissimple ctx args` invokes PARI/GP [`algissimple`](#val-algissimple) via `lib/math/csa` `AssocAlg (algissimple)`.
+`algissimple ctx args` invokes PARI/GP [`algissimple`](#val-algissimple) via `lib/math/ncalg` `AssocAlg (algissimple)`.
 
 **Equivalents** PARI/GP [`algissimple`](#val-algissimple).
 
@@ -1714,7 +1714,7 @@ val algmodprlift : PariGen.ctx -> args -> PariGen.gen
 val algmul : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algmul ctx args` invokes PARI/GP [`algmul`](#val-algmul) via `lib/math/csa` `AssocAlg (algmul)`.
+`algmul ctx args` invokes PARI/GP [`algmul`](#val-algmul) via `lib/math/ncalg` `AssocAlg (algmul)`.
 
 **Equivalents** PARI/GP [`algmul`](#val-algmul).
 
@@ -1724,7 +1724,7 @@ val algmul : PariGen.ctx -> args -> PariGen.gen
 val algmultable : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algmultable ctx args` invokes PARI/GP [`algmultable`](#val-algmultable) via `lib/math/csa` `AssocAlg (algmultable)`.
+`algmultable ctx args` invokes PARI/GP [`algmultable`](#val-algmultable) via `lib/math/ncalg` `AssocAlg (algmultable)`.
 
 **Equivalents** PARI/GP [`algmultable`](#val-algmultable).
 
@@ -1734,7 +1734,7 @@ val algmultable : PariGen.ctx -> args -> PariGen.gen
 val algneg : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algneg ctx args` invokes PARI/GP [`algneg`](#val-algneg) via `lib/math/csa` `AssocAlg (algneg)`.
+`algneg ctx args` invokes PARI/GP [`algneg`](#val-algneg) via `lib/math/ncalg` `AssocAlg (algneg)`.
 
 **Equivalents** PARI/GP [`algneg`](#val-algneg).
 
@@ -1754,7 +1754,7 @@ val algnewprec : PariGen.ctx -> args -> PariGen.gen
 val algnorm : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algnorm ctx args` invokes PARI/GP [`algnorm`](#val-algnorm) via `lib/math/csa` `AssocAlg (algnorm)`.
+`algnorm ctx args` invokes PARI/GP [`algnorm`](#val-algnorm) via `lib/math/ncalg` `AssocAlg (algnorm)`.
 
 **Equivalents** PARI/GP [`algnorm`](#val-algnorm).
 
@@ -1764,7 +1764,7 @@ val algnorm : PariGen.ctx -> args -> PariGen.gen
 val algpoleval : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algpoleval ctx args` invokes PARI/GP [`algpoleval`](#val-algpoleval) via `lib/math/csa` `AssocAlg (algpoleval)`.
+`algpoleval ctx args` invokes PARI/GP [`algpoleval`](#val-algpoleval) via `lib/math/ncalg` `AssocAlg (algpoleval)`.
 
 **Equivalents** PARI/GP [`algpoleval`](#val-algpoleval).
 
@@ -1774,7 +1774,7 @@ val algpoleval : PariGen.ctx -> args -> PariGen.gen
 val algpow : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algpow ctx args` invokes PARI/GP [`algpow`](#val-algpow) via `lib/math/csa` `AssocAlg (algpow)`.
+`algpow ctx args` invokes PARI/GP [`algpow`](#val-algpow) via `lib/math/ncalg` `AssocAlg (algpow)`.
 
 **Equivalents** PARI/GP [`algpow`](#val-algpow).
 
@@ -1784,7 +1784,7 @@ val algpow : PariGen.ctx -> args -> PariGen.gen
 val algprimesubalg : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algprimesubalg ctx args` invokes PARI/GP [`algprimesubalg`](#val-algprimesubalg) via `lib/math/csa` `AssocAlg (algprimesubalg)`.
+`algprimesubalg ctx args` invokes PARI/GP [`algprimesubalg`](#val-algprimesubalg) via `lib/math/ncalg` `AssocAlg (algprimesubalg)`.
 
 **Equivalents** PARI/GP [`algprimesubalg`](#val-algprimesubalg).
 
@@ -1804,7 +1804,7 @@ val algquattobasis : PariGen.ctx -> args -> PariGen.gen
 val algquotient : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algquotient ctx args` invokes PARI/GP [`algquotient`](#val-algquotient) via `lib/math/csa` `AssocAlg (algquotient)`.
+`algquotient ctx args` invokes PARI/GP [`algquotient`](#val-algquotient) via `lib/math/ncalg` `AssocAlg (algquotient)`.
 
 **Equivalents** PARI/GP [`algquotient`](#val-algquotient).
 
@@ -1814,7 +1814,7 @@ val algquotient : PariGen.ctx -> args -> PariGen.gen
 val algradical : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algradical ctx args` invokes PARI/GP [`algradical`](#val-algradical) via `lib/math/csa` `AssocAlg (algradical)`.
+`algradical ctx args` invokes PARI/GP [`algradical`](#val-algradical) via `lib/math/ncalg` `AssocAlg (algradical)`.
 
 **Equivalents** PARI/GP [`algradical`](#val-algradical).
 
@@ -1834,7 +1834,7 @@ val algramifiedplaces : PariGen.ctx -> args -> PariGen.gen
 val algrandom : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algrandom ctx args` invokes PARI/GP [`algrandom`](#val-algrandom) via `lib/math/csa` `AssocAlg (algrandom)`.
+`algrandom ctx args` invokes PARI/GP [`algrandom`](#val-algrandom) via `lib/math/ncalg` `AssocAlg (algrandom)`.
 
 **Equivalents** PARI/GP [`algrandom`](#val-algrandom).
 
@@ -1854,7 +1854,7 @@ val algrelmultable : PariGen.ctx -> args -> PariGen.gen
 val algsimpledec : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algsimpledec ctx args` invokes PARI/GP [`algsimpledec`](#val-algsimpledec) via `lib/math/csa` `AssocAlg (algsimpledec)`.
+`algsimpledec ctx args` invokes PARI/GP [`algsimpledec`](#val-algsimpledec) via `lib/math/ncalg` `AssocAlg (algsimpledec)`.
 
 **Equivalents** PARI/GP [`algsimpledec`](#val-algsimpledec).
 
@@ -1904,7 +1904,7 @@ val algsplittingfield : PariGen.ctx -> args -> PariGen.gen
 val algsqr : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algsqr ctx args` invokes PARI/GP [`algsqr`](#val-algsqr) via `lib/math/csa` `AssocAlg (algsqr)`.
+`algsqr ctx args` invokes PARI/GP [`algsqr`](#val-algsqr) via `lib/math/ncalg` `AssocAlg (algsqr)`.
 
 **Equivalents** PARI/GP [`algsqr`](#val-algsqr).
 
@@ -1914,7 +1914,7 @@ val algsqr : PariGen.ctx -> args -> PariGen.gen
 val algsub : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algsub ctx args` invokes PARI/GP [`algsub`](#val-algsub) via `lib/math/csa` `AssocAlg (algsub)`.
+`algsub ctx args` invokes PARI/GP [`algsub`](#val-algsub) via `lib/math/ncalg` `AssocAlg (algsub)`.
 
 **Equivalents** PARI/GP [`algsub`](#val-algsub).
 
@@ -1924,7 +1924,7 @@ val algsub : PariGen.ctx -> args -> PariGen.gen
 val algsubalg : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algsubalg ctx args` invokes PARI/GP [`algsubalg`](#val-algsubalg) via `lib/math/csa` `AssocAlg (algsubalg)`.
+`algsubalg ctx args` invokes PARI/GP [`algsubalg`](#val-algsubalg) via `lib/math/ncalg` `AssocAlg (algsubalg)`.
 
 **Equivalents** PARI/GP [`algsubalg`](#val-algsubalg).
 
@@ -1934,7 +1934,7 @@ val algsubalg : PariGen.ctx -> args -> PariGen.gen
 val algtableinit : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algtableinit ctx args` invokes PARI/GP [`algtableinit`](#val-algtableinit) via `lib/math/csa` `AssocAlg (algtableinit)`.
+`algtableinit ctx args` invokes PARI/GP [`algtableinit`](#val-algtableinit) via `lib/math/ncalg` `AssocAlg (algtableinit)`.
 
 **Equivalents** PARI/GP [`algtableinit`](#val-algtableinit).
 
@@ -1944,7 +1944,7 @@ val algtableinit : PariGen.ctx -> args -> PariGen.gen
 val algtensor : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algtensor ctx args` invokes PARI/GP [`algtensor`](#val-algtensor) via `lib/math/csa` `AssocAlg (algtensor)`.
+`algtensor ctx args` invokes PARI/GP [`algtensor`](#val-algtensor) via `lib/math/ncalg` `AssocAlg (algtensor)`.
 
 **Equivalents** PARI/GP [`algtensor`](#val-algtensor).
 
@@ -1954,7 +1954,7 @@ val algtensor : PariGen.ctx -> args -> PariGen.gen
 val algtomatrix : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algtomatrix ctx args` invokes PARI/GP [`algtomatrix`](#val-algtomatrix) via `lib/math/csa` `AssocAlg (algtomatrix)`.
+`algtomatrix ctx args` invokes PARI/GP [`algtomatrix`](#val-algtomatrix) via `lib/math/ncalg` `AssocAlg (algtomatrix)`.
 
 **Equivalents** PARI/GP [`algtomatrix`](#val-algtomatrix).
 
@@ -1964,7 +1964,7 @@ val algtomatrix : PariGen.ctx -> args -> PariGen.gen
 val algtrace : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algtrace ctx args` invokes PARI/GP [`algtrace`](#val-algtrace) via `lib/math/csa` `AssocAlg (algtrace)`.
+`algtrace ctx args` invokes PARI/GP [`algtrace`](#val-algtrace) via `lib/math/ncalg` `AssocAlg (algtrace)`.
 
 **Equivalents** PARI/GP [`algtrace`](#val-algtrace).
 
@@ -1974,7 +1974,7 @@ val algtrace : PariGen.ctx -> args -> PariGen.gen
 val algtype : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`algtype ctx args` invokes PARI/GP [`algtype`](#val-algtype) via `lib/math/csa` `AssocAlg (algtype)`.
+`algtype ctx args` invokes PARI/GP [`algtype`](#val-algtype) via `lib/math/ncalg` `AssocAlg (algtype)`.
 
 **Equivalents** PARI/GP [`algtype`](#val-algtype).
 
@@ -2009,16 +2009,6 @@ val bernreal : PariGen.ctx -> args -> PariGen.gen
 `bernreal ctx args` invokes PARI/GP [`bernreal`](#val-bernreal) via `lib/math/nt` `Comb (bernreal)`.
 
 **Equivalents** PARI/GP [`bernreal`](#val-bernreal).
-
-### <a name="val-bernvec"></a>`bernvec`
-
-```sml
-val bernvec : PariGen.ctx -> args -> PariGen.gen
-```
-
-`bernvec ctx args` invokes PARI/GP [`bernvec`](#val-bernvec) via `lib/math/nt` `Comb (bernvec)`.
-
-**Equivalents** PARI/GP [`bernvec`](#val-bernvec).
 
 ---
 

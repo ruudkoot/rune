@@ -2,6 +2,16 @@
 
 Parts: [1](PARI.md) &middot; [2](PARI-p1.md) &middot; **3** &middot; [4](PARI-p3.md)
 
+### <a name="val-mscosets"></a>`mscosets`
+
+```sml
+val mscosets : PariGen.ctx -> args -> PariGen.gen
+```
+
+`mscosets ctx args` invokes PARI/GP [`mscosets`](#val-mscosets) via `lib/math/modform` `ModSym (mscosets)`.
+
+**Equivalents** PARI/GP [`mscosets`](#val-mscosets).
+
 ### <a name="val-mscuspidal"></a>`mscuspidal`
 
 ```sml
@@ -4369,16 +4379,6 @@ val contfracinit : PariGen.ctx -> args -> PariGen.gen
 `contfracinit ctx args` invokes PARI/GP [`contfracinit`](#val-contfracinit) via `lib/math/realinf` `BallAnalysis (contfracinit)`.
 
 **Equivalents** PARI/GP [`contfracinit`](#val-contfracinit).
-
-### <a name="val-derivnum"></a>`derivnum`
-
-```sml
-val derivnum : PariGen.ctx -> args -> PariGen.gen
-```
-
-`derivnum ctx args` invokes PARI/GP [`derivnum`](#val-derivnum) via `lib/math/realinf` `BallAnalysis (derivnum)`.
-
-**Equivalents** PARI/GP [`derivnum`](#val-derivnum).
 
 ---
 

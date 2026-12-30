@@ -1,0 +1,17 @@
+name	kind	signature	realisations	status	origin	source
+COMPLETION	signature			required	declared	lib/logic/rewrite/completion_sig.sml
+HO_TERM	signature			required	declared	lib/logic/rewrite/ho_term_sig.sml
+REWRITE	signature			required	declared	lib/logic/rewrite/rewrite_sig.sml
+REWRITE_CORE	signature			required	declared	lib/logic/rewrite/rewrite_core_sig.sml
+SIGNATURE	signature			required	declared	lib/logic/rewrite/signature_sig.sml
+TERM	signature			required	declared	lib/logic/rewrite/term_sig.sml
+TERM_ORDER	signature			required	declared	lib/logic/rewrite/term_order_sig.sml
+UNIFY	signature			required	declared	lib/logic/rewrite/unify_sig.sml
+Completion	structure	COMPLETION		required	claimed	lib/logic/rewrite/completion.sml
+HoTerm	structure	HO_TERM		required	claimed	lib/logic/rewrite/ho_term.sml
+Rewrite	structure	REWRITE		required	claimed	lib/logic/rewrite/rewrite.sml
+RewriteCore	structure	REWRITE_CORE		required	claimed	lib/logic/rewrite/rewrite_core.sml
+Signature	structure	SIGNATURE		required	claimed	lib/logic/rewrite/signature.sml
+Term	structure	TERM		required	claimed	lib/logic/rewrite/term.sml
+TermOrder	structure	TERM_ORDER		required	claimed	lib/logic/rewrite/term_order.sml
+Unify	structure	UNIFY		required	claimed	lib/logic/rewrite/unify.sml

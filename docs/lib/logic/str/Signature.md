@@ -1,6 +1,6 @@
 # structure Signature
 
-[Logic, universal algebra, term rewriting, and unification](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **Signature**
+[Logic, universal algebra, term rewriting, and unification](../README.md) &rsaquo; [Structures](../structures.md) &rsaquo; **Signature**
 
 |  |  |
 | --- | --- |
@@ -8,58 +8,60 @@
 | Status | required |
 | Members | 37 |
 | Tests | not listed |
-| Source | [lib/logic/signature.sml](../../../../lib/logic/signature.sml) |
+| Source | [lib/logic/reexport\_signature.sml](../../../../lib/logic/reexport_signature.sml) |
 
 ## Synopsis
 
 ```sml
-structure Signature :> SIGNATURE
+structure Signature : SIGNATURE
 ```
+
+Many-sorted first-order signatures re-exported from `lib/logic/rewrite`.
 
 ## Members
 
-What each means is on [`SIGNATURE`](../sig/SIGNATURE.md); the types are this structure's own.
+The types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`assoc`](../sig/SIGNATURE.md#type-assoc) | `AssocLeft` &#124; `AssocRight` &#124; `AssocNone` |
-| datatype | [`mixfix_part`](../sig/SIGNATURE.md#type-mixfix_part) | `Hole` &#124; `Token` |
-| type | [`sort_id`](../sig/SIGNATURE.md#type-sort_id) | *a type of its own* |
-| type | [`symbol_id`](../sig/SIGNATURE.md#type-symbol_id) | *a type of its own* |
-| type | [`symbol_info`](../sig/SIGNATURE.md#type-symbol_info) | `{argSorts : sort_id list, id : symbol_id, name : string, props : theory_prop list, resultSort : sort_id, syntax : syntax_spec option}` |
-| type | [`syntax_spec`](../sig/SIGNATURE.md#type-syntax_spec) | `{assoc : assoc, parts : mixfix_part list, precedence : int, unicodeTokens : string list option}` |
-| type | [`t`](../sig/SIGNATURE.md#type-t) | *a type of its own* |
-| datatype | [`theory_prop`](../sig/SIGNATURE.md#type-theory_prop) | `Commutative` &#124; `Associative` &#124; `Identity` &#124; `Idempotent` |
-| exception | [`LogicError`](../sig/SIGNATURE.md#exn-logicerror) | `of string` |
-| val | [`addSort`](../sig/SIGNATURE.md#val-addsort) | `t * string -> t * sort_id` |
-| val | [`addSymbol`](../sig/SIGNATURE.md#val-addsymbol) | `t * {argSorts : sort_id list, name : string, props : theory_prop list, resultSort : sort_id, syntax : syntax_spec option} -> t * symbol_id` |
-| val | [`arity`](../sig/SIGNATURE.md#val-arity) | `t * symbol_id -> int` |
-| val | [`compareSort`](../sig/SIGNATURE.md#val-comparesort) | `sort_id * sort_id -> order` |
-| val | [`compareSymbol`](../sig/SIGNATURE.md#val-comparesymbol) | `symbol_id * symbol_id -> order` |
-| val | [`empty`](../sig/SIGNATURE.md#val-empty) | `t` |
-| val | [`findSort`](../sig/SIGNATURE.md#val-findsort) | `t * string -> sort_id option` |
-| val | [`findSymbol`](../sig/SIGNATURE.md#val-findsymbol) | `t * string -> symbol_id option` |
-| val | [`fingerprint`](../sig/SIGNATURE.md#val-fingerprint) | `t -> string` |
-| val | [`identityOf`](../sig/SIGNATURE.md#val-identityof) | `t * symbol_id -> symbol_id option` |
-| val | [`infixSpec`](../sig/SIGNATURE.md#val-infixspec) | `string * int * assoc -> syntax_spec` |
-| val | [`isAc`](../sig/SIGNATURE.md#val-isac) | `t * symbol_id -> bool` |
-| val | [`isAssociative`](../sig/SIGNATURE.md#val-isassociative) | `t * symbol_id -> bool` |
-| val | [`isCommutative`](../sig/SIGNATURE.md#val-iscommutative) | `t * symbol_id -> bool` |
-| val | [`isIdempotent`](../sig/SIGNATURE.md#val-isidempotent) | `t * symbol_id -> bool` |
-| val | [`maxSorts`](../sig/SIGNATURE.md#val-maxsorts) | `int` |
-| val | [`maxSymbols`](../sig/SIGNATURE.md#val-maxsymbols) | `int` |
-| val | [`outfixSpec`](../sig/SIGNATURE.md#val-outfixspec) | `string * string -> syntax_spec` |
-| val | [`postfixSpec`](../sig/SIGNATURE.md#val-postfixspec) | `string * int -> syntax_spec` |
-| val | [`prefixSpec`](../sig/SIGNATURE.md#val-prefixspec) | `string * int -> syntax_spec` |
-| val | [`requireSort`](../sig/SIGNATURE.md#val-requiresort) | `t * string -> sort_id` |
-| val | [`requireSymbol`](../sig/SIGNATURE.md#val-requiresymbol) | `t * string -> symbol_id` |
-| val | [`setSyntax`](../sig/SIGNATURE.md#val-setsyntax) | `t * symbol_id * syntax_spec -> t` |
-| val | [`sortName`](../sig/SIGNATURE.md#val-sortname) | `t * sort_id -> string` |
-| val | [`sorts`](../sig/SIGNATURE.md#val-sorts) | `t -> sort_id list` |
-| val | [`symbolInfo`](../sig/SIGNATURE.md#val-symbolinfo) | `t * symbol_id -> symbol_info` |
-| val | [`symbols`](../sig/SIGNATURE.md#val-symbols) | `t -> symbol_id list` |
-| val | [`withUnicode`](../sig/SIGNATURE.md#val-withunicode) | `syntax_spec * string list -> syntax_spec` |
+| datatype | `assoc` | `AssocLeft` &#124; `AssocRight` &#124; `AssocNone` |
+| datatype | `mixfix_part` | `Hole` &#124; `Token` |
+| type | `sort_id` | *a type of its own* |
+| type | `symbol_id` | *a type of its own* |
+| type | `symbol_info` | `{argSorts : sort_id list, id : symbol_id, name : string, props : theory_prop list, resultSort : sort_id, syntax : syntax_spec option}` |
+| type | `syntax_spec` | `{assoc : assoc, parts : mixfix_part list, precedence : int, unicodeTokens : string list option}` |
+| type | `t` | *a type of its own* |
+| datatype | `theory_prop` | `Commutative` &#124; `Associative` &#124; `Identity` &#124; `Idempotent` |
+| exception | `LogicError` | `of string` |
+| val | `addSort` | `t * string -> t * sort_id` |
+| val | `addSymbol` | `t * {argSorts : sort_id list, name : string, props : theory_prop list, resultSort : sort_id, syntax : syntax_spec option} -> t * symbol_id` |
+| val | `arity` | `t * symbol_id -> int` |
+| val | `compareSort` | `sort_id * sort_id -> order` |
+| val | `compareSymbol` | `symbol_id * symbol_id -> order` |
+| val | `empty` | `t` |
+| val | `findSort` | `t * string -> sort_id option` |
+| val | `findSymbol` | `t * string -> symbol_id option` |
+| val | `fingerprint` | `t -> string` |
+| val | `identityOf` | `t * symbol_id -> symbol_id option` |
+| val | `infixSpec` | `string * int * assoc -> syntax_spec` |
+| val | `isAc` | `t * symbol_id -> bool` |
+| val | `isAssociative` | `t * symbol_id -> bool` |
+| val | `isCommutative` | `t * symbol_id -> bool` |
+| val | `isIdempotent` | `t * symbol_id -> bool` |
+| val | `maxSorts` | `int` |
+| val | `maxSymbols` | `int` |
+| val | `outfixSpec` | `string * string -> syntax_spec` |
+| val | `postfixSpec` | `string * int -> syntax_spec` |
+| val | `prefixSpec` | `string * int -> syntax_spec` |
+| val | `requireSort` | `t * string -> sort_id` |
+| val | `requireSymbol` | `t * string -> symbol_id` |
+| val | `setSyntax` | `t * symbol_id * syntax_spec -> t` |
+| val | `sortName` | `t * sort_id -> string` |
+| val | `sorts` | `t -> sort_id list` |
+| val | `symbolInfo` | `t * symbol_id -> symbol_info` |
+| val | `symbols` | `t -> symbol_id list` |
+| val | `withUnicode` | `syntax_spec * string list -> syntax_spec` |
 
 ---
 
-<sub>Generated by runedoc from lib/logic/signature.sml; do not edit.</sub>
+<sub>Generated by runedoc from lib/logic/reexport\_signature.sml; do not edit.</sub>

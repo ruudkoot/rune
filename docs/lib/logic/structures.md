@@ -14,19 +14,19 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`Completion`](str/Completion.md) | :> | [`COMPLETION`](sig/COMPLETION.md) |  |  | [lib/logic/completion.sml](../../../lib/logic/completion.sml) |
+| [`Completion`](str/Completion.md) | : | [`COMPLETION`](sig/COMPLETION.md) |  |  | [lib/logic/reexport\_completion.sml](../../../lib/logic/reexport_completion.sml) |
 | [`Fol`](str/Fol.md) | :> | [`FOL`](sig/FOL.md) |  |  | [lib/logic/fol.sml](../../../lib/logic/fol.sml) |
-| [`HoTerm`](str/HoTerm.md) | :> | [`HO_TERM`](sig/HO_TERM.md) |  |  | [lib/logic/ho\_term.sml](../../../lib/logic/ho_term.sml) |
+| [`HoTerm`](str/HoTerm.md) | : | [`HO_TERM`](sig/HO_TERM.md) |  |  | [lib/logic/reexport\_ho\_term.sml](../../../lib/logic/reexport_ho_term.sml) |
 | [`Mixfix`](str/Mixfix.md) | :> | [`MIXFIX`](sig/MIXFIX.md) |  |  | [lib/logic/mixfix.sml](../../../lib/logic/mixfix.sml) |
 | [`Modal`](str/Modal.md) | :> | [`MODAL`](sig/MODAL.md) |  |  | [lib/logic/modal.sml](../../../lib/logic/modal.sml) |
 | [`ProofExport`](str/ProofExport.md) | :> | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) |  |  | [lib/logic/proof\_export.sml](../../../lib/logic/proof_export.sml) |
-| [`Rewrite`](str/Rewrite.md) | :> | [`REWRITE`](sig/REWRITE.md) |  |  | [lib/logic/rewrite.sml](../../../lib/logic/rewrite.sml) |
+| [`Rewrite`](str/Rewrite.md) | : | [`REWRITE`](sig/REWRITE.md) |  |  | [lib/logic/reexport\_rewrite.sml](../../../lib/logic/reexport_rewrite.sml) |
 | [`Sat`](str/Sat.md) | :> | [`SAT`](sig/SAT.md) |  |  | [lib/logic/sat.sml](../../../lib/logic/sat.sml) |
-| [`Signature`](str/Signature.md) | :> | [`SIGNATURE`](sig/SIGNATURE.md) |  |  | [lib/logic/signature.sml](../../../lib/logic/signature.sml) |
-| [`Term`](str/Term.md) | :> | [`TERM`](sig/TERM.md) |  |  | [lib/logic/term.sml](../../../lib/logic/term.sml) |
-| [`TermOrder`](str/TermOrder.md) | :> | [`TERM_ORDER`](sig/TERM_ORDER.md) |  |  | [lib/logic/term\_order.sml](../../../lib/logic/term_order.sml) |
+| [`Signature`](str/Signature.md) | : | [`SIGNATURE`](sig/SIGNATURE.md) |  |  | [lib/logic/reexport\_signature.sml](../../../lib/logic/reexport_signature.sml) |
+| [`Term`](str/Term.md) | : | [`TERM`](sig/TERM.md) |  |  | [lib/logic/reexport\_term.sml](../../../lib/logic/reexport_term.sml) |
+| [`TermOrder`](str/TermOrder.md) | : | [`TERM_ORDER`](sig/TERM_ORDER.md) |  |  | [lib/logic/reexport\_term\_order.sml](../../../lib/logic/reexport_term_order.sml) |
 | [`Theories`](str/Theories.md) | :> | [`THEORIES`](sig/THEORIES.md) |  |  | [lib/logic/theories.sml](../../../lib/logic/theories.sml) |
-| [`Unify`](str/Unify.md) | :> | [`UNIFY`](sig/UNIFY.md) |  |  | [lib/logic/unify.sml](../../../lib/logic/unify.sml) |
+| [`Unify`](str/Unify.md) | : | [`UNIFY`](sig/UNIFY.md) |  |  | [lib/logic/reexport\_unify.sml](../../../lib/logic/reexport_unify.sml) |
 | [`UniversalAlgebra`](str/UniversalAlgebra.md) | :> | [`UNIVERSAL_ALGEBRA`](sig/UNIVERSAL_ALGEBRA.md) |  |  | [lib/logic/universal\_algebra.sml](../../../lib/logic/universal_algebra.sml) |
 
 ---

@@ -1,0 +1,47 @@
+(* Unified Magma V2.30 compatibility facade (`lib/compat/magma`): `MagmaVal`
+   dynamic tagged value ADT, canonical Magma ASCII parser/formatter, and
+   `Magma` cross-domain polymorphic intrinsic dispatcher unifying all nine
+   typed domain facades `compat/magma/{group,alg,rep,lie,commalg,fields,geom,
+   arith,discrete}`, strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/compat-oracle.md, P9.M1). *)
+requires
+  random
+  rational
+  math/algebra
+  math/data
+  math/realinf
+  math/poly
+  math/linalg
+  sparse/exact
+  math/group
+  math/ncalg
+  math/rep
+  math/lie
+  math/commalg
+  math/nf
+  math/funfield
+  math/polytope
+  math/scheme
+  math/curve
+  math/modform
+  math/lfun
+  math/comb
+  math/code
+  compat/magma/group
+  compat/magma/alg
+  compat/magma/rep
+  compat/magma/lie
+  compat/magma/commalg
+  compat/magma/fields
+  compat/magma/geom
+  compat/magma/arith
+  compat/magma/discrete
+end
+exports (signature MAGMA_VAL, structure MagmaVal,
+         signature MAGMA, structure Magma)
+annotate "demand" in
+  magma_val_sig.sml
+  magma_val.sml
+  magma_sig.sml
+  magma.sml
+end

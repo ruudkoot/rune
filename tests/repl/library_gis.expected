@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/binary, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/geom2d, lib/rational, lib/math/algebra, lib/math/float, lib/gis
+- loaded lib/binary, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/geom2d, lib/rational, lib/random, lib/math/algebra, lib/math/float, lib/gis
 - already loaded gis
 - val gm = POINT (1.5 2.5) : GeoGeom.geom
 - val pt = {dim = ?, geom = POINT (1.5 2.5), srid = NONE}

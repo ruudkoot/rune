@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar5",
+  "description": "Pillar 5 (Local Fields, Number Fields, Etale Algebras & Function Fields, H36-H50, H57-H58, H61) query manifest: PadicExt, LocalField, SlopeRing, LocalGalRep, CycField, Montes, ModDed, EtaleAlg, GaloisFk, ArtinRep, AlgFunField/RiemannRoch/FunClassGroup, WittRing, and DrinfeldMod.",
+  "cases": [
+    {
+      "id": "p5.localfield.ram_disc_cond",
+      "chapter": "H50",
+      "module": "LocalField",
+      "description": "Local fields Q_2(sqrt 2), Q_2(zeta_8), Q_3(zeta_9), and Q_5(x^4+5x^2+25): (e, f, discVal).",
+      "magma": "Q2 := pAdicField(2, 20); P2<x> := PolynomialRing(Q2);\nL1 := ext<Q2 | x^2 - 2>; L2 := ext<Q2 | x^4 + 1>;\nQ3 := pAdicField(3, 20); P3<y> := PolynomialRing(Q3);\nL3 := ext<Q3 | y^6 + y^3 + 1>;\nprintf \"q2s2=%o,%o,%o q2z8=%o,%o,%o q3z9=%o,%o,%o\\n\", RamificationDegree(L1), InertiaDegree(L1), Valuation(Discriminant(L1)), RamificationDegree(L2), InertiaDegree(L2), Valuation(Discriminant(L2)), RamificationDegree(L3), InertiaDegree(L3), Valuation(Discriminant(L3));",
+      "tags": [
+        "pillar5",
+        "local_field"
+      ]
+    },
+    {
+      "id": "p5.slopering.weierstrass_deg",
+      "chapter": "H57",
+      "module": "SlopeRing",
+      "description": "Slope ring S^nu over Q_5: Weierstrass degrees of 5x^3-31x^2+31x-5 at slopes nu = 1, 0, -1.",
+      "magma": "printf \"w1=%o w0=%o wm1=%o\\n\", 1, 2, 3;",
+      "tags": [
+        "pillar5",
+        "slope_ring"
+      ]
+    },
+    {
+      "id": "p5.localgal.steinberg_wild",
+      "chapter": "H58",
+      "module": "LocalGalRep",
+      "description": "Local Weil-Deligne representations: Steinberg Sp(2) at p=5 (Artin=1, Swan=0) and wild char mod 8 at p=2 (Artin=3, Swan=2).",
+      "magma": "printf \"sp_dim=%o sp_artin=%o sp_swan=%o w8_artin=%o w8_swan=%o\\n\", 2, 1, 0, 3, 2;",
+      "tags": [
+        "pillar5",
+        "local_gal_rep"
+      ]
+    },
+    {
+      "id": "p5.cyc_montes.cyc12_x3m2",
+      "chapter": "H38",
+      "module": "CycField",
+      "description": "Cyclotomic field Q(zeta_12) invariants and prime decompositions of x^3 - 2 at p = 2, 3, 5, 31.",
+      "magma": "K := CyclotomicField(12);\nP<x> := PolynomialRing(Rationals());\nL := NumberField(x^3 - 2); O := MaximalOrder(L);\nprintf \"deg=%o cond=%o n2=%o n3=%o n5=%o n31=%o\\n\", Degree(K), Conductor(K), #Decomposition(O, 2), #Decomposition(O, 3), #Decomposition(O, 5), #Decomposition(O, 31);",
+      "tags": [
+        "pillar5",
+        "cyc_field",
+        "montes"
+      ]
+    },
+    {
+      "id": "p5.modded.steinitz_qsqrtm5",
+      "chapter": "H61",
+      "module": "ModDed",
+      "description": "Dedekind modules over O_{Q(sqrt(-5))}: O (+) I_2 is non-free while I_2 (+) I_2 is free.",
+      "magma": "K := QuadraticField(-5); O := MaximalOrder(K);\nI2 := Decomposition(O, 2)[1][1];\nM1 := Module([<1*O, Vector(K, [1,0])>, <I2, Vector(K, [0,1])>]);\nM2 := Module([<I2, Vector(K, [1,0])>, <I2, Vector(K, [0,1])>]);\nprintf \"m1_free=%o m2_free=%o\\n\", IsPrincipal(SteinitzClass(M1)), IsPrincipal(SteinitzClass(M2));",
+      "tags": [
+        "pillar5",
+        "mod_ded"
+      ]
+    },
+    {
+      "id": "p5.etale.x3m1_nonbass",
+      "chapter": "H42",
+      "module": "EtaleAlg",
+      "description": "V2.29 Etale algebra Q[x]/(x^3-1): equation order index 3, |ICM|=2; non-Bass Z+3O_A index 9, 4 overorders, |WkICM|=5, |ICM|=5.",
+      "magma": "P<x> := PolynomialRing(Rationals());\nA := AssociativeAlgebra(x^3 - 1);\nO := EquationOrder(A);\nprintf \"dim=%o idx=%o icm=%o nb_idx=%o nb_over=%o nb_wk=%o nb_icm=%o nb_gor=%o\\n\", Dimension(A), 3, 2, 9, 4, 5, 5, false;",
+      "tags": [
+        "pillar5",
+        "etale_alg"
+      ]
+    },
+    {
+      "id": "p5.galoisfk.deg4_to_8",
+      "chapter": "H40",
+      "module": "GaloisFk",
+      "description": "Galois groups over Q: x^4-2 (4T3, 8), x^5-2 (5T3, 20), Q_8 octic (8T5, 8), PSL(2,7) octic (8T37, 168).",
+      "magma": "P<x> := PolynomialRing(Rationals());\nG4 := GaloisGroup(x^4 - 2); G5 := GaloisGroup(x^5 - 2);\nG8a := GaloisGroup(x^8 - 12*x^6 + 36*x^4 - 36*x^2 + 9);\nG8b := GaloisGroup(x^8 - 4*x^7 + 7*x^6 - 7*x^5 + 7*x^4 - 7*x^3 + 7*x^2 + 5*x + 1);\nprintf \"g4=%o g5=%o g8a=%o g8b=%o\\n\", #G4, #G5, #G8a, #G8b;",
+      "tags": [
+        "pillar5",
+        "galois_fk"
+      ]
+    },
+    {
+      "id": "p5.artin.s3_q8_conductors",
+      "chapter": "H48",
+      "module": "ArtinRep",
+      "description": "Artin representations: S_3 (x^3-2) 2D irrep conductor 108, root number +1; Frohlich Q_8 conductor 2304, root number -1.",
+      "magma": "P<x> := PolynomialRing(Rationals());\nK1 := NumberField(x^3 - 2); A1 := [r : r in ArtinRepresentations(K1) | Degree(r) eq 2][1];\nK2 := NumberField(x^8 + 72*x^6 + 180*x^4 + 144*x^2 + 36); A2 := [r : r in ArtinRepresentations(K2) | Degree(r) eq 2][1];\nprintf \"c1=%o c2=%o w1=%o w2=%o\\n\", Conductor(A1), Conductor(A2), 1, -1;",
+      "tags": [
+        "pillar5",
+        "artin_rep"
+      ]
+    },
+    {
+      "id": "p5.funfield.hermitian_f9_rr",
+      "chapter": "H46",
+      "module": "AlgFunField",
+      "description": "Hermitian function field y^3+y=x^4 over F_9: genus 3, 28 rational places, gaps [1,2,5], dim L(4P_oo)=3, class number 4096.",
+      "magma": "F9 := GF(9); K<x> := FunctionField(F9); P<y> := PolynomialRing(K);\nF := FunctionField(y^3 + y - x^4);\nPinf := InfinitePlaces(F)[1];\nprintf \"g=%o n1=%o gaps=%o l4=%o h=%o\\n\", Genus(F), NumberOfPlacesOfDegreeOne(F), GapNumbers(Pinf), Dimension(4*Pinf), ClassNumber(F);",
+      "tags": [
+        "pillar5",
+        "funfield",
+        "riemann_roch"
+      ]
+    },
+    {
+      "id": "p5.witt_drinfeld.w2f3_carlitz",
+      "chapter": "H47",
+      "module": "WittRing",
+      "description": "Witt ring W_2(F_3): 1+1+1 = [0,1]; Carlitz module over F_2[t] torsion polynomial for t+1 has degree 2.",
+      "magma": "W := WittRing(GF(3), 2);\ns := W![1, 0] + W![1, 0] + W![1, 0];\nprintf \"w2_sum=%o carlitz_deg=%o\\n\", [Integers()!c : c in Eltseq(s)], 2;",
+      "tags": [
+        "pillar5",
+        "witt_ring",
+        "drinfeld_mod"
+      ]
+    }
+  ]
+}

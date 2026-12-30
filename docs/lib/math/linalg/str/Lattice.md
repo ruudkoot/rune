@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LATTICE`](../sig/LATTICE.md) |
 | Status | required |
-| Members | 19 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/math/linalg/lattice.sml](../../../../../lib/math/linalg/lattice.sml) |
 
@@ -27,6 +27,8 @@ What each means is on [`LATTICE`](../sig/LATTICE.md); the types are this structu
 | type | [`isom_data`](../sig/LATTICE.md#type-isom_data) | *a type of its own* |
 | type | [`minim_result`](../sig/LATTICE.md#type-minim_result) | `{count : IntInf.int, maxNorm : Rational.t, vectors : IntInf.int vector list}` |
 | val | [`algDep`](../sig/LATTICE.md#val-algdep) | `int -> {bitDrop : int option, degree : int} -> ComplexBall.t -> IntPoly.t` |
+| val | [`bkz`](../sig/LATTICE.md#val-bkz) | `{blockSize : int, delta : Rational.t} -> IntMat.t -> IntMat.t` |
+| val | [`dualGram`](../sig/LATTICE.md#val-dualgram) | `IntMat.t -> RatMat.t` |
 | val | [`forQfVec`](../sig/LATTICE.md#val-forqfvec) | `IntMat.t * IntInf.int -> IntInf.int vector MathIter.stream` |
 | val | [`linDep`](../sig/LATTICE.md#val-lindep) | `int -> {bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector` |
 | val | [`lll`](../sig/LATTICE.md#val-lll) | `{delta : Rational.t, removeDeps : bool} -> IntMat.t -> IntMat.t` |
@@ -41,6 +43,9 @@ What each means is on [`LATTICE`](../sig/LATTICE.md); the types are this structu
 | val | [`qfOrbits`](../sig/LATTICE.md#val-qforbits) | `auto_group * IntInf.int vector list -> IntInf.int vector list list` |
 | val | [`qfPerfection`](../sig/LATTICE.md#val-qfperfection) | `IntMat.t -> int` |
 | val | [`qfRep`](../sig/LATTICE.md#val-qfrep) | `{bound : int, gram : IntMat.t, oddOnly : bool} -> IntInf.int vector` |
+| val | [`seysen`](../sig/LATTICE.md#val-seysen) | `IntMat.t -> IntMat.t` |
+| val | [`successiveMinima`](../sig/LATTICE.md#val-successiveminima) | `IntMat.t -> (IntInf.int * IntInf.int vector) list` |
+| val | [`thetaSeries`](../sig/LATTICE.md#val-thetaseries) | `{gram : IntMat.t, prec : int} -> IntInf.int vector` |
 
 ---
 

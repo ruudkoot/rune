@@ -1,29 +1,38 @@
 # Math Data
 
-Bounded pure-SML loader ([`MathData`](str/MathData.md)) and consolidated lookup hooks
-([`MathTables`](str/MathTables.md)) for optional external PARI/GP mathematical data packages
-(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`), supporting
-plain-text and pre-allocation bounded `.gz` files with zero hardcoded host
-paths.
+Bounded pure-SML loader ([`MathData`](str/MathData.md)) and consolidated pure lookup hooks
+([`MathTables`](str/MathTables.md)) for optional external mathematical data packages covering both
+PARI/GP packages (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`,
+`nftables`) and Magma-domain open datasets (`conway`, `smallgrp`, `transgrp`,
+`primgrp`, `perfgrp`, `bklc`, `polytopes`, `lmfdb`, plus custom packages),
+supporting plain-text, raw binary, TSV, and pre-allocation bounded `.gz` files
+with zero hardcoded host paths.
 
-Extracted from `lib/math/algebra` and `lib/math/curve` so core `lib/math/*`
-libraries stay free of `lib/io` and `lib/compress` dependencies.
+Extracted from `lib/math/algebra` and `lib/math/curve` so all other Layer 1
+`lib/math/*` libraries remain 100% free of `lib/io` and `lib/compress`
+dependencies.
 
 \#\# Modules
 
-- [`MathData`](str/MathData.md) ([`MATH_DATA`](sig/MATH_DATA.md)): Budgeted pure-SML GP literal parser (`parseDatum`),
-  package directory resolution (`RUNE_MATH_DATA`, then `PARI_DATADIR`), and
-  pre-allocation bounded plain/gzip package text readers (`readPackageText`,
-  `loadPackageFile`, `loadPackageLines`).
-- [`MathTables`](str/MathTables.md) ([`MATH_TABLES`](sig/MATH_TABLES.md)): Consolidated external table hooks (`seaHook`,
-  `ellHook`, `galHook`, `nfHook`) bridging [`MathData`](str/MathData.md) to `SpecialPoly`,
-  `Galois`, `NfTables`, `Ell`, and `EllDb`.
+- [`MathData`](str/MathData.md) ([`MATH_DATA`](sig/MATH_DATA.md)): Budgeted pure-SML GP/GAP literal parser
+  (`parseDatum`), bounded TSV line parser (`parseTsvLines`), package directory
+  resolution (`RUNE_MATH_DATA`, then `PARI_DATADIR`), and pre-allocation
+  bounded plain/gzip text and binary package readers (`readPackageText`,
+  `readPackageBytes`, `loadPackageFile`, `loadPackageLines`).
+- [`MathTables`](str/MathTables.md) ([`MATH_TABLES`](sig/MATH_TABLES.md)): Consolidated PARI/GP hooks (`seaHook`,
+  `ellHook`, `galHook`, `nfHook`) and Magma-domain open-dataset hooks
+  (`conwayHook` for `conway/conway_<p>.txt` or `conway/conway.txt`,
+  `smallGroupHook` for `smallgrp/order_<n>.txt`, `transGroupHook` and
+  `primGroupHook` for `transgrp/deg_<d>.txt` and `primgrp/deg_<d>.txt`,
+  `bklcHook` for `bklc/q_<q>.tsv`, `polytopeHook` for `polytopes/dim_<d>.txt`,
+  and `lmfdbHook` for `lmfdb/<collection>.tsv`).
 
 \#\# Quick start
 
 ```sml
 (* Load via `rune --library binary --library io --library compress --library unicode --library rational --library math/algebra --library math/data` *)
-val d = MathData.parseDatum (MathBudget.default, "[[0, -1, 1, -10, -20], 11]")
+val d = MathData.parseDatum (MathBudget.default, "[2, 3, [1, 1, 0, 1]]")
+val rows = MathData.parseTsvLines (MathBudget.default, "# header\n7\t4\t3\t3\n")
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -32,8 +41,8 @@ val d = MathData.parseDatum (MathBudget.default, "[[0, -1, 1, -10, -20], 11]")
 
 | Signature |  |
 | --- | --- |
-| [`MATH_DATA`](sig/MATH_DATA.md) | Bounded pure-SML loader for optional external PARI/GP math data packages. |
-| [`MATH_TABLES`](sig/MATH_TABLES.md) | Consolidated pure-lookup hooks for external PARI/GP math data packages. |
+| [`MATH_DATA`](sig/MATH_DATA.md) | Bounded pure-SML loader for optional external mathematical data packages covering both PARI/GP packages (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`) and open public datasets for Magma-ported domains (Conway polynomials, GAP `smallgrp`/`transgrp`/`primgrp`/`perfgrp`, BKLC linear-code bounds, PALP/Kreuzer-Skarke reflexive polytopes, and LMFDB JSON/TSV tables) in plain-text, binary, and pre-allocation bounded `.gz` formats with zero hardcoded host paths. |
+| [`MATH_TABLES`](sig/MATH_TABLES.md) | Consolidated pure-lookup hooks for external mathematical data packages (PARI/GP `seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, `nftables` plus Magma-domain open datasets for Conway polynomials, GAP group libraries, BKLC code tables, PALP reflexive polytopes, and LMFDB records). |
 
 ---
 

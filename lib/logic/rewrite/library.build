@@ -1,0 +1,31 @@
+(* Pure lightweight term rewriting, reduction orders, unification, and
+   Knuth-Bendix completion extracted from lib/logic
+   (docs/plans/math/magma.md, P0.M2). *)
+requires collections digest end
+exports (structure Signature, signature SIGNATURE,
+         structure Term, signature TERM,
+         structure HoTerm, signature HO_TERM,
+         structure TermOrder, signature TERM_ORDER,
+         structure Unify, signature UNIFY,
+         structure Rewrite, signature REWRITE,
+         structure Completion, signature COMPLETION,
+         structure RewriteCore, signature REWRITE_CORE)
+annotate "demand" in
+  signature_sig.sml
+  signature.sml
+  term_sig.sml
+  term.sml
+  logic_util.sml
+  ho_term_sig.sml
+  ho_term.sml
+  term_order_sig.sml
+  term_order.sml
+  unify_sig.sml
+  unify.sml
+  rewrite_sig.sml
+  rewrite.sml
+  completion_sig.sml
+  completion.sml
+  rewrite_core_sig.sml
+  rewrite_core.sml
+end

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar1",
+  "description": "Pillar 1 (Groups, H64-H87 excl. H76) query manifest: PermGroup BSGS/Mathieu, GroupDb, AutoGroup, GroupCohom, PcGroup, GpcGroup, MatGroupFF, FpGroup/ToddCoxeter, BraidGroup, and RwsGroup.",
+  "cases": [
+    {
+      "id": "p1.perm.m11_m12",
+      "chapter": "H65",
+      "module": "PermGroup",
+      "description": "Mathieu groups M_11 and M_12: degrees, orders, transitivity, primitivity, and simplicity.",
+      "magma": "M11 := PermutationGroup<11 | (1,2,3,4,5,6,7,8,9,10,11), (3,7,11,8)(4,10,5,6)>;\nM12 := PermutationGroup<12 | (1,2,3,4,5,6,7,8,9,10,11), (3,7,11,8)(4,10,5,6), (1,12)(2,11)(3,6)(4,8)(5,9)(7,10)>;\nprintf \"ord11=%o trans11=%o prim11=%o simp11=%o ord12=%o trans12=%o prim12=%o simp12=%o\\n\", #M11, Transitivity(M11), IsPrimitive(M11), IsSimple(M11), #M12, Transitivity(M12), IsPrimitive(M12), IsSimple(M12);",
+      "tags": [
+        "pillar1",
+        "perm_group",
+        "mathieu"
+      ]
+    },
+    {
+      "id": "p1.perm.a6_s5_subgroups",
+      "chapter": "H64",
+      "module": "PermGroup",
+      "description": "A_6 and S_5 orders, conjugacy classes, subgroup classes, and derived subgroup order.",
+      "magma": "A6 := Alt(6); S5 := Sym(5);\nprintf \"ordA6=%o ccA6=%o subA6=%o ordS5=%o ccS5=%o derS5=%o\\n\", #A6, #Classes(A6), #Subgroups(A6), #S5, #Classes(S5), #DerivedSubgroup(S5);",
+      "tags": [
+        "pillar1",
+        "perm_group",
+        "subgroups"
+      ]
+    },
+    {
+      "id": "p1.groupdb.small_trans_prim",
+      "chapter": "H73",
+      "module": "GroupDb",
+      "description": "Group database counts for SmallGroups(16,32), TransitiveGroups(5,6), and PrimitiveGroups(5,7).",
+      "magma": "printf \"sg16=%o sg32=%o tg5=%o tg6=%o pg5=%o pg7=%o\\n\", NumberOfSmallGroups(16), NumberOfSmallGroups(32), NumberOfTransitiveGroups(5), NumberOfTransitiveGroups(6), NumberOfPrimitiveGroups(5), NumberOfPrimitiveGroups(7);",
+      "tags": [
+        "pillar1",
+        "group_db"
+      ]
+    },
+    {
+      "id": "p1.auto.q8_s6_psl27",
+      "chapter": "H74",
+      "module": "AutoGroup",
+      "description": "Automorphism and outer automorphism group orders of Q_8, S_6, and PSL(2, 7).",
+      "magma": "Q8 := PermutationGroup<8 | (1,2,3,4)(5,6,7,8), (1,5,3,7)(2,8,4,6)>;\nS6 := Sym(6); L := PSL(2, 7);\nAQ := AutomorphismGroup(Q8); AS := AutomorphismGroup(S6); AL := AutomorphismGroup(L);\nprintf \"autQ8=%o outQ8=%o autS6=%o outS6=%o autL=%o outL=%o\\n\", #AQ, #AQ div (#Q8 div #Center(Q8)), #AS, #AS div #S6, #AL, #AL div #L;",
+      "tags": [
+        "pillar1",
+        "auto_group"
+      ]
+    },
+    {
+      "id": "p1.cohom.c2_v4_f2",
+      "chapter": "H75",
+      "module": "GroupCohom",
+      "description": "Mod-2 cohomology dimensions H^1, H^2 and distinct extensions for C_2 and V_4 with trivial F_2 module.",
+      "magma": "C2 := CyclicGroup(2); V4 := AbelianGroup([2, 2]);\nM1 := TrivialModule(C2, GF(2)); M2 := TrivialModule(V4, GF(2));\nCM1 := CohomologyModule(C2, M1); CM2 := CohomologyModule(V4, M2);\nprintf \"c2_h1=%o c2_h2=%o v4_h1=%o v4_h2=%o v4_ext=%o\\n\", Dimension(CohomologyGroup(CM1, 1)), Dimension(CohomologyGroup(CM1, 2)), Dimension(CohomologyGroup(CM2, 1)), Dimension(CohomologyGroup(CM2, 2)), #DistinctExtensions(CM2);",
+      "tags": [
+        "pillar1",
+        "group_cohom"
+      ]
+    },
+    {
+      "id": "p1.pc.s4_extraspecial27",
+      "chapter": "H70",
+      "module": "PcGroup",
+      "description": "Finite soluble PcGroup invariants for S_4 and extraspecial 3^{1+2}_+.",
+      "magma": "S4 := PCGroup(Sym(4));\nE27 := ExtraSpecialGroup(GrpPC, 3, 1 : Type := \"+\");\nprintf \"ordS4=%o derS4=%o fitS4=%o fratS4=%o ordE27=%o centE27=%o nilpE27=%o\\n\", #S4, #DerivedSubgroup(S4), #FittingSubgroup(S4), #FrattiniSubgroup(S4), #E27, #Center(E27), IsNilpotent(E27);",
+      "tags": [
+        "pillar1",
+        "pc_group"
+      ]
+    },
+    {
+      "id": "p1.gpc.heisenberg_z",
+      "chapter": "H81",
+      "module": "GpcGroup",
+      "description": "Infinite polycyclic Heisenberg group H_3(Z): Hirsch number, nilpotency, and torsion-freeness.",
+      "magma": "H := PolycyclicGroup<a, b, c | b^a = b*c, c^a = c, c^b = c>;\nprintf \"hirsch=%o nilp=%o ab=%o finite=%o\\n\", HirschNumber(H), IsNilpotent(H), IsAbelian(H), IsFinite(H);",
+      "tags": [
+        "pillar1",
+        "gpc_group"
+      ]
+    },
+    {
+      "id": "p1.matff.classical_orders",
+      "chapter": "H67",
+      "module": "MatGroupFF",
+      "description": "Classical finite-field matrix group orders SL(2,5), GL(3,2), Sp(4,2), and SU(3,2).",
+      "magma": "printf \"sl25=%o gl32=%o sp42=%o su32=%o\\n\", #SL(2, 5), #GL(3, 2), #Sp(4, 2), #SU(3, 2);",
+      "tags": [
+        "pillar1",
+        "mat_group_ff"
+      ]
+    },
+    {
+      "id": "p1.fp.vondyck_todd_coxeter",
+      "chapter": "H80",
+      "module": "FpGroup",
+      "description": "Todd-Coxeter orders of von Dyck groups (2,3,3), (2,3,4), (2,3,5) and PSL(2,7), plus abelianization.",
+      "magma": "A4 := Group<a, b | a^2, b^3, (a*b)^3>;\nS4 := Group<a, b | a^2, b^3, (a*b)^4>;\nA5 := Group<a, b | a^2, b^3, (a*b)^5>;\nL := Group<a, b | a^2, b^3, (a*b)^7, (a*b*a*b^-1)^4>;\nprintf \"a4=%o s4=%o a5=%o l27=%o abA4=%o\\n\", #A4, #S4, #A5, #L, AbelianQuotientInvariants(A4);",
+      "tags": [
+        "pillar1",
+        "fp_group",
+        "todd_coxeter"
+      ]
+    },
+    {
+      "id": "p1.braid_rws.b4_d4",
+      "chapter": "H82",
+      "module": "BraidGroup",
+      "description": "Artin braid group B_4 normal form and induced permutation, plus confluent RwsGroup D_4.",
+      "magma": "B := BraidGroup(4);\nb1 := B.1 * B.2 * B.1; b2 := B.2 * B.1 * B.2;\nD := FundamentalElement(B);\np := InducedPermutation(B.1 * B.2 * B.3);\nG := Group<r, s | r^4, s^2, (r*s)^2>;\nR := RWSGroup(G);\nprintf \"braid_eq=%o infD=%o supD=%o perm_ord=%o rws_ord=%o\\n\", b1 eq b2, Infimum(D), Supremum(D), Order(p), #R;",
+      "tags": [
+        "pillar1",
+        "braid_group",
+        "rws_group"
+      ]
+    }
+  ]
+}

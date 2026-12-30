@@ -1,0 +1,98 @@
+(* Pure SML '97 Group Theory library (`lib/math/group`) covering all 23 group
+   and semigroup chapters of Magma V2.30 (`H64`-`H75`, `H77`-`H87`) with zero
+   `lib/io`, zero `lib/compress`, zero `lib/math/data`, zero `lib/math/nf`,
+   zero `lib/logic`, and zero `compat/*` dependencies
+   (docs/plans/math/magma/groups.md, P1.M7). *)
+requires collections random rational math/algebra math/nt math/poly math/linalg sparse/exact end
+exports (signature GROUP_BUDGET, structure GroupBudget,
+         signature GROUP_OPS, structure GroupOps,
+         signature SPIN_BASIS, structure SpinBasis,
+         signature SLP_GROUP, structure SlpGroup,
+         signature BLACK_BOX_GROUP, structure BlackBoxGroup,
+         signature BSGS, structure Bsgs,
+         signature PERM_GROUP, structure PermGroup,
+         signature PERM_BACKTRACK, structure PermBacktrack,
+         signature PERM_SUBGROUPS, structure PermSubgroups,
+         signature PC_COLLECTOR, structure PcCollector,
+         signature PC_GROUP, structure PcGroup,
+         signature GPC_GROUP, structure GpcGroup,
+         signature MAT_GROUP, structure MatGroup,
+         signature COMP_TREE, structure CompTree,
+         signature MAT_GROUP_FF, structure MatGroupFF,
+         signature MAT_GROUP_QZ, structure MatGroupQZ,
+         signature MAT_GROUP_INF, structure MatGroupInf,
+         signature ALMOST_SIMPLE, structure AlmostSimple,
+         signature FREE_GROUP, structure FreeGroup,
+         signature FP_GROUP, structure FpGroup,
+         signature TODD_COXETER, structure ToddCoxeter,
+         signature FP_QUOTIENTS, structure FpQuotients,
+         signature BRAID_GROUP, structure BraidGroup,
+         signature RWS_MONOID, structure RwsMonoid,
+         signature RWS_GROUP, structure RwsGroup,
+         signature AUTO_HYP_GROUP, structure AutoHypGroup,
+         signature FP_SEMIGROUP, structure FpSemigroup,
+         signature AUTO_GROUP, structure AutoGroup,
+         signature GROUP_COHOM, structure GroupCohom,
+         signature GROUP_DB, structure GroupDb)
+annotate "demand" in
+  group_budget_sig.sml
+  group_budget.sml
+  group_ops_sig.sml
+  group_ops.sml
+  spin_basis_sig.sml
+  spin_basis.sml
+  slp_group_sig.sml
+  slp_group.sml
+  black_box_group_sig.sml
+  black_box_group.sml
+  bsgs_sig.sml
+  bsgs.sml
+  perm_group_sig.sml
+  perm_group.sml
+  perm_backtrack_sig.sml
+  perm_backtrack.sml
+  perm_subgroups_sig.sml
+  perm_subgroups.sml
+  pc_collector_sig.sml
+  pc_collector.sml
+  pc_group_sig.sml
+  pc_group.sml
+  gpc_group_sig.sml
+  gpc_group.sml
+  mat_group_sig.sml
+  mat_group.sml
+  comp_tree_sig.sml
+  comp_tree.sml
+  mat_group_ff_sig.sml
+  mat_group_ff.sml
+  mat_group_qz_sig.sml
+  mat_group_qz.sml
+  mat_group_inf_sig.sml
+  mat_group_inf.sml
+  almost_simple_sig.sml
+  almost_simple.sml
+  free_group_sig.sml
+  free_group.sml
+  fp_group_sig.sml
+  fp_group.sml
+  todd_coxeter_sig.sml
+  todd_coxeter.sml
+  fp_quotients_sig.sml
+  fp_quotients.sml
+  braid_group_sig.sml
+  braid_group.sml
+  rws_monoid_sig.sml
+  rws_monoid.sml
+  rws_group_sig.sml
+  rws_group.sml
+  auto_hyp_group_sig.sml
+  auto_hyp_group.sml
+  fp_semigroup_sig.sml
+  fp_semigroup.sml
+  auto_group_sig.sml
+  auto_group.sml
+  group_cohom_sig.sml
+  group_cohom.sml
+  group_db_sig.sml
+  group_db.sml
+end

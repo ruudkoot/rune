@@ -113,13 +113,13 @@ struct
         else ()
       val zn = ZnStar.init n
       val abG = ZnStar.abelianGroup zn
-      val cyc = AbelianGroup.cyc abG
+      val cyc = AbelianGroup.invariants abG
       val r = List.length cyc
       val cycVec = Vector.fromList cyc
-      val hCols = #hnfCols sub
-      val nH = Vector.length hCols
+      val hRows = #hnfRows sub
+      val nH = Vector.length hRows
       val () =
-        if nH > 0 andalso Vector.length (Vector.sub (hCols, 0)) <> r then
+        if nH > 0 andalso Vector.length (Vector.sub (hRows, 0)) <> r then
           MathError.raiseError (MathError.DimensionMismatch, "NfTables", "subgroup rank mismatch")
         else ()
       fun charsTrivialOnH () : ZnStar.dchar list =
@@ -128,18 +128,18 @@ struct
           let
             fun isZeroOnH (chi : IntInf.int list) : bool =
               let
-                fun chkCol j =
+                fun chkRow j =
                   if j >= nH then true
                   else
                     let
-                      val col = Vector.sub (hCols, j)
+                      val row = Vector.sub (hRows, j)
                       val rat = AbelianGroup.charEvalRational (abG, chi,
-                        List.tabulate (r, fn i => Vector.sub (col, i)))
+                        List.tabulate (r, fn i => Vector.sub (row, i)))
                     in
-                      Rational.num rat = zeroI andalso chkCol (j + 1)
+                      Rational.num rat = zeroI andalso chkRow (j + 1)
                     end
               in
-                chkCol 0
+                chkRow 0
               end
             fun enum (i, acc) =
               if i >= r then
@@ -173,7 +173,7 @@ struct
     else
       let
         val abF = ZnStar.abelianGroup znF
-        val cyc = AbelianGroup.cyc abF
+        val cyc = AbelianGroup.invariants abF
         val r = List.length cyc
         val cycVec = Vector.fromList cyc
         val hLogs = List.map (fn h => ZnStar.conreyLog (znF, h)) hsF
@@ -638,13 +638,13 @@ struct
 
   fun pSylowOfAbelian (p : IntInf.int, grp : AbelianGroup.t) : AbelianGroup.t =
     let
-      val cyc = AbelianGroup.cyc grp
+      val cyc = AbelianGroup.invariants grp
       val pParts = List.mapPartial (fn d =>
         let val v = pValuation (d, p) in
           if v > 0 then SOME (powInf (p, v)) else NONE
         end) cyc
     in
-      AbelianGroup.fromCyc pParts
+      AbelianGroup.fromInvariants (0, pParts)
     end
 
   fun subcycloPClGp (p : IntInf.int, conductor : IntInf.int, sub : AbelianGroup.subgroup)
@@ -657,7 +657,7 @@ struct
       val (f, znF, hsF, _) = minimalCycloSubgroup (conductor, sub)
       val (degF, _) = subcycloDegAndH (f, hsF)
     in
-      if degF = 1 then AbelianGroup.fromCyc []
+      if degF = 1 then AbelianGroup.fromInvariants (0, [])
       else if degF = 2 then
         let
           val chars = charsInConductor (f, znF, hsF)
@@ -1456,7 +1456,7 @@ struct
                       if RealBall.isFinite scaled then BigFloat.roundInt (RealBall.mid scaled)
                       else zeroI
                 end)
-              val u = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 3, fourI)} gram
+              val u = IntMat.transpose (Lattice.lllGram {delta = Rational.make (IntInf.fromInt 3, fourI)} gram)
               val basis = Vector.tabulate (n, fn c =>
                 Nf.fromCoords (Vector.tabulate (n, fn r => if r = c then Rational.one else Rational.zero)))
               fun minPolyOf alpha =
@@ -2364,7 +2364,7 @@ struct
                         val bnf3 = Bnf.init {poly = p3, prec = 64, tech = NONE}
                         val {group = clGrp, gens = gList} = Bnf.classGroup bnf3
                       in
-                        (SOME bnf3, AbelianGroup.cyc clGrp, gList)
+                        (SOME bnf3, AbelianGroup.invariants clGrp, gList)
                       end
                   val posUnits = List.map (fn u => shrinkEltModSquares (nf3, u))
                     (findTruePosUnits (nf3, bnfOpt, r1_3, r2_3))

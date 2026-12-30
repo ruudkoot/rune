@@ -544,7 +544,7 @@ struct
     "                fmpz_t w; fmpz_init(w);",
     "                for (slong i = 0; i < dlen && ok; i++) {",
     "                    fmpz_set_str(w, tok[idx++], 10);",
-    "                    if (!fmpz_equal(fmpz_mat_entry(S, dlen - 1 - i, dlen - 1 - i), w)) ok = 0;",
+    "                    if (!fmpz_equal(fmpz_mat_entry(S, i, i), w)) ok = 0;",
     "                }",
     "                fmpz_clear(w); fmpz_mat_clear(S);",
     "            }",
@@ -888,7 +888,7 @@ struct
         | NONE => false
       val frobOk = FiniteField.frobenius (f125, xFf, 3) = xFf
 
-      val abGrp = AbelianGroup.fromCyc [z 12, z 6, z 2]
+      val abGrp = AbelianGroup.fromInvariants (0, [z 12, z 6, z 2])
       val subs = AbelianGroup.subgroupList {bound = NONE, exactIndex = false} abGrp
 
       val p42 = Perm.numToPerm (5, z 42)
@@ -1821,7 +1821,7 @@ struct
           val pariLines = [
             "EQ|teich|" ^ PG.formatGen (pc, pTeich) ^ "|teichmuller(2 + O(5^6))",
             "EQ|exp5|" ^ PG.formatGen (pc, pExp5) ^ "|exp(5 + O(5^7))",
-            "EQ|roots|" ^ PG.formatGen (pc, pRoots) ^ "|Vec(polrootspadic(x^2 + 1, 5, 6))",
+            "EQ|roots|" ^ PG.formatGen (pc, pRoots) ^ "|polrootspadic(x^2 + 1, 5, 6)",
             "EQ|fields3_2|" ^ Int.toString (List.length ext3_2) ^ "|#padicfields(3, 2, 1)",
             "EQ|np|" ^ Int.toString (List.length np) ^ "|#newtonpoly(x^3 + 5*x + 25, 5)"
           ]
@@ -1868,7 +1868,7 @@ struct
       val detA = IntMat.det mA
       val adjA = IntMat.adjoint mA
       val permA = IntMat.permanent mA
-      val {h, u} = IntMat.hnfWithTransform mA
+      val {h, t} = IntMat.hnfWithTransform mA
       val {u = su, v = sv, d = sd} = IntMat.snfWithTransforms mA
       val cpA = IntMat.charPoly mA
       val detMod7 = MatCtx.detMod (mA, z 7)
@@ -1881,15 +1881,15 @@ struct
 
       val offlineOk =
         IntMat.mul (mA, adjA) = IntMat.scale (detA, IntMat.identity 3)
-        andalso IntMat.mul (mA, u) = h
-        andalso IntInf.abs (IntMat.det u) = z 1
+        andalso IntMat.mul (t, mA) = h
+        andalso IntInf.abs (IntMat.det t) = z 1
         andalso IntMat.mul (IntMat.mul (su, mA), sv) = IntMat.diagonal sd
         andalso IntInf.abs (IntMat.det su) = z 1
         andalso IntInf.abs (IntMat.det sv) = z 1
         andalso IntInf.rem (detA, z 7) = detMod7
         andalso PG.equal (pDet, gz detA)
         andalso PG.equal (pPerm, gz permA)
-        andalso PG.equal (pSnf, gv (Vector.foldr (fn (x, acc) => gz x :: acc) [] sd))
+        andalso PG.equal (pSnf, gv (List.rev (Vector.foldr (fn (x, acc) => gz x :: acc) [] sd)))
         andalso PG.equal (P.matdet pc [pHnf], gz (IntInf.abs detA))
 
       fun runLive () =
@@ -1951,7 +1951,7 @@ struct
         Vector.fromList [z 3, z 5, z 6]
       ])
       val uLll = Lattice.lll {delta = q (3, 4), removeDeps = false} lat
-      val redLat = IntMat.mul (lat, uLll)
+      val redLat = IntMat.mul (uLll, lat)
 
       val a2Gram = IntMat.fromRows (Vector.fromList [
         Vector.fromList [z 2, z 1],
@@ -2133,12 +2133,12 @@ struct
 
       val offlineOk =
         Bnf.status b23 = MathError.Unconditional
-        andalso #order (#group cg23) = z 3
-        andalso #cyc (#group cg23) = [z 3]
+        andalso AbelianGroup.order (#group cg23) = z 3
+        andalso AbelianGroup.invariants (#group cg23) = [z 3]
         andalso not (Option.isSome (#generator ip1))
         andalso Option.isSome (#generator ip3)
         andalso realBallNearStr (reg10, "1.81844645923206682166", "1e-14")
-        andalso #order (#group qcu) = z 3
+        andalso AbelianGroup.order (#group qcu) = z 3
         andalso IntPoly.degree qHilb = 3
         andalso thOk
         andalso PG.equal (pCert23, gi 1)
@@ -2228,7 +2228,7 @@ struct
         ("rnf-disc-norm", fn () => Ideal.norm (nfI, rDiscIdl) = q (16, 1)),
         ("rnf-eq-deg", fn () => IntPoly.degree (#absPoly rEq) = 4),
         ("rnf-ab", fn () => rAb),
-        ("bnr-order", fn () => #order (Bnr.group bnr23) = z 3),
+        ("bnr-order", fn () => AbelianGroup.order (Bnr.group bnr23) = z 3),
         ("bnr-no", fn () => bnrNo = z 3),
         ("gal5", fn () => gal5Id = (5, 1)),
         ("pgs3", fn () => #name pgS3 = "S3" andalso #order pgS3 = 6),
@@ -2303,6 +2303,7 @@ struct
         AssocAlg.dim alQi = 2
         andalso AssocAlg.isSimple alQi
         andalso AssocAlg.isDivision alQi
+        andalso AssocAlg.isDivisionWithHook CsAlg.relQuatHook alQi
         andalso AssocAlg.mul (alQi, e12, inv12) = AssocAlg.fromCoords (Vector.fromList [q (1, 1), q (0, 1)])
         andalso CsAlg.degree quat = 2
         andalso CsAlg.disc quat = z ~64
@@ -2395,7 +2396,7 @@ struct
 
       val offlineOk =
         #conductor gred11 = z 11
-        andalso #order (#group tors11) = z 5
+        andalso AbelianGroup.order (#group tors11) = z 5
         andalso ap2 = z ~2 andalso ap5 = z 1
         andalso realBallNearStr (#value l1_11, "0.25384186085591068433", "1e-12")
         andalso RB.isPositive bsd11
