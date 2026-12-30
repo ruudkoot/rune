@@ -3806,7 +3806,9 @@ while a copy is placed in its block, and the pieces, the gifts and the end,
 which nobody finds while anything is left; and of the whole heap's, two marks
 in one word, a copy that has its mark before anybody is told of it, a number
 that three claim, and a second round, which begins with what all have found in
-the first. `scenarios.tsv` lists the scenarios of all three, each with the
+the first; and of a cycle's marking, the first word of a suspension that its
+evaluator updates or leaves as another reads it, with somebody who waits for it
+or nobody. `scenarios.tsv` lists the scenarios of all three, each with the
 number of executions, which tells one that has lost a step. What a relaxed
 store in the wrong place does is seen here and by no run on x86. The capability
 is `genmc`: GenMC 0.20.0, built from its source with an LLVM of versions 15 to
@@ -4116,7 +4118,7 @@ are cheap and see most:
 |---|---|---|---|
 | 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the stress of the default collector, and of `--gc low-pause` with full collections and with cycles, on 2 and 4 workers | profile `vm`, nightly |
-| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the collections by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), twelve of them in cycles of the low-pause collector too, the stop's test (`stop`) and that of the collections by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
@@ -4173,10 +4175,16 @@ it ends each must have its mark; the next cycle must not hear of them again.
 Then a full collection is asked for while a cycle marks: who stopped the world
 has all that is left, and must give some of it to those who wait, two find one
 object before either has set its mark, and what they counted is held to what
-one finds alone right after. In `asked` one sleeps for want of work, is
-woken for a collection and sleeps on, then is asked and sent something at
-once, which must end its sleep, and is asked just before it sleeps; in `early` a program that has spawned nothing
-begins the others' threads, once.
+one finds alone right after. In `beside` two of them mark while the third goes
+on: a stop comes when one is in the middle of a long object, whose rest the other
+must find in the pool, and here too both find one object at once. A suspension is
+updated between a marker's look at its header and that at its first field, and
+another is in the middle of its update all the while; and one that a fiber waits
+for, to which nothing else leads, is looked at as its evaluator asks whether
+anybody waits: the cycle has that fiber. In `asked` one sleeps for
+want of work, is woken for a collection and sleeps on, then is asked and sent
+something at once, which must end its sleep, and is asked just before it sleeps;
+in `early` a program that has spawned nothing begins the others' threads, once.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

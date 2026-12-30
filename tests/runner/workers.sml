@@ -150,10 +150,12 @@ struct
     | waysOf' ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
     | waysOf' (_, tier) = ways tier
   (* the programs whose fibers are made, wait and end, or evaluate what others
-     do, in a cycle of the low-pause collector that several workers mark: what
-     a fiber leaves is freed in the middle of one *)
+     do, in a cycle of the low-pause collector that several workers mark: under
+     both sanitizers, but for a fork under the thread one *)
   val freed = ["forks", "forkers", "stacks", "slips", "parked", "claimed", "lent"]
-  fun waysOf (k, tier) = onEngine (fn tier => waysOf' (k, tier)) tier
+  val raced = ["forkers", "stacks", "slips", "parked", "claimed", "lent", "parks", "polled", "graph", "lazygraph", "held", "worlds"]
+  fun waysOf (k, tier) =
+    onEngine (fn tier => waysOf' (k, tier)) tier @ (if tier = "tsan" andalso List.exists (fn r => r = k) raced then [("cycles", cycles, 1)] else [])
   fun vmOf "tsan" = "bin/runevm-tsan"
     | vmOf "asan" = "bin/runevm-asan"
     | vmOf "windows" = "bin/runevm.exe"
@@ -692,7 +694,7 @@ struct
     in
       [one ("stop", "stop_test", []),
        Test.describe "collectors"
-         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("asked", "collectors_test", ["asked"]), one ("early", "collectors_test", ["early"]), one ("no-memory-helper", "collectors_test", ["helper"]),
+         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("beside", "collectors_test", ["beside"]), one ("asked", "collectors_test", ["asked"]), one ("early", "collectors_test", ["early"]), one ("no-memory-helper", "collectors_test", ["helper"]),
           one ("no-memory-stopper", "collectors_test", ["stopper"]), one ("no-memory-full-helper", "collectors_test", ["full-helper"]),
           one ("no-memory-full-stopper", "collectors_test", ["full-stopper"]), one ("no-memory-segregated", "collectors_test", ["segfit", "full-helper"])]]
     end

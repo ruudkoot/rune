@@ -57,6 +57,15 @@ static inline Fiber *fiber_by(const VM *vm, Value w) {
 }
 /* the fiber an object names, NULL where it has ended */
 static inline Fiber *fiber_named(const VM *vm, const Obj *o) { return fiber_by(vm, obj_field(o, 0)); }
+/* The cycle that marks has the fiber already, or needs not have it. A marker beside the fibers may be asking meanwhile, by a
+   name that it read before the fiber that had this struct ended (gc/beside.c): it then leaves the new one to a stop as well */
+static inline void fiber_has_epoch(Fiber *f, uint32_t epoch) {
+#if defined(__GNUC__)
+    __atomic_store_n(&f->epoch, epoch, __ATOMIC_RELAXED);
+#else
+    f->epoch = epoch;
+#endif
+}
 static inline int obj_is_fiber(const Obj *o) { return obj_kind(o) == K_THUNK && obj_contag(o) == THUNK_FIBER; }
 
 /* The context of the fiber that runs written to f, and f's made the VM's:

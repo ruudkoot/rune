@@ -945,6 +945,20 @@ static int all_over(VM *vm, int but) {
     world_go(vm);
     return over;
 }
+/* Before a worker sleeps for want of work it marks what a cycle of the
+   low-pause collector has left to mark (gc/beside.c), in parts so short that
+   whoever wakes it meanwhile, for whom it sleeps already, waits no longer than
+   for a thread that has to be woken. 1: something has come, or the time to
+   which it was to sleep */
+#define MARKS_AT_ONCE ((size_t)64 << 10)
+static int marks_first(VM *vm, int64_t until) {
+    while (vm->gc.marking) {
+        if (vm_asked(vm) & INTERRUPT_STOP) world_safepoint(vm);   /* (so it may have been since it slept) */
+        if (!cycle_beside(vm, MARKS_AT_ONCE, MARKS_AT_ONCE) && !(vm_asked(vm) & INTERRUPT_STOP)) return 0;
+        if (io_wait(vm->io, 0) != IO_ELAPSED || io_now(vm->io) >= until) return 1;
+    }
+    return 0;
+}
 /* The worker has nothing to run until its context has something for it. alone:
    none of the scheduler's has. Where one runs a fiber still, or is about to,
    it sleeps all the same: that one asks this again as it goes to sleep, and a
@@ -957,9 +971,12 @@ static void rests(VM *vm, int64_t until, int alone) {
         world_give(vm);
         if (nothing && all_over(vm, 0)) deadlock(vm);
     }
-    EVENT(vm, EV_SLEEPS, 0, 0);
-    world_rests(vm, until);
-    EVENT(vm, EV_WAKES, 0, 0);
+    for (int marks = 1; marks;) {
+        if (!vm->own->lone && marks_first(vm, until)) return;
+        EVENT(vm, EV_SLEEPS, 0, 0);
+        marks = world_rests(vm, until);
+        EVENT(vm, EV_WAKES, 0, 0);
+    }
 }
 static void sleeps(void *world, int me, int64_t until, int alone) {
     VM *vm = ((World *)world)->by_number[me];
@@ -1782,7 +1799,13 @@ void vm_update_slow(VM *vm, Obj *o, Value v) {
 #endif
     /* (lazy ML's may be an indirection already, whose field 0 is a value) */
     Fiber *last = owned && obj_kind(o) == K_THUNK ? waiters(o) : NULL;
-    obj_become_ind(vm, o, v);
+    obj_ind_barriers(vm, o, v);
+    /* (where somebody waits, or code runs again, it is under evaluation or held still, and a marker beside this worker would
+       take the value for what stands there then: gc/together.h, first_read) */
+    if (worlds(vm)) obj_set_contag(o, THUNK_UPDATED);
+    SHARED_WRITE(&obj_fields(o)[0], v);
+    AT(vm, AT_GIVES);
+    obj_ind_kind(o);
     if (last) woken(vm, last, &v);
     if (locks) world_give(vm);
 }
@@ -1971,7 +1994,9 @@ static void begins(VM *vm) {
         size_t most = (size_t)UINT32_MAX / 9 * 8 * sizeof(Value);   /* (and the reserve, an eighth of it: runtime.c) */
         if (vm->stack_cap > UINT32_MAX) vm_limit(vm, "a stack of more than 32 GiB in a program that spawns fibers");
         if (vm->shared->stack_limit > most) vm->shared->stack_limit = most;
+        world_stopped(vm);   /* (once an image is restored the others are there, and may be marking for a cycle: gc/beside.c) */
         own_thunks(vm);
+        world_go(vm);
         files_shared(vm);
         fiber_slice(vm);
         if (s->polls) vm_ask_turn(vm);
@@ -1996,7 +2021,7 @@ int fiber_spawn(VM *vm) {
     obj_fill_field(o, 0, fiber_word(vm, f));
     f->object = mk_ptr(o);
     f->rounding = vm->rounding;   /* its parent's (D54) */
-    f->epoch = s->epoch;          /* newer than the snapshot of a cycle that marks */
+    fiber_has_epoch(f, s->epoch); /* newer than the snapshot of a cycle that marks */
     isa_fiber_frame(vm, f, start, vm->stack[vm->sp - 2]);
     fiber_touch(vm, f);
     FIBER_COUNT(vm, live, 1);

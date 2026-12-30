@@ -1137,6 +1137,8 @@ void vm_exit(VM *vm, int status) {
     if (vm->shared->stats && vm->gc.cycles + vm->gc.slices)   /* the low-pause collector's (runtime/gc/cycle.c) */
         fprintf(stderr, "runevm: %llu cycles of incremental marking, in %llu slices\n",
                 (unsigned long long)vm->gc.cycles, (unsigned long long)vm->gc.slices);
+    if (vm->shared->stats && vm->gc.parts)   /* ... and by the workers beside each other (runtime/gc/beside.c) */
+        fprintf(stderr, "runevm: %llu bytes marked beside the fibers, in %llu parts\n", (unsigned long long)vm->gc.beside, (unsigned long long)vm->gc.parts);
     if (vm->shared->stats && worlds(vm)) world_report(vm, stderr);
     if (vm->shared->stats && vm->io)
         fprintf(stderr, "runevm: operations that wait: %s\n", io_backend(vm->io));

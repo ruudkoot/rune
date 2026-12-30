@@ -551,7 +551,9 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
 }
 /* the same of a copy that one of several collectors placed in a block of its own, whose bytes it counts with the others there
    (collectors.h). The marks of a block are counted at the cycle's end (SWEEP_CYCLE) and not as they are made: the numbers of ten
-   blocks share a line of the processor's cache, and blocks side by side are of several collectors */
+   blocks share a line of the processor's cache, and blocks side by side are of several collectors. The or
+   is a plain one, here and above: both are a minor collection's, in its stop, and a worker that marks beside the others with an
+   atomic one (beside.c) is inside the world until it has set its last mark, so that no stop has begun before */
 static inline void cycle_blackens(Chunk *c, size_t off) { chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63); }
 void cycle_hears(VM *vm);        /* before a minor collection copies: what the workers' logs hold, marked where a cycle marks */
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
@@ -560,6 +562,12 @@ void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before
    waits for its end, with the one that stopped the world */
 int cycle_gray(const VM *vm);
 void cycle_rest(VM *vm);
+/* ... and some of it by a worker beside the others, until so many bytes are marked, the work comes to `most`, nothing is
+   left in the pool or a stop is asked for: the work it did; what one is to mark so for the bytes that it has allocated
+   (cycle.c); and in a stop, whoever sleeps woken for it */
+size_t cycle_beside(VM *vm, size_t want, size_t most);
+void cycle_pays(VM *vm, size_t bytes);
+void cycle_wakes(VM *vm);
 #ifdef RUNE_PLACES
 const Obj *cycle_at(const VM *vm);   /* what one that marks is at, at AT_MARKS, for a test */
 #endif
@@ -659,7 +667,7 @@ void caf_note_written(VM *vm);
 void caf_stats(VM *vm, FILE *out);
 /* what may run: a closure, or a suspension not yet evaluated */
 static inline int caf_runs(const Obj *o) {
-    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(o->contag));
+    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(SHARED_READ(&o->contag)));   /* (another worker may say meanwhile that it waits) */
 }
 /* a closure the frames alone hold so far in a collection: a mark of the
    collector's (value.h, PAD_CAF_ONLY), set and taken within the collection

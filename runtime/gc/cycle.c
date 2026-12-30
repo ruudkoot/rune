@@ -44,17 +44,19 @@
    once (cycle_complete, vm_gc), and is a full one only where that leaves
    too little room.
 
-   OF SEVERAL WORKERS nothing is marked outside a stop: each logs what the
-   barrier would mark (VM.log), with the numbers of the functions whose code
-   the barrier for code would take, and a stack that waits and that the cycle
-   has not taken is logged by the worker that is to run its fiber, before it
-   does (fibers.c, gc_fiber_logged). The logs are read in the next stop, before
-   a minor collection copies (cycle_hears): a young object in one is newer than
-   the snapshot, and after the copying nobody could say which it was. A slice
-   is then marked in the stop of each minor collection, by one worker, and only
-   under --gc-stress-cycles; without it --gc low-pause makes full collections,
-   by all of them together (mark_many.c), which takes less of their time. Where
-   the cycle has to end, all of them mark what it has left (beside.c). */
+   OF SEVERAL WORKERS the gray objects are marked between two stops by the
+   workers themselves, beside each other and the fibers that run (beside.c),
+   and there are no slices. The cycle begins and ends as it does here, in the
+   stop of a minor collection. What the barrier would mark each worker logs
+   (VM.log), with the numbers of the functions whose code the barrier for code
+   would take, and a stack that waits and that the cycle has not taken is
+   logged by the worker that is to run its fiber, before it does (fibers.c,
+   gc_fiber_logged). The logs are read in the next stop, before a minor
+   collection copies (cycle_hears): a young object in one is newer than the
+   snapshot, and after the copying nobody could say which it was. Where the
+   cycle has to end, all mark what it has left, in that stop. There is a cycle
+   only under --gc-stress-cycles; without it --gc low-pause makes full
+   collections, by all of them together (mark_many.c). */
 #include "gc/gc.h"
 #include "world.h"
 #include "sys/sys.h"
@@ -194,6 +196,7 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs, in
         uint64_t i = 0;
         if (g->gray_part) { o = g->gray_part; i = g->gray_at; g->gray_part = NULL; }
         else if (g->ngray) o = g->gray[--g->ngray];
+        else if (g->ngray_parts) { o = g->gray_parts[--g->ngray_parts].of; i = g->gray_parts[g->ngray_parts].at; }   /* (beside.c's) */
         else break;
         /* where the cycle keeps its globals by the CAF tables, an object
            whose code may run takes its function's table (caf.c) */
@@ -370,7 +373,11 @@ void cycle_step(VM *vm) {
         if (survival < 0.01) survival = 0.01;
         vm->gc.cycle_rate = room ? CYCLE_PACE * (double)left * survival / (double)room : 1e9;
     }
-    if (!kind) { slice_point(vm); return; }
+    if (!kind) {
+        slice_point(vm);
+        if (worlds(vm)) cycle_wakes(vm);
+        return;
+    }
     PassMark m;
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
@@ -392,6 +399,7 @@ void cycle_step(VM *vm) {
         gc_after_cycle(vm);
     }
     slice_point(vm);
+    if (worlds(vm)) cycle_wakes(vm);
     vm->gc.to_used = vm->gc.cycle_marked - marked0;   /* the log's: what this pass marked */
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;
@@ -433,6 +441,14 @@ void cycle_slice(VM *vm) {
     log_pass_end(vm, &m, "mark", pause);
     /* not checked under --gc-verify: a slice marks, and changes nothing
        heap_check reads (the minor collections and the cycle's end are) */
+}
+
+/* What a worker of several marks for the bytes that it has allocated since it
+   did so last, a piece of the nursery: by the same pace, beside the others */
+void cycle_pays(VM *vm, size_t bytes) {
+    if (vm->gc.stress_cycles && vm->gc_stress) { (void)cycle_beside(vm, CYCLE_STRESS_SLICE, CYCLE_STRESS_SLICE); return; }
+    double want = vm->gc.cycle_rate * (double)bytes;
+    (void)cycle_beside(vm, want > (double)CYCLE_SLICE ? CYCLE_SLICE : want < (double)CYCLE_SLICE_LEAST ? CYCLE_SLICE_LEAST : (size_t)want, CYCLE_SLICE);
 }
 
 /* Where a cycle marks: the nursery promoted, every gray object marked at

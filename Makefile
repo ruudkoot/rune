@@ -1351,9 +1351,9 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
-# those of the stop and of the collections by several, whose world.c and
-# collectors have their places
-TSAN_PLACES := runtime/world.c runtime/gc/collectors.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/beside.c
+# those of the stop and of the collections by several, whose world.c, fiber.c
+# and collectors have their places
+TSAN_PLACES := runtime/world.c runtime/fiber.c runtime/gc/collectors.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/beside.c
 build/tsan/stop_test.o build/tsan/collectors_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<

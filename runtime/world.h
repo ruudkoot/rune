@@ -199,6 +199,7 @@ typedef struct World {
     void (*helps)(VM *vm, int number);   /* what they are let in for */
     int helping;             /* of whom so many are not done yet: atomic */
     struct Collectors *collectors;   /* what those of a collection have between them (gc/collectors.h) */
+    int marks;               /* a cycle marks, and who sleeps for want of work may be asked to (world_marks): atomic, written in a stop */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
@@ -248,6 +249,10 @@ int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number));
 int world_asks(VM *vm, int most, int *sure);
 int world_may_come(const VM *vm);
 int world_dismisses(VM *vm);
+/* Within a stop, or at its end: whether there is anything to mark beside the
+   fibers (gc/beside.c) once it is over, for so many of the workers that sleep
+   for want of work, each of which is woken */
+void world_marks(VM *vm, int most);
 /* the program ends: nobody but the caller runs a fiber any more, and it has
    the scheduler's lock. What the files wait for still comes (fiber_hears) */
 void world_ends(VM *vm);
@@ -261,10 +266,11 @@ void world_inside(VM *vm);
 /* the same around what it does in its context, asleep there or at work, of
    which world_quiet asks. And around a sleep for want of work, until its
    context has something, or the time has come: whoever asks for its thread
-   meanwhile has it, and it sleeps on */
+   meanwhile has it, and it sleeps on. 1: but it is woken to mark, and is to ask
+   for the sleep again (world_marks) */
 void world_to_context(VM *vm);
 void world_from_context(VM *vm);
-void world_rests(VM *vm, int64_t until);
+int world_rests(VM *vm, int64_t until);
 /* The worker is in C for a while (D14 of the concurrent-runtime roadmap): a
    call of the system's that may wait for the disk, or arithmetic on numbers
    that were copied out of the heap. No stop waits for it, and it keeps the
@@ -377,6 +383,8 @@ enum {
     AT_MARKS,    /* it has found an old one without a mark, and has not set it */
     AT_STEPS,    /* it is between two steps of gc/together.h */
     AT_PARTS,    /* one that marks for a cycle (gc/beside.c) goes on to an object, or to a part of one */
+    AT_READS,    /* ... and has read the header of one, whose first word it is to read for a function or a fiber */
+    AT_GIVES,    /* one that evaluated a suspension has written the value, and not yet that it is one (fiber.c) */
     AT__PLACES
 };
 #ifdef RUNE_PLACES

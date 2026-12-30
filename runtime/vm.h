@@ -378,6 +378,7 @@ typedef struct GcState {
     GrayPart *gray_parts;
     size_t ngray_parts, gray_parts_cap;
     int nbeside;
+    uint64_t beside, parts;    /* the bytes marked beside the fibers, and in how many parts */
     size_t cycle_marked, cycle_work, cycle_boxes;
     double cycle_rate;     /* the bytes a slice marks for every byte allocated since the last (cycle.c) */
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */

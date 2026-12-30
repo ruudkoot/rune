@@ -76,7 +76,11 @@ static Obj *los_make(VM *vm, size_t size, int fields, int may_fail) {
     vm->gc.los_bytes += size;
     if (vm->gc.marking) {
         Chunk *c = chunk_of(o);
+#if defined(__GNUC__)
+        __atomic_store_n(&chunk_marks(c)[unit_of(c, o)], 1, __ATOMIC_RELAXED);   /* (others mark meanwhile: beside.c) */
+#else
         chunk_marks(c)[unit_of(c, o)] = 1;
+#endif
     }
     return o;
 }

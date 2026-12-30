@@ -91,8 +91,8 @@ void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
 static void reached(VM *vm, Fiber *f) {
     Fibers *s = &vm->shared->sched;
 #if RUNE_WORKERS
-    if (vm->walker && vm->gc.marking) {   /* (beside.c: its stack is taken by the one that stopped the world, cycle_hears) */
-        if (f->epoch != s->epoch) fiber_list(vm, &vm->own->named, f);
+    if (vm->walker && vm->gc.marking) {   /* (beside.c: the fiber may be running. Its stack is taken in the next stop, or logged by who runs it) */
+        if (__atomic_load_n(&f->epoch, __ATOMIC_RELAXED) != s->epoch) fiber_list(vm, &vm->own->named, f);
         return;
     }
 #endif
@@ -185,7 +185,7 @@ void gc_fiber_shade(VM *vm, Fiber *f) {
    stack meanwhile: it is claimed first, and what marks does so in a stop */
 static void logged(VM *vm, Value *v) { if (val_is_ptr(*v) && !heap_is_young(vm, val_ptr(*v))) gc_log(vm, *v); }
 void gc_fiber_logged(VM *vm, Fiber *f) {
-    f->epoch = vm->shared->sched.epoch;
+    fiber_has_epoch(f, vm->shared->sched.epoch);
     if (!vm->own->walks && !(vm->own->walks = calloc(1, sizeof *vm->own->walks))) vm_no_memory(vm, "fibers");
     vm->walker = vm->own->walks;
     if (!f->seen) vm->seen = &vm->walker->unseen;

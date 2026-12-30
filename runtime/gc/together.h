@@ -55,6 +55,50 @@ static inline void forward_tell(ForwardHeader *header, void *to) { __atomic_stor
 #define SLOT_READ(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
 #define SLOT_WRITE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
+/* ---- a suspension's first word, as others evaluate it ----
+   For who marks beside the fibers that run (beside.c). The first word of a
+   suspension is the index of its function, the name of a fiber or the value,
+   and that of a fiber's object a name; which it is, the header says, another
+   word. So the header is read, the word, and the header again: where the two
+   are the same, the word is what they say. 0: they are not, *was is what the
+   header says now, and the word is to be read again.
+
+   Who writes them (runtime/value.h, runtime/fiber.c, and the same in compiled
+   code, on x86-64, whose stores no other passes) changes the header before the
+   word where the word is to be of another sense, and after it as well:
+     its claim, by a compare-and-swap: held. The index stays.
+     BLACKHOLE: the evaluator's name; then "under evaluation". Between the two
+       it is held, and has a name: one that is held may have either, which its
+       top bit tells apart (thunk_owner, caf_word). What it held, with the
+       index, is in the log before.
+     UPDATE, and a raise that leaves the code: THUNK_UPDATED; then the value,
+       or that it is nobody's; then the kind of an indirection, or "under
+       evaluation". Where somebody waits, as THUNK_WAITED beside it says, it goes
+       back to "under evaluation" with no word written, which is a name meanwhile
+       as before and after, and does the same with the scheduler's lock.
+     who waits, with that lock: THUNK_WAITED beside the state; then its name.
+       Under evaluation, or held, it is before and after, and the word a name, or, held, the index again.
+     who takes a fiber's name out of its object for a moment (parking.h), and
+       puts it back: a header that stays, and a word of its own for that.
+   The word is stored with release and read with acquire, so who finds one
+   finds, at its second look at the header, what was stored there before it or
+   something later. A value that follows THUNK_UPDATED is so never found
+   between two looks at a header from before that. After it there is an
+   indirection, for good: no header from before a value ever comes back. It does
+   come back after THUNK_UPDATED where somebody waits, and where a raise
+   left it; then what was stored between the two was no value but a name. That
+   may be an older one than what is there by then: of a fiber that evaluated it
+   or waited for it since the last stop, and whose struct is there still, since
+   none is freed but in a stop. The cycle has its stack or a word of it, so that
+   nothing is missed, and to name it once more does no harm. */
+static inline int first_read(const ForwardHeader *header, uint64_t *was, const uint64_t *word, uint64_t *first) {
+    *first = __atomic_load_n(word, __ATOMIC_ACQUIRE);
+    const uint64_t is = forward_read(header);
+    const int same = is == *was;
+    *was = is;
+    return same;
+}
+
 /* ---- the bit that says that an object begins there ----
    One collector writes the bits of a block, whose blocks they are; another,
    which scans a card of that block, finds objects by them. */

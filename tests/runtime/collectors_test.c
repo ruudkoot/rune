@@ -18,6 +18,7 @@
      collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
      collectors_test cycle           what the logs of two workers hold is marked by a cycle, and what
                                      one has left where it has to end, by all (gc/beside.c)
+     collectors_test beside          ... which two workers mark beside the third, that runs and updates what they read
 
      collectors_test asked           one that sleeps for want of work is woken for a large collection, and sleeps on
      collectors_test early           the threads of a program that has spawned nothing yet
@@ -44,7 +45,7 @@ static SysLock *lock;
 static SysCond *changed;
 #define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
 enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER, ASKED, ASKED_TOO, ASKED_SOON,
-       CYCLE_REST };
+       CYCLE_REST, BESIDE_PART, BESIDE_BOTH, BESIDE_UPDATE, BESIDE_WAITED };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
@@ -56,10 +57,12 @@ static struct {
     int over;
     int sleeps, woke;                /* the worker that sleeps for want of work: how often it was about to, and has woken */
     int asked;                       /* ... and it has been asked */
+    int marks;                       /* the workers that mark beside the others, a bit each */
 } now;
 #define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
 #define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
 static int done;
+#define BELOW_ZERO mk_int(-3)
 
 static void fail(const char *what) {
     printf("FAIL %s (schedule %d)\n", what, schedule);
@@ -117,10 +120,30 @@ static void full_at(VM *vm, int me, int place) {
         break;
     }
 }
+static void until_marked(VM *vm);
 static void cycle_at_any(VM *vm, int me, int place) {
     int n;
-    if (now.number != CYCLE_REST) return;
-    if (place == AT_PARTS) {   /* who stopped the world has all there is, and waits until another has some of it */
+    if (now.number == BESIDE_WAITED) return;
+    if (now.number == BESIDE_UPDATE) {   /* the suspension is updated by its evaluator, as one marks that has read its header */
+        if (place == AT_GIVES) { NOTE(now.marks = 1 << 1); until_marked(vm); }
+        if (place != AT_READS) return;
+        Obj *o = (Obj *)(uintptr_t)cycle_at(vm);
+        if (o == now.first && ++now.came[me][place] == 2) obj_name(o, FIBER_GONE);   /* ... and who had a fiber for a moment lets go of it */
+        if (o != now.object || now.found) return;
+        NOTE(now.found++);
+        if (!obj_settles(o)) fail("somebody waits for a suspension");
+        obj_is_ind(o, BELOW_ZERO);
+        return;
+    }
+    if (now.number == BESIDE_PART) {   /* it is in the middle of a long object as a stop is asked for */
+        if (place != AT_PARTS || me != 1) return;
+        NOTE(n = ++now.came[me][place]);
+        if (n != 4) return;
+        NOTE(now.begun = 1);
+        while (!(vm_asked(vm) & INTERRUPT_STOP)) sys_time_sleep(1);
+        return;
+    }
+    if (place == AT_PARTS && now.number == CYCLE_REST) {   /* who stopped the world has all there is, and waits until another has some of it */
         NOTE(n = ++now.came[me][place]);
         if (me == 0 && n == 100) UNTIL(came(AT_PARTS) >= 2);
     }
@@ -167,15 +190,16 @@ void world_at(VM *vm, int place) {
     }
 }
 
-/* a worker with nothing of its own to do: it comes to every stop */
+/* a worker with nothing of its own to do: it comes to every stop, and marks where it is to */
 static void polls(SysThread *self, void *arg) {
     VM *vm = arg;
     (void)self;
     for (;;) {
         sys_lock_take(lock);
-        int over = now.over;
+        int over = now.over, marks = now.marks >> vm->own->number & 1;
         sys_lock_give(lock);
         if (over) break;
+        if (marks) (void)cycle_beside(vm, SIZE_MAX, SIZE_MAX);
         if (vm_asked(vm) & INTERRUPT_STOP) world_safepoint(vm);
         sys_time_sleep(1);
     }
@@ -445,23 +469,24 @@ static void cycle_begins(VM *vm, int number) {
 }
 static void counted_right(VM *vm) {
     size_t bytes = vm->gc.closed + vm->gc.los_bytes;
-    NOTE(now.number = NOTHING);
-    stresses(vm, 0);
     collectors_are(vm->shared->world->collectors, 0, (size_t)1 << 30);
     (void)collects_all(NOTHING);
     collectors_are(vm->shared->world->collectors, 0, 0);
     if (bytes != vm->gc.closed + vm->gc.los_bytes) fail("the bytes that live are others where a cycle counts them");
 }
-static void cycle_ends(VM *vm, int stops) {
+static void cycle_over(VM *vm, int stops) {
     uint64_t before = vm->gc.cycles;
+    NOTE(now.marks = 0);
     for (int i = 0; i < stops && vm->gc.cycles == before; i++) {
         world_stopped(vm);   /* (which collects as well, under --gc-stress) */
         if (vm->gc.cycles == before) collect_minor(vm);
         world_go(vm);
     }
     if (vm->gc.cycles == before) fail("a cycle does not end");
-    counted_right(vm);
+    NOTE(now.number = NOTHING);
+    stresses(vm, 0);
 }
+static void cycle_ends(VM *vm, int stops) { cycle_over(vm, stops); counted_right(vm); }
 /* After a_cycle: what its logs named is free by now, and the next cycle hears nothing of it */
 static void another_cycle(VM *vm) {
     (void)collects_all(NOTHING);
@@ -474,13 +499,18 @@ static void another_cycle(VM *vm) {
 /* The program asks for a full collection while a cycle marks: all that is left
    is marked in that stop, by those who wait for its end too, two of whom find
    one object before either has set its mark. */
-static void rest_of_cycle(VM *vm) {
-    enum { LEAD = 6000 };
+enum { LEAD = 6000 };
+static Value a_pair(VM *vm) { return mk_ptr(pair(vm, mk_int(41), mk_int(42))); }
+static size_t to_one(VM *vm, Value (*made)(VM *vm)) {   /* so many old pairs, each of which holds now.object */
     size_t h = of_pairs(vm, LEAD, 0);
-    Value x = mk_ptr(pair(vm, mk_int(41), mk_int(42)));
+    Value x = made(vm);
     for (uint32_t i = 0; i < LEAD; i++) obj_set_field(vm, val_ptr(obj_field(val_ptr(vm_handle_get(vm, h)), i)), 1, x);
     collects(NOTHING);
     now.object = val_ptr(obj_field(val_ptr(obj_field(val_ptr(vm_handle_get(vm, h)), 0)), 1));
+    return h;
+}
+static void rest_of_cycle(VM *vm) {
+    size_t h = to_one(vm, a_pair);
     cycle_begins(vm, CYCLE_REST);
     uint64_t before = vm->gc.cycles;
     world_stopped(vm);
@@ -488,7 +518,128 @@ static void rest_of_cycle(VM *vm) {
     world_go(vm);
     if (came(AT_PARTS) < 2) fail("nobody helps to mark what a cycle has left");
     if (now.found < 2) fail("one object was not found by two");
+    NOTE(now.number = NOTHING);
+    stresses(vm, 0);
     counted_right(vm);
+    vm_handle_free(vm, h);
+}
+
+/* Until nothing is left to be marked, and nobody has any in hand */
+static void until_marked(VM *vm) {
+    for (int left = 1; left; ) {
+        sys_time_sleep(1);
+        world_heap_take(vm);
+        left = cycle_gray(vm) || vm->gc.nbeside;
+        world_heap_give(vm);
+    }
+}
+/* One is in the middle of a long object as a stop is asked for: what it has
+   left is the pool's in that stop, and another goes on with it. The next stop
+   after that one is done ends the cycle. */
+static void a_part_beside(VM *vm) {
+    size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, LONG)));
+    for (uint32_t i = 0; i < LONG; i++) obj_fill_field(val_ptr(vm_handle_get(vm, large)), i, i % 16 ? mk_unit() : mk_ptr(pair(vm, mk_int((int)i), mk_unit())));
+    collects(NOTHING);
+    cycle_begins(vm, BESIDE_PART);
+    NOTE(now.marks = 1 << 1);
+    UNTIL(now.begun);
+    world_stopped(vm);
+    const GcState *g = &vm->gc;
+    if (g->nbeside || g->ngray_parts != 1 || !g->gray_parts[0].at || g->gray_parts[0].end != LONG) fail("the rest of a long object is not left to the others");
+    NOTE(now.marks = 1 << 2);
+    uint64_t before = g->cycles;
+    collect_minor(vm);
+    if (g->cycles != before) fail("a cycle ends where something is left to be marked");
+    world_go(vm);
+    until_marked(vm);
+    cycle_ends(vm, 1);
+    vm_handle_free(vm, large);
+}
+/* Two find one object, before either has set its mark */
+static void both_beside(VM *vm) {
+    size_t h = to_one(vm, a_pair);
+    cycle_begins(vm, BESIDE_BOTH);
+    NOTE(now.marks = 1 << 1 | 1 << 2);
+    until_marked(vm);
+    if (now.found < 2) fail("one object was not found by two");
+    cycle_ends(vm, 1);
+    vm_handle_free(vm, h);
+}
+
+/* Two suspensions under evaluation, whose value is a number below 0, which has
+   the top bit of a fiber's name: one is updated between a marker's look at its
+   header and that at its first word, and the other, which somebody waits for or
+   nobody, has its value but does not say so yet for as long as the others mark. And
+   a fiber whose name another has taken out of its object for a moment
+   (FIBER_HELD). `state`: the second one's */
+static Value suspended(VM *vm) {
+    Obj *o = vm_alloc_fields(vm, K_THUNK, THUNK_BLACKHOLE, 1);
+    obj_fill_field(o, 0, THUNK_NOBODY);
+    return mk_ptr(o);
+}
+static Value two_suspended(VM *vm) {
+    Obj *f = vm_alloc_fields(vm, K_THUNK, THUNK_FIBER, 1);
+    obj_fill_field(f, 0, FIBER_GONE);
+    Value one = suspended(vm), two = suspended(vm);
+    return mk_ptr(pair(vm, mk_ptr(pair(vm, one, two)), mk_ptr(f)));
+}
+static void updated_beside(VM *vm, uint16_t state) {
+    size_t h = to_one(vm, two_suspended);
+    const Obj *both = val_ptr(obj_field(now.object, 0));
+    Obj *slow = val_ptr(obj_field(both, 0)), *fiber = val_ptr(obj_field(now.object, 1));
+    now.object = val_ptr(obj_field(both, 1));
+    now.first = fiber;
+    vm->shared->sched.used = vm->prog.suspends = 1;
+    vm_view(vm);
+    cycle_begins(vm, BESIDE_UPDATE);
+    if (!(vm->view.thunks & THUNKS_OWNED)) fail("suspensions have no owners");
+    obj_set_contag(slow, state);
+    obj_name(fiber, FIBER_HELD);
+    vm_update_slow(vm, slow, BELOW_ZERO);   /* (and at AT_GIVES the other marks everything) */
+    if (cycle_gray(vm) || !now.found || obj_field(fiber, 0) != FIBER_GONE) fail("no marker came to a suspension, or to the fiber");
+    cycle_over(vm, 1);   /* (a full collection goes past an indirection, and counts less) */
+    vm->shared->sched.used = vm->prog.suspends = 0;
+    vm_view(vm);
+    vm_handle_free(vm, h);
+}
+
+/* A suspension that a fiber waits for, which nothing else leads to, is looked
+   at as its evaluator asks whether anybody waits, in the middle of obj_settles: the
+   cycle has that fiber all the same, for the evaluator may still wait for the
+   scheduler's lock at the cycle's end */
+static Value one_suspended(VM *vm) { return mk_ptr(pair(vm, suspended(vm), mk_unit())); }
+static void waited_beside(VM *vm) {
+    size_t h = to_one(vm, one_suspended);
+    Obj *o = val_ptr(obj_field(now.object, 0));
+    Fiber *f = calloc(1, sizeof *f), **all = &vm->shared->fibers;
+    Value *stack = calloc(64, sizeof *stack);
+    if (!f || !stack) { fail("no memory"); free(f); free(stack); return; }
+    f->object = f->local = f->value = f->wait = mk_unit();
+    f->state = FIBER_WAITS;
+    f->stack = stack;
+    f->stack_cap = 64;
+    f->stack[f->sp++] = mk_ptr(o);
+    f->stack[f->sp++] = obj_field(o, 0);
+    f->next = *all;
+    *all = f;
+    obj_name(o, thunk_owned(f) | THUNK_WAITS);
+    obj_set_contag(o, THUNK_BLACKHOLE | THUNK_WAITED);
+    vm->shared->sched.used = vm->prog.suspends = 1;
+    vm_view(vm);
+    cycle_begins(vm, BESIDE_WAITED);
+    obj_set_contag(o, THUNK_UPDATED | THUNK_WAITED);
+    NOTE(now.marks = 1 << 1);
+    until_marked(vm);
+    obj_set_contag(o, THUNK_BLACKHOLE | THUNK_WAITED);
+    cycle_over(vm, 3);
+    if (f->state != FIBER_WAITS) fail("a cycle has lost who waits for a suspension");
+    vm->shared->sched.used = vm->prog.suspends = 0;
+    vm_view(vm);
+    obj_name(o, THUNK_NOBODY);
+    while (*all != f) all = &(*all)->next;
+    *all = f->next;
+    free(stack);
+    free(f);
     vm_handle_free(vm, h);
 }
 
@@ -634,14 +785,14 @@ int main(int argc, char **argv) {
     int segfit = argc > 1 && strcmp(argv[1], "segfit") == 0;
     argc -= segfit;
     argv += segfit;
-    int cycle = argc > 1 && strcmp(argv[1], "cycle") == 0, sleeper = argc > 1 && strcmp(argv[1], "asked") == 0, alone = argc > 1 && strcmp(argv[1], "early") == 0;
+    int cycle = argc > 1 && strcmp(argv[1], "cycle") == 0, beside = argc > 1 && strcmp(argv[1], "beside") == 0, sleeper = argc > 1 && strcmp(argv[1], "asked") == 0, alone = argc > 1 && strcmp(argv[1], "early") == 0;
     lock = sys_lock_new();
     changed = sys_cond_new();
     VM *vm = vm_new();
     if (!vm || !lock || !changed) return 2;
     vm_init(vm, (size_t)4 << 20);
     vm_grow_stack(vm, 64);
-    vm->gc.old_kind = segfit || cycle ? OLD_SEGFIT : OLD_IMMIX;
+    vm->gc.old_kind = segfit || cycle || beside ? OLD_SEGFIT : OLD_IMMIX;
     const char *why = world_make(vm, WORKERS, NULL);
     if (why) { printf("FAIL %s\n", why); return 1; }
     heap_nursery(vm, (size_t)1 << 20);
@@ -664,6 +815,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
     if (cycle) { a_cycle(vm); another_cycle(vm); rest_of_cycle(vm); }
+    else if (beside) { a_part_beside(vm); both_beside(vm); updated_beside(vm, THUNK_BLACKHOLE); updated_beside(vm, THUNK_BLACKHOLE | THUNK_WAITED); waited_beside(vm); }
     else if (argc > 1) {
         int whole = strncmp(argv[1], "full-", 5) == 0;
         no_room(vm, strcmp(argv[1] + (whole ? 5 : 0), "helper") == 0 ? whole ? FULL_HELPER : HELPER : whole ? FULL_STOPPER : STOPPER);

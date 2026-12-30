@@ -1,26 +1,55 @@
-/* What a cycle of the low-pause collector (cycle.c) has left where it has to
-   end, marked by several workers in the stop (docs/runtime.md, A cycle among
-   several; the concurrent-runtime roadmap's M18, D37): the heap has reached its
-   size before the cycle came to its end, or the program asks for a full
-   collection. Those who wait for the stop's end mark with the one that began it.
+/* The marking of a cycle of the low-pause collector (cycle.c) by the workers
+   of a program that has several, beside each other and beside the fibers that
+   run (docs/runtime.md, A cycle among several; the concurrent-runtime
+   roadmap's M18, D37, D38). A cycle begins and ends in the stop of a minor
+   collection; between two stops the workers mark what it has found, in parts.
 
    THE POOL. What is still to be scanned is in GcState.gray, with the rest of
    long objects in gray_parts, under the heap's lock. A worker that marks takes
    the last few of them, keeps what they reach for itself, gives the older half
-   of it back where it has much or the pool has nothing, and is done when the
-   pool is empty and nobody has any more in hand.
+   of it back where it has much or the pool has nothing, and all that it has
+   left when it leaves off: after its part, when nothing is left, or when a stop
+   is asked for, which it looks for between two objects and between two parts of
+   a long one. So whenever the world stands still everything that is left is in
+   the pool. There is no search for the end while the workers run, which would
+   have to know of what each of them holds; the stop looks into the pool.
+
+   WHO MARKS. A worker that has nothing to do, before it sleeps, until the pool
+   is empty or something comes for it (fiber.c, rests), and one that sleeps is
+   woken for it where a stop finds more in the pool than those awake will take
+   (cycle_wakes). And a worker that runs fibers, as it comes for another piece
+   of the nursery (heap.c, alloc_among): as many bytes as the cycle's pace asks
+   for those it has allocated (cycle.c), so that the cycle is at its end before
+   the old space is full where nobody is idle. Where it is full all the same, or
+   a full collection is asked for, the stop is not over before all is marked:
+   then those who wait for its end mark too (cycle_rest), until the pool is empty
+   and nobody has any more in hand.
+
+   WHAT RUNS MEANWHILE. An object of the old space stays where it is while a
+   cycle marks, and so does whatever is in it but for what fibers write there: a
+   cell, an element of an array, a suspension that goes under evaluation or is
+   updated (looked_at). A marker reads a field once: what it finds is
+   what was there at the cycle's begin, or something newer. What was there and
+   is written over is in the log of who wrote (gc_shade_old), before the store,
+   and what is newer is not the snapshot's to keep: young, and left out here, or
+   promoted or made since, and marked where it was placed. No object is freed
+   and none is promoted but in a stop.
 
    The marks are gc/together.h's, a test and then an atomic or; a large object
    and, with the tables of caf.c, a function's group and a global are who
    claims them. The stack of a fiber that a marker reaches is not walked here:
-   it is named to the one that stopped the world (Worker.named; fibers.c), who
-   takes it once the pool is empty, and then there may be more to do. */
+   the fiber may be running by then. It is named to the next stop as those are
+   that a worker wakes (Worker.named; fibers.c), unless whoever runs it before
+   has it in his log; and in a stop to the one that stopped the world, who takes
+   it once the pool is empty, and then there may be more to do. */
 #include "gc/collectors.h"
 
 #ifdef COLLECT_MANY
 #define TAKES 256              /* so many objects are taken from the pool at a time */
 #define KEEPS 1024             /* a worker that has more to scan gives half of it back; and any that has two, where the pool is empty */
 #define FIELDS_AT_ONCE 512
+#define FIELD_WORK 8           /* cycle.c's: the work of a field, and of an object marked, in bytes of a field */
+#define OBJECT_WORK 64
 
 /* what a worker that marks has of its own */
 struct Marker {
@@ -28,6 +57,7 @@ struct Marker {
     size_t n, oldest, cap;
     GrayPart part;             /* the rest of a long object; .of NULL: none */
     size_t marked, boxes;      /* since it took from the pool: GcState's cycle_marked and cycle_boxes */
+    uint64_t objects;
     Tally tallies[TALLIES];    /* bytes marked in a chunk that Chunk.marked has not yet */
 #ifdef RUNE_PLACES
     const Obj *at;
@@ -35,9 +65,9 @@ struct Marker {
 };
 #ifdef RUNE_PLACES
 const Obj *cycle_at(const VM *vm) { return vm->own->marks->at; }
-#define AT_FOUND(vm, m, o) do { (m)->at = (o); AT((vm), AT_MARKS); } while (0)
+#define AT_ONE(vm, m, o, place) do { (m)->at = (o); AT((vm), (place)); } while (0)
 #else
-#define AT_FOUND(vm, m, o) ((void)0)
+#define AT_ONE(vm, m, o, place) ((void)0)
 #endif
 
 static void grows(VM *vm, Obj ***of, size_t *cap) {
@@ -127,7 +157,7 @@ static inline void found(VM *vm, struct Marker *m, Value v) {
     size_t size;
     Obj h;
     if (c->kind == CHUNK_LOS) {
-        AT_FOUND(vm, m, o);
+        AT_ONE(vm, m, o, AT_MARKS);
         if (!CLAIMS(los_marks(o), 1)) return;
         h = header_of(forward_read(header(o)));
         size = obj_size_huge(o);
@@ -135,7 +165,7 @@ static inline void found(VM *vm, struct Marker *m, Value v) {
         size_t off = (size_t)((char *)o - (char *)c);
         uint64_t *w = &chunk_cmarks(c)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
         if (mark_there(w, bit)) return;
-        AT_FOUND(vm, m, o);
+        AT_ONE(vm, m, o, AT_MARKS);
         if (!mark_sets(w, bit)) return;
         h = header_of(forward_read(header(o)));
         size = obj_size(&h);
@@ -145,24 +175,64 @@ static inline void found(VM *vm, struct Marker *m, Value v) {
         if (obj_kind(&h) == K_REAL || obj_kind(&h) == K_BOX) m->boxes += size;
     }
     m->marked += size;
+    m->objects++;
     if (!obj_has_fields(&h)) return;
     if (m->n == m->cap) grows(vm, &m->gray, &m->cap);
     m->gray[m->n++] = o;
 }
 static void found_at(VM *vm, Value *v) { found(vm, vm->own->marks, SLOT_READ(v)); }
 
-/* an object taken: how many of its fields hold values, by its header as it
-   was read. Of one whose code may run the function's table is taken, and of
-   one that names a fiber, that fiber is named */
+/* An object taken: how many of its fields hold values. Of one whose code may
+   run the function's table is taken, and of one that names a fiber, that fiber
+   is named. Both are in its first word, and a suspension may go under evaluation,
+   be updated or be left by a raise as this looks at it (together.h,
+   first_read). Where it is another by the time that this has read the word
+   there is nothing to be made up for: what the suspension held is in a log
+   by then (gc_blackholes), and who evaluates it runs, whose stack the cycle has or
+   takes from him. In THUNK_UPDATED, which no stop ever finds, it holds
+   nothing that is to be taken: a value, or the name of who runs -- but
+   where THUNK_WAITED is beside that, its evaluator has only asked whether
+   anybody waits (obj_settles), and is to find that somebody does. Then the word
+   names the last who does, as before and after, and nothing else may: the
+   evaluator, who sees to them with the scheduler's lock, may come by that lock in
+   the next cycle.
+
+   The orders. All loads here are acquire. What each is paired with is a store
+   that is release in C, as every store is on x86-64, where alone there are
+   several workers; compiled code has the same stores in the same order.
+     The header, before the word. With the state that a BLACKHOLE stores after
+   the name (vm_blackhole_slow; ms_own_claimed, masm.c), or a raise after its
+   own (left_alone): the word is that name then, and not the index that was
+   there. With K_IND, which an UPDATE stores last (obj_ind_kind in
+   vm_update_slow; UPDATE in emit.c): the first field, read below, is the value.
+   Nothing hangs on a claim (obj_claim, ms_claim), which leaves the word, nor on
+   who comes to wait (obj_awaited, waits), who finds a name there and leaves one.
+     The word, before the header's second look. With who stored it (obj_name, and
+   an UPDATE's value): the header is then no older than what he had stored in it
+   before, which is the claim or THUNK_UPDATED (obj_settles, ms_settles). This
+   one keeps the two looks apart; the second is acquire because it is the first
+   of the next round. And with who puts back a fiber's name that he had taken out
+   (parking.h: FIBER_HELD), for what is read of the fiber.
+     A field. With the store that put a value there, behind the barrier (vm.h;
+   ms_store_field and ms_set_field, masm.c): an object that was made since the
+   last stop is as its maker left it, whose header `found` reads.
+     An array that becomes a vector (obj_freeze) has another kind and nothing else,
+   and either is scanned alike, so that no order matters there; and what a
+   suspension held is in a log, which none but its worker reads before a stop. */
 static uint64_t looked_at(VM *vm, Obj *o, int cafs) {
-    const Obj h = header_of(forward_read(header(o)));
-    if (cafs && caf_runs(&h)) caf_word(vm, SLOT_READ(&obj_fields(o)[0]), found_at);
-    if (obj_kind(&h) != K_THUNK) return obj_kind(&h) < K_THUNK && obj_len(&h) == LEN_ESCAPE ? obj_length(o) : obj_scanned_fields(&h);
-    if (vm->shared->sched.used && gc_names_fiber(&h)) {
-        const Value name = SLOT_READ(&obj_fields(o)[0]);
-        if (!val_is_ptr(name)) gc_fiber_by(vm, h.contag, name);
+    for (uint64_t was = forward_read(header(o)); ; ) {
+        const Obj h = header_of(was);
+        const int names = obj_kind(&h) == K_THUNK && (gc_names_fiber(&h) || h.contag == (THUNK_WAITED | THUNK_UPDATED)), code = cafs && caf_runs(&h);
+        if (names || code) {
+            Value first;
+            AT_ONE(vm, vm->own->marks, o, AT_READS);
+            if (!first_read(header(o), &was, &obj_fields(o)[0], &first)) continue;
+            if (h.contag == THUNK_FIBER && first == FIBER_HELD) { sys_thread_rests(); continue; }   /* (another has the fiber for a few instructions, and does not stop in them) */
+            if (names) gc_fiber_by(vm, h.contag, first);
+            if (code) caf_word(vm, first, found_at);
+        }
+        return obj_kind(&h) < K_THUNK && obj_len(&h) == LEN_ESCAPE ? obj_length(o) : obj_scanned_fields(&h);
     }
-    return obj_scanned_fields(&h);
 }
 
 /* ---- the marking ---- */
@@ -174,19 +244,19 @@ static struct Marker *marker(VM *vm) {
     if (!w->marks->cap) grows(vm, &w->marks->gray, &w->marks->cap);
     return w->marks;
 }
-/* what is in the pool and what it leads to, until that is empty. 0: it was */
-static int marks_some(VM *vm) {
+size_t cycle_beside(VM *vm, size_t want, size_t most) {
     GcState *g = &vm->gc;
     if (!cycle_gray(vm)) return 0;
     struct Marker *m = marker(vm);
-    const int cafs = g->cycle_cafs;
+    const int cafs = g->cycle_cafs, in_stop = vm->own->collects != COLLECTS_NOT;
+    size_t work = 0;
     world_heap_take(vm);
-    int any = takes(vm, m);
+    int any = g->nbeside < vm->shared->world->collectors->most && takes(vm, m);
     __atomic_store_n(&g->nbeside, g->nbeside + any, __ATOMIC_RELAXED);
     world_heap_give(vm);
     if (!any) return 0;
     vm->walker = vm->own->walks;
-    for (;;) {
+    while (m->marked < want && work < most && (in_stop || !(vm_asked(vm) & INTERRUPT_STOP))) {
         if (m->n == m->oldest && !m->part.of) {
             world_heap_take(vm);
             any = takes(vm, m);
@@ -194,6 +264,7 @@ static int marks_some(VM *vm) {
             if (!any) break;
         }
         AT(vm, AT_PARTS);
+        uint64_t objects = m->objects;
         GrayPart p = m->part;
         if (p.of) m->part.of = NULL;
         else {
@@ -204,6 +275,7 @@ static int marks_some(VM *vm) {
         const uint64_t to = p.end - p.at > FIELDS_AT_ONCE ? p.at + FIELDS_AT_ONCE : p.end;
         Value *f = obj_fields(p.of);
         for (uint64_t i = p.at; i < to; i++) found(vm, m, SLOT_READ(&f[i]));
+        work += (size_t)(to - p.at) * FIELD_WORK + (size_t)(m->objects - objects) * OBJECT_WORK;
         if (to < p.end) m->part = (GrayPart){p.of, to, p.end};
         const size_t has = m->n - m->oldest;
         if (has > KEEPS || (has > 1 && !cycle_gray(vm))) gives_older(vm, m);
@@ -211,19 +283,36 @@ static int marks_some(VM *vm) {
     vm->walker = NULL;
     for (int i = 0; i < TALLIES; i++) tally_told(&m->tallies[i], NULL);
     world_heap_take(vm);
+    int room = gives(vm, m->gray + m->oldest, m->n - m->oldest, &m->part);
     __atomic_store_n(&g->nbeside, g->nbeside - 1, __ATOMIC_RELAXED);
     g->cycle_marked += m->marked;
     g->cycle_boxes += m->boxes;
+    if (!in_stop) { g->beside += m->marked; g->parts++; }
     world_heap_give(vm);
+    if (!room) vm_no_memory(vm, NULL);
+    m->n = m->oldest = 0;
+    m->part.of = NULL;
     m->marked = m->boxes = 0;
-    return 1;
+    m->objects = 0;
+    return work;
 }
+/* In the stop, at the end of what a minor collection does: as many of those
+   who sleep for want of work are woken as there is work for in the pool. They
+   come inside once the stop is over (world_rests) */
+void cycle_wakes(VM *vm) {
+    if (vm->gc.marking) gives_part(vm);
+    size_t packets = vm->gc.marking ? vm->gc.ngray_parts + (vm->gc.ngray + TAKES - 1) / TAKES : 0;
+    world_marks(vm, packets > WORKERS_MOST ? WORKERS_MOST : (int)packets);
+}
+
+/* ---- in the stop, to the end ---- */
+
 /* Until nothing is left in the pool nor in anybody's hands, who may give some
    of it back. (It is not asked for in one look: one that goes too soon is
    missed, and who stopped the world looks again once all are gone) */
 static void until_none(VM *vm) {
     for (unsigned n = 1; ; n++) {
-        if (marks_some(vm)) { n = 0; continue; }
+        if (cycle_beside(vm, SIZE_MAX, SIZE_MAX)) { n = 0; continue; }
         if (!cycle_gray(vm) && !__atomic_load_n(&vm->gc.nbeside, __ATOMIC_RELAXED)) return;
         if (n % 64 != 0) continue;
         sys_thread_rests();
@@ -251,5 +340,7 @@ void cycle_rest(VM *vm) {
 }
 #else
 int cycle_gray(const VM *vm) { return vm->gc.ngray || vm->gc.ngray_parts; }
+size_t cycle_beside(VM *vm, size_t want, size_t most) { (void)vm; (void)want; (void)most; return 0; }
+void cycle_wakes(VM *vm) { (void)vm; }
 void cycle_rest(VM *vm) { (void)vm; }
 #endif

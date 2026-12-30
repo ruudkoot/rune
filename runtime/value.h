@@ -149,25 +149,29 @@ _Static_assert(K_IND < 16, "a kind fits four bits, which is what the header keep
    suspension, until its code says BLACKHOLE; lazy ML's says nothing, and
    stays held. THUNK_WAITED is beside one under evaluation that some fiber
    waits for, or did. And while the value is being written the state is
-   THUNK_UPDATED, which no collection ever sees: the number of a fiber's
-   object, which no suspension is, so that whatever asks of a state takes it
-   for one that is not to be run and has nothing to be followed.
+   THUNK_UPDATED, which nobody sees in a stop, but who marks beside the others
+   may (gc/beside.c): whatever asks of a state takes it for one that is not to
+   be run and has nothing to be followed. With THUNK_WAITED beside it nothing
+   is written yet, and will not be before it is a BLACKHOLE again (obj_settles).
 
    THUNK_FIBER is no suspension: it is a fiber's object (runtime/fiber.h),
    whose one field is an immediate that says which. It is a K_THUNK so that
    the comparison by which every collector already takes a suspension or an
    indirection aside finds it too, and a program without fibers pays
    nothing for them; no instruction is given one as a suspension, for the
-   value has no type but the program's own abstract one. */
-enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_UPDATED = THUNK_FIBER, THUNK_SELECTOR = 3,
-       THUNK_HELD = 256, THUNK_WAITED = 512 };
+   value has no type but the program's own abstract one. Its state is
+   THUNK_UPDATED's, which is not to be run either, and a bit that no suspension
+   has says that it is none: the first field of one that is being updated may
+   be a value already, which is not to be taken for a fiber. */
+enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_UPDATED = 2, THUNK_SELECTOR = 3,
+       THUNK_HELD = 256, THUNK_WAITED = 512, THUNK_FIBER = 1024 | THUNK_UPDATED };
 /* a suspension's state, without what is beside it */
 static inline unsigned thunk_state(unsigned contag) { return (uint8_t)contag; }
 /* its state unevaluated: its code not yet run, a selector's too (and one that
    is held, whose code has yet to read what it captured, or may run again) */
 static inline int thunk_unevaluated(unsigned contag) { return (uint8_t)(contag - THUNK_BLACKHOLE) >= 2; }
 static inline int thunk_is_selector(unsigned contag) { return thunk_state(contag) >= THUNK_SELECTOR; }
-_Static_assert(THUNK_FIBER == THUNK_BLACKHOLE + 1 && THUNK_SELECTOR == THUNK_FIBER + 1, "what thunk_unevaluated tests in one comparison");
+_Static_assert(THUNK_UPDATED == THUNK_BLACKHOLE + 1 && THUNK_SELECTOR == THUNK_UPDATED + 1, "what thunk_unevaluated tests in one comparison");
 /* What BLACKHOLE leaves in field 0 where suspensions have owners: an
    immediate, which the collector does not follow, below 0, which no
    function's index is: the address of the fiber's struct; or, once another
@@ -613,7 +617,7 @@ static inline void obj_become_thunk(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ
    place (array_freeze, which Vector.tabulate makes its vector with): the
    kind rewritten, the bits beside it kept. The two are laid out alike,
    and the fields were written through the barrier while it was an array. */
-static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_RAW_BITS) | K_TUPLE); }
+static inline void obj_freeze(Obj *o) { SHARED_WRITE(&o->kind, (uint8_t)((o->kind & OBJ_RAW_BITS) | K_TUPLE)); }   /* (which one that marks beside may be looking at: gc/beside.c) */
 /* A suspension goes under evaluation (BLACKHOLE): a header write. What it
    held is let go; while the low-pause collector's cycle marks, the caller
    shades it first, as a store over it would (vm_blackhole, runtime/vm.h). */
@@ -669,12 +673,14 @@ static inline int obj_claim(Obj *o) { (void)o; return 1; }
    newer. The length stays, so the object keeps its size; the collector
    follows the first field alone, the others being dead from here on.
    (vm_update, runtime/vm.h, is what an UPDATE does.) */
+static inline void obj_ind_kind(Obj *o) { SHARED_WRITE(&o->kind, (uint8_t)((o->kind & OBJ_RAW_BITS) | K_IND)); }
 static inline void obj_is_ind(Obj *o, Value v) {
     /* the value first: another worker that finds the kind finds the value */
     SHARED_WRITE(&OBJ_FIELDS(o)[0], v);
-    SHARED_WRITE(&o->kind, (uint8_t)((o->kind & OBJ_RAW_BITS) | K_IND));
+    obj_ind_kind(o);
 }
-static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
+/* ... and before those the barriers of that */
+static inline void obj_ind_barriers(struct VM *vm, Obj *o, Value v) {
     /* the fields after the first that the collector followed are let go as
        if overwritten: what a snapshot reaches by them is kept (the
        low-pause collector's cycle). Those of a suspension under evaluation
@@ -685,6 +691,9 @@ static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
     uint32_t n = obj_kind(o) == K_THUNK && !thunk_unevaluated(obj_contag(o)) ? 0 : obj_scanned_fields(o);   /* (whose state another worker may ask about: obj_awaited) */
     for (uint32_t i = 1; i < n; i++) gc_barrier(vm, o, &OBJ_FIELDS(o)[i], mk_unit());
     gc_barrier(vm, o, &OBJ_FIELDS(o)[0], v);
+}
+static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
+    obj_ind_barriers(vm, o, v);
     obj_is_ind(o, v);
 }
 

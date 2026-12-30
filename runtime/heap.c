@@ -186,6 +186,8 @@ static size_t large_room(const VM *vm) {
 __attribute__((noinline))
 #endif
 static Obj *alloc_among(VM *vm, size_t size, int stress, int minor, int fields, int may_fail) {
+    /* a piece is full: the worker's part of what a cycle marks meanwhile (gc/beside.c), once for each */
+    if (vm->gc.marking && !stress && size > vm->alloc.size - vm->alloc.used) cycle_pays(vm, vm->alloc.used);
     for (;;) {
         int big = size >= vm->gc.los_min;   /* (a stop may have cut the nursery anew) */
         if (!stress && !minor) {

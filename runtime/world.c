@@ -299,6 +299,17 @@ int world_asks(VM *vm, int most, int *sure) {
     AT(vm, AT_ASKS);
     return asked;
 }
+void world_marks(VM *vm, int most) {
+    World *w = vm->shared->world;
+    TELL(w->marks, most > 0);
+    if (!w->started || LOOK(w->ended)) return;
+    FOR_WORKERS(vm, k) {
+        if (most <= 0) break;
+        if (k == vm || k->own->lone || LOOK(k->own->in_context) != IN_CONTEXT_RESTS) continue;
+        io_ask(k->io, vm->io);
+        most--;
+    }
+}
 int world_dismisses(VM *vm) {
     World *w = vm->shared->world;
     sys_lock_take(w->door);
@@ -386,12 +397,17 @@ void world_from_context(VM *vm) {
    by the same time. What else came ends the sleep, and it helps at the gate it
    comes to then. Nobody asks but who has stopped the world, and one that is
    seen asleep: once it is inside again, its word is nobody's but its own. */
-void world_rests(VM *vm, int64_t until) {
+int world_rests(VM *vm, int64_t until) {
+    int marks = 0;
     TELL(vm->own->in_context, IN_CONTEXT_RESTS);
     world_outside(vm);
-    while ((AT(vm, AT_RESTS), io_wait(vm->io, until)) == IO_ASKED) lends(vm);
+    while (!marks && (AT(vm, AT_RESTS), io_wait(vm->io, until)) == IO_ASKED) {
+        lends(vm);
+        marks = LOOK(vm->own->world->marks);
+    }
     world_from_context(vm);
     io_unasked(vm->io);
+    return marks;
 }
 void world_aside(VM *vm) {
     stressed(vm);
@@ -898,7 +914,8 @@ int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number)) { (void)v
 int world_asks(VM *vm, int most, int *sure) { (void)vm; (void)most; *sure = 0; return 0; }
 int world_may_come(const VM *vm) { (void)vm; return 0; }
 int world_dismisses(VM *vm) { (void)vm; return 0; }
-void world_rests(VM *vm, int64_t until) { (void)vm; (void)until; }
+void world_marks(VM *vm, int most) { (void)vm; (void)most; }
+int world_rests(VM *vm, int64_t until) { (void)vm; (void)until; return 0; }
 void world_retires(VM *vm) { for (;;) vm_exit(vm, 2); }
 VM *world_lone(VM *vm) { (void)vm; return NULL; }
 void world_over(VM *vm) { for (;;) vm_exit(vm, 2); }

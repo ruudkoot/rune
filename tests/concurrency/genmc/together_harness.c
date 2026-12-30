@@ -12,7 +12,10 @@
    object is a number, some of which lead to others; each is scanned exactly
    once, and all are when a collector finds that nothing is left. In those of
    the marks it is a bit of a word, and what scans it writes what is not
-   atomic, so that two who do are a race. */
+   atomic, so that two who do are a race. In the last two one marks beside a
+   worker that evaluates a suspension, whose stores are those of runtime/value.h
+   and runtime/fiber.c, each of the whole header here: GenMC knows no access to
+   a part of a word. */
 #include <assert.h>
 #include <pthread.h>
 #include <stddef.h>
@@ -126,6 +129,64 @@ static void *collector(void *arg) {
 }
 static void begins(void) { claimed = 6; }
 static void ends(void) { assert(claimed == 7 && had == 1); }
+#elif SCENARIO >= 12            /* a suspension's first word, which one that marks reads while its evaluator, that has claimed it, goes on */
+enum { CLAIMED = 0x100, WAITED = 0x200, UNDER = 1, UPDATED = 2, IND = 8 };   /* headers */
+enum { INDEX = 20, EVALUATOR, WAITER, NOBODY, VALUE };       /* and words */
+static uint64_t head, word;
+#define SHARED(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#if SCENARIO == 14              /* one that a fiber waited for before the cycle began: the marker names it, or comes after its evaluator has it */
+static void *collector(void *arg) {
+    if (!arg) {
+        __atomic_store_n(&head, WAITED | UPDATED, __ATOMIC_RELAXED);   /* obj_settles, which finds that somebody waits */
+        SHARED(&head, WAITED | UNDER);
+        SHARED(&word, EVALUATOR);                                /* vm_update_slow, with the lock: waiters */
+        SHARED(&head, UPDATED);
+        SHARED(&word, VALUE);
+        SHARED(&head, IND);
+        return NULL;
+    }
+    uint64_t was = forward_read(&head), first = 0;
+    for (int n = 0; n < 4 && was != UPDATED && was != IND; n++)
+        if (first_read(&head, &was, &word, &first)) {
+            assert(first == WAITER || first == EVALUATOR);
+            break;
+        }
+    if (first != WAITER) assert(SLOT_READ(&word) != WAITER);
+    return NULL;
+}
+static void begins(void) { head = WAITED | UNDER; word = WAITER; }
+static void ends(void) { assert(head == IND); }
+#else
+static void *collector(void *arg) {
+    if (!arg) {
+        SHARED(&word, EVALUATOR);                                /* vm_blackhole_slow */
+        SHARED(&head, UNDER);
+        __atomic_store_n(&head, UPDATED, __ATOMIC_RELAXED);      /* obj_settles */
+#if SCENARIO == 12                                               /* somebody waits: with the lock, in which he came before (waits, vm_update_slow) */
+        SHARED(&head, UNDER);
+        SHARED(&word, WAITER);
+        SHARED(&word, EVALUATOR);
+        SHARED(&head, UPDATED);
+        SHARED(&word, VALUE);
+        SHARED(&head, IND);
+#else                                                            /* a raise leaves it (left_alone) */
+        SHARED(&word, NOBODY);
+        SHARED(&head, UNDER);
+#endif
+        return NULL;
+    }
+    uint64_t was = forward_read(&head), first;
+    for (int n = 0; n < 3 && was != UPDATED && was != IND; n++)  /* (as often as is worth following) */
+        if (first_read(&head, &was, &word, &first)) {
+            assert(first != VALUE && (first != INDEX || was == CLAIMED) && (first != NOBODY || was == UNDER));
+            return NULL;
+        }
+    if (was == IND) assert(SLOT_READ(&word) == VALUE);
+    return NULL;
+}
+static void begins(void) { head = CLAIMED; word = INDEX; }
+static void ends(void) { assert(head == (SCENARIO == 12 ? IND : UNDER)); }
+#endif
 #elif SCENARIO == 9             /* a young object that two copy in a collection that marks: each stores where it is told that the copy is, and a third,
                                    who comes to it there, finds it marked: it would scan it a second time */
 static uint64_t slots[2], marks[COLLECTORS];

@@ -1643,11 +1643,8 @@ lets go of the fibers that nothing names.
 
 A cycle of `--gc low-pause` has to know what stores take out of old objects
 while it marks. Every worker writes just that into a log of its own (`VM.log`,
-256 words), whether a cycle marks or not, so that compiled code has one form
-of the store. The marking itself is done inside stops, after a minor
-collection, by the worker that stopped the world, with the loop that a program
-of one worker has (`runtime/gc/cycle.c`). Outside a stop nobody marks
-anything, and what a worker does there for the cycle is to write down:
+256 words), whether a cycle marks or not, so that compiled code has one form of
+the store. What a worker writes down for the cycle between two stops is:
 
 * **What it stores over.** Before a minor collection copies, all logs are read,
   and what they name of the old space is marked as if it had been reached; what
@@ -1671,20 +1668,55 @@ all that the marked objects reach as the cycle begins is written down, and each
 of these must have its mark as it ends; not in a program with suspensions, where
 a collection need not follow a pointer that it takes a shortcut past.
 
-One worker that marks in a stop keeps the others waiting longer than a full
-collection that all of them make. So a cycle begins only under
-`--gc-stress-cycles`, until there is a marker beside the program.
+The marking is done between the stops (`runtime/gc/beside.c`). A cycle begins in
+the stop of a minor collection, which marks what the roots reach at once, and
+what is still to be scanned lies in one pool, under the heap's lock. A worker
+that marks takes 256 objects of it, scans them and what they lead to, gives the
+older half of what it has back once that is more than 1,024, and gives back all
+that is left when it leaves off, which it does as soon as a stop is asked for:
+it looks between two objects, and between two parts of a long one, of 512
+fields. So in every stop all that is left is in the pool, and that is how the
+end is found: no worker has to find out, while others run, whether all of them
+are done. The next stop reads the logs, marks what they name, and ends the cycle
+where nothing is left.
+
+Two kinds of worker mark:
+
+* **One that has nothing to do**, before it goes to sleep, 64 KiB at a time, and
+  between two times it looks whether something has come for it. One that sleeps
+  already is woken where a stop leaves something in the pool (`cycle_wakes`),
+  one for every 256 objects.
+* **One that runs fibers**, each time its piece of the nursery is full: as many
+  bytes as the cycle's pace asks for those that it has allocated, the pace that
+  a slice has in a program of one worker. So where no worker is ever idle the
+  marking still stays ahead of what promotion fills.
+
+What is marked meanwhile does not move and is not freed, but fibers write to it:
+a cell, an element of an array, a suspension that is evaluated. A marker reads a
+field once. It finds what was there as the cycle began, or something newer, and
+then what was there is in the log of the worker that wrote over it. Of a
+suspension the first field is a function's index, a fiber's name or the value,
+as its header says: a marker takes it for one of them only where the header,
+read again after it, is the same. While the evaluator asks whether anybody waits
+the header says that the value is about to come; where somebody does wait, the
+field is his name all the same, and the marker takes it, since the evaluator may
+come by the scheduler's lock, with which it wakes him, only after the cycle's
+end. What is newer than the snapshot is young, and passed by, or was marked
+where it was placed. A mark is set as in a full collection by several, by an
+atomic or and by who is first. The stack of a fiber is not walked beside those
+that run, since the fiber may be one of them by then: a marker that comes to a
+fiber's name leaves it to the next stop, as the worker does that makes it ready.
 
 Where a cycle has to end at once, since the heap has reached its size or the
 program asks for a full collection, those who wait for the stop's end mark what
-it has left with the one that began it (`runtime/gc/beside.c`). What is still to
-be scanned lies in one pool, under the heap's lock. Each takes 256 objects of
-it, scans them and what they lead to, a long one in parts of 512 fields, and
-gives the older half of what it has back once that is more than 1,024; it is
-done when the pool is empty and nobody has anything in hand. A mark is set as in
-a full collection by several, by an atomic or and by who is first. A fiber whose
-name one comes to is named to the one that stopped the world, which walks its
-stack once the pool is empty, and then they go on.
+it has left with the one that began it, until the pool is empty and nobody has
+anything in hand. A fiber whose name one comes to then is named to the one that
+stopped the world, which walks its stack once the pool is empty, and they go on.
+
+A cycle begins only under `--gc-stress-cycles`, and there a stop marks a few
+objects as well, and a worker as few at a time, so that a cycle lies across many
+stops. Without the option a full collection by all of them is made. `--stats`
+says how many bytes were marked beside the fibers, and in how many parts.
 
 ### In C
 
@@ -1838,7 +1870,9 @@ go, or does not come back:
   then look at the high byte: one of the two sees what the other wrote. So an
   evaluation that nobody waits for costs one locked instruction, its claim's, and takes no lock; and
   who waits, seldom, pays a system call. `UPDATE` then writes the value, and
-  only then the kind that says it is there. The chain of those that wait, the
+  only then the kind that says it is there; one that has to take the lock writes
+  that other state first as well, since who marks beside it would take the value for the
+  evaluator's name ([A cycle among several](#a-cycle-among-several)). The chain of those that wait, the
   search for a ring and an interrupt that ends such a wait are the lock's.
   Compiled code does in line all that needs no lock and no wait, for a suspension of the
   nursery and for an old one, whose captures its `BLACKHOLE` puts in the worker's log
