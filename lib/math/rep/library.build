@@ -1,0 +1,25 @@
+(* Pure SML '97 Representation Theory library (`lib/math/rep`) covering all 5
+   representation-theory chapters of Magma V2.30 (`H99`-`H103`) with zero
+   `lib/math/nf`, zero `lib/io`, and zero `compat/*` dependencies
+   (docs/plans/math/magma/algebras-rep.md, P2.M6b). *)
+requires collections random rational math/algebra math/nt math/poly math/padic math/linalg sparse/exact math/group math/ncalg end
+exports (signature MOD_ALG, structure ModAlg,
+         signature MEATAXE, structure MeatAxe,
+         signature CHAR_TABLE, structure CharTable,
+         signature SYM_REP, structure SymRep,
+         signature MODP_GAL_REP, structure ModPGalRep,
+         signature GRP_REP, structure GrpRep)
+annotate "demand" in
+  mod_alg_sig.sml
+  mod_alg.sml
+  meataxe_sig.sml
+  meataxe.sml
+  char_table_sig.sml
+  char_table.sml
+  sym_rep_sig.sml
+  sym_rep.sml
+  modp_gal_rep_sig.sml
+  modp_gal_rep.sml
+  grp_rep_sig.sml
+  grp_rep.sml
+end

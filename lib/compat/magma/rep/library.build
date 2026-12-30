@@ -1,0 +1,22 @@
+(* Typed Magma V2.30 Representation Theory compatibility facade
+   (`lib/compat/magma/rep`) covering all 5 representation-theory chapters
+   (`H99`-`H103`), strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/algebras-rep.md, P2.M6b). *)
+requires collections random rational math/algebra math/poly math/padic math/linalg math/group math/ncalg math/rep end
+exports (signature MAGMA_MOD_ALG, structure MagmaModAlg,
+         signature MAGMA_CHTR, structure MagmaChtr,
+         signature MAGMA_REP_SYM, structure MagmaRepSym,
+         signature MAGMA_MODP_GAL_REP, structure MagmaModPGalRep,
+         signature MAGMA_GRP_REP, structure MagmaGrpRep)
+annotate "demand" in
+  magma_mod_alg_sig.sml
+  magma_mod_alg.sml
+  magma_chtr_sig.sml
+  magma_chtr.sml
+  magma_rep_sym_sig.sml
+  magma_rep_sym.sml
+  magma_modp_gal_rep_sig.sml
+  magma_modp_gal_rep.sml
+  magma_grp_rep_sig.sml
+  magma_grp_rep.sml
+end

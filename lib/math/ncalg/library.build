@@ -1,9 +1,44 @@
-(* Finite-dimensional associative algebras over Q, F_p, and arbitrary runtime
-   RingCtx.field_ctx (AssocAlg) extracted from lib/math/csa with zero math/nf
-   dependency (docs/plans/math/magma.md, P0.M5). *)
-requires rational random math/algebra math/nt math/poly math/linalg end
-exports (signature ASSOC_ALG, structure AssocAlg)
+(* Non-commutative and finite-dimensional algebras (`lib/math/ncalg`) covering
+   Magma V2.30 Chapters `H88`-`H94` and `H96`-`H98` over arbitrary runtime
+   `RingCtx.field_ctx`, preserving Pillar 0's `AssocAlg` with zero `math/nf`
+   and zero `compat/*` dependencies (docs/plans/math/magma/algebras-rep.md,
+   P2.M6a). *)
+requires collections random rational math/algebra math/nt math/poly math/linalg sparse/exact end
+exports (signature ASSOC_ALG, structure AssocAlg,
+         signature NCALG_BUDGET, structure NcalgBudget,
+         signature GEN_ALG, structure GenAlg,
+         signature STRUCT_CONST_ALG, structure StructConstAlg,
+         signature ASSOC_ALG_EXT, structure AssocAlgExt,
+         signature MAT_ALG, structure MatAlg,
+         signature GROUP_ALG, structure GroupAlg,
+         signature FP_ALG, structure FpAlg,
+         signature BASIC_ALG, structure BasicAlg,
+         signature INV_ALG, structure InvAlg,
+         signature CLIFFORD_ALG, structure CliffordAlg,
+         signature NON_ASSOC_ALG, structure NonAssocAlg)
 annotate "demand" in
   assoc_alg_sig.sml
   assoc_alg.sml
+  ncalg_budget_sig.sml
+  ncalg_budget.sml
+  gen_alg_sig.sml
+  gen_alg.sml
+  struct_const_alg_sig.sml
+  struct_const_alg.sml
+  assoc_alg_ext_sig.sml
+  assoc_alg_ext.sml
+  mat_alg_sig.sml
+  mat_alg.sml
+  group_alg_sig.sml
+  group_alg.sml
+  fp_alg_sig.sml
+  fp_alg.sml
+  basic_alg_sig.sml
+  basic_alg.sml
+  inv_alg_sig.sml
+  inv_alg.sml
+  clifford_alg_sig.sml
+  clifford_alg.sml
+  non_assoc_alg_sig.sml
+  non_assoc_alg.sml
 end

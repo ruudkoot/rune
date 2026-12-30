@@ -1,0 +1,37 @@
+(* Typed Magma V2.30 Algebra compatibility facade (`lib/compat/magma/alg`)
+   covering all 10 non-quaternion algebra chapters (`H88`-`H94`, `H96`-`H98`),
+   strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/algebras-rep.md, P2.M6a). *)
+requires collections random rational math/algebra math/poly math/linalg math/group math/ncalg end
+exports (signature MAGMA_ALG_GEN, structure MagmaAlgGen,
+         signature MAGMA_ALG_CON, structure MagmaAlgCon,
+         signature MAGMA_ALG_ASS, structure MagmaAlgAss,
+         signature MAGMA_ALG_FP, structure MagmaAlgFP,
+         signature MAGMA_ALG_MAT, structure MagmaAlgMat,
+         signature MAGMA_ALG_GRP, structure MagmaAlgGrp,
+         signature MAGMA_ALG_BAS, structure MagmaAlgBas,
+         signature MAGMA_ALG_INV, structure MagmaAlgInv,
+         signature MAGMA_ALG_CLFF, structure MagmaAlgClff,
+         signature MAGMA_ALG_NASS, structure MagmaAlgNAss)
+annotate "demand" in
+  magma_alg_gen_sig.sml
+  magma_alg_gen.sml
+  magma_alg_con_sig.sml
+  magma_alg_con.sml
+  magma_alg_ass_sig.sml
+  magma_alg_ass.sml
+  magma_alg_fp_sig.sml
+  magma_alg_fp.sml
+  magma_alg_mat_sig.sml
+  magma_alg_mat.sml
+  magma_alg_grp_sig.sml
+  magma_alg_grp.sml
+  magma_alg_bas_sig.sml
+  magma_alg_bas.sml
+  magma_alg_inv_sig.sml
+  magma_alg_inv.sml
+  magma_alg_clff_sig.sml
+  magma_alg_clff.sml
+  magma_alg_nass_sig.sml
+  magma_alg_nass.sml
+end
