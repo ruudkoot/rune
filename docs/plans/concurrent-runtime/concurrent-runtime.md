@@ -20393,6 +20393,14 @@ another fiber than it runs", and said that in place of the deadlock: `tests/fibe
 `last`, on 4 workers with `--gc-verify --gc-stress 1`, 3 of 3 `[run]`. Without both options nobody was told anything
 else `[read]`. **Mended** in a commit of its own; test `concurrency/*/alone_waits`, whose cases are run checked too.
 
+**`child-timer`: the child of a fork takes a time back from a context that it has not** (found 2026-12-30 by M18 with
+UndefinedBehaviorSanitizer; ours, since `17f215c35a`, and not master's). The child of a program of several workers has
+no context for what is outside until it needs one, and lets go of a time that a fiber of the parent's had set. That made
+the address of a field of a null pointer, and went no further, since the time was not in any list there any more
+`[read]`: no run went wrong. To show it: `bin/runevm-asan` on `tests/fibers/forks.sml` with 4 workers, `--gc low-pause
+--gc-stress 23 --gc-stress-cycles`, now and then `[run]`. **Mended** in a commit of its own; test
+`concurrency/asan/forks`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

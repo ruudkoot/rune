@@ -539,7 +539,7 @@ static void time_free(VM *vm, FiberTime *t) {
 static void time_off(VM *vm, FiberTime *t) {
     VM *of = t->of;
     if (of == vm) {
-        io_timer_clear(vm->io, &t->timer);   /* (nothing where it has come) */
+        if (vm->io) io_timer_clear(vm->io, &t->timer);   /* (nothing where it has come; and none in the child of a fork, which may have no context) */
         time_free(vm, t);
         return;
     }
