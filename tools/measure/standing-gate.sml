@@ -411,11 +411,6 @@ struct
       | kind => raise Failed (listFile ^ ": no kind " ^ kind)
     end
 
-  (* tests/perf/operations/fibers.sml and concurrent.sml make fibers, which
-     native code does not (docs/runtime.md, Fibers) *)
-  fun runsOn (p : program, engine) =
-    engine <> Native orelse not (List.exists (fn f => String.isSuffix f (#what p)) ["/fibers.sml", "/concurrent.sml"])
-
   (* the instructions, bytes and objects that --count wrote *)
   fun countOf text =
     case List.mapPartial (fn l => case String.tokens (fn c => c = #" " orelse c = #",") l of
@@ -491,7 +486,6 @@ struct
         in Array.update (lanes, best, Array.sub (lanes, best) + cost); best end
       fun one (p : program) =
         let
-          val wanted = List.filter (fn e => runsOn (p, e)) wanted
           val how = describe out sources p
           val at = out ^ "/run/" ^ #label p
           fun builds engine =
