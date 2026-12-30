@@ -524,16 +524,18 @@ struct
               (* no turn ends by the clock, so that a program with fibers does the same in every run; a tree
                  from before there were turns (runtime/monitor.c) has no such option *)
               fun calm (side : side) = if exists (#tree side ^ "/runtime/monitor.c") then ["--quantum=0"] else []
-              val countEnv = List.map (fn kv => if String.isPrefix "RUNEVM_OPTIONS=" kv then kv ^ " --count" else kv) env
+              (* what options gives the VM, given to a native program, which reads it there *)
+              fun natively given =
+                List.map (fn kv => if String.isPrefix "RUNEVM_OPTIONS=" kv then String.concatWith " " (kv :: given) else kv) env
               fun step (which, args, env) ((side : side, dir), deps) =
-                [add {label = #label p, engine = engine, side = #name side, step = which, dir = dir, args = args (side, dir), env = env,
+                [add {label = #label p, engine = engine, side = #name side, step = which, dir = dir, args = args (side, dir), env = env side,
                       input = #input how, pool = ["lane " ^ Int.toString k], cost = cost, deps = deps}]
-              val first = List.foldl (step (Count, fn (side, _) => [taskset, "-c", cpu] @ options ("--count" :: calm side) command, countEnv))
+              val first = List.foldl (step (Count, fn (side, _) => [taskset, "-c", cpu] @ options ("--count" :: calm side) command, fn side => natively ("--count" :: calm side)))
                                      (if engine = Native then native else bytecode) dirs
             in
               ignore (List.foldl (fn (n, deps) =>
                 List.foldl (step (Perf n, fn (side, dir) => [perf, "stat", "-x,", "-e", "instructions:u,cycles:u", "-o", dir ^ "/perf-" ^ Int.toString n,
-                                                     "--", taskset, "-c", cpu] @ options (calm side) command, env)) deps dirs)
+                                                     "--", taskset, "-c", cpu] @ options (calm side) command, fn side => natively (calm side))) deps dirs)
                 first (List.tabulate (runs, fn n => n + 1)))
             end
         in List.app on wanted end
