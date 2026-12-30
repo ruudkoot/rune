@@ -10640,20 +10640,54 @@ worker for about half a millisecond, `most` and what the system adds; `Park.tla`
 `runevm --watch`, `--watch-most` and `--watch-looks` are the numbers, and `--watch=0` is the rule from before.
 
 Speedup over one worker at 4, 8 and 16, before and after `[timed, QUIET; medians of five, in turn]`: `ring` 0.29,
-0.26, 0.27 and 0.95, 0.93, 0.85; `prodcons` 0.15, 0.13, 0.12 and 0.71, 0.70, 0.70 (0.63 against the 0.322 s that one
-worker took before, which were 0.360 after, in ranges that overlap: 0.293 to 0.372 and 0.291 to 0.374); sixteen tokens
-in one ring 1.10, 0.71, 0.72 and 2.81, 2.99, 3.46. `election` at 2 to 16 went from between 0.78 and 0.90 to between
-1.38 and 1.54 (medians of three). `pipeline`, `bank`, `fib`, `nqueens` and `msort-list` are within each other's ranges
-at each count. 25, 50 and 100 µs are the same to every load. A rule that left alone what had been in a slot for less
-than 5 µs was tried and taken out: it cost the sixteen tokens 0.176 s against 0.082 at eight workers, and gave
-nothing. What a program that waits burns is what it was, 5 ms of processor in four seconds; `ring` on two workers
-burns 0.48 s where it burnt 1.66.
+0.26, 0.27 and 0.95, 0.93, 0.85; `prodcons` 0.15, 0.13, 0.12 and 0.71, 0.70, 0.70; sixteen tokens in one ring 1.10,
+0.71, 0.72 and 2.81, 2.99, 3.46. `election` at 2 to 16 went from between 0.78 and 0.90 to between 1.38 and 1.54
+(medians of three). `pipeline`, `bank`, `fib`, `nqueens` and `msort-list` are within each other's ranges at each
+count. What `ring` and `prodcons` have after it is too high there: one worker, whose code is the same before and
+after, took 0.457 and 0.360 s after and 0.419 and 0.322 before in that slot. Measured again on 2026-12-30, nine times
+in turn, they have 0.89, 0.87, 0.85 and 0.60, 0.58, 0.55 (the table below). 25, 50 and 100 µs are the same to every
+load. A rule that left alone what had been in a slot for less than 5 µs was tried and taken out: it cost the sixteen
+tokens 0.176 s against 0.082 at eight workers, and gave nothing. What a program that waits burns is what it was, 5 ms
+of processor in four seconds; `ring` on two workers burns 0.48 s where it burnt 1.66.
 
-What `prodcons` still pays is the switch itself `[counted; user instructions]`: on one worker compiled code makes it
+What `prodcons` still paid was the switch itself `[counted; user instructions]`: on one worker compiled code makes it
 in line, and among several it goes through C, some 480 instructions more and four locked ones for each of 2.0 million
 switches. No line of memory travels for it (loads that another core's cache answered: 0.009 million of 18 million
-locked ones, where it was 0.25 to 0.84). A switch in line among several workers is what would take most of it away
-`[inferred]`.
+locked ones, where it was 0.25 to 0.84).
+
+*A shorter way through C (2026-12-30).* A fiber that parks from compiled code does so in one piece (`fiber_parks`),
+which asks nothing that is known of such code, and the worker asks for what is in its own slot first (`sched_slot`):
+only where that gives none, or another queue has its turn, does it ask for whatever is next. A switch of `prodcons` at
+two workers is 1,326 instructions where it was 1,566 and one worker's is some 1,020, with the same locked ones
+`[counted]`. Nobody waits longer for it than before: three tasks come from the slot while one is ready anywhere else,
+and the other two queues are first once each in 61 (`order` in `tests/runtime/scheduler_test.c`). The user's
+interrupt, for which a worker looked at every switch, it looks for at each 61st of those out of its slot, and within a
+quantum where turns end by the clock (`tests/fibers/handing.sml`).
+
+Seconds, and the share of the speed of one worker, which takes 0.276 s for `prodcons` and 0.377 for `ring`, the median
+of all three VMs' `[timed, QUIET; medians of nine, the three in turn]`:
+
+| | workers | before M18 (`0c63e0bc8d`) | with M18 (`f13f51fda9`) | the shorter way (`8e3ded4957`) |
+|---|---|---|---|---|
+| `prodcons` | 4 | 0.462 (0.60) | 0.453 (0.61) | 0.406 (0.68) |
+| | 8 | 0.473 (0.58) | 0.462 (0.60) | 0.421 (0.66) |
+| | 16 | 0.498 (0.55) | 0.482 (0.57) | 0.437 (0.63) |
+| `ring` | 4 | 0.422 (0.89) | 0.420 (0.90) | 0.420 (0.90) |
+| | 8 | 0.431 (0.87) | 0.438 (0.86) | 0.428 (0.88) |
+| | 16 | 0.444 (0.85) | 0.445 (0.85) | 0.446 (0.85) |
+
+So `prodcons` takes 9 to 10% less time than before this and 11 to 12% less than before M18. `ring`, sixteen tokens in
+one ring, `election`, `pipeline`, `bank`, `fib`, `nqueens` and `msort-list` are within each other's ranges at 1 to 16
+workers `[timed, QUIET; five in turn]`.
+
+*What was left out.* The two fences of a switch, the one of whoever makes a fiber ready (`notify`) and the one between
+the word of who runs and the look at what is asked of that fiber (`fiber_on`). Each is half of a pair whose other half
+another worker has. A build without them, which is unsound and was made to be measured only, took 1,365 million cycles
+where the same with them took 1,505 and one worker 1,064 to 1,079 `[user cycles at load 4 to 7: an indication]`: a
+third of what several workers still pay. To be rid of them the other side would have to pay, by `membarrier`, as the
+stop does: a worker that goes to sleep, and whoever interrupts a fiber. Then the saving and loading of only those
+fields of a fiber that change, some 21 instructions, which every place that writes one would have to keep in step. And
+the switch in line, which would take most of the rest away `[inferred]`.
 
 *The evidence on Windows above is of another wait.* A worker sleeps in its completion port, and not by
 `WaitOnAddress`: the port ends a timed wait 0.18 to 0.67 ms late at the median and 1.34 at most `[timed, QUIET; the
@@ -16705,10 +16739,12 @@ on this machine at the owner's word (G2). What was built, and what it gave, is w
 that*).
 - *It cost one worker nothing:* `ring` takes 3,508 million instructions on one worker before and after `[counted]`; a
   program's start about 75 more.
-- *The goal was 0.9 of one worker's speed.* `ring` has it at 4 and 8 workers (0.95, 0.93) and not at 16 (0.85);
-  `prodcons` stays at 0.70 `[timed, QUIET]`. A leaner way through C would bring that one to 0.75 or 0.80 `[estimate]`:
-  the context saved and loaded is 259 of the 565 instructions that a switch has more among several workers than on one,
-  the queue about 213 `[counted]`. It is for after M18, which changes the same context.
+- *The goal was 0.9 of one worker's speed, and it is not reached.* `ring` has 0.89, 0.87 and 0.85 at 4, 8 and 16
+  workers, `prodcons` 0.60, 0.58 and 0.55 `[timed, QUIET; 2026-12-30]`. What was written here first, 0.95, 0.93, 0.85
+  and 0.71, 0.70, 0.70, was too high: it was taken against one worker's median in its own slot, which was 9 and 12%
+  more than that of the VM from before, whose code of one worker is the same (D18). The context saved and loaded is
+  259 of the 565 instructions that a switch has more among several workers than on one, the queue about 213
+  `[counted]`. A leaner way through C was left for after M18, which changes the same context (the last part, below).
 - *Not helped by it,* for their cost is not a wake: `counter`, whose workers all add to one line of memory, which is in
   another core's cache in 1.41 of 2 million additions at 8 workers; `bank`, whose transactions begin again, 10,094
   switches on one worker and 122,983 on 8 `[counted]`; and a server with one connection, whose two fibers come to lie on
@@ -16720,6 +16756,37 @@ that*).
 - *The suites* `[run]`, on `ecc189f155` where nothing else is said: fibers 432 of 432 (341 of them on `300f86d04f`),
   several workers, the JIT and native code at 2, 4 and 8, the settings, ThreadSanitizer's and Windows' programs at 2 and
   4; and on `6cedd985fc` the 50 mutants of the scheduler and of parking. What failed were the faults above.
+
+**The last part is done** (2026-12-30, `9bf43a3976` to `d968b4a303`): a shorter way through C for a switch among
+several workers, on top of M18. What was built and what was left out is with the decision (D18, *A shorter way through
+C*).
+- *A switch of `prodcons`* at two workers takes 1,326 instructions where it took 1,566: 313 more than on one worker,
+  where it was 528. The locked places are the same, 9.05 a switch, and `ring` takes 3,457 million for 3,471 `[counted;
+  the medians of five and of three runs]`.
+- *The goal was 0.75 to 0.80 of one worker's speed for `prodcons`, and it is not reached:* it has 0.68, 0.66 and 0.63
+  at 4, 8 and 16 workers, from 0.61, 0.60 and 0.57, in 9 to 10% less time `[timed, QUIET]`. The goal was set from
+  0.70, which was too high itself. The change stays, since it is a gain and `ring` and seven other programs are where
+  they were.
+- *One worker's code is what it was before M18, within five instructions, or shorter.* M18 had made of the few steps
+  by which a fiber is made ready, or goes behind those that are, a call, since gcc no longer put them in line: a round
+  trip over waits took 996 instructions before M18, 1,026 after it and 988 now, one over a mailbox 1,536, 1,566 and
+  1,528, a fork and its end 2,157, 2,190 and 2,161; and a yield, which compiled code of one worker makes in line,
+  505.5, 524.5 and 501.5 in the interpreter, 310.5, 329.5 and 306.5 in native code `[counted]`. The standing gate
+  passes on `ff523413a6`: 445 runs, every count the base's but those said to move, and the budget of 1% kept `[run]`.
+- *Mended on the way,* its own, and never pushed: a worker none of whose fibers had waited for anything outside the
+  program counted no turns to its next look there, so that two fibers which hand to and fro in its slot hid the user's
+  interrupt for ever while the first worker was in C. Every one of several workers counts them from its start now
+  (`tests/fibers/handing.sml`, mutants `slot-interrupt` and `slot-turns`). And a race of a test's, as old as that is
+  on several workers: `endings` looked once whether a write was under way, of which another worker may just have heard
+  that it is over; 6 of 1,074 runs under load, before and after this change alike, and none of 1,279 since `[run]`
+  (`ff523413a6`).
+- *The suites* `[run]`. On `8e3ded4957`: the queues and parking under GenMC, the tables of the scheduler and several
+  workers at 2, 4 and 8, with the mutants of the scheduler and of parking, 520 of 520; 38 mutants of `runtime/fiber.c`
+  and `runtime/world.c`; ThreadSanitizer's and AddressSanitizer's programs 166 and 81, and Windows' and those of 32
+  bits 100; the JIT at 4 and 8, native code and the checked heap at 4 and the settings, 747 of 749, where the two were
+  `endings` (above). On `d968b4a303`: fibers but AddressSanitizer's, and several workers at 2, 520 of 520; the JIT,
+  native code and the checked heap at 2 and compiled code on a stressed heap, 736 of 736. `Park.tla` was not run to
+  its end again: no rule of it changed.
 
 ### M16. The stop, and today's collector behind it (P; L, about 1,500 lines [estimate], the prototype is +476 -70 in 18 files over a whole VM per worker; first of track P, after G1)
 
@@ -19829,10 +19896,11 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
   place, 41 by the ring and 93 by a helper `[timed]`; a slow disk or a file system over a network would turn that round
   ([What fibers wait for outside](../../runtime.md#what-fibers-wait-for-outside), *Calls on a path*, says how to have it
   otherwise).
-- **A leaner switch among several workers** (D18, M15's third part). A switch there takes 565 instructions more than on
-  one worker, of which the context saved and loaded is 259 and the queue some 213 `[counted]`. A
-  leaner way through C would bring `prodcons` from 0.70 to 0.75 or 0.80 of one worker's speed `[estimate]`; `counter`,
-  `bank` and a server with one connection would gain nothing, for their cost is not a wake.
+- **A switch among several workers that is as short as one worker's** (D18, *What was left out*). It takes 313
+  instructions more than on one worker, for `prodcons` `[counted]`, and two fences that are a third of what it costs
+  more in time. The fences could go to those who sleep and who interrupt, by `membarrier`; most of the rest only by a
+  switch in line, which compiled code of one worker has. `counter`, `bank` and a server with one connection would gain
+  nothing, for their cost is not a wake.
 - **A suspension entered without a claim where nobody else can have seen it** (M17). For those made and forced within one
   evaluation, now 1.29 to 1.52 in cycles; not for lists. The first step is a count, given there.
 - **Several workers on AArch64** (D4). What its code would need is listed:
