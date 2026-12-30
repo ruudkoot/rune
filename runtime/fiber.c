@@ -67,6 +67,13 @@ int vm_fibers(const VM *vm) {
 #endif
 }
 
+/* what a switch does each time */
+#if defined(__GNUC__)
+#define ALWAYS inline __attribute__((always_inline))
+#else
+#define ALWAYS inline
+#endif
+
 /* ---- the lists ---- */
 void fiber_list(VM *vm, FiberList *l, Fiber *f) {
     if (l->n == l->cap) {
@@ -217,16 +224,27 @@ static inline void ready_among(VM *vm, Fiber *f) {
     else if (own->lone) sched_inject(q, -1, &f->task);
     else if (own->hearing) sched_behind(q, own->number, &f->task); else sched_ready(q, own->number, &f->task);
 }
-static inline void ready(VM *vm, Fiber *f) {
-    Fibers *s = &vm->shared->sched;
+static ALWAYS void is_ready(VM *vm, Fiber *f) {
     goes(f, FIBER_READY);
     EVENT(vm, EV_READY, f->serial, 0);   /* (before another worker can have it) */
-    if (worlds(vm)) { ready_among(vm, f); return; }
+}
+/* of the program's one worker: in line wherever it is, since each wake is one, and what several do is a call */
+static ALWAYS void ready_alone(VM *vm, Fiber *f) {
+    Fibers *s = &vm->shared->sched;
+    is_ready(vm, f);
     f->queue = NULL;
     if (s->tail) s->tail->queue = f; else s->head = f;
     s->tail = f;
     s->nready++;
 }
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void ready_of_several(VM *vm, Fiber *f) {
+    is_ready(vm, f);
+    ready_among(vm, f);
+}
+static ALWAYS void ready(VM *vm, Fiber *f) { if (worlds(vm)) ready_of_several(vm, f); else ready_alone(vm, f); }
 static inline int submits(VM *vm, IoOp *op) {
     EVENT(vm, EV_SUBMITS, (uint64_t)op->kind, 0);
     return io_submit(vm->io, op);
@@ -2666,7 +2684,7 @@ int fiber_wait_unpark(VM *vm) {
         f->stack[f->sp++] = v;
         f->wait = mk_unit();
         fiber_touch(vm, f);
-        ready(vm, f);
+        ready_alone(vm, f);
     } else {
         f->permit = 1;
         f->value = v;
