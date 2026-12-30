@@ -281,8 +281,11 @@ static void quiet(FiberList *l) {
 /* Nothing is left to follow: the fibers that wait and were not reached freed. Of the
    structs with no fiber as many kept as were spawned since the last time,
    and a few more, the rest freed: all on one list, of which workers take
-   theirs again. full: every stack was taken, and nothing
-   is young. */
+   theirs again. What those kept hold is not counted in what asks for the next
+   collection (Fibers.bytes_due), or it would double each time where a program
+   goes on dropping the fibers it makes: none asks before they are used again
+   (fiber_new). full: every stack was taken, and nothing is young. */
+static size_t fiber_bytes(const Fiber *f) { return sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers; }
 void gc_fibers_sweep(VM *vm, int full) {
     Fibers *s = &vm->shared->sched;
     if (!s->used) return;
@@ -292,6 +295,7 @@ void gc_fibers_sweep(VM *vm, int full) {
     }
     uint64_t created = fibers_counted(vm).created, keep = created - s->created_then + 64;
     s->created_then = created;
+    size_t kept = 0;
     s->idle = NULL;
     s->nidle = 0;
     if (vm->own) FOR_WORKERS(vm, k) { k->own->idle = NULL; k->own->nidle = 0; }
@@ -305,14 +309,16 @@ void gc_fibers_sweep(VM *vm, int full) {
             f->queue = s->idle;
             s->idle = f;
             s->nidle++;
+            kept += fiber_bytes(f);
             at = &f->next;
             continue;
         }
         *at = f->next;
-        fibers_bytes(vm, 0 - (sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers));
+        fibers_bytes(vm, 0 - fiber_bytes(f));
         free(f->stack);
         free(f->handlers);
         free(f);
     }
-    s->bytes_due = s->bytes > FIBER_BYTES_LEAST / 2 ? 2 * s->bytes : FIBER_BYTES_LEAST;
+    const size_t left = s->bytes - kept;
+    s->bytes_due = left > FIBER_BYTES_LEAST / 2 ? 2 * left : FIBER_BYTES_LEAST;
 }

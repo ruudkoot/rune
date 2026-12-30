@@ -1454,7 +1454,7 @@ static uint64_t serial_new(VM *vm) {
 
 /* A struct with a stack for a new fiber: an ended one's, or made. Fibers'
    memory is C's, so the heap does not fill as they are made: where they
-   hold twice what they held after the last full collection (and
+   hold twice what those held that the last full collection left (and
    FIBER_BYTES_LEAST), one is made, which frees those that nothing can
    wake (D13), or a cycle, which does as well (cycle_for_fibers). The arguments of fiber_spawn are on the stack. */
 static Fiber *fiber_new(VM *vm, size_t need) {

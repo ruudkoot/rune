@@ -4148,7 +4148,8 @@ by default, come and copy or mark where they are awaited (`--gc-share=0`), and a
 more than `--gc-workers` lets in. `fibers/paced` runs a program most of whose
 data lives, while the rest dies old, under `--gc low-pause` with no option of
 stress: cycles come and end, some of each is marked beside the fibers, and no
-collection but the first is a full one. The collections of the runs with a small
+collection but the first is a full one; and one that drops the fibers it makes,
+whose memory asks for the cycles. The collections of the runs with a small
 nursery are too short for others to be asked by themselves, and so these runs,
 half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
 others always are.

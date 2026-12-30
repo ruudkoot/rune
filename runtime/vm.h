@@ -714,7 +714,7 @@ typedef struct Fibers {
     uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
-    size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection, or a cycle */
+    size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, the idle ones too, and where that asks for a full collection, or a cycle */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
     struct FiberTime *times; /* records of times that are free */
     struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */

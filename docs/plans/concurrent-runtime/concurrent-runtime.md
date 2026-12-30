@@ -20416,6 +20416,19 @@ Several workers have a cycle under `--gc-stress-cycles` alone. To show it: `bin/
 3 runs a use after free in `gc_fiber_named`; without the sanitizer 18 of 18 printed what they should `[run]`.
 **Mended** in a commit of its own; tests `concurrency/asan/*`, mutant `cycle-forked`.
 
+**`dropped-fibers`: a program that goes on dropping fibers that wait holds twice as much after each collection** (found
+2026-12-30 by M18; ours, since `d4b8c1c76a`, M7, and not master's). A spawn asks for a full collection where the memory
+of the fibers comes to twice what it was after the last one. That counted the structs that the collection had just taken
+back and kept for the next spawns, of which it keeps as many as were spawned since the one before: so the collections
+came at 16, 32, 64, 128 MiB and on. To show it: `tests/fibers/dropped.sml`, which spawns 6,000 fibers at a time that
+wait for what nobody gives them. The most that it held `[counted]`, on 4 workers: 134 MB with 40 rounds, 537 MB with
+160, and out of memory with 640 where it may have 6 GB; on one, 125, 250 and 250 MB, since the heap asks for a
+collection of its own there. **Mended** in a commit of its own: what is kept is not counted, and it holds 18 MB after
+40, 160 and 640 rounds, on one worker and on 4, and up to 28 MB with the cycles of several workers. Ten other programs
+that spawn much take as many instructions as before on one worker, to four decimals, and within the noise on 4, and as
+many collections `[counted]`. Tests `fibers/dropped`, which holds the fibers to 32 MiB, and
+`concurrency/*/fibers/paced`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

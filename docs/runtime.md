@@ -1108,31 +1108,33 @@ gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
 only a force that meets the mark asks whose it is, of every stack. Several
 workers do this as [What the workers share](#what-the-workers-share) says.
 
-**The collector** (D13, D40). No table keeps a fiber alive. The roots of a
-full collection and of a cycle are the running fiber, those that are ready,
-those that wait for something outside the program and the first; the stack
-of one that is parked is taken where its object is reached, and a parked fiber that nothing reaches is one that nothing can
-wake: it is freed, its stack with it, no handler run. So a program that
-drops a thousand fibers waiting on a channel that is gone has their memory
-back. A suspension that is reached reaches the fiber that evaluates it and
-those that wait for it, and one of those the one before it, so that what
-names a fiber never outlives it; and where nothing reaches the suspension,
-all of them go with it. Since stacks are not the heap's, a spawn asks for a full collection
-where the fibers hold twice what the last one left them, and at least
+**The collector** (D13, D40). No table keeps a fiber alive. The roots of a full
+collection and of a cycle are the running fiber, those that are ready, those
+that wait for something outside the program and the first; the stack of one
+that is parked is taken where its object is reached, and a parked fiber that
+nothing reaches is one that nothing can wake: it is freed, its stack with it,
+no handler run. So a program that drops a thousand fibers waiting on a channel
+that is gone has their memory back. A suspension that is reached reaches the
+fiber that evaluates it and those that wait for it, and one of those the one
+before it, so that what names a fiber never outlives it; and where nothing
+reaches the suspension, all of them go with it. Since stacks are not the
+heap's, a spawn that no kept struct is left for asks for a full collection
+where the fibers hold twice what those did that the last one left, and at least
 16 MiB. Of several workers under `--gc low-pause` it asks for a cycle ([A cycle
 among several](#a-cycle-among-several)), whose end frees them as well; where
 they come to hold half as much again before that, the workers end the cycle in
 one stop, all of them. Structs and short stacks of fibers that ended are kept
-for the next spawns, as many as were made since the last full collection. A
-minor collection takes the stacks of the fibers that ran, were made or were
-given a value since the last one, a list the switch keeps (`Fibers.touched`; of
-several workers each has its own, and the collection goes through all), each
-from its watermark up, and does not look at the others: they hold nothing young.
-A cycle of the low-pause collector takes the ready fibers' stacks as it begins
-and a parked one's as it marks its object, or before `fiber_wait_unpark` writes
-there; that of several workers takes both beside the fibers that run ([A cycle
-among several](#a-cycle-among-several)); and the summary of a stack (*The
-roots*, above) is made for one of 512 values and more.
+for the next spawns, as many as were made since the last full collection, and
+do not count as what that one left. A minor collection takes the stacks of the
+fibers that ran, were made or were given a value since the last one, a list the
+switch keeps (`Fibers.touched`; of several workers each has its own, and the
+collection goes through all), each from its watermark up, and does not look at
+the others: they hold nothing young. A cycle of the low-pause collector takes
+the ready fibers' stacks as it begins and a parked one's as it marks its
+object, or before `fiber_wait_unpark` writes there; that of several workers
+takes both beside the fibers that run ([A cycle among
+several](#a-cycle-among-several)); and the summary of a stack (*The roots*,
+above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the
 machine's rounding mode is not seen by the switch, which compares what
