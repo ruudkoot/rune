@@ -1,3 +1,4 @@
+(* libraries: rational random collections math/algebra math/nt math/poly math/linalg sparse/exact *)
 (* Comprehensive verification suite for Pillar 4 Milestones P4.M3 (`PolyIdeal`
    H116, `AffineAlg` H118) and P4.M4b (`PModule` H119), cross-checked against
    live Singular 4.3.2 exact ground-truth outputs and verified inside a 16 MiB
@@ -1417,7 +1418,7 @@ struct
     in
       if #failed st > 0 then
         raise Fail ("ideal_affine_pmod_test failed with " ^ Int.toString (#failed st) ^ " failures")
-      else ()
+      else print "PASS ideal_affine_pmod_test\n"
     end
 end
 

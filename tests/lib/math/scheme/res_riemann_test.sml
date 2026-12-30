@@ -1,3 +1,4 @@
+(* libraries: test/unit rational random collections math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/polytope *)
 (* Comprehensive verification suite for Pillar 6 Milestone P6.M5b:
    - `ResGraph` (H125): embedded desingularization, dual resolution graphs,
      intersection matrices, Milnor/delta invariants, Castelnuovo contraction,

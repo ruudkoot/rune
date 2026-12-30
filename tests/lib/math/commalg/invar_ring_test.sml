@@ -1,3 +1,4 @@
+(* libraries: rational random collections math/algebra math/nt math/poly math/linalg sparse/exact *)
 (* Comprehensive verification suite for Pillar 4 Milestone P4.M5 (`InvarRing`,
    H120), cross-checked against live Singular 4.3.2 (`finvar.lib` & elimination)
    ground-truth outputs, covering non-modular finite groups, modular CM and
@@ -1181,7 +1182,8 @@ struct
         print ("InvarRingTest: " ^ Int.toString (#passed t10) ^ " passed, "
                ^ Int.toString (#failed t10) ^ " failed.\n")
     in
-      if #failed t10 > 0 then OS.Process.exit OS.Process.failure else ()
+      if #failed t10 > 0 then OS.Process.exit OS.Process.failure
+      else print "PASS invar_ring_test\n"
     end
 end
 

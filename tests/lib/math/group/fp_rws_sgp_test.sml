@@ -1,3 +1,4 @@
+(* libraries: collections random rational logic/rewrite math/algebra math/nt math/poly math/linalg sparse/exact *)
 (* Comprehensive mathematical self-verifier, GAP 4.12.1 cross-checks, and
    16 MiB heap bomb tests for Pillar 1 Milestones P1.M5a & P1.M6b:
    FpGroup (H79-H80), ToddCoxeter (H80), RwsGroup (H83), AutoHypGroup (H84),
@@ -1202,7 +1203,7 @@ struct
       testRwsGroup c;
       testAutoHypGroup c;
       testFpSemigroup c;
-      print ("FpRwsSgpTest: "
+      print ("PASS FpRwsSgpTest: "
              ^ Int.toString (Array.sub (c, 1)) ^ "/" ^ Int.toString (Array.sub (c, 0))
              ^ " checks PASSED\n")
     end

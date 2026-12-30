@@ -1,3 +1,4 @@
+(* libraries: test/unit rational random collections math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/polytope *)
 (* Comprehensive unit, mathematical self-verifier, and Polymake 4.11 oracle
    tests for `SchemeBudget`, `PolarisedVar` (H128), and `ToricVar` (H129). *)
 

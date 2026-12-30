@@ -1,3 +1,4 @@
+(* libraries: collections random rational logic/rewrite math/algebra math/nt math/poly math/linalg sparse/exact *)
 (* Standalone mathematical self-verifier for Pillar 1 core modules:
    PcCollector (H70), FreeGroup (H78), BraidGroup (H82), and RwsMonoid (H87). *)
 
@@ -1229,7 +1230,7 @@ struct
       testFreeGroup c;
       testBraidGroup c;
       testRwsMonoid c;
-      print ("StandaloneGroupTest: "
+      print ("PASS StandaloneGroupTest: "
              ^ Int.toString (Array.sub (c, 1)) ^ "/" ^ Int.toString (Array.sub (c, 0))
              ^ " checks PASSED\n")
     end

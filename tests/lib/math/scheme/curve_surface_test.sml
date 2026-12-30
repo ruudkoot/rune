@@ -1,3 +1,4 @@
+(* libraries: rational random collections math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/polytope *)
 (* Comprehensive verification suite for Pillar 6 Milestones P6.M5a (`AlgCurve` H124)
    and P6.M6 (`AlgSurface` H126), verifying every signature member, exact invariants,
    singularities, Riemann-Roch, canonical embeddings, Weierstrass points, automorphisms,
@@ -890,7 +891,7 @@ struct
     in
       if #failed st > 0 then
         raise Fail ("curve_surface_test failed with " ^ Int.toString (#failed st) ^ " failures")
-      else ()
+      else print "PASS curve_surface_test\n"
     end
 end
 

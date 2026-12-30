@@ -1,3 +1,4 @@
+(* libraries: rational random collections math/algebra math/nt math/poly math/linalg sparse/exact *)
 (* Comprehensive verification suite for Pillar 4 Milestones P4.M2 (F4, Fglm,
    GbWalk, HilbertGb), P4.M4a (LocalPoly), and P4.M6 (DiffRing), cross-checked
    against live Singular 4.3.2 and SymPy 1.12 exact ground-truth outputs. *)
@@ -1370,7 +1371,7 @@ struct
       val () = print ("=== Summary: " ^ Int.toString p ^ " passed, " ^ Int.toString f ^ " failed ===\n")
     in
       if f > 0 then raise Fail ("gb_local_diff_test failed with " ^ Int.toString f ^ " failures")
-      else ()
+      else print "PASS gb_local_diff_test\n"
     end
 end
 

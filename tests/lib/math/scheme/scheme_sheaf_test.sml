@@ -1,3 +1,4 @@
+(* libraries: rational random collections math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/polytope *)
 (* Comprehensive verification suite for Pillar 6 Milestone P6.M4b
    (`Scheme` H122, `SchemeMap` H122, `LinearSystem` H122, `Sheaf` H123),
    cross-checked against live Singular 4.3.2 ground-truth outputs and
@@ -920,7 +921,7 @@ struct
     in
       if #failed st > 0 then
         raise Fail ("scheme_sheaf_test failed with " ^ Int.toString (#failed st) ^ " failures")
-      else ()
+      else print "PASS scheme_sheaf_test\n"
     end
 end
 
