@@ -9,5 +9,5 @@ signature TERM = TERM
    Implements: TERM *)
 structure Term : TERM =
 struct
-  open LogicRewriteCoreFriend.Term
+  open RewriteCore.Term
 end

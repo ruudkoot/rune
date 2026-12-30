@@ -10,5 +10,5 @@ signature SIGNATURE = SIGNATURE
    Implements: SIGNATURE *)
 structure Signature : SIGNATURE =
 struct
-  open LogicRewriteCoreFriend.Signature
+  open RewriteCore.Signature
 end

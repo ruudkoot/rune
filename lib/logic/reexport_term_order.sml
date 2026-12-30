@@ -9,5 +9,5 @@ signature TERM_ORDER = TERM_ORDER
    Implements: TERM_ORDER *)
 structure TermOrder : TERM_ORDER =
 struct
-  open LogicRewriteCoreFriend.TermOrder
+  open RewriteCore.TermOrder
 end

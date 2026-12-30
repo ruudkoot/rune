@@ -556,6 +556,13 @@
     },
     {
      "kind": "structure",
+     "name": "HoTerm",
+     "spec": "structure HoTerm : HO_TERM",
+     "doc": "Higher-order simply typed lambda terms and pattern unification.\n\n",
+     "page": "sig/REWRITE_CORE.md#str-hoterm"
+    },
+    {
+     "kind": "structure",
      "name": "TermOrder",
      "spec": "structure TermOrder : TERM_ORDER",
      "doc": "Reduction orderings (KBO, LPO, RPO).\n\n",

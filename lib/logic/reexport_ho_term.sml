@@ -9,5 +9,5 @@ signature HO_TERM = HO_TERM
    Implements: HO_TERM *)
 structure HoTerm : HO_TERM =
 struct
-  open LogicRewriteCoreFriend.HoTerm
+  open RewriteCore.HoTerm
 end

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REWRITE_CORE`](../sig/REWRITE_CORE.md) |
 | Status | required |
-| Members | 6 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/logic/rewrite/rewrite\_core.sml](../../../../lib/logic/rewrite/rewrite_core.sml) |
 
@@ -26,6 +26,7 @@ What each means is on [`REWRITE_CORE`](../sig/REWRITE_CORE.md); the types are th
 |  | Member | Is |
 | --- | --- | --- |
 | structure | [`Completion`](../str/Completion.md) |  |
+| structure | [`HoTerm`](../str/HoTerm.md) |  |
 | structure | [`Rewrite`](../str/Rewrite.md) |  |
 | structure | [`Signature`](../str/Signature.md) |  |
 | structure | [`Term`](../str/Term.md) |  |

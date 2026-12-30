@@ -11,5 +11,5 @@ signature UNIFY = UNIFY
    Implements: UNIFY *)
 structure Unify : UNIFY =
 struct
-  open LogicRewriteCoreFriend.Unify
+  open RewriteCore.Unify
 end

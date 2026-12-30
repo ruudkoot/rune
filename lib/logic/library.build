@@ -19,6 +19,7 @@ annotate "demand" in
   reexport_signature.sml
   reexport_term.sml
   reexport_ho_term.sml
+  logic_local_util.sml
   mixfix_sig.sml
   mixfix.sml
   universal_algebra_sig.sml

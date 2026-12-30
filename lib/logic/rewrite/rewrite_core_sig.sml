@@ -19,6 +19,9 @@ sig
   (* First-order terms, positions, substitutions, and equations. *)
   structure Term : TERM
 
+  (* Higher-order simply typed lambda terms and pattern unification. *)
+  structure HoTerm : HO_TERM
+
   (* Reduction orderings (KBO, LPO, RPO). *)
   structure TermOrder : TERM_ORDER
 

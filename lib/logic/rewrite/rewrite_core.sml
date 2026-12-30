@@ -9,6 +9,7 @@ structure RewriteCore : REWRITE_CORE =
 struct
   structure Signature = Signature
   structure Term = Term
+  structure HoTerm = HoTerm
   structure TermOrder = TermOrder
   structure Unify = Unify
   structure Rewrite = Rewrite

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/logic/rewrite/rewrite\_core\_sig.sml](../../../../lib/logic/rewrite/rewrite_core_sig.sml) |
 
@@ -40,6 +40,7 @@ signature REWRITE_CORE =
 sig
   structure <a href="#str-signature">Signature</a> : SIGNATURE
   structure <a href="#str-term">Term</a> : TERM
+  structure <a href="#str-hoterm">HoTerm</a> : HO_TERM
   structure <a href="#str-termorder">TermOrder</a> : TERM_ORDER
   structure <a href="#str-unify">Unify</a> : UNIFY
   structure <a href="#str-rewrite">Rewrite</a> : REWRITE
@@ -66,6 +67,16 @@ structure Term : TERM
 A substructure: its members are described on the page of [`TERM`](../sig/TERM.md).
 
 First-order terms, positions, substitutions, and equations.
+
+### <a name="str-hoterm"></a>`HoTerm`
+
+```sml
+structure HoTerm : HO_TERM
+```
+
+A substructure: its members are described on the page of [`HO_TERM`](../sig/HO_TERM.md).
+
+Higher-order simply typed lambda terms and pattern unification.
 
 ### <a name="str-termorder"></a>`TermOrder`
 

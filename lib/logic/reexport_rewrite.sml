@@ -11,5 +11,5 @@ signature REWRITE = REWRITE
    Implements: REWRITE *)
 structure Rewrite : REWRITE =
 struct
-  open LogicRewriteCoreFriend.Rewrite
+  open RewriteCore.Rewrite
 end

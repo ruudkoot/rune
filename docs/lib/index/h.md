@@ -766,7 +766,7 @@
 - `hostOsToCode` (val): [ARJ_FORMAT](../arj/sig/ARJ_FORMAT.md#val-hostostocode) (`arj`), [ZIP_FORMAT](../zip/sig/ZIP_FORMAT.md#val-hostostocode) (`zip`)
 - `HostPort` (str): [`net/addr`](../net-addr/str/HostPort.md)
 - `HostUnreachable` (con): [NET_ERROR](../net/sig/NET_ERROR.md#con-hostunreachable) (`net`)
-- `HoTerm` (str): [`logic`](../logic/str/HoTerm.md), [`logic/rewrite`](../logic-rewrite/str/HoTerm.md)
+- `HoTerm` (str): [`logic`](../logic/str/HoTerm.md), [`logic/rewrite`](../logic-rewrite/str/HoTerm.md), [REWRITE_CORE](../logic-rewrite/sig/REWRITE_CORE.md#str-hoterm) (`logic/rewrite`)
 - `HoUnifiable` (con): [UNIFY](../logic-rewrite/sig/UNIFY.md#con-hounifiable) (`logic/rewrite`)
 - `Hour` (con): [TIME_OF_DAY](../calendar/sig/TIME_OF_DAY.md#con-hour) (`calendar`)
 - `hour` (val): [DATE](../basis/sig/DATE.md#val-hour) (`basis`), [SI_UNITS](../units/sig/SI_UNITS.md#val-hour) (`units`), [TIME_OF_DAY](../calendar/sig/TIME_OF_DAY.md#val-hour) (`calendar`)

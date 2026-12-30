@@ -10,7 +10,6 @@ exports (structure Signature, signature SIGNATURE,
          structure Rewrite, signature REWRITE,
          structure Completion, signature COMPLETION,
          structure RewriteCore, signature REWRITE_CORE)
-friends ../library.build end
 annotate "demand" in
   signature_sig.sml
   signature.sml
@@ -29,5 +28,4 @@ annotate "demand" in
   completion.sml
   rewrite_core_sig.sml
   rewrite_core.sml
-  friend_bridge.sml
 end

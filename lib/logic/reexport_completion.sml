@@ -10,5 +10,5 @@ signature COMPLETION = COMPLETION
    Implements: COMPLETION *)
 structure Completion : COMPLETION =
 struct
-  open LogicRewriteCoreFriend.Completion
+  open RewriteCore.Completion
 end

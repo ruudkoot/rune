@@ -9,12 +9,12 @@ documented when a comment describes it, alone or together with the entry before 
 | [`COMPLETION`](sig/COMPLETION.md) | 13 | 13 | 100% | 7 | 7 |
 | [`HO_TERM`](sig/HO_TERM.md) | 44 | 44 | 100% | 33 | 33 |
 | [`REWRITE`](sig/REWRITE.md) | 17 | 17 | 100% | 9 | 9 |
-| [`REWRITE_CORE`](sig/REWRITE_CORE.md) | 6 | 6 | 100% | 0 | 0 |
+| [`REWRITE_CORE`](sig/REWRITE_CORE.md) | 7 | 7 | 100% | 0 | 0 |
 | [`SIGNATURE`](sig/SIGNATURE.md) | 37 | 37 | 100% | 25 | 25 |
 | [`TERM`](sig/TERM.md) | 36 | 36 | 100% | 28 | 28 |
 | [`TERM_ORDER`](sig/TERM_ORDER.md) | 11 | 11 | 100% | 6 | 6 |
 | [`UNIFY`](sig/UNIFY.md) | 19 | 19 | 100% | 14 | 14 |
-| **all** | 183 | 183 | 100% | 122 | 122 |
+| **all** | 184 | 184 | 100% | 122 | 122 |
 
 ## Members a signature describes
 
@@ -23,7 +23,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 183 members, of which 183 (100%) are described by a signature.
+8 structures have a page, with 184 members, of which 184 (100%) are described by a signature.
 
 ## Examples that are run
 
