@@ -1,15 +1,15 @@
 # Roadmap: a concurrent runtime for Rune
 
-**The owner decided this roadmap on 25 December 2026: 66 of its 68 decisions as recommended, D48 and D67 otherwise.
-Nothing of it is implemented. In 68 decisions and 23 milestones it says how Rune's runtime gets green threads,
-asynchronous I/O, several workers and a collector for them, and what each decision rests on. It was written from 14 to
-28 November 2026 from the owner's brief (*The request*), against branch `haskell98` at `f97c003e3`, which has since been
-merged into master. It rests on eleven experiments: prototypes in the real VM (fibers on both engines, several workers
-over one heap, the JIT's code region, barriers, libraries in SML), standalone prototypes (a scheduler, I/O backends on
-Linux and Windows, a collector model), models of the protocols, and a reading of some two dozen runtimes and of the
-papers in *References*. The machine at hand has one socket and sixteen hardware threads under a hypervisor: nothing
-above that was measured, and every figure says what kind of evidence it is (*Measuring*): counted, timed on a quiet
-machine, simulated as a count, read, or inferred.**
+**The owner decided this roadmap on 25 December 2026: 66 of its 68 decisions as recommended, D48 and D67 otherwise. It
+is implemented since, on branch `concurrent-runtime`, but for M19 and M20, which wait for a machine (*Status*). In 68
+decisions and 23 milestones it says how Rune's runtime gets green threads, asynchronous I/O, several workers and a
+collector for them, and what each decision rests on. It was written from 14 to 28 November 2026 from the owner's brief
+(*The request*), against branch `haskell98` at `f97c003e3`, which has since been merged into master. It rests on eleven
+experiments: prototypes in the real VM (fibers on both engines, several workers over one heap, the JIT's code region,
+barriers, libraries in SML), standalone prototypes (a scheduler, I/O backends on Linux and Windows, a collector model),
+models of the protocols, and a reading of some two dozen runtimes and of the papers in *References*. The machine at hand
+has one socket and sixteen hardware threads under a hypervisor: nothing above that was measured, and every figure says
+what kind of evidence it is (*Measuring*): counted, timed on a quiet machine, simulated as a count, read, or inferred.**
 
 - **Fibers fit the runtime as it is.** A fiber is a struct and a stack, switched in the driver by a primitive; no
   instruction and no IR form is added for it. A prototype runs 708 of 708 test runs on the interpreter and both tiers of
@@ -116,19 +116,19 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M17, M21 and M23 have landed, and gates
-G1 and G2 are passed. Written 28 November 2026 and decided on 25 December: the
-owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day
-(M13), and D58's rows over their limit were accepted on 27 December. The same day the owner settled what `par` does
-when a half raises (D59), had the two faults of master's native code that M23 mends land with this roadmap and not
-before it (*Appendix: defects*), and raised the budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`,
-*Levels*), which a roadmap after this one is to balance again. The owner answered G1's questions as well: the build
-with fibers is the default build (D2), and fibers that wait for each other's suspensions in a ring have `Loop` raised
-as soon as the ring closes (D41, M10). So G1 asked nothing more, and was passed on 27 December when M23 landed with
-its figures within the standing gate. On 28 December the owner left the spare worker of D14 out of M15, and on 29 December had
-the calls on a path made in place (D30) and both old spaces carried to several workers (D36); at gate G2,
-the same day, one worker stayed the default until M18 is done (D20), and what waits for each other is tuned on this machine (D18). What landed,
-and where it differs from what is planned here, stands at the end of a milestone's section, under **Done**.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M18 and M21 to M23 have landed, and gates
+G1 and G2 are passed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended
+but D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
+accepted on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
+master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
+budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
+balance again. The owner answered G1's questions as well: the build with fibers is the default build (D2), and fibers
+that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asked
+nothing more, and was passed on 27 December when M23 landed with its figures within the standing gate. On 28 December
+the owner left the spare worker of D14 out of M15, and on 29 December had the calls on a path made in place (D30) and
+both old spaces carried to several workers (D36); at gate G2, the same day, one worker stayed the default until M18 is
+done (D20), and what waits for each other is tuned on this machine (D18). What landed, and where it differs from what is
+planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -138,9 +138,9 @@ and where it differs from what is planned here, stands at the end of a milestone
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | done 2026-12-27; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27, and M14's calls on files 2026-12-29; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | done 2026-12-29, the wakes tuned since (D18); G2 passed the same day; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
-| G, the scalable collector | M18 | | full collections by several workers since 2026-12-29, the marking beside them being built; a model outside Rune (E5c). M20 waits for a machine (D67) |
+| G, the scalable collector | M18 | | done 2026-12-30: full collections by several workers, and the marking beside them under `--gc low-pause`; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
-| L, libraries and examples | M21, M22 | | M21 done 2026-12-27, M22's programs 2026-12-28; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
+| L, libraries and examples | M21, M22 | | M21 done 2026-12-27, M22's programs 2026-12-28 and its documents 2026-12-30; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
 What exists outside the tree, on the machine the roadmap was written on (*Measuring*, where the raw data is): the
 prototypes as patches against `f97c003e3`, the standalone prototypes and models, the raw results of eleven
@@ -17111,7 +17111,7 @@ the default until M18 is done (G2, D20).
   `runtime/gc/minor.c`, `runtime/gc/check.c`, `runtime/fiber.c` (M7's), `runtime/vm.h`, `docs/runtime.md`.
 
 **The first part is done** (2026-12-29, `d27ce5f001` to `0f12b8479b`): the workers that a full collection stops do it
-together, in both old spaces, and `--gc low-pause` runs on several workers. The marking is in the stop still.
+together, in both old spaces, and `--gc low-pause` runs on several workers. The marking was in the stop still, until the second part.
 - *A model first,* `tests/concurrency/models/Mark.tla`: two workers, two markers, parked stacks, logs, young objects and
   suspensions; 14 configurations hold, one of them with 1.6 million states, and 14 seeded faults and 6 targets end as
   recorded `[counted: by a model checker, within its bounds]`.
@@ -17134,19 +17134,81 @@ together, in both old spaces, and `--gc low-pause` runs on several workers. The 
 - *What a cycle beside several workers will stand on* is there and is held to its rules, but runs under
   `--gc-stress-cycles` alone: each worker's log is read in the next stop, a stack that waits is logged by the worker
   that is to run its fiber, what is promoted has its mark. `--gc-verify` holds a cycle to the snapshot that it began
-  with. A hole is known and is mended with the next part: the child of a fork that is made while a cycle marks keeps the
+  with. A hole was known and is mended with the second part: the child of a fork that is made while a cycle marks keeps the
   names of the other workers' fibers, which it has freed. AddressSanitizer reports it with several workers and that
   option in 3 of 3 runs, which its suite does not combine; without it 18 runs of such programs were right `[run]`.
 - *The gate:* one worker's code is what it was. Cumulative, against the base, on the merged tree `[counted]`: strict
   medians 0.992 interpreted, 0.9995 at tier 1, 1.0002 at tier 2 and 0.9998 native; the compiler 0.995, 0.991, 0.990 and
   0.982; a start 0.961, 0.962, 0.962 and 1.011, native code's some 16,000 instructions more, once. The most is
   `logic-10` at tier 2, 1.0097.
-- *Left:* workers that sleep, and those not yet started, come to a large collection; the marking beside the running
-  workers; parked stacks taken lazily; the figures over M17's.
+- *Left to the second part:* workers that sleep, and those not yet started, come to a large collection; the marking
+  beside the running workers; parked stacks taken lazily; the figures over M17's.
 - *The merged tree,* `0c63e0bc8d`, M15's third part with it `[run]`: 14,548 tests of the milestone, of which 14,532
   passed and 16 were skipped; ThreadSanitizer 1,547, AddressSanitizer 3,030 (13 skipped), the JIT 2,850, native code
   3,391 (26), the heap's checker 7,257, collections at nearly every allocation 4,537 (13), 32-bit and big-endian 6,169,
   Windows 4,051 (4), AArch64 12 (1), the REPL 71, the models 16 (1). None failed.
+
+**The second part is done** (2026-12-30, `226d0a8145` to `34a2094c14`): the marking of a cycle is done beside the fibers.
+With `--gc low-pause` a program of several workers has cycles where its heap or the memory of its fibers asks for them,
+and no full collection but its first, those that it asks for itself and those that a limit of the heap leaves no choice
+about.
+- *Who comes to a large collection:* those that sleep for want of work as well, and a program's first large one begins
+  the workers' threads, which until then the first spawn did. What a cycle has left where it has to end at once all of
+  them mark, in the stop.
+- *Beside the fibers,* `gc/beside.c`. What is still to be marked lies in one pool, and every stop finds all of it there:
+  so the end is found without a protocol of its own, on a minor collection's stop (D37). A worker with nothing to do
+  marks before it sleeps, and is woken for it; one that runs fibers marks for what it allocates, a few milliseconds at
+  most. A marker reads a field once, and of a suspension the header before and after it.
+- *Parked stacks,* D40. The stack of a fiber that does not run is walked beside the others too, by the marker that comes
+  to its name or by the worker that is to run it: whoever claims it by a compare-and-swap of `Fiber.epoch`. The begin's
+  stop walks the stacks of the running fibers alone: with 1,000, 10,000 and 100,000 fibers that wait it looks at 384 to
+  518, 122 to 349 and 110 to 409 slots `[counted, 4 workers]`, where a full collection looked at 154,000, 1.5 million
+  and 15.4 million; every cycle but the program's last ends. (The walk leaves the fiber's fields as they are: 142,603
+  walks compared before and after, none changed. In the stack it writes what any walk may, unit where no frame has a
+  slot or a register is dead: 3,466 slots, none of which held a pointer `[counted]`.)
+- *When a cycle begins, and what it costs,* by one slot on a still machine, seven programs 48 times each on 4 workers
+  `[timed, QUIET]`; the table is in `docs/runtime.md`, *What a cycle among several costs*. Where half the room beside
+  the nursery is filled a cycle begins. Against the full collections in a stop the programs stand still for 13 to 60%
+  less time in all, and no longest pause is longer by more than its noise: 13.9 to 8.7 ms with 67 MB live, 15.2 to 10.6
+  for `task-mapreduce`, 48.5 to 28.4 beside 100,000 fibers, and the same or a little less in the other four. Wall time
+  is 0.86 to 1.10 of what it was, and 1.25 for `task-mapreduce`; against batch 11 (`0c63e0bc8d`) 0.86, 1.10, 1.00, 0.88,
+  0.97, 1.11 and 0.97. The share of a run spent stopped, in batch 11, which has M17 and the first part, and now, by the medians:
+  41 and 19% with 17 MB live, 46 and 30 with 67 MB, 48 and 42 for the windows, 53 and 23 for `task-mapreduce`, 58 and 40
+  for `msort-list`, 56 and 43 for the pipeline, 11 and 8 beside 100,000 fibers.
+- *Two of the milestone's faults were in what a marker may see in between:* the name of a fiber that is about to wait
+  (`FIBER_HELD`), and a suspension whose value is about to come and for which somebody waits. The second showed in 1 of
+  700 runs, and only once step 5 was on it; it has a GenMC scenario, a directed schedule and a mutant now, and after it
+  1,200 runs were right.
+- *Held by:* GenMC scenarios `together` 14 and 15; `concurrency/directed/collectors/*`, whose schedules put a marker
+  between any two instructions named; 24 mutants of the cycle, the logs and the shading, each seen; ThreadSanitizer and
+  AddressSanitizer over cycles under stress; `fibers/paced`, in which cycles come with no option of stress; and the
+  heap's checker with the snapshot's own check: `concurrency/heap/2` and `heap/4`, and by hand the 104 programs of the
+  fibers that are right on any number of workers, in cycles under stress, interpreted and at tier 2, on 1, 8 and 16
+  workers: 624 runs, all right `[counted]`.
+- *The default collector is as it was* `[counted]`: on one worker the same instructions to four decimals in six
+  programs, 0.15% more beside 100,000 fibers; on four 0.985 to 1.003.
+- *Found on the way,* each mended in a commit of its own (*Appendix: defects*): `child-timer`, `logs-none-sorted`,
+  `fork-named`, `deadlock-names`, `limit-taken`, and `dropped-fibers`, by which a program that goes on dropping fibers
+  that wait ran out of memory.
+- *The gate:* one worker's code is what it was. Cumulative, against the base, on the merged tree `c52b841ccf`
+  `[counted]`: strict medians 0.992 interpreted, 0.9995 at tier 1, 1.0002 at tier 2 and 0.9998 native; the compiler
+  0.996, 0.992, 0.991 and 0.983; a start 0.964, 0.964, 0.964 and 1.012, native code's some 17,800 instructions more,
+  once (15,800 after the first part). The most is `logic-10` at tier 2, 1.0097, as it was.
+- *Left:*
+  - The longest pause that remains is a minor collection's, whose nursery is 16 MiB on several workers and 1 MiB on one,
+    or the program's first collection's, a full one. The first is M20's.
+  - `task-mapreduce` pays a quarter more wall time (106 to 132 ms). It makes 33 MB before its first spawn, so that a
+    cycle begins with one worker begun, which marks nearly all of it. To begin the workers with the first cycle would
+    mend it; markers would then run beside a program that has no fibers yet and whose suspensions have no owners, which
+    is more risk than 26 ms of one program are worth now. That those who run fibers pay nothing was tried: 106.5 ms, but
+    the longest pause of the pipeline from 4.5 to 8.2 and that of 67 MB live from 8.4 to 19.5 ms.
+  - The end of a cycle goes along all fibers for those that nothing can wake: 0.4, 1.1 and 8.6 ms with 1,000, 10,000 and
+    100,000 `[timed, at load 6]`, on one worker 0.3, 0.8 and 11.4.
+  - A program that drops nearly all fibers that it spawns has 4 of 10 of its cycles ended in a stop of all, since the
+    memory comes to the next bound before the markers are done.
+  - `--trace`, `--slice`, `--resume`, `--copies`, `--nursery 0`, the REPL's debugger and an image of a program with
+    native code are refused on several workers still, as M17 left them, and the stack VM, 32 bits and AArch64 have no
+    loop of several workers.
 
 ### M19. Workers grouped by the machine's levels (N; L, about 1,200 lines [estimate], no prototype of the grouped idle state; after M15 and M2)
 
@@ -17399,8 +17461,8 @@ and what this roadmap leaves wait for the close.
   | with a buffer that it keeps, in native code | 3,025 / 2,805 | 2,744 / 3,096 | 2,766 / 3,418 |
 
   E4 has Go at 2,323 and 2,395 for 100 and 1,000 connections, Tokio at 1,457 and 1,472, libuv at 1,424 and 1,498. The
-  doubling at 1,000 is `Socket.recvVec`'s: it makes its array before it waits, so each connection that is quiet keeps
-  4 KiB alive. A receive that waits without a buffer follows M16.
+  doubling at 1,000 is `Socket.recvVec`'s as it was then: it made its array before it waited, so each connection that
+  was quiet kept 4 KiB alive. Since `361be8c53f` a receive waits without a buffer; the table was not made again.
 - *`Scope.fork` in a scope that was cancelled begins the fiber all the same,* interrupted already, so that it runs up
   to its first wait and its own handlers give back what it was handed. It did nothing before, and a connection taken
   just before a stop was never closed. `Scope.first` begins no more once one has won.
@@ -17415,6 +17477,19 @@ and what this roadmap leaves wait for the close.
 - *Left:* the Basis has no `sendAll` and the libraries no helper that gives back a thing however its use ends; a
   `Scope.runUntil` around an operation that takes something loses it where value and time come together;
   `HttpServer` is written for `NetLoop` and would have to export its conversation for a fiber of its own.
+
+**The second half is done** (2026-12-30, `46d332118e` to `64bd7fa24a`): the documents, and what this roadmap leaves.
+- *`docs/runtime.md` is one account:* its sections put in an order for a reader, an introduction of one screen
+  (*Fibers, workers and waiting*), and 20 statements that were true at an earlier milestone, or of one worker alone,
+  held to the code and mended; 12 more in the other pages, the man page and the signatures' comments.
+- *The trace and the statistics* (D66) were run and are described as they are: `--events`, `--gc-log` and `--stats` with
+  several workers, and what `Runtime.stats` and `Runtime.profile` count, which is what all fibers did.
+- *What was not built* is in *What this roadmap leaves*, and in `docs/plans/weak-points.md` and
+  `docs/plans/benchmarks.md`. What the plan of a third collector would have to say now is written for the owner and
+  not in the tree, since that plan is the owner's to change.
+- *Left:* the time that `--stats` and `Timer.checkGCTime` give a collection of several workers is the process's
+  processor time around the stop, which the system may put down late: 8,876 us for one of 914 us on 4 workers `[run]`.
+  The sum of the collectors' own clocks would be exact.
 
 ### M23. Fibers in native code (F; L [estimate], no prototype; after M9, before G1)
 
@@ -19602,8 +19677,10 @@ tree. Track T lands the tools worth keeping, and a milestone's own measurements 
 
 ## What is not established
 
-What this roadmap recommends without having shown it, in one place. Each decision says the same of itself; this is
-the list a reader should hold against the summary.
+What this roadmap recommended without having shown it, in one place, as it stood when it was written on 28 November
+2026. Each decision says the same of itself; this was the list to hold against the summary. Most of what it calls
+unbuilt is built since: each milestone's **Done** says what came of it, and *What this roadmap leaves* what did not. What
+was not measured on, in the next paragraph, was not measured on since either.
 
 **Nothing here was measured on:** more than sixteen hardware threads; more than one socket, memory node or last-level
 cache group; a machine without an L3; a Core 2, any AMD processor, or any processor but one Haswell Xeon; cores of
