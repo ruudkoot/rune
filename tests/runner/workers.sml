@@ -145,6 +145,12 @@ struct
     | waysOf' ("swaps", "heap") = [("minor", ["--gc-verify", "--gc-stress", "499"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2)]
     | waysOf' ("forkers", "heap") = waysOf' ("swaps", "heap")
     | waysOf' ("dropped", "heap") = waysOf' ("replaced", "heap")
+    (* here the one who is waited for gets as far as it can between two
+       collections, and those who wait ask for them all the time: with one at
+       every fifth the first is at its walk for minutes *)
+    | waysOf' ("lazychain", "heap") = [("minor", ["--gc-verify", "--gc-stress", "199"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2),
+                                       ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "199", "--gc-stress-cycles"] @ small, 1),
+                                       ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
     (* most of what replaced.sml makes lives, to be checked each time *)
     | waysOf' ("replaced", "heap") = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2),
                                       ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "499", "--gc-stress-cycles"] @ small, 1),
