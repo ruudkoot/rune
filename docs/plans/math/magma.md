@@ -637,7 +637,7 @@ automatic parent coercion, and interactive notebooks directly atop all 24
 | **P6** | [magma/geometry.md](magma/geometry.md) | `H122`-`H129`, `H153`-`H156` | `lib/math/scheme`, `lib/math/polytope`, `lib/math/topology`, `lib/compat/magma/geom` | `P1`, `P4`, `P5`, `lib/simplex` | **done 2026-12-30** |
 | **P7** | [magma/arithmetic-modular.md](magma/arithmetic-modular.md) | `H95`, `H130`-`H152` | `lib/math/csa` ext, `lib/math/curve` ext, `lib/math/modform` ext, `lib/math/lfun` ext, `lib/compat/magma/arith` | `P2`, `P5`, `P6` | **done 2026-12-30** |
 | **P8** | [magma/lattices-comb-code.md](magma/lattices-comb-code.md) | `H18`-`H22`, `H26`-`H35`, `H59`-`H60`, `H62`-`H63`, `H157`-`H173` | `lib/math/linalg` ext, `lib/math/comb`, `lib/math/code`, `lib/compat/magma/discrete` (+ `lib/graph`, `lib/simplex`, `lib/sparse/exact`) | `P0`, `P1`, `P2`, `P5` | **done 2026-12-30** |
-| **P9** | [magma/compat-oracle.md](magma/compat-oracle.md) | All 156 math chapters unified (`H18`-`H173`) | `lib/compat/magma` (`MagmaVal`), `tests/runner/magmaconf.sml`, golden recorder, bombs, benches, examples, docs | `P1`-`P8` | **P9.M0-P9.M5 done 2026-12-30 (ready for P9.M6)** |
+| **P9** | [magma/compat-oracle.md](magma/compat-oracle.md) | All 156 math chapters unified (`H18`-`H173`) | `lib/compat/magma` (`MagmaVal`), `tests/runner/magmaconf.sml`, golden recorder, bombs, benches, examples, docs | `P1`-`P8` | **Done 2026-12-30 (P9.M0-P9.M6)** |
 
 ### Parallelism Across Pillars
 
@@ -4270,9 +4270,8 @@ end
 
 ## Outcome
 
-Pillars `P0`-`P8` and Pillar 9 milestones `P9.M0`-`P9.M5` completed on
-2026-12-30 in the `magma_math_roadmap` worktree (ready for final `P9.M6`
-campaign sign-off).
+All Pillars `P0`-`P9` (including final `P9.M6` campaign sign-off) completed on
+2026-12-30 in the `magma_math_roadmap` worktree.
 
 ### Deliverables & Scope
 
@@ -4310,7 +4309,7 @@ campaign sign-off).
   `42,837` paths, `84,144` tests), and `tests/repl/library_magma.{in,expected}`
   (plus refreshed dependency load lines in `library_{chem,math,pari}.expected`).
 
-### Verified `P9.M5` Gates
+### Verified `P9.M5` & `P9.M6` Final Campaign Sign-Off Gates
 
 - **Per-Vendor Compat Isolation (`bin/rune-doc-check docs-compat-isolation`):**
   `OK (302 build files checked: 290 outside lib/compat/, 12 inside lib/compat/)`.
@@ -4345,9 +4344,17 @@ campaign sign-off).
     `library_{chem,math,pari}.expected` and `library_magma.expected`) verified
     byte-for-byte.
 
-### Pending `P9.M6` Final Campaign Sign-Off
+### Final `P9.M6` Campaign Verification Summary
 
-Final whole-repo campaign gates (`make docs`, `make check-docs`,
-`make check-docs-generated`, `--tier test-lib`, `--tier test-repl`,
-`--tier test-doc`, `pariconf --oracle-check`, `magmaconf --oracle-check`,
-and `make check`) execute in `P9.M6`.
+- **`make -j 4 JOBS=4 plans` & core binaries (`bin/rune`, `bin/runevm`, `bin/runedoc`, `bin/rune-doc-check`, `bin/rune-test`, `bin/rune-external`):** PASS (`0` stale plans).
+- **`bin/rune-test components`:** `253` components, `42,837` paths, `84,144` tests (`0` unmapped, `0` ambiguous, `0` unused).
+- **`python3 scripts/record-magma-golden.py --verify-cache --strict`:** `VERIFY-CACHE OK: manifests=9, golden_files=9, recorded_cases=95/95`.
+- **`PARI_SRC_DIR=/home/ruud/math/pari/pari-2.19.1 bin/rune-external pariconf --oracle-check`:** `PASS 20/20` (zero PARI regressions across Layer 1 convention unification).
+- **`bin/rune-external magmaconf --no-oracle` & `--oracle-check`:** `PASS 25/25` (`0` failed, `0` skipped) across all `9` live local oracles, Tier 5 mathematical self-verifiers, Tier 6 offline golden fixtures, `p9-chapter-ledger` (`173/173`), and `p9-unified-magma`.
+- **`make -j 4 JOBS=4 check-docs`:** PASS across the entire repository.
+- **`bin/rune-test run -j 4 --tier test-repl`:** `PASS 11/11` (all `47` transcripts across default/off/stack modes).
+- **`bin/rune-test run -j 4 --tier test-doc`:** `PASS 44/44`.
+- **`bin/rune-test run -j 4 lib/math lib/compat/magma lib/compat/pari lib/sparse/exact lib/logic/rewrite lib/examples/math cross/@examples`:** `PASS 274/274` (`0` failed).
+- **`bin/rune-test levels`:** `0 problems` (`11993.6 s` of `12000.0 s` milestone budget).
+- **`make -j 4 JOBS=4 check`:** `RESULT: PASS 13948 of 13948 tests (13933 PASS, 15 SKIP), 0 FAIL` (including `make/check-docs-generated`, `exe/@bootstrap`, `runner/levels`, `lib/logic/@check`, and all `15/15` hygiene guards).
+- **Upstream Magma V2.30-1 Bug Documented:** Live verification against `https://calculator.magma-maths.org/execute` (`Magma V2.30-1`) uncovered an internal package crash in `package/Module/ModRng/modblock.m` lines 16 and 70 (`SocleLayers` on every nonzero `ModRng`/`ModGrp`/`ModAlgBas` and `RadicalLayers` on every non-semisimple module calling `Image(f, x)` instead of `f(x)`), documented with a verbatim reproducer in `docs/bugreport/magma/modrng/radical-socle-layers-image-crash/`.
