@@ -484,6 +484,8 @@
 - `StlAscii` (con): [MESH_STL](../mesh-io/sig/MESH_STL.md#con-stlascii) (`mesh/io`)
 - `StlBinary` (con): [MESH_STL](../mesh-io/sig/MESH_STL.md#con-stlbinary) (`mesh/io`)
 - `stlPlot` (val): [STATS_PLOT](../stats-plot/sig/STATS_PLOT.md#val-stlplot) (`stats/plot`)
+- `STM` (sig): [`concurrent/stm`](../concurrent/stm/sig/STM.md)
+- `Stm` (str): [`concurrent/stm`](../concurrent/stm/str/Stm.md)
 - `stMagToFlam` (val): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#val-stmagtoflam) (`astro`)
 - `stmoc` (type): [ASTRO_MOC](../astro/sig/ASTRO_MOC.md#type-stmoc) (`astro`)
 - `stmocFromPairs` (val): [ASTRO_MOC](../astro/sig/ASTRO_MOC.md#val-stmocfrompairs) (`astro`)

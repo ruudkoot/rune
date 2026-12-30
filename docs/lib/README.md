@@ -146,6 +146,19 @@ Index: [aa-am](index/aa-am.md) [an-az](index/an-az.md) [ba-bk](index/ba-bk.md) [
 | [Resource Description Framework](rdf/README.md) `rdf` | Pure Standard ML '97 implementation of W3C RDF 1.1 and RDF 1.2 (Concepts, N-Triples, N-Quads, Turtle, TriG, RDF/XML, JSON-LD 1.1 &amp; Framing 1.1, RDFa 1.1 Core, RDFC-1.0 Dataset Canonicalization, RDF Patch 1.0, RDF/RDFS/D-Entailment &amp; OWL 2 RL reasoning, SHACL Core validation, and SPARQL 1.1/1.2 Query, Update, and JSON/XML/CSV/TSV Results) built over `lib/xml`, `lib/uri`, `lib/xdm`, `lib/xsd`, `lib/json`, `lib/regex`, `lib/digest`, and `lib/pretty`. |
 | [RDF HTTP Protocol](rdf-http/README.md) `rdf/http` | W3C SPARQL 1.1/1.2 Protocol client and `HttpRouter` server, Graph Store HTTP Protocol, allowlist-guarded JSON-LD remote `@context` loader, and federated SPARQL `SERVICE` executor over `lib/http` and `lib/rdf`. |
 
+## Concurrency
+
+| Library |  |
+| --- | --- |
+| [Locks and lines of waiting fibers](concurrent/lock/README.md) `concurrent/lock` | What the libraries for concurrency are written with: a lock of a few instructions that masks the interrupt while it is held (`Lock`), and the line of the fibers that wait for something such a lock guards (`Line`). |
+| [Channels](concurrent/channel/README.md) `concurrent/channel` | Channels between the fibers of a program: one on which two fibers meet (`Channel`), one with room for so many values (`Buffer`), one with all the room that is wanted (`Mailbox`), and the choice between several channels and times (`Event`). |
+| [Tasks](concurrent/task/README.md) `concurrent/task` | Work done in fibers of its own: fork and join, and loops divided into tasks (`Task`), and a value that is there later, for whoever waits for it (`Promise`). |
+| [Mutexes, conditions and cells](concurrent/sync/README.md) `concurrent/sync` | What fibers share something with, where a channel does not fit: a mutex that one of them holds at a time (`Mutex`), a condition at which they wait for what it guards to change (`Condition`), and a cell that is full or empty (`MVar`). |
+| [Scopes](concurrent/scope/README.md) `concurrent/scope` | Fibers that a part of a program begins and that are over when it is (`Scope`). `Scope.run` gives its function a scope to begin fibers in, and returns once they have ended. Where one raises an exception the others are cancelled, and it is raised where the scope was begun, as if the work had been done there. `Scope.runUntil` cancels what is not done by a time, and `Scope.first` what is not done once one of several has a value. |
+| [Actors](concurrent/actor/README.md) `concurrent/actor` | A fiber that others send messages to, and that does one after the other what they say (`Actor`). What it keeps is its own, so that no mutex guards it, and who wants an answer sends a function that is given it. |
+| [Poly/ML's threads](concurrent/polyml/README.md) `concurrent/polyml` | The structure `Thread` of Poly/ML, with its `Thread.Thread`, `Thread.Mutex` and `Thread.ConditionVar`, over Rune's fibers, and the `Universal` that a thread's own store is tagged with. It is for programs that were written for Poly/ML, HOL4's futures and its limits of time among them. |
+| [Transactions](concurrent/stm/README.md) `concurrent/stm` | Variables that fibers share, of which several are read and written as if in one step (`Stm`). Where a mutex guards what the program says it does, and two of them have to be taken in one order everywhere, a transaction names nothing but the variables that it uses, and two put one after the other in one function are one transaction again. It can wait for what it has read to change (`retry`), and take the first of two ways that can go on (`orElse`). |
+
 ## Networking and protocols
 
 | Library |  |

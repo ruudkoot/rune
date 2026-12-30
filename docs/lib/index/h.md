@@ -679,7 +679,7 @@
 - `hoBetaEtaToRocq` (val): [PROOF_EXPORT](../logic/sig/PROOF_EXPORT.md#val-hobetaetatorocq) (`logic`)
 - `Hochberg` (con): [HYPOTHESIS_TEST](../stats/sig/HYPOTHESIS_TEST.md#con-hochberg) (`stats`)
 - `hol` (val): [THEORIES](../logic/sig/THEORIES.md#val-hol) (`logic`)
-- `hold` (val): [TERMINAL_SESSION](../terminal/sig/TERMINAL_SESSION.md#val-hold) (`terminal`)
+- `hold` (val): [LINE](../concurrent/lock/sig/LINE.md#val-hold) (`concurrent/lock`), [TERMINAL_SESSION](../terminal/sig/TERMINAL_SESSION.md#val-hold) (`terminal`)
 - `holding` (val): [TERMINAL_SESSION](../terminal/sig/TERMINAL_SESSION.md#val-holding) (`terminal`)
 - `holds` (val): [PROP](../test/property/sig/PROP.md#val-holds) (`test/property`)
 - `holdsIf` (val): [PROP](../test/property/sig/PROP.md#val-holdsif) (`test/property`)

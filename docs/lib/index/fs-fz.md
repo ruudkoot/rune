@@ -20,6 +20,7 @@
 - `FTrue` (con): [FOL](../logic/sig/FOL.md#con-ftrue) (`logic`)
 - `ftruncate` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-ftruncate) (`language/lisp`), [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-ftruncate) (`basis`)
 - `FuchsianGroup` (val): [MAGMA_GRP_PSL2_SHIM](../compat/magma-arith/sig/MAGMA_GRP_PSL2_SHIM.md#val-fuchsiangroup) (`compat/magma/arith`)
+- `fulfil` (val): [PROMISE](../concurrent/task/sig/PROMISE.md#val-fulfil) (`concurrent/task`)
 - `Full` (con): [FFT_CONV](../fft/sig/FFT_CONV.md#con-full) (`fft`), [HS_PARSER](../language/haskell/sig/HS_PARSER.md#con-full) (`language/haskell`)
 - `Full` (exn): [LSP_REQUESTS](../lsp/sig/LSP_REQUESTS.md#exn-full) (`lsp`)
 - `full` (val): [ARRAY_SLICE](../basis/sig/ARRAY_SLICE.md#val-full) (`basis`), [MD_CONFIG](../markdown/sig/MD_CONFIG.md#val-full) (`markdown`), [MONO_ARRAY_SLICE](../basis/sig/MONO_ARRAY_SLICE.md#val-full) (`basis`), [MONO_VECTOR_SLICE](../basis/sig/MONO_VECTOR_SLICE.md#val-full) (`basis`), [SUBSTRING](../basis/sig/SUBSTRING.md#val-full) (`basis`), [TENSOR](../tensor/sig/TENSOR.md#val-full) (`tensor`), [VECTOR_SLICE](../basis/sig/VECTOR_SLICE.md#val-full) (`basis`)
