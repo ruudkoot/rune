@@ -34,13 +34,16 @@ fun reads 0 = Atomic.set (over, true)
       end
 (* some of n numbers, which takes a while *)
 fun sum (n, i, s) = if i >= n then s else sum (n, i + 1, (s * 3 + i) mod 1000003)
-(* arrays, each held for a third of the time *)
+(* arrays, each held for a tenth of the time between two. The rest has to be
+   long: where it was some 60 microseconds of compiled code the collections of
+   the two fell in step, and the one that reads was refused thousands of times
+   on end *)
 fun makes () =
   if Atomic.get over then ()
   else
     ((let val a = Word8Array.array (long, 0w1)
       in if Word8Array.sub (a, sum (20000, 0, 0)) <> 0w1 then add wrong else () end) handle Size => ();
-     if sum (40000, 0, 0) < 0 then add wrong else ();
+     if sum (200000, 0, 0) < 0 then add wrong else ();
      makes ())
 val () = ignore (Fiber.spawn makes)
 val () = reads 40
