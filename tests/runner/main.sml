@@ -173,9 +173,9 @@ struct
           about 700 to 900 s of CPU: nightly, since what they answer is the
           walk's byte for byte (the testing-time roadmap's E6), and the walk
           is make check's, in parts (lspOracle below) *)
-       target ("test-lsp-oracle-focus", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+       target ("test-lsp-oracle-focus", 3600, {cpus = 1, memory = 4500, pools = [], after = [], tags = ["nightly", "campaign-only"],
                                               components = ["lsp"]}),
-       target ("test-lsp-oracle-store", 3600, {cpus = 1, memory = 2000, pools = [], after = [], tags = ["nightly", "campaign-only"],
+       target ("test-lsp-oracle-store", 3600, {cpus = 1, memory = 4500, pools = [], after = [], tags = ["nightly", "campaign-only"],
                                               components = ["lsp"]}),
        (* the scale target (D28): what the load cannot move in make check,
           its times in the tag measure; it and the oracle's nightly run each
@@ -222,7 +222,8 @@ struct
      CPU and the longest job of make check (the testing-time roadmap's E1).
      A part is two scenarios, six checks or so, each a fresh analysis of the
      whole build (20 to 30 s), and with its first analysis and the kept
-     checks before it, 120 to 210 s. Its records are the run's
+     checks before it, 80 to 210 s. Its heap grows to the 4 GB it may have,
+     and the program to 4.5 GB. Its records are the run's
      lsp-oracle/walk-FROM.jsonl *)
   val walkParts =
     [("cold", "placed,walked,cutoff"),
@@ -249,7 +250,7 @@ struct
                            ^ " --out \"$RUNE_TEST_RUN\"/lsp-oracle/walk-" ^ from ^ ".jsonl"
                            ^ " --from " ^ from ^ (case until of SOME (next, _) => " --until " ^ next | NONE => "")
                            ^ " --require " ^ required],
-       env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 3200, pools = [],
+       env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 4500, pools = [],
        exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
   val lspOracle =
     Test.tag "check"
