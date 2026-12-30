@@ -2,10 +2,11 @@
 
 <!-- Area: Mathematics -->
 
-Central simple, cyclic, and quaternion algebras over number fields in pure
-Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`,
-`lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/linalg`,
-`lib/math/ncalg`, and `lib/math/nf`.
+Central simple, cyclic, and quaternion algebras over `Q`, number fields, and
+rational function fields in pure Standard ML '97 over Rune's GMP-backed
+`IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, `lib/math/nt`,
+`lib/math/poly`, `lib/math/linalg`, `lib/math/ncalg`, `lib/math/nf`, and
+`lib/math/funfield`.
 
 Finite-dimensional associative algebras over `Q`, `F_p`, and arbitrary runtime
 `RingCtx.field_ctx` (`AssocAlg`) live in `lib/math/ncalg` with zero `lib/math/nf`
@@ -32,13 +33,28 @@ division and isomorphism testing into `AssocAlg.isDivisionWithHook` and
   (`latHnf`, `latAdd`, `latInter`, `latMul`, `latContains`, `latElement`,
   `latIndex`, `latSubset`, `latLeftTransporter`, `latRightTransporter`), and
   the pure relative-quaternion hook `relQuatHook` for `AssocAlg`.
+- `QuatAlg` (`QUAT_ALG`): Dedicated Magma V2.30 H95 quaternion algebras over
+  `Q` (`quat_q`), number fields `K` (`quat_nf`), and rational function fields
+  `K(t)` / `F_q(t)` (`quat_fun`, supporting both standard Hilbert symbols
+  `(a, b)_K` in char <> 2 and Artin-Schreier `[a, b)_K` in char = 2): local
+  Hilbert and Schmid-Witt symbols, exact `ramifiedPlaces*`, reduced
+  discriminants, explicit `isMatrixRing*` splitting isomorphisms, `normSpace*`
+  and `normConic*`, maximal and Eichler orders (`maximalOrder*`, `eichlerOrder*`,
+  `pMaximalOrder*`, `isMaximalOrder*`, `isEichlerOrder*`, `orderIntersection*`)
+  backed by row-HNF over `Z` and `K[t]` and `ModDed` pseudomatrices over `O_K`,
+  full fractional ideal arithmetic (`leftOrder*`, `rightOrder*`, `idealNorm*`,
+  `conjugateIdeal*`, `idealMul*`, `idealColonLeft*`, `idealColonRight*`,
+  `connectingIdeal*`), and definite Kirschmer-Voight `p`-neighbor ideal class
+  enumeration certified against the exact Eichler mass formula (`eichlerMass*`,
+  `unitGroupQ`, `unitGroupNormOneNf`, `unitIndexNf`, `pNeighbors*`,
+  `leftIdealClasses*`, `classNumber*`, `isIsomorphicIdeal*`, `gramMatrixQ`,
+  `representationNumbersQ`, `thetaSeriesQ`).
 
 ## Quick start
 
-    (* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/ncalg --library math/nf --library math/csa` *)
-    val qField = Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt 0, IntInf.fromInt 1]),
-                          prec = 64, partialMaxOrder = false}
-    val m1 = Nf.eltSub (qField, Nf.zero qField, Nf.one qField)
-    val quat = CsAlg.initQuaternion {center = qField, a = m1, b = m1, maxOrder = true}
-    val d = CsAlg.disc quat        (* ~64 *)
-    val idx = CsAlg.index (quat, NONE)  (* 2 *)
+    (* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/ncalg --library math/nf --library math/funfield --library math/csa` *)
+    val b2 = QuatAlg.fromDiscQ ([IntInf.fromInt 2], true)
+    val oMax = QuatAlg.maximalOrderQ b2
+    val h = QuatAlg.classNumberQ oMax       (* 1 *)
+    val u = QuatAlg.unitGroupOrderQ oMax    (* 24 *)
+    val m = QuatAlg.eichlerMassQ oMax       (* 1/12 *)
