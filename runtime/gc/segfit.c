@@ -210,7 +210,7 @@ void segfit_sweep(VM *vm, int counted) {
         size_t free0 = vm->gc.sf_nfree, used = 0;
         for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); ) {
             char *block = (char *)c + (b << SF_BLOCK_SHIFT);
-            size_t m = !blocks[b].cls ? 0 : counted ? blocks[b].marked : marked(c, b);
+            size_t m = !blocks[b].cls ? 0 : counted == SWEEP_COUNTED ? blocks[b].marked : marked(c, b);
             blocks[b].marked = 0;
             if (!m) {
                 blocks[b].cls = 0;

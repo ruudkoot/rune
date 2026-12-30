@@ -148,6 +148,7 @@ typedef struct Worker {
     size_t nhanded, handed_cap;
     FiberList named;
     Walker *walks;
+    struct Marker *marks;    /* what it marks for a cycle with (gc/beside.c) */
     int collects;            /* it takes part in a collection (gc/collectors.h): as the one that began it, or let in */
 } Worker;
 enum { COLLECTS_NOT, COLLECTS_FIRST, COLLECTS_TOO };
@@ -375,6 +376,7 @@ enum {
     AT_COPIED,   /* a collector has copied an object, and has not said where */
     AT_MARKS,    /* it has found an old one without a mark, and has not set it */
     AT_STEPS,    /* it is between two steps of gc/together.h */
+    AT_PARTS,    /* one that marks for a cycle (gc/beside.c) goes on to an object, or to a part of one */
     AT__PLACES
 };
 #ifdef RUNE_PLACES

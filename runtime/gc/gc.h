@@ -528,7 +528,10 @@ char *segfit_cells(char *block, uint32_t size, uint32_t *cells);
 Obj *segfit_bump(VM *vm, size_t size);        /* an object read from an image, in blocks of no class */
 void segfit_adopted(VM *vm);
 void segfit_full_begin(VM *vm);
-void segfit_sweep(VM *vm, int counted);   /* counted: each block's objects are its count of a cycle's marks, not its bits counted */
+/* after a full collection, or a cycle, whose marks are the bits by now: each block's objects are the count of
+   those that it has, or, of several workers, its bits counted again */
+enum { SWEEP_FULL, SWEEP_COUNTED, SWEEP_CYCLE };
+void segfit_sweep(VM *vm, int counted);
 /* compact.c: the mark-compact old space (--old-space compact), placed by
    mark_place and slid down by every full collection after its marking */
 void compact_old(VM *vm);
@@ -546,14 +549,20 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
     c->marked += size;
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.cycle_boxes += size;
 }
-/* the same of a copy that one of several collectors placed in a block of its own, which counts it with the others there (collectors.h) */
-static inline void cycle_blackens(Chunk *c, size_t off) {
-    chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63);
-    chunk_sfblocks(c)[off >> SF_BLOCK_SHIFT].marked++;
-}
+/* the same of a copy that one of several collectors placed in a block of its own, whose bytes it counts with the others there
+   (collectors.h). The marks of a block are counted at the cycle's end (SWEEP_CYCLE) and not as they are made: the numbers of ten
+   blocks share a line of the processor's cache, and blocks side by side are of several collectors */
+static inline void cycle_blackens(Chunk *c, size_t off) { chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63); }
 void cycle_hears(VM *vm);        /* before a minor collection copies: what the workers' logs hold, marked where a cycle marks */
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
 void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before the nursery's (heap.c) */
+/* beside.c, of several workers: whether a cycle has anything left to scan; and in the stop, all of that marked by whoever
+   waits for its end, with the one that stopped the world */
+int cycle_gray(const VM *vm);
+void cycle_rest(VM *vm);
+#ifdef RUNE_PLACES
+const Obj *cycle_at(const VM *vm);   /* what one that marks is at, at AT_MARKS, for a test */
+#endif
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
 /* minor_many.c: the part of a minor collection that several workers may do,
    in a program that has them; 0: nothing is done, and it is minor.c's. And

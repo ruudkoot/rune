@@ -1675,6 +1675,17 @@ One worker that marks in a stop keeps the others waiting longer than a full
 collection that all of them make. So a cycle begins only under
 `--gc-stress-cycles`, until there is a marker beside the program.
 
+Where a cycle has to end at once, since the heap has reached its size or the
+program asks for a full collection, those who wait for the stop's end mark what
+it has left with the one that began it (`runtime/gc/beside.c`). What is still to
+be scanned lies in one pool, under the heap's lock. Each takes 256 objects of
+it, scans them and what they lead to, a long one in parts of 512 fields, and
+gives the older half of what it has back once that is more than 1,024; it is
+done when the pool is empty and nobody has anything in hand. A mark is set as in
+a full collection by several, by an atomic or and by who is first. A fiber whose
+name one comes to is named to the one that stopped the world, which walks its
+stack once the pool is empty, and then they go on.
+
 ### In C
 
 A stop does not wait for a worker that is *in C* (D14 of the

@@ -4167,7 +4167,11 @@ after. It fails where nobody helped. `segregated` and `no-memory-segregated`
 are the same in the old space of `--gc low-pause`. In `cycle` two workers store
 over the only pointers to 600 old objects, one of them more often than its log
 has room for, after a cycle has begun and before it has come to any of them; as
-it ends each must have its mark. In `asked` one sleeps for want of work, is
+it ends each must have its mark; the next cycle must not hear of them again.
+Then a full collection is asked for while a cycle marks: who stopped the world
+has all that is left, and must give some of it to those who wait, two find one
+object before either has set its mark, and what they counted is held to what
+one finds alone right after. In `asked` one sleeps for want of work, is
 woken for a collection and sleeps on, then is asked and sent something at
 once, which must end its sleep, and is asked just before it sleeps; in `early` a program that has spawned nothing
 begins the others' threads, once.

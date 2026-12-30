@@ -53,7 +53,8 @@
    the snapshot, and after the copying nobody could say which it was. A slice
    is then marked in the stop of each minor collection, by one worker, and only
    under --gc-stress-cycles; without it --gc low-pause makes full collections,
-   by all of them together (mark_many.c), which takes less of their time. */
+   by all of them together (mark_many.c), which takes less of their time. Where
+   the cycle has to end, all of them mark what it has left (beside.c). */
 #include "gc/gc.h"
 #include "world.h"
 #include "sys/sys.h"
@@ -244,7 +245,7 @@ void cycle_hears(VM *vm) {
     logs_empty(vm);
     if (vm->shared->sched.used) (void)gc_fibers_scan(vm, shade_value, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
 }
-static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part; }
+static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part || vm->gc.ngray_parts; }
 
 /* the bytes the program has allocated since it began, the boxes among them */
 static uint64_t allocated_ever(const VM *vm) { Totals made = vm_totals(vm); return made.bytes + made.box_bytes; }
@@ -301,7 +302,7 @@ static void cycle_finish(VM *vm) {
         c->used = c->marked;
         c->marked = 0;
     }
-    segfit_sweep(vm, 1);
+    segfit_sweep(vm, worlds(vm) ? SWEEP_CYCLE : SWEEP_COUNTED);
     size_t closed = 0;
     for (Chunk *c = vm->gc.first; c; c = c->next) closed += c->used;
     vm->gc.closed = closed;
@@ -445,7 +446,8 @@ int cycle_complete(VM *vm) {
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
     size_t marked0 = vm->gc.cycle_marked;
-    while (gray_left(vm)) mark_some(vm, SIZE_MAX, SIZE_MAX);
+    if (!worlds(vm)) while (gray_left(vm)) mark_some(vm, SIZE_MAX, SIZE_MAX);
+    else while (gray_left(vm)) { cycle_rest(vm); cycle_hears(vm); }   /* (the fibers that were reached have been named) */
     vm->gc.to_used = vm->gc.cycle_marked - marked0;
     cycle_finish(vm);
     int64_t pause = sys_clock_ns() - m.t0;

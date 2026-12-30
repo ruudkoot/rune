@@ -260,7 +260,9 @@ keep these invariants:
   and of the whole heap (`runtime/gc/mark_many.c`): a walk over frames, cards or fields is
   written once, in `runtime/gc/minor_body.h`, for the first and for `minor.c`, the
   one worker's, and what `mark.c` does to an object `mark_many.c` does too, so
-  that a rule of the one is changed in both; what one collector writes and another reads meanwhile goes
+  that a rule of the one is changed in both; what a cycle has left where it has
+  to end is marked by several in `runtime/gc/beside.c`, whose marks are those of
+  `cycle.c`; what one collector writes and another reads meanwhile goes
   through the calls of `runtime/gc/together.h`, which GenMC checks as they
   stand; and a change to any of these runs `concurrency/directed/collectors/*`,
   the mutants `young-*` and `mark-*` and, with GenMC at hand, `concurrency/queues/genmc`.

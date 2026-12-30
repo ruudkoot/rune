@@ -16,7 +16,8 @@
      collectors_test full-helper     the same of a collection of the whole heap
      collectors_test full-stopper
      collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
-     collectors_test cycle           what the logs of two workers hold is marked by a cycle
+     collectors_test cycle           what the logs of two workers hold is marked by a cycle, and what
+                                     one has left where it has to end, by all (gc/beside.c)
 
      collectors_test asked           one that sleeps for want of work is woken for a large collection, and sleeps on
      collectors_test early           the threads of a program that has spawned nothing yet
@@ -42,7 +43,8 @@ static int fails;
 static SysLock *lock;
 static SysCond *changed;
 #define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
-enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER, ASKED, ASKED_TOO, ASKED_SOON };
+enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER, ASKED, ASKED_TOO, ASKED_SOON,
+       CYCLE_REST };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
@@ -115,6 +117,15 @@ static void full_at(VM *vm, int me, int place) {
         break;
     }
 }
+static void cycle_at_any(VM *vm, int me, int place) {
+    int n;
+    if (now.number != CYCLE_REST) return;
+    if (place == AT_PARTS) {   /* who stopped the world has all there is, and waits until another has some of it */
+        NOTE(n = ++now.came[me][place]);
+        if (me == 0 && n == 100) UNTIL(came(AT_PARTS) >= 2);
+    }
+    if (place == AT_MARKS && cycle_at(vm) == now.object) { NOTE(now.found++); UNTIL(now.found >= 2); }
+}
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
 void parking_at(void) { }
 void world_at(VM *vm, int place) {
@@ -129,6 +140,7 @@ void world_at(VM *vm, int place) {
     }
     if (place < AT_JOINED || !now.number) return;
     int me = vm->own->number, first, n;
+    if (now.number >= CYCLE_REST) { cycle_at_any(vm, me, place); return; }
     NOTE(n = ++now.came[me][place]; first = place == AT_COPIED && came(AT_COPIED) == 1);
     if (now.number >= FULL_OLD) { full_at(vm, me, place); return; }
     if (now.number == A_GIFT) {
@@ -378,7 +390,6 @@ static void cheaper(VM *vm) {
     collectors_are(vm->shared->world->collectors, 0, 0);
 }
 
-/* Every part of a large object has young objects of its own, so that each of the three copies. */
 /* A cycle of the low-pause collector, whose snapshot has 600 old objects that
    the program reaches by two arrays alone. Before anything but the arrays has
    its mark two workers write over every field of theirs, one of them more often
@@ -418,6 +429,67 @@ static void a_cycle(VM *vm) {
     world_go(vm);
     vm_handle_free(vm, one);
     vm_handle_free(vm, two);
+}
+
+/* A cycle begun in a stop, and ended by those that follow, `stops` of them at
+   the most; and then what it has counted is what a collection of the whole heap
+   by one finds. */
+static void cycle_begins(VM *vm, int number) {
+    begins(number);
+    vm->gc.stress_cycles = 1;
+    world_stopped(vm);
+    stresses(vm, 1);
+    collect_minor(vm);
+    if (!vm->gc.marking || !cycle_gray(vm)) fail("no cycle has begun");
+    world_go(vm);
+}
+static void counted_right(VM *vm) {
+    size_t bytes = vm->gc.closed + vm->gc.los_bytes;
+    NOTE(now.number = NOTHING);
+    stresses(vm, 0);
+    collectors_are(vm->shared->world->collectors, 0, (size_t)1 << 30);
+    (void)collects_all(NOTHING);
+    collectors_are(vm->shared->world->collectors, 0, 0);
+    if (bytes != vm->gc.closed + vm->gc.los_bytes) fail("the bytes that live are others where a cycle counts them");
+}
+static void cycle_ends(VM *vm, int stops) {
+    uint64_t before = vm->gc.cycles;
+    for (int i = 0; i < stops && vm->gc.cycles == before; i++) {
+        world_stopped(vm);   /* (which collects as well, under --gc-stress) */
+        if (vm->gc.cycles == before) collect_minor(vm);
+        world_go(vm);
+    }
+    if (vm->gc.cycles == before) fail("a cycle does not end");
+    counted_right(vm);
+}
+/* After a_cycle: what its logs named is free by now, and the next cycle hears nothing of it */
+static void another_cycle(VM *vm) {
+    (void)collects_all(NOTHING);
+    size_t h = of_pairs(vm, 500, 0);
+    collects(NOTHING);
+    cycle_begins(vm, NOTHING);
+    cycle_ends(vm, 10000);
+    vm_handle_free(vm, h);
+}
+/* The program asks for a full collection while a cycle marks: all that is left
+   is marked in that stop, by those who wait for its end too, two of whom find
+   one object before either has set its mark. */
+static void rest_of_cycle(VM *vm) {
+    enum { LEAD = 6000 };
+    size_t h = of_pairs(vm, LEAD, 0);
+    Value x = mk_ptr(pair(vm, mk_int(41), mk_int(42)));
+    for (uint32_t i = 0; i < LEAD; i++) obj_set_field(vm, val_ptr(obj_field(val_ptr(vm_handle_get(vm, h)), i)), 1, x);
+    collects(NOTHING);
+    now.object = val_ptr(obj_field(val_ptr(obj_field(val_ptr(vm_handle_get(vm, h)), 0)), 1));
+    cycle_begins(vm, CYCLE_REST);
+    uint64_t before = vm->gc.cycles;
+    world_stopped(vm);
+    if (!cycle_complete(vm) || vm->gc.marking || vm->gc.cycles != before + 1) fail("a cycle does not end where it has to");
+    world_go(vm);
+    if (came(AT_PARTS) < 2) fail("nobody helps to mark what a cycle has left");
+    if (now.found < 2) fail("one object was not found by two");
+    counted_right(vm);
+    vm_handle_free(vm, h);
 }
 
 /* Old pairs with a free cell beside each, and as many young ones: what a
@@ -591,7 +663,7 @@ int main(int argc, char **argv) {
     }
     for (int i = 1; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
-    if (cycle) a_cycle(vm);
+    if (cycle) { a_cycle(vm); another_cycle(vm); rest_of_cycle(vm); }
     else if (argc > 1) {
         int whole = strncmp(argv[1], "full-", 5) == 0;
         no_room(vm, strcmp(argv[1] + (whole ? 5 : 0), "helper") == 0 ? whole ? FULL_HELPER : HELPER : whole ? FULL_STOPPER : STOPPER);

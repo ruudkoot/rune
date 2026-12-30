@@ -90,6 +90,12 @@ void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
 
 static void reached(VM *vm, Fiber *f) {
     Fibers *s = &vm->shared->sched;
+#if RUNE_WORKERS
+    if (vm->walker && vm->gc.marking) {   /* (beside.c: its stack is taken by the one that stopped the world, cycle_hears) */
+        if (f->epoch != s->epoch) fiber_list(vm, &vm->own->named, f);
+        return;
+    }
+#endif
     if (vm->walker) { mark_many_fiber(vm, f); return; }
     if (f->epoch == s->epoch) return;
     f->epoch = s->epoch;

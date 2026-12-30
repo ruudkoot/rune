@@ -218,6 +218,9 @@ void heap_chunks_release(VM *vm) {
     vm->gc.gray = NULL;
     vm->gc.gray_part = NULL;
     vm->gc.ngray = vm->gc.gray_cap = 0;
+    free(vm->gc.gray_parts);
+    vm->gc.gray_parts = NULL;
+    vm->gc.ngray_parts = vm->gc.gray_parts_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
     gc_seen_free(vm->seen);   /* the stack's summary (copy.c; the first fiber's: fibers_release) */

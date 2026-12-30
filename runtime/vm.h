@@ -308,6 +308,7 @@ typedef struct GcCounts {
    a list of chunks of 2 MiB, the one alloc fills last; its size is what a
    semispace was, the bytes of objects it may hold before it is collected,
    and collected into a list of its own (runtime/gc/copy.c). */
+typedef struct GrayPart { Obj *of; uint64_t at, end; } GrayPart;   /* the fields [at, end) of an object, which are to be scanned */
 typedef struct GcState {
     Chunk *first, *last; /* the heap's chunks, in the order they were filled; last is alloc's */
     size_t closed;       /* the bytes of objects in every chunk but last */
@@ -372,6 +373,11 @@ typedef struct GcState {
     int cycle_cafs;        /* the cycle keeps its globals by the CAF tables (runtime/gc/caf.c, caf_cycle_begin) */
     Obj **gray;
     size_t ngray, gray_cap;
+    /* the same of long objects of which a part is scanned, where several workers mark (runtime/gc/beside.c): both the pool
+       from which they take, under the heap's lock; and how many mark */
+    GrayPart *gray_parts;
+    size_t ngray_parts, gray_parts_cap;
+    int nbeside;
     size_t cycle_marked, cycle_work, cycle_boxes;
     double cycle_rate;     /* the bytes a slice marks for every byte allocated since the last (cycle.c) */
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */
