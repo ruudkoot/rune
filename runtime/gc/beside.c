@@ -5,7 +5,8 @@
    collection; between two stops the workers mark what it has found, in parts.
 
    THE POOL. What is still to be scanned is in GcState.gray, with the rest of
-   long objects in gray_parts, under the heap's lock. A worker that marks takes
+   long objects in gray_parts and the fibers whose stacks are to be walked in
+   gray_fibers, under the heap's lock. A worker that marks takes
    the last few of them, keeps what they reach for itself, gives the older half
    of it back where it has much or the pool has nothing, and all that it has
    left when it leaves off: after its part, when nothing is left, or when a stop
@@ -37,15 +38,15 @@
 
    The marks are gc/together.h's, a test and then an atomic or; a large object
    and, with the tables of caf.c, a function's group and a global are who
-   claims them. The stack of a fiber that a marker reaches is not walked here:
-   the fiber may be running by then. It is named to the next stop as those are
-   that a worker wakes (Worker.named; fibers.c), unless whoever runs it before
-   has it in his log; and in a stop to the one that stopped the world, who takes
-   it once the pool is empty, and then there may be more to do. */
+   claims them. A fiber whose name a marker comes to is the next that it takes
+   (Worker.named): it claims the stack, and leaves it where another marker has
+   it, or the worker that ran it since (fibers.c). Those that a worker names as
+   it wakes them go to the pool in the next stop. */
 #include "gc/collectors.h"
 
 #ifdef COLLECT_MANY
 #define TAKES 256              /* so many objects are taken from the pool at a time */
+#define TAKES_FIBERS 16        /* or so many fibers */
 #define KEEPS 1024             /* a worker that has more to scan gives half of it back; and any that has two, where the pool is empty */
 #define FIELDS_AT_ONCE 512
 #define FIELD_WORK 8           /* cycle.c's: the work of a field, and of an object marked, in bytes of a field */
@@ -57,6 +58,7 @@ struct Marker {
     size_t n, oldest, cap;
     GrayPart part;             /* the rest of a long object; .of NULL: none */
     size_t marked, boxes;      /* since it took from the pool: GcState's cycle_marked and cycle_boxes */
+    size_t stacks;             /* and the bytes of the stacks that it walked, which are its work as well */
     uint64_t objects;
     Tally tallies[TALLIES];    /* bytes marked in a chunk that Chunk.marked has not yet */
 #ifdef RUNE_PLACES
@@ -81,7 +83,8 @@ static void grows(VM *vm, Obj ***of, size_t *cap) {
 /* ---- the pool ---- */
 
 int cycle_gray(const VM *vm) {
-    return __atomic_load_n(&vm->gc.ngray, __ATOMIC_RELAXED) || __atomic_load_n(&vm->gc.ngray_parts, __ATOMIC_RELAXED);
+    return __atomic_load_n(&vm->gc.ngray, __ATOMIC_RELAXED) || __atomic_load_n(&vm->gc.ngray_parts, __ATOMIC_RELAXED)
+        || __atomic_load_n(&vm->gc.ngray_fibers, __ATOMIC_RELAXED);
 }
 /* n objects put there, and p, where it is one, with the heap's lock. 0: there is no room, and none to be had */
 static int gives(VM *vm, Obj *const *of, size_t n, const GrayPart *p) {
@@ -109,6 +112,30 @@ static int gives(VM *vm, Obj *const *of, size_t n, const GrayPart *p) {
     __atomic_store_n(&g->ngray, g->ngray + n, __ATOMIC_RELAXED);
     return 1;
 }
+/* the same of the fibers of a list, which is empty then */
+static int gives_fibers(VM *vm, FiberList *l) {
+    GcState *g = &vm->gc;
+    if (!l->n) return 1;
+    if (g->ngray_fibers + l->n > g->gray_fibers_cap) {
+        size_t cap = g->gray_fibers_cap ? 2 * g->gray_fibers_cap : 64;
+        while (cap < g->ngray_fibers + l->n) cap *= 2;
+        Fiber **m = realloc(g->gray_fibers, cap * sizeof *m);
+        if (!m) return 0;
+        g->gray_fibers = m;
+        g->gray_fibers_cap = cap;
+    }
+    memcpy(g->gray_fibers + g->ngray_fibers, l->of, l->n * sizeof *l->of);
+    __atomic_store_n(&g->ngray_fibers, g->ngray_fibers + l->n, __ATOMIC_RELAXED);
+    l->n = 0;
+    return 1;
+}
+void cycle_fibers(VM *vm) {
+    world_heap_take(vm);
+    int room = 1;
+    FOR_WORKERS(vm, k) room = room && gives_fibers(vm, &k->own->named);
+    world_heap_give(vm);
+    if (!room) vm_no_memory(vm, NULL);
+}
 static void gives_older(VM *vm, struct Marker *m) {
     size_t n = (m->n - m->oldest) / 2;
     world_heap_take(vm);
@@ -123,6 +150,14 @@ static int takes(VM *vm, struct Marker *m) {
     if (g->ngray_parts) {
         m->part = g->gray_parts[g->ngray_parts - 1];
         __atomic_store_n(&g->ngray_parts, g->ngray_parts - 1, __ATOMIC_RELAXED);
+        return 1;
+    }
+    if (g->ngray_fibers) {
+        FiberList *l = &vm->own->named;
+        while (g->ngray_fibers && l->n < TAKES_FIBERS) {
+            fiber_list(vm, l, g->gray_fibers[g->ngray_fibers - 1]);
+            __atomic_store_n(&g->ngray_fibers, g->ngray_fibers - 1, __ATOMIC_RELAXED);
+        }
         return 1;
     }
     size_t n = g->ngray < TAKES ? g->ngray : TAKES;
@@ -181,6 +216,7 @@ static inline void found(VM *vm, struct Marker *m, Value v) {
     m->gray[m->n++] = o;
 }
 static void found_at(VM *vm, Value *v) { found(vm, vm->own->marks, SLOT_READ(v)); }
+static void found_code(VM *vm, Value word) { caf_word(vm, word, found_at); }
 
 /* An object taken: how many of its fields hold values. Of one whose code may
    run the function's table is taken, and of one that names a fiber, that fiber
@@ -248,16 +284,17 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
     GcState *g = &vm->gc;
     if (!cycle_gray(vm)) return 0;
     struct Marker *m = marker(vm);
+    FiberList *fibers = &vm->own->named;
     const int cafs = g->cycle_cafs, in_stop = vm->own->collects != COLLECTS_NOT;
     size_t work = 0;
     world_heap_take(vm);
-    int any = g->nbeside < vm->shared->world->collectors->most && takes(vm, m);
+    int any = g->nbeside < vm->shared->world->collectors->most && (fibers->n || takes(vm, m));
     __atomic_store_n(&g->nbeside, g->nbeside + any, __ATOMIC_RELAXED);
     world_heap_give(vm);
     if (!any) return 0;
     vm->walker = vm->own->walks;
-    while (m->marked < want && work < most && (in_stop || !(vm_asked(vm) & INTERRUPT_STOP))) {
-        if (m->n == m->oldest && !m->part.of) {
+    while (m->marked + m->stacks < want && work < most && (in_stop || !(vm_asked(vm) & INTERRUPT_STOP))) {
+        if (m->n == m->oldest && !m->part.of && !fibers->n) {
             world_heap_take(vm);
             any = takes(vm, m);
             world_heap_give(vm);
@@ -265,6 +302,12 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
         }
         AT(vm, AT_PARTS);
         uint64_t objects = m->objects;
+        if (fibers->n) {
+            const size_t slots = gc_fiber_walked(vm, fibers->of[--fibers->n], found_at, found_code);
+            if (slots) m->stacks += slots * sizeof(Value) + sizeof(Fiber);
+            work += slots * FIELD_WORK + (size_t)(m->objects - objects + 1) * OBJECT_WORK;
+            continue;
+        }
         GrayPart p = m->part;
         if (p.of) m->part.of = NULL;
         else {
@@ -283,7 +326,7 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
     vm->walker = NULL;
     for (int i = 0; i < TALLIES; i++) tally_told(&m->tallies[i], NULL);
     world_heap_take(vm);
-    int room = gives(vm, m->gray + m->oldest, m->n - m->oldest, &m->part);
+    int room = gives(vm, m->gray + m->oldest, m->n - m->oldest, &m->part) && gives_fibers(vm, fibers);
     __atomic_store_n(&g->nbeside, g->nbeside - 1, __ATOMIC_RELAXED);
     g->cycle_marked += m->marked;
     g->cycle_boxes += m->boxes;
@@ -292,7 +335,7 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
     if (!room) vm_no_memory(vm, NULL);
     m->n = m->oldest = 0;
     m->part.of = NULL;
-    m->marked = m->boxes = 0;
+    m->marked = m->boxes = m->stacks = 0;
     m->objects = 0;
     return work;
 }
@@ -301,7 +344,7 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
    come inside once the stop is over (world_rests) */
 void cycle_wakes(VM *vm) {
     if (vm->gc.marking) gives_part(vm);
-    size_t packets = vm->gc.marking ? vm->gc.ngray_parts + (vm->gc.ngray + TAKES - 1) / TAKES : 0;
+    size_t packets = vm->gc.marking ? vm->gc.ngray_parts + (vm->gc.ngray_fibers + TAKES_FIBERS - 1) / TAKES_FIBERS + (vm->gc.ngray + TAKES - 1) / TAKES : 0;
     world_marks(vm, packets > WORKERS_MOST ? WORKERS_MOST : (int)packets);
 }
 
@@ -339,7 +382,8 @@ void cycle_rest(VM *vm) {
     vm->own->collects = COLLECTS_NOT;
 }
 #else
-int cycle_gray(const VM *vm) { return vm->gc.ngray || vm->gc.ngray_parts; }
+int cycle_gray(const VM *vm) { return vm->gc.ngray || vm->gc.ngray_parts || vm->gc.ngray_fibers; }
+void cycle_fibers(VM *vm) { (void)vm; }
 size_t cycle_beside(VM *vm, size_t want, size_t most) { (void)vm; (void)want; (void)most; return 0; }
 void cycle_wakes(VM *vm) { (void)vm; }
 void cycle_rest(VM *vm) { (void)vm; }

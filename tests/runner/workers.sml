@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
-     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "swaps", "together", "arities"]
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -34,7 +34,7 @@ struct
      and files that are cut; and looks, in which a listener's queue is full, so
      that a connection waits: Windows keeps no such promise, it takes one more
      in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
   (* one that the thread sanitizer is not asked about: a fork takes it a second
      and more, and this one forks three hundred times *)
   val notUnderTsan = ["comers"]
@@ -152,7 +152,7 @@ struct
   (* the programs whose fibers are made, wait and end, or evaluate what others
      do, in a cycle of the low-pause collector that several workers mark: under
      both sanitizers, but for a fork under the thread one *)
-  val freed = ["forks", "forkers", "stacks", "slips", "parked", "claimed", "lent"]
+  val freed = ["forks", "forkers", "heirs", "stacks", "slips", "parked", "claimed", "lent"]
   val raced = ["forkers", "stacks", "slips", "parked", "claimed", "lent", "parks", "polled", "graph", "lazygraph", "held", "worlds"]
   fun waysOf (k, tier) =
     onEngine (fn tier => waysOf' (k, tier)) tier @ (if tier = "tsan" andalso List.exists (fn r => r = k) raced then [("cycles", cycles, 1)] else [])

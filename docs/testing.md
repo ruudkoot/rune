@@ -3808,7 +3808,7 @@ in one word, a copy that has its mark before anybody is told of it, a number
 that three claim, and a second round, which begins with what all have found in
 the first; and of a cycle's marking, the first word of a suspension that its
 evaluator updates or leaves as another reads it, with somebody who waits for it
-or nobody. `scenarios.tsv` lists the scenarios of all three, each with the
+or nobody, and the stack of a fiber that waits, which two come to walk and its worker is to run on. `scenarios.tsv` lists the scenarios of all three, each with the
 number of executions, which tells one that has lost a step. What a relaxed
 store in the wrong place does is seen here and by no run on x86. The capability
 is `genmc`: GenMC 0.20.0, built from its source with an LLVM of versions 15 to
@@ -4124,7 +4124,7 @@ are cheap and see most:
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
 | 7 | `concurrency/jit/N/*`, `concurrency/jitheap/4/*` | the first tier's programs compiled by the JIT, on 2, 4 and 8 workers: as it is where nobody says, all from the start by both tiers, by tier 1, with code taken away all the while (`--jit-stress`), with a region of code mapped once, and leaving for the interpreter at every fifth place; and with the heap checked | profile `vm`, nightly, and a change to `runtime/register/jit*` |
 | 8 | `concurrency/native/N/*`, `concurrency/nativeheap/4/*` | the same in native code made ahead of time, on 2 and 4 workers | profile `vm`, nightly, and a change to `runtime/register/jit/aot.c` or `lib/native` |
-| 9 | `concurrency/asan/*` | seven programs that make, park and end fibers, on 4 workers of `bin/runevm-asan`, interpreted and compiled by tier 2, under cycles of the low-pause collector: whether a fiber or its stack is read after it is freed | profile `vm`, nightly |
+| 9 | `concurrency/asan/*` | eight programs that make, park and end fibers, on 4 workers of `bin/runevm-asan`, interpreted and compiled by tier 2, under cycles of the low-pause collector: whether a fiber or its stack is read after it is freed | profile `vm`, nightly |
 | 10 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
 
 `concurrency/slice/ENGINE` (`check`) is five of these programs once on 4 workers
@@ -4181,7 +4181,8 @@ must find in the pool, and here too both find one object at once. A suspension i
 updated between a marker's look at its header and that at its first field, and
 another is in the middle of its update all the while; and one that a fiber waits
 for, to which nothing else leads, is looked at as its evaluator asks whether
-anybody waits: the cycle has that fiber. In `asked` one sleeps for
+anybody waits: the cycle has that fiber. And a worker that is to run a
+fiber waits while a marker is at its stack. In `asked` one sleeps for
 want of work, is woken for a collection and sleeps on, then is asked and sent
 something at once, which must end its sleep, and is asked just before it sleeps;
 in `early` a program that has spawned nothing begins the others' threads, once.

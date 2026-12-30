@@ -1125,7 +1125,8 @@ several workers each has its own, and the collection goes through all),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
-`fiber_wait_unpark` writes there; and the summary of a stack
+`fiber_wait_unpark` writes there; that of several workers takes both beside the
+fibers that run ([A cycle among several](#a-cycle-among-several)); and the summary of a stack
 (*The roots*, above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the
@@ -1651,12 +1652,14 @@ the store. What a worker writes down for the cycle between two stops is:
   they name of the nursery is newer than the snapshot. A log that is full before
   the next stop is put by in the worker's own memory (`Worker.handed`); without
   a cycle it begins again.
-* **The stack of a fiber that it is to run** and that the cycle has not taken:
-  every slot goes into the log, as if the worker had stored over all of them, and
-  where the globals are kept by the CAF tables the number of each frame's
-  function, whose table is then taken whole. A fiber that is made ready is named
-  to the next stop besides (`Worker.named`), which takes the stack if the fiber
-  has not run by then. A cycle that ended before would find it neither parked
+* **The stack of a fiber that it is to run**, or that it is to write to, and
+  that nobody has walked for the cycle yet: every slot goes into the log, as if
+  the worker had stored over all of them, and where the globals are kept by the
+  CAF tables the number of each frame's function, whose table is then taken
+  whole.
+* **The name of a fiber that it makes ready** (`Worker.named`), or whose name it
+  writes over in a suspension. The next stop puts these with what is to be
+  marked. A cycle that ended before the fiber runs would find it neither parked
   nor marked.
 * **The code of a suspension that goes**, where the globals are kept by the CAF
   tables: the number of its function, which no pointer can be taken for. Such a
@@ -1670,15 +1673,16 @@ a collection need not follow a pointer that it takes a shortcut past.
 
 The marking is done between the stops (`runtime/gc/beside.c`). A cycle begins in
 the stop of a minor collection, which marks what the roots reach at once, and
-what is still to be scanned lies in one pool, under the heap's lock. A worker
-that marks takes 256 objects of it, scans them and what they lead to, gives the
-older half of what it has back once that is more than 1,024, and gives back all
-that is left when it leaves off, which it does as soon as a stop is asked for:
-it looks between two objects, and between two parts of a long one, of 512
-fields. So in every stop all that is left is in the pool, and that is how the
-end is found: no worker has to find out, while others run, whether all of them
-are done. The next stop reads the logs, marks what they name, and ends the cycle
-where nothing is left.
+what is still to be scanned lies in one pool, under the heap's lock, and so do
+the fibers whose stacks are to be walked. A worker that marks takes 256 objects
+of it, or 16 fibers, scans them and what they lead to, gives the older half of
+what it has back once that is more than 1,024, and gives back all that is left
+when it leaves off, which it does as soon as a stop is asked for: it looks
+between two objects, and between two parts of a long one, of 512 fields. So in
+every stop all that is left is in the pool, and that is how the end is found: no
+worker has to find out, while others run, whether all of them are done. The next
+stop reads the logs, marks what they name, and ends the cycle where nothing is
+left.
 
 Two kinds of worker mark:
 
@@ -1703,15 +1707,27 @@ field is his name all the same, and the marker takes it, since the evaluator may
 come by the scheduler's lock, with which it wakes him, only after the cycle's
 end. What is newer than the snapshot is young, and passed by, or was marked
 where it was placed. A mark is set as in a full collection by several, by an
-atomic or and by who is first. The stack of a fiber is not walked beside those
-that run, since the fiber may be one of them by then: a marker that comes to a
-fiber's name leaves it to the next stop, as the worker does that makes it ready.
+atomic or and by who is first.
+
+The stack of a fiber that does not run is as it was when the cycle began, and it
+is walked between the stops too, by whoever marks and comes to the fiber's name:
+a stop is not the longer for a hundred thousand fibers that wait. The begin's
+stop walks the stacks of the fibers that run, one for each worker, and only
+names those that are ready or wait for a time. A walk has to be over before the
+fiber runs or is given anything on its stack, so it is claimed, by a
+compare-and-swap of the number that says which cycle has the stack
+(`Fiber.epoch`): one more than the cycle's own while somebody walks it, and the
+cycle's own after. Who marks leaves a stack that another has claimed; the worker
+that is to run the fiber claims it as well, and puts it into its log, or waits
+for the one who walks it, which is as long as that stack takes. A walk is made
+in a VM of its own (`Worker.looks`), for the worker's may be in the middle of an
+instruction of its own fiber's, and it does not end where a stop is asked for,
+so that in a stop nobody is at one.
 
 Where a cycle has to end at once, since the heap has reached its size or the
 program asks for a full collection, those who wait for the stop's end mark what
 it has left with the one that began it, until the pool is empty and nobody has
-anything in hand. A fiber whose name one comes to then is named to the one that
-stopped the world, which walks its stack once the pool is empty, and they go on.
+anything in hand.
 
 A cycle begins only under `--gc-stress-cycles`, and there a stop marks a few
 objects as well, and a worker as few at a time, so that a cycle lies across many

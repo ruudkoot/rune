@@ -119,6 +119,14 @@ static inline void goes(Fiber *f, int state) {
     f->state = (uint8_t)state;
 #endif
 }
+/* one of a fiber's values that another gives it, which one that marks for a cycle may be reading (gc/fibers.c, walked) */
+static inline void value_put(Value *at, Value v) {
+#if defined(__GNUC__)
+    __atomic_store_n(at, v, __ATOMIC_RELEASE);
+#else
+    *at = v;
+#endif
+}
 static inline unsigned again_of(const Fiber *f) {
 #if defined(__GNUC__)
     return __atomic_load_n(&f->again, __ATOMIC_RELAXED);
@@ -204,7 +212,7 @@ static inline void ready_among(VM *vm, Fiber *f) {
     const Worker *own = vm->own;
     Sched *q = own->world->queues;
     if (own->retired) return;   /* (the program has ended, and it runs no more) */
-    if (vm->gc.marking && f->epoch != vm->shared->sched.epoch) gc_fiber_shade(vm, f);   /* (should it not run before the cycle that marks ends, which then finds it neither parked nor marked) */
+    if (vm->gc.marking && fiber_due(vm, f)) gc_fiber_later(vm, f);   /* (should it not run before the cycle that marks ends, which then finds it neither parked nor marked) */
     if (f->bound) ready_bound(vm, f);
     else if (own->lone) sched_inject(q, -1, &f->task);
     else if (own->hearing) sched_behind(q, own->number, &f->task); else sched_ready(q, own->number, &f->task);
@@ -319,6 +327,7 @@ static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
 static inline void fiber_on(VM *vm, Fiber *f) {
+    if (vm->own && vm->gc.marking && fiber_due(vm, f)) gc_fiber_shade(vm, f);   /* (its stack as it was when the cycle began: gc/cycle.c) */
     fiber_load(vm, f);
     goes(f, FIBER_RUNS);
     world_runs(vm, f);
@@ -334,7 +343,6 @@ static inline void fiber_on(VM *vm, Fiber *f) {
 #endif
     fiber_slice(vm);
     if (!vm->own) vm->shared->sched.polled = 0;
-    else if (vm->gc.marking && f->epoch != vm->shared->sched.epoch) gc_fiber_logged(vm, f);   /* (its stack as it was when the cycle began: gc/cycle.c) */
     if (vm_asked(vm) | fiber_pending(f)) polls_anew(vm);
     FIBER_COUNT(vm, switches, 1);
     EVENT(vm, EV_RUNS, f->serial, 0);
@@ -570,6 +578,7 @@ static void waits_for_time(VM *vm, int state, int64_t at) {
 }
 /* the time that f waits for has come, or is taken back */
 static void time_over(VM *vm, Fiber *f) {
+    if (cycle_marks(vm)) gc_fiber_shade(vm, f);
     time_off(vm, word_by(f->stack[--f->sp]));
     FIBER_COUNT(vm, nwaiting, -1);
     f->timed = 0;
@@ -577,7 +586,6 @@ static void time_over(VM *vm, Fiber *f) {
 /* f, parked until a time, is parked no more: v is what fiber_wait_until
    gives it */
 static void until_over(VM *vm, Fiber *f, int v) {
-    if (cycle_marks(vm)) gc_fiber_shade(vm, f);
     time_over(vm, f);
     f->stack[f->sp++] = mk_bool(v);
     ready(vm, f);
@@ -588,6 +596,7 @@ static void until_over(VM *vm, Fiber *f, int v) {
 static inline uint64_t line_mark(const Fiber *f) { return (uint64_t)val_imm(f->stack[f->sp - 2]); }
 /* f, which was taken out of its line, is ready */
 static void line_left(VM *vm, Fiber *f) {
+    if (cycle_marks(vm)) gc_fiber_shade(vm, f);
     f->sp -= 2;
     f->lined = 0;
     FIBER_COUNT(vm, nlined, -1);
@@ -720,12 +729,13 @@ static void asks_cut(VM *vm, IoOp *op) {
 
 /* f waits for its suspension no more: out of the chain of those that do
    (fiber.h, fiber_waits_word), and the two words off its stack */
-static void waits_no_more(Fiber *f) {
+static void waits_no_more(VM *vm, Fiber *f) {
     Obj *o = val_ptr(f->stack[f->sp - 2]);
     Fiber *last = thunk_owner(obj_field(o, 0));
     if (last == f) obj_name(o, f->queue ? thunk_owned(f->queue) | THUNK_WAITS : fiber_waits_word(f));
     else {
         while (last->queue != f) last = last->queue;
+        if (cycle_marks(vm)) gc_fiber_shade(vm, last);   /* (which else names f there) */
         last->queue = f->queue;
     }
     f->sp -= 2;
@@ -762,7 +772,7 @@ static void fiber_cut(VM *vm, Fiber *f, int kind) {
         f->wait = mk_unit();
     } else if (f->state != FIBER_ASKS && f->state != FIBER_WAITS) return;
     if (cycle_marks(vm)) gc_fiber_shade(vm, f);
-    if (f->state == FIBER_WAITS) waits_no_more(f);
+    if (f->state == FIBER_WAITS) waits_no_more(vm, f);
     if (f->timed) time_over(vm, f);
     f->again = AGAIN_CUT;
     ready(vm, f);
@@ -1525,7 +1535,7 @@ static void gathered(VM *vm) {
     Fibers *s = &vm->shared->sched;
     s->n = fibers_counted(vm);
     s->idle = NULL;
-    s->nidle = s->touched.n = s->reached.n = 0;
+    s->nidle = s->touched.n = s->reached.n = vm->gc.ngray_fibers = 0;
     if (!vm->own) return;
     FOR_WORKERS(vm, k) {
         Worker *own = k->own;
@@ -1664,11 +1674,13 @@ static Fiber *waiters(Obj *o) {
    ENTER of it begun again (NULL) */
 static void woken(VM *vm, Fiber *last, const Value *v) {
     Fiber *f = NULL;
-    while (last) { Fiber *n = last->queue; last->queue = f; f = last; last = n; }
+    while (last) {
+        /* a cycle that marks takes a stack as it was when the cycle began, and with it who waits before that one */
+        if (cycle_marks(vm)) gc_fiber_shade(vm, last);
+        Fiber *n = last->queue; last->queue = f; f = last; last = n;
+    }
     while (f) {
         Fiber *n = f->queue;
-        /* a cycle that marks takes a stack as it was when the cycle began */
-        if (cycle_marks(vm)) gc_fiber_shade(vm, f);
         f->sp--;
         if (v) f->stack[f->sp - 1] = *v;
         else { f->sp--; isa_fiber_again(vm, f, f->stack[f->sp]); }
@@ -1688,7 +1700,7 @@ static int waits(VM *vm, Obj *o, Fiber *owner) {
        held, its code, which its fiber runs in a frame that the cycle has not
        seen, for the globals it reads */
     if (cycle_marks(vm)) {
-        if (thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
+        if (thunk_owner(w)) gc_fiber_later(vm, thunk_owner(w));
         else gc_barrier_code(vm, o);
     }
     vm_push(vm, mk_ptr(o));
@@ -2151,7 +2163,7 @@ static void waited(VM *vm, Fiber *f, unsigned again) {
 static inline int gives_among(VM *vm, Value w, Value v) {
     Fiber *f = wait_won(vm, w);
     if (!f) return 0;
-    f->value = v;
+    value_put(&f->value, v);
     fiber_touch(vm, f);
     if (parking_gives(f)) ready(vm, f);
     return 1;

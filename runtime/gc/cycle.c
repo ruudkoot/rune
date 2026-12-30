@@ -49,9 +49,9 @@
    and there are no slices. The cycle begins and ends as it does here, in the
    stop of a minor collection. What the barrier would mark each worker logs
    (VM.log), with the numbers of the functions whose code the barrier for code
-   would take, and a stack that waits and that the cycle has not taken is
-   logged by the worker that is to run its fiber, before it does (fibers.c,
-   gc_fiber_logged). The logs are read in the next stop, before a minor
+   would take. A stack that waits is walked by one of those who mark, or logged
+   by the worker that is to run its fiber, before it does (fibers.c,
+   gc_fiber_shade). The logs are read in the next stop, before a minor
    collection copies (cycle_hears): a young object in one is newer than the
    snapshot, and after the copying nobody could say which it was. Where the
    cycle has to end, all mark what it has left, in that stop. There is a cycle
@@ -238,17 +238,16 @@ static void heard(VM *vm, const Value *of, size_t n) {
         else if (vm->gc.cycle_cafs) caf_word(vm, v, shade_value);
     }
 }
-static void logs_empty(VM *vm) { FOR_WORKERS(vm, k) k->log_used = k->own->nhanded = k->own->named.n = 0; }
+static void logs_empty(VM *vm) { FOR_WORKERS(vm, k) k->log_used = k->own->nhanded = 0; }
 void cycle_hears(VM *vm) {
     FOR_WORKERS(vm, k) {
         heard(vm, k->own->handed, k->own->nhanded);
         heard(vm, k->log, k->log_used);
-        for (size_t i = 0; i < k->own->named.n; i++) gc_fiber_named(vm, k->own->named.of[i]);
     }
     logs_empty(vm);
-    if (vm->shared->sched.used) (void)gc_fibers_scan(vm, shade_value, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
+    cycle_fibers(vm);
 }
-static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part || vm->gc.ngray_parts; }
+static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part || vm->gc.ngray_parts || vm->gc.ngray_fibers; }
 
 /* the bytes the program has allocated since it began, the boxes among them */
 static uint64_t allocated_ever(const VM *vm) { Totals made = vm_totals(vm); return made.bytes + made.box_bytes; }
@@ -280,11 +279,12 @@ static void cycle_begin(VM *vm) {
 #undef SHADE_VALUE
 #undef SHADE_OBJ
     }
-    /* the stacks of the fibers that are ready with the running one's; one
-       that waits where its object is reached or before it is written
-       (fibers.c) */
+    /* the stacks of the fibers that are ready with the running one's, or of
+       several workers those that run alone; one that waits where its object
+       is reached or before it is written (fibers.c) */
     if (vm->shared->sched.used) {
         gc_fibers_roots(vm, shade_value);
+        if (worlds(vm)) cycle_fibers(vm);
         (void)gc_fibers_scan(vm, shade_value, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
     }
 }
@@ -463,7 +463,7 @@ int cycle_complete(VM *vm) {
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
     size_t marked0 = vm->gc.cycle_marked;
     if (!worlds(vm)) while (gray_left(vm)) mark_some(vm, SIZE_MAX, SIZE_MAX);
-    else while (gray_left(vm)) { cycle_rest(vm); cycle_hears(vm); }   /* (the fibers that were reached have been named) */
+    else cycle_rest(vm);
     vm->gc.to_used = vm->gc.cycle_marked - marked0;
     cycle_finish(vm);
     int64_t pause = sys_clock_ns() - m.t0;

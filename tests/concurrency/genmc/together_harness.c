@@ -12,17 +12,18 @@
    object is a number, some of which lead to others; each is scanned exactly
    once, and all are when a collector finds that nothing is left. In those of
    the marks it is a bit of a word, and what scans it writes what is not
-   atomic, so that two who do are a race. In the last two one marks beside a
+   atomic, so that two who do are a race. In 12 and 13 one marks beside a
    worker that evaluates a suspension, whose stores are those of runtime/value.h
    and runtime/fiber.c, each of the whole header here: GenMC knows no access to
-   a part of a word. */
+   a part of a word. In 14 a fiber's stack is a number that is not atomic, so
+   that a walk of it and a fiber that runs on it are a race. */
 #include <assert.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <genmc.h>
 
-#if SCENARIO <= 2 || SCENARIO == 8 || SCENARIO == 9 || SCENARIO == 11
+#if SCENARIO <= 2 || SCENARIO == 8 || SCENARIO == 9 || SCENARIO == 11 || SCENARIO == 15
 #define COLLECTORS 3
 #else
 #define COLLECTORS 2
@@ -129,6 +130,22 @@ static void *collector(void *arg) {
 }
 static void begins(void) { claimed = 6; }
 static void ends(void) { assert(claimed == 7 && had == 1); }
+#elif SCENARIO == 15            /* the stack of a fiber that waits, which two who mark come to, and which its worker is to run on */
+enum { NOW = 8 };
+static uint32_t stack_of = NOW - 2;
+static int slot, walks[COLLECTORS];
+static void *collector(void *arg) {
+    int me = (int)(intptr_t)arg;
+    if (__atomic_load_n(&stack_of, __ATOMIC_ACQUIRE) != NOW && stack_claims(&stack_of, NOW, !me)) {   /* fiber_due, gc_fiber_shade and gc_fiber_walked */
+        assert(slot == 1);                                       /* as it was when the cycle began */
+        walks[me] = 1;
+        stack_walked(&stack_of, NOW);
+    }
+    if (!me) slot = 2;                                           /* the fiber runs */
+    return NULL;
+}
+static void begins(void) { slot = 1; }
+static void ends(void) { assert(stack_of == NOW && slot == 2 && walks[0] + walks[1] + walks[2] == 1); }
 #elif SCENARIO >= 12            /* a suspension's first word, which one that marks reads while its evaluator, that has claimed it, goes on */
 enum { CLAIMED = 0x100, WAITED = 0x200, UNDER = 1, UPDATED = 2, IND = 8 };   /* headers */
 enum { INDEX = 20, EVALUATOR, WAITER, NOBODY, VALUE };       /* and words */

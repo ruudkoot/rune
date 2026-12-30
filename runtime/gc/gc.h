@@ -292,7 +292,8 @@ static inline int gc_select(Obj *o, Value *to) {
    suspension that names one (value.h, thunk_owned), its evaluator or the
    last that waits: the fiber's stack is to be taken (fibers.c; with the
    rest of its functions, below) */
-void gc_fiber_named(VM *vm, Fiber *f);
+void gc_fiber_later(VM *vm, Fiber *f);
+size_t gc_fiber_walked(VM *vm, Fiber *f, void (*visit)(VM *, Value *), void (*code)(VM *, Value));
 void gc_fiber_reached(VM *vm, const Obj *o);
 void gc_fiber_by(VM *vm, uint16_t contag, Value name);   /* the same by its contag and its field 0 */
 static inline int gc_names_fiber(const Obj *o) {
@@ -400,7 +401,10 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
    nothing_young: their watermarks set at their tops; cafs: what the CAF
    tables take of a stack, where the collection keeps the globals by them),
    as often as what they reach reaches more. gc_fiber_shade is a cycle's of one stack about
-   to be written, gc_fibers_each every fiber's where the objects moved,
+   to be written or to run, gc_fiber_later of one that is only to be taken before the cycle's end,
+   which of several workers is any time before that, by whoever marks: gc_fiber_walked, how many
+   slots, 0 where another has it (visit: each pointer; code: the function of each frame);
+   gc_fibers_each every fiber's where the objects moved,
    gc_fibers_sweep the end: those not reached freed. gc_fiber_values is one
    fiber's values that are not on its stack. */
 void gc_fibers_begin(VM *vm);
@@ -561,6 +565,7 @@ void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before
 /* beside.c, of several workers: whether a cycle has anything left to scan; and in the stop, all of that marked by whoever
    waits for its end, with the one that stopped the world */
 int cycle_gray(const VM *vm);
+void cycle_fibers(VM *vm);       /* the fibers that the workers have named put with what is left */
 void cycle_rest(VM *vm);
 /* ... and some of it by a worker beside the others, until so many bytes are marked, the work comes to `most`, nothing is
    left in the pool or a stop is asked for: the work it did; what one is to mark so for the bytes that it has allocated

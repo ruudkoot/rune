@@ -18,7 +18,8 @@
      collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
      collectors_test cycle           what the logs of two workers hold is marked by a cycle, and what
                                      one has left where it has to end, by all (gc/beside.c)
-     collectors_test beside          ... which two workers mark beside the third, that runs and updates what they read
+     collectors_test beside          ... which two workers mark beside the third, that runs and updates what they read;
+                                     and the stack of a fiber, which one of them walks
 
      collectors_test asked           one that sleeps for want of work is woken for a large collection, and sleeps on
      collectors_test early           the threads of a program that has spawned nothing yet
@@ -45,7 +46,7 @@ static SysLock *lock;
 static SysCond *changed;
 #define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
 enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER, ASKED, ASKED_TOO, ASKED_SOON,
-       CYCLE_REST, BESIDE_PART, BESIDE_BOTH, BESIDE_UPDATE, BESIDE_WAITED };
+       CYCLE_REST, BESIDE_PART, BESIDE_BOTH, BESIDE_UPDATE, BESIDE_WAITED, BESIDE_STACK };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
@@ -58,6 +59,7 @@ static struct {
     int sleeps, woke;                /* the worker that sleeps for want of work: how often it was about to, and has woken */
     int asked;                       /* ... and it has been asked */
     int marks;                       /* the workers that mark beside the others, a bit each */
+    int ran;                         /* the fiber runs whose stack is walked */
 } now;
 #define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
 #define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
@@ -147,7 +149,15 @@ static void cycle_at_any(VM *vm, int me, int place) {
         NOTE(n = ++now.came[me][place]);
         if (me == 0 && n == 100) UNTIL(came(AT_PARTS) >= 2);
     }
-    if (place == AT_MARKS && cycle_at(vm) == now.object) { NOTE(now.found++); UNTIL(now.found >= 2); }
+    if (place != AT_MARKS || cycle_at(vm) != now.object) return;
+    if (now.number == BESIDE_STACK) {   /* it is in the middle of a stack that another wants, who is not to have it for all this time */
+        NOTE(now.begun = 1);
+        for (int i = 0, ran = 0; i < 200 && !ran; i++) { sys_time_sleep(1); NOTE(ran = now.ran); }
+        NOTE(now.found = 1);
+        return;
+    }
+    NOTE(now.found++);
+    UNTIL(now.found >= 2);
 }
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
 void parking_at(void) { }
@@ -215,7 +225,7 @@ static Obj *pair(VM *vm, Value a, Value b) {   /* (neither in the nursery, or no
 static void begins(int number) {
     sys_lock_take(lock);
     memset(now.came, 0, sizeof now.came);
-    now.begun = now.found = 0;
+    now.begun = now.found = now.ran = 0;
     now.number = schedule = number;
     sys_lock_give(lock);
 }
@@ -643,6 +653,43 @@ static void waited_beside(VM *vm) {
     vm_handle_free(vm, h);
 }
 
+/* A fiber waits, and what is on its stack is held by nothing else: one that
+   marks walks it as another worker is about to run the fiber, which waits
+   until that is done, and then takes everything from there */
+enum { HELD = 64 };
+static void a_stack_beside(VM *vm) {
+    Fiber *f = calloc(1, sizeof *f);
+    size_t h = of_pairs(vm, HELD, 0), to = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, HELD)));
+    if (!f || !(f->stack = calloc(HELD, sizeof *f->stack))) { fail("no memory for a fiber"); return; }
+    for (uint32_t i = 0; i < HELD; i++) obj_fill_field(val_ptr(vm_handle_get(vm, to)), i, mk_unit());
+    collects(NOTHING);
+    for (uint32_t i = 0; i < HELD; i++) f->stack[i] = obj_field(val_ptr(vm_handle_get(vm, h)), i);
+    now.object = val_ptr(f->stack[HELD / 2]);
+    vm_handle_free(vm, h);
+    f->object = f->local = f->value = f->wait = mk_unit();
+    f->sp = f->stack_cap = f->stack_clean = HELD;
+    f->state = FIBER_PARKED;
+    f->epoch = vm->shared->sched.epoch - 2;
+    f->next = vm->shared->fibers;
+    vm->shared->fibers = f;
+    vm->shared->sched.used = 1;
+    gc_fiber_later(vm, f);
+    cycle_begins(vm, BESIDE_STACK);
+    if (!fiber_due(vm, f)) fail("the stack of one that waits is walked in the stop");
+    NOTE(now.marks = 1 << 1);
+    UNTIL(now.begun);
+    gc_fiber_shade(vm, f);
+    NOTE(now.ran = 1);
+    if (!now.found) fail("a fiber runs while its stack is walked");
+    if (fiber_due(vm, f)) fail("a stack was walked, and its fiber does not say so");
+    for (uint32_t i = 0; i < HELD; i++) obj_set_field(vm, val_ptr(vm_handle_get(vm, to)), i, f->stack[i]);
+    f->sp = 0;
+    until_marked(vm);
+    cycle_ends(vm, 1);
+    f->state = FIBER_ENDED;
+    vm->shared->sched.used = 0;
+    vm_handle_free(vm, to);
+}
 /* Old pairs with a free cell beside each, and as many young ones: what a
    collection of the whole heap copies goes into none of those cells, for the
    pairs beside them have no mark before they are found (gc/together.h,
@@ -815,7 +862,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
     if (cycle) { a_cycle(vm); another_cycle(vm); rest_of_cycle(vm); }
-    else if (beside) { a_part_beside(vm); both_beside(vm); updated_beside(vm, THUNK_BLACKHOLE); updated_beside(vm, THUNK_BLACKHOLE | THUNK_WAITED); waited_beside(vm); }
+    else if (beside) { a_part_beside(vm); both_beside(vm); updated_beside(vm, THUNK_BLACKHOLE); updated_beside(vm, THUNK_BLACKHOLE | THUNK_WAITED); waited_beside(vm); a_stack_beside(vm); }
     else if (argc > 1) {
         int whole = strncmp(argv[1], "full-", 5) == 0;
         no_room(vm, strcmp(argv[1] + (whole ? 5 : 0), "helper") == 0 ? whole ? FULL_HELPER : HELPER : whole ? FULL_STOPPER : STOPPER);

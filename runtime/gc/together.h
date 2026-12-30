@@ -99,6 +99,32 @@ static inline int first_read(const ForwardHeader *header, uint64_t *was, const u
     return same;
 }
 
+/* ---- the stack of a fiber that does not run, walked beside those that do ----
+   For a cycle that marks beside the fibers (fibers.c). The stack is to be
+   walked once, as it was when the cycle began, by one of those who mark or by
+   the worker that is to run the fiber or to write to its stack. *stack says
+   which cycle has it: `now`, this one; one more, somebody is at it for this
+   one; anything else, nobody yet (a cycle's number is even and never
+   comes back). Who claims it walks it, and says so (stack_walked). Who only
+   marks leaves one that another has. Who is to write to it waits, since the
+   other may be reading: whatever it stores after it has found `now` there, by
+   stack_claims or by a load with acquire (fiber.h, fiber_due), no walk sees.
+   And the claim takes with acquire what the last who had the stack wrote. */
+#ifndef STACK_PAUSE
+#define STACK_PAUSE(n) ((void)(n))             /* it has looked n times, and once more, and another has it */
+#endif
+static inline int stack_claims(uint32_t *stack, uint32_t now, int waits) {
+    for (unsigned n = 0; ; n++) {
+        uint32_t was = __atomic_load_n(stack, __ATOMIC_ACQUIRE);
+        if (was == now) return 0;
+        if (was == now + 1) {
+            if (!waits) return 0;
+            STACK_PAUSE(n);
+        } else if (__atomic_compare_exchange_n(stack, &was, now + 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 1;
+    }
+}
+static inline void stack_walked(uint32_t *stack, uint32_t now) { __atomic_store_n(stack, now, __ATOMIC_RELEASE); }
+
 /* ---- the bit that says that an object begins there ----
    One collector writes the bits of a block, whose blocks they are; another,
    which scans a card of that block, finds objects by them. */

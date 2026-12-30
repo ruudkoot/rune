@@ -377,6 +377,8 @@ typedef struct GcState {
        from which they take, under the heap's lock; and how many mark */
     GrayPart *gray_parts;
     size_t ngray_parts, gray_parts_cap;
+    struct Fiber **gray_fibers;    /* and fibers that were reached, whose stacks are still to be walked, or have been since by who needed them (runtime/gc/fibers.c) */
+    size_t ngray_fibers, gray_fibers_cap;
     int nbeside;
     uint64_t beside, parts;    /* the bytes marked beside the fibers, and in how many parts */
     size_t cycle_marked, cycle_work, cycle_boxes;
@@ -699,7 +701,8 @@ typedef struct Fibers {
        one that runs (fiber_touch); and those a full collection or a cycle
        reached whose stacks it has yet to take */
     FiberList touched, reached;
-    uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
+    uint32_t epoch;          /* the number of the full collection or cycle, an even one: Fiber.epoch says whom it reached, and by one more
+                                whose stack somebody walks at this moment while a cycle marks (gc/together.h, stack_claims) */
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
     FiberCounts n;
@@ -1387,7 +1390,6 @@ void gc_write(Obj *o, Value *f);
 void gc_shade_old(VM *vm, Obj *o, Value old);
 void gc_shade_code(VM *vm, Obj *o);
 void gc_log(VM *vm, Value v);
-void gc_fiber_logged(VM *vm, Fiber *f);
 static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
 #ifdef RUNE_BARRIER_CARDS
     rune_cards[((uintptr_t)f >> CARD_SHIFT) & (CARD_COUNT - 1)] = 1;

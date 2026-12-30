@@ -77,7 +77,7 @@ struct
      not send: there the helper is left in the call. leftlocks shows what that
      is on this machine, and begins itself again for it *)
   val cut = ["cutcalls", "leftlocks", "terminals"]
-  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "forkers" :: "unbegun" :: "outside" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "forkers" :: "heirs" :: "unbegun" :: "outside" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
   (* What waits for a disk: by the clock, since under the fixed schedule that is
      done in place, and one build, since each run takes the disk's time *)
   val disks = ["wholereads", "diskreads", "syncs"]

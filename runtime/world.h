@@ -142,11 +142,12 @@ typedef struct Worker {
     Value *logged;
     size_t nlogged;
     /* the low-pause collector's, while a cycle marks (gc/cycle.c): its log as often as it was full since the last stop
-       that read them; the fibers that it made ready, or whose names it wrote over; and what it walks a stack with that the cycle has not taken
-       (gc/fibers.c, gc_fiber_logged) */
+       that read them; the fibers that it made ready, whose names it wrote over or which it came to as it marked; and the VM in
+       which it walks the stack of one that does not run, with what a walk counts (gc/fibers.c, walked) */
     Value *handed;
     size_t nhanded, handed_cap;
     FiberList named;
+    VM *looks;
     Walker *walks;
     struct Marker *marks;    /* what it marks for a cycle with (gc/beside.c) */
     int collects;            /* it takes part in a collection (gc/collectors.h): as the one that began it, or let in */
