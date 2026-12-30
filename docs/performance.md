@@ -1655,11 +1655,10 @@ from `Channel` on are of the libraries of `lib/concurrent`, where every lock mas
 interrupt as well (`tests/perf/operations/concurrent.sml`). What the same
 costs written in C in the runtime is on the pages of `concurrent/channel` and
 `concurrent/task`. All of it is of one worker; on several a switch takes some 565
-instructions more. The command has no native figure for the rows of fibers, which
-it leaves out (`runsOn`, `tools/measure/standing-gate.sml`); those above were counted
-by hand on the same programs and arguments. Native code calls C to switch, where the
-JIT does it in line, so that a yield and a wait cost it more, and what is computed
-between them less.
+instructions more. The native figures of the rows of fibers were counted by hand, on
+the same programs and arguments, before the command counted these rows in native code
+too. Native code calls C to switch, where the JIT does it in line, so that a yield
+and a wait cost it more, and what is computed between them less.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.
