@@ -947,6 +947,13 @@ raised as noted.
   into FILE: what the program had allocated when it came, what it looked at
   and copied, and how long it took ([runtime.md](runtime.md), *The
   collector's log*);
+* `runevm --events FILE file.rbc` writes into FILE, as the program ends, what
+  each worker did and when: which fiber it ran, what that waited for, the
+  collections, and with several workers their stops ([runtime.md](runtime.md),
+  *What is counted, and the events*);
+* `runevm-stack --nursery-piece N file.rbc` draws the nursery in pieces of N
+  bytes (at least 4096), which one worker otherwise has whole and several draw
+  so in any case ([runtime.md](runtime.md), *Watching it*);
 * `runevm-stack --emulate-fork file.rbc` makes `posix_fork` what it is on Windows,
   which has no fork: a second `runevm-stack` is started as `runevm-stack --resume` and
   handed the whole state of this one (`runtime/image.c`), and it carries on with
@@ -998,6 +1005,13 @@ raised as noted.
   the same program makes the same switches in every run. Without it a clock
   ends them, every 10,000 microseconds or as many as `--quantum=N` says, 0 being
   as `--slice=0` ([runtime.md](runtime.md), *Turns*);
+* `runevm --io=BACKEND file.rbc` says what serves the operations that fibers
+  wait for: `uring` or `epoll` on Linux, `port` on Windows. Where the system does
+  not give the one that is named the run ends with status 2; without the option it is
+  the first that it gives, in that order ([runtime.md](runtime.md), *What
+  fibers wait for outside*);
+* `runevm --help` lists every option, those of the JIT too, which
+  [the register VM's page](../runtime/register/README.md) describes;
 * `rune --dump-code file.sml` prints the generated code with symbolic labels
   before serialization; `--dump-lambda` prints the intermediate representation.
 

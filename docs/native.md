@@ -198,9 +198,9 @@ otherwise. The code of any other program has nothing of what follows, and
   its jump back; each raise looks whether fibers own suspensions), 1.0024 for
   the compiler, whose code is 3.3% larger. A fiber that gives way to another
   that is ready: 294 with the loop around it, where the JIT, which makes the
-  switch in line, takes 154 and the interpreter 694. A fiber that waits:
-  1,200 bytes where its first function waits or one that it calls, 2,224 from
-  there to some ten calls, as in the JIT from four; and half as much as its
+  switch in line, takes 154 and the interpreter 694. A fiber that waits
+  holds 1,224 bytes where its first function waits or one that it calls, and
+  2,248 from some six calls to some twenty, as in the JIT; and as much as its
   stack again where it keeps reals in raw slots.
 
 ## Foreign calls and callbacks

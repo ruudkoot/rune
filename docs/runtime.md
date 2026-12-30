@@ -1262,7 +1262,8 @@ by the structure `Fiber` of the Basis Library
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 712 bytes and no handler.
+  so a fiber that waits in a shallow call holds 712 bytes and no handler, and
+  1,224 where compiled code runs it, which asks for more room past its frame.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -3176,7 +3177,8 @@ compiled for the one before invalidated first. An image carries the units loaded
 the program -- and the table of their exports, so that a session saved after
 loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
 
-The whole command line is described in [bytecode.md](bytecode.md).
+`runevm --help` lists the whole command line, and [bytecode.md](bytecode.md), *Tools*,
+describes it.
 
 ## Native code made ahead of time
 

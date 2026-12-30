@@ -3823,7 +3823,7 @@ the context of its operations, for a completion or a time; `Stop.tla`, the stop 
 collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
 evaluate and who owns it, and `Claim.tla`, that protocol as the runtime has
 it, on a machine whose stores wait in a buffer; `Mark.tla`, a cycle that marks
-the old space beside the workers, which the runtime has for one worker alone so far;
+the old space beside the workers;
 and `Suspend.pml`, a fiber's park and unpark. Each
 says at its head which of its forms the runtime takes.
 `configurations.tsv` lists what is asked of them, a line a configuration:

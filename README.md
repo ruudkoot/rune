@@ -18,7 +18,12 @@ machine in C, which compiles the code that gets hot to machine code as the
 program runs. Its generational garbage collector comes in two kinds, chosen
 per run: a throughput collector, the default, and a low-pause collector that
 marks incrementally and keeps pauses to a few milliseconds
-([the runtime](docs/runtime.md#the-garbage-collector)).
+([the runtime](docs/runtime.md#the-garbage-collector)). A Standard ML program may
+have fibers, light threads of its own that wait for each other and for the system
+without holding up the rest (`Fiber`, and channels, tasks and more in
+`lib/concurrent`). They take turns on one processor, and on x86-64 run on
+several with `runevm --workers=N`
+([fibers, workers and waiting](docs/runtime.md#fibers-workers-and-waiting)).
 
 ## Building
 

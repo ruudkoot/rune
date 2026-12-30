@@ -1645,9 +1645,11 @@ its own, and forcing one is one step.
   rule of a raise, above, unless a handler inside the suspension gives it a value. (A ring
   with another wait in it, a channel's or a lock's, is not seen: where no other fiber is
   ready the run ends, `deadlock: no fiber can run`.) The claim needs no atomic
-  instruction, since one fiber runs at a time and gives way only at a call, a jump back
-  or a primitive: `RegVerify` refuses a suspension's code that has one of those before
-  its `BLACKHOLE`.
+  instruction with one worker, where one fiber runs at a time and gives way only at a
+  call, a jump back or a primitive: `RegVerify` refuses a suspension's code that has one
+  of those before its `BLACKHOLE`. With several it is one compare-and-swap in the
+  `ENTER`, and a force in a callback may wait there too ([runtime.md](runtime.md), *What
+  the workers share*).
 * **Lazy ML's reading** (the roadmap's D57, M26; E2's `CmX`): a suspension whose code
   says `thunk_self_update v` and never `thunk_blackhole` does not go under evaluation,
   since a lazy ML body may run again: a force of it from inside its own code runs it
@@ -1808,10 +1810,9 @@ touches the system: `Atomic` and `Switches` are the effect bit of `System`
    read gives one of. A suspension's field, its code and then its value, is
    the one place that does not keep to it, and no pass may add another.
 8. **Nothing switches fibers between the setting of a result and its read**
-   (`results`, *Low*): a switch is at a primitive that waits, and nowhere
-   else as long as fibers give the worker away themselves
-   ([runtime.md](runtime.md), *Fibers*); at the polls too, a jump back and
-   a call, once they are made to. This is a rule for the scheduler; a
+   (`results`, *Low*): a switch is at a primitive that waits and at a poll, a
+   jump back or a call, and nowhere else ([runtime.md](runtime.md), *Fibers*
+   and *Turns*). This is a rule for the scheduler; a
    pass that puts a poll between the two breaks it.
 
 **A ticket** is a value of a type of its own, `ticket T`, which the compiler

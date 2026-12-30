@@ -41,16 +41,53 @@ is
 .I file.rbc
 as spelled on the command line.
 .PP
-The VM's collector copies what is live at every collection, in a heap made of
-chunks of 2 MiB. The heap grows on demand, so
+The VM's collector is generational: objects are made in a nursery, and what lives
+of it is moved to the heap, which is made of chunks of 2 MiB. The heap grows on
+demand, so
 .B \-\-heap\-size
 only sets its first size.
+.PP
+A program's fibers
+.RB ( Fiber )
+take turns on one processor, unless
+.B \-\-workers
+gives them more.
 .SH OPTIONS
 .TP
 .BI \-\-heap\-size " N"
 Map
 .I N
 bytes as the heap's first size (default 4194304, minimum 4096).
+.TP
+.BI \-\-heap\-limit " N"
+Let the heap grow to
+.I N
+bytes at most, at least 4096. Without it the machine's memory is the limit.
+.TP
+.BI \-\-stack\-size " N"
+Let the stack of a fiber grow to
+.I N
+bytes at most (default 1073741824).
+.TP
+.BI \-\-gc " G"
+The collector:
+.B throughput
+(the default), which takes the least memory and time and stops the program for a
+full collection, or
+.BR low\-pause ,
+which marks in short slices.
+.TP
+.BI \-\-nursery " N"
+Make the nursery
+.I N
+bytes at first and at least, for each worker (default 4194304; 1048576 under
+.B "\-\-gc low\-pause"
+with one worker; 0: none, and every collection copies all that lives).
+.B \-\-nursery\-max
+says how large it may get (default 8388608).
+.B \-\-nursery\-piece
+draws it in pieces of so many bytes, which is for tests: several workers do
+so in any case.
 .TP
 .B \-\-disasm
 Print the bytecode of the program and exit without running it.
@@ -61,11 +98,25 @@ Trace every instruction executed to standard error.
 .B \-\-stats
 Print the number of collections, bytes allocated, the heap's size, live bytes,
 bytes copied by all collections, the most a collection kept and the
-collector's processor time to standard error at exit.
+collector's processor time to standard error at exit; with several workers also
+how often and how long they stopped for each other, and how the fibers went
+between them.
 .TP
 .B \-\-count
 Print the instructions executed and the bytes and objects allocated to standard
-error at exit. The numbers are the same for every run of a program.
+error at exit. The numbers are the same for every run of a program with one
+fiber, and of one with several under
+.BR \-\-slice .
+.TP
+.BI \-\-gc\-log " FILE"
+Write a line about every collection into
+.IR FILE .
+.TP
+.BI \-\-events " FILE"
+Write into
+.IR FILE ,
+as the program ends, what each worker did and when: which fibers it ran, what
+those waited for, the collections and the stops.
 .TP
 .BI \-\-heap\-fill " P"
 Grow the heap after a collection until at most
@@ -140,6 +191,79 @@ With
 .BR \-\-restore ,
 it takes the place of the name the world was saved with.
 .TP
+.BI \-\-workers= N
+.RB ( runevm ,
+on x86-64)
+Run the program's fibers on
+.I N
+threads, 1 to 256, so that up to
+.I N
+of them run at the same time (default 1);
+.B processors
+for as many as
+.B Runtime.processors
+says.
+.TP
+.BI \-\-bind= KIND
+Hold each of several workers to one group of the machine's hardware threads:
+.BR pu ,
+.BR core ,
+.BR l3 ,
+.B node
+or another kind that the machine has.
+.TP
+.BI \-\-gc\-workers= N
+Let
+.I N
+of the workers at most do a collection together (default all).
+The others are asked to one that copies or marks
+.B \-\-gc\-share
+bytes or more (default 131072; 0: to each, which is for tests).
+.TP
+.BI \-\-watch= N
+Have one of the workers that sleep look after
+.I N
+microseconds (default 50) for a fiber that waits beside one that runs, and again
+after twice as long each time, to
+.B \-\-watch\-most
+at most (default 400), until
+.B \-\-watch\-looks
+of them (default 10) have found nothing. With 0 none looks, and every fiber that
+may run wakes a worker.
+.TP
+.BI \-\-quantum= N
+.RB ( runevm )
+End a fiber's turn after
+.I N
+microseconds where another is ready (default 10000; 0: only where it gives way
+itself).
+.TP
+.BI \-\-slice= N
+.RB ( runevm )
+End a fiber's turn after
+.I N
+instructions, at least 2, so that every run of the program switches at the same
+places; 0: only where it gives way itself. Not with several workers.
+.TP
+.BI \-\-io= BACKEND
+What serves the operations that fibers wait for:
+.B uring
+or
+.B epoll
+on Linux,
+.B port
+on Windows, and no other in its place. Without it the first that the system
+gives, in that order.
+.TP
+.BI \-\-processors= N
+What
+.B Runtime.processors
+says: a number,
+.B threads
+(the default) for the hardware threads the program may use, or
+.B cores
+for their cores.
+.TP
 .BI \-\-jit= MODE
 .RB ( runevm )
 .B off
@@ -161,13 +285,14 @@ Print what the JIT did to standard error at exit.
 Print the version and exit.
 .TP
 .B \-\-help
-Print a usage summary and exit.
+Print a usage summary and exit. It lists the options that test the VM too.
 .SH EXIT STATUS
 Each exits with the status the program passed to
 .BR OS.Process.exit ,
 0 when the program returns normally, and 1 after reporting an uncaught
 exception on standard error. It exits 2 when the options are wrong, when the
-bytecode file cannot be read, and on a fatal error in the bytecode itself
+bytecode file cannot be read, when a limit is passed (the heap's, the stack's),
+when every fiber waits for another, and on a fatal error in the bytecode itself
 (a type error the compiler should have prevented).
 .SH SEE ALSO
 .BR rune (1)
