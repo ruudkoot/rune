@@ -2401,7 +2401,9 @@ says that it returns and changes nothing (*Effects*, above).
   itself, where the copy only calls it, is given too (M8): its code becomes
   a function of the top level of what it captured and its parameter, the
   copy calls that, given what it captured as parameters after its own, and
-  the call gives them, so that the closure is not made; such copies are
+  the call gives them, so that the closure is not made; a copy is another's where the
+  functions given and what they capture are the same
+  (`tests/lang/rt.closure_capture-again`). Such copies are
   made two deep at most, since two functions that give each other local
   functions of their own would make copies for ever. A copy may give such
   a function on, to a function that may be copied for it in turn and only

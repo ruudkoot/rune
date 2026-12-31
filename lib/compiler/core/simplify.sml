@@ -1288,9 +1288,10 @@ struct
                     (ListPair.zip (List.tabulate (List.length xs, fn i => i), xs))
 
   (* each local function made a function of the top level for a copy, by
-     its name, with what it captured *)
-  val liftedFuns : (var * Ty.ty list option) StampTable.table ref = ref (StampTable.table 16)
-  val () = CompilerState.refRoot ("Simplify.liftedFuns", liftedFuns, StampTable.copy)
+     its name and what it captured (givenKey): the copy's own parameters
+     are what it captured, which simplifying it changes *)
+  val liftedFuns : (var * Ty.ty list option) StringMap.map ref = ref StringMap.empty
+  val () = CompilerState.cellRoot ("Simplify.liftedFuns", liftedFuns)
   (* the types of the variables bound in the expression a round simplifies,
      and the parameters of its function, worked out where a local function
      given asks for them, once a round *)
@@ -1522,11 +1523,17 @@ struct
         | Case (a, arms, d) => no a andalso List.all exp (caseExps (arms, d))
     in exp e end
 
-  (* The local function f made a function of the top level (once): what it
-     captured, then its parameter -- or, where that is a tuple it only takes
-     apart, its fields, which a call then gives (the fields' types). *)
+  (* A local function given to a function that is copied for it, as the
+     copies' keys name it: with what it captures, in order, since a call of
+     the copy gives those, and a later round may find it capturing others. *)
+  fun givenKey (g : var, caps : (var * Ty.ty) list) : string =
+    String.concatWith "," (List.map Int.toString (g :: List.map #1 caps))
+
+  (* The local function f made a function of the top level (once for what it
+     captures): that, then its parameter -- or, where that is a tuple it only
+     takes apart, its fields, which a call then gives (the fields' types). *)
   fun liftedOf (f as {name, params, result, body, ...} : fundef, caps : (var * Ty.ty) list) : var * Ty.ty list option =
-    case StampTable.find (!liftedFuns, name) of
+    case StringMap.find (!liftedFuns, givenKey (name, caps)) of
       SOME l => l
     | NONE =>
         let
@@ -1557,7 +1564,7 @@ struct
           val f' = {name = g, label = SOME (nameOf f), place = #place f, tyvars = [], params = params', result = result, body = body'}
           val l = (g, Option.map #2 flat)
         in
-          StampTable.insert (!liftedFuns, name, l);
+          liftedFuns := StringMap.insert (!liftedFuns, givenKey (name, caps), l);
           StampTable.insert (!closureDepth, g, !currentDepth + 1);
           (* given to a copy as it is, where it captured nothing *)
           StampTable.insert (!globalFuns, g, ());
@@ -1706,7 +1713,7 @@ struct
                  let
                    fun given (i, Global (g, ts'), _) =
                          Int.toString i ^ ":" ^ Int.toString g ^ "[" ^ String.concatWith "," (List.map tyKey ts') ^ "]"
-                     | given (i, Var (g, _), _) = Int.toString i ^ ":L" ^ Int.toString g
+                     | given (i, Var (g, _), SOME (_, caps)) = Int.toString i ^ ":L" ^ givenKey (g, caps)
                      | given _ = ""
                    val tysKey = String.concatWith ";" (List.map tyKey ts)
                    val key = String.concatWith ";" (Int.toString h :: List.map tyKey ts @ List.map given fixed)
@@ -3207,7 +3214,7 @@ struct
       loopFuns := table 64; loopCounts := StringMap.empty; currentFun := ~1;
       eqFuns := StringMap.empty; pendingEqs := [];
       specialisable := table 64; copies := StringMap.empty; pendingCopies := [];
-      localFuns := table 256; liftedFuns := table 64;
+      localFuns := table 256; liftedFuns := StringMap.empty;
       closureDepth := table 64; currentDepth := 0; wrapperFuns := table 16;
       fspecChain := table 16; currentChain := [];
       globalFuns := table 1024; exnGlobals := table 64;
