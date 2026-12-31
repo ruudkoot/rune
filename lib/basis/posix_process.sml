@@ -18,7 +18,7 @@ struct
     fun check r = if r < 0 then raise RuneError.lastError () else r
   in
     fun pidToWord (p : pid) = SysWord.fromInt p
-    fun wordToPid w = SysWord.toInt w
+    fun wordToPid w = SysWord.toIntX w
 
     datatype waitpid_arg = W_ANY_CHILD | W_CHILD of pid | W_SAME_GROUP | W_GROUP of pid
     datatype exit_status = W_EXITED | W_EXITSTATUS of Word8.word | W_SIGNALED of signal | W_STOPPED of signal

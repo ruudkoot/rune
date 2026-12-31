@@ -30,7 +30,7 @@ struct
        ("stale", "ESTALE"), ("timedout", "ETIMEDOUT"), ("txtbsy", "ETXTBSY"), ("xdev", "EXDEV")]
   in
     fun toWord (e : syserror) = SysWord.fromInt (RuneError.toInt e)
-    fun fromWord w = RuneError.fromInt (SysWord.toInt w)
+    fun fromWord w = RuneError.fromInt (SysWord.toIntX w)
     val errorMsg = RuneError.errorMsg
     fun errorName e =
       let

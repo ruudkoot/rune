@@ -25,7 +25,7 @@ struct
       | nonEmpty p = p
   in
     fun fdToWord (fd : file_desc) = SysWord.fromInt fd
-    fun wordToFD w = SysWord.toInt w
+    fun wordToFD w = SysWord.toIntX w
     fun fdToIOD (fd : file_desc) = RuneIODesc.FD fd
     fun iodToFD (RuneIODesc.FD fd) = SOME fd
 
@@ -135,9 +135,9 @@ struct
 
     type dev = int
     type ino = int
-    fun wordToDev w : dev = SysWord.toInt w
+    fun wordToDev w : dev = SysWord.toIntX w
     fun devToWord (d : dev) = SysWord.fromInt d
-    fun wordToIno w : ino = SysWord.toInt w
+    fun wordToIno w : ino = SysWord.toIntX w
     fun inoToWord (i : ino) = SysWord.fromInt i
 
     (* Posix.FileSys.ST: what `stat` reports about a file, and the functions

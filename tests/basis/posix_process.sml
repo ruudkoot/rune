@@ -21,6 +21,10 @@ struct
   fun sh (script : string) () : unit = P.exec ("/bin/sh", ["sh", "-c", script])
 
   (* ---- pid ---- *)
+  (* a word that pidToWord makes of a number below 0, which the system uses
+     too (waitpid's ~1) *)
+  val () = T.eq showW ("Posix.Process.wordToPid/of-a-negative-number", SysWord.fromInt ~1,
+                       fn () => P.pidToWord (P.wordToPid (SysWord.fromInt ~1)))
   val () = eqB ("Posix.Process.pidToWord/wordToPid", true,
                 fn () => let val p = Posix.ProcEnv.getpid () in P.wordToPid (P.pidToWord p) = p end)
   val () = eqB ("Posix.Process.pidToWord/positive", true,

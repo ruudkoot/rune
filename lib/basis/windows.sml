@@ -264,6 +264,6 @@ struct
     fun fromStatus s = SysWord.andb (SysWord.fromInt (RuneStatus.toInt s), 0wxFFFFFFFF)
     (* "executes all actions registered with OS.Process.atExit, flushes and
        closes all I/O streams, then terminates" *)
-    fun exit (st : Status.status) = (RuneExit.run (); exit' (SysWord.toInt st))
+    fun exit (st : Status.status) = (RuneExit.run (); exit' (SysWord.toInt (SysWord.andb (st, 0wxFFFFFFFF))))
   end
 end
