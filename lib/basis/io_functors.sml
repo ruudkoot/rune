@@ -77,4 +77,4 @@ functor ImperativeIO (structure StreamIO : STREAM_IO
                       structure Array : MONO_ARRAY
                       sharing type StreamIO.elem = Vector.elem = Array.elem
                       sharing type StreamIO.vector = Vector.vector = Array.vector) : IMPERATIVE_IO =
-  RuneImperativeIOFn (structure SIO = StreamIO structure V = Vector)
+  RuneImperativeIOFn (structure SIO = StreamIO structure V = Vector val chunk = fn _ => NONE val past = fn (s, _) => s)

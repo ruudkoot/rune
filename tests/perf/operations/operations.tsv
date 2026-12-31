@@ -9,14 +9,14 @@ call	tests/perf/operations/calls.sml	20	24	128158	a call of fib	7.5	0	0
 assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r := !r + 1	11	0	0
 output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	44	0	0
 output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
-print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters, which is written at once	84	32	1
+print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters, which is written at once	74	32	1
 file-output	tests/perf/operations/streams.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters to a file	26.2	0	0
 file-output1	tests/perf/operations/streams.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character to a file	27.01	0.01	0
 file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 400000	200000	BinIO.output1 of a byte to a file	27.02	0.01	0
-file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	34.02	33.03	1
-file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	38.02	33.03	1
-file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	310.47	2341.32	12.03
-file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	116.86	8183.05	8.2
+file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	20.04	1.06	0.01
+file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	24.04	1.06	0.01
+file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	226.61	104.09	4.05
+file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	117.08	8183.69	8.24
 string-isSubstring	tests/perf/operations/pieces.sml	string-isSubstring 100	string-isSubstring 1100	1000	String.isSubstring of 3 characters that are not in 1,000	14878	0.05	0
 substring-isSubstring	tests/perf/operations/pieces.sml	isSubstring 100	isSubstring 1100	1000	Substring.isSubstring of 3 characters that are not in 998	14819	0.05	0
 substring-position	tests/perf/operations/pieces.sml	position 100	position 1100	1000	Substring.position of 3 characters that are not in 998	14835	64.05	2

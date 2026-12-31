@@ -2931,7 +2931,11 @@ fibers use it (`lib/basis/runelock.sml`).
   error have none: each of their outputs is one primitive, which puts it into
   the VM's buffer whole. An imperative input stream has none either: it is a
   cell that holds what is left, which is changed by a compare and swap, and
-  who finds it changed begins again from what is left then.
+  who finds it changed begins again from what is left then. While there is one
+  fiber, what `input1` leaves is a place in the chunk that it read, which the
+  next `input1` moves on without a word to anyone; every other operation, and
+  every one once there are fibers, takes that place for the stream that begins
+  there and puts a stream of its own in the cell.
 * **What is closed is closed once.** A stream, a directory, a region of shared
   memory and a terminal are marked closed by a compare and swap, and who
   makes the mark closes the descriptor: a second close would be of what

@@ -17,7 +17,8 @@ struct
                     val advance = SOME (fn (p, n) => Position.+ (p, Position.fromInt n))
                     val isNewline = fn (_ : Word8.word) => false)
 
-  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = Word8Vector)
+  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = Word8Vector
+                                             val chunk = StreamIO.chunk val past = StreamIO.past)
 
   type vector = Word8Vector.vector
   type elem = Word8.word

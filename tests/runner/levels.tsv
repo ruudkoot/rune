@@ -373,6 +373,9 @@ slow	ffi/headers/sdl-linux	10.9
 slow	ffi/model/native	23.2
 slow	ffi/runtime	84.3
 slow	ffi/shims/native	7.9
+slow	fibers/native/readers	22.0
+slow	fibers/readers	48.0
+slow	fibers/slices/readers	7.8
 slow	functors/@generated-short	35.1
 slow	functors/@regressions	18.5
 slow	heap/gcbench/alloc-test	0.8

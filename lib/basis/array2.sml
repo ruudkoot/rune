@@ -32,12 +32,19 @@ struct
   fun nRows ({rows, ...} : 'a array) = rows
   fun nCols ({cols, ...} : 'a array) = cols
 
+  local
+    (* the primitives: Word would bring Word64 and the shifts of IntInf into
+       every program that has a string of wide characters *)
+    val word = _prim "word_from_int" : int -> word
+    val less = _prim "word_lt" : word * word -> bool
+  in
+    (* 0 <= i < n, for an n that is not negative: a negative i is a large word *)
+    fun within (i, n) = less (word i, word n)
+  end
   fun sub ({data, rows, cols} : 'a array, i, j) =
-    if i < 0 orelse j < 0 orelse i >= rows orelse j >= cols then raise Subscript
-    else Array.sub (data, i * cols + j)
+    if within (i, rows) andalso within (j, cols) then Array.sub (data, i * cols + j) else raise Subscript
   fun update ({data, rows, cols} : 'a array, i, j, x) =
-    if i < 0 orelse j < 0 orelse i >= rows orelse j >= cols then raise Subscript
-    else Array.update (data, i * cols + j, x)
+    if within (i, rows) andalso within (j, cols) then Array.update (data, i * cols + j, x) else raise Subscript
 
   (* rows of equal length, in row major form *)
   fun fromList (l : 'a list list) : 'a array =

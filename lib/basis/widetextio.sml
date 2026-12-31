@@ -115,7 +115,8 @@ struct
     end
   end
 
-  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = WideCharVector)
+  structure Imperative = RuneImperativeIOFn (structure SIO = StreamIO structure V = WideCharVector
+                                             val chunk = StreamIO.chunk val past = StreamIO.past)
 
   type vector = WideString.string
   type elem = WideChar.char
@@ -260,12 +261,12 @@ struct
   end
 
   fun inputLine strm =
-    Imperative.shared (Imperative.cell strm, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
+    Imperative.shared (strm, fn s => case StreamIO.inputLine s of SOME (l, s) => (SOME l, s) | NONE => (NONE, s))
 
   fun outputSubstr (strm, ss) = output (strm, WideSubstring.string ss)
 
   fun print s = (output (stdOut, s); flushOut stdOut)
 
   fun scanStream scan strm =
-    Imperative.shared (Imperative.cell strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
+    Imperative.shared (strm, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end
