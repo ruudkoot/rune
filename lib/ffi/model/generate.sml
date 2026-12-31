@@ -201,6 +201,7 @@ struct
         "  val closeSession = ForeignGenerated.close\n  val prepare = ForeignGenerated.prepare\n  val call = ForeignGenerated.invoke\n  val callDeferred = ForeignGenerated.invokeDeferred\n" ^
         String.concat (List.map (fn {raw,foreign,...}=>"  fun " ^ raw ^ " session arguments = call session " ^ quote foreign ^ " arguments\n") functions) ^ "end\n"
       fun layoutName original = ForeignPolicy.rawName original
+      (* the SML name of each measurement, the C one that `sizeOf` and `offset` look for, and its value *)
       fun layoutArtifact original =
         let val value=CAnalysis.layout analysis {ty=CParse.Named original,source=source}
             fun fields prefix base (CLayout.Aggregate {fields=members,...}) = List.concat (List.map
@@ -209,15 +210,16 @@ struct
                         val own=case name of NONE=>[] | SOME _=>[(String.concatWith "_" parts,base+offset)]
                     in own @ fields parts (base+offset) layout end) members)
               | fields _ _ _ = []
-            val constants=("sizeof_" ^ layoutName original,CLayout.size value) ::
-              ("alignment_" ^ layoutName original,IntInf.fromInt (CLayout.alignment value)) ::
-              List.map (fn (path,offset)=>("offset_" ^ layoutName original ^ "_" ^ path,offset)) (fields [] 0 value)
+            val constants=("sizeof_" ^ layoutName original,"sizeof_" ^ original,CLayout.size value) ::
+              ("alignment_" ^ layoutName original,"alignment_" ^ original,IntInf.fromInt (CLayout.alignment value)) ::
+              List.map (fn (path,offset)=>("offset_" ^ layoutName original ^ "_" ^ path,
+                "offset_" ^ original ^ "_" ^ path,offset)) (fields [] 0 value)
         in constants end
       val layoutValues=List.concat (List.map layoutArtifact layouts)
       val ()=unique "layout member" (List.map #1 layoutValues)
       val ()=unique "constant" (List.map #1 constants)
       val layoutSignature=prefix ^ "(* Target C object measurements.\n\n   Area: Foreign interfaces *)\nsignature " ^
-        signatureName ^ "_LAYOUT =\nsig\n" ^ String.concat (List.map (fn (n,_)=>"  (* Target byte measurement from the original declaration. *)\n  val " ^ n ^ " : int\n") layoutValues) ^ "end\n"
+        signatureName ^ "_LAYOUT =\nsig\n" ^ String.concat (List.map (fn (n,_,_)=>"  (* Target byte measurement from the original declaration. *)\n  val " ^ n ^ " : int\n") layoutValues) ^ "end\n"
       val queries="  (* Target native pointer width in bytes. *)\n  val pointerBytes : int\n" ^
         "  (* Target native byte order. *)\n  val littleEndian : bool\n" ^
         "  (* Whether the target ABI represents nonnegative ordinary C enums as signed int. *)\n  val enumSigned : bool\n" ^
@@ -229,9 +231,9 @@ struct
         signatureName ^ "_LAYOUT =\nstruct\n  val pointerBytes = " ^ Int.toString (#size (#pointer target)) ^
         "\n  val littleEndian = " ^ Bool.toString (#byteOrder profile=ForeignModel.Little) ^ "\n" ^
         "  val enumSigned = " ^ Bool.toString (#enumRule (#analysis profile)=CAnalysis.SignedEnums) ^ "\n" ^
-        String.concat (List.map (fn(n,v)=>"  val " ^ n ^ " = " ^ natural v ^ "\n") layoutValues) ^
+        String.concat (List.map (fn(n,_,v)=>"  val " ^ n ^ " = " ^ natural v ^ "\n") layoutValues) ^
         "  fun lookup values name = case List.find (fn (other, _) => other = name) values of SOME (_, value) => value | NONE => raise Fail (\"unselected C layout or constant: \" ^ name)\n" ^
-        "  val measurements = " ^ list(List.map(fn(n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")layoutValues) ^ "\n" ^
+        "  val measurements = " ^ list(List.map(fn(_,n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")layoutValues) ^ "\n" ^
         "  fun sizeOf name = lookup measurements (\"sizeof_\" ^ name)\n" ^
         "  fun offset (name, path) = lookup measurements (\"offset_\" ^ name ^ \"_\" ^ String.concatWith \"_\" path)\n" ^
         "  val constants : (string * IntInf.int) list = " ^ list(List.map(fn(n,v)=>"(" ^ quote n ^ ", " ^ natural v ^ ")")constants) ^ "\n" ^
@@ -261,7 +263,7 @@ struct
         ("helpers",Json.Array(List.map(fn f=>Json.Object[("foreign",Json.String(#foreign f)),("symbol",Json.String(#symbol f)),("mechanism",Json.String(#mechanism f)),("source",sourceJson(#source f))])helpers)),
         ("coverage",ForeignCoverage.json coverage),
         ("layouts",Json.Array(List.map Json.String layouts)),
-        ("measurements",Json.Object(List.map(fn(n,v)=>(n,Json.Number(IntInf.toString v)))layoutValues)),
+        ("measurements",Json.Object(List.map(fn(n,_,v)=>(n,Json.Number(IntInf.toString v)))layoutValues)),
         ("constants",Json.Object(List.map(fn(n,v)=>(n,Json.Number(if v<0 then "-" ^ IntInf.toString(IntInf.~ v) else IntInf.toString v)))constants))]
       val files=[{path="raw_sig.sml",text=rawSignature},{path="raw.sml",text=rawStructure},
         {path="layout_sig.sml",text=layoutSignature},{path="layout.sml",text=layoutStructure},

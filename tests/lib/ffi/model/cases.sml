@@ -140,7 +140,12 @@ struct
          [function ("twice", "first", [value "n" "int"], "'type':'int'", ""),
           function ("twice", "second", [value "n" "int"], "'type':'int'",
                     ",'namespace':'macro','raw':'macroTwice','shim':'int twice(int n)'")]),
-         "a function and the macro of its name"))]
+         "a function and the macro of its name")),
+     Test.it "a layout by its C name" (fn () =>
+       makes ({target = "linux-x86_64", header = "typedef struct { int x; int y; } _Rect;\nint nothing(void);\n",
+               functions = [function ("nothing", "nothing", [], "'type':'int'", "")], callbacks = [], resources = [],
+               layouts = ["_Rect"], fields = []}, "layout.sml",
+              ["val sizeof_c__Rect = 8", "(\"sizeof__Rect\", 8)", "(\"offset__Rect_y\", 4)"]))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()
