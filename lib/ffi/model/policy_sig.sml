@@ -54,6 +54,9 @@ sig
 
      Raises: `Error` for malformed or unsupported policy. *)
   val decode : {file : string, text : string} -> policy
+  (* `identifier name` is whether `name` is an SML identifier, and so may be
+     the name of a type or the label of a record. *)
+  val identifier : string -> bool
   (* `rawName name` escapes foreign identifiers into legal SML value names.
      A projection consumer must check collisions across its complete API. *)
   val rawName : string -> string

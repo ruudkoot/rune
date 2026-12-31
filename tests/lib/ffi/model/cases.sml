@@ -112,6 +112,14 @@ struct
          makes (using "CREATED", "public.sml", ["(Word64.fromLargeInt 1025,"]);
          makes (using "MESSAGE(2) + 1", "public.sml", ["(Word64.fromLargeInt 1027,"]);
          refuses (using "DESTROYED", "C expression \"DESTROYED\"")
+       end),
+     Test.it "names that are infix in the Basis" (fn () =>
+       let fun using name = linux ("int div(int a, int b);\n",
+             [function ("div", name, [value "a" "int", value "b" "int"], "'type':'int'", "")])
+       in
+         makes (using "quotient", "raw.sml", ["fun c_div session", "symbol=\"div\""]);
+         refuses (using "div", "invalid SML path: div");
+         refuses (using "before", "invalid SML path: before")
        end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)

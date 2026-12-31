@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FOREIGN_POLICY`](../sig/FOREIGN_POLICY.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/ffi/model/policy.sml](../../../../../lib/ffi/model/policy.sml) |
 
@@ -36,6 +36,7 @@ What each means is on [`FOREIGN_POLICY`](../sig/FOREIGN_POLICY.md); the types ar
 | type | [`valuePolicy`](../sig/FOREIGN_POLICY.md#type-valuepolicy) | `{callback : string option, consumes : bool, direction : direction option, encoding : encoding option, extent : extent option, name : string option, nullable : bool option, output : string option, ownership : ownership option, projection : smlType option, source : {column : int, file : string, line : int}, terminator : bool option}` |
 | exception | [`Error`](../sig/FOREIGN_POLICY.md#exn-error) | `of {column : int, file : string, line : int} * string` |
 | val | [`decode`](../sig/FOREIGN_POLICY.md#val-decode) | `{file : string, text : string} -> policy` |
+| val | [`identifier`](../sig/FOREIGN_POLICY.md#val-identifier) | `string -> bool` |
 | val | [`rawName`](../sig/FOREIGN_POLICY.md#val-rawname) | `string -> string` |
 
 ---
