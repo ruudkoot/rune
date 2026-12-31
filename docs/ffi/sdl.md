@@ -86,6 +86,14 @@ and resource compiler. The verified dependency build disabled `SDL_AUDIO`,
 `SDL_GPU`, `SDL_TESTS` and `SDL_EXAMPLES`, and enabled shared-library installation.
 The Windows64 compiler identities were GCC/G++ 13 win32 and CMake 3.28.3.
 
+The committed `windows32` layout is that of an SDL built by MSVC, for which
+SDL's headers pack structures to four bytes (`SDL_begin_code.h`). In a build by
+MinGW three facts differ: `sensor_timestamp` is at offset 40 of
+`SDL_GamepadSensorEvent` and 48 of `SDL_SensorEvent`, not 36 and 44, and
+`SDL_Event` is aligned to 8 bytes, not 4. Nothing in `lib/sdl` reads them; a
+client that reads a sensor's time from such a build needs a set generated for a
+profile of that compiler. The `windows64` layout is that of both.
+
 ## Behavioral boundaries
 
 The owning VM thread runs startup, video, event pumping and rendering.
