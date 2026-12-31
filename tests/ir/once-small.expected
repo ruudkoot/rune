@@ -38,7 +38,9 @@
     (return (prim int_add v29 v17 : (int * int) -> int)))))))))))))))))
 (val g4 : int
   (let (v30 : int) (app g1 1)
-  (return (app g3 v30))))
+  (let (v31 : int) (prim int_add v30 1 : (int * int) -> int)
+  (return (app g2 v31)))))
 (val g5 : int
-  (let (v31 : int) (app g1 2)
-  (return (app g3 v31))))
+  (let (v32 : int) (app g1 2)
+  (let (v33 : int) (prim int_add v32 1 : (int * int) -> int)
+  (return (app g2 v33)))))
