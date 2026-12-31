@@ -47,9 +47,24 @@ struct
   fun number (word, text) =
     case before' word text of SOME n => n | NONE => raise Failed ("no number of " ^ word ^ " in " ^ String.toString text)
 
+  (* ---- the census VM, which has no nursery whatever it is told *)
+  fun census () =
+    let
+      val dir = fresh "census"
+      val {prints, at} = runs dir
+      val vm = fromRoot "bin/runevm-census"
+      val prog = compiled (dir, [])
+      (* its table of the calls has the representations of the last kinds too *)
+      val () = mkdirs (dir ^ "/trace")
+      val () = ignore (prints ("--census-dir", "CAFEBABE00000065", [vm, "--census-dir", "trace", prog, "wide"]))
+      val () = need (List.exists (String.isPrefix "CALLK\tWORD\tWORD64\t") (lines (read (dir ^ "/trace/census.txt"))),
+                     "the census does not count a call that is given a word of 64 bits as one")
+    in say "PASS the census VM's worlds\n" end
+
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
+    ("census", census, ["bin/runevm-census"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)

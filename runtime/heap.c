@@ -321,7 +321,7 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
         if (remember && obj_has_fields(o)) gc_born(vm, o);
         heap_give(vm);
     }
-    CENSUS_ALLOC(vm, o, size);
+    if (len < LEN_ESCAPE) CENSUS_ALLOC(vm, o, size);   /* (a longer one's when it has its length, long_length) */
     return o;
 }
 
@@ -357,7 +357,11 @@ static size_t request_size32(uint8_t kind, uint32_t len) {
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
-static void long_length(Obj *o, uint64_t len) { obj_init_long(o, obj_kind(o), obj_contag(o), len); }
+static void long_length(VM *vm, Obj *o, uint64_t len) {
+    obj_init_long(o, obj_kind(o), obj_contag(o), len);
+    CENSUS_ALLOC(vm, o, obj_size_huge(o));
+    (void)vm;
+}
 
 /* a request of a length of the escape, out of line, so that every other
    request is the 32-bit one it was */
@@ -368,7 +372,7 @@ static Obj *try_long(VM *vm, uint8_t kind, uint16_t contag, uint64_t len) {
     if (request_size(kind, len) == SIZE_MAX) return NULL;
     Obj *o = allocate(vm, kind, contag, LEN_ESCAPE, obj_payload_bytes_long(kind, len), 1, 1);
     if (!o) return NULL;
-    long_length(o, len);
+    long_length(vm, o, len);
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
         for (uint64_t i = 0; i < len; i++) f[i] = mk_unit();
@@ -419,9 +423,9 @@ Obj *vm_try_array(VM *vm, uint64_t n, size_t slot) {
        D4: 100M fields, 167 ms, at a 0.8 GB array's first minor) */
     Value v = vm->stack[slot];
     int young = val_is_ptr(v) && heap_is_young(vm, val_ptr(v));
-    Obj *a = allocate(vm, K_ARRAY, 0, (uint32_t)n, obj_payload_bytes_long(K_ARRAY, n), young, 1);
+    Obj *a = allocate(vm, K_ARRAY, 0, n < LEN_ESCAPE ? (uint32_t)n : LEN_ESCAPE, obj_payload_bytes_long(K_ARRAY, n), young, 1);
     if (!a) return NULL;
-    if (n >= LEN_ESCAPE) long_length(a, n);
+    if (n >= LEN_ESCAPE) long_length(vm, a, n);
     v = vm->stack[slot];   /* where a collection moved it */
     Value *f = obj_fields(a);
     for (uint64_t i = 0; i < n; i++) f[i] = v;
