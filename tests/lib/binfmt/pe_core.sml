@@ -41,6 +41,21 @@ struct
                    String.isPrefix "a_name_of_more_than_18_bytes.sml\000" (Byte.bytesToString (#aux (sym ".file"))))
     end
 
+  (* an object whose symbol table has no symbol: the string table is there, right
+     where the symbols would be, for a section's long name *)
+  fun testNoSymbols () =
+    let
+      val v = P.encodeObject {arch = BinfmtArch.X86_64, file = "", symbols = [], relocations = [],
+                              sections = [{name = ".a_long_section_name", characteristics = code, align = 16, contents = P.Bytes (bytes [0xC3])}]}
+      (* its section's symbol and that one's auxiliary record passed over *)
+      val at = IntInf.toInt (Word32.toLargeInt (Binary.getU32LE (v, 8)))
+      fun part (from, n) = Word8VectorSlice.vector (Word8VectorSlice.slice (v, from, n))
+      val p = parse (Word8Vector.concat [part (0, SOME 8), bytes [(at + 36) mod 256, (at + 36) div 256, 0, 0], bytes [0, 0, 0, 0], part (16, NONE)])
+    in
+      Expect.that ("two records", Binary.getU32LE (v, 12) = 0w2);
+      Expect.that ("the section's name", List.map #name (#sections p) = [".a_long_section_name"] andalso List.null (#symbols p))
+    end
+
   (* a count of relocations past 16 bits *)
   fun testManyRelocations () =
     let
@@ -238,7 +253,8 @@ struct
 
   val tests =
     Test.describe "binfmt/pe_core"
-      [Test.it "object" testObject, Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
+      [Test.it "object" testObject, Test.it "no-symbols" testNoSymbols,
+       Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
        Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind,
        Test.it "coff-fixes-and-validation" testCoffFixesAndValidation,
        Test.it "untrusted-pe-and-rva" testUntrustedPeAndRva]

@@ -385,8 +385,9 @@ struct
              if isPlus then Pe32Plus else Pe32)
           end
 
-      (* String table sits right after COFF symbol table *)
-      val symTblOk = symPtr > 0 andalso nSyms > 0 andalso mulAddFits (symPtr, nSyms, 18, n)
+      (* The string table is right after the COFF symbol table, which may
+         have no symbol: a section's long name is there all the same *)
+      val symTblOk = symPtr > 0 andalso mulAddFits (symPtr, nSyms, 18, n)
       val strTabOff = if symTblOk then symPtr + nSyms * 18 else 0
       val strTabEnd =
         if strTabOff > 0 andalso addFits (strTabOff, 4, n) then
