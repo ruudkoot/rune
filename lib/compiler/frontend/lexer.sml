@@ -321,7 +321,8 @@ struct
          which the caller resets. *)
       val rawMark : int option ref = ref NONE
       fun lexStringBody (start, i, acc) =
-        if i >= n orelse ch i = #"\n" then err (start, i, "unterminated string literal")
+        if i >= n orelse ch i = #"\n" orelse ch i = #"\r" andalso ch (i + 1) = #"\n" then
+          err (start, i, "unterminated string literal")
         else
           case ch i of
             #"\"" => (List.rev acc, i + 1)

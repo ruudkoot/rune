@@ -50,6 +50,8 @@ struct
         val ()=C.writeUnit (first,dir ^ "/closed.rbu")
         val ()=check ("immutable artifact survives closing",read (dir ^ "/closed.rbu")=read (dir ^ "/a.rbu"))
     in C.close b end)
+  fun located (context,file,source) = (ignore (text (context,file,source));[])
+    handle C.Failed ds => List.map (fn d : C.diagnostic => (#line d,#column d,#message d)) ds
   fun diagnostics () =
     let val context=session ()
         val diagnostics=(ignore (text (context,"bad.sml","val bad:int=true\n"));[])
@@ -58,6 +60,9 @@ struct
           #file d="bad.sml" andalso #severity d="error" andalso #line d=1 andalso #column d>=1
           andalso #start d>=0 andalso #stop d>= #start d andalso #message d<>"") diagnostics)
         val _=text (context,"good.sml","val answer=42\n")
+        val ()=check ("a string that a line's end cuts off, whatever ends the line",
+          List.all (fn stop => located (context,"cut.sml","val s = \"abc" ^ stop ^ "val x = 1" ^ stop)=
+                               [(1,9,"unterminated string literal")]) ["\n","\r\n"])
         val ()=check ("bad flag is a diagnostic",fails (fn () => ignore (C.session {lib=NONE,flags=["--unknown"]})))
     in C.close context end
   (* --overloading and --free-tyvars, as rune takes them: each session
