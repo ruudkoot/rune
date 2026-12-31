@@ -44,6 +44,16 @@ static int apply_function(const Program *p, uint32_t f) {
     return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
 }
 
+/* One that the VM makes of the K arguments a closure takes and the R that
+   are left is found by its name, a file's as well as its own
+   (apply_table): it has a register for each of them and for the closure,
+   and no more of them than a call may give. */
+static int apply_sound(const Program *p, uint32_t f) {
+    unsigned k, r;
+    if (!apply_function(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
+}
+
 /* What the runtime keeps of a program's code beside it (Function.maxstack
    and reads_closure; Program's reruns, suspends, apply_amax and
    apply_nmax), worked out an instruction at a time, from the first
@@ -370,6 +380,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
        where the instruction says (docs/bytecode.md, The representations) */
     for (uint32_t fi = first; fi < p->nfuncs; fi++) {
         const Function *fn = &p->funcs[fi];
+        if (!apply_sound(p, fi)) REFUSE("a function that %s cannot be", fn->name);
         if (!fn->has_meta) continue;
         if (fn->arity > fn->nlocals) REFUSE("%s has %u parameters and %u registers", fn->name, fn->arity, fn->nlocals);
         for (uint32_t b = 0; b < fn->nblocks; b++)

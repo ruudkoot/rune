@@ -162,6 +162,15 @@ static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
 static int apply_function(const Program *p, uint32_t f) {
     return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
 }
+/* One that the VM makes of the K arguments a closure takes and the R that
+   are left is found by its name, a file's as well as its own
+   (apply_table): it has a local for each of them and for the closure, and
+   no more of them than a call may give. */
+static int apply_sound(const Program *p, uint32_t f) {
+    unsigned k, r;
+    if (!apply_function(p, f) || sscanf(p->funcs[f].name, "<apply %u %u>", &k, &r) != 2) return 1;
+    return k >= 1 && r >= 1 && k <= APPLY_MOST && r < APPLY_MOST && k + r < p->funcs[f].nlocals;
+}
 
 uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
@@ -295,6 +304,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     /* the representations section is the register bytecode's (runtime/register) */
     for (uint32_t i = first; i < p->nfuncs; i++)
         if (p->funcs[i].has_meta) { free(starts); fail(err, errlen, "a representations section in stack bytecode"); return NULL; }
+    for (uint32_t i = first; i < p->nfuncs; i++)
+        if (!apply_sound(p, i)) { free(starts); snprintf(err, errlen, "a function that %s cannot be", p->funcs[i].name); return NULL; }
     if (!stack_heights(p, first, err, errlen)) { free(starts); return NULL; }
     return starts;
 }

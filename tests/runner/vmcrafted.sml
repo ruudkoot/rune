@@ -30,6 +30,8 @@ struct
      ("arity-most", "bad operand for ARITY", ["function main 100", "CLOSURE &main 0", "ARITY 65", "RET"]),
      ("calln-most", "bad operand for CALLN", ["function main 1", times (66, "UNIT\n"), "CALLN 66", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
+     (* (a name has no space in a listing) *)
+     ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "UNIT", "RET", "function <apply_2_1> 3", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
 
@@ -62,6 +64,7 @@ struct
      ("resultx-most", "bad operand for RESULTX", ["function main 1", "RESULTX 0 16", "RET 0"]),
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
+     ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
   (* and the section of the representations: a function's parameters, its registers, a block's parameters *)
