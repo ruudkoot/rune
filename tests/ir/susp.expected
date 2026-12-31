@@ -383,7 +383,7 @@ function f0 <toplevel> (v1, 0 captured)
     v14 = setglobal g3 v13
     v15 = ()
     return v15
-  reps v2:int v3:ptr v6:int v11:int v12:int v13:int
+  reps v2:int v3:ptr v5:ptr v6:int v7:ptr v11:int v12:int v13:int
 function f1 fn (v1, 1 captured)
   b0:
     v2 = env 0
@@ -393,7 +393,7 @@ function f1 fn (v1, 1 captured)
     v6 = prim int_add v5 v2
     v7 = prim thunk_self_update v6
     return v6
-  reps v1:unit v3:unit v5:int v6:int v7:unit
+  reps v1:unit v2:int v3:unit v4:ptr v5:int v6:int v7:unit
 (* after gvn *)
 function f0 <toplevel> (v1, 0 captured)
   b0:
@@ -412,7 +412,7 @@ function f0 <toplevel> (v1, 0 captured)
     v14 = setglobal g3 v13
     v15 = ()
     return v15
-  reps v2:int v3:ptr v6:int v11:int v12:int v13:int
+  reps v2:int v3:ptr v5:ptr v6:int v7:ptr v11:int v12:int v13:int
 function f1 fn (v1, 1 captured)
   b0:
     v2 = env 0
@@ -422,32 +422,32 @@ function f1 fn (v1, 1 captured)
     v6 = prim int_add v5 v2
     v7 = prim thunk_self_update v6
     return v6
-  reps v1:unit v3:unit v5:int v6:int v7:unit
+  reps v1:unit v2:int v3:unit v4:ptr v5:int v6:int v7:unit
 (* after registers *)
 globals 3
-function 0 <toplevel> (locals 7)
+function 0 <toplevel> (locals 6)
   L0:
   ; 0:9:10
     INT 1 41
     PRIM 83 2 1
     SETGLOBAL 0 2
   ; 0:18:13
-    GLOBAL 0 0
-    PRIM 84 1 0
+    GLOBAL 2 0
+    PRIM 84 1 2
   ; 0:13:61 inlined 1
-    CLOSURE 0 1 1 1
-    PRIM 433 3 0
-    SETGLOBAL 1 3
+    CLOSURE 2 1 1 1
+    PRIM 433 0 2
+    SETGLOBAL 1 0
   ; 0:19:15
     GLOBAL 0 1
     FORCE 1 0 L1
-    UNIT 6
-    ENTER 0 6
+    UNIT 5
+    ENTER 0 5
     RESULT 1
   L1:
-    INT 4 1
-    PRIM 2 5 1 4
-    SETGLOBAL 2 5
+    INT 3 1
+    PRIM 2 4 1 3
+    SETGLOBAL 2 4
     UNIT 0
     RET 0
 function 1 fn (locals 6)
