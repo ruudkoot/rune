@@ -386,10 +386,10 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     eighteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     nineteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
-     the first of (docs/plans/correctness/vm-verifier.md). One is of a
-     suspension's code, and made in a program that has one. And a program with a
+     the first of (docs/plans/correctness/vm-verifier.md). Two are of
+     suspensions, and made in a program that has them. And a program with a
      tag past 16 bits, clean (tag) *)
   val regverifyKinds =
     [("rep-write", "CON0 writes con0 into register"),
@@ -409,7 +409,8 @@ struct
      ("retn", "RETN register 0: register"),
      ("retn-one", "values, not from 2 to 16"),
      ("resultx", "RESULTX of place 16"),
-     ("resultx-late", "where no CALLK's RESULT comes just before")]
+     ("resultx-late", "where no CALLK's RESULT comes just before"),
+     ("force", "which is not set on every way here")]
   fun regverifyOne kind =
     let
       val out = run ^ "/regverify"
@@ -419,7 +420,7 @@ struct
       val inject = if clean then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
                            {cmd = (if kind = "tag" then ["bin/rune", "-O0", "--lint=0", "--read-mid", "tests/register/regverify-tag.mid"]
-                                   else if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
+                                   else if kind = "claim" orelse kind = "force" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
                                    else ["bin/rune", "--allow-prim", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err

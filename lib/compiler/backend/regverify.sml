@@ -1027,13 +1027,20 @@ struct
                     (* by hand *)
                     test (l, alike (nth (ops, 0)), nth (ops, 2), false)
                   else if opc = R.FORCE then
-                    (* FORCE goes on only where its value is a suspension,
-                       a pointer, which ENTER then reads: where it holds an
-                       int -- a value cast into a suspension and captured,
-                       of the closure's slot -- it jumps (by hand; docs/ir.md,
+                    (* FORCE writes its value where it jumps, and goes on only
+                       where register s holds a suspension, a pointer, which
+                       ENTER then reads: one declared to hold an int -- a
+                       value cast into a suspension and captured, of the
+                       closure's slot -- it never does (by hand; docs/ir.md,
                        Suspensions) *)
-                    let val s = nth (ops, 1)
-                    in arrive (l, 0, [], 0); setCell (s, cell (RPTR, 0)) end
+                    let val d = nth (ops, 0) val s = nth (ops, 1)
+                    in
+                      arrive (l, 0, [], 0);
+                      if not (le (RPTR, decl s)) then stop ()
+                      else
+                        (if d <> s andalso okReg d then setCell (d, cUnset) else ();
+                         if okReg s then setCell (s, cell (RPTR, 0)) else ())
+                    end
                   else arrive (l, 0, [], 0)
               | R.Jump => (arrive (l, 1, [], 0); stop ())
               | R.Return => (leaving opc; stop ())
@@ -1212,6 +1219,7 @@ struct
        retn-one   a RETN of its first value alone
        resultx    a RESULTX of the place after VM_RETS's last
        resultx-late  a RESULTX put after the instruction that follows it
+       force      the ENTER and the RESULT after a FORCE dropped
      and, the code left as it is, what the unit expects of the units
      before it (Code.expects), for the link's check of interfaces:
        import-arg     each argument of each call of an import
@@ -1340,6 +1348,12 @@ struct
                                  (next as C.Op (opc', _)) :: rest' =>
                                    if opc = R.RESULTX andalso opc' <> R.RESULTX andalso free andalso hit ()
                                    then (note "a RESULTX moved down"; next :: it :: go (SOME it, rest')) else keep ()
+                               | _ => keep ())
+                          | ("force", SOME (opc, _)) =>
+                              (case rest of
+                                 C.Op (u, _) :: C.Op (e, _) :: C.Op (r, _) :: rest' =>
+                                   if opc = R.FORCE andalso u = R.UNIT andalso e = R.ENTER andalso r = R.RESULT andalso free andalso hit ()
+                                   then (note "ENTER and RESULT dropped"; it :: go (SOME it, rest')) else keep ()
                                | _ => keep ())
                           | ("closure", SOME (opc, d :: _ :: n :: a)) =>
                               if opc = R.CLOSURE andalso isSome arity2 andalso free andalso hit ()
