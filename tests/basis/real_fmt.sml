@@ -529,6 +529,16 @@ struct
   val below = 0.1 - Real.fromManExp {man = 1.0, exp = ~56}
 
   (*<< scan-rounding-mode *)
+  (* The digits are those of the number with its sign, rounded in the mode in
+     force: a half of the last digit goes up in TO_POSINF, whatever the sign. *)
+  val () = List.app (fn (name, mode, spec, x, text) =>
+             eqS ("Real.fmt/" ^ name, text, fn () => inMode mode (fn () => Real.fmt spec x)))
+             [("FIX-TO_POSINF", IEEEReal.TO_POSINF, StringCvt.FIX (SOME 1), 1.25, "1.3"),
+              ("FIX-TO_POSINF-negative", IEEEReal.TO_POSINF, StringCvt.FIX (SOME 1), ~1.25, "~1.2"),
+              ("FIX-TO_NEGINF", IEEEReal.TO_NEGINF, StringCvt.FIX (SOME 1), 1.25, "1.2"),
+              ("FIX-TO_NEGINF-negative", IEEEReal.TO_NEGINF, StringCvt.FIX (SOME 1), ~1.25, "~1.3"),
+              ("SCI-TO_POSINF-negative", IEEEReal.TO_POSINF, StringCvt.SCI (SOME 1), ~1.25, "~1.2E0"),
+              ("GEN-TO_NEGINF-negative", IEEEReal.TO_NEGINF, StringCvt.GEN (SOME 2), ~1.25, "~1.3")]
   val () = T.eqReal ("Real.fromString/TO_NEGINF-negative", ~0.1,
                      fn () => inMode IEEEReal.TO_NEGINF (fn () => valOf (Real.fromString "~0.1")))
   val () = T.eqReal ("Real.fromString/TO_POSINF-negative", Real.~ below,

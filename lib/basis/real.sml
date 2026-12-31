@@ -177,6 +177,7 @@ struct
            handle e => (IEEEReal.setRoundingMode saved; raise e))
     val intToString = _prim "int_to_string" : int -> string
     val charAt = _prim "string_sub" : string * int -> char
+    val extract = _prim "string_extract" : string * int * int -> string
 
     (* < and its kin are those of real in this structure *)
     fun isDigit c = Int.<= (48, ord c) andalso Int.<= (ord c, 57)
@@ -210,8 +211,11 @@ struct
     fun special r = if isNan r then SOME "nan" else if r == posInf then SOME "inf" else if r == negInf then SOME "~inf" else NONE
     fun signed (r, body) = if signBit r then "~" ^ body else body
 
+    (* The digits are made of r with its sign, which the rounding mode in force
+       looks at: 1.25 and ~1.25 are not rounded to one magnitude in
+       TO_POSINF. *)
     fun sci n r =
-      let val (ds, e) = parseE (fmtE (abs r, n))
+      let val (ds, e) = parseE (fmtE (r, n))
       in
         signed (r, (case ds of
                       d :: [] => str d
@@ -219,13 +223,14 @@ struct
                     | [] => "0") ^ "E" ^ exponentText e)
       end
 
-    fun fix n r = signed (r, fmtF (abs r, n))
+    fun fix n r =
+      let val s = fmtF (r, n) in signed (r, if isDigit (charAt (s, 0)) then s else extract (s, 1, Int.- (size s, 1))) end
 
     (* the shorter of the two notations for at most n significant digits; a
        tie goes to the fixed-point one *)
     fun gen n r =
       let
-        val (ds, e) = parseE (fmtE (abs r, Int.- (n, 1)))
+        val (ds, e) = parseE (fmtE (r, Int.- (n, 1)))
         val ds = stripZeros ds
         val scientific =
           (case ds of

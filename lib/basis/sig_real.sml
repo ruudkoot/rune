@@ -417,6 +417,11 @@ sig
      the fixed one: `fmt (GEN NONE) 1.0` is `"1"` and `fmt (GEN NONE) 1000.0`
      is `"1E3"`.
 
+     Reading: `Real.fmt/in-the-rounding-mode`. The page does not say how the
+     digits are rounded: they are in the rounding mode in force, as those of
+     the number with its sign, so that `FIX (SOME 1)` of `~1.25` in
+     `IEEEReal.TO_POSINF` is `"~1.2"`. `EXACT` is `toDecimal`'s.
+
      Example: `fmt (StringCvt.FIX (SOME 2)) 3.14159 = "3.14"`
 
      Example: `fmt (StringCvt.SCI (SOME 2)) 1234.5 = "1.23E3"`
