@@ -335,6 +335,11 @@ struct
                          in
                            Time.<= (C.secs 90, r) andalso Time.<= (r, C.secs 100)
                          end)
+  (* A part of a second is not zero, which cancels; the alarm it asks for is
+     cancelled long before it comes. *)
+  val () = eqB ("Posix.Process.alarm/part-of-a-second", true,
+                fn () => let val _ = P.alarm (Time.fromReal 0.5)
+                         in Time.> (P.alarm Time.zeroTime, Time.zeroTime) end)
   val () = eqB ("Posix.Process.alarm/cancelled", true, fn () => P.alarm Time.zeroTime = Time.zeroTime)
   (* "causes the system to send an alarm signal (alrm) to the calling
      process after t seconds", whose default action ends it; pause "suspends
