@@ -4088,7 +4088,9 @@ is the harness of GenMC, the scenarios it names, on the edited file) and runs th
 compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
-without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+without the edit, in the same runs or in the first five. A mutant that is
+seen where the processors fall one way has 25 runs or more, since how often
+that is differs from machine to machine. By hand it is `bin/rune-test concurrency-mutant ID`.
 
 A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an

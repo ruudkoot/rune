@@ -394,12 +394,16 @@ struct
               else NONE
         end
       val runs = valOf (Int.fromString (#runs m))
-      fun first side = let fun go k = if k > runs then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
-      val () = case first ("control", control) of
+      fun first n side = let fun go k = if k > n then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
+      val seen = first runs ("mutant", mutant)
+      (* What the mutant was seen in has to be right without the edit, the same
+         runs of it, and five where that took fewer. The runs a row may take are
+         many where a fault shows by the processors' timing alone. *)
+      val () = case first (Int.min (runs, case seen of SOME (k, _) => Int.max (k, 5) | NONE => 5)) ("control", control) of
                  NONE => ()
                | SOME (_, why) => raise Failed (id ^ ": the " ^ (if inLibrary m then "library" else "VM") ^ " without the edit goes wrong: " ^ why)
     in
-      case (first ("mutant", mutant), killed m) of
+      case (seen, killed m) of
         (SOME (k, why), true) => say (id ^ " is killed in run " ^ Int.toString k ^ " of " ^ #runs m ^ ": " ^ why ^ "\n")
       | (NONE, false) => say (id ^ " " ^ #state m ^ "\n")
       | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)
