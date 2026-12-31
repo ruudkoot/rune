@@ -386,10 +386,11 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     fourteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     nineteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
-     the first of (docs/plans/correctness/vm-verifier.md). The last is of a
-     suspension's code, and made in a program that has one *)
+     the first of (docs/plans/correctness/vm-verifier.md). Two are of
+     suspensions, and made in a program that has them. And a program with a
+     tag past 16 bits, clean (tag) *)
   val regverifyKinds =
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
@@ -404,20 +405,27 @@ struct
      ("image", "the image primitive posix_fork in PRIM"),
      ("image@1", "the image primitive time_sleep in PRIM"),
      ("closure", ", of arity 2"),
-     ("claim", "BLACKHOLE after ")]
+     ("claim", "BLACKHOLE after "),
+     ("retn", "RETN register 0: register"),
+     ("retn-one", "values, not from 2 to 16"),
+     ("resultx", "RESULTX of place 16"),
+     ("resultx-late", "where no CALLK's RESULT comes just before"),
+     ("force", "which is not set on every way here")]
   fun regverifyOne kind =
     let
       val out = run ^ "/regverify"
       val () = mkdirs out
       val err = out ^ "/" ^ kind ^ ".err"
-      val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
+      val clean = kind = "clean" orelse kind = "tag"
+      val inject = if clean then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
-                           {cmd = (if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
+                           {cmd = (if kind = "tag" then ["bin/rune", "-O0", "--lint=0", "--read-mid", "tests/register/regverify-tag.mid"]
+                                   else if kind = "claim" orelse kind = "force" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
                                    else ["bin/rune", "--allow-prim", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in
-      if kind = "clean" then (if status = 0 then () else say ("FAIL regverify.clean: does not compile: " ^ firstLine err ^ "\n"))
+      if clean then (if status = 0 then () else say ("FAIL regverify." ^ kind ^ ": does not compile: " ^ firstLine err ^ "\n"))
       else
         case List.find (fn (k, _) => k = kind) regverifyKinds of
           NONE => say ("FAIL regverify." ^ kind ^ ": no such corruption\n")
@@ -525,6 +533,22 @@ struct
               ^ bytes [5] ^ one ^ nodebug),
        loader ("linepc", "line table out of range", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ one ^ bytes [0]
               ^ one ^ BytecodeFixture.text "a" ^ one ^ BytecodeFixture.u32 5 ^ bytes [9, 0, 2, 2, 0]),
+       loader ("callk", "bad operand for CALLK at 1", single (bytes [3, 36] ^ zero ^ two ^ bytes [21])),
+       loader ("arity-one", "bad operand for ARITY at 1", single (bytes [3, 45] ^ one ^ bytes [21])),
+       loader ("calln", "bad operand for CALLN at 2", single (bytes [3, 3, 46] ^ two ^ bytes [21])),
+       loader ("switch", "bad SWITCH table at 1", single (bytes [3, 37] ^ one ^ bytes [3, 3, 3, 3, 3, 3, 21])),
+       (* its table ends where the next function begins *)
+       loader ("switch-out", "bad SWITCH table at 1", header () ^ zero ^ zero ^ two ^ zero ^ one ^ BytecodeFixture.text "f"
+              ^ BytecodeFixture.u32 11 ^ one ^ BytecodeFixture.text "g" ^ BytecodeFixture.u32 13
+              ^ bytes [3, 37] ^ one ^ bytes [22] ^ zero ^ bytes [3, 21] ^ nodebug),
+       loader ("meta", "bad representations section", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ two ^ bytes [3, 21]
+              ^ String.concat (List.tabulate (6, fn _ => zero)) ^ two),
+       loader ("meta-stack", "a representations section in stack bytecode", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero
+              ^ two ^ bytes [3, 21] ^ String.concat (List.tabulate (6, fn _ => zero))
+              ^ one ^ one ^ one ^ bytes [0] ^ zero ^ zero),
+       loader ("units-cut", "bad table of units", single (bytes [3, 21]) ^ one),
+       loader ("units-export", "bad table of units", single (bytes [3, 21]) ^ one ^ BytecodeFixture.text "u" ^ one ^ zero ^ zero ^ one),
+       loader ("units-more", "bad table of units", single (bytes [3, 21]) ^ zero ^ zero),
        check ("runs-off", "the code runs off the end of f", single (bytes [8])),
        check ("underflow", "the stack underflows at 0 in f", single (bytes [11, 21])),
        check ("join", "the stack or the handlers differ on the paths into 11", single (bytes [4] ^ one ^ bytes [23]
@@ -2384,6 +2408,7 @@ struct
         | ["aot-windows"] => ["bin/rprolog"]
         | ["rbc-refusals"] => ["bin/runevm-stack"]
         | ["stack-every-opcode"] => ["bin/runevm-stack"]
+        | ["register-bootstrap"] => "bin/rune.stack.rbc" :: stack
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["fibers-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
@@ -2502,7 +2527,7 @@ struct
                 job ("@dead-roots", ["register-dead-roots"], [], 1, 500, 600),
                 job ("@call-index", ["call-index"], [], 1, 500, 600)]
              @ List.map (fn k => job ("@regverify-" ^ k, ["regverify-one", k], [], 1, 500, 600))
-                        ("clean" :: List.map #1 regverifyKinds))),
+                        ("clean" :: "tag" :: List.map #1 regverifyKinds))),
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
        (* native code made ahead of time: tests/aot at every level, tests/perf at the default one (the oracle levels

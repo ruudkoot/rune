@@ -6,7 +6,7 @@
    (docs/plans/performance/ir-and-optimization.md, M12 and M17, R40-R42).
    WebAssembly, compressed sections, BinfmtObj and its pretty dumps are
    lib/binfmt/obj's, Rune-only (D4). *)
-requires binary unicode digest end
+requires binary collections unicode digest end
 exports (signature BINFMT_ERROR, structure BinfmtError,
          signature BINFMT_LIMITS, structure BinfmtLimits,
          signature BINFMT_ARCH, structure BinfmtArch,

@@ -253,15 +253,10 @@ struct
                                 instruction's own pc, before the prologue moves it *)
                              val census =
                                case #name i of
-                                 "TUPLE" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CLOSURE" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CON" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "CONN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "NEWEXN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "MKEXN" => ["CENSUS_SITE(pc, vm->func);"]
-                               | "PRIM" => ["CENSUS_PRIM(pc, vm->func, a);"]
+                                 "PRIM" => ["CENSUS_PRIM(pc, vm->func, a);"]
                                | "PRIMPUSH" => ["CENSUS_PRIM(pc, vm->func, a);"]
-                               | _ => []
+                               | _ => if List.exists (String.isSubstring "vm_alloc_fields(") (#body i)
+                                      then ["CENSUS_SITE(pc, vm->func);"] else []
                            in
                              ["CASE(" ^ #name i ^ ") {"]
                              @ IsaGen.indent 4 (reads @ listReads @ census

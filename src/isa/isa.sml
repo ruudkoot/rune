@@ -430,6 +430,9 @@ struct
              raise Bad ("primitive " ^ #name p ^ " makes a mutable object: AllocatesMutable, not Allocates")
            else if hasEffect (p, AllocatesMutable) andalso not (mutable result) then
              raise Bad ("primitive " ^ #name p ^ " says AllocatesMutable of a result no primitive changes")
+           else ();
+           if result = TCon ("string", []) andalso not (hasEffect (p, Allocates)) andalso not (hasEffect (p, System)) then
+             raise Bad ("primitive " ^ #name p ^ " makes a string and does not say Allocates")
            else ()
          end)
     in

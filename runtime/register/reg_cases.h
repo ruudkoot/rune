@@ -699,6 +699,7 @@ CASE(CLOSUREN) {
     int32_t d = read_i32(code + pc + 13);
     const uint8_t *L = code + pc + 17;
     uint32_t n = (uint32_t)d;
+    CENSUS_SITE(pc, vm->func);
     TRACE(ROP_CLOSUREN, a, b, c);
     pc += 17 + 4 * n;
     count++;

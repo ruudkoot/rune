@@ -892,6 +892,7 @@ static void write_census_txt(VM *vm) {
             switch (code[at]) {
             case ROP_TUPLE: cnt = (uint32_t)read_i32(code + at + 5); L = code + at + 9; break;
             case ROP_CLOSURE: cnt = (uint32_t)read_i32(code + at + 9); L = code + at + 13; break;
+            case ROP_CLOSUREN: cnt = (uint32_t)read_i32(code + at + 13); L = code + at + 17; break;
             case ROP_CONN: cnt = (uint32_t)read_i32(code + at + 9); L = code + at + 13; break;
             case ROP_CON: cnt = 1; L = code + at + 9; break;
             case ROP_MKEXN: cnt = 2; L = code + at + 5; break;

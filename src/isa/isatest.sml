@@ -37,7 +37,9 @@ struct
      ("arguments fewer than the arity", "another number of arguments", fn () => ignore (primType (prim (3, "int * int -> int")))),
      ("arguments more than the arity", "another number of arguments", fn () => ignore (primType (prim (2, "int * int * int -> int")))),
      ("an arity of none, from no unit", "another number of arguments", fn () => ignore (primType (prim (0, "int -> int")))),
-     ("no function's type", "no function's", fn () => ignore (primType (prim (1, "int list"))))]
+     ("no function's type", "no function's", fn () => ignore (primType (prim (1, "int list")))),
+     ("a string made that is not said", "makes a string and does not say Allocates",
+      fn () => Isa.check (StackIsa.instructions, [prim (1, "int -> string")]))]
 
   val registers : (string * string * rinstruction list) list =
     [("an operand named twice", "has two operands d",

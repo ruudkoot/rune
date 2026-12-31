@@ -154,7 +154,11 @@ precision bound. An operation that would make a number past it -- `+`, `*`,
 `pow`, `<<`, `fromString` and the rest -- raises `Size` before it makes
 anything, as does one that computes with a number past it (one an image saved
 under a larger budget brings back); a comparison reads a number's form alone,
-so the budget does not stop it. The check comes before GMP is asked for a
+so the budget does not stop it. The optimiser takes the budget to be the same
+for as long as the program runs: from `-O1` on, an operation done before an
+image was saved may stand for the same one on the same numbers after it, so
+that a program restored under a smaller budget goes on with that result where
+`-O0` works it out again and raises `Size`. The check comes before GMP is asked for a
 product, a shift or a power, and otherwise on the digits worked out in C
 memory before the heap is touched (`runtime/intinf.c`;
 `docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
