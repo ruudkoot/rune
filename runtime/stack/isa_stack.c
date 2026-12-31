@@ -200,7 +200,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     if (first > 0 && p->funcs[first - 1].code_end != base) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
     uint8_t *starts = calloc(p->code_len - base + 1, 1);
     if (!starts) { fail(err, errlen, "out of memory"); return NULL; }
-    if (first == 0) p->reruns = p->suspends = 0;
+    if (first == 0) p->reruns = p->suspends = p->selects = 0;
     uint32_t fi = first;
     uint32_t pc = base;
     /* whether the function fi says UPDATE, and BLACKHOLE (Program's reruns) */
@@ -267,6 +267,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (op == OP_UPDATE) updates = 1;
         if (op == OP_BLACKHOLE) holes = 1;
         if (op == OP_UPDATE || op == OP_BLACKHOLE) p->suspends = 1;
+        if (op == OP_PRIM && a == PRIM_thunk_selector) p->selects = 1;
         /* a base is a word of 30 bits, as the compiler makes them (the loop
            widens it with its sign, and compiled code of the register
            bytecode's does not) */
@@ -275,6 +276,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         pc += len;
     }
     if (updates && !holes) p->reruns = 1;
+    if (p->selects && p->reruns) { free(starts); fail(err, errlen, SELECTS_AND_RERUNS); return NULL; }
     /* jump targets and function entries must be instruction boundaries, a
        jump stays in its function, and none goes between a CLOSURE and its
        ARITY; a SWITCH's table is JUMPs of its own function, which the code

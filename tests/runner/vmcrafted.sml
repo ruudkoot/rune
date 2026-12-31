@@ -35,6 +35,8 @@ struct
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      (* (a name has no space in a listing) *)
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "UNIT", "RET", "function <apply_2_1> 3", "UNIT", "RET"]),
+     ("selects", "a program that makes selectors, and suspensions that run again",
+      ["function main 1", "UNIT", "UNIT", "INT 0", "PRIM thunk_selector", "RET", "function f 1", "UNIT", "UPDATE", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
 
@@ -71,6 +73,8 @@ struct
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),
+     ("selects", "a program that makes selectors, and suspensions that run again",
+      ["function main 1", "INT 0 0", "PRIM thunk_selector 0 0 0 0", "RET 0", "function f 1", "UPDATE 0", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
 
   (* and the section of the representations: a function's parameters, its registers, a block's parameters *)

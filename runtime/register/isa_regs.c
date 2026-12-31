@@ -70,7 +70,7 @@ typedef struct Facts {
 static void facts_begin(Facts *f, Program *p, uint32_t first) {
     f->p = p; f->fi = first; f->updates = f->holes = 0;
     for (uint32_t i = first; i < p->nfuncs; i++) { p->funcs[i].maxstack = 1; p->funcs[i].reads_closure = 0; }
-    if (first == 0) p->reruns = p->suspends = p->spawns = 0;
+    if (first == 0) p->reruns = p->suspends = p->spawns = p->selects = 0;
 }
 /* the walk leaves the function it is in */
 static void facts_leave(Facts *f) {
@@ -92,6 +92,7 @@ static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
         /* fall through */
     case ROP_PRIM:
         if (n > fn->maxstack) fn->maxstack = n;
+        if (read_i32(at + 1) == PRIM_thunk_selector) p->selects = 1;
         break;
     /* a call through a closure puts the closure and its arguments above the
        registers where it takes the general path (D15 C, reg_apply) */
@@ -138,6 +139,7 @@ int program_facts(Program *p, char *err, size_t errlen) {
         if (pc != end) { snprintf(err, errlen, "damaged bytecode at %u", pc); return 0; }
         facts_leave(&f);
     }
+    if (p->selects && p->reruns) return fail(err, errlen, SELECTS_AND_RERUNS);
     return 1;
 }
 
@@ -355,6 +357,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             if (table_end >= p->funcs[fi].code_end) REFUSE("bad table of a switch at %u", pc);
         }
     }
+    if (p->selects && p->reruns) REFUSE(SELECTS_AND_RERUNS);
     /* a jump goes to an instruction of its function, and to none that takes
        what a call or a raise left, nor into a switch's table */
     pc = base;
