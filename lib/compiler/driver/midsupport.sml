@@ -371,14 +371,9 @@ struct
   fun formatManifest (l : layer) : string = formatManifestFor "mid" l
 
   fun writeManifestFor (tool : string) (l : layer, path : string) : unit =
-    let
-      val out = BinIO.openOut path
-      val text = formatManifestFor tool l
-    in
-      (BinIO.output (out, Byte.stringToBytes text); BinIO.closeOut out)
-      handle e => (BinIO.closeOut out handle _ => (); raise e)
-    end
-    handle IO.Io {name, ...} => raise SupportError ("cannot write support manifest " ^ name)
+    UnitStore.publish (path, formatManifestFor tool l)
+    handle IO.Io _ => raise SupportError ("cannot write support manifest " ^ path)
+         | OS.SysErr _ => raise SupportError ("cannot write support manifest " ^ path)
 
   fun writeManifest (l : layer, path : string) : unit =
     writeManifestFor "mid" (l, path)
