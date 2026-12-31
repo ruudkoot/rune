@@ -570,6 +570,9 @@ struct
   fun tyconName (c : tycon) = case !qualifier c of SOME p => p | NONE => #name c
 
   fun toStringWith (p : printer) t = toStringNamed (fn c => !qualifier c, p) t
+  (* a type name alone, as a type printed shows it *)
+  fun tyconNameWith ({tycons, ...} : printer) (c : tycon) =
+    case !qualifier c of SOME n => n | NONE => distinctName (tycons, #name c, #stamp c)
 
   fun toString t = toStringWith (newPrinter ()) t
 end

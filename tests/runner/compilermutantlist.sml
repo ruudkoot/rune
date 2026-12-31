@@ -97,7 +97,7 @@ struct
      m ("E13", "signature match", "elaborate", sm ^ ":234",
         "a structure's value less general than its specification is accepted", "",
        [(sm,
-         "      if mentions (skolems, actual) then mismatch \" (the structure's type is less general)\" else ()",
+         "      if mentions (skolems, actual) then mismatch (fn () => \" (the structure's type is less general)\") else ()",
          "      ()")]),
      m ("E14", "equality check off", "elaborate", el ^ ":1516",
         "the datatype equality fixpoint takes a function argument to admit equality", "",

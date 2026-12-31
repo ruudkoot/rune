@@ -241,12 +241,15 @@ struct
       val (specTy, skolems) = skolemize spec
       val printer = newPrinter ()
       fun mismatch reason =
-        err (sp, "signature mismatch: " ^ what () ^ " has type " ^ toStringWith printer actual
-                 ^ " in the structure but " ^ toStringWith printer spec ^ " in the signature" ^ reason)
+        let
+          val s1 = toStringWith printer actual
+          val s2 = toStringWith printer spec
+        in err (sp, "signature mismatch: " ^ what () ^ " has type " ^ s1 ^ " in the structure but " ^ s2 ^ " in the signature" ^ reason ()) end
     in
       (Unify.unify (Unify.instantiate (0, actual), specTy)
-       handle Unify.Unify reason => mismatch (" (" ^ reason ^ ")"));
-      if mentions (skolems, actual) then mismatch " (the structure's type is less general)" else ()
+       handle e as Unify.Unify _ => mismatch (fn () => " (" ^ Unify.reasonWith printer e ^ ")")
+            | e as Unify.Tycons _ => mismatch (fn () => " (" ^ Unify.reasonWith printer e ^ ")"));
+      if mentions (skolems, actual) then mismatch (fn () => " (the structure's type is less general)") else ()
     end
 
   (* Where the structure's scheme is the signature's own -- the same type,

@@ -261,15 +261,20 @@ struct
   fun errOn (sp, msg) = if !recover then Error.report (sp, msg) else err (sp, msg)
 
   fun unifyAt (sp, t1, t2, context) =
-    Unify.unify (t1, t2)
-    handle Unify.Unify reason =>
-      let
-        val printer = newPrinter ()
-        val s1 = toStringWith printer t1
-        val s2 = toStringWith printer t2
-      in
-        err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ reason ^ ")")
-      end
+    let
+      fun mismatch e =
+        let
+          val printer = newPrinter ()
+          val s1 = toStringWith printer t1
+          val s2 = toStringWith printer t2
+        in
+          err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ Unify.reasonWith printer e ^ ")")
+        end
+    in
+      Unify.unify (t1, t2)
+      handle e as Unify.Unify _ => mismatch e
+           | e as Unify.Tycons _ => mismatch e
+    end
 
   (* int and word constants awaiting the resolution of their type, for the
      check that the type can represent them *)

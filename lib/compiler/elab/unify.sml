@@ -4,6 +4,15 @@ struct
   open Types
 
   exception Unify of string
+  (* two type names that are not one, which the message's printer tells apart *)
+  exception Tycons of tycon * tycon
+  (* the reason either gives *)
+  fun reasonWith (p : printer) e =
+    case e of
+      Unify reason => reason
+    | Tycons (c1, c2) =>
+        let val n1 = tyconNameWith p c1 in "type constructor mismatch: " ^ n1 ^ " vs " ^ tyconNameWith p c2 end
+    | _ => Error.bug "reasonWith: no unification failed"
 
   fun kindName KPlain = "type variable"
     | kindName (KRigid n) = "explicit type variable " ^ n
@@ -82,7 +91,7 @@ struct
       | (t, TVar r) => bindVar (r, t)
       | (TCon (c1, a1), TCon (c2, a2)) =>
           if sameTycon (c1, c2) then ListPair.app unify (a1, a2)
-          else raise Unify ("type constructor mismatch: " ^ tyconName c1 ^ " vs " ^ tyconName c2)
+          else raise Tycons (c1, c2)
       | (TRecord f1, TRecord f2) =>
           let
             fun go ([], []) = ()
@@ -172,7 +181,7 @@ struct
                      for operands of that kind, and reads like its default type *)
                   fun mismatch () =
                     case names of
-                      [kind] => raise Unify ("type constructor mismatch: " ^ kind ^ " vs " ^ #name c)
+                      [kind] => raise Unify ("type constructor mismatch: " ^ kind ^ " vs " ^ tyconName c)
                     | _ => raise Unify ("overloaded operator not defined at type " ^ toString t)
                 in
                   case Overload.kindOf c of
