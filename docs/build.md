@@ -697,10 +697,11 @@ the build.
 declares the steps, the directory of each of its outputs made first, and
 each of its outputs must be there after it, or the build stops. It says
 what it reads as its inputs, `inputs PATH ... end`, after its arguments.
-Its key is its tool's bytes, its arguments, and its inputs' paths and
-bytes. The store (the workspace's `.rune`, or `--cache-dir`; [units.md](units.md), *The
-store*) keeps, under `steps/`, the key a step last ran under and the hash of
-each output it made, which trimming may remove, and then the step runs:
+Its key is its tool's bytes, its arguments, and its inputs' paths, from the
+directory of the build file, and bytes. The store (the workspace's `.rune`,
+or `--cache-dir`; [units.md](units.md), *The store*) keeps, under `steps/`,
+the key a step last ran under and the hash of each output it made, which
+trimming may remove, and then the step runs:
 
 * a step whose key and outputs are as kept is not run;
 * one whose key is not runs again: its outputs are stale, and a tool that

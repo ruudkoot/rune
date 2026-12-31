@@ -586,6 +586,15 @@ struct
          in success r; need (String.isSubstring "is up to date" (#errors r), "a step whose inputs did not change ran again: " ^ #errors r) end;
          put c "gen/spec.txt" "7";
          stepBuilds c "gen" "generate-edited" "7\n")
+    | "generate-elsewhere" =>
+        (* a step has run whatever directory the build is started in *)
+        let
+          val () = readingFixture c "elsewhere" "generate /bin/sh (tool.sh, made.sml) inputs tool.sh spec.sml state.txt end outputs made.sml end\nmade.sml main.sml"
+          val () = success (compiler c "elsewhere-above" "" ["--units", "--build", "elsewhere/gen.build", "--cache-dir", "elsewhere/cache", "-o", "elsewhere/gen.rbc"])
+          val () = readingBuilds c "elsewhere" "elsewhere-in" "42a\n"
+        in
+          need (runsIn c "elsewhere" = 1, "the step ran again, from the build file's directory")
+        end
     | "generate-hand-edited" =>
         (* an output that is not what the step made is refused; removed, it is made again *)
         (stepFixture c "edited";
@@ -1170,7 +1179,7 @@ struct
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "dynamic-whole", "marks-left-out", "numbers-refused", "no-temporary-file", "no-children", "include-again",
-                    "given-twice",
+                    "given-twice", "generate-elsewhere",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",
