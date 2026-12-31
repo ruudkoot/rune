@@ -13,7 +13,8 @@
    Level  the mark of what an entry was checked at: Key one way, and an entry
           checked more is taken the other.
    Free   no unit compiles, and the builds agree.
-   Input  it changes which units there are: the builds agree.
+   Input  it changes which units there are, or whether there is a build: the
+          builds agree, and the other way about.
    Apart  not run, and says why: it stops before a unit is compiled, or it is
           what names the inputs or the cache.
    And a setting of the language -- how a file is lexed, parsed or
@@ -114,6 +115,8 @@ struct
         library is lexed, parsed and elaborated under, and those of the input
         files alone, which it is not *)
      library true (on "orpat" (key ("or-patterns", "--or-patterns", ["--or-patterns"]))),
+     (* a library's index is of files that parse, of those no unit needs too *)
+     on "lib-orpat-unneeded" (row ("lib-or-patterns-unneeded", "--or-patterns", ["--or-patterns"], Input)),
      library true (on "comment" (key ("no-unicode-lints", "--no-unicode-lints", ["--no-unicode-lints"]))),
      library true (on "flex" (key ("flex-records", "--flex-records", ["--flex-records=program"]))),
      library true (on "plain" (key ("overloading", "--overloading", ["--overloading=topdec"]))),
@@ -287,6 +290,7 @@ struct
     | fixture "word64" = ("val big = 0wxF000000000000000", "val () = print (Word64.toString big ^ \"\\n\")")
     (* a library's file, structure L, and the program's, which names it *)
     | fixture "lib-orpat" = ("structure L = struct fun f (1 | 2) = \"a\\n\" | f _ = \"b\\n\" end", "val () = print (L.f 1)")
+    | fixture "lib-orpat-unneeded" = ("structure L = struct fun f (1 | 2) = \"a\\n\" | f _ = \"b\\n\" end", "val () = print \"c\\n\"")
     | fixture "lib-comment" = ("structure L = struct (* a lookalike: \226\136\151) *) val s = \"c\\n\" end", "val () = print L.s")
     | fixture "lib-flex" = ("structure L = struct fun get r = #a r  val n = get {a = 1, b = 2} end",
                             "val () = print (Int.toString L.n ^ \"\\n\")")
@@ -329,10 +333,10 @@ struct
     let
       val (first, second) = fixture (#fixture r)
       val () =
-        case #class r of
-          Library _ => (own s "--build p.build"; put s "lib/flaglib/library.build" "files l.sml end"; put s "lib/flaglib/l.sml" first;
+        case String.isPrefix "lib-" (#fixture r) of
+          true => (own s "--build p.build"; put s "lib/flaglib/library.build" "files l.sml end"; put s "lib/flaglib/l.sml" first;
                         put s "p.build" "libraries ./lib/flaglib end\nmain.sml"; put s "main.sml" second)
-        | _ => (own s "a.sml b.sml"; put s "a.sml" first; put s "b.sml" second)
+        | false => (own s "a.sml b.sml"; put s "a.sml" first; put s "b.sml" second)
       (* the runner's RUNE_LINT is not what a row of the lint starts from *)
       val without = (#base r, if #name r = "RUNE_LINT" then [("RUNE_LINT", "0")] else [])
       val given = (#args r, #env r)
@@ -366,7 +370,7 @@ struct
                   check s "filled with a setting of the input files alone, a build without it compiled the library's unit"
                         (let val b = back () in taken b orelse #2 b end))
           end
-      | Input => ()
+      | Input => ignore (back ())
       | Apart _ => ()
     end
 

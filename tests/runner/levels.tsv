@@ -724,6 +724,7 @@ slow	incremental/flag-functor-budget-1	7.0
 slow	incremental/flag-int-bits-64	6.9
 slow	incremental/flag-lib-default-int64	5.1
 slow	incremental/flag-lib-flex-records	4.7
+slow	incremental/flag-lib-or-patterns-unneeded	2.9
 slow	incremental/flag-match-work-more	6.6
 slow	incremental/flag-no-inline-functors	8.2
 slow	incremental/flag-no-unicode-lints	5.0

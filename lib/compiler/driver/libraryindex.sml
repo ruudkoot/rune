@@ -683,9 +683,11 @@ struct
         in if String.isPrefix (r ^ "/") d then "lib:" ^ String.extract (d, size r + 1, NONE) else "dir:" ^ d end
     end
 
+  (* A record is of files that parse, which --or-patterns decides too *)
   fun nameOf (place : string, windows : bool) : string =
-    String.concatWith "\000" ["library-index", Int.toString version, Config.identity, Pickle.probe (),
-                              if windows then "windows" else "posix", place]
+    String.concatWith "\000" (["library-index", Int.toString version, Config.identity, Pickle.probe (),
+                               if windows then "windows" else "posix", place]
+                              @ (if !Parser.orPatterns then ["or-patterns"] else []))
 
   (* the frozen layer of the libraries in root *)
   fun frozenOf (root : string) : string = OS.Path.joinDirFile {dir = root, file = "cache"}
