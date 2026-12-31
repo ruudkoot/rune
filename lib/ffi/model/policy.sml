@@ -30,7 +30,10 @@ struct
   fun identifier s = size s > 0 andalso alpha (String.sub (s, 0)) andalso
     CharVector.all (fn c => alnum c orelse c = #"_" orelse c = #"'") s andalso
     not (List.exists (fn word => word = s) reserved)
-  fun rawName s = if identifier s then s else
+  (* a name to which a function can be bound: neither infix in the Basis nor a constructor that may not be bound again *)
+  fun bindable s = identifier s andalso
+    not (List.exists (fn word => word = s) ["div", "mod", "o", "before", "true", "false", "nil", "ref"])
+  fun rawName s = if bindable s then s else
     "c_" ^ String.translate (fn c => if alnum c orelse c = #"_" then str c
       else "x" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c)) ^ "_") s
   fun decode input =
@@ -44,9 +47,10 @@ struct
       fun bool path value = ForeignJson.boolean doc path value
       fun optional path fields name convert = Option.map (convert (path @ [name])) (ForeignJson.optional fields name)
       fun name path value = let val s = string path value in if identifier s then s else error path ("invalid SML name: " ^ s) end
+      fun member path value = let val s = string path value in if bindable s then s else error path ("invalid SML name: " ^ s) end
       fun qualified path value =
         let val s = string path value
-        in if List.all identifier (String.fields (fn c => c = #".") s) then s else error path ("invalid SML path: " ^ s) end
+        in if List.all bindable (String.fields (fn c => c = #".") s) then s else error path ("invalid SML path: " ^ s) end
       fun oneOf path choices value = let val s = string path value
         in if List.exists (fn choice => s = choice) choices then s else error path ("unsupported value: " ^ s) end
       fun integer path (Json.Number s) =
@@ -106,7 +110,7 @@ struct
         let val fs = object path ["foreign", "namespace", "name", "raw", "parameters", "result", "errors", "variadic", "unsafeRaw", "adapter", "shim", "input", "returns"] value
         in {foreign = string (path @ ["foreign"]) (field path fs "foreign"),
           namespace = getOpt(optional path fs "namespace" (fn whereAt=>oneOf whereAt ["function","macro"]),"function"),
-          name = qualified (path @ ["name"]) (field path fs "name"), raw = optional path fs "raw" name,
+          name = qualified (path @ ["name"]) (field path fs "name"), raw = optional path fs "raw" member,
           parameters = indexed valuePolicy (path @ ["parameters"]) (array (path @ ["parameters"]) (field path fs "parameters")),
           result = valuePolicy (path @ ["result"]) (field path fs "result"),
           errors = errors (path @ ["errors"]) (field path fs "errors"),

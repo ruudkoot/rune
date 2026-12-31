@@ -608,7 +608,7 @@ int sys_close_dir(int dir) {
 /* ---------------------------------------------------------------- descriptors */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
 int sys_open_flags(int mode) {
-    static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR};
+    static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR, O_WRONLY};
     return flags[mode];
 }
 static int opened_file(int fd, int mode) {

@@ -98,8 +98,10 @@ struct
      and how that takes its arguments (Workers.across), and the constant a
      global is (Simplify.constantsBefore), the functions kept being also those
      of a few nodes and those that take a function and are not polymorphic
-     (M9 again) *)
-  val version = 32
+     (M9 again); 33: a unit's identity and the hash of a kept body with every
+     fact of each global they name (globalFacts), its constant and its worker
+     too *)
+  val version = 33
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -162,7 +164,8 @@ struct
 
   (* Who bound each name of the top level the session has, by its kind and
      name as Usage records them ("v x", "s A", "fix ++", ...): the identity of
-     the unit; a name not here is the initial basis's *)
+     the unit, with the name the unit bound where an import renamed it
+     (LibraryScope.renamedBinder); a name not here is the initial basis's *)
   val binders : string StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.binders", binders)
 
@@ -224,7 +227,13 @@ struct
      under the identity is that unit again *)
   val aliases : string StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.aliases", aliases)
-  fun canonical (identity : string) : string = getOpt (StringMap.find (!aliases, identity), identity)
+  (* of a binder too, which keeps the name its unit bound (binders) *)
+  fun canonical (identity : string) : string =
+    if StringMap.isEmpty (!aliases) then identity
+    else
+      case LibraryScope.binderParts identity of
+        {renamed = NONE, ...} => getOpt (StringMap.find (!aliases, identity), identity)
+      | {unit, renamed = SOME name} => LibraryScope.renamedBinder (getOpt (StringMap.find (!aliases, unit), unit), name)
   (* RUNE_LAYER_DUMP=DIR: each export's hashes, by unit (dumpLayers) *)
   val layerDump : string option ref = ref NONE
   val () = CompilerState.cellRoot ("UnitBasis.layerDump", layerDump)
@@ -697,6 +706,31 @@ struct
                  [stamp, getOpt (StampTable.find (!Expand.globalAliases, stamp), stamp)];
         P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))
      else ())
+
+  (* The same of a global that a hash of its own names, not a value's
+     fingerprint: an import of a unit, for the unit's identity (importStamp),
+     and a global that a kept body names, for the body's hash (bodyHash,
+     valueHashes). A client takes each of these facts through the unit, or the
+     body, that names the global, with no usage of the global, so every one of
+     them is here: text names the global and the one it is, by an anchor or
+     otherwise *)
+  fun globalFacts (w : P.writer, text : int -> string, g : int) : unit =
+    let
+      fun one g =
+        (P.string (w, text g);
+         P.option P.string (w, IntMap.find (!Translate.primAliases, g));
+         P.option P.string (w, StampTable.find (!Expand.primGlobals, g));
+         P.bool (w, IntMap.member (!Lower.knownBefore, g));
+         P.option P.nat (w, effectsOf g);
+         workerFact (w, g); constantFact (w, g))
+    in
+      one g;
+      P.option (fn (_, h) => one h) (w, StampTable.find (!Expand.globalAliases, g));
+      (* what a copy of it is: itself a function kept to be copied, or one
+         through the globals that are others *)
+      P.option P.string (w, inlineHash g);
+      P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue g))
+    end
 
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
   fun fpTy (w : P.writer, tvs : int list ref, local' : int IntMap.map, t : T.ty) : unit =
@@ -1747,7 +1781,9 @@ struct
      the session: the entry's code names that unit's globals, which a unit
      loaded in its place takes over (remapping), while a unit of the
      session keeps them -- where the REPL used a file again, or another
-     unit binds the name now, the code would reach the old unit's *)
+     unit binds the name now, the code would reach the old unit's. The name
+     need not be what its unit calls it, which an anchor in the fingerprint
+     says *)
   fun broken (us : (string * string) list) : string option = during "find" (fn () =>
     let
       fun holds (k, v) =
@@ -1757,8 +1793,9 @@ struct
           val fp = List.last fs
           val i = canonical (String.concatWith " " (List.take (fs, List.length fs - 1)))
           val b = binderOfKey (canonicalKey k)
+          val {unit, ...} = LibraryScope.binderParts i
         in
-          b = i orelse (fp <> "-" andalso not (isSome (StringMap.find (!byIdentity, i))) andalso fingerprintAt (k, b) = SOME fp)
+          b = i orelse (fp <> "-" andalso not (isSome (StringMap.find (!byIdentity, unit))) andalso fingerprintAt (k, b) = SOME fp)
         end
     in Option.map #1 (List.find (not o holds) us) end)
 
@@ -1972,6 +2009,10 @@ struct
       StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Expand.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Elaborate.inlinedFunctions, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Env.stampOrigins, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      MidLint.pendingBodies := List.filter (fn {name, ...} : Mid.fundef => outside kStamp name) (!MidLint.pendingBodies);
       StampTable.removeRange (!Effects.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Workers.across, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Workers.functionOf, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
@@ -2553,7 +2594,7 @@ struct
          writeOrigin (e, origin'))
   (* ---- end of writers of environments ---- *)
 
-  (* ---- what of an environment is not the unit's start ---- *)
+  (* ---- when two bindings are one ---- *)
 
   (* the type name a constructor's scheme ends in *)
   fun resultTycon (t : T.ty) : int =
@@ -2635,20 +2676,6 @@ struct
          andalso sameMap (fn (x_7, y_8) => sameEnv (x_7, y_8)) (strs'1, strs'2)
   (* ---- end of samenesses ---- *)
 
-  (* What of x is not as it is in base: x holds every name of base (an
-     environment only grows from the unit's start), and those it binds
-     otherwise are the delta, which the start plus the delta gives back. *)
-  fun envDelta (base : Env.env, x : Env.env) : Env.env =
-    let
-      fun keep kind eq (bm, xm) = StringMap.filteri (fn (n, v) =>
-        Env.originOf (base,kind,([],n))<>Env.originOf (x,kind,([],n)) orelse (case StringMap.find (bm, n) of
-                                                               SOME b => not (eq (b, v))
-                                                             | NONE => true)) xm
-    in
-      Env.make {origins=Env.origins x,vals = keep "v" sameVal (Env.vals base, Env.vals x), tys = keep "t" sameTy (Env.tys base, Env.tys x),
-               strs = keep "s" sameEnv (Env.strs base, Env.strs x)}
-    end
-
   (* ---- functors ---- *)
 
   (* A functor of this unit's, written whole the first time and then by
@@ -2673,26 +2700,16 @@ struct
 
   (* The hash of a body kept for a later unit to copy, whose Mid is in bytes:
      that Mid, what the copies a later unit makes take of each global the
-     body names, which a change of makes the body another, and the lines of
-     its positions (linePosition). Each one's primitive, the global it is and
-     that one's, whether it is a function known by name, and the hash of a
-     marked functor's function's body it calls. None of this is the
+     body names, which a change of makes the body another (globalFacts), and
+     the lines of its positions (linePosition). None of this is the
      basis's: no reader keeps it, so that a basis written again from what
      loading it left is the same bytes (exportAgain). *)
   fun bodyHash (e : enc, bytes : string, named : int list, lines : P.writer) : string =
     let
       val t = P.writer ()
-      fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
-                    P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
     in
       P.string (t, bytes);
-      P.list (fn (_, g) =>
-                (P.string (t, nameText (e, kStamp, g)); prim g;
-                 P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, StampTable.find (!Expand.globalAliases, g));
-                 P.bool (t, IntMap.member (!Lower.knownBefore, g));
-                 P.option P.nat (t, effectsOf g);
-                 P.option P.string (t, inlineHash g)))
-             (t, named);
+      P.list (fn (_, g) => globalFacts (t, fn g => nameText (e, kStamp, g), g)) (t, named);
       P.string (t, P.hash (P.contents lines));
       P.hash (P.contents t)
     end
@@ -2825,7 +2842,7 @@ struct
        among the body's, a type variable by its place, and a position by its
        line and column, which the copy's line table holds;
      * of each global it names, what a client reads of it, as of a functor's
-       body (bodyHash);
+       body (globalFacts);
      * of each type it names, what defines it: another unit's by its
        fingerprint, a datatype of the unit's own by its constructors and its
        layout, and those of the datatypes it names, which decide what code
@@ -2907,17 +2924,10 @@ struct
           val t = P.writer ()
           val {hooks, text, globals, tycons} = canonical t
           val () = MidCodec.write (t, hooks) f
-          fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
-                        P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
           val named = List.rev (!globals)
           val () =
             List.app (fn g =>
-                        (prim g;
-                         P.option (fn (_, h) => (P.string (t, text (kStamp, h)); prim h; P.option P.nat (t, effectsOf h)))
-                                  (t, StampTable.find (!Expand.globalAliases, g));
-                         P.bool (t, IntMap.member (!Lower.knownBefore, g));
-                         P.option P.nat (t, effectsOf g); workerFact (t, g); constantFact (t, g);
-                         P.option P.string (t, Option.mapPartial inlineHash (Expand.inlinedValue g));
+                        (globalFacts (t, fn g => text (kStamp, g), g);
                          (* the type of one that no path reaches, which no
                             usage holds (of one kept too, its hash) *)
                          if own (kStamp, g) andalso not (isSome (pathOf (kStamp, g))) then
@@ -3100,9 +3110,9 @@ struct
                    own : int StampTable.table vector, counts : int vector}
 
   (* What a unit's imports are, for its identity to hold: of each type name its
-     fingerprint, of each value and exception what fingerprints say of one,
-     by the anchors of both, and of each signature it refers to that
-     signature's. Any of these that moves moves the identity, so a unit
+     fingerprint, of each value and exception what fingerprints say of one
+     (globalFacts), by the anchors of both, and of each signature it refers to
+     that signature's. Any of these that moves moves the identity, so a unit
      that keeps its identity is the same to its clients, whatever they
      read of an import through it; the identities of the units named have no
      part in it. A type variable is its place alone. *)
@@ -3113,20 +3123,9 @@ struct
         let
           val f = hashed "import" (fn w =>
             let
-              fun prim h = (P.option P.string (w, IntMap.find (!Translate.primAliases, h));
-                            P.option P.string (w, StampTable.find (!Expand.primGlobals, h)))
               fun ty t = fpTy (w, ref [], IntMap.empty, t)
             in
-              P.string (w, anchor (kStamp, s)); prim s;
-              P.bool (w, IntMap.member (!Lower.knownBefore, s));
-              P.option P.nat (w, effectsOf s);
-              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h));
-                                      P.option P.nat (w, effectsOf h)))
-                       (w, StampTable.find (!Expand.globalAliases, s));
-              (* what a copy of it is: itself a function kept to be copied, or
-                 one through the globals that are others *)
-              P.option P.string (w, inlineHash s);
-              P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue s));
+              globalFacts (w, fn g => anchor (kStamp, g), s);
               P.option (fn (_, t) => ty t) (w, StampTable.find (Ty.binders, s));
               P.option (P.option (fn (_, t) => ty t)) (w, StampTable.find (Ty.exnArgs, s))
             end)
@@ -3883,7 +3882,7 @@ struct
       NONE => ()
     | SOME dir =>
         let
-          val out = TextIO.openOut (OS.Path.joinDirFile {dir = dir, file = String.map (fn #"/" => #"%" | c => c) (#name unit)})
+          val out = TextIO.openOut (OS.Path.joinDirFile {dir = dir, file = String.map (fn #"/" => #"%" | #":" => #"%" | c => c) (#name unit)})
         in
           List.app (fn (k, s, f) => TextIO.output (out, k ^ "\t" ^ s ^ "\t" ^ f ^ "\n")) (exportHashes r);
           TextIO.output (out, "UNIT\t" ^ #static r ^ "\t" ^ #identity unit ^ "\t"
@@ -4040,10 +4039,25 @@ struct
           fun valFp v () = hashed "v" (fn w => fpVal (w, IntMap.empty, v))
           fun tyFp t () = hashed "t" (fn w => fpTyStr (w, IntMap.empty, t))
           fun envFp en () = hashed "env" (fn w => fpEnvInto (w, IntMap.empty, en))
-          (* a fact of the tables, changed (apply) and changed back (undo) *)
-          fun fact (key, label, v, base, apply, undo) =
-            let val () = apply () val x = both (valFp v) handle e => (undo (); raise e)
-            in undo (); judge (key, "facts." ^ label, 1, base, x) end
+          (* what a unit that names a global says of it in its identity
+             (importStamp), the hash it keeps for the compile put aside *)
+          fun importFp stamp =
+            let val kept = !stampFps
+                val () = stampFps := StampTable.table 1
+                val f = importStamp stamp handle e => (stampFps := kept; raise e)
+            in stampFps := kept; f end
+          (* a fact of the tables, changed (apply) and changed back (undo):
+             of a value's fingerprint, and of a unit's identity that has the
+             value from a unit before it *)
+          fun fact (key, label, stamp, v, base, import, apply, undo) =
+            let
+              val () = apply ()
+              val (x, i) = (both (valFp v), importFp stamp) handle e => (undo (); raise e)
+              val () = undo ()
+            in
+              judge (key, "facts." ^ label, 1, base, x);
+              say (key, "import." ^ label, i <> import, "an import's: " ^ moved (i <> import))
+            end
           fun intTable (t : 'a StampTable.table, k : int, other : 'a) =
             let val old = StampTable.find (t, k)
             in (fn () => (case old of SOME _ => StampTable.removeRange (t, k, k + 1) | NONE => StampTable.insert (t, k, other)),
@@ -4057,7 +4071,8 @@ struct
               Env.Val {stamp, ...} =>
                 let
                   val base = both (valFp v)
-                  fun one (label, (apply, undo)) = fact (key, label, v, base, apply, undo)
+                  val import = importFp stamp
+                  fun one (label, (apply, undo)) = fact (key, label, stamp, v, base, import, apply, undo)
                 in
                   one ("primAliases", intMap (Translate.primAliases, stamp, "oracle"));
                   one ("knownBefore", intMap (Lower.knownBefore, stamp, ()));
@@ -5069,7 +5084,7 @@ struct
       NONE => NONE
     | SOME b =>
         (materialise [b];
-         case StringMap.find (!lazyUnits, b) of
+         case StringMap.find (!lazyUnits, canonical b) of
            SOME (Materialised {delta, ...}) => StringMap.find (Env.tys delta, n)
          | _ => NONE)
 

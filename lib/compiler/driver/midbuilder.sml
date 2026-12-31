@@ -231,8 +231,9 @@ struct
   fun placeAt {file : string, line : int, col : int} : Source.span option =
     if line < 1 then NONE
     else
-      Option.map (fn ({lineStarts, ...} : Source.file) =>
+      Option.map (fn ({lineStarts, text, ...} : Source.file) =>
                     let val at = Vector.sub (lineStarts, Int.min (line, Vector.length lineStarts) - 1) + Int.max (col - 1, 0)
+                        val at = Int.min (at, String.size text)
                     in {file = file, start = at, stop = at} end)
                  (Source.findFile file)
 
@@ -382,8 +383,10 @@ struct
   fun emitReal (r : real, k : M.atom -> M.exp) : M.exp =
     emitRealWith formatFiniteReal (r, k)
 
+  (* a unit's own numbers are below what its exports' begin at *)
+  val firstExport = 65536
   fun exportNumber (name : string) : int =
-    65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
+    firstExport + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
 
   fun keyStr ({unit, number} : Link.key) : string =
     unit ^ "\000" ^ Int.toString number
@@ -433,23 +436,41 @@ struct
              end
          | NONE => raise (onMissing ("missing support symbol: " ^ name)))
 
-  fun compileWholeMid (midProg : M.program) : Code.program =
+  (* what the passes know of the units before the one they are given: known
+     and importedScheme for this one alone, and of the rest nothing. What
+     was there is put back by the function this gives *)
+  fun forUnit {whole : bool, importedScheme : int -> M.scheme option, known : unit IntMap.map} : unit -> unit =
     let
       val savedWhole = !Pass.whole
       val savedImp = !MidLint.importedScheme
       val savedKnown = !Lower.knownBefore
       val savedEffects = !Effects.imported
-      fun restore () =
+      val savedAcross = !Workers.across
+      val savedFunctionOf = !Workers.functionOf
+      val savedConstants = !Simplify.constantsBefore
+    in
+      Pass.whole := whole;
+      MidLint.importedScheme := importedScheme;
+      Lower.knownBefore := known;
+      Effects.imported := StampTable.table 16;
+      Workers.across := StampTable.table 16;
+      Workers.functionOf := StampTable.table 16;
+      Simplify.constantsBefore := StampTable.table 16;
+      fn () =>
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
          Lower.knownBefore := savedKnown;
-         Effects.imported := savedEffects)
+         Effects.imported := savedEffects;
+         Workers.across := savedAcross;
+         Workers.functionOf := savedFunctionOf;
+         Simplify.constantsBefore := savedConstants)
+    end
+
+  fun compileWholeMid (midProg : M.program) : Code.program =
+    let
+      val restore = forUnit {whole = true, importedScheme = fn _ => NONE, known = IntMap.empty}
     in
       (let
-         val () = Pass.whole := true
-         val () = MidLint.importedScheme := (fn _ => NONE)
-         val () = Lower.knownBefore := IntMap.empty
-         val () = Effects.imported := StampTable.table 16
          val mid = MidPipeline.midStage NONE (fn m => m) midProg
          val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
          val code = MidPipeline.targetStage low
@@ -476,31 +497,19 @@ struct
               raise (onError ("two exports of unit \"" ^ identity ^ "\" collide on link number " ^ Int.toString n))
             else IntSet.add (seen, n)
           end) IntSet.empty exports
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      val savedEffects = !Effects.imported
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown;
-         Effects.imported := savedEffects;
-         Effects.clear ())
+      val impSchemes =
+        List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc)) IntMap.empty imports
+      val known =
+        List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
+                   IntMap.empty imports
+      val putBack = forUnit {whole = false, importedScheme = fn g => IntMap.find (impSchemes, g), known = known}
+      fun restore () = (putBack (); Effects.clear ())
     in
       (let
-         val impSchemes =
-           List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc)) IntMap.empty imports
          val impKeys =
            List.foldl (fn ((st, k, _, _), m) => IntMap.insert (m, st, k)) IntMap.empty imports
-         val known =
-           List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
-                      IntMap.empty imports
          val expNames =
            List.foldl (fn ((st, nm), m) => IntMap.insert (m, st, nm)) IntMap.empty exports
-         val () = Pass.whole := false
-         val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
-         val () = Lower.knownBefore := known
-         val () = Effects.imported := StampTable.table 16
          val mid1 = MidPipeline.midStage NONE (fn m => m) mid
          val low = MidPipeline.lowOfMid passes mid1
          val sc = MidNative.sessionCode {identity = identity, low = low}
@@ -520,6 +529,9 @@ struct
                           SOME n => n
                         | NONE =>
                             let val n = IntMap.size (!privates) in
+                              if n < firstExport then ()
+                              else raise (onError ("unit \"" ^ identity ^ "\" has more than " ^ Int.toString firstExport
+                                                   ^ " names of its own"));
                               privates := IntMap.insert (!privates, s, n);
                               n
                             end}

@@ -39,9 +39,10 @@ struct
         (* Register every backing allocation before copy-back actions and
            views, so reverse cleanup first drops views, then copies, then frees. *)
         val ()=List.app(fn({array,...}:argument)=>ignore(owner array))arguments
-        fun input({array,offset,length,direction}:argument)=
-          if direction=Output then () else write(owner array,offset,
-            Byte.bytesToString(Word8ArraySlice.vector(Word8ArraySlice.slice(array,offset,SOME length))))
+        (* An output too begins as the array is, so that what the native
+           code does not write is copied back as it was. *)
+        fun input({array,offset,length,...}:argument)=write(owner array,offset,
+          Byte.bytesToString(Word8ArraySlice.vector(Word8ArraySlice.slice(array,offset,SOME length))))
         fun output({array,offset,length,direction}:argument)=
           if direction=Input then () else Word8Array.copyVec{dst=array,di=offset,
             src=Byte.stringToBytes(read(owner array,offset,length))}

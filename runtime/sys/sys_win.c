@@ -1939,7 +1939,7 @@ FILE *sys_fopen(const char *path, const char *mode) {
     return f;
 }
 int sys_open_flags(int mode) {
-    static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2};
+    static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2, 1};
     return flags[mode];
 }
 int sys_open_file(const char *path, int mode) {

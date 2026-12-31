@@ -1,7 +1,8 @@
 (* libraries: test/unit unicode *)
-(* LineBreak (UAX #14) tests against Unicode 18.0.0 LineBreak.txt in
-   tests/lib/unicode, plus line-break opportunities (mandatory, prohibited,
-   allowed breaks, HH Unambiguous_Hyphen, and Regional_Indicator pairs).
+(* LineBreak (UAX #14) tests against Unicode 18.0.0 LineBreak.txt and
+   LineBreakTest.txt in tests/lib/unicode, plus line-break opportunities
+   (mandatory, prohibited, allowed breaks, HH Unambiguous_Hyphen, and
+   Regional_Indicator pairs).
    Run from the top of the tree. *)
 structure LineBreakTest =
 struct
@@ -173,12 +174,51 @@ struct
                    andalso #2 (Vector.sub (opsManyRi, 1)) = LineBreak.BreakAllowed)
     end
 
+  (* a line of LineBreakTest.txt: its code points, and whether the line may
+     break after each *)
+  fun parseCase line =
+    let
+      val body = case String.fields (fn c => c = #"#") line of b :: _ => b | [] => ""
+      fun go ([], cps, breaks) = (rev cps, tl (rev breaks))
+        | go (w :: ws, cps, breaks) =
+            if w = "\195\183" then go (ws, cps, true :: breaks)
+            else if w = "\195\151" then go (ws, cps, false :: breaks)
+            else go (ws, hex w :: cps, breaks)
+    in
+      go (String.tokens Char.isSpace body, [], [])
+    end
+
+  (* every line of LineBreakTest.txt, the first ten failures named *)
+  fun testLineBreakTest () =
+    let
+      val f = TextIO.openIn "tests/lib/unicode/LineBreakTest.txt"
+      fun fails line =
+        let val (cps, want) = parseCase line
+        in
+          Vector.foldr (fn ((_, kind), breaks) => (kind <> LineBreak.BreakProhibited) :: breaks) []
+            (LineBreak.opportunities (Utf8.implode cps)) <> want
+        end
+      fun loop (n, count, bad) =
+        case TextIO.inputLine f of
+          NONE => (count, rev bad)
+        | SOME line =>
+            if String.isPrefix "#" line orelse String.size line < 2 then loop (n + 1, count, bad)
+            else loop (n + 1, count + 1, if fails line then (n, line) :: bad else bad)
+      val (count, bad) = loop (1, 0, []) before TextIO.closeIn f
+    in
+      List.app (fn (n, line) => Expect.that ("line " ^ Int.toString n ^ ": " ^ trim line, false))
+        (List.take (bad, Int.min (10, length bad)));
+      Expect.that (Int.toString (length bad) ^ " of " ^ Int.toString count ^ " lines fail (LineBreakTest "
+                   ^ LineBreak.version ^ ")", count > 0 andalso null bad)
+    end
+
   val tests =
     Test.describe "unicode/line-break"
       [Test.it "version" (fn () => Expect.that ("18.0.0", LineBreak.version = "18.0.0")),
        Test.it "lineBreakClass-all" testLineBreakClassAll,
        Test.it "opportunities" testOpportunities,
-       Test.it "uax14-rules" testUax14Rules]
+       Test.it "uax14-rules" testUax14Rules,
+       Test.it "LineBreakTest" testLineBreakTest]
 end
 
 structure LineBreakMain = Main (struct val name = "unicode/line-break" val tests = LineBreakTest.tests end)

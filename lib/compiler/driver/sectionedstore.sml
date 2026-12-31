@@ -248,6 +248,20 @@ struct
   fun rUsages (r : P.reader) : usage list =
     P.rlist (fn r => let val k = P.rstring r in (k, P.rstring r) end) r
 
+  (* its parts in order: as many as it says where it was made here, and of
+     one that was read, whose count is ~1, as many as there are *)
+  fun partsOf ({parts, count, ...} : sections) : string list =
+    if count >= 0 then List.tabulate (count, parts)
+    else
+      let
+        fun go (i, acc) =
+          case (SOME (parts i) handle P.Bad _ => NONE) of
+            SOME b => go (i + 1, b :: acc)
+          | NONE => List.rev acc
+      in
+        go (0, [])
+      end
+
   val format : (head, sections) S.format = {
     magic = magic,
     version = version,
@@ -263,7 +277,7 @@ struct
       in
         {usages = us, exports = ex, level = lv, prior = pr}
       end,
-    sections = fn {iface, parts, count} => iface :: List.tabulate (count, parts),
+    sections = fn (s as {iface, ...}) => iface :: partsOf s,
     ofSections = fn get => {iface = get 0, parts = fn i => get (i + 1), count = ~1}
   }
 
@@ -346,20 +360,8 @@ struct
                 else SOME (OS.Path.joinDirFile {dir = dir, file = storeDirName})
               end
 
-  fun partsOf ({parts, ...} : sections) : string list =
-    let
-      fun go (i, acc) =
-        case (SOME (parts i) handle P.Bad _ => NONE) of
-          SOME b => go (i + 1, b :: acc)
-        | NONE => List.rev acc
-    in
-      go (0, [])
-    end
-
-  fun intact ({sections = {parts, ...}, ...} : entry) : bool =
-    let fun go i = (ignore (parts i); go (i + 1)) in
-      go 0 handle P.Bad _ => true | S.Damaged => false
-    end
+  fun intact ({sections, ...} : entry) : bool =
+    (ignore (partsOf sections); true) handle S.Damaged => false | Damaged _ => false
 
   fun fileOf (dir : string, config : string, k : string, h : head) : string =
     let val w = P.writer () in
@@ -420,17 +422,17 @@ struct
                   : {overlay : string option, layers : string list, config : string, key : string, holds : head -> S.verdict})
                  : (head, sections) S.found =
     let
-      fun checkOne (d : string) : (head, sections) S.found =
-        case S.findAt (format, h) {overlay = false} (d, config, k) of
-          S.Found (e, sum) => if intact e then S.Found (e, sum) else S.Missed ("a damaged entry in " ^ d)
-        | S.FoundBehind (e, sum) => if intact e then S.FoundBehind (e, sum) else S.Missed ("a damaged entry in " ^ d)
-        | S.Missed why => S.Missed why
+      (* the first that holds, as find has it, but no further than one that
+         is damaged; where none holds, why the first there is does not *)
       fun walk ([], why) = S.Missed why
         | walk (d :: ds, why) =
-            case checkOne d of
-              S.Missed "no entry" => walk (ds, why)
-            | res as S.Missed _ => res
-            | found => found
+            let fun whole (e, found) = if intact e then found else S.Missed ("a damaged entry in " ^ d)
+            in
+              case S.findAt (format, h) {overlay = false} (d, config, k) of
+                S.Missed w => walk (ds, if why = "no entry" then w else why)
+              | found as S.Found (e, _) => whole (e, found)
+              | found as S.FoundBehind (e, _) => whole (e, found)
+            end
       val dirs = (case overlay of SOME d => [d] | NONE => []) @ layers
     in
       walk (dirs, "no entry")

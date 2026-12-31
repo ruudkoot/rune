@@ -78,7 +78,12 @@ struct
     let
       val uses : StringSet.set ref = ref StringSet.empty
       val mentioned : StringSet.set ref = ref StringSet.empty
-      fun use (k, n) = uses := StringSet.add (!uses, key (k, n))
+      (* a signature or a functor is in no scope: one the file has declared
+         by then is its own *)
+      val declared : StringSet.set ref = ref StringSet.empty
+      fun use (k, n) =
+        let val name = key (k, n)
+        in if (k = Sig orelse k = Fun) andalso StringSet.member (!declared, name) then () else uses := StringSet.add (!uses, name) end
       fun longStr (sc : scope, (p, n) : longid) =
         case p of
           s :: _ => if StringSet.member (#strs sc, s) then () else use (Str, s)
@@ -151,7 +156,7 @@ struct
       and dec (sc : scope, d : dec) : scope =
         case d of
           DVal (_, bs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) bs; sc)
-        | DValRec (_, bs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) bs; sc)
+        | DValRec (_, plain, recs, _, _) => (List.app (fn (p, e) => (pat (sc, p); exp (sc, e))) (plain @ recs); sc)
         | DFun (_, fs, _, _) =>
             (List.app (fn (f : fundef) =>
                          List.app (fn {pats, resty, body, ...} =>
@@ -236,7 +241,6 @@ struct
       (* the top level: what the file declares, and where it breaks the
          rules *)
       val declares : name list ref = ref []
-      val declared : StringSet.set ref = ref StringSet.empty
       val breaks : (span * string) list ref = ref []
       val values : string list ref = ref []
       val hides = ref false
@@ -256,13 +260,13 @@ struct
       fun top (sc, d, exported) =
         case d of
           DStructure (bs, _, _) => (if exported then List.app (fn (b : strbind) => declare (Str, #name b)) bs else (); dec (sc, d))
-        | DSignature (bs, _, _) => (if exported then List.app (fn (b : sigbind) => declare (Sig, #name b)) bs else (); dec (sc, d))
-        | DFunctor (bs, _, _) => (if exported then List.app (fn (b : funbind) => declare (Fun, #name b)) bs else (); dec (sc, d))
+        | DSignature (bs, _, _) => dec (sc, d) before (if exported then List.app (fn (b : sigbind) => declare (Sig, #name b)) bs else ())
+        | DFunctor (bs, _, _) => dec (sc, d) before (if exported then List.app (fn (b : funbind) => declare (Fun, #name b)) bs else ())
         | DType (bs, _, _) => (if exported then List.app (fn (b : typbind) => declare (Tycon, #name b)) bs else (); dec (sc, d))
         | DOverload _ => dec (sc, d)
         | DLocal (a, b, _, _) => afterLocal (sc, List.foldl (fn (d, sc) => top (sc, d, exported)) (decs (sc, a)) b, b)
         | DVal (_, bs, _, _) => (binding (d, "a value", patsOf bs); dec (sc, d))
-        | DValRec (_, bs, _, _) => (binding (d, "a value", patsOf bs); dec (sc, d))
+        | DValRec (_, plain, recs, _, _) => (binding (d, "a value", patsOf (plain @ recs)); dec (sc, d))
         | DFun (_, fs, _, _) => (binding (d, "a function", List.map (fn (f : fundef) => #name f) fs); dec (sc, d))
         | DDatatype (dbs, _, _, _) => (binding (d, "a datatype, whose constructors are values", datatypeNames dbs); dec (sc, d))
         | DDatatypeRepl _ => (hiding (d, "a datatype, whose constructors are values"); dec (sc, d))
@@ -528,7 +532,10 @@ struct
                              | NONE => if #prelude f then Prelude
                                        else if any andalso dependedOn (f, later) then Shared else Entry
                  val later = List.foldl (fn (n, m) => StringSet.add (m, n)) later (#mentions f @ List.map #2 (#uses f))
-             in (StringMap.insert (classes, #path f, class), later, true) end)
+                 (* a file given twice is one others depend on where either is *)
+                 val classes = if StringMap.find (classes, #path f) = SOME Shared then classes
+                               else StringMap.insert (classes, #path f, class)
+             in (classes, later, true) end)
           (StringMap.empty, StringSet.empty, false) units
       fun shared p = StringMap.find (classes, p) = SOME Shared
       val own = List.concat (List.map (fn (f : file, _) => if shared (#path f) then #breaks f else []) units)

@@ -48,6 +48,19 @@
    limit the program catches first (vm_limit_due; vm.h, INTERRUPT_PENDING) */
 #define POLL_BACK() if (vm_interrupted(vm)) { SYNC(); vm_interrupt(vm); RELOAD(); NEXT; } else (void)0
 #define POLL() if (vm_asked(vm)) { if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); NEXT; } POLL_BACK(); } else (void)0
+/* the room of a callee's frame, its locals from at on (more: the frames it
+   adds, 0 for a tail call's), claimed before anything of the frame is made;
+   and a limit the program catches that the claim has just passed raised at
+   the call (vm.h, INTERRUPT_PENDING), as runtime/register's LIMIT_AT_CALL. Not a
+   do-while, for that NEXT. */
+#define ROOM(at, fn, more) \
+    if ((at) + (fn)->nlocals + (fn)->maxstack > vm->stack_cap || vm->fp + (more) >= vm->frames_cap) { \
+        SYNC(); \
+        if (vm->fp + (more) >= vm->frames_cap) vm_grow_frames(vm); \
+        vm_grow_stack(vm, (at) + (fn)->nlocals + (fn)->maxstack); \
+        RELOAD(); \
+        if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); NEXT; } \
+    } else (void)0
 #define EXPECT(v, kind, what) expect_obj(vm, (v), (kind), (what), sp, pc, count)
 /* D15 C: the general path (stack_apply, runtime/stack/isa_stack.c), the
    closure and n arguments on the stack's top: on in the function it
@@ -65,6 +78,20 @@ static inline Obj *expect_obj(VM *vm, Value v, int kind, const char *what, Value
     return val_ptr(v);
 }
 
+/* Room on the stack for every frame there is to go as deep as its function
+   does: the loop's pushes do not check. A frame made by vm_start or read
+   from an image (runtime/image.c, Runtime.restore's too) has not had it made yet. */
+static void make_room(VM *vm) {
+    size_t need = vm->sp + 1;
+    for (size_t i = 0; i <= vm->fp; i++) {
+        Frame *f = &vm->frames[i];
+        Function *fn = &vm->prog.funcs[f->func];
+        size_t n = f->base + fn->nlocals + fn->maxstack;
+        if (n > need) need = n;
+    }
+    if (need > vm->stack_cap) vm_grow_stack(vm, need);
+}
+
 #define LOOP_NAME loop_fast
 #define TRACED 0
 #include "loop.h"
@@ -76,20 +103,6 @@ static inline Obj *expect_obj(VM *vm, Value v, int kind, const char *what, Value
 #include "loop.h"
 #undef LOOP_NAME
 #undef TRACED
-
-/* Room on the stack for every frame there is to go as deep as its function
-   does: the loop's pushes do not check. A frame made by vm_start or read
-   from an image (runtime/image.c) has not had it made yet. */
-static void make_room(VM *vm) {
-    size_t need = vm->sp + 1;
-    for (size_t i = 0; i <= vm->fp; i++) {
-        Frame *f = &vm->frames[i];
-        Function *fn = &vm->prog.funcs[f->func];
-        size_t n = f->base + fn->nlocals + fn->maxstack;
-        if (n > need) need = n;
-    }
-    if (need > vm->stack_cap) vm_grow_stack(vm, need);
-}
 
 #ifndef RUNE_CALLBACK_ONLY
 int vm_run(VM *vm) {

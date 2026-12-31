@@ -7,7 +7,7 @@
    A stop is at an instruction of the user's code: a frame above the one
    the REPL's handler is in (VM.raise_mark), so that the REPL, which runs
    in the same loop while debug mode is on, never stops itself; and never
-   while the hook runs. A line is a key, (file + 1) << 20 | line, of the
+   while the hook runs. A line is a key (LINE_KEY), of the
    line table's entry for the instruction; the debug loop sees a new line
    where the key differs from the one it saw last in the same frame. */
 #include "vm.h"
@@ -92,7 +92,7 @@ static int frame_keys(Debugger *d, size_t fp) {
     if (fp < d->nframe_keys) return 1;
     size_t n = d->nframe_keys ? d->nframe_keys : 64;
     while (n <= fp) n *= 2;
-    uint32_t *k = realloc(d->frame_key, n * sizeof *k);
+    LineKey *k = realloc(d->frame_key, n * sizeof *k);
     if (!k) return 0;
     for (size_t i = d->nframe_keys; i < n; i++) k[i] = DBG_NOKEY;
     d->frame_key = k;
@@ -106,17 +106,17 @@ void dbg_new_frame(VM *vm) {
     if (frame_keys(d, id)) d->frame_key[id] = DBG_NOKEY;
 }
 
-static uint32_t key_of(const LineEntry *e) { return ((e->file + 1) << 20) | (e->line & 0xFFFFF); }
+static LineKey key_of(const LineEntry *e) { return LINE_KEY(e->file, e->line); }
 
 /* The keys of a function, made the first time one is asked for: 0 where
    an instruction has no line (the function's code has no entry of its
    own, as <debug>'s and <return>'s have not). */
-uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc) {
+LineKey dbg_key_slow(VM *vm, uint32_t func, uint32_t pc) {
     Debugger *d = vm->shared->dbg;
     const Program *p = &vm->prog;
     if (func >= p->nfuncs) return 0;
     if (func >= d->nfuncs) {
-        uint32_t **k = realloc(d->keys, (size_t)p->nfuncs * sizeof *k);
+        LineKey **k = realloc(d->keys, (size_t)p->nfuncs * sizeof *k);
         if (!k) return 0;
         for (uint32_t i = d->nfuncs; i < p->nfuncs; i++) k[i] = NULL;
         d->keys = k;
@@ -124,7 +124,7 @@ uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc) {
     }
     const Function *fn = &p->funcs[func];
     uint32_t from = fn->code_offset, to = fn->code_end, len = to - from;
-    uint32_t *t = malloc((len ? len : 1) * sizeof *t);
+    LineKey *t = malloc((len ? len : 1) * sizeof *t);
     if (!t) return 0;
     for (uint32_t at = from; at < to; at++) {
         const LineEntry *e = line_at(p, at);
@@ -134,7 +134,7 @@ uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc) {
     return pc >= from && pc < to ? t[pc - from] : 0;
 }
 
-static int is_break(const Debugger *d, uint32_t key) {
+static int is_break(const Debugger *d, LineKey key) {
     uint32_t lo = 0, hi = d->nbreaks;
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2;
@@ -145,7 +145,7 @@ static int is_break(const Debugger *d, uint32_t key) {
     return 0;
 }
 
-static int user_key(const Debugger *d, uint32_t key) { return (key >> 20) > d->user_files; }
+static int user_key(const Debugger *d, LineKey key) { return key >> 32 > d->user_files; }
 
 /* The program stops at `at` (the instruction's start; for a raise, where
    it raised): <debug>'s frame above the frame on top, its registers the
@@ -158,6 +158,7 @@ static int stop(VM *vm, Debugger *d, int event, uint32_t at, Value exn) {
     size_t need = top + isa_frame_header + fn->nlocals + fn->maxstack + 1;
     if (need > vm->stack_cap) vm_grow_stack(vm, need);
     d->stop_fp = vm_frame_id(vm);
+    d->stop_of = vm->fiber;
     d->stop_pc = at;
     /* the frames of the stop are the user's, above the REPL's handler as
        it is now: what the hook evaluates marks a handler of its own */
@@ -181,14 +182,14 @@ static int stop(VM *vm, Debugger *d, int event, uint32_t at, Value exn) {
     return 1;
 }
 
-int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
+int dbg_event(VM *vm, uint32_t pc, LineKey key) {
     Debugger *d = vm->shared->dbg;
     size_t fp = vm_frame_id(vm);
     /* the fiber that is stepped waits, and the others go on until it comes
        back: nothing of theirs is a line of it or an end of its step (D52) */
     if (d->step != DBG_GO && vm->fiber != d->step_of) return 0;
     if (!frame_keys(d, fp)) return 0;
-    uint32_t old = d->frame_key[fp];
+    LineKey old = d->frame_key[fp];
     d->frame_key[fp] = key;
     if (d->in_hook) return 0;
     if (!dbg_in_user(vm)) {
@@ -214,6 +215,16 @@ int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
         if (d->step == DBG_STEP_OVER && fp <= d->step_fp) return stop(vm, d, DBG_STEP, pc, mk_unit());
     }
     return 0;
+}
+
+/* A raise has gone to its handler. One that is of the program that stopped,
+   or of who runs it, took the hook's frame with it: the stop is over, as
+   where the hook returns, and the program may stop again. */
+void dbg_unwound(VM *vm) {
+    Debugger *d = vm->shared->dbg;
+    if (!d->in_hook || vm->fiber != d->stop_of || vm_frame_id(vm) > d->stop_fp) return;
+    d->in_hook = 0;
+    dbg_update(d);
 }
 
 int dbg_raise(VM *vm, Value exn) {

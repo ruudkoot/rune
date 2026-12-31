@@ -250,12 +250,16 @@ struct
       val tmpNew = OS.Path.joinDirFile {dir = S.keyDir (dir, config, "new"), file = "x.tmp-new"}
       val () = (writeBytes (tmpOld, "t"); OS.FileSys.setTime (tmpOld, SOME (dayAgo ())); writeBytes (tmpNew, "t"))
       fun there p = OS.FileSys.access (p, [])
+      (* no compile takes what a configuration is made of, however old: it
+         stays while anything of the configuration does *)
+      val () = OS.FileSys.setTime (S.aboutFile (dir, config), SOME Time.zeroTime)
       val () = need (S.trimDue S.hour dir, "a store never trimmed is due")
       val () = S.markTrimmed dir
       val () = need (not (S.trimDue S.hour dir), "one just trimmed is not")
       val week = Time.fromSeconds 604800
       val {removed, files, ...} = S.trim {age = SOME week, size = NONE} dir
       val () = need (not (there old) andalso there mid andalso there new, "by age")
+      val () = need (there (S.aboutFile (dir, config)), "what the configuration is made of stays with its entries")
       val () = need (removed = 1, "one removed by age")
       val () = need (not (there tmpOld) andalso there tmpNew, "a file being written, an hour old, swept; a new one kept")
       val () = need (not (OS.FileSys.access (S.keyDir (dir, config, "old"), [])), "its key's directory removed")
@@ -268,9 +272,15 @@ struct
       val {removed, ...} = S.trim {age = NONE, size = NONE} dir
       val () = need (there new andalso removed = 0, "no limit")
       val () = OS.FileSys.setTime (S.aboutFile (dir, config), SOME (dayAgo ()))
+      val () = OS.FileSys.remove tmpNew
       val {removed, ...} = S.trim {age = SOME (Time.fromSeconds 0), size = NONE} dir
       val () = need (not (there new) andalso removed = 2, "an age of nothing: all")
       val () = need (OS.FileSys.isDir dir andalso there (S.trimmedFile dir), "the store's own directory and its mark stay")
+      (* a store whose path ends in a / is not taken for one above itself *)
+      val slashed = OS.Path.joinDirFile {dir = dir, file = "own"} ^ "/"
+      val () = put (slashed, "k", [2], "text")
+      val _ = S.trim {age = SOME (Time.fromSeconds 0), size = NONE} slashed
+      val () = need (OS.FileSys.isDir slashed handle OS.SysErr _ => false, "a store's own directory stays, its path with a / at its end")
     in removeTree dir end
 
   fun sides () =

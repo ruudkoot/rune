@@ -117,12 +117,12 @@ struct
         let
           val () = dumped := !dumped + 1
           val base = OS.Path.joinDirFile {dir = dir, file = Int.toString (!dumped) ^ "-"
-                                                            ^ String.translate (fn #"/" => "_" | c => String.str c) name}
+                                                            ^ String.map (fn #"/" => #"_" | #":" => #"_" | c => c) name}
           fun put (suffix, text) =
             let val out = BinIO.openOut (base ^ suffix)
             in BinIO.output (out, Byte.stringToBytes text); BinIO.closeOut out end
         in
-          ((OS.FileSys.mkDir dir handle OS.SysErr _ => ());
+          (S.mkdirs dir;
            put (".cached.pickle", pickle); put (".cached.code", code); put (".cached.mid", mid);
            put (".fresh.pickle", pickle'); put (".fresh.code", code'); put (".fresh.mid", mid'))
           handle IO.Io _ => ()

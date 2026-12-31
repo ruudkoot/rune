@@ -40,7 +40,7 @@
         Debugger *d_ = vm->shared->dbg; \
         if (d_->check) { \
             if (!d_->on && !d_->in_hook) { SYNC(); return RUN_INTERP; } \
-            uint32_t k_ = dbg_key(vm, d_, vm->func, pc); \
+            LineKey k_ = dbg_key(vm, d_, vm->func, pc); \
             if (vm->fp >= d_->nframe_keys || k_ != d_->frame_key[vm->fp] || vm->fp < d_->step_fp || d_->pending) { \
                 SYNC(); \
                 if (dbg_event(vm, pc, k_)) RELOAD(); \

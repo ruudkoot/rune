@@ -213,7 +213,7 @@ the live data and the interval), and the final one at exit.
     fields at allocation by tag (the source rep's where known, else what the word shows: an
         immediate INT, a REAL box REAL, a BOX INT, a pointer PTR)
     prim results: [prim][tag][b 0..64] counts
-    calls: [op][tag][b][rep] counts of values crossing CALL/TAILCALL/CALLK/TAILCALLK/RET
+    calls: [op][tag][b][rep] counts of values crossing CALL/TAILCALL/CALLK/TAILCALLK/RET/CALLN/TAILCALLN
     stores by site x new tag x (age class of src, dst): <256K, <1M, <4M, <32M, >=32M bytes since birth
     reals: produced, crossing calls, stored at allocation, stored later, value-encodable share
     first-order sizes: W8 (the trace itself) and the heap-layout study's layouts (layouts.h), under
@@ -277,18 +277,20 @@ the live data and the interval), and the final one at exit.
 
 What the loader's tables say of a register-bytecode program, TSV on stdout:
 
-    F  func name nlocals arity has_meta  n_ANY n_INT n_WORD n_REAL n_CHAR n_CON0 n_PTR n_CON n_UNIT
+    F  func name nlocals arity has_meta  n_ANY n_INT n_WORD n_REAL n_CHAR n_CON0 n_PTR n_CON n_UNIT n_INT64 n_WORD64
     S  pc func opcode prim n srcreps dstrep file line
 
 One `F` line per function: its registers by representation (from the
 representations section; `has_meta` 0 when the function has none). One `S`
 line per site that allocates, stores, calls or returns (TUPLE, CONN,
-CLOSURE, CON, SETENV, PRIM, PRIMPUSH, CALL, TAILCALL, CALLK, TAILCALLK,
-RET, NEWEXN, MKEXN): the primitive's name under PRIM and PRIMPUSH, the
-number of source registers listed and their representations (CALL and
-TAILCALL: the closure then the argument; SETENV: the closure then the
-value; CLOSURE: the captured registers; MKEXN: the constructor then the
-payload), the destination register's representation or `-`, and the
-source position. A representation is 0..8 as `docs/bytecode.md` numbers
-them, 15 where the function has no section. Joined with `pcs.bin` and
-`alloc.bin` by site, it says what the compiler knew at every allocation.
+CLOSURE, CLOSUREN, CON, SETENV, PRIM, PRIMPUSH, CALL, TAILCALL, CALLN,
+TAILCALLN, CALLK, TAILCALLK, RET, RETN, NEWEXN, MKEXN): the primitive's
+name under PRIM and PRIMPUSH, the
+number of source registers listed and their representations (CALL,
+TAILCALL, CALLN and TAILCALLN: the closure then the arguments; SETENV:
+the closure then the value; CLOSURE and CLOSUREN: the captured registers;
+MKEXN: the constructor then the payload), the destination register's
+representation or `-`, and the source position. A representation is named
+as in `docs/bytecode.md`, `?` where the function has no section. Joined
+with `pcs.bin` and `alloc.bin` by site, it says what the compiler knew at
+every allocation.

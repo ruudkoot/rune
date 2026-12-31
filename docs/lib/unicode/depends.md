@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 34 requirements across 30 files become 15 nodes and 17 arrows.
+that what is left is the shape of the library and not a wall of lines: the 35 requirements across 30 files become 15 nodes and 16 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -37,13 +37,13 @@ flowchart TD
   n4["Identifier : IDENTIFIER"]
   n5["UnicodeSecurity : UNICODE_SECURITY"]
   n6["CodePoint : CODE_POINT"]
-  n7["CaseFold : UNICODE_CASE_FOLD"]
-  n8["Ascii : ASCII"]
-  n9["Bidi : BIDI"]
-  n10["LineBreak : LINE_BREAK"]
-  n11["Script : SCRIPT"]
-  n12["Bcp47 : BCP47"]
-  n13["WordBreak : WORD_BREAK"]
+  n7["WordBreak : WORD_BREAK"]
+  n8["CaseFold : UNICODE_CASE_FOLD"]
+  n9["Ascii : ASCII"]
+  n10["Bidi : BIDI"]
+  n11["LineBreak : LINE_BREAK"]
+  n12["Script : SCRIPT"]
+  n13["Bcp47 : BCP47"]
   n14["SentenceBreak : SENTENCE_BREAK"]
   n1 --> n0
   n2 --> n1
@@ -53,14 +53,13 @@ flowchart TD
   n5 --> n3
   n7 --> n6
   n7 --> n0
-  n9 --> n0
-  n10 --> n6
+  n8 --> n7
   n10 --> n0
-  n11 --> n8
-  n11 --> n9
-  n12 --> n8
-  n13 --> n6
-  n13 --> n0
+  n11 --> n6
+  n11 --> n0
+  n12 --> n9
+  n12 --> n10
+  n13 --> n9
   n14 --> n0
 ```
 

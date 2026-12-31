@@ -96,7 +96,7 @@ static FILE *file_of(int fd) {
     return f;
 }
 int sys_open_file(const char *path, int mode) {
-    static const char *const modes[] = {"rb", "wb", "ab", "r+b", "r+b"};
+    static const char *const modes[] = {"rb", "wb", "ab", "r+b", "r+b", "r+b"};
     int fd = 3;
     while (fd < FILES && files[fd]) fd++;
     if (fd == FILES) { errno = EMFILE; return -1; }

@@ -136,6 +136,8 @@ struct
             fun evictLoop () =
               if needEvict () andalso evictLru c then evictLoop () else ()
             val () = evictLoop ()
+            (* before the entry is made, so that an Overflow leaves none *)
+            val total = !totalW + weight
             val node = Node {
               key = k,
               value = v,
@@ -146,7 +148,7 @@ struct
           in
             linkHead (c, node);
             Table.insert (table, k, node);
-            totalW := !totalW + weight
+            totalW := total
           end
       end
 

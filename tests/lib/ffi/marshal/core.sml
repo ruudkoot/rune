@@ -26,7 +26,12 @@ struct
   val invalid=List.map(fn input=>test("reject malformed UTF-8 " ^ Int.toString(Char.ord(String.sub(input,0))))(fn()=>
     List.all(fn encoding=>((ignore(text encoding true false input);false)handle ForeignText.Error _=>true))
       [ForeignText.Utf8,ForeignText.Wtf8,ForeignText.Utf16]))malformed
-  val tests=Test.describe "ffi/marshal"(integers @ ranges @ texts @ invalid @
+  (* U+D800 and U+DC00, each in three bytes: WTF-8 has U+10000 in four for them *)
+  val paired="a\237\160\128\237\176\128"
+  val pairs=[test "refuse a surrogate pair in WTF-8"(fn()=>List.all(fn work=>
+    ((ignore(work paired);false)handle ForeignText.Error{offset,...}=>offset=4))
+      [text ForeignText.Wtf8 true false,text ForeignText.Utf16 true false,native ForeignText.Wtf8 true false])]
+  val tests=Test.describe "ffi/marshal"(integers @ ranges @ texts @ invalid @ pairs @
     [test "every byte round trips"(fn()=>List.all(fn i=>let val n=IntInf.fromInt i
       in decode false true(encode 1 false true n)=n andalso decode false false(encode 1 false false n)=n end)(List.tabulate(256,fn i=>i))),
      test "big endian native bytes"(fn()=>encode 4 false false 16909060="\001\002\003\004"),

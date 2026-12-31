@@ -468,20 +468,24 @@ struct
       val libraryUnits =
         List.concat (List.map (fn (dir, head) =>
           List.map (fn (path, annotations) => (dir, normal path, annotations)) (unitsOfPart (dir, head))) ordered)
-      val (finals, firsts) = List.partition (fn (_, _, annotations) => P.classOf annotations = "final") libraryUnits
+      fun final annotations = P.classOf annotations = "final"
+      val (finals, firsts) = List.partition (fn (_, _, annotations) => final annotations) libraryUnits
+      (* a library's final file is compiled after the program, which may have
+         the file too: its names are its own *)
+      fun slotOf (path, annotations) = if final annotations then "final " ^ path else path
       (* a file of a library outside its directory is its manifest's path
          from there, as a compile names it (Workspace.ofEntry) *)
-      fun library (dir, path, _) =
-        give (path, W.ofEntry (names, {dir = dir, file = if String.isPrefix (dir ^ "/") path then below (dir, path)
+      fun library (dir, path, annotations) =
+        give (slotOf (path, annotations), W.ofEntry (names, {dir = dir, file = if String.isPrefix (dir ^ "/") path then below (dir, path)
                                                           else W.relative windows (normal dir, path)}))
       val () = List.app library firsts
       val () = List.app (fn (path, _) => give (path, W.name (names, path))) (P.units (#steps project))
       val () = List.app library finals
-      fun convertWith (memo : (string * step) list ref) (spelt, modeOf) steps =
+      fun convertWith (memo : (string * step) list ref) (spelt, slot, modeOf) steps =
         let
           fun one (P.SUnit (path, annotations)) =
                 let val path = spelt path
-                in Unit {name = take path, path = path, mode = Source.modeName (modeOf annotations), annotations = annotations} end
+                in Unit {name = take (slot (path, annotations)), path = path, mode = Source.modeName (modeOf annotations), annotations = annotations} end
             | one (P.SLibrary (es, ss)) = Boundary (sortExports es, all ss)
             | one (P.SImplements (n, ss)) = Implements (n, all ss)
             | one (P.SUse (key, ss)) =
@@ -508,7 +512,7 @@ struct
                 {friends = sortStrings friends, views = List.map (fn (v, es) => (v, sortExports es)) views,
                  virtuals = sortExports virtuals, implements = sortExports implements}
             | NONE => {friends = [], views = [], virtuals = [], implements = []}
-          val toPlan = convertWith (memoOf dir) (normal, fn _ => Source.Ascii)
+          val toPlan = convertWith (memoOf dir) (normal, slotOf, fn _ => Source.Ascii)
           (* the head first, so that a unit is named in the order a compile
              comes to it *)
           val steps = toPlan (headOf dir)
@@ -530,10 +534,10 @@ struct
             case List.find (fn (d, _) => d = dir) (!heads) of
               NONE => heads := !heads @ [(dir, libraryOf dir)]
             | SOME (_, l) =>
-                let val tail = convertWith (memoOf dir) (normal, fn _ => Source.Ascii) (tailOf dir)
+                let val tail = convertWith (memoOf dir) (normal, slotOf, fn _ => Source.Ascii) (tailOf dir)
                 in heads := List.map (fn (d, l') => if d = dir then (d, withTail l tail) else (d, l')) (!heads) end
         in List.app one ordered; List.map #2 (!heads) end
-      val program = convert (fn path => path, fn annotations => P.modeOf (mode, annotations)) (#steps project)
+      val program = convert (fn path => path, #1, fn annotations => P.modeOf (mode, annotations)) (#steps project)
       val inputs =
         List.foldl (fn ({path, text, ...} : P.input, all) =>
                       if List.exists (fn ({path = p, ...} : input) => p = path) all then all

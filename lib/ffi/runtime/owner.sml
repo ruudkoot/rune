@@ -13,6 +13,7 @@ struct
   fun forget pointer=owners:=List.filter(fn known=>raw known<>pointer)(!owners)
   fun isClosed(Owner{pointer,state,...})=case !state of Finished=>true
     | _=>if RuneForeign.isLive pointer then false else (state:=Finished;forget pointer;true)
+  fun destroys call=List.exists(fn owner as Owner{destructor,...}=> #call destructor=call andalso not(isClosed owner))(!owners)
   fun adopt{pointer,destructor}=
     let val ()=if RuneForeign.isLive pointer then () else raise Closed
         val existing=List.filter(fn owner=>not(isClosed owner))(!owners)

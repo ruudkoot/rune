@@ -29,7 +29,10 @@ struct
     if !used + n <= CharArray.length (!bytes) then ()
     else if !used + n > CharArray.maxLen then raise TooLong (!used + n)
     else
-      let val bigger = CharArray.array (Int.min (CharArray.maxLen, Int.max (2 * CharArray.length (!bytes), !used + n)), #"\000")
+      let
+        val length = CharArray.length (!bytes)
+        val doubled = if length > CharArray.maxLen div 2 then CharArray.maxLen else 2 * length
+        val bigger = CharArray.array (Int.max (doubled, !used + n), #"\000")
       in CharArray.copy {src = !bytes, dst = bigger, di = 0}; bytes := bigger end
   (* the whole array, then its part written: two copies of the bytes,
      where a slice's vector makes a long string a byte at a time on Rune *)

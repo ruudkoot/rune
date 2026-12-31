@@ -130,6 +130,7 @@ struct
       val () = (P.bytes (h, magic); P.nat (h, version); P.list P.string (h, identities);
                 List.app (fn n => P.nat (h, n)) counts; P.list P.string (h, List.map file files))
     in P.contents h ^ String.extract (s, !(#pos r), NONE) end
+    handle P.Bad m => raise Bad m
 
   (* ---- reading ---- *)
 
@@ -184,6 +185,7 @@ struct
       if P.atEnd r then () else raise Bad "bytes after a unit's Mid";
       um
     end
-    handle Overflow => raise Bad "a number out of range"
+    handle P.Bad m => raise Bad m
+         | Overflow => raise Bad "a number out of range"
          | Subscript => raise Bad "out of range"
 end

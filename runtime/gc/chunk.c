@@ -91,7 +91,7 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
         if (!slot) {
             c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
             if (!c) return NULL;
-            vm->gc.hint = (char *)c + size;
+            vm->gc.hint = (char *)c + ((size + CHUNK_SIZE - 1) & ~(size_t)(CHUNK_SIZE - 1));   /* (a huge chunk's size may be of no whole ones) */
             if (vm->gc.huge_pages) sys_mem_huge(c, size);
         }
         if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
@@ -295,11 +295,16 @@ void heap_view(const VM *vm, View *view) {
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
-    /* the run first, so that a refusal (vm_try_alloc's) changes nothing */
+    /* the chunks first, so that a refusal (vm_try_alloc's) changes nothing */
     Chunk *run = NULL;
     if (size > CHUNK_ROOM) {
         run = may_fail ? chunk_try(vm, size, CHUNK_OLD, fields) : chunk_take(vm, size, CHUNK_OLD, fields);
         if (!run) return NULL;
+    }
+    Chunk *next = may_fail ? chunk_try(vm, 0, CHUNK_OLD, 1) : chunk_take(vm, 0, CHUNK_OLD, 1);
+    if (!next) {
+        if (run) chunk_give(vm, run);
+        return NULL;
     }
     vm->gc.last->used = vm->alloc.used;
     vm->gc.closed += vm->alloc.used;
@@ -309,11 +314,11 @@ Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
         run->used = size;
         chunk_append(vm, run);
         vm->gc.closed += size;
-        chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+        chunk_append(vm, next);
         alloc_view(vm);
         return (Obj *)chunk_payload(run);
     }
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
+    chunk_append(vm, next);
     alloc_view(vm);
     Obj *o = (Obj *)vm->alloc.from;
     vm->alloc.used = size;
@@ -355,6 +360,14 @@ void heap_number(VM *vm) {
         base += obj_size_huge(o);
     }
     nursery_number(vm, base);
+}
+
+/* the image is written: the lines given back */
+void heap_numbered(VM *vm) {
+    for (Chunk *c = vm->gc.first; c; c = c->next) {
+        free(c->lines);
+        c->lines = NULL;
+    }
 }
 
 uint64_t heap_offset_of(VM *vm, const void *p) {
