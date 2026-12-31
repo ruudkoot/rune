@@ -499,7 +499,7 @@ struct
              (* open_layout's descriptor is a CInt given its datatype *)
              let
                val layout = p = "open_layout"
-               fun arg (a, d) = case a of Const (_, t) => if layout then t else atom a | _ => atomFor (a, d)
+               fun arg (a, d) = case a of Const (Literal.CInt _, t) => if layout then t else atom a | _ => atomFor (a, d)
              in
              case Ty.view t of
                Ty.Arrow (d, res) =>

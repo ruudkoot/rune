@@ -238,7 +238,7 @@ struct
               (* open_layout's descriptor is a CInt given its datatype *)
               val layout = p = "open_layout"
               val found = List.map (fn e => case (layout, unmark e) of
-                                              (true, Const (_, t)) => T t
+                                              (true, Const (Literal.CInt _, t)) => T t
                                             | _ => go (e, scope, no)) args
               val () = Option.app Error.bug (IrRules.use (p, t))
             in

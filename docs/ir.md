@@ -929,7 +929,11 @@ records for it only at 2.
     updates (`thunk_self_update`), never one it compares (`poly_eq`) or
     makes of its own, nor where its description names a type
     (`IrRules.anyUse`);
-  - `unreachable` takes no argument and gives any type.
+  - `unreachable` takes no argument and gives any type;
+  - the other primitives of the functors' code (*Functors compiled once*,
+    below): `open_boxed` compares two ints, `open_layout` is given an int's
+    constant at a datatype and gives an int, and `functor_marker`, of no
+    argument, gives a pair of tuples.
 
 A breach is a bug of the compiler, never of the program.
 

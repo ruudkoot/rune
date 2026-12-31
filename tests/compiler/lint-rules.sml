@@ -514,6 +514,10 @@ struct
         midP ("a case of " ^ what,
               [M.Val (46, ([], Ty.int), M.Case (a, [(1, M.Return (M.Atom one)), (k, M.Return (M.Atom one))], SOME (M.Return (M.Atom one))))],
               wanted)
+      (* the functors' own primitives at a type *)
+      fun marked (what, p, t, args, wanted) =
+        midP (what, [M.Val (46, ([], Ty.int), M.Let (47, ([], case Ty.view t of Ty.Arrow (_, c) => c | _ => t), M.Prim (p, t, args),
+                                                     M.Return (M.Atom one)))], wanted)
       fun castBack t =
         [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
                                     M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
@@ -543,6 +547,16 @@ struct
       casing ("a char, with an arm below 0", char, ~3, "an arm of ~3, which no char is");
       casing ("a word, with an arm past every char", word, 256, "");
       casing ("a word, with an arm below 0", word, ~3, "an arm of ~3, which no word is");
+      marked ("open_boxed of two ints", "open_boxed", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [one, one], "");
+      marked ("open_boxed of an int", "open_boxed", Ty.arrow (Ty.int, Ty.bool), [one], "the primitive open_boxed of type int -> bool");
+      marked ("open_layout of a datatype", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CInt (IntInf.fromInt 1), dty)], "");
+      marked ("open_layout of a datatype, given no int", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CString "B", dty)],
+              "a constant \"B\" of type t");
+      marked ("open_layout of what is no datatype", "open_layout", Ty.arrow (Ty.int, Ty.int), [one],
+              "the primitive open_layout of type int -> int");
+      marked ("functor_marker of two tuples of types", "functor_marker", Ty.arrow (Ty.unit, Ty.tuple [Ty.tuple [Ty.int], Ty.unit]), [M.Unit], "");
+      marked ("functor_marker of one", "functor_marker", Ty.arrow (Ty.unit, Ty.unit), [M.Unit],
+              "the primitive functor_marker of type unit -> unit");
       midP ("a nullary constructor that takes an argument", [valR (46, dty, M.Atom (M.Con0 (1, dty)))], "is not nullary");
       midP ("a constructor given an argument it does not take", [valR (46, dty, M.Con (0, dty, one))], "takes no argument");
       midP ("an argument taken from a nullary constructor", [valR (46, Ty.int, M.Decon (0, dty, M.Con0 (0, dty)))], "has no argument");
