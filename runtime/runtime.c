@@ -830,7 +830,7 @@ static void print_exn_payload(FILE *out, Value v) {
     if (val_same_imm(v, mk_unit())) return;   /* under the word, unit and 0 are one immediate */
     switch (val_tag(v)) {
     case T_UNIT: break;
-    case T_INT: fprintf(out, " %lld", (long long)val_imm(v)); break;
+    case T_INT: fprintf(out, " %lld", (long long)val_int64(v)); break;   /* (or the box of one of 64 bits) */
     case T_WORD: fprintf(out, " 0wx%llX", (unsigned long long)val_word(v)); break;
     case T_REAL: fprintf(out, " %g", val_real(v)); break;
     case T_CHAR: fprintf(out, " #\"%c\"", (int)val_imm(v)); break;
