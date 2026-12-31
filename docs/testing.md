@@ -91,7 +91,8 @@ compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
 group of its own, in a directory of its own under the run's directory
 `tests/out/r/STAMP` or in the one it names, with its output and errors in
-files, its signals at their defaults, a timeout (TERM, then KILL), a cap
+files, its signals at their defaults, a timeout (TERM, then KILL, for the
+groups that its programs made too, which `/proc` tells on Linux), a cap
 on its output and 16 GiB of address space, so that a test that grows
 without end stops there and not at the machine's memory (a soft limit,
 which a child may lower; none for a sanitizer's job, which reserves
@@ -113,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the twelve corruptions its switch
+`register/@regverify-*`: the fourteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -306,7 +307,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 | Level | When | What it holds | Budget |
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
-| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 12,000 s of CPU, about 16 minutes with this machine to itself |
+| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 13,000 s of CPU, about 16 minutes with this machine to itself |
 | `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
@@ -366,7 +367,10 @@ of the 411 others (11,265 s in all, 2026-12-13). The budget was 11,500 s
 until 2026-12-21, when the owner raised it to 12,000 s: the tests of the
 ir-and-optimization roadmap's M2 and M10 to M13 had taken the milestone's
 prediction to 11,510 s, and the base and the tests named no longer left
-room. Its file,
+room. On 2026-12-27 the owner raised it to 13,000 s, for the
+concurrent-runtime roadmap's tests of streams that wait (M14) and of
+`lib/concurrent` (M21), which had taken the prediction to about 12,060 s; a
+roadmap after that one is to balance the level again. Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), every other test of 10 s or more
 (`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
@@ -395,7 +399,7 @@ job, as a job's history is not; and the canaries are in all.
 `bin/rune-test shards [FILTER] [--count N]` prints the shards of a
 selection, 8 by default, each one's tests and predicted CPU, and a line
 `FAIL` for a test not in exactly one and for a shard more than 10 % over
-the mean; `runner/shards` (tag `check`) holds the level campaign's 8 to
+the mean; `runner/shards` (tag `check`) holds the level campaign's 12 to
 that.
 
 ### Tiers, profiles and what changed
@@ -408,7 +412,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
 | `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-register`, `test-register-jit`, `test-register-native` | the ways of `tests/lang` of that make target |
-| `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
+| `vm` | `make test-register-asan`, `test-tsan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
 | `library` | the Basis Library suite on Rune and on Rune's library compiled by each host (`make matrix-quick`) and the libraries on the hosts (`make test-lib-hosts`): but for Rune's configuration of the matrix (`matrix/rune/*`), the hosts' suites (*Hosts*), which need the hosts (`make hosts HOSTS=all`); after a change to a library, `--level milestone --changed` runs its suites |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
@@ -613,7 +617,10 @@ watchdog that skips a case that hangs or runs out of memory and goes on;
 that compares what it compiles and runs across levels, engines, builds and
 hosts (`levels/*`, `register/*`, `jit/*`, `units/*`, `units-stack/*`,
 `positions/*`, `cross/*`, `reproducible/*`, `bootstrap/*`, and the
-generated programs of functors, `functors/*`, below;
+generated programs of functors, `functors/*`, below, and the exits of
+rscheme, rlisp and rprolog, `ends/*`: an exit with 0, 1 and 3 and the end of
+the program, by each way of linking and on each engine, print what was
+written before them and give their status;
 `tests/runner/oracles.sml`), and the tools' suites (`ir/*`, `doc/*`, `lib/*`,
 `flexrec/*`, `overloading/*`, `compiler/*`, `limits/*`, `gc-log/*`, `colour/*`, and the scenarios of
 `tests/deps`, `tests/dynamic`, `tests/buildfile` and `tests/units` as
@@ -684,6 +691,19 @@ nonzero status. Existing census archives retain their five-setting TSV reports.
 Absent/stale standalone archives use `bin/rune-measure census`; the routine
 checks also use SML producers. The JIT analysis tool
 uses the SML measurement CLI; objdump is the instruction decoder capability.
+
+The reader of the machine and `Runtime.processors` are `topology/*`
+(`tests/runner/topology.sml`). `topology/recordings` holds the reader to 191
+recorded machines and to what hwloc makes of them
+([tests/topology/README.md](../tests/topology/README.md)): a difference that
+`tests/topology/differences.txt` does not list with a reason fails, and so does
+a line of that list that says nothing any more. The rest run on the machine
+at hand, on both VMs: `topology/live` the reader against its own recording,
+`topology/processors` the option and the variable, `topology/affinity` a mask
+by `taskset`, and `topology/quota` (tag `nightly`) a control group of its own,
+where the user's systemd makes one. `windows/limits` runs a mask and a job on
+Windows (`tests/windows/limits.c`) and compares the machine there with the
+one Linux sees.
 
 ### Before and after
 
@@ -780,12 +800,12 @@ and keeps its events and summary for 14 days.
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
 | `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability native-runtime-aarch64 GMP=auto` (the VMs of other machines, and what AArch64's native executables are linked with, without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
-| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
+| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/12`, without the hosts, the VMs of other machines under qemu | 12 | about 75 min each, by what each test took there on 2026-12-31 |
 | `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
-| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
+| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime with its protocol models, native code) in five, `tools` (rscheme, rprolog and the servers), `rest` | 10 | 23-51 min, `lang` about an hour |
 | `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host that must build Rune, MLton and Poly/ML: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 2 | MLton 35 min, Poly/ML 12 |
 | `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with both hosts and the release from one cache (`make hosts HOSTS="rune mlton polyml"`) and their four builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLton's time | 1 | 30 min with six hosts |
 | `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
@@ -843,8 +863,8 @@ reason names, a library suite's `.out` say: the run's directory is too
 big to keep whole.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
-job computes the same eight from `tests/runner/levels.tsv`, so a change of
-the file moves tests between shards, and `runner/shards` holds the eight
+job computes the same twelve from `tests/runner/levels.tsv`, so a change of
+the file moves tests between shards, and `runner/shards` holds the twelve
 within 10 % of each other by its prediction. The groups of `nightly.yml`
 are its matrix: each the tests of its components (`--component`) and of
 none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
@@ -3296,7 +3316,13 @@ big-endian VM agree with this machine's to the byte
 (`tests/runner/windowschecks.sml`), that native code does (`AGENTS.md`, the
 native rule), and that the compiler, `runedoc` and the benchmark programs
 stay within their budgets (`tests/perf/*.budget`, `make perf-check`,
-`bin/rune-budget`). Where cycles and seconds are noisy by percents,
+`bin/rune-budget`; a budget is of the program of its name beside it, or of
+what its line `compile`, `runedoc` or `benchmark NAME PROFILE` names, the last a
+program of `examples/benchmarks`). Two trees are held to the same counts, and to
+the same machine instructions within a budget, by the standing gate
+(`bin/rune-measure standing-gate`, [performance.md](performance.md), *The
+standing gate*); the tests `measurement/standing-gate*` hold the gate to its
+verdicts. Where cycles and seconds are noisy by percents,
 a count is a number that either matches or is a bug.
 
 **Byte-identical artefacts.** `make bootstrap` checks that the compiler
@@ -3507,6 +3533,15 @@ Their timed runs are each directory's `measure.sh`, alone on an idle
 machine and pinned to one core ([performance.md](performance.md); the
 READMEs of the two directories).
 
+A run that is timed with more than one thread or process says whether the machine
+was still: `tools/measure/quiet.sml` counts the runnable threads beside it for ten
+seconds before and after, and the figure counts only when it is `QUIET`
+([performance.md](performance.md), *The rule of a quiet run*). The share-nothing
+ceiling that figures of scaling are divided by is such a run (`bin/rune-measure
+ceiling`), a mode and no test of a level: the tag `measurement-runs` has a small one,
+`measurement/ceiling`, which holds the mode to starting its copies together and to
+their outputs.
+
 ## The scaling guard
 
 `scale/*` (`tests/runner/scale.sml`; `make check-scale` and `make
@@ -3607,6 +3642,570 @@ Library suite, `tests/ir` (at `--lint=3`) and the other directories of
 programs, the unit files of the programs with a datatype compiled in units,
 and the bootstrap's, at lint 0 and 2 and in units; the two files must be
 the same (`cmp`).
+
+## Tests of the concurrent runtime
+
+What the concurrent-runtime roadmap
+([plans/concurrent-runtime/concurrent-runtime.md](plans/concurrent-runtime/concurrent-runtime.md))
+is tested with beside the suites every VM has: `tests/concurrency`,
+`tests/runner/concurrency.sml`.
+
+### ThreadSanitizer
+
+`make vm-tsan` builds `bin/runevm-tsan`, the register VM compiled by clang
+with `-fsanitize=thread -O1` (`TSAN_CC` names another clang), and `make
+test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
+every function compiled at tier 2 (`lang/register-tsan/*`,
+`lang/register-tsan-opt/*`), the C tests of `tests/runtime`
+(`concurrency/tsan/heap`, `concurrency/tsan/cells`, `concurrency/tsan/io/*`,
+`concurrency/tsan/scheduler/*`, `ffi/runtime-tsan`), the refusals of the loader and the options
+(`concurrency/tsan/refusals`), two VMs of one process
+(`concurrency/tsan/vms/*`, below), and
+`concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
+nightly, not in the tag `check`, and need the capability `tsan`, clang with
+its sanitizers' runtime (`make doctor` reports it).
+
+A report of any process of a test fails it, whatever it printed. The
+reports are in files `tsan.PID` of the test's directory (`TSAN_OPTIONS`,
+`log_path`); the failure names each race's place and how often it came. No
+kind of report is expected or suppressed: the build is held clean.
+
+ThreadSanitizer runs a signal's handler only once the thread comes to
+something that it knows, and a call of the system by its number is nothing it
+knows. A thread that sleeps in one would miss a signal that came just before,
+and what the handler wakes with it, so the backends of io_uring and epoll
+sleep otherwise in that build (`UNDER_TSAN`, `runtime/sys/io_posix.h`).
+
+`concurrency/tsan/planted-race` is the control. `bin/runevm-tsan-race` is
+the same objects with `tests/concurrency/planted_race.c` linked in, whose
+second thread reads the count of bytes allocated while the program's thread
+writes it; the test wants that race reported on each engine, with the
+allocator on its other side, and nothing from the VM without it. So a clean
+run says that the runtime's C was watched.
+
+What it does not see: compiled code, which carries no instrumentation (a run
+under the JIT is a statement about the helpers and the collector alone);
+GMP and libffi; and two accesses no run made at once.
+
+The sanitizer reserves terabytes of address space, so no limit on address
+space may be set for such a VM (`ulimit -v`; the runner sets none for a
+command that names `tsan`, *Running the tests*): its runs are bounded by
+their time alone, and by the runner's account of their memory.
+
+### The runtime's state
+
+What a VM knows is in its `VM`, and what is the process's instead is on a
+list ([runtime.md](runtime.md), *The process's state*). Two kinds of test
+hold that (`tests/runner/vmstate.sml`).
+
+`vm-state/census` (`check`) reads the symbol tables of `bin/runevm`,
+`bin/runevm-stack` and the runtime of native executables with
+`tests/runtime/state.sml`, and wants every variable the runtime can write on
+the list `tests/runtime/state.tsv`, with its class and the reason why it may
+be the process's; a line that names no variable fails too, and so does a
+class that the symbol contradicts (a thread's own that is not in a
+thread's section). The test then plants both faults. `vm-state/census-windows`
+(profile `vm`, nightly) asks the same of the four VMs for Windows, and
+`vm-state/census-portability` (`test-portability`) of those for a 32-bit x86,
+AArch64 and PowerPC. For a new variable, move it into the VM, or into what
+is passed; where it is the process's by nature, give it a lock or make it an
+atomic, and a line.
+
+`vm-state/copies/*` and `vm-state/copies-stack/*` (`check`, the costly ones
+the level campaign's alone) run programs of `examples/benchmarks` in two VMs
+of one process, a thread each (`runevm --copies 2`): under both collectors
+with the heap checked, interpreted, and with every function compiled. Each
+copy must give the program's result, both must end with the same counts, and
+those must be the counts of one VM alone. The programs that collect are given
+sizes at which they do.
+`vm-state/copies-long/*` (nightly) runs them at the sizes of the roadmap's
+prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
+`concurrency/tsan/vms/*` under the thread sanitizer. By hand it is
+`bin/rune-test vm-state-copies short zebra-jit-all`.
+
+### Operations that wait
+
+`io/*` (`tests/runner/iotests.sml`) runs the C tests of
+[runtime.md](runtime.md), *Operations that wait*: `tests/runtime/timer_test.c`
+holds the heap of timers to a plain list, and `tests/runtime/io_test.c` asks
+everything of the interface alone, once for each backend: `io/uring`,
+`io/epoll`, `io/place`, `io/first` (what the system gives when nobody says),
+`io/uring-old` and `io/epoll-old` (a filter answers `ENOSYS` to the calls that
+came late to Linux), `io/uring-small` (a ring of 4 entries and 2 buffers that
+knows no operation that came after Linux 6.1, so that it is full, puts
+completions aside and is out of buffers all the time) and `io/alone` (a build
+without threads), all of the tag `check`. That a ring which is refused, at any
+of its three calls and by any error, leaves `epoll` in its place is the test
+`which` of each, and that a hundred processes that make one after another all
+run is `back-to-back`. On a machine that gives no ring `io/uring` says so and
+passes. They run too under
+the address and the thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`),
+where the tests' own backend `late` (`tests/runtime/io_late.c`) completes as a
+ring or a port does; on Windows (`io/windows/port`, `io/windows/place` and
+`io/windows/32`) and on the machines of `make portability`
+(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
+its name here and nothing to the test. By hand it is `build/io_test --backend
+NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
+N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
+a measure from outside: `strace -f -c`, `perf stat`. `--count serve:C N` is a
+server that echoes N messages on C connections, with its client in a process
+of its own, so that `strace -c` and `perf stat --no-inherit` count the server
+alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
+`IO_TRIED`, or `IO_LAZY` and `IO_REPEATS`.
+`build/io_test --late NS N` reports how late N sleeps of NS nanoseconds end.
+On Windows the test works in a directory of its own under `%TEMP%`, which goes
+with it.
+
+### The scheduler's queues
+
+`tests/runtime/scheduler_test.c` (`tests/runner/schedulertests.sml`) holds
+`runtime/scheduler.c` ([runtime.md](runtime.md), *The scheduler's queues*) with
+no VM: its tasks are functions of the test and its workers threads. It has the
+file in it, compiled with `RUNE_PLACES`, by which the module calls the test at
+each place of its protocol (`SCHED_AT_*`), and the test holds a worker there.
+
+* `order`: what one thread sees: who runs next, what a thief gets, what a full
+  queue gives away, the child of a fork.
+* `queues`: a worker's queues and three thieves. It goes on until a thief has
+  taken a deque's last task from under its owner a hundred times and a queue has
+  been full, and says how often that was.
+* `park [N]`: 25 schedules, one for each counterexample of `Park.tla` and
+  `Ring.tla` and for each rule beside them, which come about in every run: a
+  worker is held at a place until another is where the schedule has it. They are
+  run where none of the workers that sleep watches, and where one does. The
+  time for which it watches has no clock: it is over when nothing else can happen.
+* `once N`: N workers and thousands of tasks that make, wake, yield and wait
+  for one another, each counted, until every kind of steal has been seen.
+* `knob SEED`: three workers with few tasks, held up at random at the places.
+
+A task that is *stranded* is seen at once and not by a time limit: a task is in
+a queue, a worker sleeps with no message, and every other sleeps too or is in a
+task that ends only when others have run, and none watches, or the task is not
+in a slot, for which alone one does. The parts are
+`concurrency/queues/exactly-once/*`, `concurrency/directed/park` (`check`),
+`concurrency/knob/scheduler/*`, all of them under ThreadSanitizer
+`concurrency/tsan/scheduler/*`, and the test built for a 32-bit x86, whose
+counters end sooner, and for Windows `concurrency/scheduler/*`. By hand it is
+`build/scheduler_test [PART]`.
+
+**GenMC.** `concurrency/queues/genmc` has GenMC run every execution that the
+memory model of C11 (RC11) and that below it (IMM) allow, and for the parks
+that of x86 (TSO), for which they are compiled with a fence less, in a few
+steps of two or three threads on the module as it stands, which
+`tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
+deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
+that is full while its worker hears what came, a worker that comes back while
+who watches it is about to rest, a watch that is over while a task is put in a
+slot. And of the parks, `runtime/parking.h` in `parking_harness.c`: a value, an
+interrupt and a time that come to a fiber as it parks, as it leaves its wait
+for another and as it ends, its place then another's that nobody has
+interrupted. And of a collection by several, `runtime/gc/together.h` in
+`together_harness.c`: an object that two or three collectors reach at once, a
+field that one has promoted and another looks through, a card that is scanned
+while a copy is placed in its block, and the pieces, the gifts and the end,
+which nobody finds while anything is left; and of the whole heap's, two marks
+in one word, a copy that has its mark before anybody is told of it, a number
+that three claim, and a second round, which begins with what all have found in
+the first; and of a cycle's marking, the first word of a suspension that its
+evaluator updates or leaves as another reads it, with somebody who waits for it
+or nobody, and the stack of a fiber that waits, which two come to walk and its worker is to run on. `scenarios.tsv` lists the scenarios of all three, each with the
+number of executions, which tells one that has lost a step. What a relaxed
+store in the wrong place does is seen here and by no run on x86. The capability
+is `genmc`: GenMC 0.20.0, built from its source with an LLVM of versions 15 to
+20 and found by `GENMC` or the `PATH`; no package has it, and the nightly of CI
+does without. By hand it is `bin/rune-test concurrency-genmc
+[scheduler|parking|together [SCENARIO...]]`.
+
+### The protocol models
+
+`tests/concurrency/models` holds the protocols of the runtime with several
+workers, written before their C and kept beside it: `Park.tla`, a pool of
+workers that sleep and are woken; `Ring.tla`, the same where a worker sleeps in
+the context of its operations, for a completion or a time; `Stop.tla`, the stop of every worker for a
+collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
+evaluate and who owns it, and `Claim.tla`, that protocol as the runtime has
+it, on a machine whose stores wait in a buffer; `Mark.tla`, a cycle that marks
+the old space beside the workers;
+and `Suspend.pml`, a fiber's park and unpark. Each
+says at its head which of its forms the runtime takes.
+`configurations.tsv` lists what is asked of them, a line a configuration:
+the constants, what is checked and the verdict. A form that is right must
+hold, in the number of states recorded (a model that lost a step says so
+there); each rule left out, a *seed*, must fail, and in the way recorded;
+and each *target*, a state that has to be reached, is reached, since a model
+that cannot get there proves nothing. `tests/concurrency/litmus` holds the
+orders of the single loads and stores the protocols stand on, for x86-64 and
+AArch64, each with the outcome that must not be; `verdicts.tsv` says for
+each whether the machine allows it, and for one that it forbids the state
+that must be reached.
+
+`concurrency/models/*` (the nightly) checks every line, and
+`concurrency/tables` (`check`) that the tables and the files name each other,
+which needs no checker. A test whose checker is missing is skipped with how
+to get it, and `make doctor` asks for none of them. The nightly's job `lang`
+installs TLC and Spin (*CI*); herd7 is in no package there, so the litmus
+tests run by hand alone.
+
+| Capability | Checker | Found by |
+|---|---|---|
+| `tlc` | TLC, with a Java | `TLA_TOOLS`, the path of `tla2tools.jar` |
+| `spin` | Spin, with a C compiler | `SPIN`, or the `PATH` |
+| `herd7` | herd7, of herdtools7 | `HERD7`, or the `PATH` |
+
+`bin/rune-test concurrency-model Stop` checks one model, and
+`bin/rune-test concurrency-model Stop dekker-3w` one configuration of it;
+`bin/rune-test concurrency-litmus SB-stop.arm.dmb` one litmus test.
+
+What a verdict is worth: a model that holds, holds for its two to four
+workers and few tasks, and on memory where every step is seen at once; what
+the machine makes of the steps is asked of the litmus tests alone, which are
+written from what the compiled code and the C are to be, not read from
+them. No check ties a model to the C: a change to a protocol changes the
+model with it, and the table of the next section says which test of the
+runtime sees each seed.
+
+### Fibers
+
+`fibers/*` (`check`; `tests/fibers`, `tests/runner/fibers.sml`) are the
+fibers of the register VM ([runtime.md](runtime.md), *Fibers*), most of them
+by the primitives as they come. A program that spawns is here and not in
+`tests/lang`: each program there runs on the stack VM too, which has no
+fibers, and has to count the same on both. Each program is compiled at `-O0`, `-O1` and
+`-O2` and run in the modes of the thunks' suite and, with the heap checked
+before and after every collection, under seven settings of the collector
+in four modes of the JIT; every run prints what `NAME.expected` says and
+counts what the others count, since on one worker nothing of a schedule is
+left to chance. Of a program whose fibers wait for something outside it, a
+time, a file, a child or a socket (`waiting` in the runner, and
+`interrupts`), the counts are not compared, since the turns between two
+looks at the world are; all but the last run on each backend of the system
+too, which `--io` names. `fibers/asan/NAME` (`test-register-asan`) is each
+program on the VM of the address sanitizer, interpreted and at tier 2. `fibers/io` holds that option and `RUNEVM_IO` to
+what they refuse, the ring taken away by a filter
+(`tests/runtime/io_test --ringless`), and to a native executable's.
+`fibers/ends` are the ways a program with fibers ends,
+`fibers/engines` what the stack VM answers, which runs no
+fibers, `fibers/forks` what a child of `fork` has of its parent's fibers,
+with the system's `fork` and the emulated one, under every setting of the
+collector, and `fibers/images` what an image refuses and what it keeps: the
+program saves five worlds and each is carried on by a VM of its own, on
+another machine too (`portability/*`), and an image whose fiber somebody wrote
+over is refused. All of these run under
+`--slice=0`, where fibers switch only where they say so, since their figures
+or their counts are of that order. What the monitor does
+([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
+in every order run by its clock at a tenth of a millisecond, at one and at
+its own ten. What goes by the order there -- in `selectors`, how many fibers
+waited -- is a number under `--slice=0`, in the `.expected` file, and a bound
+by the clock: the program is given the argument `clock` where a file
+`NAME.clock` says what it prints then. `spins`, whose fibers compute until
+another has done something and never give way, `naps`, where some sleep beside
+such ones, and `callbacks`, where one is called back by C and keeps the worker
+until it has returned, are among them, and end at `--quantum=0` for the time
+limit alone;
+`concurrency/tsan/fibers/NAME` runs three of them on the VM of the thread
+sanitizer. `fibers/first` is a
+suspension that the program evaluates before its first spawn, `fibers/linked`
+a program that grows by the unit with its first suspensions.
+
+`cuts` is one fiber's interrupt for another, in each place where that may
+wait, `looks` one whose call fails before a poll that looks at what comes from
+outside, where a call fails for another reason each time (`--io=epoll`), and
+`errnos` two whose calls fail for different reasons with a poll
+before each asks why; `interrupts` has the user's interrupt and the alarm.
+
+`fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the
+deterministic schedule ([runtime.md](runtime.md), *Turns*): at `-O1` and
+`-O2`, without a slice (`--slice=0`) and at slices of 2, 3, 7, 50, 1000 and
+100,000 instructions, it is interpreted and run in every mode of the JIT that
+the oracle has, and each of these runs has to print what the interpreter
+prints, count what it counts and make the same switches, as many of them at
+the end of a slice. That a program is not written for preemption is no matter:
+it goes wrong in the same way everywhere. The programs whose figures no
+schedule moves (`ordered`) print those at every slice, and `results` makes its
+7,200 checks of several results in cells that all fibers share.
+`fibers/turns` runs the programs of `ordered` at the two shortest slices under
+every setting of the collector, two of them, `numbers` and `caught`, with a
+seventh of its stress.
+
+`fibers/native/NAME` is a program in native code ([native.md](native.md),
+*Fibers*), made at each level, and at `-O1` with the one half and with the
+other half of its functions left to the JIT. Each build runs
+
+* where only a fiber itself gives way (`--slice=0`) and at the slices of 2 and
+  7, which count polls there: as it is, and under every setting of the
+  collector with the heap checked;
+* at the other slices as it is and with a small heap, but the halves not;
+* by the clock, as in `fibers/monitor`, under every setting again, but the
+  halves as they are.
+
+The runs at one slice have to print, allocate and switch the same. Of a program
+of `waiting`, which runs without a slice and by the clock, what it prints alone
+is held, and that of `behind` and `lines` at the slices too. The
+collector's stress is that of the other engines at `-O1`; it collects a fifth
+as often at `-O2` and in the halves, an eleventh as often at `-O0` and by the
+clock, and a 997th as often in the programs that compute for as long as
+their turns last.
+
+`caught` raises through handlers whose
+fiber's stack has grown and been put aside since they were set, and `numbers`
+holds reals, 64-bit integers and pointers across every place where a fiber may
+lose the worker; both run in the suites `aot` and `exe` too, and in those of
+AArch64 and Windows, under a slice of 3 polls, and with them `full`, a read that
+raises as its fiber comes back to it, where what came does not fit the heap.
+
+A test of a program with fibers that has an
+expected output or a count says which schedule it runs in: the slice is a part
+of its input, as the options of a `.vmargs` file are.
+
+`fibers/on/MACHINE`
+(`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
+and for Windows, interpreted and compiled, and holds their counts to those
+here; of those that wait it holds what they print, on Windows' backend and,
+under qemu, on a Linux that cannot read without waiting (`preadv2`). It runs
+`engines` on those of 32 bits, of the other byte order and of the stack
+bytecode. A park inside a callback of foreign code is in `ffi/runtime`
+(`tests/ffi/callback-fibers.sml`), and so are the foreign calls that are
+declared to wait (`tests/ffi/blocking.sml`). A new program of `tests/fibers`
+prints figures that no schedule and no collection moves, and gets its name in
+the list of `tests/runner/fibers.sml`. It does not count on what a pipe holds:
+the kernel gives a user whose pipes come to more than
+`/proc/sys/fs/pipe-user-pages-soft` new ones of two pages or of one, and a test
+that waits until more has gone into one, with nobody to read it, waits for
+ever. It finds out how much that is (`holds` in `tests/fibers/leavings.sml`).
+
+`fibers/on/aarch64-native/NAME` and `fibers/on/windows-native/NAME` hold the
+programs in the native code of those machines to what `fibers/native` holds
+them to here: an image that the VM for aarch64 runs, and an executable on
+Windows. The builds are those at `-O1`, whole and by halves, with no slice, at
+those of 2, 7 and 50 and by the clock, and the collector's stress collects a
+seventh as often as here. `suite/NAME` under each is a program of
+`fibers/suite`, on its three profiles, with half of its functions native too;
+on Windows what it prints alone is held, and not its counts. There a test's
+output is a pipe, for which the fiber that prints waits, and `sieve-fibers`
+ends while its other fibers still run: how far they get meanwhile is the
+machine's. With the output in a file its counts are the same each time.
+
+What a program sees is the structure `Fiber`, with its waits and its keys:
+`tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_alone.sml`
+what holds on every VM of a program that has one fiber,
+`tests/fibers/cells.sml` a computation over cells that fibers wait at,
+`tests/fibers/waits.sml` the primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
+that a parked fiber is given no value of another type. `fibers/suite/NAME`
+are the fourteen programs of the benchmark suite in their form with fibers
+([README](../examples/benchmarks/README.md#concurrent-programs)), over
+`Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
+profiles, in every mode of the JIT and in small heaps, and on the smallest
+profile with a collection every few allocations. Each prints what the form
+without fibers prints, and its normal profile has a budget
+(`tests/perf/NAME-fibers.budget`).
+
+### The libraries of concurrency
+
+A suite of `lib/concurrent` (`tests/lib/concurrent/PART/NAME.sml`) says what
+holds in every order that fibers may run in. `lib/concurrent/PART/NAME` runs it
+once, as any library's; `concurrent/PART/NAME` (`check`;
+`tests/runner/concurrent.sml`) runs it at `-O0`, `-O1` and `-O2` in three
+engines without a slice and at slices of 2, 3, 7, 50 and 1000 instructions, with
+a collection at every allocation and a step of a cycle at every third, with
+the heap checked, and by the clock; one that says when something is to come
+also on each backend that `--io` names. At `-O1` it runs so in native code too,
+whose slices count polls. It has to print the same each time, but
+for a test that it leaves out at `-O0`. By
+hand it is `bin/rune-test concurrent-suite PART/NAME`.
+
+Slices of 40 to 51 instructions at `-O2` are there for a scope that never ended.
+It was interrupted at each of its turns, and took its lock each time; a turn was
+about as long as what it did there, so that every one ended while it had the
+lock, and the fibers that wanted to leave the scope found it taken at every turn
+of theirs.
+
+Two fibers that come to one thing at two particular steps do so at few slices
+or at none. The tests `just-then`, `signalled` and `given` look for these: in
+round after round one fiber's turn ends one step later, and the other does
+then what is to come between. `sync/caught` is the suite of a fiber that
+catches the user's interrupt, which is raised in it at any call; other fibers
+send it one again and again. `sync/called` is of what a fiber does in a function
+that C calls back, where no other fiber runs: an operation there succeeds, or
+raises `Fail` with nothing held and nothing done.
+
+A suite that names `--heap-limit` asks for more than some heaps hold, and runs
+under a limit that does not have the room as well.
+
+`concurrent/waiting` counts, at slices of 2 to 1000, what a fiber does while
+the holder of a lock that it wants has no turn: no more than one that yields.
+`concurrent/handlers` has an interrupt wait for a fiber as a handler begins that
+masks it first, and sees that the handler did what it is there for: from `-O1`
+on, whole and with `--units`, where the mask is in line and no poll comes before
+it. At `-O0` it is a call and the interrupt leaves the handler, which is the
+test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
+`concurrent/examples/NAME` is a program of `examples/concurrent` with a
+`NAME.expected` beside it: it has to print that at `-O1` in units, at `-O2`
+whole and in native code, on each backend, at the slices and by the clocks of the
+suites and under collections. `concurrent/on/windows/NAME` (`test-windows`) runs
+it on Windows, interpreted, in the JIT and as an executable, which is held to
+`NAME.expected-exe` where it has something else to say. `concurrent/examples/stop/NAME`
+runs a server among them (`echo serve`, `web serve`) in a process of its own, asks it
+something, and sends Ctrl-C with the connection open: the connection ends, and the
+server says that it stopped.
+What each operation costs is held by `measurement/operations`
+([performance.md](performance.md), *An operation's cost*).
+
+### Mutants of the runtime
+
+`tests/concurrency/mutants.tsv` has a row for each rule that the C of the
+concurrent runtime keeps and that nothing but a test would miss: the rule,
+the configurations of the models that fail without it, the one edit of the C
+that leaves it out, and the tier and the program that see that. A rule that
+native code keeps (`docs/native.md`) is an edit of the back end
+(`lib/native/backend`), which the compiler is then built with. Every seed
+of a model has a row. The state of a row is
+
+* `killed`: its program, run with its options on a VM with the edit, or
+  compiled by a compiler with it, prints something else, ends otherwise or is
+  reported (`--native` among the options has it compiled so);
+* `model`: a model alone sees it, `survives`: nothing does yet, or
+  `equivalent`: the edit changes nothing that a run can show, each with the
+  reason;
+* a milestone of the concurrent-runtime roadmap (`M16`), where the rule is
+  not in the runtime yet. The milestone that brings the rule gives the row
+  its edit, its program and its state.
+
+`concurrency/tables` (`check`) holds the table to the tree, and fails for an
+edit whose text is not in its file exactly once; when a change moves that
+text, move the row with it. `concurrency/mutants-compile` (`check`) applies
+every edit and has the C compiler read the result, about four seconds of CPU
+a mutant, and leaves the back end's, for each of which the compiler is
+compiled, to its run. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
+(`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
+ThreadSanitizer where the row's tier is `tsan`, and under AddressSanitizer where it
+is `asan`; where the program is
+`tests/runtime/io_test`, that C test on the edited runtime, under
+AddressSanitizer or the other, or for Windows where the tier is `windows`,
+whose sources `mutants-compile` leaves to this run; where it is
+`tests/runtime/scheduler_test`, the part of that test the row names; and where it
+is the harness of GenMC, the scenarios it names, on the edited file) and runs the row's program,
+compiled at the level that the row names or else at the default,
+up to `runs` times: one run that goes wrong is enough, and a mutant that
+none does fails the test, as does a program that goes wrong on the VM
+without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+
+A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
+lock, a look repeated under it, a mask, or what is done for a fiber that an
+interrupt took away or that cannot wait where it is. Its edit is made in a copy of those libraries, a suite is
+compiled over them, at the level that the row's options name, and runs on the
+VM as it is, and has to fail or not to end. Each run after the first has a slice
+of one instruction more, since a change to a library moves the slices at which a
+suite sees something.
+
+A row of the tier `repl` is a rule of the REPL's session among fibers
+([repl.md](repl.md), *Several fibers*): the REPL is built with the edit of
+`src/repl`, ten seconds of CPU, and typed a transcript of
+`tests/repl/together`, which has to come out otherwise.
+
+A new rule gets a row with the change that brings it. A mutant that nothing
+kills is first a reason to write the test: `blackhole-shade`, the seed
+`no_shade` of `Thunk.tla`, went unseen by every program of `tests/thunks`
+until `captured.sml`.
+
+### The tiers of tests for workers
+
+A change to the scheduler, to the stop, to a protocol between workers or to
+a shared access in C is held to ten tiers, in this order, since the first
+are cheap and see most:
+
+| | Tier | What runs | When |
+|---|---|---|---|
+| 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
+| 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the stress of the default collector, and of `--gc low-pause` with full collections and with cycles, on 2 and 4 workers | profile `vm`, nightly |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), twelve of them in cycles of the low-pause collector too, the stop's test (`stop`) and that of the collections by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
+| 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
+| 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
+| 7 | `concurrency/jit/N/*`, `concurrency/jitheap/4/*` | the first tier's programs compiled by the JIT, on 2, 4 and 8 workers: as it is where nobody says, all from the start by both tiers, by tier 1, with code taken away all the while (`--jit-stress`), with a region of code mapped once, and leaving for the interpreter at every fifth place; and with the heap checked | profile `vm`, nightly, and a change to `runtime/register/jit*` |
+| 8 | `concurrency/native/N/*`, `concurrency/nativeheap/4/*` | the same in native code made ahead of time, on 2 and 4 workers | profile `vm`, nightly, and a change to `runtime/register/jit/aot.c` or `lib/native` |
+| 9 | `concurrency/asan/*` | eight programs that make, park and end fibers, on 4 workers of `bin/runevm-asan`, interpreted and compiled by tier 2, under cycles of the low-pause collector: whether a fiber or its stack is read after it is freed | profile `vm`, nightly |
+| 10 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+
+`concurrency/slice/ENGINE` (`check`) is five of these programs once on 4 workers
+of the interpreter, the JIT and native code, for the level milestone.
+`concurrency/jit/N/compiles` brings each function of a program to its threshold on
+all workers at one moment, and asks `--jit-stats` that it was compiled once.
+
+A program of `tests/fibers` is in one of the lists of
+`tests/runner/workers.sml`: right on any number of workers, or why not, which
+`concurrency/workers/listed` holds to the folder. One that counts what its
+fibers did counts it by `Atomic`, and one that says what order they ran in
+says it of one worker. `fibers/events` holds what `runevm --events` writes of
+four programs to what can be (a worker answers after it is asked, the
+collector runs while the world stands, a fiber runs on one worker at a time)
+and to the figures of `--stats`, and a run of one worker with the trace to the
+counts of one without. `fibers/skew` has half of the fibers allocate four
+times more slowly, and as many collections as the nursery asks for and no
+more. `fibers/together-counts` holds the figures of `--stats` of a program
+with much live data to who may help with a collection, a minor and a full one: others are asked
+by default, come and copy or mark where they are awaited (`--gc-share=0`), and are no
+more than `--gc-workers` lets in. `fibers/paced` runs a program most of whose
+data lives, while the rest dies old, under `--gc low-pause` with no option of
+stress: cycles come and end, some of each is marked beside the fibers, and no
+collection but the first is a full one; and one that drops the fibers it makes,
+whose memory asks for the cycles. The collections of the runs with a small
+nursery are too short for others to be asked by themselves, and so these runs,
+half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
+others always are.
+
+`concurrency/directed/stop` is `tests/runtime/stop_test.c` on the runtime's own
+`world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function
+of the test's is called at each, which holds a worker there until the others
+are where the model's counterexample has them. So a schedule that would come
+about once in many thousand runs comes about in every one, and what a worker
+waits for is what another does, never a time. A protocol that gets such a test
+names its places there, and a rule left out is a row of the tier `directed`.
+The last of its schedules is of the user's interrupt that two workers find at
+once, where `fibers/onceonly` meets the moment in one of many runs.
+What a fork leaves in the child is asked for there too, with a worker that had
+just said that it is inside.
+`concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`, built
+so too, of three workers that collect together: two copy one object before
+either says so, one that has everything gives some of it to those who have
+nothing, and one of them finds no memory while the others are in the middle of
+their part (`no-memory-helper`, `no-memory-stopper`). Of the whole heap too
+(`no-memory-full-helper`, `no-memory-full-stopper`), where two find one old
+object without its mark besides, or both copy one out of a block that is to be
+empty, and what they counted together is held to what one finds alone right
+after. It fails where nobody helped. `segregated` and `no-memory-segregated`
+are the same in the old space of `--gc low-pause`. In `cycle` two workers store
+over the only pointers to 600 old objects, one of them more often than its log
+has room for, after a cycle has begun and before it has come to any of them; as
+it ends each must have its mark; the next cycle must not hear of them again.
+Then a full collection is asked for while a cycle marks: who stopped the world
+has all that is left, and must give some of it to those who wait, two find one
+object before either has set its mark, and what they counted is held to what
+one finds alone right after. In `beside` two of them mark while the third goes
+on: a stop comes when one is in the middle of a long object, whose rest the other
+must find in the pool, and here too both find one object at once. A suspension is
+updated between a marker's look at its header and that at its first field, and
+another is in the middle of its update all the while; and one that a fiber waits
+for, to which nothing else leads, is looked at as its evaluator asks whether
+anybody waits: the cycle has that fiber. And a worker that is to run a
+fiber waits while a marker is at its stack. In `asked` one sleeps for
+want of work, is woken for a collection and sleeps on, then is asked and sent
+something at once, which must end its sleep, and is asked just before it sleeps;
+in `early` a program that has spawned nothing begins the others' threads, once.
+
+`bin/runevm-knob` is the register VM with a call at each place of the protocols
+between workers: of the queues and the sleep (`runtime/scheduler.h`), of the
+stop (`runtime/world.h`) and of a fiber that parks and is woken
+(`runtime/parking.h`). There `tests/runtime/knob.c` holds the thread up now
+and then, for a turn of the system's at the most, as the seed in `RUNE_KNOB`
+draws it. The seed makes another run, and none that can be had again.
+A mutant of the tier `knob` whose run is a program is built so too, and the
+number of the run is the seed.
+The knob's runs are beside those of the first tier and counted by
+themselves, never in their place: a delay hides some schedules as it shows
+others. A tier or a test that has nothing to run yet is skipped, with the
+milestone that brings it (`waits for M16: ...`; `bin/rune-test list
+'concurrency/*'`).
 
 ## An instrumented VM
 

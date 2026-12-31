@@ -26,7 +26,7 @@ static inline uint32_t rop_list_length(const uint8_t *code) {
    below the info word holds it (a frame the runtime pushed above values
    of its own: vm_frame_push); REG_INFO_BOTTOM, there is no caller (the
    top level's frame). A return word is the interpreter's where it is 1
-   (before the JIT's region) or VM.ret_word. */
+   (before the JIT's region) or VMShared.ret_word. */
 enum { REG_HEADER = 3, REG_INFO_CALLER = 0, REG_INFO_EXPLICIT = 1, REG_INFO_BOTTOM = 2 };
 static inline Value reg_info(uint32_t func, uint32_t pc, int kind) {
     return mk_imm((int64_t)(((uint64_t)pc << 32) | ((uint64_t)func << 2) | (uint64_t)kind));
@@ -34,7 +34,7 @@ static inline Value reg_info(uint32_t func, uint32_t pc, int kind) {
 static inline uint32_t reg_info_func(Value v) { return (uint32_t)((uint64_t)v >> 3) & 0x3fffffffu; }
 static inline uint32_t reg_info_pc(Value v) { return (uint32_t)((uint64_t)v >> 33); }
 static inline int reg_info_kind(Value v) { return (int)(((uint64_t)v >> 1) & 3); }
-static inline int reg_interp_word(const VM *vm, Value w) { return w == 1 || w == vm->ret_word; }
+static inline int reg_interp_word(const VM *vm, Value w) { return w == 1 || w == vm->shared->ret_word; }
 /* the watermark's return barrier (isa_regs.c; native-frames.md, M5): a
    return through it, its frame's own return word given back; the
    watermark lowered to the frame based at id, the frames above it popped;
@@ -52,17 +52,19 @@ void reg_barrier_arm(VM *vm);
    (REG_APPLY_VALUE). The VM is synced, and the stack may move. */
 enum { REG_PAP = -1, REG_APPLY_ENTERED = 0, REG_APPLY_VALUE = 1 };
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
-extern uint64_t reg_apply_counts[4];
 /* The general path's common cases compiled (D15 C tuned; jit/emit.c,
-   apply_fast): the function <apply K R> of a program, or UINT32_MAX; and
-   the compiled uses, counted where RUNE_APPLY_STATS is set
-   (reg_apply_stats): a partial application made, one entered with the
-   arguments it wants by a call and by a tail call, a closure of one
-   over-applied through its stub by a call and by a tail call, and a
-   partial application made of one given fewer than it wants */
+   apply_fast; counted in VM.apply): the function <apply K R> of a program,
+   or UINT32_MAX */
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r);
-extern int reg_apply_stats;
-extern uint64_t jit_apply_fast_counts[6];
+
+/* What a poll of a loop does where VM.interrupt says anything (isa_regs.c),
+   before the instruction of len bytes that ends at vm->pc; call: a call's
+   poll, not a jump back's. Cold where it is declared, since that is what the
+   loops, which are compiled apart from it, know of it */
+#if defined(__GNUC__)
+__attribute__((cold))
+#endif
+int reg_poll_slow(VM *vm, uint32_t len, int call);
 
 /* The byte length of the instruction at code, or 0 for an invalid opcode. */
 static inline uint32_t rop_length(const uint8_t *code) {

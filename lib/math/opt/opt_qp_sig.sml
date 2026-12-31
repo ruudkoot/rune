@@ -4,7 +4,7 @@
    large-scale sparse convex QPs, Lawson-Hanson NNLS, Stark-Parker BVLS, and
    equality/inequality constrained LSEI.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04nf`/`e04nk` QP, `e04nc` constrained
    linear least squares, `e04nq` sparse QP); `OSQP`; `qpOASES`; SciPy

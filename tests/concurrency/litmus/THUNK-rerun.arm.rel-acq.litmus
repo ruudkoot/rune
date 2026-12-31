@@ -1,0 +1,15 @@
+AArch64 THUNK-rerun+arm+rel-acq
+"a third thread reads K_IND and neither of the two values"
+{
+int64_t t[3]={1,7,0};
+0:X1=t;
+1:X1=t;
+2:X1=t;
+}
+ P0              | P1              | P2              ;
+ MOV X2,#41      | MOV X2,#43      | LDAR X0,[X1]    ;
+ STR X2,[X1,#16] | STR X2,[X1,#16] | CMP X0,#2       ;
+ MOV X0,#2       | MOV X0,#2       | B.NE L0         ;
+ STLR X0,[X1]    | STLR X0,[X1]    | LDR X2,[X1,#16] ;
+                 |                 | L0:             ;
+exists (2:X0=2 /\ 2:X2=0)

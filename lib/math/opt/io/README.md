@@ -1,6 +1,6 @@
 # Optimization Problem File I/O
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Strict I/O and Gzip compression boundary (`lib/math/opt/io`) for reading and
 writing MPS, QPS, SDPA, and binary `OptModel.t` snapshot files, enforcing

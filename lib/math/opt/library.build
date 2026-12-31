@@ -4,7 +4,7 @@
    NLLS/robust fitting, derivative-free optimization, global optimization,
    branch-and-cut MILP, MINLP, combinatorial OR, and pretty/REPL support
    (docs/plans/math/nag/opt-or.md). *)
-requires collections random rational math/algebra math/float tensor sparse autograd simplex graph graph/exact fd pretty pretty/repl end
+requires collections random math/algebra math/float tensor sparse autograd graph graph/exact pretty pretty/repl end
 exports (signature OPT_ERROR, structure OptError,
          signature OPT_LIMITS, structure OptLimits,
          signature OPT_AUTOGRAD, structure OptAutograd,

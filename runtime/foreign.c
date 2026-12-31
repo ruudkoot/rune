@@ -39,6 +39,7 @@ void foreign_facts(unsigned char facts[FOREIGN_FACTS_BYTES]) {
 }
 #if RUNE_FFI
 #include <ffi.h>
+#include <fenv.h>
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +51,7 @@ typedef _Atomic uint64_t AtomicWord;
 static AtomicWord next_identity = 1;
 #define ID_LOAD(p) atomic_load(p)
 #define ID_INIT(p, value) atomic_init(p, value)
+#define ID_STORE(p, value) atomic_store(p, value)
 #define ID_EXCHANGE(p, old, next) atomic_compare_exchange_weak(p, old, next)
 #elif defined(__GNUC__) || defined(__clang__)
 /* GCC/Clang retain thread-safe identities in the supported C99 build. */
@@ -57,6 +59,7 @@ typedef uint64_t AtomicWord;
 static AtomicWord next_identity = 1;
 #define ID_LOAD(p) __atomic_load_n(p, __ATOMIC_SEQ_CST)
 #define ID_INIT(p, value) (*(p) = (value))
+#define ID_STORE(p, value) __atomic_store_n(p, value, __ATOMIC_SEQ_CST)
 #define ID_EXCHANGE(p, old, next) __atomic_compare_exchange_n(p, old, next, 1, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
 #else
 #error "Enabled Runeffi requires C11 atomics or GCC-compatible atomic builtins"
@@ -142,6 +145,10 @@ static __thread unsigned char thread_marker;
 #else
 #error "Enabled callbacks require thread-local storage"
 #endif
+/* this thread, and whether it is the owner of f, which a thread that is not
+   asks too (callback_entry) */
+#define THREAD ((uint64_t)(uintptr_t)&thread_marker)
+#define OWNS(f) (ID_LOAD(&(f)->owner_thread) == THREAD)
 typedef struct {
     ForeignId id, parent;
     Kind kind;
@@ -157,7 +164,7 @@ struct Foreign {
     ForeignError error;
     Resource *resources;
     size_t count, capacity, live;
-    const void *owner_thread;
+    AtomicWord owner_thread;
     unsigned call_depth;
     ForeignId active_library;
     Activation *activation;
@@ -246,9 +253,13 @@ static int string_ok(Foreign *f, const char *s, size_t n) {
 Foreign *foreign_create(const ForeignSystem *system) {
     if (!system || !system->open || !system->symbol || !system->close || !system->error || !system->capture || !system->program) return NULL;
     Foreign *f = calloc(1, sizeof *f);
-    if (f) { f->system = *system; f->owner_thread = &thread_marker; }
+    if (f) { f->system = *system; ID_INIT(&f->owner_thread, THREAD); }
     return f;
 }
+void foreign_owned(Foreign *f) {
+    if (f && !OWNS(f)) ID_STORE(&f->owner_thread, THREAD);
+}
+void foreign_disowned(Foreign *f) { if (f) ID_STORE(&f->owner_thread, 0); }
 int foreign_available(void) { return 1; }
 const ForeignError *foreign_error(const Foreign *f) { return &f->error; }
 size_t foreign_live(const Foreign *f) { return f ? f->live : 0; }
@@ -461,7 +472,7 @@ range: fail(f, ERANGE, "foreign scalar argument is out of range"); return 0;
    calls can grow the latter. Foreign-thread entry touches neither VM nor
    mutable registry state, and deterministically returns the default. */
 int foreign_callback_status(Foreign *f, ForeignId id, int reset, uint64_t *rejected, ForeignCallbackFault *first) {
-    if (!f || f->owner_thread != &thread_marker) { errno = EPERM; return -1; }
+    if (!f || !OWNS(f)) { errno = EPERM; return -1; }
     /* A failed unload leaves disabled callbacks observable until retry. */
     Resource *r = leased_resource(f, id);
     if (!r || r->kind != CALLBACK || (reset != 0 && reset != 1) || !rejected || !first) {
@@ -524,8 +535,9 @@ static void callback_entry(ffi_cif *cif, void *out, void **input, void *opaque) 
         return;
     }
     Foreign *f = c->foreign;
-    if (f->owner_thread != &thread_marker || !f->call_depth) {
-        callback_fault(c, f->owner_thread != &thread_marker ?
+    int owns = OWNS(f);
+    if (!owns || !f->call_depth) {
+        callback_fault(c, !owns ?
                        FOREIGN_CALLBACK_WRONG_THREAD : FOREIGN_CALLBACK_NO_ACTIVATION);
         Foreign local; memset(&local, 0, sizeof local);
         callback_result(&local, c->signature.result, failure, out);
@@ -672,9 +684,27 @@ static void own_pointer(Foreign *f, Resource *pointer, void *address, ForeignId 
         }
     }
 }
+/* one call: what it is made with, and what it left */
+struct ForeignCall {
+    Foreign *foreign;
+    Prepared *prepared;      /* (active: it stays where it is) */
+    const ForeignValue *arguments;
+    ForeignValue *owned;     /* they, where they are this record's to free */
+    size_t count;
+    int raw;
+    Storage *storage;
+    void **addresses;
+    void (*entry)(void);
+    ForeignId library;
+    ForeignId pointer;       /* the reservation of a pointer result */
+    int rounding;            /* the caller's, for another thread to make it in */
+    Storage output;
+    int saved_errno;
+    uint32_t saved_native;
+};
 /* Raw (the address family): a pointer argument is an address and leases
    nothing, and a pointer result is its address, no resource made. */
-static int call_checked(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured, ForeignId permit_retiring, int raw) {
+static int call_begin(Foreign *f, ForeignCall *c, ForeignId call, const ForeignValue *arguments, size_t count, ForeignId permit_retiring, int raw) {
     Resource *r = find(f, call);
     if (!r || r->kind != CALL || count != r->call->count) { fail(f, EINVAL, "invalid prepared call"); return -1; }
     Prepared *p = r->call;
@@ -694,11 +724,10 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     Resource *pointer = p->result == FOREIGN_POINTER && !raw ? reserve(f) : NULL;
     if (p->result == FOREIGN_POINTER && !raw && !pointer) { free(storage); free(addresses); return -1; }
     ForeignId pointer_id = pointer ? pointer->id : 0;
-    Storage output;
-    memset(&output, 0, sizeof output);
-    void (*entry)(void) = NULL;
-    if (sizeof entry != sizeof p->address) { cancel(f, pointer_id); free(storage); free(addresses); fail(f, ENOTSUP, "function address representation unsupported"); return -1; }
-    memcpy(&entry, &p->address, sizeof entry);
+    memset(&c->output, 0, sizeof c->output);
+    c->entry = NULL;
+    if (sizeof c->entry != sizeof p->address) { cancel(f, pointer_id); free(storage); free(addresses); fail(f, ENOTSUP, "function address representation unsupported"); return -1; }
+    memcpy(&c->entry, &p->address, sizeof c->entry);
     size_t leased = 0;
     for (; leased < count; leased++) if (!raw && arguments[leased].type == FOREIGN_POINTER && arguments[leased].value.pointer) {
         Resource *resource = find(f, arguments[leased].value.pointer);
@@ -710,22 +739,29 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
             unlease(f, arguments[i].value.pointer);
         cancel(f, pointer_id); free(storage); free(addresses); fail(f, EBUSY, "foreign argument nesting limit exceeded"); return -1;
     }
-    Activation activation = {f->activation, 0};
-    f->activation = &activation;
-    ForeignId old_library = f->active_library;
-    f->active_library = library;
-    p->active++; f->call_depth++;
-    ffi_call(&p->cif, entry, &output, addresses);
+    p->active++;
+    c->foreign = f; c->prepared = p; c->arguments = arguments; c->owned = NULL; c->count = count; c->raw = raw;
+    c->storage = storage; c->addresses = addresses; c->library = library; c->pointer = pointer_id;
+    return 0;
+}
+static void call_make(ForeignCall *c) {
+    ffi_call(&c->prepared->cif, c->entry, &c->output, c->addresses);
     /* Capture before arena cleanup, conversions or another native operation. */
-    int saved_errno;
-    uint32_t saved_native;
-    f->system.capture(&saved_errno, &saved_native);
+    c->foreign->system.capture(&c->saved_errno, &c->saved_native);
+}
+/* result NULL: the call was not made */
+static void call_end(ForeignCall *c, ForeignValue *result, ForeignError *captured) {
+    Foreign *f = c->foreign;
+    Prepared *p = c->prepared;
+    const Storage output = c->output;
+    p->active--;
+    for (size_t i = 0; i < c->count; i++) if (!c->raw && c->arguments[i].type == FOREIGN_POINTER && c->arguments[i].value.pointer)
+        unlease(f, c->arguments[i].value.pointer);
+    free(c->storage); free(c->addresses);
+    if (!result) { cancel(f, c->pointer); return; }
     memset(captured, 0, sizeof *captured);
-    captured->error_number = saved_errno;
-    captured->native_error = saved_native;
-    p->active--; f->call_depth--; f->active_library = old_library; f->activation = activation.parent;
-    for (size_t i = 0; i < count; i++) if (!raw && arguments[i].type == FOREIGN_POINTER && arguments[i].value.pointer)
-        unlease(f, arguments[i].value.pointer);
+    captured->error_number = c->saved_errno;
+    captured->native_error = c->saved_native;
     result->type = p->result;
     switch (p->result) {
     case FOREIGN_VOID: break;
@@ -741,17 +777,51 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     case FOREIGN_F64: result->value.real = output.f64; break;
     case FOREIGN_POINTER:
         result->value.pointer = 0;
-        if (raw) result->value.word = (uint64_t)(uintptr_t)output.pointer;
+        if (c->raw) result->value.word = (uint64_t)(uintptr_t)output.pointer;
         else if (output.pointer) {
             /* Reentry may have grown/moved the registry. The reservation is
                an identity, never a Resource pointer parked across ffi_call. */
-            own_pointer(f, reservation(f, pointer_id), output.pointer, library);
-            result->value.pointer = pointer_id; f->live++;
-        } else cancel(f, pointer_id);
+            own_pointer(f, reservation(f, c->pointer), output.pointer, c->library);
+            result->value.pointer = c->pointer; f->live++;
+        } else cancel(f, c->pointer);
         break;
     }
-    free(storage); free(addresses);
+}
+static int call_checked(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured, ForeignId permit_retiring, int raw) {
+    ForeignCall c;
+    if (call_begin(f, &c, call, arguments, count, permit_retiring, raw) != 0) return -1;
+    Activation activation = {f->activation, 0};
+    f->activation = &activation;
+    ForeignId old_library = f->active_library;
+    f->active_library = c.library;
+    f->call_depth++;
+    call_make(&c);
+    f->call_depth--; f->active_library = old_library; f->activation = activation.parent;
+    call_end(&c, result, captured);
     return 0;
+}
+ForeignCall *foreign_call_begin(Foreign *f, ForeignId call, ForeignValue *arguments, size_t count) {
+    ForeignCall *c = malloc(sizeof *c);
+    if (!c) { fail(f, ENOMEM, "call allocation failed"); return NULL; }
+    if (call_begin(f, c, call, arguments, count, 0, 0) != 0) { free(c); return NULL; }
+    c->owned = arguments;
+    c->rounding = fegetround();
+    return c;
+}
+void foreign_call_make(ForeignCall *c) {
+    Foreign *f = c->foreign;
+    int here = OWNS(f), was = fegetround();
+    unsigned depth = 0;
+    if (here) { depth = f->call_depth; f->call_depth = 0; }
+    if (was != c->rounding) fesetround(c->rounding);
+    call_make(c);
+    if (was != c->rounding) fesetround(was);
+    if (here) f->call_depth = depth;
+}
+void foreign_call_end(ForeignCall *c, ForeignValue *result, ForeignError *captured) {
+    call_end(c, result, captured);
+    free(c->owned);
+    free(c);
 }
 int foreign_call(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured) {
     return call_checked(f, call, arguments, count, result, captured, 0, 0);
@@ -891,7 +961,7 @@ int foreign_release(Foreign *f, ForeignId id) {
 }
 int foreign_destroy(Foreign *f) {
     if (!f) return 0;
-    if (f->owner_thread != &thread_marker || f->call_depth) {
+    if (!OWNS(f) || f->call_depth) {
         fail(f, EBUSY, "foreign context has an active call or another owner thread"); return -1;
     }
     for (size_t i = 0; i < f->count; i++) {
@@ -938,13 +1008,25 @@ size_t foreign_quarantined(void) { return (size_t)ID_LOAD(&quarantine_count); }
 #include <stdlib.h>
 #include <string.h>
 struct Foreign { ForeignError error; };
+/* the process's, as next_identity is; an atomic where the compiler has the
+   operations, and this file is to build with any */
 static uint64_t identity_floor = 1;
+#if defined(__GNUC__) || defined(__clang__)
+uint64_t foreign_identity_floor(void) { return __atomic_load_n(&identity_floor, __ATOMIC_SEQ_CST); }
+int foreign_restore_identity_floor(uint64_t floor) {
+    if (!floor) { errno = EINVAL; return -1; }
+    uint64_t old = foreign_identity_floor();
+    while (old < floor && !__atomic_compare_exchange_n(&identity_floor, &old, floor, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
+    return 0;
+}
+#else
 uint64_t foreign_identity_floor(void) { return identity_floor; }
 int foreign_restore_identity_floor(uint64_t floor) {
     if (!floor) { errno = EINVAL; return -1; }
     if (floor > identity_floor) identity_floor = floor;
     return 0;
 }
+#endif
 static int unavailable(Foreign *f) {
     f->error.error_number = ENOSYS;
     f->error.native_error = 0;
@@ -953,6 +1035,8 @@ static int unavailable(Foreign *f) {
 }
 int foreign_available(void) { return 0; }
 Foreign *foreign_create(const ForeignSystem *system) { (void)system; return calloc(1, sizeof(Foreign)); }
+void foreign_owned(Foreign *f) { (void)f; }
+void foreign_disowned(Foreign *f) { (void)f; }
 int foreign_destroy(Foreign *f) { free(f); return 0; }
 void foreign_abandon(Foreign *f) { (void)f; }
 size_t foreign_quarantined(void) { return 0; }
@@ -972,6 +1056,9 @@ ForeignId foreign_prepare_variadic(Foreign *f,ForeignId r,int a,ForeignType t,co
 ForeignId foreign_callback(Foreign *f,int a,ForeignType t,const ForeignType *p,size_t n,ForeignValue v,const ForeignCallbackFailure *r,size_t z,ForeignCallback c,ForeignCallbackFree d,void *s) { (void)a;(void)t;(void)p;(void)n;(void)v;(void)r;(void)z;(void)c;(void)d;(void)s;unavailable(f);return 0; }
 int foreign_callback_status(Foreign *f,ForeignId r,int z,uint64_t *n,ForeignCallbackFault *e) { (void)r;(void)z;(void)n;(void)e;return unavailable(f); }
 int foreign_call(Foreign *f,ForeignId r,const ForeignValue *p,size_t n,ForeignValue *v,ForeignError *e) { (void)r;(void)p;(void)n;(void)v;(void)e;return unavailable(f); }
+ForeignCall *foreign_call_begin(Foreign *f,ForeignId r,ForeignValue *p,size_t n) { (void)r;(void)p;(void)n;unavailable(f);return NULL; }
+void foreign_call_make(ForeignCall *c) { (void)c; }
+void foreign_call_end(ForeignCall *c,ForeignValue *v,ForeignError *e) { (void)c;(void)v;(void)e; }
 int foreign_dispose(Foreign *f,ForeignId r,ForeignId c,const ForeignValue *p,size_t n,ForeignFailure q,ForeignValue *v,ForeignError *e,int *d) { (void)r;(void)c;(void)p;(void)n;(void)q;(void)v;(void)e;*d=0;return unavailable(f); }
 ForeignId foreign_alias_handle(Foreign *f,ForeignId r) { (void)r;unavailable(f);return 0; }
 int foreign_consume_handle(Foreign *f,ForeignId r,ForeignId c,const ForeignValue *p,size_t n,ForeignFailure q,ForeignValue *v,ForeignError *e,int *d) { (void)r;(void)c;(void)p;(void)n;(void)q;(void)v;(void)e;*d=0;return unavailable(f); }

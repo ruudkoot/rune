@@ -1,0 +1,3 @@
+400 bodies, 1600 values; and lazy ML's 10, 1 body
+in the callback: Loop, its evaluator 8
+where its evaluator waits for this fiber: Loop, that one 9

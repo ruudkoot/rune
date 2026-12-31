@@ -10,8 +10,9 @@ keys Enter
 send 7;
 keys Enter
 wait ^val it = 7 : int$ 30
-send val l = TextIO.inputLine TextIO.stdIn;
+send val l = (print "reads\\n"; TextIO.inputLine TextIO.stdIn);
 keys Enter
+wait ^reads$ 30
 sleep 500
 send hello
 keys Enter

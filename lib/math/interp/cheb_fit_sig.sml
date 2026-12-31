@@ -5,7 +5,7 @@
    Series use the standard mathematical convention `p(x) = sum_{j=0}^d c_j T_j(u)`
    with normalized coordinate `u = (2*x - (a + b)) / (b - a)` on `[a, b]`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E02` (`e02ad`, `e02ae`, `e02af`, `e02ag`,
    `e02ah`, `e02aj`, `e02ak`, `e02ca`, `e02cb`); NumPy

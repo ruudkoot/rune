@@ -29,6 +29,8 @@ struct
      Test.requires ["cc"] (job "native" "native" ["check", "test-ffi-contracts"]),
      Test.requires ["cc"] (job "runtime" "runtime native" ["check", "test-ffi-runtime"]),
      Test.requires ["cc"] (job "runtime-asan" "runtime asan" ["test-ffi-runtime-asan", "vm", "nightly"]),
+     (Test.requires ["cc", "tsan"] o Test.needs ["bin/runevm-tsan"])
+       (job "runtime-tsan" "runtime tsan" ["test-ffi-runtime-tsan", "test-tsan", "vm", "nightly"]),
      Test.requires ["libffi"] (job "libffi" "libffi" ["test-ffi-libffi"]),
      Test.requires ["windows"] (Test.describe "windows"
        (List.map (fn bits => job bits ("windows " ^ bits) ["test-ffi-windows", "test-windows", "nightly"]) ["32", "64"] @

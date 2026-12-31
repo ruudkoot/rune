@@ -1,0 +1,58 @@
+#= levels pu+core+l1d+l1i+l2=4 l3+node+package=2 machine=1
+#hwloc xml
+#: threads 0-1,24-25
+#: core 0 1 24 25
+#: l1d 0 1 24 25
+#: l1i 0 1 24 25
+#: l2 0 1 24 25
+#: l3 0-1 24-25
+#: package 0-1 24-25
+#: node 0: 0-1
+#: node 1: 24-25
+#: distance 0: 10 21
+#: distance 1: 21 10
+sys/devices/system/cpu/online	0-1,24-25
+sys/devices/system/node/online	0-1
+sys/devices/system/cpu/cpu0/topology/core_cpus_list	0
+sys/devices/system/cpu/cpu1/topology/core_cpus_list	1
+sys/devices/system/cpu/cpu24/topology/core_cpus_list	24
+sys/devices/system/cpu/cpu25/topology/core_cpus_list	25
+sys/devices/system/cpu/cpu{0-1}/topology/package_cpus_list	0-1
+sys/devices/system/cpu/cpu{24-25}/topology/package_cpus_list	24-25
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index*	0,1,2,3
+sys/devices/system/cpu/cpu{0-1}/cache/index3/shared_cpu_list	0-1
+sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_list	0
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_list	0
+sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_list	0
+sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_list	1
+sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_list	1
+sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_list	1
+sys/devices/system/cpu/cpu{24-25}/cache/index3/shared_cpu_list	24-25
+sys/devices/system/cpu/cpu24/cache/index2/shared_cpu_list	24
+sys/devices/system/cpu/cpu24/cache/index0/shared_cpu_list	24
+sys/devices/system/cpu/cpu24/cache/index1/shared_cpu_list	24
+sys/devices/system/cpu/cpu25/cache/index2/shared_cpu_list	25
+sys/devices/system/cpu/cpu25/cache/index0/shared_cpu_list	25
+sys/devices/system/cpu/cpu25/cache/index1/shared_cpu_list	25
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index3/size	33792K
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index2/size	1024K
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-1,24-25}/cache/index1/coherency_line_size	64
+sys/devices/system/node/node0/cpulist	0-1
+sys/devices/system/node/node0/meminfo	MemTotal: 791244484 kB
+sys/devices/system/node/node0/distance	10 21
+sys/devices/system/node/node1/cpulist	24-25
+sys/devices/system/node/node1/meminfo	MemTotal: 792712816 kB
+sys/devices/system/node/node1/distance	21 10

@@ -1,14 +1,47 @@
 /* Independent callback ABI and lifecycle subject. No Rune runtime API. */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L   /* nanosleep */
+#endif
 #include "fixture.h"
+#include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #if defined(_WIN32)
 #include <windows.h>
 #else
 #include <pthread.h>
+#include <time.h>
 #endif
+
+/* Waits until another thread has made *flag other than 0: what it is then,
+   or 0 after so many milliseconds. A call that waits, for RuneForeign.blocking */
+RF_EXPORT int rf_wait(volatile int32_t *flag, int milliseconds) {
+    int seen = 0;
+    for (int i = 0; i < milliseconds && !(seen = *flag); i++) {
+#if defined(_WIN32)
+        Sleep(1);
+#else
+        struct timespec one = {0, 1000000};
+        nanosleep(&one, NULL);
+#endif
+    }
+    errno = 33;
+#if defined(_WIN32)
+    SetLastError(34);
+#endif
+    return seen;
+}
+RF_EXPORT double rf_quotient(double a, double b) { return a / b; }
 
 RF_EXPORT int rf_cb_apply(rf_callback callback, void *context, int value) {
     return callback(context, value);
+}
+/* Prints by stdio before and after the callback, and flushes nothing. */
+RF_EXPORT int rf_cb_say(rf_callback callback, void *context, int value) {
+    printf("C before %d\n", value);
+    int result = callback(context, value);
+    puts("C after");
+    return result;
 }
 RF_EXPORT double rf_cb_real(double (*callback)(double), double value) {
     return callback(value);

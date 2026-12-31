@@ -1,0 +1,64 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : int ref)) : int "reads"
+    (let (v2 : int) (prim atomic_get v1 : int ref -> int)
+    (let (v3 : int) (prim atomic_get v1 : int ref -> int)
+    (let (v4 : int) (prim atomic_get v1 : int ref -> int)
+    (return (prim int_add v2 v4 : (int * int) -> int)))))))
+(funs
+  (fn g2 ((v5 : int ref * int ref * int ticket)) : int * int * int * bool * int "plain"
+    (let (v6 : int ref) (select 0 v5)
+    (let (v7 : int ref) (select 1 v5)
+    (let (v8 : int ticket) (select 2 v5)
+    (let (v9 : int) (prim ref_get v6 : int ref -> int)
+    (let (v10 : int) (prim int_add v9 v9 : (int * int) -> int)
+    (let (v11 : int) (prim atomic_get v7 : int ref -> int)
+    (let (v12 : int) (prim ref_get v6 : int ref -> int)
+    (let (v13 : bool) (prim atomic_swap v7 v8 1 : (int ref * int ticket * int) -> bool)
+    (let (v14 : int) (prim ref_get v6 : int ref -> int)
+    (return (tuple v10 v11 v12 v13 v14)))))))))))))
+(funs
+  (fn g3 ((v15 : int ref * int)) : int "get2"
+    (let (v16 : int ref) (select 0 v15)
+    (let (v17 : int) (select 1 v15)
+    (let (v18 : bool) (prim imm_eq v17 0 : (int * int) -> bool)
+    (if v18
+      (return (prim atomic_get v16 : int ref -> int))
+      (let (v19 : int) (prim atomic_get v16 : int ref -> int)
+      (return (prim int_add v19 v17 : (int * int) -> int)))))))))
+(funs
+  (fn g4 ((v20 : int ref * int ref)) : int "calls"
+    (let (v21 : int ref) (select 0 v20)
+    (let (v22 : int ref) (select 1 v20)
+    (let (v23 : int) (prim ref_get v21 : int ref -> int)
+    (let (v24 : int ref * int) (tuple v22 v23)
+    (let (v25 : int) (app g3 v24)
+    (let (v26 : int) (app g3 v24)
+    (let (v27 : int) (prim int_add v25 v26 : (int * int) -> int)
+    (let (v28 : int ref * int) (tuple v22 0)
+    (let (v29 : int) (app g3 v28)
+    (let (v30 : int) (prim int_add v23 v27 : (int * int) -> int)
+    (let (v31 : int) (prim ref_get v21 : int ref -> int)
+    (return (prim int_add v30 v31 : (int * int) -> int)))))))))))))))
+(funs
+  (fn g5 ((v32 : int ref)) : int ticket * int ticket * int "tickets"
+    (let (v33 : int ticket) (prim atomic_ticket v32 : int ref -> int ticket)
+    (let (v34 : int ticket) (prim atomic_ticket v32 : int ref -> int ticket)
+    (let (v35 : int) (prim ticket_value v33 : int ticket -> int)
+    (let (v36 : int) (prim int_add v35 v35 : (int * int) -> int)
+    (return (tuple v33 v34 v36))))))))
+(val g6 : int ref
+  (return (prim ref_new 1 : int -> int ref)))
+(do ((g7 : int ticket))
+  (let (v37 : int ticket * int ticket * int) (app g5 g6)
+  (let (v38 : int ticket) (select 0 v37)
+  (let (v39 : unit) (setglobal g7 v38)
+  (return ())))))
+(val g8 : int * (int * int * int * bool * int) * int
+  (let (v40 : int) (app g1 g6)
+  (let (v41 : int ref) (prim ref_new 2 : int -> int ref)
+  (let (v42 : int ref * int ref * int ticket) (tuple g6 v41 g7)
+  (let (v43 : int * int * int * bool * int) (app g2 v42)
+  (let (v44 : int ref * int ref) (tuple g6 g6)
+  (let (v45 : int) (app g4 v44)
+  (return (tuple v40 v43 v45)))))))))

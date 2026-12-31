@@ -25,7 +25,7 @@ struct
   exception Ord
   exception Mod = Div
   exception Io of string
-  exception Interrupt
+  exception Interrupt = RuneInterrupt.Interrupt
 
   fun sqrt x = if Real.< (x, 0.0) then raise Sqrt else Math.sqrt x
   fun exp x = let val y = Math.exp x in if Real.isFinite y then y else raise Exp end

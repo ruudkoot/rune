@@ -14,7 +14,10 @@ namespace; `callbacks.sml` calls a callback directly and through the pointer
 C returns for it (the haskell2010 roadmap's G02, G06, G07). `escape.sml`,
 compiled with `--allow-prim`, roots a closure that raises with no trusted
 wrapper: the runtime checks expect it to end as an uncaught exception "in a
-foreign callback", printing nothing (G09).
+foreign callback", printing nothing (G09). `stdio.sml` holds C's output by
+stdio and the program's to the order they were printed in, a callback that
+prints in the middle of a C function that does among them (`rf_cb_say`), on
+every VM, compiled by the JIT and in native code.
 
 `address.mid` and `address-null.mid` are Mid, as rhc writes it, since the
 elaborator refuses the raw-address family to SML (D29,

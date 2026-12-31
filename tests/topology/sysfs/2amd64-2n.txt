@@ -1,0 +1,43 @@
+#= levels pu+core+l1d+l1i+l2+node+package=2 machine=1
+#hwloc release
+#: threads 0-1
+#: core 0 1
+#: l1d 0 1
+#: l1i 0 1
+#: l2 0 1
+#: package 0 1
+#: node 0: 0
+#: node 1: 1
+sys/devices/system/cpu/cpu*	0,1
+sys/devices/system/node/online	0-1
+sys/devices/system/cpu/cpu0/topology/*	
+sys/devices/system/cpu/cpu1/online	1
+sys/devices/system/cpu/cpu0/topology/thread_siblings	01
+sys/devices/system/cpu/cpu0/topology/core_siblings	01
+sys/devices/system/cpu/cpu{0-1}/cache/index*	1,0,2
+sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-1}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-1}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index1/size	64K
+sys/devices/system/cpu/cpu{0-1}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-1}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-1}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-1}/cache/index0/size	64K
+sys/devices/system/cpu/cpu{0-1}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-1}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-1}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-1}/cache/index2/size	1024K
+sys/devices/system/cpu/cpu{0-1}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu1/topology/thread_siblings	02
+sys/devices/system/cpu/cpu1/topology/core_siblings	02
+sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_map	02
+sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_map	02
+sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_map	02
+sys/devices/system/node/node0/cpumap	01
+sys/devices/system/node/node0/meminfo	MemTotal:      2095800 kB
+sys/devices/system/node/node1/cpumap	02
+sys/devices/system/node/node1/meminfo	MemTotal:      2097152 kB
+sys/devices/system/node/node0/distance	10 20
+sys/devices/system/node/node1/distance	20 10

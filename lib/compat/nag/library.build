@@ -4,37 +4,11 @@
    diffeq,pde,opt,stats,finance}`, and flagship short-name and long-name
    convenience re-exports, strictly vendor-isolated
    (docs/plans/math/nag/compat-oracle.md, P10.M0-P10.M1). *)
-requires
-  collections
-  random
-  calendar
-  math/algebra
-  math/float
-  tensor
-  sparse
-  fft
-  geom2d
-  mesh
-  math/interp
-  math/diffeq
-  math/pde
-  math/opt
-  math/opt/io
-  stats/core
-  stats/multivar
-  stats
-  finance
-  compat/nag/base
-  compat/nag/core
-  compat/nag/linalg
-  compat/nag/sparsefft
-  compat/nag/interp
-  compat/nag/diffeq
-  compat/nag/pde
-  compat/nag/opt
-  compat/nag/stats
-  compat/nag/finance
-end
+requires random math/float tensor sparse fft geom2d math/interp math/diffeq
+         math/pde math/opt stats/core stats/multivar stats compat/nag/base
+         compat/nag/core compat/nag/linalg compat/nag/sparsefft
+         compat/nag/interp compat/nag/diffeq compat/nag/pde compat/nag/opt
+         compat/nag/stats compat/nag/finance end
 exports (signature NAG, structure Nag)
 annotate "demand" in
   nag_sig.sml

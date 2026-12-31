@@ -16,27 +16,30 @@
 #include <string.h>
 
 Debugger *dbg_get(VM *vm) {
-    if (vm->dbg) return vm->dbg;
+    if (vm->shared->dbg) return vm->shared->dbg;
     /* none in a run with native code made ahead of time (runevm --native, a
        native executable): debug mode has every frame return into the
-       interpreter, which cannot take up that code's (runtime/image.c) */
-    if (vm->jit.native || vm->linked) return NULL;
+       interpreter, which cannot take up that code's (runtime/image.c); and
+       none among several workers, whose loop looks at no line */
+    if (vm->shared->jit.native || vm->shared->linked || vm->shared->world) return NULL;
     Debugger *d = calloc(1, sizeof *d);
     if (!d) return NULL;
     d->func = UINT32_MAX;
-    vm->dbg = d;
+    vm->shared->dbg = d;
+    vm_view(vm);
     return d;
 }
 
 void dbg_free(VM *vm) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     if (!d) return;
     for (uint32_t i = 0; i < d->nfuncs; i++) free(d->keys[i]);
     free(d->keys);
     free(d->frame_key);
     free(d->breaks);
     free(d);
-    vm->dbg = NULL;
+    vm->shared->dbg = NULL;
+    vm_view(vm);
 }
 
 /* The debug loop looks at each instruction while something may stop it
@@ -48,7 +51,7 @@ void dbg_update(Debugger *d) {
 }
 
 void dbg_set_on(VM *vm, int on) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     int was = d->on;
     d->on = on != 0;
     if (d->on) {
@@ -57,12 +60,12 @@ void dbg_set_on(VM *vm, int on) {
            at its next poll; every register is a root (nothing dead points
            anywhere: the collector made what it found dead unit) */
         vm_frames_to_interpreter(vm);
-        vm->interrupt |= 2;
+        vm_interrupt_bits(vm, 0, 2);
         vm_poll_soon(vm);   /* compiled code's calls see it too (vm.h, M6) */
-        if (!was) { d->frame_live = vm->frame_live; vm->frame_live = NULL; }
+        if (!was) { d->frame_live = vm->shared->frame_live; vm->shared->frame_live = NULL; }
     } else {
-        vm->interrupt &= ~2;
-        if (was) vm->frame_live = d->frame_live;
+        vm_interrupt_bits(vm, 2, 0);
+        if (was) vm->shared->frame_live = d->frame_live;
         d->step = DBG_GO;
         d->step_fp = 0;
         d->pending = 0;
@@ -76,11 +79,11 @@ int dbg_in_user(const VM *vm) {
 }
 
 int dbg_pause(VM *vm) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     if (d->in_hook || !dbg_in_user(vm)) return 0;
     d->pending = 1;
     dbg_set_on(vm, 1);
-    vm->interrupt = 2 | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* the user's taken; a pending limit's stays */
+    vm_interrupt_bits(vm, ~INTERRUPT_TURN, 2 | vm_pending_bit(vm));   /* the user's taken; a pending limit's stays */
     vm_poll_soon(vm);
     return 1;
 }
@@ -98,7 +101,7 @@ static int frame_keys(Debugger *d, size_t fp) {
 }
 
 void dbg_new_frame(VM *vm) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     size_t id = vm_frame_id(vm);
     if (frame_keys(d, id)) d->frame_key[id] = DBG_NOKEY;
 }
@@ -109,7 +112,7 @@ static uint32_t key_of(const LineEntry *e) { return ((e->file + 1) << 20) | (e->
    an instruction has no line (the function's code has no entry of its
    own, as <debug>'s and <return>'s have not). */
 uint32_t dbg_key_slow(VM *vm, uint32_t func, uint32_t pc) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     const Program *p = &vm->prog;
     if (func >= p->nfuncs) return 0;
     if (func >= d->nfuncs) {
@@ -179,8 +182,11 @@ static int stop(VM *vm, Debugger *d, int event, uint32_t at, Value exn) {
 }
 
 int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     size_t fp = vm_frame_id(vm);
+    /* the fiber that is stepped waits, and the others go on until it comes
+       back: nothing of theirs is a line of it or an end of its step (D52) */
+    if (d->step != DBG_GO && vm->fiber != d->step_of) return 0;
     if (!frame_keys(d, fp)) return 0;
     uint32_t old = d->frame_key[fp];
     d->frame_key[fp] = key;
@@ -211,7 +217,7 @@ int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
 }
 
 int dbg_raise(VM *vm, Value exn) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     if (!d->raise_mode || !d->running || d->in_hook || d->skip_raise || !dbg_in_user(vm)) return 0;
     int uncaught = vm->hp == vm->raise_mark;
     if (d->raise_mode == 2 && !uncaught) return 0;

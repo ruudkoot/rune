@@ -93,7 +93,20 @@ sig
   (* `writeManifest (l, path)` writes `formatManifest l` to `path`. *)
   val writeManifest : layer * string -> unit
 
-  (* `linkProgram {units, target}` links `units` for `target` via `Link.program`. *)
+  (* `parted us` is the units of `us` but for the one that ends a program, and
+     that one: of a support layer it is `lib/basis/epilogue.sml`, which does what
+     is to be done at a program's end.
+
+     A base image that other units are to be linked behind is made of the first,
+     and the second comes after those (`ending`). *)
+  val parted : Link.unitCode list -> Link.unitCode list * Link.unitCode list
+
+  (* `ending dir` is the unit that ends a program, of the support layer in the
+     directory `dir`: the last of what is linked behind a base image. *)
+  val ending : string -> Link.unitCode
+
+  (* `linkProgram {units, target}` links `units` for `target` via `Link.program`,
+     in their order but for the one that ends a program, which comes last. *)
   val linkProgram : {units : Link.unitCode list, target : string} -> Code.program
 
   (* `linkWithSupport {units, target, out}` links `units` for `target` and
@@ -279,17 +292,28 @@ struct
     end
     handle IO.Io {name, ...} => raise SupportError ("cannot read support layer manifest " ^ name)
 
-  fun loadDir (dir : string) : layer =
+  (* the unit files that the manifest of a layer names, in order *)
+  fun unitPaths (dir : string) : string list =
     let
       val manifest = OS.Path.joinDirFile {dir = dir, file = "units"}
       val content = readManifestText manifest
       val lines =
         List.mapPartial (fn l => let val t = trimLine l in if t = "" then NONE else SOME t end)
                         (String.fields (fn c => c = #"\n") content)
-      val paths = List.map (fn l => resolveUnitPath (dir, l)) lines
-    in
-      loadFiles paths
-    end
+    in List.map (fn l => resolveUnitPath (dir, l)) lines end
+
+  fun loadDir (dir : string) : layer = loadFiles (unitPaths dir)
+
+  (* the library's file that ends a program, as its unit is named *)
+  val endingFile = "basis:epilogue.sml"
+  fun parted (us : Link.unitCode list) : Link.unitCode list * Link.unitCode list =
+    List.partition (fn u => not (String.isPrefix (endingFile ^ "@") (#identity u))) us
+
+  (* the layer was compiled as a program, whose last unit it is *)
+  fun ending (dir : string) : Link.unitCode =
+    case parted (List.map (#2 o readOneFile) (case unitPaths dir of [] => [] | paths => [List.last paths])) of
+      ([], [u]) => u
+    | _ => raise SupportError ("support layer " ^ dir ^ " does not end with " ^ endingFile)
 
   fun loadBundle {supportDir : string, evalDir : string option, stdlibDir : string option} =
     let
@@ -363,10 +387,13 @@ struct
     writeManifestFor "mid" (l, path)
 
   fun linkProgram ({units, target = tgt} : {units : Link.unitCode list, target : string}) : Code.program =
-    case tgt of
-      "registers" => Link.program (Regs.program, RegCodes.linked, units)
-    | "stack" => Link.program (Stack.program, Opcodes.linked, units)
-    | _ => raise SupportError ("unknown bytecode target \"" ^ tgt ^ "\" (expected \"registers\" or \"stack\")")
+    let val units = op@ (parted units)
+    in
+      case tgt of
+        "registers" => Link.program (Regs.program, RegCodes.linked, units)
+      | "stack" => Link.program (Stack.program, Opcodes.linked, units)
+      | _ => raise SupportError ("unknown bytecode target \"" ^ tgt ^ "\" (expected \"registers\" or \"stack\")")
+    end
 
   fun linkWithSupport ({units, target = tgt, out} : {units : Link.unitCode list, target : string, out : string}) : unit =
     let

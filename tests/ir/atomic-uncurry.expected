@@ -1,0 +1,45 @@
+(* after uncurry *)
+(funs
+  (fn g1 ((v1 : int ref)) : int -> int "since"
+    (let (v2 : int) (prim atomic_get v1 : int ref -> int)
+    (fun
+      (fn v3 ((v4 : int)) : int
+        (return (prim int_sub v4 v2 : (int * int) -> int)))
+    (return v3)))))
+(funs
+  (fn g2 ((v5 : int ref) (v6 : int)) : int "plus"
+    (let (v7 : int) (prim ref_get v5 : int ref -> int)
+    (return (prim int_add v7 v6 : (int * int) -> int))))
+  (fn g3 ((v8 : int ref)) : int -> int "plus"
+    (fun
+      (fn v9 ((v10 : int)) : int "plus"
+        (return (app g2 v8 v10)))
+    (return v9))))
+(funs
+  (fn g4 ((v11 : int ref -> int -> int) (v12 : int ref)) : int "both"
+    (let (v13 : int) (app v11 v12 1)
+    (let (v14 : int) (app v11 v12 2)
+    (return (prim int_add v13 v14 : (int * int) -> int))))))
+(funs
+  (fn g5 ((v15 : (int * int) ref) (v16 : (int * int) ticket) (v17 : int) (v18 : int) (v19 : int)) : bool "moved"
+    (let (v20 : bool) (prim imm_eq v19 0 : (int * int) -> bool)
+    (if v20
+      (let (v21 : int * int) (tuple v18 v17)
+      (return (prim atomic_swap v15 v16 v21 : ((int * int) ref * (int * int) ticket * (int * int)) -> bool)))
+      (let (v22 : int) (prim int_add v17 v19 : (int * int) -> int)
+      (let (v23 : int * int) (tuple v18 v22)
+      (let (v24 : int) (prim int_sub v19 1 : (int * int) -> int)
+      (return (app g5 v15 v16 v18 v22 v24)))))))))
+(val g6 : int ref
+  (return (prim ref_new 1 : int -> int ref)))
+(val g7 : int
+  (let (v25 : int) (app g4 g1 g6)
+  (let (v26 : int) (app g4 g2 g6)
+  (return (prim int_add v25 v26 : (int * int) -> int)))))
+(val g8 : (int * int) ref
+  (let (v27 : int * int) (tuple 1 2)
+  (return (prim ref_new v27 : (int * int) -> (int * int) ref))))
+(val g9 : bool
+  (let (v28 : (int * int) ticket) (prim atomic_ticket g8 : (int * int) ref -> (int * int) ticket)
+  (let (v29 : int * int) (tuple 3 4)
+  (return (app g5 g8 v28 3 4 5)))))

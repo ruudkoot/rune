@@ -412,6 +412,20 @@
     },
     {
      "kind": "val",
+     "name": "xchgMR",
+     "spec": "val xchgMR : t * reg * int * reg -> unit",
+     "doc": "`xchgMR (a, b, k, r)` exchanges `r` and the 64 bits at `b + k`, in one step for every thread.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-xchgmr"
+    },
+    {
+     "kind": "val",
+     "name": "casMR",
+     "spec": "val casMR : t * reg * int * reg * reg -> unit",
+     "doc": "`casMR (a, b, k, c, r)` stores `r` at `b + k` where the 64 bits there are `c`'s, and else loads them into `c`, in one step for every thread.\n\nThe flags say `Equal` where it stored. `c` is the target's first\nscratch register, %rax on x86-64, whose instruction has no other.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-casmr"
+    },
+    {
+     "kind": "val",
      "name": "cmpMI",
      "spec": "val cmpMI : t * reg * int * int -> unit",
      "doc": "`cmpMI (a, b, k, n)` sets the flags of the 64 bits at `b + k` less `n`.\n\n",
@@ -602,7 +616,7 @@
      "kind": "type",
      "name": "image",
      "spec": "type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,\n              code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}",
-     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags: 1 where some\nfunction gives results past its first in registers to its callers'\nnative code, which the loader refuses where the program has begun in\nthe interpreter; 2 where C is called by Windows's convention; 4 for\nAArch64; and 8 where some frame has raw slots, whose area beside the\nstack the loader then makes.\n\n",
+     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags: 1 where some\nfunction gives results past its first in registers to its callers'\nnative code, which the loader refuses where the program has begun in\nthe interpreter; 2 where C is called by Windows's convention; 4 for\nAArch64; 8 where some frame has raw slots, whose area beside the\nstack the loader then makes; and 16 where the code is made for fibers,\nas that of a program that spawns some is: without it the loader runs\none fiber alone.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-image"
     },
     {
@@ -657,7 +671,7 @@
      "kind": "val",
      "name": "VM_CHECKED",
      "spec": "val VM_CHECKED : int",
-     "doc": "`VM_CHECKED` is `offsetof(VM, checked)`.\n\n",
+     "doc": "`VM_CHECKED` is `offsetof(VM, view.checked)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_checked"
     },
     {
@@ -713,29 +727,22 @@
      "kind": "val",
      "name": "VM_CONSTS",
      "spec": "val VM_CONSTS : int",
-     "doc": "`VM_CONSTS` is `offsetof(VM, prog.consts)`.\n\n",
+     "doc": "`VM_CONSTS` is `offsetof(VM, view.consts)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_consts"
     },
     {
      "kind": "val",
      "name": "VM_GLOBALS",
      "spec": "val VM_GLOBALS : int",
-     "doc": "`VM_GLOBALS` is `offsetof(VM, globals)`.\n\n",
+     "doc": "`VM_GLOBALS` is `offsetof(VM, view.globals)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_globals"
     },
     {
      "kind": "val",
      "name": "VM_GLOBAL_SET",
      "spec": "val VM_GLOBAL_SET : int",
-     "doc": "`VM_GLOBAL_SET` is `offsetof(VM, global_set)`.\n\n",
+     "doc": "`VM_GLOBAL_SET` is `offsetof(VM, view.global_set)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_global_set"
-    },
-    {
-     "kind": "val",
-     "name": "VM_BUILTIN_EXNS",
-     "spec": "val VM_BUILTIN_EXNS : int",
-     "doc": "`VM_BUILTIN_EXNS` is `offsetof(VM, builtin_exns)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_builtin_exns"
     },
     {
      "kind": "val",
@@ -774,17 +781,38 @@
     },
     {
      "kind": "val",
-     "name": "VM_GC_NURSERY",
-     "spec": "val VM_GC_NURSERY : int",
-     "doc": "`VM_GC_NURSERY` is `offsetof(VM, gc.nursery)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_nursery"
+     "name": "VM_YOUNG_FROM",
+     "spec": "val VM_YOUNG_FROM : int",
+     "doc": "`VM_YOUNG_FROM` is `offsetof(VM, view.young_from)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_young_from"
+    },
+    {
+     "kind": "val",
+     "name": "VM_YOUNG_SIZE",
+     "spec": "val VM_YOUNG_SIZE : int",
+     "doc": "`VM_YOUNG_SIZE` is `offsetof(VM, view.young_size)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_young_size"
     },
     {
      "kind": "val",
      "name": "VM_GC_MARKING",
      "spec": "val VM_GC_MARKING : int",
-     "doc": "`VM_GC_MARKING` is `offsetof(VM, gc.marking)`.\n\n",
+     "doc": "`VM_GC_MARKING` is `offsetof(VM, view.marking)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_marking"
+    },
+    {
+     "kind": "val",
+     "name": "VM_LOG_USED",
+     "spec": "val VM_LOG_USED : int",
+     "doc": "`VM_LOG_USED` is `offsetof(VM, log_used)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_log_used"
+    },
+    {
+     "kind": "val",
+     "name": "VM_LOG",
+     "spec": "val VM_LOG : int",
+     "doc": "`VM_LOG` is `offsetof(VM, log)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_log"
     },
     {
      "kind": "val",
@@ -809,13 +837,6 @@
     },
     {
      "kind": "val",
-     "name": "VM_REAL_ZERO",
-     "spec": "val VM_REAL_ZERO : int",
-     "doc": "`VM_REAL_ZERO` is `offsetof(VM, real_boxes)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_real_zero"
-    },
-    {
-     "kind": "val",
      "name": "VM_ALLOC_LIMIT",
      "spec": "val VM_ALLOC_LIMIT : int",
      "doc": "`VM_ALLOC_LIMIT` is `offsetof(VM, alloc_limit)`.\n\n",
@@ -830,6 +851,13 @@
     },
     {
      "kind": "val",
+     "name": "VM_RAW",
+     "spec": "val VM_RAW : int",
+     "doc": "`VM_RAW` is `offsetof(VM, raw)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_raw"
+    },
+    {
+     "kind": "val",
      "name": "VM_RAW_DELTA",
      "spec": "val VM_RAW_DELTA : int",
      "doc": "`VM_RAW_DELTA` is `offsetof(VM, raw_delta)`.\n\n",
@@ -841,6 +869,13 @@
      "spec": "val VM_INTERRUPT : int",
      "doc": "`VM_INTERRUPT` is `offsetof(VM, interrupt)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_interrupt"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FIBER",
+     "spec": "val VM_FIBER : int",
+     "doc": "`VM_FIBER` is `offsetof(VM, fiber)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_fiber"
     },
     {
      "kind": "val",
@@ -867,7 +902,7 @@
      "kind": "val",
      "name": "VM_JIT_CALLS",
      "spec": "val VM_JIT_CALLS : int",
-     "doc": "`VM_JIT_CALLS` is `offsetof(VM, jit_calls)`.\n\n",
+     "doc": "`VM_JIT_CALLS` is `offsetof(VM, view.jit_calls)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_jit_calls"
     },
     {
@@ -886,9 +921,51 @@
     },
     {
      "kind": "val",
+     "name": "VM_RETS",
+     "spec": "val VM_RETS : int",
+     "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FUNCS",
+     "spec": "val VM_FUNCS : int",
+     "doc": "`VM_FUNCS` is `offsetof(VM, view.funcs)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_funcs"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RET_WORD",
+     "spec": "val VM_RET_WORD : int",
+     "doc": "`VM_RET_WORD` is `offsetof(VM, view.ret_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_ret_word"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_STUB",
+     "spec": "val VM_BARRIER_STUB : int",
+     "doc": "`VM_BARRIER_STUB` is `offsetof(VM, view.barrier_stub)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_stub"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_WORD",
+     "spec": "val VM_BARRIER_WORD : int",
+     "doc": "`VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_word"
+    },
+    {
+     "kind": "val",
+     "name": "VM_SHARED",
+     "spec": "val VM_SHARED : int",
+     "doc": "`VM_SHARED` is `offsetof(VM, shared)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_shared"
+    },
+    {
+     "kind": "val",
      "name": "VM_DBG",
      "spec": "val VM_DBG : int",
-     "doc": "`VM_DBG` is `offsetof(VM, dbg)`.\n\n",
+     "doc": "`VM_DBG` is `offsetof(VM, view.dbg)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_dbg"
     },
     {
@@ -900,45 +977,45 @@
     },
     {
      "kind": "val",
-     "name": "VM_RETS",
-     "spec": "val VM_RETS : int",
-     "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
+     "name": "VM_THUNKS",
+     "spec": "val VM_THUNKS : int",
+     "doc": "`VM_THUNKS` is `offsetof(VM, view.thunks)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_thunks"
     },
     {
      "kind": "val",
-     "name": "VM_FUNCS",
-     "spec": "val VM_FUNCS : int",
-     "doc": "`VM_FUNCS` is `offsetof(VM, prog.funcs)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_funcs"
+     "name": "SHARED_BUILTIN_EXNS",
+     "spec": "val SHARED_BUILTIN_EXNS : int",
+     "doc": "`SHARED_BUILTIN_EXNS` is `offsetof(VMShared, builtin_exns)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_builtin_exns"
     },
     {
      "kind": "val",
-     "name": "VM_LINKED",
-     "spec": "val VM_LINKED : int",
-     "doc": "`VM_LINKED` is `offsetof(VM, linked)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_linked"
+     "name": "SHARED_REAL_BOXES",
+     "spec": "val SHARED_REAL_BOXES : int",
+     "doc": "`SHARED_REAL_BOXES` is `offsetof(VMShared, real_boxes)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_real_boxes"
     },
     {
      "kind": "val",
-     "name": "VM_RET_WORD",
-     "spec": "val VM_RET_WORD : int",
-     "doc": "`VM_RET_WORD` is `offsetof(VM, ret_word)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_ret_word"
+     "name": "SHARED_LINKED",
+     "spec": "val SHARED_LINKED : int",
+     "doc": "`SHARED_LINKED` is `offsetof(VMShared, linked)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_linked"
     },
     {
      "kind": "val",
-     "name": "VM_BARRIER_STUB",
-     "spec": "val VM_BARRIER_STUB : int",
-     "doc": "`VM_BARRIER_STUB` is `offsetof(VM, barrier_stub)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_stub"
+     "name": "FIBER_INTERRUPT_MASK",
+     "spec": "val FIBER_INTERRUPT_MASK : int",
+     "doc": "`FIBER_INTERRUPT_MASK` is `offsetof(Fiber, interrupt_mask)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask"
     },
     {
      "kind": "val",
-     "name": "VM_BARRIER_WORD",
-     "spec": "val VM_BARRIER_WORD : int",
-     "doc": "`VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_word"
+     "name": "FIBER_PENDING",
+     "spec": "val FIBER_PENDING : int",
+     "doc": "`FIBER_PENDING` is `offsetof(Fiber, pending)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-fiber_pending"
     },
     {
      "kind": "val",
@@ -1285,10 +1362,24 @@
     },
     {
      "kind": "val",
-     "name": "ROOM_SLACK",
-     "spec": "val ROOM_SLACK : int",
-     "doc": "`ROOM_SLACK` is `ROOM_SLACK`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-room_slack"
+     "name": "NATIVE_SLACK",
+     "spec": "val NATIVE_SLACK : int",
+     "doc": "`NATIVE_SLACK` is `NATIVE_SLACK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-native_slack"
+    },
+    {
+     "kind": "val",
+     "name": "NATIVE_FIBER_SLACK",
+     "spec": "val NATIVE_FIBER_SLACK : int",
+     "doc": "`NATIVE_FIBER_SLACK` is `NATIVE_FIBER_SLACK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-native_fiber_slack"
+    },
+    {
+     "kind": "val",
+     "name": "THUNKS_OWNED",
+     "spec": "val THUNKS_OWNED : int",
+     "doc": "`THUNKS_OWNED` is `THUNKS_OWNED`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-thunks_owned"
     },
     {
      "kind": "val",
@@ -1509,8 +1600,57 @@
      "kind": "val",
      "name": "needUnmarked",
      "spec": "val needUnmarked : t * NativeAsm.label -> unit",
-     "doc": "`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.\n\nA store is then the primitive's, in C.\n\n",
+     "doc": "`needUnmarked (a, slow)` goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers.\n\nThere `log` comes before the store, or the store is the primitive's, in C.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-needunmarked"
+    },
+    {
+     "kind": "val",
+     "name": "log",
+     "spec": "val log : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`log (a, b, at, i, s, t, slow)` keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it.\n\nWhere `needUnmarked` has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address (`elementAddress`); `s` and `t` are clobbered, and `t` may be `at`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-log"
+    },
+    {
+     "kind": "val",
+     "name": "elementAddress",
+     "spec": "val elementAddress : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`elementAddress (a, r, b, ix)` sets `r` to where element `ix` of the array in `b` is field 0.\n\n`ix` is the index's payload; `r` may be `ix`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-elementaddress"
+    },
+    {
+     "kind": "val",
+     "name": "exchange",
+     "spec": "val exchange : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`exchange (a, b, at, r, s, t, u)` exchanges `r` and field 0 at `at` of the object in `b`, through the barrier.\n\nIn one step for every thread. `at` is `b`, or an element's address (`elementAddress`); `s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-exchange"
+    },
+    {
+     "kind": "val",
+     "name": "exchangeImm",
+     "spec": "val exchangeImm : t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`exchangeImm (a, at, r)` exchanges the immediate `r` and field 0 at `at`.\n\nAs `exchange`; an immediate needs no barrier.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-exchangeimm"
+    },
+    {
+     "kind": "val",
+     "name": "swap",
+     "spec": "val swap : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`swap (a, b, at, c, r, s, t, u)` stores `r` into field 0 at `at` of the object in `b` where it holds the word in `c`.\n\nIn one step for every thread, through the barrier. Where the field holds another word, that is loaded into `c`; the flags say `Equal` where it stored. `at` is as for `exchange`, `c` the target's first scratch register; `s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-swap"
+    },
+    {
+     "kind": "val",
+     "name": "swapImm",
+     "spec": "val swapImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`swapImm (a, at, c, r)` stores the immediate `r` into field 0 at `at` where it holds the word in `c`.\n\nAs `swap`; an immediate needs no barrier.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-swapimm"
+    },
+    {
+     "kind": "val",
+     "name": "fetchAdd",
+     "spec": "val fetchAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`fetchAdd (a, b, n, c, t, slow)` adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held.\n\nIn one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-fetchadd"
     },
     {
      "kind": "val",

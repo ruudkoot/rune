@@ -90,10 +90,14 @@ loader=$($cc "-print-file-name=${interp##*/}")
 case "$loader" in */*) ;; *) loader=; [ ! -e "$interp" ] || loader=$interp ;; esac
 # as lib/link does it: nothing of a shared library's copied into the
 # executable, no word of its code left to the loader. (What the libraries
-# lack of each other is no concern of this link's.)
+# lack of each other is no concern of this link's.) The C library comes
+# first: the loader binds every import as the program starts, and looks for
+# each in the libraries in their order: behind the three others, the C
+# library's, four in five of them, cost a program that prints a line one
+# instruction in forty.
 # shellcheck disable=SC2086
 $cc -nostdlib -Wl,-e,_start -Wl,--as-needed -Wl,--allow-shlib-undefined -Wl,-z,nocopyreloc -Wl,-z,text \
-  -o "$t/probe" "$t/program.o" "$archive" $dirs $shared "$libc" $loader || {
+  -o "$t/probe" "$t/program.o" "$archive" $dirs "$libc" $shared $loader || {
     echo "native-link.sh: the runtime does not link by itself (a library that is an archive has to be" \
          "position-independent: GMP is with --with-pic)" >&2
     exit 1; }

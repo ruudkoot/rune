@@ -1,0 +1,6 @@
+benchmark ring-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
+instructions 10551422
+bytes 12189152
+objects 507900

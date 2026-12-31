@@ -1619,12 +1619,37 @@ its own, and forcing one is one step.
   program no longer reads does not keep the tuple, and what the tuple's other fields
   hold, alive; and a force of one whose tuple is evaluated takes that field as the
   collector would, its code not run, so that what a program counts does not depend
-  on where its collections fall ([runtime.md](runtime.md)). A suspension forced while its code runs is a loop,
-  and so is one that code left by a raise: `ENTER` raises the builtin exception `Loop`
+  on where its collections fall ([runtime.md](runtime.md)). A suspension forced from inside its own code is a
+  loop, and so is one that code left by a raise: `ENTER` raises the builtin exception `Loop`
   on every engine, which a program may handle, and which rhc's top level takes for an
   uncaught `NonTermination` (`<<loop>>`): status 1, the handles flushed (chapter 23;
   the roadmap's ruling 58). Haskell 98's errors end the program (the roadmap's D12),
   so no suspension is put back.
+* **Forced by several fibers** ([runtime.md](runtime.md), *Fibers*; the concurrent-runtime
+  roadmap's M10, D41 A and D42 a; `runtime/fiber.c`, *suspensions*), a suspension's code
+  runs once, in the fiber whose force came first: `BLACKHOLE` gives it to that fiber,
+  whose name its first field then has. What a second forcer sees depends on whose it is.
+  Its own fiber's force of it is the loop above. Another fiber waits: it gives the
+  worker away, and goes on at the `RESULT` after its `ENTER` with the value that the
+  owner's `UPDATE` puts there, those that wait in the order they came. Where a raise
+  takes the owner out of the suspension's code the exception goes on in the owner
+  alone; the suspension is nobody's, nothing will evaluate it, and each that waited
+  raises `Loop` from its `ENTER`, as each that forces it later does. (That a waiter gets the
+  owner's exception instead is a rule nothing asked for: Haskell 98's errors end the
+  program.) A suspension that the program was evaluating when it spawned its first
+  fiber is the first fiber's. Inside a foreign callback no fiber can wait, whose C
+  frames lie on the worker's stack, and a force that would is `Loop` there. Nor does one
+  where its wait would close a ring, its own suspension being what the owner waits for, or
+  what somebody waits for that the owner waits for: no value could come, whatever else
+  runs, so the force raises `Loop` at once, and the others of the ring raise it by the
+  rule of a raise, above, unless a handler inside the suspension gives it a value. (A ring
+  with another wait in it, a channel's or a lock's, is not seen: where no other fiber is
+  ready the run ends, `deadlock: no fiber can run`.) The claim needs no atomic
+  instruction with one worker, where one fiber runs at a time and gives way only at a
+  call, a jump back or a primitive: `RegVerify` refuses a suspension's code that has one
+  of those before its `BLACKHOLE`. With several it is one compare-and-swap in the
+  `ENTER`, and a force in a callback may wait there too ([runtime.md](runtime.md), *What
+  the workers share*).
 * **Lazy ML's reading** (the roadmap's D57, M26; E2's `CmX`): a suspension whose code
   says `thunk_self_update v` and never `thunk_blackhole` does not go under evaluation,
   since a lazy ML body may run again: a force of it from inside its own code runs it
@@ -1636,14 +1661,25 @@ its own, and forcing one is one step.
   follows the closure's first field alone; and where a function of the program says
   `UPDATE` and not `BLACKHOLE` (`Program`'s `reruns`, so never in SML's or Haskell's),
   the collector gives what points to an indirection its value neither where a frame
-  runs that indirection (it is pinned, `IND_RUNNING`, by `gc_pin_running` before each
+  runs that indirection (it is pinned, `PAD_RUNNING`, by `gc_pin_running` before each
   collection that shortcuts) nor where the value is a suspension or an indirection
   itself, looked at through its forwarding pointer (`ind_may_shortcut`: a field that
   held the outer of an `'a susp susp` must not come to hold the inner, whose force
   would run it); nor, the same way, the field of a selector's tuple that is a
   suspension or an indirection. `tests/thunks`' kernels `k_outlive`, `k_outlive_int`,
   `k_outlive_raise`, `k_outlive_three`, `outlive_nullary` and `k_nested` hold each on
-  every engine.
+  every engine. Such a suspension is nobody's while its code runs, so in a program of
+  several fibers each one that a fiber's frames run is marked as the fiber gives the
+  worker away (held, `THUNK_HELD`), and another fiber that forces a held one waits for
+  its value as above (D55): the body runs once where it does not raise. Its own fiber
+  runs it again from inside, as ever, and the inner run's value is what those that wait
+  get; and where a raise leaves it, the first of them that comes runs it again, and the
+  others wait for that. A force that would close a ring runs it again too, as the same
+  forces in one fiber do. `tests/fibers/lazy.sml`, `lazyrings.sml` and `lazyagain.sml`
+  hold this. The mark names no evaluator:
+  where that one is parked for good and nothing holds it, a force before the next full
+  collection waits, to the deadlock's message where no other fiber runs, and one after
+  it, which has freed the evaluator, runs the code again.
 * **What holds it** (the roadmap's D57, M26, whose checklist of six this is):
   the pin and the shortcut's guard, by those kernels; the rules `MidLint` adds,
   above; force on both targets, `tests/ir/susp.sml` at `-O2` on the register
@@ -1659,8 +1695,9 @@ its own, and forcing one is one step.
 What a step may do, beside making its value, is a set of effects
 (ir-and-optimization M4, D5 A): of a primitive, its description's
 (`Isa.effect` in `src/isa/isa.sml`: `Raises`, `ReadsHeap`, `WritesHeap`,
-`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, ...), which
-`make isa` gives the compiler as bits, with the kinds of object it reads
+`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, `Atomic`,
+`Switches`, which may give the worker to another fiber, ...),
+which `make isa` gives the compiler as bits, with the kinds of object it reads
 and writes -- refs, arrays, bytes, arrays of reals, the rounding mode,
 other -- by the types of its arguments (`Prims.effectsOf`,
 `Isa.readKinds`, `Isa.writeKinds`). `Allocates` is an object no
@@ -1701,6 +1738,94 @@ them is no unknown call, so that a client may share it or drop it, and the
 fingerprint of the function holds its summary, so that
 a client is compiled again where it changes (`tests/runner/cachefacts.sml`,
 `fact-effects`). A whole program has none.
+
+### What fibers share
+
+A program that runs several fibers, on one worker or on more, reads and
+writes what they share in two ways (the concurrent-runtime roadmap's D46):
+
+* **Through the operations of `Atomic`**, the primitives `atomic_*`, whose
+  effect is `Atomic`: each is one step, and all of them happen in one order
+  that every fiber agrees on. A fiber that reads from such a cell what
+  another stored there sees all that the other wrote before it, in plain
+  cells too: a lock made of one guards what it is held for. (Rule 1 is the
+  compiler's half of that; the machine's is a store that releases and a
+  read that acquires, which every one on x86-64 does.)
+* **Through a plain `ref` or array.** A read gives a value that some fiber
+  wrote to that cell, whole, and of the cell's type; and nothing more is
+  promised, of the order in which another fiber sees the writes to two cells
+  least of all. Two fibers that each write a cell and then read the other's
+  may both read what was there before. In C such a read or write is
+  `obj_field`, `obj_set_field` and their kin (`SHARED_READ`, `SHARED_WRITE`,
+  `runtime/value.h`), which a machine does as a plain move.
+
+So a race never breaks the VM, and what a plain cell holds is up to the
+program. A pass keeps both, and the eight rules that follow are what it owes
+them. Of an atomic operation, and of a primitive that switches fibers, the
+passes know what they know of one that
+touches the system: `Atomic` and `Switches` are the effect bit of `System`
+(`Isa.bitSystem`), it reads and writes every kind of object
+(`Isa.readKinds`, `writeKinds`), and it is never `Prims.removable`.
+
+1. **An atomic operation is never dropped, never made one with another, and
+   nothing that reads or writes a mutable object is moved across it**, a
+   read whose value nothing uses included: `get` twice is two reads, and
+   what a pass knew of any cell before one it does not know after it. The
+   effect says so to `simplify`, `shake`, `cse` and `gvn`, and to what asks
+   of a function (`Effects`), whose summary holds it
+   (`tests/ir/atomic*.sml`).
+2. **Plain reads may be made one, forwarded and hoisted, within bounds:** none
+   across an atomic operation, none past a later write of the kind, and two
+   accesses of one cell, one a write, keep their order. `cse` alone does any
+   of it: it makes a read the value of an earlier one until a step that may
+   write the kind, an unknown call or an atomic operation among them. `gvn`
+   shares no primitive that reads a mutable object, and `hoist`, which no
+   level runs, moves the fields of tuples and constructors, which never
+   change. A loop that waits for another fiber by reading a plain cell may
+   therefore wait for ever, which is the program's mistake: it is to read an
+   atomic one.
+3. **A store is never removed because it writes back what was read.** After
+   `val x = !a val () = b := y`, `a := x` is not nothing: another fiber may
+   have written `a` between, and its write would seem to come after one that
+   follows. No pass removes a store.
+4. **A `ref` is made a value only where no other fiber can reach it**, which
+   `refs` holds by its own condition: the ref is made in the function for one
+   loop, and never leaves the two (`lib/compiler/core/refs.sml`). It is not to be
+   widened to a ref that escapes. A cell of `Atomic` is a ref `ref_new` made,
+   and one that an atomic operation reads is left alone, since `refs`
+   knows `ref_get` and `ref_set` and no other use.
+5. **What is done later, or again, reads nothing mutable.** What `uncurry`
+   puts off until a function has all its arguments is values named, made or
+   taken apart, casts and forces (`Uncurry` in
+   `lib/compiler/core/workers.sml`); a read of a ref or of an array may not
+   join them.
+6. **One read of the source is one read of the machine**, where a test or a
+   trusted representation rests on what was read: what tier 2 and native code
+   trust of a register, they trust of the word that was loaded into it, never
+   of what the cell holds when it is read again. `Lower` reads a global or a
+   captured value again where it is used, which is right because those are
+   written once, before any code that reads them runs; a mutable object's
+   field it does not.
+7. **A cell holds values of one type** from its making on, which a racing
+   read gives one of. A suspension's field, its code and then its value, is
+   the one place that does not keep to it, and no pass may add another.
+8. **Nothing switches fibers between the setting of a result and its read**
+   (`results`, *Low*): a switch is at a primitive that waits and at a poll, a
+   jump back or a call, and nowhere else ([runtime.md](runtime.md), *Fibers*
+   and *Turns*). This is a rule for the scheduler; a
+   pass that puts a poll between the two breaks it.
+
+**A ticket** is a value of a type of its own, `ticket T`, which the compiler
+builds in as it does `susp T` (`Types.ticketTycon`; `T _prim "ticket"` with
+`--allow-prim`), of one argument and no datatype, so that `Lower` gives it no
+representation. It is there because `Atomic.compareAndSet` compares words,
+and the value a cell held is not the word: a pass may take a real out of its
+box and box it again, or a tuple apart and make it anew, and the swap would
+then fail where nothing was stored. No pass sees a real or a tuple in a
+ticket, so what `atomic_ticket` read goes to `atomic_swap` as it was, at
+every level and in every engine (`tests/lang/basis.atomic_tickets.sml`).
+`ticket_value`, which gives the value to the program, has no effect, and what
+is done to that value is not done to the ticket.
 
 ### Above Mid: rhc's Core simplifier
 
@@ -2475,7 +2600,7 @@ leaves implicit is explicit.
   argument, or its fields, in the datatype's globals, which the program
   sets to () before anything runs, since a call reads them whatever the
   constructor. On the register target the values after the first go
-  through the VM's return area instead, and no global
+  through the return area of the worker that runs them instead, and no global
   ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), D6 and M6;
   [bytecode.md](bytecode.md), *Calls*): such a function returns them with
   the first (`ReturnN`), and only those some call reads -- of a tuple,

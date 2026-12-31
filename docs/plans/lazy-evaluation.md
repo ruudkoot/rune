@@ -58,6 +58,7 @@ Checked against GHC's runtime under `/home/ruud/reference/ghc` (the paths below 
     - With young and old (or local and shared) told apart by address (heap-layout D7), "is this thunk shared?" is a range test, with no header bit.
     - `K_THUNK`'s state field (reserved in heap-layout M5) holds a claimed state, like GHC's WHITEHOLE.
     - A compare-and-swap of the header is the claim.
+    - Between fibers on one worker none is needed, and none is made: a suspension under evaluation names its evaluator in its first field, which `BLACKHOLE` writes at the entry, and a second forcer waits for the value (the concurrent-runtime roadmap's M10; `docs/ir.md`, *Suspensions*). The claim by a compare-and-swap comes with several workers (its M17).
 - **Where this belongs:** in the threading and collector roadmaps (heap-layout.md, D8 and *Prerequisites and flags*), neither of which exists yet.
 
 **References:**

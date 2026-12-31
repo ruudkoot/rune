@@ -53,8 +53,9 @@ static void put64(FILE *o, uint64_t v) { fwrite(&v, 8, 1, o); }
 static JitDump *dump_open(JitProgram *jit, const char *dir) {
     JitDump *d = calloc(1, sizeof *d);
     if (!d) return NULL;
-    const char *cwd = dir[0] == '/' ? NULL : sys_getcwd();
+    char *cwd = dir[0] == '/' ? NULL : sys_getcwd();
     snprintf(d->dir, sizeof d->dir, "%s%s%s", cwd ? cwd : "", cwd ? "/" : "", dir);
+    free(cwd);
     char name[4200];
     snprintf(name, sizeof name, "%s/index.tsv", d->dir);
     d->index = fopen(name, "w");
@@ -141,7 +142,7 @@ static uint32_t parts_of(const Jit *j, Part *out) {
 void jit_dump_function(Jit *j, const uint8_t *at) {
     VM *vm = j->vm;
     JitProgram *jit = j->jit;
-    JitDump *d = jit->dump ? jit->dump : dump_open(jit, vm->jit.dump);
+    JitDump *d = jit->dump ? jit->dump : dump_open(jit, vm->shared->jit.dump);
     if (!d || !j->m.marks) return;
     const Function *fn = &vm->prog.funcs[j->f];
     uint32_t k = d->seq++;

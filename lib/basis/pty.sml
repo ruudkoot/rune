@@ -27,6 +27,6 @@ struct
     fun resize (s as Session {token, ...}, {columns, rows}) =
       (require s; size (columns, rows); if resize' (token, columns, rows) = 0 then () else raise RuneError.lastError ())
     fun close (Session {token, closed, ...}) =
-      if !closed then () else (closed := true; if close' token = 0 then () else raise RuneError.lastError ())
+      if RuneLock.set closed then () else if close' token = 0 then () else raise RuneError.lastError ()
   end
 end

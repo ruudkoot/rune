@@ -1,0 +1,69 @@
+{
+ "signatures": {
+  "STM": {
+   "doc": "Transactions: several variables read and written as if in one step.\n\n```sml\nfun transfer (from, to, n) =\n  atomically (fn t =>\n    let val x = read (t, from)\n    in\n      if x < n then retry t   (* until there is enough *)\n      else (write (t, from, x - n); write (t, to, read (t, to) + n))\n    end)\n```\n\nNo fiber sees what a transaction has written before all of it is there, and a\ntransaction sees nothing that changes while it runs. No mutex is named, and\nso none is taken in the wrong order or forgotten.\n\nThe function of a transaction may be done several times before its writes\nare kept: where a variable that it read is written by another in the\nmeantime, it is done again. So it is to do nothing but read and write\nvariables: what it prints is printed as often, and a `ref` that it assigns\nstays assigned. Nor may it call `atomically`. One that takes long, on\nvariables that others write often, may be done again many times, though\nalways because another came to its end.\n\nIn a function that foreign code has called back `atomically` may raise `Fail`:\nwhere it would wait, and where another fiber lost its turn as its own\ntransaction came to its end. Nothing was written then.\n\n**See also** `MUTEX`, `MVAR`\n\n",
+   "page": "sig/STM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tvar",
+     "spec": "type 'a tvar",
+     "doc": "A variable that transactions share.\n\n",
+     "page": "sig/STM.md#type-tvar"
+    },
+    {
+     "kind": "type",
+     "name": "tx",
+     "spec": "type tx",
+     "doc": "A transaction under way, for its own function alone.\n\n",
+     "page": "sig/STM.md#type-tx"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : 'a -> 'a tvar",
+     "doc": "`new x` is a variable with the value `x`.\n\n",
+     "page": "sig/STM.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "atomically",
+     "spec": "val atomically : (tx -> 'a) -> 'a",
+     "doc": "`atomically f` is what `f t` gives, `t` being a new transaction, whose writes\nare all kept then.\n\nWhere `f t` raises an exception none of them is kept, and it raises that.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits (`retry`).\n\n**Example** `let val v = new 1 in atomically (fn t => write (t, v, read (t, v) + 1)); atomically (fn t => read (t, v)) end = 2`\n\n**Example** `let val v = new 1 in (atomically (fn t => (write (t, v, 2); raise Empty)) handle Empty => ()); atomically (fn t => read (t, v)) end = 1`\n\n",
+     "page": "sig/STM.md#val-atomically"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : tx * 'a tvar -> 'a",
+     "doc": "`read (t, v)` is the value of `v` in `t`: what `t` has written, or what `v`\nhad as `t` began.\n\nIt raises an exception that has no name here where `v` cannot be read any\nmore as it was then, and the transaction is done again; a handler in its\nfunction for every exception does not keep it from that.\n\n",
+     "page": "sig/STM.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : tx * 'a tvar * 'a -> unit",
+     "doc": "`write (t, v, x)` makes `x` the value of `v` in `t`, and for all others once\n`t` is over.\n\n",
+     "page": "sig/STM.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "retry",
+     "spec": "val retry : tx -> 'a",
+     "doc": "`retry t` gives `t` up, and does it again once a variable that it has read\nwas written.\n\nWhere it has read none that is never.\n\n",
+     "page": "sig/STM.md#val-retry"
+    },
+    {
+     "kind": "val",
+     "name": "orElse",
+     "spec": "val orElse : tx * (tx -> 'a) * (tx -> 'a) -> 'a",
+     "doc": "`orElse (t, f, g)` is `f t`, but where that gives up (`retry`) it is `g t`,\nwithout what `f t` had written.\n\nWhere `g t` gives up as well, the transaction waits for what either has\nread.\n\n**Example** `atomically (fn t => orElse (t, retry, fn _ => 2)) = 2`\n\n",
+     "page": "sig/STM.md#val-orelse"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Stm": "STM"
+ }
+}

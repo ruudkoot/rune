@@ -1,0 +1,31 @@
+(* a session that has fibers: the user's interrupt is the session's (D53),
+   whatever others are there and whichever runs *)
+fun announce s = (print (s ^ "\n"); TextIO.flushOut TextIO.stdOut);
+fun spin n = spin (n + 1);
+val gate : int Fiber.wait option ref = ref NONE;
+fun parks () = let val w = Fiber.wait () in gate := SOME w; print ("parked: " ^ Int.toString (Fiber.park w) ^ "\n") end;
+val parked = Fiber.spawn parks;
+Fiber.yield ();
+val stuck : int = (announce "spinning"; spin 0);
+#!interrupt after spinning
+stuck;
+val stuck : int = (announce "waiting"; Fiber.park (Fiber.wait ()));
+#!interrupt after waiting
+val stop = ref false and stopped = ref false;
+fun computes n = if !stop then stopped := true else computes (n + 1);
+val busy = Fiber.spawn (fn () => computes 0);
+val stuck : int = (announce "beside one that computes"; spin 0);
+#!interrupt after beside
+val stuck : int = (announce "waiting beside it"; Fiber.park (Fiber.wait ()));
+#!interrupt after waiting beside
+(stop := true; while not (!stopped) do Fiber.yield ());
+(ignore (Fiber.unpark (valOf (!gate), 3)); Fiber.yield ());
+(* the debugger steps the session's, the others going on where that gives way *)
+use "tests/repl/lib/fibers.sml";
+:break tests/repl/lib/fibers.sml:14
+(ignore (Fiber.spawn (fn () => ignore (other 1))); ignore (Fiber.spawn (fn () => ignore (other 2))); mine 5);
+:next
+:next
+:next
+:next
+:continue

@@ -35,6 +35,14 @@ keep these invariants:
   it (`Implements: SIG where type ...`, `docs/doc-comments.md`), and
   `tests/basis/<name>_sig.sml` matches it against the transcription;
   `make check-docs` (`bin/rune-doc-check docs-claims`) wants both.
+* Several fibers may use what `lib/basis` keeps in a cell of its own: such a
+  cell is changed by `RuneLock.change`, by the ticket and the swap that it is
+  made of where a closure is too dear, or by the one fiber that has a
+  `RuneLock.lock` (`lib/basis/runelock.sml`; docs/runtime.md, *The library's
+  locks*), and costs a program without fibers one look at
+  `RuneLock.fibers` at most. The compiler's state and the session's, in the
+  REPL, are used inside `ReplSession.alone` (`src/repl/session.sml`;
+  docs/repl.md, *Several fibers*), which holds no code of the program's.
 * When adding a basis structure, add a `basis.<name>` row listing its members
   and add the file to `lib/basis/library.build` in a block of its class
   (`docs/build.md`). What it provides and requires is worked out from the
@@ -79,7 +87,11 @@ keep these invariants:
   Basis Library suite run. Bump `rbcVersion` in
   `src/isa/stack.sml` if the file layout changes; a change to the
   instructions or the primitives changes the fingerprint of the instruction
-  set by itself, which the `.rbc` and images carry.
+  set by itself, which the `.rbc` and images carry. The number of primitives
+  and the offsets of the VM's fields are part of the key of the layout that
+  native code is made for: after adding a primitive or a field, and after a
+  merge that brings one, run `make templates` as well as `make isa`, or the
+  VM refuses every program of `rune --native` (the test `native/templates`).
 * **A unit's basis and its Mid** are written, read, compared and fingerprinted
   by codecs generated from one description, `tools/codecs/compiler.sml`
   (`docs/units.md`, *Codecs*): a field added to a type it describes -- a
@@ -106,9 +118,10 @@ keep these invariants:
   `lib/native/native_sequences.sml` (`native_sequences_a64.sml` for AArch64),
   which is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run against an assembler
   that prints SML by `bin/runenative-templates`): never write a layout fact
-  into the back end; after a change to `masm.c`, to `runtime/value.h` or to
-  those tables run `make templates`, since `check-templates` refuses a stale
-  file. A primitive the code does in line changes with its C code in
+  into the back end; after a change to `masm.c`, to `runtime/value.h`, to the
+  layout of `struct VM` or to those tables run `make templates`, since
+  `check-templates` refuses a stale file. A primitive the code does in line
+  changes with its C code in
   `runtime/prims.c`; `tests/opt/prims.sml` runs each on its edge cases. A rule
   of the frames that tier 2 keeps, native code keeps. `make
   test-register-native` holds it to what `runevm` prints.
@@ -164,6 +177,98 @@ keep these invariants:
   (`runtime/stack/isa_stack.c`, `runtime/register/isa_regs.c`), never
   through `vm->frames`; a handler, the stack's watermark and the debugger
   hold a frame's id, not its index (native-frames.md, M3).
+* **Fibers** (`runtime/fiber.h`, `runtime/fiber.c`, `runtime/gc/fibers.c`;
+  docs/runtime.md, *Fibers*) are the register VM's, in its loop, in its JIT and in
+  native code made of a program that can have more than one. Nothing makes a fiber
+  ready before its context is saved, and what a worker holds for the running
+  one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
+  a new field of the running frame, of the stack or of the handlers goes
+  there or is made again by `fiber_run`. A suspension under evaluation names
+  its fiber and those that wait for it in field 0 (`thunk_owned`,
+  `runtime/value.h`): what puts one there, updates it or leaves its code by a
+  raise looks at `View.thunks` first, and a collector that reaches one reaches
+  them. Where suspensions run again (`Program.reruns`, lazy ML's) a fiber that
+  leaves marks those it evaluates as held (`hold_thunks`), so that no switch
+  in line is made for such a program. Compiled code has the switch in line
+  as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
+  with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
+  `FIBER_RUNNING` from the table. A primitive that may switch has the
+  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
+  native code gives it the landing where it goes on (docs/native.md,
+  *Fibers*), as it does at every poll; what native code calls in C without one
+  gives the worker to no other fiber. One
+  that may have to wait for something outside the program does not wait in
+  the call where `fiber_may_wait` says that others could run: it asks
+  `fiber_answer` first, tries without waiting, and gives what is not to be
+  had yet to `fiber_waits` (`runtime/fiber.h`), after which it is called
+  again. A descriptor that the program may have named is closed by
+  `fiber_close_fd`. An operation has the bytes of an object of the heap where
+  they lie only while `vm_hold` keeps it there, whose answer is the
+  operation's `pin`, and is freed by `fiber_op_free`. Code
+  that writes a value to the stack or the fields of a fiber that does not run
+  puts it on the list of the minor collection (`fiber_touch`), and code that
+  walks frames beside the running stack does it through `fiber_walk_in` and
+  `reg_stacks_each`. What ends a fiber's wait, whatever its reason, does it by
+  `fiber_wait_close` and goes on only where that gave it the fiber; an
+  interrupt does so in `fiber_cut` alone. A turn ends at a poll and nowhere
+  else, in any engine: none falls between a `RET` and its caller's reads of
+  `VM.rets`, nor between the entry of a suspension's code and its claim, and
+  what is asked of a worker for the next poll is decided in `fiber_asked`. In
+  native code made for fibers an allocation is no poll, though it is one in
+  other native code.
+  Other threads write `VM.interrupt`, which changes through
+  `vm_interrupt_bits` alone, and `VM.stack_room` and `VM.alloc_limit`, after
+  each write of which it is read again. A test that expects counts or what
+  one order alone gives runs under `--slice=N`, the deterministic schedule
+  (0: no turn ends by itself; in native code `N` counts polls, another
+  schedule), and what holds in every order by the clock too
+  (`fibers/monitor`). A field of an object that the collector does not follow
+  has its case in `unscanned_field` (`runtime/image.c`), or an image loses it.
+  `bin/rune-test run 'fibers/*'` runs them in every engine under every
+  collector's stress.
+* **Several workers** (`runevm --workers=N`; docs/runtime.md, *Workers*): the
+  stop and the locks are `runtime/world.c`'s, whose header says the five rules
+  that each line of it keeps, and a change to one of them runs
+  `concurrency/directed/*` and the mutants `stop-*`. The loop of a worker
+  among several is `runtime/register/many_loop.c`, over the same bodies: a
+  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. Code
+  that the JIT makes for several workers is what `Masm.shares` adds
+  (`runtime/register/README.md`, *Several workers*): an emitter asks it, never
+  the VM as the code runs, so that one worker's code has no instruction more;
+  only who has `JitProgram.compiling` writes the JIT's tables, or who stopped
+  the world, and each is read without a lock, so an array of them grows by
+  `jit_grown` and an entry is written after what it names. A
+  worker may be stopped, and every object moved, at a poll, in the slow path of
+  an allocation and wherever it takes the scheduler's lock (`world_take`), so
+  C holds no heap pointer in a local across any of the three. A primitive that
+  touches more than the heap, the worker and its fiber has the effect
+  *System*, which has it called with that lock; a call of the system's in it
+  that may take long is made in C (`IN_C`, and `IN_C_LONG` where what it waits
+  for may be another fiber's doing, which gives the lock back, as `IN_FILE` does
+  for a file of the VM's table, which is the worker's meanwhile; docs/runtime.md,
+  *In C*), with no value and nothing of the `VM` touched inside; and one that
+  needs every worker still says so in `prim_needs`. A fiber is made ready
+  through `ready` alone (`runtime/fiber.c`), let go of in `next_among` alone, or
+  in `parks_at_once` before it says that it parks, after which it is another's,
+  and its wait ended by the calls of `runtime/parking.h` alone, whose steps GenMC
+  checks as they stand there: a change to them runs `concurrency/queues/genmc`
+  with GenMC at hand, and `concurrency/knob/*`. What a worker counts is its own
+  (`fibers_own`), and is summed where it is asked for. The locks are taken in one
+  order: foreign code's (`world_foreign_take`), then the scheduler's, and
+  with `World.lists` or `World.tables` none. A collection of theirs is the work of
+  several (`runtime/gc/collectors.h`), of the nursery (`runtime/gc/minor_many.c`)
+  and of the whole heap (`runtime/gc/mark_many.c`): a walk over frames, cards or fields is
+  written once, in `runtime/gc/minor_body.h`, for the first and for `minor.c`, the
+  one worker's, and what `mark.c` does to an object `mark_many.c` does too, so
+  that a rule of the one is changed in both; what a cycle of the
+  low-pause collector has found is marked by several beside the fibers that run in
+  `runtime/gc/beside.c`, whose marks are those of `cycle.c`; what one collector writes and another reads meanwhile goes
+  through the calls of `runtime/gc/together.h`, which GenMC checks as they
+  stand; and a change to any of these runs `concurrency/directed/collectors/*`,
+  the mutants `young-*` and `mark-*` and, with GenMC at hand, `concurrency/queues/genmc`.
+  What a worker does that a trace should tell is an `EVENT`
+  (`runtime/events.h`). A program of `tests/fibers` is in one of the lists of
+  `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
@@ -192,8 +297,8 @@ keep these invariants:
   a change to the register instruction set is `make isa` and a test, as
   for the stack one; a change to `runtime/register` also runs `make test-register-asan`
   and `make test-stress`, and the Windows and portability rules below,
-  whose VMs it is built for too. `vm_loop` is a driver and no engine calls
-  another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
+  whose VMs it is built for too. `vm_loop` is a driver, as `loop_many` is
+  for several workers, and no engine calls another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
   where a frame's code is native (`HANDOVER`, `RETURN_NATIVE`, `RAISED`),
   native code hands it back where a frame is interpreted, and a helper
   native code calls never runs bytecode nor compiles any; `make
@@ -231,10 +336,13 @@ keep these invariants:
   code changes with its C in `runtime/prims.c`. A native address lives in a
   frame's return word (its header in the value stack, native-frames.md
   M4: an odd number, which the code objects' landings name), a handler's
-  `native`, the driver's `jit->at` and the table of calls
-  (`JitProgram.calls`) and nowhere else -- a known
-  call's jump into its callee's code, patched in when the callee is
-  compiled, makes the caller depend on it (`jit_depend`) -- so that
+  `native`, the worker's `jit_own.at`, a waiting fiber's `Fiber.at` and the
+  table of calls (`JitProgram.calls`) and nowhere else -- a known
+  call's jump into its callee's code, which a caller compiled after its
+  callee has (one compiled before goes through the table for good: code
+  once published is never written again, and `jit_code_write` alone writes
+  the region, which is mapped twice so that no page's protection changes),
+  makes the caller depend on it (`jit_depend`) -- so that
   invalidating a function's code is a walk over the frames and handlers
   and a store into the table (`jit_invalidate`). Compiled code keeps the
   frame in `r14` alone: `VM.fp` and `VM.func` are right only where the
@@ -277,6 +385,22 @@ keep these invariants:
   of a known representation says so in the register checker's lint
   (`runtime/register/isa_regs.c`), and the compiler's `Lower.repOfRhs` says the same
   of the operation.
+* **What threads share** (docs/testing.md, *Tests of the concurrent
+  runtime*): a change to the scheduler, to a protocol between workers (the
+  stop, parking, the claim of a suspension) or to an access in the C of
+  `runtime/` that more than one thread makes runs `make test-tsan`, the VM
+  under ThreadSanitizer, which is held to no report, and changes the model of
+  the protocol beside the code (`tests/concurrency/models`, and
+  `tests/concurrency/litmus` for a barrier or the order of an access) with
+  the verdicts in its table; `bin/rune-test run 'concurrency/models/*'`
+  checks them. A rule that the C keeps and only a test can hold has a row in
+  `tests/concurrency/mutants.tsv`, with the edit that leaves it out and what
+  sees that: a new rule brings its row, and a change that moves the text of
+  an edit moves the row (`concurrency/tables`, in `check`, fails otherwise).
+  A new variable of the process has a line in `tests/runtime/state.tsv` that says
+  why several VMs may share it (`bin/rune-test run 'vm-state/*'`), and code
+  that changes a field of the shared part that `View` (`runtime/vm.h`)
+  copies ends with `vm_view`.
 * Compile-error behaviour is covered by `tests/errors/` (first error line must
   contain the `.expected` text). Warnings are covered by a `.cwarn` file next
   to a `tests/lang/` test (the compiler's stderr, compared exactly); a test
@@ -354,7 +478,7 @@ keep these invariants:
   | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
   | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 16 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
   | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts HOSTS='mlton polyml'` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the suites of the two hosts that must build Rune (`host:mlton`, `host:polyml`): their builds of the compiler compiling and running the tests, their matrices of the Basis and the libraries on them, with what those wait for (a library the compiler does not need that fails there is marked `HOST-BUG`, never worked around). `make check-hosts` alone runs those two, `cross/*` and the outside oracles, the level nightly less the campaign, `measure` and the hosts that build Rune no more; `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for, `HOSTS=all` every one's (5.4 h here at `-j 8` on 2026-12-13, most of it MLKit's), with the hosts that `make hosts HOSTS=all` installs |
-  | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
+  | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in twelve shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/12`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
   | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; MLton's and Poly/ML's suites in a job each (with its host and the release alone, `make hosts HOSTS="rune NAME"`), one for `cross/*` (with both) and one for the outside oracles, whose failure fails none of Rune's (a failure of MLton's or Poly/ML's build of the compiler is still a defect to fix); the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
 
 * The tests are those of the runner `bin/rune-test` (`docs/testing.md`,
@@ -398,13 +522,17 @@ keep these invariants:
   (which takes the VM) in C and `ms_set_field` or `ms_set_element` in
   compiled code, the store and the barrier together, which native code's
   sequences are made from (a fill of a fresh
-  object is `obj_fill_field` and `ms_store_field`): the header's first byte
-  holds four bits of the collector's beside the kind, zero in every build
-  but the one that tests them, and the barrier marks the card of an old
+  object is `obj_fill_field` and `ms_store_field`): the header's second
+  byte, `pad`, is the collector's, four bits of it zero in every build but
+  the one that tests them, and the first byte's high four are kept for the
+  native-codegen roadmap; a field, a byte or a real of an object that
+  another worker may write is read and written through `value.h`'s accessors
+  (`obj_field`, `obj_byte`, `obj_real` and their `set`), never through a
+  pointer into it; and the barrier marks the card of an old
   object's field that is given a pointer into the nursery, so that a store
   around it loses an object at the next minor collection. `make test-heap`
   (the tag `test-heap`, in the level campaign, a part of it in the
-  milestone) holds both, on a VM whose collector sets the bits,
+  milestone) holds both, on a VM whose collector sets the bits of `pad`,
   and runs the language's tests with the heap checked before and after
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the
@@ -543,6 +671,11 @@ keep these invariants:
   (docs/plans/lib/net.md, D1 and Q1; `lib-refactor4.md`, D2): Rune alone builds
   and tests them (`make test-lib`), while `make test-lib-hosts`, the host builds,
   and `make check-cross` leave them out.
+  The same Rune-only rule applies to the libraries of `lib/concurrent`
+  (`lock`, `channel`, `task`, `sync`, `scope`, `actor`, `polyml` and `stm`)
+  and their examples under `examples/concurrent/`, which are over `Fiber` and
+  `Atomic`, structures that no host has: `make test-lib-hosts`, the host
+  builds and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/scheme` and rscheme
   (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
@@ -558,6 +691,24 @@ keep these invariants:
   this extraction exception does not authorize workarounds in other
   libraries. Keep compiler adaptations documented and covered by the
   compiler's cross-host/bootstrap checks.
+* **The libraries of `lib/concurrent`** hold wherever a fiber's turn ends, and on
+  several workers. What fibers share is guarded by a `Lock`, taken after
+  `Lock.mask` and let go before any wait, or is one cell of `Atomic`; what is
+  read without the lock on the way to it is a hint, and is read again under it;
+  and a fiber waits through `Line.park`, `Line.parkUntil` or, where it has to
+  know what it was given though an exception came, `Line.hold`. Nothing that may
+  raise an exception runs under a lock: no function of the program, and no array
+  of a size that it chooses. In a function that foreign code has called back a
+  wait raises `Fail`, that for a lock too, and an operation has done nothing
+  then and holds nothing (`tests/lib/concurrent/sync/called.sml`). A suite of
+  theirs (`tests/lib/concurrent`) states what holds in every order:
+  `concurrent/PART/NAME` runs it at the slices, engines, collections and
+  backends of `tests/runner/concurrent.sml`, beside `lib/concurrent/...`,
+  which runs it once, and `concurrent/examples/NAME` does so with a program of
+  `examples/concurrent` that has a `NAME.expected`, as each is to have: what it
+  prints no schedule changes. A lock, a second look or a mask that is added gets a row
+  of `tests/concurrency/mutants.tsv` (the tier `library`), and an operation its
+  limit in `tests/perf/operations/operations.tsv`.
 * A `Law:` of lib/basis is Standard ML that runedoc elaborates and `make
   test-laws` runs at every structure that implements its signature, with its
   variables drawn by lib/test/property/basis, the arbitraries of the Basis
@@ -587,7 +738,7 @@ keep these invariants:
   `__STDC_VERSION__` so that `-std=c99` still builds the VMs (`runtime/vm.h`'s
   `Value` shows how); no platform-specific code, every primitive validates argument tags
   (`vm_fatal` on bytecode type errors), heap pointers never live in C locals
-  across an allocation (see the GC discipline in `docs/architecture.md`).
+  across an allocation or a poll (see the GC discipline in `docs/architecture.md`).
 * Commit messages: imperative, one line summary.
 * Commits are authored by Ruud Koot <inbox@ruudkoot.nl>, also when an agent
   makes them; an agent commits as Claude <noreply@anthropic.com>, whose

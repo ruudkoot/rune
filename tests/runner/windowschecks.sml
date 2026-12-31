@@ -227,6 +227,98 @@ struct
     in walk ("native",fn e => e,"",String.isSubstring "#");
        walk ("jit",setEnv ("RUNE_NATIVE_ONLY","1-1"),"--jit=all --jit-tier=2",fn n => n="(jit)") end
 
+  (* What a program may use of the machine (Runtime.processors; sys_win.c,
+     sys_topology), as both VMs and bin/rune-topology.exe say it, and how many
+     workers it has with --workers=processors: free, under
+     an affinity mask of the first four hardware threads, and in a job that
+     has a quarter of the machine's time (tests/windows/limits.c). And the
+     machine is grouped there as it is here, where Linux has the threads
+     Windows has. And with --bind each worker is held to the CPU sets of one
+     group, no two to the same, and no other thread is (tests/windows/bind.sml,
+     limits.exe held:4). *)
+  fun limits () =
+    let val built=logs "limits"
+        val ()=(rmTree built;mkdirs built)
+        val ()=wanted' (execute "limits/build" root ""
+              [env ("WINCC","x86_64-w64-mingw32-gcc"),"-std=c17","-O2","-Wall","-Wextra","-Werror","-o",built ^ "/limits.exe","tests/windows/limits.c"])
+        val ()=write (built ^ "/ask.sml","val () = print (Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
+        val ()=write (built ^ "/workers.sml","val () = print (Int.toString (Fiber.workers ()) ^ \"\\n\")\n")
+        val ()=List.app (fn name => wanted' (execute ("limits/compile-" ^ name) root "" [fromRoot "bin/rune",built ^ "/" ^ name ^ ".sml","-o",built ^ "/" ^ name ^ ".rbc"])) ["ask","workers"]
+        val ()=wanted' (execute "limits/compile-bind" root "" [fromRoot "bin/rune",fromRoot "tests/windows/bind.sml","-o",built ^ "/bind.rbc"])
+        val stage=directory () ^ "/limits"
+        val ()=(rmTree stage;mkdirs stage)
+        val vms=["runevm.exe","runevm32.exe"]
+        val ()=List.app (fn path => let val copy=stage ^ "/" ^ OS.Path.file path in MatrixLoad.copy (path,copy);runs copy end)
+              ([built ^ "/limits.exe",built ^ "/ask.rbc",built ^ "/workers.rbc",built ^ "/bind.rbc",fromRoot "bin/rune-topology.exe"] @ List.map (fn vm => fromRoot ("bin/" ^ vm)) vms)
+        val count=ref 0
+        fun said (limit,program,args) =
+          let val ()=count := !count+1
+              val (status,dir)=execute ("limits/run-" ^ Int.toString (!count)) stage ""
+                    (if limit="" then stage ^ "/" ^ program :: args else [stage ^ "/limits.exe",limit,program] @ args)
+          in wanted' (status,dir);List.map (String.concatWith " " o String.tokens Char.isSpace) (lines (read (dir ^ "/stdout"))) end
+        fun sets limit=said (limit,"rune-topology.exe",["--sets"])
+        val free=Topology.machine (sets "")
+        val threads=List.foldl (fn ((a,b),n) => n+b-a+1) 0 (Topology.set (#threads free))
+        fun holds (limit,wanted) =
+          let val (n,cores)=Topology.answers (sets limit)
+              fun says program option (name,n)=need (said (limit,name,option @ [program])=[Int.toString n],limit ^ ": " ^ name ^ " does not say " ^ Int.toString n ^ ", " ^ program)
+              val vm=says "ask.rbc"
+              fun workers option n=says "workers.rbc" ("--workers=processors" :: option) ("runevm.exe",Int.min (n,256))
+          in need (n=wanted,limit ^ ": " ^ Int.toString n ^ " processors, not " ^ Int.toString wanted);
+             List.app (fn name => (vm [] (name,n);vm ["--processors=cores"] (name,cores))) vms;
+             workers [] n;workers ["--processors=cores"] cores end
+        fun size s=List.foldl (fn ((a,b),n) => n+b-a+1) 0 (Topology.set s)
+        (* each of four workers' threads is held to the sets of one group, no two to one group where there are as
+           many, and no other thread is held *)
+        fun bound (kind,groups) =
+          let val out=said ("held:4","runevm.exe",["--workers=4","--bind=" ^ kind,"bind.rbc"])
+              fun ids line=case String.tokens Char.isSpace line of ["held",sets] => SOME (String.tokens (fn c => c = #",") sets) | _ => NONE
+              fun distinct (x :: xs)=not (List.exists (fn y => y=x) xs) andalso distinct xs
+                | distinct []=true
+              val held=List.mapPartial ids out
+              val apart=distinct (List.concat held)
+          in need (length held=4 andalso List.all (fn l => List.exists (fn g => size g=length l) groups) held andalso (apart orelse length groups<4),
+                   "--bind=" ^ kind ^ ": " ^ String.concatWith "; " out) end
+        fun kinds k=List.concat (List.mapPartial (fn (l,s) => if l=k then SOME s else NONE) (#kinds free))
+        val linux=Topology.machine (Topology.setsOf [])
+    in holds ("",threads);
+       bound ("pu",List.tabulate (threads,Int.toString));
+       bound ("core",kinds "core");
+       let val (status,dir)=execute "limits/bind-refused" stage "" [stage ^ "/runevm.exe","--workers=2","--bind=drawer","bind.rbc"]
+       in need (status=2 andalso String.isSubstring "--bind=drawer: this machine is not divided so" (read (dir ^ "/stderr")),"--bind=drawer is not refused") end;
+       holds ("mask:F",Int.min (4,threads));
+       holds ("rate:2500",(threads+3) div 4);
+       if #threads linux<> #threads free then say ("Linux has the threads " ^ #threads linux ^ " of Windows' " ^ #threads free ^ "\n") else
+       (* (Windows names no die where it is the package) *)
+       case Topology.differences (linux,free) of [] => ()
+        | kinds => raise Failed ("Windows and Linux group the machine otherwise: " ^ String.concatWith " " kinds) end
+
+  (* the memory of the JIT's code there (sys_code_twice; the same of the VM
+     here is jit/@region): a program prints the same with that memory mapped
+     twice, whose pages' protection then never changes, mapped once and
+     refused, and --jit-stats says which it was; the 32-bit VM, which has no
+     JIT, takes no part *)
+  fun jitRegion () =
+    let val program="tests/lang/basis.intinf_immediate"
+        val built=logs "jit-region"
+        val ()=(rmTree built;mkdirs built)
+        val ()=wanted' (execute "jit-region/compile" root "" [fromRoot "bin/rune",program ^ ".sml","-o",built ^ "/prog.rbc"])
+        val stage=directory () ^ "/jit-region"
+        val ()=(rmTree stage;mkdirs stage)
+        val ()=MatrixLoad.copy (built ^ "/prog.rbc",stage ^ "/prog.rbc")
+        val vm=WindowsDir.program (directory ()) (fromRoot "bin/runevm.exe")
+        fun way (name,options,said) =
+          let val (status,dir)=execute ("jit-region/" ^ name) stage "" ([vm,"--jit-stats","--jit=all"] @ options @ ["prog.rbc"])
+          in wanted' (status,dir);
+             need (same (dir ^ "/stdout",fromRoot (program ^ ".expected")),name ^ ": does not print " ^ program ^ ".expected");
+             List.app (fn text => need (String.isSubstring text (read (dir ^ "/stderr")),name ^ ": --jit-stats does not say " ^ text)) said end
+        val (status,dir)=execute "jit-region/check" stage "" [vm,"--jit-check"]
+    in wanted' (status,dir);
+       need (String.tokens Char.isSpace (read (dir ^ "/stdout"))=["jit-check:","ok"],"--jit-check says " ^ firstNonEmpty (dir ^ "/stdout"));
+       way ("twice",[],["the code's memory is mapped twice","; 0 changes of a page's protection"]);
+       way ("once",["--jit-region=once"],["the code's memory is mapped once"]);
+       way ("none",["--jit-region=none"],["no memory for code"]) end
+
   (* what the build of the compiler reads: rune.plan's files, the build
      files themselves and the basis library *)
   fun exeBootstrapInputs () =
@@ -275,7 +367,7 @@ struct
           [env (if bits="64" then "WINCC" else "WINCC32",
                 if bits="64" then "x86_64-w64-mingw32-gcc" else "i686-w64-mingw32-gcc"),
            "-std=c17","-O2","-Wall","-Wextra","-Werror","-D__USE_MINGW_ANSI_STDIO=1","-municode","-Iruntime",
-           "-o",textOutput ^ "/interop" ^ bits ^ ".exe","tests/windows/interop.c",
+           "-o",textOutput ^ "/interop" ^ bits ^ ".exe","tests/windows/interop.c","runtime/topology.c","runtime/sys/sysfs.c",
            "-lws2_32","-ladvapi32","-lshell32","-luser32","-lpsapi","-liphlpapi"] []
         fun probe target = textExecute ("compile-" ^ target) root
           [fromRoot (env ("RUNE","bin/rune")),"--target=" ^ target,"tests/windows/probe.sml",

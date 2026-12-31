@@ -1,0 +1,10 @@
+X86_64 SB-park+x86+waker-fence-load+parker-rmw
+"the waker reads the old shared word and the parker, having changed it, reads the queue as it was before the push"
+{
+0:RBX=1; 1:RBX=1;
+}
+ P0            | P1             ;
+ MOVQ $1,(x)   | XCHGQ %RBX,(y) ;
+ MFENCE        | MOVQ (x),%RAX  ;
+ MOVQ (y),%RAX |                ;
+exists (0:RAX=0 /\ 1:RAX=0)

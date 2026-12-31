@@ -1,0 +1,9 @@
+X86_64 REF-coh+x86+plain
+"two reads of one cell by one thread see the new value then the old one"
+{
+
+}
+ P0          | P1            ;
+ MOVQ $1,(x) | MOVQ (x),%RAX ;
+             | MOVQ (x),%RBX ;
+exists (1:RAX=1 /\ 1:RBX=0)

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+ACTOR	signature			extension	declared	lib/concurrent/actor/actor_sig.sml
+Actor	structure	ACTOR		extension	claimed	lib/concurrent/actor/actor.sml

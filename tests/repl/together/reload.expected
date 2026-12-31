@@ -1,0 +1,20 @@
+- = = = val it = () : unit
+back to the start; using tests/repl/together/lasts.sml
+Fail: the session went back to its start or mark while this declaration ran, and has none of its names
+val it = (1, 3, 4) : int * int * int
+datatype mine = Mine of int
+back to the start; using tests/repl/together/lasts.sml
+val lastsBefore = 1 : int
+val lasts = 3 : int
+val lastsAfter = 4 : int
+val x = Mine 1 : mine
+uncaught exception Fail: the session went back to its start or mark while this declaration ran, and has none of its names
+stdIn:1:1: error: unbound variable or constructor: x
+back to the start; using tests/repl/together/lasts.sml
+val lastsBefore = 1 : int
+val lasts = 3 : int
+val lastsAfter = 4 : int
+val it = "it alone is no loss" : string
+val y = 5 : int
+val it = 5 : int
+

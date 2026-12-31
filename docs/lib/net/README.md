@@ -28,11 +28,16 @@ line, a length, a delimiter, each with the most it reads) and buffered
 writers, and gives `BinIO` and `TextIO` streams of one. [`NetBuffer`](str/NetBuffer.md) keeps
 arrays to read into, of a size the collector never moves.
 
-[`NetLoop`](str/NetLoop.md) runs many connections at once on one thread: an operation is
+A program of several fibers (`Fiber`, of the Basis Library's extensions) may
+give each connection one of its own: a call that waits holds up no other fiber,
+and is written as if there were none. (`examples/concurrent/echo_server.sml` is
+a server so, over the Basis Library's `Socket`.)
+
+[`NetLoop`](str/NetLoop.md) runs many connections at once in one fiber: an operation is
 begun with a function to call when it completes, readiness is the loop's
-business (epoll, `poll` or `WSAPoll`), and timers share the loop's clock. It
-is the concurrency of today's runtime, as libuv's loop is Node's; a function
-the loop calls must not block, since nothing else runs while it does.
+business (epoll, `poll` or `WSAPoll`), and timers share the loop's clock, as
+libuv's loop does it for Node; a function
+the loop calls must not wait, since nothing else of the loop runs while it does.
 
 [`Icmp`](str/Icmp.md) sends echoes (ping) where the system lets the program: by a datagram
 socket of ICMP on Linux (`net.ipv4.ping_group_range`), a raw socket where
@@ -41,9 +46,10 @@ the program may make one, and `IcmpSendEcho2` on Windows.
 Every socket belongs to a driver ([`NetDriver`](str/NetDriver.md)), the one seam between the
 library and the system: the driver of the system ([`NetDriver.sync`](sig/NET_DRIVER.md#val-sync), over the
 Basis Library's `NetSys`) or a simulated network (`net/sim`), chosen for the
-dynamic extent of a function by [`NetDriver.using`](sig/NET_DRIVER.md#val-using). When the runtime gains
-threads and asynchronous I/O, a driver over them is the only change; these
-rules keep it so (docs/plans/lib/net.md, D13):
+dynamic extent of a function by [`NetDriver.using`](sig/NET_DRIVER.md#val-using). The driver of the system
+serves a program of one fiber and one of many alike, since it is `NetSys` that
+waits as the calling fiber alone. These rules keep whatever knows how to wait
+in that one place (docs/plans/lib/net.md, D13):
 
 \* \*\*R1, one seam.\*\* Only the driver of the system names `NetSys`'s calls that
   move data or wait; everything else goes through [`NetDriver.t`](sig/NET_DRIVER.md#type-t).
@@ -81,10 +87,10 @@ addresses it uses are those of `net/addr`, which every SML system builds.
 | [`NET_COMPAT`](sig/NET_COMPAT.md) | The Basis's sockets as the library's, and the library's as the Basis's, and the listeners a program is given by systemd (sd\_listen\_fds(3)). A socket of the Basis is a socket of the system, so these cost nothing; they belong to the driver of the system ([`NetDriver.sync`](sig/NET_DRIVER.md#val-sync)). The family and kind of a socket the library gives the Basis are the caller's word. |
 | [`NET_CONN`](sig/NET_CONN.md) | Connections of stream sockets -- TCP's ([`Tcp`](str/Tcp.md)) and the file system's ([`UnixSocket`](str/UnixSocket.md)) -- and the listeners that accept them: reading into a slice in place, writing some or all of what is given, half-closing, deadlines and options. |
 | [`NET_DEADLINE`](sig/NET_DEADLINE.md) | Deadlines: instants on a clock that never goes back, by which an operation must be done, or never. |
-| [`NET_DRIVER`](sig/NET_DRIVER.md) | How the library waits: the one place that knows whether a wait stops the program (the driver of the system, `sync`, on the current runtime), a green thread (a driver of the concurrent runtime, later) or a simulated world (lib/net/sim's). Every operation of lib/net goes through the driver of the socket it acts on, which is the driver that was current when the socket was made (docs/plans/lib/net.md, D3, D4 and D13). |
+| [`NET_DRIVER`](sig/NET_DRIVER.md) | How the library waits: the one place that knows whether a wait is on the system, for the calling fiber (the driver of the system, `sync`), or in a simulated world (lib/net/sim's). Every operation of lib/net goes through the driver of the socket it acts on, which is the driver that was current when the socket was made (docs/plans/lib/net.md, D3, D4 and D13). |
 | [`NET_ERROR`](sig/NET_ERROR.md) | What goes wrong on a network, as one exception with a kind that a program can act on: try the next address where one was refused, take a reset as the end of a peer, ask again where a lookup failed for now. |
 | [`NET_INTERFACE`](sig/NET_INTERFACE.md) | The interfaces of the machine: their names, indexes, flags, MTUs, hardware addresses and addresses with the lengths of their prefixes, as the current driver sees them (getifaddrs; GetAdaptersAddresses on Windows, whose names are the ones Windows shows). |
-| [`NET_LOOP`](sig/NET_LOOP.md) | An event loop: operations begun now whose results come later, to a function, so that one program serves many sockets at once on a runtime that has one thread of control (docs/plans/lib/net.md, D5). |
+| [`NET_LOOP`](sig/NET_LOOP.md) | An event loop: operations begun now whose results come later, to a function, so that one fiber serves many sockets at once (docs/plans/lib/net.md, D5). A program may also give each socket a fiber of its own (`Fiber`) and call [`NetConn`](str/NetConn.md) there, whose waits hold up no other. |
 | [`NET_RESOLVER`](sig/NET_RESOLVER.md) | Names to addresses. A resolver is a value: the system's (getaddrinfo), one of a table for tests, or one a DNS client makes of its own functions (`custom`), so that what connects by name ([`Tcp.connectHost`](sig/TCP.md#val-connecthost)) can be given any of them (docs/plans/lib/net.md, D9). |
 | [`NET_STREAM`](sig/NET_STREAM.md) | Streams of bytes as values: a connection's two directions behind functions, so that what reads and writes bytes -- a protocol, a log, a count -- is written once for TCP, a Unix socket, a future TLS session or a test's script (docs/plans/lib/net.md, D11). A read waits until there is a byte, the end of the stream (0) or the read deadline; a write moves some of what it is given. |
 | [`SOCK_OPT`](sig/SOCK_OPT.md) | The options of sockets as typed keys: `NetConn.get (c, SockOpt.noDelay)` is a `bool`, and a setting is a key with its value, given to a socket as it is made ([`Tcp.connect'`](sig/TCP.md#val-connect-prime)) or set later ([`NetConn.set`](sig/NET_CONN.md#val-set)). A system that has no such option raises [`NetError.Error`](sig/NET_ERROR.md#exn-error) with `Unsupported`. |

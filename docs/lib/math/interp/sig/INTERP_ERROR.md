@@ -1,6 +1,6 @@
 # signature INTERP_ERROR
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **INTERP_ERROR**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **INTERP_ERROR**
 
 |  |  |
 | --- | --- |

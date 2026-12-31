@@ -1,0 +1,10 @@
+the last declaration: 0, read
+exit: 1, read
+in an action: 1, the first, read
+the user's, the last declaration: 0, interrupted
+the user's, exit: 1, interrupted
+the user's, masked: 1, interrupted
+the user's, another's: 3, interrupted
+the user's, two at the end: 3, interrupted
+the user's, in an action: 3, interrupted, the first
+the user's, nobody reads the standard output: a signal

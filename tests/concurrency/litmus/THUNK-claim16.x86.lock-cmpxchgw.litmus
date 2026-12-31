@@ -1,0 +1,12 @@
+X86_64 THUNK-claim16+x86+lock-cmpxchgw
+"two 16-bit claims on contag and a byte store to pad: not exactly one winner, or a store erased"
+Variant=mixed
+{
+uint64_t x=0;
+0:RDI=x; uint16_t 0:RAX=0; uint16_t 0:RBX=1;
+1:RDI=x; uint16_t 1:RAX=0; uint16_t 1:RBX=1;
+2:RDI=x;
+}
+ P0                        | P1                        | P2              ;
+ LOCK CMPXCHGW 2(%RDI),%BX | LOCK CMPXCHGW 2(%RDI),%BX | MOVB $1,1(%RDI) ;
+exists (not (x=65792 /\ ((0:RAX=0 /\ 1:RAX=1) \/ (0:RAX=1 /\ 1:RAX=0))))

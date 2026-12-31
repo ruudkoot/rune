@@ -101,6 +101,7 @@ struct
     usages : St.usage list,
     wam : W.program,
     definedPis : W.pi list,
+    sum : string,   (* a hash of its key in the store, which has its sources, and of its WAM; "" where no link is kept *)
     cached : bool
   }
 
@@ -555,7 +556,8 @@ struct
             let
               val secs = #sections e
               val iface = I.decode (#iface secs)
-              val wam = I.decodeWam (#parts secs St.wamPart)
+              val wamBytes = #parts secs St.wamPart
+              val wam = I.decodeWam wamBytes
                         handle I.Bad msg => raise Error ("corrupt WAM in store entry for " ^ unitName ^ ": " ^ msg)
               val defPis = I.decodePiList (#parts secs St.metaPart)
               val () = if Pass.linting' 2 then WL.check wam else ()
@@ -564,7 +566,7 @@ struct
               priorRef := Option.map (fn p => St.priorNext (p, (unitName, k, sum))) priorBefore;
               say (unitName, "cached");
               {name = unitName, moduleName = modName, iface = iface, usages = #usages (#head e),
-               wam = wam, definedPis = defPis, cached = true}
+               wam = wam, definedPis = defPis, sum = Pickle.hash (k ^ wamBytes), cached = true}
             end
 
           fun compileFresh (storedOpt : (St.entry * string) option, why : string) : built_unit =
@@ -600,7 +602,7 @@ struct
               priorRef := Option.map (fn p => St.priorNext (p, (unitName, k, sum))) priorBefore;
               say (unitName, "compiled" ^ why);
               {name = unitName, moduleName = modName, iface = iface, usages = usages,
-               wam = wam, definedPis = defPis, cached = false}
+               wam = wam, definedPis = defPis, sum = Pickle.hash (k ^ wamBytes), cached = false}
             end
 
           val u =
@@ -761,16 +763,30 @@ struct
           else ("mod:" ^ #name rm, false)
         end
 
+      fun ofLibrary (p : string) : bool = String.isPrefix extPrefix p orelse String.isPrefix isoPrefix p
+
+      (* What the program's files read that is no module's own file: a file
+         that one includes or loads, or a second one of the same module. Which
+         module took it in is not known here, so it is in the key of each. *)
+      val takenIn : (string * string) list =
+        List.mapPartial
+          (fn (p, h) =>
+            if ofLibrary p orelse List.exists (fn (rm : M.resolved_module) => #file rm = p) (#modules userResolved)
+            then NONE
+            else SOME (OS.Path.file p, h))
+          (StringMap.toList (!fileHashes))
+
       fun sourceHashesForModule (rm : M.resolved_module) : (string * string) list =
-        let val f = #file rm in
-          if f <> "" then
-            case StringMap.find (!fileHashes, f) of
-              SOME h => [(#name rm, h)]
-            | NONE =>
-                if fileExists f then [(#name rm, hashOfFile f)]
-                else List.map (fn p => (OS.Path.file p, hashOfFile p)) files
-          else
-            List.map (fn p => (OS.Path.file p, hashOfFile p)) files
+        let
+          val f = #file rm
+          fun all () = List.map (fn p => (OS.Path.file p, hashOfFile p)) files
+        in
+          (if f = "" then all ()
+           else
+             case StringMap.find (!fileHashes, f) of
+               SOME h => [(#name rm, h)]
+             | NONE => if fileExists f then [(#name rm, hashOfFile f)] else all ())
+          @ (if ofLibrary f then [] else takenIn)
         end
 
       val sortedUserMods = topoSortModules (#modules userResolved)
@@ -3780,7 +3796,7 @@ struct
           val fp = MidPipeline.fingerprint ()
           val supDir = pathJoin (supRoot, tgt)
           val supLayer = SupportAbi.loadDir supDir
-          val supUnits = SupportAbi.units supLayer
+          val (supUnits, _) = MidSupport.parted (SupportAbi.units supLayer)   (* the end comes behind the base *)
           val supDig = Pickle.hash (SupportAbi.formatManifest supLayer)
           val tgtDir = pathJoin (outDir, tgt)
           val () = mkdirp tgtDir
@@ -4143,7 +4159,9 @@ struct
         val codeSettings = St.codeSettingsWithStdlib (opts, supportDigest, stdlibDigest)
 
         val inputHashes =
-          List.map (fn (u : built_unit) => (#name u, Pickle.hash (I.encode (#iface u)))) (#units built)
+          List.concat
+            (List.map (fn (u : built_unit) =>
+               [(#name u, Pickle.hash (I.encode (#iface u))), (#name u ^ " code", #sum u)]) (#units built))
         val linkKey =
           if canMemo orelse verify then
             St.key ("link",
@@ -4187,6 +4205,10 @@ struct
               }
             end
 
+        fun aliasText ({aliasMod, aliasName, arity, tgtMod, tgtName, exported} : WamToMid.meta_alias) : string =
+          String.concatWith "\000"
+            [aliasMod, aliasName, Int.toString arity, tgtMod, tgtName, if exported then "1" else "0"] ^ "\001"
+
         fun compileOrCachedUnit
             {uName : string, modName : string, wam : W.program, defPis : W.pi list,
              exportedPis : W.pi list, aliases : WamToMid.meta_alias list,
@@ -4200,6 +4222,7 @@ struct
                   ("wam", Pickle.hash (I.encodeWam wam)),
                   ("exps", Pickle.hash (I.encodeExportedProcs accExp)),
                   ("epis", Pickle.hash (I.encodePiList exportedPis)),
+                  ("ali", Pickle.hash (String.concat (List.map aliasText aliases))),
                   ("boot", Pickle.hash (I.encodePiList bootIsoPis)),
                   ("init", if isBootInit then "1" else "0"),
                   ("iso", if isBootIso then "1" else "0"),
@@ -4433,7 +4456,7 @@ struct
               SOME (basePath, _) =>
                 LinkBase.linkWithBase {
                   basePath = basePath,
-                  tailUnits = tailUnits,
+                  tailUnits = tailUnits @ [MidSupport.ending supDir],
                   target = target,
                   out = out
                 }

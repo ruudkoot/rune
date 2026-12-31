@@ -1,0 +1,6 @@
+benchmark server-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
+instructions 4883158
+bytes 3394001
+objects 141708

@@ -74,6 +74,20 @@ it does under `runevm`.
 * **The runtime's sequences** -- tagging, overflow, allocation, the write
   barrier, an array's element, a real's word -- are those of the JIT's
   macro-assembler, generated from its C (*Keeping it in step*).
+* **Fibers** give the worker to each other in native code as in the JIT's
+  (*Fibers*, below), in a program that can have more than one. With several
+  workers (`runevm --workers=N`, [runtime.md](runtime.md), *Compiled code*) the
+  code is the same: a poll and an allocation that finds no room are where a
+  worker stands while another collects, a slot of a primitive that touches more
+  than the heap holds C that takes the scheduler's lock for it (`nat_many`,
+  `runtime/register/jit/aot.c`), the switch between fibers is made in C, and
+  a store into an object that exists keeps what it overwrites in the worker's log
+  first, out of line (`NS.log`), behind the one test that every such store has
+  (`NS.needUnmarked`); while a cycle marks, and where the log is full, the store is C's.
+* **Cells that fibers share** (`Atomic`, [ir.md](ir.md), *What fibers share*)
+  are read by one load and written by one locked instruction (`xchg`,
+  `lock cmpxchg`), the barrier before it, as at tier 2; on AArch64 by plain
+  loads and stores, which is right while a VM there has one worker.
 * **Division by a constant** divides nothing, as at tier 2: a power of two is a
   shift or a mask, and any other divisor the high half of a product with a
   number the compiler works out (`lib/native/backend/divide.sml`). This is so
@@ -108,6 +122,10 @@ it does under `runevm`.
 * **No debugger of Rune's:** the REPL and the debug adapter run programs
   without native code. gdb and lldb debug an executable (*Debug
   information*).
+* **A slice counts polls.** Under `--slice=N`
+  ([runtime.md](runtime.md), *Turns*) a fiber's turn ends at its `N`th poll
+  that native code makes, since no instruction is counted: a schedule that
+  every run has again, and another one than `runevm`'s.
 * **Not with some options** of the JIT's, which native code refuses:
   `--jit=off`, `--jit-stress` and `--jit-returns=call`.
 
@@ -120,7 +138,70 @@ interrupt, in every loop ([runtime.md](runtime.md), *Interrupts*, *Limits a
 program catches*). It costs next to nothing: a call's look is its check of the
 stack's room and an allocation's is its compare with the allocation's limit,
 both of which an interrupt sets to 0; only a loop that neither calls nor
-allocates tests the interrupt's flag of its own.
+allocates tests the interrupt's flag of its own. Where the look goes on, as
+under `Runtime.maskInterrupt`, the code goes on with what it had in its
+registers: the call into C keeps what is read after the look, the values that
+the jump itself moves or tests among it.
+
+## Fibers
+
+A program that can have more than one fiber ([runtime.md](runtime.md),
+*Fibers*) is *made for fibers*: its bytecode, that of the units it was linked
+with as well, names `fiber_spawn`, or `rt_link`, by which
+a unit that does may come in while it runs
+(`NativeBackend.spawns`; flag 16 of the image). It is a
+program's property and not a unit's, decided where all of its code is known: a
+unit from a store, whose functions are the JIT's, has no native code to be made
+otherwise. The code of any other program has nothing of what follows, and
+`RUNE_NATIVE_FIBERS=1` makes any program so, for a test and for what it costs.
+
+* **A frame waits at a landing, whatever it waits for.** A call into C that may
+  give the worker to another fiber -- of a primitive whose effect is
+  `Switches` (`src/isa/prims.sml`, from which `Prims.switches` is generated),
+  and of a poll's slow path at a call and at a jump back -- is made as a call
+  is: what lives across it is in the frame's slots or right above the frame
+  (`leaves`, `lib/native/backend/emit.sml`), a real there as two words that are
+  no pointers. C is told where the code goes on, a landing right behind the
+  call, with a pc of its own by which the collector finds the slots live
+  there; `fiber_leaves` (`runtime/fiber.c`) makes that the fiber's
+  `Fiber.at`, and whoever runs the fiber next goes there, from native code,
+  from the JIT's or from the interpreter. A primitive's result is above the
+  frame, where its first argument was.
+* **The fiber that goes on may be in another engine**: the answer of the call
+  into C is its place (`nat_h_switch`, `nat_h_pollf`,
+  `runtime/register/jit/aot.c`), the interpreter's where it has none.
+* **A poll at which a fiber left is over when it comes back.** The other
+  engines begin that instruction again, and so come to the poll again; native
+  code goes on past it, and what waits for the fiber by then is raised as it
+  comes back (`comes_back`; `tests/fibers/handed.sml`).
+* **An allocation is no poll**, as it is one in other native code: neither a
+  turn ends at one nor is an interrupt raised there, and a loop that
+  allocates and calls nothing polls at its jump back. An allocation may lie
+  between a function's return and the reads of its results in the cells all
+  fibers share; and the libraries count on nothing coming between two steps
+  with no call and no jump back between them, as nothing does on the other
+  engines: no turn (`tests/fibers/numbers.sml`: two fibers that cons on one
+  list, none lost), and no exception between the step that takes a lock or a
+  message and the one that says that it was taken (`RuneLock.run`;
+  `tests/fibers/handed.sml`).
+* **Raising.** A raise to a handler of the same function is done in line only
+  while no fiber owns a suspension (`View.thunks`): else it is C's, which gives
+  back those that it leaves (`vm_thunks_left`).
+* **The room past a frame** that a call's check promises is
+  `NATIVE_FIBER_SLACK` values instead of `NATIVE_SLACK` (`vm_slack`,
+  `runtime/vm.h`): each fiber's stack holds as many past its last frame.
+* **The area of raw slots** (*Reals*, `runtime/register/README.md`) is a
+  fiber's own, made as it first enters a function that keeps reals there.
+* **What it costs**, in user instructions on x86-64. A program made so that has
+  one fiber: 1.0007 of what it was at the median of the standing gate's strict
+  programs, 1.010 at most (a loop that allocates and calls nothing polls at
+  its jump back; each raise looks whether fibers own suspensions), 1.0024 for
+  the compiler, whose code is 3.3% larger. A fiber that gives way to another
+  that is ready: 294 with the loop around it, where the JIT, which makes the
+  switch in line, takes 154 and the interpreter 694. A fiber that waits
+  holds 1,224 bytes where its first function waits or one that it calls, and
+  2,248 from some six calls to some twenty, as in the JIT; and as much as its
+  stack again where it keeps reals in raw slots.
 
 ## Foreign calls and callbacks
 
@@ -150,13 +231,13 @@ harden theirs, and needs no file beside it.
   ([building.md](building.md), *Distribution*).
 * **The VM's options** come from the environment variable `RUNEVM_OPTIONS`,
   as `runevm` takes them on its command line (`--heap-size`, `--heap-limit`,
-  `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log` and the rest),
+  `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log`, `--io` and the rest),
   since every argument is the program's.
 * **`RUNEVM_NAME`** is the name `CommandLine.name ()` gives, the executable's
   own where it is not set.
 * **Both variables** are taken out of the environment, so that the program and
   its children see the environment they would see under `runevm`.
-  `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read.
+  `RUNEVM_JIT`, `RUNEVM_JIT_TIER` and `RUNEVM_IO` are not read.
 * **Messages** begin `runevm:`, as the runtime's always have.
 * **The bytecode it carries is trusted:** its code is read once as the program
   starts, for what the runtime keeps of it beside it (each function's deepest

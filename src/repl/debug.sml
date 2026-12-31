@@ -89,7 +89,7 @@ struct
   fun ensure () : unit =
     (if !installed then ()
      else if RuneRuntime.debugHook stopped then installed := true
-     else raise Fail "this VM has no debugger";
+     else raise Fail (if Fiber.workers () > 1 then "the debugger is for a program of one worker (runevm --workers)" else "this VM has no debugger");
      ReplSession.debugging := true;
      (* each entry a source of its own, stdIn#k, which a frame names *)
      ReplLoop.numbered := true)
@@ -235,21 +235,27 @@ struct
 
   (* the declaration that shows the variables as echoes, run *)
   fun show (vars : (string * Types.ty * string) list) : unit =
-    case ReplShow.echoesOf (!ReplSession.env, vars, []) of
-      NONE => ()
-    | SOME (text, extra) =>
-        let
-          (* the variables' names may be Unicode: read as --unicode reads *)
-          val file = Source.fromStringIn (Source.Unicode Source.Utf8, "<locals>", text)
-          val () = Source.register file
-          val (decs, _) = Parser.parseTokensWith (Lexer.tokenize file, Fixity.initial)
-          val {run, delta, bind, ...} = ReplSession.compileWith (decs, "<locals>", text, NONE, extra)
-        in
-          run ();
-          ReplSession.env := Env.plus (!ReplSession.env, delta);
-          bind ();
-          Source.unregister "<locals>"
-        end
+    let
+      fun compiled () =
+        case ReplShow.echoesOf (!ReplSession.env, vars) of
+          NONE => NONE
+        | SOME (text, extra) =>
+            let
+              (* the variables' names may be Unicode: read as --unicode reads *)
+              val file = Source.fromStringIn (Source.Unicode Source.Utf8, "<locals>", text)
+              val () = Source.register file
+              val (decs, _) = Parser.parseTokensWith (Lexer.tokenize file, Fixity.initial)
+            in SOME (ReplSession.compileWith (decs, "<locals>", text, NONE, extra)) end
+    in
+      case ReplSession.alone compiled of
+        NONE => ()
+      | SOME {run, delta, bind, ...} =>
+          (run ();
+           ReplSession.alone (fn () =>
+             (ReplSession.env := Env.plus (!ReplSession.env, delta);
+              bind ();
+              Source.unregister "<locals>")))
+    end
 
   (* the variables of VM frame k as the echoes would show them, taken as
      documents rather than printed (the engine's) *)
@@ -288,33 +294,34 @@ struct
           if null vars then NONE
           else
             let
-              fun tokens (src : string, s : string) =
+              fun wrapped () =
                 let
-                  val f = Source.fromStringIn (Source.Unicode Source.Utf8, src, s)
-                  val () = Source.register f
-                  val ts = Lexer.tokenize f
-                in VectorSlice.vector (VectorSlice.slice (ts, 0, SOME (Vector.length ts - 1))) end
-              (* the expression's tokens: the entry's, less its `;`, and
-                 less `val x =` where it is a declaration *)
-              val user =
-                let
-                  val f = Source.fromStringIn (ReplSession.typedMode (), name, text)
-                  val () = Source.register f
-                  val ts = Lexer.tokenize f
-                  val n = Vector.length ts - 1
-                  val n = if n > 0 andalso #1 (Vector.sub (ts, n - 1)) = Token.SEMI then n - 1 else n
-                  val from = if n >= 3 andalso #1 (Vector.sub (ts, 0)) = Token.VAL then 3 else 0
-                in (VectorSlice.vector (VectorSlice.slice (ts, from, SOME (n - from))), #2 (Vector.sub (ts, Vector.length ts - 1))) end
-              val pre = "val " ^ bound ^ " = (fn ("
-                        ^ String.concatWith ", " (List.map (fn (n, t, _) => n ^ " : " ^ ReplShow.typeIn env t) vars)
-                        ^ ") => ("
-              val post = ")) (" ^ String.concatWith ", " (List.map #3 vars) ^ ")"
-              val toks = Vector.concat [tokens ("<frame>", pre), #1 user, tokens ("<frame>", post),
-                                        Vector.fromList [(Token.SEMI, #2 user), (Token.EOF, #2 user)]]
+                  fun tokens (src : string, s : string) =
+                    let
+                      val f = Source.fromStringIn (Source.Unicode Source.Utf8, src, s)
+                      val () = Source.register f
+                      val ts = Lexer.tokenize f
+                    in VectorSlice.vector (VectorSlice.slice (ts, 0, SOME (Vector.length ts - 1))) end
+                  (* the expression's tokens: the entry's, less its `;`, and
+                     less `val x =` where it is a declaration *)
+                  val user =
+                    let
+                      val f = Source.fromStringIn (ReplSession.typedMode (), name, text)
+                      val () = Source.register f
+                      val ts = Lexer.tokenize f
+                      val n = Vector.length ts - 1
+                      val n = if n > 0 andalso #1 (Vector.sub (ts, n - 1)) = Token.SEMI then n - 1 else n
+                      val from = if n >= 3 andalso #1 (Vector.sub (ts, 0)) = Token.VAL then 3 else 0
+                    in (VectorSlice.vector (VectorSlice.slice (ts, from, SOME (n - from))), #2 (Vector.sub (ts, Vector.length ts - 1))) end
+                  val pre = "val " ^ bound ^ " = (fn ("
+                            ^ String.concatWith ", " (List.map (fn (n, t, _) => n ^ " : " ^ ReplShow.typeIn env t) vars)
+                            ^ ") => ("
+                  val post = ")) (" ^ String.concatWith ", " (List.map #3 vars) ^ ")"
+                  val toks = Vector.concat [tokens ("<frame>", pre), #1 user, tokens ("<frame>", post),
+                                            Vector.fromList [(Token.SEMI, #2 user), (Token.EOF, #2 user)]]
+                in SOME (#1 (Parser.parseTokensWith (toks, !ReplSession.fixity))) handle Error.CompileError _ => NONE end
             in
-              case SOME (#1 (Parser.parseTokensWith (toks, !ReplSession.fixity))) handle Error.CompileError _ => NONE of
-                NONE => NONE
-              | SOME wrapped => SOME (ReplLoop.run (wrapped, name, text, NONE, false))
+              Option.map (fn decs => ReplLoop.run (decs, name, text, NONE, false)) (ReplSession.alone wrapped)
             end
         end
     | _ => NONE

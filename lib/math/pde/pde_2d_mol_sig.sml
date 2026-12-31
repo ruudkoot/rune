@@ -2,7 +2,7 @@
    with Trompert-Verwer Adaptive Local Uniform Grid Refinement (ALUGR) nested
    patches coupled to implicit BDF2 and Rosenbrock time stepping over `SparseLu`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` (`d03ra`, `d03rb`). *)
 signature PDE_2D_MOL =

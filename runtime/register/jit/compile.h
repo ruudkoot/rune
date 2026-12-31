@@ -64,10 +64,6 @@ typedef struct Jit {
     Home *homes;
     uint64_t *live_in;
     AsmLabel *landings;
-    /* the known calls to functions without code, jumps to patch (M6): the
-       offset of each patch in this function's code, and the callee */
-    struct { uint32_t off, f; int call; } *pending;   /* call: a call's site (M7), else a jump's */
-    uint32_t npending, pending_cap;
     /* the landings of the calls (native-frames.md, M4): each one's offset
        in the code and the pc of the call's RESULT, in the order of the
        code (CodeObject.land_offs) */
@@ -99,9 +95,6 @@ enum JitFatal {
     FATAL_ENTER, FATAL_LOOP, FATAL_BLACKHOLE, FATAL_UPDATE, FATAL_SWITCHINT, FATAL_SWITCHWORD
 };
 
-/* a known call to function f, which has no code yet: its jump at off in
-   the code, patched when f is compiled (M6) */
-void jit_pending(Jit *j, size_t off, uint32_t f, int call);
 /* the label of the instruction at pc, for a jump */
 AsmLabel *jit_label(Jit *j, uint32_t pc);
 /* a fatal error at the instruction being emitted, out of line: the label to
@@ -117,7 +110,7 @@ void jit_fill(Jit *j, int kind, int fill, uint32_t n, int32_t d, int32_t a, int3
 /* an instruction tier 1 does not compile: the function stays interpreted */
 void jit_unsupported(Jit *j);
 /* code shared by the functions' code, placed in the region's top (item 24) */
-const void *jit_place_shared(JitProgram *jit, const uint8_t *code, size_t n);
+const void *jit_place_shared(VM *vm, JitProgram *jit, const uint8_t *code, size_t n);
 /* where the code is entered from outside at pc (tier 2: a landing that
    loads the homes; tier 1: the instruction's label) */
 AsmLabel *jit_landing(Jit *j, uint32_t pc);
@@ -128,6 +121,12 @@ Site *jit_site(Jit *j, int kind, uint32_t pc);
 /* the primitives' helpers are given where in the code their operands are,
    not their address: a unit loaded may move the code (jit.c, jit_grow) */
 int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at);
+int jit_h_prim_many(VM *vm, int prim, int32_t d, uint32_t at);   /* ... of a worker among several (reg_prim_many), as the next two */
+int jit_h_prim_call(VM *vm, int prim);
+int jit_stops(VM *vm);
+int jit_h_primpush_many(VM *vm, int prim, uint32_t at);
+int jit_h_primpush_goes(VM *vm, int prim, uint32_t at, const void *landing);
+int jit_h_parks(VM *vm, int prim, uint32_t at, const void *landing);
 int jit_prim_double(int32_t p, int k);   /* whether the code in line of p takes argument k, or gives its result (k < 0), as a double (emit.c) */
 Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n);
 void jit_h_setenv(VM *vm, int32_t c, int32_t e, int32_t v);
@@ -137,13 +136,13 @@ Value jit_h_select(VM *vm, int32_t r);
 int jit_h_return(VM *vm, uint64_t value);
 const void *jit_h_barrier(VM *vm, const Value *regs);
 int jit_h_enter_interp(VM *vm);
+int jit_h_switched(VM *vm);
 void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b);
 void jit_h_fatal_at(VM *vm, uint32_t k, int64_t value);
 MsHelper jit_libm_of(int32_t prim);   /* emit.c: the C library's function a primitive on reals is, or NULL */
 void jit_h_grow(VM *vm, const Value *at);
 void jit_h_push_handler(VM *vm, int32_t pc, const void *native);
 const void *jit_h_raise(VM *vm, int32_t s);
-const void *jit_h_loop(VM *vm);
 /* what jit_h_interrupt answers beside a handler's native code or NULL:
    the code goes on, or leaves for the debug loop at the instruction */
 #define JIT_LEAVE ((const void *)1)

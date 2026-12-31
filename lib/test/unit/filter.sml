@@ -80,7 +80,7 @@ struct
 
   datatype mcont = KNot | KAnd of filter | KOr of filter
 
-  fun matches f info =
+  fun matches f (info : {path : string, tags : string list}) =
     let
       fun eval (All, ks) = apply (true, ks)
         | eval (Substr p, ks) = apply (String.isSubstring p (#path info), ks)

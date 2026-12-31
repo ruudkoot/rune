@@ -8,7 +8,7 @@
      Gauss-Newton trust region for bound-constrained nonlinear least squares),
    - Nelder-Mead simplex search (`nelderMead`, `e04cb`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04jd`/`e04je` BOBYQA, `e04ff`/`e04fg`
    DFO-LS, `e04cb` Nelder-Mead); Powell `NEWUOA`, `BOBYQA`, `COBYLA`;

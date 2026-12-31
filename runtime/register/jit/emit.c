@@ -8,12 +8,20 @@
    before any call into C; a run is counted where it begins (compile.c). */
 #include "compile.h"
 #include "register/jit_emit.h"
+#include "fiber.h"
 
 #include <math.h>
 
 #define M (&j->m)
 #define A (&j->m.a)
-#define OFF(field) ((int32_t)offsetof(VM, field))
+
+/* --jit-stats: one more of what (JitCount) counted by the worker that runs
+   the code, r a scratch register of the emitter's */
+static void tally(Jit *j, int what, int r) {
+    if (!j->jit->stats) return;
+    as_ld64(A, r, VMR, OFF(jit_own.counts));
+    as_add_mi(A, r, 8 * what, 1);
+}
 
 void emit_HALT(Jit *j, uint32_t pc) {
     (void)pc;
@@ -39,25 +47,25 @@ void emit_CONST(Jit *j, uint32_t pc, int32_t a, int32_t b) {
         return;
     }
 #endif
-    as_ld64(A, R_S0, VMR, OFF(prog.consts));
+    as_ld64(A, R_S0, VMR, OFF(view.consts));
     ms_load_nth(M, a, R_S0, (uint32_t)b);
 }
 void emit_UNIT(Jit *j, uint32_t pc, int32_t a) { (void)pc; ms_set(M, a, T_UNIT, 0); }
 void emit_CON0(Jit *j, uint32_t pc, int32_t a, int32_t b) { (void)pc; ms_set(M, a, T_CON0, b); }
 void emit_GLOBAL(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
-    as_ld64(A, R_S0, VMR, OFF(global_set));
+    as_ld64(A, R_S0, VMR, OFF(view.global_set));
     as_cmp8_mi(A, R_S0, b, 0);
     as_jcc(A, CC_E, jit_fatal(j, FATAL_GLOBAL_UNSET, b, 0, 0));
-    as_ld64(A, R_S0, VMR, OFF(globals));
+    as_ld64(A, R_S0, VMR, OFF(view.globals));
     ms_load_nth(M, a, R_S0, (uint32_t)b);
 }
 void emit_SETGLOBAL(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
     ms_need_word(M, b);
-    as_ld64(A, R_S0, VMR, OFF(globals));
+    as_ld64(A, R_S0, VMR, OFF(view.globals));
     ms_store_nth(M, R_S0, (uint32_t)a, b);
-    as_ld64(A, R_S0, VMR, OFF(global_set));
+    as_ld64(A, R_S0, VMR, OFF(view.global_set));
     as_st8i(A, R_S0, a, 1);
 }
 /* rax := the frame's closure, or the fatal error: the header's word, a
@@ -129,6 +137,11 @@ static int bool_for_branch_only(Jit *j, int32_t d) {
     if (taken < j->from || taken >= j->to) return 0;
     uint64_t after = j->live_in[taken - j->from] | (fall < j->to ? j->live_in[fall - j->from] : 0);
     return !((after >> d) & 1);
+}
+/* Whether nothing reads d after the instruction (tier 2, where what is live
+   is known) */
+static int dead_after(const Jit *j, int32_t d) {
+    return j->live_in && d >= 0 && d < 64 && j->next < j->to && !((j->live_in[j->next - j->from] >> d) & 1);
 }
 /* A comparison of two immediates of one tag into d, the bool in the flags
    for a branch fused onto it (M7): where the section vouches for both
@@ -256,10 +269,7 @@ static int div_const(Jit *j, int32_t p, int32_t d, int32_t x, int32_t y, AsmLabe
             done = div_plan(&pl, op, sign, c, num64 ? 64 : DIV_PAYLOAD_BITS);
             break;
         }
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)(done ? &j->jit->div_const : &j->jit->div_var));
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, done ? JIT_DIV_CONST : JIT_DIV_VAR, R_S0);
     if (!done) return 0;
     if (num64) ms_one_num64(M, x, tag, slow);
     else { ms_one_imm(M, x, tag, slow); ms_untag(M, R_S0, tag); }
@@ -301,10 +311,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         return;
     }
     AsmLabel done, heap; as_label_init(&done); as_label_init(&heap);
-    if (poly && j->jit->prim_calls) {   /* --jit-stats: poly_eq's calls from code */
-        as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_calls);
-        as_add_mi(A, R_S2, 0, 1);
-    }
+    if (poly) tally(j, JIT_EQ_CALLS, R_S2);
     ms_two_words(M, x, y, poly ? &heap : slow);
     as_cmp_rr(A, R_S0, R_S1);
     set_bool(j, d, CC_E);
@@ -331,10 +338,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_bool_flags(M, R_S0);
         as_jmp(A, &done);
         as_bind(A, &walk);
-        if (j->jit->prim_calls) {   /* --jit-stats: and those walked in C */
-            as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_walked);
-            as_add_mi(A, R_S2, 0, 1);
-        }
+        tally(j, JIT_EQ_WALKED, R_S2);
         ms_sync(M, j->next, 0);
         ms_slot_addr(M, ms_arg(M, 1), x);
         ms_slot_addr(M, ms_arg(M, 2), y);
@@ -482,8 +486,8 @@ int jit_prim_double(int32_t p, int k) {
     }
 }
 static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t n) {
-    if (n == 0 || n > 3) return 0;
-    int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x;
+    if (n == 0 || n > 4) return 0;
+    int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x, w = n > 3 ? read_i32(L + 12) : x;
     switch (p) {
     case PRIM_poly_eq: case PRIM_imm_eq: case PRIM_string_order: case PRIM_string_eq: case PRIM_ref_new:
     case PRIM_ptr_eq: case PRIM_string_lt: case PRIM_string_le: case PRIM_string_gt: case PRIM_string_ge:
@@ -530,7 +534,12 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_real_atan: case PRIM_real_sinh: case PRIM_real_cosh: case PRIM_real_tanh:
     case PRIM_real_atan2: case PRIM_real_pow:
     case PRIM_thunk_make: case PRIM_thunk_selector:
+    case PRIM_atomic_get: case PRIM_atomic_set: case PRIM_atomic_exchange: case PRIM_atomic_ticket: case PRIM_atomic_swap:
+    case PRIM_atomic_add: case PRIM_atomic_array_get: case PRIM_atomic_array_set: case PRIM_atomic_array_exchange:
+    case PRIM_atomic_array_ticket: case PRIM_atomic_array_swap: case PRIM_rt_interrupt_mask:
         break;
+    /* the value of a ticket is the ticket's word: no slow path */
+    case PRIM_ticket_value: ms_move(M, d, x); return 1;
     default:
         return 0;
     }
@@ -953,6 +962,81 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         ms_set_element(M, R_S0, R_S1, z);
         ms_set(M, d, T_UNIT, 0);
         break;
+    /* Cells that fibers share (Atomic; the concurrent-runtime roadmap's
+       D49; fastprim.h): a ref's field and an array's element, each read or
+       written in one step (masm.h, ms_exchange_field), a store through the
+       barrier before it. The slow path, which does the primitive again from
+       its start, is taken before the step alone. */
+    case PRIM_atomic_get: case PRIM_atomic_ticket: ms_load_obj(M, R_S0, x, K_REF, slow); ms_load_field(M, d, R_S0, 0); break;
+    case PRIM_atomic_set: case PRIM_atomic_exchange:
+        ms_need_word(M, y);
+        ms_load_obj(M, R_S0, x, K_REF, slow);
+        ms_need_unmarked(M, slow);
+        ms_exchange_field(M, R_S0, R_S0, y);
+        if (p == PRIM_atomic_set) ms_set(M, d, T_UNIT, 0); else ms_set_bits(M, d, R_S2);
+        break;
+    case PRIM_atomic_swap:
+        ms_need_word(M, y); ms_need_word(M, z);
+        ms_load_obj(M, R_S1, x, K_REF, slow);
+        ms_need_unmarked(M, slow);
+        ms_swap_field(M, R_S1, R_S1, y, z);
+        set_bool(j, d, CC_E);
+        break;
+    case PRIM_atomic_add:
+        ms_need_word(M, y);
+        ms_load_obj(M, R_S1, x, K_REF, slow);
+        ms_load_bits(M, R_S3, y);
+        if (!ms_imm_trusted(M, y, T_INT)) { as_test_ri(A, R_S3, 1); as_jcc(A, CC_E, slow); }
+        ms_add_field(M, R_S1, R_S3, R_S0, R_S2, slow);
+        ms_set_bits(M, d, R_S0);
+        break;
+    case PRIM_atomic_array_get: case PRIM_atomic_array_ticket:
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        element(j);
+        ms_load_field(M, d, R_S0, 0);
+        break;
+    case PRIM_atomic_array_set: case PRIM_atomic_array_exchange:
+        ms_need_word(M, z);
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        ms_need_unmarked(M, slow);
+        ms_element_address(M, R_S1, R_S0, R_S1);
+        ms_exchange_field(M, R_S0, R_S1, z);
+        if (p == PRIM_atomic_array_set) ms_set(M, d, T_UNIT, 0); else ms_set_bits(M, d, R_S2);
+        break;
+    case PRIM_atomic_array_swap:
+        ms_need_word(M, z); ms_need_word(M, w);
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        ms_need_unmarked(M, slow);
+        ms_element_address(M, R_S1, R_S0, R_S1);
+        ms_swap_field(M, R_S0, R_S1, z, w);
+        set_bool(j, d, CC_E);
+        break;
+    /* the interrupt's mask, where no interrupt and no limit's exception
+       waits (fastprim.h), nor, among several workers, the end of a turn that
+       was put off until the mask goes: whatever is to be done as it goes is
+       in one of these two words */
+    case PRIM_rt_interrupt_mask:
+        ms_check_tag(M, x, T_CON0, slow);
+        if (M->shares) {   /* the user's is the first worker's, till that gives it to whoever asked for it */
+            as_ld64(A, R_S0, VMR, OFF(shared));
+            as_ld64(A, R_S0, R_S0, (int32_t)offsetof(VMShared, workers));
+            as_cmp32_mi(A, R_S0, OFF(interrupt), 0);
+            as_jcc(A, CC_NE, slow);
+        }
+        as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+        as_jcc(A, CC_NE, slow);
+        ms_load_payload(M, R_S1, x);
+        as_ld64(A, R_S2, VMR, OFF(fiber));
+        as_cmp32_mi(A, R_S2, FIBER_OFF(pending), 0);
+        as_jcc(A, CC_NE, slow);
+        if (dead_after(j, d)) { as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1); break; }
+        as_ld32(A, R_S0, R_S2, FIBER_OFF(interrupt_mask));   /* 0 or 1, the bool's own payload */
+        as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1);
+        ms_set_reg(M, d, T_CON0, R_S0);
+        break;
     /* The arrays of bytes and of reals (heap-layout M8): an element is a
        byte, or the double itself, which goes to a home and comes from one
        with no word between. */
@@ -1006,6 +1090,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_word_lt: case PRIM_word_le: case PRIM_word_gt: case PRIM_word_ge:
     case PRIM_real_lt: case PRIM_real_le: case PRIM_real_gt: case PRIM_real_ge: case PRIM_real_eq:
     case PRIM_char_lt: case PRIM_char_le: case PRIM_char_gt: case PRIM_char_ge:
+    case PRIM_atomic_swap: case PRIM_atomic_array_swap:
         j->flags_for = d;
         M->slow[which]->c = 1;
         break;
@@ -1023,14 +1108,14 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     (void)pc;
     if (prim_inline(j, a, b, L, n)) return;
     AsmLabel raised, hand, done; as_label_init(&raised); as_label_init(&hand); as_label_init(&done);
-    if (j->jit->prim_calls) {   /* --jit-stats: the count of calls of this primitive */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->prim_calls[a]);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PRIMS + a, R_S0);
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));   /* before anything is pushed */
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
-    ms_call(M, (MsHelper)prim_table[a]);
+    if (M->shares && !reg_prim_alone(a)) {   /* of a worker among several, with what it needs (many_loop.c) */
+        as_mov_ri(A, ms_arg(M, 1), a);
+        ms_call(M, (MsHelper)jit_h_prim_call);
+    } else ms_call(M, (MsHelper)prim_table[a]);
     as_cmp_ri(A, R_S0, 1);
     as_jcc(A, CC_E, &raised);
     ms_reload(M);
@@ -1113,7 +1198,7 @@ void emit_CON(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
    which is the command line's, set before any code is made: compiled in
    there alone (native-frames.md, M2) */
 static void checked_tag(Jit *j, int32_t t, int what) {
-    if (!j->vm->checked) return;
+    if (!j->vm->shared->checked) return;
     ms_load_contag(M, R_S1, R_S0);
     as_cmp_ri(A, R_S1, t);
     /* the message names the tag found, which is in rcx */
@@ -1136,7 +1221,8 @@ void emit_NEWEXN(Jit *j, uint32_t pc, int32_t a, int32_t b) {
 }
 void emit_BUILTINEXN(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
-    as_ld64(A, R_S0, VMR, OFF(builtin_exns) + 8 * b);
+    as_ld64(A, R_S0, VMR, OFF(shared));
+    as_ld64(A, R_S0, R_S0, SHARED_OFF(builtin_exns) + 8 * b);
     ms_set_reg(M, a, T_PTR, R_S0);
 }
 void emit_MKEXN(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
@@ -1354,10 +1440,23 @@ void emit_FIELD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, int32_t d)
 #define HEADER_AT(above, k) ((int32_t)sizeof(Value) * ((int32_t)(above) - (k)))
 
 static void fill_unit(Jit *j, int base_reg, uint32_t fill_from, uint32_t nlocals);
+/* a known call to a function f that has no code as this one is compiled:
+   where the table of calls says (M6) -- its code, once it has some, or the
+   stub that hands the frame to the interpreter, whose registers are the
+   stack's clean part's, values every one (for a callee without an arity in
+   the section the caller filled them: make_registers). The table in r, and
+   the callee's word where the stub wants it (ms_emit_call_interp); the
+   entry's offset in the table. The code stays as it is when f is compiled:
+   nothing published is written (CallInfo). */
+static int32_t table_entry(Jit *j, int r, uint32_t f) {
+    as_ld64(A, r, VMR, OFF(view.jit_calls));
+    as_mov_ri(A, R_S6, 2 * (int64_t)f + 1);
+    return (int32_t)((size_t)f * sizeof(CallInfo) + offsetof(CallInfo, entry));
+}
 /* into the callee whose frame is on top and whose registers r14 now
    names: its code where it has some, else the interpreter, the VM made
    exact for it */
-static void to_callee(Jit *j, uint32_t f, const Function *fn) {
+static void to_callee(Jit *j, uint32_t f) {
     /* straight into the callee's code where it has some (M7): a call to
        this very function to its entry's label, another's by a jump to
        its address, which makes this function go when that one is
@@ -1373,23 +1472,14 @@ static void to_callee(Jit *j, uint32_t f, const Function *fn) {
        address as the frame's word (native-frames.md, M7): a jump there
        pushes the word first */
     if (j->callret) as_push_ret(A, BASER, HEADER_AT(0, 1));
-    /* else a jump to where the table of calls says (M6), out of line --
-       its code, once it has some, or the stub that hands the frame to the
-       interpreter, whose registers are the stack's clean part's, values
-       every one (for a callee without an arity in the section the caller
-       filled them: make_registers) -- which becomes a jump into its code
-       when it is compiled (patch_pending) */
-    (void)fn;
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_jmp_site(A, &s->here), f, 0);
+    int32_t at = table_entry(j, R_S0, f);
+    as_jmp_m(A, R_S0, at);
 }
 /* The same for a known call under --jit-returns=call (M7): a `call` into
    the callee's entry for calls, which stores the return address as the
    frame's return word -- its register entry's where the arguments are in
-   registers (reg) -- or into the slow path of the table of calls, whose
-   entries do so too */
+   registers (reg) -- or through the table of calls, whose entries do so
+   too */
 static void call_callee(Jit *j, uint32_t f, int reg) {
     if (f == j->f) { as_call_ret(A, reg ? &j->reg_call_entry : &j->call_entry); return; }
     const CodeObject *co = &j->jit->codes[f];
@@ -1398,10 +1488,9 @@ static void call_callee(Jit *j, uint32_t f, int reg) {
         as_call_ret_to(A, co->code + (reg ? co->reg_call : 0));
         return;
     }
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_call_site(A, &s->here), f, 1);
+    int32_t at = table_entry(j, R_S0, f);
+    as_ld64(A, R_S0, R_S0, at);
+    as_call_ret_r(A, R_S0);
 }
 /* room on the stack for need values above the frame's base, in the
    stack's clean part (VM.stack_clean, M6), or the slow path that claims
@@ -1560,7 +1649,7 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     else as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)(j->m.nlocals + MS_HEADER));
     ms_role(M, MR_JUMP);
     if (j->callret) call_callee(j, (uint32_t)a, ph != NULL);
-    else if (!ph) to_callee(j, (uint32_t)a, fn);
+    else if (!ph) to_callee(j, (uint32_t)a);
     else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
     else {
         jit_depend(j->jit, (uint32_t)a, j->f);
@@ -1643,7 +1732,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
         as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
     }
     ms_role(M, MR_JUMP);
-    to_callee(j, (uint32_t)a, fn);
+    to_callee(j, (uint32_t)a);
     ms_role(M, MR_BODY);
 }
 /* ---- calls through a closure, in line (M7) ---- */
@@ -1675,6 +1764,23 @@ static void called(Jit *j, uint32_t pc) {
     ms_reload_clobbered(M, pc);   /* written back at the instruction's start (M9) */
     as_pop(A, R_S6); as_pop(A, R_S2); as_pop(A, R_S1);
 }
+/* obj := the suspension in register a, one whose code ENTER may run as it
+   is: unevaluated, in one comparison of its header, or a selector, out of
+   line (compile.c, SLOW_ENTER). Of anything else -- one under evaluation,
+   lazy ML's that a fiber holds, a value -- the interpreter's ENTER says
+   what it is to do (runtime/fiber.c, vm_enter_slow), and the code leaves
+   for it. The label is where it asks again: of several workers, another
+   may have changed what it is. */
+static AsmLabel *suspension_to_enter(Jit *j, int32_t a, int obj) {
+    Slow *s = ms_slow(M, SLOW_ENTER, j->next);
+    if (!s) return NULL;
+    s->a = obj;
+    ms_load_bits(M, obj, a);
+    ms_jump_if_immediate(M, obj, &s->here);
+    ms_unless_unentered(M, obj, &s->here);
+    as_bind(A, &s->back);
+    return &s->here;
+}
 /* obj := the closure in register a; r11 := the index of its function,
    checked; rcx := that Function */
 /* obj := the closure in register a; r11 := the word of its function
@@ -1684,7 +1790,11 @@ static void called(Jit *j, uint32_t pc) {
    roadmap's D8); rcx := the table of calls (CallInfo, M6), read from the
    VM, which a unit loaded grows and may move */
 static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *general, uint32_t n) {
-    ms_load_obj(M, obj, a, kind, jit_fatal(j, kind == K_THUNK ? FATAL_ENTER : FATAL_CALL, 0, 0, 0));
+    if (kind == K_THUNK) {
+        /* (its evaluator's name in field 0 is no function's index) */
+        AsmLabel *again = suspension_to_enter(j, a, obj);
+        if (M->shares) general = again;
+    } else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
     /* D15 C: a closure of another arity than the call gives, or a partial
        application, is the interpreter's general path's (SLOW_APPLY,
        reg_apply). A call of one argument tests no parameters (item 24):
@@ -1704,12 +1814,12 @@ static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *gen
         as_neg(A, R_S6);
         as_sub_ri(A, R_S6, 2);
     }
-    as_ld32(A, R_S3, VMR, OFF(prog.nfuncs));
+    as_ld32(A, R_S3, VMR, OFF(view.nfuncs));
     as_lea(A, R_S3, R_S3, R_S3, 1, 1);   /* the word of the number of functions */
     as_cmp_rr(A, R_S6, R_S3);
     /* unsigned: negative too, the general path's for a call of one */
     as_jcc(A, CC_AE, general && n == 1 ? general : jit_fatal(j, FATAL_FUNCTION, 0, 0, 0));
-    as_ld64(A, R_S1, VMR, OFF(jit_calls));
+    as_ld64(A, R_S1, VMR, OFF(view.jit_calls));
 }
 /* the callee's entry from the table (rcx) by its function's word (r11) */
 #if JIT_TARGET   /* (a VM with no JIT -- a 32-bit one -- has a smaller CallInfo and no code that reads it) */
@@ -1739,7 +1849,7 @@ static void room_dynamic(Jit *j, int which, uint32_t above) {
    arity in the section), its number in r11 */
 static void callee_nlocals(Jit *j) {
     as_mul_ri(A, R_S3, R_S6, (int32_t)sizeof(Function));
-    as_add_rm(A, R_S3, VMR, OFF(prog.funcs));
+    as_add_rm(A, R_S3, VMR, OFF(view.funcs));
     as_ld32(A, R_S3, R_S3, (int32_t)offsetof(Function, nlocals));
 }
 /* unit into the callee's registers at r9 (its nlocals in r8, its index in
@@ -1799,16 +1909,10 @@ static void fill_unit_dynamic(Jit *j) {
    to C as before. Under --jit-returns=call (whose landing follows its call), for
    a program without every arity in the section, and with
    RUNE_JIT_APPLY_FAST=0 (the measurement before), none. */
-static int apply_fast_on(Jit *j) {
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("RUNE_JIT_APPLY_FAST"); on = !(e && *e == '0'); }
-    return on && !j->callret && j->jit->all_meta;
-}
-/* jit_apply_fast_counts[k] += 1, where RUNE_APPLY_STATS asks (r scratch) */
-static void apply_counted(Jit *j, int k, int r) {
-    if (!reg_apply_stats) return;
-    as_mov_ri(A, r, (int64_t)(intptr_t)&jit_apply_fast_counts[k]);
-    as_add_mi(A, r, 0, 1);
+static int apply_fast_on(Jit *j) { return j->jit->apply_fast && !j->callret && j->jit->all_meta; }
+/* VM.apply.fast[k] += 1, where RUNE_APPLY_STATS asks */
+static void apply_counted(const VM *vm, Asm *a, int k) {
+    if (vm->apply.stats) as_add_mi(a, VMR, (int32_t)(OFF(apply.fast) + 8 * k), 1);
 }
 /* the word of the function of the closure in rdx into r11, checked as
    closure_function checks it (r8 clobbered); rcx := the table of calls.
@@ -1818,11 +1922,11 @@ static void function_word(Jit *j) {
     ms_load_field_bits(M, R_S6, R_S2, 0);
     as_neg(A, R_S6);
     as_sub_ri(A, R_S6, 2);
-    as_ld32(A, R_S3, VMR, OFF(prog.nfuncs));
+    as_ld32(A, R_S3, VMR, OFF(view.nfuncs));
     as_lea(A, R_S3, R_S3, R_S3, 1, 1);
     as_cmp_rr(A, R_S6, R_S3);
     as_jcc(A, CC_AE, jit_fatal(j, FATAL_FUNCTION, 0, 0, 0));
-    as_ld64(A, R_S1, VMR, OFF(jit_calls));
+    as_ld64(A, R_S1, VMR, OFF(view.jit_calls));
 }
 /* the partial application in rax made for the closure in rdx (of r8
    parameters) given the n arguments; to `fail` where the nursery has no
@@ -1899,7 +2003,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     as_jmp(A, general);
     /* a partial application made: the call's value */
     as_bind(A, &make);
-    apply_counted(j, 0, R_S6);
+    apply_counted(j->vm, A, 0);
     make_pap(j, n, args, general);
     ms_count(M, 1);   /* the RESULT the interpreter runs after the general path's value, which the landing passes over */
     as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);   /* as the landing finds a callee's base */
@@ -1911,7 +2015,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     as_cmp_ri(A, R_S3, (int32_t)n);
     as_jcc(A, CC_A, &more);
     as_jcc(A, CC_NE, general);
-    apply_counted(j, 1, R_S3);
+    apply_counted(j->vm, A, 1);
     ms_load_field_bits(M, R_S2, R_S2, 1);
     function_word(j);
     ms_role(M, MR_ROOM);
@@ -1931,7 +2035,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     /* a partial application given fewer than it wants: another, of what it
        holds and the arguments, the call's value */
     as_bind(A, &more);
-    apply_counted(j, 5, R_S6);
+    apply_counted(j->vm, A, 5);
     more_pap(j, n, args, general);
     ms_count(M, 1);
     as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);
@@ -1940,7 +2044,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     if (stub != UINT32_MAX) {
         const Function *fn = &j->vm->prog.funcs[stub];
         as_bind(A, &over);
-        apply_counted(j, 3, R_S3);
+        apply_counted(j->vm, A, 3);
         ms_role(M, MR_ROOM);
         room(j, above + fn->nlocals + fn->maxstack);
         ms_role(M, MR_ARGS);
@@ -1950,7 +2054,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
         call_header(j, -1, fn->reads_closure, after, R_S3);
         as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
@@ -1973,7 +2077,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_jmp(A, general);
     /* a partial application made: the frame's value, returned */
     as_bind(A, &make);
-    apply_counted(j, 0, R_S6);
+    apply_counted(j->vm, A, 0);
     make_pap(j, n, args, general);
     ms_count(M, 1);   /* the RET of <apply return>, which the general path enters with it */
     ms_role(M, MR_RET);
@@ -1987,7 +2091,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_cmp_ri(A, R_S3, (int32_t)n);
     as_jcc(A, CC_A, &more);
     as_jcc(A, CC_NE, general);
-    apply_counted(j, 2, R_S3);
+    apply_counted(j->vm, A, 2);
     ms_role(M, MR_ARGS);
     if (n == 1) ms_store_nth(M, BASER, nl, args[0]);
     ms_load_field_bits(M, R_S2, R_S2, 1);
@@ -2015,7 +2119,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_jmp_r(A, R_S5);
     /* a partial application given fewer than it wants: another, returned */
     as_bind(A, &more);
-    apply_counted(j, 5, R_S6);
+    apply_counted(j->vm, A, 5);
     more_pap(j, n, args, general);
     ms_count(M, 1);
     ms_role(M, MR_RET);
@@ -2027,7 +2131,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         uint32_t need = nl + n + 1;
         if (fn->nlocals + fn->maxstack > need) need = fn->nlocals + fn->maxstack;
         as_bind(A, &over);
-        apply_counted(j, 4, R_S3);
+        apply_counted(j->vm, A, 4);
         ms_role(M, MR_ARGS);
         ms_store_nth(M, BASER, nl + n, a);
         /* the room by the grow that makes the call again (grow_slow), as
@@ -2043,7 +2147,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         ms_role(M, MR_FRAME);
         if (fn->reads_closure) as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
@@ -2073,11 +2177,6 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
    short goes to the general path, which claims it. */
 #define APPLY_ARG(i) ((int32_t)(OFF(apply_args) + sizeof(Value) * (i)))
 enum { REC_AFTER = 0, REC_BACK = 4, REC_ABOVE = 8 };
-static void shared_counted(Asm *a, int k, int r) {
-    if (!reg_apply_stats) return;
-    as_mov_ri(a, r, (int64_t)(intptr_t)&jit_apply_fast_counts[k]);
-    as_add_mi(a, r, 0, 1);
-}
 /* rd := the address of the record's (r8) entry at k */
 static void shared_rec(Masm *m, int rd, int k) {
     as_ld32s(&m->a, rd, R_S3, k);
@@ -2091,7 +2190,7 @@ static void shared_function_word(Masm *m, int rd, int c, int tmp, AsmLabel *bad)
     as_neg(&m->a, rd);
     as_sub_ri(&m->a, rd, 2);
     if (!bad) return;
-    as_ld32(&m->a, tmp, VMR, OFF(prog.nfuncs));
+    as_ld32(&m->a, tmp, VMR, OFF(view.nfuncs));
     as_lea(&m->a, tmp, tmp, tmp, 1, 1);
     as_cmp_rr(&m->a, rd, tmp);
     as_jcc(&m->a, CC_AE, bad);
@@ -2100,7 +2199,7 @@ static void shared_function_word(Masm *m, int rd, int c, int tmp, AsmLabel *bad)
    clobbered), past the call's frame (r9 := REC_ABOVE's bytes) or at a
    tail call's base, else to back */
 static void shared_room(Masm *m, int tail, AsmLabel *back) {
-    as_ld64(&m->a, R_S0, VMR, OFF(jit_calls));
+    as_ld64(&m->a, R_S0, VMR, OFF(view.jit_calls));
     as_ld64x(&m->a, R_S0, R_S0, R_S6, 8, (int32_t)offsetof(CallInfo, need) - 8);
     if (!tail) as_ld32s(&m->a, R_S1, R_S3, REC_ABOVE);
     ms_room_shared(m, R_S0, tail ? -1 : R_S1, back);
@@ -2128,7 +2227,7 @@ static void shared_value(Masm *m, int tail) {
 /* r11 the function's word: into its code, or the interpreter's stub, which
    reads r11 (ms_emit_call_interp) */
 static void shared_enter(Masm *m) {
-    as_ld64(&m->a, R_S3, VMR, OFF(jit_calls));
+    as_ld64(&m->a, R_S3, VMR, OFF(view.jit_calls));
     as_ld64x(&m->a, R_S0, R_S3, R_S6, 8, (int32_t)offsetof(CallInfo, entry) - 8);
     as_jmp_r(&m->a, R_S0);
 }
@@ -2150,7 +2249,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
     as_jmp_r(a, R_S6);
     /* a closure of more parameters: a partial application made, the call's value */
     as_bind(a, &make);
-    shared_counted(a, 0, R_S6);
+    apply_counted(vm, a, 0);
     ms_alloc(m, K_CLOSURE, 0, n + 2, &fail);   /* rax */
     as_sub_ri(a, R_S1, (int32_t)n);
     ms_set_kind_contag(m, R_S0, K_CLOSURE, R_S1);   /* what it still wants */
@@ -2171,7 +2270,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
     as_cmp_ri(a, R_S1, (int32_t)n);
     as_jcc(a, CC_A, &more);
     as_jcc(a, CC_NE, &back);
-    shared_counted(a, tail ? 2 : 1, R_S1);
+    apply_counted(vm, a, tail ? 2 : 1);
     ms_load_field_bits(m, R_S1, R_S2, 1);   /* the closure it holds, of more than one parameter */
     shared_function_word(m, R_S6, R_S1, R_S0, &back);
     shared_room(m, tail, &back);
@@ -2195,7 +2294,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
        holds and the arguments, the call's value; the homes free once it is
        made (r9 one) */
     as_bind(a, &more);
-    shared_counted(a, 5, R_S6);
+    apply_counted(vm, a, 5);
     ms_load_len(m, R_S6, R_S2);
     as_add_ri(a, R_S6, (int32_t)n);   /* its fields */
     as_mov_rr(a, R_S1, R_S6);
@@ -2223,7 +2322,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
        closure and the arguments */
     if (stub != UINT32_MAX) {
         as_bind(a, &over);
-        shared_counted(a, tail ? 4 : 3, R_S1);
+        apply_counted(vm, a, tail ? 4 : 3);
         as_mov_ri(a, R_S6, 2 * (int64_t)stub + 1);
         shared_room(m, tail, &back);
         shared_frame(m, tail);
@@ -2249,7 +2348,7 @@ static const void *apply_shared(Jit *j, uint32_t n, int tail) {
     m.win = j->m.win; m.nfields = UINT32_MAX;   /* (Windows's convention as the function's) */
     m.alloc_reg = 1;   /* as every function's code keeps it (compile.c) */
     emit_apply_shared(j->vm, &m, n, tail);
-    const void *at = m.a.failed ? NULL : jit_place_shared(jit, m.a.buf, m.a.n);
+    const void *at = m.a.failed ? NULL : jit_place_shared(j->vm, jit, m.a.buf, m.a.n);
     as_free(&m.a);
     jit->apply_shared[tail][n] = at;
     return at;
@@ -2281,8 +2380,7 @@ static void apply_hand(Jit *j, uint32_t n, const int32_t *args, AsmLabel *odd, A
    argument, and until then keeps what it found in rax, rcx, rdx, r8 and
    r11 alone: every other general register may be a home (asm.h), and a
    slow path writes the homes back. After it they are free. ENTER is the
-   same call of a suspension, of kind K_THUNK, which is a loop where its
-   code has said BLACKHOLE. */
+   same call of a suspension, of kind K_THUNK. */
 static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_t *args, int kind) {
     AsmLabel *general = NULL, *gen_c = NULL;
     AsmLabel odd; as_label_init(&odd);
@@ -2308,17 +2406,15 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     if (grow < 0) { as_label_free(&after); as_label_free(&odd); return; }
     ms_role(M, MR_CLOS);
     closure_function(j, a, R_S2, kind, general, n);
-    if (kind == K_THUNK) {
-        /* a loop: Loop raised, out of line (compile.c, SLOW_LOOP) */
-        Slow *s = ms_slow(M, SLOW_LOOP, j->next);
-        if (!s) { as_label_free(&after); return; }
-        ms_load_contag(M, R_S3, R_S2);
-        as_cmp_ri(A, R_S3, THUNK_BLACKHOLE);
-        as_jcc(A, CC_E, &s->here);
-    }
     called(j, pc);
     ms_role(M, MR_ROOM);
     room_dynamic(j, grow, j->m.nlocals + MS_HEADER);
+    if (kind == K_THUNK && M->shares) {
+        /* the claim, after all that may have the instruction begin again
+           (compile.c, SLOW_CLAIM, for a selector, and where another was first) */
+        Slow *c = ms_slow(M, SLOW_CLAIM, j->next);
+        if (c) { c->a = R_S2; ms_claim(M, R_S2, R_S3, &c->here); as_bind(A, &c->back); }
+    }
     ms_role(M, MR_ARGS);
     /* the callee's registers above the frame and the header: register 0
        from register b (the last home read), the rest as the stack's clean
@@ -2386,7 +2482,7 @@ void emit_FORCE(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     if (s) {
         s->a = b;
         s->b = !j->vm->prog.reruns;
-        ms_load_contag(M, R_S1, R_S0);
+        ms_load_state(M, R_S1, R_S0);
         as_cmp_ri(A, R_S1, THUNK_SELECTOR);
         as_jcc(A, CC_AE, &s->here);
         as_jmp(A, &enter);
@@ -2426,30 +2522,94 @@ static void suspension_or_ind(Jit *j, int what) {
     as_label_free(&ok);
 }
 /* BLACKHOLE and UPDATE: a write of the suspension's header, and UPDATE's
-   of its first field through the barrier; while the low-pause collector's
-   cycle marks, the whole in C (compile.c, SLOW_THUNK), which shades what
-   the suspension let go */
+   of its first field through the barrier. Where the program has spawned a
+   fiber (vm.h, THUNKS_OWNED) BLACKHOLE writes whose the suspension is too,
+   and UPDATE looks whether anyone waits, both out of line here (compile.c,
+   SLOW_OWNED); while the low-pause collector's cycle marks, and where
+   someone waits, the whole in C (SLOW_THUNK), which shades what the
+   suspension let go.
+     Of several workers the first is in line, for suspensions have owners there
+   from the beginning: BLACKHOLE of a suspension of the nursery, and UPDATE of
+   one that nobody waits for (runtime/fiber.c, Suspensions among several
+   workers). One comparison asks whether it is of the nursery and whether
+   nothing else is to be done (View.young_thunks), and what is of the nursery has
+   no barrier. Out of line, an old one's captures are logged and its value
+   goes through the barrier (SLOW_OLD). C has the rest: a log that is full, one
+   that somebody waits for, and all of both where suspensions run again, which take the lock.
+     It is asked as the code runs: a worker goes on in code that was made
+   before a unit brought the first that runs again. */
+static AsmLabel *owned_thunk(Jit *j, int32_t a) {
+    int c = M->nslow;
+    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
+    if (!s) return NULL;
+    s->a = a;
+    Slow *o = ms_slow(M, SLOW_OWNED, j->next);
+    if (!o) return NULL;
+    o->a = a;
+    o->b = c;
+    ms_need_plain_thunks(M, &o->here);
+    if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
+    return &s->back;
+}
+/* Of several workers: the slow path of a suspension that is not of the
+   nursery (SLOW_OLD), and that of C's behind it, its number the first's b.
+   What one of the nursery lets go is not logged, as gc_shade_old logs nothing for an
+   object there: a cycle begins with an empty nursery, so that whatever is in it was
+   made since, and is no part of the snapshot that the log is kept for. Nor
+   has its UPDATE a barrier: a minor collection scans what it finds of the nursery whole. */
+static Slow *unless_young_thunk(Jit *j, int32_t a) {
+    int c = M->nslow;
+    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
+    if (!s) return NULL;
+    s->a = a;
+    Slow *o = ms_slow(M, SLOW_OLD, j->next);
+    if (!o) return NULL;
+    o->a = a;
+    o->b = c;
+    ms_need_young_thunk(M, R_S0, R_S1, &o->here);
+    return o;
+}
 void emit_BLACKHOLE(Jit *j, uint32_t pc) {
     (void)pc;
     suspension(j, FATAL_BLACKHOLE);
-    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
-    if (!s) return;
-    s->a = -1;
-    ms_need_unmarked(M, &s->here);
+    tally(j, JIT_THUNKS, R_S1);
+    if (M->shares) {
+        Slow *o = unless_young_thunk(j, -1);
+        if (!o) return;
+        as_bind(A, &o->back);
+        ms_own_claimed(M, R_S0, R_S1);
+        as_bind(A, &M->slow[o->b]->back);
+        return;
+    }
+    AsmLabel *done = owned_thunk(j, -1);
+    if (!done) return;
     ms_blackhole(M, R_S0);
-    as_bind(A, &s->back);
+    as_bind(A, done);
 }
 void emit_UPDATE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     ms_need_word(M, a);
     suspension_or_ind(j, FATAL_UPDATE);
-    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
-    if (!s) return;
-    s->a = a;
-    ms_need_unmarked(M, &s->here);
+    tally(j, JIT_THUNKS, R_S1);
+    if (M->shares) {
+        int imm, v = ms_word_in(M, a, R_S2, &imm);
+        Slow *o = unless_young_thunk(j, a);
+        if (!o) return;
+        o->c = v;
+        o->d = imm;
+        AsmLabel *c = &M->slow[o->b]->here;
+        ms_settles(M, R_S0, c);
+        ms_store_field_reg(M, R_S0, 0, v);   /* (over the evaluator's name) */
+        ms_set_kind(M, R_S0, K_IND, R_S1);
+        as_bind(A, &o->back);
+        as_bind(A, &M->slow[o->b]->back);
+        return;
+    }
+    AsmLabel *done = owned_thunk(j, a);
+    if (!done) return;
     ms_set_kind(M, R_S0, K_IND, R_S1);
     ms_set_field(M, R_S0, 0, a);
-    as_bind(A, &s->back);
+    as_bind(A, done);
 }
 static void tail_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_t *args) {
     Slow *g = ms_slow(M, SLOW_APPLY, j->next);
@@ -2513,7 +2673,7 @@ void emit_RESULT(Jit *j, uint32_t pc, int32_t a) {
 /* RET (M6): the value's word into R_S0 and on where the frame's return
    word says (native-frames.md, M4), with nothing tested: the landing of
    the caller's compiled call (call_landing), which takes the value, puts
-   r14 back and lowers the watermark, or VM.ret_tramp for any other caller
+   r14 back and lowers the watermark, or VMShared.ret_tramp for any other caller
    and for the top level (jit_h_return). */
 void emit_RET(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
@@ -2543,19 +2703,226 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     if (b < 1 || b >= VM_RETS) { jit_unsupported(j); return; }
     ms_load_value(M, a, VMR, OFF(rets) + (int32_t)(sizeof(Value) * (uint32_t)b));
 }
+/* A switch of fibers in line (docs/plans/concurrent-runtime, D7): what
+   fiber_yield and fiber_wait_park of runtime/fiber.c do, for the case that
+   needs nothing of C. It is in two parts, so that a primitive that
+   waits has only its own question to write:
+
+     switch_begin    the homes written back, and the running fiber in FIBER_ME
+                     and the shared part of the VM in FIBER_ALL. Nothing else
+                     is done, so that the emitter may ask between the two what
+                     its primitive asks first (a value kept for the fiber, whether
+                     a wait is its present one), with R_S0, R_S2 and R_S3 for
+                     scratch and the frame's registers where they were, and
+                     leave for the helper or for the primitive's own end.
+     switch_to_next  the switch itself, which does not come back: to `none`
+                     where no other fiber is ready, and to `slow`, with nothing
+                     done, where the turns until the scheduler looks at what
+                     is over outside the program are over (VM.turns), one
+                     of the two has to be told of a mode, a limit or an
+                     interrupt, or the next of what it waited for
+                     (Fiber.again), or the one that leaves is not on
+                     the list of those that ran.
+
+   One that parks (park 1) is then FIBER_PARKED, its stack ending where the
+   value goes that makes it ready again, which who gives it puts there
+   (fiber_wait_unpark); one that yields is behind those that are ready, its
+   unit in place. Nothing of the frame is in a register then, and the frame that
+   runs is another's: compiled code goes on at the landing that fiber left
+   with (Fiber.at), the count and the allocation pointer staying in their
+   registers, or, where it left without one, the driver does.
+
+   A program whose suspensions run again (Program's reruns, lazy ML's) takes
+   the helper's way always (emit_PRIMPUSH).
+
+   None of it asks whether the worker is in a foreign callback, where both
+   refuse: a callback's bytecode is interpreted to its end
+   (vm_callback_loop), so that no compiled code runs in one. */
+enum { FIBER_ME = R_S1, FIBER_ALL = R_S6 };
+_Static_assert(offsetof(Fiber, pending) % 4 == 0 && offsetof(Fiber, again) == offsetof(Fiber, pending) + 2, "one comparison of 32 bits asks after both");
+#define FIBER(field) ((int32_t)offsetof(Fiber, field))
+#define SCHED(field) ((int32_t)offsetof(VMShared, sched.field))
+/* a field of the VM's put into a fiber's struct, and one of a fiber's into
+   the VM (FIBER_RUNNING), each in its size, as fiber_save and fiber_load
+   move them */
+static void field_saved(Jit *j, int fiber, int32_t to, size_t kept, int32_t from, size_t had) {
+    if (had == 8) as_ld64(A, R_S0, VMR, from); else as_ld32(A, R_S0, VMR, from);
+    if (kept == 8) as_st64(A, fiber, to, R_S0); else if (kept == 4) as_st32(A, fiber, to, R_S0); else as_st8(A, fiber, to, R_S0);
+}
+static void field_loaded(Jit *j, int fiber, int32_t from, size_t kept, int32_t to, size_t has) {
+    if (kept == 8) as_ld64(A, R_S0, fiber, from); else if (kept == 4) as_ld32(A, R_S0, fiber, from); else as_ld8(A, R_S0, fiber, from);
+    if (has == 8) as_st64(A, VMR, to, R_S0); else as_st32(A, VMR, to, R_S0);
+}
+/* those that say where the frame is, which compiled code knows and a landing
+   does not read; those of native code alone; and what is the same of every
+   fiber that ran or is ready */
+static int not_moved(int32_t vm_field) {
+    return vm_field == OFF(fp) || vm_field == OFF(sp) || vm_field == OFF(func) || vm_field == OFF(pc)
+        || vm_field == OFF(raw) || vm_field == OFF(frames_active);
+}
+static void switch_begin(Jit *j) {
+    ms_writeback(M, M->cur_pc);
+    as_ld64(A, FIBER_ME, VMR, OFF(fiber));
+    as_ld64(A, FIBER_ALL, VMR, OFF(shared));
+}
+static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
+    const int me = FIBER_ME, next = R_S2, shared = FIBER_ALL;
+    AsmLabel away, seen;
+    as_label_init(&away); as_label_init(&seen);
+    as_cmp32_mi(A, me, FIBER(pending), 0);   /* (an interrupt that ends the wait before it begins) */
+    as_jcc(A, CC_NE, slow);
+    as_cmp_mi(A, VMR, OFF(turns), 1);   /* (asked before the next is, so that one that yields alone looks too) */
+    as_jcc(A, CC_LE, slow);
+    as_ld64(A, next, shared, SCHED(head));
+    as_test_rr(A, next, next);
+    as_jcc(A, CC_E, none);
+    as_cmp8_mi(A, me, FIBER(touched), 0);
+    as_jcc(A, CC_E, slow);
+    as_ld8(A, R_S3, next, FIBER(rounding));
+    as_ld32(A, R_S0, VMR, OFF(rounding));
+    as_cmp_rr(A, R_S0, R_S3);
+    as_jcc(A, CC_NE, slow);
+    as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+    as_jcc(A, CC_NE, slow);
+    as_cmp32_mi(A, next, FIBER(pending), 0);   /* (and Fiber.again) */
+    as_jcc(A, CC_NE, slow);
+    as_add_mi(A, VMR, OFF(turns), -1);   /* (here and not above, since C counts it too: the looks fall where they do on every engine) */
+    /* the context of the one that leaves, whole before anything makes it
+       runnable */
+    as_st8(A, me, FIBER(rounding), R_S3);
+#define X(type, kept, name) if (!not_moved(OFF(name))) field_saved(j, me, FIBER(name), sizeof(kept), OFF(name), sizeof(type));
+    FIBER_RUNNING(X)
+#undef X
+    ms_base_index(M, R_S0, 0);
+    as_st32(A, me, FIBER(fp), R_S0);
+    if (!park) ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
+    as_add_ri(A, R_S0, (int32_t)M->nlocals + !park);   /* (a park's value is put there by who gives it) */
+    as_st32(A, me, FIBER(sp), R_S0);
+    as_st32i(A, me, FIBER(func), (int32_t)j->f);
+    as_st32i(A, me, FIBER(pc), (int32_t)j->next);
+    as_lea_label(A, R_S0, jit_landing(j, j->next));
+    as_st64(A, me, FIBER(at), R_S0);
+    /* the queue: the first of it taken, and one that yields put behind it */
+    if (!park) {
+        as_ld64(A, R_S0, shared, SCHED(tail));
+        as_st64i(A, me, FIBER(queue), 0);
+        as_st64(A, R_S0, FIBER(queue), me);
+        as_st64(A, shared, SCHED(tail), me);
+        as_st8i(A, me, FIBER(state), FIBER_YIELDS);
+    } else as_st8i(A, me, FIBER(state), FIBER_PARKED);
+    as_ld64(A, R_S3, next, FIBER(queue));
+    as_st64(A, shared, SCHED(head), R_S3);
+    if (park) {
+        AsmLabel more; as_label_init(&more);
+        as_add_mi(A, shared, SCHED(nready), -1);
+        as_test_rr(A, R_S3, R_S3);
+        as_jcc(A, CC_NE, &more);
+        as_st64(A, shared, SCHED(tail), R_S3);
+        as_bind(A, &more);
+        as_label_free(&more);
+    }
+    as_add_mi(A, shared, SCHED(n.switches), 1);
+    /* the other's context, the VM's */
+    as_st8i(A, next, FIBER(state), FIBER_RUNS);
+    as_st64(A, VMR, OFF(fiber), next);
+#define X(type, kept, name) if (!not_moved(OFF(name))) field_loaded(j, next, FIBER(name), sizeof(kept), OFF(name), sizeof(type));
+    FIBER_RUNNING(X)
+#undef X
+    if (j->vm->shared->slice) {   /* its slice begins (fiber_slice), the count exact where a PRIMPUSH ends its run */
+        as_ld64(A, R_S0, shared, (int32_t)offsetof(VMShared, slice));
+        as_add_rr(A, R_S0, COUNTR);
+        as_st64(A, VMR, OFF(slice_end), R_S0);
+    }
+    as_ld64(A, R_S0, next, FIBER(seen));
+    as_test_rr(A, R_S0, R_S0);
+    as_jcc(A, CC_NE, &seen);
+    as_lea(A, R_S0, shared, -1, 1, SCHED(unseen));
+    as_bind(A, &seen);
+    as_st64(A, VMR, OFF(seen), R_S0);
+    as_st64i(A, VMR, OFF(top_frame), 0);
+    as_st64i(A, VMR, OFF(verify_frame), 0);
+    as_ld64(A, R_S3, VMR, OFF(stack));
+    as_ld32(A, R_S0, next, FIBER(fp));
+    as_lea(A, BASER, R_S3, R_S0, sizeof(Value), 0);
+    as_ld64(A, R_S0, VMR, OFF(stack_clean));
+    as_lea(A, R_S0, R_S3, R_S0, sizeof(Value), -(int32_t)(ROOM_SLACK * sizeof(Value)));
+    as_xchg_mr(A, VMR, OFF(stack_room), R_S0);   /* (a fence: an interrupt's handler makes it 0, vm_clean_stack) */
+    as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+    as_jcc(A, CC_NE, &away);
+    as_ld64(A, R_S0, next, FIBER(at));
+    as_test_rr(A, R_S0, R_S0);
+    as_jcc(A, CC_E, &away);
+    as_jmp_r(A, R_S0);
+    /* the driver's to go on with */
+    as_bind(A, &away);
+    field_loaded(j, next, FIBER(fp), 4, OFF(fp), 8);
+    field_loaded(j, next, FIBER(sp), 4, OFF(sp), 8);
+    field_loaded(j, next, FIBER(func), 4, OFF(func), 4);
+    field_loaded(j, next, FIBER(pc), 4, OFF(pc), 4);
+    ms_store_counts(M);
+    ms_call(M, (MsHelper)jit_h_switched);
+    ms_handback_rax(M);
+    as_label_free(&away); as_label_free(&seen);
+}
+/* fiber_yield: done, at done, where no other fiber is ready */
+static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
+    AsmLabel alone; as_label_init(&alone);
+    switch_begin(j);
+    switch_to_next(j, 0, &alone, slow);
+    as_bind(A, &alone);
+    as_add_mi(A, VMR, OFF(turns), -1);
+    ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
+    as_jmp(A, done);
+    as_label_free(&alone);
+}
+/* fiber_wait_park (w, e): the helper's where the wait in register w is not
+   the running fiber's present one, which it refuses, where its value was
+   given already, or where no fiber is ready and the program is at its end.
+   (A wait is a pointer, and a fiber that has none has unit there.) */
+static void wait_park_in_line(Jit *j, int32_t w, AsmLabel *slow) {
+    switch_begin(j);
+    as_ld64(A, R_S0, BASER, (int32_t)sizeof(Value) * w);
+    as_cmp_rm(A, R_S0, FIBER_ME, FIBER(wait));
+    as_jcc(A, CC_NE, slow);
+    as_cmp8_mi(A, FIBER_ME, FIBER(permit), 0);
+    as_jcc(A, CC_NE, slow);
+    switch_to_next(j, 1, slow, slow);
+}
 void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
     (void)pc; (void)n;
-    AsmLabel done; as_label_init(&done);
+    AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
+    int in_line = !M->shares         /* (there the queues are scheduler.h's) */
+        && !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
+        && !j->vm->shared->native_code   /* (and native code's have a raw area each, which a switch in line does not move) */
+        && !j->vm->events;               /* (and C says what happens: --events) */
+    if (in_line && a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
+    else if (in_line && a == PRIM_fiber_wait_park) wait_park_in_line(j, read_i32(L), &slow);
+    as_bind(A, &slow);
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
-    ms_call(M, (MsHelper)jit_h_primpush);
+    int goes = M->shares && !j->vm->shared->native_code;
+    if (goes) as_lea_label(A, ms_arg(M, 3), jit_landing(j, j->next));
+    ms_call(M, goes ? (a == PRIM_fiber_wait_park ? (MsHelper)jit_h_parks : (MsHelper)jit_h_primpush_goes) : M->shares ? (MsHelper)jit_h_primpush_many : (MsHelper)jit_h_primpush);
     as_test_rr(A, R_S0, R_S0);
-    as_jcc(A, CC_E, &done);
-    ms_handback_rax(M);   /* the frame a handler's, or another world's (Runtime.restore) */
-    as_bind(A, &done);
+    as_jcc(A, CC_E, &back);
+    if (goes) {   /* another fiber's compiled code, or a handler's: on there as the driver would (ms_emit_enter), and not by way of it */
+        AsmLabel hand; as_label_init(&hand);
+        as_cmp_ri(A, R_S0, RUN_NATIVE);
+        as_jcc(A, CC_NE, &hand);
+        ms_reload_frame(M);
+        as_ld64(A, COUNTR, VMR, OFF(instructions));
+        as_ld64(A, R_GO, VMR, OFF(jit_own.at));
+        as_ld64(A, R_S0, VMR, OFF(ret_value));
+        as_jmp_r(A, R_GO);
+        as_bind(A, &hand);
+        as_label_free(&hand);
+    }
+    ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */
+    as_bind(A, &back);
     ms_reload(M);
-    as_label_free(&done);
+    as_bind(A, &done);
+    as_label_free(&done); as_label_free(&slow); as_label_free(&back);
 }
 /* PUSHHANDLER in line where the table has room (M5): the handler written
    as vm_push_handler writes it -- its pc, the VM's stack pointer (the
@@ -2563,10 +2930,7 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
    else the helper, which grows the table */
 void emit_PUSHHANDLER(Jit *j, uint32_t pc, int32_t a) {
     AsmLabel full, pushed; as_label_init(&full); as_label_init(&pushed);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->pushes);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PUSHES, R_S0);
     as_ld64(A, R_S0, VMR, OFF(hp));
     as_cmp_rm(A, R_S0, VMR, OFF(handlers_cap));
     as_jcc(A, CC_AE, &full);
@@ -2603,8 +2967,9 @@ void emit_CATCH(Jit *j, uint32_t pc, int32_t a) {
     ms_copy(M, a, (int32_t)j->m.nlocals);
 }
 /* RAISE: in line where nothing but the unwinding is to be done (M5) --
-   no debugger watching raises, a handler there, not the REPL's (whose
-   raise records the frames it leaves: vm_raise), and its code compiled --
+   no debugger watching raises, no fibers in a program with suspensions
+   (whose they are the helper looks up), a handler there, not the REPL's
+   (whose raise records the frames it leaves: vm_raise), and its code compiled --
    as vm_raise unwinds: the handler popped, its frame the VM's (the
    watermark lowered to it), the exception pushed at its stack pointer,
    and on into its code, which loads the homes it needs from their slots
@@ -2613,10 +2978,7 @@ void emit_CATCH(Jit *j, uint32_t pc, int32_t a) {
 void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     AsmLabel hand; as_label_init(&hand);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->raises);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_RAISES, R_S0);
     /* the homes written back first: a raw one's word may be a box, whose
        helper clobbers rax */
     if (j->m.has_handlers) ms_writeback(M, M->cur_pc);
@@ -2624,12 +2986,18 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     {
         AsmLabel slow, nodbg;
         as_label_init(&slow); as_label_init(&nodbg);
-        as_ld64(A, R_S1, VMR, OFF(dbg));
+        as_ld64(A, R_S1, VMR, OFF(view.dbg));
         as_test_rr(A, R_S1, R_S1);
         as_jcc(A, CC_E, &nodbg);
         as_cmp32_mi(A, R_S1, (int32_t)offsetof(Debugger, raise_mode), 0);
         as_jcc(A, CC_NE, &slow);
         as_bind(A, &nodbg);
+        if (j->vm->prog.suspends) {
+            /* a program of several fibers: the suspensions whose code the
+               raise leaves are to be let go (runtime/fiber.c, vm_thunks_left) */
+            as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED);
+            as_jcc(A, CC_AE, &slow);
+        }
         as_ld64(A, R_S1, VMR, OFF(hp));
         as_test_rr(A, R_S1, R_S1);
         as_jcc(A, CC_E, &slow);                       /* uncaught */

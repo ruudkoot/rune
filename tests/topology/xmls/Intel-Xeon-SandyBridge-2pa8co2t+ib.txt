@@ -1,0 +1,104 @@
+#= levels pu=32 core+l1d+l1i+l2=16 l3+node+package=2 machine=1
+#hwloc lstopo
+#: threads 0-31
+#: core 0,16 1,17 2,18 3,19 4,20 5,21 6,22 7,23 8,24 9,25 10,26 11,27 12,28 13,29 14,30 15,31
+#: l1d 0,16 1,17 2,18 3,19 4,20 5,21 6,22 7,23 8,24 9,25 10,26 11,27 12,28 13,29 14,30 15,31
+#: l1i 0,16 1,17 2,18 3,19 4,20 5,21 6,22 7,23 8,24 9,25 10,26 11,27 12,28 13,29 14,30 15,31
+#: l2 0,16 1,17 2,18 3,19 4,20 5,21 6,22 7,23 8,24 9,25 10,26 11,27 12,28 13,29 14,30 15,31
+#: l3 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+#: package 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+#: node 0: 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+#: node 1: 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+sys/devices/system/cpu/online	0-31
+sys/devices/system/node/online	0-1
+sys/devices/system/cpu/cpu{0,16}/topology/core_cpus_list	0,16
+sys/devices/system/cpu/cpu{1,17}/topology/core_cpus_list	1,17
+sys/devices/system/cpu/cpu{2,18}/topology/core_cpus_list	2,18
+sys/devices/system/cpu/cpu{3,19}/topology/core_cpus_list	3,19
+sys/devices/system/cpu/cpu{4,20}/topology/core_cpus_list	4,20
+sys/devices/system/cpu/cpu{5,21}/topology/core_cpus_list	5,21
+sys/devices/system/cpu/cpu{6,22}/topology/core_cpus_list	6,22
+sys/devices/system/cpu/cpu{7,23}/topology/core_cpus_list	7,23
+sys/devices/system/cpu/cpu{8,24}/topology/core_cpus_list	8,24
+sys/devices/system/cpu/cpu{9,25}/topology/core_cpus_list	9,25
+sys/devices/system/cpu/cpu{10,26}/topology/core_cpus_list	10,26
+sys/devices/system/cpu/cpu{11,27}/topology/core_cpus_list	11,27
+sys/devices/system/cpu/cpu{12,28}/topology/core_cpus_list	12,28
+sys/devices/system/cpu/cpu{13,29}/topology/core_cpus_list	13,29
+sys/devices/system/cpu/cpu{14,30}/topology/core_cpus_list	14,30
+sys/devices/system/cpu/cpu{15,31}/topology/core_cpus_list	15,31
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30}/topology/package_cpus_list	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+sys/devices/system/cpu/cpu{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31}/topology/package_cpus_list	1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+sys/devices/system/cpu/cpu{0-31}/cache/index*	0,1,2,3
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30}/cache/index3/shared_cpu_list	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+sys/devices/system/cpu/cpu{0,16}/cache/index2/shared_cpu_list	0,16
+sys/devices/system/cpu/cpu{0,16}/cache/index0/shared_cpu_list	0,16
+sys/devices/system/cpu/cpu{0,16}/cache/index1/shared_cpu_list	0,16
+sys/devices/system/cpu/cpu{2,18}/cache/index2/shared_cpu_list	2,18
+sys/devices/system/cpu/cpu{2,18}/cache/index0/shared_cpu_list	2,18
+sys/devices/system/cpu/cpu{2,18}/cache/index1/shared_cpu_list	2,18
+sys/devices/system/cpu/cpu{4,20}/cache/index2/shared_cpu_list	4,20
+sys/devices/system/cpu/cpu{4,20}/cache/index0/shared_cpu_list	4,20
+sys/devices/system/cpu/cpu{4,20}/cache/index1/shared_cpu_list	4,20
+sys/devices/system/cpu/cpu{6,22}/cache/index2/shared_cpu_list	6,22
+sys/devices/system/cpu/cpu{6,22}/cache/index0/shared_cpu_list	6,22
+sys/devices/system/cpu/cpu{6,22}/cache/index1/shared_cpu_list	6,22
+sys/devices/system/cpu/cpu{8,24}/cache/index2/shared_cpu_list	8,24
+sys/devices/system/cpu/cpu{8,24}/cache/index0/shared_cpu_list	8,24
+sys/devices/system/cpu/cpu{8,24}/cache/index1/shared_cpu_list	8,24
+sys/devices/system/cpu/cpu{10,26}/cache/index2/shared_cpu_list	10,26
+sys/devices/system/cpu/cpu{10,26}/cache/index0/shared_cpu_list	10,26
+sys/devices/system/cpu/cpu{10,26}/cache/index1/shared_cpu_list	10,26
+sys/devices/system/cpu/cpu{12,28}/cache/index2/shared_cpu_list	12,28
+sys/devices/system/cpu/cpu{12,28}/cache/index0/shared_cpu_list	12,28
+sys/devices/system/cpu/cpu{12,28}/cache/index1/shared_cpu_list	12,28
+sys/devices/system/cpu/cpu{14,30}/cache/index2/shared_cpu_list	14,30
+sys/devices/system/cpu/cpu{14,30}/cache/index0/shared_cpu_list	14,30
+sys/devices/system/cpu/cpu{14,30}/cache/index1/shared_cpu_list	14,30
+sys/devices/system/cpu/cpu{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31}/cache/index3/shared_cpu_list	1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+sys/devices/system/cpu/cpu{1,17}/cache/index2/shared_cpu_list	1,17
+sys/devices/system/cpu/cpu{1,17}/cache/index0/shared_cpu_list	1,17
+sys/devices/system/cpu/cpu{1,17}/cache/index1/shared_cpu_list	1,17
+sys/devices/system/cpu/cpu{3,19}/cache/index2/shared_cpu_list	3,19
+sys/devices/system/cpu/cpu{3,19}/cache/index0/shared_cpu_list	3,19
+sys/devices/system/cpu/cpu{3,19}/cache/index1/shared_cpu_list	3,19
+sys/devices/system/cpu/cpu{5,21}/cache/index2/shared_cpu_list	5,21
+sys/devices/system/cpu/cpu{5,21}/cache/index0/shared_cpu_list	5,21
+sys/devices/system/cpu/cpu{5,21}/cache/index1/shared_cpu_list	5,21
+sys/devices/system/cpu/cpu{7,23}/cache/index2/shared_cpu_list	7,23
+sys/devices/system/cpu/cpu{7,23}/cache/index0/shared_cpu_list	7,23
+sys/devices/system/cpu/cpu{7,23}/cache/index1/shared_cpu_list	7,23
+sys/devices/system/cpu/cpu{9,25}/cache/index2/shared_cpu_list	9,25
+sys/devices/system/cpu/cpu{9,25}/cache/index0/shared_cpu_list	9,25
+sys/devices/system/cpu/cpu{9,25}/cache/index1/shared_cpu_list	9,25
+sys/devices/system/cpu/cpu{11,27}/cache/index2/shared_cpu_list	11,27
+sys/devices/system/cpu/cpu{11,27}/cache/index0/shared_cpu_list	11,27
+sys/devices/system/cpu/cpu{11,27}/cache/index1/shared_cpu_list	11,27
+sys/devices/system/cpu/cpu{13,29}/cache/index2/shared_cpu_list	13,29
+sys/devices/system/cpu/cpu{13,29}/cache/index0/shared_cpu_list	13,29
+sys/devices/system/cpu/cpu{13,29}/cache/index1/shared_cpu_list	13,29
+sys/devices/system/cpu/cpu{15,31}/cache/index2/shared_cpu_list	15,31
+sys/devices/system/cpu/cpu{15,31}/cache/index0/shared_cpu_list	15,31
+sys/devices/system/cpu/cpu{15,31}/cache/index1/shared_cpu_list	15,31
+sys/devices/system/cpu/cpu{0-31}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0-31}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0-31}/cache/index3/size	20480K
+sys/devices/system/cpu/cpu{0-31}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-31}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-31}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-31}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0-31}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-31}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-31}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-31}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-31}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-31}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-31}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-31}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-31}/cache/index1/coherency_line_size	64
+sys/devices/system/node/node0/cpulist	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+sys/devices/system/node/node0/meminfo	MemTotal: 8109648 kB
+sys/devices/system/node/node0/distance	10 20
+sys/devices/system/node/node1/cpulist	1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31
+sys/devices/system/node/node1/meminfo	MemTotal: 8233788 kB
+sys/devices/system/node/node1/distance	20 10

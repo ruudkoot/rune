@@ -13,6 +13,8 @@
 #           need them (`make check-hosts`)
 #   check   the SML test runners and independent Python oracles/peers
 #   asan    make vm-asan
+#   tsan    make vm-tsan: clang with its ThreadSanitizer, which no other
+#           target asks for; not part of all, as the next two are not
 #   sys     POSIX headers of the VM's system layer (runtime/sys/sys_posix.c)
 #   matrix  fetching and building the host compilers (scripts/fetch-hosts.sh)
 #   perf    optional profiling tools
@@ -33,7 +35,7 @@
 #   rune-only = vm rune check asan sys perf native terminal
 #   The build tool and the compiler use the release, then Poly/ML, then MLton.
 #   mlton stays in hosts and all; it is the last of those three.
-#   all = everything but windows
+#   all = everything but tsan, windows and portability
 # Tools every target needs (sh, make, awk, ...) are checked with any scope.
 # Exit status: 0 when everything required by the scopes is present, else 1.
 # Optional tools only produce warnings. With --quiet only problems are printed.
@@ -55,7 +57,7 @@ for s in $scopes; do
     rune-only) expanded="$expanded vm rune check asan sys perf native terminal" ;;
     build) expanded="$expanded vm rune" ;;
     hosts) expanded="$expanded rune mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit" ;;
-    vm|rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit|check|asan|sys|matrix|perf|native|terminal|windows|portability) expanded="$expanded $s" ;;
+    vm|rune|mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit|check|asan|tsan|sys|matrix|perf|native|terminal|windows|portability) expanded="$expanded $s" ;;
     *) echo "doctor: unknown scope '$s'" >&2; exit 2 ;;
   esac
 done
@@ -67,6 +69,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/rune-doctor.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 CC=${CC:-cc}
+TSAN_CC=${TSAN_CC:-clang}
 MAKE_CMD=${MAKE:-make}
 # The host SML systems: those of scripts/fetch-hosts.sh, never the machine's.
 hosts=${RUNE_HOSTS:-$HOME/.local/rune-hosts}
@@ -106,6 +109,8 @@ pkg() {
     pacman:python3) echo python ;;        brew:python3) echo python ;;
     pacman:cxx) echo base-devel ;;        brew:cxx) echo gcc ;;
     apt:asan) echo libasan8 libubsan1 ;;  dnf:asan) echo libasan libubsan ;;
+    apt:tsan) echo clang ;;               dnf:tsan) echo clang compiler-rt ;;
+    pacman:tsan) echo clang compiler-rt ;;  brew:tsan) echo llvm ;;
     apt:gmp) echo libgmp-dev ;;           dnf:gmp) echo gmp-devel ;;
     pacman:gmp) echo gmp ;;               brew:gmp) echo gmp ;;
     apt:m32) echo gcc-multilib ;;         dnf:m32) echo glibc-devel.i686 libgcc.i686 ;;
@@ -232,6 +237,16 @@ if in_scope asan; then
   cp "$tmp/c99.c" "$tmp/asan.c"
   if cc_probe asan -std=c99 -fsanitize=address,undefined; then ok asan "-fsanitize=address,undefined works"
   else bad asan "$CC -fsanitize=address,undefined fails: $(head -1 "$tmp/asan.log")" asan
+  fi
+fi
+
+# clang's ThreadSanitizer, which needs its runtime library beside it and maps
+# terabytes of address space when a program starts
+if in_scope tsan; then
+  section "ThreadSanitizer (bin/runevm-tsan)"
+  echo 'int main(void) { return 0; }' > "$tmp/tsan.c"
+  if (CC=$TSAN_CC; cc_probe tsan -std=c17 -fsanitize=thread -pthread); then ok tsan "$TSAN_CC -fsanitize=thread works"
+  else bad tsan "$TSAN_CC -fsanitize=thread fails: $(head -1 "$tmp/tsan.log")" tsan
   fi
 fi
 

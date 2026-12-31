@@ -141,6 +141,13 @@ val fork : unit -> pid option
 The child has a copy of everything the parent had: its memory, its open
 descriptors and its current directory.
 
+> **Implementation** `Posix.Process.fork/one-fiber`. Of a program with
+> several fibers ([`Fiber`](../str/Fiber.md)) the child has the one that called [`fork`](#val-fork), as
+> the child of a process with several threads has one. To the child the
+> others have ended: an `unpark` of one of their waits is `false`, and a
+> lock that one of them held stays held, so that a child does best to run
+> another program. It ends when its fiber does, as by [`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit).
+
 **Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if no process can be made.
 
 > **Implementation** `Posix.Process.fork/a-second-vm-where-there-is-none`.
@@ -350,6 +357,9 @@ val wait : unit -> pid * exit_status
 
 `wait ()` waits for any child to end and is its number and how it ended.
 
+A command that another fiber runs meanwhile is a child as well
+([`OS.Process.system`](../sig/OS_PROCESS.md#val-system)).
+
 **Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the process has no child.
 
 <details><summary>Tests (3)</summary>
@@ -455,6 +465,11 @@ val alarm : Time.time -> Time.time
 
 `alarm t` asks for [`Posix.Signal.alrm`](../sig/POSIX_SIGNAL.md#val-alrm) in `t`, and is the time left of the alarm that was set before.
 
+In a program that catches the user's interrupt
+([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)) and has spawned a fiber ([`Fiber`](../str/Fiber.md)) the alarm
+is no signal: it raises [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) in the fiber that asked for
+it, whether that runs then or waits.
+
 > **Reading** `Posix.Process.alarm/zero-cancels`. A time of zero asks for no
 > alarm, as POSIX has it, so it cancels the outstanding one and still
 > reports the time that was left of it.
@@ -494,6 +509,9 @@ val sleep : Time.time -> Time.time
 ```
 
 `sleep t` waits for the time `t` and is the time left of it.
+
+It is the fiber that waits ([`Fiber`](../str/Fiber.md)), and the others of the program run
+meanwhile.
 
 > **Reading** `Posix.Process.sleep/time-left`. The page does not say what the
 > result is; it is POSIX's "time left", which is zero when the wait ran

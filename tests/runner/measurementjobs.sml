@@ -8,5 +8,10 @@ struct
   val tree=Test.describe "measurement"
     [Test.tag "measurement-runs" (command "benchmark-fresh" ["benchmarks","time","--profile","smoke","--filter","=tak","--configs","rune","--samples","2"] true),
      Test.tag "measurement-runs" (command "benchmark-repeated" ["benchmarks","time","--profile","smoke","--filter","=tak","--configs","rune","--samples","2","--mode","repeated","--repetitions","3"] true),
-     Test.tag "check" (Test.tag "quick" (Test.tag "component:perf" (command "mmu-oracles" ["mmu","--self-test"] false)))]
+     Test.tag "measurement-runs" (command "ceiling" ["ceiling","--programs","life-large","--copies","1,2","--rounds","1"] true),
+     Test.tag "check" (Test.tag "quick" (Test.tag "component:perf" (command "mmu-oracles" ["mmu","--self-test"] false))),
+     (* the standing gate (docs/performance.md): what it makes of planted faults, and this tree against itself *)
+     Test.tag "check" (Test.tag "quick" (Test.tag "component:perf" (command "standing-gate-verdicts" ["standing-gate","--self-test"] false))),
+     Test.tag "check" (Test.tag "component:perf" (command "standing-gate" ["standing-gate",".","--runs","0","--filter","=tak","--engines","interpreter,tier1,tier2"] false)),
+     Test.tag "check" (Test.tag "component:perf" (command "operations" ["operations","--runs","0","--engines","interpreter,tier2"] false))]
 end

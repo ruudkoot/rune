@@ -489,6 +489,16 @@ one of them is ever on the stack: the trace of an uncaught exception shows
 one `<toplevel>` frame, at the declaration that raised it, as the program
 compiled whole does.
 
+The last of a program is always the library's `epilogue.sml`, which does what is
+to be done at its end ([runtime.md](runtime.md)): the actions of
+`OS.Process.atExit`, the output that streams still hold, and the wait for what
+files were given. rscheme, rlisp and rprolog have that unit with the rest of the
+library in their support layers, compiled before anything that they compile,
+and link it behind that all the same: `MidSupport.linkProgram` puts it last
+wherever it stands among the units, and a base image (`RLB1`), which has a
+support layer linked already, is made without it (`MidSupport.parted`) and has
+it back as the last of the units linked to it (`MidSupport.ending`).
+
 **The interfaces** (the linting roadmap's D15 and M9). A unit's register
 code says what it expects of the units before it (`Code.expects`, which
 `Regs` gathers): for each function of another unit it calls, how many
@@ -1505,7 +1515,8 @@ entries in a read-only layer stop the compile naming the layer. At `-o`,
 reachable WAM-lite units are joined deterministically into one `Wam.program`
 and lowered through `WamToMid` and `MidPipeline`, behind a content-hashed link
 memo keyed by `codeConfiguration` (which adds the ISA fingerprint, target,
-`-O` level, `occurs_check`, and `support.abi` digest) and the joined WAM hash.
+`-O` level, `occurs_check`, and `support.abi` digest) and each unit's interface,
+sources and WAM hash.
 `--whole` bypasses all stores and snapshots as the reference; `--verify-store`
 recompiles every unit and link fresh and enforces byte-for-byte equality with
 stored entries.

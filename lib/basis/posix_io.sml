@@ -12,6 +12,9 @@ struct
     val pipe' = _prim "posix_pipe" : unit -> int list
     val read' = _prim "posix_read" : int * int -> string
     val write' = _prim "posix_write" : int * string -> int
+    val tryRead' = _prim "posix_try_read" : int * int -> string
+    val tryWrite' = _prim "posix_try_write" : int * string -> int
+    val poll' = _prim "os_poll" : int list * int list * int -> int list
     val lseek' = _prim "posix_lseek" : int * int * int -> int
     val fsync' = _prim "posix_fsync" : int -> int
     val fcntl' = _prim "posix_fcntl" : int * int * int -> int
@@ -39,12 +42,38 @@ struct
     fun readText (fd, n) = if n < 0 then raise Size else read (fd, n)
     fun readVec (fd, n) = Word8Vector.fromString (readText (fd, n))
     fun writeVec (fd, slice) = check (write' (fd, Word8Vector.toString (Word8VectorSlice.vector slice)))
-    fun readArr (fd, slice) =
-      let
-        val got = read (fd, Word8ArraySlice.length slice)
-        val (a, i, _) = Word8ArraySlice.base slice
+    fun into (slice, got) =
+      let val (a, i, _) = Word8ArraySlice.base slice
       in Word8Array.copyVec {src = Word8Vector.fromString got, dst = a, di = i}; size got end
+    fun readArr (fd, slice) = into (slice, read (fd, Word8ArraySlice.length slice))
     fun writeArr (fd, slice) = check (write' (fd, Word8Vector.toString (Word8ArraySlice.vector slice)))
+
+    (* The entries of the readers and writers below that do not wait, whatever
+       the mode of the descriptor, which is left as it is. A writer has them
+       where the system can tell that there is room. *)
+    val again = named "EAGAIN"
+    fun poll (fd, what, time) = case poll' ([fd], [what], time) of [] => raise RuneError.lastError () | e => e <> [0]
+    fun tryRead fd n =
+      if n < 0 then raise Size
+      else case tryRead' (fd, n) of
+             "" => if n = 0 orelse errno' () = 0 then SOME "" else if errno' () = again then NONE else raise RuneError.lastError ()
+           | got => SOME got
+    fun tryWrite fd s =
+      case tryWrite' (fd, s) of
+        ~1 => if errno' () = again then NONE else raise RuneError.lastError ()
+      | k => SOME k
+    fun canInput fd () = poll (fd, 1, 0)
+    fun canOutput fd () = poll (fd, 2, 0)
+    fun block (fd, what) () = ignore (poll (fd, what, ~1))
+    fun canWrite fd = tryWrite' (fd, "") = 0
+    fun writes (fd, f) = if canWrite fd then SOME f else NONE
+    (* and those that wait, of a descriptor whose own mode is not to *)
+    fun readWaits (blocks, fd) n =
+      if blocks then readText (fd, n)
+      else case tryRead fd n of SOME s => s | NONE => (block (fd, 1) (); readWaits (blocks, fd) n)
+    fun writeWaits (blocks, fd) s =
+      if blocks orelse not (canWrite fd) then check (write' (fd, s))
+      else case tryWrite fd s of SOME k => k | NONE => (block (fd, 2) (); writeWaits (blocks, fd) s)
 
     datatype whence = SEEK_SET | SEEK_CUR | SEEK_END
     fun whenceBits SEEK_SET = named "SEEK_SET"
@@ -170,8 +199,10 @@ struct
       let val {getPos, setPos, endPos, verifyPos} = binPositions fd
       in
         BinPrimIO.RD {name = name, chunkSize = 4096,
-                      readVec = SOME (fn n => readVec (fd, n)), readArr = SOME (fn sl => readArr (fd, sl)),
-                      readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                      readVec = SOME (Word8Vector.fromString o readWaits (initBlkMode, fd)),
+                      readArr = SOME (fn sl => into (sl, readWaits (initBlkMode, fd) (Word8ArraySlice.length sl))),
+                      readVecNB = SOME (Option.map Word8Vector.fromString o tryRead fd), readArrNB = NONE,
+                      block = SOME (block (fd, 1)), canInput = SOME (canInput fd),
                       avail = fn () => NONE,
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                       close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
@@ -181,8 +212,10 @@ struct
       let val {getPos, setPos, endPos, verifyPos} = binPositions fd
       in
         BinPrimIO.WR {name = name, chunkSize = chunkSize,
-                      writeVec = SOME (fn sl => writeVec (fd, sl)), writeArr = SOME (fn sl => writeArr (fd, sl)),
-                      writeVecNB = NONE, writeArrNB = NONE, block = NONE, canOutput = NONE,
+                      writeVec = SOME (writeWaits (initBlkMode, fd) o Word8Vector.toString o Word8VectorSlice.vector),
+                      writeArr = SOME (writeWaits (initBlkMode, fd) o Word8Vector.toString o Word8ArraySlice.vector),
+                      writeVecNB = writes (fd, tryWrite fd o Word8Vector.toString o Word8VectorSlice.vector), writeArrNB = NONE,
+                      block = writes (fd, block (fd, 2)), canOutput = writes (fd, canOutput fd),
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                       close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
       end
@@ -191,8 +224,9 @@ struct
       let val {getPos, setPos, endPos, verifyPos} = textPositions fd
       in
         TextPrimIO.RD {name = name, chunkSize = 4096,
-                       readVec = SOME (fn n => readText (fd, n)), readArr = NONE,
-                       readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                       readVec = SOME (readWaits (initBlkMode, fd)), readArr = NONE,
+                       readVecNB = SOME (tryRead fd), readArrNB = NONE,
+                       block = SOME (block (fd, 1)), canInput = SOME (canInput fd),
                        avail = fn () => NONE,
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                        close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
@@ -202,9 +236,9 @@ struct
       let val {getPos, setPos, endPos, verifyPos} = textPositions fd
       in
         TextPrimIO.WR {name = name, chunkSize = chunkSize,
-                       writeVec = SOME (fn sl => check (write' (fd, CharVectorSlice.vector sl))),
-                       writeArr = NONE, writeVecNB = NONE, writeArrNB = NONE,
-                       block = NONE, canOutput = NONE,
+                       writeVec = SOME (writeWaits (initBlkMode, fd) o CharVectorSlice.vector),
+                       writeArr = NONE, writeVecNB = writes (fd, tryWrite fd o CharVectorSlice.vector), writeArrNB = NONE,
+                       block = writes (fd, block (fd, 2)), canOutput = writes (fd, canOutput fd),
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                        close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
       end

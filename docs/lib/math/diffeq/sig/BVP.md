@@ -1,6 +1,6 @@
 # signature BVP
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BVP**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **BVP**
 
 |  |  |
 | --- | --- |

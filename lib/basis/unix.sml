@@ -22,7 +22,8 @@ struct
              outfd : Posix.FileSys.file_desc,    (* its input, which we write *)
              ins : TextIO.instream option ref,
              outs : TextIO.outstream option ref,
-             status : Posix.Process.exit_status option ref}
+             status : Posix.Process.exit_status option ref,
+             lock : RuneLock.lock}               (* one fiber waits for its end *)
 
   local
     val spawn = _prim "posix_spawn" : string * string list * string list * int * int list -> int
@@ -53,27 +54,28 @@ struct
           SOME e => (Posix.IO.close fromChildRead; Posix.IO.close toChildWrite; raise e)
         | NONE =>
             Proc {pid = Posix.Process.wordToPid (SysWord.fromInt pid), infd = fromChildRead,
-                  outfd = toChildWrite, ins = ref NONE, outs = ref NONE, status = ref NONE}
+                  outfd = toChildWrite, ins = ref NONE, outs = ref NONE, status = ref NONE,
+                  lock = RuneLock.lock ()}
       end
   in
     fun executeInEnv (path, args, env) = start (path, args, SOME env)
     fun execute (path, args) = start (path, args, NONE)
   end
 
+  (* what r keeps, made where nobody has yet: two fibers that ask at once get
+     the same *)
+  fun kept (r, make) =
+    case !r of
+      SOME s => s
+    | NONE => let val s = make () in RuneLock.change (r, fn NONE => (SOME s, s) | was as SOME s' => (was, s')) end
   fun streamsOf (Proc {infd, outfd, ins, outs, ...}) =
-    (case !ins of
-       SOME s => s
-     | NONE =>
-         let val s = TextIO.mkInstream (TextIO.StreamIO.mkInstream
-                       (Posix.IO.mkTextReader {fd = infd, name = "<process>", initBlkMode = true}, ""))
-         in ins := SOME s; s end,
-     case !outs of
-       SOME s => s
-     | NONE =>
-         let val s = TextIO.mkOutstream (TextIO.StreamIO.mkOutstream
+    (kept (ins, fn () =>
+         TextIO.mkInstream (TextIO.StreamIO.mkInstream
+                       (Posix.IO.mkTextReader {fd = infd, name = "<process>", initBlkMode = true}, ""))),
+     kept (outs, fn () =>
+         TextIO.mkOutstream (TextIO.StreamIO.mkOutstream
                        (Posix.IO.mkTextWriter {fd = outfd, name = "<process>", initBlkMode = true,
-                                               appendMode = false, chunkSize = 4096}, IO.NO_BUF))
-         in outs := SOME s; s end)
+                                               appendMode = false, chunkSize = 4096}, IO.NO_BUF))))
 
   fun textInstreamOf p = #1 (streamsOf p)
   fun textOutstreamOf p = #2 (streamsOf p)
@@ -101,17 +103,18 @@ struct
     (* "closes the input and output streams associated with pr, and then
        suspends the current process until the system process corresponding
        to pr terminates"; the status is kept, so that asking twice gives the
-       same answer. Without W.untraced, waitpid does not return for a
-       process that is only stopped. *)
-    fun reap (Proc {pid, infd, outfd, status, ins, outs}) =
-      case !status of
+       same answer, and so do two fibers that ask at once, of which one
+       waits. Without W.untraced, waitpid does not return for a process that
+       is only stopped. *)
+    fun reap (Proc {pid, infd, outfd, status, ins, outs, lock}) =
+      RuneLock.holding (lock, fn () => case !status of
         SOME s => toStatus s
       | NONE =>
           let
             val () = (Posix.IO.close outfd handle _ => ())
             val () = (Posix.IO.close infd handle _ => ())
             val (_, s) = Posix.Process.waitpid (Posix.Process.W_CHILD pid, [])
-          in status := SOME s; ins := NONE; outs := NONE; toStatus s end
+          in status := SOME s; ins := NONE; outs := NONE; toStatus s end)
   end
 
   fun kill (Proc {pid, ...}, signal) = Posix.Process.kill (Posix.Process.K_PROC pid, signal)

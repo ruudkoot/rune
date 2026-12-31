@@ -32,6 +32,12 @@ struct
         val version= #output (execute (OS.FileSys.getDir ()) (probe ^ "/version") 60.0 [resolved vm,"--version"] (Posix.ProcEnv.environ ()))
         val ()=need (String.isSubstring "GMP headers " version=enabled,"VM and dependency configuration disagree")
         val ()=if not enabled then () else need (String.isSubstring ("GMP headers " ^ text (field "header_version" config) ^ ", library " ^ text (field "library_version" config) ^ ", " ^ text (field "limb_bits" config) ^ "-bit limbs, supported\n") version,"GMP version changed; reconfigure and rebuild before installing")
+        (* the relinking tool is packed with this VM, to run on it; one made
+           before a change of the primitives the VM refuses *)
+        val bytecode=fromRoot "bin/rune-build.rbc"
+        val ()=if not (exists bytecode) then () else
+             let val {status,errors,...}=execute (OS.FileSys.getDir ()) (probe ^ "/rebuild") 60.0 [resolved vm,bytecode,"--help"] (Posix.ProcEnv.environ ())
+             in need (status=0,"bin/rune-build.rbc does not run on the VM packed with it (" ^ trim errors ^ "); build it again with 'make bin/rune-build.rbc'") end
         val prefix=text (field "prefix" config) val prefix=if prefix="" then "" else resolved (fromRoot prefix)
         val ()=if enabled andalso prefix<>"" then List.app (fn (kind,name) => need (hash (prefix ^ "/" ^ name)=text (field (kind ^ "_sha256") config),"changed GMP " ^ kind)) [("header","include/gmp.h"),("library","lib/libgmp.a")] else ()
         val dependency=member "dependency" config
@@ -63,7 +69,6 @@ struct
               val ()=case ffiArchive of NONE=>() | SOME path=>copy path(temporary ^ "/build/deps/downloads/" ^ OS.Path.file path)
               val ()=if not(isDir(fromRoot "ffi/libffi")) then () else copyTree(fromRoot "ffi/libffi")(temporary ^ "/ffi/libffi")
               val ()=json (temporary ^ "/build-info.json") (set "version" (str version) record)
-              val bytecode=fromRoot "bin/rune-build.rbc"
               val ()=if not (exists bytecode) then () else
                  (copy bytecode (temporary ^ "/rebuild.rbc");
                   copy vm (temporary ^ "/" ^ (if String.isSuffix ".exe" (String.map Char.toLower vm) then "runevm.exe" else "runevm"));

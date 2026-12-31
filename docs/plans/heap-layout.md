@@ -4355,7 +4355,11 @@ by `SETENV` -- M5 gives such closures their own kind or bit, so that
 garbage-collector-v2.md, D8); an immutable object may be
 copied freely between heaps; young and old are told by address, so that
 a per-thread nursery is a range. What it does not do: no lock word, no
-identity hash, nothing atomic in the fast paths.
+identity hash, nothing atomic in the fast paths. (The last is so no more for
+several workers, since M17 of `docs/plans/concurrent-runtime/concurrent-runtime.md`:
+there the call of a suspension claims it by a compare-and-swap, in the loop
+and in compiled code, and a minor collection forwards an object by one. With
+one worker it is as it was; docs/runtime.md, *Workers*.)
 
 ### D9. The FFI
 

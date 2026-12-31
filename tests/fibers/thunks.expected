@@ -1,0 +1,10 @@
+two: 42 42, the body ran 1, waited 1
+many: 49400, the body ran 1, waited 20
+parked: 108, 7 fibers alive meanwhile, on in the order 0 1 2 3 4 5
+raises: Boom 7, raised Loop, raised Loop; later: raised Loop
+nested: Boom 8, raised Loop, raised Loop, raised Loop; later: raised Loop, raised Loop, raised Loop
+its own: raised Loop
+plain: 10
+ended: raised Over, raised Loop, raised Loop; later: raised Loop
+a chain: 1 2 3 3, live 1
+the first waits: 11, waited 37

@@ -2,7 +2,7 @@
    IVP, DAE, BVP, Sturm-Liouville, and integral-equation solutions using
    `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `TensorPretty`; `SparsePretty`. *)
 signature DIFFEQ_PRETTY =

@@ -19,8 +19,27 @@ struct
      independent one of a top-level declaration (Elaborate.recover, D17) *)
   exception Reported
 
+  (* ---- the session of several fibers (docs/repl.md, Several fibers) ----
+     The compiler is one state, and so is what the session keeps, below: a
+     fiber has them alone from before it parses until what it made of that
+     is linked, or undone, and again while what a declaration bound becomes
+     the session's. What the program runs -- a declaration, the reader of
+     Compiler.compile -- runs with the session free, so that it may use a
+     file itself, and may wait for a fiber that does.
+
+     alone f: f () by the fiber that has the session, masked, so that an
+     interrupt finds nothing half done: it waits for what runs next. f calls
+     no code of the program's, and nothing that is alone itself. *)
+  val lock = RuneLock.lock ()
+  val refused = (Fail "the session is another fiber's, in a function that foreign code called back",
+                 Fail "the session taken twice by one fiber")
+  fun alone (f : unit -> 'a) : 'a = ReplFront.masked (fn () => RuneLock.holdingElse (lock, refused, f))
+
   val env : Env.env ref = ref Env.initial
   val fixity : Fixity.env ref = ref Fixity.initial
+  (* how often the session went back to a mark (ReplLoop.restart): what was
+     compiled before that is of names that are gone, and binds nothing *)
+  val restarts : int ref = ref 0
   (* the declarations compiled so far, for the names of their units and of
      their printers' sources *)
   val count : int ref = ref 0
@@ -42,6 +61,22 @@ struct
       val here = Workspace.here ()
       val root = case !began of SOME root => root | NONE => (began := SOME here; here)
     in Workspace.relative windows (Workspace.keyOf (windows, root) root, Workspace.keyOf (windows, here) file) end
+  (* ---- the texts of the session: its entries, what the commands ask the
+     type of, the files it uses and the parts of files it is given ----
+     Each has a name of its own (Source.ownName), since what is wrong with
+     it, and what a later entry copies of it, is placed in it long after
+     other texts of its path were read. *)
+  val texts : int ref = ref 0
+  fun source (mode : Source.mode, path : string, text : string, line : int) : Source.file =
+    let
+      val () = texts := !texts + 1
+      val file = Source.fromStringAt (mode, Source.ownName (path, !texts), text, line)
+    in Source.register file; file end
+  (* a text whose declarations are compiled, of which the lines are kept *)
+  fun sourceDone (name : string) : unit = (Source.keepLines name; Parser.setEndings (name, NONE))
+  (* a text that nothing was compiled of *)
+  fun sourceGone (name : string) : unit =
+    (Source.unregister name; Parser.setEndings (name, NONE); Lexer.forget name)
   (* the mode the source named file was read in, where it was registered
      (the REPL's parse); else the files' *)
   fun modeOf (file : string) : Source.mode =
@@ -267,6 +302,7 @@ struct
       case Env.findVal (!env, (["RuneShow"], "addPrinterAt")) of
         SOME (Env.Val {stamp, ...}) => Translate.printerTarget := SOME stamp
       | _ => raise Failed "the library has no RuneShow.addPrinterAt";
+      ReplShow.basis := !env;
       basisState := {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
                      fixity = !fixity, binders = !UnitBasis.binders}
     end
@@ -366,9 +402,11 @@ struct
     end
 
   fun cacheLookup {cache : (string * string * string) option, env : Env.env, fixity : Fixity.env,
-                   path : string, freshIdentity : bool, link : string -> unit -> unit}
+                   file : string, freshIdentity : bool, link : string -> unit -> unit}
       : (UnitBasis.result * (unit -> unit)) option * UnitCache.entry option =
     let
+      (* what the code names the source by, and an entry *)
+      val path = Source.pathOf file
       val found =
         case cache of
           NONE => NONE
@@ -404,13 +442,13 @@ struct
                      val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
                      val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
                      val as' = if freshIdentity orelse UnitBasis.isLoaded identity then UnitBasis.unused identity else identity
-                     val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = path, at = at}, SOME as', remap)
+                     val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = file, at = at}, SOME as', remap)
                      val code = if UnitBasis.moves (u, was, path, others) orelse not (List.null remap) orelse as' <> identity
                                 then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, path, others)))
                                 else code
                      val run = link code
                    in
-                     UnitCache.giveWarnings (warnings, was, path);
+                     UnitCache.giveWarnings (warnings, was, file);
                      SOME (l, run)
                    end
                end)
@@ -431,6 +469,11 @@ struct
       : UnitBasis.result * string =
     let
       val usages = UnitBasis.usagesOf used
+      (* an entry names each source by its path, which the next session
+         gives another name of its own *)
+      val path = Source.pathOf file
+      val warnings = List.map (fn ({file, start, stop}, msg) => ({file = Source.pathOf file, start = start, stop = stop}, msg))
+                              warnings
       val {code, loaded, exported} =
         Pipeline.unitThrough {start = start, name = name, file = file, text = fn () => text, mode = mode,
                               decs = decs, delta = delta, fixity = fixity, used = used, fresh = fresh}
@@ -441,15 +484,15 @@ struct
       val () =
         case against of
           SOME entry =>
-            if UnitCache.verifies (entry, file, #pickle exported, bytes, "") then ()
+            if UnitCache.verifies (entry, path, #pickle exported, bytes, "") then ()
             else raise Fail ("the cache's entry for " ^ name ^ " is not what compiling it gives")
         | NONE => ()
       val () =
         case cache of
           SOME (d, c, key) =>
             (UnitCache.storePaths (d, c, #identity exported, UnitBasis.pathsOf (#unit loaded));
-             UnitCache.store (d, c, key, {usages = usages, warnings = warnings, file = file,
-                                           others = UnitBasis.sourcesOf (code, file), pickle = #pickle exported,
+             UnitCache.store (d, c, key, {usages = usages, warnings = warnings, file = path,
+                                           others = UnitBasis.sourcesOf (code, path), pickle = #pickle exported,
                                            identity = #identity exported, code = bytes, mid = "",
                                            level = UnitCache.level (), schemes = UnitBasis.importedSchemes code}))
         | NONE => ()
@@ -457,8 +500,9 @@ struct
       (loaded, linked)
     end
 
-  (* compile (decs, file, text, cached): the declarations elaborated against
-     the session, and the printer of what they bind with them (ReplShow),
+  (* compile (decs, file, text, cached): the declarations of the text whose
+     source is named file (source) elaborated against the
+     session, and the printer of what they bind with them (ReplShow),
      made into a unit and linked; the function that runs it, what they bind,
      which the REPL adds to the session once it has run -- a declaration that
      raises binds nothing (Chapter 8), while what it compiled as it ran (a
@@ -488,7 +532,8 @@ struct
       val here = ref (Env.plus (!env, extra))
       val () = count := !count + 1
       val k = !count
-      val name = case cached of SOME (stem, n, _) => stem ^ "#" ^ Int.toString n | NONE => file ^ "#" ^ Int.toString k
+      val path = Source.pathOf file
+      val name = case cached of SOME (stem, n, _) => stem ^ "#" ^ Int.toString n | NONE => path ^ "#" ^ Int.toString k
       (* the mode its text was read in, which its key says where it is not
          the default, as a compile in units says it (Main), --or-patterns,
          which a file of the session's input files may be compiled under,
@@ -502,12 +547,12 @@ struct
         case cached of
           NONE => NONE
         | SOME _ => Option.map (fn (d, c) => (d, c, UnitCache.key {name = name, text = text, allow = false, settings = settings}))
-                               (cacheOf file)
+                               (cacheOf path)
       fun result (l : UnitBasis.result, run) =
         {run = run, delta = #delta l, declared = declared (Env.plus (!env, #delta l), #delta l),
          bind = fn () => UnitBasis.bind l}
       val (hit, against) =
-        cacheLookup {cache = cache, env = !env, fixity = #fixity start, path = file,
+        cacheLookup {cache = cache, env = !env, fixity = #fixity start, file = file,
                      freshIdentity = true, link = fn code => linkFor (code, IntMap.empty)}
       (* the source of the printer, which nothing names once it is compiled:
          one name for every declaration's, which are compiled one at a time,
@@ -555,7 +600,10 @@ struct
       handle e => (UnitBasis.undo start; Source.unregister echoName; raise e)
     end
 
-  fun loadLibrary (name : string) : string list =
+  (* the session's names are the library's while its files are loaded, whose
+     top level runs with the session taken *)
+  fun loadLibrary (name : string) : string list = alone (fn () => load name)
+  and load (name : string) : string list =
     let
       val root = !libRoot
       val closure = LibraryIndex.libraries (root, [name])
@@ -621,7 +669,7 @@ struct
                             (d, c, UnitCache.key {name = uname, text = text, allow = false, settings = libSettings}))
                                      (cacheOf path)
               val (hit, against) =
-                cacheLookup {cache = cache, env = !env, fixity = !fixity, path = path,
+                cacheLookup {cache = cache, env = !env, fixity = !fixity, file = path,
                              freshIdentity = false, link = fn code => linkFor (code, IntMap.empty)}
               fun applyLoaded (baseEnv, baseFixity, l : UnitBasis.result, run) =
                 (run ();
@@ -740,16 +788,22 @@ end
    `val it = (exp);` and then undone, as a declaration that fails is. *)
 structure ReplQuery =
 struct
+  fun source (text : string) : Source.file = ReplSession.source (ReplSession.typedMode (), "stdIn", text, 1)
+
+  (* f of a text's source, which the session forgets after; with the session
+     taken (ReplSession.alone) *)
+  fun withSource (text : string) (f : Source.file -> 'a) : 'a =
+    let val file = source text
+    in (f file before ReplSession.sourceGone (#name file)) handle e => (ReplSession.sourceGone (#name file); raise e) end
+
   (* a text's tokens as declarations, or else as an expression behind the
      tokens of `val it =`: lexed by itself, so that its positions are its
-     own (the source stdIn) *)
-  fun declarations (text : string) : Ast.dec list =
+     own *)
+  fun declarations (file : Source.file) : Ast.dec list =
     let
-      val file = Source.fromStringIn (ReplSession.typedMode (), "stdIn", text)
-      val () = Source.register file
       val toks = Lexer.tokenize file
       val n = Vector.length toks
-      val at = {file = "stdIn", start = 0, stop = 0}
+      val at = {file = #name file, start = 0, stop = 0}
       val stop = #2 (Vector.sub (toks, n - 1))
       fun asDecs () = #1 (Parser.parseTokensWith (toks, !ReplSession.fixity))
       fun asExp () =
@@ -763,10 +817,10 @@ struct
 
   (* the text elaborated against the session, every error reported, and then
      undone: the declarations, their variables resolved and typed (the
-     engine's typeAt and check) *)
-  fun elaborated (text : string) : Ast.dec list =
+     engine's typeAt and check); with the session taken (ReplSession.alone) *)
+  fun elaborated (file : Source.file) : Ast.dec list =
     let
-      val decs = declarations text
+      val decs = declarations file
       val start = UnitBasis.begin (!ReplSession.env, !ReplSession.fixity)
       val snap = Elaborate.snapshot ()
       val here = ref (!ReplSession.env)
@@ -783,15 +837,19 @@ struct
       handle e => (undo (); raise e)
     end
 
+  (* an error is raised, and points into the text, whose source is kept for
+     it *)
   fun typeOf (text : string) : Types.ty =
+    ReplSession.alone (fn () =>
+      let val file = source text
+      in typeOf' file before ReplSession.sourceGone (#name file) end)
+  and typeOf' (file : Source.file) : Types.ty =
     let
       (* the expression lexed by itself, so that an error points into it,
          behind the tokens of `val it =` *)
-      val file = Source.fromStringIn (ReplSession.typedMode (), "stdIn", text)
-      val () = Source.register file
       val toks = Lexer.tokenize file
       val n = Vector.length toks
-      val at = {file = "stdIn", start = 0, stop = 0}
+      val at = {file = #name file, start = 0, stop = 0}
       val stop = #2 (Vector.sub (toks, n - 1))
       val whole = Vector.concat [Vector.fromList [(Token.VAL, at), (Token.ID "it", at), (Token.EQUALS, at)],
                                  VectorSlice.vector (VectorSlice.slice (toks, 0, SOME (n - 1))),

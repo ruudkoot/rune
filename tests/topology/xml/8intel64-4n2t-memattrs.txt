@@ -1,0 +1,18 @@
+#= levels pu+core=8 node=4 machine=1
+#hwloc xml
+#: threads 0-7
+#: group 0-1 2-3 4-5 6-7
+#: node 0: 0-1
+#: node 1: 2-3
+#: node 2: 4-5
+#: node 3: 6-7
+sys/devices/system/cpu/online	0-7
+sys/devices/system/node/online	0-3
+sys/devices/system/node/node0/cpulist	0-1
+sys/devices/system/node/node0/meminfo	MemTotal: 1048576 kB
+sys/devices/system/node/node1/cpulist	2-3
+sys/devices/system/node/node1/meminfo	MemTotal: 1048576 kB
+sys/devices/system/node/node2/cpulist	4-5
+sys/devices/system/node/node2/meminfo	MemTotal: 1048576 kB
+sys/devices/system/node/node3/cpulist	6-7
+sys/devices/system/node/node3/meminfo	MemTotal: 1048576 kB

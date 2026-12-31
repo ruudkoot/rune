@@ -1,5 +1,5 @@
 # The level campaign less the hosts (docs/testing.md, Levels and CI) on
-# every pull request and every push to master, built once and run in eight
+# every pull request and every push to master, built once and run in twelve
 # jobs at once (the testing-time roadmap's D8 and M9): the job build makes
 # what the tests need, on a machine set up as cloud/SETUP.md describes (the
 # packages make doctor asks for, and the Rune release of make hosts, no
@@ -7,7 +7,7 @@
 # scripts/fetch-hosts.sh, so a new release renews it), and hands what it
 # made to the jobs test as one tar, which keeps the files' modes and times
 # (an artefact keeps neither). Each job test runs one shard of the level
-# (bin/rune-test run --shard I/8: each test with what it waits for, the
+# (bin/rune-test run --shard I/12: each test with what it waits for, the
 # shards balanced by the CPU tests/runner/levels.tsv predicts) at -j 2, set
 # here so that runs compare (the runner would take the processors less the
 # load it finds at its start), with its own history kept between runs, and
@@ -109,7 +109,7 @@ jobs:
       # run lists them, with the shards' NATIVE_HOST and MAKE; then a
       # second dry run, which fails the build if a target is still missing
       # or out of date (the inventory grows when build/basis-examples is
-      # made), before eight shards find it.
+      # made), before twelve shards find it.
       - name: What else the level campaign needs
         env:
           NATIVE_HOST: "yes"
@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
 
@@ -226,11 +226,11 @@ jobs:
       # MAKE are what make check-campaign gives the runner (Makefile,
       # RUNE_TEST). --no-build: the shard makes nothing, and a target its
       # tests need that the build did not leave up to date is an error of
-      # those tests (make TARGET), not a build on each of eight runners.
-      - name: bin/rune-test run --level campaign --shard ${{ matrix.shard }}/8
+      # those tests (make TARGET), not a build on each of twelve runners.
+      - name: bin/rune-test run --level campaign --shard ${{ matrix.shard }}/12
         run: |
           env --default-signal=PIPE NATIVE_HOST=yes MAKE=make \
-            bin/rune-test run -j 2 --no-build --level campaign --shard ${{ matrix.shard }}/8
+            bin/rune-test run -j 2 --no-build --level campaign --shard ${{ matrix.shard }}/12
 
       - name: Test history (save)
         if: ${{ !cancelled() && hashFiles('build/test-history.tsv') != '' }}
@@ -324,7 +324,7 @@ jobs:
       - name: The shards' summaries
         run: |
           rows=
-          for i in 1 2 3 4 5 6 7 8; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
             f=$(find "shards/check-events-$i" -name summary.md 2>/dev/null | sort | tail -n 1) || true
             row=
             [ -n "$f" ] && row=$(sed -n 's/^RESULT: \([^ ]*\) [0-9]* of \([0-9]*\) tests (\([^)]*\)), \([0-9.]*\) s wall, \([0-9.]*\) s CPU.*/\1|\2|\3|\4|\5/p' "$f" | head -n 1)
@@ -332,16 +332,16 @@ jobs:
           "
           done
           {
-            printf '# The level campaign in 8 shards\n\n| Shard | Result | Tests | Verdicts | Wall s | CPU s |\n|---|---|---|---|---|---|\n'
+            printf '# The level campaign in 12 shards\n\n| Shard | Result | Tests | Verdicts | Wall s | CPU s |\n|---|---|---|---|---|---|\n'
             printf '%s' "$rows" | awk -F'|' '
               NF < 6 { printf "| %s | no summary: the shard did not finish | | | | |\n", $1; bad = 1; next }
               { printf "| %s | %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5, $6
                 if ($2 != "PASS") bad = 1
                 tests += $3; cpu += $6; if ($5 + 0 > wall) wall = $5 + 0 }
               END { printf "| all | %s | %d | | %.1f (the longest) | %.1f |\n", bad ? "FAIL" : "PASS", tests, wall, cpu }'
-            for i in 1 2 3 4 5 6 7 8; do
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
               f=$(find "shards/check-events-$i" -name summary.md 2>/dev/null | sort | tail -n 1) || true
-              printf '\n## Shard %s of 8\n\n' "$i"
+              printf '\n## Shard %s of 12\n\n' "$i"
               if [ -n "$f" ]; then sed '1,2d' "$f"; else echo "No summary: the shard did not finish."; fi
             done
           } >> "$GITHUB_STEP_SUMMARY"

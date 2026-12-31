@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 41 of 41 entries documented |
-| Tests | 86 checks of 32 entries |
+| Tests | 87 checks of 32 entries |
 | Source | [lib/basis/sig\_posix\_io.sml](../../../../lib/basis/sig_posix_io.sml) |
 
 ## Synopsis
@@ -248,6 +248,11 @@ val readVec : file_desc * int -> Word8Vector.vector
 
 A shorter vector than `n` means only that less was there; the empty
 vector means the end of the file.
+
+This is the system's call and nothing more: of descriptor 0 it does not
+first write what `print` has kept, as a read of [`TextIO.stdIn`](../sig/TEXT_IO.md#val-stdin) does. A
+program that asks its question by `print` and reads the answer here
+calls `TextIO.flushOut TextIO.stdOut` in between.
 
 **Raises** [`Size`](../sig/GENERAL.md#exn-size) if `n < 0`; [`OS.SysErr`](../sig/OS.md#exn-syserr) if the read fails.
 
@@ -594,11 +599,12 @@ val fsync : file_desc -> unit
 
 `fsync fd` waits until what was written to `fd` has reached the device.
 
-**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if `fd` is not open, or the write fails.
+**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if `fd` is not open, or the write fails, and for
+what has no device to reach, as a pipe.
 
-<details><summary>Tests (1)</summary>
+<details><summary>Tests (2)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `written-file`
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `written-file` &middot; `pipe` (raises)
 
 </details>
 
@@ -808,7 +814,8 @@ val setlk : file_desc * FLock.flock -> FLock.flock
 
 `setlk (fd, fl)` takes or releases the lock `fl` without waiting.
 
-**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if another process holds a lock in the way.
+**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if another process holds a lock in the way, or
+the system locks no file of the kind `fd` is (a pipe on Windows).
 
 <details><summary>Tests (1)</summary>
 
@@ -847,6 +854,13 @@ val mkBinReader : {
 
 `name` is what an [`IO.Io`](../sig/IO.md#exn-io) from it will carry; `initBlkMode` says whether
 the descriptor starts in blocking mode.
+
+> **Implementation** `Posix.IO.mkBinReader/mode`. The descriptor's mode, which
+> other processes may share, is left as it is. The entries that do not wait
+> ask the system so whatever the mode is, and with `initBlkMode` false
+> [`readVec`](#val-readvec) and [`readArr`](#val-readarr) wait until the descriptor is ready. The other
+> three do the same; a writer has no such entries where the system cannot
+> tell that there is room (a pipe on Windows).
 
 > **Implementation** `Posix.IO.mkBinReader/positions`. Only a regular file
 > has positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are

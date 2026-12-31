@@ -14,9 +14,11 @@
    collector sets the header's bits (runevm-gcbits) and on the census VM,
    which interprets and counts as runevm does; each stack build on
    runevm-stack, under --checked, --gc-verify and the low-pause collector.
-   Native code has no part here: it leaves every function that makes,
-   forces or updates a suspension to the JIT (lib/native/backend/select.sml),
-   and the ways `native` of the Haskell suites run programs that mix the two.
+   Native code leaves every function that makes,
+   forces or updates a suspension to the JIT (lib/native/backend/select.sml):
+   `thunks/native` runs the kernels so mixed, made for fibers
+   (docs/native.md) and not, under every collector, and the ways `native` of
+   the Haskell suites the programs of a front end.
    Every run prints the kernel's `.expected` with the arguments of its `.args`; every run of a
    build counts the same instructions, bytes and objects; and the two
    bytecodes at -O1 allocate the same.
@@ -77,7 +79,10 @@ struct
                  "cafnary",
                  (* a CAF that a suspension forced while a cycle marks reads after
                     the cycle's end (the low-pause collector's code barrier) *)
-                 "cafcycle"]
+                 "cafcycle",
+                 (* what a suspension captured, which a cycle that marks while it is
+                    under evaluation reaches by its shade alone *)
+                 "captured"]
   fun source k = "tests/thunks/" ^ k ^ ".sml"
   fun args k = words (fromRoot ("tests/thunks/" ^ k ^ ".args"))
 
@@ -100,6 +105,12 @@ struct
        ("gcbits", "bin/runevm-gcbits", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]),
        ("gcbits2", "bin/runevm-gcbits", ["--jit=all", "--jit-tier=2", "--gc-stress", "7"]),
        ("census", "bin/runevm-census", ["--census-dir", "census", "--census-summary"])]
+  (* and those of several workers, though one runs: suspensions have owners from
+     the start there, and are claimed (runtime/fiber.c). Not among the first, which
+     Fibers takes with a --slice *)
+  val manyWays =
+    [("workers", "bin/runevm", ["--workers=2", "--jit=off", "--gc-verify", "--heap-size", "65536", "--nursery", "16384"]),
+     ("workers2", "bin/runevm", ["--workers=2", "--jit=all", "--jit-tier=2", "--gc-verify", "--heap-size", "65536", "--nursery", "16384"])]
   val stackWays =
     [("stack", "bin/runevm-stack", []), ("checked", "bin/runevm-stack", ["--checked"]),
      ("verify", "bin/runevm-stack", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]),
@@ -160,7 +171,7 @@ struct
       val dir = run ^ "/thunks/" ^ k
       val () = scratch dir
       fun build ws bs = List.mapPartial (fn b => Option.map (fn rbc => (#1 b, ways (k, dir, #1 b, rbc, ws))) (compile (k, dir, b, true))) bs
-      val r = build registerWays registerBuilds
+      val r = build (registerWays @ manyWays) registerBuilds
       val s = build stackWays stackBuilds
     in
       case (List.find (fn (b, _) => b = "O1") r, List.find (fn (b, _) => b = "S1") s) of
@@ -196,7 +207,7 @@ struct
                                                               "uncaught exception Loop", read (fromRoot "tests/thunks/reenter.expected")))
                                                  ws
                           | NONE => ()) bs
-    in build registerWays registerBuilds; build stackWays stackBuilds end
+    in build (registerWays @ manyWays) registerBuilds; build stackWays stackBuilds end
 
   (* saved from inside a suspension, on each VM, and restored there *)
   fun image () =
@@ -225,7 +236,8 @@ struct
           else ()
         end
       val rways = [("off", "bin/runevm", ["--jit=off"]), ("opt", "bin/runevm", ["--jit=all", "--jit-tier=2"]),
-                   ("verify", "bin/runevm", ["--gc-verify"]), ("gcbits", "bin/runevm-gcbits", [])]
+                   ("verify", "bin/runevm", ["--gc-verify"]), ("gcbits", "bin/runevm-gcbits", []),
+                   ("workers", "bin/runevm", ["--workers=2", "--gc-verify"])]
       val sways = [("stack", "bin/runevm-stack", []), ("verify", "bin/runevm-stack", ["--gc-verify"])]
     in
       List.app (fn b => case compile (k, dir, b, true) of SOME rbc => List.app (fn w => one (#1 b, rbc, w)) rways | NONE => ())
@@ -435,6 +447,41 @@ struct
       List.app (fn b => build (b, stackWays)) [("S0", ["--target=stack", "-O0", "--check-casts"])]
     end
 
+  (* the kernels in native code, but those that end otherwise than by
+     printing their .expected, or that save an image, which a run with native
+     code cannot: the same bytes and objects in every run of a build. The
+     instructions are not compared, of which native code counts none *)
+  val nativeWays =
+    [("plain", []), ("verify", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]), ("stress", ["--gc-stress", "3"]),
+     ("copy", ["--nursery", "0", "--old-space", "copy", "--gc-stress", "3"]), ("compact", ["--gc-compact", "--gc-stress", "5"]),
+     ("lowpause", ["--gc", "low-pause", "--gc-stress", "2", "--gc-stress-cycles"])]
+  fun native () =
+    let
+      fun each (k, b, env) =
+        let
+          val dir = run ^ "/thunks/native-" ^ b ^ "-" ^ k
+          val () = scratch dir
+          val rbc = dir ^ "/" ^ k ^ ".rbc"
+          val err = dir ^ "/cerr"
+          val status = execEnv env {cmd = ["bin/rune", "--allow-prim", "--lint", "--native", source k, "-o", rbc],
+                                    dir = NONE, stdin = "", stdout = err, stderr = err, timeout = 600}
+          val runs = if status <> 0 then (fail (k, b ^ " does not compile: " ^ firstLine err); [])
+                     else List.map (fn (w, opts) => (w, runIn (dir, w, "bin/runevm", "--native" :: opts, rbc, args k))) nativeWays
+          val expected = fromRoot ("tests/thunks/" ^ k ^ ".expected")
+          fun check (w, (code, out, err)) =
+            if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
+            else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
+            else ()
+          val () = List.app check runs
+          val counts = List.map (fn (w, (_, _, err)) => (w, allocation (countIn err))) runs
+        in
+          List.app (fn (w, c) => if c = #2 (hd counts) then () else fail (k, b ^ ": allocates " ^ c ^ " " ^ w ^ ", " ^ #2 (hd counts) ^ " plain")) counts
+        end
+      val ks = List.filter (fn k => not (List.exists (fn x => x = k) ["reenter", "image", "wrongslot", "forget"])) kernels
+    in
+      List.app (fn k => (each (k, "plain", fn e => e); each (k, "fibers", setEnv ("RUNE_NATIVE_FIBERS", "1")))) ks
+    end
+
   fun one k =
     case k of
       "forget" => forget ()
@@ -449,10 +496,14 @@ struct
     | _ => ordinary k
 
   fun command ["thunks-one", k] = SOME (fn () => one k)
+    | command ["thunks-native"] = SOME native
     | command _ = NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   val tree =
     tagged ["check", "test-register-jit", "component:compiler", "component:runtime/jit"]
-      (Test.describe "thunks" (List.map (fn k => Oracles.job (k, ["thunks-one", k], [], 1, 1000, 3600)) kernels))
+      (Test.describe "thunks"
+         (List.map (fn k => Oracles.job (k, ["thunks-one", k], [], 1, 1000, 3600)) kernels
+          @ [tagged ["test-register-native", "component:native"]
+               (Test.requires ["native-host"] (Oracles.job ("native", ["thunks-native"], [], 1, 1000, 3600)))]))
 end

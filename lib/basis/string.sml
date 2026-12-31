@@ -42,11 +42,22 @@ struct
     let val np = size p and ns = size s
     in Int.<= (np, ns) andalso extractN (s, Int.- (ns, np), np) = p end
 
+  (* A string is made only at a place whose first character is right: one made
+     at every place cost seven times the search. *)
   fun isSubstring p s =
     let
-      val np = size p and ns = size s
-      fun go i = Int.<= (Int.+ (i, np), ns) andalso (extractN (s, i, np) = p orelse go (Int.+ (i, 1)))
-    in go 0 end
+      val np = size p
+      val last = Int.- (size s, np)
+    in
+      np = 0
+      orelse
+        let
+          val first = sub (p, 0)
+          fun go i =
+            Int.<= (i, last)
+            andalso ((sub (s, i) = first andalso extractN (s, i, np) = p) orelse go (Int.+ (i, 1)))
+        in go 0 end
+    end
 
   (* fields: every delimiter separates; tokens: runs of delimiters collapse and empties vanish *)
   fun fields isDelim s =

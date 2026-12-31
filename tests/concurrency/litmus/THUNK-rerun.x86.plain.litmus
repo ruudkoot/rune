@@ -1,0 +1,12 @@
+X86_64 THUNK-rerun+x86+plain
+"a third thread reads K_IND and neither of the two values"
+{
+int64_t t[3]={1,7,0};
+0:RDI=t;
+1:RDI=t;
+2:RDI=t;
+}
+ P0                | P1                | P2                 ;
+ MOVQ $41,16(%RDI) | MOVQ $43,16(%RDI) | MOVQ (%RDI),%RAX   ;
+ MOVQ $2,(%RDI)    | MOVQ $2,(%RDI)    | MOVQ 16(%RDI),%RBX ;
+exists (2:RAX=2 /\ 2:RBX=0)

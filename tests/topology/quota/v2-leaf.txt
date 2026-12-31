@@ -1,0 +1,11 @@
+# A container of Kubernetes: two processors and a half of eight.
+#= usable 8: 0-7
+#= quota 250000/100000
+#= processors 3, by cores 3
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/cgroup.controllers	cpuset cpu io memory pids
+proc/self/cgroup	0::/kubepods/pod1/c1
+sys/fs/cgroup/kubepods/cpu.max	max 100000
+sys/fs/cgroup/kubepods/pod1/cpu.max	max 100000
+sys/fs/cgroup/kubepods/pod1/c1/cpu.max	250000 100000
+sys/fs/cgroup/kubepods/pod1/c1/cpuset.cpus.effective	0-7

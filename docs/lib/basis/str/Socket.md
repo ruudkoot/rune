@@ -96,6 +96,13 @@ What each means is on [`SOCKET`](../sig/SOCKET.md); the types are this structure
 > has gone fails with the condition `pipe` rather than raising the signal of
 > that name.
 
+### acceptNB
+
+> **Implementation** `Socket.acceptNB/mode`. The socket is in the system's
+> non-blocking mode from the first [`acceptNB`](../sig/SOCKET.md#val-acceptnb) on, as it is after
+> [`connectNB`](../sig/SOCKET.md#val-connectnb), which [`Posix.IO`](../str/Posix.IO.md) on its descriptor meets. The functions of
+> [`Socket`](Socket.md) that wait do so in either mode.
+
 ### recvVec
 
 > **Reading** `Socket.recvVec/zero-returns-at-once`. "If `n` is 0 the empty

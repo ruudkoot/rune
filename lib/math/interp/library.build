@@ -1,7 +1,7 @@
 (* Multivariate interpolation, FITPACK B-spline curve and surface fitting,
    Chebyshev approximation, discrete/continuous minimax fitting, and Robust
    Pade/AAA rational approximation (docs/plans/math/nag/interp-fit.md). *)
-requires collections random math/algebra math/float tensor geom2d mesh simplex pretty pretty/repl end
+requires collections math/algebra math/float tensor geom2d mesh simplex pretty pretty/repl end
 exports (signature INTERP_ERROR, structure InterpError,
          signature INTERP_LIMITS, structure InterpLimits,
          signature INTERP_1D, structure Interp1d,

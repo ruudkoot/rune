@@ -1,0 +1,16 @@
+X86_64 PUB-queue+x86+all-plain
+"a thief that saw bottom = 1 reads the old slot, or the closure before its field was initialised"
+{
+int64_t old[2]={1,7};
+int64_t c[2]={0,0};
+int64_t buf=old;
+int64_t bot=0;
+int64_t top=0;
+0:RDI=c;
+}
+ P0               | P1                ;
+ MOVQ $1,(%RDI)   | MOVQ (top),%R8    ;
+ MOVQ $42,8(%RDI) | MOVQ (bot),%R9    ;
+ MOVQ %RDI,(buf)  | MOVQ (buf),%RAX   ;
+ MOVQ $1,(bot)    | MOVQ 8(%RAX),%RCX ;
+exists (1:R9=1 /\ (1:RAX=old \/ 1:RCX=0))

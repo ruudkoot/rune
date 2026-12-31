@@ -1,6 +1,6 @@
 # structure PdeBlackScholes
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeBlackScholes**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeBlackScholes**
 
 |  |  |
 | --- | --- |

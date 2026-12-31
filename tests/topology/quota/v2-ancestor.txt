@@ -1,0 +1,10 @@
+# The group itself has no quota, the one around it the tightest.
+#= usable 16: 0-15
+#= quota 150000/100000
+#= processors 2, by cores 2
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/cgroup.controllers	cpuset cpu io memory pids
+proc/self/cgroup	0::/a/b/c
+sys/fs/cgroup/a/cpu.max	800000 100000
+sys/fs/cgroup/a/b/cpu.max	150000 100000
+sys/fs/cgroup/a/b/c/cpu.max	max 100000

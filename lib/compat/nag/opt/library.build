@@ -2,7 +2,7 @@
    H (Operations Research) compatibility facade (`lib/compat/nag/opt`),
    strictly isolated from `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/opt-or.md, P7.M7). *)
-requires collections random math/algebra math/float tensor sparse math/opt math/opt/io end
+requires math/float tensor sparse math/opt math/opt/io end
 exports (signature NAG_E04, structure NagE04,
          signature NAG_E05, structure NagE05,
          signature NAG_H, structure NagH)

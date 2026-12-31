@@ -1,6 +1,6 @@
 # signature IVP
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **IVP**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **IVP**
 
 |  |  |
 | --- | --- |

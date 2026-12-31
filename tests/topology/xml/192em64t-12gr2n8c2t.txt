@@ -1,0 +1,965 @@
+#= levels pu=384 core+l1d+l1i+l2=192 l3+node+package=24 ngroup=12 machine=1
+#hwloc xml
+#: threads 0-383
+#: core 0,192 1,193 2,194 3,195 4,196 5,197 6,198 7,199 8,200 9,201 10,202 11,203 12,204 13,205 14,206 15,207 16,208 17,209 18,210 19,211 20,212 21,213 22,214 23,215 24,216 25,217 26,218 27,219 28,220 29,221 30,222 31,223 32,224 33,225 34,226 35,227 36,228 37,229 38,230 39,231 40,232 41,233 42,234 43,235 44,236 45,237 46,238 47,239 48,240 49,241 50,242 51,243 52,244 53,245 54,246 55,247 56,248 57,249 58,250 59,251 60,252 61,253 62,254 63,255 64,256 65,257 66,258 67,259 68,260 69,261 70,262 71,263 72,264 73,265 74,266 75,267 76,268 77,269 78,270 79,271 80,272 81,273 82,274 83,275 84,276 85,277 86,278 87,279 88,280 89,281 90,282 91,283 92,284 93,285 94,286 95,287 96,288 97,289 98,290 99,291 100,292 101,293 102,294 103,295 104,296 105,297 106,298 107,299 108,300 109,301 110,302 111,303 112,304 113,305 114,306 115,307 116,308 117,309 118,310 119,311 120,312 121,313 122,314 123,315 124,316 125,317 126,318 127,319 128,320 129,321 130,322 131,323 132,324 133,325 134,326 135,327 136,328 137,329 138,330 139,331 140,332 141,333 142,334 143,335 144,336 145,337 146,338 147,339 148,340 149,341 150,342 151,343 152,344 153,345 154,346 155,347 156,348 157,349 158,350 159,351 160,352 161,353 162,354 163,355 164,356 165,357 166,358 167,359 168,360 169,361 170,362 171,363 172,364 173,365 174,366 175,367 176,368 177,369 178,370 179,371 180,372 181,373 182,374 183,375 184,376 185,377 186,378 187,379 188,380 189,381 190,382 191,383
+#: l1d 0,192 1,193 2,194 3,195 4,196 5,197 6,198 7,199 8,200 9,201 10,202 11,203 12,204 13,205 14,206 15,207 16,208 17,209 18,210 19,211 20,212 21,213 22,214 23,215 24,216 25,217 26,218 27,219 28,220 29,221 30,222 31,223 32,224 33,225 34,226 35,227 36,228 37,229 38,230 39,231 40,232 41,233 42,234 43,235 44,236 45,237 46,238 47,239 48,240 49,241 50,242 51,243 52,244 53,245 54,246 55,247 56,248 57,249 58,250 59,251 60,252 61,253 62,254 63,255 64,256 65,257 66,258 67,259 68,260 69,261 70,262 71,263 72,264 73,265 74,266 75,267 76,268 77,269 78,270 79,271 80,272 81,273 82,274 83,275 84,276 85,277 86,278 87,279 88,280 89,281 90,282 91,283 92,284 93,285 94,286 95,287 96,288 97,289 98,290 99,291 100,292 101,293 102,294 103,295 104,296 105,297 106,298 107,299 108,300 109,301 110,302 111,303 112,304 113,305 114,306 115,307 116,308 117,309 118,310 119,311 120,312 121,313 122,314 123,315 124,316 125,317 126,318 127,319 128,320 129,321 130,322 131,323 132,324 133,325 134,326 135,327 136,328 137,329 138,330 139,331 140,332 141,333 142,334 143,335 144,336 145,337 146,338 147,339 148,340 149,341 150,342 151,343 152,344 153,345 154,346 155,347 156,348 157,349 158,350 159,351 160,352 161,353 162,354 163,355 164,356 165,357 166,358 167,359 168,360 169,361 170,362 171,363 172,364 173,365 174,366 175,367 176,368 177,369 178,370 179,371 180,372 181,373 182,374 183,375 184,376 185,377 186,378 187,379 188,380 189,381 190,382 191,383
+#: l1i 0,192 1,193 2,194 3,195 4,196 5,197 6,198 7,199 8,200 9,201 10,202 11,203 12,204 13,205 14,206 15,207 16,208 17,209 18,210 19,211 20,212 21,213 22,214 23,215 24,216 25,217 26,218 27,219 28,220 29,221 30,222 31,223 32,224 33,225 34,226 35,227 36,228 37,229 38,230 39,231 40,232 41,233 42,234 43,235 44,236 45,237 46,238 47,239 48,240 49,241 50,242 51,243 52,244 53,245 54,246 55,247 56,248 57,249 58,250 59,251 60,252 61,253 62,254 63,255 64,256 65,257 66,258 67,259 68,260 69,261 70,262 71,263 72,264 73,265 74,266 75,267 76,268 77,269 78,270 79,271 80,272 81,273 82,274 83,275 84,276 85,277 86,278 87,279 88,280 89,281 90,282 91,283 92,284 93,285 94,286 95,287 96,288 97,289 98,290 99,291 100,292 101,293 102,294 103,295 104,296 105,297 106,298 107,299 108,300 109,301 110,302 111,303 112,304 113,305 114,306 115,307 116,308 117,309 118,310 119,311 120,312 121,313 122,314 123,315 124,316 125,317 126,318 127,319 128,320 129,321 130,322 131,323 132,324 133,325 134,326 135,327 136,328 137,329 138,330 139,331 140,332 141,333 142,334 143,335 144,336 145,337 146,338 147,339 148,340 149,341 150,342 151,343 152,344 153,345 154,346 155,347 156,348 157,349 158,350 159,351 160,352 161,353 162,354 163,355 164,356 165,357 166,358 167,359 168,360 169,361 170,362 171,363 172,364 173,365 174,366 175,367 176,368 177,369 178,370 179,371 180,372 181,373 182,374 183,375 184,376 185,377 186,378 187,379 188,380 189,381 190,382 191,383
+#: l2 0,192 1,193 2,194 3,195 4,196 5,197 6,198 7,199 8,200 9,201 10,202 11,203 12,204 13,205 14,206 15,207 16,208 17,209 18,210 19,211 20,212 21,213 22,214 23,215 24,216 25,217 26,218 27,219 28,220 29,221 30,222 31,223 32,224 33,225 34,226 35,227 36,228 37,229 38,230 39,231 40,232 41,233 42,234 43,235 44,236 45,237 46,238 47,239 48,240 49,241 50,242 51,243 52,244 53,245 54,246 55,247 56,248 57,249 58,250 59,251 60,252 61,253 62,254 63,255 64,256 65,257 66,258 67,259 68,260 69,261 70,262 71,263 72,264 73,265 74,266 75,267 76,268 77,269 78,270 79,271 80,272 81,273 82,274 83,275 84,276 85,277 86,278 87,279 88,280 89,281 90,282 91,283 92,284 93,285 94,286 95,287 96,288 97,289 98,290 99,291 100,292 101,293 102,294 103,295 104,296 105,297 106,298 107,299 108,300 109,301 110,302 111,303 112,304 113,305 114,306 115,307 116,308 117,309 118,310 119,311 120,312 121,313 122,314 123,315 124,316 125,317 126,318 127,319 128,320 129,321 130,322 131,323 132,324 133,325 134,326 135,327 136,328 137,329 138,330 139,331 140,332 141,333 142,334 143,335 144,336 145,337 146,338 147,339 148,340 149,341 150,342 151,343 152,344 153,345 154,346 155,347 156,348 157,349 158,350 159,351 160,352 161,353 162,354 163,355 164,356 165,357 166,358 167,359 168,360 169,361 170,362 171,363 172,364 173,365 174,366 175,367 176,368 177,369 178,370 179,371 180,372 181,373 182,374 183,375 184,376 185,377 186,378 187,379 188,380 189,381 190,382 191,383
+#: l3 0-7,192-199 8-15,200-207 16-23,208-215 24-31,216-223 32-39,224-231 40-47,232-239 48-55,240-247 56-63,248-255 64-71,256-263 72-79,264-271 80-87,272-279 88-95,280-287 96-103,288-295 104-111,296-303 112-119,304-311 120-127,312-319 128-135,320-327 136-143,328-335 144-151,336-343 152-159,344-351 160-167,352-359 168-175,360-367 176-183,368-375 184-191,376-383
+#: package 0-7,192-199 8-15,200-207 16-23,208-215 24-31,216-223 32-39,224-231 40-47,232-239 48-55,240-247 56-63,248-255 64-71,256-263 72-79,264-271 80-87,272-279 88-95,280-287 96-103,288-295 104-111,296-303 112-119,304-311 120-127,312-319 128-135,320-327 136-143,328-335 144-151,336-343 152-159,344-351 160-167,352-359 168-175,360-367 176-183,368-375 184-191,376-383
+#: group 0-15,192-207 16-31,208-223 32-47,224-239 48-63,240-255 64-79,256-271 80-95,272-287 96-111,288-303 112-127,304-319 128-143,320-335 144-159,336-351 160-175,352-367 176-191,368-383
+#: node 0: 0-7,192-199
+#: node 1: 8-15,200-207
+#: node 2: 16-23,208-215
+#: node 3: 24-31,216-223
+#: node 4: 32-39,224-231
+#: node 5: 40-47,232-239
+#: node 6: 48-55,240-247
+#: node 7: 56-63,248-255
+#: node 8: 64-71,256-263
+#: node 9: 72-79,264-271
+#: node 10: 80-87,272-279
+#: node 11: 88-95,280-287
+#: node 12: 96-103,288-295
+#: node 13: 104-111,296-303
+#: node 14: 112-119,304-311
+#: node 15: 120-127,312-319
+#: node 16: 128-135,320-327
+#: node 17: 136-143,328-335
+#: node 18: 144-151,336-343
+#: node 19: 152-159,344-351
+#: node 20: 160-167,352-359
+#: node 21: 168-175,360-367
+#: node 22: 176-183,368-375
+#: node 23: 184-191,376-383
+#: distance 0: 10 50 65 65 65 65 65 65 65 65 79 79 65 65 79 79 65 65 79 79 79 79 79 79
+#: distance 1: 50 10 65 65 65 65 65 65 65 65 79 79 65 65 79 79 65 65 79 79 79 79 79 79
+#: distance 2: 65 65 10 50 65 65 65 65 79 79 65 65 79 79 65 65 79 79 65 65 79 79 79 79
+#: distance 3: 65 65 50 10 65 65 65 65 79 79 65 65 79 79 65 65 79 79 65 65 79 79 79 79
+#: distance 4: 65 65 65 65 10 50 65 65 65 65 79 79 65 65 79 79 79 79 79 79 65 65 79 79
+#: distance 5: 65 65 65 65 50 10 65 65 65 65 79 79 65 65 79 79 79 79 79 79 65 65 79 79
+#: distance 6: 65 65 65 65 65 65 10 50 79 79 65 65 79 79 65 65 79 79 79 79 79 79 65 65
+#: distance 7: 65 65 65 65 65 65 50 10 79 79 65 65 79 79 65 65 79 79 79 79 79 79 65 65
+#: distance 8: 65 65 79 79 65 65 79 79 10 50 65 65 65 65 65 65 65 65 79 79 79 79 79 79
+#: distance 9: 65 65 79 79 65 65 79 79 50 10 65 65 65 65 65 65 65 65 79 79 79 79 79 79
+#: distance 10: 79 79 65 65 79 79 65 65 65 65 10 50 65 65 65 65 79 79 65 65 79 79 79 79
+#: distance 11: 79 79 65 65 79 79 65 65 65 65 50 10 65 65 65 65 79 79 65 65 79 79 79 79
+#: distance 12: 65 65 79 79 65 65 79 79 65 65 65 65 10 50 65 65 79 79 79 79 65 65 79 79
+#: distance 13: 65 65 79 79 65 65 79 79 65 65 65 65 50 10 65 65 79 79 79 79 65 65 79 79
+#: distance 14: 79 79 65 65 79 79 65 65 65 65 65 65 65 65 10 50 79 79 79 79 79 79 65 65
+#: distance 15: 79 79 65 65 79 79 65 65 65 65 65 65 65 65 50 10 79 79 79 79 79 79 65 65
+#: distance 16: 65 65 79 79 79 79 79 79 65 65 79 79 79 79 79 79 10 50 65 65 65 65 65 65
+#: distance 17: 65 65 79 79 79 79 79 79 65 65 79 79 79 79 79 79 50 10 65 65 65 65 65 65
+#: distance 18: 79 79 65 65 79 79 79 79 79 79 65 65 79 79 79 79 65 65 10 50 65 65 65 65
+#: distance 19: 79 79 65 65 79 79 79 79 79 79 65 65 79 79 79 79 65 65 50 10 65 65 65 65
+#: distance 20: 79 79 79 79 65 65 79 79 79 79 79 79 65 65 79 79 65 65 65 65 10 50 65 65
+#: distance 21: 79 79 79 79 65 65 79 79 79 79 79 79 65 65 79 79 65 65 65 65 50 10 65 65
+#: distance 22: 79 79 79 79 79 79 65 65 79 79 79 79 79 79 65 65 65 65 65 65 65 65 10 50
+#: distance 23: 79 79 79 79 79 79 65 65 79 79 79 79 79 79 65 65 65 65 65 65 65 65 50 10
+sys/devices/system/cpu/online	0-383
+sys/devices/system/node/online	0-23
+sys/devices/system/cpu/cpu{0,192}/topology/core_cpus_list	0,192
+sys/devices/system/cpu/cpu{1,193}/topology/core_cpus_list	1,193
+sys/devices/system/cpu/cpu{2,194}/topology/core_cpus_list	2,194
+sys/devices/system/cpu/cpu{3,195}/topology/core_cpus_list	3,195
+sys/devices/system/cpu/cpu{4,196}/topology/core_cpus_list	4,196
+sys/devices/system/cpu/cpu{5,197}/topology/core_cpus_list	5,197
+sys/devices/system/cpu/cpu{6,198}/topology/core_cpus_list	6,198
+sys/devices/system/cpu/cpu{7,199}/topology/core_cpus_list	7,199
+sys/devices/system/cpu/cpu{8,200}/topology/core_cpus_list	8,200
+sys/devices/system/cpu/cpu{9,201}/topology/core_cpus_list	9,201
+sys/devices/system/cpu/cpu{10,202}/topology/core_cpus_list	10,202
+sys/devices/system/cpu/cpu{11,203}/topology/core_cpus_list	11,203
+sys/devices/system/cpu/cpu{12,204}/topology/core_cpus_list	12,204
+sys/devices/system/cpu/cpu{13,205}/topology/core_cpus_list	13,205
+sys/devices/system/cpu/cpu{14,206}/topology/core_cpus_list	14,206
+sys/devices/system/cpu/cpu{15,207}/topology/core_cpus_list	15,207
+sys/devices/system/cpu/cpu{16,208}/topology/core_cpus_list	16,208
+sys/devices/system/cpu/cpu{17,209}/topology/core_cpus_list	17,209
+sys/devices/system/cpu/cpu{18,210}/topology/core_cpus_list	18,210
+sys/devices/system/cpu/cpu{19,211}/topology/core_cpus_list	19,211
+sys/devices/system/cpu/cpu{20,212}/topology/core_cpus_list	20,212
+sys/devices/system/cpu/cpu{21,213}/topology/core_cpus_list	21,213
+sys/devices/system/cpu/cpu{22,214}/topology/core_cpus_list	22,214
+sys/devices/system/cpu/cpu{23,215}/topology/core_cpus_list	23,215
+sys/devices/system/cpu/cpu{24,216}/topology/core_cpus_list	24,216
+sys/devices/system/cpu/cpu{25,217}/topology/core_cpus_list	25,217
+sys/devices/system/cpu/cpu{26,218}/topology/core_cpus_list	26,218
+sys/devices/system/cpu/cpu{27,219}/topology/core_cpus_list	27,219
+sys/devices/system/cpu/cpu{28,220}/topology/core_cpus_list	28,220
+sys/devices/system/cpu/cpu{29,221}/topology/core_cpus_list	29,221
+sys/devices/system/cpu/cpu{30,222}/topology/core_cpus_list	30,222
+sys/devices/system/cpu/cpu{31,223}/topology/core_cpus_list	31,223
+sys/devices/system/cpu/cpu{32,224}/topology/core_cpus_list	32,224
+sys/devices/system/cpu/cpu{33,225}/topology/core_cpus_list	33,225
+sys/devices/system/cpu/cpu{34,226}/topology/core_cpus_list	34,226
+sys/devices/system/cpu/cpu{35,227}/topology/core_cpus_list	35,227
+sys/devices/system/cpu/cpu{36,228}/topology/core_cpus_list	36,228
+sys/devices/system/cpu/cpu{37,229}/topology/core_cpus_list	37,229
+sys/devices/system/cpu/cpu{38,230}/topology/core_cpus_list	38,230
+sys/devices/system/cpu/cpu{39,231}/topology/core_cpus_list	39,231
+sys/devices/system/cpu/cpu{40,232}/topology/core_cpus_list	40,232
+sys/devices/system/cpu/cpu{41,233}/topology/core_cpus_list	41,233
+sys/devices/system/cpu/cpu{42,234}/topology/core_cpus_list	42,234
+sys/devices/system/cpu/cpu{43,235}/topology/core_cpus_list	43,235
+sys/devices/system/cpu/cpu{44,236}/topology/core_cpus_list	44,236
+sys/devices/system/cpu/cpu{45,237}/topology/core_cpus_list	45,237
+sys/devices/system/cpu/cpu{46,238}/topology/core_cpus_list	46,238
+sys/devices/system/cpu/cpu{47,239}/topology/core_cpus_list	47,239
+sys/devices/system/cpu/cpu{48,240}/topology/core_cpus_list	48,240
+sys/devices/system/cpu/cpu{49,241}/topology/core_cpus_list	49,241
+sys/devices/system/cpu/cpu{50,242}/topology/core_cpus_list	50,242
+sys/devices/system/cpu/cpu{51,243}/topology/core_cpus_list	51,243
+sys/devices/system/cpu/cpu{52,244}/topology/core_cpus_list	52,244
+sys/devices/system/cpu/cpu{53,245}/topology/core_cpus_list	53,245
+sys/devices/system/cpu/cpu{54,246}/topology/core_cpus_list	54,246
+sys/devices/system/cpu/cpu{55,247}/topology/core_cpus_list	55,247
+sys/devices/system/cpu/cpu{56,248}/topology/core_cpus_list	56,248
+sys/devices/system/cpu/cpu{57,249}/topology/core_cpus_list	57,249
+sys/devices/system/cpu/cpu{58,250}/topology/core_cpus_list	58,250
+sys/devices/system/cpu/cpu{59,251}/topology/core_cpus_list	59,251
+sys/devices/system/cpu/cpu{60,252}/topology/core_cpus_list	60,252
+sys/devices/system/cpu/cpu{61,253}/topology/core_cpus_list	61,253
+sys/devices/system/cpu/cpu{62,254}/topology/core_cpus_list	62,254
+sys/devices/system/cpu/cpu{63,255}/topology/core_cpus_list	63,255
+sys/devices/system/cpu/cpu{64,256}/topology/core_cpus_list	64,256
+sys/devices/system/cpu/cpu{65,257}/topology/core_cpus_list	65,257
+sys/devices/system/cpu/cpu{66,258}/topology/core_cpus_list	66,258
+sys/devices/system/cpu/cpu{67,259}/topology/core_cpus_list	67,259
+sys/devices/system/cpu/cpu{68,260}/topology/core_cpus_list	68,260
+sys/devices/system/cpu/cpu{69,261}/topology/core_cpus_list	69,261
+sys/devices/system/cpu/cpu{70,262}/topology/core_cpus_list	70,262
+sys/devices/system/cpu/cpu{71,263}/topology/core_cpus_list	71,263
+sys/devices/system/cpu/cpu{72,264}/topology/core_cpus_list	72,264
+sys/devices/system/cpu/cpu{73,265}/topology/core_cpus_list	73,265
+sys/devices/system/cpu/cpu{74,266}/topology/core_cpus_list	74,266
+sys/devices/system/cpu/cpu{75,267}/topology/core_cpus_list	75,267
+sys/devices/system/cpu/cpu{76,268}/topology/core_cpus_list	76,268
+sys/devices/system/cpu/cpu{77,269}/topology/core_cpus_list	77,269
+sys/devices/system/cpu/cpu{78,270}/topology/core_cpus_list	78,270
+sys/devices/system/cpu/cpu{79,271}/topology/core_cpus_list	79,271
+sys/devices/system/cpu/cpu{80,272}/topology/core_cpus_list	80,272
+sys/devices/system/cpu/cpu{81,273}/topology/core_cpus_list	81,273
+sys/devices/system/cpu/cpu{82,274}/topology/core_cpus_list	82,274
+sys/devices/system/cpu/cpu{83,275}/topology/core_cpus_list	83,275
+sys/devices/system/cpu/cpu{84,276}/topology/core_cpus_list	84,276
+sys/devices/system/cpu/cpu{85,277}/topology/core_cpus_list	85,277
+sys/devices/system/cpu/cpu{86,278}/topology/core_cpus_list	86,278
+sys/devices/system/cpu/cpu{87,279}/topology/core_cpus_list	87,279
+sys/devices/system/cpu/cpu{88,280}/topology/core_cpus_list	88,280
+sys/devices/system/cpu/cpu{89,281}/topology/core_cpus_list	89,281
+sys/devices/system/cpu/cpu{90,282}/topology/core_cpus_list	90,282
+sys/devices/system/cpu/cpu{91,283}/topology/core_cpus_list	91,283
+sys/devices/system/cpu/cpu{92,284}/topology/core_cpus_list	92,284
+sys/devices/system/cpu/cpu{93,285}/topology/core_cpus_list	93,285
+sys/devices/system/cpu/cpu{94,286}/topology/core_cpus_list	94,286
+sys/devices/system/cpu/cpu{95,287}/topology/core_cpus_list	95,287
+sys/devices/system/cpu/cpu{96,288}/topology/core_cpus_list	96,288
+sys/devices/system/cpu/cpu{97,289}/topology/core_cpus_list	97,289
+sys/devices/system/cpu/cpu{98,290}/topology/core_cpus_list	98,290
+sys/devices/system/cpu/cpu{99,291}/topology/core_cpus_list	99,291
+sys/devices/system/cpu/cpu{100,292}/topology/core_cpus_list	100,292
+sys/devices/system/cpu/cpu{101,293}/topology/core_cpus_list	101,293
+sys/devices/system/cpu/cpu{102,294}/topology/core_cpus_list	102,294
+sys/devices/system/cpu/cpu{103,295}/topology/core_cpus_list	103,295
+sys/devices/system/cpu/cpu{104,296}/topology/core_cpus_list	104,296
+sys/devices/system/cpu/cpu{105,297}/topology/core_cpus_list	105,297
+sys/devices/system/cpu/cpu{106,298}/topology/core_cpus_list	106,298
+sys/devices/system/cpu/cpu{107,299}/topology/core_cpus_list	107,299
+sys/devices/system/cpu/cpu{108,300}/topology/core_cpus_list	108,300
+sys/devices/system/cpu/cpu{109,301}/topology/core_cpus_list	109,301
+sys/devices/system/cpu/cpu{110,302}/topology/core_cpus_list	110,302
+sys/devices/system/cpu/cpu{111,303}/topology/core_cpus_list	111,303
+sys/devices/system/cpu/cpu{112,304}/topology/core_cpus_list	112,304
+sys/devices/system/cpu/cpu{113,305}/topology/core_cpus_list	113,305
+sys/devices/system/cpu/cpu{114,306}/topology/core_cpus_list	114,306
+sys/devices/system/cpu/cpu{115,307}/topology/core_cpus_list	115,307
+sys/devices/system/cpu/cpu{116,308}/topology/core_cpus_list	116,308
+sys/devices/system/cpu/cpu{117,309}/topology/core_cpus_list	117,309
+sys/devices/system/cpu/cpu{118,310}/topology/core_cpus_list	118,310
+sys/devices/system/cpu/cpu{119,311}/topology/core_cpus_list	119,311
+sys/devices/system/cpu/cpu{120,312}/topology/core_cpus_list	120,312
+sys/devices/system/cpu/cpu{121,313}/topology/core_cpus_list	121,313
+sys/devices/system/cpu/cpu{122,314}/topology/core_cpus_list	122,314
+sys/devices/system/cpu/cpu{123,315}/topology/core_cpus_list	123,315
+sys/devices/system/cpu/cpu{124,316}/topology/core_cpus_list	124,316
+sys/devices/system/cpu/cpu{125,317}/topology/core_cpus_list	125,317
+sys/devices/system/cpu/cpu{126,318}/topology/core_cpus_list	126,318
+sys/devices/system/cpu/cpu{127,319}/topology/core_cpus_list	127,319
+sys/devices/system/cpu/cpu{128,320}/topology/core_cpus_list	128,320
+sys/devices/system/cpu/cpu{129,321}/topology/core_cpus_list	129,321
+sys/devices/system/cpu/cpu{130,322}/topology/core_cpus_list	130,322
+sys/devices/system/cpu/cpu{131,323}/topology/core_cpus_list	131,323
+sys/devices/system/cpu/cpu{132,324}/topology/core_cpus_list	132,324
+sys/devices/system/cpu/cpu{133,325}/topology/core_cpus_list	133,325
+sys/devices/system/cpu/cpu{134,326}/topology/core_cpus_list	134,326
+sys/devices/system/cpu/cpu{135,327}/topology/core_cpus_list	135,327
+sys/devices/system/cpu/cpu{136,328}/topology/core_cpus_list	136,328
+sys/devices/system/cpu/cpu{137,329}/topology/core_cpus_list	137,329
+sys/devices/system/cpu/cpu{138,330}/topology/core_cpus_list	138,330
+sys/devices/system/cpu/cpu{139,331}/topology/core_cpus_list	139,331
+sys/devices/system/cpu/cpu{140,332}/topology/core_cpus_list	140,332
+sys/devices/system/cpu/cpu{141,333}/topology/core_cpus_list	141,333
+sys/devices/system/cpu/cpu{142,334}/topology/core_cpus_list	142,334
+sys/devices/system/cpu/cpu{143,335}/topology/core_cpus_list	143,335
+sys/devices/system/cpu/cpu{144,336}/topology/core_cpus_list	144,336
+sys/devices/system/cpu/cpu{145,337}/topology/core_cpus_list	145,337
+sys/devices/system/cpu/cpu{146,338}/topology/core_cpus_list	146,338
+sys/devices/system/cpu/cpu{147,339}/topology/core_cpus_list	147,339
+sys/devices/system/cpu/cpu{148,340}/topology/core_cpus_list	148,340
+sys/devices/system/cpu/cpu{149,341}/topology/core_cpus_list	149,341
+sys/devices/system/cpu/cpu{150,342}/topology/core_cpus_list	150,342
+sys/devices/system/cpu/cpu{151,343}/topology/core_cpus_list	151,343
+sys/devices/system/cpu/cpu{152,344}/topology/core_cpus_list	152,344
+sys/devices/system/cpu/cpu{153,345}/topology/core_cpus_list	153,345
+sys/devices/system/cpu/cpu{154,346}/topology/core_cpus_list	154,346
+sys/devices/system/cpu/cpu{155,347}/topology/core_cpus_list	155,347
+sys/devices/system/cpu/cpu{156,348}/topology/core_cpus_list	156,348
+sys/devices/system/cpu/cpu{157,349}/topology/core_cpus_list	157,349
+sys/devices/system/cpu/cpu{158,350}/topology/core_cpus_list	158,350
+sys/devices/system/cpu/cpu{159,351}/topology/core_cpus_list	159,351
+sys/devices/system/cpu/cpu{160,352}/topology/core_cpus_list	160,352
+sys/devices/system/cpu/cpu{161,353}/topology/core_cpus_list	161,353
+sys/devices/system/cpu/cpu{162,354}/topology/core_cpus_list	162,354
+sys/devices/system/cpu/cpu{163,355}/topology/core_cpus_list	163,355
+sys/devices/system/cpu/cpu{164,356}/topology/core_cpus_list	164,356
+sys/devices/system/cpu/cpu{165,357}/topology/core_cpus_list	165,357
+sys/devices/system/cpu/cpu{166,358}/topology/core_cpus_list	166,358
+sys/devices/system/cpu/cpu{167,359}/topology/core_cpus_list	167,359
+sys/devices/system/cpu/cpu{168,360}/topology/core_cpus_list	168,360
+sys/devices/system/cpu/cpu{169,361}/topology/core_cpus_list	169,361
+sys/devices/system/cpu/cpu{170,362}/topology/core_cpus_list	170,362
+sys/devices/system/cpu/cpu{171,363}/topology/core_cpus_list	171,363
+sys/devices/system/cpu/cpu{172,364}/topology/core_cpus_list	172,364
+sys/devices/system/cpu/cpu{173,365}/topology/core_cpus_list	173,365
+sys/devices/system/cpu/cpu{174,366}/topology/core_cpus_list	174,366
+sys/devices/system/cpu/cpu{175,367}/topology/core_cpus_list	175,367
+sys/devices/system/cpu/cpu{176,368}/topology/core_cpus_list	176,368
+sys/devices/system/cpu/cpu{177,369}/topology/core_cpus_list	177,369
+sys/devices/system/cpu/cpu{178,370}/topology/core_cpus_list	178,370
+sys/devices/system/cpu/cpu{179,371}/topology/core_cpus_list	179,371
+sys/devices/system/cpu/cpu{180,372}/topology/core_cpus_list	180,372
+sys/devices/system/cpu/cpu{181,373}/topology/core_cpus_list	181,373
+sys/devices/system/cpu/cpu{182,374}/topology/core_cpus_list	182,374
+sys/devices/system/cpu/cpu{183,375}/topology/core_cpus_list	183,375
+sys/devices/system/cpu/cpu{184,376}/topology/core_cpus_list	184,376
+sys/devices/system/cpu/cpu{185,377}/topology/core_cpus_list	185,377
+sys/devices/system/cpu/cpu{186,378}/topology/core_cpus_list	186,378
+sys/devices/system/cpu/cpu{187,379}/topology/core_cpus_list	187,379
+sys/devices/system/cpu/cpu{188,380}/topology/core_cpus_list	188,380
+sys/devices/system/cpu/cpu{189,381}/topology/core_cpus_list	189,381
+sys/devices/system/cpu/cpu{190,382}/topology/core_cpus_list	190,382
+sys/devices/system/cpu/cpu{191,383}/topology/core_cpus_list	191,383
+sys/devices/system/cpu/cpu{0-7,192-199}/topology/package_cpus_list	0-7,192-199
+sys/devices/system/cpu/cpu{8-15,200-207}/topology/package_cpus_list	8-15,200-207
+sys/devices/system/cpu/cpu{16-23,208-215}/topology/package_cpus_list	16-23,208-215
+sys/devices/system/cpu/cpu{24-31,216-223}/topology/package_cpus_list	24-31,216-223
+sys/devices/system/cpu/cpu{32-39,224-231}/topology/package_cpus_list	32-39,224-231
+sys/devices/system/cpu/cpu{40-47,232-239}/topology/package_cpus_list	40-47,232-239
+sys/devices/system/cpu/cpu{48-55,240-247}/topology/package_cpus_list	48-55,240-247
+sys/devices/system/cpu/cpu{56-63,248-255}/topology/package_cpus_list	56-63,248-255
+sys/devices/system/cpu/cpu{64-71,256-263}/topology/package_cpus_list	64-71,256-263
+sys/devices/system/cpu/cpu{72-79,264-271}/topology/package_cpus_list	72-79,264-271
+sys/devices/system/cpu/cpu{80-87,272-279}/topology/package_cpus_list	80-87,272-279
+sys/devices/system/cpu/cpu{88-95,280-287}/topology/package_cpus_list	88-95,280-287
+sys/devices/system/cpu/cpu{96-103,288-295}/topology/package_cpus_list	96-103,288-295
+sys/devices/system/cpu/cpu{104-111,296-303}/topology/package_cpus_list	104-111,296-303
+sys/devices/system/cpu/cpu{112-119,304-311}/topology/package_cpus_list	112-119,304-311
+sys/devices/system/cpu/cpu{120-127,312-319}/topology/package_cpus_list	120-127,312-319
+sys/devices/system/cpu/cpu{128-135,320-327}/topology/package_cpus_list	128-135,320-327
+sys/devices/system/cpu/cpu{136-143,328-335}/topology/package_cpus_list	136-143,328-335
+sys/devices/system/cpu/cpu{144-151,336-343}/topology/package_cpus_list	144-151,336-343
+sys/devices/system/cpu/cpu{152-159,344-351}/topology/package_cpus_list	152-159,344-351
+sys/devices/system/cpu/cpu{160-167,352-359}/topology/package_cpus_list	160-167,352-359
+sys/devices/system/cpu/cpu{168-175,360-367}/topology/package_cpus_list	168-175,360-367
+sys/devices/system/cpu/cpu{176-183,368-375}/topology/package_cpus_list	176-183,368-375
+sys/devices/system/cpu/cpu{184-191,376-383}/topology/package_cpus_list	184-191,376-383
+sys/devices/system/cpu/cpu{0-383}/cache/index*	0,1,2,3
+sys/devices/system/cpu/cpu{0-7,192-199}/cache/index3/shared_cpu_list	0-7,192-199
+sys/devices/system/cpu/cpu{0,192}/cache/index2/shared_cpu_list	0,192
+sys/devices/system/cpu/cpu{0,192}/cache/index0/shared_cpu_list	0,192
+sys/devices/system/cpu/cpu{0,192}/cache/index1/shared_cpu_list	0,192
+sys/devices/system/cpu/cpu{1,193}/cache/index2/shared_cpu_list	1,193
+sys/devices/system/cpu/cpu{1,193}/cache/index0/shared_cpu_list	1,193
+sys/devices/system/cpu/cpu{1,193}/cache/index1/shared_cpu_list	1,193
+sys/devices/system/cpu/cpu{2,194}/cache/index2/shared_cpu_list	2,194
+sys/devices/system/cpu/cpu{2,194}/cache/index0/shared_cpu_list	2,194
+sys/devices/system/cpu/cpu{2,194}/cache/index1/shared_cpu_list	2,194
+sys/devices/system/cpu/cpu{3,195}/cache/index2/shared_cpu_list	3,195
+sys/devices/system/cpu/cpu{3,195}/cache/index0/shared_cpu_list	3,195
+sys/devices/system/cpu/cpu{3,195}/cache/index1/shared_cpu_list	3,195
+sys/devices/system/cpu/cpu{4,196}/cache/index2/shared_cpu_list	4,196
+sys/devices/system/cpu/cpu{4,196}/cache/index0/shared_cpu_list	4,196
+sys/devices/system/cpu/cpu{4,196}/cache/index1/shared_cpu_list	4,196
+sys/devices/system/cpu/cpu{5,197}/cache/index2/shared_cpu_list	5,197
+sys/devices/system/cpu/cpu{5,197}/cache/index0/shared_cpu_list	5,197
+sys/devices/system/cpu/cpu{5,197}/cache/index1/shared_cpu_list	5,197
+sys/devices/system/cpu/cpu{6,198}/cache/index2/shared_cpu_list	6,198
+sys/devices/system/cpu/cpu{6,198}/cache/index0/shared_cpu_list	6,198
+sys/devices/system/cpu/cpu{6,198}/cache/index1/shared_cpu_list	6,198
+sys/devices/system/cpu/cpu{7,199}/cache/index2/shared_cpu_list	7,199
+sys/devices/system/cpu/cpu{7,199}/cache/index0/shared_cpu_list	7,199
+sys/devices/system/cpu/cpu{7,199}/cache/index1/shared_cpu_list	7,199
+sys/devices/system/cpu/cpu{8-15,200-207}/cache/index3/shared_cpu_list	8-15,200-207
+sys/devices/system/cpu/cpu{8,200}/cache/index2/shared_cpu_list	8,200
+sys/devices/system/cpu/cpu{8,200}/cache/index0/shared_cpu_list	8,200
+sys/devices/system/cpu/cpu{8,200}/cache/index1/shared_cpu_list	8,200
+sys/devices/system/cpu/cpu{9,201}/cache/index2/shared_cpu_list	9,201
+sys/devices/system/cpu/cpu{9,201}/cache/index0/shared_cpu_list	9,201
+sys/devices/system/cpu/cpu{9,201}/cache/index1/shared_cpu_list	9,201
+sys/devices/system/cpu/cpu{10,202}/cache/index2/shared_cpu_list	10,202
+sys/devices/system/cpu/cpu{10,202}/cache/index0/shared_cpu_list	10,202
+sys/devices/system/cpu/cpu{10,202}/cache/index1/shared_cpu_list	10,202
+sys/devices/system/cpu/cpu{11,203}/cache/index2/shared_cpu_list	11,203
+sys/devices/system/cpu/cpu{11,203}/cache/index0/shared_cpu_list	11,203
+sys/devices/system/cpu/cpu{11,203}/cache/index1/shared_cpu_list	11,203
+sys/devices/system/cpu/cpu{12,204}/cache/index2/shared_cpu_list	12,204
+sys/devices/system/cpu/cpu{12,204}/cache/index0/shared_cpu_list	12,204
+sys/devices/system/cpu/cpu{12,204}/cache/index1/shared_cpu_list	12,204
+sys/devices/system/cpu/cpu{13,205}/cache/index2/shared_cpu_list	13,205
+sys/devices/system/cpu/cpu{13,205}/cache/index0/shared_cpu_list	13,205
+sys/devices/system/cpu/cpu{13,205}/cache/index1/shared_cpu_list	13,205
+sys/devices/system/cpu/cpu{14,206}/cache/index2/shared_cpu_list	14,206
+sys/devices/system/cpu/cpu{14,206}/cache/index0/shared_cpu_list	14,206
+sys/devices/system/cpu/cpu{14,206}/cache/index1/shared_cpu_list	14,206
+sys/devices/system/cpu/cpu{15,207}/cache/index2/shared_cpu_list	15,207
+sys/devices/system/cpu/cpu{15,207}/cache/index0/shared_cpu_list	15,207
+sys/devices/system/cpu/cpu{15,207}/cache/index1/shared_cpu_list	15,207
+sys/devices/system/cpu/cpu{16-23,208-215}/cache/index3/shared_cpu_list	16-23,208-215
+sys/devices/system/cpu/cpu{16,208}/cache/index2/shared_cpu_list	16,208
+sys/devices/system/cpu/cpu{16,208}/cache/index0/shared_cpu_list	16,208
+sys/devices/system/cpu/cpu{16,208}/cache/index1/shared_cpu_list	16,208
+sys/devices/system/cpu/cpu{17,209}/cache/index2/shared_cpu_list	17,209
+sys/devices/system/cpu/cpu{17,209}/cache/index0/shared_cpu_list	17,209
+sys/devices/system/cpu/cpu{17,209}/cache/index1/shared_cpu_list	17,209
+sys/devices/system/cpu/cpu{18,210}/cache/index2/shared_cpu_list	18,210
+sys/devices/system/cpu/cpu{18,210}/cache/index0/shared_cpu_list	18,210
+sys/devices/system/cpu/cpu{18,210}/cache/index1/shared_cpu_list	18,210
+sys/devices/system/cpu/cpu{19,211}/cache/index2/shared_cpu_list	19,211
+sys/devices/system/cpu/cpu{19,211}/cache/index0/shared_cpu_list	19,211
+sys/devices/system/cpu/cpu{19,211}/cache/index1/shared_cpu_list	19,211
+sys/devices/system/cpu/cpu{20,212}/cache/index2/shared_cpu_list	20,212
+sys/devices/system/cpu/cpu{20,212}/cache/index0/shared_cpu_list	20,212
+sys/devices/system/cpu/cpu{20,212}/cache/index1/shared_cpu_list	20,212
+sys/devices/system/cpu/cpu{21,213}/cache/index2/shared_cpu_list	21,213
+sys/devices/system/cpu/cpu{21,213}/cache/index0/shared_cpu_list	21,213
+sys/devices/system/cpu/cpu{21,213}/cache/index1/shared_cpu_list	21,213
+sys/devices/system/cpu/cpu{22,214}/cache/index2/shared_cpu_list	22,214
+sys/devices/system/cpu/cpu{22,214}/cache/index0/shared_cpu_list	22,214
+sys/devices/system/cpu/cpu{22,214}/cache/index1/shared_cpu_list	22,214
+sys/devices/system/cpu/cpu{23,215}/cache/index2/shared_cpu_list	23,215
+sys/devices/system/cpu/cpu{23,215}/cache/index0/shared_cpu_list	23,215
+sys/devices/system/cpu/cpu{23,215}/cache/index1/shared_cpu_list	23,215
+sys/devices/system/cpu/cpu{24-31,216-223}/cache/index3/shared_cpu_list	24-31,216-223
+sys/devices/system/cpu/cpu{24,216}/cache/index2/shared_cpu_list	24,216
+sys/devices/system/cpu/cpu{24,216}/cache/index0/shared_cpu_list	24,216
+sys/devices/system/cpu/cpu{24,216}/cache/index1/shared_cpu_list	24,216
+sys/devices/system/cpu/cpu{25,217}/cache/index2/shared_cpu_list	25,217
+sys/devices/system/cpu/cpu{25,217}/cache/index0/shared_cpu_list	25,217
+sys/devices/system/cpu/cpu{25,217}/cache/index1/shared_cpu_list	25,217
+sys/devices/system/cpu/cpu{26,218}/cache/index2/shared_cpu_list	26,218
+sys/devices/system/cpu/cpu{26,218}/cache/index0/shared_cpu_list	26,218
+sys/devices/system/cpu/cpu{26,218}/cache/index1/shared_cpu_list	26,218
+sys/devices/system/cpu/cpu{27,219}/cache/index2/shared_cpu_list	27,219
+sys/devices/system/cpu/cpu{27,219}/cache/index0/shared_cpu_list	27,219
+sys/devices/system/cpu/cpu{27,219}/cache/index1/shared_cpu_list	27,219
+sys/devices/system/cpu/cpu{28,220}/cache/index2/shared_cpu_list	28,220
+sys/devices/system/cpu/cpu{28,220}/cache/index0/shared_cpu_list	28,220
+sys/devices/system/cpu/cpu{28,220}/cache/index1/shared_cpu_list	28,220
+sys/devices/system/cpu/cpu{29,221}/cache/index2/shared_cpu_list	29,221
+sys/devices/system/cpu/cpu{29,221}/cache/index0/shared_cpu_list	29,221
+sys/devices/system/cpu/cpu{29,221}/cache/index1/shared_cpu_list	29,221
+sys/devices/system/cpu/cpu{30,222}/cache/index2/shared_cpu_list	30,222
+sys/devices/system/cpu/cpu{30,222}/cache/index0/shared_cpu_list	30,222
+sys/devices/system/cpu/cpu{30,222}/cache/index1/shared_cpu_list	30,222
+sys/devices/system/cpu/cpu{31,223}/cache/index2/shared_cpu_list	31,223
+sys/devices/system/cpu/cpu{31,223}/cache/index0/shared_cpu_list	31,223
+sys/devices/system/cpu/cpu{31,223}/cache/index1/shared_cpu_list	31,223
+sys/devices/system/cpu/cpu{32-39,224-231}/cache/index3/shared_cpu_list	32-39,224-231
+sys/devices/system/cpu/cpu{32,224}/cache/index2/shared_cpu_list	32,224
+sys/devices/system/cpu/cpu{32,224}/cache/index0/shared_cpu_list	32,224
+sys/devices/system/cpu/cpu{32,224}/cache/index1/shared_cpu_list	32,224
+sys/devices/system/cpu/cpu{33,225}/cache/index2/shared_cpu_list	33,225
+sys/devices/system/cpu/cpu{33,225}/cache/index0/shared_cpu_list	33,225
+sys/devices/system/cpu/cpu{33,225}/cache/index1/shared_cpu_list	33,225
+sys/devices/system/cpu/cpu{34,226}/cache/index2/shared_cpu_list	34,226
+sys/devices/system/cpu/cpu{34,226}/cache/index0/shared_cpu_list	34,226
+sys/devices/system/cpu/cpu{34,226}/cache/index1/shared_cpu_list	34,226
+sys/devices/system/cpu/cpu{35,227}/cache/index2/shared_cpu_list	35,227
+sys/devices/system/cpu/cpu{35,227}/cache/index0/shared_cpu_list	35,227
+sys/devices/system/cpu/cpu{35,227}/cache/index1/shared_cpu_list	35,227
+sys/devices/system/cpu/cpu{36,228}/cache/index2/shared_cpu_list	36,228
+sys/devices/system/cpu/cpu{36,228}/cache/index0/shared_cpu_list	36,228
+sys/devices/system/cpu/cpu{36,228}/cache/index1/shared_cpu_list	36,228
+sys/devices/system/cpu/cpu{37,229}/cache/index2/shared_cpu_list	37,229
+sys/devices/system/cpu/cpu{37,229}/cache/index0/shared_cpu_list	37,229
+sys/devices/system/cpu/cpu{37,229}/cache/index1/shared_cpu_list	37,229
+sys/devices/system/cpu/cpu{38,230}/cache/index2/shared_cpu_list	38,230
+sys/devices/system/cpu/cpu{38,230}/cache/index0/shared_cpu_list	38,230
+sys/devices/system/cpu/cpu{38,230}/cache/index1/shared_cpu_list	38,230
+sys/devices/system/cpu/cpu{39,231}/cache/index2/shared_cpu_list	39,231
+sys/devices/system/cpu/cpu{39,231}/cache/index0/shared_cpu_list	39,231
+sys/devices/system/cpu/cpu{39,231}/cache/index1/shared_cpu_list	39,231
+sys/devices/system/cpu/cpu{40-47,232-239}/cache/index3/shared_cpu_list	40-47,232-239
+sys/devices/system/cpu/cpu{40,232}/cache/index2/shared_cpu_list	40,232
+sys/devices/system/cpu/cpu{40,232}/cache/index0/shared_cpu_list	40,232
+sys/devices/system/cpu/cpu{40,232}/cache/index1/shared_cpu_list	40,232
+sys/devices/system/cpu/cpu{41,233}/cache/index2/shared_cpu_list	41,233
+sys/devices/system/cpu/cpu{41,233}/cache/index0/shared_cpu_list	41,233
+sys/devices/system/cpu/cpu{41,233}/cache/index1/shared_cpu_list	41,233
+sys/devices/system/cpu/cpu{42,234}/cache/index2/shared_cpu_list	42,234
+sys/devices/system/cpu/cpu{42,234}/cache/index0/shared_cpu_list	42,234
+sys/devices/system/cpu/cpu{42,234}/cache/index1/shared_cpu_list	42,234
+sys/devices/system/cpu/cpu{43,235}/cache/index2/shared_cpu_list	43,235
+sys/devices/system/cpu/cpu{43,235}/cache/index0/shared_cpu_list	43,235
+sys/devices/system/cpu/cpu{43,235}/cache/index1/shared_cpu_list	43,235
+sys/devices/system/cpu/cpu{44,236}/cache/index2/shared_cpu_list	44,236
+sys/devices/system/cpu/cpu{44,236}/cache/index0/shared_cpu_list	44,236
+sys/devices/system/cpu/cpu{44,236}/cache/index1/shared_cpu_list	44,236
+sys/devices/system/cpu/cpu{45,237}/cache/index2/shared_cpu_list	45,237
+sys/devices/system/cpu/cpu{45,237}/cache/index0/shared_cpu_list	45,237
+sys/devices/system/cpu/cpu{45,237}/cache/index1/shared_cpu_list	45,237
+sys/devices/system/cpu/cpu{46,238}/cache/index2/shared_cpu_list	46,238
+sys/devices/system/cpu/cpu{46,238}/cache/index0/shared_cpu_list	46,238
+sys/devices/system/cpu/cpu{46,238}/cache/index1/shared_cpu_list	46,238
+sys/devices/system/cpu/cpu{47,239}/cache/index2/shared_cpu_list	47,239
+sys/devices/system/cpu/cpu{47,239}/cache/index0/shared_cpu_list	47,239
+sys/devices/system/cpu/cpu{47,239}/cache/index1/shared_cpu_list	47,239
+sys/devices/system/cpu/cpu{48-55,240-247}/cache/index3/shared_cpu_list	48-55,240-247
+sys/devices/system/cpu/cpu{48,240}/cache/index2/shared_cpu_list	48,240
+sys/devices/system/cpu/cpu{48,240}/cache/index0/shared_cpu_list	48,240
+sys/devices/system/cpu/cpu{48,240}/cache/index1/shared_cpu_list	48,240
+sys/devices/system/cpu/cpu{49,241}/cache/index2/shared_cpu_list	49,241
+sys/devices/system/cpu/cpu{49,241}/cache/index0/shared_cpu_list	49,241
+sys/devices/system/cpu/cpu{49,241}/cache/index1/shared_cpu_list	49,241
+sys/devices/system/cpu/cpu{50,242}/cache/index2/shared_cpu_list	50,242
+sys/devices/system/cpu/cpu{50,242}/cache/index0/shared_cpu_list	50,242
+sys/devices/system/cpu/cpu{50,242}/cache/index1/shared_cpu_list	50,242
+sys/devices/system/cpu/cpu{51,243}/cache/index2/shared_cpu_list	51,243
+sys/devices/system/cpu/cpu{51,243}/cache/index0/shared_cpu_list	51,243
+sys/devices/system/cpu/cpu{51,243}/cache/index1/shared_cpu_list	51,243
+sys/devices/system/cpu/cpu{52,244}/cache/index2/shared_cpu_list	52,244
+sys/devices/system/cpu/cpu{52,244}/cache/index0/shared_cpu_list	52,244
+sys/devices/system/cpu/cpu{52,244}/cache/index1/shared_cpu_list	52,244
+sys/devices/system/cpu/cpu{53,245}/cache/index2/shared_cpu_list	53,245
+sys/devices/system/cpu/cpu{53,245}/cache/index0/shared_cpu_list	53,245
+sys/devices/system/cpu/cpu{53,245}/cache/index1/shared_cpu_list	53,245
+sys/devices/system/cpu/cpu{54,246}/cache/index2/shared_cpu_list	54,246
+sys/devices/system/cpu/cpu{54,246}/cache/index0/shared_cpu_list	54,246
+sys/devices/system/cpu/cpu{54,246}/cache/index1/shared_cpu_list	54,246
+sys/devices/system/cpu/cpu{55,247}/cache/index2/shared_cpu_list	55,247
+sys/devices/system/cpu/cpu{55,247}/cache/index0/shared_cpu_list	55,247
+sys/devices/system/cpu/cpu{55,247}/cache/index1/shared_cpu_list	55,247
+sys/devices/system/cpu/cpu{56-63,248-255}/cache/index3/shared_cpu_list	56-63,248-255
+sys/devices/system/cpu/cpu{56,248}/cache/index2/shared_cpu_list	56,248
+sys/devices/system/cpu/cpu{56,248}/cache/index0/shared_cpu_list	56,248
+sys/devices/system/cpu/cpu{56,248}/cache/index1/shared_cpu_list	56,248
+sys/devices/system/cpu/cpu{57,249}/cache/index2/shared_cpu_list	57,249
+sys/devices/system/cpu/cpu{57,249}/cache/index0/shared_cpu_list	57,249
+sys/devices/system/cpu/cpu{57,249}/cache/index1/shared_cpu_list	57,249
+sys/devices/system/cpu/cpu{58,250}/cache/index2/shared_cpu_list	58,250
+sys/devices/system/cpu/cpu{58,250}/cache/index0/shared_cpu_list	58,250
+sys/devices/system/cpu/cpu{58,250}/cache/index1/shared_cpu_list	58,250
+sys/devices/system/cpu/cpu{59,251}/cache/index2/shared_cpu_list	59,251
+sys/devices/system/cpu/cpu{59,251}/cache/index0/shared_cpu_list	59,251
+sys/devices/system/cpu/cpu{59,251}/cache/index1/shared_cpu_list	59,251
+sys/devices/system/cpu/cpu{60,252}/cache/index2/shared_cpu_list	60,252
+sys/devices/system/cpu/cpu{60,252}/cache/index0/shared_cpu_list	60,252
+sys/devices/system/cpu/cpu{60,252}/cache/index1/shared_cpu_list	60,252
+sys/devices/system/cpu/cpu{61,253}/cache/index2/shared_cpu_list	61,253
+sys/devices/system/cpu/cpu{61,253}/cache/index0/shared_cpu_list	61,253
+sys/devices/system/cpu/cpu{61,253}/cache/index1/shared_cpu_list	61,253
+sys/devices/system/cpu/cpu{62,254}/cache/index2/shared_cpu_list	62,254
+sys/devices/system/cpu/cpu{62,254}/cache/index0/shared_cpu_list	62,254
+sys/devices/system/cpu/cpu{62,254}/cache/index1/shared_cpu_list	62,254
+sys/devices/system/cpu/cpu{63,255}/cache/index2/shared_cpu_list	63,255
+sys/devices/system/cpu/cpu{63,255}/cache/index0/shared_cpu_list	63,255
+sys/devices/system/cpu/cpu{63,255}/cache/index1/shared_cpu_list	63,255
+sys/devices/system/cpu/cpu{64-71,256-263}/cache/index3/shared_cpu_list	64-71,256-263
+sys/devices/system/cpu/cpu{64,256}/cache/index2/shared_cpu_list	64,256
+sys/devices/system/cpu/cpu{64,256}/cache/index0/shared_cpu_list	64,256
+sys/devices/system/cpu/cpu{64,256}/cache/index1/shared_cpu_list	64,256
+sys/devices/system/cpu/cpu{65,257}/cache/index2/shared_cpu_list	65,257
+sys/devices/system/cpu/cpu{65,257}/cache/index0/shared_cpu_list	65,257
+sys/devices/system/cpu/cpu{65,257}/cache/index1/shared_cpu_list	65,257
+sys/devices/system/cpu/cpu{66,258}/cache/index2/shared_cpu_list	66,258
+sys/devices/system/cpu/cpu{66,258}/cache/index0/shared_cpu_list	66,258
+sys/devices/system/cpu/cpu{66,258}/cache/index1/shared_cpu_list	66,258
+sys/devices/system/cpu/cpu{67,259}/cache/index2/shared_cpu_list	67,259
+sys/devices/system/cpu/cpu{67,259}/cache/index0/shared_cpu_list	67,259
+sys/devices/system/cpu/cpu{67,259}/cache/index1/shared_cpu_list	67,259
+sys/devices/system/cpu/cpu{68,260}/cache/index2/shared_cpu_list	68,260
+sys/devices/system/cpu/cpu{68,260}/cache/index0/shared_cpu_list	68,260
+sys/devices/system/cpu/cpu{68,260}/cache/index1/shared_cpu_list	68,260
+sys/devices/system/cpu/cpu{69,261}/cache/index2/shared_cpu_list	69,261
+sys/devices/system/cpu/cpu{69,261}/cache/index0/shared_cpu_list	69,261
+sys/devices/system/cpu/cpu{69,261}/cache/index1/shared_cpu_list	69,261
+sys/devices/system/cpu/cpu{70,262}/cache/index2/shared_cpu_list	70,262
+sys/devices/system/cpu/cpu{70,262}/cache/index0/shared_cpu_list	70,262
+sys/devices/system/cpu/cpu{70,262}/cache/index1/shared_cpu_list	70,262
+sys/devices/system/cpu/cpu{71,263}/cache/index2/shared_cpu_list	71,263
+sys/devices/system/cpu/cpu{71,263}/cache/index0/shared_cpu_list	71,263
+sys/devices/system/cpu/cpu{71,263}/cache/index1/shared_cpu_list	71,263
+sys/devices/system/cpu/cpu{72-79,264-271}/cache/index3/shared_cpu_list	72-79,264-271
+sys/devices/system/cpu/cpu{72,264}/cache/index2/shared_cpu_list	72,264
+sys/devices/system/cpu/cpu{72,264}/cache/index0/shared_cpu_list	72,264
+sys/devices/system/cpu/cpu{72,264}/cache/index1/shared_cpu_list	72,264
+sys/devices/system/cpu/cpu{73,265}/cache/index2/shared_cpu_list	73,265
+sys/devices/system/cpu/cpu{73,265}/cache/index0/shared_cpu_list	73,265
+sys/devices/system/cpu/cpu{73,265}/cache/index1/shared_cpu_list	73,265
+sys/devices/system/cpu/cpu{74,266}/cache/index2/shared_cpu_list	74,266
+sys/devices/system/cpu/cpu{74,266}/cache/index0/shared_cpu_list	74,266
+sys/devices/system/cpu/cpu{74,266}/cache/index1/shared_cpu_list	74,266
+sys/devices/system/cpu/cpu{75,267}/cache/index2/shared_cpu_list	75,267
+sys/devices/system/cpu/cpu{75,267}/cache/index0/shared_cpu_list	75,267
+sys/devices/system/cpu/cpu{75,267}/cache/index1/shared_cpu_list	75,267
+sys/devices/system/cpu/cpu{76,268}/cache/index2/shared_cpu_list	76,268
+sys/devices/system/cpu/cpu{76,268}/cache/index0/shared_cpu_list	76,268
+sys/devices/system/cpu/cpu{76,268}/cache/index1/shared_cpu_list	76,268
+sys/devices/system/cpu/cpu{77,269}/cache/index2/shared_cpu_list	77,269
+sys/devices/system/cpu/cpu{77,269}/cache/index0/shared_cpu_list	77,269
+sys/devices/system/cpu/cpu{77,269}/cache/index1/shared_cpu_list	77,269
+sys/devices/system/cpu/cpu{78,270}/cache/index2/shared_cpu_list	78,270
+sys/devices/system/cpu/cpu{78,270}/cache/index0/shared_cpu_list	78,270
+sys/devices/system/cpu/cpu{78,270}/cache/index1/shared_cpu_list	78,270
+sys/devices/system/cpu/cpu{79,271}/cache/index2/shared_cpu_list	79,271
+sys/devices/system/cpu/cpu{79,271}/cache/index0/shared_cpu_list	79,271
+sys/devices/system/cpu/cpu{79,271}/cache/index1/shared_cpu_list	79,271
+sys/devices/system/cpu/cpu{80-87,272-279}/cache/index3/shared_cpu_list	80-87,272-279
+sys/devices/system/cpu/cpu{80,272}/cache/index2/shared_cpu_list	80,272
+sys/devices/system/cpu/cpu{80,272}/cache/index0/shared_cpu_list	80,272
+sys/devices/system/cpu/cpu{80,272}/cache/index1/shared_cpu_list	80,272
+sys/devices/system/cpu/cpu{81,273}/cache/index2/shared_cpu_list	81,273
+sys/devices/system/cpu/cpu{81,273}/cache/index0/shared_cpu_list	81,273
+sys/devices/system/cpu/cpu{81,273}/cache/index1/shared_cpu_list	81,273
+sys/devices/system/cpu/cpu{82,274}/cache/index2/shared_cpu_list	82,274
+sys/devices/system/cpu/cpu{82,274}/cache/index0/shared_cpu_list	82,274
+sys/devices/system/cpu/cpu{82,274}/cache/index1/shared_cpu_list	82,274
+sys/devices/system/cpu/cpu{83,275}/cache/index2/shared_cpu_list	83,275
+sys/devices/system/cpu/cpu{83,275}/cache/index0/shared_cpu_list	83,275
+sys/devices/system/cpu/cpu{83,275}/cache/index1/shared_cpu_list	83,275
+sys/devices/system/cpu/cpu{84,276}/cache/index2/shared_cpu_list	84,276
+sys/devices/system/cpu/cpu{84,276}/cache/index0/shared_cpu_list	84,276
+sys/devices/system/cpu/cpu{84,276}/cache/index1/shared_cpu_list	84,276
+sys/devices/system/cpu/cpu{85,277}/cache/index2/shared_cpu_list	85,277
+sys/devices/system/cpu/cpu{85,277}/cache/index0/shared_cpu_list	85,277
+sys/devices/system/cpu/cpu{85,277}/cache/index1/shared_cpu_list	85,277
+sys/devices/system/cpu/cpu{86,278}/cache/index2/shared_cpu_list	86,278
+sys/devices/system/cpu/cpu{86,278}/cache/index0/shared_cpu_list	86,278
+sys/devices/system/cpu/cpu{86,278}/cache/index1/shared_cpu_list	86,278
+sys/devices/system/cpu/cpu{87,279}/cache/index2/shared_cpu_list	87,279
+sys/devices/system/cpu/cpu{87,279}/cache/index0/shared_cpu_list	87,279
+sys/devices/system/cpu/cpu{87,279}/cache/index1/shared_cpu_list	87,279
+sys/devices/system/cpu/cpu{88-95,280-287}/cache/index3/shared_cpu_list	88-95,280-287
+sys/devices/system/cpu/cpu{88,280}/cache/index2/shared_cpu_list	88,280
+sys/devices/system/cpu/cpu{88,280}/cache/index0/shared_cpu_list	88,280
+sys/devices/system/cpu/cpu{88,280}/cache/index1/shared_cpu_list	88,280
+sys/devices/system/cpu/cpu{89,281}/cache/index2/shared_cpu_list	89,281
+sys/devices/system/cpu/cpu{89,281}/cache/index0/shared_cpu_list	89,281
+sys/devices/system/cpu/cpu{89,281}/cache/index1/shared_cpu_list	89,281
+sys/devices/system/cpu/cpu{90,282}/cache/index2/shared_cpu_list	90,282
+sys/devices/system/cpu/cpu{90,282}/cache/index0/shared_cpu_list	90,282
+sys/devices/system/cpu/cpu{90,282}/cache/index1/shared_cpu_list	90,282
+sys/devices/system/cpu/cpu{91,283}/cache/index2/shared_cpu_list	91,283
+sys/devices/system/cpu/cpu{91,283}/cache/index0/shared_cpu_list	91,283
+sys/devices/system/cpu/cpu{91,283}/cache/index1/shared_cpu_list	91,283
+sys/devices/system/cpu/cpu{92,284}/cache/index2/shared_cpu_list	92,284
+sys/devices/system/cpu/cpu{92,284}/cache/index0/shared_cpu_list	92,284
+sys/devices/system/cpu/cpu{92,284}/cache/index1/shared_cpu_list	92,284
+sys/devices/system/cpu/cpu{93,285}/cache/index2/shared_cpu_list	93,285
+sys/devices/system/cpu/cpu{93,285}/cache/index0/shared_cpu_list	93,285
+sys/devices/system/cpu/cpu{93,285}/cache/index1/shared_cpu_list	93,285
+sys/devices/system/cpu/cpu{94,286}/cache/index2/shared_cpu_list	94,286
+sys/devices/system/cpu/cpu{94,286}/cache/index0/shared_cpu_list	94,286
+sys/devices/system/cpu/cpu{94,286}/cache/index1/shared_cpu_list	94,286
+sys/devices/system/cpu/cpu{95,287}/cache/index2/shared_cpu_list	95,287
+sys/devices/system/cpu/cpu{95,287}/cache/index0/shared_cpu_list	95,287
+sys/devices/system/cpu/cpu{95,287}/cache/index1/shared_cpu_list	95,287
+sys/devices/system/cpu/cpu{96-103,288-295}/cache/index3/shared_cpu_list	96-103,288-295
+sys/devices/system/cpu/cpu{96,288}/cache/index2/shared_cpu_list	96,288
+sys/devices/system/cpu/cpu{96,288}/cache/index0/shared_cpu_list	96,288
+sys/devices/system/cpu/cpu{96,288}/cache/index1/shared_cpu_list	96,288
+sys/devices/system/cpu/cpu{97,289}/cache/index2/shared_cpu_list	97,289
+sys/devices/system/cpu/cpu{97,289}/cache/index0/shared_cpu_list	97,289
+sys/devices/system/cpu/cpu{97,289}/cache/index1/shared_cpu_list	97,289
+sys/devices/system/cpu/cpu{98,290}/cache/index2/shared_cpu_list	98,290
+sys/devices/system/cpu/cpu{98,290}/cache/index0/shared_cpu_list	98,290
+sys/devices/system/cpu/cpu{98,290}/cache/index1/shared_cpu_list	98,290
+sys/devices/system/cpu/cpu{99,291}/cache/index2/shared_cpu_list	99,291
+sys/devices/system/cpu/cpu{99,291}/cache/index0/shared_cpu_list	99,291
+sys/devices/system/cpu/cpu{99,291}/cache/index1/shared_cpu_list	99,291
+sys/devices/system/cpu/cpu{100,292}/cache/index2/shared_cpu_list	100,292
+sys/devices/system/cpu/cpu{100,292}/cache/index0/shared_cpu_list	100,292
+sys/devices/system/cpu/cpu{100,292}/cache/index1/shared_cpu_list	100,292
+sys/devices/system/cpu/cpu{101,293}/cache/index2/shared_cpu_list	101,293
+sys/devices/system/cpu/cpu{101,293}/cache/index0/shared_cpu_list	101,293
+sys/devices/system/cpu/cpu{101,293}/cache/index1/shared_cpu_list	101,293
+sys/devices/system/cpu/cpu{102,294}/cache/index2/shared_cpu_list	102,294
+sys/devices/system/cpu/cpu{102,294}/cache/index0/shared_cpu_list	102,294
+sys/devices/system/cpu/cpu{102,294}/cache/index1/shared_cpu_list	102,294
+sys/devices/system/cpu/cpu{103,295}/cache/index2/shared_cpu_list	103,295
+sys/devices/system/cpu/cpu{103,295}/cache/index0/shared_cpu_list	103,295
+sys/devices/system/cpu/cpu{103,295}/cache/index1/shared_cpu_list	103,295
+sys/devices/system/cpu/cpu{104-111,296-303}/cache/index3/shared_cpu_list	104-111,296-303
+sys/devices/system/cpu/cpu{104,296}/cache/index2/shared_cpu_list	104,296
+sys/devices/system/cpu/cpu{104,296}/cache/index0/shared_cpu_list	104,296
+sys/devices/system/cpu/cpu{104,296}/cache/index1/shared_cpu_list	104,296
+sys/devices/system/cpu/cpu{105,297}/cache/index2/shared_cpu_list	105,297
+sys/devices/system/cpu/cpu{105,297}/cache/index0/shared_cpu_list	105,297
+sys/devices/system/cpu/cpu{105,297}/cache/index1/shared_cpu_list	105,297
+sys/devices/system/cpu/cpu{106,298}/cache/index2/shared_cpu_list	106,298
+sys/devices/system/cpu/cpu{106,298}/cache/index0/shared_cpu_list	106,298
+sys/devices/system/cpu/cpu{106,298}/cache/index1/shared_cpu_list	106,298
+sys/devices/system/cpu/cpu{107,299}/cache/index2/shared_cpu_list	107,299
+sys/devices/system/cpu/cpu{107,299}/cache/index0/shared_cpu_list	107,299
+sys/devices/system/cpu/cpu{107,299}/cache/index1/shared_cpu_list	107,299
+sys/devices/system/cpu/cpu{108,300}/cache/index2/shared_cpu_list	108,300
+sys/devices/system/cpu/cpu{108,300}/cache/index0/shared_cpu_list	108,300
+sys/devices/system/cpu/cpu{108,300}/cache/index1/shared_cpu_list	108,300
+sys/devices/system/cpu/cpu{109,301}/cache/index2/shared_cpu_list	109,301
+sys/devices/system/cpu/cpu{109,301}/cache/index0/shared_cpu_list	109,301
+sys/devices/system/cpu/cpu{109,301}/cache/index1/shared_cpu_list	109,301
+sys/devices/system/cpu/cpu{110,302}/cache/index2/shared_cpu_list	110,302
+sys/devices/system/cpu/cpu{110,302}/cache/index0/shared_cpu_list	110,302
+sys/devices/system/cpu/cpu{110,302}/cache/index1/shared_cpu_list	110,302
+sys/devices/system/cpu/cpu{111,303}/cache/index2/shared_cpu_list	111,303
+sys/devices/system/cpu/cpu{111,303}/cache/index0/shared_cpu_list	111,303
+sys/devices/system/cpu/cpu{111,303}/cache/index1/shared_cpu_list	111,303
+sys/devices/system/cpu/cpu{112-119,304-311}/cache/index3/shared_cpu_list	112-119,304-311
+sys/devices/system/cpu/cpu{112,304}/cache/index2/shared_cpu_list	112,304
+sys/devices/system/cpu/cpu{112,304}/cache/index0/shared_cpu_list	112,304
+sys/devices/system/cpu/cpu{112,304}/cache/index1/shared_cpu_list	112,304
+sys/devices/system/cpu/cpu{113,305}/cache/index2/shared_cpu_list	113,305
+sys/devices/system/cpu/cpu{113,305}/cache/index0/shared_cpu_list	113,305
+sys/devices/system/cpu/cpu{113,305}/cache/index1/shared_cpu_list	113,305
+sys/devices/system/cpu/cpu{114,306}/cache/index2/shared_cpu_list	114,306
+sys/devices/system/cpu/cpu{114,306}/cache/index0/shared_cpu_list	114,306
+sys/devices/system/cpu/cpu{114,306}/cache/index1/shared_cpu_list	114,306
+sys/devices/system/cpu/cpu{115,307}/cache/index2/shared_cpu_list	115,307
+sys/devices/system/cpu/cpu{115,307}/cache/index0/shared_cpu_list	115,307
+sys/devices/system/cpu/cpu{115,307}/cache/index1/shared_cpu_list	115,307
+sys/devices/system/cpu/cpu{116,308}/cache/index2/shared_cpu_list	116,308
+sys/devices/system/cpu/cpu{116,308}/cache/index0/shared_cpu_list	116,308
+sys/devices/system/cpu/cpu{116,308}/cache/index1/shared_cpu_list	116,308
+sys/devices/system/cpu/cpu{117,309}/cache/index2/shared_cpu_list	117,309
+sys/devices/system/cpu/cpu{117,309}/cache/index0/shared_cpu_list	117,309
+sys/devices/system/cpu/cpu{117,309}/cache/index1/shared_cpu_list	117,309
+sys/devices/system/cpu/cpu{118,310}/cache/index2/shared_cpu_list	118,310
+sys/devices/system/cpu/cpu{118,310}/cache/index0/shared_cpu_list	118,310
+sys/devices/system/cpu/cpu{118,310}/cache/index1/shared_cpu_list	118,310
+sys/devices/system/cpu/cpu{119,311}/cache/index2/shared_cpu_list	119,311
+sys/devices/system/cpu/cpu{119,311}/cache/index0/shared_cpu_list	119,311
+sys/devices/system/cpu/cpu{119,311}/cache/index1/shared_cpu_list	119,311
+sys/devices/system/cpu/cpu{120-127,312-319}/cache/index3/shared_cpu_list	120-127,312-319
+sys/devices/system/cpu/cpu{120,312}/cache/index2/shared_cpu_list	120,312
+sys/devices/system/cpu/cpu{120,312}/cache/index0/shared_cpu_list	120,312
+sys/devices/system/cpu/cpu{120,312}/cache/index1/shared_cpu_list	120,312
+sys/devices/system/cpu/cpu{121,313}/cache/index2/shared_cpu_list	121,313
+sys/devices/system/cpu/cpu{121,313}/cache/index0/shared_cpu_list	121,313
+sys/devices/system/cpu/cpu{121,313}/cache/index1/shared_cpu_list	121,313
+sys/devices/system/cpu/cpu{122,314}/cache/index2/shared_cpu_list	122,314
+sys/devices/system/cpu/cpu{122,314}/cache/index0/shared_cpu_list	122,314
+sys/devices/system/cpu/cpu{122,314}/cache/index1/shared_cpu_list	122,314
+sys/devices/system/cpu/cpu{123,315}/cache/index2/shared_cpu_list	123,315
+sys/devices/system/cpu/cpu{123,315}/cache/index0/shared_cpu_list	123,315
+sys/devices/system/cpu/cpu{123,315}/cache/index1/shared_cpu_list	123,315
+sys/devices/system/cpu/cpu{124,316}/cache/index2/shared_cpu_list	124,316
+sys/devices/system/cpu/cpu{124,316}/cache/index0/shared_cpu_list	124,316
+sys/devices/system/cpu/cpu{124,316}/cache/index1/shared_cpu_list	124,316
+sys/devices/system/cpu/cpu{125,317}/cache/index2/shared_cpu_list	125,317
+sys/devices/system/cpu/cpu{125,317}/cache/index0/shared_cpu_list	125,317
+sys/devices/system/cpu/cpu{125,317}/cache/index1/shared_cpu_list	125,317
+sys/devices/system/cpu/cpu{126,318}/cache/index2/shared_cpu_list	126,318
+sys/devices/system/cpu/cpu{126,318}/cache/index0/shared_cpu_list	126,318
+sys/devices/system/cpu/cpu{126,318}/cache/index1/shared_cpu_list	126,318
+sys/devices/system/cpu/cpu{127,319}/cache/index2/shared_cpu_list	127,319
+sys/devices/system/cpu/cpu{127,319}/cache/index0/shared_cpu_list	127,319
+sys/devices/system/cpu/cpu{127,319}/cache/index1/shared_cpu_list	127,319
+sys/devices/system/cpu/cpu{128-135,320-327}/cache/index3/shared_cpu_list	128-135,320-327
+sys/devices/system/cpu/cpu{128,320}/cache/index2/shared_cpu_list	128,320
+sys/devices/system/cpu/cpu{128,320}/cache/index0/shared_cpu_list	128,320
+sys/devices/system/cpu/cpu{128,320}/cache/index1/shared_cpu_list	128,320
+sys/devices/system/cpu/cpu{129,321}/cache/index2/shared_cpu_list	129,321
+sys/devices/system/cpu/cpu{129,321}/cache/index0/shared_cpu_list	129,321
+sys/devices/system/cpu/cpu{129,321}/cache/index1/shared_cpu_list	129,321
+sys/devices/system/cpu/cpu{130,322}/cache/index2/shared_cpu_list	130,322
+sys/devices/system/cpu/cpu{130,322}/cache/index0/shared_cpu_list	130,322
+sys/devices/system/cpu/cpu{130,322}/cache/index1/shared_cpu_list	130,322
+sys/devices/system/cpu/cpu{131,323}/cache/index2/shared_cpu_list	131,323
+sys/devices/system/cpu/cpu{131,323}/cache/index0/shared_cpu_list	131,323
+sys/devices/system/cpu/cpu{131,323}/cache/index1/shared_cpu_list	131,323
+sys/devices/system/cpu/cpu{132,324}/cache/index2/shared_cpu_list	132,324
+sys/devices/system/cpu/cpu{132,324}/cache/index0/shared_cpu_list	132,324
+sys/devices/system/cpu/cpu{132,324}/cache/index1/shared_cpu_list	132,324
+sys/devices/system/cpu/cpu{133,325}/cache/index2/shared_cpu_list	133,325
+sys/devices/system/cpu/cpu{133,325}/cache/index0/shared_cpu_list	133,325
+sys/devices/system/cpu/cpu{133,325}/cache/index1/shared_cpu_list	133,325
+sys/devices/system/cpu/cpu{134,326}/cache/index2/shared_cpu_list	134,326
+sys/devices/system/cpu/cpu{134,326}/cache/index0/shared_cpu_list	134,326
+sys/devices/system/cpu/cpu{134,326}/cache/index1/shared_cpu_list	134,326
+sys/devices/system/cpu/cpu{135,327}/cache/index2/shared_cpu_list	135,327
+sys/devices/system/cpu/cpu{135,327}/cache/index0/shared_cpu_list	135,327
+sys/devices/system/cpu/cpu{135,327}/cache/index1/shared_cpu_list	135,327
+sys/devices/system/cpu/cpu{136-143,328-335}/cache/index3/shared_cpu_list	136-143,328-335
+sys/devices/system/cpu/cpu{136,328}/cache/index2/shared_cpu_list	136,328
+sys/devices/system/cpu/cpu{136,328}/cache/index0/shared_cpu_list	136,328
+sys/devices/system/cpu/cpu{136,328}/cache/index1/shared_cpu_list	136,328
+sys/devices/system/cpu/cpu{137,329}/cache/index2/shared_cpu_list	137,329
+sys/devices/system/cpu/cpu{137,329}/cache/index0/shared_cpu_list	137,329
+sys/devices/system/cpu/cpu{137,329}/cache/index1/shared_cpu_list	137,329
+sys/devices/system/cpu/cpu{138,330}/cache/index2/shared_cpu_list	138,330
+sys/devices/system/cpu/cpu{138,330}/cache/index0/shared_cpu_list	138,330
+sys/devices/system/cpu/cpu{138,330}/cache/index1/shared_cpu_list	138,330
+sys/devices/system/cpu/cpu{139,331}/cache/index2/shared_cpu_list	139,331
+sys/devices/system/cpu/cpu{139,331}/cache/index0/shared_cpu_list	139,331
+sys/devices/system/cpu/cpu{139,331}/cache/index1/shared_cpu_list	139,331
+sys/devices/system/cpu/cpu{140,332}/cache/index2/shared_cpu_list	140,332
+sys/devices/system/cpu/cpu{140,332}/cache/index0/shared_cpu_list	140,332
+sys/devices/system/cpu/cpu{140,332}/cache/index1/shared_cpu_list	140,332
+sys/devices/system/cpu/cpu{141,333}/cache/index2/shared_cpu_list	141,333
+sys/devices/system/cpu/cpu{141,333}/cache/index0/shared_cpu_list	141,333
+sys/devices/system/cpu/cpu{141,333}/cache/index1/shared_cpu_list	141,333
+sys/devices/system/cpu/cpu{142,334}/cache/index2/shared_cpu_list	142,334
+sys/devices/system/cpu/cpu{142,334}/cache/index0/shared_cpu_list	142,334
+sys/devices/system/cpu/cpu{142,334}/cache/index1/shared_cpu_list	142,334
+sys/devices/system/cpu/cpu{143,335}/cache/index2/shared_cpu_list	143,335
+sys/devices/system/cpu/cpu{143,335}/cache/index0/shared_cpu_list	143,335
+sys/devices/system/cpu/cpu{143,335}/cache/index1/shared_cpu_list	143,335
+sys/devices/system/cpu/cpu{144-151,336-343}/cache/index3/shared_cpu_list	144-151,336-343
+sys/devices/system/cpu/cpu{144,336}/cache/index2/shared_cpu_list	144,336
+sys/devices/system/cpu/cpu{144,336}/cache/index0/shared_cpu_list	144,336
+sys/devices/system/cpu/cpu{144,336}/cache/index1/shared_cpu_list	144,336
+sys/devices/system/cpu/cpu{145,337}/cache/index2/shared_cpu_list	145,337
+sys/devices/system/cpu/cpu{145,337}/cache/index0/shared_cpu_list	145,337
+sys/devices/system/cpu/cpu{145,337}/cache/index1/shared_cpu_list	145,337
+sys/devices/system/cpu/cpu{146,338}/cache/index2/shared_cpu_list	146,338
+sys/devices/system/cpu/cpu{146,338}/cache/index0/shared_cpu_list	146,338
+sys/devices/system/cpu/cpu{146,338}/cache/index1/shared_cpu_list	146,338
+sys/devices/system/cpu/cpu{147,339}/cache/index2/shared_cpu_list	147,339
+sys/devices/system/cpu/cpu{147,339}/cache/index0/shared_cpu_list	147,339
+sys/devices/system/cpu/cpu{147,339}/cache/index1/shared_cpu_list	147,339
+sys/devices/system/cpu/cpu{148,340}/cache/index2/shared_cpu_list	148,340
+sys/devices/system/cpu/cpu{148,340}/cache/index0/shared_cpu_list	148,340
+sys/devices/system/cpu/cpu{148,340}/cache/index1/shared_cpu_list	148,340
+sys/devices/system/cpu/cpu{149,341}/cache/index2/shared_cpu_list	149,341
+sys/devices/system/cpu/cpu{149,341}/cache/index0/shared_cpu_list	149,341
+sys/devices/system/cpu/cpu{149,341}/cache/index1/shared_cpu_list	149,341
+sys/devices/system/cpu/cpu{150,342}/cache/index2/shared_cpu_list	150,342
+sys/devices/system/cpu/cpu{150,342}/cache/index0/shared_cpu_list	150,342
+sys/devices/system/cpu/cpu{150,342}/cache/index1/shared_cpu_list	150,342
+sys/devices/system/cpu/cpu{151,343}/cache/index2/shared_cpu_list	151,343
+sys/devices/system/cpu/cpu{151,343}/cache/index0/shared_cpu_list	151,343
+sys/devices/system/cpu/cpu{151,343}/cache/index1/shared_cpu_list	151,343
+sys/devices/system/cpu/cpu{152-159,344-351}/cache/index3/shared_cpu_list	152-159,344-351
+sys/devices/system/cpu/cpu{152,344}/cache/index2/shared_cpu_list	152,344
+sys/devices/system/cpu/cpu{152,344}/cache/index0/shared_cpu_list	152,344
+sys/devices/system/cpu/cpu{152,344}/cache/index1/shared_cpu_list	152,344
+sys/devices/system/cpu/cpu{153,345}/cache/index2/shared_cpu_list	153,345
+sys/devices/system/cpu/cpu{153,345}/cache/index0/shared_cpu_list	153,345
+sys/devices/system/cpu/cpu{153,345}/cache/index1/shared_cpu_list	153,345
+sys/devices/system/cpu/cpu{154,346}/cache/index2/shared_cpu_list	154,346
+sys/devices/system/cpu/cpu{154,346}/cache/index0/shared_cpu_list	154,346
+sys/devices/system/cpu/cpu{154,346}/cache/index1/shared_cpu_list	154,346
+sys/devices/system/cpu/cpu{155,347}/cache/index2/shared_cpu_list	155,347
+sys/devices/system/cpu/cpu{155,347}/cache/index0/shared_cpu_list	155,347
+sys/devices/system/cpu/cpu{155,347}/cache/index1/shared_cpu_list	155,347
+sys/devices/system/cpu/cpu{156,348}/cache/index2/shared_cpu_list	156,348
+sys/devices/system/cpu/cpu{156,348}/cache/index0/shared_cpu_list	156,348
+sys/devices/system/cpu/cpu{156,348}/cache/index1/shared_cpu_list	156,348
+sys/devices/system/cpu/cpu{157,349}/cache/index2/shared_cpu_list	157,349
+sys/devices/system/cpu/cpu{157,349}/cache/index0/shared_cpu_list	157,349
+sys/devices/system/cpu/cpu{157,349}/cache/index1/shared_cpu_list	157,349
+sys/devices/system/cpu/cpu{158,350}/cache/index2/shared_cpu_list	158,350
+sys/devices/system/cpu/cpu{158,350}/cache/index0/shared_cpu_list	158,350
+sys/devices/system/cpu/cpu{158,350}/cache/index1/shared_cpu_list	158,350
+sys/devices/system/cpu/cpu{159,351}/cache/index2/shared_cpu_list	159,351
+sys/devices/system/cpu/cpu{159,351}/cache/index0/shared_cpu_list	159,351
+sys/devices/system/cpu/cpu{159,351}/cache/index1/shared_cpu_list	159,351
+sys/devices/system/cpu/cpu{160-167,352-359}/cache/index3/shared_cpu_list	160-167,352-359
+sys/devices/system/cpu/cpu{160,352}/cache/index2/shared_cpu_list	160,352
+sys/devices/system/cpu/cpu{160,352}/cache/index0/shared_cpu_list	160,352
+sys/devices/system/cpu/cpu{160,352}/cache/index1/shared_cpu_list	160,352
+sys/devices/system/cpu/cpu{161,353}/cache/index2/shared_cpu_list	161,353
+sys/devices/system/cpu/cpu{161,353}/cache/index0/shared_cpu_list	161,353
+sys/devices/system/cpu/cpu{161,353}/cache/index1/shared_cpu_list	161,353
+sys/devices/system/cpu/cpu{162,354}/cache/index2/shared_cpu_list	162,354
+sys/devices/system/cpu/cpu{162,354}/cache/index0/shared_cpu_list	162,354
+sys/devices/system/cpu/cpu{162,354}/cache/index1/shared_cpu_list	162,354
+sys/devices/system/cpu/cpu{163,355}/cache/index2/shared_cpu_list	163,355
+sys/devices/system/cpu/cpu{163,355}/cache/index0/shared_cpu_list	163,355
+sys/devices/system/cpu/cpu{163,355}/cache/index1/shared_cpu_list	163,355
+sys/devices/system/cpu/cpu{164,356}/cache/index2/shared_cpu_list	164,356
+sys/devices/system/cpu/cpu{164,356}/cache/index0/shared_cpu_list	164,356
+sys/devices/system/cpu/cpu{164,356}/cache/index1/shared_cpu_list	164,356
+sys/devices/system/cpu/cpu{165,357}/cache/index2/shared_cpu_list	165,357
+sys/devices/system/cpu/cpu{165,357}/cache/index0/shared_cpu_list	165,357
+sys/devices/system/cpu/cpu{165,357}/cache/index1/shared_cpu_list	165,357
+sys/devices/system/cpu/cpu{166,358}/cache/index2/shared_cpu_list	166,358
+sys/devices/system/cpu/cpu{166,358}/cache/index0/shared_cpu_list	166,358
+sys/devices/system/cpu/cpu{166,358}/cache/index1/shared_cpu_list	166,358
+sys/devices/system/cpu/cpu{167,359}/cache/index2/shared_cpu_list	167,359
+sys/devices/system/cpu/cpu{167,359}/cache/index0/shared_cpu_list	167,359
+sys/devices/system/cpu/cpu{167,359}/cache/index1/shared_cpu_list	167,359
+sys/devices/system/cpu/cpu{168-175,360-367}/cache/index3/shared_cpu_list	168-175,360-367
+sys/devices/system/cpu/cpu{168,360}/cache/index2/shared_cpu_list	168,360
+sys/devices/system/cpu/cpu{168,360}/cache/index0/shared_cpu_list	168,360
+sys/devices/system/cpu/cpu{168,360}/cache/index1/shared_cpu_list	168,360
+sys/devices/system/cpu/cpu{169,361}/cache/index2/shared_cpu_list	169,361
+sys/devices/system/cpu/cpu{169,361}/cache/index0/shared_cpu_list	169,361
+sys/devices/system/cpu/cpu{169,361}/cache/index1/shared_cpu_list	169,361
+sys/devices/system/cpu/cpu{170,362}/cache/index2/shared_cpu_list	170,362
+sys/devices/system/cpu/cpu{170,362}/cache/index0/shared_cpu_list	170,362
+sys/devices/system/cpu/cpu{170,362}/cache/index1/shared_cpu_list	170,362
+sys/devices/system/cpu/cpu{171,363}/cache/index2/shared_cpu_list	171,363
+sys/devices/system/cpu/cpu{171,363}/cache/index0/shared_cpu_list	171,363
+sys/devices/system/cpu/cpu{171,363}/cache/index1/shared_cpu_list	171,363
+sys/devices/system/cpu/cpu{172,364}/cache/index2/shared_cpu_list	172,364
+sys/devices/system/cpu/cpu{172,364}/cache/index0/shared_cpu_list	172,364
+sys/devices/system/cpu/cpu{172,364}/cache/index1/shared_cpu_list	172,364
+sys/devices/system/cpu/cpu{173,365}/cache/index2/shared_cpu_list	173,365
+sys/devices/system/cpu/cpu{173,365}/cache/index0/shared_cpu_list	173,365
+sys/devices/system/cpu/cpu{173,365}/cache/index1/shared_cpu_list	173,365
+sys/devices/system/cpu/cpu{174,366}/cache/index2/shared_cpu_list	174,366
+sys/devices/system/cpu/cpu{174,366}/cache/index0/shared_cpu_list	174,366
+sys/devices/system/cpu/cpu{174,366}/cache/index1/shared_cpu_list	174,366
+sys/devices/system/cpu/cpu{175,367}/cache/index2/shared_cpu_list	175,367
+sys/devices/system/cpu/cpu{175,367}/cache/index0/shared_cpu_list	175,367
+sys/devices/system/cpu/cpu{175,367}/cache/index1/shared_cpu_list	175,367
+sys/devices/system/cpu/cpu{176-183,368-375}/cache/index3/shared_cpu_list	176-183,368-375
+sys/devices/system/cpu/cpu{176,368}/cache/index2/shared_cpu_list	176,368
+sys/devices/system/cpu/cpu{176,368}/cache/index0/shared_cpu_list	176,368
+sys/devices/system/cpu/cpu{176,368}/cache/index1/shared_cpu_list	176,368
+sys/devices/system/cpu/cpu{177,369}/cache/index2/shared_cpu_list	177,369
+sys/devices/system/cpu/cpu{177,369}/cache/index0/shared_cpu_list	177,369
+sys/devices/system/cpu/cpu{177,369}/cache/index1/shared_cpu_list	177,369
+sys/devices/system/cpu/cpu{178,370}/cache/index2/shared_cpu_list	178,370
+sys/devices/system/cpu/cpu{178,370}/cache/index0/shared_cpu_list	178,370
+sys/devices/system/cpu/cpu{178,370}/cache/index1/shared_cpu_list	178,370
+sys/devices/system/cpu/cpu{179,371}/cache/index2/shared_cpu_list	179,371
+sys/devices/system/cpu/cpu{179,371}/cache/index0/shared_cpu_list	179,371
+sys/devices/system/cpu/cpu{179,371}/cache/index1/shared_cpu_list	179,371
+sys/devices/system/cpu/cpu{180,372}/cache/index2/shared_cpu_list	180,372
+sys/devices/system/cpu/cpu{180,372}/cache/index0/shared_cpu_list	180,372
+sys/devices/system/cpu/cpu{180,372}/cache/index1/shared_cpu_list	180,372
+sys/devices/system/cpu/cpu{181,373}/cache/index2/shared_cpu_list	181,373
+sys/devices/system/cpu/cpu{181,373}/cache/index0/shared_cpu_list	181,373
+sys/devices/system/cpu/cpu{181,373}/cache/index1/shared_cpu_list	181,373
+sys/devices/system/cpu/cpu{182,374}/cache/index2/shared_cpu_list	182,374
+sys/devices/system/cpu/cpu{182,374}/cache/index0/shared_cpu_list	182,374
+sys/devices/system/cpu/cpu{182,374}/cache/index1/shared_cpu_list	182,374
+sys/devices/system/cpu/cpu{183,375}/cache/index2/shared_cpu_list	183,375
+sys/devices/system/cpu/cpu{183,375}/cache/index0/shared_cpu_list	183,375
+sys/devices/system/cpu/cpu{183,375}/cache/index1/shared_cpu_list	183,375
+sys/devices/system/cpu/cpu{184-191,376-383}/cache/index3/shared_cpu_list	184-191,376-383
+sys/devices/system/cpu/cpu{184,376}/cache/index2/shared_cpu_list	184,376
+sys/devices/system/cpu/cpu{184,376}/cache/index0/shared_cpu_list	184,376
+sys/devices/system/cpu/cpu{184,376}/cache/index1/shared_cpu_list	184,376
+sys/devices/system/cpu/cpu{185,377}/cache/index2/shared_cpu_list	185,377
+sys/devices/system/cpu/cpu{185,377}/cache/index0/shared_cpu_list	185,377
+sys/devices/system/cpu/cpu{185,377}/cache/index1/shared_cpu_list	185,377
+sys/devices/system/cpu/cpu{186,378}/cache/index2/shared_cpu_list	186,378
+sys/devices/system/cpu/cpu{186,378}/cache/index0/shared_cpu_list	186,378
+sys/devices/system/cpu/cpu{186,378}/cache/index1/shared_cpu_list	186,378
+sys/devices/system/cpu/cpu{187,379}/cache/index2/shared_cpu_list	187,379
+sys/devices/system/cpu/cpu{187,379}/cache/index0/shared_cpu_list	187,379
+sys/devices/system/cpu/cpu{187,379}/cache/index1/shared_cpu_list	187,379
+sys/devices/system/cpu/cpu{188,380}/cache/index2/shared_cpu_list	188,380
+sys/devices/system/cpu/cpu{188,380}/cache/index0/shared_cpu_list	188,380
+sys/devices/system/cpu/cpu{188,380}/cache/index1/shared_cpu_list	188,380
+sys/devices/system/cpu/cpu{189,381}/cache/index2/shared_cpu_list	189,381
+sys/devices/system/cpu/cpu{189,381}/cache/index0/shared_cpu_list	189,381
+sys/devices/system/cpu/cpu{189,381}/cache/index1/shared_cpu_list	189,381
+sys/devices/system/cpu/cpu{190,382}/cache/index2/shared_cpu_list	190,382
+sys/devices/system/cpu/cpu{190,382}/cache/index0/shared_cpu_list	190,382
+sys/devices/system/cpu/cpu{190,382}/cache/index1/shared_cpu_list	190,382
+sys/devices/system/cpu/cpu{191,383}/cache/index2/shared_cpu_list	191,383
+sys/devices/system/cpu/cpu{191,383}/cache/index0/shared_cpu_list	191,383
+sys/devices/system/cpu/cpu{191,383}/cache/index1/shared_cpu_list	191,383
+sys/devices/system/cpu/cpu{0-383}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0-383}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0-383}/cache/index3/size	20480K
+sys/devices/system/cpu/cpu{0-383}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-383}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-383}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-383}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0-383}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-383}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-383}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-383}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-383}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-383}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-383}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-383}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-383}/cache/index1/coherency_line_size	64
+sys/devices/system/node/node0/cpulist	0-7,192-199
+sys/devices/system/node/node0/meminfo	MemTotal: 32475908 kB
+sys/devices/system/node/node0/distance	10 50 65 65 65 65 65 65 65 65 79 79 65 65 79 79 65 65 79 79 79 79 79 79
+sys/devices/system/node/node1/cpulist	8-15,200-207
+sys/devices/system/node/node1/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node1/distance	50 10 65 65 65 65 65 65 65 65 79 79 65 65 79 79 65 65 79 79 79 79 79 79
+sys/devices/system/node/node2/cpulist	16-23,208-215
+sys/devices/system/node/node2/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node2/distance	65 65 10 50 65 65 65 65 79 79 65 65 79 79 65 65 79 79 65 65 79 79 79 79
+sys/devices/system/node/node3/cpulist	24-31,216-223
+sys/devices/system/node/node3/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node3/distance	65 65 50 10 65 65 65 65 79 79 65 65 79 79 65 65 79 79 65 65 79 79 79 79
+sys/devices/system/node/node4/cpulist	32-39,224-231
+sys/devices/system/node/node4/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node4/distance	65 65 65 65 10 50 65 65 65 65 79 79 65 65 79 79 79 79 79 79 65 65 79 79
+sys/devices/system/node/node5/cpulist	40-47,232-239
+sys/devices/system/node/node5/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node5/distance	65 65 65 65 50 10 65 65 65 65 79 79 65 65 79 79 79 79 79 79 65 65 79 79
+sys/devices/system/node/node6/cpulist	48-55,240-247
+sys/devices/system/node/node6/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node6/distance	65 65 65 65 65 65 10 50 79 79 65 65 79 79 65 65 79 79 79 79 79 79 65 65
+sys/devices/system/node/node7/cpulist	56-63,248-255
+sys/devices/system/node/node7/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node7/distance	65 65 65 65 65 65 50 10 79 79 65 65 79 79 65 65 79 79 79 79 79 79 65 65
+sys/devices/system/node/node8/cpulist	64-71,256-263
+sys/devices/system/node/node8/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node8/distance	65 65 79 79 65 65 79 79 10 50 65 65 65 65 65 65 65 65 79 79 79 79 79 79
+sys/devices/system/node/node9/cpulist	72-79,264-271
+sys/devices/system/node/node9/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node9/distance	65 65 79 79 65 65 79 79 50 10 65 65 65 65 65 65 65 65 79 79 79 79 79 79
+sys/devices/system/node/node10/cpulist	80-87,272-279
+sys/devices/system/node/node10/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node10/distance	79 79 65 65 79 79 65 65 65 65 10 50 65 65 65 65 79 79 65 65 79 79 79 79
+sys/devices/system/node/node11/cpulist	88-95,280-287
+sys/devices/system/node/node11/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node11/distance	79 79 65 65 79 79 65 65 65 65 50 10 65 65 65 65 79 79 65 65 79 79 79 79
+sys/devices/system/node/node12/cpulist	96-103,288-295
+sys/devices/system/node/node12/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node12/distance	65 65 79 79 65 65 79 79 65 65 65 65 10 50 65 65 79 79 79 79 65 65 79 79
+sys/devices/system/node/node13/cpulist	104-111,296-303
+sys/devices/system/node/node13/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node13/distance	65 65 79 79 65 65 79 79 65 65 65 65 50 10 65 65 79 79 79 79 65 65 79 79
+sys/devices/system/node/node14/cpulist	112-119,304-311
+sys/devices/system/node/node14/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node14/distance	79 79 65 65 79 79 65 65 65 65 65 65 65 65 10 50 79 79 79 79 79 79 65 65
+sys/devices/system/node/node15/cpulist	120-127,312-319
+sys/devices/system/node/node15/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node15/distance	79 79 65 65 79 79 65 65 65 65 65 65 65 65 50 10 79 79 79 79 79 79 65 65
+sys/devices/system/node/node16/cpulist	128-135,320-327
+sys/devices/system/node/node16/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node16/distance	65 65 79 79 79 79 79 79 65 65 79 79 79 79 79 79 10 50 65 65 65 65 65 65
+sys/devices/system/node/node17/cpulist	136-143,328-335
+sys/devices/system/node/node17/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node17/distance	65 65 79 79 79 79 79 79 65 65 79 79 79 79 79 79 50 10 65 65 65 65 65 65
+sys/devices/system/node/node18/cpulist	144-151,336-343
+sys/devices/system/node/node18/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node18/distance	79 79 65 65 79 79 79 79 79 79 65 65 79 79 79 79 65 65 10 50 65 65 65 65
+sys/devices/system/node/node19/cpulist	152-159,344-351
+sys/devices/system/node/node19/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node19/distance	79 79 65 65 79 79 79 79 79 79 65 65 79 79 79 79 65 65 50 10 65 65 65 65
+sys/devices/system/node/node20/cpulist	160-167,352-359
+sys/devices/system/node/node20/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node20/distance	79 79 79 79 65 65 79 79 79 79 79 79 65 65 79 79 65 65 65 65 10 50 65 65
+sys/devices/system/node/node21/cpulist	168-175,360-367
+sys/devices/system/node/node21/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node21/distance	79 79 79 79 65 65 79 79 79 79 79 79 65 65 79 79 65 65 65 65 50 10 65 65
+sys/devices/system/node/node22/cpulist	176-183,368-375
+sys/devices/system/node/node22/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node22/distance	79 79 79 79 79 79 65 65 79 79 79 79 79 79 65 65 65 65 65 65 65 65 10 50
+sys/devices/system/node/node23/cpulist	184-191,376-383
+sys/devices/system/node/node23/meminfo	MemTotal: 32489472 kB
+sys/devices/system/node/node23/distance	79 79 79 79 79 79 65 65 79 79 79 79 79 79 65 65 65 65 65 65 65 65 50 10

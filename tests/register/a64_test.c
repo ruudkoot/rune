@@ -77,6 +77,7 @@ int main(void) {
     T("ldrb w0, [x1, #1]", "20044039", a64_ldrb(&a, X0, X1, 1));
     T("ldrh w0, [x1, #2]", "20044079", a64_ldrh(&a, X0, X1, 2));
     T("strb w0, [x1, #1]", "20040039", a64_strb(&a, X0, X1, 1));
+    T("strh w0, [x1, #2]", "20040079", a64_strh(&a, X0, X1, 2));
     T("ldrsw x0, [x1, #4]", "200480b9", a64_ldrsw(&a, X0, X1, 4));
     T("ldr x0, [x1, x2]", "206862f8", a64_ldr_rr(&a, X0, X1, X2, 0));
     T("ldr x0, [x1, x2, lsl #3]", "207862f8", a64_ldr_rr(&a, X0, X1, X2, 1));

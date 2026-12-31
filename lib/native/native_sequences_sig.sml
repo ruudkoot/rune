@@ -41,10 +41,45 @@ sig
      `ix` is the index's payload, and clobbered; an immediate needs no barrier. *)
   val setElementImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
 
-  (* `needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.
+  (* `needUnmarked (a, slow)` goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers.
 
-     A store is then the primitive's, in C. *)
+     There `log` comes before the store, or the store is the primitive's, in C. *)
   val needUnmarked : t * NativeAsm.label -> unit
+
+  (* `log (a, b, at, i, s, t, slow)` keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it.
+
+     Where `needUnmarked` has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address (`elementAddress`); `s` and `t` are clobbered, and `t` may be `at`. *)
+  val log : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
+
+  (* `elementAddress (a, r, b, ix)` sets `r` to where element `ix` of the array in `b` is field 0.
+
+     `ix` is the index's payload; `r` may be `ix`. *)
+  val elementAddress : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+
+  (* `exchange (a, b, at, r, s, t, u)` exchanges `r` and field 0 at `at` of the object in `b`, through the barrier.
+
+     In one step for every thread. `at` is `b`, or an element's address (`elementAddress`); `s`, `t` and `u` are clobbered. *)
+  val exchange : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+
+  (* `exchangeImm (a, at, r)` exchanges the immediate `r` and field 0 at `at`.
+
+     As `exchange`; an immediate needs no barrier. *)
+  val exchangeImm : t * NativeAsm.reg * NativeAsm.reg -> unit
+
+  (* `swap (a, b, at, c, r, s, t, u)` stores `r` into field 0 at `at` of the object in `b` where it holds the word in `c`.
+
+     In one step for every thread, through the barrier. Where the field holds another word, that is loaded into `c`; the flags say `Equal` where it stored. `at` is as for `exchange`, `c` the target's first scratch register; `s`, `t` and `u` are clobbered. *)
+  val swap : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+
+  (* `swapImm (a, at, c, r)` stores the immediate `r` into field 0 at `at` where it holds the word in `c`.
+
+     As `swap`; an immediate needs no barrier. *)
+  val swapImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
+
+  (* `fetchAdd (a, b, n, c, t, slow)` adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held.
+
+     In one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered. *)
+  val fetchAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
 
   (* `loadField (a, r, b, i)` loads field `i` of the object in `b` into `r`. *)
   val loadField : t * NativeAsm.reg * NativeAsm.reg * int -> unit

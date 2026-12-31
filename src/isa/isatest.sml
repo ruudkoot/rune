@@ -3,7 +3,7 @@
    one way -- a type a primitive cannot have, a register instruction whose
    operands, implicit traffic or order say what cannot be -- which the
    check must refuse (Isa.Bad), saying why; the descriptions themselves
-   must pass. *)
+   must pass. And the fingerprints, held to what they tell apart. *)
 structure IsaTest =
 struct
   open Isa RegIsa
@@ -100,6 +100,31 @@ struct
     handle Bad msg => if String.isSubstring why msg then NONE
                       else SOME ("refused for another reason: " ^ what ^ ": " ^ msg)
 
+  (* The primitives with another in the place of the first of them, and
+     whether that makes the register bytecode another: where a file made
+     before would be read with another meaning, or stop the loop, and not
+     where the compiler's passes alone are told something *)
+  fun first f = case PrimIsa.primitives of p :: ps => f p :: ps | [] => []
+  fun withEffects es ({name, arity, ty, doc, group, ...} : primitive) : primitive =
+    {name = name, arity = arity, ty = ty, doc = doc, effects = es, group = group}
+  fun withArity n ({name, arity, ty, doc, group, effects} : primitive) : primitive =
+    {name = name, arity = arity + n, ty = ty, doc = doc, effects = effects, group = group}
+  val fingerprints =
+    [("a primitive that has nothing of the kind", first (withEffects []), false),
+     ("a primitive that reads the heap", first (withEffects [ReadsHeap]), false),
+     ("a primitive that may give the worker to another fiber", first (withEffects [Switches]), true),
+     ("a primitive that makes the world another", first (withEffects [NewWorld]), true),
+     ("a primitive that saves an image", first (withEffects [SavesImage]), true),
+     ("a primitive of another arity", first (withArity 1 o withEffects []), true)]
+  fun told (what, prims, other) =
+    let
+      val plain = RegGen.fingerprint (RegIsa.instructions, first (withEffects []))
+      val it = RegGen.fingerprint (RegIsa.instructions, prims)
+    in
+      if (it <> plain) = other then NONE
+      else SOME ((if other then "the same fingerprint: " else "another fingerprint: ") ^ what)
+    end
+
   (* what failed: nothing, where every case is refused and the descriptions pass *)
   fun run () : string list =
     let
@@ -110,6 +135,7 @@ struct
       passes
       @ List.mapPartial refused types
       @ List.mapPartial (fn (what, why, instrs) => refused (what, why, fn () => RegIsa.check instrs)) registers
+      @ List.mapPartial told fingerprints
     end
 
   val count = List.length types + List.length registers

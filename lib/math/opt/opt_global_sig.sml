@@ -14,7 +14,7 @@
    - Standalone Gaussian Process Bayesian Optimization (`bayesOpt`: Matern-5/2
      GP surrogate with Expected Improvement or Upper Confidence Bound over `Qmc`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E05` (`e05jb` MCS, `e05sa`/`e05sb` PSO,
    `e05uc` multi-start SQP); SciPy `scipy.optimize` (`differential_evolution`,

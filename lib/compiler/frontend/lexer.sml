@@ -90,11 +90,14 @@ struct
 
   (* The UTS #39 warnings (D13), which --no-unicode-lints turns off; what
      tokenize found of them in a source, by its name, until the compile of
-     the source reports them (report) *)
+     the source reports them (report), or a session lets the source go
+     (forget) *)
   val lints = ref true
   val () = CompilerState.cellRoot ("Lexer.lints", lints)
   val pending : (Source.span * string) list StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Lexer.pending", pending)
+  fun forget (name : string) : unit =
+    if StringMap.member (!pending, name) then pending := StringMap.remove (!pending, name) else ()
   fun report (name : string) : unit =
     case StringMap.find (!pending, name) of
       NONE => ()

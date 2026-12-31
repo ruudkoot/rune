@@ -3,7 +3,7 @@
    mixed-effects (lme4), econometrics, causal inference, survival analysis,
    state-space, time series, changepoints, and Bayesian MCMC/NUTS/ADVI
    (docs/plans/lib/stats.md, docs/plans/math/nag/stats-g.md). *)
-requires collections random pretty pretty/repl tensor sparse math/algebra math/float fft stats/core stats/multivar autograd end
+requires collections random pretty pretty/repl tensor sparse math/algebra math/float fft stats/core autograd end
 exports (signature STATS_DATASET, structure StatsDataset,
          signature STATS_MVPROB, structure StatsMvProb,
          signature STATS_DIST, structure StatsDist,

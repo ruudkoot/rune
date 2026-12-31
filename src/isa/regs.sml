@@ -61,6 +61,8 @@
      makes it a pause (runtime/debug.c), the instruction, len bytes back,
      left to the debug loop -- RESUME_NATIVE(f, pc),
      on in function f's code at pc where a run begins there,
+     FIBER_GOES_ON(), on where the fiber left that runs now in another's
+     place, in compiled code where it left that or its function has some,
      RETURN_LANDING(w, v), the value v returned into compiled code at the
      landing of the return word w where the loop runs code (else on in the
      interpreter), NEW_PROGRAM(), the JIT's view made again of a program
@@ -225,7 +227,7 @@ struct
      "Value w = vm->stack[at - 1], info = vm->stack[at - 3];",
      "/* the frame at the stack's watermark returns through its barrier,",
      "   which lowers the watermark (native-frames.md, M5) */",
-     "if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
+     "if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
      "uint32_t cf, back;",
      "size_t head = at - FRAME_HEADER, cb;",
      "if (reg_interp_word(vm, w)) {",
@@ -271,11 +273,11 @@ struct
      rinst ("CON0", [("d", Writes (Is RCon0)), ("t", K Tag)], Next, "Register d := the nullary constructor with tag t.")
        ["R(a) = mk_con0(b);"],
      rinst ("GLOBAL", [("d", Writes (GlobalOf "g")), ("g", K Global)], Next, "Register d := global g.")
-       ["if (!vm->global_set[b]) FATAL(\"global %d read before initialization\", b);",
-        "R(a) = vm->globals[b];"],
+       ["if (!SHARED_READ(&p->global_set[b])) FATAL(\"global %d read before initialization\", b);",
+        "R(a) = SHARED_READ(&p->globals[b]);"],
      rinst ("SETGLOBAL", [("g", K Global), ("s", Reads (GlobalOf "g"))], Next, "Global g := register s.")
-       ["vm->globals[a] = R(b);",
-        "vm->global_set[a] = 1;"],
+       ["SHARED_WRITE(&p->globals[a], R(b));",
+        "SHARED_WRITE(&p->global_set[a], 1);"],
      implicitly [ReadsClosure]
        (rinst ("ENV", [("d", Writes (EnvOf "e")), ("e", K EnvSlot)], Next, "Register d := slot e of the current closure's environment.")
           ["/* the header's closure: a closure, a suspension whose code has not",
@@ -322,28 +324,33 @@ struct
                "Register d := primitive p applied to the registers of args.")
           ["/* the common case of the primitives done in the loop (runtime/register/fastprim.h) */",
            "if (prim_fast(vm, a, n, base, L, &R(b))) NEXT;",
+           "/* a write of a cell that fibers share, whose primitives are numbered in a row */",
+           "if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;",
            "for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
-           "int r = prim_table[a](vm);",
+           "int r = CALL_PRIM(a);",
            "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
            "RELOAD();",
            "/* 1: it raised, and the handler has its exception (vm_raise) */",
            "if (r == 1) RAISED();",
-           "if (r == PRIM_NEW_WORLD) FATAL(\"a primitive that changes the world in PRIM\");",
+           "if (r >= PRIM_NEW_WORLD) FATAL(\"a primitive that changes the world or the fiber in PRIM\");",
            "R(b) = POP();"]),
      (rraising o naming Images o ordered [Then "RESULT"] o implicitly [PushesArgs, Leaves (ResultOf "p")])
        (rinst ("PRIMPUSH", [("p", K Primitive), ("args", PrimArgs 0)], Next,
-               "Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT.")
+               "Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT, or gives the worker to another fiber, which does.")
           ["for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
            "/* one that says PRIM_NEW_WORLD has put another program here",
            "   (Runtime.restore): RELOAD takes its code again, and the pc with",
            "   it, and the JIT's view of the program is made again */",
-           "int r = prim_table[a](vm);",
+           "int r = CALL_PRIM(a);",
            "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
            "if (r == PRIM_NEW_WORLD) NEW_PROGRAM();",
            "RELOAD();",
            "if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();",
+           "/* another fiber in the running one's place (runtime/fiber.c), at",
+           "   the RESULT of the primitive that it waited in */",
+           "if (RARELY(r == PRIM_SWITCHED)) FIBER_GOES_ON();",
            "if (r == 1) RAISED();"]),
      rinst ("TUPLE", [("d", Writes (UnitOr ("n", RPtr))), ("n", K Count), ("fields", Registers (1, any))], Next,
             "Register d := a tuple of the n registers of fields.")
@@ -374,7 +381,7 @@ struct
      rinst ("DECON", [("d", Writes any), ("s", Reads (Is RPtr)), ("t", K Tag)], Next,
             "Register d := the argument of the constructor value, of tag t, in register s; --checked stops where the tag is another.")
        ["Obj *o = EXPECT(R(b), K_CON, \"constructor with argument\");",
-        "if (vm->checked && obj_contag(o) != c) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
+        "if (p->checked && obj_contag(o) != c) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
         "R(a) = obj_field(o, 0);"],
      rinst ("CONTAG", [("d", Writes (Is RInt)), ("s", Reads (Is RCon))], Next, "Register d := the tag of the constructor value in register s, as an int.")
        ["Value v = R(b);",
@@ -389,7 +396,7 @@ struct
         "R(a) = mk_ptr(o);"],
      rinst ("BUILTINEXN", [("d", Writes (Is RPtr)), ("i", K BuiltinExn)], Next,
             "Register d := built-in exception constructor i (see docs/bytecode.md).")
-       ["R(a) = mk_ptr(vm->builtin_exns[b]);"],
+       ["R(a) = mk_ptr(vm->shared->builtin_exns[b]);"],
      rinst ("MKEXN", [("d", Writes (Is RPtr)), ("c", Reads (Is RPtr)), ("x", Reads any)], Next,
             "Register d := the exception of the constructor in register c and the payload in register x.")
        ["SYNC();",
@@ -511,7 +518,7 @@ struct
      rinst ("FIELD", [("d", Writes any), ("s", Reads (Is RPtr)), ("t", K Tag), ("i", K Field)], Next,
             "Register d := field i of the constructor value that CONN made, of tag t, in register s; --checked stops where the tag is another.")
        ["Obj *o = EXPECT(R(b), K_CON, \"constructor with fields\");",
-        "if (vm->checked && obj_contag(o) != c) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
+        "if (p->checked && obj_contag(o) != c) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
         "if ((uint32_t)d >= obj_len(o)) FATAL(\"constructor field %d out of range\", d);",
         "R(a) = obj_field(o, d);"],
      (* Suspensions (docs/ir.md, Suspensions; docs/plans/language/haskell98.md,
@@ -525,14 +532,14 @@ struct
             "Where register s holds no unevaluated suspension, register d := its value -- what an indirection holds, else what s holds -- and jump to o; else on to the ENTER after it.")
        ["Value v = R(b);",
         "if (val_is_ptr(v)) {",
-        "  int k = obj_kind(val_ptr(v));",
-        "  if (k == K_THUNK && obj_contag(val_ptr(v)) >= THUNK_SELECTOR) {",
+        "  int k = obj_kind_first(val_ptr(v));",
+        "  if (k == K_THUNK && thunk_is_selector(obj_contag(val_ptr(v)))) {",
         "      /* a selector whose tuple is evaluated: its field, as the",
         "         collector would give it (vm_selected, D17's count) */",
         "      Value w = vm_selected(vm, v);",
         "      if (w != v) {",
         "          R(b) = v = w;",
-        "          k = val_is_ptr(v) ? obj_kind(val_ptr(v)) : -1;",
+        "          k = val_is_ptr(v) ? obj_kind_first(val_ptr(v)) : -1;",
         "      }",
         "  }",
         "  if (k == K_THUNK) NEXT;",
@@ -542,17 +549,31 @@ struct
         "pc = (uint32_t)c;"],
      (ordered [Then "RESULT"] o implicitly [CallsClosure, Leaves any])
        (rinst ("ENTER", [("f", Reads (Is RPtr)), ("x", Reads any)], Call,
-               "Enter the suspension in register f, as CALL enters a closure, with register x; RESULT takes its value. One under evaluation is a loop: the exception Loop is raised.")
+               "Enter the suspension in register f, as CALL enters a closure, with register x; RESULT takes its value. One under evaluation by the fiber that forces it, or left so by a raise, is a loop: the exception Loop is raised; one that another fiber evaluates is waited for.")
           (["POLL(9);",
+            "int held = 0;",
+            "if (!val_is_ptr(R(a)) || !(obj_is_unentered(val_ptr(R(a))) || obj_is_free_selector(val_ptr(R(a))))) {",
+            "    /* no code to run as it is (runtime/fiber.c): a loop (D12),",
+            "       raised from here as RAISE raises; another fiber's, and",
+            "       others run; or a value by now, on the stack for the RESULT */",
+            "    SYNC();",
+            "    int r = vm_enter_slow(vm, R(a));",
+            "    RELOAD();",
+            "    if (r == PRIM_SWITCHED) FIBER_GOES_ON();",
+            "    if (r == 1) RAISED();",
+            "    ENTERS_AGAIN(r);",
+            "    if (r != ENTER_RUNS) NEXT;",
+            "    held = 1;",
+            "}",
             "Value arg = R(b);",
-            "Obj *c = EXPECT(R(a), K_THUNK, \"suspension\");",
-            "/* a loop (D12): Loop raised, from here, as RAISE raises */",
-            "if (obj_contag(c) == THUNK_BLACKHOLE) { SYNC(); vm_raise_loop(vm); RELOAD(); RAISED(); }",
-            "int64_t fidx = val_imm(obj_field(c, 0));",
+            "Obj *c = val_ptr(R(a));",
+            "int64_t fidx = ENTERED(c, held);",
+            "TAKEN(c, fidx, held);",
             "if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
             "Function *fn = &p->funcs[fidx];",
             "size_t top = (size_t)(sp - vm->stack) + FRAME_HEADER;",
             "ROOM(top, fn);",
+            "CLAIM(c, held);",
             "HEADER(top, pc, mk_ptr(c));",
             "vm->fp = top;",
             "vm->func = (uint32_t)fidx;"]
@@ -563,13 +584,17 @@ struct
                "The suspension running goes under evaluation: its code has read what it captured, which the collector no longer follows.")
           ["Value cv = CLOSURE();",
            "if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL(\"BLACKHOLE outside a suspension\");",
-           "vm_blackhole(vm, val_ptr(cv));"]),
+           "THUNKS_SYNC();",
+           "vm_blackhole(vm, val_ptr(cv));",
+           "THUNKS_RELOAD();"]),
      implicitly [ReadsClosure]
        (rinst ("UPDATE", [("s", Reads any)], Next,
                "The suspension running becomes an indirection to register s; one that is an indirection already, lazy ML's that a force from inside it updated first, holds register s now.")
           ["Value cv = CLOSURE();",
            "if (!val_is_ptr(cv) || (obj_kind(val_ptr(cv)) != K_THUNK && obj_kind(val_ptr(cv)) != K_IND)) FATAL(\"UPDATE outside a suspension\");",
-           "obj_become_ind(vm, val_ptr(cv), R(a));"]),
+           "THUNKS_SYNC();",
+           "vm_update(vm, val_ptr(cv), R(a));",
+           "THUNKS_RELOAD();"]),
      (* Eval/apply proper (the haskell98 roadmap's D15 C; impl/w/d15/design.md):
         a closure of a function of k parameters says k in its contag (0 for
         one, as every closure CLOSURE makes), and a call of n >= 2 arguments

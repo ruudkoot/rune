@@ -289,7 +289,7 @@ struct
              usages = [],
              wam = emptyWam,
              definedPis = U.localDefinedPisOfModule rm,
-             cached = false}) (#modules rp)) (!(#resolvedProgs sess)))
+             sum = "", cached = false}) (#modules rp)) (!(#resolvedProgs sess)))
 
       val allUnits = bootUnits @ resolvedUnits
 
@@ -422,6 +422,7 @@ struct
                       usages = [],
                       wam = wam,
                       definedPis = defPis,
+                      sum = "",
                       cached = false
                     }
                     (* Filter out system meta-call & undefined stubs before loading into live VM *)

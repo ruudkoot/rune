@@ -3,7 +3,7 @@
    and arbitrary-degree tensor-product B-splines with exact gradients and
    axis-aligned box integration.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E01` (`e01da`); SciPy
    `scipy.interpolate.RegularGridInterpolator`, `RectBivariateSpline`. *)

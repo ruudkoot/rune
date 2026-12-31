@@ -3,7 +3,7 @@
    QPS (`QUADOBJ`), SDPA sparse SDP (`.dat-s`), and deterministic compact
    binary `OptModel.t` snapshots with resource-limit bomb guards.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04sa` SDPA/MPS readers, `e04sb`
    model snapshot serialization); Netlib MPS; Maros-Meszaros QPS; SDPA 7.3.

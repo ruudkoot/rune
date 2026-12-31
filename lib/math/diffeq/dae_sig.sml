@@ -2,7 +2,7 @@
    variable-order (1-5) BDF, consistent initial-condition Newton projection,
    and RadauIIA5 index-1/2/3 integration.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D02` (`d02mv`, `d02nb`, `d02nc`, `d02ne`);
    Petzold `DASSL`; SUNDIALS `IDA`; Hairer-Wanner `RADAU5`. *)

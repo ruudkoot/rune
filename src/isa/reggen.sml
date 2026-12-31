@@ -23,7 +23,9 @@ struct
     | _ => List.length Isa.kinds
 
   (* ---- the fingerprint, of everything that says what a bytecode of it
-     means, as the stack bytecode's is ---- *)
+     means, as the stack bytecode's is; and of a primitive also whether it is
+     called by PRIMPUSH (Isa.imagePrimitive), since code that calls such a one
+     by PRIM, made when it was none, is refused by the loop alone ---- *)
   fun canonical (instrs : rinstruction list, prims : primitive list) : string =
     let
       fun kind k =
@@ -39,7 +41,9 @@ struct
         String.concatWith " "
           ([#name i] @ List.map (kind o #2) (#operands i)
            @ [flowName (#flow i), handlersName (#handlers i), if #raises i then "raises" else "-"])
-      fun prim (p : primitive) = #name p ^ " " ^ Int.toString (#arity p) ^ " " ^ Int.toString (IsaGen.loaderResult p)
+      fun prim (p : primitive) =
+        #name p ^ " " ^ Int.toString (#arity p) ^ " " ^ Int.toString (IsaGen.loaderResult p)
+        ^ (if imagePrimitive p then " push" else "")
     in
       String.concatWith "\n" (["registers"] @ List.map instr instrs @ ["--"] @ List.map prim prims)
     end
@@ -440,7 +444,8 @@ struct
          ^ commaList (List.map (fn i : rinstruction => case #primitives i of Images => "SOME true" | NotImages => "SOME false" | AnyPrimitive => "NONE") instrs)
          ^ "]",
          "  (* the image primitives (Isa.imagePrimitive): those that save or restore",
-         "     an image, or may make the world another, which PRIMPUSH calls *)",
+         "     an image, or may make the world another or the fiber that runs, which",
+         "     PRIMPUSH calls *)",
          "  val imagePrims = [" ^ commaList (List.map (fn p : primitive => "\"" ^ #name p ^ "\"") (List.filter imagePrimitive prims)) ^ "]"]
     end
 

@@ -414,7 +414,7 @@ struct
      ("array", nameStr (arrayTycon, [])),
      ("vector", nameStr (vectorTycon, [])),
      (* `_prim "int64"` and `_prim "word64"` as types, and `t _prim "susp"`
-        (the parser gives them these names, which no identifier of a
+        and `t _prim "ticket"` (the parser gives them these names, which no identifier of a
         program is) *)
      ("_int64", nameStr (int64Tycon, [])),
      ("_word64", nameStr (word64Tycon, [])),
@@ -422,6 +422,7 @@ struct
      ("_realarray", nameStr (realarrayTycon, [])),
      ("_intinf", nameStr (intinfTycon, [])),
      ("_susp", nameStr (suspTycon, [])),
+     ("_ticket", nameStr (ticketTycon, [])),
      ("unit", TyStr {fcn = TAbbrev ([], unitTy), cons = []})]
 
   (* the initial basis, with the list's tags as Types.tagNames numbers

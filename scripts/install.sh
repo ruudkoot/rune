@@ -144,6 +144,17 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
+# bin/rune-build.rbc packs what the VM is relinked from (lib/rune/rebuild) and
+# is packed with it, to run on bin/runevm. `make` alone does not build it, so
+# one of before a change of the primitives may lie there, which the VM
+# refuses: said here, before anything is written.
+if [ -e "$root/bin/rune-build.rbc" ] &&
+   ! why=$("$root/bin/runevm" "$root/bin/rune-build.rbc" --help 2>&1 > /dev/null); then
+  echo "install.sh: bin/rune-build.rbc does not run on bin/runevm: $why" >&2
+  echo "install.sh: build it again with 'make bin/rune-build.rbc' as a normal user" >&2
+  exit 1
+fi
+
 # ------------------------------------------------------------------- install
 copy() { # args SRC DST MODE
   cp "$1" "$2"

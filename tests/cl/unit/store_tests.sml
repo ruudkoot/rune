@@ -513,6 +513,18 @@ struct
       val () = check ("--verify-store verified link", contains ("rlisp: link: compiled (verified)", verOut))
       val () = assertBytesEq ("valid --verify-store .rbc", rbc1, rbc2)
 
+      (* The library is right for a program that asks for an extension, though it
+         was made with that one's features not there yet, and that one with the
+         library read and not expanded in the same run. *)
+      val extOut = needCmd ("valid --verify-store --ext=os",
+        "timeout 300 " ^ directRlisp ^ " --stdlib " ^ shellQuote stdCopy
+        ^ " --store " ^ shellQuote storeDir ^ " --verify-store --show-units --ext=os"
+        ^ " -o " ^ shellQuote (dir ^ "/ext.rbc") ^ " " ^ shellQuote pkgFile ^ " " ^ shellQuote mainFile)
+      val () = check ("--verify-store --ext=os verified ansi/env",
+                      contains ("rlisp: ansi/env: compiled (verified)", extOut))
+      val () = check ("--verify-store --ext=os verified ext/os",
+                      contains ("rlisp: ext/os: compiled (verified)", extOut))
+
       (* Mutation 1: corrupt .cli in stdCopy *)
       val cliPath = stdCopy ^ "/ifaces/ansi_boot.cli"
       val origCli = readBytes cliPath

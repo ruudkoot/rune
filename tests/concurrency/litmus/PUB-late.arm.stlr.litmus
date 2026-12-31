@@ -1,0 +1,18 @@
+AArch64 PUB-late+arm+stlr
+"a reader of the published closure sees its field before the second store into it"
+{
+int64_t old[3]={1,7,2};
+int64_t c[3]={0,0,0};
+int64_t rf=old;
+0:X1=c; 0:X3=rf;
+1:X3=rf;
+}
+ P0              | P1              ;
+ MOV X0,#1       | LDR X0,[X3]     ;
+ STR X0,[X1]     | LDR X5,[X0,#16] ;
+ MOV X2,#1       |                 ;
+ STR X2,[X1,#16] |                 ;
+ MOV X2,#2       |                 ;
+ STR X2,[X1,#16] |                 ;
+ STLR X1,[X3]    |                 ;
+exists (1:X0=c /\ (1:X5=0 \/ 1:X5=1))

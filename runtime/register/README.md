@@ -21,7 +21,7 @@ bytecode's part (`runtime/stack/isa_stack.c`); `runtime/register/isa_regs.c` is 
 it and takes its place: the fingerprint an `.rbc` and an image carry, the
 check of a program, the disassembler. The Windows, 32-bit and PowerPC
 builds (`bin/runevm.exe`, `bin/runevm32.exe`, `bin/runevm32`,
-`bin/runevm-ppc64`) and the sanitiser build are made from the same
+`bin/runevm-ppc64`) and the sanitiser builds are made from the same
 sources with `runtime/stack/isa_stack.c` left out (`NEW_SRCS`, `WIN_NEW_SRCS`).
 
 The generated files -- `runtime/register/regs.def`, `regops.h`, `reg_cases.h`,
@@ -46,7 +46,7 @@ constants, each frame's closure and the built-in exceptions as its roots,
 and for a minor collection the cards the barrier marked. There are no
 stack maps: every slot is a word whose low bit tells an immediate from a
 pointer. Of the stack, the registers of a frame that waits for a call
-are roots as far as they are live there (`VM.frame_live`, which
+are roots as far as they are live there (`VMShared.frame_live`, which
 `vm_loop` sets to `reg_frame_live` of `live.c`): the collector asks with
 the frame's function and the pc its callee returns to, gets the
 registers live at that instruction joined with what the innermost
@@ -82,8 +82,8 @@ stores into the heap are `SETENV`, the primitives `ref_set` and
 `obj_set_field` (`runtime/value.h`), whose barrier (`gc_barrier`,
 `runtime/vm.h`) marks the card of an old object's field given a pointer
 into the nursery, and `ms_set_field` or `ms_set_element` in compiled
-code. The collector's state and the allocation
-state are structs of the VM (`GcState`, `AllocState`, `runtime/vm.h`): the
+code. The collector's state is the program's (`GcState`, `GcRun`) and the
+allocation state a worker's (`AllocState`, `runtime/vm.h`; docs/runtime.md, *The state, in three*): the
 fast path bumps `alloc.used` against `alloc.size` -- in compiled code a
 pointer in a register of its own against `VM.alloc_limit`, below.
 
@@ -98,14 +98,33 @@ makes it a `K_IND` of its value in place (`obj_become_ind`), whose first
 field alone the collector follows and which it shortcuts. `FORCE` takes a
 value that is no unevaluated suspension, an indirection's through it, and
 jumps on; else `ENTER` enters the suspension as `CALL` enters a closure,
-`RESULT` after it, and a suspension under evaluation is a loop, a fatal
-error. A frame that runs a suspension's code reads its closure
+`RESULT` after it. What `ENTER` finds that is neither unevaluated nor a
+selector no fiber holds (`obj_is_unentered`, `obj_is_free_selector`) is for
+`vm_enter_slow` to tell (`runtime/fiber.c`; docs/runtime.md, *Fibers*): a
+loop, raised as `RAISE` raises; a suspension that another fiber evaluates,
+which is waited for, another fiber running meanwhile (`PRIM_SWITCHED`, as
+after a primitive that switches); a value by now, on the stack for the
+`RESULT`; or one to run after all. A frame that runs a suspension's code reads its closure
 (`Function.reads_closure`: `BLACKHOLE` and `UPDATE` as `ENV` and `SELF`),
 which it updates; `CALL` stops a `K_THUNK`, where the interpreter and tier
 1 test the kind, and tier 2 does not where the section says the register
-holds a pointer. While the low-pause collector's cycle marks, `BLACKHOLE`
-shades the fields it lets go (`vm_blackhole`) and `UPDATE` stores through
-the barrier, in C (`SLOW_THUNK`).
+holds a pointer. Both ask one word first, `VM.view.thunks`, which is 0 while
+neither says anything more than its store: once the program has spawned a
+fiber (`THUNKS_OWNED`), `BLACKHOLE` names the running fiber in the
+suspension and `UPDATE` looks whether anyone waits for it, and while the
+low-pause collector's cycle marks (`THUNKS_MARKING`) `BLACKHOLE` shades the
+fields it lets go and `UPDATE` stores through the barrier (`vm_blackhole`,
+`vm_update`). Compiled code does the first two out of line (`SLOW_OWNED`)
+and the rest in C (`SLOW_THUNK`). In the loop of several workers `ENTER` claims
+the suspension once all is done that may have it begin again (`CLAIM`,
+`many_loop.c`), and `vm_enter_slow` may also say that it is to begin again
+(`ENTER_AGAIN`), and both instructions of its code make the VM exact, since they
+may wait for a lock (docs/runtime.md, *What the workers share*). Compiled `ENTER` compares the first four bytes
+of the header with an unevaluated suspension's, once
+(`ms_unless_unentered`); a selector no fiber holds goes on out of line, and
+for everything else the code leaves for the interpreter at the start of the
+instruction (`SLOW_ENTER`), whose `ENTER` calls `vm_enter_slow`; the driver
+is told `RUN_STAY`, so that it does not enter the code there again.
 
 ## Frames, registers and the stack
 
@@ -116,7 +135,7 @@ of the caller's function and the pc of the `RESULT` the call returns to;
 the closure the frame runs in, where it was called through one, else
 `unit` or what the slot held; and the *return word*, where compiled
 code's `RET` goes, an odd number and so an immediate to the collector: the
-interpreter's return stub (`VM.ret_word`; 1 before the JIT's region
+interpreter's return stub (`VMShared.ret_word`; 1 before the JIT's region
 exists) or the landing of a call in the caller's compiled code. The
 interpreter and the runtime write all three; compiled code writes the
 return word, and the closure for a call through one or to a function that
@@ -139,7 +158,8 @@ frame's caller from its header -- the info word where the return word
 is the interpreter's, else the landing's code object, which says the
 caller's function and pc for each of its landings (`jit_landing_info`:
 the code by address among the region's code objects, the landing by its
-offset, the return words asked last kept, one a slot of 65536 by a hash
+offset, the return words asked last kept by the worker that asked, one a
+slot of 4096 by a hash
 of the word -- `JIT_SEEN_BITS`, `jit.h`: with 256 the code's layout
 decided which of a program's landings shared a slot, and so what a
 collection of a deep stack cost -- with how far below the frame the
@@ -179,16 +199,21 @@ written since the last collection -- never what a collection left behind
 -- so a frame compiled code makes there needs no `unit` in its
 registers, every one being a root as it is. Compiled code's room checks
 claim from it, comparing an address with its end's less `ROOM_SLACK`
-values (`VM.stack_room`, `vm_room`): a known call whose frame, header
-and room want no more compares its own frame's base, `r14`, and others
-that base plus the rest (native-frames.md, M4). Their slow path claims
-more (`vm_claim_stack`: the stack grown, the slots made `unit`,
-`CLEAN_AHEAD` past what is wanted, and the slack past the compared
-address at least); every collection makes the slots above the stack
-pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
-(`vm_clean_stack`), and an image's stack is clean to its pointer. The
+values (`VM.stack_room`, `vm_room`; in a program of native code
+`NATIVE_SLACK`, since its functions want 72 values past their frame): a
+known call whose frame, header and room want no more compares its own
+frame's base, `r14`, and others that base plus the rest
+(native-frames.md, M4). Their slow path claims more (`vm_claim_stack`:
+the stack grown, the slots made `unit`, `CLEAN_AHEAD` past what is
+wanted, and the slack past the compared address at least). Where the
+stack ends before the slack does, which the check would find at every
+call made there, it is grown once more, unless that brings it near its
+limit (`vm_stack_ahead`): a fiber's stack of 64 values is 128 long after
+its first call in compiled code. Every collection makes the slots above
+the stack pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of
+them (`vm_clean_stack`), and an image's stack is clean to its pointer. The
 clean part is the calls' poll too: the user's interrupt and the
-debugger's make `VM.stack_room` 0 (`sys_interrupt_limit`,
+debugger's make `VM.stack_room` 0 (`sys_interrupt_catch`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
 which claims and then looks at `VM.interrupt`. The user's makes
 `VM.alloc_limit` 0 too, for the code made ahead of time (*Native code made
@@ -246,9 +271,13 @@ prints the general path's uses at exit, and the compiled code's
 
 ## The loop
 
-`runtime/register/interp.c` defines the words the bodies of `src/isa/regs.sml` are
-written in and includes `runtime/register/reg_loop.h` twice, as `loop_fast` and as
-`loop_traced` (`--trace`). The loop keeps in its own variables the
+`runtime/register/reg_words.h` and `loop_words.h` define the words the bodies of
+`src/isa/regs.sml` are written in, and `runtime/register/reg_loop.h` is the loop. It
+is included three times: as `loop_fast`, as `loop_traced` (`--trace`), both in
+`interp.c`, and in `slice_loop.c` as `loop_sliced`, which asks at each poll
+whether the fiber's slice is over (`--slice=N`; `SLICED`, `SLICE_OVER`), so that
+the first has nothing of it. A fourth is the debugger's, with words of its own
+(`debug_loop.c`). The loop keeps in its own variables the
 program's code, the pc (already past the instruction being run), the
 count of instructions, the frame's registers (`base`) and the stack
 pointer (`sp`), and in the VM, exact throughout, the frame's base and
@@ -301,9 +330,41 @@ at the place a run begins after its call (`RESUME_NATIVE`); native code
 hands it back when it must run an interpreted frame or returns into one. So the machine stack is one C
 frame deep whatever the program does, plus the call into C in progress:
 `make test-register-jit` runs a recursion 200,000 deep under a machine stack
-of 1 MB with every function handed to the JIT. That is what lets frames
-be switched (green threads), copied (continuations) and rebuilt
-(deoptimisation) later.
+of 1 MB with every function handed to the JIT. That is what lets the
+frames of one fiber be put aside for another's (docs/runtime.md, *Fibers*)
+and rebuilt (deoptimisation).
+
+**A switch of fibers** is a `PRIMPUSH` whose primitive answers
+`PRIM_SWITCHED`, the VM then being another fiber's, at the `RESULT` of the
+primitive that one waited in or at the first instruction of `<fiber
+start>`. The interpreter takes its state from the VM again and goes on
+there, or hands the VM to the driver where that fiber left compiled code or
+its function has code that may be entered (`FIBER_GOES_ON`, whose work,
+`reg_goes_on`, is a function out of the loops' way: in the loops it cost an
+interpreted program that has no fibers up to half a per cent of its
+instructions, by what the C compiler then made of the rest). Native code makes the switch of `fiber_yield` and of
+`fiber_wait_park` itself (`switch_to_next`, `emit.c`), one sequence for both:
+its homes written back, the fields of `FIBER_RUNNING` moved out of the `VM`
+and the next fiber's into it, the queue changed, and a jump to the landing of
+the `RESULT` at which that fiber left (`Fiber.at`), the count and the
+allocation pointer staying in their registers. That is some 95 instructions,
+a third of what the way through the driver takes. It leaves to the primitive
+in C (`jit_h_primpush`), having changed nothing, whatever has more to do: a
+wait that was given its value before the park, or is not the fiber's present
+one, a park with no other fiber ready, two rounding modes, an interrupt or a
+limit that waits, and a fiber that a minor collection took off the list of
+those that ran (a yield with no other ready is done where it stands). And
+where the next fiber left in the interpreter (`Fiber.at` is NULL), or its
+code died while it waited (`jit_invalidate` makes it NULL), the VM goes to
+the driver (`ms_handback_rax`), which enters that fiber's code as it enters
+any frame's. A primitive that has to wait for something outside the program
+answers the same way, and its second call, once that is over, is the
+scheduler's (`comes_back`, `runtime/fiber.c`) and no loop's: what goes on is
+its `RESULT`, as after any switch. The switch in line leaves to C such a
+fiber's turn (`Fiber.again`, read with the limit that waits), and every 61st
+switch, at which the scheduler looks at what is over outside. Liveness has the instruction after a primitive that switches as
+a return point (`waits_after`, `live.c`), so that a collection takes of the
+topmost frame of a fiber that waits what it takes of the frames below it.
 
 The JIT's view of the program (`JitProgram`, made by `jit_program` when
 the driver first sees a program and again when it becomes another,
@@ -314,7 +375,19 @@ last, with one store. `--jit=off` runs the interpreter alone, `--jit=all`
 gives every function an entry at load, `--jit=baseline` compiles a
 function at tier 1 when its counters say so, `--jit=opt` (the default
 since M10) at tier 2 (M9);
-`--jit-stats` prints at exit what the JIT did.
+`--jit-stats` prints at exit what the JIT did. What the workers of a VM
+run in common is the VM's (`VMShared.jit_program`): the code region, the
+tables, the counts of what was compiled. What a run writes as it goes is
+the worker's own (`VM.jit_own`, `JitOwn` in `vm.h`), so that two workers
+write no word of each other's: the address its next entry into native code
+goes to, its cache of the return words it asked for, and its counts --
+hand-overs, exits, the raises and the rest that `--jit-stats` adds up over
+the workers. So several VMs of a process compile each by
+itself (docs/runtime.md, *The process's state*). It outlives the end of the
+run, which may come from inside compiled code: `vm_exit` and `vm_stop`
+(`runtime/runtime.c`) print the statistics (`vm_isa_report`) and end the
+process, or tell the VM's host, whose thread that joins the VM's gives the
+code back (`vm_isa_release`).
 
 **Tiering (M6).** Tier 0 counts, per function, its calls (in
 `HANDOVER`, at every call) and its work -- the iterations of its loops
@@ -346,19 +419,34 @@ instruction, an image's at its resume point. There is no OSR exit:
 tier 1's frame is the interpreter's, so there is nothing to
 reconstruct; leaving code for the interpreter is handing the VM back.
 
-**Invalidation.** `jit_invalidate` resets a function's entry and its
-counters and frees its tables, and walks the VM's frames and handlers:
-a frame whose return word is a landing in the function's code is given
-the interpreter's, and its info word the caller's function and pc from
-the code's landings (`reg_frames_to_interpreter`), and every
-`Handler.native` in the code becomes NULL, so that a return or a raise
-into it goes to the interpreter, which goes on from that pc or the
-handler's. That is
-the whole of it, because the frames are the VM's (D4) and because no
+**Invalidation.** `jit_invalidate` marks what dies, the function and
+every one whose code jumps straight into code that does (`dies`), then walks
+the stacks once, however many die: a frame whose return word is a landing
+in code that dies is given the interpreter's, and its info word the
+caller's function and pc from the code's landings
+(`reg_frames_to_interpreter`), and every `Handler.native` in such code
+becomes NULL, so that a return or a raise into it goes to the interpreter,
+which goes on from that pc or the handler's; and last it resets the
+functions' entries and counters and frees their tables (`code_dies`). That
+is the whole of it, because the frames are the VM's (D4) and because no
 native code is on the machine stack while the interpreter runs (the
 driver's protocol): invalidation is only ever called from tier 0. The
 code's bytes stay in the region (dead bytes, counted by `--jit-stats`;
 reclaiming them is a later concern).
+
+**Every stack.** The stacks that are walked are all there are,
+the workers' and those of the fibers that wait (`reg_stacks_each`, over
+`VMShared.fibers`; docs/runtime.md, *The state, in three*), since an address
+of the region may lie in any of them: so for an invalidation, for the
+region's return stub and barrier when the region is made or the program
+becomes another (`jit_stubs_everywhere`), and for the debugger and an image,
+which send every frame to the interpreter (`vm_frames_to_interpreter`). No
+other worker runs meanwhile. A program that spawns no fiber has one stack. The
+stack of a fiber that waits is walked in the VM's place, its context the
+VM's while it is (`fiber_walk_in`, `runtime/gc/fibers.c`), as the
+collector walks it. What a walk costs is
+its frames and handlers, live or not, so `--jit-stats` says how many stacks,
+frames and handlers the invalidations walked.
 
 **A program that grows.** `Runtime.link` appends a unit's functions to the
 program (`runtime/loader.c`, `load_unit_mem`; docs/units.md), which the
@@ -366,24 +454,36 @@ JIT's tables, indexed by function, are too short for. The primitive is a
 `PRIMPUSH` that says `PRIM_NEW_WORLD` once its result is pushed, which the
 loop and compiled code answer as they do for `Runtime.restore`: the VM is
 handed to the driver, which asks `jit_program` for the view again. Where
-the program is the same one grown (`VM.prog_epoch`, a new number for each
+the program is the same one grown (`VMShared.prog_epoch`, a new number for each
 program read, the same while units are loaded), `jit_grow` extends the
 code objects, the fills, the table of calls and the names and keeps all
 the code: compiled code never holds the address of a table that grows --
-a call loads the table of calls from the VM (`VM.jit_calls`), and
+a call loads the table of calls from the VM (`VM.view.jit_calls`, a copy of
+`VMShared.jit_calls`), and
 `fill_unit_dynamic` the fills' from the JitProgram, `closure_function`
 the number of functions from the VM -- and the primitives' helpers (`jit_h_prim`,
 `jit_h_primpush`) are given where their operands are in the code, which a
-load may move. Where it became another, `jit_make` invalidates every
+load may move. A unit that brings the program's first suspensions, or its
+first of lazy ML, takes the code there is with it, since a raise and a
+`FORCE` are compiled by the `Program`'s `suspends` and `reruns`
+(`fibers/linked`). Where it became another, `jit_make` invalidates every
 function that has code and makes the view again. `--jit-stress=N` invalidates the
 callee's code at every Nth call into compiled code, so that
 the oracle `jit` of `tests/runner/oracles.sml` holds every program to the interpreter's output
 and counts while functions are compiled, entered mid-way, invalidated
-and compiled again.
-`--jit-check` allocates executable memory through the system layer
-(`sys_code_alloc`, `sys_code_protect`, `sys_code_flush`,
-`sys_code_free`; `runtime/sys/sys.h`), writes a few bytes of this machine's code
-into it and runs them. A VM built with `RUNE_JIT=0` has the interpreter
+and compiled again. The calls counted are the interpreter's and those that
+compiled code makes through the table of calls, which under the stress keeps
+the interpreter's stub for a function that has code (`jit_h_enter_interp`
+counts it and goes on in the code): a call to itself, and one that jumps
+straight into its callee, are not. Until the concurrent runtime's M6 only the
+interpreter's were counted, and a program whose functions are all compiled
+at their first call, as the oracle's are, makes none: nothing was
+invalidated in most runs. The job `jit/@stress` wants invalidations, and frames
+and handlers walked for them.
+`--jit-check` asks the system layer for memory for code as the JIT does
+(`sys_code_twice`, or where that is refused, which it says and why,
+`sys_code_alloc` and `sys_code_protect`; `runtime/sys/sys.h`), writes a few
+bytes of this machine's code into it and runs them. A VM built with `RUNE_JIT=0` has the interpreter
 alone and refuses `--jit`.
 
 `jit_run` enters native code through the enter stub (*Tier 1*). Under
@@ -431,7 +531,11 @@ in the same frame, with every value in its slot.
   `rbp` is the allocation pointer since native-frames.md's M8 (M4 freed
   it; performance M6 kept the frame's record in it).
   The stack itself has no register: what moves between frames reads it
-  from the VM. The fields of the VM that the code names most are the
+  from the VM. The pinned register names a worker's `VM` (docs/runtime.md,
+  *The state, in three*), which holds the running fiber's fields that the
+  code reads and copies of what it reads of the program's (`VM.view`), so
+  that each is one load; `SHARED_OFF` is the offset of a field reached by a
+  second one. The fields that the code names most are the
   VM's first 128 bytes (`vm.h`), where an offset is one byte of an
   instruction and not four. The
   machine stack holds only the call into C in progress, aligned by the
@@ -467,11 +571,14 @@ in the same frame, with every value in its slot.
   card's block and the chunk's summary are marked, the tables at the
   offsets the chunk's header holds (a huge chunk's follow its object,
   `runtime/gc/gc.h`; R_S2, R_S3 and R_S6 clobbered); a fill of a
-  fresh object is `ms_store_field` alone. A kind is tested by `kind_is`: the
-  header's first byte compared whole, as `obj_kind` reads it in C, since
-  the four bits it shares with the kind are the collector's and zero;
-  both take the kind's bits alone in the VM whose collector sets the
-  others (`bin/runevm-gcbits`, `RUNE_GC_BITS`). The arrays of bytes and
+  fresh object is `ms_store_field` alone. A field that fibers share
+  (`Atomic`'s cells and arrays: `atomic_set`, `atomic_swap` and the others)
+  is read by the plain load, and written by `ms_exchange_field`,
+  `ms_swap_field` or `ms_add_field`, one locked instruction that comes
+  last, after the barrier: the slow path, which does the primitive again
+  in C, is left for before it alone, and a swap's flags are the bool's
+  that a branch is fused onto. A kind is tested by `kind_is`: the
+  header's first byte compared whole, as `obj_kind` reads it in C. The arrays of bytes and
   of reals are in line as strings and arrays are (`bytes_length`,
   `bytes_sub`, `bytes_update`, `reals_length`, `reals_sub`,
   `reals_update`): an element of an array of reals is loaded into a
@@ -481,7 +588,7 @@ in the same frame, with every value in its slot.
   with the primitive for what an int does not hold and for a NaN. A
   suspension of a fresh closure (`thunk_make`, a lazy front end's) is in
   line: of one that captures, the closure's kind rewritten, the
-  collector's bits kept (`ms_set_kind`), as the loop has it; of one that
+  bits beside it kept (`ms_set_kind`), as the loop has it; of one that
   captures nothing, which may be a constant the program shares, a
   suspension of one field made beside it, its function's (an allocation
   in line, `FILL_SUSP`), as the primitive makes it. A selector's mark
@@ -533,8 +640,8 @@ in the same frame, with every value in its slot.
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
   code takes the count back from the VM --
-  the slow paths, and the code copied into the region, which is one
-  64 MB mapping, executable, made writable to add a function's code. At
+  the slow paths, and the code copied into the region, 64 MB of memory
+  for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
   of fatal errors, the return trampoline, the stub of a call into the
   interpreter, the return barrier's stub (`ms_emit_barrier`: where the
@@ -548,7 +655,7 @@ in the same frame, with every value in its slot.
   primitive from the registers, `fastprim.h`'s way, or pushed and
   called), `jit_h_alloc`, `jit_h_return` (a `RET` into a caller that is
   not compiled code, and the top level's, through the return trampoline
-  `VM.ret_tramp`, answering what the driver is to do next),
+  `VMShared.ret_tramp`, answering what the driver is to do next),
   `jit_h_enter_interp` (a call into a function that has no code, through
   the stub the table of calls gives it), `jit_h_fatal_at` (the
   loop's message, from the stub), `jit_h_push_handler` (where the
@@ -563,6 +670,47 @@ in the same frame, with every value in its slot.
   `runtime/register/jit_cases.h`, the walk that reads each instruction's operands as
   the loop reads them and calls its emitter; the flow, raises and handlers
   of each instruction are the tables of `regops.h`.
+
+**The region** (the concurrent runtime's M6, D56) is mapped twice, at one
+address to run, readable and executable, and at another to write
+(`JitProgram.code_mem`, `code_write`; `sys_code_twice`). So no page of it is
+both, no page's protection changes once it is made, and the code that one
+thread runs stays runnable while another adds some. One function writes it,
+`jit_code_write`: the stubs, a function's code from the start up, the
+code that calls share from the end down, and an image of native code
+(`jit/aot.c`, whose slots are filled before it is copied). It writes where
+there is no code yet and refuses anything else, so that what is published is
+never written: no known call is patched (below), and invalidating a function
+leaves its bytes. Until then the pages a function's code landed on were made
+writable and executable again for each, and those of a call that was patched:
+7,383 changes of a protection while the compiler compiled `nucleic`.
+
+* On Linux the memory is shared and has no file: a mapping of `mmap`'s,
+  executable from the first, and `mremap`'s second mapping of it, made
+  writable. Where that is refused, as under qemu, it is a file in memory
+  (`memfd_create`) mapped twice. The first is preferred because it wants no
+  file, asks for no page to become executable that was not (which systemd's
+  `MemoryDenyWriteExecute` refuses, and the VM of before with it), and
+  because `perf` names code in it by `/tmp/perf-PID.map`, as it does not code
+  in a file. On Windows it is a section of the paging file and two views.
+* Such memory is a forked child's as well as its parent's, whose code the
+  child would write over. So the child takes a copy, at the same two
+  addresses, before it first writes (`vm_isa_forked`,
+  `sys_code_twice_again`); a child that starts another program, as most do,
+  takes none. `tests/register/code-memory.sml` is that.
+* Where the system refuses the two mappings -- a sandbox, a system that is
+  neither Linux nor Windows, an executable of `rune --native` for Windows,
+  whose region is a section of its own file -- the region is mapped once and
+  the pages code lands on change their protection as before, which is right
+  only while no other thread runs code there: of several workers the one that
+  compiles stops the world for it. Where the system refuses any executable page, nothing is
+  compiled and the program runs interpreted. `--jit-stats` says which it was
+  and how often a protection changed; `--jit-region=once` and
+  `--jit-region=none` are the two for a test (`jit/@region`,
+  `windows/jit-region`, and the compiler compiling itself in the modes `odd`
+  and `deopt` of `jit/@boot-*`).
+* What the kernel counts as a process's resident memory has the pages of code
+  twice, once an address, though they are there once.
 
 Calls, returns, handlers and `PRIMPUSH` in tier 1 (M5, made lean by M6
 of docs/plans/performance.md and by native-frames.md's M4): a known call
@@ -579,16 +727,22 @@ another's that has code by `jmp rel32` to its address, the code's
 placement being known before it is emitted (a function whose code jumps
 into another's goes with it when that one is invalidated: `jit_depend`,
 the callers recorded at the jump, `jit_invalidate` walking them), and
-another's by a `jmp rel32` to a slow path that jumps where the *table of
-calls* says (`JitProgram.calls`, `VM.jit_calls`; `CallInfo`): per
+another's, which has no code as the caller is compiled, by a jump where
+the *table of calls* says (`JitProgram.calls`, `VMShared.jit_calls`;
+`CallInfo`): per
 function where a call goes in -- its code's entry, which compiling it
 puts there, or the stub that hands the frame, its header and registers
 made, to the interpreter (`ms_emit_call_interp`, `jit_h_enter_interp`,
-the callee's function's word in `r11`) -- and the room its frame wants. That
-jump is recorded with the callee (`CodeObject.pending`) and made a jump
-into the callee's code when the callee is compiled (`patch_pending`,
-unless the caller's code is gone or compiled again; the caller then
-depends on the callee as above). A tail call writes the arguments
+the callee's function's word in `r11`) -- and the room its frame wants.
+Three instructions in line (`table_entry`: the table from the VM, the
+callee's word, the jump through the entry), and the call stays so when the
+callee is compiled: **code in the region is never written again**, so that
+a worker may run a function's code while another compiles (the concurrent
+runtime's M6, D57). Before that the jump was made one into the callee's
+code when the callee was compiled (performance M6): 1,604 writes over
+published code while the compiler compiled `nucleic`, for 0.04% of its
+instructions; what loses most is a program of small functions that call
+functions compiled after them, `logic` 1.4%. A tail call writes the arguments
 straight into the slots that are the callee's registers where no
 argument is read from a slot an earlier one wrote, else above the frame
 first and then down. Those slots are the callee's, as many as it takes
@@ -657,8 +811,8 @@ where the frame's return word says, testing nothing: two instructions
 by the caller's registers and the header, loads the homes needed after
 the call and stores the value into the register of the `RESULT` -- or,
 for a caller that is not compiled code
-and for the top level, to the return stub `VM.ret_tramp`, whose word
-every frame the interpreter or the runtime pushes keeps (`VM.ret_word`;
+and for the top level, to the return stub `VMShared.ret_tramp`, whose word
+every frame the interpreter or the runtime pushes keeps (`VMShared.ret_word`;
 the debugger's debug mode, invalidation and a new world give it to the
 frames that need it, and frames there before the region was made get
 it then), and which hands the return to the interpreter (`jit_h_return`,
@@ -685,7 +839,7 @@ which a minor collection does not scan, is kept by a *return barrier*
 (native-frames.md, M5; `isa_regs.c`): the frame at the watermark -- the
 frame that ran when the last collection ended, or the lowest a return
 or a raise has reached since -- has the barrier's stub for its return
-word (`VM.barrier_stub`, at `VM.barrier_at`, its own word in
+word (`VMShared.barrier_stub`, at `VM.barrier_at`, its own word in
 `VM.barrier_word`), so that its return, the only one that goes below the
 watermark, goes through the stub, which lowers the watermark to the
 caller, moves the barrier there and goes on where the frame's own word
@@ -710,7 +864,9 @@ some, from the interpreter too (`RAISED` in the loop's words). Since
 docs/plans/performance.md's M5 the handler is written in line where the
 table has room, as `vm_push_handler` writes it, and a `RAISE` unwinds in
 line where nothing else is to be done -- no debugger watching raises
-(`Debugger.raise_mode`), a handler there that is not the REPL's
+(`Debugger.raise_mode`), no suspensions to let go in a program that has some
+and fibers (`VM.view.thunks`, compared only where the program has
+suspensions), a handler there that is not the REPL's
 (`VM.raise_mark`, whose raise records the frames it leaves) and whose code
 is compiled and whose frame is not below the stack's watermark (where
 the barrier must move, which the helper does): the handler popped, its
@@ -725,6 +881,16 @@ back while the mask holds it and else raises it through
 whose slow path claims and then looks at the flag the same way (the
 stack's clean part above: the interrupt makes its end 0)
 ([docs/runtime.md](../../docs/runtime.md), *Interrupts*).
+
+Where a VM runs the deterministic schedule (`--slice=N`), whatever polls
+begins with a comparison of the count with `VM.slice_end` (`polls`,
+`compile.c`). It is there and not in the room check, since a call of a closure
+of another arity makes none. An instruction that polls ends its run, so
+`COUNTR` is what the loop's count is at the same poll, and the slow path
+(`SLOW_SLICE`) leaves the instruction to the interpreter from its start, as a
+`--deopt-stress` leave does: the loop's poll finds the slice over too, and
+ends the fiber's turn. A switch that compiled code makes itself begins the
+next fiber's slice.
 
 Made fast (M7): **the primitives of `fastprim.h` are in line**
 (`prim_inline` in `emit.c`), each exactly what `prim_fast` gives and to
@@ -1072,6 +1238,77 @@ output and counts. `--jit-stats` counts the exits (`left mid-way`).
 Speculation without a fallback, which would need a deoptimisation with
 a reason, was not built: M10 found no site where it would pay.
 
+## Several workers
+
+`runevm --workers=N` (docs/runtime.md, *Workers*, and there *Compiled code*, which
+says what holds for the JIT as a whole) has a loop and a driver of its own,
+`many_loop.c`: `loop_many` goes between the loop and compiled code as `vm_loop`
+does, and `loop_many_called` is the interpreter alone, for a callback. The JIT is
+made with `JitProgram.shares` where the VM has a world, before the program's
+first instruction, and every function is then compiled with `Masm.shares`. What
+code for one worker does is not changed by it: no instruction more, and none
+asked as it runs. What it says where there are several:
+
+* **`ENTER`** claims (`ms_claim`): after the room and the poll, one locked
+  compare-and-swap puts `THUNK_HELD` beside the state, and who fails begins the
+  instruction again in the interpreter (`SLOW_CLAIM`), which waits where it has to.
+  `BLACKHOLE` writes the name, which the VM keeps made (`VM.names`), and then the
+  state (`ms_own_claimed`), and `UPDATE`
+  the state, looks at the byte beside it, and then the value before the kind
+  (`ms_settles`). One comparison comes before either: whether the suspension
+  is of the nursery, with a size that is 0 where that is not all there is to ask
+  (`View.young_thunks`, `ms_need_young_thunk`). One of the old space goes out of
+  line (`SLOW_OLD`), where `BLACKHOLE` logs what it captured (`ms_log_captures`) before it lets go of
+  it, and `UPDATE` has the barrier. Anything else -- a suspension of lazy ML's, one that a fiber
+  waits for, a log that is full -- is C's. `--jit-stats` counts them, and
+  `jit/@suspensions` holds that to be so from the program's first instruction.
+* **A store** into an object that exists leaves what it overwrites in the worker's
+  log (`VM.log`, `ms_need_unmarked`), unless the object is in the nursery; where that is full, in C.
+  Native code's sequence for it is made of the same (`ms_log_reg`).
+* **An atomic operation** is what it is for one worker, whose instructions
+  are locked already (`as_cas_mr`); so is a load or a store of a cell.
+* **A primitive** that touches more than the heap and the worker's own is called
+  by `reg_prim_many`, with the scheduler's lock or in a stop, as the loop calls it
+  (`jit_h_prim_many`, `jit_h_primpush_many`, `jit_h_prim_call`); of the others the C is called as ever
+  (`reg_prim_alone`). What is done in line touches the heap or the worker's own; the switch between fibers,
+  which for one worker is in line, is C's. It is called with the landing at which the fiber goes on
+  (`jit_h_primpush_goes`; `jit_h_parks` for `fiber_wait_park`, whose wait it reads in its register, and which takes
+  the general way where the fiber may not park at once, `fiber_may_park`; else `fiber_parks` leaves out what the
+  JIT's code of several workers does without: slices, native code's raw slots and room for its frames, and the events), and where the next fiber left compiled code too
+  (`Fiber.at`) the code jumps there from the call, and neither to the driver nor by a search for the pc. In a run
+  with native code it is `jit_h_primpush_many` and the driver.
+* **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
+  poll where nothing else was asked: a call into C with the VM exact before it and everything read again after, as
+  a poll that finds an interrupt masked. The homes are in the frame meanwhile, which another's
+  collection reads and writes, and `VM.top_live` says which of them are live.
+
+The code region is written while others run code in it, which its second mapping
+allows; an address in it is written into no code again (above), so nobody meets half an instruction.
+`JitProgram.ranges`, by which a return word is looked up without a lock, has the
+landings of each piece of code, those of code that was taken away among them, and grows by a copy
+(`jit_grown`). So does what a code that ends the program says (`JitProgram.fatals`).
+
+Native code made ahead of time runs on several workers without a change, but
+for what its slots hold: a primitive's is the C that asks for the lock
+(`nat_many`, `aot.c`), and the helpers of its polls stop. The poll of a call by the
+general path (`nat_h_applyp`) comes when the closure and the arguments are already
+above the frame, where a collection takes nothing for a root and leaves `unit`: it
+counts them in (`VM.sp`) for as long as it may stop. A program that is not
+made for fibers spawns none, and has one worker that runs.
+
+All this is x86-64's, where a store passes no earlier store and a load no earlier
+load. The AArch64 VM keeps one worker (`runtime/world.h`), and what it would need
+before it has more is not built, and is this: a store with release order for what is
+published by it (the state after the name in `ms_own_claimed`, the kind after the
+value in `ms_settles`, an object's address stored into another that is shared, and a cell
+that `Atomic` writes), a load with acquire order for an entry, a state and a
+cell, and a compare-and-swap with acquire order for the claim. The look at `THUNK_WAITED`
+after the state needs nothing more there either: who waits has every other thread do the
+fence (`world_fence`).
+
+What the code for several workers costs where there is one is measured by a build with
+`-DRUNE_SHARES=1`, which has all of it (`=2`: without the claim). It is no way to run a program.
+
 ## Native code made ahead of time (ir-and-optimization M13, M14)
 
 `rune --native` (a whole program of the register bytecode; off by
@@ -1128,6 +1365,18 @@ no debugger (`dbg_get`), whose debug mode has every frame return into
 the interpreter. The code of `Runtime.restore` leaves for the driver
 where the world became another (`PRIM_NEW_WORLD`), and `Runtime.link`
 has the JIT's tables grow and goes on (`nat_h_link`).
+
+Code made for fibers (its flag 16; docs/native.md, *Fibers*) gives the worker to
+another fiber where C does, called with the landing where the code goes on
+(`leaves`, `lib/native/backend/emit.sml`; `VM.landing`): `nat_h_switch` for a
+primitive with the effect `Switches`, `nat_h_pollf` and `nat_h_growf` for a
+poll. `fiber_leaves` makes the landing the fiber's `Fiber.at`, its pc the
+frame's, and a wait that is over goes on there as in the JIT's code
+(*A switch of fibers*, above), but for a raise, which goes to the handler's
+address (`raised_at`): native code has no place in the interpreter. The
+area of raw slots (`VM.raw`) is a field of the fiber's (`FIBER_RUNNING`), 0
+until it enters a function that has any; and since the JIT's switch in line
+does not move that one, the JIT makes none in a run with native code.
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
@@ -1222,7 +1471,9 @@ has the JIT's tables grow and goes on (`nat_h_link`).
   `lib/native/backend/select.sml`). A poll that finds the flag set calls
   `nat_h_poll`, which raises the interrupt as `vm_interrupt` does (a limit
   the program catches first, at a call), into the handler's native code or
-  the interpreter (`tests/aot/interrupt.sml`).
+  the interpreter (`tests/aot/interrupt.sml`). In code made for fibers
+  (below) an allocation polls nothing (`jit_h_alloc`), and the loops are
+  told so.
 * **Raises** are tier 2's in line where the handler has native code,
   `jit_h_raise` where it has not; a handler is pushed in line, with its
   block's address, or by `jit_h_push_handler` where the array is full,
@@ -1299,7 +1550,8 @@ it, or for Windows or AArch64 (*For Windows* and *For AArch64* below), and runs 
 assembler, linker or C compiler to do so. `NativeObject` (`lib/native`)
 writes the image's code, its table and the program's `.rbc` as an ELF
 relocatable object -- `.text` the code; `.bss` the slots of its helpers
-and real constants; `.bss.rune.jit` the JIT's region, 64 MB of it;
+and real constants; `.bss.rune.jit` the place of the JIT's region, 64 MB,
+in reach of the code, which the VM maps as *The region* says;
 `.rodata` the bytecode, the table (the image's file without its code) and
 `rune_program`, the `LinkedProgram` of `runtime/vm.h` that says where the
 rest is, each place as its distance from its own word, so that nothing of
@@ -1366,7 +1618,7 @@ instruction at a time by the same function as the check (`facts_of`,
 `--check-bytecode` has it checked, and holds what the check found of any
 program to what `program_facts` reads. Where the driver first makes the
 program's tables `nat_load` reads the table it carries in place of an
-image's file (`VM.linked`): the code runs where it was linked, nothing
+image's file (`VMShared.linked`): the code runs where it was linked, nothing
 copied, and the slots are filled in the executable's bss; the program's
 hash is not checked, the two having been linked together. The JIT's region
 is the executable's own (`jit_region_init`), within a direct jump's reach
@@ -1418,7 +1670,7 @@ the runtime's own:
   `walkOf`): the walk of `isa_regs.c` (`read_header`) as DWARF expressions,
   over the fields that `NativeLayout` names. A frame's caller is what its
   return word says: a landing, in native code or the JIT's; the word the
-  return barrier keeps (`VM.barrier_word`); or, where it is `VM.ret_word`, by
+  return barrier keeps (`VM.barrier_word`); or, where it is `VMShared.ret_word`, by
   the info word, an interpreted function at a pc or, below the outermost,
   C. How far the caller's base is below, its registers and the header, is in
   no table: the code says it, by the instruction that takes it off the base,
@@ -1509,8 +1761,11 @@ native-runtime-windows`, by mingw-w64).
   DLLs alone. It may be loaded anywhere (`DYNAMIC_BASE`,
   `HIGH_ENTROPY_VA`), no section is writable and executable, its import
   slots are read-only once it is loaded, and it has no time or checksum, so
-  that the same program makes the same bytes. The JIT makes its region
-  executable as it does under `bin/runevm.exe`.
+  that the same program makes the same bytes. The JIT's region is the
+  section `.jit`, in reach of the code and known to the unwinder, and Windows
+  maps nothing else in the place of a section: so it is mapped once, not twice as
+  under `bin/runevm.exe` (*The region*), and its pages change their
+  protection as code is added.
 * **Unwinding.** `.pdata` has one `RUNTIME_FUNCTION` for the code of all
   the functions, and one for the JIT's region, both with the enter stub's
   frame as their `UNWIND_INFO` (`.xdata`): eight registers pushed, 232
@@ -1624,7 +1879,13 @@ What the implementation gives:
   of an `xor` tests it); the bytes of a register in the other order are
   `as_bswap` (`bswap`, `rev`: M5's order of strings); a multiply that may overflow is one operation
   with its jump (`as_mul_jo`: `imul` and `jo`, or `mul`, `smulh` and a
-  compare); a divide gives the quotient in `R_S0` and the remainder in
+  compare); a word that fibers share (`Atomic`) is exchanged with a
+  register, and compared with `R_S0` and stored, in one step each
+  (`as_xchg_mr` and `as_cas_mr`: `xchg` and `lock cmpxchg`; and
+  `as_cas16_mr`, of the 16 bits of a header that say a suspension's state;
+  on aarch64 plain loads and stores, right for the one worker a VM has there, and
+  `swpal`, `casal`, `casalh` and, for the loads, `ldar` are what several would
+  need: concurrent-runtime's D4 and D47); a divide gives the quotient in `R_S0` and the remainder in
   `R_S2` (`cqo` and `idiv`, or `sdiv` and `msub`), and the high half
   of a product `R_S2` too (`as_smulhi` and `as_umulhi`: the one-operand
   `imul` and `mul`, which take `rax` and leave the low half there, or
@@ -1637,7 +1898,9 @@ What the implementation gives:
   and the aarch64 side puts an offset or an immediate the instruction
   cannot hold in its own register first; a push moves the stack by 16
   on both, so it stays aligned; a table of 32-bit offsets is jumped
-  through the same way (`as_ld32sx`).
+  through the same way (`as_ld32sx`), and a jump to an address in memory
+  is `as_jmp_m` (`jmp [m]`, or a load into the aarch64 side's own
+  register and `br`).
 * **The conventions**: the enter stub's saving of what C keeps and its
   taking of the VM and the address to go to (`as_stub_enter`), the
   leave stub (`as_stub_leave`), the register of the i-th argument of
@@ -1650,7 +1913,8 @@ What the implementation gives:
   aarch64. On aarch64 every general home is a callee-saved register,
   so a call into C keeps it: the code writes it back where a sync
   wants the slot exact, and does not load it again (`as_keeps_g`).
-* **The system**: executable memory and the instruction-cache flush
+* **The system**: memory for code (*The region*) and the
+  instruction-cache flush, asked for the address the code runs at
   (`sys_code_flush`, `__builtin___clear_cache`, which x86-64 needs not).
 
 `bin/runevm-aarch64` is the register VM built for aarch64 with its
@@ -1706,7 +1970,7 @@ FFI):
 6. **The answer:** a helper that may have changed what runs next (a
    raise into another frame's handler, a call, a primitive that made the
    program another) answers with where to go: an address to jump to, or
-   a code the driver takes (`RUN_INTERP`, `RUN_NATIVE`, `RUN_HALT`)
+   a code the driver takes (`RUN_INTERP`, `RUN_STAY`, `RUN_NATIVE`, `RUN_HALT`)
    through the leave stub.
 
 ## What the compiler says beside the code

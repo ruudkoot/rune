@@ -59,8 +59,8 @@ CASE(GLOBAL) {
     TRACE(ROP_GLOBAL, a, b, 0);
     pc += 9;
     count++;
-    if (!vm->global_set[b]) FATAL("global %d read before initialization", b);
-    R(a) = vm->globals[b];
+    if (!SHARED_READ(&p->global_set[b])) FATAL("global %d read before initialization", b);
+    R(a) = SHARED_READ(&p->globals[b]);
     NEXT;
 }
 CASE(SETGLOBAL) {
@@ -69,8 +69,8 @@ CASE(SETGLOBAL) {
     TRACE(ROP_SETGLOBAL, a, b, 0);
     pc += 9;
     count++;
-    vm->globals[a] = R(b);
-    vm->global_set[a] = 1;
+    SHARED_WRITE(&p->globals[a], R(b));
+    SHARED_WRITE(&p->global_set[a], 1);
     NEXT;
 }
 CASE(ENV) {
@@ -180,7 +180,7 @@ CASE(RET) {
     Value w = vm->stack[at - 1], info = vm->stack[at - 3];
     /* the frame at the stack's watermark returns through its barrier,
        which lowers the watermark (native-frames.md, M5) */
-    if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
+    if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
     uint32_t cf, back;
     size_t head = at - FRAME_HEADER, cb;
     if (reg_interp_word(vm, w)) {
@@ -223,14 +223,16 @@ CASE(PRIM) {
     count++;
     /* the common case of the primitives done in the loop (runtime/register/fastprim.h) */
     if (prim_fast(vm, a, n, base, L, &R(b))) NEXT;
+    /* a write of a cell that fibers share, whose primitives are numbered in a row */
+    if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;
     for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));
     SYNC();
-    int r = prim_table[a](vm);
+    int r = CALL_PRIM(a);
     if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
     RELOAD();
     /* 1: it raised, and the handler has its exception (vm_raise) */
     if (r == 1) RAISED();
-    if (r == PRIM_NEW_WORLD) FATAL("a primitive that changes the world in PRIM");
+    if (r >= PRIM_NEW_WORLD) FATAL("a primitive that changes the world or the fiber in PRIM");
     R(b) = POP();
     NEXT;
 }
@@ -247,11 +249,14 @@ CASE(PRIMPUSH) {
     /* one that says PRIM_NEW_WORLD has put another program here
        (Runtime.restore): RELOAD takes its code again, and the pc with
        it, and the JIT's view of the program is made again */
-    int r = prim_table[a](vm);
+    int r = CALL_PRIM(a);
     if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
     if (r == PRIM_NEW_WORLD) NEW_PROGRAM();
     RELOAD();
     if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();
+    /* another fiber in the running one's place (runtime/fiber.c), at
+       the RESULT of the primitive that it waited in */
+    if (RARELY(r == PRIM_SWITCHED)) FIBER_GOES_ON();
     if (r == 1) RAISED();
     NEXT;
 }
@@ -324,7 +329,7 @@ CASE(DECON) {
     pc += 13;
     count++;
     Obj *o = EXPECT(R(b), K_CON, "constructor with argument");
-    if (vm->checked && obj_contag(o) != c) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
+    if (p->checked && obj_contag(o) != c) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
     R(a) = obj_field(o, 0);
     NEXT;
 }
@@ -359,7 +364,7 @@ CASE(BUILTINEXN) {
     TRACE(ROP_BUILTINEXN, a, b, 0);
     pc += 9;
     count++;
-    R(a) = mk_ptr(vm->builtin_exns[b]);
+    R(a) = mk_ptr(vm->shared->builtin_exns[b]);
     NEXT;
 }
 CASE(MKEXN) {
@@ -592,7 +597,7 @@ CASE(FIELD) {
     pc += 17;
     count++;
     Obj *o = EXPECT(R(b), K_CON, "constructor with fields");
-    if (vm->checked && obj_contag(o) != c) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
+    if (p->checked && obj_contag(o) != c) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
     if ((uint32_t)d >= obj_len(o)) FATAL("constructor field %d out of range", d);
     R(a) = obj_field(o, d);
     NEXT;
@@ -606,14 +611,14 @@ CASE(FORCE) {
     count++;
     Value v = R(b);
     if (val_is_ptr(v)) {
-      int k = obj_kind(val_ptr(v));
-      if (k == K_THUNK && obj_contag(val_ptr(v)) >= THUNK_SELECTOR) {
+      int k = obj_kind_first(val_ptr(v));
+      if (k == K_THUNK && thunk_is_selector(obj_contag(val_ptr(v)))) {
           /* a selector whose tuple is evaluated: its field, as the
              collector would give it (vm_selected, D17's count) */
           Value w = vm_selected(vm, v);
           if (w != v) {
               R(b) = v = w;
-              k = val_is_ptr(v) ? obj_kind(val_ptr(v)) : -1;
+              k = val_is_ptr(v) ? obj_kind_first(val_ptr(v)) : -1;
           }
       }
       if (k == K_THUNK) NEXT;
@@ -630,15 +635,29 @@ CASE(ENTER) {
     pc += 9;
     count++;
     POLL(9);
+    int held = 0;
+    if (!val_is_ptr(R(a)) || !(obj_is_unentered(val_ptr(R(a))) || obj_is_free_selector(val_ptr(R(a))))) {
+        /* no code to run as it is (runtime/fiber.c): a loop (D12),
+           raised from here as RAISE raises; another fiber's, and
+           others run; or a value by now, on the stack for the RESULT */
+        SYNC();
+        int r = vm_enter_slow(vm, R(a));
+        RELOAD();
+        if (r == PRIM_SWITCHED) FIBER_GOES_ON();
+        if (r == 1) RAISED();
+        ENTERS_AGAIN(r);
+        if (r != ENTER_RUNS) NEXT;
+        held = 1;
+    }
     Value arg = R(b);
-    Obj *c = EXPECT(R(a), K_THUNK, "suspension");
-    /* a loop (D12): Loop raised, from here, as RAISE raises */
-    if (obj_contag(c) == THUNK_BLACKHOLE) { SYNC(); vm_raise_loop(vm); RELOAD(); RAISED(); }
-    int64_t fidx = val_imm(obj_field(c, 0));
+    Obj *c = val_ptr(R(a));
+    int64_t fidx = ENTERED(c, held);
+    TAKEN(c, fidx, held);
     if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t top = (size_t)(sp - vm->stack) + FRAME_HEADER;
     ROOM(top, fn);
+    CLAIM(c, held);
     HEADER(top, pc, mk_ptr(c));
     vm->fp = top;
     vm->func = (uint32_t)fidx;
@@ -655,7 +674,9 @@ CASE(BLACKHOLE) {
     count++;
     Value cv = CLOSURE();
     if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL("BLACKHOLE outside a suspension");
+    THUNKS_SYNC();
     vm_blackhole(vm, val_ptr(cv));
+    THUNKS_RELOAD();
     NEXT;
 }
 CASE(UPDATE) {
@@ -665,7 +686,9 @@ CASE(UPDATE) {
     count++;
     Value cv = CLOSURE();
     if (!val_is_ptr(cv) || (obj_kind(val_ptr(cv)) != K_THUNK && obj_kind(val_ptr(cv)) != K_IND)) FATAL("UPDATE outside a suspension");
-    obj_become_ind(vm, val_ptr(cv), R(a));
+    THUNKS_SYNC();
+    vm_update(vm, val_ptr(cv), R(a));
+    THUNKS_RELOAD();
     NEXT;
 }
 CASE(CLOSUREN) {
@@ -804,7 +827,7 @@ CASE(RETN) {
     Value w = vm->stack[at - 1], info = vm->stack[at - 3];
     /* the frame at the stack's watermark returns through its barrier,
        which lowers the watermark (native-frames.md, M5) */
-    if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
+    if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
     uint32_t cf, back;
     size_t head = at - FRAME_HEADER, cb;
     if (reg_interp_word(vm, w)) {

@@ -116,6 +116,19 @@ struct
   fun last []=NONE | last values=SOME (List.last values)
   fun prefixed prefix text=List.filter (String.isPrefix prefix) (lines text)
   fun find prefix text=last (prefixed prefix text)
+  (* The processors that a run is pinned to where nobody names any: every other
+     one of the first thirteen, which is a thread of each core where a core has
+     two in a row, as far as this process may use them, and all that it may
+     use where that is none (a job of CI has fewer than five). `allowed` reads the
+     system's list of those, "0-3,8". *)
+  fun allowed text=List.concat (List.map (fn part => case List.map integer (fields #"-" (trim part)) of
+        [n] => [n] | [low,high] => List.tabulate (high-low+1,fn i => low+i) | _ => raise Failed ("not a list of processors: " ^ text))
+      (List.filter (fn part => trim part<>"") (fields #"," text)))
+  fun pinned []=[2,4,6,8,10,12]
+    | pinned may=case List.filter (fn n => List.exists (fn m => m=n) may) [2,4,6,8,10,12] of [] => may | some => some
+  fun processorsOf ""=pinned (case find "Cpus_allowed_list:" (read "/proc/self/status") of
+          SOME line => allowed (String.extract (line,size "Cpus_allowed_list:",NONE)) | NONE => [])
+    | processorsOf given=List.map integer (fields #"," given)
   fun category {status,output,errors,failure} =
     if status=124 then "timeout" else if status=125 then "limit-setup-failure" else
     let val lower=String.map Char.toLower (errors ^ "\n" ^ output)

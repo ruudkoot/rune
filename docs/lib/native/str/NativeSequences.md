@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md) |
 | Status | required |
-| Members | 34 |
+| Members | 41 |
 | Tests | not listed |
 | Source | [lib/native/native\_sequences.sml](../../../../lib/native/native_sequences.sml) |
 
@@ -35,7 +35,11 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`checkIndex`](../sig/NATIVE_SEQUENCES.md#val-checkindex) | `X64Buffer.t * int * int * int * int -> unit` |
 | val | [`decodeReal`](../sig/NATIVE_SEQUENCES.md#val-decodereal) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`element`](../sig/NATIVE_SEQUENCES.md#val-element) | `X64Buffer.t * int * int -> unit` |
+| val | [`elementAddress`](../sig/NATIVE_SEQUENCES.md#val-elementaddress) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`encodeReal`](../sig/NATIVE_SEQUENCES.md#val-encodereal) | `X64Buffer.t * int * int * int * int -> unit` |
+| val | [`exchange`](../sig/NATIVE_SEQUENCES.md#val-exchange) | `X64Buffer.t * int * int * int * int * int * int -> unit` |
+| val | [`exchangeImm`](../sig/NATIVE_SEQUENCES.md#val-exchangeimm) | `X64Buffer.t * int * int -> unit` |
+| val | [`fetchAdd`](../sig/NATIVE_SEQUENCES.md#val-fetchadd) | `X64Buffer.t * int * int * int * int * int -> unit` |
 | val | [`intAdd`](../sig/NATIVE_SEQUENCES.md#val-intadd) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`intMul`](../sig/NATIVE_SEQUENCES.md#val-intmul) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`intNeg`](../sig/NATIVE_SEQUENCES.md#val-intneg) | `X64Buffer.t * int * int * int -> unit` |
@@ -46,12 +50,15 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`loadElement`](../sig/NATIVE_SEQUENCES.md#val-loadelement) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`loadField`](../sig/NATIVE_SEQUENCES.md#val-loadfield) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`loadLen`](../sig/NATIVE_SEQUENCES.md#val-loadlen) | `X64Buffer.t * int * int -> unit` |
+| val | [`log`](../sig/NATIVE_SEQUENCES.md#val-log) | `X64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`needUnmarked`](../sig/NATIVE_SEQUENCES.md#val-needunmarked) | `X64Buffer.t * int -> unit` |
 | val | [`setElement`](../sig/NATIVE_SEQUENCES.md#val-setelement) | `X64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`setElementImm`](../sig/NATIVE_SEQUENCES.md#val-setelementimm) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`setField`](../sig/NATIVE_SEQUENCES.md#val-setfield) | `X64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`storeField`](../sig/NATIVE_SEQUENCES.md#val-storefield) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`stringByte`](../sig/NATIVE_SEQUENCES.md#val-stringbyte) | `X64Buffer.t * int * int * int -> unit` |
+| val | [`swap`](../sig/NATIVE_SEQUENCES.md#val-swap) | `X64Buffer.t * int * int * int * int * int * int * int -> unit` |
+| val | [`swapImm`](../sig/NATIVE_SEQUENCES.md#val-swapimm) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`tagOfCon`](../sig/NATIVE_SEQUENCES.md#val-tagofcon) | `X64Buffer.t * int -> unit` |
 | val | [`untagInt`](../sig/NATIVE_SEQUENCES.md#val-untagint) | `X64Buffer.t * int -> unit` |
 | val | [`untagWord`](../sig/NATIVE_SEQUENCES.md#val-untagword) | `X64Buffer.t * int -> unit` |

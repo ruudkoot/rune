@@ -1,0 +1,9 @@
+X86_64 REF-lb+x86+plain
+"both threads read 1 (LB)"
+{
+
+}
+ P0            | P1            ;
+ MOVQ (x),%RAX | MOVQ (y),%RAX ;
+ MOVQ $1,(y)   | MOVQ $1,(x)   ;
+exists (0:RAX=1 /\ 1:RAX=1)

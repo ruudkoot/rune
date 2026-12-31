@@ -68,6 +68,52 @@ before conversion/cleanup. No SML exception unwinds through C. Callback
 entry requires an active foreign delimiter on the owning VM thread;
 foreign-thread attachment is outside this delivery. Suspended engine
 frames remain rooted and JIT code replacement is frozen until return.
+A callback runs on the fiber that made the call, and its C frames are the
+worker's: `fiber_yield` in it, and a `fiber_wait_park` that would wait, raise
+the exception they are given for it, while a spawn, an unpark and a park whose
+value is there do what they do anywhere ([runtime.md](../runtime.md),
+*Fibers*; `tests/ffi/callback-fibers.sml`). A sleep in it, a read or any
+other primitive that waits, waits in place, the other fibers with it.
+
+An ordinary call runs in line: no other fiber runs until it returns, however
+long that is, since the runtime cannot know whether it enters a callback,
+which is the caller's thread's to run. In a program of several workers
+([runtime.md](../runtime.md), *Workers*) it holds up its own worker, and
+whoever wants to call foreign code too: calls in line are made one at a time,
+whatever library they are of, for a library need not bear two threads at
+once. A program that wants several at once declares them blocking, each of
+which has a helper's thread. A call that waits and is not declared so leaves
+its processor idle for as long as it waits, and so do the calls that wait for it to
+end; the other workers go on with the fibers of theirs, some 20 ms after it
+began. For that the runtime may send the calling thread the signal `SIGURG`, whose
+handler lets a call go on that it interrupted where the system can do so
+(`SA_RESTART`): one that never goes on, as `poll`, `select`, `nanosleep`, `usleep`
+and a wait with a time limit, returns early with `EINTR`, once it has lasted that long. A program that has set
+`SIGURG` for itself gets none ([runtime.md](../runtime.md), *The watchdog*). A call that is known to wait and to
+enter none is declared so, `RuneForeign.blocking call`: in a program with
+several fibers a helper's thread makes it while its fiber waits and the
+others run, and in any other it runs in line. Its argument leases and its
+result are an ordinary call's, taken and made on the owning thread before and
+after; so are its captured errors, read on the thread that made it before
+that does anything else, and its fiber's rounding mode, which the helper has
+for the call's time. As many as 256 of them are made at once, together with the
+program's commands, opens of pipes and locks; the next waits for the end of
+one of those, so a program whose 256 calls all wait for what the next is to do
+stands still. Where the system gives no thread for one while every helper is
+in such a call, `invoke` raises `Error` with `ENOMEM`, and nothing was called.
+The helper's thread holds back every signal while it makes one, `SIGRTMAX - 2`
+too, which the runtime sends to a helper to end a call of its own
+([runtime.md](../runtime.md), *Helpers*) and never for a call of foreign
+code's. It is no activation: a callback entered from it gives the callback's
+failure value and is counted as rejected, by `WrongThread` from a helper and
+by `NoActivation` in line, so that a wrong declaration does the same
+everywhere. A fiber that is bound to a thread (`Fiber.bound`;
+[runtime.md](../runtime.md), *A fiber of one thread*) makes it there itself,
+since a library that asks for that thread asks for it here too: beside the
+calls of other workers, or, with one worker, in line. A callback entered from
+it is rejected as well. A call that has begun cannot be stopped: an interrupt
+waits for its end, and a program that ends does not
+(`tests/ffi/blocking.sml`).
 
 These are required behaviors, not claims that the runtime implements them
 at M0. The inventory's unresolved entries, milestone states and dated

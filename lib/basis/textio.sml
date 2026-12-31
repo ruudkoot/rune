@@ -14,6 +14,7 @@ struct
   local
     structure SI =
       RuneStreamIOFn (structure PIO = TextPrimIO structure V = CharVector structure VS = CharVectorSlice
+                      structure A = CharArray
                       val advance = SOME RuneTextPos.advance
                       val isNewline = fn c => c = #"\n")
   in
@@ -71,7 +72,7 @@ struct
   datatype outstream = datatype Imperative.outstream
 
   val input = Imperative.input
-  val input1 = Imperative.input1
+  fun input1 strm = Imperative.input1With (#"\000", strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput
@@ -112,17 +113,18 @@ struct
         val closed = ref false
         val ({getPos, setPos, endPos, verifyPos}, remember) = positions (fd, name, closed)
         fun readVec n = if !closed then closedIo (name, "readVec") else RuneFile.readVec fd n
+        val {readVecNB, block, canInput} = RuneFile.readsNB (fd, name, closed)
       in
         TextPrimIO.RD {name = name, chunkSize = RuneFile.chunkSize,
                        readVec = SOME readVec, readArr = NONE,
-                       readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                       readVecNB = readVecNB, readArrNB = NONE, block = block, canInput = canInput,
                        avail = fn () => if !closed then closedIo (name, "avail") else RuneFile.avail fd (),
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                       close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
+                       close = fn () => if !closed then () else (remember (); if RuneLock.set closed then () else RuneFile.close fd ()),
                        ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))}
       end
-    (* A file of the VM as a writer, which writes through, and the device of
-       the stream over it, which leaves the VM to buffer. *)
+    (* A file of the VM as a writer, which writes through, and what the
+       stream over it writes with (streamio_fn.sml, device). *)
     fun writer (fd, name) =
       let
         val closed = ref false
@@ -133,12 +135,14 @@ struct
         fun writeVec sl =
           let val s = CharVectorSlice.vector sl
           in (case write s of NONE => () | SOME e => raise e); RuneFile.flush fd (); size s end
+        val {writeVecNB, block, canOutput} = RuneFile.writesNB (fd, name, closed)
       in
         (TextPrimIO.WR {name = name, chunkSize = RuneFile.chunkSize,
-                        writeVec = SOME writeVec, writeArr = NONE, writeVecNB = NONE, writeArrNB = NONE,
-                        block = NONE, canOutput = NONE,
+                        writeVec = SOME writeVec, writeArr = NONE,
+                        writeVecNB = Option.map (fn f => f o CharVectorSlice.vector) writeVecNB, writeArrNB = NONE,
+                        block = block, canOutput = canOutput,
                         getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                        close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
+                        close = fn () => if !closed then () else (remember (); if RuneLock.set closed then () else RuneFile.close fd ()),
                         ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},
          {write = write, put = put, flush = RuneFile.flush fd})
       end
@@ -147,32 +151,47 @@ struct
        by default, unless the underlying file is associated with an
        interactive or terminal device (i.e., the kind of the underlying
        iodesc is OS.IO.Kind.tty), in which case the stream will be line
-       buffered." The VM keeps the block; the stream keeps nothing, so that
-       what a program writes through print and through a stream reaches the
-       file in the order it was written. *)
+       buffered." The VM keeps the block of a standard stream, and the stream
+       nothing, so that what a program writes through print and through a
+       stream reaches the file in the order it was written; the stream keeps
+       the block of a file it opened, in an array that the VM writes when the
+       run ends (RuneFile.buffer). *)
     fun modeOf fd =
       (if RuneIODesc.kind (RuneIODesc.FD (RuneFile.descriptor fd)) = RuneIODesc.Kind.tty then IO.LINE_BUF
        else IO.BLOCK_BUF)
       handle _ => IO.BLOCK_BUF
-    fun outstreamOf (fd, name, mode) =
+    fun standardOut (fd, name, mode) =
       let val (w, device) = writer (fd, name)
       in mkOutstream (StreamIO.mkOutstreamOver (w, mode, device)) end
+    fun outstreamOf (fd, name) =
+      let
+        val (w, {write, ...}) = writer (fd, name)
+        val array = CharArray.array (RuneFile.chunkSize, #"\000")
+        val waiting = ref 0 and room = ref ~1
+      in
+        RuneFile.buffer (fd, CharArray.bytes array, waiting, room);
+        mkOutstream (StreamIO.mkOutstreamFile (w, modeOf fd, {array = array, waiting = waiting, room = room, write = write,
+                                                              flush = RuneFile.flushed fd}))
+      end
   in
     fun openIn name = instreamOf (RuneFile.open' ("openIn", 0) name, name)
-    fun openOut name = let val fd = RuneFile.open' ("openOut", 1) name in outstreamOf (fd, name, modeOf fd) end
-    fun openAppend name = let val fd = RuneFile.open' ("openAppend", 2) name in outstreamOf (fd, name, modeOf fd) end
+    fun openOut name = outstreamOf (RuneFile.open' ("openOut", 1) name, name)
+    fun openAppend name = outstreamOf (RuneFile.open' ("openAppend", 2) name, name)
     fun openString s = mkInstream (StreamIO.mkInstream (TextPrimIO.openVector s, ""))
 
     val stdIn = instreamOf (0, "<stdIn>")
-    val stdOut = outstreamOf (1, "<stdOut>", modeOf 1)
+    val stdOut = standardOut (1, "<stdOut>", modeOf 1)
     (* "stdErr is initially unbuffered" *)
-    val stdErr = outstreamOf (2, "<stdErr>", IO.NO_BUF)
+    val stdErr = standardOut (2, "<stdErr>", IO.NO_BUF)
   end
 
   fun inputLine (InStream r) =
-    case StreamIO.inputLine (!r) of
-      SOME (l, s) => (r := s; SOME l)
-    | NONE => NONE
+    let
+      (* "" for none, which no line is *)
+      val l =
+        if !RuneLock.fibers then Imperative.shared (r, fn s => getOpt (StreamIO.inputLine s, ("", s)))
+        else case StreamIO.inputLine (!r) of SOME (l, s) => (r := s; l) | NONE => ""
+    in if size l = 0 then NONE else SOME l end
 
   fun outputSubstr (strm, ss) = output (strm, Substring.string ss)
 
@@ -182,7 +201,5 @@ struct
   (* The scanner reads from the functional stream and the imperative one is
      left where it stopped. *)
   fun scanStream scan (InStream r) =
-    case scan StreamIO.input1 (!r) of
-      SOME (v, rest) => (r := rest; SOME v)
-    | NONE => NONE
+    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

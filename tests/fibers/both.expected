@@ -1,0 +1,38 @@
+given while it waits for the suspension
+  waited 1, none went on t, t, -; 0: 15 55
+three of them, and a second value refused
+  waited 3, none went on t, ttt fff, -; 0: 15 55, 1: 15 55, 2: 15 55
+given before it forces
+  waited 2, none went on t, ff, -; 0: 15 78, 1: 15 78
+given once it has the suspension's value and parks
+  waited 2, none went on t, -, tt; 1: 15 91, 0: 15 91
+the first of three alone given meanwhile, the others after
+  waited 3, none went on t, t, ttf; 0: 15 55, 2: 15 91, 1: 15 91
+the suspension's evaluator raises
+  waited 2, none went on t, tt, -; 0: raised 55, 1: raised 55
+begun again after the suspension, the old one given nothing
+  waited 2, none went on t, -, fftt; 0: 15 105, 1: 15 105
+begun again after the suspension, the old one given a value meanwhile
+  waited 2, none went on t, tt, fftt; 0: 15 105, 1: 15 105
+the old one parked on
+  waited 1, none went on t, t, -; 0: 15 refused 3
+with collections
+given while it waits for the suspension
+  waited 1, none went on t, t, -; 0: 15 55
+three of them, and a second value refused
+  waited 3, none went on t, ttt fff, -; 0: 15 55, 1: 15 55, 2: 15 55
+given before it forces
+  waited 2, none went on t, ff, -; 0: 15 78, 1: 15 78
+given once it has the suspension's value and parks
+  waited 2, none went on t, -, tt; 1: 15 91, 0: 15 91
+the first of three alone given meanwhile, the others after
+  waited 3, none went on t, t, ttf; 0: 15 55, 2: 15 91, 1: 15 91
+the suspension's evaluator raises
+  waited 2, none went on t, tt, -; 0: raised 55, 1: raised 55
+begun again after the suspension, the old one given nothing
+  waited 2, none went on t, -, fftt; 0: 15 105, 1: 15 105
+begun again after the suspension, the old one given a value meanwhile
+  waited 2, none went on t, tt, fftt; 0: 15 105, 1: 15 105
+the old one parked on
+  waited 1, none went on t, t, -; 0: 15 refused 3
+held by its wait: 2, let go: 0; held: 2, given t: 0

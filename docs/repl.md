@@ -396,6 +396,41 @@ empty), a declaration found there is compiled all the same, and one whose
 entry is not what compiling it gives stops the file with an error, as
 `--verify-cache` does for `rune`.
 
+### Several fibers
+
+Fibers of a session (`Fiber`; [runtime.md](runtime.md), *Fibers*) may use
+files at once, and compile texts, ask for types and give commands (`Repl`),
+while the prompt goes on. Each file leaves what it leaves alone. The
+declarations of several come in the order in which each has run, and of two
+that bind one name the later holds, as at the prompt.
+
+* **A declaration is compiled whole.** The compiler and what the session knows
+  are one fiber's at a time (`ReplSession.alone`, `src/repl/session.sml`): who
+  comes meanwhile waits, first come first, while the other parses, compiles
+  one declaration, or makes the session's what one has bound. They are nobody's
+  while a declaration runs, or the reader of `Compiler.compile`: so that may
+  use a file itself, and may wait for a fiber that does.
+* **A declaration that does not compile** leaves nothing, whatever others have
+  compiled meanwhile. A file's `infix` holds from when the file is parsed, for
+  all, as it does for a file that this one uses.
+* **An interrupt waits** while its fiber waits for the session or has it, as the
+  user's does while the REPL compiles, and is then for what the fiber runs: a
+  declaration begun is compiled, and is the one that is interrupted.
+* **In a function that foreign code has called back** a fiber cannot wait: where
+  another has the session it is told so by `Fail`. Nor can a unit be linked
+  there, so a `use` in one compiles nothing in any case.
+* **`:reload!`** takes the session back while other fibers may be running a
+  declaration. Such a one has none of its names, and raises `Fail` where it
+  ends, so that its file ends there; so does a declaration that gives the
+  command itself (`Repl.command`), but for an expression's `it`.
+* **Each fiber has its own** trace, so `:bt` shows what ended the prompt's
+  last entry, and is not using a file because another is: a file that it uses
+  is one of the session's (*Reload*), also where the fiber was spawned by a
+  file.
+* What a fiber's declarations say -- values, errors -- goes where the entry that
+  the prompt runs just then has it, or to the terminal. A front that asks for
+  data ([repl-protocol.md](repl-protocol.md)) has it in the answer to that entry.
+
 ## Interrupts
 
 Ctrl-C interrupts the declaration that is running: it is reported,
@@ -519,7 +554,10 @@ and styles on a terminal ([plans/repl.md](plans/repl.md), D16):
   that is an application in parentheses, whether or not the constructors are
   in scope: the printer names them by names of its own
   (`rune'c<stamp>'<tag>`), bound to the constructors the elaborator registered
-  for the type (`Elaborate.dataCons`);
+  for the type (`Elaborate.dataCons`). So are the printer's other names, its
+  variables among them, and `RuneShow` is the library's there: a constructor
+  `d`, an `infix ^` or a structure `RuneShow` of the session's changes
+  nothing of how a value is shown;
 * an exception with its argument: each declaration that declares an
   exception constructor with an argument registers a printer of it with
   `RuneShow.addExn`, compiled where the constructor is in scope, and the
@@ -536,7 +574,8 @@ later declaration hid or a `local` declared. Four limits cut a value short
 with `...`: `Compiler.printDepth` (20) levels from the outside in,
 `Compiler.printLength` (100) items of a list, an array or a vector,
 `Compiler.stringLength` (1,000) characters of a string, and 10,000 parts of
-a value in all (`RuneCompiler.printNodes`).
+a value in all (`RuneCompiler.printNodes`), each value's its own, though two
+fibers show one each at the same time.
 
 How much the REPL says of a declaration is `RuneCompiler.feedback`:
 `"normal"`; `"concise"`, its values and not the types it declared;
@@ -665,6 +704,13 @@ function, one a later binding hides, and a stop at a raise ended with
 functor declared by one declaration and applied by others and by a file
 used again from the cache (`functors.in`), the functor marked to be
 inlined (`functors.args`).
+
+`repl/together/*` types the transcripts of `tests/repl/together`, whose fibers
+use files at once, to sessions whose turns are of several lengths, with and
+without a cache, and on two workers: each says the same in all; `debugger`
+that `:break` is refused on two. The mutants
+`repl-*` of `tests/concurrency/mutants.tsv` are the REPL built without one of
+the rules above ([testing.md](testing.md), *Mutants of the runtime*).
 
 `tests/terminal` (`make test-terminal`, and on Windows through WSL interop
 in `make test-windows`) drives the REPL through a runtime PTY or ConPTY and waits for the

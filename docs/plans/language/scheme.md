@@ -229,7 +229,7 @@ Strictly invisible in default strict modes (zero namespace or `cond-expand` leak
 | `srfi-111` | Boxes | Thin `ref` wrapper over `ScmVal.Box` |
 | `srfi-151` | Bitwise Operations | Thin facade over R6RS `(rnrs arithmetic bitwise)` + GMP `IntInf` |
 
-Explicitly deferred to a future R7RS-large / SRFI follow-up: SRFI-18 (multithreading—Rune's VM is currently single-threaded), SRFI-115 (Scheme regexes), SRFI-125/128 (modern hash tables & comparators), and R7RS-large Red/Tangerine editions.
+Explicitly deferred to a future R7RS-large / SRFI follow-up: SRFI-18 (multithreading—Rune's VM was single-threaded when this was written; it runs fibers since, docs/runtime.md, *Fibers*), SRFI-115 (Scheme regexes), SRFI-125/128 (modern hash tables & comparators), and R7RS-large Red/Tangerine editions.
 
 ---
 

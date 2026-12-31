@@ -292,7 +292,27 @@ struct
             @ List.map (fn (_, p : primitive) => "  " ^ Int.toString (loaderResult p) ^ ",") ps
             @ ["};",
                "",
-               "#define RUNE_PRIM_LIST(X) \\"]
+               "/* whether a primitive may give the worker to another fiber (the effect",
+               "   Switches of src/isa/isa.sml; runtime/fiber.h) */",
+               "static inline int prim_switches(int prim) {",
+               "  switch (prim) {"]
+            @ List.map (fn p : primitive => "  case PRIM_" ^ #name p ^ ":") (List.filter (fn p => hasEffect (p, Switches)) prims)
+            @ ["    return 1;",
+               "  default: return 0;",
+               "  }",
+               "}",
+               "",
+               "/* those that touch more than the heap and what the worker has to itself: the",
+               "   effect System of src/isa/isa.sml, or one that counts as it (runtime/world.h) */",
+               "#define RUNE_SYSTEM_PRIMS(X) \\"]
+            @ (let
+                 fun touches (p : primitive) = List.exists (fn e => hasEffect (p, e)) [System, SavesImage, NewWorld, Switches]
+                 val qs = List.map #name (List.filter touches prims)
+                 fun lines [] = [""]
+                   | lines [q] = ["  X(" ^ q ^ ")", ""]
+                   | lines (q :: more) = ("  X(" ^ q ^ ") \\") :: lines more
+               in lines qs end)
+            @ ["#define RUNE_PRIM_LIST(X) \\"]
             @ List.map (fn (k, p : primitive) => "  X(" ^ #name p ^ ")" ^ (if k < n - 1 then " \\" else "")) ps
             @ ["",
                "#endif"])}
@@ -364,7 +384,7 @@ struct
           @ List.concat
               (List.map (fn (i : instruction) =>
                            ["static inline void op_" ^ #name i ^ "(VM *vm, int32_t a, int32_t b) {",
-                            "    Program *p = &vm->prog;",
+                            "    const View *p = &vm->view;",
                             "    (void)p; (void)a; (void)b;"]
                            @ indent 4 (#body i) @ ["}", ""])
                         (List.filter #shared instrs))
@@ -445,13 +465,14 @@ struct
                "  (* find name = SOME (index, arity) *)",
                "  fun find name = StringMap.find (byName, name)",
                "  (* the primitives whose call may be dropped where nothing uses its",
-               "     value: they neither raise, write, touch the system nor save an",
-               "     image (Isa.effect) *)",
+               "     value: they neither raise, write, touch the system, are atomic",
+               "     nor save an image (Isa.effect) *)",
                "  val removables = StringMap.fromList (List.map (fn n => (n, ())) ["]
             @ (let
                  val rs = List.filter (fn (p : primitive) =>
                                          not (List.exists (fn e => e = Raises orelse e = WritesHeap orelse e = System
-                                                                   orelse e = SavesImage orelse e = NewWorld)
+                                                                   orelse e = Atomic orelse e = SavesImage orelse e = NewWorld
+                                                                   orelse e = Switches)
                                                           (#effects p))) prims
                  val names = List.map #name rs
                  val n = List.length names
@@ -466,6 +487,14 @@ struct
                end)
             @ ["  ])",
                "  fun removable name = StringMap.member (removables, name)",
+               "  (* those that may give the worker to another fiber (Isa.effect, Switches) *)",
+               "  val switching = StringMap.fromList (List.map (fn n => (n, ())) ["]
+            @ (let
+                 val names = List.map #name (List.filter (fn p : primitive => hasEffect (p, Switches)) prims)
+                 val n = List.length names
+               in List.tabulate (n, fn k => "    \"" ^ List.nth (names, k) ^ "\"" ^ (if k = n - 1 then "" else ",")) end)
+            @ ["  ])",
+               "  fun switches name = StringMap.member (switching, name)",
                "  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),",
                "     which the elaborator refuses to every SML program *)",
                "  val addresses = StringMap.fromList (List.map (fn n => (n, ())) ["]

@@ -1,6 +1,6 @@
 # structure InterpPretty
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **InterpPretty**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **InterpPretty**
 
 |  |  |
 | --- | --- |

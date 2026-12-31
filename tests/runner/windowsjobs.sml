@@ -4,7 +4,7 @@ structure WindowsJobs =
 struct
   open Sh
   fun failure e=case e of WindowsChecks.Failed text => text | WindowsDir.Unavailable text => text
-       | VMChecks.Failed text => text | VMOracles.Failed text => text | _ => General.exnMessage e
+       | VMChecks.Failed text => text | VMOracles.Failed text => text | Topology.Failed text => text | _ => General.exnMessage e
   fun protect f ()=f () handle e => (say ("FAIL Windows: " ^ failure e ^ "\n");Posix.Process.exit 0w1)
   fun command ["platform-faults"]=SOME (protect PlatformFaults.one)
     | command ["oracle-staging-faults"]=SOME (protect PlatformFaults.staging)
@@ -20,6 +20,8 @@ struct
     | command ["windows-exe-headers"]=SOME (protect WindowsChecks.exeHeaders)
     | command ["windows-exe-unwind"]=SOME (protect WindowsChecks.exeUnwind)
     | command ["windows-exe-bootstrap"]=SOME (protect WindowsChecks.exeBootstrap)
+    | command ["windows-limits"]=SOME (protect WindowsChecks.limits)
+    | command ["windows-jit-region"]=SOME (protect WindowsChecks.jitRegion)
     | command ["windows-text-prepare"]=SOME (protect WindowsChecks.textPrepare)
     | command ["windows-text-oracle",bits]=SOME (protect (WindowsChecks.textOracle bits))
     | command ["windows-text-vm",vm]=SOME (protect (WindowsChecks.textVM vm))
@@ -72,14 +74,18 @@ struct
         (* native executables for Windows (rune --native=x86_64-windows, ir-and-optimization M20) *)
         fun exeJob name args = Test.needs ["build/x86_64-windows/librunevm.a","build/x86_64-windows/native-link.txt"] (job name args ["windows/prepare"])
         fun sources directory = List.map (fn f => directory ^ "/" ^ OS.Path.file f) (glob (fromRoot directory,".sml"))
+        (* (the programs with fibers of Oracles.fiberSrcs) *)
+        val fiberSources = List.filter (fn f => exists (fromRoot (OS.Path.base f ^ ".vmargs"))) (sources "tests/fibers")
         val executables=Test.describe "exe"
-          (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot")
+          (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot" @ fiberSources)
            @ List.map (fn source => exeJob (basename source) ["windows-exe",source]) (List.filter (fn f => exists (String.substring (fromRoot f,0,size (fromRoot f)-4) ^ ".expected")) (sources "tests/perf"))
            @ List.map (fn name => exeJob ("lang." ^ name) ["windows-exe","tests/lang/" ^ name ^ ".sml"]) (List.filter WindowsChecks.exeRuns names)
            @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),
               exeJob "@unwind" ["windows-exe-unwind"],exeJob "@bootstrap" ["windows-exe-bootstrap"]])
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
-                   @ (if selected then [] else [text,executables]))
+                   @ (if selected then [] else [text,executables,job "jit-region" ["windows-jit-region"] ["windows/prepare"],
+                                                Test.needs ["bin/rune-topology","bin/rune-topology.exe"]
+                                                                  (job "limits" ["windows-limits"] ["windows/prepare"])]))
     in Test.requires ["windows"] (tags ((if selected then ["windows-selected"] else ["test-windows","nightly","windows","vm"])
                    @ ["component:windows"]) tree) end
 end

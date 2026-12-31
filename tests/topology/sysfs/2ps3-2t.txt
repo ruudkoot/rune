@@ -1,0 +1,8 @@
+#= levels pu=2 core+node+machine=1
+#hwloc master release
+#: threads 0-1
+#: core 0-1
+#: node 0: 0-1
+sys/devices/system/cpu/online	0-1
+sys/devices/system/cpu/possible	0-1
+sys/devices/system/cpu/cpu{0-1}/topology/thread_siblings	00000003

@@ -110,6 +110,32 @@ sig
      Raises: `Error` for invalid counts, unpromoted types or unavailable support. *)
   val prepareVariadic : {symbol : resource, abi : int, result : scalar,
     arguments : scalar list, fixedCount : int} -> resource
+  (* `blocking call` is the prepared call `call`, declared to be one that may wait.
+
+     `invoke` and `invokeDeferred` of it make the call on another thread of
+     the process where the program has more than one fiber: the fiber that
+     asked waits for its end, and the others run. A call that is not
+     declared so runs on the thread of the fiber, and until it returns no
+     other runs there: with one worker (`Fiber.workers`) all of them wait, and
+     with several the others that call foreign code, which is done one at a
+     time. That is right for one that is short, which costs less so, and
+     needed for one that calls back.
+
+     A fiber that is bound to a thread (`Fiber.bound`) makes the call on that
+     one, declared or not.
+
+     A callback entered from such a call gives its failure value, whichever
+     thread runs it, and `callbackStatus` counts it. The errors captured are
+     those of the thread that made the call. Until the call returns nothing
+     ends it, the user's interrupt neither, and the storage it was given
+     stays allocated, though another fiber can write to it. `dispose` and
+     `consumeHandle` make the call as if it were not declared.
+
+     It is the resource that `prepare` made, by another name: releasing one
+     releases both.
+
+     Raises: `Error` for a resource that is not a prepared call. *)
+  val blocking : resource -> resource
   (* `callback {abi, result, arguments, function, failure}` roots a closure.
 
      Entry is synchronous on the creating VM thread while a native call is

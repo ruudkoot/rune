@@ -1,0 +1,4 @@
+before: 100000 dropped, 100000 kept
+saved
+restored
+after: 100000 dropped, 100000 kept

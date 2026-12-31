@@ -43,6 +43,8 @@
 #include "intinf.h"
 #include "foreign.h"
 #include "sys/sys.h"
+#include "fiber.h"
+#include "world.h"
 #include <fenv.h>
 #include <errno.h>
 
@@ -51,7 +53,9 @@
    says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c), as
    "runevm image F isa X": format 17 since an equality budget of 0 means
    none (docs/plans/lifting-limits.md, D1), where format 16 wrote 1000000
-   for an image saved without one, and since --stack-size is kept. */
+   for an image saved without one, and since --stack-size is kept; format
+   18 since a file's stream keeps its buffer in the heap, which goes with
+   the file, as the function of rt_uncaught after the files. */
 #define IMAGE_MAGIC isa_image_magic
 /* the format a magic says, or -1 where it is no runevm's */
 static int image_format(const char *magic, size_t n) {
@@ -149,6 +153,25 @@ static void put_string(Stream *s, const char *text) {
     put(s, text, (size_t)n);
 }
 
+/* A field that the collector does not follow (value.h, obj_scanned_fields),
+   as the world that is read has it, which has one fiber, the one that runs
+   here. A fiber's object and a wait name that one, or none (fiber.h); of any
+   other object such a field is dead, and may point to what is gone: an
+   indirection's but the first, and those of a suspension under evaluation,
+   whose evaluator the first spawn names again where it is there (fiber.c,
+   own_thunks) */
+static Value unscanned_field(VM *vm, const Obj *o) {
+    if (obj_is_fiber(o)) return fiber_named(vm, o) == vm->fiber ? FIBER_FIRST : FIBER_GONE;
+    return mk_unit();
+}
+/* and what stands beside a suspension's state says of the others: that one of
+   them runs it, or waits for it. A fiber's object is written by its state too,
+   which is that of a suspension in the middle of its update: an image has none
+   of those (get_heap) */
+static uint16_t kept_contag(const Obj *o) {
+    return (uint16_t)(obj_kind(o) == K_THUNK ? thunk_state(obj_contag(o)) : obj_contag(o));
+}
+
 /* An object of the heap's run (heap_number), whose offsets the pointers
    are: a header of its own width, then the fields, or the bytes of a
    string. */
@@ -157,7 +180,7 @@ static void put_object(Stream *s, Obj *o, VM *vm) {
            image's header has 32 bits of length (refused before, has_escaped) */
         if (obj_len(o) == LEN_ESCAPE) { s->ok = 0; return; }
         put_u8(s, obj_kind(o));
-        put_u16(s, obj_contag(o));
+        put_u16(s, kept_contag(o));
         put_u32(s, obj_len(o));
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             /* a box: its 64 bits as a number, whichever end the machine has first */
@@ -172,12 +195,9 @@ static void put_object(Stream *s, Obj *o, VM *vm) {
         } else if (!obj_has_fields(o)) {
             put(s, obj_bytes(o), obj_payload_bytes(obj_kind(o), obj_len(o)));
         } else {
-            /* the fields the collector does not follow are dead, and may
-               point to what is gone: an indirection's but the first, a
-               suspension's under evaluation (value.h, obj_scanned_fields) */
             Value *f = obj_fields(o);
             uint32_t live = obj_scanned_fields(o);
-            for (uint32_t i = 0; i < obj_len(o); i++) put_value(s, i < live ? f[i] : mk_unit(), vm);
+            for (uint32_t i = 0; i < obj_len(o); i++) put_value(s, i < live ? f[i] : unscanned_field(vm, o), vm);
         }
 }
 
@@ -188,9 +208,30 @@ static void put_heap(Stream *s, VM *vm) {
         for (size_t at = chunk_object(vm, c, 0); s->ok && at != CHUNK_END; at = chunk_object(vm, c, at + obj_size((Obj *)(chunk_payload(c) + at))))
             put_object(s, (Obj *)(chunk_payload(c) + at), vm);
     for (Obj *o = los_first(vm); o && s->ok; o = los_next(vm, o)) put_object(s, o, vm);
-    if (vm->gc.nursery)
-        for (size_t scan = 0; s->ok && scan < vm->alloc.used; scan += obj_size((Obj *)(vm->alloc.from + scan)))
-            put_object(s, (Obj *)(vm->alloc.from + scan), vm);
+    for (Obj *o = young_first(vm); o && s->ok; o = young_next(vm, o)) put_object(s, o, vm);
+}
+
+/* What the fiber that runs has beside its stack, and what the program has of
+   fibers, of which it is the only one in the world that is read: format 19,
+   the concurrent-runtime roadmap's M9 */
+enum { ONE_USED = 1,        /* there is an object that names it (Fibers.used) */
+       ONE_CATCHES = 2,     /* the user's interrupt is for it (Fibers.catches) */
+       ONE_PERMIT = 4,      /* a value was given to its wait (Fiber.permit) */
+       ONE_CUT = 8,         /* a Fiber.interrupt of it waits, for its next wait, */
+       ONE_CUT_POLLS = 16,  /* or for its next poll too */
+       ONE__ALL = 31 };
+static void put_fiber(Stream *s, VM *vm) {
+    const Fibers *all = &vm->shared->sched;
+    const Fiber *f = vm->fiber;
+    put_u32(s, (uint32_t)((all->used ? ONE_USED : 0) | (all->catches == f ? ONE_CATCHES : 0) | (f->permit ? ONE_PERMIT : 0)
+                          | (f->pending & PENDING_WAITS ? ONE_CUT : 0) | (f->pending & PENDING_POLLS ? ONE_CUT_POLLS : 0)));
+    put_value(s, val_is_ptr(f->object) ? f->object : mk_unit(), vm);
+    put_value(s, f->local ? f->local : mk_unit(), vm);
+    put_value(s, val_is_ptr(f->wait) ? f->wait : mk_unit(), vm);
+    put_value(s, f->permit ? f->value : mk_unit(), vm);
+    put_value(s, all->ends ? vm_handle_get(vm, all->ends - 1) : mk_unit(), vm);
+    put_u64(s, all->serials);   /* by which a lock names who has it (fiber.c, The locks) */
+    put_u64(s, f->serial);
 }
 
 static void write_image(VM *vm, Stream *s, int kind) {
@@ -202,34 +243,35 @@ static void write_image(VM *vm, Stream *s, int kind) {
        A fresh restoring process must never allocate those IDs again. */
     put_u64(s, foreign_identity_floor());
 
-    put_u32(s, (uint32_t)vm->trace);
-    put_u32(s, (uint32_t)vm->stats);
-    put_u32(s, (uint32_t)vm->count);
-    put_u32(s, (uint32_t)vm->emulate_fork);
+    put_u32(s, (uint32_t)vm->shared->trace);
+    put_u32(s, (uint32_t)vm->shared->stats);
+    put_u32(s, (uint32_t)vm->shared->count);
+    put_u32(s, (uint32_t)vm->shared->emulate_fork);
     put_u32(s, (uint32_t)fegetround());
-    put_u32(s, (uint32_t)vm->heap_fill);
+    put_u32(s, (uint32_t)vm->shared->heap_fill);
     /* A fork inherits policy. A saved world deliberately leaves selection
        to its restoring VM; only canonical values and budgets persist. */
-    put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_mode : INTINF_AUTO);
-    put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_stats : 0);
-    put_u64(s, (uint64_t)vm->heap_limit);
-    put_u64(s, (uint64_t)vm->equality_work);   /* 0: none */
+    put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->shared->intinf_mode : INTINF_AUTO);
+    put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->shared->intinf_stats : 0);
+    put_u64(s, (uint64_t)vm->shared->heap_limit);
+    put_u64(s, (uint64_t)vm->shared->equality_work);   /* 0: none */
     put_u64(s, (uint64_t)vm_intinf_max_bits(vm));
     put_u64(s, (uint64_t)vm_intinf_gmp_memory(vm));
-    put_u64(s, (uint64_t)(vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit));   /* 0: the default */
+    put_u64(s, (uint64_t)(vm->shared->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->shared->stack_limit));   /* 0: the default */
     put_u64(s, (uint64_t)vm->gc_stress);
-    put_u64(s, (uint64_t)vm->gc_count);
+    put_u64(s, (uint64_t)vm->shared->gc_count);
     put_u64(s, (uint64_t)vm->gc_user_us);
     put_u64(s, (uint64_t)vm->gc_sys_us);
-    put_u64(s, vm->bytes_allocated);
-    put_u64(s, vm->objects_allocated);
-    put_u64(s, vm->instructions);
+    Totals made = vm_totals(vm);
+    put_u64(s, made.bytes);
+    put_u64(s, made.objects);
+    put_u64(s, made.instructions);
     put_u32(s, vm->pc);
-    put_u32(s, (uint32_t)vm->io_errno);
+    put_u32(s, (uint32_t)vm->fiber->io_errno);
 
     put_string(s, vm->progname);
-    put_u32(s, (uint32_t)vm->argc);
-    for (int i = 0; i < vm->argc; i++) put_string(s, vm->argv[i]);
+    put_u32(s, (uint32_t)vm->shared->argc);
+    for (int i = 0; i < vm->shared->argc; i++) put_string(s, vm->shared->argv[i]);
 
     /* the heap first, so that what follows can be written as offsets into it */
     heap_number(vm);
@@ -319,19 +361,20 @@ static void write_image(VM *vm, Stream *s, int kind) {
     }
     put_u32(s, vm->unit_return);
 
-    for (uint32_t i = 0; i < p->nglobals; i++) put_value(s, vm->globals[i], vm);
-    put(s, vm->global_set, p->nglobals);
-    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) put_obj(s, vm->builtin_exns[i], vm);
-    for (int i = 0; i < REAL_BOXES; i++) put_obj(s, vm->real_boxes[i], vm);
+    for (uint32_t i = 0; i < p->nglobals; i++) put_value(s, vm->shared->globals[i], vm);
+    put(s, vm->shared->global_set, p->nglobals);
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) put_obj(s, vm->shared->builtin_exns[i], vm);
+    for (int i = 0; i < REAL_BOXES; i++) put_obj(s, vm->shared->real_boxes[i], vm);
     /* the interrupt's exception and its mask (VM.interrupt): the world that
-       starts again catches it again (interrupt_again) */
-    put_u32(s, (uint32_t)vm->interrupt_mask);
+       starts again catches it again where its fiber did (interrupt_again) */
+    put_u32(s, (uint32_t)vm->fiber->interrupt_mask);
     put_obj(s, vm->interrupt_exn, vm);
-    /* the limits the program catches (VM.limit_exn, docs/runtime.md, Limits
+    put_fiber(s, vm);
+    /* the limits the program catches (VMShared.limit_exn, docs/runtime.md, Limits
        a program catches): armed, pending and the stack's reserve lent, the
        soft heap limit, the two exceptions; format 17, added by M7 */
-    put_u32(s, (uint32_t)(vm->limit_armed | vm->limit_pending << 2 | vm->stack_lent << 4));
-    put_u64(s, (uint64_t)vm->heap_soft);
+    put_u32(s, (uint32_t)(vm->limit_armed | (vm->fiber->pending & PENDING_LIMITS) << 2 | vm->fiber->stack_lent << 4));
+    put_u64(s, (uint64_t)vm->shared->heap_soft);
     put_obj(s, vm->limit_exn[LIMIT_STACK], vm);
     put_obj(s, vm->limit_exn[LIMIT_HEAP], vm);
     {
@@ -381,28 +424,31 @@ static void write_image(VM *vm, Stream *s, int kind) {
        themselves, from the system layer; a saved image is read by a process
        that has none of them, so the path and the position go too and the
        file is opened again where it was left. */
-    put_u64(s, (uint64_t)vm->nfiles);
-    for (size_t i = 0; i < vm->nfiles; i++) {
-        int fd = vm->files[i] ? sys_fileno(vm->files[i]) : -1;
-        put_u32(s, (uint32_t)fd);
-        put_u8(s, vm->file_modes[i]);
+    put_u64(s, (uint64_t)vm->shared->nfiles);
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        OpenFile *f = vm_file(vm, i);
+        put_u32(s, (uint32_t)f->fd);
+        put_u8(s, f->mode);
         if (kind == IMAGE_SAVE) {
-            const char *path = i >= 3 && vm->files[i] && vm->file_paths[i] ? vm->file_paths[i] : "";
-            int64_t at = i >= 3 && vm->files[i] ? sys_ftell(vm->files[i]) : -1;
-            put_string(s, path);
-            put_u64(s, (uint64_t)at);
+            put_string(s, f->path ? f->path : "");
+            put_u64(s, (uint64_t)(f->path ? file_tell(vm, f) : -1));
         }
+        /* the buffer in the heap of the stream on it (file_buffer), empty now */
+        put_value(s, f->buffer ? vm_handle_get(vm, f->buffer - 1) : mk_unit(), vm);
+        put_value(s, f->buffer ? vm_handle_get(vm, f->waiting - 1) : mk_unit(), vm);
+        put_value(s, f->buffer ? vm_handle_get(vm, f->room - 1) : mk_unit(), vm);
     }
+    put_value(s, vm->shared->uncaught ? vm_handle_get(vm, vm->shared->uncaught - 1) : mk_unit(), vm);
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
     wflush(s);
 }
 
-/* Called by posix_fork before it pops its argument. What was written is
-   flushed, so that the child does not write it again, and each input that
-   can seek has its descriptor put where the program stopped reading, which
-   the child reads on from. What a pipe has buffered cannot follow. A child
-   that dies before it has read the image is still a child, whose status
-   says so: the pid comes back all the same. */
+/* Called by posix_fork before it pops its argument, and once files_first has
+   written what the files held, so that the child does not write it again.
+   Each input that can seek has its descriptor put where the program stopped
+   reading, which the child reads on from. What a pipe has buffered cannot
+   follow. A child that dies before it has read the image is still a child,
+   whose status says so: the pid comes back all the same. */
 /* Whether the heap holds an object of the length escape (value.h), which
    no image holds: its length is past an image's 32 bits (the lifting-limits
    roadmap's M6). Only a huge chunk's one object can be. */
@@ -416,20 +462,22 @@ static int has_escaped(VM *vm) {
 /* A run with native code (runevm --native, runtime/register/jit/aot.c, or a
    native executable's) is not one an image holds: its frames are laid out
    by lib/native, not as the bytecode's, which a restored world takes them
-   up as. Refused as live foreign memory is, EBUSY. */
+   up as. Refused as live foreign memory is, EBUSY. A child has the fiber
+   that runs, and no other (fiber_forked); a program saves itself only
+   where that is the only one (D52). */
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native || vm->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
-    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
+    files_give_back(vm);
     fflush(NULL);
-    for (size_t i = 0; i < vm->nfiles; i++) {
-        FILE *f = vm->files[i];
-        if (f && ((vm->file_modes[i] & 0x0f) == 0 || (vm->file_modes[i] & 0x0f) == 3) && sys_ftell(f) >= 0) sys_fseek(f, 0, SEEK_CUR);
-    }
-    FILE *out = sys_fork_start();
+    SysFork child;
+    FILE *out = sys_fork_start(&child);
     if (!out) return -1;
     Stream s = { out, 1, 0, 0, {0} };
+    fiber_locks_alone(vm, 1);
     write_image(vm, &s, IMAGE_FORK);
-    return sys_fork_finish(out);
+    fiber_locks_alone(vm, 0);
+    return sys_fork_finish(&child, out);
 }
 
 /* Runtime.save: the whole VM in a file of its own, for a process that will
@@ -437,15 +485,16 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native || vm->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || fiber_others(vm) || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
-    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
+    if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; return 0; }
     FILE *f = sys_fopen(path, "wb");
-    if (!f) { vm->io_errno = errno; return 0; }
-    fflush(NULL);
+    if (!f) { vm->fiber->io_errno = errno; return 0; }
+    files_flush(vm);
+    files_give_back(vm);
     Stream *s = malloc(sizeof(Stream));
-    if (!s) { fclose(f); vm->io_errno = ENOMEM; return 0; }
+    if (!s) { fclose(f); vm->fiber->io_errno = ENOMEM; return 0; }
     s->f = f;
     s->ok = 1;
     s->n = 0;
@@ -454,7 +503,7 @@ int vm_save(VM *vm, const char *path) {
     int ok = s->ok;
     free(s);
     if (fclose(f) != 0) ok = 0;
-    if (!ok) vm->io_errno = errno;
+    if (!ok) vm->fiber->io_errno = errno;
     return ok;
 }
 
@@ -551,15 +600,16 @@ static Value get_value(Stream *s) {
    pointers. */
 static int get_heap(Stream *s, VM *vm, size_t used) {
     size_t scan = 0;
-    vm->box_bytes_live = 0;
+    vm->gc.old_boxes = 0;   /* every object read is old */
     while (scan < used) {
         if (used - scan < OBJ_HEADER_SIZE) return 0;
         int kind = get_u8(s);
         uint16_t contag = get_u16(s);
         uint32_t len = get_u32(s);
-        /* the byte is a kind and nothing else: an image has none of the collector's bits */
+        /* the byte is a kind and nothing else */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
+        if (kind == K_THUNK && contag == THUNK_UPDATED) contag = THUNK_FIBER;   /* (kept_contag) */
         size_t size = obj_size_of(kind, len);
         if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
         Obj *o = heap_read_take(vm, size, kind_has_fields(kind));
@@ -567,7 +617,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             uint64_t bits = get_u64(s);
             memcpy(obj_bytes(o), &bits, 8);
-            vm->box_bytes_live += size;
+            vm->gc.old_boxes += size;
         } else if (obj_kind(o) == K_REALS) {
             for (uint32_t i = 0; i < obj_len(o); i++) {
                 uint64_t bits = get_u64(s);
@@ -578,10 +628,11 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         } else {
             Value *f = obj_fields(o);
             for (uint32_t i = 0; i < obj_len(o); i++) f[i] = get_value(s);
+            /* a fiber's object names the one there is, or none: no address (unscanned_field) */
+            if (obj_is_fiber(o) && (len != 1 || (f[0] != FIBER_FIRST && f[0] != FIBER_GONE))) return 0;
         }
         scan += size;
     }
-    vm->gc.old_boxes = vm->box_bytes_live;   /* every object read is old */
     alloc_view(vm);
     return s->ok;
 }
@@ -617,6 +668,45 @@ static int failed(Stream *s, char *err, size_t errlen, const char *msg) {
     return 0;
 }
 
+/* put_fiber's; 0 where it is not sound, and what it names is looked at once
+   the heap is whole (fiber_sound) */
+static int get_fiber(Stream *s, VM *vm) {
+    Fibers *all = &vm->shared->sched;
+    Fiber *f = vm->fiber;
+    uint32_t is = get_u32(s);
+    f->object = get_value(s);
+    f->local = get_value(s);
+    f->wait = get_value(s);
+    f->value = get_value(s);
+    Value ends = get_value(s);
+    all->serials = get_u64(s);
+    f->serial = all->lone = get_u64(s);
+    if (!s->ok || is > ONE__ALL || f->serial > all->serials || all->serials >= UINT64_MAX / 8) return 0;
+    all->lone_below = all->serials + 1;
+    all->used = (is & ONE_USED) != 0;
+    all->catches = is & ONE_CATCHES ? f : NULL;
+    f->permit = (is & ONE_PERMIT) != 0;
+    f->pending = (uint16_t)((is & ONE_CUT ? PENDING_WAITS : 0) | (is & ONE_CUT_POLLS ? PENDING_POLLS : 0));
+    fiber_ends(vm, ends);
+    return 1;
+}
+
+/* What the image says the fiber is by, waits in and does at its end is that,
+   or unit, where there is none. A wait is an object like a fiber's own, and
+   names no fiber once it is over */
+static int fiber_sound(VM *vm) {
+    const Fiber *f = vm->fiber;
+    const Value named[2] = { f->object, f->wait };
+    for (int i = 0; i < 2; i++) {
+        if (named[i] == mk_unit()) continue;
+        if (!val_is_ptr(named[i]) || !val_ptr(named[i]) || !obj_is_fiber(val_ptr(named[i]))) return 0;
+        if (i == 0 && obj_field(val_ptr(named[i]), 0) != FIBER_FIRST) return 0;
+    }
+    if (!vm->shared->sched.ends) return 1;
+    const Obj *ends = val_ptr(vm_handle_get(vm, vm->shared->sched.ends - 1));
+    return ends && obj_kind(ends) == K_CLOSURE;
+}
+
 static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char *err, size_t errlen) {
     Stream s = { in, 1, 0, 0, {0} };
     if (!s.f) return failed(&s, err, errlen, "no image to resume from");
@@ -645,20 +735,21 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     if (!s.ok || !floor)
         return failed(&s, err, errlen, "bad foreign identity floor in the image");
 
-    vm->trace = (int)get_u32(&s);
-    vm->stats = (int)get_u32(&s);
-    vm->count = (int)get_u32(&s);
-    vm->emulate_fork = (int)get_u32(&s);
+    vm->shared->trace = (int)get_u32(&s);
+    vm->shared->stats = (int)get_u32(&s);
+    vm->shared->count = (int)get_u32(&s);
+    vm->shared->emulate_fork = (int)get_u32(&s);
     fesetround((int)get_u32(&s));
-    vm->heap_fill = get_u32(&s);
-    if (s.ok && (vm->heap_fill < 1 || vm->heap_fill > 100))
+    vm->rounding = vm_rounding_now();
+    vm->shared->heap_fill = get_u32(&s);
+    if (s.ok && (vm->shared->heap_fill < 1 || vm->shared->heap_fill > 100))
         return failed(&s, err, errlen, "the image is not sound");
     uint32_t intinf_mode = get_u32(&s), intinf_stats = get_u32(&s);
     if (!s.ok || intinf_mode > INTINF_GMP || intinf_stats > 1)
         return failed(&s, err, errlen, "bad IntInf policy in the image");
     if (kind == IMAGE_FORK) {
-        vm->intinf_mode = (int)intinf_mode;
-        vm->intinf_stats = (int)intinf_stats;
+        vm->shared->intinf_mode = (int)intinf_mode;
+        vm->shared->intinf_stats = (int)intinf_stats;
         if (!vm_intinf_configure(vm))
             return failed(&s, err, errlen, "requested GMP backend unavailable in resumed VM");
     }
@@ -668,42 +759,42 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* A child inherits the limits; a restore cannot relax a limit supplied
        by this process. Zero denotes an unlimited heap, or no equality
        budget, in the image and in the caller alike. */
-    if (heap_limit && (!vm->heap_limit || heap_limit < vm->heap_limit)) vm->heap_limit = (size_t)heap_limit;
-    if (equality_work && (!vm->equality_work || equality_work < vm->equality_work)) vm->equality_work = (size_t)equality_work;
+    if (heap_limit && (!vm->shared->heap_limit || heap_limit < vm->shared->heap_limit)) vm->shared->heap_limit = (size_t)heap_limit;
+    if (equality_work && (!vm->shared->equality_work || equality_work < vm->shared->equality_work)) vm->shared->equality_work = (size_t)equality_work;
     uint64_t intinf_bits = get_u64(&s), intinf_memory = get_u64(&s);
     if (!s.ok || intinf_bits < 64 || intinf_bits > INTINF_MAX_BITS || intinf_memory == 0)
         return failed(&s, err, errlen, "bad IntInf limits in the image");
-    if (intinf_bits < vm_intinf_max_bits(vm)) vm->intinf_max_bits = (size_t)intinf_bits;
+    if (intinf_bits < vm_intinf_max_bits(vm)) vm->shared->intinf_max_bits = (size_t)intinf_bits;
     /* A saved 64-bit cap may exceed this machine's size_t. Taking the
        smaller current cap first makes the narrowing conversion safe. */
-    if (intinf_memory < vm_intinf_gmp_memory(vm)) vm->intinf_gmp_memory = (size_t)intinf_memory;
+    if (intinf_memory < vm_intinf_gmp_memory(vm)) vm->shared->intinf_gmp_memory = (size_t)intinf_memory;
     /* --stack-size as the heap limit: the smaller of the image's and this
        process's, 0 in either the default, read before the image's stack is
        made */
     uint64_t stack_limit = get_u64(&s);
     if (!s.ok || stack_limit > SIZE_MAX || (stack_limit && stack_limit < 65536))
         return failed(&s, err, errlen, "bad stack limit in the image");
-    if (stack_limit && (!vm->stack_limit || stack_limit < vm->stack_limit)) vm->stack_limit = (size_t)stack_limit;
-    if (!vm->stack_limit) vm->stack_limit = STACK_LIMIT_DEFAULT;
+    if (stack_limit && (!vm->shared->stack_limit || stack_limit < vm->shared->stack_limit)) vm->shared->stack_limit = (size_t)stack_limit;
+    if (!vm->shared->stack_limit) vm->shared->stack_limit = STACK_LIMIT_DEFAULT;
     vm->gc_stress = (size_t)get_u64(&s);
     vm_alloc_limit(vm);
-    vm->gc_count = (size_t)get_u64(&s);
+    vm->shared->gc_count = (size_t)get_u64(&s);
     vm->gc_user_us = (int64_t)get_u64(&s);
     vm->gc_sys_us = (int64_t)get_u64(&s);
     vm->bytes_allocated = get_u64(&s);
     vm->objects_allocated = get_u64(&s);
     vm->instructions = get_u64(&s);
     vm->pc = get_u32(&s);
-    vm->io_errno = (int)get_u32(&s);
+    vm->fiber->io_errno = (int)get_u32(&s);
 
     vm->owns_args = 1;
     vm->progname = get_string(&s);
-    vm->argc = (int)get_u32(&s);
-    if (!s.ok || vm->argc < 0 || !fits((uint64_t)vm->argc, sizeof(char *)))
+    vm->shared->argc = (int)get_u32(&s);
+    if (!s.ok || vm->shared->argc < 0 || !fits((uint64_t)vm->shared->argc, sizeof(char *)))
         return failed(&s, err, errlen, "the image is cut short");
-    vm->argv = calloc(vm->argc > 0 ? (size_t)vm->argc : 1, sizeof(char *));
-    if (!vm->argv) return failed(&s, err, errlen, "out of memory");
-    for (int i = 0; i < vm->argc; i++) vm->argv[i] = get_string(&s);
+    vm->shared->argv = calloc(vm->shared->argc > 0 ? (size_t)vm->shared->argc : 1, sizeof(char *));
+    if (!vm->shared->argv) return failed(&s, err, errlen, "out of memory");
+    for (int i = 0; i < vm->shared->argc; i++) vm->shared->argv[i] = get_string(&s);
 
     /* the heap, before what points into it */
     uint64_t heap_size = get_u64(&s);
@@ -714,9 +805,9 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* what a nursery held may take the bytes in use past the heap's size
        (runtime/gc/minor.c): the heap read holds them all */
     if (used > size) size = used;
-    if (vm->heap_limit) {
-        if (used > vm->heap_limit) return failed(&s, err, errlen, "heap limit exceeded");
-        if (size > vm->heap_limit) size = vm->heap_limit;
+    if (vm->shared->heap_limit) {
+        if (used > vm->shared->heap_limit) return failed(&s, err, errlen, "heap limit exceeded");
+        if (size > vm->shared->heap_limit) size = vm->shared->heap_limit;
     }
     heap_read_begin(vm, size);
     if (!get_heap(&s, vm, used)) return failed(&s, err, errlen, "the heap of the image is not sound");
@@ -840,26 +931,27 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         if (p->lines[i].inl > p->ninlines) return failed(&s, err, errlen, "a bad line table");
 
     if (!s.ok || !fits(p->nglobals, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
-    vm->globals = calloc(p->nglobals > 0 ? p->nglobals : 1, sizeof(Value));
-    vm->global_set = calloc(p->nglobals > 0 ? p->nglobals : 1, 1);
-    if (!vm->globals || !vm->global_set) return failed(&s, err, errlen, "out of memory");
-    for (uint32_t i = 0; i < p->nglobals; i++) vm->globals[i] = get_value(&s);
-    get(&s, vm->global_set, p->nglobals);
+    vm->shared->globals = calloc(p->nglobals > 0 ? p->nglobals : 1, sizeof(Value));
+    vm->shared->global_set = calloc(p->nglobals > 0 ? p->nglobals : 1, 1);
+    if (!vm->shared->globals || !vm->shared->global_set) return failed(&s, err, errlen, "out of memory");
+    for (uint32_t i = 0; i < p->nglobals; i++) vm->shared->globals[i] = get_value(&s);
+    get(&s, vm->shared->global_set, p->nglobals);
     /* every global set is taken at the next minor collection, wherever the
        heap's objects were put (runtime/gc/gc.h, MINOR_ROOTS) */
-    for (uint32_t i = 0; i < p->nglobals; i++) if (vm->global_set[i]) vm->global_set[i] = 1;
+    for (uint32_t i = 0; i < p->nglobals; i++) if (vm->shared->global_set[i]) vm->shared->global_set[i] = 1;
     vm->consts_minor = 0;
-    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_exns[i] = get_obj(&s);
-    for (int i = 0; i < REAL_BOXES; i++) vm->real_boxes[i] = get_obj(&s);
-    vm->interrupt_mask = (int)get_u32(&s);
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->shared->builtin_exns[i] = get_obj(&s);
+    for (int i = 0; i < REAL_BOXES; i++) vm->shared->real_boxes[i] = get_obj(&s);
+    vm->fiber->interrupt_mask = get_u32(&s) != 0;
     vm->interrupt_exn = get_obj(&s);
+    if (!get_fiber(&s, vm)) return failed(&s, err, errlen, "a bad fiber in the image");
     uint32_t limits = get_u32(&s);
     uint64_t heap_soft = get_u64(&s);
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
-    vm->limit_pending = (int)(limits >> 2 & 3);
-    vm->stack_lent = (int)(limits >> 4 & 1);
-    vm->heap_soft = (size_t)heap_soft;
+    fiber_pends(vm->fiber, limits >> 2 & PENDING_LIMITS);
+    vm->fiber->stack_lent = (int)(limits >> 4 & 1);
+    vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
     vm->limit_exn[LIMIT_HEAP] = get_obj(&s);
     vm->loop_exn = NULL;   /* (vm.h) made again at the next loop */
@@ -872,7 +964,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->sp = (size_t)sp;
     for (size_t i = 0; i < vm->sp; i++) vm->stack[i] = get_value(&s);
     vm->stack_clean = vm->sp;   /* nothing above it claimed (vm.h, M6) */
-    vm->stack_room = vm_room(vm, vm->sp);
+    vm_room_set(vm, vm_room(vm, vm->sp));
 
     /* the frames, the top level's first, which the instruction set makes
        its own once the handlers are read too (vm_frames_install;
@@ -912,25 +1004,17 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
 
     uint64_t nfiles = get_u64(&s);
-    if (!s.ok || nfiles < 3 || !fits(nfiles, sizeof(FILE *))) return failed(&s, err, errlen, "the image is cut short");
-    vm->files_cap = nfiles < 8 ? 8 : (size_t)nfiles;
-    vm->files = calloc(vm->files_cap, sizeof(FILE *));
-    vm->file_modes = calloc(vm->files_cap, 1);
-    vm->file_paths = calloc(vm->files_cap, sizeof(char *));
-    if (!vm->files || !vm->file_modes || !vm->file_paths) return failed(&s, err, errlen, "out of memory");
-    vm->nfiles = (size_t)nfiles;
-    vm->files[0] = stdin;
-    vm->files[1] = stdout;
-    vm->files[2] = stderr;
-    for (size_t i = 0; i < vm->nfiles && s.ok; i++) {
+    if (!s.ok || nfiles < 3) return failed(&s, err, errlen, "the image is cut short");
+    for (uint64_t k = 0; k < nfiles && s.ok; k++) {
+        size_t i;
+        OpenFile *f = vm_file_new(vm, &i);
+        if (!f) return failed(&s, err, errlen, "out of memory");
+        if (i < 3) f->fd = (int)i;
         int fd = (int)get_u32(&s);
-        /* the mode of file_open, without what a file of mode 3 did last */
-        vm->file_modes[i] = get_u8(&s) & 0x0f;
-        uint8_t mode = vm->file_modes[i];
+        f->mode = get_u8(&s);
         if (kind == IMAGE_FORK) {
             /* the descriptors came with the child */
-            if (i >= 3 && fd >= 0 && s.ok)
-                vm->files[i] = sys_fdopen(fd, mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 3 ? "r+b" : "ab");
+            if (i >= 3 && s.ok) f->fd = fd;
         } else {
             /* nothing was inherited: open the file again where it was left.
                A file written to is opened for update, not truncated. */
@@ -938,19 +1022,22 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             int64_t at = (int64_t)get_u64(&s);
             if (!s.ok) { free(path); break; }
             if (i >= 3 && path && path[0]) {
-                FILE *f = sys_fopen(path, mode == 0 ? "rb" : mode == 1 || mode == 3 ? "r+b" : "ab");
-                if (!f) {
+                f->fd = sys_open_file(path, f->mode == 1 || f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
+                if (f->fd < 0) {
                     free(path);
                     return failed(&s, err, errlen, "a file the image was saved with cannot be opened again");
                 }
-                if (at >= 0 && mode != 2) sys_fseek(f, at, SEEK_SET);
-                vm->files[i] = f;
-                vm->file_paths[i] = path;
+                if (at >= 0 && f->mode != 2) (void)sys_lseek_fd(f->fd, at, SEEK_SET);
+                f->path = path;
             } else {
                 free(path);
             }
         }
+        Value buffer = get_value(&s), waiting = get_value(&s), room = get_value(&s);
+        if (val_is_ptr(buffer) && val_is_ptr(waiting) && val_is_ptr(room)) file_buffer(vm, f, buffer, waiting, room);
     }
+    Value uncaught = get_value(&s);
+    if (val_is_ptr(uncaught)) vm->shared->uncaught = vm_handle_new(vm, uncaught) + 1;
     get(&s, magic, sizeof magic);
     if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0 || !p->code)
         return failed(&s, err, errlen, "the image is cut short");
@@ -960,6 +1047,15 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
        they are in it */
     if (!heap_relocate(vm, 2)) {
         snprintf(err, errlen, "the heap of the image is not sound");
+        return 0;
+    }
+    if (!fiber_sound(vm)) {
+        snprintf(err, errlen, "a bad fiber in the image");
+        return 0;
+    }
+    /* (what an uncaught exception leaves to be run: vm_last_words) */
+    if (vm->shared->uncaught && obj_kind(val_ptr(vm_handle_get(vm, vm->shared->uncaught - 1))) != K_CLOSURE) {
+        snprintf(err, errlen, "a bad function in the image");
         return 0;
     }
     /* An image carries code, and since Runtime.restore it comes from a file
@@ -996,8 +1092,10 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
        gives back in the world that starts again: 0 for the child of a fork,
        and 1 -- `Restored` -- for the program that saved itself. */
     if (vm->sp == 0) { snprintf(err, errlen, "the image has nothing on its stack"); return 0; }
+    if (kind == IMAGE_FORK) fiber_ends(vm, vm->stack[vm->sp - 1]);
     vm->sp--;
     vm_push(vm, mk_int(kind == IMAGE_FORK ? 0 : 1));
+    vm_view(vm);
     vm_builtin_packets(vm);   /* the world whole: what raises a built-in exception made (vm.h) */
     *foreign_floor = floor;
     return 1;
@@ -1008,10 +1106,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm->interrupt = vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0;   /* a limit pending at the save (vm_limit_passed) */
-    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL, vm->interrupt_exn ? &vm->alloc_limit : NULL);
-    sys_interrupt_catch(vm->interrupt_exn ? &vm->interrupt : NULL);
+    vm_interrupt_bits(vm, ~0, vm_pending_bit(vm));   /* what was pending at the save (vm_limit_passed, Fiber.pending) */
+    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B);
+       of the program's first worker */
+    VM *first = vm->shared->workers;
+    if (first != vm) vm_interrupt_bits(first, 1, 0);
+    if (vm->shared->sched.catches) sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first);
+    else sys_interrupt_leave(&first->interrupt);
 }
 
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen) {
@@ -1037,58 +1138,133 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen) {
    The world that was here is let go -- its files closed, its heap and its
    program freed -- which is what a program that restores in a loop needs. */
 int vm_become(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
-    VM *next = calloc(1, sizeof(VM));
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->fiber->bound || fiber_others(vm)) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    VM *next = vm_new();
     uint64_t floor;
     char err[256];
-    if (!next) { vm->io_errno = ENOMEM; return 0; }
-    next->heap_limit = vm->heap_limit;
-    next->equality_work = vm->equality_work;
-    next->stack_limit = vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit;   /* the default the image's to set */
+    if (!next) { vm->fiber->io_errno = ENOMEM; return 0; }
+    next->shared->heap_limit = vm->shared->heap_limit;
+    next->shared->equality_work = vm->shared->equality_work;
+    next->shared->stack_limit = vm->shared->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->shared->stack_limit;   /* the default the image's to set */
     next->gc.nursery_size = vm->gc.nursery_size;
     next->gc.nursery_min = vm->gc.nursery_min;
     next->gc.nursery_max = vm->gc.nursery_max;
+    next->gc.piece_want = vm->gc.piece_want;
+    next->gc.huge_pages = vm->gc.huge_pages;
     next->gc.old_kind = vm->gc.old_kind;
     next->gc.compact_always = vm->gc.compact_always;
     next->gc.stress_cycles = vm->gc.stress_cycles;
     next->gc.stress_full = vm->gc.stress_full;
-    next->caf_mode = vm->caf_mode;   /* (its CAF tables made afresh, from the image's code: runtime/gc/caf.c) */
-    next->intinf_max_bits = vm->intinf_max_bits;
-    next->intinf_gmp_memory = vm->intinf_gmp_memory;
-    next->intinf_mode = vm->intinf_mode;
-    next->intinf_stats = vm->intinf_stats;
-    fflush(NULL);
+    next->shared->caf_mode = vm->shared->caf_mode;   /* (its CAF tables made afresh, from the image's code: runtime/gc/caf.c) */
+    next->gc.heap_stack = vm->gc.heap_stack;
+    next->shared->checked = vm->shared->checked;
+    next->shared->intinf_max_bits = vm->shared->intinf_max_bits;
+    next->shared->intinf_gmp_memory = vm->shared->intinf_gmp_memory;
+    next->shared->intinf_mode = vm->shared->intinf_mode;
+    next->shared->processors = vm->shared->processors;      /* the same process, on the same machine */
+    next->shared->intinf_stats = vm->shared->intinf_stats;
+    next->shared->io_name = vm->shared->io_name;
+    next->shared->sliced = vm->shared->sliced;
+    next->shared->slice = vm->shared->slice ? vm->shared->slice : vm->shared->sched.polls;   /* (nat_load) */
+    next->shared->quantum = vm->shared->quantum;
+    files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);
         free(next);
-        vm->io_errno = EINVAL;
+        vm->fiber->io_errno = EINVAL;
         return 0;
     }
     /* the JIT's options are this process's, not the image's (runtime/register),
        and so are the collector's log and its check (runtime/gc/) */
-    next->jit = vm->jit;
+    next->shared->jit = vm->shared->jit;
     next->callback_loop = vm->callback_loop; /* process-local engine entry */
+    /* and what tells the collector which registers of a frame that waits are
+       live, which a loop gives as it is entered, and this one goes on
+       (register/interp.c, vm_loop): without it all of them are, as they are
+       to a debugger, which goes with this world (debug.c, dbg_set_on) */
+    const struct Debugger *dbg = vm->shared->dbg;
+    next->shared->frame_live = dbg && dbg->on ? dbg->frame_live : vm->shared->frame_live;
+    next->shared->frame_more = vm->shared->frame_more;
     /* and so is runtime/register's return trampoline, where the frames of
        the image return when compiled code runs them (M6) */
-    next->ret_tramp = vm->ret_tramp;
-    next->ret_word = vm->ret_word;   /* (native-frames.md, M4) */
-    next->barrier_stub = vm->barrier_stub;   /* (M5: armed as the next collection begins the watermark) */
+    next->shared->ret_tramp = vm->shared->ret_tramp;
+    next->shared->ret_word = vm->shared->ret_word;   /* (native-frames.md, M4) */
+    next->shared->barrier_stub = vm->shared->barrier_stub;   /* (M5) */
+#ifdef RUNE_BARRIER_CARDS
+    heap_cards(next);   /* compiled code goes on in this world with no vm_loop entered, which gives a VM its table */
+#endif
     vm_frames_to_interpreter(next);
-    next->gc_log = vm->gc_log;
+    /* the JIT's state goes on, its code for the program before let go when
+       it is next asked for (jit_make), which the epoch tells it */
+    next->shared->jit_program = vm->shared->jit_program;
+    next->prog_epoch += vm->prog_epoch;
+    next->apply = vm->apply;
+    next->shared->host = vm->shared->host;
+    next->shared->gc_log = vm->shared->gc_log;
     next->gc_log_t0 = vm->gc_log_t0;
-    next->gc_verify = vm->gc_verify;
+    next->events = vm->events;
+    next->shared->events_file = vm->shared->events_file;
+    next->shared->events_from = vm->shared->events_from;
+    next->shared->gc_verify = vm->shared->gc_verify;
+    JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
+    memset(&vm->jit_own, 0, sizeof own);
+    /* the context of operations that wait too: the process's, in which
+       nothing waits, no other fiber being there, once the alarm is the
+       system's again, as it is until the first spawn */
+    fiber_alarm_given(vm);
+    struct Io *io = vm->io;
+    struct IoHub *io_hub = vm->shared->io_hub;
+    vm->io = NULL;
+    vm->shared->io_hub = NULL;
+    /* and the workers, which stand still and have no fiber */
+    struct World *world = vm->shared->world;
+    struct Worker *worker = vm->own;
+    VM *first = vm->shared->workers, *after = vm->next_worker;
     /* Nothing of this world is read again, so it goes before the other takes
        its place; the path was copied out of the heap by the caller. */
     if (vm_release(vm)) {
-        vm->io_errno = foreign_error(vm->foreign)->error_number;
-        sys_set_errno(vm->io_errno);
+        vm->jit_own = own;
+        vm->io = io;
+        vm->shared->io_hub = io_hub;
+        vm->fiber->io_errno = foreign_error(vm->shared->foreign)->error_number;
+        sys_set_errno(vm->fiber->io_errno);
         vm_destroy(next);
         return 0;
     }
-    sys_shm_cleanup_all();
     (void)foreign_restore_identity_floor(floor);
+    /* what the three structs hold, into this VM's three */
+    VMShared *shared = vm->shared;
+    Fiber *fiber = vm->fiber;
+    *shared = *next->shared;
+    *fiber = *next->fiber;
     *vm = *next;
     free(next);
+    vm->jit_own = own;
+    vm->shared = shared;
+    shared->io_hub = io_hub;
+    vm->io = io;
+    world_runs(vm, fiber);
+    vm->own = worker;
+    shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
+    if (shared->sched.catches) shared->sched.catches = fiber;
+    fiber->seen = vm->seen = &shared->first_seen;
+    shared->workers = vm;
+    vm->next_worker = NULL;
+    vm_view(vm);
+    if (shared->barrier_stub) vm_frames_mark_low(vm, vm->fp_low);   /* the barrier where the frames were read without one */
+    if (world) {
+        collect_minor(vm);   /* what was made as the image was read, by one worker as yet */
+        shared->workers = first;
+        shared->world = world;
+        collectors_forget(vm);   /* (blocks of the heap that went) */
+        sched_holds(&fiber->task);
+        vm->next_worker = after;
+        FOR_WORKERS(vm, k) if (k != vm) for (int i = 0; i < VM_RETS; i++) k->rets[i] = mk_unit();   /* (roots, of the heap that went) */
+        if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code");
+        vm_view(vm);
+        vm_isa_workers(vm);
+        nursery_start(vm, vm->gc.nursery_size);
+    }
     interrupt_again(vm);
     return 1;
 }

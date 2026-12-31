@@ -123,9 +123,9 @@ command_name     1  unit -> string           The bytecode file name.
 
 # --- files (handles: 0 stdin, 1 stdout, 2 stderr, others from file_open) ---
 file_open        2  string * int -> int option   Open a file (mode 0 read, 1 write/truncate, 2 append, 3 read and write: made where it is not there, kept where it is); NONE on failure.
-file_close       1  int -> bool              Close a handle (no-op for 0-2 and already closed handles); false where the system's close fails, file_errno saying why.
-file_write       2  int * string -> bool     Write bytes; false if the handle is invalid or the write fails.
-file_flush       1  int -> bool              Flush a handle; false where the system's flush fails (a full device), file_errno saying why.
+file_close       1  int -> bool              Close a handle (no-op for 0-2 and already closed handles); false where the system's close fails, file_errno saying why, or 0: what was written is under way, and the handle is to be closed again after file_wait.
+file_write       2  int * string -> bool     Write bytes; false if the handle is invalid or the write fails, file_errno saying why, or 0: the file has the bytes and writes them as there is room, for which file_wait waits. That is so only where the calling fiber may wait alone, as for file_flush, file_write_char and file_close.
+file_flush       1  int -> bool              Flush a handle; false where the system's write fails (a full device), file_errno saying why, or 0 as for file_write.
 file_read_line   1  int -> string option     Read a line including its newline (a last line without one gets it); NONE at end of file, and from then on.
 file_read_all    1  int -> string            Read the rest of a handle, including what the file has gained since an end of file.
 file_error       1  unit -> string           strerror text of the last failed file_open, file_write, file_flush or file_close.
@@ -170,7 +170,7 @@ date_offset      1  int -> int               Seconds by which local time is ahea
 date_format      3  string * int list * int -> string   strftime of the parts.
 os_system        1  string -> int            Run a command with the shell and wait; what it exited with, or 256 plus the signal that ended it, or ~1.
 os_getenv        1  string -> string option   The value of an environment variable; NONE with sys_errno cleared when absent, or with an error on failure.
-file_errno       1  unit -> int              The errno of the last file_open, file_write, file_flush or file_close that failed.
+file_errno       1  unit -> int              The errno of the calling fiber's last file_open, file_write, file_write_char, file_flush, file_close or file_wait that said false; 0 where what was written is under way.
 os_mkdir         1  string -> int            Make a directory; 0, or ~1 with the reason in sys_errno.
 os_rmdir         1  string -> int            Remove an empty directory.
 os_chdir         1  string -> int            Change the working directory.
@@ -194,14 +194,14 @@ os_close_dir     1  int -> int               Close the stream.
 os_desc_kind     1  int -> int               The kind of a descriptor of the system: 0 file, 1 directory, 2 symbolic link, 3 terminal, 4 pipe, 5 socket, 6 device, ~1 on failure.
 os_poll          3  int list * int list * int -> int list   Wait until one of the descriptors of the system is ready, at most for the given microseconds (a negative time has no limit); the events wanted and then returned are bits: 1 read, 2 write, 4 urgent. [] on failure.
 posix_const      1  string -> int            The value of a named constant of POSIX (an errno, a signal, a flag of open, a bit of a file mode); ~1 when the name is not known.
-posix_fork       1  unit -> int              Make a child process: 0 in it, its number in the parent, ~1 on failure.
+posix_fork       1  (unit -> unit) -> int    Make a child process, which has the calling fiber alone: 0 in it, its number in the parent, ~1 on failure. The function is called in the child as that fiber ends, where it was spawned: its end is the program's there.
 posix_exec       3  string * string list * int -> int   Replace this program with another: the path (searched for on PATH when the third argument is 1) and the arguments; returns ~1, or not at all.
 posix_exece      3  string * string list * string list -> int   The same with the environment given.
 posix_spawn      5  string * string list * string list * int * int list -> int   Start a program as fork, dup2 and exec would, without the fork: the path, the arguments, the environment (given when bit 1 of the fourth argument is set; bit 0 searches PATH) and the descriptors of its standard input, output and error (~1: this process's own); its process, or ~1.
 posix_waitpid    2  int * int -> int list    Wait for a child: [process, 0 exited or 1 signalled or 2 stopped, status or signal]; [] on failure.
 posix_kill       2  int * int -> int         Send a signal to a process.
-posix_alarm      1  int -> int               Ask for SIGALRM in that many seconds; what was left of an earlier one.
-posix_pause      1  unit -> int              Wait for a signal.
+posix_alarm      1  int -> int               Ask for SIGALRM in that many seconds, or, in a program that has spawned a fiber and catches the user's interrupt, for that interrupt of the calling fiber; what was left of an earlier one.
+posix_pause      1  unit -> int              Wait for a signal; in a program that has spawned a fiber, the calling one for an interrupt.
 posix_getpid     1  unit -> int              This process.
 posix_getppid    1  unit -> int              Its parent.
 posix_getuid     1  unit -> int              The user.
@@ -313,6 +313,7 @@ rt_live          1  unit -> int              Bytes of objects in the heap: what 
 rt_heap_size     1  unit -> int              The heap's size, in bytes: what it holds before it is collected.
 rt_collect       1  unit -> unit             Collect the heap now, a full collection: free every unreachable object.
 rt_share         1  unit -> int              Make the heap's equal immutable objects one, as Poly/ML's shareCommonData does (runtime/gc/share.c): the bytes of the copies it freed.
+rt_alone         1  bool -> unit             With true, no other fiber runs from here on, on this worker or another, until the same with false: for a few stores that the others are to see as one (Dynamic.reload). The fiber waits for nothing meanwhile.
 repl_printer_add 1  (int -> 'a -> 'b -> 'c) -> unit   Compiler.addPrettyPrinter: nothing, here. Where the REPL compiles a program, Translate makes an application of it a call of RuneShow.addPrinterAt with the name of the type the printer prints, which the elaborator gave the application (docs/repl.md, Printers).
 unsafe_cast      1  'a -> 'b                 Its argument, at any type: for the library alone (RuneShow keeps the printers of every type in one table, each taken out at the type it was put in at). A value is a word whatever its type, so nothing moves.
 rt_version       1  unit -> string           The version of Rune this VM was built as, which `runevm --version` prints.
@@ -430,7 +431,7 @@ term_read        3  int * int * int -> string option   At most n bytes typed at 
 
 # --- what a test runner needs of the system (Runtime.clock, Runtime.processors, Subprocess; docs/plans/unit-testing.md, M2) ---
 rt_clock_ns      1  unit -> int              A monotonic clock, in nanoseconds from a start the system chooses; 0 where it has none.
-rt_processors    1  unit -> int              The processors this process may run on; at least 1.
+rt_processors    1  unit -> int              The processors this process may use at once: the hardware threads of its cpuset and its affinity mask, and no more than its quota rounded up; at least 1. What --processors= says takes their place. The machine is read at the first call.
 proc_spawn       7  string * string list * string list * int * int list * string * int list -> int   Start a program as posix_spawn does (path, arguments, environment, flags, descriptors), in a directory ("": this process's), with flags bit 2 a process group of its own (a job on Windows) and bit 3 the signals at their default actions, and limits [address space bytes, processor seconds, file bytes, core bytes], ~1 leaving one as it is; its process, or ~1.
 proc_wait        2  int * int -> int list    Wait for a child (~1: any), not at all when bit 0 of the flags is set: [process (0 when none has ended), 0 exited or 1 signalled or 2 stopped, status or signal, user microseconds, system microseconds, peak resident kilobytes]; [] on failure.
 proc_kill        2  int * int -> int         Send a signal to a child's process group, or end its job on Windows; 0, or ~1.
@@ -548,7 +549,7 @@ net_getopt_bytes 3  int * int * bytearray -> int   Read one whose value is a rec
 net_wait         3  int * int * int -> int   Wait until a socket is ready for the events (1 read, 2 write, 4 urgent) or the microseconds pass (~1: no limit): the events seen (also 8 hang-up, 16 error), 0 at the limit. The user's interrupt, caught, raises.
 net_poller_new   1  int -> int               A poller, a set of sockets waited on together: epoll on Linux, poll elsewhere, WSAPoll on Windows; 1: the portable one.
 net_poller_ctl   4  int * int * int * int -> int   Watch a socket for the events under a token (not negative); events 0 forgets it.
-net_poller_wait  3  int * bytearray * int -> int   Wait at most the microseconds (~1: no limit) and write a record of 8 bytes for each socket ready (its token, then its events, big-endian) up to what the array holds: how many. The user's interrupt, caught, raises.
+net_poller_wait  3  int * bytearray * int -> int   Wait at most the microseconds (~1: no limit) and write a record of 8 bytes for each socket ready (its token, then its events, big-endian) up to what the array holds: how many, or ~EBADF where the poller is closed meanwhile. The user's interrupt, caught, raises.
 net_poller_close 1  int -> int               Free a poller.
 net_poller_backend 1  int -> int               What a poller waits with: 0 epoll, 1 poll, 2 WSAPoll.
 net_resolve      5  string * string * int * int * int -> string   getaddrinfo: the host, the service ("": none), the family (0 any, 1 IPv4, 2 IPv6), the kind (0 any, 1 stream, 2 datagram), flags (1 passive, 2 numeric host, 4 numeric service, 8 the families configured, 16 the canonical name). A status (4: 0, a code of the resolver's 1 to 9, or ~e), then how many (2), each one's kind (1), protocol (1) and address, then the canonical name (2 and its bytes).
@@ -604,3 +605,55 @@ array_freeze     1  'a array -> 'a vector    The array made the vector of its el
 # --- strings joined at once (a chain of ^; ir-and-optimization M6) ---
 string_concat3   3  string * string * string -> string   Concatenation of three; raises Size as string_concat does.
 string_concat4   4  string * string * string * string -> string   Concatenation of four; raises Size as string_concat does.
+
+# --- cells that fibers share (Atomic; docs/plans/concurrent-runtime, D46 to D49, M8) ---
+atomic_get       1  'a ref -> 'a             Dereference, in the one order of the atomic operations.
+atomic_set       2  'a ref * 'a -> unit      Assignment, in that order.
+atomic_exchange  2  'a ref * 'a -> 'a        Assignment and what the cell held before, in one step.
+atomic_ticket    1  'a ref -> 'a ticket      Dereference, as atomic_get, into a ticket: the very word the cell held, which no pass takes a real or a tuple out of.
+ticket_value     1  'a ticket -> 'a          The value a ticket is of.
+atomic_swap      3  'a ref * 'a ticket * 'a -> bool   Compare and swap: where the cell holds the ticket's word, assign the value and answer true, in one step; else false.
+atomic_add       2  int ref * int -> int     Add to the int a cell holds and answer what it held, in one step; raises Overflow, and then assigns nothing.
+atomic_array_get 2  'a array * int -> 'a     atomic_get of an array's element; raises Subscript, as the four after it do.
+atomic_array_set 3  'a array * int * 'a -> unit   atomic_set of an array's element.
+atomic_array_exchange 3  'a array * int * 'a -> 'a   atomic_exchange of an array's element.
+atomic_array_ticket 2  'a array * int -> 'a ticket   atomic_ticket of an array's element.
+atomic_array_swap 4  'a array * int * 'a ticket * 'a -> bool   atomic_swap of an array's element (array, index, ticket, value).
+
+# --- what a stream keeps until a run ends (TextIO and BinIO; concurrent-runtime M14) ---
+file_buffer      4  int * bytearray * int ref * int ref -> unit   The stream on an open file keeps what it has not written in the array, as many of its first bytes as the first ref says (handle, array, ref, ref): file_flush and file_close write them and set it to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. The second ref is set to ~1 as the program spawns its first fiber. Once a handle; nothing for a closed one.
+rt_uncaught      1  (unit -> unit) -> unit   What the VM runs where an uncaught exception ends the program, after the message and the trace and before the files are written: the flush of the streams that keep their output in SML (RuneExit). The last one given counts, and runs once.
+
+# --- fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, D8, M7) ---
+fiber_spawn      2  (unit -> 'a) * exn -> unit ref   A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone.
+fiber_self       1  unit -> unit ref         The fiber that runs.
+fiber_yield      1  exn -> unit              Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback.
+fiber_local      1  unit -> 'a               The running fiber's own value, () until it is set.
+fiber_local_set  1  'a -> unit               Set it.
+fiber_workers    1  unit -> int              How many workers run the program's fibers.
+fiber_end        1  'a -> unit               The end of a fiber whose function returned the value: the code of <fiber start> alone calls it, and it does not return.
+fiber_stat       1  int -> int               What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements.
+fiber_wait       1  unit -> 'a ref           A new wait of the fiber that runs, for one value: its present wait, the one before being over. An object of its own, no ref to read or write.
+fiber_wait_park  2  'a ref * (exn * exn) -> 'a   The value given to the wait, at once or, where none was, when fiber_wait_unpark gives it, the other fibers running until then; the wait is over then. Raises the first exception where it is not the present wait of the fiber that runs, the second where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
+fiber_wait_unpark 2  'a ref * 'a -> bool      Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended.
+fiber_wait_until 3  'a ref * int * (exn * exn) -> bool   Wait as fiber_wait_park does, but no longer than until the clock of rt_clock_ns reads that many microseconds: true where the wait has its value, which fiber_wait_park then gives at once; false where the time came first, and the wait is over. The exceptions as fiber_wait_park's.
+rt_io_backend    1  unit -> string           What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; "" where the system lets it have none.
+foreign_blocking 2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's.
+fiber_interrupt  2  unit ref * exn -> unit   An interrupt for the fiber, which raises the exception where it waits or next comes to a wait, and in the fiber that called rt_interrupt_catch last at its next poll too, unless its mask holds it; one that waits already stands for this one too. The exception is the program's one for interrupts, rt_interrupt_catch's where that gave it. Nothing for a fiber that has ended.
+file_wait        1  int -> bool              Wait until what was written to the handle has gone, the other fibers running meanwhile: true, or false where that failed, file_errno saying why. True at once where nothing is under way.
+lock_try         1  int ref -> bool          Take the lock for the calling fiber if nobody has it: whether it did. A lock is a ref made with 0, which nothing else reads or writes.
+lock_take        2  int ref * (exn * exn) -> unit   Take the lock, once the fiber that has it, and those that wait for it already, have given it up, the other fibers running meanwhile. Raises the first exception where it is another's inside a foreign callback, the second where the calling fiber has it.
+lock_give        1  int ref -> unit          Give up the lock, to the fiber that has waited for it longest.
+file_ready       2  int * int -> int         Whether the file is ready: for 1, to be read, bytes or its end without a wait, and for 2 to be written to: 1 or 0, or ~1 where it cannot be asked. For 0, what the system can tell of it: 0 nothing, 1 whether it can be read, 3 both.
+file_try_read    2  int * int -> string      file_read_vec where that need not wait; else "", and file_errno says ~1.
+file_try_write   2  int * string -> int      Write as many of the bytes as go without a wait, after what the handle has kept: how many; or ~1, where file_errno is ~1 if none would go yet, and else why it failed.
+posix_try_read   2  int * int -> string      posix_read where that need not wait, whatever the descriptor's mode; else "", and sys_errno says EAGAIN.
+posix_try_write  2  int * string -> int      Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor.
+files_end        1  bool -> unit             false: the calling fiber ends the program in order from here on, and the user's interrupt, where the program catches it, is for that fiber. true: wait until what every file has been given by now has gone, the other fibers running meanwhile, as the last thing that it does; what they give the files from then on is written where it goes without a wait, and else dropped. The user's interrupt and the program's alarm alone end that wait, whatever the mask, and the fiber is masked after it. At once in a program of one fiber and in a foreign callback.
+
+# --- receives that make their own string (Socket; concurrent-runtime M14) ---
+net_recv_vec     3  int * int * int -> string   Receive at most so many bytes with net_recv's flags, of which 8 is not looked at (socket, count, flags): the string of what came, made once it is there; "" at the end of the stream and where it failed, and file_errno says which, 0 the end. Raises Size for a count below 0 or past a string's longest.
+net_recvfrom_vec 3  int * int * int -> string * string   The same of one datagram, which is cut at the count, with its source's address. That is "" where the call failed, and file_errno says why.
+
+# --- a fiber of one thread (Fiber.bound; concurrent-runtime M15) ---
+fiber_bind       1  int -> int               The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads.

@@ -1,0 +1,17 @@
+raises:
+  child raises
+  status 1
+  text 5043, its end "the last line"
+  bytes bytes!, own <own>
+exits:
+  child exits
+  an action ran
+  status 1
+  text 5043, its end "the last line"
+  bytes bytes!, own <own>
+ends:
+  child ends
+  an action ran
+  status 0
+  text 5043, its end "the last line"
+  bytes bytes!, own <own>

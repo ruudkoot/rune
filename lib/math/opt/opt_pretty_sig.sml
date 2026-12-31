@@ -2,7 +2,7 @@
    (`OptModel.t`), unified solutions, LP/NLP/MILP diagnostics, and KKT
    residuals via `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `SparsePretty`; `TensorPretty`; JuMP `solution_summary`.
 

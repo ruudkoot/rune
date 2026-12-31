@@ -1,0 +1,11 @@
+X86_64 CL-take+x86+no-take-fence
+"the owner takes index 1 without a compare-and-swap (it read top = 0) and a thief steals index 1 (it read bottom = 2)"
+{
+int64_t top=0;
+int64_t bot=2;
+1:RAX=0; 1:RBX=1;
+}
+ P0              | P1                       ;
+ MOVQ $1,(bot)   | LOCK CMPXCHGQ (top),%RBX ;
+ MOVQ (top),%RCX | MOVQ (bot),%R9           ;
+exists (0:RCX=0 /\ 1:R9=2)

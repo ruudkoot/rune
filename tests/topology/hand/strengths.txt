@@ -1,0 +1,26 @@
+# Nine processors of three strengths whose numbers have a gap: four weak ones
+# with an L2 cache together, four stronger ones with another, and one that is
+# the strongest and has a cache to itself. Those alike are of one class, and the
+# last has the highest number there is, which every table has to reach.
+#= threads 9: 0-3,8-12
+#= usable 9: 0-3,8-12
+#= processors 9, by cores 9
+#= levels pu+core=9 l2=3 l3+node+package+machine=1
+#= order 0 1 2 3 8 9 10 11 12
+#= class 0 0 0 0 1 1 1 1 2
+sys/devices/system/cpu/online	0-3,8-12
+sys/devices/system/cpu/cpu{0-3}/cpu_capacity	400
+sys/devices/system/cpu/cpu{8-11}/cpu_capacity	700
+sys/devices/system/cpu/cpu12/cpu_capacity	1024
+sys/devices/system/cpu/cpu{0-3,8-12}/topology/package_cpus_list	0-3,8-12
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index*	0-1
+sys/devices/system/cpu/cpu{0-3}/cache/index0/shared_cpu_list	0-3
+sys/devices/system/cpu/cpu{8-11}/cache/index0/shared_cpu_list	8-11
+sys/devices/system/cpu/cpu12/cache/index0/shared_cpu_list	12
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index0/level	2
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index0/type	Unified
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index0/size	1024K
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index1/shared_cpu_list	0-3,8-12
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index1/level	3
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index1/type	Unified
+sys/devices/system/cpu/cpu{0-3,8-12}/cache/index1/size	8192K

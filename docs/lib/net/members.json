@@ -430,7 +430,7 @@
    ]
   },
   "NET_DRIVER": {
-   "doc": "How the library waits: the one place that knows whether a wait stops the\nprogram (the driver of the system, `sync`, on the current runtime), a\ngreen thread (a driver of the concurrent runtime, later) or a simulated\nworld (lib/net/sim's). Every operation of lib/net goes through the driver\nof the socket it acts on, which is the driver that was current when the\nsocket was made (docs/plans/lib/net.md, D3, D4 and D13).\n\nA driver is a value: a record of operations. Each operation that may\nwait takes a deadline and waits for no longer; its `try` form never\nwaits and is `NONE` where it would have to. When an operation returns or\nraises, the system no longer holds the buffer it was given, and one that\nraises `TimedOut` moved nothing. Readiness belongs to the driver: a\nprogram never waits for a socket to be readable and then reads, it\nreads. `poller` is the exception, for `NetLoop` and for descriptors the\nlibrary did not make.\n\nThis signature is for those who write drivers; a program uses `Tcp`,\n`Udp`, `UnixSocket`, `NetConn` and `NetLoop`.\n\n**See also** `NET_CONN`, `NET_LOOP`, `NET_DEADLINE`\n\n",
+   "doc": "How the library waits: the one place that knows whether a wait is on the\nsystem, for the calling fiber (the driver of the system, `sync`), or in a\nsimulated\nworld (lib/net/sim's). Every operation of lib/net goes through the driver\nof the socket it acts on, which is the driver that was current when the\nsocket was made (docs/plans/lib/net.md, D3, D4 and D13).\n\nA driver is a value: a record of operations. Each operation that may\nwait takes a deadline and waits for no longer; its `try` form never\nwaits and is `NONE` where it would have to. When an operation returns or\nraises, the system no longer holds the buffer it was given, and one that\nraises `TimedOut` moved nothing. Readiness belongs to the driver: a\nprogram never waits for a socket to be readable and then reads, it\nreads. `poller` is the exception, for `NetLoop` and for descriptors the\nlibrary did not make.\n\nThis signature is for those who write drivers; a program uses `Tcp`,\n`Udp`, `UnixSocket`, `NetConn` and `NetLoop`.\n\n**See also** `NET_CONN`, `NET_LOOP`, `NET_DEADLINE`\n\n",
    "page": "sig/NET_DRIVER.md",
    "members": [
     {
@@ -528,7 +528,7 @@
      "kind": "val",
      "name": "sync",
      "spec": "val sync : t",
-     "doc": "The driver of the system's sockets on the current runtime.\n\nIts sockets are in non-blocking mode; each operation is tried and, where\nit would wait, the one socket is waited on (`NetSys.wait`), so that\nwaiting stops the program until the socket is ready or the deadline\npasses (D3). Name lookups block the program and keep no deadline.\n\n",
+     "doc": "The driver of the system's sockets.\n\nIts sockets are in non-blocking mode; each operation is tried and, where\nit would wait, the one socket is waited on (`NetSys.wait`), so that the\ncalling fiber (`Fiber`) waits until the socket is ready or the deadline\npasses, and the program's other fibers run meanwhile. So does a name's\nlookup, which keeps no deadline.\n\n",
      "page": "sig/NET_DRIVER.md#val-sync"
     },
     {
@@ -542,7 +542,7 @@
      "kind": "val",
      "name": "using",
      "spec": "val using : t * (unit -> 'a) -> 'a",
-     "doc": "`using (d, f)` is `f ()` with `d` current, and its clock the deadlines',\nput back when `f` returns or raises.\n\n",
+     "doc": "`using (d, f)` is `f ()` with `d` current, and its clock the deadlines',\nput back when `f` returns or raises.\n\nThat holds for the fiber that calls it alone: one that `f` spawns starts\nwith `sync`, and calls `using` itself.\n\n",
      "page": "sig/NET_DRIVER.md#val-using"
     },
     {
@@ -665,7 +665,7 @@
    ]
   },
   "NET_LOOP": {
-   "doc": "An event loop: operations begun now whose results come later, to a\nfunction, so that one program serves many sockets at once on a runtime\nthat has one thread of control (docs/plans/lib/net.md, D5).\n\nAn operation of a loop is begun at once and completes in `run`, where its\nfunction is called exactly once with its outcome: `Done` with what it\ngives, or `Failed`; a cancelled one with `Failed {kind = Cancelled, ...}`,\none that passed its socket's deadline with `TimedOut`, one whose socket\nwas closed with `Closed`. Functions are never called inside the call\nthat begins their operation. Operations on one socket in one direction\ncomplete in the order they were begun.\n\nHow the loop waits is its driver's: readiness of the system's sockets\n(epoll, poll, WSAPoll) for the driver of the system, a virtual clock in a\nsimulated network. A function that waits itself -- a call of `NetConn`\nrather than of the loop -- stops the whole loop while it waits. An\nexception a function raises leaves `run`, and the loop may be run again.\n\n**See also** `NET_CONN`, `UDP`, `NET_DRIVER`\n\n",
+   "doc": "An event loop: operations begun now whose results come later, to a\nfunction, so that one fiber serves many sockets at once\n(docs/plans/lib/net.md, D5). A program may also give each socket a fiber\nof its own (`Fiber`) and call `NetConn` there, whose waits hold up no other.\n\nAn operation of a loop is begun at once and completes in `run`, where its\nfunction is called exactly once with its outcome: `Done` with what it\ngives, or `Failed`; a cancelled one with `Failed {kind = Cancelled, ...}`,\none that passed its socket's deadline with `TimedOut`, one whose socket\nwas closed with `Closed`. Functions are never called inside the call\nthat begins their operation. Operations on one socket in one direction\ncomplete in the order they were begun.\n\nHow the loop waits is its driver's: readiness of the system's sockets\n(epoll, poll, WSAPoll) for the driver of the system, a virtual clock in a\nsimulated network. A function that waits itself -- a call of `NetConn`\nrather than of the loop -- stops the whole loop while it waits. An\nexception a function raises leaves `run`, and the loop may be run again.\n\n**See also** `NET_CONN`, `UDP`, `NET_DRIVER`\n\n",
    "page": "sig/NET_LOOP.md",
    "members": [
     {
@@ -798,7 +798,7 @@
      "kind": "val",
      "name": "write",
      "spec": "val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.outcome -> unit) -> ticket",
-     "doc": "`write (l, c, slices, k)` writes all of the slices, in order, by the\nconnection's write deadline, then calls `k`.\n\n",
+     "doc": "`write (l, c, slices, k)` writes all of the slices, in order, by the\nconnection's write deadline, then calls `k`.\n\nOne that fails, or is cancelled, may have written a part: `transferred`\nis how many bytes.\n\n",
      "page": "sig/NET_LOOP.md#val-write"
     },
     {
@@ -853,7 +853,7 @@
      "kind": "val",
      "name": "system",
      "spec": "val system : resolver",
-     "doc": "The system's resolver, getaddrinfo (GetAddrInfoW on Windows), through\nthe current driver.\n\nIt gives the addresses of the families the machine has (AI\\_ADDRCONFIG),\nor of every family where that leaves none, in the system's order (RFC\n6724\\). On the current runtime it blocks the program and cannot keep a\ndeadline.\n\n",
+     "doc": "The system's resolver, getaddrinfo (GetAddrInfoW on Windows), through\nthe current driver.\n\nIt gives the addresses of the families the machine has (AI\\_ADDRCONFIG),\nor of every family where that leaves none, in the system's order (RFC\n6724\\). It waits as the calling fiber alone (`Fiber`), and cannot keep a\ndeadline.\n\n",
      "page": "sig/NET_RESOLVER.md#val-system"
     },
     {

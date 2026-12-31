@@ -194,6 +194,10 @@ struct
   val () = eqS ("Posix.IO.fsync/written-file", "synced",
                 fn () => withFd ("pio-sync", "", FS.O_WRONLY, FS.O.flags [], fn fd =>
                            (ignore (writeS (fd, "synced")); PIO.fsync fd; slurp "pio-sync")))
+  (* POSIX, fsync: "[EINVAL] The fildes argument does not refer to a file on
+     which this operation is possible"; and it does not wait for a reader *)
+  val () = T.raises ("Posix.IO.fsync/pipe", isSysErr,
+                     fn () => withPipe (fn {outfd, ...} => (ignore (writeS (outfd, "x")); PIO.fsync outfd)))
 
   (* ---- dup, dup2, dupfd ---- *)
   (* dup: "returns a new file descriptor that refers to the same open file,

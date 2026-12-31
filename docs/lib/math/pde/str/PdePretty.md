@@ -1,6 +1,6 @@
 # structure PdePretty
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **PdePretty**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PdePretty**
 
 |  |  |
 | --- | --- |

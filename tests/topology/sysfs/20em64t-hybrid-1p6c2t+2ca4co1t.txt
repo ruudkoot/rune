@@ -1,0 +1,98 @@
+#= levels pu=20 core+l1d+l1i=14 l2+cluster=8 l3+die+node+package+machine=1
+#hwloc master release
+#: threads 0-19
+#: core 0-1 2-3 4-5 6-7 8-9 10-11 12 13 14 15 16 17 18 19
+#: l1d 0-1 2-3 4-5 6-7 8-9 10-11 12 13 14 15 16 17 18 19
+#: l1i 0-1 2-3 4-5 6-7 8-9 10-11 12 13 14 15 16 17 18 19
+#: l2 0-1 2-3 4-5 6-7 8-9 10-11 12-15 16-19
+#: l3 0-19
+#: package 0-19
+#: node 0: 0-19
+sys/devices/system/cpu/online	0-19
+sys/devices/system/cpu/possible	0-19
+sys/devices/system/node/online	0
+proc/self/cgroup	0::/user.slice/user-1001.slice/session-2.scope
+proc/mounts	sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,nosuid,relatime,size=16209688k,nr_inodes=4052422,mode=755,inode64 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=3248952k,mode=755,inode64 0 0\n/dev/mapper/vesubie--vg-root / ext4 rw,relatime,errors=remount-ro 0 0\nsecurityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev,inode64 0 0\ntmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k,inode64 0 0\ncgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate,memory_recursiveprot 0 0\npstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0\nefivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0\nbpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0\nsystemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=29,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=20397 0 0\ntracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0\nmqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\nhugetlbfs /dev/hugepages hugetlbfs rw,relatime,pagesize=2M 0 0\ndebugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0\nconfigfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0\nramfs /run/credentials/systemd-sysusers.service ramfs ro,nosuid,nodev,noexec,relatime,mode=700 0 0\nramfs /run/credentials/systemd-tmpfiles-setup-dev.service ramfs ro,nosuid,nodev,noexec,relatime,mode=700 0 0\nramfs /run/credentials/systemd-sysctl.service ramfs ro,nosuid,nodev,noexec,relatime,mode=700 0 0\n/dev/nvme0n1p2 /boot ext2 rw,relatime 0 0\n/dev/nvme0n1p1 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro 0 0\nramfs /run/credentials/systemd-tmpfiles-setup.service ramfs ro,nosuid,nodev,noexec,relatime,mode=700 0 0\nbinfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /run/user/1001 tmpfs rw,nosuid,nodev,relatime,size=3248948k,nr_inodes=812237,mode=700,uid=1001,gid=1001,inode64 0 0\ngvfsd-fuse /run/user/1001/gvfs fuse.gvfsd-fuse rw,nosuid,nodev,relatime,user_id=1001,group_id=1001 0 0\nportal /run/user/1001/doc fuse.portal rw,nosuid,nodev,relatime,user_id=1001,group_id=1001 0 0
+sys/devices/system/cpu/cpu{0-1}/topology/core_cpus	00003
+sys/devices/system/cpu/cpu{0-19}/topology/package_cpus	fffff
+sys/devices/system/cpu/cpu{0-19}/topology/die_cpus	fffff
+sys/devices/system/cpu/cpu{0-1}/topology/cluster_cpus	00003
+sys/devices/system/cpu/cpu{0-19}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-19}/cache/index3/shared_cpu_map	fffff
+sys/devices/system/cpu/cpu0/cache/index3/type	Unified
+sys/devices/system/cpu/cpu0/cache/index3/level	3
+sys/devices/system/cpu/cpu0/cache/index3/size	24576K
+sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index1/shared_cpu_map	00003
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0,2,4,6,8,10}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index0/shared_cpu_map	00003
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0,2,4,6,8,10}/cache/index0/size	48K
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12-19}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index2/shared_cpu_map	00003
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,16}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,16}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0,2,4,6,8,10}/cache/index2/size	1280K
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,16}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{2-3}/topology/core_cpus	0000c
+sys/devices/system/cpu/cpu{2-3}/topology/cluster_cpus	0000c
+sys/devices/system/cpu/cpu{2-3}/cache/index1/shared_cpu_map	0000c
+sys/devices/system/cpu/cpu{2-3}/cache/index0/shared_cpu_map	0000c
+sys/devices/system/cpu/cpu{2-3}/cache/index2/shared_cpu_map	0000c
+sys/devices/system/cpu/cpu{4-5}/topology/core_cpus	00030
+sys/devices/system/cpu/cpu{4-5}/topology/cluster_cpus	00030
+sys/devices/system/cpu/cpu{4-5}/cache/index1/shared_cpu_map	00030
+sys/devices/system/cpu/cpu{4-5}/cache/index0/shared_cpu_map	00030
+sys/devices/system/cpu/cpu{4-5}/cache/index2/shared_cpu_map	00030
+sys/devices/system/cpu/cpu{6-7}/topology/core_cpus	000c0
+sys/devices/system/cpu/cpu{6-7}/topology/cluster_cpus	000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index1/shared_cpu_map	000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index0/shared_cpu_map	000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index2/shared_cpu_map	000c0
+sys/devices/system/cpu/cpu{8-9}/topology/core_cpus	00300
+sys/devices/system/cpu/cpu{8-9}/topology/cluster_cpus	00300
+sys/devices/system/cpu/cpu{8-9}/cache/index1/shared_cpu_map	00300
+sys/devices/system/cpu/cpu{8-9}/cache/index0/shared_cpu_map	00300
+sys/devices/system/cpu/cpu{8-9}/cache/index2/shared_cpu_map	00300
+sys/devices/system/cpu/cpu{10-11}/topology/core_cpus	00c00
+sys/devices/system/cpu/cpu{10-11}/topology/cluster_cpus	00c00
+sys/devices/system/cpu/cpu{10-11}/cache/index1/shared_cpu_map	00c00
+sys/devices/system/cpu/cpu{10-11}/cache/index0/shared_cpu_map	00c00
+sys/devices/system/cpu/cpu{10-11}/cache/index2/shared_cpu_map	00c00
+sys/devices/system/cpu/cpu12/topology/core_cpus	01000
+sys/devices/system/cpu/cpu{12-15}/topology/cluster_cpus	0f000
+sys/devices/system/cpu/cpu12/cache/index1/shared_cpu_map	01000
+sys/devices/system/cpu/cpu{12-19}/cache/index1/size	64K
+sys/devices/system/cpu/cpu12/cache/index0/shared_cpu_map	01000
+sys/devices/system/cpu/cpu{12-19}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{12-15}/cache/index2/shared_cpu_map	0f000
+sys/devices/system/cpu/cpu{12,16}/cache/index2/size	2048K
+sys/devices/system/cpu/cpu13/topology/core_cpus	02000
+sys/devices/system/cpu/cpu13/cache/index1/shared_cpu_map	02000
+sys/devices/system/cpu/cpu13/cache/index0/shared_cpu_map	02000
+sys/devices/system/cpu/cpu14/topology/core_cpus	04000
+sys/devices/system/cpu/cpu14/cache/index1/shared_cpu_map	04000
+sys/devices/system/cpu/cpu14/cache/index0/shared_cpu_map	04000
+sys/devices/system/cpu/cpu15/topology/core_cpus	08000
+sys/devices/system/cpu/cpu15/cache/index1/shared_cpu_map	08000
+sys/devices/system/cpu/cpu15/cache/index0/shared_cpu_map	08000
+sys/devices/system/cpu/cpu16/topology/core_cpus	10000
+sys/devices/system/cpu/cpu{16-19}/topology/cluster_cpus	f0000
+sys/devices/system/cpu/cpu16/cache/index1/shared_cpu_map	10000
+sys/devices/system/cpu/cpu16/cache/index0/shared_cpu_map	10000
+sys/devices/system/cpu/cpu{16-19}/cache/index2/shared_cpu_map	f0000
+sys/devices/system/cpu/cpu17/topology/core_cpus	20000
+sys/devices/system/cpu/cpu17/cache/index1/shared_cpu_map	20000
+sys/devices/system/cpu/cpu17/cache/index0/shared_cpu_map	20000
+sys/devices/system/cpu/cpu18/topology/core_cpus	40000
+sys/devices/system/cpu/cpu18/cache/index1/shared_cpu_map	40000
+sys/devices/system/cpu/cpu18/cache/index0/shared_cpu_map	40000
+sys/devices/system/cpu/cpu19/topology/core_cpus	80000
+sys/devices/system/cpu/cpu19/cache/index1/shared_cpu_map	80000
+sys/devices/system/cpu/cpu19/cache/index0/shared_cpu_map	80000
+sys/devices/system/node/node0/cpumap	fffff
+sys/devices/system/node/node0/meminfo	MemTotal:       32489480 kB

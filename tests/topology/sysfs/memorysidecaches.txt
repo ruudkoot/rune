@@ -1,0 +1,232 @@
+#= levels pu=80 core+l1d+l1i+l2=40 node=4 l3+die+package+ngroup=2 machine=1
+#hwloc master
+#: threads 0-79
+#: core 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l1d 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l1i 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l2 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l3 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79
+#: package 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79
+#: group 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76 1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61,65,69,73,77 2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78 3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63,67,71,75,79
+#: node 0: 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76
+#: node 1: 1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61,65,69,73,77
+#: node 2: 2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78
+#: node 3: 3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63,67,71,75,79
+#: distance 0: 10 21 11 21
+#: distance 1: 21 10 21 11
+#: distance 2: 11 21 10 21
+#: distance 3: 21 11 21 10
+#hwloc release
+#: threads 0-79
+#: core 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l1d 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l1i 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l2 0,40 1,41 2,42 3,43 4,44 5,45 6,46 7,47 8,48 9,49 10,50 11,51 12,52 13,53 14,54 15,55 16,56 17,57 18,58 19,59 20,60 21,61 22,62 23,63 24,64 25,65 26,66 27,67 28,68 29,69 30,70 31,71 32,72 33,73 34,74 35,75 36,76 37,77 38,78 39,79
+#: l3 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79
+#: package 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79
+#: group 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76 1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61,65,69,73,77 2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78 3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63,67,71,75,79
+#: node 0: 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76
+#: node 1: 1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61,65,69,73,77
+#: node 2: 2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78
+#: node 3: 3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63,67,71,75,79
+sys/devices/system/cpu/online	0-79
+sys/devices/system/cpu/possible	0-79
+sys/devices/system/node/online	0-3
+proc/self/cgroup	10:pids:/user.slice/user-1009.slice/session-2.scope\n9:perf_event:/\n8:devices:/user.slice\n7:net_cls,net_prio:/\n6:freezer:/\n5:cpu,cpuacct:/\n4:cpuset:/\n3:blkio:/\n2:memory:/user.slice/user-1009.slice/session-2.scope\n1:name=systemd:/user.slice/user-1009.slice/session-2.scope\n0::/user.slice/user-1009.slice/session-2.scope
+sys/fs/cgroup/cpuset/cpuset.effective_cpus	0-79
+proc/mounts	sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,nosuid,noexec,relatime,size=779465596k,nr_inodes=194866399,mode=755 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=155898284k,mode=755 0 0\n/dev/sda5 / ext4 rw,relatime,errors=remount-ro 0 0\nsecurityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0\nselinuxfs /sys/fs/selinux selinuxfs rw,relatime 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev 0 0\ntmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k 0 0\ntmpfs /sys/fs/cgroup tmpfs ro,nosuid,nodev,noexec,mode=755 0 0\ncgroup2 /sys/fs/cgroup/unified cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate 0 0\ncgroup /sys/fs/cgroup/systemd cgroup rw,nosuid,nodev,noexec,relatime,xattr,name=systemd 0 0\npstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0\nbpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0\ncgroup /sys/fs/cgroup/memory cgroup rw,nosuid,nodev,noexec,relatime,memory 0 0\ncgroup /sys/fs/cgroup/blkio cgroup rw,nosuid,nodev,noexec,relatime,blkio 0 0\ncgroup /sys/fs/cgroup/cpuset cgroup rw,nosuid,nodev,noexec,relatime,cpuset 0 0\ncgroup /sys/fs/cgroup/cpu,cpuacct cgroup rw,nosuid,nodev,noexec,relatime,cpu,cpuacct 0 0\ncgroup /sys/fs/cgroup/freezer cgroup rw,nosuid,nodev,noexec,relatime,freezer 0 0\ncgroup /sys/fs/cgroup/net_cls,net_prio cgroup rw,nosuid,nodev,noexec,relatime,net_cls,net_prio 0 0\ncgroup /sys/fs/cgroup/devices cgroup rw,nosuid,nodev,noexec,relatime,devices 0 0\ncgroup /sys/fs/cgroup/perf_event cgroup rw,nosuid,nodev,noexec,relatime,perf_event 0 0\ncgroup /sys/fs/cgroup/pids cgroup rw,nosuid,nodev,noexec,relatime,pids 0 0\nmqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\nhugetlbfs /dev/hugepages hugetlbfs rw,relatime,pagesize=2M 0 0\ndebugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0\nsunrpc /run/rpc_pipefs rpc_pipefs rw,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0\n/dev/sda7 /mnt/scratch ext4 rw,relatime 0 0\n/etc/auto.dalton /net autofs rw,relatime,fd=6,pgrp=2367,timeout=300,minproto=5,maxproto=5,indirect,pipe_ino=45723 0 0\nbor-nas1:/vol/bor1_runtime2 /net/inria nfs rw,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=193.50.111.132,mountvers=3,mountport=4046,mountproto=udp,local_lock=none,addr=193.50.111.132 0 0\ntmpfs /run/user/1009 tmpfs rw,nosuid,nodev,relatime,size=155898280k,mode=700,uid=1009,gid=100 0 0\ntmpfs /run/user/1016 tmpfs rw,nosuid,nodev,relatime,size=155898280k,mode=700,uid=1016,gid=100 0 0
+sys/devices/system/cpu/cpu{0,40}/topology/core_cpus	0000,00000100,00000001
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78}/topology/package_cpus	5555,55555555,55555555
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78}/topology/die_cpus	5555,55555555,55555555
+sys/devices/system/cpu/cpu{0-79}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78}/cache/index3/shared_cpu_map	5555,55555555,55555555
+sys/devices/system/cpu/cpu{0-1}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0-1}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0-1}/cache/index3/size	28160K
+sys/devices/system/cpu/cpu{0-1}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,40}/cache/index1/shared_cpu_map	0000,00000100,00000001
+sys/devices/system/cpu/cpu{0-39}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-39}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-39}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-39}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,40}/cache/index0/shared_cpu_map	0000,00000100,00000001
+sys/devices/system/cpu/cpu{0-39}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-39}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-39}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-39}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,40}/cache/index2/shared_cpu_map	0000,00000100,00000001
+sys/devices/system/cpu/cpu{0-39}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-39}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-39}/cache/index2/size	1024K
+sys/devices/system/cpu/cpu{0-39}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{1,41}/topology/core_cpus	0000,00000200,00000002
+sys/devices/system/cpu/cpu{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79}/topology/package_cpus	aaaa,aaaaaaaa,aaaaaaaa
+sys/devices/system/cpu/cpu{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79}/topology/die_cpus	aaaa,aaaaaaaa,aaaaaaaa
+sys/devices/system/cpu/cpu{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79}/cache/index3/shared_cpu_map	aaaa,aaaaaaaa,aaaaaaaa
+sys/devices/system/cpu/cpu{1,41}/cache/index1/shared_cpu_map	0000,00000200,00000002
+sys/devices/system/cpu/cpu{1,41}/cache/index0/shared_cpu_map	0000,00000200,00000002
+sys/devices/system/cpu/cpu{1,41}/cache/index2/shared_cpu_map	0000,00000200,00000002
+sys/devices/system/cpu/cpu{2,42}/topology/core_cpus	0000,00000400,00000004
+sys/devices/system/cpu/cpu{2,42}/cache/index1/shared_cpu_map	0000,00000400,00000004
+sys/devices/system/cpu/cpu{2,42}/cache/index0/shared_cpu_map	0000,00000400,00000004
+sys/devices/system/cpu/cpu{2,42}/cache/index2/shared_cpu_map	0000,00000400,00000004
+sys/devices/system/cpu/cpu{3,43}/topology/core_cpus	0000,00000800,00000008
+sys/devices/system/cpu/cpu{3,43}/cache/index1/shared_cpu_map	0000,00000800,00000008
+sys/devices/system/cpu/cpu{3,43}/cache/index0/shared_cpu_map	0000,00000800,00000008
+sys/devices/system/cpu/cpu{3,43}/cache/index2/shared_cpu_map	0000,00000800,00000008
+sys/devices/system/cpu/cpu{4,44}/topology/core_cpus	0000,00001000,00000010
+sys/devices/system/cpu/cpu{4,44}/cache/index1/shared_cpu_map	0000,00001000,00000010
+sys/devices/system/cpu/cpu{4,44}/cache/index0/shared_cpu_map	0000,00001000,00000010
+sys/devices/system/cpu/cpu{4,44}/cache/index2/shared_cpu_map	0000,00001000,00000010
+sys/devices/system/cpu/cpu{5,45}/topology/core_cpus	0000,00002000,00000020
+sys/devices/system/cpu/cpu{5,45}/cache/index1/shared_cpu_map	0000,00002000,00000020
+sys/devices/system/cpu/cpu{5,45}/cache/index0/shared_cpu_map	0000,00002000,00000020
+sys/devices/system/cpu/cpu{5,45}/cache/index2/shared_cpu_map	0000,00002000,00000020
+sys/devices/system/cpu/cpu{6,46}/topology/core_cpus	0000,00004000,00000040
+sys/devices/system/cpu/cpu{6,46}/cache/index1/shared_cpu_map	0000,00004000,00000040
+sys/devices/system/cpu/cpu{6,46}/cache/index0/shared_cpu_map	0000,00004000,00000040
+sys/devices/system/cpu/cpu{6,46}/cache/index2/shared_cpu_map	0000,00004000,00000040
+sys/devices/system/cpu/cpu{7,47}/topology/core_cpus	0000,00008000,00000080
+sys/devices/system/cpu/cpu{7,47}/cache/index1/shared_cpu_map	0000,00008000,00000080
+sys/devices/system/cpu/cpu{7,47}/cache/index0/shared_cpu_map	0000,00008000,00000080
+sys/devices/system/cpu/cpu{7,47}/cache/index2/shared_cpu_map	0000,00008000,00000080
+sys/devices/system/cpu/cpu{8,48}/topology/core_cpus	0000,00010000,00000100
+sys/devices/system/cpu/cpu{8,48}/cache/index1/shared_cpu_map	0000,00010000,00000100
+sys/devices/system/cpu/cpu{8,48}/cache/index0/shared_cpu_map	0000,00010000,00000100
+sys/devices/system/cpu/cpu{8,48}/cache/index2/shared_cpu_map	0000,00010000,00000100
+sys/devices/system/cpu/cpu{9,49}/topology/core_cpus	0000,00020000,00000200
+sys/devices/system/cpu/cpu{9,49}/cache/index1/shared_cpu_map	0000,00020000,00000200
+sys/devices/system/cpu/cpu{9,49}/cache/index0/shared_cpu_map	0000,00020000,00000200
+sys/devices/system/cpu/cpu{9,49}/cache/index2/shared_cpu_map	0000,00020000,00000200
+sys/devices/system/cpu/cpu{10,50}/topology/core_cpus	0000,00040000,00000400
+sys/devices/system/cpu/cpu{10,50}/cache/index1/shared_cpu_map	0000,00040000,00000400
+sys/devices/system/cpu/cpu{10,50}/cache/index0/shared_cpu_map	0000,00040000,00000400
+sys/devices/system/cpu/cpu{10,50}/cache/index2/shared_cpu_map	0000,00040000,00000400
+sys/devices/system/cpu/cpu{11,51}/topology/core_cpus	0000,00080000,00000800
+sys/devices/system/cpu/cpu{11,51}/cache/index1/shared_cpu_map	0000,00080000,00000800
+sys/devices/system/cpu/cpu{11,51}/cache/index0/shared_cpu_map	0000,00080000,00000800
+sys/devices/system/cpu/cpu{11,51}/cache/index2/shared_cpu_map	0000,00080000,00000800
+sys/devices/system/cpu/cpu{12,52}/topology/core_cpus	0000,00100000,00001000
+sys/devices/system/cpu/cpu{12,52}/cache/index1/shared_cpu_map	0000,00100000,00001000
+sys/devices/system/cpu/cpu{12,52}/cache/index0/shared_cpu_map	0000,00100000,00001000
+sys/devices/system/cpu/cpu{12,52}/cache/index2/shared_cpu_map	0000,00100000,00001000
+sys/devices/system/cpu/cpu{13,53}/topology/core_cpus	0000,00200000,00002000
+sys/devices/system/cpu/cpu{13,53}/cache/index1/shared_cpu_map	0000,00200000,00002000
+sys/devices/system/cpu/cpu{13,53}/cache/index0/shared_cpu_map	0000,00200000,00002000
+sys/devices/system/cpu/cpu{13,53}/cache/index2/shared_cpu_map	0000,00200000,00002000
+sys/devices/system/cpu/cpu{14,54}/topology/core_cpus	0000,00400000,00004000
+sys/devices/system/cpu/cpu{14,54}/cache/index1/shared_cpu_map	0000,00400000,00004000
+sys/devices/system/cpu/cpu{14,54}/cache/index0/shared_cpu_map	0000,00400000,00004000
+sys/devices/system/cpu/cpu{14,54}/cache/index2/shared_cpu_map	0000,00400000,00004000
+sys/devices/system/cpu/cpu{15,55}/topology/core_cpus	0000,00800000,00008000
+sys/devices/system/cpu/cpu{15,55}/cache/index1/shared_cpu_map	0000,00800000,00008000
+sys/devices/system/cpu/cpu{15,55}/cache/index0/shared_cpu_map	0000,00800000,00008000
+sys/devices/system/cpu/cpu{15,55}/cache/index2/shared_cpu_map	0000,00800000,00008000
+sys/devices/system/cpu/cpu{16,56}/topology/core_cpus	0000,01000000,00010000
+sys/devices/system/cpu/cpu{16,56}/cache/index1/shared_cpu_map	0000,01000000,00010000
+sys/devices/system/cpu/cpu{16,56}/cache/index0/shared_cpu_map	0000,01000000,00010000
+sys/devices/system/cpu/cpu{16,56}/cache/index2/shared_cpu_map	0000,01000000,00010000
+sys/devices/system/cpu/cpu{17,57}/topology/core_cpus	0000,02000000,00020000
+sys/devices/system/cpu/cpu{17,57}/cache/index1/shared_cpu_map	0000,02000000,00020000
+sys/devices/system/cpu/cpu{17,57}/cache/index0/shared_cpu_map	0000,02000000,00020000
+sys/devices/system/cpu/cpu{17,57}/cache/index2/shared_cpu_map	0000,02000000,00020000
+sys/devices/system/cpu/cpu{18,58}/topology/core_cpus	0000,04000000,00040000
+sys/devices/system/cpu/cpu{18,58}/cache/index1/shared_cpu_map	0000,04000000,00040000
+sys/devices/system/cpu/cpu{18,58}/cache/index0/shared_cpu_map	0000,04000000,00040000
+sys/devices/system/cpu/cpu{18,58}/cache/index2/shared_cpu_map	0000,04000000,00040000
+sys/devices/system/cpu/cpu{19,59}/topology/core_cpus	0000,08000000,00080000
+sys/devices/system/cpu/cpu{19,59}/cache/index1/shared_cpu_map	0000,08000000,00080000
+sys/devices/system/cpu/cpu{19,59}/cache/index0/shared_cpu_map	0000,08000000,00080000
+sys/devices/system/cpu/cpu{19,59}/cache/index2/shared_cpu_map	0000,08000000,00080000
+sys/devices/system/cpu/cpu{20,60}/topology/core_cpus	0000,10000000,00100000
+sys/devices/system/cpu/cpu{20,60}/cache/index1/shared_cpu_map	0000,10000000,00100000
+sys/devices/system/cpu/cpu{20,60}/cache/index0/shared_cpu_map	0000,10000000,00100000
+sys/devices/system/cpu/cpu{20,60}/cache/index2/shared_cpu_map	0000,10000000,00100000
+sys/devices/system/cpu/cpu{21,61}/topology/core_cpus	0000,20000000,00200000
+sys/devices/system/cpu/cpu{21,61}/cache/index1/shared_cpu_map	0000,20000000,00200000
+sys/devices/system/cpu/cpu{21,61}/cache/index0/shared_cpu_map	0000,20000000,00200000
+sys/devices/system/cpu/cpu{21,61}/cache/index2/shared_cpu_map	0000,20000000,00200000
+sys/devices/system/cpu/cpu{22,62}/topology/core_cpus	0000,40000000,00400000
+sys/devices/system/cpu/cpu{22,62}/cache/index1/shared_cpu_map	0000,40000000,00400000
+sys/devices/system/cpu/cpu{22,62}/cache/index0/shared_cpu_map	0000,40000000,00400000
+sys/devices/system/cpu/cpu{22,62}/cache/index2/shared_cpu_map	0000,40000000,00400000
+sys/devices/system/cpu/cpu{23,63}/topology/core_cpus	0000,80000000,00800000
+sys/devices/system/cpu/cpu{23,63}/cache/index1/shared_cpu_map	0000,80000000,00800000
+sys/devices/system/cpu/cpu{23,63}/cache/index0/shared_cpu_map	0000,80000000,00800000
+sys/devices/system/cpu/cpu{23,63}/cache/index2/shared_cpu_map	0000,80000000,00800000
+sys/devices/system/cpu/cpu{24,64}/topology/core_cpus	0001,00000000,01000000
+sys/devices/system/cpu/cpu{24,64}/cache/index1/shared_cpu_map	0001,00000000,01000000
+sys/devices/system/cpu/cpu{24,64}/cache/index0/shared_cpu_map	0001,00000000,01000000
+sys/devices/system/cpu/cpu{24,64}/cache/index2/shared_cpu_map	0001,00000000,01000000
+sys/devices/system/cpu/cpu{25,65}/topology/core_cpus	0002,00000000,02000000
+sys/devices/system/cpu/cpu{25,65}/cache/index1/shared_cpu_map	0002,00000000,02000000
+sys/devices/system/cpu/cpu{25,65}/cache/index0/shared_cpu_map	0002,00000000,02000000
+sys/devices/system/cpu/cpu{25,65}/cache/index2/shared_cpu_map	0002,00000000,02000000
+sys/devices/system/cpu/cpu{26,66}/topology/core_cpus	0004,00000000,04000000
+sys/devices/system/cpu/cpu{26,66}/cache/index1/shared_cpu_map	0004,00000000,04000000
+sys/devices/system/cpu/cpu{26,66}/cache/index0/shared_cpu_map	0004,00000000,04000000
+sys/devices/system/cpu/cpu{26,66}/cache/index2/shared_cpu_map	0004,00000000,04000000
+sys/devices/system/cpu/cpu{27,67}/topology/core_cpus	0008,00000000,08000000
+sys/devices/system/cpu/cpu{27,67}/cache/index1/shared_cpu_map	0008,00000000,08000000
+sys/devices/system/cpu/cpu{27,67}/cache/index0/shared_cpu_map	0008,00000000,08000000
+sys/devices/system/cpu/cpu{27,67}/cache/index2/shared_cpu_map	0008,00000000,08000000
+sys/devices/system/cpu/cpu{28,68}/topology/core_cpus	0010,00000000,10000000
+sys/devices/system/cpu/cpu{28,68}/cache/index1/shared_cpu_map	0010,00000000,10000000
+sys/devices/system/cpu/cpu{28,68}/cache/index0/shared_cpu_map	0010,00000000,10000000
+sys/devices/system/cpu/cpu{28,68}/cache/index2/shared_cpu_map	0010,00000000,10000000
+sys/devices/system/cpu/cpu{29,69}/topology/core_cpus	0020,00000000,20000000
+sys/devices/system/cpu/cpu{29,69}/cache/index1/shared_cpu_map	0020,00000000,20000000
+sys/devices/system/cpu/cpu{29,69}/cache/index0/shared_cpu_map	0020,00000000,20000000
+sys/devices/system/cpu/cpu{29,69}/cache/index2/shared_cpu_map	0020,00000000,20000000
+sys/devices/system/cpu/cpu{30,70}/topology/core_cpus	0040,00000000,40000000
+sys/devices/system/cpu/cpu{30,70}/cache/index1/shared_cpu_map	0040,00000000,40000000
+sys/devices/system/cpu/cpu{30,70}/cache/index0/shared_cpu_map	0040,00000000,40000000
+sys/devices/system/cpu/cpu{30,70}/cache/index2/shared_cpu_map	0040,00000000,40000000
+sys/devices/system/cpu/cpu{31,71}/topology/core_cpus	0080,00000000,80000000
+sys/devices/system/cpu/cpu{31,71}/cache/index1/shared_cpu_map	0080,00000000,80000000
+sys/devices/system/cpu/cpu{31,71}/cache/index0/shared_cpu_map	0080,00000000,80000000
+sys/devices/system/cpu/cpu{31,71}/cache/index2/shared_cpu_map	0080,00000000,80000000
+sys/devices/system/cpu/cpu{32,72}/topology/core_cpus	0100,00000001,00000000
+sys/devices/system/cpu/cpu{32,72}/cache/index1/shared_cpu_map	0100,00000001,00000000
+sys/devices/system/cpu/cpu{32,72}/cache/index0/shared_cpu_map	0100,00000001,00000000
+sys/devices/system/cpu/cpu{32,72}/cache/index2/shared_cpu_map	0100,00000001,00000000
+sys/devices/system/cpu/cpu{33,73}/topology/core_cpus	0200,00000002,00000000
+sys/devices/system/cpu/cpu{33,73}/cache/index1/shared_cpu_map	0200,00000002,00000000
+sys/devices/system/cpu/cpu{33,73}/cache/index0/shared_cpu_map	0200,00000002,00000000
+sys/devices/system/cpu/cpu{33,73}/cache/index2/shared_cpu_map	0200,00000002,00000000
+sys/devices/system/cpu/cpu{34,74}/topology/core_cpus	0400,00000004,00000000
+sys/devices/system/cpu/cpu{34,74}/cache/index1/shared_cpu_map	0400,00000004,00000000
+sys/devices/system/cpu/cpu{34,74}/cache/index0/shared_cpu_map	0400,00000004,00000000
+sys/devices/system/cpu/cpu{34,74}/cache/index2/shared_cpu_map	0400,00000004,00000000
+sys/devices/system/cpu/cpu{35,75}/topology/core_cpus	0800,00000008,00000000
+sys/devices/system/cpu/cpu{35,75}/cache/index1/shared_cpu_map	0800,00000008,00000000
+sys/devices/system/cpu/cpu{35,75}/cache/index0/shared_cpu_map	0800,00000008,00000000
+sys/devices/system/cpu/cpu{35,75}/cache/index2/shared_cpu_map	0800,00000008,00000000
+sys/devices/system/cpu/cpu{36,76}/topology/core_cpus	1000,00000010,00000000
+sys/devices/system/cpu/cpu{36,76}/cache/index1/shared_cpu_map	1000,00000010,00000000
+sys/devices/system/cpu/cpu{36,76}/cache/index0/shared_cpu_map	1000,00000010,00000000
+sys/devices/system/cpu/cpu{36,76}/cache/index2/shared_cpu_map	1000,00000010,00000000
+sys/devices/system/cpu/cpu{37,77}/topology/core_cpus	2000,00000020,00000000
+sys/devices/system/cpu/cpu{37,77}/cache/index1/shared_cpu_map	2000,00000020,00000000
+sys/devices/system/cpu/cpu{37,77}/cache/index0/shared_cpu_map	2000,00000020,00000000
+sys/devices/system/cpu/cpu{37,77}/cache/index2/shared_cpu_map	2000,00000020,00000000
+sys/devices/system/cpu/cpu{38,78}/topology/core_cpus	4000,00000040,00000000
+sys/devices/system/cpu/cpu{38,78}/cache/index1/shared_cpu_map	4000,00000040,00000000
+sys/devices/system/cpu/cpu{38,78}/cache/index0/shared_cpu_map	4000,00000040,00000000
+sys/devices/system/cpu/cpu{38,78}/cache/index2/shared_cpu_map	4000,00000040,00000000
+sys/devices/system/cpu/cpu{39,79}/topology/core_cpus	8000,00000080,00000000
+sys/devices/system/cpu/cpu{39,79}/cache/index1/shared_cpu_map	8000,00000080,00000000
+sys/devices/system/cpu/cpu{39,79}/cache/index0/shared_cpu_map	8000,00000080,00000000
+sys/devices/system/cpu/cpu{39,79}/cache/index2/shared_cpu_map	8000,00000080,00000000
+sys/devices/system/node/node0/cpumap	1111,11111111,11111111
+sys/devices/system/node/node0/meminfo	MemTotal:       388492316 kB
+sys/devices/system/node/node1/cpumap	2222,22222222,22222222
+sys/devices/system/node/node1/meminfo	MemTotal:       390163848 kB
+sys/devices/system/node/node2/cpumap	4444,44444444,44444444
+sys/devices/system/node/node2/meminfo	MemTotal:       390163840 kB
+sys/devices/system/node/node3/cpumap	8888,88888888,88888888
+sys/devices/system/node/node3/meminfo	MemTotal:       390162812 kB
+sys/devices/system/node/node0/distance	10 21 11 21
+sys/devices/system/node/node1/distance	21 10 21 11
+sys/devices/system/node/node2/distance	11 21 10 21
+sys/devices/system/node/node3/distance	21 11 21 10

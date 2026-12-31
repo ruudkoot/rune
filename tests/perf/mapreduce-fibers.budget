@@ -1,0 +1,6 @@
+benchmark mapreduce-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
+instructions 4066486
+bytes 4791283
+objects 198611

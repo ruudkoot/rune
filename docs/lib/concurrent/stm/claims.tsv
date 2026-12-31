@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+STM	signature			extension	declared	lib/concurrent/stm/stm_sig.sml
+Stm	structure	STM		extension	claimed	lib/concurrent/stm/stm.sml

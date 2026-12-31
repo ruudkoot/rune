@@ -6,7 +6,11 @@ its environment. The caller unregisters retained native callbacks before
 explicitly releasing the resource. An active callback or a callback passed
 to a suspended native call cannot be released.
 
-The context belongs to its creating OS thread. Closure entry compares a
+The context belongs to its creating OS thread; in a program of several workers
+([runtime.md](../runtime.md), *Workers*) to the thread of the worker that calls
+foreign code, for the whole of the call, its callbacks included: no other
+worker calls meanwhile, and one that wants to waits until the call has
+returned. Closure entry compares a
 thread-local identity before reading the VM or mutable resource registry.
 Another thread, or entry outside a native call belonging to the context,
 returns the annotated native failure value without executing SML. Failure
@@ -45,7 +49,11 @@ too, on the bytecode the image or the executable carries beside its code; it
 never enters native code. Unit loading and changes to debugger mode are rejected before
 state changes while a callback scope is active. Save, restore and fork
 already reject live foreign resources before changing state. User interrupts
-are deferred until native control returns.
+are deferred until native control returns: `Runtime.maskInterrupt` is on when
+a callback starts, and says again what it said before the callback once the
+callback has returned, whatever the callback set it to. A force that waits in
+a callback for a suspension that another fiber evaluates gives up with `Loop`
+once an interrupt is held back so ([runtime.md](../runtime.md), Suspensions).
 
 The parked frames remain on the VM value stack. Each callback scope saves
 the suspended native frame's precise live mask by stable frame identity.

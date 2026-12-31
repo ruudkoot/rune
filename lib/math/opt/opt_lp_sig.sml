@@ -5,7 +5,7 @@
    primal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors
    and optional crossover, plus exact objective and RHS sensitivity ranging.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04mt` sparse LP IPM, `e04mf` LP
    simplex); SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.

@@ -1,0 +1,58 @@
+- = = = = = = val raises = fn : unit -> int
+- uncaught exception Fail: x
+-   in raises at stdIn:7:10
+  in <toplevel> at stdIn:1:8
+- = val n = 1 : int
+uncaught exception Fail: x
+-   in raises at stdIn:7:10
+  in <toplevel> at stdIn:2:3
+- = = = val s = "int" : string
+stdIn:3:42: error: val binding: type mismatch between string and int (type constructor mismatch: int vs string)
+- stdIn:1:1: error: function argument: type mismatch between int * int and int * string (type constructor mismatch: int vs string)
+- = val s = "ill-typed" : string
+stdIn:1:70: error: val binding: type mismatch between string and int (type constructor mismatch: int vs string)
+- = = = = val reader = fn : string -> unit -> char option
+- = = = = = = = val part = fn : int * int -> unit -> unit
+- val raises = fn : unit -> int
+val it = () : unit
+- val calls = fn : unit -> int
+val it = () : unit
+- uncaught exception Fail: x
+-   in raises at tests/repl/lib/parts.sml:6:14
+  in calls at tests/repl/lib/parts.sml:10:23
+  in <toplevel> at stdIn:1:7
+- val raises = fn : unit -> int
+val it = () : unit
+- val calls = fn : unit -> int
+val it = () : unit
+- uncaught exception Fail: x
+-   in raises at tests/repl/lib/parts.sml:6:14
+  in calls at tests/repl/lib/parts.sml:10:23
+  in <toplevel> at stdIn:1:7
+- = val first = fn : unit -> unit
+val calls = fn : unit -> int
+val it = () : unit
+val raises = fn : unit -> int
+val it = () : unit
+val raises = fn : unit -> int
+val it = () : unit
+val calls = fn : unit -> int
+val it = () : unit
+- uncaught exception Fail: x
+-   in raises at tests/repl/lib/parts.sml:6:14
+  in calls at tests/repl/lib/parts.sml:10:23
+  in <toplevel> at stdIn:1:7
+- = = val again = fn : string -> unit
+- val raises = fn : unit -> int
+val it = () : unit
+- val old = fn : unit -> int
+- val raises = fn : unit -> int
+val it = () : unit
+- uncaught exception Fail: z
+-   in raises at again.sml:1:28
+  in <toplevel> at stdIn:1:8
+- uncaught exception Fail: y
+-   in raises at again.sml:4:14
+  in old at stdIn:1:21
+  in <toplevel> at stdIn:1:5
+- 

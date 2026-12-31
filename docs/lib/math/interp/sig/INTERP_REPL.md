@@ -1,6 +1,6 @@
 # signature INTERP_REPL
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **INTERP_REPL**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **INTERP_REPL**
 
 |  |  |
 | --- | --- |
