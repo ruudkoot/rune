@@ -12,6 +12,8 @@
 #define _XOPEN_SOURCE 700
 /* off_t of 64 bits on a 32-bit system as well: file positions, sizes */
 #define _FILE_OFFSET_BITS 64
+/* and time_t, where glibc has both (2.34, on a 32-bit system) */
+#define _TIME_BITS 64
 #include "sys.h"
 
 #include <errno.h>
@@ -287,9 +289,19 @@ static void to_tm(const int32_t parts[9], struct tm *tm) {
     tm->tm_isdst = parts[8];
 }
 
+/* seconds as the system's time, which has 32 bits where the C library has no
+   other: 0, or -1 (EOVERFLOW) where it cannot say them */
+static int as_time(int64_t seconds, time_t *t) {
+    *t = (time_t)seconds;
+    if ((int64_t)*t == seconds) return 0;
+    errno = EOVERFLOW;
+    return -1;
+}
+
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
-    time_t t = (time_t)seconds;
+    time_t t;
     struct tm tm;
+    if (as_time(seconds, &t) != 0) return -1;
     if ((local ? localtime_r(&t, &tm) : gmtime_r(&t, &tm)) == NULL) return -1;
     from_tm(&tm, parts);
     return 0;
@@ -490,15 +502,14 @@ int64_t sys_mod_time(const char *path) {
 int sys_set_time(const char *path, int64_t seconds, int now) {
     if (now) return utime(path, NULL);
     struct utimbuf times;
-    times.actime = (time_t)seconds;
-    times.modtime = (time_t)seconds;
+    if (as_time(seconds, &times.actime) != 0) return -1;
+    times.modtime = times.actime;
     return utime(path, &times);
 }
 
 int sys_utime(const char *path, int64_t access, int64_t modification) {
     struct utimbuf times;
-    times.actime = (time_t)access;
-    times.modtime = (time_t)modification;
+    if (as_time(access, &times.actime) != 0 || as_time(modification, &times.modtime) != 0) return -1;
     return utime(path, &times);
 }
 
@@ -3117,7 +3128,10 @@ static int net_ms_left(int64_t deadline) {
     left = (left + 999) / 1000;
     return left > 1000000000 ? 1000000000 : (int)left;
 }
-static int64_t net_deadline(int64_t microseconds) { return microseconds < 0 ? -1 : net_now_us() + microseconds; }
+static int64_t net_deadline(int64_t microseconds) {
+    int64_t now = net_now_us();
+    return microseconds < 0 ? -1 : microseconds > INT64_MAX - now ? INT64_MAX : now + microseconds;
+}
 static int net_time_up(int64_t deadline) { return deadline >= 0 && net_now_us() >= deadline; }
 static short net_poll_events(int events) {
     return (short)(((events & NET_EV_READ) ? POLLIN : 0) | ((events & NET_EV_WRITE) ? POLLOUT : 0) |
