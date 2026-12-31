@@ -69,6 +69,20 @@ struct
                 val ()=check ("random incremental/fresh syntax",same (next,parse expected))
             in loop (n-1,next) end
     in loop (400,parse "val x=1\nval y=2\n") end
+  (* A text typed a character at a time is read as it is afresh, whatever
+     its last lexemes were before it was whole. *)
+  fun typing () =
+    let fun typed text =
+          let fun go (i,snapshot) = if i=size text then true else
+                let val next=S.edit (snapshot,{start=i,stop=i,text=String.substring (text,i,1),fixity=S.initial})
+                in same (next,parse (S.text next)) andalso go (i+1,next) end
+          in check ("typed: " ^ text,go (0,parse "")) end
+        val ()=List.app typed ["val y = A.x","val y = A.B.C.x","val y = 1.5 val z = 1","val y = 1.0e~5","val y = 0w5",
+          "val y = 0wxFF","val {a, ...} = r","val s = \"a\\n\"","val a = b (* x (* y *) *) val c = 1"]
+        val both=parse "(* \001 *) (* fine *) (* \226\128\174 *) val x = 1"
+        val kinds=List.map #kind (List.filter (fn piece => #kind piece<>"whitespace") (S.pieces both))
+        val ()=check ("each faulty comment is reported",length (S.diagnostics both)=2)
+    in check ("and no other text with it",List.take (kinds,4)=["error","comment","error","keyword"]) end
   (* E20's reproducer: a key this long is more than the VM's budget for one `=`,
      which aborts the process, so nothing past the abort reports a failure. *)
   fun largeDeclaration () =
@@ -96,6 +110,7 @@ structure CompilerSyntaxTestMain=Main (struct
      Test.it "reuse-and-boundaries" CompilerSyntaxTests.reuse,
      Test.it "fixities" CompilerSyntaxTests.fixities,
      Test.it "random-edits" CompilerSyntaxTests.edits,
+     Test.it "typing" CompilerSyntaxTests.typing,
      Test.it "large-declaration" CompilerSyntaxTests.largeDeclaration]
 end)
 val ()=CompilerSyntaxTestMain.main ()

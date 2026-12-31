@@ -25,10 +25,12 @@ struct
         else if ch i= #"(" andalso ch (i+1)= #"*" then comment (i+2,depth+1)
         else if ch i= #"*" andalso ch (i+1)= #")" then if depth=1 then i+2 else comment (i+2,depth-1)
         else comment (i+1,depth)
-      fun trivia i=if i>=n then n else
-        if List.exists (fn c => ch i=c) [#" ",#"\t",#"\n",#"\f"] then trivia (i+1)
-        else if ch i= #"\r" andalso ch (i+1)= #"\n" then trivia (i+2)
-        else if ch i= #"(" andalso ch (i+1)= #"*" then trivia (comment (i+2,1)) else i
+      (* past one character of white space or one comment *)
+      fun past i=if i>=n then n else
+        if List.exists (fn c => ch i=c) [#" ",#"\t",#"\n",#"\f"] then i+1
+        else if ch i= #"\r" andalso ch (i+1)= #"\n" then i+2
+        else if ch i= #"(" andalso ch (i+1)= #"*" then comment (i+2,1) else i
+      fun trivia i=let val next=past i in if next=i then i else trivia next end
       fun stringEnd (i,gap)=if i>=n then n
         else if gap then stringEnd (i+1,ch i<> #"\\") else
           case ch i of #"\"" => i+1 | #"\n" => i
@@ -43,12 +45,13 @@ struct
                token=SOME token,problems=[]} end)
           handle Error.CompileError (span,message) =>
             let val start=trivia beginning
-                val stop=if #start span<start then start
-                  else if ch start= #"\"" then stringEnd (start+1,false)
-                  else if ch start= #"#" andalso ch (start+1)= #"\"" then stringEnd (start+2,false)
-                  else Int.min (n,Int.max (from+1,#stop span))
-                val stop=Int.max (Int.min (n,from+1),stop)
-            in {gap="",raw=String.substring (text,from,stop-from),token=NONE,
+                (* the comment an error is in, and what follows it is read on *)
+                fun faulty i=let val next=past i in if next> #start span then (i,next) else faulty next end
+                val (start,stop)=if #start span<start then faulty beginning
+                  else if ch start= #"\"" then (start,stringEnd (start+1,false))
+                  else if ch start= #"#" andalso ch (start+1)= #"\"" then (start,stringEnd (start+2,false))
+                  else (start,Int.min (n,Int.max (start+1,#stop span)))
+            in {gap=String.substring (text,from,start-from),raw=String.substring (text,start,stop-start),token=NONE,
                 problems=[(#start span-from,#stop span-from,message)]} end
         end
       val old=case previous of NONE => Vector.fromList [] | SOME (Syntax {lexemes,...}) => lexemes
@@ -59,8 +62,13 @@ struct
              let val i=search (0,Vector.length old-1) in if #1 (Vector.sub (old,i))=offset then SOME i else NONE end end
       val (first,reuseAfter,delta)=case change of NONE => (0,n+1,0)
         | SOME {start,stop,text=replacement} =>
+            (* the lexeme before the one that is changed may take in what
+               the change brings, and so may one before that where nothing
+               parts the two: 1.0e~5 typed a character at a time *)
             let fun find i=if i>=Vector.length old orelse #1 (Vector.sub (old,i))>start then Int.max (0,i-2) else find (i+1)
-            in (find 0,start+size replacement,size replacement-(stop-start)) end
+                fun back i=if i>0 andalso #gap (#2 (Vector.sub (old,i)))="" then back (i-1) else i
+                val first=if Vector.length old=0 then 0 else back (find 0)
+            in (first,start+size replacement,size replacement-(stop-start)) end
       val prefix=List.tabulate (first,fn i => Vector.sub (old,i))
       val start=if first<Vector.length old then #1 (Vector.sub (old,first)) else 0
       val lexed=ref 0
