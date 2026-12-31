@@ -80,7 +80,8 @@
 typedef struct Worker {
     /* read by the others at any time, by atomic accesses */
     int outside;             /* a stop need not wait for it */
-    char apart[124];
+    int waits;               /* it waits for the end of a stop, or has not come inside again since */
+    char apart[120];
     /* its own */
     struct World *world;     /* VMShared.world, which is another for a moment while an image takes the place of all that is shared:
                                 for a worker that is outside */
@@ -377,6 +378,7 @@ enum {
     AT_LOCKS,    /* it is to take the scheduler's lock */
     AT_RESTS,    /* it has nothing to do, and is to sleep in its context: outside already, and able to be asked */
     AT_ASKS,     /* who stopped the world has asked those who sleep so */
+    AT_SEES,     /* who is to stop the world has found one that waited for the last stop's end not inside yet */
     /* and those of a collection by several (gc/collectors.h), whose vm is the one that the collector walks
        stacks in, with its worker's `own` */
     AT_JOINED,   /* one that was let in begins its part */

@@ -18,7 +18,8 @@
      `os_access` of a path and the bits 1 read, 2 write, 4 run (none: whether
      it is there), 1 or 0; `os_file_kind`, 0 a file, 1 a directory, 3 anything
      else, ~1 where nothing is there (links followed, so never 2, a link's
-     number); `os_mod_time`, seconds since the epoch; `os_open_dir`, the
+     number); `os_mod_time`, seconds since the epoch, below 0
+     before it, and the smallest Int where it fails; `os_open_dir`, the
      number of a stream, `os_read_dir`, its next name, without . and .., ""
      at the end, `os_close_dir`; `os_file_mode`, the bits of the mode (07777,
      as stat gives them), and `os_set_mode`;

@@ -1,0 +1,21 @@
+(* Google OR-Tools v10.0 Pillar 6 combinatorial OR compatibility facades
+   (`lib/compat/ortools/combopt`), strictly isolated from other `lib/compat/*`
+   libraries (docs/plans/math/or-tools/combopt.md). *)
+requires random math/combopt math/combopt/io end
+exports (signature ORTOOLS_KNAPSACK, structure OrToolsKnapsack,
+         signature ORTOOLS_SET_COVER, structure OrToolsSetCover,
+         signature ORTOOLS_PACKING, structure OrToolsPacking,
+         signature ORTOOLS_SCHEDULING, structure OrToolsScheduling,
+         signature ORTOOLS_QAP, structure OrToolsQap)
+annotate "demand" in
+  ortools_knapsack_sig.sml
+  ortools_knapsack.sml
+  ortools_set_cover_sig.sml
+  ortools_set_cover.sml
+  ortools_packing_sig.sml
+  ortools_packing.sml
+  ortools_scheduling_sig.sml
+  ortools_scheduling.sml
+  ortools_qap_sig.sml
+  ortools_qap.sml
+end

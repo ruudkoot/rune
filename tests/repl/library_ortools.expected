@@ -1,0 +1,20 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/random, lib/rational, lib/logic/sat, lib/fd, lib/graph, lib/math/algebra, lib/math/float, lib/binary, lib/unicode, lib/pretty, lib/pretty/repl, lib/tensor, lib/io, lib/sparse/exact, lib/sparse, lib/autograd, lib/simplex, lib/graph/exact, lib/math/opt, lib/math/cpsat
+- val it = 0 : int
+- loaded lib/compat/ortools/base
+- already loaded compat/ortools/base
+- val it = SOME [1, 3] : IntInf.int list option
+- loaded lib/digest, lib/checksum, lib/compress, lib/protobuf, lib/math/opt/io, lib/compat/ortools/lp
+- val it = 0 : int
+- loaded lib/math/cpsat/io, lib/compat/ortools/sat
+- val it = "OPTIMAL" : string
+- loaded lib/compat/ortools/flatzinc, lib/math/combopt, lib/compat/ortools/mathopt, lib/math/routing, lib/math/routing/io, lib/compat/ortools/routing, lib/math/combopt/io, lib/compat/ortools/combopt, lib/compat/ortools
+- already loaded compat/ortools
+- val it = "v10.0" : string
+- val it = 31 : int
+- val it = (16, 1, 14) : int * int * int
+- val it = SOME "OrToolsCpModel, OrToolsCpSolver, OrToolsCpProto" : string option
+- val it = "OPTIMAL" : string
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: OrTools.version
+- 

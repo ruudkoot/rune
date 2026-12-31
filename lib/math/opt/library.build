@@ -20,9 +20,12 @@ exports (signature OPT_ERROR, structure OptError,
          signature OPT_MINLP, structure OptMinlp,
          signature OPT_OR, structure OptOr,
          signature OPT_MODEL, structure OptModel,
+         signature OPT_IIS, structure OptIis,
          signature OPT_CODEC, structure OptCodec,
          signature OPT_PRETTY, structure OptPretty,
-         signature OPT_REPL, structure OptRepl)
+         signature OPT_REPL, structure OptRepl,
+         signature PIECEWISE_LINEAR, structure PiecewiseLinear,
+         signature OPT_PDLP, structure OptPdlp)
 annotate "demand" in
   opt_error_sig.sml
   opt_error.sml
@@ -55,10 +58,16 @@ annotate "demand" in
   opt_or.sml
   opt_model_sig.sml
   opt_model.sml
+  opt_iis_sig.sml
+  opt_iis.sml
   opt_codec_sig.sml
   opt_codec.sml
   opt_pretty_sig.sml
   opt_pretty.sml
   opt_repl_sig.sml
   opt_repl.sml
+  piecewise_linear_sig.sml
+  piecewise_linear.sml
+  opt_pdlp_sig.sml
+  opt_pdlp.sml
 end

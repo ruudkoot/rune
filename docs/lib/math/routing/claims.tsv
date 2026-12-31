@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+ROUTING_CHECKER	signature			required	declared	lib/math/routing/routing_checker_sig.sml
+ROUTING_CODEC	signature			required	declared	lib/math/routing/routing_codec_sig.sml
+ROUTING_ERROR	signature			required	declared	lib/math/routing/routing_error_sig.sml
+ROUTING_INDEX	signature			required	declared	lib/math/routing/routing_index_sig.sml
+ROUTING_LIMITS	signature			required	declared	lib/math/routing/routing_limits_sig.sml
+ROUTING_MODEL	signature			required	declared	lib/math/routing/routing_model_sig.sml
+ROUTING_PRETTY	signature			required	declared	lib/math/routing/routing_pretty_sig.sml
+ROUTING_REPL	signature			required	declared	lib/math/routing/routing_repl_sig.sml
+ROUTING_SAT	signature			required	declared	lib/math/routing/routing_sat_sig.sml
+ROUTING_SOLVER	signature			required	declared	lib/math/routing/routing_solver_sig.sml
+RoutingChecker	structure	ROUTING_CHECKER		required	claimed	lib/math/routing/routing_checker.sml
+RoutingCodec	structure	ROUTING_CODEC		required	claimed	lib/math/routing/routing_codec.sml
+RoutingError	structure	ROUTING_ERROR		required	claimed	lib/math/routing/routing_error.sml
+RoutingIndex	structure	ROUTING_INDEX		required	claimed	lib/math/routing/routing_index.sml
+RoutingLimits	structure	ROUTING_LIMITS		required	claimed	lib/math/routing/routing_limits.sml
+RoutingModel	structure	ROUTING_MODEL		required	claimed	lib/math/routing/routing_model.sml
+RoutingPretty	structure	ROUTING_PRETTY		required	claimed	lib/math/routing/routing_pretty.sml
+RoutingRepl	structure	ROUTING_REPL		required	claimed	lib/math/routing/routing_repl.sml
+RoutingSat	structure	ROUTING_SAT		required	claimed	lib/math/routing/routing_sat.sml
+RoutingSolver	structure	ROUTING_SOLVER		required	claimed	lib/math/routing/routing_solver.sml

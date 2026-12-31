@@ -81,6 +81,6 @@ setPermissions f p      =  os_file_mode (primPackString f) >>= \mode ->
 
 getModificationTime	:: FilePath -> IO ClockTime
 getModificationTime f   =  os_mod_time (primPackString f) >>= \t ->
-                           if t < 0 then sys_errno >>= primFailWith ("getModificationTime: " ++ f) Nothing (Just f)
+                           if t == minBound then sys_errno >>= primFailWith ("getModificationTime: " ++ f) Nothing (Just f)
                            else return (ClockTime (toInteger t) 0)
 

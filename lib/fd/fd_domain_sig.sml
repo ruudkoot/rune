@@ -7,7 +7,10 @@
    represented by the empty list, `universal` by `[(NegInf, PosInf)]`, and
    two domains are equal if and only if their interval lists agree.
 
-   Area: Logic and solvers *)
+   Area: Logic and solvers
+
+   Equivalents: Google OR-Tools v10.0 `ortools/util/sorted_interval_list.h`
+   (`Domain`, `SortedDisjointIntervalList`); Gecode `IntSet`. *)
 signature FD_DOMAIN =
 sig
   (* ---- Types ---- *)
@@ -69,6 +72,18 @@ sig
      Example: `intervals (fromIntervals [(Finite 4, Finite 5), (Finite 1, Finite 3)]) = [(Finite 1, Finite 5)]` *)
   val fromIntervals : (bound * bound) list -> t
 
+  (* `fromFlatIntervals xs` builds a finite domain from flattened `[lo0, hi0, ...]` pairs.
+
+     Empty pairs with `lo > hi` are skipped, and overlapping or adjacent
+     intervals are normalized.
+
+     Equivalents: OR-Tools `Domain::FromFlatIntervals`.
+
+     Example: `intervals (fromFlatIntervals [4, 5, 1, 3]) = [(Finite 1, Finite 5)]`
+
+     Raises: `Domain` if `length xs` is odd. *)
+  val fromFlatIntervals : IntInf.int list -> t
+
   (* ---- Queries ---- *)
 
   (* `isEmpty d` is `true` if `d` contains no integers.
@@ -126,6 +141,13 @@ sig
      Example: `intervals empty = []` *)
   val intervals : t -> (bound * bound) list
 
+  (* `toFlatIntervals d` returns `SOME [lo0, hi0, ...]` when `d` is bounded, else `NONE`.
+
+     Equivalents: OR-Tools `Domain::FlattenedIntervals`.
+
+     Example: `toFlatIntervals (fromList [1, 2, 5]) = SOME [1, 2, 5, 5]` *)
+  val toFlatIntervals : t -> IntInf.int list option
+
   (* `toList d` is `SOME xs` with all integers of `d` in ascending order, or `NONE` if unbounded.
 
      Only call on domains with manageable finite size.
@@ -180,6 +202,23 @@ sig
      Example: `equal (removeAbove (interval (Finite 1, Finite 5), 3), interval (Finite 1, Finite 3))` *)
   val removeAbove : t * IntInf.int -> t
 
+  (* `simplifyUsingDomain (d, refDom)` returns the simplest superset matching `d` on `refDom`.
+
+     Merges consecutive intervals of `d` across gaps containing no elements of
+     `refDom`, preserving `inter (result, refDom) = inter (d, refDom)`.
+
+     Equivalents: OR-Tools `Domain::SimplifyUsingDomain`.
+
+     Example: `equal (simplifyUsingDomain (fromList [1, 2, 4], fromList [1, 4]), interval (Finite 1, Finite 4))` *)
+  val simplifyUsingDomain : t * t -> t
+
+  (* `relaxMaxIntervals (maxK, d)` merges smallest gaps so `d` uses at most `maxK` intervals.
+
+     Example: `equal (relaxMaxIntervals (1, fromList [1, 2, 5]), interval (Finite 1, Finite 5))`
+
+     Raises: `Domain` if `maxK < 1`. *)
+  val relaxMaxIntervals : int * t -> t
+
   (* ---- Interval arithmetic ---- *)
 
   (* `neg d` is the exact set of negated integers `~x` for `x` in `d`.
@@ -198,6 +237,22 @@ sig
 
      Example: `equal (scale (0, universal), singleton 0)` *)
   val scale : IntInf.int * t -> t
+
+  (* `inverseMul (d, c)` is the exact set `{x in Z | c * x in d}` (`c <> 0`).
+
+     Equivalents: OR-Tools `Domain::InverseMultiplicationBy`.
+
+     Example: `equal (inverseMul (interval (Finite 1, Finite 7), 2), interval (Finite 1, Finite 3))`
+
+     Raises: `Domain` if `c = 0`. *)
+  val inverseMul : t * IntInf.int -> t
+
+  (* `continuousMul (d, c)` is the per-interval hull of `{c * x | x in d}`.
+
+     Equivalents: OR-Tools `Domain::ContinuousMultiplicationBy`.
+
+     Example: `equal (continuousMul (interval (Finite 1, Finite 3), 2), interval (Finite 2, Finite 6))` *)
+  val continuousMul : t * IntInf.int -> t
 
   (* `add (a, b)` is a sound enclosure of `{x + y | x in a, y in b}`.
 

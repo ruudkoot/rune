@@ -1,0 +1,97 @@
+{
+ "signatures": {
+  "ORTOOLS_FLATZINC": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 FlatZinc 2.0 facade.\n\nDelegates FlatZinc 2.0 string and file parsing, mznlib predicate flattening,\nCP-SAT solving, AST solution verification, and MiniZinc formatting 100% to\n`FlatZinc` and `CpSatIo`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/flatzinc` (`ParseFlatzincString`,\n`ParseFlatzincFile`, `SolveFzWithCpModelProto`, `CheckSolution`).\n\n**See also** `FLATZINC`, `CPSAT_IO`, `CP_SOLVER`\n\n",
+   "page": "sig/ORTOOLS_FLATZINC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = FlatZinc.model",
+     "doc": "Parsed FlatZinc 2.0 AST model aliasing `FlatZinc.model`.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = FlatZinc.solution",
+     "doc": "FlatZinc solve result aliasing `FlatZinc.solution`.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#type-solution"
+    },
+    {
+     "kind": "datatype",
+     "name": "sol_val",
+     "spec": "datatype sol_val = datatype FlatZinc.sol_val",
+     "doc": "Assigned scalar or set value replicated from `FlatZinc.sol_val`.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#type-sol_val"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = CpSolver.options",
+     "doc": "CP-SAT solver configuration options aliasing `CpSolver.options`.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default solver options (`CpSolver.defaultOptions`).\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : CpSatLimits.t -> string -> model",
+     "doc": "`parse lim text` parses FlatZinc 2.0 source string `text` enforcing `lim`.\n\n**Raises** `CpSatError.Error` (`CodecError` or `LimitExceeded`) on syntax errors or exceeded limits.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : CpSatLimits.t -> string -> model",
+     "doc": "`parseFile lim path` reads and parses a plain or `.gz` FlatZinc 2.0 file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on syntax, gzip, or resource limit failures.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> model -> solution",
+     "doc": "`solve opts model` flattens and solves `model` under `opts` via `FlatZinc.solve`.\n\n**Raises** `CpSatError.Error` on flattening, option, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveString",
+     "spec": "val solveString : options -> string -> solution",
+     "doc": "`solveString opts text` parses and solves FlatZinc 2.0 string `text` under `opts`.\n\n**Raises** `CpSatError.Error` on parse, flattening, option, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-solvestring"
+    },
+    {
+     "kind": "val",
+     "name": "solveFile",
+     "spec": "val solveFile : options -> string -> solution",
+     "doc": "`solveFile opts path` reads, parses, and solves a plain or `.gz` FlatZinc 2.0 file under `opts`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on parse, gzip, flattening, option, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-solvefile"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : model * (string * sol_val) list -> string option",
+     "doc": "`checkSolution (model, values)` independently verifies `values` against `model`'s AST.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-checksolution"
+    },
+    {
+     "kind": "val",
+     "name": "formatSolution",
+     "spec": "val formatSolution : model * solution -> string",
+     "doc": "`formatSolution (model, sol)` formats `sol` in standard MiniZinc output syntax.\n\n",
+     "page": "sig/ORTOOLS_FLATZINC.md#val-formatsolution"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsFlatZinc": "ORTOOLS_FLATZINC"
+ }
+}

@@ -1,42 +1,112 @@
 {
  "signatures": {
   "OPT_IO": {
-   "doc": "Bounded plain and Gzip-compressed file readers and atomic writers for MPS,\nQPS, SDPA, and compact binary optimization model snapshots, delegating all\nparsing and serialization strictly to `OptCodec`.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04sa`/`e04sb` file I/O);\nNetlib `.mps.gz`, Maros-Meszaros `.qps.gz`, SDPA `.dat-s.gz` loaders.\n\n**See also** `OPT_CODEC`, `OPT_MODEL`, `OPT_LIMITS`, `OPT_ERROR`\n\n",
+   "doc": "Bounded plain and Gzip-compressed file readers and atomic writers for MPS,\nQPS, CPLEX `.lp`/`.sol`, SDPA, binary snapshots, `MPModelProto`, and MathOpt.\n\nEnforces `#maxBytes` limits on both compressed and decompressed payloads,\ndelegating all parsing and serialization strictly to `OptCodec` and\n`OptProto`.\n\n**Equivalents** Google OR-Tools `lp_parser`/`sol_reader`/`MPModelProto`/MathOpt\n`ModelProto`/`SolveResultProto` file I/O; NAG Mark 31.1 `E04`\n(`e04sa`/`e04sb`); Netlib `.mps.gz`, Maros-Meszaros `.qps.gz`, CPLEX\n`.lp.gz`, SDPA `.dat-s.gz` loaders.\n\n**See also** `OPT_CODEC`, `OPT_PROTO`, `OPT_MODEL`, `OPT_LIMITS`, `OPT_ERROR`\n\n",
    "page": "sig/OPT_IO.md",
    "members": [
     {
      "kind": "val",
      "name": "readMps",
      "spec": "val readMps : OptLimits.t -> string -> OptModel.t",
-     "doc": "`readMps lim path` reads a plain or `.gz`\\-compressed MPS file capped by `#maxBytes lim` into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "doc": "`readMps lim path` reads a plain or `.gz`\\-compressed MPS file capped by `#maxBytes lim` into an `OptModel.t`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
      "page": "sig/OPT_IO.md#val-readmps"
     },
     {
      "kind": "val",
      "name": "writeMps",
      "spec": "val writeMps : {compress : bool} -> string * OptModel.t -> unit",
-     "doc": "`writeMps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed MPS to `path`.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error on unsupported model classes).\n\n",
+     "doc": "`writeMps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed MPS to `path`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on unsupported model classes.\n\n",
      "page": "sig/OPT_IO.md#val-writemps"
     },
     {
      "kind": "val",
      "name": "readQps",
      "spec": "val readQps : OptLimits.t -> string -> OptModel.t",
-     "doc": "`readQps lim path` reads a plain or `.gz`\\-compressed QPS file capped by `#maxBytes lim` into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "doc": "`readQps lim path` reads a plain or `.gz`\\-compressed QPS file capped by `#maxBytes lim` into an `OptModel.t`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
      "page": "sig/OPT_IO.md#val-readqps"
     },
     {
      "kind": "val",
      "name": "writeQps",
      "spec": "val writeQps : {compress : bool} -> string * OptModel.t -> unit",
-     "doc": "`writeQps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed QPS to `path`.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error on unsupported model classes).\n\n",
+     "doc": "`writeQps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed QPS to `path`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on unsupported model classes.\n\n",
      "page": "sig/OPT_IO.md#val-writeqps"
+    },
+    {
+     "kind": "val",
+     "name": "readLp",
+     "spec": "val readLp : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readLp lim path` reads a plain or `.gz`\\-compressed CPLEX `.lp` file capped by `#maxBytes lim` into `OptModel.t`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
+     "page": "sig/OPT_IO.md#val-readlp"
+    },
+    {
+     "kind": "val",
+     "name": "writeLp",
+     "spec": "val writeLp : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeLp {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed CPLEX `.lp` text to `path`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on unsupported model classes.\n\n",
+     "page": "sig/OPT_IO.md#val-writelp"
+    },
+    {
+     "kind": "val",
+     "name": "readSol",
+     "spec": "val readSol : OptLimits.t -> string -> {objVal : real option, values : (string * real) list}",
+     "doc": "`readSol lim path` reads a plain or `.gz`\\-compressed `.sol` primal assignment file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
+     "page": "sig/OPT_IO.md#val-readsol"
+    },
+    {
+     "kind": "val",
+     "name": "writeSol",
+     "spec": "val writeSol : {compress : bool} -> string * {objVal : real option, values : (string * real) list} -> unit",
+     "doc": "`writeSol {compress} (path, sol)` atomically writes a `.sol` primal assignment as plain or Gzip text to `path`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` if `sol` contains non-finite values.\n\n",
+     "page": "sig/OPT_IO.md#val-writesol"
+    },
+    {
+     "kind": "val",
+     "name": "readMpModelProto",
+     "spec": "val readMpModelProto : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readMpModelProto lim path` reads a plain or `.gz`\\-compressed binary `MPModelProto` file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, invalid model, or non-finite failures.\n\n",
+     "page": "sig/OPT_IO.md#val-readmpmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeMpModelProto",
+     "spec": "val writeMpModelProto : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeMpModelProto {compress} (path, model)` atomically writes `model` as a plain or Gzip binary `MPModelProto`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on unsupported model classes or non-finite entries.\n\n",
+     "page": "sig/OPT_IO.md#val-writempmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "readMathOptModelProto",
+     "spec": "val readMathOptModelProto : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readMathOptModelProto lim path` reads a plain or Gzip MathOpt `ModelProto` file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, invalid model, unsupported class, or non-finite failures.\n\n",
+     "page": "sig/OPT_IO.md#val-readmathoptmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeMathOptModelProto",
+     "spec": "val writeMathOptModelProto : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeMathOptModelProto {compress} (path, model)` atomically writes `model` as plain or Gzip MathOpt `ModelProto`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on unsupported model classes or non-finite entries.\n\n",
+     "page": "sig/OPT_IO.md#val-writemathoptmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "readMathOptResultProto",
+     "spec": "val readMathOptResultProto : OptLimits.t -> string -> OptProto.mathopt_result",
+     "doc": "`readMathOptResultProto lim path` reads a plain or Gzip MathOpt `SolveResultProto` file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
+     "page": "sig/OPT_IO.md#val-readmathoptresultproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeMathOptResultProto",
+     "spec": "val writeMathOptResultProto : {compress : bool} -> string * OptProto.mathopt_result -> unit",
+     "doc": "`writeMathOptResultProto {compress} (path, res)` atomically writes `res` as plain or Gzip MathOpt `SolveResultProto`.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` on invalid or non-finite entries.\n\n",
+     "page": "sig/OPT_IO.md#val-writemathoptresultproto"
     },
     {
      "kind": "val",
      "name": "readSdpa",
      "spec": "val readSdpa : OptLimits.t -> string -> OptSdp.problem",
-     "doc": "`readSdpa lim path` reads a plain or `.gz`\\-compressed SDPA sparse file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "doc": "`readSdpa lim path` reads a plain or `.gz`\\-compressed SDPA sparse file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
      "page": "sig/OPT_IO.md#val-readsdpa"
     },
     {
@@ -50,27 +120,335 @@
      "kind": "val",
      "name": "readBinary",
      "spec": "val readBinary : OptLimits.t -> string -> OptModel.t",
-     "doc": "`readBinary lim path` reads a plain or `.gz`\\-compressed binary model snapshot capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "doc": "`readBinary lim path` reads a plain or `.gz`\\-compressed binary model snapshot capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on limit, codec, or non-finite failures.\n\n",
      "page": "sig/OPT_IO.md#val-readbinary"
     },
     {
      "kind": "val",
      "name": "writeBinary",
      "spec": "val writeBinary : {compress : bool} -> string * OptModel.t -> unit",
-     "doc": "`writeBinary {compress} (path, model)` atomically writes `model` as a plain or Gzip-compressed binary snapshot.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error if `model` contains nonlinear closures).\n\n",
+     "doc": "`writeBinary {compress} (path, model)` atomically writes `model` as a plain or Gzip-compressed binary snapshot.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `OptError.Error` if `model` contains nonlinear closures.\n\n",
      "page": "sig/OPT_IO.md#val-writebinary"
     },
     {
      "kind": "val",
      "name": "readAuto",
      "spec": "val readAuto : OptLimits.t -> string -> OptModel.t",
-     "doc": "`readAuto lim path` dispatches by extension (`.mps`, `.qps`, `.dat-s`, `.sdpa`, `.ropt`, optional `.gz`) into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on unknown extensions, limits, or codec failures).\n\n",
+     "doc": "`readAuto lim path` dispatches by extension (`.mps`, `.qps`, `.lp`, `.pb`, `.dat-s`, `.sdpa`, `.ropt`, `.gz`).\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `OptError.Error` on unknown extensions, limits, or codec failures.\n\n",
      "page": "sig/OPT_IO.md#val-readauto"
+    }
+   ]
+  },
+  "OPT_PROTO": {
+   "doc": "Bounded pure-SML binary Protobuf wire codecs for Google OR-Tools linear,\nmixed-integer, quadratic, conic, Glop, PDLP, and MathOpt messages.\n\nMatches official OR-Tools v10.0 proto2 and proto3 field numbers, wire types,\npacked repeated encodings, and default semantics for `MPModelProto`,\n`MPModelRequest`, `MPSolutionResponse`, `GlopParameters`,\n`PrimalDualHybridGradientParams`, and MathOpt `ModelProto`,\n`ModelUpdateProto`, `SolveResultProto`, and\n`ComputeInfeasibleSubsystemResultProto`, enforcing `#maxBytes`, `#maxVars`,\n`#maxCons`, and `#maxNnz` of `OptLimits.t` pre-allocation.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/linear_solver/linear_solver.proto`,\n`ortools/glop/parameters.proto`, `ortools/pdlp/solvers.proto`,\n`ortools/math_opt/model.proto`, `ortools/math_opt/model_update.proto`,\n`ortools/math_opt/result.proto`, `ortools/math_opt/solution.proto`,\n`ortools/math_opt/infeasible_subsystem.proto`,\n`ortools/math_opt/sparse_containers.proto`.\n\n**See also** `OPT_IO`, `OPT_MODEL`, `OPT_IIS`, `OPT_LP`, `OPT_PDLP`, `OPT_LIMITS`, `OPT_ERROR`, `PROTO_WIRE`\n\n",
+   "page": "sig/OPT_PROTO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "solver_type",
+     "spec": "datatype solver_type =\n    SolverGlop\n  | SolverPdlp\n  | SolverSat\n  | SolverScip\n  | SolverHighs",
+     "doc": "Solver backend selector matching OR-Tools `MPModelRequest::SolverType`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-solver_type"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMpModel",
+     "spec": "val encodeMpModel : OptModel.t -> Word8Vector.vector",
+     "doc": "`encodeMpModel model` encodes an LP, MILP, QP, or MIQP `OptModel.t` as an OR-Tools `MPModelProto` wire payload.\n\nEncodes variables, bounds, integrality flags, linear objective coefficients,\nobjective offset, maximization flag, linear constraints, and optional\nsymmetric quadratic objective Hessian (`0.5 x^T Q x` converted to\n`MPQuadraticObjective` terms).\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodempmodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMpModel",
+     "spec": "val decodeMpModel : OptLimits.t -> Word8Vector.vector -> OptModel.t",
+     "doc": "`decodeMpModel lim bytes` decodes an OR-Tools `MPModelProto` wire payload into `OptModel.t` enforcing `lim`.\n\nEnforces `#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`,\napplies proto2 defaults (`-inf`/`+inf` bounds), and accepts both packed\nand unpacked repeated fields.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodempmodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMpModelRequest",
+     "spec": "val encodeMpModelRequest : {\n  model : OptModel.t,\n  solverType : solver_type,\n  timeLimitSec : real option,\n  enableOutput : bool,\n  solverSpecificParams : string\n} -> Word8Vector.vector",
+     "doc": "`encodeMpModelRequest req` encodes an OR-Tools `MPModelRequest` wrapping `model` and solver metadata.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodempmodelrequest"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMpModelRequest",
+     "spec": "val decodeMpModelRequest : OptLimits.t -> Word8Vector.vector -> {\n  model : OptModel.t,\n  solverType : solver_type,\n  timeLimitSec : real option,\n  enableOutput : bool,\n  solverSpecificParams : string\n}",
+     "doc": "`decodeMpModelRequest lim bytes` decodes an OR-Tools `MPModelRequest` wire payload enforcing `lim`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodempmodelrequest"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMpSolution",
+     "spec": "val encodeMpSolution : OptLp.solution -> Word8Vector.vector",
+     "doc": "`encodeMpSolution sol` encodes an `OptLp.solution` as an OR-Tools `MPSolutionResponse` wire payload.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if any primal, dual, reduced-cost, or objective entry is NaN.\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodempsolution"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMpSolution",
+     "spec": "val decodeMpSolution : OptLimits.t -> Word8Vector.vector -> {\n  status : OptLp.status,\n  objVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  z : RealVector.vector\n}",
+     "doc": "`decodeMpSolution lim bytes` decodes an OR-Tools `MPSolutionResponse` payload enforcing `lim`.\n\nEnforces `#maxBytes`, `#maxVars` (on primal and reduced-cost vectors), and\n`#maxCons` (on dual vector) of `lim`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodempsolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodePdlpParams",
+     "spec": "val encodePdlpParams : OptPdlp.options -> Word8Vector.vector",
+     "doc": "`encodePdlpParams opts` encodes `OptPdlp.options` as an OR-Tools `PrimalDualHybridGradientParams` payload.\n\n**Raises** `OptError.Error` (`InvalidConfig` or `NonFiniteInput`) if any parameter is invalid or non-finite.\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodepdlpparams"
+    },
+    {
+     "kind": "val",
+     "name": "decodePdlpParams",
+     "spec": "val decodePdlpParams : OptLimits.t -> Word8Vector.vector -> OptPdlp.options",
+     "doc": "`decodePdlpParams lim bytes` decodes an OR-Tools `PrimalDualHybridGradientParams` payload enforcing `lim`.\n\nSupports both `SimpleOptimalityCriteria` and `DetailedOptimalityCriteria`,\nattaching `lim` as the returned options record's `#limits` field.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidConfig`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodepdlpparams"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGlopParams",
+     "spec": "val encodeGlopParams : OptLp.options -> Word8Vector.vector",
+     "doc": "`encodeGlopParams opts` encodes `OptLp.options` as an OR-Tools `GlopParameters` wire payload.\n\n**Raises** `OptError.Error` (`InvalidConfig` or `NonFiniteInput`) if any tolerance or limit is invalid.\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodeglopparams"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGlopParams",
+     "spec": "val decodeGlopParams : OptLimits.t -> Word8Vector.vector -> OptLp.options",
+     "doc": "`decodeGlopParams lim bytes` decodes an OR-Tools `GlopParameters` wire payload enforcing `lim`.\n\nAttaches `lim` as the returned options record's `#limits` field.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidConfig`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodeglopparams"
+    },
+    {
+     "kind": "datatype",
+     "name": "mathopt_feasibility",
+     "spec": "datatype mathopt_feasibility =\n    FeasUnspecified\n  | FeasUndetermined\n  | FeasFeasible\n  | FeasInfeasible",
+     "doc": "Feasibility claim matching MathOpt `FeasibilityStatusProto` and `SolutionStatusProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_feasibility"
+    },
+    {
+     "kind": "datatype",
+     "name": "mathopt_limit",
+     "spec": "datatype mathopt_limit =\n    LimitUnspecified\n  | LimitUndetermined\n  | LimitIteration\n  | LimitTime\n  | LimitNode\n  | LimitSolution\n  | LimitMemory\n  | LimitObjective\n  | LimitNorm\n  | LimitInterrupted\n  | LimitSlowProgress\n  | LimitOther\n  | LimitCutoff",
+     "doc": "Early termination limit matching MathOpt `LimitProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_limit"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_new_var",
+     "spec": "type mathopt_new_var = {\n  id : int,\n  name : string,\n  lower : real,\n  upper : real,\n  kind : OptModel.var_kind\n}",
+     "doc": "Newly added decision variable in MathOpt `ModelUpdateProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_new_var"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_new_lin_con",
+     "spec": "type mathopt_new_lin_con = {\n  id : int,\n  name : string,\n  lower : real,\n  upper : real\n}",
+     "doc": "Newly added linear constraint header in MathOpt `ModelUpdateProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_new_lin_con"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_quad_con_raw",
+     "spec": "type mathopt_quad_con_raw = {\n  name : string,\n  lower : real,\n  upper : real,\n  lin : (int * real) list,\n  quad : (int * int * real) list\n}",
+     "doc": "Raw sparse quadratic constraint payload matching MathOpt `QuadraticConstraintProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_quad_con_raw"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_soc_con_raw",
+     "spec": "type mathopt_soc_con_raw = {\n  name : string,\n  upperBound : (int * real) list * real,\n  args : ((int * real) list * real) list\n}",
+     "doc": "Raw sparse second-order cone constraint matching MathOpt `SecondOrderConeConstraintProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_soc_con_raw"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_aux_obj_update",
+     "spec": "type mathopt_aux_obj_update = {\n  senseUpdate : OptModel.sense option,\n  offsetUpdate : real option,\n  linUpdates : (int * real) list,\n  priorityUpdate : int option\n}",
+     "doc": "In-place update to an existing auxiliary objective matching MathOpt `ObjectiveUpdatesProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_aux_obj_update"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_update",
+     "spec": "type mathopt_update = {\n  deletedVars : int list,\n  deletedLinCons : int list,\n  varLowerUpdates : (int * real) list,\n  varUpperUpdates : (int * real) list,\n  varIntUpdates : (int * bool) list,\n  linConLowerUpdates : (int * real) list,\n  linConUpperUpdates : (int * real) list,\n  newVars : mathopt_new_var list,\n  newLinCons : mathopt_new_lin_con list,\n  objSenseUpdate : OptModel.sense option,\n  objOffsetUpdate : real option,\n  objLinUpdates : (int * real) list,\n  objQuadUpdates : (int * int * real) list,\n  objPriorityUpdate : int option,\n  matrixUpdates : (int * int * real) list,\n  deletedQuadCons : int list,\n  newQuadCons : (int * mathopt_quad_con_raw) list,\n  deletedSocCons : int list,\n  newSocCons : (int * mathopt_soc_con_raw) list,\n  deletedSos1Cons : int list,\n  newSos1Cons : (int * OptModel.sos_con) list,\n  deletedSos2Cons : int list,\n  newSos2Cons : (int * OptModel.sos_con) list,\n  deletedIndicatorCons : int list,\n  newIndicatorCons : (int * OptModel.indicator_con) list,\n  deletedAuxObjs : int list,\n  newAuxObjs : (int * OptModel.aux_objective) list,\n  auxObjUpdates : (int * mathopt_aux_obj_update) list\n}",
+     "doc": "Complete incremental model diff matching MathOpt `ModelUpdateProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_update"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_primal_solution",
+     "spec": "type mathopt_primal_solution = {\n  variableValues : (int * real) list,\n  objectiveValue : real,\n  auxObjectiveValues : (int * real) list,\n  feasibilityStatus : mathopt_feasibility\n}",
+     "doc": "Primal assignment matching MathOpt `PrimalSolutionProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_primal_solution"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_dual_solution",
+     "spec": "type mathopt_dual_solution = {\n  dualValues : (int * real) list,\n  reducedCosts : (int * real) list,\n  quadDualValues : (int * real) list,\n  objectiveValue : real option,\n  feasibilityStatus : mathopt_feasibility\n}",
+     "doc": "Dual assignment matching MathOpt `DualSolutionProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_dual_solution"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_basis",
+     "spec": "type mathopt_basis = {\n  constraintStatus : (int * OptLp.basis_status) list,\n  variableStatus : (int * OptLp.basis_status) list,\n  basicDualFeasibility : mathopt_feasibility\n}",
+     "doc": "Simplex vertex basis matching MathOpt `BasisProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_basis"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_solution",
+     "spec": "type mathopt_solution = {\n  primal : mathopt_primal_solution option,\n  dual : mathopt_dual_solution option,\n  basis : mathopt_basis option\n}",
+     "doc": "Bundled primal, dual, and basis entry matching MathOpt `SolutionProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_solution"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_dual_ray",
+     "spec": "type mathopt_dual_ray = {\n  dualValues : (int * real) list,\n  reducedCosts : (int * real) list\n}",
+     "doc": "Dual infeasibility certificate matching MathOpt `DualRayProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_dual_ray"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_result",
+     "spec": "type mathopt_result = {\n  status : OptModel.status,\n  limit : mathopt_limit,\n  detail : string,\n  primalStatus : mathopt_feasibility,\n  dualStatus : mathopt_feasibility,\n  primalOrDualInfeasible : bool,\n  primalBound : real,\n  dualBound : real,\n  solutions : mathopt_solution list,\n  primalRays : ((int * real) list) list,\n  dualRays : mathopt_dual_ray list,\n  solveTimeSec : real,\n  simplexIterations : int,\n  barrierIterations : int,\n  firstOrderIterations : int,\n  nodeCount : int\n}",
+     "doc": "Complete MathOpt `SolveResultProto` payload interoperable with `OptModel.solution`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_result"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_model_subset",
+     "spec": "type mathopt_model_subset = {\n  varBounds : (int * OptIis.bound_side) list,\n  varIntegrality : int list,\n  linCons : (int * OptIis.bound_side) list,\n  quadCons : (int * OptIis.bound_side) list,\n  socCons : int list,\n  sos1Cons : int list,\n  sos2Cons : int list,\n  indicatorCons : int list\n}",
+     "doc": "Constraint and variable-bound subset matching MathOpt `ModelSubsetProto`.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_model_subset"
+    },
+    {
+     "kind": "type",
+     "name": "mathopt_iis",
+     "spec": "type mathopt_iis = {\n  feasibility : mathopt_feasibility,\n  subset : mathopt_model_subset,\n  isMinimal : bool\n}",
+     "doc": "Full MathOpt `ComputeInfeasibleSubsystemResultProto` payload.\n\n",
+     "page": "sig/OPT_PROTO.md#type-mathopt_iis"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMathOptUpdate",
+     "spec": "val emptyMathOptUpdate : mathopt_update",
+     "doc": "Empty `mathopt_update` with no deletions, additions, or modifications.\n\n",
+     "page": "sig/OPT_PROTO.md#val-emptymathoptupdate"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptModel",
+     "spec": "val encodeMathOptModel : OptModel.t -> Word8Vector.vector",
+     "doc": "`encodeMathOptModel model` encodes `model` as an OR-Tools MathOpt `ModelProto` wire payload.\n\nEncodes variables, bounds, integrality, linear and quadratic objectives,\nprioritized auxiliary objectives, linear constraints and matrix, quadratic\nconstraints, second-order cones, SOS1/SOS2 constraints, and indicators.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelProto`).\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptModel",
+     "spec": "val decodeMathOptModel : OptLimits.t -> Word8Vector.vector -> OptModel.t",
+     "doc": "`decodeMathOptModel lim bytes` decodes a MathOpt `ModelProto` wire payload into `OptModel.t` enforcing `lim`.\n\nEnforces `#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`,\nmaps strictly-increasing variable and constraint IDs compactly, accepts\npacked and unpacked repeated fields, and skips unknown fields.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelProto`).\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptUpdate",
+     "spec": "val encodeMathOptUpdate : OptModel.t * OptModel.model_edit list -> Word8Vector.vector",
+     "doc": "`encodeMathOptUpdate (baseModel, edits)` encodes `edits` against `baseModel` as a MathOpt `ModelUpdateProto`.\n\nAssigns monotonic IDs above `baseModel` for newly added variables and\nconstraints, folds edits on newly added entities into `new_variables` and\n`new_linear_constraints`, and strips deleted IDs from update sections.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptupdate"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptUpdate",
+     "spec": "val decodeMathOptUpdate : OptLimits.t -> OptModel.t -> Word8Vector.vector -> OptModel.model_edit list",
+     "doc": "`decodeMathOptUpdate lim baseModel bytes` decodes a MathOpt `ModelUpdateProto` into `OptModel.model_edit list`.\n\nResolves single-sided bound updates against `baseModel`, folds new-row\nmatrix entries into `OptModel.AddLinConEdit`, and enforces `lim`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptupdate"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptUpdateRaw",
+     "spec": "val encodeMathOptUpdateRaw : mathopt_update -> Word8Vector.vector",
+     "doc": "`encodeMathOptUpdateRaw upd` encodes full `mathopt_update` `upd` as a MathOpt `ModelUpdateProto` wire payload.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptupdateraw"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptUpdateRaw",
+     "spec": "val decodeMathOptUpdateRaw : OptLimits.t -> Word8Vector.vector -> mathopt_update",
+     "doc": "`decodeMathOptUpdateRaw lim bytes` decodes a MathOpt `ModelUpdateProto` payload into `mathopt_update` enforcing `lim`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ModelUpdateProto`).\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidModel`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptupdateraw"
+    },
+    {
+     "kind": "val",
+     "name": "applyMathOptUpdate",
+     "spec": "val applyMathOptUpdate : mathopt_update -> OptModel.t -> OptModel.t",
+     "doc": "`applyMathOptUpdate upd model` applies full `mathopt_update` `upd` directly to `model`, returning a new model.\n\nApplies variable, linear, objective, quadratic, SOC, SOS1, SOS2, indicator,\nand auxiliary-objective additions and modifications while preserving IDs.\n\n**Raises** `OptError.Error` (`CodecError`, `ShapeMismatch`, `InvalidModel`, `UnsupportedProblemClass`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-applymathoptupdate"
+    },
+    {
+     "kind": "val",
+     "name": "mathOptResultFromSolution",
+     "spec": "val mathOptResultFromSolution : OptModel.solution -> mathopt_result",
+     "doc": "`mathOptResultFromSolution sol` converts an `OptModel.solution` into a `mathopt_result` record.\n\n",
+     "page": "sig/OPT_PROTO.md#val-mathoptresultfromsolution"
+    },
+    {
+     "kind": "val",
+     "name": "mathOptResultToSolution",
+     "spec": "val mathOptResultToSolution : {\n  numVars : int,\n  numLinCons : int,\n  problemClass : OptModel.problem_class\n} -> mathopt_result -> OptModel.solution",
+     "doc": "`mathOptResultToSolution {numVars, numLinCons, problemClass} res` projects `res` into an `OptModel.solution`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if dimensions are negative or solution indices exceed bounds.\n\n",
+     "page": "sig/OPT_PROTO.md#val-mathoptresulttosolution"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptResult",
+     "spec": "val encodeMathOptResult : mathopt_result -> Word8Vector.vector",
+     "doc": "`encodeMathOptResult res` encodes `res` as an OR-Tools MathOpt `SolveResultProto` wire payload.\n\n**Equivalents** Google OR-Tools `MathOpt` (`SolveResultProto`, `SolutionProto`).\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptresult"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptResult",
+     "spec": "val decodeMathOptResult : OptLimits.t -> Word8Vector.vector -> mathopt_result",
+     "doc": "`decodeMathOptResult lim bytes` decodes a MathOpt `SolveResultProto` wire payload enforcing `lim`.\n\nEnforces `#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`\nacross termination bounds, solutions, basis vectors, rays, and stats.\n\n**Equivalents** Google OR-Tools `MathOpt` (`SolveResultProto`, `SolutionProto`).\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptresult"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptIis",
+     "spec": "val encodeMathOptIis : OptIis.iis -> Word8Vector.vector",
+     "doc": "`encodeMathOptIis iis` encodes `OptIis.iis` as a MathOpt `ComputeInfeasibleSubsystemResultProto` payload.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystemResultProto`).\n\n**Raises** `OptError.Error` (`InvalidModel`) if any ID in `iis` is negative.\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptiis"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptIis",
+     "spec": "val decodeMathOptIis : OptLimits.t -> Word8Vector.vector -> OptIis.iis",
+     "doc": "`decodeMathOptIis lim bytes` decodes a MathOpt `ComputeInfeasibleSubsystemResultProto` into `OptIis.iis`.\n\nEnforces `#maxBytes`, `#maxVars`, and `#maxCons` of `lim` and validates\nall `ModelSubsetProto` fields.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystemResultProto`).\n\n**Raises** `OptError.Error` (`CodecError` or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptiis"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMathOptIisFull",
+     "spec": "val encodeMathOptIisFull : mathopt_iis -> Word8Vector.vector",
+     "doc": "`encodeMathOptIisFull iis` encodes full `mathopt_iis` as a MathOpt `ComputeInfeasibleSubsystemResultProto` payload.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystemResultProto`, `ModelSubsetProto`).\n\n**Raises** `OptError.Error` (`InvalidModel`) if any ID in `iis` is negative.\n\n",
+     "page": "sig/OPT_PROTO.md#val-encodemathoptiisfull"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMathOptIisFull",
+     "spec": "val decodeMathOptIisFull : OptLimits.t -> Word8Vector.vector -> mathopt_iis",
+     "doc": "`decodeMathOptIisFull lim bytes` decodes a MathOpt `ComputeInfeasibleSubsystemResultProto` into `mathopt_iis`.\n\n**Equivalents** Google OR-Tools `MathOpt` (`ComputeInfeasibleSubsystemResultProto`, `ModelSubsetProto`).\n\n**Raises** `OptError.Error` (`CodecError` or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_PROTO.md#val-decodemathoptiisfull"
     }
    ]
   }
  },
  "structures": {
-  "OptIo": "OPT_IO"
+  "OptIo": "OPT_IO",
+  "OptProto": "OPT_PROTO"
  }
 }

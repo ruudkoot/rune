@@ -23,6 +23,23 @@ struct
     cost : real
   }
 
+  type ham_path_result = {
+    path : node_id list,
+    edges : edge_id list,
+    cost : real
+  }
+
+  type vertex_cover_result = {
+    size : int,
+    nodes : node_id list
+  }
+
+  type one_tree_result = {
+    lowerBound : real,
+    potentials : real vector,
+    iterations : int
+  }
+
   type fas_result = {
     order : node_id list,
     removedEdges : edge_id list,
@@ -1623,5 +1640,1104 @@ struct
         removedEdges = removedSorted,
         removedWeight = totalWeight
       }
+    end
+
+  (* ---- 5. Exact Open Hamiltonian Path (Held-Karp Bitmask DP) ---- *)
+
+  fun exactHamiltonianPath (lim : GraphLimits.limits)
+                           (vw : GraphCsr.view,
+                            startOpt : node_id option,
+                            endOpt : node_id option) : ham_path_result option =
+    let
+      val () = GraphLimits.validate lim
+      val eb = #exactBudget lim
+      val maxSteps = #maxSteps eb
+      val n = GraphCsr.viewNodeCount vw
+      val m = GraphCsr.viewEdgeCount vw
+
+      fun checkEndpoint (opt : node_id option) : unit =
+        case opt of
+          NONE => ()
+        | SOME u =>
+            if u < 0 orelse u >= n orelse not (GraphCsr.viewHasNode (vw, u)) then
+              GraphError.fail (GraphError.InvalidNode,
+                "exactHamiltonianPath endpoint " ^ Int.toString u ^ " invalid or filtered out")
+            else ()
+      val () = checkEndpoint startOpt
+      val () = checkEndpoint endOpt
+
+      val origToDenseArr = Array.array (n, ~1)
+      val denseDyn = DynArray.new (Int.max (4, n), 0)
+      fun scanN u =
+        if u >= n then ()
+        else
+          (if GraphCsr.viewHasNode (vw, u) then
+             (Array.update (origToDenseArr, u, DynArray.length denseDyn);
+              DynArray.push (denseDyn, u))
+           else ();
+           scanN (u + 1))
+      val () = scanN 0
+      val k = DynArray.length denseDyn
+      val denseToOrig = DynArray.toVector denseDyn
+
+      (* Validate visible edge weights and collect best directed arc per (u, v) *)
+      val bestOut = Array.array (k, IntMap.empty : (real * edge_id) IntMap.map)
+      fun considerArc (u, v, w, e) =
+        let val mp = Array.sub (bestOut, u)
+        in
+          case IntMap.find (mp, v) of
+            NONE => Array.update (bestOut, u, IntMap.insert (mp, v, (w, e)))
+          | SOME (bw, _) =>
+              if w < bw then Array.update (bestOut, u, IntMap.insert (mp, v, (w, e)))
+              else ()
+        end
+
+      fun scanE e =
+        if e >= m then ()
+        else
+          (if GraphCsr.viewHasEdge (vw, e) then
+             let
+               val w = GraphCsr.viewEdgeWeight (vw, e)
+               val () =
+                 if not (Real.isFinite w) then
+                   GraphError.fail (GraphError.InvalidArgument,
+                     "exactHamiltonianPath encountered non-finite weight")
+                 else ()
+               val (ou, ov) = GraphCsr.viewEdgeEndpoints (vw, e)
+               val u = Array.sub (origToDenseArr, ou)
+               val v = Array.sub (origToDenseArr, ov)
+               val isD = GraphCsr.viewEdgeDirected (vw, e)
+             in
+               if u <> v then
+                 (considerArc (u, v, w, e);
+                  if not isD then considerArc (v, u, w, e) else ())
+               else ()
+             end
+           else ();
+           scanE (e + 1))
+      val () = scanE 0
+    in
+      if k = 0 then SOME {path = [], edges = [], cost = 0.0}
+      else if k = 1 then SOME {path = [Vector.sub (denseToOrig, 0)], edges = [], cost = 0.0}
+      else
+        let
+          val startD = case startOpt of NONE => ~1 | SOME s => Array.sub (origToDenseArr, s)
+          val endD = case endOpt of NONE => ~1 | SOME t => Array.sub (origToDenseArr, t)
+        in
+          if startD >= 0 andalso startD = endD then NONE
+          else if k > 18 then
+            GraphError.fail (GraphError.BudgetExceeded,
+              "exactHamiltonianPath bitmask DP exceeds vertex limit 18 (k = " ^ Int.toString k ^ ")")
+          else
+            let
+              val fullMask = Word.toInt (Word.<< (0w1, Word.fromInt k))
+              val dpSize = fullMask * k
+              val () =
+                if dpSize > 4000000 then
+                  GraphError.fail (GraphError.BudgetExceeded,
+                    "exactHamiltonianPath state table exceeds memory guard")
+                else ()
+
+              val minW = ref Real.posInf
+              val maxW = ref Real.negInf
+              val maxAbsW = ref 0.0
+              val () =
+                let
+                  fun scanU u =
+                    if u >= k then ()
+                    else
+                      (IntMap.app (fn (w, _) =>
+                         (if w < !minW then minW := w else ();
+                          if w > !maxW then maxW := w else ();
+                          if Real.abs w > !maxAbsW then maxAbsW := Real.abs w else ()))
+                         (Array.sub (bestOut, u));
+                       scanU (u + 1))
+                in scanU 0 end
+
+              val needScale = !maxAbsW > 1.0e300
+              fun dpWeight w =
+                if not needScale then w
+                else if !maxW <= !minW then 0.0
+                else
+                  let val span = !maxW - !minW
+                  in
+                    if Real.isFinite span then (w - !minW) / span
+                    else
+                      let
+                        val halfMin = !minW * 0.5
+                        val halfSpan = !maxW * 0.5 - halfMin
+                      in
+                        (w * 0.5 - halfMin) / halfSpan
+                      end
+                  end
+
+              val arcEdge = Array.array (k * k, ~1)
+              val arcW = Array.array (k * k, 0.0)
+              val () =
+                let
+                  fun fillU u =
+                    if u >= k then ()
+                    else
+                      (IntMap.appi (fn (v, (w, e)) =>
+                         (Array.update (arcEdge, u * k + v, e);
+                          Array.update (arcW, u * k + v, dpWeight w)))
+                         (Array.sub (bestOut, u));
+                       fillU (u + 1))
+                in fillU 0 end
+
+              val dp = Array.array (dpSize, Real.posInf)
+              val prev = Array.array (dpSize, ~1) (* ~1 = unreachable, ~2 = path start *)
+              val steps = ref 0
+
+              fun tick () =
+                (steps := !steps + 1;
+                 if !steps > maxSteps then
+                   GraphError.fail (GraphError.BudgetExceeded,
+                     "exactHamiltonianPath exceeded maxSteps " ^ Int.toString maxSteps)
+                 else ())
+
+              (* Base states: singleton paths *)
+              val () =
+                if startD >= 0 then
+                  let val m1 = Word.toInt (Word.<< (0w1, Word.fromInt startD))
+                  in
+                    tick ();
+                    Array.update (dp, m1 * k + startD, 0.0);
+                    Array.update (prev, m1 * k + startD, ~2)
+                  end
+                else
+                  let
+                    fun initU u =
+                      if u >= k then ()
+                      else
+                        (if u <> endD then
+                           let val m1 = Word.toInt (Word.<< (0w1, Word.fromInt u))
+                           in
+                             tick ();
+                             Array.update (dp, m1 * k + u, 0.0);
+                             Array.update (prev, m1 * k + u, ~2)
+                           end
+                         else ();
+                         initU (u + 1))
+                  in initU 0 end
+
+              val allMask = fullMask - 1
+              val startBit =
+                if startD >= 0 then Word.<< (0w1, Word.fromInt startD) else 0w0
+
+              val () =
+                let
+                  fun maskLoop mask =
+                    if mask >= allMask then ()
+                    else
+                      let
+                        val wMask = Word.fromInt mask
+                        val okMask = startD < 0 orelse Word.andb (wMask, startBit) <> 0w0
+                      in
+                        if okMask then
+                          let
+                            fun lastLoop last =
+                              if last >= k then ()
+                              else
+                                let
+                                  val bitL = Word.<< (0w1, Word.fromInt last)
+                                in
+                                  if Word.andb (wMask, bitL) <> 0w0
+                                     andalso last <> endD
+                                     andalso Array.sub (prev, mask * k + last) <> ~1 then
+                                    let val curCost = Array.sub (dp, mask * k + last)
+                                    in
+                                      let
+                                        fun nxtLoop nxt =
+                                          if nxt >= k then ()
+                                          else
+                                            let val bitN = Word.<< (0w1, Word.fromInt nxt)
+                                            in
+                                              if Word.andb (wMask, bitN) = 0w0 then
+                                                let
+                                                  val () = tick ()
+                                                  val aIdx = last * k + nxt
+                                                in
+                                                  if Array.sub (arcEdge, aIdx) >= 0 then
+                                                    let
+                                                      val nMask = Word.toInt (Word.orb (wMask, bitN))
+                                                      val idx = nMask * k + nxt
+                                                      val cand = curCost + Array.sub (arcW, aIdx)
+                                                    in
+                                                      if Array.sub (prev, idx) = ~1
+                                                         orelse cand < Array.sub (dp, idx) then
+                                                        (Array.update (dp, idx, cand);
+                                                         Array.update (prev, idx, last))
+                                                      else ()
+                                                    end
+                                                  else ()
+                                                end
+                                              else ();
+                                              nxtLoop (nxt + 1)
+                                            end
+                                      in nxtLoop 0 end
+                                    end
+                                  else ();
+                                  lastLoop (last + 1)
+                                end
+                          in lastLoop 0 end
+                        else ();
+                        maskLoop (mask + 1)
+                      end
+                in maskLoop 1 end
+
+              val bestLast =
+                if endD >= 0 then
+                  if Array.sub (prev, allMask * k + endD) <> ~1 then endD else ~1
+                else
+                  let
+                    fun scan (last, bL, bC) =
+                      if last >= k then bL
+                      else
+                        let val idx = allMask * k + last
+                        in
+                          if Array.sub (prev, idx) <> ~1 then
+                            let val c = Array.sub (dp, idx)
+                            in
+                              if bL < 0 orelse c < bC then scan (last + 1, last, c)
+                              else scan (last + 1, bL, bC)
+                            end
+                          else scan (last + 1, bL, bC)
+                        end
+                  in scan (0, ~1, Real.posInf) end
+            in
+              if bestLast < 0 then NONE
+              else
+                let
+                  fun reconstruct (mask, last, acc) =
+                    let val p = Array.sub (prev, mask * k + last)
+                    in
+                      if p = ~2 then last :: acc
+                      else
+                        let
+                          val bitL = Word.<< (0w1, Word.fromInt last)
+                          val prevMask = Word.toInt (Word.andb (Word.fromInt mask, Word.notb bitL))
+                        in
+                          reconstruct (prevMask, p, last :: acc)
+                        end
+                    end
+                  val densePath = reconstruct (allMask, bestLast, [])
+                  val pathVec = Vector.fromList densePath
+                  val origPath = List.map (fn u => Vector.sub (denseToOrig, u)) densePath
+                  val edgesList = List.tabulate (k - 1, fn i =>
+                    let
+                      val u = Vector.sub (pathVec, i)
+                      val v = Vector.sub (pathVec, i + 1)
+                    in
+                      Array.sub (arcEdge, u * k + v)
+                    end)
+                  val exactCost =
+                    List.foldl (fn (e, acc) => acc + GraphCsr.viewEdgeWeight (vw, e)) 0.0 edgesList
+                in
+                  SOME {path = origPath, edges = edgesList, cost = exactCost}
+                end
+            end
+        end
+    end
+
+  (* ---- 6. Christofides Metric TSP Approximation (Prim + GraphMatchInt + Eulerian) ---- *)
+
+  fun christofides (lim : GraphLimits.limits)
+                   {useMinMatching : bool}
+                   (nodeCount : int, dist : int * int -> real)
+      : {tour : node_id list, cost : real} =
+    let
+      val () = GraphLimits.checkNodes (lim, nodeCount)
+      val pairCountZ =
+        if nodeCount <= 1 then IntInf.fromInt 0
+        else IntInf.div (IntInf.* (IntInf.fromInt nodeCount, IntInf.fromInt (nodeCount - 1)), IntInf.fromInt 2)
+      val () =
+        if IntInf.> (pairCountZ, IntInf.fromInt (#maxEdges lim)) then
+          GraphError.fail (GraphError.LimitExceeded,
+            "christofides complete-graph pair count exceeds maxEdges")
+        else ()
+
+      fun checkNonNegDist (d : real) : real =
+        if not (Real.isFinite d) orelse d < 0.0 then
+          GraphError.fail (GraphError.InvalidArgument,
+            "christofides requires finite non-negative distances")
+        else d
+    in
+      if nodeCount = 0 then {tour = [], cost = 0.0}
+      else if nodeCount = 1 then {tour = [0], cost = 0.0}
+      else if nodeCount = 2 then
+        let
+          val d01 = checkNonNegDist (dist (0, 1))
+          val d10 = checkNonNegDist (dist (1, 0))
+        in
+          {tour = [0, 1], cost = d01 + d10}
+        end
+      else
+        let
+          val n = nodeCount
+          (* Precompute symmetric distance matrix *)
+          val dMat = Array.array (n * n, 0.0)
+          val () =
+            let
+              fun fillI i =
+                if i >= n then ()
+                else
+                  let
+                    fun fillJ j =
+                      if j >= n then ()
+                      else
+                        let val d = checkNonNegDist (dist (i, j))
+                        in
+                          Array.update (dMat, i * n + j, d);
+                          Array.update (dMat, j * n + i, d);
+                          fillJ (j + 1)
+                        end
+                  in
+                    fillJ (i + 1);
+                    fillI (i + 1)
+                  end
+            in fillI 0 end
+
+          (* Step 1: O(n^2) Prim MST *)
+          val inTree = Array.array (n, false)
+          val key = Array.array (n, Real.posInf)
+          val parent = Array.array (n, ~1)
+          val () = Array.update (key, 0, 0.0)
+
+          val () =
+            let
+              fun primStep step =
+                if step >= n then ()
+                else
+                  let
+                    fun findMin (v, bestV, bestK) =
+                      if v >= n then bestV
+                      else if not (Array.sub (inTree, v))
+                              andalso (bestV < 0 orelse Array.sub (key, v) < bestK) then
+                        findMin (v + 1, v, Array.sub (key, v))
+                      else findMin (v + 1, bestV, bestK)
+                    val u = findMin (0, ~1, Real.posInf)
+                    val () = Array.update (inTree, u, true)
+                    val rowU = u * n
+                    fun relax v =
+                      if v >= n then ()
+                      else
+                        (if not (Array.sub (inTree, v)) then
+                           let val w = Array.sub (dMat, rowU + v)
+                           in
+                             if w < Array.sub (key, v) then
+                               (Array.update (key, v, w);
+                                Array.update (parent, v, u))
+                             else ()
+                           end
+                         else ();
+                         relax (v + 1))
+                  in
+                    relax 0;
+                    primStep (step + 1)
+                  end
+            in primStep 0 end
+
+          val deg = Array.array (n, 0)
+          val mstEdgesRef = ref ([] : (int * int) list)
+          val () =
+            let
+              fun collect v =
+                if v >= n then ()
+                else
+                  let val p = Array.sub (parent, v)
+                  in
+                    if p >= 0 then
+                      (mstEdgesRef := (p, v) :: !mstEdgesRef;
+                       Array.update (deg, p, Array.sub (deg, p) + 1);
+                       Array.update (deg, v, Array.sub (deg, v) + 1))
+                    else ();
+                    collect (v + 1)
+                  end
+            in collect 1 end
+
+          (* Step 2: Collect odd-degree vertices *)
+          val oddList =
+            let
+              fun gather (v, acc) =
+                if v < 0 then acc
+                else if Array.sub (deg, v) mod 2 = 1 then gather (v - 1, v :: acc)
+                else gather (v - 1, acc)
+            in gather (n - 1, []) end
+          val oddVec = Vector.fromList oddList
+          val mOdd = Vector.length oddVec
+
+          (* Step 3: Perfect matching on odd-degree vertices *)
+          val matchEdges : (int * int) list =
+            if mOdd = 0 then []
+            else if useMinMatching then
+              let
+                val maxD = ref 0.0
+                val () =
+                  let
+                    fun scanA a =
+                      if a >= mOdd then ()
+                      else
+                        let
+                          val ua = Vector.sub (oddVec, a)
+                          fun scanB b =
+                            if b >= mOdd then ()
+                            else
+                              let val d = Array.sub (dMat, ua * n + Vector.sub (oddVec, b))
+                              in
+                                if d > !maxD then maxD := d else ();
+                                scanB (b + 1)
+                              end
+                        in scanB (a + 1); scanA (a + 1) end
+                  in scanA 0 end
+
+                val chunk = 134217728.0 (* 2^27 *)
+                val chunkZ = IntInf.fromInt 134217728
+                val scale = if !maxD > 0.0 then 1.0e14 / !maxD else 0.0
+                fun realToIntInf (d : real) : IntInf.int =
+                  if !maxD <= 0.0 then IntInf.fromInt 0
+                  else
+                    let
+                      val r = Real.realRound (d * scale)
+                      val hi = Real.floor (r / chunk)
+                      val lo = Real.round (r - Real.fromInt hi * chunk)
+                    in
+                      IntInf.+ (IntInf.* (IntInf.fromInt hi, chunkZ), IntInf.fromInt lo)
+                    end
+
+                val pmDyn = DynArray.new (mOdd * (mOdd - 1) div 2,
+                  {u = 0, v = 0, cost = IntInf.fromInt 0})
+                val () =
+                  let
+                    fun loopA a =
+                      if a >= mOdd then ()
+                      else
+                        let
+                          val ua = Vector.sub (oddVec, a)
+                          fun loopB b =
+                            if b >= mOdd then ()
+                            else
+                              let val d = Array.sub (dMat, ua * n + Vector.sub (oddVec, b))
+                              in
+                                DynArray.push (pmDyn, {u = a, v = b, cost = realToIntInf d});
+                                loopB (b + 1)
+                              end
+                        in loopB (a + 1); loopA (a + 1) end
+                  in loopA 0 end
+
+                val pmRes =
+                  GraphMatchInt.minCostPerfectMatching lim {
+                    nodeCount = mOdd,
+                    edges = DynArray.toVector pmDyn
+                  }
+                val mateV = #mate pmRes
+                fun extract (a, acc) =
+                  if a >= mOdd then acc
+                  else
+                    case Vector.sub (mateV, a) of
+                      SOME b =>
+                        if a < b then extract (a + 1, (Vector.sub (oddVec, a), Vector.sub (oddVec, b)) :: acc)
+                        else extract (a + 1, acc)
+                    | NONE => extract (a + 1, acc)
+              in
+                extract (0, [])
+              end
+            else
+              (* Greedy minimum-weight matching fallback *)
+              let
+                val pairsRef = ref ([] : (int * int * real) list)
+                val () =
+                  let
+                    fun loopA a =
+                      if a >= mOdd then ()
+                      else
+                        let
+                          val ua = Vector.sub (oddVec, a)
+                          fun loopB b =
+                            if b >= mOdd then ()
+                            else
+                              let val ub = Vector.sub (oddVec, b)
+                              in
+                                pairsRef := (a, b, Array.sub (dMat, ua * n + ub)) :: !pairsRef;
+                                loopB (b + 1)
+                              end
+                        in loopB (a + 1); loopA (a + 1) end
+                  in loopA 0 end
+                val sorted = ListSort.sort (fn ((a1, b1, w1), (a2, b2, w2)) =>
+                  case Real.compare (w1, w2) of
+                    EQUAL =>
+                      (case Int.compare (a1, a2) of
+                         EQUAL => Int.compare (b1, b2)
+                       | o2 => o2)
+                  | o1 => o1) (!pairsRef)
+                val used = Array.array (mOdd, false)
+                fun pick ([], acc) = acc
+                  | pick ((a, b, _) :: rest, acc) =
+                      if Array.sub (used, a) orelse Array.sub (used, b) then pick (rest, acc)
+                      else
+                        (Array.update (used, a, true);
+                         Array.update (used, b, true);
+                         pick (rest, (Vector.sub (oddVec, a), Vector.sub (oddVec, b)) :: acc))
+              in
+                pick (sorted, [])
+              end
+
+          (* Step 4: Eulerian tour on MST + matching multigraph, then shortcut *)
+          val eulerCsr = GraphCsr.fromEdgesUnweighted {
+            direction = GraphCsr.Undirected,
+            nodeCount = n,
+            edges = (!mstEdgesRef) @ matchEdges
+          }
+          val eulerNodes =
+            case GraphPath.eulerianTour (GraphCsr.fullView eulerCsr) of
+              SOME {nodes, ...} => nodes
+            | NONE =>
+                GraphError.fail (GraphError.InvalidArgument,
+                  "christofides internal Eulerian multigraph construction failed")
+          val seen = Array.array (n, false)
+          val tour =
+            let
+              fun shortcut ([], acc) = List.rev acc
+                | shortcut (u :: us, acc) =
+                    if Array.sub (seen, u) then shortcut (us, acc)
+                    else (Array.update (seen, u, true); shortcut (us, u :: acc))
+            in shortcut (eulerNodes, []) end
+          val tourVec = Vector.fromList tour
+          val totalCost =
+            let
+              fun sumC (i, acc) =
+                if i >= n then acc
+                else
+                  let
+                    val u = Vector.sub (tourVec, i)
+                    val v = Vector.sub (tourVec, (i + 1) mod n)
+                    val d = checkNonNegDist (dist (u, v))
+                  in
+                    sumC (i + 1, acc + d)
+                  end
+            in sumC (0, 0.0) end
+        in
+          {tour = tour, cost = totalCost}
+        end
+    end
+
+  (* ---- 7. Held-Karp Lagrangian 1-Tree Lower Bound ---- *)
+
+  fun oneTreeLowerBound (lim : GraphLimits.limits)
+                        {maxIter : int}
+                        (nodeCount : int, dist : int * int -> real) : one_tree_result =
+    let
+      val () = GraphLimits.checkNodes (lim, nodeCount)
+      val () =
+        if maxIter < 0 then
+          GraphError.fail (GraphError.InvalidArgument,
+            "oneTreeLowerBound maxIter must be non-negative")
+        else ()
+      val pairCountZ =
+        if nodeCount <= 1 then IntInf.fromInt 0
+        else IntInf.div (IntInf.* (IntInf.fromInt nodeCount, IntInf.fromInt (nodeCount - 1)), IntInf.fromInt 2)
+      val () =
+        if IntInf.> (pairCountZ, IntInf.fromInt (#maxEdges lim)) then
+          GraphError.fail (GraphError.LimitExceeded,
+            "oneTreeLowerBound complete-graph pair count exceeds maxEdges")
+        else ()
+
+      fun checkFinite (d : real) : real =
+        if not (Real.isFinite d) then
+          GraphError.fail (GraphError.InvalidArgument,
+            "oneTreeLowerBound requires finite distances")
+        else d
+    in
+      if nodeCount = 0 then
+        {lowerBound = 0.0, potentials = Vector.fromList [], iterations = 0}
+      else if nodeCount = 1 then
+        {lowerBound = 0.0, potentials = Vector.fromList [0.0], iterations = 0}
+      else if nodeCount = 2 then
+        let
+          val d01 = checkFinite (dist (0, 1))
+          val d10 = checkFinite (dist (1, 0))
+        in
+          {lowerBound = d01 + d10, potentials = Vector.fromList [0.0, 0.0], iterations = 0}
+        end
+      else
+        let
+          val n = nodeCount
+          val cMat = Array.array (n * n, 0.0)
+          val () =
+            let
+              fun fillI i =
+                if i >= n then ()
+                else
+                  let
+                    fun fillJ j =
+                      if j >= n then ()
+                      else
+                        let
+                          val d1 = checkFinite (dist (i, j))
+                          val d2 = checkFinite (dist (j, i))
+                          val dSym = 0.5 * (d1 + d2)
+                        in
+                          Array.update (cMat, i * n + j, dSym);
+                          Array.update (cMat, j * n + i, dSym);
+                          fillJ (j + 1)
+                        end
+                  in
+                    fillJ (i + 1);
+                    fillI (i + 1)
+                  end
+            in fillI 0 end
+
+          (* Compute an upper bound via multi-start nearest neighbor tour *)
+          fun nnTourCost (startU : int) : real =
+            let
+              val vis = Array.array (n, false)
+              val () = Array.update (vis, startU, true)
+              fun step (cur, rem, acc) =
+                if rem = 0 then acc + Array.sub (cMat, cur * n + startU)
+                else
+                  let
+                    val rowC = cur * n
+                    fun findNxt (v, bestV, bestD) =
+                      if v >= n then (bestV, bestD)
+                      else if not (Array.sub (vis, v)) then
+                        let val d = Array.sub (cMat, rowC + v)
+                        in
+                          if bestV < 0 orelse d < bestD then findNxt (v + 1, v, d)
+                          else findNxt (v + 1, bestV, bestD)
+                        end
+                      else findNxt (v + 1, bestV, bestD)
+                    val (nxt, nd) = findNxt (0, ~1, Real.posInf)
+                  in
+                    Array.update (vis, nxt, true);
+                    step (nxt, rem - 1, acc + nd)
+                  end
+            in
+              step (startU, n - 1, 0.0)
+            end
+
+          val ub =
+            let
+              val tries = Int.min (n, 8)
+              fun bestNn (i, best) =
+                if i >= tries then best
+                else bestNn (i + 1, Real.min (best, nnTourCost i))
+            in bestNn (1, nnTourCost 0) end
+
+          val inTree = Array.array (n, false)
+          val key = Array.array (n, Real.posInf)
+          val parent = Array.array (n, ~1)
+          val deg = Array.array (n, 0)
+
+          fun evalOneTree (pi : real array) : real * int =
+            let
+              fun clear i =
+                if i >= n then ()
+                else
+                  (Array.update (inTree, i, false);
+                   Array.update (key, i, Real.posInf);
+                   Array.update (parent, i, ~1);
+                   Array.update (deg, i, 0);
+                   clear (i + 1))
+              val () = clear 0
+              val () = Array.update (key, 1, 0.0)
+              val rawCost = ref 0.0
+
+              (* Prim MST on vertices 1 .. n - 1 under w_pi(i, j) = c(i, j) + pi[i] + pi[j] *)
+              fun primStep step =
+                if step >= n - 1 then ()
+                else
+                  let
+                    fun findMin (v, bestV, bestK) =
+                      if v >= n then bestV
+                      else if not (Array.sub (inTree, v))
+                              andalso (bestV < 0 orelse Array.sub (key, v) < bestK) then
+                        findMin (v + 1, v, Array.sub (key, v))
+                      else findMin (v + 1, bestV, bestK)
+                    val u = findMin (1, ~1, Real.posInf)
+                    val () = Array.update (inTree, u, true)
+                    val pu = Array.sub (parent, u)
+                    val () =
+                      if pu >= 1 then
+                        (rawCost := !rawCost + Array.sub (cMat, pu * n + u);
+                         Array.update (deg, pu, Array.sub (deg, pu) + 1);
+                         Array.update (deg, u, Array.sub (deg, u) + 1))
+                      else ()
+                    val rowU = u * n
+                    val piU = Array.sub (pi, u)
+                    fun relax v =
+                      if v >= n then ()
+                      else
+                        (if not (Array.sub (inTree, v)) then
+                           let val w = Array.sub (cMat, rowU + v) + piU + Array.sub (pi, v)
+                           in
+                             if w < Array.sub (key, v) then
+                               (Array.update (key, v, w);
+                                Array.update (parent, v, u))
+                             else ()
+                           end
+                         else ();
+                         relax (v + 1))
+                  in
+                    relax 1;
+                    primStep (step + 1)
+                  end
+              val () = primStep 0
+
+              (* Connect vertex 0 to its two cheapest neighbors in 1 .. n - 1 *)
+              val pi0 = Array.sub (pi, 0)
+              fun findTwo (v, u1, w1, u2, w2) =
+                if v >= n then (u1, u2)
+                else
+                  let val w = Array.sub (cMat, v) + pi0 + Array.sub (pi, v)
+                  in
+                    if u1 < 0 orelse w < w1 then findTwo (v + 1, v, w, u1, w1)
+                    else if u2 < 0 orelse w < w2 then findTwo (v + 1, u1, w1, v, w)
+                    else findTwo (v + 1, u1, w1, u2, w2)
+                  end
+              val (u1, u2) = findTwo (1, ~1, Real.posInf, ~1, Real.posInf)
+              val () =
+                (rawCost := !rawCost + Array.sub (cMat, u1) + Array.sub (cMat, u2);
+                 Array.update (deg, 0, 2);
+                 Array.update (deg, u1, Array.sub (deg, u1) + 1);
+                 Array.update (deg, u2, Array.sub (deg, u2) + 1))
+
+              fun sumPiAndNorm (v, piAcc, normAcc) =
+                if v >= n then (piAcc, normAcc)
+                else
+                  let val g = Array.sub (deg, v) - 2
+                  in
+                    sumPiAndNorm (v + 1,
+                      piAcc + Real.fromInt g * Array.sub (pi, v),
+                      normAcc + g * g)
+                  end
+              val (piTerm, normSq) = sumPiAndNorm (0, 0.0, 0)
+            in
+              (!rawCost + piTerm, normSq)
+            end
+
+          val pi = Array.array (n, 0.0)
+          val prevDir = Array.array (n, 0.0)
+          val (initLb, initNorm) = evalOneTree pi
+          val bestLb = ref initLb
+          val bestPi = ref (Array.vector pi)
+          val itersRun = ref 0
+          val lambda = ref 2.0
+          val period = ref (Int.max (10, n))
+          val noImprove = ref 0
+
+          fun ascentLoop (iter : int, curLb : real, curNorm : int) : unit =
+            if iter > maxIter orelse curNorm = 0 orelse !lambda < 1.0e~9 then ()
+            else
+              let
+                val gap = Real.max (0.0, ub - curLb)
+                val tol = 1.0e~12 * Real.max (1.0, Real.abs ub)
+              in
+                if gap <= tol then ()
+                else
+                  let
+                    val dArr = Array.tabulate (n, fn v =>
+                      let val gv = Real.fromInt (Array.sub (deg, v) - 2)
+                      in
+                        if iter = 1 then gv
+                        else 0.7 * gv + 0.3 * Array.sub (prevDir, v)
+                      end)
+                    val dNormSq =
+                      Array.foldl (fn (x, acc) => acc + x * x) 0.0 dArr
+                  in
+                    if dNormSq <= 1.0e~20 then ()
+                    else
+                      let
+                        val step = !lambda * gap / dNormSq
+                        val sumPi = ref 0.0
+                        fun upd v =
+                          if v >= n then ()
+                          else
+                            let
+                              val dv = Array.sub (dArr, v)
+                              val np = Array.sub (pi, v) + step * dv
+                            in
+                              Array.update (pi, v, np);
+                              Array.update (prevDir, v, dv);
+                              sumPi := !sumPi + np;
+                              upd (v + 1)
+                            end
+                        val () = upd 0
+                        val meanPi = !sumPi / Real.fromInt n
+                        fun recenter v =
+                          if v >= n then ()
+                          else (Array.update (pi, v, Array.sub (pi, v) - meanPi); recenter (v + 1))
+                        val () = recenter 0
+                        val () = itersRun := iter
+                        val (nextLb, nextNorm) = evalOneTree pi
+                        val impTol = 1.0e~12 * Real.max (1.0, Real.abs (!bestLb))
+                      in
+                        if nextLb > !bestLb + impTol then
+                          (bestLb := nextLb;
+                           bestPi := Array.vector pi;
+                           noImprove := 0)
+                        else
+                          (if nextLb > !bestLb then
+                             (bestLb := nextLb; bestPi := Array.vector pi)
+                           else ();
+                           noImprove := !noImprove + 1;
+                           if !noImprove >= !period then
+                             (lambda := !lambda * 0.5;
+                              noImprove := 0;
+                              period := Int.max (5, !period div 2))
+                           else ());
+                        ascentLoop (iter + 1, nextLb, nextNorm)
+                      end
+                  end
+              end
+
+          val () = ascentLoop (1, initLb, initNorm)
+        in
+          {
+            lowerBound = !bestLb,
+            potentials = !bestPi,
+            iterations = !itersRun
+          }
+        end
+    end
+
+  (* ---- 8. Exact Minimum Vertex Cover (Kernelization + Clique-Cover LB + B&B) ---- *)
+
+  datatype mvc_frame =
+      MvcFrame of {
+        alive : IntSet.set,
+        curCover : int list,
+        curSize : int
+      }
+
+  fun exactMinVertexCover (lim : GraphLimits.limits) (vw : GraphCsr.view) : vertex_cover_result =
+    let
+      val () = GraphLimits.validate lim
+      val eb = #exactBudget lim
+      val maxNodes = #maxNodes eb
+      val maxSteps = #maxSteps eb
+      val m = GraphCsr.viewEdgeCount vw
+
+      (* Any vertex with a visible self-loop MUST belong to every vertex cover *)
+      val forcedOrig =
+        let
+          fun scanLoops (e, acc) =
+            if e >= m then acc
+            else if GraphCsr.viewHasEdge (vw, e) then
+              let val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
+              in
+                if u = v then scanLoops (e + 1, IntSet.add (acc, u))
+                else scanLoops (e + 1, acc)
+              end
+            else scanLoops (e + 1, acc)
+        in scanLoops (0, IntSet.empty) end
+
+      val remVw =
+        if IntSet.isEmpty forcedOrig then vw
+        else GraphCsr.filterNodes (fn u => not (IntSet.member (forcedOrig, u))) vw
+      val g = extractSimpleUndir remVw
+      val k = #k g
+    in
+      if k = 0 orelse null (#edgePairs g) then
+        let val forcedList = IntSet.toList forcedOrig
+        in {size = length forcedList, nodes = forcedList} end
+      else
+        let
+          val adjSets = #adjSets g
+
+          (* Initial upper bound 1: greedy high-degree vertex cover *)
+          val greedyCover =
+            let
+              fun loop (alive, acc) =
+                let
+                  val (bestU, bestD) =
+                    IntSet.foldl (fn (u, (bu, bd)) =>
+                      let val d = IntSet.size (IntSet.intersection (Vector.sub (adjSets, u), alive))
+                      in if d > bd then (u, d) else (bu, bd) end) (~1, 0) alive
+                in
+                  if bestD = 0 then acc
+                  else loop (IntSet.remove (alive, bestU), bestU :: acc)
+                end
+            in
+              loop (IntSet.fromList (List.tabulate (k, fn i => i)), [])
+            end
+
+          (* Initial upper bound 2: maximal matching 2-approx cover *)
+          val matchCover =
+            let
+              val used = Array.array (k, false)
+              val acc = ref []
+              val () = List.app (fn (u, v) =>
+                if not (Array.sub (used, u)) andalso not (Array.sub (used, v)) then
+                  (Array.update (used, u, true);
+                   Array.update (used, v, true);
+                   acc := u :: v :: !acc)
+                else ()) (#edgePairs g)
+            in !acc end
+
+          val initCover =
+            if length matchCover < length greedyCover then matchCover else greedyCover
+          val bestSize = ref (length initCover)
+          val bestCover = ref initCover
+
+          val nodesVisited = ref 0
+          val steps = ref 0
+
+          fun tickStep () =
+            (steps := !steps + 1;
+             if !steps > maxSteps then
+               GraphError.fail (GraphError.BudgetExceeded,
+                 "exactMinVertexCover exceeded maxSteps " ^ Int.toString maxSteps)
+             else ())
+
+          fun tickNode () =
+            (nodesVisited := !nodesVisited + 1;
+             if !nodesVisited > maxNodes then
+               GraphError.fail (GraphError.BudgetExceeded,
+                 "exactMinVertexCover exceeded maxNodes " ^ Int.toString maxNodes)
+             else ())
+
+          (* Greedy clique-partition lower bound: |alive| - numCliques <= MVC(alive) *)
+          fun cliquePartitionLb (alive : IntSet.set, degList : (int * int) list) : int =
+            let
+              val cliques : IntSet.set DynArray.t = DynArray.new (16, IntSet.empty)
+              val () = List.app (fn (v, _) =>
+                let
+                  val nV = Vector.sub (adjSets, v)
+                  val numC = DynArray.length cliques
+                  fun findC c =
+                    if c >= numC then DynArray.push (cliques, IntSet.singleton v)
+                    else if IntSet.isSubset (DynArray.sub (cliques, c), nV) then
+                      DynArray.update (cliques, c, IntSet.add (DynArray.sub (cliques, c), v))
+                    else findC (c + 1)
+                in
+                  findC 0
+                end) degList
+            in
+              IntSet.size alive - DynArray.length cliques
+            end
+
+          (* Kernelize: deg-0 removal, deg-1 neighbor forcing, Buss high-deg rule, deg-2 triangle rule *)
+          fun kernelize (alive0 : IntSet.set, cover0 : int list, sz0 : int)
+              : (IntSet.set * int list * int) option =
+            let
+              fun pass (alive, cover, sz) =
+                if sz >= !bestSize then NONE
+                else if IntSet.isEmpty alive then SOME (alive, cover, sz)
+                else
+                  let
+                    val reduced = ref false
+                    val pruned = ref false
+                    val curAlive = ref alive
+                    val curCover = ref cover
+                    val curSz = ref sz
+
+                    val verts = IntSet.toList alive
+                    val () = List.app (fn u =>
+                      if !pruned orelse not (IntSet.member (!curAlive, u)) then ()
+                      else
+                        let
+                          val () = tickStep ()
+                          val curRem = !bestSize - 1 - !curSz
+                          val nbrs = IntSet.intersection (Vector.sub (adjSets, u), !curAlive)
+                          val d = IntSet.size nbrs
+                        in
+                          if d = 0 then
+                            (curAlive := IntSet.remove (!curAlive, u);
+                             reduced := true)
+                          else if d = 1 then
+                            let val v = valOf (IntSet.first nbrs)
+                            in
+                              curAlive := IntSet.remove (IntSet.remove (!curAlive, u), v);
+                              curCover := v :: (!curCover);
+                              curSz := !curSz + 1;
+                              reduced := true;
+                              if !curSz >= !bestSize then pruned := true else ()
+                            end
+                          else if d > curRem then
+                            (curAlive := IntSet.remove (!curAlive, u);
+                             curCover := u :: (!curCover);
+                             curSz := !curSz + 1;
+                             reduced := true;
+                             if !curSz >= !bestSize then pruned := true else ())
+                          else if d = 2 then
+                            (case IntSet.toList nbrs of
+                               [v, w] =>
+                                 if IntSet.member (Vector.sub (adjSets, v), w) then
+                                   (curAlive := IntSet.remove (IntSet.remove (IntSet.remove (!curAlive, u), v), w);
+                                    curCover := v :: w :: (!curCover);
+                                    curSz := !curSz + 2;
+                                    reduced := true;
+                                    if !curSz >= !bestSize then pruned := true else ())
+                                 else ()
+                             | _ => ())
+                          else ()
+                        end) verts
+                  in
+                    if !pruned then NONE
+                    else if !reduced then pass (!curAlive, !curCover, !curSz)
+                    else SOME (!curAlive, !curCover, !curSz)
+                  end
+            in
+              pass (alive0, cover0, sz0)
+            end
+
+          fun search [] = ()
+            | search (MvcFrame {alive, curCover, curSize} :: rest) =
+                if curSize >= !bestSize then search rest
+                else
+                  let val () = tickNode ()
+                  in
+                    case kernelize (alive, curCover, curSize) of
+                      NONE => search rest
+                    | SOME (a1, c1, s1) =>
+                        if IntSet.isEmpty a1 then
+                          (if s1 < !bestSize then
+                             (bestSize := s1; bestCover := c1)
+                           else ();
+                           search rest)
+                        else
+                          let
+                            val degList =
+                              ListSort.sort (fn ((_, d1), (_, d2)) => Int.compare (d2, d1))
+                                (List.map (fn u =>
+                                   (u, IntSet.size (IntSet.intersection (Vector.sub (adjSets, u), a1))))
+                                   (IntSet.toList a1))
+                            val lb = cliquePartitionLb (a1, degList)
+                          in
+                            if s1 + lb >= !bestSize then search rest
+                            else
+                              let
+                                val (v, _) = hd degList
+                                val nV = IntSet.intersection (Vector.sub (adjSets, v), a1)
+                                val nVList = IntSet.toList nV
+                                val branchInc = MvcFrame {
+                                  alive = IntSet.remove (a1, v),
+                                  curCover = v :: c1,
+                                  curSize = s1 + 1
+                                }
+                                val branchExc = MvcFrame {
+                                  alive = IntSet.difference (IntSet.remove (a1, v), nV),
+                                  curCover = nVList @ c1,
+                                  curSize = s1 + length nVList
+                                }
+                              in
+                                search (branchInc :: branchExc :: rest)
+                              end
+                          end
+                  end
+
+          val initAlive = IntSet.fromList (List.tabulate (k, fn i => i))
+          val () = search [MvcFrame {alive = initAlive, curCover = [], curSize = 0}]
+
+          val origNodes =
+            let
+              val mapped = List.map (fn u => Vector.sub (#denseToOrig g, u)) (!bestCover)
+              val combined = List.foldl (fn (u, s) => IntSet.add (s, u)) forcedOrig mapped
+            in
+              IntSet.toList combined
+            end
+        in
+          {size = length origNodes, nodes = origNodes}
+        end
     end
 end

@@ -1,0 +1,9 @@
+(* Shallow vendor-isolated Google OR-Tools v10.0 FlatZinc 2.0 compatibility
+   facade (`lib/compat/ortools/flatzinc`), strictly isolated from all other
+   `compat/*` libraries (docs/plans/math/or-tools/cpsat-globals.md). *)
+requires math/cpsat math/cpsat/io end
+exports (signature ORTOOLS_FLATZINC, structure OrToolsFlatZinc)
+annotate "demand" in
+  ortools_flatzinc_sig.sml
+  ortools_flatzinc.sml
+end

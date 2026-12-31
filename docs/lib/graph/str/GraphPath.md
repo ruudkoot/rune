@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GRAPH_PATH`](../sig/GRAPH_PATH.md) |
 | Status | required |
-| Members | 34 |
+| Members | 41 |
 | Tests | not listed |
 | Source | [lib/graph/graph\_path.sml](../../../../lib/graph/graph_path.sml) |
 
@@ -40,6 +40,10 @@ What each means is on [`GRAPH_PATH`](../sig/GRAPH_PATH.md); the types are this s
 | val | [`bellmanFord`](../sig/GRAPH_PATH.md#val-bellmanford) | `GraphCsr.view * int -> neg_cycle_result` |
 | val | [`bfs01`](../sig/GRAPH_PATH.md#val-bfs01) | `GraphCsr.view * int -> sssp_result` |
 | val | [`bfsSssp`](../sig/GRAPH_PATH.md#val-bfssssp) | `GraphCsr.view * int -> sssp_result` |
+| val | [`bidirDijkstra`](../sig/GRAPH_PATH.md#val-bidirdijkstra) | `GraphCsr.view * int * int -> path option` |
+| val | [`boundedDijkstra`](../sig/GRAPH_PATH.md#val-boundeddijkstra) | `GraphCsr.view * int * real -> sssp_result` |
+| val | [`dagConnectivity`](../sig/GRAPH_PATH.md#val-dagconnectivity) | `GraphCsr.view -> {reachable : int * int -> bool, reachableCount : int -> int}` |
+| val | [`dagConstrainedShortestPath`](../sig/GRAPH_PATH.md#val-dagconstrainedshortestpath) | `{graph : GraphCsr.view, maxResource : real, resourceCost : real vector, sink : int, source : int} -> path option` |
 | val | [`dagLongestPaths`](../sig/GRAPH_PATH.md#val-daglongestpaths) | `GraphCsr.view * int -> sssp_result` |
 | val | [`dagShortestPaths`](../sig/GRAPH_PATH.md#val-dagshortestpaths) | `GraphCsr.view * int -> sssp_result` |
 | val | [`dial`](../sig/GRAPH_PATH.md#val-dial) | `int -> GraphCsr.view * int -> sssp_result` |
@@ -48,6 +52,8 @@ What each means is on [`GRAPH_PATH`](../sig/GRAPH_PATH.md); the types are this s
 | val | [`dijkstraPath`](../sig/GRAPH_PATH.md#val-dijkstrapath) | `GraphCsr.view * int * int -> path option` |
 | val | [`eccentricity`](../sig/GRAPH_PATH.md#val-eccentricity) | `GraphCsr.view * int -> real` |
 | val | [`edmondsArborescence`](../sig/GRAPH_PATH.md#val-edmondsarborescence) | `GraphCsr.view * int -> arborescence_result option` |
+| val | [`eulerianPath`](../sig/GRAPH_PATH.md#val-eulerianpath) | `GraphCsr.view -> {edges : int list, nodes : int list} option` |
+| val | [`eulerianTour`](../sig/GRAPH_PATH.md#val-euleriantour) | `GraphCsr.view -> {edges : int list, nodes : int list} option` |
 | val | [`extractApspPath`](../sig/GRAPH_PATH.md#val-extractapsppath) | `apsp_result * int * int -> path option` |
 | val | [`extractPath`](../sig/GRAPH_PATH.md#val-extractpath) | `sssp_result * int -> path option` |
 | val | [`floydWarshall`](../sig/GRAPH_PATH.md#val-floydwarshall) | `GraphCsr.view -> apsp_result` |
@@ -56,6 +62,7 @@ What each means is on [`GRAPH_PATH`](../sig/GRAPH_PATH.md); the types are this s
 | val | [`mstBoruvka`](../sig/GRAPH_PATH.md#val-mstboruvka) | `GraphCsr.view -> mst_result` |
 | val | [`mstKruskal`](../sig/GRAPH_PATH.md#val-mstkruskal) | `GraphCsr.view -> mst_result` |
 | val | [`mstPrim`](../sig/GRAPH_PATH.md#val-mstprim) | `GraphCsr.view -> mst_result` |
+| val | [`multiDijkstra`](../sig/GRAPH_PATH.md#val-multidijkstra) | `GraphCsr.view * (int * real) list -> sssp_result` |
 | val | [`spfa`](../sig/GRAPH_PATH.md#val-spfa) | `GraphCsr.view * int -> neg_cycle_result` |
 | val | [`steinerTree2Approx`](../sig/GRAPH_PATH.md#val-steinertree2approx) | `GraphCsr.view * int list -> steiner_result option` |
 | val | [`yenKShortest`](../sig/GRAPH_PATH.md#val-yenkshortest) | `GraphCsr.view * int * int * int -> path list` |

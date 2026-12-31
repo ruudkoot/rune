@@ -68,6 +68,17 @@ static const char *running = "", *backend, *self;
 static IoHub *hub;
 static Io *io;
 
+/* io_submit, for all that follows: a record that is under way is not begun
+   again. Where a check before it has failed (a mutant's, say) it may be, and
+   then the queue of a ring goes round in a circle: 256 requests a call for the
+   ten seconds that a test waits, each with memory of the kernel's, which no
+   limit of the process counts, until the machine has none left */
+static int begins(Io *c, IoOp *op, int line) {
+    if (op->state != 0) { FAIL("%s: a record that is under way is begun again, at line %d", running, line); exit(1); }
+    return io_submit(c, op);
+}
+#define io_submit(c, op) begins(c, op, __LINE__)
+
 /* a context, once the system gives one: the memory of a ring that is gone
    counts against its user's limit for a while yet */
 static Io *context(IoHub *h) {
@@ -2579,6 +2590,40 @@ static void looked_for(void) {
 #else
 static void looked_for(void) { }
 #endif
+/* One that has looked in another's context, and has only its own work to do
+   since, keeps nothing from that one: what comes there wakes it (a port of
+   Windows counts who looked at it last among the threads that it lets run) */
+typedef struct { Io *mine; int looked, woken; } Rested;   /* atomic, all */
+static void is_looked_for(SysThread *self, void *arg) {
+    Rested *r = arg;
+    (void)self;
+    Io *mine = context(hub);
+    (void)io_wait(mine, 0);
+    __atomic_store_n(&r->mine, mine, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&r->looked, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+    while (!(io_wait(mine, TIME_NEVER) & IO_WOKEN)) { }
+    __atomic_store_n(&r->woken, 1, __ATOMIC_SEQ_CST);
+}
+/* until a time has passed, or something is so, and without a wait */
+static void computes(int64_t ns, const int *until) {
+    int64_t end = sys_clock_ns() + ns;
+    while (sys_clock_ns() < end && !(until && __atomic_load_n(until, __ATOMIC_SEQ_CST))) { }
+}
+static void looked_and_busy(void) {
+    Rested r = { NULL, 0, 0 };
+    if (!flies()) return;
+    SysThread *t = sys_thread_start(is_looked_for, &r, 1 << 17);
+    if (!t) return;
+    while (!__atomic_load_n(&r.mine, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+    (void)io_look_for(r.mine);
+    __atomic_store_n(&r.looked, 1, __ATOMIC_SEQ_CST);
+    computes(200 * MS, NULL);   /* (by when the owner waits, which what comes sooner would not show) */
+    io_wake(r.mine, NULL);
+    computes(5000 * MS, &r.woken);
+    CHECK("the owner is woken while who looked for it computes", __atomic_load_n(&r.woken, __ATOMIC_SEQ_CST));
+    sys_thread_join(t);
+    io_free(r.mine);
+}
 #if UNIX
 static Io *signalled;
 static volatile sig_atomic_t signals;
@@ -3594,7 +3639,7 @@ static const Test tests[] = {
     { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "no-threads", no_threads }, { "commands", commands }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes }, { "many-asks", many_asks },
-    { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },
+    { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "looked-and-busy", looked_and_busy }, { "signals", signals_wake }, { "hundred", hundred },
     { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "listeners", listeners }, { "two-senders", two_senders },
     { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "one-end", one_end }, { "ends", ends },
     { "short-lived", short_lived },

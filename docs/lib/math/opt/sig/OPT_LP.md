@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/math/opt/opt\_lp\_sig.sml](../../../../../lib/math/opt/opt_lp_sig.sml) |
 
@@ -19,17 +19,23 @@ structure OptLp :> OPT_LP
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`OptLp`](../str/OptLp.md) | Sparse and dense linear programming (LP) solver: presolve and exact primal/dual postsolve, Ruiz equilibration, dual revised simplex with steepest-edge pricing, Harris two-pass bound-flipping ratio test, and Forrest-Tomlin eta updates over `SparseLu`, Mehrotra predictor-corrector primal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors and optional crossover, plus exact objective and RHS sensitivity ranging. | [lib/math/opt/opt\_lp.sml](../../../../../lib/math/opt/opt_lp.sml) |
+| [`OptLp`](../str/OptLp.md) | Sparse and dense linear programming (LP) solver: expanded Glop-style presolve and exact primal/dual postsolve, Ruiz equilibration, dual and primal revised simplex with steepest-edge pricing, Harris two-pass bound-flipping ratio tests, and adaptive sparse LU eta updates over `SparseLu`, Glop working-set sifting, Mehrotra predictor-corrector primal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors and optional crossover, warm-start basis reuse, bipartite LP block decomposition, and exact objective and RHS sensitivity ranging. | [lib/math/opt/opt\_lp.sml](../../../../../lib/math/opt/opt_lp.sml) |
 
-Sparse and dense linear programming (LP) solver featuring presolve and
-exact primal/dual postsolve, Ruiz equilibration, dual revised simplex with
-steepest-edge pricing, Harris two-pass bound-flipping ratio test, and
-Forrest-Tomlin eta updates over [`SparseLu`](../../../sparse/str/SparseLu.md), Mehrotra predictor-corrector
-primal-dual sparse IPM over [`SparseLdlt`](../../../sparse/str/SparseLdlt.md) with Gondzio centrality correctors
-and optional crossover, plus exact objective and RHS sensitivity ranging.
+Sparse and dense linear programming (LP) solver with presolve, equilibration,
+primal/dual simplex, sifting, sparse IPM, warm-start, and block decomposition.
 
-**Equivalents** NAG Mark 31.1 `E04` (`e04mt` sparse LP IPM, `e04mf` LP
-simplex); SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.
+Features expanded Glop-style presolve and exact primal/dual postsolve, Ruiz
+equilibration, dual and primal revised simplex with steepest-edge pricing,
+Harris two-pass bound-flipping ratio tests, and adaptive sparse LU eta
+updates over [`SparseLu`](../../../sparse/str/SparseLu.md), Glop column-generation sifting for wide LPs,
+Mehrotra predictor-corrector primal-dual sparse IPM over [`SparseLdlt`](../../../sparse/str/SparseLdlt.md) with
+Gondzio centrality correctors and optional crossover, warm-started basis
+reuse, bipartite connected-component LP block decomposition, and exact
+objective and RHS sensitivity ranging.
+
+**Equivalents** Google OR-Tools `Glop` (`revised_simplex`, `sifting`,
+`preprocessor`, `LPDecomposer`); NAG Mark 31.1 `E04` (`e04mt`, `e04mf`);
+SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.
 
 ## Interface
 
@@ -51,6 +57,8 @@ sig
     | <a href="#con-maximize">Maximize</a>
   datatype <a href="#type-method">method</a> =
       <a href="#con-dualsimplex">DualSimplex</a>
+    | <a href="#con-primalsimplex">PrimalSimplex</a>
+    | <a href="#con-sifting">Sifting</a>
     | <a href="#con-ipm">Ipm</a>
     | <a href="#con-auto">Auto</a>
   datatype <a href="#type-basis_status">basis_status</a> =
@@ -80,6 +88,10 @@ sig
     <a href="#fld-options.maxiter">maxIter</a> : int,
     <a href="#fld-options.refactorfreq">refactorFreq</a> : int,
     <a href="#fld-options.limits">limits</a> : OptLimits.t
+  }
+  type <a href="#type-warm_basis">warm_basis</a> = {
+    <a href="#fld-warm_basis.colstatus">colStatus</a> : basis_status vector,
+    <a href="#fld-warm_basis.rowstatus">rowStatus</a> : basis_status vector
   }
   type <a href="#type-ranging">ranging</a> = {
     <a href="#fld-ranging.objlower">objLower</a> : RealVector.vector,
@@ -118,6 +130,9 @@ sig
     <a href="#fld-solvedense.colupper">colUpper</a> : RealVector.vector
   } -&gt; solution
   val <a href="#val-sensitivity">sensitivity</a> : problem * solution -&gt; ranging
+  val <a href="#val-solvewarmstart">solveWarmStart</a> : options -&gt; warm_basis option -&gt; problem -&gt; solution
+  val <a href="#val-decompose">decompose</a> : problem -&gt; {<a href="#fld-decompose.blocks">blocks</a> : (int vector * int vector * problem) list}
+  val <a href="#val-solvedecomposed">solveDecomposed</a> : options -&gt; problem -&gt; solution
 end
 </pre>
 
@@ -170,6 +185,8 @@ Optimization direction for linear, quadratic, conic, and nonlinear objectives.
 ```sml
 datatype method =
     DualSimplex
+  | PrimalSimplex
+  | Sifting
   | Ipm
   | Auto
 ```
@@ -179,8 +196,10 @@ LP solver algorithm selector.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-dualsimplex"></a>`DualSimplex` |  | Dual revised simplex with steepest-edge pricing and sparse LU eta updates. |
+| <a name="con-primalsimplex"></a>`PrimalSimplex` |  | Primal revised simplex with elastic Phase-I, steepest-edge pricing, and Harris ratio test. |
+| <a name="con-sifting"></a>`Sifting` |  | Glop column-generation working-set sifting over dual simplex for wide LPs (`n >> m`). |
 | <a name="con-ipm"></a>`Ipm` |  | Mehrotra predictor-corrector primal-dual IPM with Gondzio correctors. |
-| <a name="con-auto"></a>`Auto` |  | Automatically selects [`DualSimplex`](#con-dualsimplex) or [`Ipm`](#con-ipm) based on size and density. |
+| <a name="con-auto"></a>`Auto` |  | Automatically selects [`DualSimplex`](#con-dualsimplex), [`Sifting`](#con-sifting), or [`Ipm`](#con-ipm) based on problem shape. |
 
 ### <a name="type-basis_status"></a>`basis_status`
 
@@ -252,7 +271,7 @@ Configuration options for LP presolve, equilibration, solver method, tolerances,
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-options.method"></a>`method` | `method` | Solver engine ([`DualSimplex`](#con-dualsimplex), [`Ipm`](#con-ipm), or [`Auto`](#con-auto)). |
+| <a name="fld-options.method"></a>`method` | `method` | Solver engine ([`DualSimplex`](#con-dualsimplex), [`PrimalSimplex`](#con-primalsimplex), [`Sifting`](#con-sifting), [`Ipm`](#con-ipm), or [`Auto`](#con-auto)). |
 | <a name="fld-options.presolve"></a>`presolve` | `bool` | Enable presolve reductions and exact primal/dual postsolve. |
 | <a name="fld-options.scale"></a>`scale` | `bool` | Enable Ruiz row/column equilibration prior to solving. |
 | <a name="fld-options.crossover"></a>`crossover` | `bool` | Polish an IPM solution to a basic vertex solution via dual simplex. |
@@ -260,8 +279,24 @@ Configuration options for LP presolve, equilibration, solver method, tolerances,
 | <a name="fld-options.tolopt"></a>`tolOpt` | `real` | Dual feasibility / optimality tolerance (`> 0.0`). |
 | <a name="fld-options.tolgap"></a>`tolGap` | `real` | Relative primal-dual gap tolerance for IPM (`> 0.0`). |
 | <a name="fld-options.maxiter"></a>`maxIter` | `int` | Maximum simplex pivots or IPM iterations (`> 0`). |
-| <a name="fld-options.refactorfreq"></a>`refactorFreq` | `int` | Basis refactorization period in dual revised simplex (`> 0`). |
+| <a name="fld-options.refactorfreq"></a>`refactorFreq` | `int` | Basis refactorization period in revised simplex (`> 0`). |
 | <a name="fld-options.limits"></a>`limits` | `OptLimits.t` | Pre-allocation dimension, nonzero, and iteration limits. |
+
+### <a name="type-warm_basis"></a>`warm_basis`
+
+```sml
+type warm_basis = {
+  colStatus : basis_status vector,
+  rowStatus : basis_status vector
+}
+```
+
+Prior variable and constraint slack basis statuses for warm-started simplex solves.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-warm_basis.colstatus"></a>`colStatus` | `basis_status vector` | Prior basis status for each structural variable (`0..n-1`). |
+| <a name="fld-warm_basis.rowstatus"></a>`rowStatus` | `basis_status vector` | Prior basis status for each constraint slack (`0..m-1`). |
 
 ### <a name="type-ranging"></a>`ranging`
 
@@ -398,6 +433,56 @@ val sensitivity : problem * solution -> ranging
 `sensitivity (prob, sol)` computes exact allowable objective and RHS ranges around optimal basic `sol`.
 
 **Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`InvalidModel`, `ShapeMismatch`, or `SingularKkt`) if `sol` is not optimal or lacks a valid basis.
+
+### <a name="val-solvewarmstart"></a>`solveWarmStart`
+
+```sml
+val solveWarmStart : options -> warm_basis option -> problem -> solution
+```
+
+`solveWarmStart opts basisOpt prob` solves `prob` reusing prior basis `basisOpt` when compatible.
+
+Falls back smoothly to a fresh crash basis if `basisOpt` is `NONE`, has
+mismatched dimensions, or induces a rank-deficient basis matrix.
+
+**Equivalents** Google OR-Tools `Glop` incremental simplex warm-start.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).
+
+### <a name="val-decompose"></a>`decompose`
+
+```sml
+val decompose : problem -> {blocks : (int vector * int vector * problem) list}
+```
+
+`decompose prob` partitions `prob` into independent variable-constraint connected blocks.
+
+Uses bipartite union-find over the sparsity pattern of `a`, returning
+`(colIndices, rowIndices, subProblem)` for each connected component.
+
+**Equivalents** Google OR-Tools `LPDecomposer`.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-decompose.blocks"></a>`blocks` | `(int vector * int vector * problem) list` |  |
+
+### <a name="val-solvedecomposed"></a>`solveDecomposed`
+
+```sml
+val solveDecomposed : options -> problem -> solution
+```
+
+`solveDecomposed opts prob` decomposes `prob` into independent blocks and stitches their solutions.
+
+Solves each block independently via [`solve`](#val-solve), combining primal/dual vectors,
+basis statuses, and objective values, or propagating [`Infeasible`](#con-infeasible) /
+[`Unbounded`](#con-unbounded) certificates.
+
+**Equivalents** Google OR-Tools `LPDecomposer` independent block solve.
+
+**Raises** [`OptError.Error`](../sig/OPT_ERROR.md#exn-error) (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).
 
 ## See also
 

@@ -1,7 +1,14 @@
-(* Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for
-   maximum clique, chromatic coloring, traveling salesman, and minimum FAS.
+(* Budget-guarded exact and metric-approximation combinatorial graph solvers.
 
-   Area: Mathematics *)
+   Covers maximum clique, chromatic coloring, exact and Christofides TSP,
+   Held-Karp 1-tree lower bound, open Hamiltonian path, exact minimum vertex
+   cover, and minimum feedback arc set.
+
+   Area: Mathematics
+
+   Equivalents: Google OR-Tools v10.0 `ortools/graph/cliques.h`,
+   `christofides.h`, `one_tree_lower_bound.h`, `hamiltonian_path.h`,
+   `minimum_vertex_cover.h`; `NetworkX`. *)
 signature GRAPH_EXACT =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)
@@ -26,7 +33,27 @@ sig
   type tsp_result = {
     tour : node_id list,   (* Ordered Hamiltonian cycle of active vertices. *)
     edges : edge_id list,  (* Edge identifiers connecting consecutive tour vertices and closing the cycle. *)
-    cost : real            (* Total weight of the optimal tour. *)
+    cost : real            (* Total weight of the tour. *)
+  }
+
+  (* Result of exact open Hamiltonian path (`exactHamiltonianPath`). *)
+  type ham_path_result = {
+    path : node_id list,   (* Ordered simple path visiting every active vertex once. *)
+    edges : edge_id list,  (* Edge identifiers connecting consecutive vertices in `path`. *)
+    cost : real            (* Total weight of `edges`. *)
+  }
+
+  (* Result of exact minimum vertex cover (`exactMinVertexCover`). *)
+  type vertex_cover_result = {
+    size : int,            (* Minimum cardinality of a vertex cover covering all active edges. *)
+    nodes : node_id list   (* Sorted vertex identifiers in the minimum cover. *)
+  }
+
+  (* Result of Held-Karp Lagrangian 1-tree lower bound (`oneTreeLowerBound`). *)
+  type one_tree_result = {
+    lowerBound : real,         (* Proven lower bound on any symmetric TSP tour cost. *)
+    potentials : real vector,  (* Subgradient node potentials `pi` achieving `lowerBound`. *)
+    iterations : int           (* Subgradient ascent iterations executed. *)
   }
 
   (* Result of exact minimum feedback arc set (`exactMinFas`). *)
@@ -36,33 +63,56 @@ sig
     removedWeight : real          (* Total weight of `removedEdges`. *)
   }
 
-  (* `maxClique lim vw` finds a maximum-cardinality clique using Tomita MCQ/MCS branch-and-bound.
+  (* `maxClique lim vw` finds a maximum-cardinality clique via Tomita MCQ/MCS branch-and-bound.
 
-     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.
-
-     Example: `let val k4 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]}) in #size (maxClique GraphLimits.defaultLimits k4) = 4 end` *)
+     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits. *)
   val maxClique : GraphLimits.limits -> GraphCsr.view -> clique_result
 
-  (* `exactColoring lim vw` computes an optimal vertex coloring using DSATUR branch-and-bound and `FdSolver`.
+  (* `exactColoring lim vw` computes an optimal vertex coloring via DSATUR B&B and `FdSolver`.
 
-     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.
-
-     Example: `let val c5 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 5, edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]}) in #numColors (exactColoring GraphLimits.defaultLimits c5) = 3 end` *)
+     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits. *)
   val exactColoring : GraphLimits.limits -> GraphCsr.view -> coloring_result
 
-  (* `exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour-cut ILP.
+  (* `exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour ILP.
 
-     Returns `NONE` if no Hamiltonian cycle exists across the active vertices.
-
-     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on non-finite weights.
-
-     Example: `let val g = GraphCsr.fullView (GraphCsr.fromEdges {direction = GraphCsr.Undirected, nodeCount = 4, edges = [{src = 0, dst = 1, weight = 1.0, directed = false}, {src = 1, dst = 2, weight = 1.0, directed = false}, {src = 2, dst = 3, weight = 1.0, directed = false}, {src = 3, dst = 0, weight = 1.0, directed = false}, {src = 0, dst = 2, weight = 10.0, directed = false}]}) in case exactTsp GraphLimits.defaultLimits g of SOME r => Real.== (#cost r, 4.0) | NONE => false end` *)
+     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on non-finite weights. *)
   val exactTsp : GraphLimits.limits -> GraphCsr.view -> tsp_result option
 
-  (* `exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP over `FloatSimplex`.
+  (* `exactHamiltonianPath lim (vw, startOpt, endOpt)` finds an exact open Hamiltonian path.
 
-     Raises: `GraphError.GraphError` if `vw` has undirected edges, negative/non-finite weights, or exceeds `#exactBudget lim`.
+     Equivalents: OR-Tools `HamiltonianPathSolver`.
 
-     Example: `let val g = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (1, 2), (2, 0)]}) in length (#removedEdges (exactMinFas GraphLimits.defaultLimits g)) = 1 end` *)
+     Raises: `GraphError.GraphError` on invalid endpoints, non-finite weights, or exceeded `#exactBudget lim`. *)
+  val exactHamiltonianPath : GraphLimits.limits -> GraphCsr.view * node_id option * node_id option -> ham_path_result option
+
+  (* `christofides lim {useMinMatching} (nodeCount, dist)` computes a metric TSP tour.
+
+     Guarantees a 3/2 approximation on symmetric metric distances when `useMinMatching = true`.
+
+     Equivalents: OR-Tools `ChristofidesPathSolver`.
+
+     Raises: `GraphError.GraphError` on invalid dimensions, negative/non-finite distances, or exceeded `lim`. *)
+  val christofides : GraphLimits.limits -> {useMinMatching : bool} -> int * (int * int -> real) -> {
+    tour : node_id list,
+    cost : real
+  }
+
+  (* `oneTreeLowerBound lim {maxIter} (nodeCount, dist)` computes the Held-Karp TSP lower bound.
+
+     Equivalents: OR-Tools `ComputeOneTreeLowerBound`.
+
+     Raises: `GraphError.GraphError` on invalid dimensions, non-finite distances, or exceeded `lim`. *)
+  val oneTreeLowerBound : GraphLimits.limits -> {maxIter : int} -> int * (int * int -> real) -> one_tree_result
+
+  (* `exactMinVertexCover lim vw` finds a minimum-cardinality vertex cover via kernelization and B&B.
+
+     Equivalents: OR-Tools `MinimumVertexCover`.
+
+     Raises: `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits. *)
+  val exactMinVertexCover : GraphLimits.limits -> GraphCsr.view -> vertex_cover_result
+
+  (* `exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP.
+
+     Raises: `GraphError.GraphError` if `vw` has undirected edges, negative/non-finite weights, or exceeds `#exactBudget lim`. *)
   val exactMinFas : GraphLimits.limits -> GraphCsr.view -> fas_result
 end

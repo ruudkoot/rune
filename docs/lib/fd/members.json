@@ -1,7 +1,83 @@
 {
  "signatures": {
+  "AFFINE_RELATION": {
+   "doc": "Immutable weighted union-find for exact `IntInf.int` affine equivalences.\n\nMaintains cycle-free canonical variable relations `x = coeff * y + offset`\nfor CP and CP-SAT presolve substitution.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/affine_relation.h`\n(`AffineRelation`).\n\n**See also** `FD_DOMAIN`, `FD_SOLVER`\n\n",
+   "page": "sig/AFFINE_RELATION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable set of exact affine equivalences over 0-based variable indices.\n\n",
+     "page": "sig/AFFINE_RELATION.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "relation",
+     "spec": "type relation = {\n  representative : int,\n  coeff : IntInf.int,\n  offset : IntInf.int\n}",
+     "doc": "Canonical representation of `x = coeff * representative + offset` (`coeff <> 0`).\n\n",
+     "page": "sig/AFFINE_RELATION.md#type-relation"
+    },
+    {
+     "kind": "datatype",
+     "name": "try_result",
+     "spec": "datatype try_result =\n    Added of t\n  | AlreadyImplied\n  | Conflicting",
+     "doc": "Outcome of attempting to assert `x = coeff * y + offset`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#type-try_result"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty affine relation store with zero equivalences.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "numRelations",
+     "spec": "val numRelations : t -> int",
+     "doc": "`numRelations rel` returns the number of non-trivial variable equivalences stored in `rel`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-numrelations"
+    },
+    {
+     "kind": "val",
+     "name": "tryAdd",
+     "spec": "val tryAdd : int * int * IntInf.int * IntInf.int -> t -> try_result",
+     "doc": "`tryAdd (x, y, coeff, offset) rel` asserts `x = coeff * y + offset` (`coeff <> 0`).\n\nPrefers keeping smaller or designated canonical representatives and rejects\nnon-divisible fractional merges cleanly without mutating `rel`.\n\n**Raises** `Domain` if `x < 0`, `y < 0`, or `coeff = 0`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-tryadd"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : int * t -> relation",
+     "doc": "`get (x, rel)` returns the canonical `relation` expressing `x` in terms of its root representative.\n\nVariables never added map to `{representative = x, coeff = 1, offset = 0}`.\n\n**Raises** `Domain` if `x < 0`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "classSize",
+     "spec": "val classSize : int * t -> int",
+     "doc": "`classSize (x, rel)` returns the number of variables sharing `x`'s equivalence class.\n\n**Raises** `Domain` if `x < 0`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-classsize"
+    },
+    {
+     "kind": "val",
+     "name": "ignoreFromClassSize",
+     "spec": "val ignoreFromClassSize : int * t -> t",
+     "doc": "`ignoreFromClassSize (x, rel)` excludes variable `x` from representative selection heuristics.\n\n**Raises** `Domain` if `x < 0`.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-ignorefromclasssize"
+    },
+    {
+     "kind": "val",
+     "name": "allRelations",
+     "spec": "val allRelations : t -> (int * relation) list",
+     "doc": "`allRelations rel` lists every non-root `(var, relation)` mapping in ascending `var` order.\n\n",
+     "page": "sig/AFFINE_RELATION.md#val-allrelations"
+    }
+   ]
+  },
   "FD_DOMAIN": {
-   "doc": "Finite-domain integer sets represented as canonical sorted disjoint\nnon-adjacent closed intervals over arbitrary-precision integers.\n\nA domain is a value representing a subset of the integers, possibly\nunbounded below (`NegInf`) or above (`PosInf`). Consecutive intervals\nalways have a gap of at least one integer between them, so `empty` is\nrepresented by the empty list, `universal` by `[(NegInf, PosInf)]`, and\ntwo domains are equal if and only if their interval lists agree.\n\n",
+   "doc": "Finite-domain integer sets represented as canonical sorted disjoint\nnon-adjacent closed intervals over arbitrary-precision integers.\n\nA domain is a value representing a subset of the integers, possibly\nunbounded below (`NegInf`) or above (`PosInf`). Consecutive intervals\nalways have a gap of at least one integer between them, so `empty` is\nrepresented by the empty list, `universal` by `[(NegInf, PosInf)]`, and\ntwo domains are equal if and only if their interval lists agree.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/sorted_interval_list.h`\n(`Domain`, `SortedDisjointIntervalList`); Gecode `IntSet`.\n\n",
    "page": "sig/FD_DOMAIN.md",
    "members": [
     {
@@ -83,6 +159,13 @@
     },
     {
      "kind": "val",
+     "name": "fromFlatIntervals",
+     "spec": "val fromFlatIntervals : IntInf.int list -> t",
+     "doc": "`fromFlatIntervals xs` builds a finite domain from flattened `[lo0, hi0, ...]` pairs.\n\nEmpty pairs with `lo > hi` are skipped, and overlapping or adjacent\nintervals are normalized.\n\n**Equivalents** OR-Tools `Domain::FromFlatIntervals`.\n\n**Example** `intervals (fromFlatIntervals [4, 5, 1, 3]) = [(Finite 1, Finite 5)]`\n\n**Raises** `Domain` if `length xs` is odd.\n\n",
+     "page": "sig/FD_DOMAIN.md#val-fromflatintervals"
+    },
+    {
+     "kind": "val",
      "name": "isEmpty",
      "spec": "val isEmpty : t -> bool",
      "doc": "`isEmpty d` is `true` if `d` contains no integers.\n\n**Example** `isEmpty empty = true`\n\n",
@@ -160,6 +243,13 @@
     },
     {
      "kind": "val",
+     "name": "toFlatIntervals",
+     "spec": "val toFlatIntervals : t -> IntInf.int list option",
+     "doc": "`toFlatIntervals d` returns `SOME [lo0, hi0, ...]` when `d` is bounded, else `NONE`.\n\n**Equivalents** OR-Tools `Domain::FlattenedIntervals`.\n\n**Example** `toFlatIntervals (fromList [1, 2, 5]) = SOME [1, 2, 5, 5]`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-toflatintervals"
+    },
+    {
+     "kind": "val",
      "name": "toList",
      "spec": "val toList : t -> IntInf.int list option",
      "doc": "`toList d` is `SOME xs` with all integers of `d` in ascending order, or `NONE` if unbounded.\n\nOnly call on domains with manageable finite size.\n\n**Example** `toList (interval (Finite 1, Finite 3)) = SOME [1, 2, 3]`\n\n",
@@ -230,6 +320,20 @@
     },
     {
      "kind": "val",
+     "name": "simplifyUsingDomain",
+     "spec": "val simplifyUsingDomain : t * t -> t",
+     "doc": "`simplifyUsingDomain (d, refDom)` returns the simplest superset matching `d` on `refDom`.\n\nMerges consecutive intervals of `d` across gaps containing no elements of\n`refDom`, preserving `inter (result, refDom) = inter (d, refDom)`.\n\n**Equivalents** OR-Tools `Domain::SimplifyUsingDomain`.\n\n**Example** `equal (simplifyUsingDomain (fromList [1, 2, 4], fromList [1, 4]), interval (Finite 1, Finite 4))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-simplifyusingdomain"
+    },
+    {
+     "kind": "val",
+     "name": "relaxMaxIntervals",
+     "spec": "val relaxMaxIntervals : int * t -> t",
+     "doc": "`relaxMaxIntervals (maxK, d)` merges smallest gaps so `d` uses at most `maxK` intervals.\n\n**Example** `equal (relaxMaxIntervals (1, fromList [1, 2, 5]), interval (Finite 1, Finite 5))`\n\n**Raises** `Domain` if `maxK < 1`.\n\n",
+     "page": "sig/FD_DOMAIN.md#val-relaxmaxintervals"
+    },
+    {
+     "kind": "val",
      "name": "neg",
      "spec": "val neg : t -> t",
      "doc": "`neg d` is the exact set of negated integers `~x` for `x` in `d`.\n\n**Example** `intervals (neg (interval (Finite 1, Finite 3))) = [(Finite ~3, Finite ~1)]`\n\n",
@@ -248,6 +352,20 @@
      "spec": "val scale : IntInf.int * t -> t",
      "doc": "`scale (c, d)` is a sound enclosure of `{c * x | x in d}`.\n\nExact when `c` is `0`, `1`, or `~1`, or when `d` is a singleton.\n\n**Example** `equal (scale (0, universal), singleton 0)`\n\n",
      "page": "sig/FD_DOMAIN.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "inverseMul",
+     "spec": "val inverseMul : t * IntInf.int -> t",
+     "doc": "`inverseMul (d, c)` is the exact set `{x in Z | c * x in d}` (`c <> 0`).\n\n**Equivalents** OR-Tools `Domain::InverseMultiplicationBy`.\n\n**Example** `equal (inverseMul (interval (Finite 1, Finite 7), 2), interval (Finite 1, Finite 3))`\n\n**Raises** `Domain` if `c = 0`.\n\n",
+     "page": "sig/FD_DOMAIN.md#val-inversemul"
+    },
+    {
+     "kind": "val",
+     "name": "continuousMul",
+     "spec": "val continuousMul : t * IntInf.int -> t",
+     "doc": "`continuousMul (d, c)` is the per-interval hull of `{c * x | x in d}`.\n\n**Equivalents** OR-Tools `Domain::ContinuousMultiplicationBy`.\n\n**Example** `equal (continuousMul (interval (Finite 1, Finite 3), 2), interval (Finite 2, Finite 6))`\n\n",
+     "page": "sig/FD_DOMAIN.md#val-continuousmul"
     },
     {
      "kind": "val",
@@ -308,7 +426,7 @@
    ]
   },
   "FD_SOLVER": {
-   "doc": "Finite-domain constraint satisfaction and optimization solver over\narbitrary-precision integers (`IntInf.int`).\n\n`FdSolver` maintains a trail-reversible constraint store with event-driven\npropagation. Constraints cover linear and non-linear arithmetic, general\nand specialized reification, Boolean connectives, and global constraints\n(`allDifferent`, Regin domain-consistent `allDistinct`, flow-based\n`globalCardinality`, `element`, `tuplesIn`, `cumulative`, `circuit`,\n`automaton`, and `lexChain`). `label` performs backtracking search with\nconfigurable variable selection, value ordering, and branch-and-bound\noptimization.\n\n",
+   "doc": "Finite-domain constraint satisfaction and optimization solver over\narbitrary-precision integers (`IntInf.int`).\n\n`FdSolver` maintains a trail-reversible constraint store with event-driven\npropagation. Constraints cover linear and non-linear arithmetic, general\nand specialized reification, Boolean connectives, and global constraints\n(`allDifferent`, Regin domain-consistent `allDistinct`, `allDifferentExcept0`,\nflow-based `globalCardinality`, `count`, `element`, `inverse`, `tuplesIn`,\n`tableNegated`, `cumulative`, `diffn`, `pack`, `reservoir`, `deviation`,\n`circuit`, `automaton`, and `lexChain`), together with backtracking search\n(`label`) and deterministic local search (`localSearch`).\n\n**Equivalents** Google OR-Tools v10.0 `ortools/constraint_solver`; Gecode;\nSICStus / SWI-Prolog `clpfd`.\n\n",
    "page": "sig/FD_SOLVER.md",
    "members": [
     {
@@ -600,6 +718,62 @@
     },
     {
      "kind": "val",
+     "name": "inverse",
+     "spec": "val inverse : store * var vector * var vector -> bool",
+     "doc": "`inverse (st, f, inv)` enforces 0-based bijection channeling `f[i] = j <=> inv[j] = i`.\n\nConstrains both vectors to equal length and domain `0..n - 1`, posts\ndomain-consistent `allDistinct`, and maintains bidirectional value\nchanneling.\n\n**Equivalents** OR-Tools `AddInverse`; MiniZinc `inverse`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-inverse"
+    },
+    {
+     "kind": "val",
+     "name": "tableNegated",
+     "spec": "val tableNegated : store * var list * IntInf.int list list -> bool",
+     "doc": "`tableNegated (st, vars, forbidden)` forbids every tuple listed in `forbidden` for `vars`.\n\nMaintains domain consistency via trail-reversible active-tuple support\ncounting.\n\n**Equivalents** OR-Tools `AddForbiddenAssignments` / negated `Table`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-tablenegated"
+    },
+    {
+     "kind": "val",
+     "name": "diffn",
+     "spec": "val diffn : store * {x : var, dx : var, y : var, dy : var} list -> bool",
+     "doc": "`diffn (st, rects)` constrains 2D rectangles `[x, x + dx) x [y, y + dy)` to be pairwise disjoint.\n\nEnforces `dx >= 0` and `dy >= 0`, ignores empty zero-width or zero-height\nrectangles, and performs pairwise mandatory-overlap pruning, compulsory-part\ncarving, and 2D bounding-box / slice overload checks.\n\n**Equivalents** OR-Tools `MakeNonOverlappingBoxesConstraint` (`diffn`).\n\n",
+     "page": "sig/FD_SOLVER.md#val-diffn"
+    },
+    {
+     "kind": "val",
+     "name": "pack",
+     "spec": "val pack : store * {bins : var vector, weights : IntInf.int vector, loads : var vector} -> bool",
+     "doc": "`pack (st, {bins, weights, loads})` enforces 1D bin packing across `loads` bins.\n\nConstrains every `bins[i]` to `0..numBins - 1` and every `loads[b]` to the\nsum of `weights[i]` assigned to bin `b`, with total load conservation,\nmin/max load bounds, item elimination, and bounded subset-sum pruning.\n\n**Equivalents** OR-Tools `MakePack` (`ortools/constraint_solver/pack.cc`).\n\n**Raises** `Domain` if `Vector.length weights <> Vector.length bins`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-pack"
+    },
+    {
+     "kind": "val",
+     "name": "reservoir",
+     "spec": "val reservoir : store * {minLevel : IntInf.int, maxLevel : IntInf.int,\n                         events : {time : var, change : IntInf.int, active : var option} list} -> bool",
+     "doc": "`reservoir (st, {minLevel, maxLevel, events})` maintains cumulative reservoir levels in `[minLevel, maxLevel]`.\n\nStarting from level `0`, at every time `t` the sum of `change` over all\nactive events with `time <= t` must remain in `[minLevel, maxLevel]`.\nPerforms time-indexed min/max envelope propagation on event times and\noptional activity flags.\n\n**Equivalents** OR-Tools `AddReservoirConstraint`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-reservoir"
+    },
+    {
+     "kind": "val",
+     "name": "count",
+     "spec": "val count : store * var list * IntInf.int * var -> bool",
+     "doc": "`count (st, vars, target, cnt)` constrains `cnt` to the number of variables in `vars` equal to `target`.\n\nMaintains exact mandatory and possible occurrence bounds with domain\nconsistency.\n\n**Equivalents** OR-Tools `MakeCount`; MiniZinc `count_eq`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-count"
+    },
+    {
+     "kind": "val",
+     "name": "deviation",
+     "spec": "val deviation : store * var list * var * var -> bool",
+     "doc": "`deviation (st, vars, sumVar, devVar)` enforces `sum vars = sumVar` and `sum |n * x_i - sumVar| <= devVar`.\n\nEnforces `devVar >= 0`, exact sum conservation, general interval bounds,\nand Schaus minimal-deviation / variable-bound propagation whenever\n`sumVar` is fixed.\n\n**Equivalents** OR-Tools `MakeDeviation` (`ortools/constraint_solver/deviation.cc`).\n\n",
+     "page": "sig/FD_SOLVER.md#val-deviation"
+    },
+    {
+     "kind": "val",
+     "name": "allDifferentExcept0",
+     "spec": "val allDifferentExcept0 : store * var list -> bool",
+     "doc": "`allDifferentExcept0 (st, vars)` constrains all non-zero variables in `vars` to be pairwise distinct.\n\nZero may repeat arbitrarily; uses singleton removal plus sentinel-expanded\nbipartite matching and residual SCCs for domain consistency on bounded\ndomains.\n\n**Equivalents** OR-Tools `MakeAllDifferentExcept` (value `0`); MiniZinc `alldifferent_except_0`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-alldifferentexcept0"
+    },
+    {
+     "kind": "val",
      "name": "label",
      "spec": "val label : store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}\n            -> ((var * IntInf.int) list -> bool) -> unit",
      "doc": "`label (st, {vars, sel, ord, obj}) onSolution` searches for solutions over `vars`.\n\nInvokes `onSolution` with `(var * IntInf.int)` bindings in `vars` order\nfor each solution (or each strictly improving incumbent under `Minimize`\nor `Maximize`). Search continues while `onSolution` returns `true` and\nstops when it returns `false`. Restores `st` to its entry state before\nreturning.\n\n**Raises** `Domain` if branching encounters an unbounded variable for `ord`,\nor `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
@@ -611,11 +785,19 @@
      "spec": "val labelWithBudget : budget -> store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}\n                      -> ((var * IntInf.int) list -> bool) -> unit",
      "doc": "`labelWithBudget budget (st, opts) onSolution` searches under `budget`.\n\nRestores `st` to its entry state before returning or raising\n`BudgetExceeded`.\n\n**Raises** `Domain` if `budget` has negative fields or branching encounters\nan unbounded variable for `ord`, or `BudgetExceeded` if `maxPropSteps` or\n`maxSearchNodes` is exceeded.\n\n",
      "page": "sig/FD_SOLVER.md#val-labelwithbudget"
+    },
+    {
+     "kind": "val",
+     "name": "localSearch",
+     "spec": "val localSearch : store * {vars : var list, initial : IntInf.int vector, obj : var,\n                           neighbors : IntInf.int vector -> IntInf.int vector list,\n                           maxSteps : int} -> (IntInf.int vector * IntInf.int) option",
+     "doc": "`localSearch (st, {vars, initial, obj, neighbors, maxSteps})` runs deterministic hill-climbing minimizing `obj`.\n\nVerifies full store feasibility of `initial` and each candidate from\n`neighbors` via `checkpoint`, domain fixing, `propagate`, and `restore`,\nleaving `st` unchanged on return. Returns `NONE` if `initial` is\ninfeasible, or `SOME (bestAssignment, bestObj)` after at most `maxSteps`\nstrictly improving steepest-descent moves.\n\n**Equivalents** OR-Tools `LocalSearchPhase` (`ortools/constraint_solver/local_search.cc`).\n\n**Raises** `Domain` if `Vector.length initial <> List.length vars` or `maxSteps < 0`.\n\n**Raises** `Subscript` if `obj` or any variable in `vars` is not live in `st`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-localsearch"
     }
    ]
   }
  },
  "structures": {
+  "AffineRelation": "AFFINE_RELATION",
   "FdDomain": "FD_DOMAIN",
   "FdSolver": "FD_SOLVER"
  }

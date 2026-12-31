@@ -1,0 +1,125 @@
+{
+ "signatures": {
+  "ROUTING_IO": {
+   "doc": "Bounded plain and Gzip-compressed file readers and atomic writers for\nrouting benchmarks, canonical solutions, and Protobuf search parameters.\n\nDelegates all benchmark parsing to `RoutingCodec` and wire encoding/decoding\nto `RoutingProto`, strictly enforcing `#maxBytes` on both compressed and\ndecompressed streams.\n\n**Equivalents** `OptIo`; Google OR-Tools `ortools/routing/parsers/*` file loaders.\n\n**See also** `ROUTING_CODEC`, `ROUTING_PROTO`, `ROUTING_LIMITS`, `ROUTING_ERROR`\n\n",
+   "page": "sig/ROUTING_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readTsplib",
+     "spec": "val readTsplib : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readTsplib lim path` reads a plain or `.gz`\\-compressed TSPLIB file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readtsplib"
+    },
+    {
+     "kind": "val",
+     "name": "readCvrplib",
+     "spec": "val readCvrplib : RoutingLimits.t -> int option -> string -> RoutingModel.t",
+     "doc": "`readCvrplib lim vehiclesOpt path` reads a plain or `.gz`\\-compressed CVRPLIB file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readcvrplib"
+    },
+    {
+     "kind": "val",
+     "name": "readSolomon",
+     "spec": "val readSolomon : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readSolomon lim path` reads a plain or `.gz`\\-compressed Solomon VRPTW file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readsolomon"
+    },
+    {
+     "kind": "val",
+     "name": "readLiLim",
+     "spec": "val readLiLim : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readLiLim lim path` reads a plain or `.gz`\\-compressed Li-Lim PDPTW file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readlilim"
+    },
+    {
+     "kind": "val",
+     "name": "readTsptw",
+     "spec": "val readTsptw : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readTsptw lim path` reads a plain or `.gz`\\-compressed TSPTW file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readtsptw"
+    },
+    {
+     "kind": "val",
+     "name": "readPdtsp",
+     "spec": "val readPdtsp : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readPdtsp lim path` reads a plain or `.gz`\\-compressed PDTSP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readpdtsp"
+    },
+    {
+     "kind": "val",
+     "name": "readCarp",
+     "spec": "val readCarp : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`readCarp lim path` reads a plain or `.gz`\\-compressed CARP file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readcarp"
+    },
+    {
+     "kind": "val",
+     "name": "readSolution",
+     "spec": "val readSolution : RoutingLimits.t -> RoutingIndex.t -> string -> RoutingCodec.parsed_solution",
+     "doc": "`readSolution lim idx path` reads a plain or `.gz` canonical route solution file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readsolution"
+    },
+    {
+     "kind": "val",
+     "name": "writeSolution",
+     "spec": "val writeSolution : {compress : bool} -> string * RoutingModel.t * RoutingSolver.solution -> unit",
+     "doc": "`writeSolution {compress} (path, model, sol)` atomically writes a plain or `.gz` canonical solution.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/ROUTING_IO.md#val-writesolution"
+    },
+    {
+     "kind": "val",
+     "name": "readSearchParameters",
+     "spec": "val readSearchParameters : RoutingLimits.t -> string -> RoutingSolver.search_parameters",
+     "doc": "`readSearchParameters lim path` reads a plain or `.gz` Protobuf `RoutingSearchParameters` file.\n\n**Raises** `IO.Io` on file read errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-readsearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "writeSearchParameters",
+     "spec": "val writeSearchParameters : {compress : bool} -> string * RoutingSolver.search_parameters -> unit",
+     "doc": "`writeSearchParameters {compress} (path, params)` atomically writes Protobuf `RoutingSearchParameters`.\n\n**Raises** `IO.Io` on file write errors (also raises RoutingError.Error on limit or codec failures).\n\n",
+     "page": "sig/ROUTING_IO.md#val-writesearchparameters"
+    }
+   ]
+  },
+  "ROUTING_PROTO": {
+   "doc": "Bounded Protobuf v3 wire encoder and decoder for `RoutingSearchParameters`\nand `IteratedLocalSearchParameters` matching OR-Tools v10.0 field numbers.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/parameters.proto`,\n`enums.proto`, and `ils.proto`.\n\n**See also** `ROUTING_SOLVER`, `ROUTING_IO`, `PROTO_WIRE`\n\n",
+   "page": "sig/ROUTING_PROTO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "encodeSearchParameters",
+     "spec": "val encodeSearchParameters : RoutingSolver.search_parameters -> Word8Vector.vector",
+     "doc": "`encodeSearchParameters params` encodes `params` in OR-Tools `RoutingSearchParameters` wire format.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded` if encoding fails or exceeds `#maxBytes (#limits params)`.\n\n",
+     "page": "sig/ROUTING_PROTO.md#val-encodesearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSearchParameters",
+     "spec": "val decodeSearchParameters : RoutingLimits.t -> Word8Vector.vector -> RoutingSolver.search_parameters",
+     "doc": "`decodeSearchParameters lim bytes` decodes an OR-Tools `RoutingSearchParameters` message bounded by `lim`.\n\nUnknown fields are skipped safely within depth and byte caps.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_PROTO.md#val-decodesearchparameters"
+    },
+    {
+     "kind": "val",
+     "name": "encodeIlsParameters",
+     "spec": "val encodeIlsParameters : RoutingSolver.ils_options -> Word8Vector.vector",
+     "doc": "`encodeIlsParameters ils` encodes `ils` in OR-Tools `IteratedLocalSearchParameters` wire format.\n\n**Raises** `RoutingError.Error` with `CodecError` if wire encoding fails.\n\n",
+     "page": "sig/ROUTING_PROTO.md#val-encodeilsparameters"
+    },
+    {
+     "kind": "val",
+     "name": "decodeIlsParameters",
+     "spec": "val decodeIlsParameters : RoutingLimits.t -> Word8Vector.vector -> RoutingSolver.ils_options",
+     "doc": "`decodeIlsParameters lim bytes` decodes an OR-Tools `IteratedLocalSearchParameters` message bounded by `lim`.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_PROTO.md#val-decodeilsparameters"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RoutingIo": "ROUTING_IO",
+  "RoutingProto": "ROUTING_PROTO"
+ }
+}

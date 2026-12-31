@@ -68,7 +68,9 @@ struct
 
   fun setMode (p, m) = status (fn () => Posix.FileSys.chmod (p, Posix.FileSys.S.fromWord (SysWord.fromInt m)))
 
-  fun modTime p = Int.fromLarge (Time.toSeconds (OS.FileSys.modTime p)) handle e as OS.SysErr _ => failed e
+  (* a time before 1970 is below 0, so that only the smallest Int is a failure *)
+  fun modTime p = Int.fromLarge (Time.toSeconds (OS.FileSys.modTime p))
+                  handle e as OS.SysErr _ => (ignore (failed e); valOf Int.minInt)
 
   fun system c =
     let val signal = SysWord.toInt o Posix.Signal.toWord
@@ -143,7 +145,7 @@ struct
      {name = "os_file_kind", ty = action (["Str"], "Int"),
       doc = "0 a file, 1 a directory, 2 a link, 3 anything else, ~1 nothing there; following links",
       run = onStr "os_file_kind" fileKind, mid = "gsysFileKind"},
-     {name = "os_mod_time", ty = action (["Str"], "Int"), doc = "when a file was last changed, seconds since the epoch; ~1",
+     {name = "os_mod_time", ty = action (["Str"], "Int"), doc = "when a file was last changed, seconds since the epoch, below 0 before it; the smallest Int where it fails",
       run = onStr "os_mod_time" modTime, mid = "gsysModTime"},
      {name = "os_open_dir", ty = action (["Str"], "Int"), doc = "opens a directory: the number of its stream, or ~1",
       run = onStr "os_open_dir" openDir, mid = "gsysOpenDir"},

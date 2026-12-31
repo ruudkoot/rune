@@ -1,0 +1,524 @@
+{
+ "signatures": {
+  "ORTOOLS_GLOP": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 Glop LP compatibility facade.\n\nProvides a pure immutable handle-passing `LinearProgram` builder mirroring\n`operations_research::glop::LinearProgram` and delegates 100% of simplex,\nsifting, warm-start, block decomposition, `.lp` text, and `MPModelProto`/\n`GlopParameters` Protobuf operations to `OptLp`, `OptCodec`, and `OptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/glop` (`LinearProgram`,\n`GlopParameters`, `RevisedSimplex`, `Sifting`) and `ortools/lp_data`\n(`LPDecomposer`, `lp_parser`, `proto_utils`).\n\n**See also** `OPT_LP`, `OPT_MODEL`, `OPT_CODEC`, `OPT_PROTO`, `OPT_LIMITS`, `OPT_ERROR`\n\n",
+   "page": "sig/ORTOOLS_GLOP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "linear_program",
+     "spec": "type linear_program",
+     "doc": "Pure immutable linear program handle mirroring OR-Tools `LinearProgram`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-linear_program"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome replicated from `OptLp.status`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization sense replicated from `OptLp.sense`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method = datatype OptLp.method",
+     "doc": "LP solver algorithm selector replicated from `OptLp.method`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "basis_status",
+     "spec": "datatype basis_status = datatype OptLp.basis_status",
+     "doc": "Basic/nonbasic variable or slack status replicated from `OptLp.basis_status`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-basis_status"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = OptLp.options",
+     "doc": "Solver parameter record mirroring OR-Tools `GlopParameters` (`OptLp.options`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-params"
+    },
+    {
+     "kind": "type",
+     "name": "warm_basis",
+     "spec": "type warm_basis = OptLp.warm_basis",
+     "doc": "Prior column and row basis status record for warm-start solves (`OptLp.warm_basis`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-warm_basis"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = OptLp.solution",
+     "doc": "Complete primal/dual LP solution record (`OptLp.solution`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParams",
+     "spec": "val defaultParams : params",
+     "doc": "Default Glop parameters (`OptLp.defaultOptions`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-defaultparams"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> linear_program",
+     "doc": "`empty ()` creates an empty minimization `linear_program` with zero variables and constraints.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * linear_program -> linear_program",
+     "doc": "`withName (name, lp)` returns a copy of `lp` with its model name set to `name`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "numVariables",
+     "spec": "val numVariables : linear_program -> int",
+     "doc": "`numVariables lp` returns the number of decision variables in `lp`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-numvariables"
+    },
+    {
+     "kind": "val",
+     "name": "numConstraints",
+     "spec": "val numConstraints : linear_program -> int",
+     "doc": "`numConstraints lp` returns the number of linear constraints in `lp`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-numconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "addVariable",
+     "spec": "val addVariable : {name : string, lower : real, upper : real} -> linear_program -> int * linear_program",
+     "doc": "`addVariable {name, lower, upper} lp` appends a continuous variable and returns `(colIndex, lp')`.\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`) on invalid bounds.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-addvariable"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : {name : string, lower : real, upper : real} -> linear_program -> int * linear_program",
+     "doc": "`addConstraint {name, lower, upper} lp` appends a linear constraint row and returns `(rowIndex, lp')`.\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`) on invalid bounds.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "setVariableBounds",
+     "spec": "val setVariableBounds : {col : int, lower : real, upper : real} -> linear_program -> linear_program",
+     "doc": "`setVariableBounds {col, lower, upper} lp` updates bounds of variable `col`, returning a new program.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setvariablebounds"
+    },
+    {
+     "kind": "val",
+     "name": "setConstraintBounds",
+     "spec": "val setConstraintBounds : {row : int, lower : real, upper : real} -> linear_program -> linear_program",
+     "doc": "`setConstraintBounds {row, lower, upper} lp` updates bounds of constraint `row`, returning a new program.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setconstraintbounds"
+    },
+    {
+     "kind": "val",
+     "name": "setCoefficient",
+     "spec": "val setCoefficient : {row : int, col : int, coeff : real} -> linear_program -> linear_program",
+     "doc": "`setCoefficient {row, col, coeff} lp` sets matrix entry `(row, col)` to `coeff` (overwriting any prior entry).\n\nSetting `coeff` to `0.0` removes the entry from the sparse row representation.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveCoefficient",
+     "spec": "val setObjectiveCoefficient : {col : int, coeff : real} -> linear_program -> linear_program",
+     "doc": "`setObjectiveCoefficient {col, coeff} lp` sets linear objective weight `c[col]` to `coeff`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setobjectivecoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveOffset",
+     "spec": "val setObjectiveOffset : real -> linear_program -> linear_program",
+     "doc": "`setObjectiveOffset offset lp` sets the additive constant objective offset of `lp`.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if `offset` is non-finite.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setobjectiveoffset"
+    },
+    {
+     "kind": "val",
+     "name": "setMaximization",
+     "spec": "val setMaximization : bool -> linear_program -> linear_program",
+     "doc": "`setMaximization isMax lp` sets sense to `Maximize` when `isMax` is `true`, else `Minimize`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-setmaximization"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : linear_program -> solution",
+     "doc": "`solve lp` solves `lp` under `defaultParams` by delegating to `OptLp.solve`.\n\n**Raises** `OptError.Error` on model validation or limit failures.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithParams",
+     "spec": "val solveWithParams : params -> linear_program -> solution",
+     "doc": "`solveWithParams params lp` solves `lp` under `params` by delegating to `OptLp.solve`.\n\n**Raises** `OptError.Error` on configuration, model validation, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-solvewithparams"
+    },
+    {
+     "kind": "val",
+     "name": "solveWarmStart",
+     "spec": "val solveWarmStart : params -> warm_basis option -> linear_program -> solution",
+     "doc": "`solveWarmStart params basisOpt lp` solves `lp` reusing prior basis `basisOpt` via `OptLp.solveWarmStart`.\n\n**Raises** `OptError.Error` on configuration, model validation, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-solvewarmstart"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : linear_program -> {blocks : (int vector * int vector * linear_program) list}",
+     "doc": "`decompose lp` partitions `lp` into independent variable-constraint blocks via `OptLp.decompose`.\n\n**Raises** `OptError.Error` on model validation or limit failures.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "solveDecomposed",
+     "spec": "val solveDecomposed : params -> linear_program -> solution",
+     "doc": "`solveDecomposed params lp` solves each independent block via `OptLp.solveDecomposed` and stitches solutions.\n\n**Raises** `OptError.Error` on configuration, model validation, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-solvedecomposed"
+    },
+    {
+     "kind": "val",
+     "name": "toOptLpProblem",
+     "spec": "val toOptLpProblem : linear_program -> OptLp.problem",
+     "doc": "`toOptLpProblem lp` materializes `lp` as an `OptLp.problem`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-tooptlpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptLpProblem",
+     "spec": "val fromOptLpProblem : OptLp.problem -> linear_program",
+     "doc": "`fromOptLpProblem prob` wraps an `OptLp.problem` into an immutable `linear_program`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-fromoptlpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "toOptModel",
+     "spec": "val toOptModel : linear_program -> OptModel.t",
+     "doc": "`toOptModel lp` converts `lp` into an immutable `OptModel.t`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-tooptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptModel",
+     "spec": "val fromOptModel : OptModel.t -> linear_program",
+     "doc": "`fromOptModel model` extracts a continuous LP relaxation `linear_program` from `model`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass`) if `model` has quadratic, conic, or nonlinear terms.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-fromoptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "toLpString",
+     "spec": "val toLpString : linear_program -> string",
+     "doc": "`toLpString lp` formats `lp` as CPLEX `.lp` text via `OptCodec.formatLp`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-tolpstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromLpString",
+     "spec": "val fromLpString : OptLimits.t -> string -> linear_program",
+     "doc": "`fromLpString lim text` parses CPLEX `.lp` text via `OptCodec.parseLp` into a `linear_program`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-fromlpstring"
+    },
+    {
+     "kind": "val",
+     "name": "toMpModelProto",
+     "spec": "val toMpModelProto : linear_program -> Word8Vector.vector",
+     "doc": "`toMpModelProto lp` encodes `lp` as an OR-Tools `MPModelProto` wire payload via `OptProto.encodeMpModel`.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-tompmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "fromMpModelProto",
+     "spec": "val fromMpModelProto : OptLimits.t -> Word8Vector.vector -> linear_program",
+     "doc": "`fromMpModelProto lim bytes` decodes an OR-Tools `MPModelProto` payload via `OptProto.decodeMpModel`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-frommpmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "encodeParams",
+     "spec": "val encodeParams : params -> Word8Vector.vector",
+     "doc": "`encodeParams params` encodes `params` as an OR-Tools `GlopParameters` wire payload via `OptProto.encodeGlopParams`.\n\n**Raises** `OptError.Error` (`InvalidConfig` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-encodeparams"
+    },
+    {
+     "kind": "val",
+     "name": "decodeParams",
+     "spec": "val decodeParams : OptLimits.t -> Word8Vector.vector -> params",
+     "doc": "`decodeParams lim bytes` decodes an OR-Tools `GlopParameters` payload via `OptProto.decodeGlopParams`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidConfig`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-decodeparams"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSolution",
+     "spec": "val encodeSolution : solution -> Word8Vector.vector",
+     "doc": "`encodeSolution sol` encodes `sol` as an OR-Tools `MPSolutionResponse` wire payload via `OptProto.encodeMpSolution`.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if any entry is NaN.\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-encodesolution"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSolution",
+     "spec": "val decodeSolution : OptLimits.t -> Word8Vector.vector -> {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  z : RealVector.vector\n}",
+     "doc": "`decodeSolution lim bytes` decodes an OR-Tools `MPSolutionResponse` payload via `OptProto.decodeMpSolution`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_GLOP.md#val-decodesolution"
+    }
+   ]
+  },
+  "ORTOOLS_PDLP": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 PDLP compatibility facade.\n\nProvides a pure immutable handle-passing `QuadraticProgram` builder\nmirroring `operations_research::pdlp::QuadraticProgram` and delegates 100%\nof matrix-free Primal-Dual Hybrid Gradient solving and parameter wire\ncodecs to `OptPdlp` and `OptProto`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/pdlp` (`QuadraticProgram`,\n`PrimalDualHybridGradient`, `PrimalDualHybridGradientParams`).\n\n**See also** `OPT_PDLP`, `OPT_LP`, `OPT_MODEL`, `OPT_PROTO`, `OPT_LIMITS`, `OPT_ERROR`, `ORTOOLS_GLOP`\n\n",
+   "page": "sig/ORTOOLS_PDLP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "quadratic_program",
+     "spec": "type quadratic_program",
+     "doc": "Pure immutable LP or diagonal QP handle mirroring OR-Tools `QuadraticProgram`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-quadratic_program"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome replicated from `OptLp.status`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization sense replicated from `OptLp.sense`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "optimality_norm",
+     "spec": "datatype optimality_norm = datatype OptPdlp.optimality_norm",
+     "doc": "Optimality residual norm replicated from `OptPdlp.optimality_norm`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-optimality_norm"
+    },
+    {
+     "kind": "datatype",
+     "name": "step_rule",
+     "spec": "datatype step_rule = datatype OptPdlp.step_rule",
+     "doc": "Step-size update rule replicated from `OptPdlp.step_rule`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-step_rule"
+    },
+    {
+     "kind": "datatype",
+     "name": "restart_scheme",
+     "spec": "datatype restart_scheme = datatype OptPdlp.restart_scheme",
+     "doc": "Restart strategy replicated from `OptPdlp.restart_scheme`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-restart_scheme"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = OptPdlp.options",
+     "doc": "Solver parameter record mirroring `PrimalDualHybridGradientParams` (`OptPdlp.options`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-params"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = OptPdlp.solution",
+     "doc": "Complete primal/dual PDLP solution record (`OptPdlp.solution`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParams",
+     "spec": "val defaultParams : params",
+     "doc": "Default PDLP parameters (`OptPdlp.defaultOptions`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-defaultparams"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> quadratic_program",
+     "doc": "`empty ()` creates an empty minimization `quadratic_program` with zero variables and constraints.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * quadratic_program -> quadratic_program",
+     "doc": "`withName (name, qp)` returns a copy of `qp` with its model name set to `name`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "numVariables",
+     "spec": "val numVariables : quadratic_program -> int",
+     "doc": "`numVariables qp` returns the number of decision variables in `qp`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-numvariables"
+    },
+    {
+     "kind": "val",
+     "name": "numConstraints",
+     "spec": "val numConstraints : quadratic_program -> int",
+     "doc": "`numConstraints qp` returns the number of linear constraints in `qp`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-numconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "addVariable",
+     "spec": "val addVariable : {name : string, lower : real, upper : real} -> quadratic_program -> int * quadratic_program",
+     "doc": "`addVariable {name, lower, upper} qp` appends a variable and returns `(colIndex, qp')`.\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`) on invalid bounds.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-addvariable"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : {name : string, lower : real, upper : real} -> quadratic_program -> int * quadratic_program",
+     "doc": "`addConstraint {name, lower, upper} qp` appends a linear constraint row and returns `(rowIndex, qp')`.\n\n**Raises** `OptError.Error` (`InvalidModel` or `NonFiniteInput`) on invalid bounds.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "setVariableBounds",
+     "spec": "val setVariableBounds : {col : int, lower : real, upper : real} -> quadratic_program -> quadratic_program",
+     "doc": "`setVariableBounds {col, lower, upper} qp` updates bounds of variable `col`, returning a new program.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setvariablebounds"
+    },
+    {
+     "kind": "val",
+     "name": "setConstraintBounds",
+     "spec": "val setConstraintBounds : {row : int, lower : real, upper : real} -> quadratic_program -> quadratic_program",
+     "doc": "`setConstraintBounds {row, lower, upper} qp` updates bounds of constraint `row`, returning a new program.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setconstraintbounds"
+    },
+    {
+     "kind": "val",
+     "name": "setCoefficient",
+     "spec": "val setCoefficient : {row : int, col : int, coeff : real} -> quadratic_program -> quadratic_program",
+     "doc": "`setCoefficient {row, col, coeff} qp` sets constraint matrix entry `(row, col)` to `coeff`.\n\nSetting `coeff` to `0.0` removes the entry from the sparse row representation.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveCoefficient",
+     "spec": "val setObjectiveCoefficient : {col : int, coeff : real} -> quadratic_program -> quadratic_program",
+     "doc": "`setObjectiveCoefficient {col, coeff} qp` sets linear objective coefficient `c[col]` to `coeff`.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setobjectivecoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveDiagonalQuad",
+     "spec": "val setObjectiveDiagonalQuad : {col : int, coeff : real} -> quadratic_program -> quadratic_program",
+     "doc": "`setObjectiveDiagonalQuad {col, coeff} qp` sets diagonal quadratic objective entry `q[col]` (`0.5 * q[col] * x[col]^2`).\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setobjectivediagonalquad"
+    },
+    {
+     "kind": "val",
+     "name": "setObjectiveOffset",
+     "spec": "val setObjectiveOffset : real -> quadratic_program -> quadratic_program",
+     "doc": "`setObjectiveOffset offset qp` sets the additive constant objective offset of `qp`.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if `offset` is non-finite.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setobjectiveoffset"
+    },
+    {
+     "kind": "val",
+     "name": "setMaximization",
+     "spec": "val setMaximization : bool -> quadratic_program -> quadratic_program",
+     "doc": "`setMaximization isMax qp` sets sense to `Maximize` when `isMax` is `true`, else `Minimize`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-setmaximization"
+    },
+    {
+     "kind": "val",
+     "name": "primalDualHybridGradient",
+     "spec": "val primalDualHybridGradient : params -> quadratic_program -> solution",
+     "doc": "`primalDualHybridGradient params qp` solves `qp` via `OptPdlp.solve`.\n\n**Equivalents** Google OR-Tools `operations_research::pdlp::PrimalDualHybridGradient`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, `NonConvexProblem`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-primaldualhybridgradient"
+    },
+    {
+     "kind": "val",
+     "name": "primalDualHybridGradientFromStart",
+     "spec": "val primalDualHybridGradientFromStart : params -> {x0 : RealVector.vector, y0 : RealVector.vector} -> quadratic_program -> solution",
+     "doc": "`primalDualHybridGradientFromStart params start qp` warm-starts PDLP from projected `(x0, y0)` via `OptPdlp.solveFromStart`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, `NonConvexProblem`, or `LimitExceeded`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-primaldualhybridgradientfromstart"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : quadratic_program -> solution",
+     "doc": "`solve qp` solves `qp` under `defaultParams` via `primalDualHybridGradient`.\n\n**Raises** `OptError.Error` on validation, convexity, or limit failures.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "encodeParams",
+     "spec": "val encodeParams : params -> Word8Vector.vector",
+     "doc": "`encodeParams params` encodes `params` as an OR-Tools `PrimalDualHybridGradientParams` wire payload via `OptProto.encodePdlpParams`.\n\n**Raises** `OptError.Error` (`InvalidConfig` or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-encodeparams"
+    },
+    {
+     "kind": "val",
+     "name": "decodeParams",
+     "spec": "val decodeParams : OptLimits.t -> Word8Vector.vector -> params",
+     "doc": "`decodeParams lim bytes` decodes an OR-Tools `PrimalDualHybridGradientParams` wire payload via `OptProto.decodePdlpParams`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `InvalidConfig`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-decodeparams"
+    },
+    {
+     "kind": "val",
+     "name": "toOptPdlpProblem",
+     "spec": "val toOptPdlpProblem : quadratic_program -> OptPdlp.problem",
+     "doc": "`toOptPdlpProblem qp` materializes `qp` as an `OptPdlp.problem`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-tooptpdlpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptPdlpProblem",
+     "spec": "val fromOptPdlpProblem : OptPdlp.problem -> quadratic_program",
+     "doc": "`fromOptPdlpProblem prob` wraps an `OptPdlp.problem` into an immutable `quadratic_program`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-fromoptpdlpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptLpProblem",
+     "spec": "val fromOptLpProblem : OptLp.problem -> quadratic_program",
+     "doc": "`fromOptLpProblem prob` lifts an `OptLp.problem` into a linear `quadratic_program`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-fromoptlpproblem"
+    },
+    {
+     "kind": "val",
+     "name": "toOptModel",
+     "spec": "val toOptModel : quadratic_program -> OptModel.t",
+     "doc": "`toOptModel qp` converts `qp` into an immutable `OptModel.t`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-tooptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptModel",
+     "spec": "val fromOptModel : OptModel.t -> quadratic_program",
+     "doc": "`fromOptModel model` extracts an LP or diagonal QP `quadratic_program` from `model`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass`) if `model` has off-diagonal quadratic, conic, or nonlinear terms.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-fromoptmodel"
+    },
+    {
+     "kind": "val",
+     "name": "toMpModelProto",
+     "spec": "val toMpModelProto : quadratic_program -> Word8Vector.vector",
+     "doc": "`toMpModelProto qp` encodes `qp` as an OR-Tools `MPModelProto` wire payload via `OptProto.encodeMpModel`.\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-tompmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "fromMpModelProto",
+     "spec": "val fromMpModelProto : OptLimits.t -> Word8Vector.vector -> quadratic_program",
+     "doc": "`fromMpModelProto lim bytes` decodes an OR-Tools `MPModelProto` payload into a `quadratic_program`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, `UnsupportedProblemClass`, or `NonFiniteInput`).\n\n",
+     "page": "sig/ORTOOLS_PDLP.md#val-frommpmodelproto"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsGlop": "ORTOOLS_GLOP",
+  "OrToolsPdlp": "ORTOOLS_PDLP"
+ }
+}
