@@ -128,6 +128,30 @@ struct
                 fn () => let val p = shell "exit 0" val s1 = Unix.reap p in OS.Process.isSuccess s1 andalso OS.Process.isSuccess (Unix.reap p) end)
   (* It closes the input of the process, which cat reads to its end. *)
   val () = eqB ("Unix.reap/closes-input", true, fn () => OS.Process.isSuccess (Unix.reap (Unix.execute ("/bin/cat", []) : text)))
+  (* The streams are closed by it, once: a descriptor that one of them has
+     closed is another file's by the time of the reap. *)
+  val () = eqS ("Unix.reap/after-closed-streams", "one two three four ",
+                fn () => let
+                           val () = List.app PosixChild.write [("unix-1.txt", "one "), ("unix-2.txt", "two "),
+                                                               ("unix-3.txt", "three "), ("unix-4.txt", "four ")]
+                           val p = shell "exit 0"
+                           val (ins, out) = Unix.streamsOf p
+                           val () = (TextIO.closeOut out; TextIO.closeIn ins)
+                           val files = List.map TextIO.openIn ["unix-1.txt", "unix-2.txt", "unix-3.txt", "unix-4.txt"]
+                         in ignore (Unix.reap p); String.concat (List.map TextIO.inputAll files) before List.app TextIO.closeIn files end)
+  val () = T.raises ("Unix.reap/closes-the-stream", fn IO.Io {cause = IO.ClosedStream, ...} => true | _ => false,
+                fn () => let val p = shell "exit 0" val out = Unix.textOutstreamOf p
+                         in ignore (Unix.reap p); TextIO.output (out, "late") end)
+  val () = eqS ("Unix.textInstreamOf/of-a-reaped-process", "",
+                fn () => let val p = shell "echo unread" in ignore (Unix.reap p); TextIO.inputAll (Unix.textInstreamOf p) end)
+  (* two streams of one process are one: what the first has read ahead is not
+     lost to the second *)
+  val () = T.eq (T.list T.int) ("Unix.binInstreamOf/asked-twice", [1, 2],
+                fn () => let
+                           val p : (BinIO.instream, BinIO.outstream) Unix.proc = Unix.execute ("/bin/sh", ["-c", "printf '\\001\\002'"])
+                           fun next () = Word8.toInt (valOf (BinIO.input1 (Unix.binInstreamOf p)))
+                           val a = next () val b = next ()
+                         in ignore (Unix.reap p); [a, b] end)
   (* It waits for the process to end. *)
   val () = eqS ("Unix.reap/waits", "done",
                 fn () => (ignore (Unix.reap (shell "sleep 1; printf done > unix-waits.txt"));
@@ -211,5 +235,6 @@ struct
   (*>> exit *)
 
   val () = List.app (fn f => OS.FileSys.remove f handle _ => ())
-                    ["unix-here.txt", "unix-waits.txt", "unix-stopped.txt", "unix-exit.txt", "unix-atexit.txt"]
+                    ["unix-here.txt", "unix-waits.txt", "unix-stopped.txt", "unix-exit.txt", "unix-atexit.txt",
+                     "unix-1.txt", "unix-2.txt", "unix-3.txt", "unix-4.txt"]
 end

@@ -183,6 +183,7 @@ annotate "demand" in
   inetsock.sml
   inet6sock_sig.sml
   inet6sock.sml
+  runechild.sml
   unix.sml
   windows.sml
   commandline.sml
