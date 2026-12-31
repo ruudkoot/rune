@@ -72,7 +72,7 @@ SML rejects, or reject some that SML accepts.
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | dec.val | `val pat = exp`, `val ... and ...`, explicit type variables `val 'a x = ...` | Supported | Refutable patterns raise `Bind`. |
-| dec.valrec | `val rec f = fn ...` (and mutually recursive with `and`); `rec` after `and` makes the remaining bindings recursive | Supported | Right-hand side must be a `fn`. |
+| dec.valrec | `val rec f = fn ...` (and mutually recursive with `and`); `rec` after `and` makes the remaining bindings recursive | Supported | Right-hand side must be a `fn`. A pattern may give the function several names, or none (`val rec f as g = fn ...`, `val rec _ = fn ...`), and every name is the function in the bodies of the whole group (`dec.valrec_aliases`). |
 | dec.fun | `fun f x y = ...` curried functions | Supported | |
 | dec.fun.clauses | Multiple clauses `fun f 0 = ... \| f n = ...`, mutual recursion with `and` | Supported | All clauses must have the same name and arity. |
 | dec.fun.infix | Infix function definitions `fun x ++ y = ...` and `fun (x ++ y) z = ...` | Supported | Requires a prior `infix` directive. |
