@@ -171,7 +171,8 @@ struct
                           byte (Int.+ (0x80, Int.mod (n, 64)))]
       end
     (* the whole vector is encoded before a byte of it is written *)
-    fun encodeString (name, v) = String.concat (List.map (encode name) (WideString.explode v))
+    fun encodeString (name, v) =
+      String.concat (List.rev (WideCharVector.foldl (fn (c, acc) => encode name c :: acc) [] v))
     val empty = WideCharVector.fromList []
 
     (* the reader of a stream of TextIO, in UTF-8: the bytes come in the

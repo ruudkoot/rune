@@ -63,12 +63,12 @@ annotate "always" in
 end
 annotate "demand" in
   general.sml
+  runebytes.sml
   stringcvt.sml
   bool.sml
   option.sml
   list.sml
   listpair.sml
-  runebytes.sml
   intinf.sml
   int.sml
   word64.sml

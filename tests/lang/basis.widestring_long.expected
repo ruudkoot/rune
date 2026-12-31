@@ -1,0 +1,9 @@
+translate: 200000
+toString: 550000
+toCString: 100000
+tokens: 10000
+concatWith: 99999
+WideSubstring.tokens: 10000
+WideSubstring.translate: 100000
+padRight: 100000
+written: 190000

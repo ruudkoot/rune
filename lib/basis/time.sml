@@ -60,7 +60,7 @@ struct
      ("fixed-point semantics"): the digits after the sixth are zeros. The arithmetic is IntInf's, which neither the magnitude of the
      smallest int nor 10^n can overflow. *)
   fun fmt n t =
-    if n < 0 then raise Size
+    if n < 0 orelse Int.> (n, String.maxSize) then raise Size
     else
       let
         val ten = IntInf.fromInt 10
@@ -71,10 +71,14 @@ struct
         val scaled = IntInf.quot (IntInf.+ (magnitude, IntInf.quot (unit, IntInf.fromInt 2)), unit)
         val scale = IntInf.pow (ten, kept)
         val whole = IntInf.toString (IntInf.quot (scaled, scale))
-        val zeros = String.implode (List.tabulate (Int.- (n, kept), fn _ => #"0"))
         val text =
           if n = 0 then whole
-          else whole ^ "." ^ StringCvt.padLeft #"0" kept (IntInf.toString (IntInf.rem (scaled, scale))) ^ zeros
+          else
+            let val head = whole ^ "."
+            in
+              StringCvt.padRight #"0" (Int.+ (size head, n))
+                                 (head ^ StringCvt.padLeft #"0" kept (IntInf.toString (IntInf.rem (scaled, scale))))
+            end
       in if Int.< (t, 0) andalso IntInf.> (scaled, IntInf.fromInt 0) then "~" ^ text else text end
 
   fun toString t = fmt 3 t

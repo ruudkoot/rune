@@ -107,7 +107,14 @@ struct
           else if p (charAt (s, i + k)) then go (k + 1, k + 1, SS (s, i + start, k - start) :: acc)
           else go (start, k + 1, acc)
       in go (0, 0, []) end
-    fun tokens p ss = List.filter (fn t => not (isEmpty t)) (fields p ss)
+    fun tokens p (SS (s, i, n)) =
+      let
+        fun add (start, k, acc) = if k > start then SS (s, i + start, k - start) :: acc else acc
+        fun go (start, k, acc) =
+          if k >= n then List.rev (add (start, k, acc))
+          else if p (charAt (s, i + k)) then go (k + 1, k + 1, add (start, k, acc))
+          else go (start, k + 1, acc)
+      in go (0, 0, []) end
   end
 end
 

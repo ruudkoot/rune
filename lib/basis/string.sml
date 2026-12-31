@@ -27,12 +27,31 @@ struct
 
   val substring = substring
 
+  (* A string may be longer than the stack is deep (rt.stack), which a list of
+     its characters made by recursion would be as deep on as it is long: what
+     follows keeps what it makes in an array of bytes, or in a list made from
+     its end. *)
   fun concatWith sep [] = ""
-    | concatWith sep (s :: rest) = concat (s :: List.foldr (fn (x, acc) => sep :: x :: acc) [] rest)
+    | concatWith sep (s :: rest) = concat (List.rev (List.foldl (fn (x, acc) => x :: sep :: acc) [s] rest))
 
-  fun map f s = implode (List.map f (explode s))
+  (* a short string by a list, as fast as there is (as CharVector.tabulate) *)
+  fun map f s =
+    let val n = size s
+    in
+      if Int.<= (n, 1024) then implode (List.map f (explode s))
+      else
+        let
+          val b = RuneBytes.new (n, 0)
+          fun go i =
+            if Int.>= (i, n) then RuneBytes.extract (b, 0, n) else (RuneBytes.update (b, i, f (sub (s, i))); go (Int.+ (i, 1)))
+        in go 0 end
+    end
 
-  fun translate f s = concat (List.map f (explode s))
+  fun translate f s =
+    let
+      val n = size s
+      fun go (i, acc) = if Int.>= (i, n) then concat (List.rev acc) else go (Int.+ (i, 1), f (sub (s, i)) :: acc)
+    in go (0, []) end
 
   fun isPrefix p s =
     let val np = size p
@@ -69,11 +88,26 @@ struct
         else go (Int.+ (i, 1), start, acc)
     in go (0, 0, []) end
 
-  fun tokens isDelim s = List.filter (fn t => Int.> (size t, 0)) (fields isDelim s)
+  fun tokens isDelim s =
+    let
+      val n = size s
+      fun add (start, i, acc) = if Int.> (i, start) then extractN (s, start, Int.- (i, start)) :: acc else acc
+      fun go (i, start, acc) =
+        if Int.>= (i, n) then List.rev (add (start, i, acc))
+        else if isDelim (sub (s, i)) then go (Int.+ (i, 1), Int.+ (i, 1), add (start, i, acc))
+        else go (Int.+ (i, 1), start, acc)
+    in go (0, 0, []) end
 
   val compare = _prim "string_order" : string * string -> order
 
-  fun collate cmp (a, b) = List.collate cmp (explode a, explode b)
+  fun collate cmp (a, b) =
+    let
+      val n = size a and m = size b
+      fun go i =
+        if Int.>= (i, n) then (if Int.>= (i, m) then EQUAL else LESS)
+        else if Int.>= (i, m) then GREATER
+        else case cmp (sub (a, i), sub (b, i)) of EQUAL => go (Int.+ (i, 1)) | other => other
+    in go 0 end
 
   val op < = _prim "string_lt" : string * string -> bool
   val op <= = _prim "string_le" : string * string -> bool
