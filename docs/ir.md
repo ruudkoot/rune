@@ -888,6 +888,8 @@ records for it only at 2.
 * **Unique stamps:** every binder's stamp is bound once in the whole
   program. Every representation after it relies on it: what a pass knows
   of a variable is kept by its stamp.
+* **Code after what never returns** is checked as any other, a variable
+  that nothing is bound to there being of any type.
 * **`Jump`:** every `Jump` is in tail position of the scope of its `Join`,
   in the same function, with an argument of each parameter's type. Tail
   position runs through a `Let`'s body, the second of a `Seq`, both arms of

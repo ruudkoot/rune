@@ -428,6 +428,7 @@ struct
       lam ("a constructor given an argument it does not take", L.Con (0, dty, i1), "takes no argument");
       lam ("an argument taken from a nullary constructor", L.Decon (0, L.Con0 (0, dty)), "has no argument");
       lam ("the tag of what is no datatype", L.ConTag L.Unit, "the tag of what has type unit");
+      lam ("the tag of what has a built-in type", L.ConTag i1, "the tag of what has type int");
       (let
          fun switch (what, a, k, wanted) = lam ("a switch on " ^ what, L.Switch (a, [(1, i1), (k, i1)], i1), wanted)
          val char = L.Const (L.CChar 65, charTy)
@@ -441,6 +442,12 @@ struct
          switch ("a word, with an arm past every char", word, 256, "");
          switch ("a word, with an arm below 0", word, ~3, "an arm of ~3" ^ noValue)
        end);
+      (* what is bound to what does not return is checked too: v1 stands
+         for any value there, and what is wrong beside it is seen *)
+      lam ("what follows a raise, right", L.Let (1, L.Raise (L.Prim ("unreachable", SOME (Ty.arrow (Ty.unit, Ty.exn)), [])),
+                                                 L.If (L.Var 1, i1, L.Var 1)), "");
+      lam ("what follows a raise, wrong", L.Let (1, L.Raise (L.Prim ("unreachable", SOME (Ty.arrow (Ty.unit, Ty.exn)), [])),
+                                                 L.Select (0, i1)), "a field of what has type int");
       lam ("a primitive of no description", L.Prim ("no_such_primitive", SOME (Ty.arrow (Ty.int, Ty.int)), [i1]), "has no description");
       lam ("int_add at its description", L.Prim ("int_add", SOME pairToInt, [i1, i1]), "");
       lam ("a primitive given three arguments for two", L.Prim ("int_add", SOME pairToInt, [i1, i1, i1]), "given 3 arguments");
@@ -481,7 +488,10 @@ struct
            L.Fn (1, Ty.arrow (ga, ga), L.Let (2, L.Var 1, L.Inst (L.Var 2, ga))), "");
       lam ("a variable at an instance of what a Fn around it fixes",
            L.Fn (1, Ty.arrow (ga, Ty.int), L.Let (2, L.Var 1, L.Seq (L.Inst (L.Var 2, Ty.int), i1))),
-           "fixed where v2 is bound, int")
+           "fixed where v2 is bound, int");
+      lam ("an instance of what is no variable",
+           L.Let (2, L.Fn (1, Ty.arrow (ga, ga), L.Var 1), L.Inst (L.Seq (L.Unit, L.Var 2), Ty.arrow (Ty.int, Ty.int))),
+           "of what is no variable")
     end
 
   (* ---- MidLint's rules that no fault after a stage on Mid reaches (M4;
@@ -508,6 +518,7 @@ struct
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
       val pair = Ty.tuple [Ty.int, Ty.int]
       fun selecting i = [M.Val (46, ([], Ty.int), M.Let (47, ([], pair), M.Tuple [one, one], M.Return (M.Select (i, M.Var (47, [])))))]
+      val oneOfInt = M.Const (Literal.CInt (IntInf.fromInt 1), Ty.con (#stamp Types.intTycon, "int", [Ty.int]))
       val char = M.Const (Literal.CChar 65, charTy)
       val word = M.Const (Literal.CWord (IntInf.fromInt 65), wordTy)
       fun casing (what, a, k, wanted) =
@@ -541,6 +552,8 @@ struct
       midP ("the last field of a tuple", selecting 1, "");
       midP ("a field past a tuple's last", selecting 2, "field 2 of a tuple of 2");
       midP ("a field below 0", selecting ~1, "field ~1 of a tuple of 2");
+      midP ("a constant of a type given an argument", [valR (46, Ty.con (#stamp Types.intTycon, "int", [Ty.int]), M.Atom oneOfInt)],
+            "a constant 1 of type int int");
       casing ("an int, with an arm below 0", one, ~3, "");
       casing ("a char, with an arm of the last", char, 255, "");
       casing ("a char, with an arm past the last", char, 256, "an arm of 256, which no char is");

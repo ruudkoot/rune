@@ -48,7 +48,7 @@ struct
   (* a constant of type t: what is wrong with it *)
   fun const (c : Literal.const, t : Ty.ty) : string option =
     let
-      val st = case Ty.view t of Ty.Con (s, _, _) => s | _ => ~1
+      val st = case Ty.view t of Ty.Con (s, _, []) => s | _ => ~1
       fun within (v, lo, hi) = IntInf.>= (v, lo) andalso IntInf.<= (v, hi)
       (* what is wrong, made only where something is: a char past 255 has
          no character to print *)

@@ -79,6 +79,9 @@ struct
             | SOME (g, u) =>
                 Error.bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString s ^ " used at " ^ Ty.toString t ^ ", which makes 'a"
                            ^ Int.toString g ^ ", fixed where v" ^ Int.toString x ^ " is bound, " ^ Ty.toString u)
+      (* the variables that no value is ever bound to and whose type nothing
+         says: what is bound to one does not return *)
+      val never : unit StampTable.table = StampTable.table 16
       (* whether a variable is the program's: one that a val binds is
          polymorphic wherever the translation binds it *)
       fun declared x = isSome (StampTable.find (Ty.binders, x))
@@ -87,13 +90,17 @@ struct
           Var x =>
             (case IntMap.find (scope, x) of
                SOME t => T t
-             | NONE => Error.bug ("variable v" ^ Int.toString x ^ " is not in scope"))
+             | NONE => if isSome (StampTable.find (never, x)) then Never
+                       else Error.bug ("variable v" ^ Int.toString x ^ " is not in scope"))
         | Global g => T (globalTy g)
         | Inst (a, t) =>
-            (case go (a, scope, no) of
+            (case go ((case a of
+                         Var _ => a
+                       | Global _ => a
+                       | _ => Error.bug ("an instance, at " ^ Ty.toString t ^ ", of what is no variable")), scope, no) of
                T s =>
                  (case Ty.match (s, t) of
-                    SOME sigma => ((case unmark a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
+                    SOME sigma => ((case a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
                   | NONE => Error.bug ("a use at " ^ Ty.toString t ^ " of what has type " ^ Ty.toString s))
              | Never => T t)
         | Const (c, t) => (Option.app Error.bug (IrRules.const (c, t)); T t)
@@ -122,9 +129,10 @@ struct
                  (* nothing after it runs, but it is checked with the type the
                     variable was declared with, where it was *)
                  (bind x;
-                  case StampTable.find (Ty.binders, x) of
-                    SOME t => (ignore (go (b, IntMap.insert (scope, x, Ty.fromTypes t), tail)); Never)
-                  | NONE => Never))
+                  ignore (go (b, case StampTable.find (Ty.binders, x) of
+                                   SOME t => IntMap.insert (scope, x, Ty.fromTypes t)
+                                 | NONE => (StampTable.insert (never, x, ()); scope), tail));
+                  Never))
         | LetRec (bs, b) =>
             let
               val () = List.app (fn (x, _, _) => bind x) bs
@@ -176,7 +184,8 @@ struct
             (case go (a, scope, no) of
                T t =>
                  (case Ty.view t of
-                    Ty.Con _ => T Ty.int
+                    Ty.Con (s, _, _) =>
+                      if isSome (Ty.datatypeOf s) then T Ty.int else Error.bug ("the tag of what has type " ^ Ty.toString t)
                   | _ => Error.bug ("the tag of what has type " ^ Ty.toString t))
              | Never => Never)
         | If (c, t, f) =>
