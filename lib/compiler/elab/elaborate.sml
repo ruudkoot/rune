@@ -544,8 +544,9 @@ struct
           ListPair.app (fn ((_, _, node, nodeSpan), vs) => noteGeneralised (node, nodeSpan, vs)) (bindings, vss)
         end
 
-  (* Section 2.9 and 3.5: identifiers that no binding or description may (re)bind. *)
-  val reservedVids = ["true", "false", "nil", "::", "ref"]
+  (* Section 2.9 and 3.5: identifiers that no binding or description may
+     (re)bind, and =, which Section 2.4 lets no program bind again. *)
+  val reservedVids = ["true", "false", "nil", "::", "ref", "="]
   fun checkBindable (name, sp, allowIt : bool) =
     if List.exists (fn r => r = name) reservedVids orelse (not allowIt andalso name = "it") then
       err (sp, "'" ^ name ^ "' cannot be rebound")
@@ -1722,6 +1723,11 @@ struct
         | PLayered (name, tyopt, p, slot, sp, _) =>
             let
               val (stamp, tv, b) = bindVar (name, sp)
+              (* rule 43: an identifier of value status, or of none *)
+              val () = case findVal (env, ([], name)) of
+                         SOME (Con _) => err (sp, "constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | SOME (Exn _) => err (sp, "exception constructor " ^ name ^ " cannot be bound by a layered pattern")
+                       | _ => ()
               val () = slot := SOME (PIVar (stamp, isGlobal))
               val (tp, bs) = elab p
               val () = unifyAt (sp, tv, tp, "layered pattern")
@@ -2151,7 +2157,9 @@ struct
                 List.foldl (fn ((cname, argOpt, csp), (acc, seen, args)) =>
                                let
                                  val () = checkBindable (cname, csp, false)
-                                 val () = if StringMap.member (seen, cname) then
+                                 (* one name for one constructor of the whole
+                                    declaration: Section 2.9 *)
+                                 val () = if StringMap.member (seen, cname) orelse StringMap.member (vals delta, cname) then
                                             err (csp, "duplicate constructor '" ^ cname ^ "'") else ()
                                  val tag = tagOf cname
                                  val (scheme, args) =

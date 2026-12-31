@@ -77,7 +77,7 @@ SML rejects, or reject some that SML accepts.
 | dec.fun.clauses | Multiple clauses `fun f 0 = ... \| f n = ...`, mutual recursion with `and` | Supported | All clauses must have the same name and arity. |
 | dec.fun.infix | Infix function definitions `fun x ++ y = ...` and `fun (x ++ y) z = ...` | Supported | Requires a prior `infix` directive. |
 | dec.type | `type` abbreviations with parameters | Supported | |
-| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` cannot be rebound, nor `it` as a constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
+| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` and `=` cannot be rebound, nor `it` as a constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
 | dec.datatype.poly | Parameterized datatypes `datatype ('a, 'b) t = ...` | Supported | |
 | dec.datatype.mutual | Mutually recursive datatypes with `and` | Supported | |
 | dec.datatype.withtype | `datatype ... withtype ...` | Supported | |
@@ -126,7 +126,7 @@ SML rejects, or reject some that SML accepts.
 | pat.record | Record patterns `{a, b = p, c : ty}` | Supported | |
 | pat.record.flex | Flexible record patterns `{a, ...}` | Supported | The full set of labels must be determined by the end of the top-level declaration, or of the context `--flex-records` names (*Flexible records* above). |
 | pat.list | List patterns `[]`, `[p1, p2]`, `p :: ps` | Supported | |
-| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | |
+| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43). |
 | pat.annot | Typed patterns `p : ty` | Supported | |
 | pat.ref | `ref p` patterns | Supported | |
 | pat.or | Or-patterns `(p1 \| ... \| pn)`, an extension (Successor ML, SML/NJ): only with `--or-patterns` | Supported | A parenthesized pattern of alternatives, nested anywhere a pattern is, matches what one of them matches, trying them in order. Every alternative binds the same variables, at the same types. A match with one is compiled as a decision tree at every level, each alternative a way to the rule's body, which is not copied. |
