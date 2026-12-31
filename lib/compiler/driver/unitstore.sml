@@ -333,8 +333,13 @@ struct
 
   (* every directory of a path, made where it is not there *)
   fun mkdirs (d : string) : unit =
-    if d = "" orelse d = "." orelse d = "/" orelse (OS.FileSys.isDir d handle OS.SysErr _ => false) then ()
-    else (mkdirs (OS.Path.dir d); OS.FileSys.mkDir d handle OS.SysErr _ => ())
+    if d = "" orelse (OS.FileSys.isDir d handle OS.SysErr _ => false) then ()
+    else
+      let val above = OS.Path.dir d
+      in
+        (* a root is its own: one that is not there, as a drive may be, is not made *)
+        if above = d then () else (mkdirs above; OS.FileSys.mkDir d handle OS.SysErr _ => ())
+      end
 
   (* The system reserves a name; the file to publish is beside its
      destination so that rename stays on one filesystem. Keep the
