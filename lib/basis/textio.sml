@@ -198,6 +198,7 @@ struct
 
   (* "print s = (output (stdOut, s); flushOut stdOut)" *)
   fun print s = (output (stdOut, s); flushOut stdOut)
+  val () = RunePrint.print := print
 
   (* The scanner reads from the functional stream and the imperative one is
      left where it stopped. *)

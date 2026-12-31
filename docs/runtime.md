@@ -994,8 +994,8 @@ Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
 stay ([language.md](language.md), `rt.tailcall`).
 
-`print` writes to the VM's file 1, as a stream of `TextIO` on the standard
-output does, and `print_err` to file 2 (*The files*), so that what a program
+`print` writes to the VM's file 1 and flushes it, as a stream of `TextIO` on the
+standard output does, and `print_err` writes to file 2 (*The files*), so that what a program
 writes through either stays in order, and what owns the file owns everything
 the program writes there (docs/plans/repl.md, D18 and M10).
 
@@ -1276,7 +1276,7 @@ by the structure `Fiber` of the Basis Library
   force of a suspension that another fiber is evaluating, which waits for its
   value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
   something outside the program ([below](#what-fibers-wait-for-outside)); the
-  poll after a `print` that left its file far behind ([The files](#the-files));
+  poll after a primitive `print` that left its file far behind ([The files](#the-files));
   or its end. What is ready runs first in, first out, on one worker; several have
   queues ([Which fiber runs](#which-fiber-runs-and-how-the-program-ends)). And the runtime takes the
   worker from a fiber that computes for long, at a call or a jump back
@@ -1459,7 +1459,8 @@ comes from outside, so a fiber that computes keeps one that waits for a time
 or a pipe from running for a quantum at most.
 
 **A wait at a poll.** One primitive leaves its wait to the fiber's next poll:
-`print`, which answers nothing and to which nothing is to be added
+`print`, which the programs of the other languages use (the `print` of
+Standard ML is `file_write` and `file_flush`), which answers nothing and to which nothing is to be added
 ([The files](#the-files)). It sets a bit of `Fiber.pending`
 (`fiber_waits_soon`), and the poll that finds it, whichever is the next, takes
 its instruction back as a turn does and has the fiber wait (`waits_behind`),
@@ -1724,7 +1725,7 @@ when the last of them begins to, goes to the fiber that asked for it: its wait
 is over, its operation cancelled, and `Interrupt` raised where it waited, also where a
 deadlock would be told otherwise. What the operation did before that is not
 lost: a read that has its bytes gives them, a write of which some has gone
-says how much, and the interrupt is raised at the next poll. What a `print`
+says how much, and the interrupt is raised at the next poll. What `print`
 or an output of a stream gave its file before it waited is the file's, and is
 written though the fiber is interrupted ([The files](#the-files)). An alarm goes to
 its fiber the same way, whether that runs, is ready or waits.
@@ -2568,7 +2569,7 @@ handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
 at its next poll; 4, that something waits in the running fiber for a poll of
 its -- a limit the program catches (*Limits a program catches*), an
-interrupt that was given to it, or a wait that a `print` left to it --, which
+interrupt that was given to it, or a wait that a primitive `print` left to it --, which
 makes the polls go to their slow paths; 8, the monitor's, that the fiber's turn
 is over ([Turns](#turns)), and 16, another worker's, that it stops the world or
 has put an interrupt into the fiber that runs here ([The stop](#the-stop)),
@@ -2652,7 +2653,7 @@ a `pause` in a function that C has called, is ended on another worker's by the s
 | in a park, with a time or without | its wait is over: an `unpark` that comes later is `false` |
 | behind the others from its own yield | |
 | in an operation of the system's, a sleep, or a child's wait | the operation is called off; it is heard of when that is over, and what it had brought by then is the program's: the primitive returns that, and the interrupt waits |
-| in line for a file, a lock of the library's, or at a poll for a `print` | it leaves the line; the read that a file has under way is called off where nobody else waits for it |
+| in line for a file, a lock of the library's, or at a poll for a primitive `print` | it leaves the line; the read that a file has under way is called off where nobody else waits for it |
 | waiting for a suspension that another fiber evaluates | it leaves the chain of those that wait, which stays as it is |
 | ready, for its wait is over or its turn was ended | nothing: the interrupt waits |
 | in `Posix.Process.pause` | the pause returns, and the interrupt is raised after it |
@@ -2751,8 +2752,8 @@ of C's is behind it. What waits to be written to it is in one of two places:
 
 * **in the runtime**, 4,096 bytes a file, what goes through a handle: `print`,
   the streams on the standard output and error, and `file_write`. So `print`
-  and a stream on the standard output keep their order and share a cost: a copy
-  into the buffer;
+  and a stream on the standard output keep their order and share a cost, a copy
+  into the buffer, to which `print` adds a write of the system's each time;
 * **in the heap**, what a stream of `TextIO` or `BinIO` on a file it opened has
   not written: a byte array of the stream's, of the same size, with a `ref` of
   how much of it waits, so that `output` calls no C until the array is full.
@@ -2767,7 +2768,7 @@ that finds bytes, or the end, does not write it: the runtime tries the read
 without waiting first (`sys_try_fd`), and only where something waits to be
 written. A regular file has no such wait, and `Posix.IO`'s reads of
 descriptor 0 are the system's call and nothing more, as its writes of
-descriptor 1 pass what `print` has kept. The
+descriptor 1 pass what waits there. The
 standard error is written at once, and what waits for the standard output
 before it. A write that fails, on a full device, leaves in the buffer what was
 not taken, for the next flush to try again and to tell of.
@@ -2845,7 +2846,7 @@ The write's primitive does not wait itself. `file_write`, `file_flush` and
 `file_close` say false with an error number of 0 where the bytes are under
 way, and the library then calls `file_wait`, which stands in the file's line
 until all that was given up to then has gone. So a write that has room, which
-is nearly every one, costs what it does without fibers. `print` answers
+is nearly every one, costs what it does without fibers. The primitive `print` answers
 nothing, so nobody could wait for it there: where the file is more than a
 buffer behind after it, its fiber waits at its next poll until that is so no
 more ([Turns](#turns)). A program that prints faster than its reader reads has

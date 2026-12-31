@@ -1,0 +1,9 @@
+- val say = fn : string -> unit
+- one val it = () : unit
+two val it = () : unit
+- three four five - six val it = () : unit
+seven
+val it = () : unit
+- eight
+val it = () : unit
+- 

@@ -897,8 +897,11 @@ val print : vector -> unit
 
 `print s` writes `s` to [`stdOut`](#val-stdout) and flushes it.
 
-The [`print`](#val-print) of the top-level environment writes to the same block of
-[`stdOut`](#val-stdout), but does not flush it at once (its note `print/kept`).
+So each call is a write of the system's, and slow. A program that prints
+much should use `output (stdOut, s)` and flush once: what it writes waits
+in the stream's block, which is written when it is full, at a flush and
+when the program ends. A buffered print is left for later. The [`print`](#val-print) of
+the top-level environment is this one.
 
 <details><summary>Tests (3)</summary>
 

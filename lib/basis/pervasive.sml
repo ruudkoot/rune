@@ -21,24 +21,63 @@ fun isSome (SOME _) = true
 fun valOf (SOME v) = v
   | valOf NONE = raise Option
 
+(* What a call of the system that fails raises, declared here since print
+   does: `IO.Io` and `OS.SysErr` are these two (RuneError has what is made of
+   a syserror, an errno). *)
+structure RuneFailure :>
+sig
+  eqtype syserror
+  val toInt : syserror -> int
+  val fromInt : int -> syserror
+  exception SysErr of string * syserror option
+  exception Io of {name : string, function : string, cause : exn}
+end =
+struct
+  type syserror = int
+  fun toInt (e : syserror) = e
+  fun fromInt (e : int) : syserror = e
+  exception SysErr of string * syserror option
+  exception Io of {name : string, function : string, cause : exn}
+end
+
+(* What print does: what TextIO.print does to a stdOut that is as the program
+   found it, on the VM's file 1 (RuneFile), until TextIO is there and puts its
+   own function here. *)
+structure RunePrint =
+struct
+  local
+    val write = _prim "file_write" : int * string -> bool
+    val flush = _prim "file_flush" : int -> bool
+    val wait = _prim "file_wait" : int -> bool
+    val error = _prim "file_error" : unit -> string
+    val errno = _prim "file_errno" : unit -> int
+    (* one that said false has not failed where there is no error: the VM has
+       the text, and the fiber waits until it has gone *)
+    fun done (true, _) = ()
+      | done (false, function) =
+          if errno () = 0 andalso wait 1 then ()
+          else raise RuneFailure.Io {name = "<stdOut>", function = function,
+                                     cause = RuneFailure.SysErr (error (), SOME (RuneFailure.fromInt (errno ())))}
+  in
+    val print : (string -> unit) ref = ref (fn s => (done (write (1, s), "output"); done (flush 1, "flushOut")))
+  end
+end
+
 (* `print s` writes `s` to the standard output.
 
-   What it writes and what `TextIO.print` and the streams on the standard
-   output write reach the file in the order they were called in: the VM
-   holds what is written and the stream holds nothing of its own.
+   It is `TextIO.print`: `s` goes to `TextIO.stdOut`, which is flushed. So
+   each call is a write of the system's, and slow. A program that prints much
+   should use `TextIO.output (TextIO.stdOut, s)` and flush once: what it
+   writes waits in the stream's block, which is written when it is full, at a
+   flush and when the program ends. A buffered print is left for later.
 
-   Deviation: `print/kept`. The page makes it `TextIO.print`, which
-   flushes. This `print` leaves what it writes in the block of the standard
-   output, which is written when it is full, at each newline on a terminal,
-   at a flush of `TextIO.stdOut`, when the program ends, and before a read
-   of the standard input that has to wait: a question is seen before its
-   answer is waited for, on a terminal and through a pipe. What is seen late
-   is what a program prints into a pipe before it computes for long;
-   `TextIO.print` writes it at once.
-
-   Implementation: `print/is-a-primitive`. Here it is the VM's own write,
-   because `pervasive.sml` is compiled before `TextIO` exists. *)
-val print = _prim "print" : string -> unit
+   Implementation: `print/before-TextIO`. `TextIO` is loaded for the programs
+   that name it. In one that does not, nothing can have replaced or closed
+   `TextIO.stdOut`, and `print` does by itself what `TextIO.print` would. In
+   one that does, `print` is `TextIO.print`, and what that needs is kept
+   where nothing is printed too: a program that only reads a file by
+   `TextIO` has 55,766 bytes of bytecode where it had 41,957. *)
+fun print s = !RunePrint.print s
 
 (* ---- lists ---- *)
 fun null [] = true

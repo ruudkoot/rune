@@ -9,7 +9,7 @@ call	tests/perf/operations/calls.sml	20	24	128158	a call of fib	7.5	0	0
 assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r := !r + 1	11	0	0
 output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	44	0	0
 output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
-print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters	9	0	0
+print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters, which is written at once	84	32	1
 file-output	tests/perf/operations/streams.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters to a file	26.2	0	0
 file-output1	tests/perf/operations/streams.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character to a file	27.01	0.01	0
 file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 400000	200000	BinIO.output1 of a byte to a file	27.02	0.01	0

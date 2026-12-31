@@ -975,8 +975,8 @@ keeps*).
 |---|---|---:|---:|---:|
 | Bootstrap | Register | 3,657,425,348 | 4,057,434,920 | 144,929,346 |
 | Bootstrap | Stack | 7,286,709,126 | 4,031,236,096 | 144,728,306 |
-| Compile hello | Register | 1,865,692 | 3,623,624 | 82,974 |
-| Compile hello | Stack | 3,484,256 | 3,622,432 | 82,916 |
+| Compile hello | Register | 2,281,483 | 4,147,704 | 100,541 |
+| Compile hello | Stack | 4,308,722 | 4,136,904 | 100,091 |
 | Compile signatures | Register | 29,878,406 | 30,719,000 | 1,074,545 |
 | Compile signatures | Stack | 56,058,904 | 30,691,632 | 1,073,688 |
 | Sharing specifications (`share 200 16`) | Register | 22,050,087 | 17,808,464 | 483,772 |
@@ -985,7 +985,7 @@ keeps*).
 | Large signature (`sig 2000`) | Register | 14,509,008 | 16,528,568 | 507,430 |
 | Functor applications (`funapp 40 80`) | Register | 42,040,963 | 54,735,944 | 1,767,410 |
 | Nested functors (`funnest 8 2 8`) | Register | 121,113,420 | 141,660,816 | 4,453,376 |
-| Exponential functor input (`expo 20`) | Register | 2,308,174 | 3,924,360 | 94,179 |
+| Exponential functor input (`expo 20`) | Register | 2,619,877 | 4,356,248 | 109,449 |
 
 ## HOL4
 
@@ -1586,7 +1586,7 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `r := !r + 1` | 11 | 403 | 67 | 41 | 20 |
 | `TextIO.output` of a line | 44 | 1,752 | 474 | 350 | 272 |
 | `TextIO.output1` of a character | 37 | 1,312 | 380 | 285 | 220 |
-| `print` of a line | 9 | 359 | 145 | 137 | 121 |
+| `print` of a line, which it writes at once | 84 | 3,832 | 1,109 | 867 | 746 |
 | `TextIO.output` of a line to a file | 26.20 | 1,203 | 318 | 254 | 191 |
 | `TextIO.output1` of a character to a file | 27.01 | 949 | 199 | 94 | 52 |
 | `BinIO.output1` of a byte to a file | 27.01 | 949 | 199 | 94 | 52 |
@@ -1641,6 +1641,10 @@ line printed kept its 9 and went from 246 to 136. No operation of the table beca
 dearer. Opening a file for output did: to open one, write a line and close it went
 from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
 buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
+Since 2026-12-31 `print` is `TextIO.print`, which writes its line at once: 84
+instructions for 9, 867 for 137 at tier 2, and a call of the system's. A program
+that prints much should use `TextIO.output` and flush once. The compile of a program
+that prints takes some 355,000 bytecode instructions more for it, a fifth of hello's.
 
 What the streams do for a program with several fibers (docs/runtime.md, *The
 library's locks*) costs one without them a look at one word for each read of a

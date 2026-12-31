@@ -11910,7 +11910,7 @@
      "kind": "val",
      "name": "print",
      "spec": "val print : vector -> unit",
-     "doc": "`print s` writes `s` to `stdOut` and flushes it.\n\nThe `print` of the top-level environment writes to the same block of\n`stdOut`, but does not flush it at once (its note `print/kept`).\n\n",
+     "doc": "`print s` writes `s` to `stdOut` and flushes it.\n\nSo each call is a write of the system's, and slow. A program that prints\nmuch should use `output (stdOut, s)` and flush once: what it writes waits\nin the stream's block, which is written when it is full, at a flush and\nwhen the program ends. A buffered print is left for later. The `print` of\nthe top-level environment is this one.\n\n",
      "page": "sig/TEXT_IO.md#val-print"
     },
     {
