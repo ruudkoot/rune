@@ -12,7 +12,7 @@ struct
     fun fd NONE = ~1
       | fd (SOME n) = n
     fun limit NONE = ~1
-      | limit (SOME n) = n
+      | limit (SOME n) = if n >= 0 then n else raise RuneError.SysErr ("a limit below 0", SOME (Posix.Error.inval))
     (* the primitive counts in microseconds, which a time is: no IntInf, whose
        cost would depend on the value and make the counts of a program vary *)
     fun microseconds n = Time.ofMicros n

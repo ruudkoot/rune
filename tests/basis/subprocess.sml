@@ -44,6 +44,11 @@ struct
                                             dir = NONE, stdin = NONE, stdout = NONE, stderr = NONE, group = false,
                                             limits = Subprocess.unlimited}))) = Posix.Process.W_EXITED))
 
+  (* a limit below zero is none that a system has *)
+  val () = T.raises ("Subprocess.spawn/negative-limit", fn OS.SysErr (_, SOME e) => e = Posix.Error.inval | _ => false,
+                     fn () => start {command = "exit 0", env = NONE, group = false, stdout = NONE,
+                                     limits = {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME ~1}})
+
   (* standard output to a pipe *)
   val () = T.check ("Subprocess.spawn/stdout",
                     fn () =>
