@@ -62,7 +62,8 @@ struct
      Case). A variable's Low
      representation says, where its binder in the function gave it one (a
      Let, a parameter); one the function captures, a join point's parameter
-     and the part of a sum it names have none, and are kept here, by their
+     and the part of a sum it names have none, or that of anything (defAny),
+     and are kept here, by their
      Mid stamps, where Lower binds them (valueKinds); a global's type says
      too, by its representation, or an earlier unit's by its scheme
      (MidLint.importedScheme). *)
@@ -82,9 +83,9 @@ struct
   fun kindOfAtom (reps : L.rep StampTable.table, a : M.atom, v : L.var) : int option =
     case a of
       M.Var (x, _) =>
-        (case StampTable.find (reps, v) of
-           SOME r => kindOfRep r
-         | NONE => StampTable.find (!valueKinds, x))
+        (case Option.mapPartial kindOfRep (StampTable.find (reps, v)) of
+           NONE => StampTable.find (!valueKinds, x)
+         | kind => kind)
     | M.Global (g, _) =>
         (case IntMap.find (!globalReps, g) of
            SOME r => kindOfRep r
@@ -1131,8 +1132,17 @@ struct
              if usesOf x = 0 andalso (case r of M.Tuple (_ :: _) => true | M.Con _ => true | _ => false) then exp (b, body, cx)
              else if virtualised (b, cx, x, r) then exp (b, body, cx)
              else
-               let val v = value (b, cx, r)
-               in setRep (b, v, repOfTy (#2 scheme)); setTy (b, v, #2 scheme); exp (b, body, bindAs (cx, x, v)) end
+               let
+                 val v = value (b, cx, r)
+                 val rep = repOfTy (#2 scheme)
+               in
+                 setRep (b, v, rep); setTy (b, v, #2 scheme);
+                 (* a part of a sum, which is of anything (defAny) *)
+                 (case (kindOfRep rep, StampTable.find (#reps b, v)) of
+                    (SOME _, SOME L.RAny) => noteKind (x, #2 scheme)
+                  | _ => ());
+                 exp (b, body, bindAs (cx, x, v))
+               end
 
   and joinOf (b, cx, j, ps, jbody, scope) =
         let val l = newLabel b
