@@ -2307,7 +2307,11 @@ says that it returns and changes nothing (*Effects*, above).
   worker), and its uses as a value become the twin's, a closure of n
   parameters; calls through a closure in a row, each applying what
   the last gave, at once, become one call of them all, eight at most. A
-  closure given to `thunk_make`, a foreign callback or the runtime stays
+  force of a suspension between the levels is such a step for a call of
+  every argument alone: the twin of a function with one is called where a
+  call gives it them all, and the function as a value stays as it is, since
+  a partial application that forced later would raise later, or never
+  (`tests/ir/force-late.mid`). A closure given to `thunk_make`, a foreign callback or the runtime stays
   one of one parameter. How the engines call through such a closure is
   *Calls through a closure* of [bytecode.md](bytecode.md)
   (`tests/ir/uncurry.sml`, `tests/ir/uncurry-worker.mid`).

@@ -1,0 +1,40 @@
+(* run: alone *)
+(* A curried function that forces a suspension before it makes the function
+   of its second argument, held in a ref and given its first argument
+   alone: the force raises there, whatever becomes of what the call gives
+   (Haskell's seq of f bot, where f x = x `seq` \y -> e). The twin that
+   Uncurry makes of the function (docs/ir.md, uncurry) forces only once it
+   has both arguments, and so may stand for calls that give both, which
+   the last call is, and not for the function itself. *)
+(funs
+  (fn g1 ((v1 : int susp)) : int -> int "f"
+    (let (v2 : int) (prim thunk_force v1 : int susp -> int)
+    (fun
+      (fn v3 ((v4 : int)) : int
+        (return (prim int_add v2 v4 : (int * int) -> int)))
+    (return v3)))))
+(val g2 : exncon
+  (return (newexn "Boom")))
+(val g3 : (int susp -> int -> int) ref
+  (return (prim ref_new g1 : (int susp -> int -> int) -> (int susp -> int -> int) ref)))
+(funs
+  (fn g4 ((v5 : unit)) : int "boom"
+    (let (v6 : exn) (mkexn g2 ())
+    (raise v6)))
+  (fn g5 ((v7 : unit)) : int "forty"
+    (return 40)))
+(do ()
+  (handle v8
+    (let (v9 : int susp) (prim thunk_make g4 : (unit -> int) -> int susp)
+    (let (v10 : int susp -> int -> int) (prim ref_get g3 : (int susp -> int -> int) ref -> int susp -> int -> int)
+    (let (v11 : int -> int) (app v10 v9)
+    (return (prim print "not raised\n" : string -> unit)))))
+    (return (prim print "raised\n" : string -> unit))))
+(do ()
+  (let (v12 : int susp) (prim thunk_make g5 : (unit -> int) -> int susp)
+  (let (v13 : int susp -> int -> int) (prim ref_get g3 : (int susp -> int -> int) ref -> int susp -> int -> int)
+  (let (v14 : int -> int) (app v13 v12)
+  (let (v15 : int) (app v14 2)
+  (let (v16 : string) (prim int_to_string v15 : int -> string)
+  (let (v17 : unit) (prim print v16 : string -> unit)
+  (return (prim print "\n" : string -> unit)))))))))
