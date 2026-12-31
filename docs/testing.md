@@ -4752,7 +4752,12 @@ not hold. It was closed, on 2026-12-24, by 19 pairs of
 words are of numbers from refs, which no pass knows, and it reaches 46 of
 the 49 arcs of a read of an object's kind in the register VM's loop, most
 of the gap of the first baseline. The baseline allows no gap since, but its
-tolerance of 5 lines and 5 arcs for another machine. To find such pairs, run the campaign's
+tolerance of 5 lines and 5 arcs for another machine. The concurrent runtime
+opened it again, by 124 lines and 124 arcs, most of them the primitives of
+`Atomic` in C and in the JIT, the switch of `Fiber.yield` in compiled code
+and the checks of a heap with fibers: `tests/lang`'s new programs were in
+the level in too few ways. On 2026-12-31 22 pairs more, 4 s of CPU in all,
+closed all of it but a line and four arcs. To find such pairs, run the campaign's
 tests one at a time, each with a `GCOV_PREFIX` of its own on the VM
 `build/guard/VARIANT/runevm`, and read which reach the missing lines.
 
