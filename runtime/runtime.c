@@ -176,9 +176,12 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
     size_t had = vm->stack_cap;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
+    NativeSafepoints said;   /* what compiled code said is live is of a frame by its address (VM.top_frame) */
+    vm_safepoints_save(vm, &said);
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) vm_no_memory(vm, "stack");
     vm->stack = ns;
+    vm_safepoints_restore(vm, &said);
     vm->stack_cap = ncap;
     stack_counted(vm, had * sizeof(Value), ncap * sizeof(Value));
     if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* where the clean part ends now */
@@ -311,6 +314,8 @@ static void stack_give_back(VM *vm) {
     if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
         || (uint64_t)values * sizeof(Value) + (uint64_t)frames * sizeof(Frame) + (uint64_t)handlers * sizeof(Handler) > limit) return;
     size_t had = vm->stack_cap;
+    NativeSafepoints said;
+    vm_safepoints_save(vm, &said);
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
     if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* the stack may have moved */
@@ -318,6 +323,7 @@ static void stack_give_back(VM *vm) {
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     size_t handlers_had = vm->handlers_cap;
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
+    vm_safepoints_restore(vm, &said);
     stack_counted(vm, had * sizeof(Value) + handlers_had * sizeof(Handler), vm->stack_cap * sizeof(Value) + vm->handlers_cap * sizeof(Handler));
     vm->fiber->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
 }
