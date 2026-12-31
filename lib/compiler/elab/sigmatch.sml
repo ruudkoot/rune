@@ -70,7 +70,22 @@ struct
       else IntMap.insert (phi, #stamp c, fcn)
     end
 
-  fun whereFinish (sigma : sigma, phi : realisation) : sigma = realizeSigma (phi, sigma)
+  fun whereFinish (sigma : sigma, phi : realisation, sp) : sigma =
+    let
+      fun isType fcn = not (isSome (fcnIsName fcn))
+      (* a type shared with a datatype, or specified as one, is a datatype
+         too, under every name the signature has for it *)
+      fun datatypes () =
+        List.app (fn (path, name, TyStr {fcn = TName c, cons = _ :: _}) =>
+                       (case IntMap.find (phi, #stamp c) of
+                          SOME fcn => if isType fcn then err (sp, "datatype " ^ pathString (path, name) ^ " can only be identified with another type name")
+                                      else ()
+                        | NONE => ())
+                   | _ => ()) (tyPaths (#env sigma))
+    in
+      if IntMap.foldl (fn (fcn, b) => b orelse isType fcn) false phi then datatypes () else ();
+      realizeSigma (phi, sigma)
+    end
 
   (* Rule 78, sharing type longtycon1 = ... = longtyconn, and its derived
      form (Appendix A), sharing longstrid1 = ... = longstridn, which shares
@@ -226,12 +241,15 @@ struct
       val (specTy, skolems) = skolemize spec
       val printer = newPrinter ()
       fun mismatch reason =
-        err (sp, "signature mismatch: " ^ what () ^ " has type " ^ toStringWith printer actual
-                 ^ " in the structure but " ^ toStringWith printer spec ^ " in the signature" ^ reason)
+        let
+          val s1 = toStringWith printer actual
+          val s2 = toStringWith printer spec
+        in err (sp, "signature mismatch: " ^ what () ^ " has type " ^ s1 ^ " in the structure but " ^ s2 ^ " in the signature" ^ reason ()) end
     in
       (Unify.unify (Unify.instantiate (0, actual), specTy)
-       handle Unify.Unify reason => mismatch (" (" ^ reason ^ ")"));
-      if mentions (skolems, actual) then mismatch " (the structure's type is less general)" else ()
+       handle e as Unify.Unify _ => mismatch (fn () => " (" ^ Unify.reasonWith printer e ^ ")")
+            | e as Unify.Tycons _ => mismatch (fn () => " (" ^ Unify.reasonWith printer e ^ ")"));
+      if mentions (skolems, actual) then mismatch (fn () => " (the structure's type is less general)") else ()
     end
 
   (* Where the structure's scheme is the signature's own -- the same type,

@@ -60,12 +60,12 @@ SML rejects, or reject some that SML accepts.
 | lex.bidi | The explicit bidi controls, U+202A to U+202E and U+2066 to U+2069, refused everywhere; the marks LRM, RLM and ALM allowed in comments and literals | Supported | Trojan Source (Boucher and Anderson): its early return, its commenting out and its stretched string are each refused (`tests/errors/err.lex_trojan_*`); a literal writes a bidi control as an escape (`\u202E`). |
 | lex.encoding | Source text in UTF-8, or in Latin-1 under `--unicode=latin1` | Supported | Text that is not UTF-8 is refused where it is met, in a comment and a literal too (`tests/errors/err.lex_comment_utf8`, `err.lex_string_utf8`); under `--unicode=latin1` the file is made UTF-8 as it is read, every byte the character of its number. Already decoded overlays reject raw characters above U+00FF; literals can use ASCII escapes for wider characters (`tests/lang/lex.encoding_latin1_escape`, `tests/lib/compiler/syntax.sml`). A C1 control is refused, and a file that holds the UTF-8 of a character above 127 is refused as one that "looks like UTF-8" (`tests/errors/err.lex_latin1_*`). |
 | lex.int | Integer literals: decimal, `~` negative, `0x` hexadecimal | Supported | An `int` is 63 bits, two's complement: the VM's word less the bit of its tag. A constant beyond them is a compile-time error. |
-| lex.word | Word literals `0w...`, `0wx...` | Supported | A `word` is 63 bits. |
+| lex.word | Word literals `0w...`, `0wx...` | Supported | A `word` is 63 bits. It has no sign: `~0w5` is `~0` and `w5`. |
 | lex.int64 | Integer and word literals at `Int64.int` and `Word64.word`, in expressions and patterns | Supported | 64 bits on every VM. Equality is of the number, whether the VM keeps it in a word or in a box. |
 | lex.real | Real literals with `.`, `e`/`E` exponents and `~` signs | Supported | Not allowed in patterns. |
 | lex.char | Character literals `#"c"` with all SML escapes | Supported | `\ddd`, `\uXXXX`, `\UXXXXXXXX` (under `--unicode`), `\^C`, `\a\b\t\n\v\f\r\\\"`; up to 255 at `char`, and any code point but a surrogate at `WideChar.char` (`\ddd` up to 999). A raw control character, DEL included, is an error; a raw character above 127 is taken as *Strings* above says. |
 | lex.string | String literals with escapes and `\ whitespace \` gaps | Supported | The escapes of `lex.char`, up to 255 at `string` and any code point but a surrogate at `WideString.string`; a raw character above 127 by the mode, at the four types (`tests/lang/lex.string_modes_*`; *Strings* above). A raw control character, DEL included, is an error: it is written as its escape (`\t`, `\127`); so are the C1 controls, U+2028, U+2029, the bidi controls and a byte order mark (`\u202E`; *Source text* above). |
-| lex.ident | Alphanumeric and symbolic identifiers, primes, `'a`/`''a` type variables, long identifiers `A.B.x` | Supported | All 50 reserved words including module keywords are reserved. Under `--unicode` a name may hold the letters, marks and digits of *Identifiers* above, in Greek, Cyrillic, CJK and Devanagari among other scripts (`lex.ident_unicode`), and the warnings of UTS #39 are pinned by `lex.ident_lint*`, with `--no-unicode-lints` and without. |
+| lex.ident | Alphanumeric and symbolic identifiers, primes, `'a`/`''a` type variables, long identifiers `A.B.x` | Supported | All 50 reserved words including module keywords are reserved. The name of a structure, a signature or a functor is alphanumeric (Sections 2.4 and 3.2). Under `--unicode` a name may hold the letters, marks and digits of *Identifiers* above, in Greek, Cyrillic, CJK and Devanagari among other scripts (`lex.ident_unicode`), and the warnings of UTS #39 are pinned by `lex.ident_lint*`, with `--no-unicode-lints` and without. |
 
 ## Declarations
 
@@ -76,8 +76,8 @@ SML rejects, or reject some that SML accepts.
 | dec.fun | `fun f x y = ...` curried functions | Supported | |
 | dec.fun.clauses | Multiple clauses `fun f 0 = ... \| f n = ...`, mutual recursion with `and` | Supported | All clauses must have the same name and arity. |
 | dec.fun.infix | Infix function definitions `fun x ++ y = ...` and `fun (x ++ y) z = ...` | Supported | Requires a prior `infix` directive. |
-| dec.type | `type` abbreviations with parameters | Supported | |
-| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` and `=` cannot be rebound, nor `it` as a constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
+| dec.type | `type` abbreviations with parameters | Supported | Any identifier but `*`, which a type could not name (Section 2.4), may be a type's, `=` being reserved. |
+| dec.datatype | `datatype` with nullary and unary constructors | Supported | The syntactic restrictions of Section 2.9 are enforced: no duplicate type variables, type constructors, constructors or exception constructors in one declaration; `true`, `false`, `nil`, `::`, `ref` and `=` cannot be rebound, nor `it` as a constructor. No bar stands before the first constructor. A datatype has at most 65,536 constructors with an argument (a constructor's tag is 16 bits in its object) and at most 2^30 in all; one of more than 65,536 numbers those with an argument first ([ir.md](ir.md), *Tags by name*). A match whose test of a constructor would be a table past the 1,000,000th of its datatype's is refused where its code is made (a SWITCH holds at most 1,000,000 cases). |
 | dec.datatype.poly | Parameterized datatypes `datatype ('a, 'b) t = ...` | Supported | |
 | dec.datatype.mutual | Mutually recursive datatypes with `and` | Supported | |
 | dec.datatype.withtype | `datatype ... withtype ...` | Supported | |
@@ -97,7 +97,7 @@ SML rejects, or reject some that SML accepts.
 |---|---|---|---|
 | exp.literal | Integer, word, real, character and string constants | Supported | |
 | exp.tuple | Tuples `(a, b)`, unit `()` | Supported | |
-| exp.record | Records `{a = 1, b = "x"}`, structural equality, label order irrelevant | Supported | Fields are evaluated in source order. |
+| exp.record | Records `{a = 1, b = "x"}`, structural equality, label order irrelevant | Supported | Fields are evaluated in source order. A numeric label is a decimal numeral that does not start with 0 (Section 2.4), and no comma ends a row, here and in patterns and types. |
 | exp.record.select | Selectors `#lab` (including numeric labels `#2`) | Supported | The record type must be determined by the end of the top-level declaration, or of the context `--flex-records` names (*Flexible records* above). |
 | exp.list | List syntax `[a, b, c]` | Supported | |
 | exp.seq | Sequencing `(e1; e2; e3)` | Supported | |
@@ -123,10 +123,10 @@ SML rejects, or reject some that SML accepts.
 | pat.const | Constant patterns: int, word, string, char | Supported | Real constants are rejected. |
 | pat.con | Constructor patterns, nullary and with arguments, nested | Supported | An application head is an unparenthesized constructor identifier; `(C) p` is rejected, while `(C p)` is a grouped application. |
 | pat.tuple | Tuple patterns and `()` | Supported | |
-| pat.record | Record patterns `{a, b = p, c : ty}` | Supported | |
+| pat.record | Record patterns `{a, b = p, c : ty}` | Supported | A field by its name alone (`a`, `c : ty`, `d as p`) is an identifier, not a numeric label. |
 | pat.record.flex | Flexible record patterns `{a, ...}` | Supported | The full set of labels must be determined by the end of the top-level declaration, or of the context `--flex-records` names (*Flexible records* above). |
 | pat.list | List patterns `[]`, `[p1, p2]`, `p :: ps` | Supported | |
-| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43). |
+| pat.layered | Layered patterns `x as p`, `x : ty as p` | Supported | `x` may be no constructor (rule 43), and stands without parentheses. |
 | pat.annot | Typed patterns `p : ty` | Supported | |
 | pat.ref | `ref p` patterns | Supported | |
 | pat.or | Or-patterns `(p1 \| ... \| pn)`, an extension (Successor ML, SML/NJ): only with `--or-patterns` | Supported | A parenthesized pattern of alternatives, nested anywhere a pattern is, matches what one of them matches, trying them in order. Every alternative binds the same variables, at the same types. A match with one is compiled as a decision tree at every level, each alternative a way to the rule's body, which is not copied; one with more than 1,024 choices of its alternatives rule by rule (`pat.or_in-turn`). |
@@ -157,7 +157,7 @@ SML rejects, or reject some that SML accepts.
 | mod.signature | `signature S = sig ... end and T = ...`, signature identifiers in ascriptions and functor parameters | Supported | Every use of a signature identifier instantiates its flexible type names afresh (rule 65). |
 | mod.spec | Specifications: `val`, `type`, `eqtype`, `type t = ty`, `datatype`, `datatype t = datatype u`, `exception`, `structure`, sequencing | Supported | An identifier may be specified only once in a signature (rule 77). `withtype` is not allowed in specifications. |
 | mod.include | `include SIG`, `include A B ...`, `include sig ... end` | Supported | |
-| mod.wheretype | `SIG where type tyvarseq t = ty and type ...`, also on types of substructures | Supported | The type must be a flexible type of the signature; arity and equality are checked. One that the signature specifies as a datatype can only be identified with another type name, taking its arguments in the same order (rule 64, which has the signature stay well-formed). |
+| mod.wheretype | `SIG where type tyvarseq t = ty and type ...`, also on types of substructures | Supported | The type must be a flexible type of the signature; arity and equality are checked. A datatype, and a type that sharing makes one with it, can only stand for another type name, taking its arguments in the same order (rule 64, which has the signature stay well-formed). |
 | mod.sharing | `sharing type t = u = ...` | Supported | All types must be flexible types of the signature with the same arity. |
 | mod.sharing.structure | `sharing A = B` (derived form: shares all common type constructors) | Supported | Common types whose type functions are already equal are skipped. |
 | mod.ascription | Transparent ascription `strexp : SIG`, `structure S : SIG = ...`, matching by instantiation and enrichment | Supported | Components not in the signature are hidden. A constructor or exception matched by a `val` specification becomes an ordinary value (5.9). |
@@ -352,7 +352,9 @@ on pairs is indexed by the first of each pair, and where that column is a variab
 the rules before a rule, the rule is checked in their default matrix, indexed in turn as
 rules are added, so that a function whose first argument is a variable in every clause
 takes steps that grow with its clauses too. A pattern may nest to any depth; what
-reaches the budget is a match whose columns make the analysis exponential. Both step
+reaches the budget is a match whose columns make the analysis exponential. An or-pattern is a
+row for each alternative in its own column alone, so that a rule of one in each of N columns
+takes steps that grow with N, not with its 2^N rows. Both step
 budgets can be raised with a positive decimal integer at most 1000000000. Exhausting a budget is a
 source-located compile error, and preserves any previously generated bytecode.
 Bytecode output is replaced atomically after a successful write. An output path

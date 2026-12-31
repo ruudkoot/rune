@@ -67,6 +67,21 @@ struct
                 val ()=verify reverted
             in loop (n-1,reverted) end
     in loop (500,originalTree) end)
+  (* what the REPL colours a line by *)
+  fun scan () =
+    let fun classes text=List.map (fn (start,stop,class) => (String.substring (text,start,stop-start),class))
+          (#1 (Lexer.scan (Source.Ascii,text,Lexer.Code)))
+        val ()=check ("a hole is no keyword",List.exists (fn piece => piece=("_",Lexer.Other)) (classes "val _x = 1"))
+        val ()=check ("a literal the lexer refuses is bad",List.all (fn text => classes text=[(text,Lexer.Bad)])
+          ["#\"ab\"","#\"\"","\"\\q\""])
+    in check ("one it takes is text",List.all (fn text => classes text=[(text,Lexer.Text)]) ["#\"a\"","\"\\n\""]) end
+  (* a problem in a part of a file is where it is in the file *)
+  fun parts () =
+    let val part=Source.fromStringAt (Source.Ascii,"part.sml","val a = 1\nval b = c\n",10)
+        val ()=Source.register part
+        val {range,...}=Diagnostic.itemRecord ("error",{file="part.sml",start=18,stop=19},"unbound")
+    in check ("the range counts the lines before the part",
+         range=SOME {startLineNumber=11,startColumn=9,endLineNumber=11,endColumn=10}) end
 end
 structure RuneLspSyntaxDifferentialMain=Main (struct
   val name="lsp-syntax-differential"
@@ -74,6 +89,8 @@ structure RuneLspSyntaxDifferentialMain=Main (struct
     [Test.it "language-corpus" RuneLspSyntaxDifferential.corpus,
      Test.it "compiler-frontend" RuneLspSyntaxDifferential.frontend,
      Test.it "deletion-mutations" RuneLspSyntaxDifferential.mutations,
-     Test.it "randomized-edit-undo" RuneLspSyntaxDifferential.editTraces]
+     Test.it "randomized-edit-undo" RuneLspSyntaxDifferential.editTraces,
+     Test.it "scan" RuneLspSyntaxDifferential.scan,
+     Test.it "parts-of-files" RuneLspSyntaxDifferential.parts]
 end)
 val ()=RuneLspSyntaxDifferentialMain.main ()
