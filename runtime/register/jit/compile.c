@@ -1330,7 +1330,9 @@ static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
-    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call
+    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call,
+    (MsHelper)jit_h_interrupt, (MsHelper)jit_h_call_interrupt, (MsHelper)jit_h_apply, (MsHelper)jit_h_setenv, (MsHelper)jit_h_blackhole,
+    (MsHelper)jit_h_update, (MsHelper)jit_h_select
 };
 /* The region: the stubs that enter and leave compiled code, the stub of
    its fatal errors, and a trampoline for every call into C it makes
