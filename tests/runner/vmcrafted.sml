@@ -72,6 +72,8 @@ struct
      ("word-over", "bad operand for SWITCHWORD", ["function main 1", "SWITCHWORD 0 1 1073741824", "JUMP @a", "a:", "RET 0"]),
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
+     ("table-handler", "bad jump target at 0",
+      ["function main 1", "PUSHHANDLER @t", "SWITCH 0 1", "t:", "JUMP @h", "POPHANDLER", "RET 0", "h:", "CATCH 0", "RET 0"]),
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),
      ("selects", "a program that makes selectors, and suspensions that run again",
       ["function main 1", "INT 0 0", "PRIM thunk_selector 0 0 0 0", "RET 0", "function f 1", "UPDATE 0", "RET 0"]),

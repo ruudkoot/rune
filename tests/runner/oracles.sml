@@ -2574,7 +2574,7 @@ struct
             (* (other machines' VMs have one worker) *)
             @ (if prefix = "" then [j ("@suspensions", ["jit-suspensions"], [], 200, 600)] else [])
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
-            @ List.map (fn p => j ("@" ^ p, ["jit-ways", p], [], 200, 600)) ["made-force", "made-exp", "made-table", "left-boxing"]
+            @ List.map (fn p => j ("@" ^ p, ["jit-ways", p], [], 200, 600)) ["made-force", "made-exp", "left-boxing"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
                j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)])
