@@ -1105,6 +1105,27 @@ static char *c_string(VM *vm, Value v, const char *prim) {
     return out;
 }
 
+/* Whether argument i, a string, holds a NUL. A string of the system's ends at
+   one, so nothing of the system's has such a name, and the name cut short is
+   another's: the call fails, as one that the system refused, with EINVAL. */
+static int nul_in(VM *vm, int i, const char *prim) {
+    Obj *s = check_obj(vm, ARG(i), K_STRING, prim);
+    if (!obj_length(s) || !memchr(obj_bytes(s), 0, obj_length(s))) return 0;
+    sys_set_errno(EINVAL);
+    return 1;
+}
+/* and one of the strings of argument i, a list */
+static int nul_among(VM *vm, int i, const char *prim) {
+    int64_t n = list_length(ARG(i));
+    if (n < 0) vm_fatal(vm, "primitive %s: malformed list", prim);
+    Value l = ARG(i);
+    for (; n > 0; n--, l = list_tail(l)) {
+        Obj *s = check_obj(vm, list_head(l), K_STRING, prim);
+        if (obj_length(s) && memchr(obj_bytes(s), 0, obj_length(s))) { sys_set_errno(EINVAL); return 1; }
+    }
+    return 0;
+}
+
 /* The calls that name a file or a directory are made in place, whatever the
    backend, though the interface has a kind for most of them (IO_STAT to
    IO_SYMLINK): of a cached name that takes a quarter to a twelfth of the
@@ -1114,6 +1135,7 @@ static char *c_string(VM *vm, Value v, const char *prim) {
 /* A primitive that takes a path and gives an int. */
 #define PATH_INT(name, call)                                   \
     static int p_##name(VM *vm) {                              \
+        if (nul_in(vm, 0, #name)) return ret(vm, 1, mk_int(-1)); \
         char *path = c_string(vm, ARG(0), #name);              \
         int64_t r; IN_C_LONG(vm, r = call(path));                              \
         free(path);                                            \
@@ -1131,6 +1153,7 @@ PATH_INT(os_mod_time, sys_mod_time)
 /* A primitive that takes a path and gives a string, empty on failure. */
 #define PATH_STRING(name, call)                                \
     static int p_##name(VM *vm) {                              \
+        if (nul_in(vm, 0, #name)) return push_owned(vm, NULL, 1); \
         char *path = c_string(vm, ARG(0), #name);              \
         char *r; IN_C_LONG(vm, r = call(path));                                \
         free(path);                                            \
@@ -1143,6 +1166,7 @@ static int p_os_getcwd(VM *vm) { char *r; IN_C_LONG(vm, r = sys_getcwd()); retur
 static int p_os_tmp_name(VM *vm) { char *r; IN_C_LONG(vm, r = sys_tmp_name()); return push_owned(vm, r, 1); }
 
 static int p_os_rename(VM *vm) {
+    if (nul_in(vm, 1, "os_rename") || nul_in(vm, 0, "os_rename")) return ret(vm, 2, mk_int(-1));
     char *from = c_string(vm, ARG(1), "os_rename");
     char *to = c_string(vm, ARG(0), "os_rename");
     int r;
@@ -1153,6 +1177,7 @@ static int p_os_rename(VM *vm) {
 }
 
 static int p_os_access(VM *vm) {
+    if (nul_in(vm, 2, "os_access")) return ret(vm, 3, mk_int(-1));
     char *path = c_string(vm, ARG(2), "os_access");
     check_tag(vm, ARG(1), T_INT, "os_access");
     check_tag(vm, ARG(0), T_INT, "os_access");
@@ -1164,6 +1189,7 @@ static int p_os_access(VM *vm) {
 }
 
 static int p_os_set_time(VM *vm) {
+    if (nul_in(vm, 2, "os_set_time")) return ret(vm, 3, mk_int(-1));
     char *path = c_string(vm, ARG(2), "os_set_time");
     check_tag(vm, ARG(1), T_INT, "os_set_time");
     check_tag(vm, ARG(0), T_INT, "os_set_time");
@@ -1175,6 +1201,7 @@ static int p_os_set_time(VM *vm) {
 }
 
 static int p_os_file_id(VM *vm) {
+    if (nul_in(vm, 0, "os_file_id")) return push_int_list(vm, NULL, 0, 1);
     char *path = c_string(vm, ARG(0), "os_file_id");
     int64_t id[2];
     int ok;
@@ -1184,6 +1211,7 @@ static int p_os_file_id(VM *vm) {
 }
 
 static int p_os_open_dir(VM *vm) {
+    if (nul_in(vm, 0, "os_open_dir")) return ret(vm, 1, mk_int(-1));
     char *path = c_string(vm, ARG(0), "os_open_dir");
     int r;
     IN_C_LONG(vm, r = sys_open_dir(path));
@@ -1228,6 +1256,7 @@ static int64_t helped(VM *vm, IoOp *op) {
 static int p_posix_openf(VM *vm) {
     IoOp *op = fiber_answer(vm);
     if (op) return ret(vm, 3, mk_int(helped(vm, op)));
+    if (nul_in(vm, 2, "posix_openf")) return ret(vm, 3, mk_int(-1));
     char *path = c_string(vm, ARG(2), "posix_openf");
     check_tag(vm, ARG(1), T_INT, "posix_openf");
     check_tag(vm, ARG(0), T_INT, "posix_openf");
@@ -1580,6 +1609,7 @@ static int p_posix_ftruncate(VM *vm) {
 }
 
 static int p_posix_stat(VM *vm) {
+    if (nul_in(vm, 2, "posix_stat")) return push_int_list(vm, NULL, 0, 3);
     char *path = c_string(vm, ARG(2), "posix_stat");
     check_tag(vm, ARG(1), T_INT, "posix_stat");
     check_tag(vm, ARG(0), T_INT, "posix_stat");
@@ -1641,6 +1671,7 @@ static int p_posix_lock(VM *vm) {
 
 /* posix_pathconf (path, fd, name): of the descriptor when the path is "" */
 static int p_posix_pathconf(VM *vm) {
+    if (nul_in(vm, 2, "posix_pathconf") || nul_in(vm, 0, "posix_pathconf")) return push_int_list(vm, NULL, 0, 3);
     char *path = c_string(vm, ARG(2), "posix_pathconf");
     check_tag(vm, ARG(1), T_INT, "posix_pathconf");
     char *name = c_string(vm, ARG(0), "posix_pathconf");
@@ -1752,6 +1783,7 @@ static int p_socket_query(VM *vm) {
 }
 
 static int p_posix_utime(VM *vm) {
+    if (nul_in(vm, 2, "posix_utime")) return ret(vm, 3, mk_int(-1));
     char *path = c_string(vm, ARG(2), "posix_utime");
     check_tag(vm, ARG(1), T_INT, "posix_utime");
     check_tag(vm, ARG(0), T_INT, "posix_utime");
@@ -1763,6 +1795,7 @@ static int p_posix_utime(VM *vm) {
 }
 
 static int p_posix_chmod(VM *vm) {
+    if (nul_in(vm, 2, "posix_chmod")) return ret(vm, 3, mk_int(-1));
     char *path = c_string(vm, ARG(2), "posix_chmod");
     check_tag(vm, ARG(1), T_INT, "posix_chmod");
     check_tag(vm, ARG(0), T_INT, "posix_chmod");
@@ -1774,6 +1807,7 @@ static int p_posix_chmod(VM *vm) {
 }
 
 static int p_posix_chown(VM *vm) {
+    if (nul_in(vm, 3, "posix_chown")) return ret(vm, 4, mk_int(-1));
     char *path = c_string(vm, ARG(3), "posix_chown");
     check_tag(vm, ARG(2), T_INT, "posix_chown");
     check_tag(vm, ARG(1), T_INT, "posix_chown");
@@ -1787,6 +1821,7 @@ static int p_posix_chown(VM *vm) {
 
 #define TWO_PATHS(name, call)                                  \
     static int p_##name(VM *vm) {                              \
+        if (nul_in(vm, 1, #name) || nul_in(vm, 0, #name)) return ret(vm, 2, mk_int(-1)); \
         char *from = c_string(vm, ARG(1), #name);              \
         char *to = c_string(vm, ARG(0), #name);                \
         int r; IN_C_LONG(vm, r = call(from, to));                              \
@@ -1797,6 +1832,7 @@ TWO_PATHS(posix_link, sys_link)
 TWO_PATHS(posix_symlink, sys_symlink)
 
 static int p_posix_mkfifo(VM *vm) {
+    if (nul_in(vm, 1, "posix_mkfifo")) return ret(vm, 2, mk_int(-1));
     char *path = c_string(vm, ARG(1), "posix_mkfifo");
     check_tag(vm, ARG(0), T_INT, "posix_mkfifo");
     int64_t a0 = val_imm(ARG(0));
@@ -1904,6 +1940,7 @@ static int p_win_reg_open(VM *vm) {
     check_tag(vm, ARG(3), T_INT, "win_reg_open");
     check_tag(vm, ARG(1), T_INT, "win_reg_open");
     check_tag(vm, ARG(0), T_INT, "win_reg_open");
+    if (nul_in(vm, 2, "win_reg_open")) return push_int_list(vm, NULL, 0, 4);
     char *name = c_string(vm, ARG(2), "win_reg_open");
     int64_t out[2];
     int r = sys_win_reg_open((int)val_imm(ARG(3)), name, (int)val_imm(ARG(1)), (int)val_imm(ARG(0)), out);
@@ -1914,6 +1951,7 @@ static int p_win_reg_close(VM *vm) { INT1("win_reg_close"); return ret(vm, 1, mk
 static int p_win_reg_delete(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "win_reg_delete");
     check_tag(vm, ARG(0), T_INT, "win_reg_delete");
+    if (nul_in(vm, 1, "win_reg_delete")) return ret(vm, 3, mk_int(-1));
     char *name = c_string(vm, ARG(1), "win_reg_delete");
     int r = sys_win_reg_delete((int)val_imm(ARG(2)), name, (int)val_imm(ARG(0)));
     free(name);
@@ -1925,6 +1963,7 @@ static int p_win_reg_enum(VM *vm) {
 }
 static int p_win_reg_query(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "win_reg_query");
+    if (nul_in(vm, 0, "win_reg_query")) return push_c_strings(vm, NULL, 0, 2);
     char *name = c_string(vm, ARG(0), "win_reg_query");
     int type = 0;
     int64_t length = 0;
@@ -1942,6 +1981,7 @@ static int p_win_reg_query(VM *vm) {
 static int p_win_reg_set(VM *vm) {
     check_tag(vm, ARG(3), T_INT, "win_reg_set");
     check_tag(vm, ARG(1), T_INT, "win_reg_set");
+    if (nul_in(vm, 2, "win_reg_set")) return ret(vm, 4, mk_int(-1));
     char *name = c_string(vm, ARG(2), "win_reg_set");
     Obj *data = check_obj(vm, ARG(0), K_STRING, "win_reg_set");
     int r = sys_win_reg_set((int)val_imm(ARG(3)), name, (int)val_imm(ARG(1)), obj_bytes(data), (int64_t)obj_length(data));
@@ -1964,6 +2004,7 @@ static int p_win_version(VM *vm) {
     return r;
 }
 static int p_win_volume(VM *vm) {
+    if (nul_in(vm, 0, "win_volume")) return push_c_strings(vm, NULL, 0, 1);
     char *root = c_string(vm, ARG(0), "win_volume");
     int64_t out[2];
     char *names = sys_win_volume(root, out);
@@ -1978,6 +2019,7 @@ static int p_win_volume(VM *vm) {
     return r;
 }
 static int p_win_find_executable(VM *vm) {
+    if (nul_in(vm, 0, "win_find_executable")) return push_owned_list(vm, NULL, 1);
     char *name = c_string(vm, ARG(0), "win_find_executable");
     char *path = sys_win_find_executable(name);
     free(name);
@@ -1988,6 +2030,7 @@ static int p_win_shell_execute(VM *vm) { return win_shell_execute(vm); }   /* (b
 static int p_win_spawn(VM *vm) {
     int32_t given[3];
     if (int_list(ARG(0), given, 3) != 3) vm_fatal(vm, "primitive win_spawn: malformed descriptors");
+    if (nul_in(vm, 2, "win_spawn") || nul_in(vm, 1, "win_spawn")) return ret(vm, 3, mk_int(-1));
     char *command = c_string(vm, ARG(2), "win_spawn");
     char *arg = c_string(vm, ARG(1), "win_spawn");
     int fds[3] = { given[0], given[1], given[2] };
@@ -2011,6 +2054,7 @@ static int p_win_wait(VM *vm) {
     return push_int_list(vm, &code, r > 0 ? 1 : 0, 1);
 }
 static int p_win_dde_start(VM *vm) {
+    if (nul_in(vm, 1, "win_dde_start") || nul_in(vm, 0, "win_dde_start")) return ret(vm, 2, mk_int(-1));
     char *service = c_string(vm, ARG(1), "win_dde_start");
     char *topic = c_string(vm, ARG(0), "win_dde_start");
     int r;
@@ -2023,6 +2067,7 @@ static int p_win_dde_execute(VM *vm) {
     check_tag(vm, ARG(3), T_INT, "win_dde_execute");
     check_tag(vm, ARG(1), T_INT, "win_dde_execute");
     check_tag(vm, ARG(0), T_INT, "win_dde_execute");
+    if (nul_in(vm, 2, "win_dde_execute")) return ret(vm, 4, mk_int(-1));
     char *command = c_string(vm, ARG(2), "win_dde_execute");
     int talk = (int)val_imm(ARG(3)), retries = (int)val_imm(ARG(1)), r;
     int64_t delay = val_imm(ARG(0));
@@ -2035,7 +2080,7 @@ static int p_win_dde_stop(VM *vm) { INT1("win_dde_stop"); int r; IN_C_LONG(vm, r
 /* ================================================================ sockets */
 /* the address a call gave, "" where it failed */
 static int push_addr(VM *vm, int ok, const SysAddr *a, int arity) {
-    Obj *o = vm_string_from(vm, a->bytes, ok == 0 ? (uint32_t)a->length : 0);
+    Obj *o = vm_string_from(vm, ok == 0 ? a->bytes : "", ok == 0 ? (uint32_t)a->length : 0);
     return ret(vm, arity, mk_ptr(o));
 }
 
@@ -2173,6 +2218,7 @@ static int p_socket_setopt(VM *vm) {
 }
 
 static int p_socket_inet_addr(VM *vm) {
+    if (nul_in(vm, 1, "socket_inet_addr")) return push_addr(vm, -1, NULL, 2);
     char *host = c_string(vm, ARG(1), "socket_inet_addr");
     check_tag(vm, ARG(0), T_INT, "socket_inet_addr");
     SysAddr a;
@@ -2182,6 +2228,7 @@ static int p_socket_inet_addr(VM *vm) {
 }
 
 static int p_socket_inet6_addr(VM *vm) {
+    if (nul_in(vm, 1, "socket_inet6_addr")) return push_addr(vm, -1, NULL, 2);
     char *host = c_string(vm, ARG(1), "socket_inet6_addr");
     check_tag(vm, ARG(0), T_INT, "socket_inet6_addr");
     SysAddr a;
@@ -2191,6 +2238,7 @@ static int p_socket_inet6_addr(VM *vm) {
 }
 
 static int p_socket_unix_addr(VM *vm) {
+    if (nul_in(vm, 0, "socket_unix_addr")) return push_addr(vm, -1, NULL, 1);
     char *path = c_string(vm, ARG(0), "socket_unix_addr");
     SysAddr a;
     int ok = sys_unix_addr(path, &a);
@@ -2297,6 +2345,7 @@ static int win_shell_execute(VM *vm) {
     IoOp *op = fiber_answer(vm);
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
+        if (nul_in(vm, 2, "win_shell_execute") || nul_in(vm, 1, "win_shell_execute")) return ret(vm, 3, mk_int(-1));
         memset(a, 0, sizeof *a);
         check_tag(vm, ARG(0), T_INT, "win_shell_execute");
         a->kind = (int)val_imm(ARG(0));
@@ -2316,6 +2365,7 @@ static int netdb_host(VM *vm, int prim, int64_t (*call)(void *, int64_t), const 
     IoOp *op = fiber_answer(vm);
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
+        if (nul_in(vm, 0, name)) return push_entry(vm, NULL, 1);
         memset(a, 0, sizeof *a);
         a->name = c_string(vm, ARG(0), name);
         int r = asks(vm, prim, call, &a, &op);
@@ -2347,6 +2397,7 @@ static int looked_up(VM *vm, int prim, const char *called, int what, int name, i
     IoOp *op = fiber_answer(vm);
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
+        if ((name >= 0 && nul_in(vm, name, called)) || (service >= 0 && nul_in(vm, service, called))) { *packed = NULL; return 0; }
         memset(a, 0, sizeof *a);
         a->kind = what;
         a->us = number;
@@ -2398,6 +2449,7 @@ static int p_os_system(VM *vm) {
     IoOp *op = fiber_answer(vm);
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
+        if (nul_in(vm, 0, "os_system")) return ret(vm, 1, mk_int(-1));
         int r = files_first(vm, PRIM_os_system, FILES_STANDARD);
         if (r) return r;
         memset(a, 0, sizeof *a);
@@ -2413,11 +2465,8 @@ static int p_os_system(VM *vm) {
 }
 
 static int p_os_getenv(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "os_getenv");
-    char *name = malloc((size_t)obj_length(s) + 1);
-    if (!name) vm_limit(vm, "out of memory");
-    memcpy(name, obj_bytes(s), obj_length(s));
-    name[obj_length(s)] = 0;
+    if (nul_in(vm, 0, "os_getenv")) { sys_set_errno(0); return push_owned_option(vm, NULL, 1); }   /* (no variable of that name) */
+    char *name = c_string(vm, ARG(0), "os_getenv");
     char *value = sys_getenv(name);
     free(name);
     return push_owned_option(vm, value, 1);
@@ -2854,17 +2903,12 @@ static OpenFile *file_of(VM *vm, Value h, const char *prim) {
 }
 static int p_file_open(VM *vm) {
     IoOp *op = fiber_answer(vm);
-    Obj *s = check_obj(vm, ARG(1), K_STRING, "file_open");
     check_tag(vm, ARG(0), T_INT, "file_open");
     int64_t mode = val_imm(ARG(0));
     if (mode < 0 || mode > 3) vm_fatal(vm, "primitive file_open: bad mode");
-    char *path = malloc((size_t)obj_length(s) + 1);
-    if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_length(s));
-    path[obj_length(s)] = 0;
+    char *path = c_string(vm, ARG(1), "file_open");
     int fd = -1;
-    if (!op && strlen(path) != obj_length(s)) sys_set_errno(EINVAL);   /* embedded NUL */
-    else {
+    if (op || !nul_in(vm, 1, "file_open")) {
         int may = fiber_may_wait(vm);
         if (!op) IN_C_LONG(vm, fd = may ? sys_open_file_now(path, (int)mode) : sys_open_file(path, (int)mode));
         if (fd == -2) {
@@ -3077,6 +3121,7 @@ static int descriptor_of(VM *vm, Value h, const char *prim) {
 
 /* ================================================================ POSIX */
 static int p_posix_const(VM *vm) {
+    if (nul_in(vm, 0, "posix_const")) return ret(vm, 1, mk_int(-1));
     char *name = c_string(vm, ARG(0), "posix_const");
     int64_t v = sys_const(name);
     free(name);
@@ -3158,6 +3203,8 @@ static int p_posix_fork(VM *vm) {
 /* prim (path, args, search) or, with an environment, (path, args, env) */
 static int exec_with(VM *vm, int prim) {
     int search = prim == PRIM_posix_exec ? (int)val_imm(ARG(0)) : 0;
+    if (nul_in(vm, 2, "posix_exec") || nul_among(vm, 1, "posix_exec") || (prim == PRIM_posix_exece && nul_among(vm, 0, "posix_exece")))
+        return ret(vm, 3, mk_int(-1));
     int w = files_first(vm, prim, FILES_ALL);
     if (w) return w;
     fiber_alarm_given(vm);
@@ -3192,6 +3239,7 @@ static int p_posix_spawn(VM *vm) {
     int32_t given[3];
     if (int_list(ARG(0), given, 3) != 3) vm_fatal(vm, "primitive posix_spawn: malformed descriptors");
     int64_t flags = val_imm(ARG(1));
+    if (nul_in(vm, 4, "posix_spawn") || nul_among(vm, 3, "posix_spawn") || ((flags & 2) && nul_among(vm, 2, "posix_spawn"))) return ret(vm, 5, mk_int(-1));
     int w = files_first(vm, PRIM_posix_spawn, FILES_STANDARD);
     if (w) return w;
     char *path = c_string(vm, ARG(4), "posix_spawn");
@@ -3317,6 +3365,7 @@ static int p_posix_isatty(VM *vm) {
 }
 
 static int p_posix_sysconf(VM *vm) {
+    if (nul_in(vm, 0, "posix_sysconf")) return ret(vm, 1, mk_int(-1));
     char *name = c_string(vm, ARG(0), "posix_sysconf");
     int64_t v = sys_sysconf(name);
     free(name);
@@ -3916,16 +3965,7 @@ static int p_win_event_set(VM *vm) {
 
 /* The path given, C's own: the string may be moved while the world is waited
    for. NULL where a character of it is NUL, which no path has */
-static char *image_path(VM *vm, const char *prim) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
-    size_t n = obj_length(s);
-    if (memchr(obj_bytes(s), 0, n)) return NULL;
-    char *path = malloc(n + 1);
-    if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), n);
-    path[n] = 0;
-    return path;
-}
+static char *image_path(VM *vm, const char *prim) { return nul_in(vm, 0, prim) ? NULL : c_string(vm, ARG(0), prim); }
 
 /* Runtime.save: 0 in the world that writes the image, and 1 -- `Restored` --
    in the world that starts again from it, which vm_resume pushes in place of
@@ -4408,6 +4448,8 @@ static int p_proc_spawn(VM *vm) {
     if (int_list(ARG(2), given, 3) != 3) vm_fatal(vm, "primitive proc_spawn: malformed descriptors");
     if (int64_list(ARG(0), limits, 4) != 4) vm_fatal(vm, "primitive proc_spawn: malformed limits");
     int64_t flags = val_imm(ARG(3));
+    if (nul_in(vm, 6, "proc_spawn") || nul_among(vm, 5, "proc_spawn") || ((flags & 2) && nul_among(vm, 4, "proc_spawn")) || nul_in(vm, 1, "proc_spawn"))
+        return ret(vm, 7, mk_int(-1));
     int w = files_first(vm, PRIM_proc_spawn, FILES_STANDARD);
     if (w) return w;
     char *path = c_string(vm, ARG(6), "proc_spawn");
@@ -4700,6 +4742,7 @@ static int p_intinf_make(VM *vm) {
 static int p_pty_spawn(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "pty_spawn");
     check_tag(vm, ARG(0), T_INT, "pty_spawn");
+    if (nul_in(vm, 5, "pty_spawn") || nul_among(vm, 4, "pty_spawn") || nul_among(vm, 3, "pty_spawn") || nul_in(vm, 2, "pty_spawn")) return push_int_list(vm, NULL, 0, 6);
     char *path = c_string(vm, ARG(5), "pty_spawn");
     char **argv = string_array(vm, ARG(4), "pty_spawn", NULL);
     char **envp = string_array(vm, ARG(3), "pty_spawn", NULL);
@@ -5495,12 +5538,8 @@ static int net_answer(VM *vm, char *answer, int n, int arity) {
     free(answer);
     return ret(vm, arity, mk_ptr(s));
 }
-/* a string argument as a C string, NULL where it holds a NUL (no such name) */
-static char *net_name(VM *vm, Value v, const char *prim) {
-    Obj *s = check_obj(vm, v, K_STRING, prim);
-    if (obj_length(s) && memchr(obj_bytes(s), 0, obj_length(s))) return NULL;
-    return c_string(vm, v, prim);
-}
+/* argument i, a string, as a C string, NULL where it holds a NUL (no such name) */
+static char *net_name(VM *vm, int i, const char *prim) { return nul_in(vm, i, prim) ? NULL : c_string(vm, ARG(i), prim); }
 static int64_t asks_resolve(void *a, int64_t room) {
     Asked *q = a;
     (void)room;
@@ -5519,8 +5558,8 @@ static int p_net_resolve(VM *vm) {
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
         memset(a, 0, sizeof *a);
-        a->name = net_name(vm, ARG(4), "net_resolve");
-        a->service = net_name(vm, ARG(3), "net_resolve");
+        a->name = net_name(vm, 4, "net_resolve");
+        a->service = net_name(vm, 3, "net_resolve");
         a->family = net_int(vm, ARG(2), "net_resolve");
         a->kind = net_int(vm, ARG(1), "net_resolve");
         a->flags = net_int(vm, ARG(0), "net_resolve");
@@ -5561,7 +5600,7 @@ static int p_net_interfaces(VM *vm) {
     return net_answer(vm, answer, n, 1);
 }
 static int p_net_if_index(VM *vm) {
-    char *name = net_name(vm, ARG(0), "net_if_index");
+    char *name = net_name(vm, 0, "net_if_index");
     int r = name ? sys_net_if_index(name) : 0;
     free(name);
     return ret(vm, 1, mk_int(r));
