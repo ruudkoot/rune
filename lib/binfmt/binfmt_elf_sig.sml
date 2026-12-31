@@ -517,7 +517,7 @@ sig
 
   (* ---- Surgical Updates ---- *)
 
-  (* `encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record. *)
+  (* `encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record, in little-endian order. *)
   val encodeNote : note -> Word8Vector.vector
 
   (* `setBuildId (buildIdBytes, elfBytes)` appends or replaces `.note.gnu.build-id` in an `ET_REL` object. *)
