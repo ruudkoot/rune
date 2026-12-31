@@ -532,7 +532,10 @@ struct
                              | NONE => if #prelude f then Prelude
                                        else if any andalso dependedOn (f, later) then Shared else Entry
                  val later = List.foldl (fn (n, m) => StringSet.add (m, n)) later (#mentions f @ List.map #2 (#uses f))
-             in (StringMap.insert (classes, #path f, class), later, true) end)
+                 (* a file given twice is one others depend on where either is *)
+                 val classes = if StringMap.find (classes, #path f) = SOME Shared then classes
+                               else StringMap.insert (classes, #path f, class)
+             in (classes, later, true) end)
           (StringMap.empty, StringSet.empty, false) units
       fun shared p = StringMap.find (classes, p) = SOME Shared
       val own = List.concat (List.map (fn (f : file, _) => if shared (#path f) then #breaks f else []) units)
