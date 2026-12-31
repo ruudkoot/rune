@@ -1089,6 +1089,21 @@ struct
         val inputs=[edited (front,"val p=1 val q=2\n"),edited (defines,pair),alias,edited (user,"val y=S.P.x+A.Q.x\n")]
     in check ("S.P.x is not A.Q.x, which is where A.P.x was",sameUnits (analyze (context,inputs),freshly (parent,inputs)));
        A.close context;C.close parent end
+  (* A structure beside another of the same definitions that a signature
+     constrains: from another unit too, what the first has is declared where
+     it is defined, and what the second has where the signature says it *)
+  fun declaredBeside () =
+    let val parent=compiler ()
+        val context=A.create (parent,{context="declared-beside"})
+        val text="structure Z=struct val x=1 end structure A:sig val x:int end=Z\n"
+        val snapshot=analyze (context,[input ("both.sml",text,"1"),input ("user.sml","val y=Z.x val z=A.x\n","1")])
+        val defined=size "structure Z=struct val "
+        val specified=size "structure Z=struct val x=1 end structure A:sig val "
+        fun found path=List.mapPartial (fn occurrence:A.occurrence =>
+          if #file occurrence="user.sml" andalso #name occurrence="x" andalso #path occurrence=[path]
+          then SOME (Option.map #start (#definition occurrence),Option.map #start (#declaration occurrence)) else NONE) (A.occurrences snapshot)
+    in check ("Z.x",found "Z"=[(SOME defined,SOME defined)]);check ("A.x",found "A"=[(SOME defined,SOME specified)]);
+       A.close context;C.close parent end
   (* A comment is found from a closed unit's text as from an open one's,
      where the text is read by a fixity that another unit gives *)
   fun closedDocumentation () =
@@ -1180,6 +1195,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
      Test.it "definition-moved-onto-another" CompilerAnalysisTests.movedOntoAnother,
+     Test.it "declared-beside-an-alias" CompilerAnalysisTests.declaredBeside,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
      Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
      Test.it "counted-once" CompilerAnalysisTests.countedOnce]

@@ -116,7 +116,8 @@ compiler state and loads the units into a new one, which a check does itself
 after 256 walks: what the tables hold of units long replaced goes with it.
 
 Another unit's origin is held by reference: its kind and path in what that
-unit declares, resolved when it is read. So a span that moves under a unit
+unit declares, and the side of it where a signature constrains it, resolved when
+it is read. So a span that moves under a unit
 reused as it stands does not leave the unit's bindings stale. The binding a
 client shows is the definition's now, as a fresh analysis would say. What a unit
 declares by another's definitions (`structure S = A`) has such references in its

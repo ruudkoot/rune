@@ -363,8 +363,12 @@ struct
   fun isLight (k:kept)=case !(#live k) of SOME {light,...} => light | NONE => false
   (* in its world: what a client elaborated there holds (hold) *)
   fun keysOf (k:kept)=case !(#keys k) of SOME keys => keys | NONE =>
-    let fun leaves (key,origin,all)=case origin of
-            Env.Constrained (a,b) => leaves (key,b,leaves (key,a,all))
+    let (* where a signature constrains a definition, the place of what it
+           constrains and that of its specification are each by the key and
+           the side of it, after a space, which no name has: another name
+           may go to either alone (structure A:S=B beside B) *)
+        fun leaves (key,origin,all)=case origin of
+            Env.Constrained (a,b) => leaves (key ^ " >",b,leaves (key ^ " <",a,all))
           | _ => case leafKey origin of NONE => all | SOME leaf =>
               if StringMap.member (all,leaf) then all else StringMap.insert (all,leaf,key)
         val keys=List.foldr (fn ((key,origin),all) => leaves (key,origin,all)) StringMap.empty (loadedDefinitions (k,true))
@@ -392,13 +396,20 @@ struct
         val whole=case !(#live k) of SOME {light,...} => inside orelse not light | NONE => false
     in if whole then #defined k:=SOME all else ();all end
   val definedBy=definedBy' false
+  (* a definition by its key, or a side of one (keysOf); of one that no
+     signature constrains now, the definition *)
+  fun definitionAt (defined,key)=case StringMap.find (defined,key) of SOME origin => SOME origin | NONE =>
+    if not (String.isSuffix " <" key orelse String.isSuffix " >" key) then NONE else
+      case definitionAt (defined,String.substring (key,0,size key-2)) of
+        SOME (Env.Constrained (a,b)) => SOME (if String.isSuffix " <" key then a else b)
+      | found => found
   (* An origin as it stands in a state, a reference followed to where its
      definition is now: what a fresh analysis would say *)
   fun resolve (find:string->kept option) origin=case origin of
       Env.Constrained (a,b) => Env.Constrained (resolve find a,resolve find b)
     | Env.Held {unit,key,last} =>
         (case find unit of NONE => last | SOME k =>
-           case StringMap.find (definedBy (find,k),key) of SOME now => resolve find now | NONE => last)
+           case definitionAt (definedBy (find,k),key) of SOME now => resolve find now | NONE => last)
     | _ => origin
   fun identityOf (k:kept)= #identity k
   fun liveOf (k:kept)=case !(#live k) of SOME live => live | NONE => raise Fail "a unit not loaded taken as loaded"
