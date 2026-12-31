@@ -601,14 +601,14 @@ static int grow_code(Program *p, size_t more) {
    longer counting what came after (the constants made are garbage). */
 typedef struct Mark {
     uint32_t nfuncs, code_len, nconsts, nglobals, nfiles, nlines, ninlines;
-    int reruns, suspends, selects, spawns;   /* what the check of the code raises */
+    int reruns, suspends, spawns;   /* what the check of the code raises */
     uint32_t apply_amax, apply_nmax;
 } Mark;
 
 static Mark mark_of(const VM *vm) {
     const Program *p = &vm->prog;
     return (Mark){p->nfuncs, p->code_len, p->nconsts, p->nglobals, p->nfiles, p->nlines, p->ninlines,
-                  p->reruns, p->suspends, p->selects, p->spawns, p->apply_amax, p->apply_nmax};
+                  p->reruns, p->suspends, p->spawns, p->apply_amax, p->apply_nmax};
 }
 
 static void undo(VM *vm, Mark m) {
@@ -626,7 +626,7 @@ static void undo(VM *vm, Mark m) {
        the next unit's, in their places, are new (runtime/gc/gc.h, MINOR_ROOTS) */
     if (vm->consts_minor > p->nconsts) vm->consts_minor = p->nconsts;
     p->nfiles = m.nfiles; p->nlines = m.nlines; p->ninlines = m.ninlines;
-    p->reruns = m.reruns; p->suspends = m.suspends; p->selects = m.selects; p->spawns = m.spawns;
+    p->reruns = m.reruns; p->suspends = m.suspends; p->spawns = m.spawns;
     p->apply_amax = m.apply_amax; p->apply_nmax = m.apply_nmax;
     if (p->nfuncs) p->funcs[p->nfuncs - 1].code_end = p->code_len;
     /* and what finds a function of the VM's own by its number */

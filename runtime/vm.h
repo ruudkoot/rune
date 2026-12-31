@@ -136,10 +136,6 @@ typedef struct Program {
        code reaches it (runtime/gc/caf.c; the haskell98 roadmap's D19). No
        program of SML has one but lazy ML's */
     int suspends;
-    /* whether it says thunk_selector: the collector gives such a suspension
-       the field of an evaluated tuple, for which no suspension may run again
-       (reruns), so that no program has both (the check of the code) */
-    int selects;
     /* whether it says fiber_spawn: it is then given <fiber start>, the
        function every fiber begins in (vm_isa_after_load) */
     int spawns;
@@ -159,7 +155,6 @@ typedef struct Program {
 /* and what the lowest word of a SWITCHWORD's table is below, as the compiler
    makes them (MatchComp.keyMax) */
 #define SWITCHWORD_MOST (1u << 30)
-#define SELECTS_AND_RERUNS "a program that makes selectors, and suspensions that run again"
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */

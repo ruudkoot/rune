@@ -1709,9 +1709,11 @@ its own, and forcing one is one step.
   itself, looked at through its forwarding pointer (`ind_may_shortcut`: a field that
   held the outer of an `'a susp susp` must not come to hold the inner, whose force
   would run it); nor, the same way, the field of a selector's tuple that is a
-  suspension or an indirection. `tests/thunks`' kernels `k_outlive`, `k_outlive_int`,
-  `k_outlive_raise`, `k_outlive_three`, `outlive_nullary` and `k_nested` hold each on
-  every engine. Such a suspension is nobody's while its code runs, so in a program of
+  suspension or an indirection, nor any field of one that the selector reaches through
+  an indirection (`gc_select`: a frame may run that, and write it again; a `FORCE`
+  enters the selector there). `tests/thunks`' kernels `k_outlive`, `k_outlive_int`,
+  `k_outlive_raise`, `k_outlive_three`, `outlive_nullary`, `k_nested` and `k_selected`
+  hold each on every engine. Such a suspension is nobody's while its code runs, so in a program of
   several fibers each one that a fiber's frames run is marked as the fiber gives the
   worker away (held, `THUNK_HELD`), and another fiber that forces a held one waits for
   its value as above (D55): the body runs once where it does not raise. Its own fiber
