@@ -662,62 +662,12 @@ struct
          | _ => (r, false))
     | _ => (r, false)
 
-  (* The globals a function of the program sets (SetGlobal in a function's
-     body: a dynamic module's slots, which RuneDynamic.load sets and
-     Dynamic.reload sets again), whose value may change after it is read *)
-  val changing : unit StampTable.table ref = ref (StampTable.table 16)
-  val () = CompilerState.refRoot ("Expand.changing", changing, StampTable.copy)
-  fun noteChanging (p : program) : unit =
-    let
-      val t : unit StampTable.table = StampTable.table 16
-      fun rhs r = case r of SetGlobal (g, _) => StampTable.insert (t, g, ()) | _ => ()
-      (* in a function's body, every step; outside, those of the functions
-         made there *)
-      fun inFun (f : fundef) = appRhs rhs (#body f)
-      fun outside e =
-        case e of
-          Let (_, _, _, b) => outside b
-        | Fun (fs, b) => (List.app inFun fs; outside b)
-        | Join (_, _, b, sc) => (outside b; outside sc)
-        | JoinRec (_, _, b, sc) => (outside b; outside sc)
-        | Jump _ => ()
-        | If (_, t, f) => (outside t; outside f)
-        | Handle (a, _, h) => (outside a; outside h)
-        | Raise _ => ()
-        | Return _ => ()
-        | Mark (_, a) => outside a
-        | Case (_, arms, d) => (List.app (fn (_, a) => outside a) arms; Option.app outside d)
-    in
-      List.app (fn Val (_, _, e) => outside e
-                 | Do (_, e) => outside e
-                 | Funs fs => List.app inFun fs) p;
-      changing := t
-    end
-
-  (* the functions of the units before this one known by name
-     (Lower.knownBefore), which the driver says (Pipeline) *)
-  val knownFunction : (int -> bool) ref = ref (fn _ => false)
-  val () = CompilerState.cellRoot ("Expand.knownFunction", knownFunction)
-  (* whether a global keeps the value it was first given: one the program
-     defines and no function of it sets, or one of a unit before it whose
-     basis says it is a function or another global (a value of another
-     unit may be a dynamic module's slot) *)
-  fun steady (st : state) (g : int) : bool =
-    not (isSome (StampTable.find (!changing, g)))
-    andalso (isSome (StampTable.find (#schemes st, g)) orelse !knownFunction g
-             orelse isSome (StampTable.find (!globalAliases, g)))
-
   (* Whether x of scheme s may be dropped for the atom a: where s abstracts
      over variables, each use's types must reach all a names of them, as
      they do through the types a global of a closed scheme is given; not
      through a function whose own type names them free (ToMid lets one be,
-     a type of its own, and a polymorphic alias abstract over it); and not
-     for a global whose value may change (steady) *)
+     a type of its own, and a polymorphic alias abstract over it) *)
   fun aliasable (st : state) ((vs, _) : scheme, a : atom) : bool =
-    case (vs, a) of
-      (_, Global (g, _)) => steady st g andalso aliasable' st (vs, a)
-    | _ => aliasable' st (vs, a)
-  and aliasable' (st : state) (vs : int list, a : atom) : bool =
     case (vs, a) of
       ([], _) => true
     | (_, Global (g, ts)) =>
@@ -1340,7 +1290,6 @@ struct
       val () = (expanded := 0; kept := 0; partial := 0; overBudget := 0; most := 0; datatypeNames := StampTable.table 256)
       val st = newState ()
       val p = if !Pass.whole orelse not (!anyImported) then p else withInlined (st, p)
-      val () = noteChanging p
       (* the functors' functions the program defines *)
       val fns : fundef StampTable.table = StampTable.table 64
       val () = List.app (fn Funs fs => List.app (fn (f : fundef) => if isFunctor f then StampTable.insert (fns, #name f, f) else ()) fs
@@ -1512,7 +1461,7 @@ struct
             List.app (fn Val (g, (gs, _), e) =>
                            (case under e of
                               Return (Atom (Global (h, ts))) =>
-                                if steady st h andalso List.length ts = List.length gs
+                                if List.length ts = List.length gs
                                    andalso ListPair.all (fn (t, v) => Ty.equal (t, Ty.gen v)) (ts, gs)
                                    andalso (case (schemeOf g, schemeOf h) of
                                               (SOME (gv, _), SOME (hv, _)) => gv = gs andalso List.length hv = List.length gs

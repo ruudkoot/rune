@@ -294,6 +294,12 @@ struct
   (* the type, or scheme, each variable was bound with, by its stamp *)
   val binders : Types.ty StampTable.table = StampTable.table 8192
   val () = CompilerState.tableRoot ("Ty.binders", binders)
+  (* the globals that are set again as the program runs: the slots of a
+     dynamic module of a file, at its load and at each Dynamic.reload
+     (Elaborate; Translate.dynamicCode). Each read of one is a step of its
+     own in Mid (ToMid: global_read) *)
+  val setAgain : unit StampTable.table = StampTable.table 16
+  val () = CompilerState.tableRoot ("Ty.setAgain", setAgain)
   (* the argument of each exception, by its stamp *)
   val exnArgs : Types.ty option StampTable.table = StampTable.table 256
   val () = CompilerState.tableRoot ("Ty.exnArgs", exnArgs)

@@ -1233,11 +1233,11 @@ struct
                       in if Word8Vector.length bytes = 0 then () else (BinIO.output (output, bytes); loop ()) end
         fun close () = (BinIO.closeIn input; BinIO.closeOut output)
     in (loop (); close ()) handle e => (close (); raise e) end
-  fun emit c name sources =
+  fun emitWith flags c name sources =
     let val dir = #directory c
         val () = rmTree (dir ^ "/" ^ name ^ ".units")
         val () = rmTree (dir ^ "/" ^ name ^ ".rbu")
-        val result = compiler c (name ^ "-module") "" (["--units", "--no-cache", "--emit-units", name ^ ".units"]
+        val result = compiler c (name ^ "-module") "" (flags @ ["--units", "--no-cache", "--emit-units", name ^ ".units"]
                                                     @ sources @ ["-o", name ^ ".whole.rbc"])
         val () = success result
         val unitList = dir ^ "/" ^ name ^ ".units/units"
@@ -1247,6 +1247,7 @@ struct
         val unit = case files of [file] => if OS.Path.isAbsolute file then file else dir ^ "/" ^ file
                              | _ => raise Failed "module compiler published an ambiguous entry unit"
     in bytecode unit; copy unit (dir ^ "/" ^ name ^ ".rbu") end
+  fun emit c name sources = emitWith [] c name sources
   val shape = "signature SHAPE =\nsig\n  type t\n  datatype kind = Round | Square of int\n  exception Bad of int\n"
       ^ "  val make : int -> t\n  val area : t -> int\n  val kindOf : t -> kind\n  val name : string\n  val twice : 'a -> 'a * 'a\nend"
   val implementation = "_export structure Impl : SHAPE =\nstruct\n  datatype kind = Square of int | Round\n"
@@ -1339,6 +1340,42 @@ struct
         val () = linked c "reload" ["live.sml", "reload.sml"]
         val () = copy (dir ^ "/v1.rbu") (dir ^ "/live.rbu")
     in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\nmismatch\nv2 v3\n" end
+  (* What a program read of a module before a reload stays the old one's, and
+     what it reads after is the new one's, whatever is done with it: the same
+     functions in the unit of the declaration, in one after it and in one
+     that has the module from that, compiled with flags and run by vm *)
+  fun dynamicReads c (flags, vm) =
+    let
+      val dir = #directory c
+      val reads =
+        "struct\n  fun named r = let val f = C.step val () = r () in f 0 end\n"
+        ^ "  fun fields r = let val a = #1 C.pair val () = r () in 100 * a + #1 C.pair end\n"
+        ^ "  fun same r = let val a = C.x = 1 val () = r () in Bool.toString a ^ \",\" ^ Bool.toString (C.x = 1) end\n"
+        ^ "  fun held r = let val c = ref C.x val () = r () in !c end\n"
+        ^ "  fun given (h : int -> int) = fn n => h n\n  fun taken r = let val f = given C.step val () = r () in f 0 end\n"
+        ^ "  val late = fn n => C.step n\n  fun raised r = let val e = C.Stop val () = r () in (raise e) handle C.Stop => \"new\" | _ => \"old\" end\n"
+        ^ "  fun all (first, r) =\n    let fun int f = (first (); Int.toString (f r)) fun text f = (first (); f r)\n"
+        ^ "    in print (String.concatWith \" \" [int named, int fields, text same, int held, int taken, int (fn r => (r (); late 0)), text raised] ^ \"\\n\") end\n"
+        ^ "end\n"
+      fun module (n, stop) =
+        "_export structure V : CFG = struct val x = " ^ n ^ " val pair = (" ^ n ^ ", 0) fun step i = i + " ^ n ^ stop ^ " exception Stop end\n"
+      val () = List.app (fn (file, text) => put c file text)
+        [("sig.sml", "signature CFG = sig val x : int val pair : int * int val step : int -> int exception Stop end\n"),
+         ("v1.sml", module ("1", "")), ("v2.sml", module ("2", "00")),
+         ("cfg.sml", "structure C = _dynamic \"cfg.rbu\" : CFG\nstructure Here = " ^ reads),
+         ("there.sml", "structure There = " ^ reads ^ "structure D = C\n"),
+         ("reads.sml", "structure C = D structure Far = " ^ reads
+                       ^ "fun copy (a, b) =\n  let val i = BinIO.openIn a val v = BinIO.inputAll i val () = BinIO.closeIn i\n"
+                       ^ "      val out = BinIO.openOut b in BinIO.output (out, v); BinIO.closeOut out end\n"
+                       ^ "fun load file () = (copy (file, \"cfg.rbu\"); Dynamic.reload \"cfg.rbu\")\n"
+                       ^ "val () = Here.all (load \"v1.rbu\", load \"v2.rbu\")\nval () = There.all (load \"v1.rbu\", load \"v2.rbu\")\n"
+                       ^ "val () = Far.all (load \"v1.rbu\", load \"v2.rbu\")\n")]
+      val () = emitWith flags c "v1" ["sig.sml", "v1.sml"]
+      val () = emitWith flags c "v2" ["sig.sml", "v2.sml"]
+      val () = copy (dir ^ "/v1.rbu") (dir ^ "/cfg.rbu")
+      val () = linked c "reads" (flags @ ["sig.sml", "cfg.sml", "there.sml", "reads.sml"])
+      val expected = "1 102 true,false 1 1 200 old\n"
+    in output (execute c "reads-run" "" [fromRoot ("bin/" ^ vm), "reads.rbc"]) (expected ^ expected ^ expected) end
   (* A module loaded again and again while two fibers read its slots, on
      several workers: each sees those of one loading, for what it reads first
      is never of a later one than what it reads then, whichever slot that is *)
@@ -1426,6 +1463,9 @@ struct
          linked c "client" ["nest.sml", "client.sml"]; run "client" [] "nest 14\nBad 3\n")
     | "reload" => dynamicReload c false
     | "reload-jit" => dynamicReload c true
+    | "reload-reads" => dynamicReads c ([], "runevm")
+    | "reload-reads-stack" => dynamicReads c (["-O0", "--target=stack"], "runevm-stack")
+    | "reload-reads-O2" => dynamicReads c (["-O2"], "runevm")
     | "reload-fibers" => dynamicFibers c
     | "abstract-reload" =>
         (shapeModule c;
@@ -1485,7 +1525,7 @@ struct
          linked c "shapeclient" ["shape.sml", "shapeclient.sml"]; run "shapeclient" [] "impl 9 square 3 round\npoly\nBad ~4\n")
     | _ => raise Failed "unknown dynamic module scenario"
     end
-  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "reload-fibers", "abstract-reload",
+  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "reload-reads", "reload-reads-stack", "reload-reads-O2", "reload-fibers", "abstract-reload",
                       "nested", "functor-link", "functor-link-jit", "functor-param-mismatch", "functor-result-mismatch",
                       "functor-structure-mismatch", "functor-whole-refused", "functor-reload", "spelling"]
   val targets = ["registers", "stack"]

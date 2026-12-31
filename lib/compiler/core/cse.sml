@@ -234,6 +234,7 @@ struct
     case r of
       App (f, _) => #writes (Effects.ofCallee f)
     | Prim (name, _, _) => #writes (Effects.primFacts name)
+    | SetGlobal _ => Effects.ofGlobals
     | _ => 0
 
   (* the kinds the code of es may write, not that of the functions it
@@ -379,6 +380,7 @@ struct
          | NONE => other (Effects.allKinds, x))
     | Tuple xs => keyed (0, keyOf (17, 0, xs), x)
     | Con (tag, t, a) => keyed (0, key1 (18 + 32 * tag, Ty.id t, a), x)
+    | SetGlobal _ => other (Effects.ofGlobals, x)
     | _ => Nothing
 
   (* the scope of a step entered whose value is not asked for *)

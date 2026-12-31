@@ -937,6 +937,8 @@ records for it only at 2.
     makes of its own, nor where its description names a type
     (`IrRules.anyUse`);
   - `unreachable` takes no argument and gives any type;
+  - `global_read`, the read of a global that is set again (*A `Do`*, below),
+    is given a global and gives a value of its type;
   - the other primitives of the functors' code (*Functors compiled once*,
     below): `open_fits` compares two ints, `open_layout` is given an int's
     constant at a datatype and gives an int, and `functor_marker`, of no
@@ -1479,10 +1481,19 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
 * **A `Do`** sets each global it lists on every way of it that returns:
   one that always raises sets none (after `simplify`, a `Do` whose
   expression raises still lists them), and a handler's way is the
-  handler's alone. A global a function sets is the exception: a dynamic
-  module's slots are set by the function the runtime is given, at the load
-  and at each reload (`Translate`, `RuneDynamic.take`; a `dynamic_cast` of
-  each slot from `any`), which `Lift` may take out of the `Do`.
+  handler's alone. No definition before it sets them. A function may, or a
+  `Do` after it, which that function was put in: a dynamic module's slots
+  are set by the function the runtime is given, at the load and at each
+  reload (`Translate`, `RuneDynamic.load`; a `dynamic_cast` of each slot
+  from `any`), which `Lift` may take out of the `Do`.
+* **A global is a constant**, which every pass may name in the place of a
+  variable, read earlier or later, or share: it has one value from its
+  definition on. One that is set again -- a slot of a dynamic module of a
+  file (`Ty.setAgain`, which a unit's basis says of its own) -- is never
+  named so: each read of it is a step, the primitive `global_read` of the
+  global, which reads what `SetGlobal` writes (`Effects.ofGlobals`), made
+  where the program reads it (`ToMid`). `val f = C.step` before a reload is
+  the old module's, and `C.step` after it the new one's, at every level.
 * **Suspensions:** no cast gives what is no suspension of a suspension, and
   where the program has a primitive of suspensions, a function `thunk_make`
   is given is named by nothing else, and `thunk_blackhole` and
@@ -1524,7 +1535,7 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
   constructor (`Translate.openFuns`), a function, local or global, every
   result of which is an `open_cast`'s, which only those functions make and
   the expansion's copies keep; rhc's `thunk_make`, and its `unsafe_cast` to
-  a suspension; and a call, at the `Let`'s own variables, of the local
+  a suspension; `global_read`; and a call, at the `Let`'s own variables, of the local
   function of `unit` defined just before it (rhc's polymorphic results,
   `CoreToMid.polyResult` and `polyValue`).
 
@@ -1837,7 +1848,7 @@ touches the system: `Atomic` and `Switches` are the effect bit of `System`
    of what the cell holds when it is read again. `Lower` reads a global or a
    captured value again where it is used, which is right because those are
    written once, before any code that reads them runs; a mutable object's
-   field it does not.
+   field it does not, nor what `global_read` read, which it keeps.
 7. **A cell holds values of one type** from its making on, which a racing
    read gives one of. A suspension's field, its code and then its value, is
    the one place that does not keep to it, and no pass may add another.
@@ -1951,7 +1962,7 @@ checker, and what they do not see is said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_fits`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_fits`, `open_layout`); `global_read`, of a global that is set again, which Lower makes a read kept in a register; `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
 | The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |

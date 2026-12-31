@@ -1245,8 +1245,10 @@ struct
      walk, where Simplify's equality function of a type gives it a
      comparison whose budget of steps ran out (docs/ir.md, equality;
      ir-and-optimization M2): Simplify makes a call of that function of
-     every poly_eq at the type, and of no eq_walk *)
+     every poly_eq at the type, and of no eq_walk. global_read is the value
+     a global holds that is set again (a dynamic module's slot,
+     Ty.setAgain), which Lower makes a read of the global *)
   val compilerOwn = ["functor_cast", "functor_marker", "open_fits", "open_layout", "dynamic_cast", "open_cast", "unreachable",
-                     "eq_walk"]
+                     "eq_walk", "global_read"]
   val compilerOwnRaises = ["unreachable"]
 end

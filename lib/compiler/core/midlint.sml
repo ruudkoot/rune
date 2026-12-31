@@ -33,7 +33,9 @@
      anything but a global function of one parameter;
    * constants, primitives, exceptions' payloads and the casts the
      compiler makes, by IrRules (linting roadmap, M4); a Do sets each
-     global it lists on every way that returns;
+     global it lists on every way that returns, a global is set by the Do
+     that lists it, by a Do after it or by a function, and one that is set
+     again, by another than its own Do, is read by global_read alone;
    * suspensions (docs/ir.md, Suspensions; the haskell98 roadmap's D4 and
      D57): no cast gives what is no suspension of a suspension, which is a
      force forgotten; a function thunk_make is given is named by nothing
@@ -170,9 +172,11 @@ struct
     let
       fun bug msg = Error.bug msg
       val mayOuter = sets
-      (* the globals a function sets (a Do's rule), and the depth of
-         functions the walk is in *)
-      val setInFun : unit StampTable.table = StampTable.table 16
+      (* the globals that another than the Do that lists them sets, a
+         function or a Do after it (a Do's rule), those read as constants,
+         and the depth of functions the walk is in *)
+      val setAgain : unit StampTable.table = StampTable.table 16
+      val constant : unit StampTable.table = StampTable.table 256
       val inFun = ref 0
       (* whether the program has a primitive of suspensions (suspensions) *)
       val suspended = ref false
@@ -318,6 +322,15 @@ struct
                    | Funs fs => List.app (fn f => (define (#name f, schemeOf f); naryOf f;
                                                    case #params f of [_] => StampTable.insert (unary, #name f, ()) | _ => ())) fs
                    | Do (gs, _) => List.app define gs) p
+      (* the place of the Do that lists each global of one, and that of the
+         definition the walk is in: which may be set there *)
+      val listed : int StampTable.table = StampTable.table 64
+      val _ = List.foldl (fn (d, i) => ((case d of Do (gs, _) => List.app (fn (g, _) => StampTable.insert (listed, g, i)) gs | _ => ()); i + 1)) 0 p
+      val current = ref 0
+      fun settable g =
+        case StampTable.find (listed, g) of
+          SOME i => !inFun > 0 orelse i <= !current
+        | NONE => mayOuter andalso not (isSome (StampTable.find (globals, g)))
 
       fun instance (what : unit -> string, (tyvars, t) : scheme, args, poly : bool) =
         let
@@ -433,6 +446,17 @@ struct
                SOME s => instance (fn () => "v" ^ Int.toString x, s, args, poly)
              | NONE => bug ("variable v" ^ Int.toString x ^ " is not in scope"))
         | Global (g, args) =>
+            (StampTable.insert (constant, g, ());
+             if isSome (StampTable.find (Ty.setAgain, g)) then bug ("global g" ^ Int.toString g ^ ", which is set again, is read as a constant") else ();
+             globalAt (poly, g, args))
+        | Const (c, t) => (Option.app bug (IrRules.const (c, t)); t)
+        | Con0 (tag, t) =>
+            (scoped (the "a nullary constructor", t); valueTy (the "a nullary constructor", t);
+             case conArg ("a nullary constructor", t, tag) of
+               NONE => t
+             | SOME _ => bug ("constructor " ^ Int.toString tag ^ " of " ^ Ty.toString t ^ " is not nullary"))
+        | Unit => Ty.unit
+      and globalAt (poly, g, args) =
             (List.app (fn t => (scoped (fn () => "a use of g" ^ Int.toString g, t); argTy (fn () => "a use of g" ^ Int.toString g, t)))
                       args;
              case StampTable.find (globals, g) of
@@ -441,13 +465,6 @@ struct
                  case outer g of
                    SOME s => instance (fn () => "g" ^ Int.toString g, s, args, poly)
                  | NONE => bug ("global g" ^ Int.toString g ^ " is not defined"))
-        | Const (c, t) => (Option.app bug (IrRules.const (c, t)); t)
-        | Con0 (tag, t) =>
-            (scoped (the "a nullary constructor", t); valueTy (the "a nullary constructor", t);
-             case conArg ("a nullary constructor", t, tag) of
-               NONE => t
-             | SOME _ => bug ("constructor " ^ Int.toString tag ^ " of " ^ Ty.toString t ^ " is not nullary"))
-        | Unit => Ty.unit
 
       fun rhs (r : rhs) : Ty.ty =
         case r of
@@ -496,10 +513,17 @@ struct
              (* its description's, and a cast's origin's rule (IrRules.use):
                 a record's slot is any, a functor_cast to it or from it *)
              Option.app bug (IrRules.use (p, t));
-             (* open_layout's descriptor is a CInt given its datatype *)
+             (* open_layout's descriptor is a CInt given its datatype, and
+                what global_read reads a global *)
              let
                val layout = p = "open_layout"
-               fun arg (a, d) = case a of Const (Literal.CInt _, t) => if layout then t else atom a | _ => atomFor (a, d)
+               val read = p = "global_read"
+               fun arg (a, d) =
+                 case a of
+                   Global (g, ts) => if read then globalAt (false, g, ts) else atomFor (a, d)
+                 | _ =>
+                     if read then bug "a global_read of what is no global"
+                     else case a of Const (Literal.CInt _, t) => if layout then t else atom a | _ => atomFor (a, d)
              in
              case Ty.view t of
                Ty.Arrow (d, res) =>
@@ -561,7 +585,8 @@ struct
             (scoped (the "an exception's payload", t); valueTy (the "an exception's payload", t);
              expect (the "an exception", atom a, Ty.exn); t)
         | SetGlobal (g, a) =>
-            (if !inFun > 0 then StampTable.insert (setInFun, g, ()) else ();
+            (if !inFun = 0 andalso StampTable.find (listed, g) = SOME (!current) then () else StampTable.insert (setAgain, g, ());
+             if settable g then () else bug ("global g" ^ Int.toString g ^ " is set, which no Do before lists");
              case (StampTable.find (globals, g), if mayOuter then outer g else NONE) of
                (SOME (_, t), _) => (expect (fn () => "the value of global g" ^ Int.toString g, atom a, t); Ty.unit)
              | (NONE, SOME (_, t)) => (expect (fn () => "the value of global g" ^ Int.toString g, atom a, t); Ty.unit)
@@ -775,8 +800,14 @@ struct
                NONE => ()
              | SOME set => dos := (gs, set) :: !dos
             end
+      (* a global that is set again is read where its value is wanted, by
+         global_read: a constant in no other place *)
+      fun changing gs =
+        case List.find (fn (g, _) => isSome (StampTable.find (constant, g)) andalso isSome (StampTable.find (setAgain, g))) gs of
+          SOME (g, _) => bug ("global g" ^ Int.toString g ^ ", which is set again, is read as a constant")
+        | NONE => ()
       fun unset (gs, set) =
-        case List.find (fn (g, _) => not (IntMap.member (set, g) orelse isSome (StampTable.find (setInFun, g)) orelse setter g)) gs of
+        case List.find (fn (g, _) => not (IntMap.member (set, g) orelse isSome (StampTable.find (setAgain, g)) orelse setter g)) gs of
           SOME (g, _) => bug ("a Do lists g" ^ Int.toString g ^ ", which a way of it that returns does not set")
         | NONE => ()
       (* A global the top level reads before the definition that gives it
@@ -834,8 +865,9 @@ struct
             | Case (a, arms, d) => (atom a; List.app exp (caseExps (arms, d)))
         in exp end
     in
-      List.app def p;
+      List.app (fn d => (def d; current := !current + 1)) p;
       List.app unset (List.rev (!dos));
+      List.app (fn Do (gs, _) => changing gs | _ => ()) p;
       ignore (List.foldl (fn (d, i) =>
                             ((case d of
                                 Val (_, _, e) => early (i, true) e
@@ -855,6 +887,7 @@ struct
        gives an open_cast's value, which only those functions make -- the
        mark Translate leaves, which the expansion's copies keep;
      * thunk_make, and an unsafe_cast to a suspension (rhc's lazy values);
+     * global_read, the value of a global;
      * the call of the local function of unit defined just before it, at
        the Let's variables (rhc's polymorphic results: polyResult and
        polyValue of CoreToMid, M1 of the roadmap).
@@ -912,6 +945,7 @@ struct
         (case r of
            Prim ("functor_cast", _, _) => true
          | Prim ("thunk_make", _, _) => true
+         | Prim ("global_read", _, _) => true
          | Prim ("unsafe_cast", t, _) => (case Ty.view t of Ty.Arrow (_, c) => isSusp c | _ => false)
          | App (Var (f, targs), args) =>
              isSome (StampTable.find (opens, f))

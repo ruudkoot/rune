@@ -1,0 +1,54 @@
+(* run: alone *)
+(* A global that is set again, as a slot of a dynamic module is at a reload:
+   global_read is what it holds there, at every level, whatever is done with
+   the value later. g4 is the slot, g3 sets it. *)
+(funs
+  (fn g1 ((v1 : int)) : int "one"
+    (return (prim int_add v1 1 : (int * int) -> int)))
+  (fn g2 ((v2 : int)) : int "hundred"
+    (return (prim int_add v2 100 : (int * int) -> int)))
+  (fn g3 ((v3 : int -> int)) : unit "set"
+    (return (setglobal g4 v3)))
+  (fn g5 ((v4 : int -> int)) : unit "say"
+    (let (v5 : int) (app v4 0)
+    (let (v6 : string) (prim int_to_string v5 : int -> string)
+    (let (v7 : unit) (prim print v6 : string -> unit)
+    (return (prim print "\n" : string -> unit)))))))
+(do ((g4 : int -> int))
+  (return (app g3 g1)))
+(* a value of the top level, and a function that reads it as it is called *)
+(val g6 : int -> int
+  (return (prim global_read g4 : (int -> int) -> int -> int)))
+(val g7 : int -> int
+  (fun
+    (fn v8 ((v9 : int)) : int "through"
+      (let (v10 : int -> int) (prim global_read g4 : (int -> int) -> int -> int)
+      (return (app v10 v9))))
+    (return v8)))
+(funs
+  (* read before a set and after it *)
+  (fn g8 ((v11 : unit)) : unit "twice"
+    (let (v12 : int -> int) (prim global_read g4 : (int -> int) -> int -> int)
+    (let (v13 : unit) (setglobal g4 g2)
+    (let (v14 : int -> int) (prim global_read g4 : (int -> int) -> int -> int)
+    (let (v15 : unit) (app g5 v12)
+    (return (app g5 v14)))))))
+  (* kept in a ref that a loop is given *)
+  (fn g9 ((v16 : (int -> int) ref) (v17 : int)) : unit "loop"
+    (let (v18 : bool) (prim poly_eq v17 0 : (int * int) -> bool)
+    (if v18
+      (let (v19 : int -> int) (prim ref_get v16 : (int -> int) ref -> int -> int)
+      (return (app g5 v19)))
+      (let (v20 : int) (prim int_sub v17 1 : (int * int) -> int)
+      (return (app g9 v16 v20))))))
+  (fn g10 ((v21 : unit)) : unit "kept"
+    (let (v22 : int -> int) (prim global_read g4 : (int -> int) -> int -> int)
+    (let (v23 : (int -> int) ref) (prim ref_new v22 : (int -> int) -> (int -> int) ref)
+    (let (v24 : unit) (app g3 g1)
+    (return (app g9 v23 2)))))))
+(do ()
+  (let (v25 : unit) (app g8 ())
+  (let (v26 : unit) (app g5 g6)
+  (let (v27 : unit) (app g5 g7)
+  (let (v28 : unit) (app g10 ())
+  (return (app g5 g7)))))))

@@ -78,7 +78,9 @@ calls it directly, whichever unit `List` is in. Every other function of another
 unit is called, by its worker (`Workers.across`): one that takes a tuple apart
 is given the fields, and a curried one every argument its worker takes, with no
 tuple and no closure made for the call. A global of an earlier unit that is an
-int, word, char or nullary constructor is that constant.
+int, word, char or nullary constructor is that constant; a slot of a dynamic
+module, which a reload sets again, is read where it is used (`Ty.setAgain`;
+[ir.md](ir.md), *What a `Mid` keeps*).
 
 ### What a build in units goes without
 
@@ -276,7 +278,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others and those that are set again (`Ty.setAgain`), functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static
@@ -373,7 +375,7 @@ in the layers the description marks the field in and no other, and the
 sameness say another where the description has it compare the field and the
 same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
-what a call of it does, the global it is, its primitive function, how its
+whether it is set again, what a call of it does, the global it is, its primitive function, how its
 worker takes its arguments, the constant it is, the body a client copies --
 which must move the full fingerprint and not the static one, and the hash that
 a unit naming the value has of it in its identity (`importStamp`); and of a type

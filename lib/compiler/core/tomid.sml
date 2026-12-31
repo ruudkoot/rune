@@ -100,6 +100,7 @@ struct
     | M.Con _ => true
     | M.Select _ => true
     | M.Decon _ => true
+    | M.Prim ("global_read", _, _) => true
     | _ => false
 
   (* The value as an atom: a step is named first -- abstracting, where it
@@ -188,13 +189,20 @@ struct
             (case Ty.match (t, i) of
                SOME s => A (make (x, List.map (fn a => case IntMap.find (s, a) of SOME u => u | NONE => Ty.gen a) tyvars), i)
              | NONE => bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString t ^ " used at " ^ Ty.toString i))
+      (* a global: a constant, but one that is set again (Ty.setAgain), whose
+         value is what it holds as the program comes there: a step, the
+         primitive global_read *)
+      and global (g, inst) : value =
+        case (use (M.Global, g, globalScheme g, inst), StampTable.find (Ty.setAgain, g)) of
+          (A (a, t), SOME ()) => R (M.Prim ("global_read", Ty.arrow (t, t), [a]), t)
+        | (v, _) => v
 
       fun exp (e : L.lexp, st : state, ctx : ctx) : M.exp =
         case e of
           L.Var x => deliver (ctx, st, varAtom (st, x, NONE))
-        | L.Global g => deliver (ctx, st, use (M.Global, g, globalScheme g, NONE))
+        | L.Global g => deliver (ctx, st, global (g, NONE))
         | L.Inst (L.Var x, t) => deliver (ctx, st, varAtom (st, x, SOME t))
-        | L.Inst (L.Global g, t) => deliver (ctx, st, use (M.Global, g, globalScheme g, SOME t))
+        | L.Inst (L.Global g, t) => deliver (ctx, st, global (g, SOME t))
         | L.Inst _ => bug "an instance of what is no variable"
         | L.Const (c, t) => deliver (ctx, st, A (M.Const (c, t), t))
         | L.Unit => deliver (ctx, st, A (M.Unit, Ty.unit))

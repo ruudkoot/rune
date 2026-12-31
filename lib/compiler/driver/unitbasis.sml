@@ -100,8 +100,8 @@ struct
      of a few nodes and those that take a function and are not polymorphic
      (M9 again); 33: a unit's identity and the hash of a kept body with every
      fact of each global they name (globalFacts), its constant and its worker
-     too *)
-  val version = 33
+     too; 34: whether a global is set again (Ty.setAgain) *)
+  val version = 34
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -660,6 +660,7 @@ struct
         SOME p => (P.byte (w, 1); P.string (w, p))
       | NONE => P.byte (w, 0));
      P.bool (w, IntMap.member (!Lower.knownBefore, stamp));
+     P.bool (w, isSome (StampTable.find (Ty.setAgain, stamp)));
      (* the global it is (Expand.globalAliases), which a use of it
         is, and what that one is to a call *)
      if !anchorValues then
@@ -721,6 +722,7 @@ struct
          P.option P.string (w, IntMap.find (!Translate.primAliases, g));
          P.option P.string (w, StampTable.find (!Expand.primGlobals, g));
          P.bool (w, IntMap.member (!Lower.knownBefore, g));
+         P.bool (w, isSome (StampTable.find (Ty.setAgain, g)));
          P.option P.nat (w, effectsOf g);
          workerFact (w, g); constantFact (w, g))
     in
@@ -1976,6 +1978,7 @@ struct
       clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
+      StampTable.removeRange (Ty.setAgain, s0, s1);
       StampTable.removeRange (!Expand.globalAliases, s0, s1);
       StampTable.removeRange (!Expand.primGlobals, s0, s1);
       StampTable.removeRange (!Expand.importedValues, s0, s1);
@@ -2007,6 +2010,7 @@ struct
       dropSealed T.sealedInt64; dropSealed T.sealedWord64; dropSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (Ty.exnArgs, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Ty.setAgain, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
@@ -3081,6 +3085,8 @@ struct
            P.option (P.option (fn (_, t) => ty (e, t))) (w, StampTable.find (Ty.exnArgs, v));
            P.option P.string (w, IntMap.find (!Translate.primAliases, v));
            P.bool (w, IntMap.member (!Lower.knownBefore, v));
+           (* whether it is set again (ToMid's global_read) *)
+           P.bool (w, isSome (StampTable.find (Ty.setAgain, v)));
            P.option P.nat (w, effectsOf v);
            (* the global it is (Expand.globalAliases) *)
            P.option (fn (_, h) => name (e, kStamp, h)) (w, StampTable.find (!Expand.globalAliases, v));
@@ -4077,6 +4083,7 @@ struct
                 in
                   one ("primAliases", intMap (Translate.primAliases, stamp, "oracle"));
                   one ("knownBefore", intMap (Lower.knownBefore, stamp, ()));
+                  one ("setAgain", intTable (Ty.setAgain, stamp, ()));
                   one ("effects", intTable (!Effects.imported, stamp, Effects.top));
                   one ("globalAliases", intTable (!Expand.globalAliases, stamp, stamp + 1));
                   one ("primGlobals", intTable (!Expand.primGlobals, stamp, "oracle"));
@@ -4718,6 +4725,7 @@ struct
               val exnArg = P.roption (P.roption (fn _ => rty da)) a
               val alias = P.roption P.rstring a
               val known = P.rbool a
+              val again = P.rbool a
               val effects = P.roption P.rnat a
               val same = P.roption (fn _ => rname (da, kStamp)) a
               val prim = P.roption P.rstring a
@@ -4737,6 +4745,7 @@ struct
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
                  if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ();
+                 if again then StampTable.insert (Ty.setAgain, v, ()) else ();
                  Option.app (fn e => StampTable.insert (!Effects.imported, v, Effects.unpack e)) effects);
               entries ()
             end
