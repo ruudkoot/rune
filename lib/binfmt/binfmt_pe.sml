@@ -964,6 +964,13 @@ struct
         | A.AArch64 => if rawType = 14 then 8 else if rawType = 12 then 2 else 4
         | A.X86 => if rawType = 10 then 2 else 4
         | _ => 4
+      (* an addend of the field's width, signed or not, but signed where the
+         field is a distance: IMAGE_REL_AMD64_REL32 to REL32_5 *)
+      fun addendFits (rawType, w, a) =
+        let
+          val half = IntInf.pow (IntInf.fromInt 2, 8 * w - 1)
+          val top = if arch = A.X86_64 andalso rawType >= 4 andalso rawType <= 9 then half else IntInf.* (IntInf.fromInt 2, half)
+        in IntInf.<= (IntInf.~ half, a) andalso IntInf.< (a, top) end
       (* each section's bytes, its fields given their addends, and its relocations *)
       fun place (i, {name, characteristics, align, contents} : object_section) =
         let
@@ -993,6 +1000,8 @@ struct
                                     val () =
                                       if not (addFits (offset, w, vLen)) then
                                         E.failAt (E.InvalidRelocation, "COFF-REL-OOB", SOME offset, "relocation offset out of section bounds")
+                                      else if not (addendFits (rawType, w, addend)) then
+                                        E.failAt (E.RelocationOverflow, "COFF-REL-ADDEND", SOME offset, "relocation addend does not fit its field")
                                       else ()
                                     fun go (k, a) =
                                       if k = w then ()

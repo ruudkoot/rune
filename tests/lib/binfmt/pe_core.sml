@@ -56,6 +56,26 @@ struct
       Expect.that ("the section's name", List.map #name (#sections p) = [".a_long_section_name"] andalso List.null (#symbols p))
     end
 
+  (* what a relocation's field holds, and what it does not *)
+  fun testAddends () =
+    let
+      fun refused (rawType, width, addend) =
+        (ignore (P.encodeObject {arch = BinfmtArch.X86_64, file = "", symbols = [],
+                                 sections = [{name = ".text", characteristics = code, align = 16, contents = P.Bytes (Word8Vector.tabulate (width, fn _ => 0w0))}],
+                                 relocations = [(0, [{offset = 0, rawType = rawType, target = P.ToSection 0, addend = addend}])]}); false)
+        handle BinfmtError.Error {kind = BinfmtError.RelocationOverflow, ...} => true
+      fun two n = IntInf.pow (I 2, n)
+      fun plus (a, b) = IntInf.+ (a, I b)
+      fun edges (rawType, width, low, high) =
+        not (refused (rawType, width, low)) andalso not (refused (rawType, width, high))
+        andalso refused (rawType, width, plus (low, ~1)) andalso refused (rawType, width, plus (high, 1))
+    in
+      Expect.that ("a distance of four bytes, REL32 and REL32_5", edges (4, 4, IntInf.~ (two 31), plus (two 31, ~1)) andalso edges (9, 4, IntInf.~ (two 31), plus (two 31, ~1)));
+      Expect.that ("an address of four, ADDR32NB", edges (3, 4, IntInf.~ (two 31), plus (two 32, ~1)));
+      Expect.that ("one of eight, ADDR64", edges (1, 8, IntInf.~ (two 63), plus (two 64, ~1)));
+      Expect.that ("a section's number, SECTION", edges (10, 2, I ~32768, I 65535))
+    end
+
   (* a count of relocations past 16 bits *)
   fun testManyRelocations () =
     let
@@ -253,7 +273,7 @@ struct
 
   val tests =
     Test.describe "binfmt/pe_core"
-      [Test.it "object" testObject, Test.it "no-symbols" testNoSymbols,
+      [Test.it "object" testObject, Test.it "no-symbols" testNoSymbols, Test.it "addends" testAddends,
        Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
        Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind,
        Test.it "coff-fixes-and-validation" testCoffFixesAndValidation,
