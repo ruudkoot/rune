@@ -2392,11 +2392,13 @@ void ms_emit_select(Asm *a, int win, MsHelper helper) {
 #else
     as_sub_ri(&m.a, R_SP, 8);               /* the stack as at a call of compiled code, which the call of the stub moved */
 #endif
+    as_call_room(&m.a, win, 1);             /* what compiled code keeps for a call's home space lies past the stub's return */
     as_mov_rr(&m.a, ms_arg(&m, 1), R_S0);
     as_mov_rr(&m.a, ms_arg(&m, 0), VMR);
     uint64_t at = 0;
     memcpy(&at, &helper, sizeof helper);
     as_call_c(&m.a, win, at);
+    as_call_room(&m.a, win, 0);
 #if JIT_TARGET == 2
     as_ld64(&m.a, X30, VMR, gspill(X30));
 #else
