@@ -3054,7 +3054,7 @@ char *sys_unix_path(const char *addr, int n) {
     memset(&un, 0, sizeof un);
     memcpy(&un, addr, (size_t)n < sizeof un ? (size_t)n : sizeof un);
     if (un.sun_family != AF_UNIX) return NULL;
-    snprintf(result, sizeof result, "%s", un.sun_path);
+    snprintf(result, sizeof result, "%.*s", (int)sizeof un.sun_path, un.sun_path);      /* it may have no NUL */
     return text(result);
 }
 /* The databases of hosts, protocols and services are Winsock's, which reads
