@@ -2735,7 +2735,7 @@ int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens,
         int64_t got = sys_net_recvfrom(h, buf + offs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addr, sizeof addr, &alen);
         if (got < 0) return i > 0 ? i : (int)got;
         if (net_addr_in(addr, alen, &ss, &sl) != 0) sl = 0;
-        if (!net_batch_record(&o, got, 0, (struct sockaddr *)&ss, sl)) return i + 1;
+        if (!net_batch_record(&o, got, 0, (struct sockaddr *)&ss, sl)) return i > 0 ? i : -EINVAL;
     }
     return i;
 #endif
