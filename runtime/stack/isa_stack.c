@@ -267,6 +267,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (op == OP_UPDATE) updates = 1;
         if (op == OP_BLACKHOLE) holes = 1;
         if (op == OP_UPDATE || op == OP_BLACKHOLE) p->suspends = 1;
+        /* a base is a word of 30 bits, as the compiler makes them (the loop
+           widens it with its sign, and compiled code of the register
+           bytecode's does not) */
+        if (op == OP_SWITCHWORD && (uint32_t)b >= SWITCHWORD_MOST) bad = 1;
         if (bad) { free(starts); snprintf(err, errlen, "bad operand for %s at %u", op_names[op], pc); return NULL; }
         pc += len;
     }

@@ -152,6 +152,9 @@ typedef struct Program {
    function's parameters being the next closure's. A call by name has no such
    bound. */
 #define APPLY_MOST 64
+/* and what the lowest word of a SWITCHWORD's table is below, as the compiler
+   makes them (MatchComp.keyMax) */
+#define SWITCHWORD_MOST (1u << 30)
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */

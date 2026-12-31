@@ -30,6 +30,8 @@ struct
      ("arity-most", "bad operand for ARITY", ["function main 100", "CLOSURE &main 0", "ARITY 65", "RET"]),
      ("calln-most", "bad operand for CALLN", ["function main 1", times (66, "UNIT\n"), "CALLN 66", "RET"]),
      ("conn", "bad operand for CONN", ["function main 1", "CONN 1 0", "RET"]),
+     ("word-below", "bad operand for SWITCHWORD", ["function main 1", "UNIT", "SWITCHWORD 1 -1", "JUMP @a", "a:", "UNIT", "RET"]),
+     ("word-over", "bad operand for SWITCHWORD", ["function main 1", "UNIT", "SWITCHWORD 1 1073741824", "JUMP @a", "a:", "UNIT", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      (* (a name has no space in a listing) *)
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "UNIT", "RET", "function <apply_2_1> 3", "UNIT", "RET"]),
@@ -64,6 +66,8 @@ struct
      ("retn-most", "bad operand for RETN", ["function main 1", "RETN 17" ^ times (17, " 0")]),
      ("resultx-first", "bad operand for RESULTX", ["function main 1", "RESULTX 0 0", "RET 0"]),
      ("resultx-most", "bad operand for RESULTX", ["function main 1", "RESULTX 0 16", "RET 0"]),
+     ("word-below", "bad operand for SWITCHWORD", ["function main 1", "SWITCHWORD 0 1 -1", "JUMP @a", "a:", "RET 0"]),
+     ("word-over", "bad operand for SWITCHWORD", ["function main 1", "SWITCHWORD 0 1 1073741824", "JUMP @a", "a:", "RET 0"]),
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
      ("apply", "a function that <apply 2 1> cannot be", ["function main 1", "RET 0", "function <apply_2_1> 3", "RET 0"]),

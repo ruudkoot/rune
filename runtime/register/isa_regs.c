@@ -335,6 +335,12 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         case ROP_RESULTX:
             if (read_i32(at + 5) < 1 || read_i32(at + 5) >= VM_RETS) REFUSE("bad operand for %s at %u", rop_names[op], pc);
             break;
+        /* a base is a word of 30 bits, as the compiler makes them: of one
+           below 0 the loop, which widens it with its sign, and compiled
+           code would each make another */
+        case ROP_SWITCHWORD:
+            if ((uint32_t)read_i32(at + 9) >= SWITCHWORD_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
         default: break;
         }
         /* a SWITCH's table is JUMPs of its own function, which the code goes on after */
