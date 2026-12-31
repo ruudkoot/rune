@@ -83,21 +83,6 @@ struct
   fun tys (Env e) = #tys e
   fun strs (Env e) = #strs e
 
-  fun noEscape (first, sp, env : env) : unit =
-    let
-      fun value v =
-        Types.noEscape (first, sp,
-          case v of Val {scheme, ...} => scheme | Con {scheme, ...} => scheme
-                  | Prim {scheme, ...} => scheme | ConAsVal {scheme, ...} => scheme
-                  | Exn {ty, ...} => ty | ExnAsVal {ty, ...} => ty)
-      fun tystr (TyStr {fcn, ...}) =
-        case fcn of TName _ => () | TAbbrev (_, t) => Types.noEscape (first, sp, t)
-    in
-      StringMap.app value (vals env);
-      StringMap.app tystr (tys env);
-      StringMap.app (fn e => noEscape (first, sp, e)) (strs env)
-    end
-
   fun origins (Env e)= #origins e
   fun clearOrigin (origins,key)=if StringMap.isEmpty origins then origins else StringMap.remove (origins,key)
   fun putOrigin (Env {vals,tys,strs,origins},kind,name,origin)=

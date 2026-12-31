@@ -1049,9 +1049,12 @@ struct
          ftv = List.foldl (fn ((_, _, t, _, _), m) => addFtv (m, tyvars t)) (#ftv c) bs,
          scope = #scope c})
 
+      (* the type names the lets of the run declare *)
+      val letMade = ref IntMap.empty
       (* the names in the types of an environment's values, for a let's
-         escape: AstLint's own layers, and the elaborator's as it checks
-         them (Env.noEscape), every value *)
+         escape, in AstLint's own layers. The elaborator's are looked at
+         once, at the run's end (letNames): what the run started from, and
+         what its declarations declare *)
       fun envMentions (layers : env, made : int list) : bool =
         let
           fun ty t = List.exists (fn s => member (s, made)) (names t)
@@ -1060,11 +1063,10 @@ struct
               LVal {scheme, ...} => ty (#ty scheme) | LCon {scheme, ...} => ty (#ty scheme) | LExn {ty = t, ...} => ty t
             | LPrim {scheme, ...} => ty (#ty scheme) | LConAsVal {scheme, ...} => ty (#ty scheme) | LExnAsVal {ty = t, ...} => ty t
           fun exists p m = StringMap.foldl (fn (v, b) => b orelse p v) false m
-          fun base e = exists (fn v => vstat (convVal v)) (Env.vals e) orelse exists base (Env.strs e)
           fun layer l =
             case l of
-              Own {vals, strs, ...} => exists vstat vals orelse exists (fn s => List.exists layer (layersOf s)) strs
-            | Base e => base e
+              Own {vals, strs, ...} => exists vstat vals orelse exists (fn SOwn l => List.exists layer l | SBase _ => false) strs
+            | Base _ => false
         in List.exists layer layers end
 
       (* ---- expressions (rules 1-14) ---- *)
@@ -1146,6 +1148,7 @@ struct
               val made = ref []
               val delta = checkDecs (c, decs, made)
               val t = synthExp (extend (c, delta), body)
+              val () = letMade := List.foldl (fn (s, m) => IntMap.insert (m, s, ())) (!letMade) (!made)
               val () = if List.null (!made) then ()
                        else if List.exists (fn s => member (s, !made)) (names t)
                        then alarm ("4 escape", sp, "a type name the let declares escapes in its type, " ^ show t)
@@ -2084,6 +2087,19 @@ struct
                | S.Budget => skipped := !skipped + 1
         end
       val () = List.app top tops
+      (* the escape of a let's type names into an environment of the
+         elaborator's (envMentions) *)
+      fun letNames (sp, e : Env.env) =
+        if IntMap.foldli (fn (s, (), b) => b orelse IntMap.member (!letMade, s)) false (namesOfEnv e)
+        then alarm ("4 escape", sp, "a type name a let declares escapes into its context") else ()
+      val () =
+        case tops of
+          {dec, env, ...} :: _ =>
+            if not checking orelse IntMap.isEmpty (!letMade) then ()
+            else ((if fatal then S.batch else S.batchFinished)
+                    (fn () => (letNames (spanOfDec dec, env); List.app (fn {dec, delta, ...} => letNames (spanOfDec dec, delta)) tops))
+                  handle S.Budget => skipped := !skipped + 1)
+        | [] => ()
     in
       if !nalarms = 0 orelse not fatal then {checked = !checked, skipped = !skipped, alarms = !nalarms}
       else

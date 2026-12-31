@@ -1832,12 +1832,28 @@ struct
         List.foldl (fn (e, _) => elabExp (env, level, scope, e)) unitTy es
     | ELet (decs, body, sp, _) =>
         let
-          val first = !tyconCounter
-          val delta = elabDecs (env, level, false, scope, decs)
-          val result = elabExp (plus (env, delta), level, scope, body)
-          val () = if !tyconCounter = first then ()
-                   else (Types.noEscape (first, sp, result); Env.noEscape (first, sp, env))
-        in result end
+          fun inside () =
+            let val delta = elabDecs (env, level, false, scope, decs)
+            in elabExp (plus (env, delta), level, scope, body) end
+          (* a let inside sees to its own names *)
+          fun declares d =
+            case d of
+              DDatatype _ => true
+            | DAbstype _ => true
+            | DLocal (a, b, _, _) => List.exists declares a orelse List.exists declares b
+            | _ => false
+        in
+          if not (List.exists declares decs) then inside ()
+          else
+            let
+              val first = !tyconCounter
+              val (result, bound) = Unify.bindingOuter inside
+            in
+              Types.noEscape (first, sp, result);
+              List.app (fn r => Types.noEscape (first, sp, TVar r)) bound;
+              result
+            end
+        end
     | EApp (f, a, sp, _) =>
         let
           val tf = elabExp (env, level, scope, f)
