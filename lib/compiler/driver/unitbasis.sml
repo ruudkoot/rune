@@ -2046,6 +2046,7 @@ struct
               a : P.writer,                            (* the ABI layer *)
               side : P.writer,                         (* the sidecar: origins, in the order they are met *)
               spans : bool ref,                        (* whether an origin was written at all *)
+              hold : Env.origin -> Env.origin,         (* an origin as it is written (export) *)
               start : int vector,
               own : int StampTable.table vector,         (* per kind: a value -> its number *)
               count : int ref vector,
@@ -2344,7 +2345,11 @@ struct
          P.string (w, name');
          writeSpan (w, span'))
     | Env.Constrained (actual', spec') => (P.byte (w, 2); writeOrigin' (w, actual'); writeOrigin' (w, spec'))
-    | Env.Held {unit = _, key = _, last = last'} => writeOrigin' (w, last')
+    | Env.Held {unit = unit', key = key', last = last'} =>
+        (P.byte (w, 3);
+         P.string (w, unit');
+         P.string (w, key');
+         writeOrigin' (w, last'))
 
   and writeSpan (w : P.writer, v : Source.span) : unit =
     case v of
@@ -2368,10 +2373,10 @@ struct
         if f = file andalso file <> "" then Env.Named {unit = unit, kind = kind, name = name, span = {file = "\000", start = start, stop = stop}}
         else origin
     | Env.Constrained (a, b) => Env.Constrained (ownFile file a, ownFile file b)
-    | Env.Held {unit, key, last} => ownFile file last
+    | Env.Held {unit, key, last} => Env.Held {unit = unit, key = key, last = ownFile file last}
     | Env.Unknown => origin
   fun writeOrigin (e : enc, origin) =
-    (case origin of Env.Unknown => () | _ => #spans e := true; writeOrigin' (#side e, ownFile (#file e) origin))
+    (case origin of Env.Unknown => () | _ => #spans e := true; writeOrigin' (#side e, ownFile (#file e) (#hold e origin)))
 
   (* ---- environments by reference (functors-units M11, part 2) ----
 
@@ -3167,17 +3172,17 @@ struct
         hashAt ("imports", P.contents w)
       end)
 
-  (* write (k, {start, name, file, text, mode, delta, fixity}): the basis of
-     the unit compiled since start, which declared delta and left the fixity
-     given; name is how it is known, file how its spans name its source,
-     text the source and mode how it was read *)
+  (* write (k, {start, name, file, text, mode, delta, fixity, hold}): the basis
+     of the unit compiled since start, which declared delta and left the
+     fixity given; name is how it is known, file how its spans name its
+     source, text the source and mode how it was read, hold as export has it *)
   fun write (k : writing, {start : start, name = uname : string, file : string, text : unit -> string, mode : Source.mode,
-                           delta : Env.env, fixity : Fixity.env}) : exported = during "export" (fn () =>
+                           delta : Env.env, fixity : Fixity.env, hold : Env.origin -> Env.origin}) : exported = during "export" (fn () =>
     let
       val () = checkSharing := Pass.linting' 2
       val w = P.writer ()
       val a = P.writer ()
-      val e : enc = {w = w, a = a, side = P.writer (), spans = ref false, start = #counters start,
+      val e : enc = {w = w, a = a, side = P.writer (), spans = ref false, hold = hold, start = #counters start,
                      own = Vector.tabulate (3, fn _ => StampTable.table 256),
                      count = Vector.tabulate (3, fn _ => ref 0), queue = ref [], names = ref StringMap.empty,
                      nnames = ref 0, refs = StampTable.table 64,
@@ -3216,7 +3221,7 @@ struct
       val staticTycons = !(Vector.sub (#nimports e, kTycon))
       val staticTvars = !(Vector.sub (#nimports e, kTvar))
       (* the ABI layer, the rest of it *)
-      val ea : enc = {w = a, a = a, side = #side e, spans = #spans e, start = #start e, own = #own e, count = #count e,
+      val ea : enc = {w = a, a = a, side = #side e, spans = #spans e, hold = hold, start = #start e, own = #own e, count = #count e,
                       queue = #queue e, names = #names e, nnames = #nnames e, refs = #refs e, nameList = #nameList e,
                       imports = #imports e, nimports = #nimports e, importList = #importList e, records = #records e,
                       targets = #targets e, sigUnits = #sigUnits e, sigUnitList = #sigUnitList e,
@@ -3300,10 +3305,13 @@ struct
        static = staticDigest, provenance=Link.provenance (!CompilerSettings.target,mode,sourceHash),own = #own e, counts = counts}
     end)
 
-  (* export {start, name, file, text, mode, delta, fixity}: the basis of the
-     unit just compiled *)
+  (* export {start, name, file, text, mode, delta, fixity, hold}: the basis of
+     the unit just compiled. hold makes of an origin what the sidecar has of
+     it: of a definition of another unit, which moves with that one's text
+     while its identity stands, the reference that finds it where it then is
+     (Env.Held). It is asked while the basis is written, so it loads nothing *)
   fun export (a as {start : start, name : string, file : string, text : unit -> string, mode : Source.mode,
-                    delta : Env.env, fixity : Fixity.env}) : exported =
+                    delta : Env.env, fixity : Fixity.env, hold : Env.origin -> Env.origin}) : exported =
     let
       (* names newest first, each once, at its newest *)
       fun distinct names =
@@ -3623,6 +3631,12 @@ struct
           val span' = readSpan r
         in Env.Named {unit = unit', kind = kind', name = name', span = span'} end
     | 2 => let val actual' = readOrigin' r val spec' = readOrigin' r in Env.Constrained (actual', spec') end
+    | 3 =>
+        let
+          val unit' = P.rstring (r)
+          val key' = P.rstring (r)
+          val last' = readOrigin' r
+        in Env.Held {unit = unit', key = key', last = last'} end
     | _ => raise P.Bad "invalid binding origin"
 
   and readSpan (r : P.reader) : Source.span =
@@ -3647,6 +3661,7 @@ struct
       Env.Named {unit, kind, name, span = {file = "\000", start, stop}} =>
         Env.Named {unit = unit, kind = kind, name = name, span = {file = !readingFile, start = start, stop = stop}}
     | Env.Constrained (a, b) => Env.Constrained (ownOrigin a, ownOrigin b)
+    | Env.Held {unit, key, last} => Env.Held {unit = unit, key = key, last = ownOrigin last}
     | _ => origin
   fun readOrigin (d : dec) = case #side d of SOME r => ownOrigin (readOrigin' r) | NONE => Env.Unknown
 
@@ -5171,7 +5186,7 @@ struct
               schemes = List.map (fn g => (g, valOf (StampTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
               body = fn g => StampTable.find (!Expand.imported, g), again = true},
              {start = start, name = name, file = file, text = fn () => "", mode = mode, delta = #delta l,
-              fixity = Fixity.extend (#fixity start, #directives l)})
+              fixity = Fixity.extend (#fixity start, #directives l), hold = fn origin => origin})
       before privateNext := next
     end
 

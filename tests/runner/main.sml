@@ -252,11 +252,28 @@ struct
                            ^ " --require " ^ required],
        env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = 1, memory = 4500, pools = [],
        exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree
+  (* The same on four files of a line each, over a store of their own that a
+     compile of them makes, from which the units come that no edit touches:
+     and again with a line more above the structure, when its unit comes from
+     the store too, and the alias's as it was written before *)
+  val oracleAlias =
+    Test.needs ["bin/rune"]
+      (Test.it "alias"
+        {program = "/bin/sh",
+         args = ["sh", "-c", "r=\"$RUNE_TEST_ROOT\"; o=\"$r\"/tests/lsp/oracle; d=\"$RUNE_TEST_RUN\"/lsp-oracle; mkdir -p \"$d\";"
+                             ^ " cp -r \"$o\"/alias \"$d\"/ && for i in 1 2; do"
+                             ^ " \"$r\"/bin/rune --units --build \"$d\"/alias/alias.build --cache-dir \"$d\"/alias/store -o \"$d\"/alias/alias.rbc"
+                             ^ " && \"$r\"/bin/runevm --jit=opt \"$r\"/bin/rune-lsp-oracle.rbc --lib \"$r\"/lib --build \"$d\"/alias/alias.build"
+                             ^ " --scenarios \"$o\"/alias.tsv --out \"$d\"/alias-$i.jsonl --focus --store \"$d\"/alias/store"
+                             ^ " --require stored,byneed,loaded || exit 1;"
+                             ^ " { echo '(* a line more *)'; cat \"$o\"/alias/defines.sml; } > \"$d\"/alias/defines.sml; done"],
+         env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 300, cap = 0, cpus = 1, memory = 1000, pools = [],
+         exclusive = false, after = [], judge = oracleJudge} : Run.command Test.tree)
   val lspOracle =
     Test.tag "check"
       ((Components.tag ["lsp"] o Test.needs ["bin/runevm", "bin/rune-lsp-oracle.rbc"])
         (Test.describe "lsp-oracle"
-           [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE]))]))
+           [Test.describe "walk" (ListPair.map walkPart (walkParts, List.map SOME (List.tl walkParts) @ [NONE])), oracleAlias]))
 
   (* what tests require of the machine (D18; docs/testing.md, Requirements),
      with scripts/doctor.sh's hints *)

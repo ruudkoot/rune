@@ -17,7 +17,7 @@ struct
       val () = Elaborate.elabTop (e, ds)
       val () = Elaborate.finish ()
       val exported = UnitBasis.export {start = start, name = name, file = name, text = fn () => text, mode = Source.Ascii,
-                                       delta = !Elaborate.lastDelta, fixity = fx}
+                                       delta = !Elaborate.lastDelta, fixity = fx, hold = fn origin => origin}
       val () = UnitBasis.undo start
     in (exported, name ^ "@" ^ #static exported, #counters start) end
   (* elaborated where env is, loaded whole and bound: env after it *)

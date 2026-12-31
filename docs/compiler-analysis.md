@@ -118,7 +118,10 @@ after 256 walks: what the tables hold of units long replaced goes with it.
 Another unit's origin is held by reference: its kind and path in what that
 unit declares, resolved when it is read. So a span that moves under a unit
 reused as it stands does not leave the unit's bindings stale. The binding a
-client shows is the definition's now, as a fresh analysis would say. A
+client shows is the definition's now, as a fresh analysis would say. What a unit
+declares by another's definitions (`structure S = A`) has such references in its
+sidecar too, so that a unit loaded again gives its clients the definition, and not
+the place it had. A
 reference names the unit that bound the name, so a unit is taken by its usages
 only where each name is bound by the same unit as before, if at another
 identity: a usage that holds by its fingerprint where another unit binds the
@@ -155,7 +158,10 @@ in texts that are the same. The entry gives its static layer, under its static
 identity, and the compile's identity of it names it too (`UnitBasis.alias`);
 the sidecar gives the origins of its names, which a compile does not record,
 its notes, its types, and the names its text mentions, which the selection of
-the libraries reads in place of a parse. A unit elaborated from the text its
+the libraries reads in place of a parse. Its references have the places of when
+it was written: where a unit they go to has another text now, by the key of it
+that the notes have, what that unit declares is read as this one is taken, though
+it was taken by need itself (below), and the references find it there. A unit elaborated from the text its
 file has gets its sidecar written. A unit taken so holds its usages by the
 compile's fingerprints, which an analysis's never equal: where the identity
 of a unit it used is about to move, a walk first works out again, where that

@@ -148,16 +148,14 @@ struct
     |> noFp |> noSame
 
   (* where a binding was written, in the sidecar: a definition of another unit
-     held by the key that outlasts its span (Held) is written as the place it
-     had *)
+     by the key that outlasts its span (Held), with the place it had *)
   val origin =
     sum ("origin", "Env.origin",
          [nullary "Env.Unknown",
           record ("Env.Named", [field ("unit", Leaf "string"), field ("kind", Leaf "string"), field ("name", Leaf "string"),
                                 field ("span", Type "span")]),
           args ("Env.Constrained", [field ("actual", Type "origin"), field ("spec", Type "origin")]),
-          record ("Env.Held", [field ("unit", Leaf "string"), field ("key", Leaf "string"), field ("last", Type "origin")])
-            |> writtenAs "last"])
+          record ("Env.Held", [field ("unit", Leaf "string"), field ("key", Leaf "string"), field ("last", Type "origin")])])
     |> noFp |> noSame
 
   (* a place in a source: its file as its family names files, its offsets by

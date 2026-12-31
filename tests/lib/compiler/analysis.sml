@@ -1071,6 +1071,24 @@ struct
              check ("and where it was (" ^ how ^ ")",sameUnits (before',freshly (parent,[front,defines,alias,user])));
              A.close context end
     in List.app run [NONE,SOME [],SOME ["front.sml"],SOME ["user.sml"]];C.close parent end
+  (* The same where a definition comes to stand at the place another of its
+     name had: the alias goes to the one it named, not to the one now there *)
+  fun movedOntoAnother () =
+    let val parent=compiler ()
+        val pair="structure A=struct structure P=struct val x=1 end structure Q=struct val x=2 end end\n"
+        (* as many spaces above as x in Q is after x in P *)
+        val apart=size "x=1 end structure Q=struct val "
+        val defines=input ("defines.sml",CharVector.tabulate (apart,fn _ => #" ") ^ pair,"1")
+        val alias=input ("alias.sml","structure S=A\n","1")
+        val user=input ("user.sml","val y=S.P.x\n","1")
+        val front=input ("front.sml","val p=1\n","1")
+        val context=A.create (parent,{context="moved-onto"})
+        val ()=A.focus (context,SOME [])
+        val _=analyze (context,[front,defines,alias,user])
+        (* the first edit has the alias's unit loaded again *)
+        val inputs=[edited (front,"val p=1 val q=2\n"),edited (defines,pair),alias,edited (user,"val y=S.P.x+A.Q.x\n")]
+    in check ("S.P.x is not A.Q.x, which is where A.P.x was",sameUnits (analyze (context,inputs),freshly (parent,inputs)));
+       A.close context;C.close parent end
   (* A comment is found from a closed unit's text as from an open one's,
      where the text is read by a fixity that another unit gives *)
   fun closedDocumentation () =
@@ -1161,6 +1179,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "rebinding-removed" CompilerAnalysisTests.rebindingRemoved,
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
+     Test.it "definition-moved-onto-another" CompilerAnalysisTests.movedOntoAnother,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
      Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
      Test.it "counted-once" CompilerAnalysisTests.countedOnce]

@@ -1,0 +1,7 @@
+(* tests/lsp/oracle/alias.tsv *)
+files
+  front.sml
+  defines.sml
+  alias.sml
+  user.sml
+end

@@ -396,7 +396,8 @@ entries, and its own sidecars. It makes no store, and writes no entry.
   target or integers' width, none of which moves a static layer.
 * **Sidecars.** A compile records no origins, so a unit is taken from its
   entry only with its sidecar, which an analysis of the same text wrote: the
-  origins its basis's names have, its notes, its types, the names its text
+  origins its basis's names have, a definition of another unit by reference, its
+  notes, the units whose places these have, with the key of each one's text, its types, the names its text
   mentions, the binder of each name it looked up, the keys its names are bound
   by and the paths its top-level names reach (with which it is taken by need,
   below), and the compiler that wrote it. A sidecar is kept by the hash of the source and its format, not by the
