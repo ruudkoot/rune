@@ -2351,7 +2351,7 @@ slow	reproducible/whole-warm-j	14.7
 slow	runner/check-requirements	4.5
 slow	runner/cli	4.3
 slow	runner/components	5.4
-slow	runner/dry-run-needs	9.6
+slow	runner/dry-run-needs	14.5
 slow	runner/matrix-controller-faults	5.9
 slow	scale/args/O0lint2	4.8
 slow	scale/args/lint2	5.2
