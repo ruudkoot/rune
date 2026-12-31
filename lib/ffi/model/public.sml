@@ -361,13 +361,17 @@ struct
                       else "SOME(" ^ build ^ " " ^ id ^ ")") ^ "\n" end
                   | NONE=>if retained then fail (#source a) "registered retained memory requires a typed resource handle" else
                     (case stringType ty of SOME optional=>
-                      let val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
+                      let val ()=if #direction a=SOME ForeignPolicy.In then () else
+                            fail (#source a) "string outputs are unsupported: project an array of word8"
+                          val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
                           val ()=if elementBytes n=IntInf.fromInt unitBytes then () else
                             fail (#source a) "string encoding disagrees with native element width"
                           val extent=case #extent a of NONE=>"NONE" | value=>"SOME(" ^ countExpr given values value ^ ")"
                       in "        val pointer_" ^ key ^ " = inputText scope " ^ encoding(#encoding a) ^ " " ^ Bool.toString(getOpt(#terminator a,false)) ^ " (" ^ extent ^ ") " ^
                         (if optional then id else "(SOME " ^ id ^ ")") ^ "\n" end
-                    | NONE=>if #direction a=SOME ForeignPolicy.Out orelse #direction a=SOME ForeignPolicy.InOut then
+                    | NONE=>if ty=ForeignPolicy.Scalar "bytes" then
+                        fail (#source a) "bytes arguments are unsupported: project a string with encoding bytes, or an array of word8"
+                      else if #direction a=SOME ForeignPolicy.Out orelse #direction a=SOME ForeignPolicy.InOut then
                         let val ()=case #extent a of NONE=>() | SOME(ForeignPolicy.FixedLength 1)=>()
                               | _=>fail (#source a) "single output value requires a one-element extent"
                             val c=pointee ctype val size=IntInf.toString(CLayout.size(CAnalysis.layout analysis {ty=c,source= #source a}))

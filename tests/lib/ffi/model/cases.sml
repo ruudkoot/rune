@@ -152,6 +152,13 @@ struct
        in
          refuses (using "void *const *", "writes through a const pointer");
          makes (using "void **", "public.sml", ["fun find session"])
+       end),
+     Test.it "projections that are for an adapter" (fn () =>
+       let fun using (direction, ty) = linux ("void use(char *text, int length);\n", [function ("use", "use",
+             [lent "text" direction ("'type':'" ^ ty ^ "','encoding':'bytes','length':'length'"), value "length" "int"], nothing, "")])
+       in
+         refuses (using ("out", "string"), "string outputs are unsupported");
+         refuses (using ("in", "bytes"), "bytes arguments are unsupported")
        end)]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
