@@ -716,14 +716,16 @@ struct
     | "prim-final" =>
         refused (compiler c which "" ["--allow-prim", "--build", "final.build", "--no-cache", "-o", "final.rbc"]) "_prim is only allowed"
     | "dynamic-whole" =>
-        (* a program is checked for what its build takes *)
+        (* a program is checked for what its build takes, and refused so
+           though the unit that loads the module comes from the cache *)
         let
           fun build label flags = compiler c (which ^ "-" ^ label) "dynamic"
                                            (flags @ ["sig.sml", "taking.sml", "--cache-dir", "cache", "-o", "d.rbc"])
           fun whole (label, flags) = refused (build label flags) "is built in units (rune --units), which the module links against, and not whole"
         in
           whole ("whole", []); whole ("typecheck", ["--typecheck-only"]); whole ("mid", ["--units", "--whole"]);
-          success (build "units" ["--units"])
+          success (build "units" ["--units"]);
+          whole ("cached", ["--units", "--whole"]); whole ("cached-typecheck", ["--units", "--whole", "--typecheck-only"])
         end
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is

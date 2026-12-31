@@ -1249,7 +1249,11 @@ struct
               val (found, against) =
                 case found of
                   UnitCache.Found (e as {usages, pickle, ...}) =>
-                    if not (UnitCache.verifying () orelse evicted) then (found, NONE)
+                    (* what --whole refuses is said of its place in the text
+                       (refuseDynamic) *)
+                    if !Options.wholeFromUnits andalso List.exists (fn (k, _) => k = "v RuneDynamic.load") usages
+                    then (UnitCache.Missed "it loads a dynamic module, which no whole program does", NONE)
+                    else if not (UnitCache.verifying () orelse evicted) then (found, NONE)
                     else if UnitBasis.exactEntry (usages, pickle) then (UnitCache.Missed "to verify its entry", SOME (e, NONE))
                     (* one taken across a unit that changed names the old
                        unit: what it comes to loaded here is what is
