@@ -304,7 +304,8 @@ struct
       | _ => raise Failed "the library has no RuneShow.addPrinterAt";
       ReplShow.basis := !env;
       basisState := {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
-                     fixity = !fixity, binders = !UnitBasis.binders}
+                     fixity = !fixity, binders = !UnitBasis.binders};
+      LibraryScope.keep (#basis (!basisState))
     end
 
   (* The values a declaration bound, in the order of their names, with
@@ -377,11 +378,19 @@ struct
                                                    | NONE => OS.Path.dir file))
     in Option.map (fn d => (d, UnitCache.configuration ())) dir end
 
+  (* f (), in which the REPL compiles a declaration that it wrote itself:
+     that one, the first, may name what the Basis Library keeps for itself,
+     which nothing entered may, nor what the declaration runs
+     (Elaborate.kept) *)
+  val own : bool ref = ref false
+  fun asOwn (f : unit -> 'a) : 'a =
+    (own := true; f () before own := false) handle e => (own := false; raise e)
+
   fun elabChecked (targetEnv : Env.env ref, decs : Ast.dec list) : Env.env * (Source.span * string) list =
     let
       val errors = !Error.errors
       val recovering = !Elaborate.recover
-      val () = (Elaborate.allowPrim := false; Elaborate.recover := true;
+      val () = (Elaborate.allowPrim := !own; own := false; Elaborate.recover := true;
                 Elaborate.lintRecords := Pass.linting' 2)
       val () = Elaborate.elabTop (targetEnv, decs)
                handle ex => (Elaborate.recover := recovering; Elaborate.lintRecords := false; raise ex)
@@ -583,6 +592,7 @@ struct
                              names the printer uses *)
                           val (pd, _) = Parser.parseTokensWith (Lexer.tokenize file, Fixity.initial)
                           val penv = ref (Env.plus (!here, synth))
+                          val () = Elaborate.allowPrim := true
                           val () = Elaborate.elabTop (penv, pd)
                           val () = Elaborate.finish ()
                           val () = Error.warnings := []

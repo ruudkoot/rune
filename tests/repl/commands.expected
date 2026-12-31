@@ -51,6 +51,7 @@ Example isSome (SOME 0) = true
 - - - - depth = 2    (levels of a value printed (Compiler.printDepth))
 length = 100    (items of a list, an array or a vector printed (Compiler.printLength))
 string = 1000    (characters of a string printed (Compiler.stringLength))
+parts = 10000    (parts of a value printed in all)
 width = 80    (columns a value is laid out in without a terminal (Compiler.lineLength))
 feedback = normal    (what is said of a declaration: normal, concise, verbose or silent)
 prompt = -     (the prompt (Compiler.prompt1))

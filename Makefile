@@ -2149,7 +2149,7 @@ check-units-steps: $(RUNE) bin/rune-boot bin/runevm bin/runevm-stack bin/rune-te
 REPL_SRCS := build/config.sml $(SOURCES_REPL) src/main/repl-main.sml
 bin/rune-repl.units/units: bin/rune-boot rune-repl.build $(REPL_SRCS) $(wildcard lib/basis/*.sml lib/basis/library.build)
 	rm -rf bin/rune-repl.units
-	bin/rune-boot --units --basis all --emit-units bin/rune-repl.units -o bin/rune-repl.rbc $(REPL_SRCS)
+	bin/rune-boot --allow-prim --units --basis all --emit-units bin/rune-repl.units -o bin/rune-repl.rbc $(REPL_SRCS)
 bin/rune-repl.load.rbc: bin/rune-boot src/repl/load.sml lib/basis/library.build
 	bin/rune-boot -o $@ src/repl/load.sml
 # the REPL started once and saved once it has compiled its library again
@@ -2173,7 +2173,7 @@ test-repl: bin/rune-repl bin/runevm bin/rune-test
 # in SML over lib/jupyter that drives the REPL's engine as its child
 bin/rune-kernel.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml lib/compiler/util/ident.sml src/kernel/kernel.sml FORCE \
                      $(wildcard lib/jupyter/*.sml lib/zmtp/*.sml lib/net/*.sml lib/net/addr/*.sml lib/binary/*.sml lib/checksum/*.sml lib/digest/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/unicode/*.sml lib/collections/*.sml lib/io/*.sml)
-	$(RUNE) --library jupyter --library jsonrpc --library binary --library checksum --library digest --library unicode --library json --library net --library net/addr --library collections --library io src/front/engine.sml src/dap/translate.sml \
+	$(RUNE) --allow-prim --library jupyter --library jsonrpc --library binary --library checksum --library digest --library unicode --library json --library net --library net/addr --library collections --library io src/front/engine.sml src/dap/translate.sml \
 	  lib/compiler/util/ident.sml src/kernel/kernel.sml -o $@
 bin/rune-kernel: bin/rune-kernel.rbc bin/rune-repl.img bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-kernel.rbc" --vm "$$d/runevm" --image "$$d/rune-repl.img" --program "$$d/rune-kernel.rbc" "$$@"\n' > $@
@@ -2188,7 +2188,7 @@ test-kernel: bin/rune-kernel bin/rune-test bin/rune-protocol-check
 # adapter in SML over lib/dap that drives the REPL's engine as its child;
 # `rune-repl --dap` is it
 bin/rune-dap.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml FORCE $(wildcard lib/collections/*.sml lib/dap/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/binary/*.sml lib/digest/*.sml)
-	$(RUNE) --library collections --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
+	$(RUNE) --allow-prim --library collections --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
 bin/rune-dap: bin/rune-dap.rbc bin/rune-repl.img bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-dap.rbc" --vm "$$d/runevm" --image "$$d/rune-repl.img" "$$@"\n' > $@
 	chmod +x $@
@@ -4343,7 +4343,7 @@ PROTOCOL_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/childre
                  tests/runner/protocolio.sml tests/runner/protocoljson.sml tests/runner/replprotocolchecks.sml \
                  tests/runner/dapchecks.sml tests/runner/kernelchecks.sml tests/runner/protocolchecks.sml tests/runner/protocolfaults.sml tests/runner/protocol-main.sml
 bin/rune-protocol-check.rbc: $(RUNE) $(PROTOCOL_SRCS) FORCE
-	$(RUNE) --library test/runner --library jupyter --library dap --library unicode --library jsonrpc --library json --library zmtp $(PROTOCOL_SRCS) -o $@
+	$(RUNE) --allow-prim --library test/runner --library jupyter --library dap --library unicode --library jsonrpc --library json --library zmtp $(PROTOCOL_SRCS) -o $@
 bin/rune-protocol-check: bin/rune-protocol-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-protocol-check.rbc" "$$@"\n' > $@
 	chmod +x $@

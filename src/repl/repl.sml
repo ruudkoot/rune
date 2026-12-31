@@ -846,7 +846,8 @@ struct
       ReplSession.quiet := true;
       List.app (fn text =>
                   case parseAt (ReplSession.typedMode (), "<repl>", text, 1) of
-                    (Decs (decs, _), source) => (ignore (run (decs, source, text, NONE, true)); ReplSession.sourceDone source)
+                    (Decs (decs, _), source) =>
+                      (ignore (ReplSession.asOwn (fn () => run (decs, source, text, NONE, true))); ReplSession.sourceDone source)
                   | _ => ())
                ["val use = Compiler.use;", basisExceptions];
       ReplSession.quiet := false;

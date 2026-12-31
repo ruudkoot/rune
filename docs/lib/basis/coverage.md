@@ -63,7 +63,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PTY`](sig/PTY.md) | 8 | 8 | 100% | 6 | 6 |
 | [`REAL`](sig/REAL.md) | 64 | 64 | 100% | 55 | 55 |
 | [`REPL`](sig/REPL.md) | 7 | 7 | 100% | 7 | 7 |
-| [`RUNTIME`](sig/RUNTIME.md) | 23 | 23 | 100% | 19 | 19 |
+| [`RUNTIME`](sig/RUNTIME.md) | 24 | 24 | 100% | 20 | 20 |
 | [`SHM`](sig/SHM.md) | 13 | 13 | 100% | 10 | 10 |
 | [`SML90`](sig/SML90.md) | 36 | 36 | 100% | 18 | 18 |
 | [`SOCKET`](sig/SOCKET.md) | 93 | 93 | 100% | 76 | 76 |
@@ -84,7 +84,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`VECTOR_SLICE`](sig/VECTOR_SLICE.md) | 24 | 24 | 100% | 23 | 23 |
 | [`WINDOWS`](sig/WINDOWS.md) | 88 | 88 | 100% | 30 | 30 |
 | [`WORD`](sig/WORD.md) | 38 | 38 | 100% | 36 | 36 |
-| **all** | 1866 | 1866 | 100% | 1239 | 1239 |
+| **all** | 1867 | 1867 | 100% | 1240 | 1240 |
 
 ## Members a signature describes
 
@@ -93,7 +93,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-214 structures have a page, with 4599 members, of which 4599 (100%) are described by a signature.
+214 structures have a page, with 4600 members, of which 4600 (100%) are described by a signature.
 
 ## Examples that are run
 

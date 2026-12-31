@@ -9588,6 +9588,13 @@
     },
     {
      "kind": "val",
+     "name": "linkedUnitSources",
+     "spec": "val linkedUnitSources : unit -> (string * string) list",
+     "doc": "`linkedUnitSources ()` is the units of `linkedUnits ()` that say what\nsource they are of, each with the hash of it, in hexadecimal digits.\n\nA unit made by an older compiler does not say.\n\n",
+     "page": "sig/RUNTIME.md#val-linkedunitsources"
+    },
+    {
+     "kind": "val",
      "name": "catchInterrupt",
      "spec": "val catchInterrupt : unit -> bool",
      "doc": "`catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise\n`SML90.Interrupt` in the fiber that calls it from now on rather than\nend the program.\n\nIt is true; it is false where the system has no interrupt to catch,\nand the program goes on as before. The exception is raised where the\nfiber next jumps back, as a loop does, or calls a function, or in a\nread from a terminal that the interrupt cuts short, as a `raise` there\nwould raise it: the handlers, the frames and `trace` are what they\nwould be. A primitive that is running finishes first, but `=`, which\nlooks at the interrupt as it walks two values and raises it there. The\ninterrupt is caught even where the program was started with it\nignored, as a shell starts one in the background, and a world started\nfrom an image that `save` wrote catches it as the program that saved it\ndid.\n\nIn a program of several fibers it is for the one that called this last,\nwhichever runs when it comes, and ends a wait that this fiber is in, as\n`Fiber.interrupt` does. Once that fiber has ended the interrupt ends the\nprogram again; once a fiber ends the program (`OS.Process.exit`) it is\nfor that one.\n\n> **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is\nlooked at at a jump back and at a call, in the interpreters, in the\ncode the JIT makes and in native code (`rune --native`), whose loops\nthat allocate look at it where they allocate, but in a program that can\nhave more than one fiber, which looks at it at the jump back.\n\n",

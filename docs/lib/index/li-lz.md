@@ -260,6 +260,7 @@
 - `LinkCloglog` (con): [GLM](../stats/sig/GLM.md#con-linkcloglog) (`stats`)
 - `LinkDef` (con): [MD_STREAM](../markdown/sig/MD_STREAM.md#con-linkdef) (`markdown`)
 - `linkedUnits` (val): [RUNTIME](../basis/sig/RUNTIME.md#val-linkedunits) (`basis`)
+- `linkedUnitSources` (val): [RUNTIME](../basis/sig/RUNTIME.md#val-linkedunitsources) (`basis`)
 - `linkElf64` (val): [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#val-linkelf64) (`binfmt/obj`)
 - `LinkEnd` (con): [MD_STREAM](../markdown/sig/MD_STREAM.md#con-linkend) (`markdown`)
 - `LinkIdentity` (con): [GLM](../stats/sig/GLM.md#con-linkidentity) (`stats`)

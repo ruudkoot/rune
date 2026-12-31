@@ -245,7 +245,7 @@ struct
               val file = Source.fromStringIn (Source.Unicode Source.Utf8, "<locals>", text)
               val () = Source.register file
               val (decs, _) = Parser.parseTokensWith (Lexer.tokenize file, Fixity.initial)
-            in SOME (ReplSession.compileWith (decs, "<locals>", text, NONE, extra)) end
+            in SOME (ReplSession.asOwn (fn () => ReplSession.compileWith (decs, "<locals>", text, NONE, extra))) end
     in
       case ReplSession.alone compiled of
         NONE => ()
@@ -321,7 +321,9 @@ struct
                                             Vector.fromList [(Token.SEMI, #2 user), (Token.EOF, #2 user)]]
                 in SOME (#1 (Parser.parseTokensWith (toks, !ReplSession.fixity))) handle Error.CompileError _ => NONE end
             in
-              Option.map (fn decs => ReplLoop.run (decs, name, text, NONE, false)) (ReplSession.alone wrapped)
+              (* the values' names are the library's own (register) *)
+              Option.map (fn decs => ReplSession.asOwn (fn () => ReplLoop.run (decs, name, text, NONE, false)))
+                         (ReplSession.alone wrapped)
             end
         end
     | _ => NONE

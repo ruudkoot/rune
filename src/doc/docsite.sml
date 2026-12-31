@@ -19,9 +19,8 @@ struct
   val pageLimit = 150000               (* GitHub renders larger pages lazily, or not at all *)
 
   (* The library's own plumbing is named for it and is not documented: a
-     structure or functor `RuneFoo`, a signature `RUNE_FOO`. A program can
-     still name one, as it can any top-level declaration of the library, but
-     it is no part of what the library offers. *)
+     structure or functor `RuneFoo`, a signature `RUNE_FOO`. No program names
+     one of the Basis Library's (Elaborate.kept), but for RuneForeign. *)
   fun isPublic (name : string) : bool =
     not (String.isPrefix "Rune" name orelse String.isPrefix "RUNE_" name)
 

@@ -94,6 +94,11 @@ struct
 
   type names = unit StringMap.map
 
+  (* What the Basis Library needs for itself and offers to no program is
+     named so (lib/basis/library.build), but for RuneForeign, which a binding
+     to C names *)
+  fun ownName (name : string) : bool = String.isPrefix "Rune" name andalso name <> "RuneForeign"
+
   (* The identifiers of a token stream, and the heads of its long identifiers. *)
   fun namesOf (toks : Lexer.item vector, acc : names) : names =
     Vector.foldl (fn ((Token.ID s, _), acc) => StringMap.insert (acc, s, ())

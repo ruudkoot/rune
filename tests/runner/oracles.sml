@@ -443,7 +443,7 @@ struct
       val rbc = out ^ "/call-index.rbc"
       val log = out ^ "/call-index.out"
       val status = execEnv (fn e => e)
-                           {cmd = ["bin/rune", "-O0", "tests/register/call-index.sml", "-o", rbc], dir = NONE,
+                           {cmd = ["bin/rune", "--allow-prim", "-O0", "tests/register/call-index.sml", "-o", rbc], dir = NONE,
                             stdin = "", stdout = log, stderr = log, timeout = 0}
     in
       if status <> 0 then say ("FAIL call-index: does not compile: " ^ firstLine log ^ "\n")

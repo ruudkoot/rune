@@ -66,6 +66,14 @@ struct
                   code : int}   (* the global of its function *)
   val funs : funinfo StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Elaborate.funs", funs)
+
+  (* The structures and functors that the Basis Library keeps for itself, by
+     their names (LibraryScope.keep). They do what no program may:
+     RuneDynamic.cast gives a value whatever type is asked. Only a source that
+     may write _prim names one; a program's own structure or functor of such a
+     name is another, and is the program's. *)
+  val kept : {strs : env StringMap.map, funs : funinfo StringMap.map} ref = ref {strs = StringMap.empty, funs = StringMap.empty}
+  val () = CompilerState.cellRoot ("Elaborate.kept", kept)
   (* by a functor binding's id, for AstLint: the functor's signature, and
      the type counter where its body began, from which T' is the names E'
      has (generatedDeep) *)
@@ -254,6 +262,25 @@ struct
   fun deferCheck (f : unit -> unit) = if !reportMatches then pendingChecks := f :: !pendingChecks else ()
 
   fun err (sp, msg) = Error.error (sp, msg)
+
+  fun keptBack (what, name, sp) =
+    err (sp, what ^ " " ^ name ^ " is the Basis Library's own: only a file compiled with --allow-prim may name it")
+  (* path is that of a long name, from its first structure *)
+  fun keptStr (env, path, sp) =
+    case path of
+      s :: _ =>
+        if !allowPrim then ()
+        else (case StringMap.find (#strs (!kept), s) of
+                SOME own => (case StringMap.find (strs env, s) of
+                               SOME found => if sameStr (found, own) then keptBack ("structure", s, sp) else ()
+                             | NONE => ())
+              | NONE => ())
+    | [] => ()
+  fun keptFun (funid, code, sp) =
+    if !allowPrim then ()
+    else case StringMap.find (#funs (!kept), funid) of
+           SOME (FunInfo {code = own, ...}) => if code = own then keptBack ("functor", funid, sp) else ()
+         | NONE => ()
   (* An error after which the declaration is elaborated all the same, so
      that what it binds is bound and no use of it errs again: reported
      where errors are (recover), and the compile fails once the front end
@@ -1584,7 +1611,7 @@ struct
                 else ()
             | _ => ()
         in
-          (Env.noteUse (env,"t",longid,sp);case findTy (env, longid) of
+          (Env.noteUse (env,"t",longid,sp);keptStr (env, #1 longid, sp);case findTy (env, longid) of
             NONE => err (sp, "unbound type constructor: " ^ longidToString longid)
           | SOME (TyStr {fcn, ...}) =>
               if List.length args' <> fcnArity fcn then
@@ -1609,14 +1636,14 @@ struct
     List.foldl (fn ((n, v), e) => bindVal (e, n, v)) Env.empty bindings
 
   fun lookupCon (env, longid, sp) =
-    case findVal (env, longid) of
+    (keptStr (env, #1 longid, sp);case findVal (env, longid) of
       SOME (Con c) => (Env.noteUse (env,"v",longid,sp);SOME (Con c))
     | SOME (Exn e) => (Env.noteUse (env,"v",longid,sp);SOME (Exn e))
     | SOME _ => NONE                       (* values, including constructors that lost their status *)
     | NONE =>
         (case longid of
            ([], _) => NONE
-         | _ => err (sp, "unbound constructor: " ^ longidToString longid))
+         | _ => err (sp, "unbound constructor: " ^ longidToString longid)))
 
   fun elabPat (env, level, scope, isGlobal, p : pat, bound : (string * span) list ref)
       : ty * (string * valstatus) list =
@@ -1791,7 +1818,7 @@ struct
     (Env.noteExpression (e,env);case e of
       EScon (sc, slot, sp, n) => sconTy (level, sc, slot, sp, n)
     | EVar (longid, slot, sp, n) =>
-        (Env.noteUse (env,"v",longid,sp);case findVal (env, longid) of
+        (Env.noteUse (env,"v",longid,sp);keptStr (env, #1 longid, sp);case findVal (env, longid) of
            NONE => err (sp, "unbound variable or constructor: " ^ longidToString longid)
          | SOME (Val {scheme, stamp, global}) =>
              let val t = Unify.instantiate (level, scheme)
@@ -2220,7 +2247,7 @@ struct
           realizeEnv (phi, plus (abbrevs, delta))
         end
     | DDatatypeRepl (name, longid, sp, _) =>
-        (case findTy (env, longid) of
+        (keptStr (env, #1 longid, sp);case findTy (env, longid) of
            SOME (ts as TyStr {cons, ...}) =>
              List.foldl (fn ((n, v), d) => Env.putOrigin (bindVal (d,n,v),"v",n,
                Env.originOf (env,"v",(#1 longid,n)))) (bindTyAt (Env.empty,name,ts,sp)) cons
@@ -2263,6 +2290,7 @@ struct
                            (checkBindable (name, sp, false);
                             if StringMap.member (vals delta, name) then
                               err (sp, "duplicate exception constructor '" ^ name ^ "' in one declaration") else ();
+                            keptStr (env, #1 longid, sp);
                             case findVal (env, longid) of
                               SOME (Exn {ty, info}) => (slot := SOME (PIExn info); bindValAt (delta, name, Exn {ty = ty, info = info},sp))
                             | SOME _ => err (sp, longidToString longid ^ " is not an exception constructor")
@@ -2273,9 +2301,10 @@ struct
         in elabDecs (plus (env, delta1), level, top, outerScope, d2) end
     | DOpen (ids, sp, _) =>
         List.foldl (fn ((path, name), delta) =>
-                       case findStr (env, path @ [name]) of
-                         SOME e => plus (delta, e)
-                       | NONE => err (sp, "unbound structure: " ^ longidToString (path, name))) Env.empty ids
+                       (keptStr (env, path @ [name], sp);
+                        case findStr (env, path @ [name]) of
+                          SOME e => plus (delta, e)
+                        | NONE => err (sp, "unbound structure: " ^ longidToString (path, name)))) Env.empty ids
     | DInfix _ => Env.empty
     | DInfixr _ => Env.empty
     | DNonfix _ => Env.empty
@@ -2576,7 +2605,7 @@ struct
     case se of
       StrStruct (decs, _, _) => elabDecs (env, level, top, scope, decs)
     | StrId ((path, sname), sp, _) =>
-        ((Env.noteUse (env,"s",(path,sname),sp);case findStr (env, path @ [sname]) of
+        ((Env.noteUse (env,"s",(path,sname),sp);keptStr (env, path @ [sname], sp);case findStr (env, path @ [sname]) of
            SOME e => e
          | NONE => err (sp, "unbound structure: " ^ longidToString (path, sname))))
     | StrAscribe (se, sigexp, opaque, sp, n) =>
@@ -2590,7 +2619,8 @@ struct
          case StringMap.find (!funs, funid) of
            NONE => err (sp, "unbound functor: " ^ funid)
          | SOME (FunInfo {paramSig, summary, binding, code, ...}) =>
-             let val ()=if !Env.tracking then Env.emit ("f",([],funid),sp,binding) else ()
+             let val () = keptFun (funid, code, sp)
+                 val ()=if !Env.tracking then Env.emit ("f",([],funid),sp,binding) else ()
                (* rule 54: match the argument, then type the application by
                   the functor's signature *)
                val argEnv = elabStrexp (env, level, top, scope, arg)
