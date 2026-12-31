@@ -136,10 +136,11 @@ struct
       end
     end
 
-  (* a unit's name, as the driver reads it again *)
+  (* a unit's name and a unit's Mid, as the driver reads them again *)
   fun testNames () : unit =
     (assertEqStr (Workspace.sourceOf (SOME "lib", "list:list.sml#2"), "lib/list/list.sml", "where a library's unit was");
-     assertEqStr (Workspace.sourceOf (SOME "lib", "/a:b/c.sml#2"), "/a:b/c.sml", "where a unit named by a path from the root was"))
+     assertEqStr (Workspace.sourceOf (SOME "lib", "/a:b/c.sml#2"), "/a:b/c.sml", "where a unit named by a path from the root was");
+     assert ((ignore (UnitMid.relocate ("", fn f => f)); false) handle UnitMid.Bad _ => true, "a unit's Mid cut short is refused"))
 
   (* ---- 2. MidSupport, MidBuilder.compileMidUnit, and Emit/Link RLB1 ---- *)
 
