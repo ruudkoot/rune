@@ -155,11 +155,11 @@ struct
           (List.map (fn (c, cn) =>
                         List.mapPartial (fn (opn, opName) =>
                                             let val t = Time.toMicroseconds (Array.sub (times, cell (c, opn)))
-                                            in if t = 0 then NONE else SOME (cn ^ "." ^ opName, t) end)
+                                            in if t = LargeInt.fromInt 0 then NONE else SOME (cn ^ "." ^ opName, t) end)
                                         operations)
                     contexts)
       (* the cells' microseconds added, so that the line adds up *)
-      val total = List.foldl (fn ((_, t), sum) => sum + t) 0 cells
+      val total = List.foldl (fn ((_, t), sum) => LargeInt.+ (sum, t)) (LargeInt.fromInt 0) cells
       val cs = List.mapPartial (fn (c, n) =>
                                    let val v = Array.sub (counts, counterIndex c)
                                    in if v = 0 then NONE else SOME (n ^ "=" ^ Int.toString v) end) counters
