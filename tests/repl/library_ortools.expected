@@ -8,7 +8,7 @@
 - val it = 0 : int
 - loaded lib/math/cpsat/io, lib/compat/ortools/sat
 - val it = "OPTIMAL" : string
-- loaded lib/math/routing, lib/math/routing/io, lib/math/combopt, lib/math/combopt/io, lib/compat/ortools/flatzinc, lib/compat/ortools/mathopt, lib/compat/ortools/routing, lib/compat/ortools/combopt, lib/compat/ortools
+- loaded lib/compat/ortools/flatzinc, lib/math/combopt, lib/compat/ortools/mathopt, lib/math/routing, lib/math/routing/io, lib/compat/ortools/routing, lib/math/combopt/io, lib/compat/ortools/combopt, lib/compat/ortools
 - already loaded compat/ortools
 - val it = "v10.0" : string
 - val it = 31 : int
