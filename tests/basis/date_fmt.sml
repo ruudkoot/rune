@@ -71,6 +71,7 @@ struct
   val () = eqS ("Date.fmt/%H", "19", fn () => fmt "%H" wed)
   val () = eqS ("Date.fmt/%I", "07", fn () => fmt "%I" wed)
   val () = eqS ("Date.fmt/%I-morning", "09", fn () => fmt "%I" sun)
+  val () = eqS ("Date.fmt/a-NUL-in-the-format", "a\000" ^ "1995\000", fn () => fmt "a\000%Y\000" wed)
   val () = eqS ("Date.fmt/%I-midnight", "12", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 0, 30, 0)))
   val () = eqS ("Date.fmt/%I-noon", "12", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 12, 30, 0)))
   val () = eqS ("Date.fmt/%I-one", "01", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 13, 30, 0)))
