@@ -379,9 +379,13 @@ static void stays(VM *vm) {
 
 /* The child of a fork has one worker, the one that forked, and that is its
    first; and an interrupt of the user's that had come and that nobody had
-   heard yet is that worker's to hear of. (No process is made: what is asked is
-   what world_forked leaves, once no worker's thread runs any more.) */
+   heard yet is that worker's to hear of. The others are outside, whatever they
+   had said: one that came back from C as the fork was made had just said that it
+   is inside, and nobody is there to say more. (No process is made: what is asked
+   is what world_forked leaves, once no worker's thread runs any more.) */
 static void forked(VM *vm, VM *forks) {
+    VM *back = vms[3];
+    __atomic_store_n(&back->own->outside, 0, __ATOMIC_SEQ_CST);
     vm->shared->sched.catches = vm->fiber;
     if (sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, NULL, NULL) != 0) { fail("no interrupt of the user's to catch"); return; }
     vm_interrupt_bits(vm, 0, 1);
@@ -389,6 +393,8 @@ static void forked(VM *vm, VM *forks) {
     int n = 0;
     FOR_WORKERS(forks, k) n++;
     if (forks->shared->workers != forks || forks->own->number != 0 || n != WORKERS) fail("the worker that forked is not the child's first");
+    FOR_WORKERS(forks, k)
+        if (k != forks && !__atomic_load_n(&k->own->outside, __ATOMIC_SEQ_CST)) fail("a stop in the child of a fork waits for a worker that is not there");
     if (!(vm_asked(forks) & 1)) fail("an interrupt that had come before a fork is lost in the child");
     if (vm_asked(vm) & 1) fail("an interrupt is heard twice in the child of a fork");
     sys_interrupt_leave(&forks->interrupt);

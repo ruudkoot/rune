@@ -4163,6 +4163,8 @@ waits for is what another does, never a time. A protocol that gets such a test
 names its places there, and a rule left out is a row of the tier `directed`.
 The last of its schedules is of the user's interrupt that two workers find at
 once, where `fibers/onceonly` meets the moment in one of many runs.
+What a fork leaves in the child is asked for there too, with a worker that had
+just said that it is inside.
 `concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`, built
 so too, of three workers that collect together: two copy one object before
 either says so, one that has everything gives some of it to those who have

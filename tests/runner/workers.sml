@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
-     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "handing", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced", "dropped"]
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "foreignwaits", "firstsleep", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "handing", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced", "dropped"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -34,7 +34,7 @@ struct
      and files that are cut; and looks, in which a listener's queue is full, so
      that a connection waits: Windows keeps no such promise, it takes one more
      in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "handing", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "foreignwaits", "forks", "forkers", "handing", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
   (* those that the thread sanitizer is not asked about: a fork takes it a second
      and more, and comers.sml forks three hundred times; and it keeps a signal
      back while the thread is in code that it does not know, as handing.sml's
@@ -119,6 +119,7 @@ struct
   fun waysOf' (_, "windows") = ways "windows"
     | waysOf' (_, "asan") = ways "asan"
     | waysOf' ("born", "heap") = waysOf' ("fifo", "heap")
+    | waysOf' ("foreignwaits", "heap") = waysOf' ("fifo", "heap")
     | waysOf' ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     (* and together.sml has 50,000 objects live to be checked *)
     | waysOf' ("together", "heap") = [("minor", ["--gc-verify", "--gc-stress", "101"], 2), ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]

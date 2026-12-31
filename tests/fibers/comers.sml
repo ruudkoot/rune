@@ -1,10 +1,9 @@
 (* Before a fork the workers that sleep are had out of their contexts of the
-   operations, which the child is given a copy of. Each comes back from C
-   then: it says that it is inside, looks whether a stop stands, and says
-   that it is outside again, while the fork is made; and the child has a copy
-   of what it had said (docs/runtime.md, Workers). So each child here ends its
+   operations, which the child is given a copy of, and come back from C while
+   the fork is made (docs/runtime.md, Workers). Each child here ends its
    program in order, for which it stops its world: nobody is in that but the
-   one worker that it has, whatever the others said just then. *)
+   one worker that it has, whatever the others said just then. (One that had
+   said just then that it is inside is tests/runtime/stop_test.c's, forked.) *)
 structure P = Posix.Process
 val () = List.app (fn _ => ignore (Fiber.spawn (fn () => ()))) [1, 2, 3]
 fun one _ =

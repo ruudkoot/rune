@@ -131,6 +131,14 @@ done (D20), and what waits for each other was tuned on this machine (D18). M18 d
 default on 30 December (D20). What landed, and where it differs from what is planned here, stands at the end of a
 milestone's section, under **Done**.
 
+**The closing campaign** ran on 30 and 31 December over 9093c02fb7, the level campaign with everything merged: 73,176
+tests, 72,734 passed, 6 failed and 436 skipped, in 30,723 s and 197,990 s of CPU `[counted]`. Of the six, one was a leak
+of the heap's checker at its end, one a comparison that read a child's instructions for its allocation, and four mutants
+of the runtime that got away, three of which their tests could no longer catch. All are mended (*Appendix: defects*,
+`snapshot-kept`, `forked-counts`, `lost-subjects`), and what the mends touch was run again. No failure was a wrong
+result of a program. The model checks were skipped there for want of their tools, and passed by themselves after it: 55,
+and one that needs herd7 was not run.
+
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
@@ -16727,7 +16735,9 @@ workers as `--workers` names. The default stays one until gate G2.
 - M16: the child of a fork could wait for ever for a worker that it does not have: one that comes back from C says
   that it is inside before it looks whether a stop stands, and a fork made in that moment copied what it had said.
   With the knob 3 of 12 runs hung at 2 and at 4 workers and 8 of 12 at 8; with the mend 0 of 40 at 8 `[run]`.
-  983cdffec1, tests/fibers/comers.sml, mutant fork-outside, the first of the tier knob whose run is a program.
+  983cdffec1, tests/fibers/comers.sml, mutant fork-outside, the first of the tier knob whose run is a program. (Since
+  M18 a worker that slept stays outside until it has the scheduler's lock, and the program no longer meets the moment;
+  the mutant is held by a directed case of tests/runtime/stop_test.c since the close.)
 - M9 and M10 (bbfd95b396; not on master): in the child of a fork of a program that had spawned a fiber,
   `Posix.Process.alarm` did not interrupt the child's one fiber while that computed, with one worker as with several:
   the alarm is a time of the worker's context then, and the monitor, which asks for a look at it, was there again only
@@ -18042,6 +18052,10 @@ is within its bounds; the experiments' sections have each file.
 - *A figure taken once:* one cell of a table of instruction counts read 1.1623 and reads 1.0124 in each of three
   repeats (E5b); cycles taken beside other work, in which the base's own runs differ by 1.2 to 2.1 times `[timed,
   load 4 to 71]` (E5b).
+
+*And an eighth, at the close:* a check that lost its subject. Three mutants of the runtime that each had been caught
+when they were written were caught in 0 of 40 runs each, since a later milestone had taken their programs another way
+`[counted]` (*Appendix: defects*, `lost-subjects`). The programs went on passing; only the mutants told.
 
 And a check that failed and was wrong: the three rounds of E5c's validation and the four of E9's checker, above; a
 property of the stop's model that counted a harmless transient as a violation for four runs; 26 model runs that
@@ -20704,6 +20718,28 @@ limit of 0 only asks. Under `--gc-stress` it is 0 always, so that no test saw it
 tier. To show it: `tests/fibers/onceonly.sml` with `--workers=4 --gc-verify --heap-size 65536 --nursery 65536`, in 70 of
 150 runs `[counted]`. **Mended** in a commit of its own, 600 of 600 runs right; test
 `concurrency/heap/*/fibers/onceonly`.
+
+**`snapshot-kept`: `--gc-verify` leaves its snapshot behind as the program ends** (found 2026-12-31 by the closing
+campaign with LeakSanitizer; ours, since M18, and not master's). The check of a low-pause cycle keeps what the cycle is
+to mark at least, and a program that ended while one marked left it, 8 KB, unfreed: `ffi/runtime-asan`. Without the
+option there is none. **Mended** in d571304237; test `ffi/runtime-asan`.
+
+**`forked-counts`: a test compared the instructions of a child, not its allocation** (found 2026-12-31 by the closing
+campaign; the test's fault). What `runevm` and `runevm-stack` allocate must be the same, and what they execute is not.
+The comparison left out the instructions of a program's first process alone, so that a program that forks failed it by
+those of the second: `register/rt.exn.uncaught_flushes`. **Mended** in a525a3c4b2: it reads the allocation of every
+process.
+
+**`lost-subjects`: three mutants that nothing caught any more** (found 2026-12-31 by the closing campaign; the tests'
+fault, the runtime's rules stand). Each was caught when it was written, and in 0 of 40 runs at the close `[counted]`:
+- `in-c-outside`: M14 gave the open of a pipe that waits to a helper's thread, so `tests/fibers/fifo.sml` kept no worker
+  in C any more. Now `tests/fibers/foreignwaits.sml`, whose worker waits in a foreign call.
+- `first-held`: since the last part of M15 a fiber that parks at once lets go whatever is said of it, and
+  `tests/fibers/alone_waits.sml` began with such a wait. Now `tests/fibers/firstsleep.sml`, which begins with a sleep.
+- `fork-outside`: above, under M15's record. Now a case of `tests/runtime/stop_test.c`.
+`circle-stops`, the fourth that got away, is a read that goes wrong only where a frame changes in that instant: 33 of 40
+runs failed beside other work, and none of 10 on a still machine. ThreadSanitizer reports the read itself, in 44 of 44
+runs, still and beside others, and it is of that tier now.
 
 ## Appendix: prototypes
 

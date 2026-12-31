@@ -1,8 +1,9 @@
-(* A worker that waits in a call of the system's keeps no other from
-   collecting (docs/runtime.md, Workers): the first end of a named pipe that
-   is opened waits, in the call itself, until the other is, and here that
-   comes when many collections are over. With one worker there is nobody to
-   open the other. *)
+(* Who waits for a call of the system's keeps no other from collecting
+   (docs/runtime.md, Workers): the first end of a named pipe that is opened
+   waits until the other is, and here that comes when many collections are
+   over. The call is a helper's, and its worker sleeps or runs other fibers;
+   foreignwaits.sml has one whose own thread waits. With one worker there is
+   nobody to open the other. *)
 structure FS = Posix.FileSys
 val path = OS.FileSys.tmpName ()
 val () = OS.FileSys.remove path
