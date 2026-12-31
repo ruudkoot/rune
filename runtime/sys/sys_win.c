@@ -1195,8 +1195,11 @@ int sys_open_dir(const char *path) {
     DWORD a = path_attributes(path);
     if (a == INVALID_FILE_ATTRIBUTES) return win_failed(path);
     if (!(a & FILE_ATTRIBUTE_DIRECTORY)) { errno = ENOTDIR; return -1; }
-    char *pattern = text_alloc(strlen(path) + 3);
-    if (pattern) sprintf(pattern, "%s\\*", path);
+    /* "C:" is where the drive's current directory is, and "C:\" its root */
+    size_t n = strlen(path);
+    int whole = n > 0 && (path[n - 1] == '\\' || path[n - 1] == '/' || (n == 2 && is_drive(path)));
+    char *pattern = text_alloc(n + 3);
+    if (pattern) sprintf(pattern, whole ? "%s*" : "%s\\*", path);
     return add_dir(pattern, -1);
 }
 
