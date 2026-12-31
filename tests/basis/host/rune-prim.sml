@@ -309,13 +309,23 @@ struct
   fun real_fmt_f (x, n) = Real.fmt (StringCvt.FIX (precision n)) x
   fun real_shortest x =
     let
+      (* the next decimal of as many digits, as runtime/prims.c has it *)
+      fun next (#"." :: ds) = #"." :: next ds
+        | next (#"9" :: ds) = #"0" :: next ds
+        | next (d :: ds) = Char.succ d :: ds
+        | next [] = raise Option
+      fun digits (#"E" :: ds) = #"E" :: next ds
+        | digits (c :: cs) = c :: digits cs
+        | digits [] = raise Option
+      fun above s = String.implode (List.rev (digits (List.rev (String.explode s)))) handle Option => s
+      fun reads s = case Real.fromString s of SOME y => Real.== (x, y) | NONE => false
+      val power = Real.== (#man (Real.toManExp x), 0.5)
       fun go k =
         let val s = Real.fmt (StringCvt.SCI (SOME k)) x
         in
-          if k >= 16 then s
-          else case Real.fromString s of
-                 SOME y => if Real.== (x, y) then s else go (k + 1)
-               | NONE => go (k + 1)
+          if k >= 16 orelse reads s then s
+          else if power andalso reads (above s) then above s
+          else go (k + 1)
         end
     in cSyntax (go 0) end
 

@@ -192,6 +192,14 @@ struct
   val () = eqS ("Real32.toDecimal/tenth", "NORMAL false [1] 0", fn () => decimal (Real32.toDecimal (s 0.1)))
   val () = eqS ("Real32.toDecimal/maxFinite", "NORMAL false [3, 4, 0, 2, 8, 2, 3, 5] 39",
                 fn () => decimal (Real32.toDecimal Real32.maxFinite))
+  (* 2^~96 = 1.262177448...E~29, whose nearest decimal of 8 digits, ...774, reads
+     as the binary32 below it, half as near as the one above *)
+  val () = eqS ("Real32.toDecimal/power-of-two", "NORMAL false [1, 2, 6, 2, 1, 7, 7, 5] ~28",
+                fn () => decimal (Real32.toDecimal (Real32.fromManExp {man = s 1.0, exp = ~96})))
+  val () = T.check ("Real32.fromDecimal/least-exponent",
+                    fn () => case Int.minInt of
+                               SOME least => Real32.== (valOf (Real32.fromDecimal {class = IEEEReal.NORMAL, sign = false, digits = [1], exp = least}), s 0.0)
+                             | NONE => true)
   val () = eqS ("Real32.toDecimal/minPos", "SUBNORMAL false [1] ~44", fn () => decimal (Real32.toDecimal Real32.minPos))
   val () = eqS ("Real32.toDecimal/negative-zero", "ZERO true [] 0", fn () => decimal (Real32.toDecimal (s ~0.0)))
   val () = eq32 ("Real32.fromDecimal/tenth", tenth,

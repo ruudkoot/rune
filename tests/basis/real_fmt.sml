@@ -419,6 +419,12 @@ struct
                 fn () => Real.toDecimal Real.maxFinite)
   val () = eqD ("Real.toDecimal/minNormalPos", dec (NORMAL, false, [2, 2, 2, 5, 0, 7, 3, 8, 5, 8, 5, 0, 7, 2, 0, 1, 4], ~307),
                 fn () => Real.toDecimal Real.minNormalPos)
+  (* 2^~44 = 5.684341886080801486968994140625E~14: the reals below a power of two
+     lie half as near, so that the nearest decimal of 16 digits, ...801, reads
+     as the one below it, and the next above, ...802, as itself. Seventeen
+     digits would not be "only as many digits as are necessary". *)
+  val () = eqD ("Real.toDecimal/power-of-two", dec (NORMAL, false, [5, 6, 8, 4, 3, 4, 1, 8, 8, 6, 0, 8, 0, 8, 0, 2], ~13),
+                fn () => Real.toDecimal (pow2 ~44))
   (* minPos = 4.94...E~324; one digit is enough (both 4E~324 and 5E~324 read
      back as minPos, so only the length is checked) *)
   val () = T.check ("Real.toDecimal/minPos", fn () =>

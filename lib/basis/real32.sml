@@ -127,15 +127,37 @@ struct
            (f x before IEEEReal.setRoundingMode saved)
            handle e => (IEEEReal.setRoundingMode saved; raise e))
 
+    (* the next above s, a decimal of C's %e, of as many digits; s itself where
+       all are nines, since that has fewer *)
+    fun above s =
+      let
+        fun next (#"." :: ds) = #"." :: next ds
+          | next (#"9" :: ds) = #"0" :: next ds
+          | next (d :: ds) = Char.succ d :: ds
+          | next [] = raise Option
+        fun digits (#"e" :: ds) = #"e" :: next ds
+          | digits (c :: cs) = c :: digits cs
+          | digits [] = raise Option
+      in String.implode (List.rev (digits (List.rev (String.explode s)))) handle Option => s end
+
+    (* The fewest digits: those of the decimal nearest to r, or at a power of
+       two, below which the reals lie twice as close as above it, those of the
+       next above that. *)
     fun toDecimal r : IEEEReal.decimal_approx =
       let
         val c = class r
         fun digits a =
           let
+            fun reads s = case parse s of SOME b => Real.== (a, b) | NONE => false
+            val power = Real.== (#man (Real.toManExp a), 0.5)
             fun go k =
               let val s = fmtE (a, k)
-                  val same = case parse s of SOME b => Real.== (a, b) | NONE => false
-              in if Int.>= (k, 9) orelse same then s else go (Int.+ (k, 1)) end
+              in
+                if Int.>= (k, 9) orelse reads s then s
+                else
+                  let val t = if power then above s else s
+                  in if power andalso reads t then t else go (Int.+ (k, 1)) end
+              end
           in
             case IEEEReal.fromString (go 0) of
               SOME {digits, exp, ...} => {class = c, sign = Real.signBit r, digits = digits, exp = exp}

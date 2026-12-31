@@ -707,13 +707,27 @@ static int real_printf(VM *vm, const char *name, const char *format) {
 }
 static int p_real_fmt_e(VM *vm) { return real_printf(vm, "real_fmt_e", "%.*e"); }
 static int p_real_fmt_f(VM *vm) { return real_printf(vm, "real_fmt_f", "%.*f"); }
+/* the next decimal of as many digits above s, one of %e's; 0 where all are
+   nines, whose next has fewer */
+static int decimal_above(char *s) {
+    for (char *p = s + strcspn(s, "e"); p-- > s; ) {
+        if (*p == '.') continue;
+        if (*p != '9') { ++*p; return 1; }
+        *p = '0';
+    }
+    return 0;
+}
+/* The fewest digits that read back as x >= 0: those of the decimal nearest to
+   it, or at a power of two, below which the reals lie twice as close as above
+   it, those of the next above that. */
 static int p_real_shortest(VM *vm) {
     REAL1("real_shortest");
     char buf[64];
-    int len = 0;
+    int len = 0, e, power = frexp(x, &e) == 0.5;
     for (int k = 0; k <= 16; k++) {
         len = snprintf(buf, sizeof buf, "%.*e", k, x);
         if (strtod(buf, NULL) == x) break;
+        if (power && decimal_above(buf) && strtod(buf, NULL) == x) break;
     }
     return ret(vm, 1, mk_ptr(vm_string_from(vm, buf, (uint32_t)len)));
 }
