@@ -133,6 +133,16 @@ struct
                              val out = S.mkOutstream (w, IO.BLOCK_BUF)
                          in S.output (out, IntVector.fromList [2, 7]); S.output1 (out, 1);
                             S.output1 (out, 8); S.flushOut out; got () end)
+  (* A writer "blocks until the output device can accept at least one element":
+     one that takes none is not tried for ever *)
+  val () = T.raises ("StreamIO/writer-that-takes-nothing", fn IO.Io _ => true | _ => false,
+                     fn () => let val (P.WR {name, chunkSize, close, ...}, _) = collector ()
+                                  val out = S.mkOutstream (P.WR {name = name, chunkSize = chunkSize, writeVec = SOME (fn _ => 0),
+                                                                 writeArr = SOME (fn _ => 0), writeVecNB = NONE, writeArrNB = NONE,
+                                                                 block = NONE, canOutput = NONE, getPos = NONE, setPos = NONE,
+                                                                 endPos = NONE, verifyPos = NONE, close = close, ioDesc = NONE},
+                                                           IO.NO_BUF)
+                              in S.output (out, IntVector.fromList [1, 2]) end)
   (*>> streamio *)
 
   (*<< imperativeio *)

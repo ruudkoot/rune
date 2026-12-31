@@ -305,12 +305,20 @@ struct
 
   (* writeAll (writer, v, function): all of v; "If flushing finds that it can
      do only a partial write [...], then the stream function must adjust the
-     stream's buffer for the items written and then try again." *)
+     stream's buffer for the items written and then try again." A writer is
+     to block "until at least one element is accepted": one that takes none
+     cannot, and would be tried for ever. *)
   fun writeAll (PIO.WR {writeVec, name, ...}, v, function) =
     case writeVec of
       NONE => ioError (name, function, IO.BlockingNotSupported)
     | SOME f =>
-        let fun go i = if i >= V.length v then () else go (i + guarded (name, function) f (VS.slice (v, i, NONE)))
+        let
+          fun go i =
+            if i >= V.length v then ()
+            else
+              case guarded (name, function) f (VS.slice (v, i, NONE)) of
+                0 => ioError (name, function, IO.BlockingNotSupported)
+              | k => go (i + k)
         in go 0 end
 
   (* What the buffer holds goes to the writer; it is emptied first, so that
