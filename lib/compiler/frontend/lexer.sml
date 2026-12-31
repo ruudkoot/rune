@@ -731,10 +731,13 @@ struct
         | STRING _ => Text
         | WIDESTRING _ => Text
         | CHAR _ => Text
+        | UNDERSCORE => Other
         | _ => if Char.isAlpha (ch i) orelse ch i = #"_" andalso Char.isAlpha (ch (i + 1)) then Keyword else Other
+      (* a literal of one line whole, from start: Bad where the lexer refuses it *)
+      fun literal start = (ignore (next start); Text) handle Error.CompileError _ => Bad
       fun string (start, from, acc) =
         case body (from, false) of
-          (SOME j, _, _) => go (j, (start, j, Text) :: acc)
+          (SOME j, _, _) => go (j, (start, j, literal start) :: acc)
         | (NONE, j, true) => (List.rev ((start, j, Text) :: acc), InGap)
         | (NONE, j, false) => go (j, (start, j, Bad) :: acc)
       and go (i, acc) =
