@@ -899,9 +899,19 @@ struct
          valOf (StringMap.find (!entryNames, BasisManifest.path e)), Source.Ascii)
       val () = List.app nameEntry basis
       val basisPart = List.map (fn e => file (e, inBasis e)) basis
-      val userPart = ListPair.map (fn (toks, name) => (name, toks, !Options.allowPrim,
-                                                       Workspace.fresh (ranks, Workspace.name (logical, name)), inputMode name))
-                                  (userToks, inputs)
+      (* the program's units by their places in the plan, each with its own
+         annotations: a file may be listed twice, under others, which say
+         what it may use there and its mode. Its tokens are as they were
+         read, but where it is read in two modes *)
+      val planned = List.map #2 (unitsOf (!buildPlan))
+      fun annotated a anns = List.exists (fn b => b = a) anns
+      val userPart =
+        ListPair.map (fn ((toks, name), anns) =>
+                        let val mode = modeOf anns
+                        in (name, if mode = inputMode name then toks else fn () => loadTokens (mode, name),
+                            !Options.allowPrim orelse annotated "allowPrim" anns,
+                            Workspace.fresh (ranks, Workspace.name (logical, name)), mode) end)
+                     (ListPair.zip (userToks, inputs), planned)
       val () = List.app nameEntry final
       val finalPart = List.map (fn e => file (e, !Options.allowPrim)) final
       val sources = basisPart @ userPart @ finalPart
@@ -1105,11 +1115,9 @@ struct
          raw-address family (docs/ffi/addresses.md, The interpreter's door):
          elaborated so, and keyed so, that a unit compiled with the
          annotation is not taken for one without it *)
-      val addressPaths =
-        List.map #1 (List.filter (fn (_, anns) => List.exists (fn a => a = "allowAddress") anns) (CompilerProject.units (!buildPlan)))
       val addressNames =
-        List.foldl (fn ((name, _, _, ident, _), m) => if List.exists (fn p => p = name) addressPaths then StringMap.insert (m, ident, ()) else m)
-                   StringMap.empty userPart
+        ListPair.foldl (fn ((_, _, _, ident, _), anns, m) => if annotated "allowAddress" anns then StringMap.insert (m, ident, ()) else m)
+                       StringMap.empty (userPart, planned)
       fun addressUnit ident = isSome (StringMap.find (addressNames, ident))
       (* and the unit's mode, where it is not the default: a unit read in
          one mode is not taken for one read in another (docs/plans/utf8.md,
@@ -1511,17 +1519,11 @@ struct
           u :: rest => (remaining := rest; u)
         | [] => raise Fail "a unit that is not among the inputs"
       fun elabSteps (steps : step list, acc) = List.foldl elabStep acc steps
-      and elabStep (SUnit (p, anns), acc) =
+      and elabStep (SUnit (_, anns), acc) =
             let
-              val (_, load, given, ident, read) = nextUnit ()
-              val allow = given orelse List.exists (fn a => a = "allowPrim") anns
               val quiet = !Options.noWarnings
-              val () = if List.exists (fn a => a = "noWarnings") anns then Options.noWarnings := true else ()
-              val mode = modeOf anns
-              (* its tokens as they were read, but for a file given twice in
-                 two modes *)
-              val load = if mode = read then load else fn () => loadTokens (mode, p)
-              val acc = unit ((p, load, allow, ident, mode), acc)
+              val () = if annotated "noWarnings" anns then Options.noWarnings := true else ()
+              val acc = unit (nextUnit (), acc)
                         handle e => (Options.noWarnings := quiet; raise e)
             in Options.noWarnings := quiet; acc end
         | elabStep (SLibrary (exports, ds), acc) =
