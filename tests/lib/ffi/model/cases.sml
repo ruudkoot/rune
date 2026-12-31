@@ -77,7 +77,17 @@ struct
      Test.it "a function declared by the name of its type" (fn () =>
        makes ({target = "windows-x86", header = "typedef int __stdcall handler(int code);\nhandler on_exit_code;\n",
                functions = [function ("on_exit_code", "onExit", [value "code" "int"], "'type':'int'", "")],
-               callbacks = [], resources = [], layouts = [], fields = []}, "raw.sml", ["symbol=\"on_exit_code\", abi=1"]))]
+               callbacks = [], resources = [], layouts = [], fields = []}, "raw.sml", ["symbol=\"on_exit_code\", abi=1"])),
+     Test.it "a result as long as an output says after the call" (fn () =>
+       makes (linux ("const char *text(int *length);\n",
+         [function ("text", "text", [lent "length" "inout" "'type':'int','output':'length'"],
+            "'type':'string','ownership':{'borrowed':'static'},'nullable':false,'encoding':'utf8','terminator':false,'length':'length'", "")]),
+         "public.sml", ["(SOME(IntInf.toInt (IntInf.fromInt (output_length))))"])),
+     Test.it "a buffer whose length only the call tells" (fn () =>
+       refuses (linux ("void fill(unsigned char *buffer, int *length);\n",
+         [function ("fill", "fill", [lent "buffer" "out" "'type':{'array':'word8'},'length':'length'",
+                                     lent "length" "out" "'type':'int','output':'length'"], nothing, "")]),
+         "known only after the call"))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()

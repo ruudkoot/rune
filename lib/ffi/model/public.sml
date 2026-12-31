@@ -132,11 +132,12 @@ struct
       fun encoding NONE="ForeignText.Bytes" | encoding(SOME ForeignPolicy.Bytes)="ForeignText.Bytes"
         | encoding(SOME ForeignPolicy.Utf8)="ForeignText.Utf8" | encoding(SOME ForeignPolicy.Wtf8)="ForeignText.Wtf8"
         | encoding(SOME ForeignPolicy.Utf16)="ForeignText.Utf16"
-      fun countExpr values (SOME(ForeignPolicy.FixedLength n))="IntInf.toInt(" ^ IntInf.toString n ^ ")"
-        | countExpr values (SOME(ForeignPolicy.ParameterLength name))=
-            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"IntInf.toInt (" ^ number ty (variable name) ^ ")"
+      (* the elements of an extent; place names the SML value that has a length parameter's *)
+      fun countExpr _ _ (SOME(ForeignPolicy.FixedLength n))="IntInf.toInt(" ^ IntInf.toString n ^ ")"
+        | countExpr place values (SOME(ForeignPolicy.ParameterLength name))=
+            (case List.find(fn(n,_)=>n=name)values of SOME(_,ty)=>"IntInf.toInt (" ^ number ty (place name) ^ ")"
               | NONE=>fail source "unknown projected buffer extent")
-        | countExpr _ NONE=fail source "buffer requires a checked explicit extent"
+        | countExpr _ _ NONE=fail source "buffer requires a checked explicit extent"
       fun resourceType (ForeignPolicy.Resource name)=SOME(name,false)
         | resourceType(ForeignPolicy.Option(ForeignPolicy.Resource name))=SOME(name,true) | resourceType _=NONE
       fun stringType(ForeignPolicy.Scalar "string")=SOME false
@@ -226,7 +227,11 @@ struct
             fun policyFor n=case annotation p n of SOME a=>a | NONE=>fail (#source p)("missing pointer policy: " ^ n)
             fun elementBytes n=case resolve(pointee(nativeType n)) of CParse.Builtin "void"=>IntInf.fromInt 1
               | ty=>CLayout.size(CAnalysis.layout analysis{ty=ty,source= #source(policyFor n)})
-            fun byteCount n=let val count=countExpr values (#extent(policyFor n)) val factor=elementBytes n
+            (* a length before the call is what was given; after it, where the function may write it, what it wrote *)
+            fun given n=if List.exists(fn other=>other=n)inputNames then variable n else
+              fail (#source p)("buffer length is known only after the call: " ^ n)
+            fun written n=if List.exists(fn other=>other=n)outputs then "output_" ^ ForeignPolicy.rawName n else variable n
+            fun byteCount n=let val count=countExpr given values (#extent(policyFor n)) val factor=elementBytes n
               in if factor=1 then count else "IntInf.toInt(IntInf.*(IntInf.fromInt(" ^ count ^ ")," ^ IntInf.toString factor ^ "))" end
             val projectedInput=inputTree p inputNames
             fun leaves ForeignPolicy.Unit=[] | leaves(ForeignPolicy.Value n)=[n]
@@ -343,7 +348,7 @@ struct
                       let val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
                           val ()=if elementBytes n=IntInf.fromInt unitBytes then () else
                             fail (#source a) "string encoding disagrees with native element width"
-                          val extent=case #extent a of NONE=>"NONE" | value=>"SOME(" ^ countExpr values value ^ ")"
+                          val extent=case #extent a of NONE=>"NONE" | value=>"SOME(" ^ countExpr given values value ^ ")"
                       in "        val pointer_" ^ key ^ " = inputText scope " ^ encoding(#encoding a) ^ " " ^ Bool.toString(getOpt(#terminator a,false)) ^ " (" ^ extent ^ ") " ^
                         (if optional then id else "(SOME " ^ id ^ ")") ^ "\n" end
                     | NONE=>if #direction a=SOME ForeignPolicy.Out orelse #direction a=SOME ForeignPolicy.InOut then
@@ -428,7 +433,7 @@ struct
                       val unitBytes=case #encoding a of SOME ForeignPolicy.Utf16=>2 | _=>1
                       val element=CLayout.size(CAnalysis.layout analysis{ty=pointee(#result f),source= #source a})
                       val ()=if element=IntInf.fromInt unitBytes then () else fail (#source a) "string encoding disagrees with native element width"
-                      val limit=case #extent a of NONE=>"NONE" | extent=>"SOME(" ^ countExpr values extent ^ ")"
+                      val limit=case #extent a of NONE=>"NONE" | extent=>"SOME(" ^ countExpr written values extent ^ ")"
                       val build="(fn pointer=>readText " ^ encoding(#encoding a) ^ " " ^ Bool.toString(getOpt(#terminator a,false)) ^ " pointer (" ^ limit ^ "))"
                   in if optional then "Option.map " ^ build ^ " (#pointer result)" else
                     build ^ " (case #pointer result of SOME pointer=>pointer | NONE=>raise Fail \"unexpected native null\")" end
