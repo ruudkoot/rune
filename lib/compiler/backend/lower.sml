@@ -90,7 +90,6 @@ struct
         (case IntMap.find (!globalReps, g) of
            SOME r => kindOfRep r
          | NONE => (case !MidLint.importedScheme g of SOME (_, t) => kindOfTy t | NONE => NONE))
-    | M.Const (_, t) => kindOfTy t
     | _ => NONE
   val closureSites : (int * L.var option list) IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.closureSites", closureSites)
@@ -145,6 +144,29 @@ struct
   val caseLeafMax = 4
   val int32Min : IntInf.int = IntInf.fromInt ~1073741824
 
+  (* The arm that a Case of a constant takes, which -O0 has not folded: a
+     constant constructor's by its tag, an int's, a char's or a word's by
+     its value; NONE of anything else. The other arms are dead, make no
+     code, and would take the constant apart as a constructor it is not
+     (LowShapes). *)
+  fun constantArm (a : M.atom, arms : (int * M.exp) list, d : M.exp option) : M.exp option =
+    let fun arm is = case List.find (fn (k, _) => is k) arms of SOME (_, e) => SOME e | NONE => d
+    in
+      case a of
+        M.Con0 (tag, _) =>
+          (case arm (fn t => t = tag) of
+             NONE => bug ("a case of constant constructor " ^ Int.toString tag ^ " with no arm of its tag")
+           | e => e)
+      | M.Const (c, t) =>
+          (case (kindOfTy t, c) of
+             (NONE, _) => NONE
+           | (_, Literal.CInt i) => arm (fn k => IntInf.fromInt k = i)
+           | (_, Literal.CChar i) => arm (fn k => k = i)
+           | (_, Literal.CWord w) => arm (fn k => IntInf.fromInt k = w)
+           | _ => d)
+      | _ => NONE
+    end
+
   (* The free variables of e, those in bound left out, added to acc; each
      function's are worked out once (captures). They are those of the code
      Lower makes of it, so that a closure captures nothing its function
@@ -185,7 +207,10 @@ struct
         | M.Raise a => atom (a, acc)
         | M.Return r => rhs (r, acc)
         | M.Mark (_, a) => go (a, acc)
-        | M.Case (a, arms, d) => List.foldl go (atom (a, acc)) (M.caseExps (arms, d))
+        | M.Case (a, arms, d) =>
+            (case constantArm (a, arms, d) of
+               SOME e => go (e, acc)
+             | NONE => List.foldl go (atom (a, acc)) (M.caseExps (arms, d)))
     in
       go (e, acc)
     end
@@ -841,21 +866,16 @@ struct
     | M.Raise a => let val v = atom (b, cx, a) in finish (b, L.Raise v) end
     | M.Return r => returnSum (b, cx, r)
     | M.Mark (sp, a) => (emit (b, L.At sp); #span b := SOME (#1 sp); exp (b, a, cx))
-    (* a Case of a constant constructor (which -O0 has not folded): its
-       arm, or the default; the other arms are dead, and would take the
-       constant apart as a constructor it is not (LowShapes) *)
-    | M.Case (M.Con0 (tag, _), arms, d) =>
-        (case (List.find (fn (t, _) => t = tag) arms, d) of
-           (SOME (_, e), _) => exp (b, e, cx)
-         | (NONE, SOME e) => exp (b, e, cx)
-         | (NONE, NONE) => bug ("a case of constant constructor " ^ Int.toString tag ^ " with no arm of its tag"))
     | M.Case (a, arms, d) =>
-        let val v = atom (b, cx, a)
-        in
-          case kindOfAtom (#reps b, a, v) of
-            SOME kind => valueCaseOf (b, cx, kind, a, v, arms, d)
-          | NONE => caseOf (b, cx, v, arms, d)
-        end
+        (case constantArm (a, arms, d) of
+           SOME e => exp (b, e, cx)
+         | NONE =>
+             let val v = atom (b, cx, a)
+             in
+               case kindOfAtom (#reps b, a, v) of
+                 SOME kind => valueCaseOf (b, cx, kind, v, arms, d)
+               | NONE => caseOf (b, cx, v, arms, d)
+             end)
 
   and unreachable (b : builder) : unit =
     let
@@ -874,7 +894,7 @@ struct
      the lowest, of fewer than 1,000,000 entries (a count the opcode takes)
      and of keys from -2^30 to 2^30 - 1 (a word's from 0), which an
      immediate operand holds on every host; else a test of each in turn. *)
-  and valueCaseOf (b, cx, kind : int, a : M.atom, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+  and valueCaseOf (b, cx, kind : int, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
     let
       val default = case d of SOME e => e | NONE => bug "a case of a value with no default"
       fun constOf k =
@@ -886,22 +906,9 @@ struct
       val keyMin = if kind = 1 then ~1073741824 else 0
       val keyMax = 1073741823
     in
-      case (a, arms) of
-        (M.Const (c, _), _) =>
-          let
-            val value =
-              case c of
-                Literal.CInt i => SOME i
-              | Literal.CChar k => SOME (IntInf.fromInt k)
-              | Literal.CWord w => SOME w
-              | _ => NONE
-          in
-            case List.find (fn (k, _) => SOME (IntInf.fromInt k) = value) arms of
-              SOME (_, e) => exp (b, e, cx)
-            | NONE => exp (b, default, cx)
-          end
-      | (_, []) => exp (b, default, cx)
-      | (_, (k0, _) :: _) =>
+      case arms of
+        [] => exp (b, default, cx)
+      | (k0, _) :: _ =>
           let
             val n = List.length arms
             val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) k0 arms
