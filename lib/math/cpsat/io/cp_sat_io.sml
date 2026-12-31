@@ -102,4 +102,13 @@ struct
 
   fun writeResponseProto (opts : {compress : bool}) (path : string, resp : CpSolver.response) : unit =
     writeBytesMaybeGzip opts (path, CpSatProto.encodeResponse resp)
+
+  fun readFlatZinc (lim : L.t) (path : string) : FlatZinc.model =
+    FlatZinc.parse lim (Byte.bytesToString (readBytesMaybeGzip lim path))
+
+  fun readBooleanProblem (lim : L.t) (path : string) : Bop.problem =
+    CpSatProto.decodeBooleanProblem lim (readBytesMaybeGzip lim path)
+
+  fun writeBooleanProblem (opts : {compress : bool}) (path : string, prob : Bop.problem) : unit =
+    writeBytesMaybeGzip opts (path, CpSatProto.encodeBooleanProblem prob)
 end

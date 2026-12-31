@@ -131,6 +131,18 @@ struct
   fun writeMpModelProto (opts : {compress : bool}) (path : string, model : OptModel.t) : unit =
     writeBytesMaybeGzip opts (path, OptProto.encodeMpModel model)
 
+  fun readMathOptModelProto (lim : L.t) (path : string) : OptModel.t =
+    OptProto.decodeMathOptModel lim (readBytesMaybeGzip lim path)
+
+  fun writeMathOptModelProto (opts : {compress : bool}) (path : string, model : OptModel.t) : unit =
+    writeBytesMaybeGzip opts (path, OptProto.encodeMathOptModel model)
+
+  fun readMathOptResultProto (lim : L.t) (path : string) : OptProto.mathopt_result =
+    OptProto.decodeMathOptResult lim (readBytesMaybeGzip lim path)
+
+  fun writeMathOptResultProto (opts : {compress : bool}) (path : string, res : OptProto.mathopt_result) : unit =
+    writeBytesMaybeGzip opts (path, OptProto.encodeMathOptResult res)
+
   fun readSdpa (lim : L.t) (path : string) : OptSdp.problem =
     OptCodec.parseSdpa lim (Byte.bytesToString (readBytesMaybeGzip lim path))
 
@@ -150,6 +162,7 @@ struct
       if endsWithCI (base, ".mps") then readMps lim path
       else if endsWithCI (base, ".qps") then readQps lim path
       else if endsWithCI (base, ".lp") then readLp lim path
+      else if endsWithCI (base, ".mathopt.pb") then readMathOptModelProto lim path
       else if endsWithCI (base, ".pb") then readMpModelProto lim path
       else if endsWithCI (base, ".dat-s") orelse endsWithCI (base, ".sdpa") then
         OptCodec.parseSdpaModel lim (Byte.bytesToString (readBytesMaybeGzip lim path))

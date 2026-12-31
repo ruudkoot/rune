@@ -25,7 +25,7 @@ sig
   datatype search_branching =
       AutomaticSearch  (* Hybrid EVSIDS, solution hint, LP guidance, and smallest-domain branching. *)
     | FixedSearch      (* Strictly follow model `DecisionStrategy` specifications first. *)
-    | PortfolioSearch  (* Multi-strategy search configuration hook. *)
+    | PortfolioSearch  (* Single-threaded deterministic interleaved portfolio across five subsolvers. *)
 
   (* Directive returned by user solution callbacks. *)
   datatype callback_action =
@@ -50,6 +50,21 @@ sig
 
   (* Default CP-SAT solver options with presolve, probing, symmetry, LP, and cuts enabled. *)
   val defaultOptions : options
+
+  (* Configuration options for the single-threaded deterministic interleaved portfolio. *)
+  type portfolio_options = {
+    enableCoreGuided : bool,      (* Enable Core-Guided MaxSAT/OLL dual-bound worker. *)
+    enableLbTree : bool,          (* Enable Objective-LB best-bound tree search worker. *)
+    enableLns : bool,             (* Enable Large Neighborhood Search (random, graph, RINS, RENS, scheduling). *)
+    enableFeasibilityPump : bool, (* Enable LP-guided Feasibility Pump primal heuristic. *)
+    enableViolationLs : bool,     (* Enable constraint-violation local search primal heuristic. *)
+    quantumConflicts : int,       (* Base deterministic conflict budget per worker quantum (`> 0`). *)
+    maxRounds : int,              (* Maximum deterministic round-robin portfolio rounds (`> 0`). *)
+    maxSolutionPool : int         (* Maximum distinct feasible solutions retained in `additionalSolutions` (`>= 0`). *)
+  }
+
+  (* Default deterministic portfolio options with all five subsolvers enabled. *)
+  val defaultPortfolioOptions : portfolio_options
 
   (* Search and propagation statistics matching `CpSolverResponse` counters. *)
   type stats = {
@@ -99,4 +114,15 @@ sig
      Raises: `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits. *)
   val enumerateAllSolutions :
     options -> (IntInf.int vector -> callback_action) -> CpModel.t -> response
+
+  (* `solvePortfolio opts pOpts model` solves `model` via the deterministic portfolio under `opts` and `pOpts`.
+
+     Raises: `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits. *)
+  val solvePortfolio : options -> portfolio_options -> CpModel.t -> response
+
+  (* `solvePortfolioWithCallback opts pOpts onSolution model` runs the portfolio, invoking `onSolution` per improving solution.
+
+     Raises: `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits. *)
+  val solvePortfolioWithCallback :
+    options -> portfolio_options -> (IntInf.int vector * real -> callback_action) -> CpModel.t -> response
 end

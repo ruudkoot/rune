@@ -1470,4 +1470,206 @@ struct
        }}
     end
     handle ex => raise mapProtoError ex
+
+  (* ---- LinearBooleanProblem Codec (boolean_problem.proto) ---- *)
+
+  fun pushUnpackedInt32 (buf : ByteBuf.t, f : int, vec : int vector) : unit =
+    Vector.app (fn n => P.pushFieldVarint (buf, fnNum f, int32ToUnsigned n)) vec
+
+  fun pushUnpackedInt64 (buf : ByteBuf.t, f : int, vec : IntInf.int vector) : unit =
+    Vector.app (fn n => P.pushFieldVarint (buf, fnNum f, int64ToUnsigned n)) vec
+
+  fun encodeBoolConstraint ({name, literals, coefficients, lowerBound, upperBound} : Bop.constraint)
+      : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 32
+    in
+      pushUnpackedInt32 (b, 1, literals);
+      pushUnpackedInt64 (b, 2, coefficients);
+      (case lowerBound of
+         NONE => ()
+       | SOME lb => P.pushFieldVarint (b, fnNum 3, int64ToUnsigned lb));
+      (case upperBound of
+         NONE => ()
+       | SOME ub => P.pushFieldVarint (b, fnNum 4, int64ToUnsigned ub));
+      pushFieldStringNE (b, 5, name);
+      ByteBuf.toVector b
+    end
+
+  fun encodeBoolObjective ({literals, coefficients, offset, scalingFactor} : Bop.objective)
+      : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 32
+    in
+      pushUnpackedInt32 (b, 1, literals);
+      pushUnpackedInt64 (b, 2, coefficients);
+      pushFieldDoubleNZ (b, 3, offset);
+      if Real.== (scalingFactor, 1.0) then ()
+      else P.pushFieldFloat64 (b, fnNum 4, scalingFactor);
+      ByteBuf.toVector b
+    end
+
+  fun encodeBoolAssignment (lits : Bop.lit vector) : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 16
+    in
+      pushUnpackedInt32 (b, 1, lits);
+      ByteBuf.toVector b
+    end
+
+  fun encodeBooleanProblem (prob : Bop.problem) : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 128
+    in
+      pushFieldStringNE (b, 1, #name prob);
+      P.pushFieldVarint (b, fnNum 3, int32ToUnsigned (#numVars prob));
+      List.app (fn c => P.pushFieldBytes (b, fnNum 4, encodeBoolConstraint c)) (#constraints prob);
+      (case #objective prob of
+         NONE => ()
+       | SOME obj => P.pushFieldBytes (b, fnNum 5, encodeBoolObjective obj));
+      Vector.app (fn nm => P.pushFieldString (b, fnNum 6, nm)) (#varNames prob);
+      (case #assignment prob of
+         NONE => ()
+       | SOME lits => P.pushFieldBytes (b, fnNum 7, encodeBoolAssignment lits));
+      (case #originalNumVars prob of
+         NONE => ()
+       | SOME orig => P.pushFieldVarint (b, fnNum 8, int32ToUnsigned orig));
+      ByteBuf.toVector b
+    end
+    handle ex => raise mapProtoError ex
+
+  fun decodeBoolConstraint (pLim : P.limits, depth : int, sl : Word8VectorSlice.slice) : Bop.constraint =
+    let
+      val c0 = P.fromSlice pLim sl
+      val litsR = ref ([] : int list)
+      val coeffsR = ref ([] : IntInf.int list)
+      val lbR = ref (NONE : IntInf.int option)
+      val ubR = ref (NONE : IntInf.int option)
+      val nameR = ref ""
+      fun loop c =
+        case P.readTag pLim c of
+          NONE => ()
+        | SOME (f, wt, c1) =>
+            if f = fnNum 1 then
+              let val (ls', c2) = readRepInt32 (pLim, wt, c1, !litsR) in litsR := ls'; loop c2 end
+            else if f = fnNum 2 then
+              let val (cs', c2) = readRepInt64 (pLim, wt, c1, !coeffsR) in coeffsR := cs'; loop c2 end
+            else if f = fnNum 3 then
+              (expectVarint wt; let val (v, c2) = P.readSigned64 c1 in lbR := SOME v; loop c2 end)
+            else if f = fnNum 4 then
+              (expectVarint wt; let val (v, c2) = P.readSigned64 c1 in ubR := SOME v; loop c2 end)
+            else if f = fnNum 5 then
+              (expectBytes wt; let val (s, c2) = P.readString pLim c1 in nameR := s; loop c2 end)
+            else loop (P.skipField (pLim, depth, wt, c1))
+      val () = loop c0
+    in
+      {name = !nameR,
+       literals = Vector.fromList (List.rev (!litsR)),
+       coefficients = Vector.fromList (List.rev (!coeffsR)),
+       lowerBound = !lbR,
+       upperBound = !ubR}
+    end
+
+  fun decodeBoolObjective (pLim : P.limits, depth : int, sl : Word8VectorSlice.slice) : Bop.objective =
+    let
+      val c0 = P.fromSlice pLim sl
+      val litsR = ref ([] : int list)
+      val coeffsR = ref ([] : IntInf.int list)
+      val offR = ref 0.0
+      val scaleR = ref 1.0
+      fun loop c =
+        case P.readTag pLim c of
+          NONE => ()
+        | SOME (f, wt, c1) =>
+            if f = fnNum 1 then
+              let val (ls', c2) = readRepInt32 (pLim, wt, c1, !litsR) in litsR := ls'; loop c2 end
+            else if f = fnNum 2 then
+              let val (cs', c2) = readRepInt64 (pLim, wt, c1, !coeffsR) in coeffsR := cs'; loop c2 end
+            else if f = fnNum 3 then
+              (expectFixed64 wt; let val (x, c2) = P.readFloat64 c1 in offR := x; loop c2 end)
+            else if f = fnNum 4 then
+              (expectFixed64 wt; let val (x, c2) = P.readFloat64 c1 in scaleR := x; loop c2 end)
+            else loop (P.skipField (pLim, depth, wt, c1))
+      val () = loop c0
+    in
+      {literals = Vector.fromList (List.rev (!litsR)),
+       coefficients = Vector.fromList (List.rev (!coeffsR)),
+       offset = !offR,
+       scalingFactor = !scaleR}
+    end
+
+  fun decodeBoolAssignment (pLim : P.limits, depth : int, sl : Word8VectorSlice.slice) : Bop.lit vector =
+    decodeBoolArg (pLim, depth, sl)
+
+  fun decodeBooleanProblem (lim : L.t) (bytes : Word8Vector.vector) : Bop.problem =
+    let
+      val () = L.validate lim
+      val pLim = toProtoLimits lim
+      val c0 = P.fromVector pLim bytes
+      val nameR = ref ""
+      val numVarsR = ref 0
+      val consR = ref ([] : Bop.constraint list)
+      val nConsR = ref 0
+      val objR = ref (NONE : Bop.objective option)
+      val namesR = ref ([] : string list)
+      val nNamesR = ref 0
+      val assignR = ref (NONE : Bop.lit vector option)
+      val origVarsR = ref (NONE : int option)
+
+      fun loop c =
+        case P.readTag pLim c of
+          NONE => ()
+        | SOME (f, wt, c1) =>
+            if f = fnNum 1 then
+              (expectBytes wt; let val (s, c2) = P.readString pLim c1 in nameR := s; loop c2 end)
+            else if f = fnNum 3 then
+              let val (nv, c2) = readInt32Scalar (wt, c1)
+              in
+                if nv < 0 then
+                  E.fail (E.CodecError, "LinearBooleanProblem num_variables must be non-negative")
+                else if nv > #maxVars lim then
+                  E.fail (E.LimitExceeded, "LinearBooleanProblem num_variables exceeds maxVars")
+                else (numVarsR := nv; loop c2)
+              end
+            else if f = fnNum 4 then
+              (expectBytes wt;
+               if !nConsR >= #maxConstraints lim then
+                 E.fail (E.LimitExceeded, "LinearBooleanProblem constraint count exceeds maxConstraints")
+               else
+                 let val (sub, c2) = P.readBytesSlice pLim c1
+                 in
+                   nConsR := !nConsR + 1;
+                   consR := decodeBoolConstraint (pLim, 1, sub) :: !consR;
+                   loop c2
+                 end)
+            else if f = fnNum 5 then
+              (expectBytes wt;
+               let val (sub, c2) = P.readBytesSlice pLim c1
+               in objR := SOME (decodeBoolObjective (pLim, 1, sub)); loop c2 end)
+            else if f = fnNum 6 then
+              (expectBytes wt;
+               if !nNamesR >= #maxVars lim then
+                 E.fail (E.LimitExceeded, "LinearBooleanProblem var_names count exceeds maxVars")
+               else
+                 let val (s, c2) = P.readString pLim c1
+                 in nNamesR := !nNamesR + 1; namesR := s :: !namesR; loop c2 end)
+            else if f = fnNum 7 then
+              (expectBytes wt;
+               let val (sub, c2) = P.readBytesSlice pLim c1
+               in assignR := SOME (decodeBoolAssignment (pLim, 1, sub)); loop c2 end)
+            else if f = fnNum 8 then
+              let val (orig, c2) = readInt32Scalar (wt, c1)
+              in origVarsR := SOME orig; loop c2 end
+            else loop (P.skipField (pLim, 0, wt, c1))
+      val () = loop c0
+    in
+      {name = !nameR,
+       numVars = !numVarsR,
+       varNames = Vector.fromList (List.rev (!namesR)),
+       constraints = List.rev (!consR),
+       objective = !objR,
+       assignment = !assignR,
+       originalNumVars = !origVarsR}
+    end
+    handle ex => raise mapProtoError ex
 end

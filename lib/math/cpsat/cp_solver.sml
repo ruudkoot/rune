@@ -53,6 +53,10 @@ struct
     limits = L.default
   }
 
+  type portfolio_options = CpPortfolio.portfolio_options
+
+  val defaultPortfolioOptions : portfolio_options = CpPortfolio.defaultPortfolioOptions
+
   type stats = {
     numIntegers : IntInf.int,
     numBooleans : IntInf.int,
@@ -151,10 +155,15 @@ struct
   }
 
   fun solveCore (opts : options)
+                (pOptsOpt : portfolio_options option)
                 (cbOpt : (IntInf.int vector * real -> callback_action) option)
                 (model : M.t) : response =
     let
       val () = validateOptions opts
+      val () =
+        case pOptsOpt of
+          NONE => ()
+        | SOME po => CpPortfolio.validatePortfolioOptions po
       val view = M.inspect model
       val lim = #limits opts
       val () =
@@ -242,7 +251,15 @@ struct
                             Continue => CpEngine.Continue
                           | Stop => CpEngine.Stop
                         end) cbOpt
-                  val engRes = CpEngine.solveEngine engOpts engCbOpt workModel
+                  val usePort =
+                    not enumMode andalso not hasAssumps
+                    andalso (isSome pOptsOpt orelse #searchBranching opts = PortfolioSearch)
+                  val engRes =
+                    if usePort then
+                      let val po = Option.getOpt (pOptsOpt, defaultPortfolioOptions)
+                      in CpPortfolio.solvePortfolio engOpts po engCbOpt workModel end
+                    else
+                      CpEngine.solveEngine engOpts engCbOpt workModel
                   val st = mapStatus (#status engRes)
                   val hasSol = Vector.length (#solution engRes) > 0 orelse (M.numVars workModel = 0 andalso (st = Optimal orelse st = Feasible))
                   val origSol =
@@ -258,6 +275,12 @@ struct
                     else ()
                   val addSols =
                     Vector.map liftSol (#additionalSolutions engRes)
+                  val () =
+                    Vector.app (fn s =>
+                      case CpModelChecker.checkSolution (model, s) of
+                        NONE => ()
+                      | SOME err =>
+                          E.fail (E.InvalidModel, "internal checker violation in solution pool: " ^ err)) addSols
                   val objVal =
                     if hasSol then CpModelChecker.objectiveValue (model, origSol)
                     else 0.0
@@ -317,12 +340,21 @@ struct
     end
 
   fun solve (opts : options) (model : M.t) : response =
-    solveCore opts NONE model
+    solveCore opts NONE NONE model
 
   fun solveWithCallback (opts : options)
                         (cb : IntInf.int vector * real -> callback_action)
                         (model : M.t) : response =
-    solveCore opts (SOME cb) model
+    solveCore opts NONE (SOME cb) model
+
+  fun solvePortfolio (opts : options) (pOpts : portfolio_options) (model : M.t) : response =
+    solveCore opts (SOME pOpts) NONE model
+
+  fun solvePortfolioWithCallback (opts : options)
+                                 (pOpts : portfolio_options)
+                                 (cb : IntInf.int vector * real -> callback_action)
+                                 (model : M.t) : response =
+    solveCore opts (SOME pOpts) (SOME cb) model
 
   fun enumerateAllSolutions (opts : options)
                             (cb : IntInf.int vector -> callback_action)
@@ -343,6 +375,6 @@ struct
         limits = #limits opts
       }
     in
-      solveCore optsEnum (SOME (fn (sol, _) => cb sol)) model
+      solveCore optsEnum NONE (SOME (fn (sol, _) => cb sol)) model
     end
 end

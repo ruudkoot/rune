@@ -10,6 +10,8 @@ exports (signature CPSAT_ERROR, structure CpSatError,
          signature CP_MODEL_CHECKER, structure CpModelChecker,
          signature CP_PRESOLVE, structure CpPresolve,
          signature CP_SOLVER, structure CpSolver,
+         signature BOP, structure Bop,
+         signature FLATZINC, structure FlatZinc,
          signature CPSAT_PRETTY, structure CpSatPretty,
          signature CPSAT_REPL, structure CpSatRepl)
 annotate "demand" in
@@ -24,9 +26,16 @@ annotate "demand" in
   cp_presolve_sig.sml
   cp_presolve.sml
   cp_lp_cuts.sml
+  cp_globals.sml
+  cp_scheduling.sml
   cp_engine.sml
+  cp_portfolio.sml
   cp_solver_sig.sml
   cp_solver.sml
+  bop_sig.sml
+  bop.sml
+  flatzinc_sig.sml
+  flatzinc.sml
   cp_sat_pretty_sig.sml
   cp_sat_pretty.sml
   cp_sat_repl_sig.sml

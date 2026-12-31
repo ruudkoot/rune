@@ -459,7 +459,45 @@ struct
             else NONE
         in
           case satResult of
-            SOME sol => sol
+            SOME sol =>
+              (case #status sol of
+                 Optimal => sol
+               | Infeasible => sol
+               | Success => sol
+               | Invalid => sol
+               | PartialLocalOptNotReached =>
+                   (* Polish feasible CP-SAT incumbent with local search when budget permits *)
+                   (case S.evaluateSolution (mv, #routes sol) of
+                      NONE => sol
+                    | SOME ev =>
+                        let
+                          val polished = runMetaheuristic (mv, params, #routes sol, ev)
+                        in
+                          if IntInf.< (#totalCost polished, #totalCost sol) then
+                            {
+                              status = #status polished,
+                              routes = #routes polished,
+                              unperformed = #unperformed polished,
+                              totalCost = #totalCost polished,
+                              costs = #costs polished,
+                              schedules = #schedules polished,
+                              lsSteps = #lsSteps sol + #lsSteps polished,
+                              solutionsFound = #solutionsFound sol + #solutionsFound polished
+                            }
+                          else sol
+                        end)
+               | Fail =>
+                   (case F.solve (mv, #christofidesUseMinMatching params, toFirstStrategy (#firstSolution params)) of
+                      NONE => sol
+                    | SOME (initRoutes, initEval) => runMetaheuristic (mv, params, initRoutes, initEval))
+               | FailLimit =>
+                   (case F.solve (mv, #christofidesUseMinMatching params, toFirstStrategy (#firstSolution params)) of
+                      NONE => sol
+                    | SOME (initRoutes, initEval) => runMetaheuristic (mv, params, initRoutes, initEval))
+               | NotSolved =>
+                   (case F.solve (mv, #christofidesUseMinMatching params, toFirstStrategy (#firstSolution params)) of
+                      NONE => emptySolution (nv, Fail, 0, 0)
+                    | SOME (initRoutes, initEval) => runMetaheuristic (mv, params, initRoutes, initEval)))
           | NONE =>
               (case F.solve (mv, #christofidesUseMinMatching params, toFirstStrategy (#firstSolution params)) of
                  NONE => emptySolution (nv, Fail, 0, 0)

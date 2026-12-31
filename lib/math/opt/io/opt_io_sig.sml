@@ -1,5 +1,5 @@
 (* Bounded plain and Gzip-compressed file readers and atomic writers for MPS,
-   QPS, CPLEX `.lp`/`.sol`, SDPA, binary snapshots, and `MPModelProto`.
+   QPS, CPLEX `.lp`/`.sol`, SDPA, binary snapshots, `MPModelProto`, and MathOpt.
 
    Enforces `#maxBytes` limits on both compressed and decompressed payloads,
    delegating all parsing and serialization strictly to `OptCodec` and
@@ -7,9 +7,10 @@
 
    Area: Numerical computing and statistics
 
-   Equivalents: Google OR-Tools `lp_parser`/`sol_reader`/`MPModelProto` file I/O;
-   NAG Mark 31.1 `E04` (`e04sa`/`e04sb`); Netlib `.mps.gz`, Maros-Meszaros
-   `.qps.gz`, CPLEX `.lp.gz`, SDPA `.dat-s.gz` loaders.
+   Equivalents: Google OR-Tools `lp_parser`/`sol_reader`/`MPModelProto`/MathOpt
+   `ModelProto`/`SolveResultProto` file I/O; NAG Mark 31.1 `E04`
+   (`e04sa`/`e04sb`); Netlib `.mps.gz`, Maros-Meszaros `.qps.gz`, CPLEX
+   `.lp.gz`, SDPA `.dat-s.gz` loaders.
 
    See also: `OPT_CODEC`, `OPT_PROTO`, `OPT_MODEL`, `OPT_LIMITS`, `OPT_ERROR` *)
 signature OPT_IO =
@@ -83,6 +84,34 @@ sig
 
      Raises: `OptError.Error` on unsupported model classes or non-finite entries. *)
   val writeMpModelProto : {compress : bool} -> string * OptModel.t -> unit
+
+  (* `readMathOptModelProto lim path` reads a plain or Gzip MathOpt `ModelProto` file capped by `#maxBytes lim`.
+
+     Raises: `IO.Io` on file read errors.
+
+     Raises: `OptError.Error` on limit, codec, invalid model, unsupported class, or non-finite failures. *)
+  val readMathOptModelProto : OptLimits.t -> string -> OptModel.t
+
+  (* `writeMathOptModelProto {compress} (path, model)` atomically writes `model` as plain or Gzip MathOpt `ModelProto`.
+
+     Raises: `IO.Io` on file write errors.
+
+     Raises: `OptError.Error` on unsupported model classes or non-finite entries. *)
+  val writeMathOptModelProto : {compress : bool} -> string * OptModel.t -> unit
+
+  (* `readMathOptResultProto lim path` reads a plain or Gzip MathOpt `SolveResultProto` file capped by `#maxBytes lim`.
+
+     Raises: `IO.Io` on file read errors.
+
+     Raises: `OptError.Error` on limit, codec, or non-finite failures. *)
+  val readMathOptResultProto : OptLimits.t -> string -> OptProto.mathopt_result
+
+  (* `writeMathOptResultProto {compress} (path, res)` atomically writes `res` as plain or Gzip MathOpt `SolveResultProto`.
+
+     Raises: `IO.Io` on file write errors.
+
+     Raises: `OptError.Error` on invalid or non-finite entries. *)
+  val writeMathOptResultProto : {compress : bool} -> string * OptProto.mathopt_result -> unit
 
   (* `readSdpa lim path` reads a plain or `.gz`-compressed SDPA sparse file capped by `#maxBytes lim`.
 

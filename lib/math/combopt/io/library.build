@@ -1,0 +1,12 @@
+(* Strict file, Gzip, and Protobuf I/O boundary for combinatorial operations
+   research benchmarks and OR-Tools v10.0 binary protobuf schemas
+   (docs/plans/math/or-tools/combopt.md). *)
+requires binary collections io compress protobuf math/combopt end
+exports (signature COMBOPT_PROTO, structure CombOptProto,
+         signature COMBOPT_IO, structure CombOptIo)
+annotate "demand" in
+  combopt_proto_sig.sml
+  combopt_proto.sml
+  combopt_io_sig.sml
+  combopt_io.sml
+end

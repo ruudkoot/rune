@@ -1,14 +1,15 @@
-(* Bounded plain and Gzip-compressed file I/O for CP-SAT Protobuf payloads.
+(* Bounded plain and Gzip-compressed file I/O for CP-SAT, BOP, and FlatZinc.
 
-   Reads and atomically writes `.pb` and `.pb.gz` CpModelProto and
-   CpSolverResponse files while enforcing `maxBytes` caps on both compressed
-   file size and decompressed byte output.
+   Reads and atomically writes plain or `.gz`-compressed CpModelProto,
+   CpSolverResponse, LinearBooleanProblem, and FlatZinc 2.0 files while
+   enforcing `maxBytes` caps on both compressed and decompressed byte lengths.
 
    Area: Numerical computing and statistics
 
-   Equivalents: `OptIo`; Google OR-Tools `ReadFileToProto` / `WriteProtoToFile`.
+   Equivalents: `OptIo`; Google OR-Tools `ReadFileToProto` / `WriteProtoToFile`
+   and `ParseFlatzincFile`.
 
-   See also: `CPSAT_PROTO` *)
+   See also: `CPSAT_PROTO`, `BOP`, `FLATZINC` *)
 signature CPSAT_IO =
 sig
   (* `readModelProto lim path` reads a plain or `.gz`-compressed CpModelProto file capped by `lim`.
@@ -30,4 +31,25 @@ sig
 
      Raises: `IO.Io` on file write errors (also raises CpSatError.Error on 64-bit wire overflow). *)
   val writeResponseProto : {compress : bool} -> string * CpSolver.response -> unit
+
+  (* `readFlatZinc lim path` reads and parses a plain or `.gz`-compressed FlatZinc 2.0 file capped by `lim`.
+
+     Raises: `IO.Io` on file read errors.
+
+     Raises: `CpSatError.Error` on syntax, gzip, or resource limit failures. *)
+  val readFlatZinc : CpSatLimits.t -> string -> FlatZinc.model
+
+  (* `readBooleanProblem lim path` reads a plain or `.gz`-compressed LinearBooleanProblem file capped by `lim`.
+
+     Raises: `IO.Io` on file read errors.
+
+     Raises: `CpSatError.Error` on codec, gzip, or resource limit failures. *)
+  val readBooleanProblem : CpSatLimits.t -> string -> Bop.problem
+
+  (* `writeBooleanProblem {compress} (path, prob)` atomically writes `prob` as plain or Gzip-compressed LinearBooleanProblem.
+
+     Raises: `IO.Io` on file write errors.
+
+     Raises: `CpSatError.Error` on 64-bit or 32-bit wire overflow. *)
+  val writeBooleanProblem : {compress : bool} -> string * Bop.problem -> unit
 end

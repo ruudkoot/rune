@@ -14,6 +14,8 @@ struct
   structure M = CpModel
   structure E = CpSatError
   structure L = CpSatLimits
+  structure G = CpGlobals
+  structure Sc = CpScheduling
 
   val zero : IntInf.int = IntInf.fromInt 0
   val one : IntInf.int = IntInf.fromInt 1
@@ -21,7 +23,7 @@ struct
   val two : IntInf.int = IntInf.fromInt 2
   val boolDom : FdDomain.t = FdDomain.interval (FdDomain.Finite zero, FdDomain.Finite one)
 
-  structure InfOrd : ORD_KEY =
+  structure InfOrd =
   struct
     type ord_key = IntInf.int
     val compare = IntInf.compare
@@ -29,20 +31,25 @@ struct
   structure InfMap = OrdMapFn (InfOrd)
   structure InfSet = OrdSetFn (InfOrd)
 
-  structure PairInfOrd : ORD_KEY =
+  structure PairIntOrd =
   struct
-    type ord_key = IntInf.int * IntInf.int
+    type ord_key = int * int
     fun compare ((a1, b1), (a2, b2)) =
-      case IntInf.compare (a1, a2) of
-        EQUAL => IntInf.compare (b1, b2)
+      case Int.compare (a1, a2) of
+        EQUAL => Int.compare (b1, b2)
       | ord => ord
   end
-  structure PairInfMap = OrdMapFn (PairInfOrd)
+  structure PairIntMap = OrdMapFn (PairIntOrd)
 
   datatype search_branching =
       AutomaticSearch
     | FixedSearch
     | PortfolioSearch
+
+  datatype engine_search_mode =
+      StandardSearch
+    | ObjLbDive
+    | CoreGuidedMode
 
   datatype callback_action =
       Continue
@@ -64,6 +71,30 @@ struct
     fillTightenedDomains : bool,
     randomSeed : Word64.word,
     limits : CpSatLimits.t
+  }
+
+  type extra_hooks = {
+    initialCutoff : IntInf.int option,
+    initialLowerBound : IntInf.int option,
+    learnedUnitBounds : (int * bool * IntInf.int) list,
+    extraHints : (int * IntInf.int) list,
+    lpGuidePrimal : RealVector.vector option,
+    warmBasisIn : OptLp.warm_basis option,
+    searchMode : engine_search_mode,
+    maxWorkConflicts : int option,
+    maxWorkBranches : int option
+  }
+
+  val defaultHooks : extra_hooks = {
+    initialCutoff = NONE,
+    initialLowerBound = NONE,
+    learnedUnitBounds = [],
+    extraHints = [],
+    lpGuidePrimal = NONE,
+    warmBasisIn = NONE,
+    searchMode = StandardSearch,
+    maxWorkConflicts = NONE,
+    maxWorkBranches = NONE
   }
 
   type engine_stats = {
@@ -91,13 +122,17 @@ struct
     stats : engine_stats
   }
 
-  datatype lit_ref =
-      ConstTrue
-    | ConstFalse
-    | Lit of int (* 1-based signed SAT literal *)
+  type engine_full_result = {
+    result : engine_result,
+    lpPrimal : RealVector.vector option,
+    warmBasisOut : OptLp.warm_basis option,
+    unitBoundsOut : (int * bool * IntInf.int) list,
+    reachedQuantumLimit : bool
+  }
 
-  (* Exact bound condition captured at propagation time: (intVar, isLower, threshold). *)
-  type bound_cond = int * bool * IntInf.int
+  datatype lit_ref = datatype G.lit_ref
+  datatype enf_status = datatype G.enf_status
+  type bound_cond = G.bound_cond
 
   datatype reason =
       NoReason
@@ -116,6 +151,7 @@ struct
   datatype sat_var_kind =
       AuxBool
     | BoundGe of int * IntInf.int (* SAT var represents [intVar >= threshold] *)
+    | EqVal of int * IntInf.int   (* SAT var represents [intVar = value] *)
 
   datatype prop_kind =
       PropAmo of int list * int list
@@ -129,30 +165,31 @@ struct
     | PropLinMax of {enfs : int list, t : int, xs : int vector}
     | PropAllDiff of {enfs : int list, xs : int vector}
     | PropElement of {enfs : int list, idx : int, tgt : int, xs : int vector}
-    | PropTable of {enfs : int list, xs : int vector, tuples : IntInf.int vector vector, negated : bool}
+    | PropTable of {
+        enfs : int list,
+        xs : int vector,
+        tuples : IntInf.int vector vector,
+        ctOpt : G.compiled_table option,
+        negated : bool
+      }
     | PropInverse of {enfs : int list, direct : int vector, inverse : int vector}
     | PropAutomaton of {
         enfs : int list,
-        startingState : IntInf.int,
-        finalSet : InfSet.set,
-        transMap : IntInf.int PairInfMap.map,
+        auto : G.compiled_automaton,
         xs : int vector
       }
     | PropNoOverlap of {
         enfs : int list,
-        ivs : {ivEnf : int list, start : int, size : int, endV : int} vector
+        ivs : Sc.compiled_interval vector
       }
     | PropNoOverlap2D of {
         enfs : int list,
-        boxes : {
-          xEnf : int list, sx : int, ex : int,
-          yEnf : int list, sy : int, ey : int
-        } vector
+        boxes : Sc.compiled_box vector
       }
     | PropCumulative of {
         enfs : int list,
         cap : int,
-        tasks : {ivEnf : int list, start : int, size : int, demand : int} vector
+        tasks : Sc.compiled_cumul_task vector
       }
     | PropReservoir of {
         enfs : int list,
@@ -164,15 +201,11 @@ struct
       }
     | PropCircuit of {
         enfs : int list,
-        tails : int vector,
-        heads : int vector,
-        lits : lit_ref vector
+        graph : G.compiled_graph
       }
     | PropRoutes of {
         enfs : int list,
-        tails : int vector,
-        heads : int vector,
-        lits : lit_ref vector
+        graph : G.compiled_graph
       }
 
   fun satVar (l : int) : int = if l >= 0 then l else ~l
@@ -287,9 +320,10 @@ struct
 
   (* ---- Main Engine Entry Point ---- *)
 
-  fun solveEngine (opts : engine_options)
-                  (onSolution : (IntInf.int vector -> callback_action) option)
-                  (model : M.t) : engine_result =
+  fun solveEngineWith (opts : engine_options)
+                      (hooks : extra_hooks)
+                      (onSolution : (IntInf.int vector -> callback_action) option)
+                      (model : M.t) : engine_full_result =
     let
       val lim = #limits opts
       val view = M.inspect model
@@ -307,6 +341,8 @@ struct
       val intLbHist = DynArray.new (Int.max (16, origNv * 2), [] : (IntInf.int * int * int * int) list)
       val intUbHist = DynArray.new (Int.max (16, origNv * 2), [] : (IntInf.int * int * int * int) list)
       val intGeLits = DynArray.new (Int.max (16, origNv * 2), InfMap.empty : int InfMap.map)
+      val intEqLits = DynArray.new (Int.max (16, origNv * 2), InfMap.empty : int InfMap.map)
+      val intHasEqLits = DynArray.new (Int.max (16, origNv * 2), false)
       val intPropWatch = DynArray.new (Int.max (16, origNv * 2), [] : int list)
 
       fun addIntVarRaw (dom : FdDomain.t) : int =
@@ -323,6 +359,8 @@ struct
           DynArray.push (intLbHist, [(lo, 0, ~1, 0)]);
           DynArray.push (intUbHist, [(hi, 0, ~1, 0)]);
           DynArray.push (intGeLits, InfMap.empty);
+          DynArray.push (intEqLits, InfMap.empty);
+          DynArray.push (intHasEqLits, false);
           DynArray.push (intPropWatch, []);
           id
         end
@@ -379,7 +417,17 @@ struct
       val statCutsAdded = ref 0
       val varInc = ref 1.0
       val rng = ref (Random.fromSeed (#randomSeed opts))
-      val lpPrimalRef = ref (NONE : RealVector.vector option)
+      val lpPrimalRef = ref (#lpGuidePrimal hooks)
+      val warmBasisRef = ref (#warmBasisIn hooks)
+      val effMaxConflicts =
+        case #maxWorkConflicts hooks of
+          NONE => #maxConflicts lim
+        | SOME mc => Int.min (#maxConflicts lim, Int.max (1, mc))
+      val effMaxBranches =
+        case #maxWorkBranches hooks of
+          NONE => #maxBranches lim
+        | SOME mb => Int.min (#maxBranches lim, Int.max (1, mb))
+      val quantumLimitHit = ref false
 
       fun curLevel () : int = DynArray.length trailLim
 
@@ -613,6 +661,10 @@ struct
         in
           case DynArray.sub (satKind, sv) of
             AuxBool => NONE
+          | EqVal (v, _) =>
+              (statIntProps := !statIntProps + 1;
+               wakeIntVar v;
+               NONE)
           | BoundGe (v, k) =>
               let
                 val dl = DynArray.sub (satLvl, sv)
@@ -824,12 +876,6 @@ struct
         end
 
       (* ---- Enforcement Status Helper ---- *)
-      datatype enf_status =
-          EnfActive of int list           (* all enforcement lits true; returns [~e...] *)
-        | EnfInactive                     (* at least one enforcement lit false *)
-        | EnfUnit of int * int list       (* exactly one unassigned lit u; others true [~e...] *)
-        | EnfOpen                         (* >= 2 unassigned *)
-
       fun checkEnfs (enfs : int list) : enf_status =
         let
           fun go ([], falses, unass) =
@@ -1393,336 +1439,122 @@ struct
                   end
             end
 
-      fun propAllDiff (enfs : int list, xs : int vector) : int list option =
-        case checkEnfs enfs of
-          EnfInactive => NONE
-        | EnfOpen => NONE
-        | EnfUnit (uEnf, enfF) =>
-            let
-              val k = Vector.length xs
-              fun scan (i, seen) =
-                if i >= k then NONE
-                else
-                  let
-                    val x = Vector.sub (xs, i)
-                    val lo = DynArray.sub (intLb, x)
-                    val hi = DynArray.sub (intUb, x)
-                  in
-                    if lo = hi then
-                      case InfMap.find (seen, lo) of
-                        SOME y =>
-                          let val bcs = [(x, true, lo), (x, false, lo), (y, true, lo), (y, false, lo)]
-                          in ignore (enqueueLit (~uEnf, ReasonBounds (enfF, bcs))); NONE end
-                      | NONE => scan (i + 1, InfMap.insert (seen, lo, x))
-                    else scan (i + 1, seen)
-                  end
-            in scan (0, InfMap.empty) end
-        | EnfActive enfF =>
-            let
-              val k = Vector.length xs
-              (* Collect fixed variables and remove their values from endpoints of other variables *)
-              fun checkFixed (i, seen) =
-                if i >= k then NONE
-                else
-                  let
-                    val x = Vector.sub (xs, i)
-                    val lo = DynArray.sub (intLb, x)
-                    val hi = DynArray.sub (intUb, x)
-                  in
-                    if lo = hi then
-                      case InfMap.find (seen, lo) of
-                        SOME y =>
-                          SOME (materializeBoundsList (enfF,
-                            [(x, true, lo), (x, false, lo), (y, true, lo), (y, false, lo)],
-                            DynArray.length trail, curLevel ()))
-                      | NONE =>
-                          let
-                            val xBcs = [(x, true, lo), (x, false, lo)]
-                            fun prune j =
-                              if j >= k then NONE
-                              else if j = i then prune (j + 1)
-                              else
-                                let
-                                  val y = Vector.sub (xs, j)
-                                  val ly = DynArray.sub (intLb, y)
-                                  val uy = DynArray.sub (intUb, y)
-                                in
-                                  if ly = lo then
-                                    case tightenLb (y, IntInf.+ (lo, one), enfF, (y, true, ly) :: xBcs) of
-                                      SOME cf => SOME cf
-                                    | NONE => prune (j + 1)
-                                  else if uy = lo then
-                                    case tightenUb (y, IntInf.- (lo, one), enfF, (y, false, uy) :: xBcs) of
-                                      SOME cf => SOME cf
-                                    | NONE => prune (j + 1)
-                                  else prune (j + 1)
-                                end
-                          in
-                            case prune 0 of
-                              SOME cf => SOME cf
-                            | NONE => checkFixed (i + 1, InfMap.insert (seen, lo, x))
-                          end
-                    else checkFixed (i + 1, seen)
-                  end
-            in checkFixed (0, InfMap.empty) end
+      (* ---- Shared Explaining Propagator Context for CpGlobals & CpScheduling ---- *)
 
-      fun propElement (enfs : int list, idx : int, tgt : int, xs : int vector) : int list option =
-        case checkEnfs enfs of
-          EnfInactive => NONE
-        | EnfOpen => NONE
-        | EnfUnit (uEnf, enfF) =>
-            if DynArray.sub (intLb, idx) = DynArray.sub (intUb, idx) then
-              let
-                val k = Vector.length xs
-                val iv = DynArray.sub (intLb, idx)
-                val idxBcs = [(idx, true, iv), (idx, false, iv)]
-              in
-                if IntInf.< (iv, zero) orelse IntInf.>= (iv, IntInf.fromInt k) then
-                  (ignore (enqueueLit (~uEnf, ReasonBounds (enfF, idxBcs))); NONE)
-                else
-                  let
-                    val xv = Vector.sub (xs, IntInf.toInt iv)
-                    val lx = DynArray.sub (intLb, xv) val ux = DynArray.sub (intUb, xv)
-                    val lt = DynArray.sub (intLb, tgt) val ut = DynArray.sub (intUb, tgt)
-                  in
-                    if IntInf.< (ux, lt) orelse IntInf.< (ut, lx) then
-                      (ignore (enqueueLit (~uEnf, ReasonBounds (enfF,
-                        (xv, true, lx) :: (xv, false, ux) :: (tgt, true, lt) :: (tgt, false, ut) :: idxBcs)));
-                       NONE)
-                    else NONE
-                  end
-              end
-            else NONE
-        | EnfActive enfF =>
-            let
-              val k = Vector.length xs
-              val maxIdx = IntInf.fromInt (k - 1)
-              val rawLo = DynArray.sub (intLb, idx)
-              val rawHi = DynArray.sub (intUb, idx)
-            in
-              if IntInf.< (rawLo, zero) then tightenLb (idx, zero, enfF, [])
-              else if IntInf.> (rawHi, maxIdx) then tightenUb (idx, maxIdx, enfF, [])
-              else
-                let
-                  val iLo = IntInf.toInt rawLo
-                  val iHi = IntInf.toInt rawHi
-                  val lt = DynArray.sub (intLb, tgt)
-                  val ut = DynArray.sub (intUb, tgt)
-                  (* Tighten idx endpoints if xs[iLo] or xs[iHi] disjoint from tgt *)
-                  fun findSupported (i, firstS, lastS, minV, maxV, bcsAcc) =
-                    if i > iHi then (firstS, lastS, minV, maxV, bcsAcc)
-                    else
-                      let
-                        val xv = Vector.sub (xs, i)
-                        val lx = DynArray.sub (intLb, xv)
-                        val ux = DynArray.sub (intUb, xv)
-                        val bcs' = (xv, true, lx) :: (xv, false, ux) :: bcsAcc
-                      in
-                        if IntInf.< (ux, lt) orelse IntInf.> (lx, ut) then
-                          findSupported (i + 1, firstS, lastS, minV, maxV, bcs')
-                        else
-                          let
-                            val f' = case firstS of NONE => SOME i | SOME _ => firstS
-                            val mn' = case minV of NONE => SOME lx | SOME m => SOME (IntInf.min (m, lx))
-                            val mx' = case maxV of NONE => SOME ux | SOME m => SOME (IntInf.max (m, ux))
-                          in
-                            findSupported (i + 1, f', SOME i, mn', mx', bcs')
-                          end
-                      end
-                  val (firstS, lastS, minV, maxV, xsBcs) = findSupported (iLo, NONE, NONE, NONE, NONE, [])
-                  val allBcs = (idx, true, rawLo) :: (idx, false, rawHi)
-                               :: (tgt, true, lt) :: (tgt, false, ut) :: xsBcs
-                in
-                  case (firstS, lastS, minV, maxV) of
-                    (SOME f, SOME l, SOME mn, SOME mx) =>
-                      (case tightenLb (idx, IntInf.fromInt f, enfF, allBcs) of
-                         SOME cf => SOME cf
-                       | NONE =>
-                           (case tightenUb (idx, IntInf.fromInt l, enfF, allBcs) of
-                              SOME cf => SOME cf
-                            | NONE =>
-                                (case tightenLb (tgt, mn, enfF, allBcs) of
-                                   SOME cf => SOME cf
-                                 | NONE =>
-                                     (case tightenUb (tgt, mx, enfF, allBcs) of
-                                        SOME cf => SOME cf
-                                      | NONE =>
-                                          if f = l then
-                                            let
-                                              val xv = Vector.sub (xs, f)
-                                              val bcsEq = [(idx, true, IntInf.fromInt f), (idx, false, IntInf.fromInt f)]
-                                              val lt2 = DynArray.sub (intLb, tgt)
-                                              val ut2 = DynArray.sub (intUb, tgt)
-                                            in
-                                              case tightenLb (xv, lt2, enfF, (tgt, true, lt2) :: bcsEq) of
-                                                SOME cf => SOME cf
-                                              | NONE => tightenUb (xv, ut2, enfF, (tgt, false, ut2) :: bcsEq)
-                                            end
-                                          else NONE))))
-                  | _ => SOME (materializeBoundsList (enfF, allBcs, DynArray.length trail, curLevel ()))
-                end
-            end
+      fun valInDom (v : int, val0 : IntInf.int) : bool =
+        let
+          val lo = DynArray.sub (intLb, v)
+          val hi = DynArray.sub (intUb, v)
+        in
+          if IntInf.< (val0, lo) orelse IntInf.> (val0, hi) then false
+          else if not (FdDomain.member (DynArray.sub (intInitDom, v), val0)) then false
+          else
+            case InfMap.find (DynArray.sub (intEqLits, v), val0) of
+              SOME eqSv => litValue eqSv <> ~1
+            | NONE => true
+        end
 
-      fun propTable (enfs : int list, xs : int vector, tuples : IntInf.int vector vector, negated : bool)
+      fun explainNotVal (v : int, val0 : IntInf.int, fAcc : int list, bAcc : bound_cond list)
+          : int list * bound_cond list =
+        if not (FdDomain.member (DynArray.sub (intInitDom, v), val0)) then (fAcc, bAcc)
+        else if IntInf.< (val0, DynArray.sub (intLb, v)) then
+          (fAcc, (v, true, IntInf.+ (val0, one)) :: bAcc)
+        else if IntInf.> (val0, DynArray.sub (intUb, v)) then
+          (fAcc, (v, false, IntInf.- (val0, one)) :: bAcc)
+        else
+          case InfMap.find (DynArray.sub (intEqLits, v), val0) of
+            SOME eqSv =>
+              if litValue eqSv = ~1 andalso DynArray.sub (satLvl, eqSv) > 0 then
+                (eqSv :: fAcc, bAcc)
+              else (fAcc, bAcc)
+          | NONE => (fAcc, bAcc)
+
+      fun explainDomain (v : int, fAcc : int list, bAcc : bound_cond list)
+          : int list * bound_cond list =
+        let
+          val lo = DynArray.sub (intLb, v)
+          val hi = DynArray.sub (intUb, v)
+          val b1 = if IntInf.> (lo, DynArray.sub (intInitLb, v)) then (v, true, lo) :: bAcc else bAcc
+          val b2 = if IntInf.< (hi, DynArray.sub (intInitUb, v)) then (v, false, hi) :: b1 else b1
+          val eqMp = DynArray.sub (intEqLits, v)
+          val f1 =
+            if InfMap.isEmpty eqMp orelse IntInf.>= (IntInf.+ (lo, one), hi) then fAcc
+            else
+              InfMap.foldRange (fn (_, eqSv, acc) =>
+                if litValue eqSv = ~1 andalso DynArray.sub (satLvl, eqSv) > 0 then eqSv :: acc
+                else acc) fAcc (IntInf.+ (lo, one), hi) eqMp
+        in
+          (f1, b2)
+        end
+
+      fun forbidVal (v : int, val0 : IntInf.int, extraFalses : int list, bconds : bound_cond list)
           : int list option =
-        case checkEnfs enfs of
-          EnfInactive => NONE
-        | EnfOpen => NONE
-        | EnfUnit (uEnf, enfF) =>
-            if allFixed xs then
-              let
-                val k = Vector.length xs
-                fun matchRow row =
-                  let fun go j = j >= k orelse (DynArray.sub (intLb, Vector.sub (xs, j)) = Vector.sub (row, j) andalso go (j + 1))
-                  in go 0 end
-                val found = Vector.exists matchRow tuples
-              in
-                if found = negated then
-                  let val (ef, bcs) = allFixedExpl (enfF, xs)
-                  in ignore (enqueueLit (~uEnf, ReasonBounds (ef, bcs))); NONE end
-                else NONE
-              end
-            else NONE
-        | EnfActive enfF =>
-            let val k = Vector.length xs
-            in
-              if k = 0 then NONE
-              else if negated then
-                if allFixed xs then
-                  let
-                    fun matchRow row =
-                      let fun go j = j >= k orelse (DynArray.sub (intLb, Vector.sub (xs, j)) = Vector.sub (row, j) andalso go (j + 1))
-                      in go 0 end
-                  in
-                    if Vector.exists matchRow tuples then
-                      let val (ef, bcs) = allFixedExpl (enfF, xs)
-                      in SOME (materializeBoundsList (ef, bcs, DynArray.length trail, curLevel ())) end
-                    else NONE
-                  end
-                else NONE
-              else
-                (* Positive table: filter tuples compatible with current [lb, ub] and tighten bounds *)
-                let
-                  val nT = Vector.length tuples
-                  val curBcs =
-                    Vector.foldr (fn (v, acc) =>
-                      (v, true, DynArray.sub (intLb, v)) :: (v, false, DynArray.sub (intUb, v)) :: acc) [] xs
-                  fun rowOk row =
-                    let
-                      fun go j =
-                        if j >= k then true
-                        else
-                          let
-                            val v = Vector.sub (xs, j)
-                            val rv = Vector.sub (row, j)
-                          in
-                            IntInf.>= (rv, DynArray.sub (intLb, v))
-                            andalso IntInf.<= (rv, DynArray.sub (intUb, v))
-                            andalso go (j + 1)
-                          end
-                    in go 0 end
-                  val minArr = Array.array (k, zero)
-                  val maxArr = Array.array (k, zero)
-                  val foundAny = ref false
-                  fun scan i =
-                    if i >= nT then ()
-                    else
-                      let val row = Vector.sub (tuples, i)
-                      in
-                        if rowOk row then
-                          if not (!foundAny) then
-                            (foundAny := true;
-                             let fun initJ j = if j >= k then () else (Array.update (minArr, j, Vector.sub (row, j)); Array.update (maxArr, j, Vector.sub (row, j)); initJ (j + 1))
-                             in initJ 0 end)
-                          else
-                            let fun updJ j = if j >= k then () else (Array.update (minArr, j, IntInf.min (Array.sub (minArr, j), Vector.sub (row, j))); Array.update (maxArr, j, IntInf.max (Array.sub (maxArr, j), Vector.sub (row, j))); updJ (j + 1))
-                            in updJ 0 end
-                        else ();
-                        scan (i + 1)
-                      end
-                  val () = scan 0
+        let
+          val lo = DynArray.sub (intLb, v)
+          val hi = DynArray.sub (intUb, v)
+        in
+          if IntInf.< (val0, lo) orelse IntInf.> (val0, hi)
+             orelse not (FdDomain.member (DynArray.sub (intInitDom, v), val0)) then NONE
+          else if val0 = lo then
+            tightenLb (v, IntInf.+ (val0, one), extraFalses, (v, true, lo) :: bconds)
+          else if val0 = hi then
+            tightenUb (v, IntInf.- (val0, one), extraFalses, (v, false, hi) :: bconds)
+          else
+            case InfMap.find (DynArray.sub (intEqLits, v), val0) of
+              NONE => NONE
+            | SOME eqSv =>
+                let val lv = litValue eqSv
                 in
-                  if not (!foundAny) then
-                    SOME (materializeBoundsList (enfF, curBcs, DynArray.length trail, curLevel ()))
+                  if lv = ~1 then NONE
+                  else if lv = 1 then
+                    SOME ((~eqSv) :: materializeBoundsList (extraFalses, bconds, DynArray.length trail, curLevel ()))
                   else
-                    let
-                      fun apply j =
-                        if j >= k then NONE
-                        else
-                          let val v = Vector.sub (xs, j)
-                          in
-                            case tightenLb (v, Array.sub (minArr, j), enfF, curBcs) of
-                              SOME cf => SOME cf
-                            | NONE =>
-                                (case tightenUb (v, Array.sub (maxArr, j), enfF, curBcs) of
-                                   SOME cf => SOME cf
-                                 | NONE => apply (j + 1))
-                          end
-                    in apply 0 end
+                    (ignore (enqueueLit (~eqSv, ReasonBounds (extraFalses, bconds)));
+                     NONE)
                 end
-            end
+        end
 
-      fun propInverse (enfs : int list, direct : int vector, inverse : int vector) : int list option =
-        case checkEnfs enfs of
-          EnfInactive => NONE
-        | EnfOpen => NONE
-        | EnfUnit _ => NONE
-        | EnfActive enfF =>
-            let
-              val k = Vector.length direct
-              val maxI = IntInf.fromInt (k - 1)
-              fun boundAll i =
-                if i >= k then NONE
-                else
-                  let val d = Vector.sub (direct, i) val inv = Vector.sub (inverse, i)
-                  in
-                    case tightenLb (d, zero, enfF, []) of
-                      SOME cf => SOME cf
-                    | NONE =>
-                        (case tightenUb (d, maxI, enfF, []) of
-                           SOME cf => SOME cf
-                         | NONE =>
-                             (case tightenLb (inv, zero, enfF, []) of
-                                SOME cf => SOME cf
-                              | NONE =>
-                                  (case tightenUb (inv, maxI, enfF, []) of
-                                     SOME cf => SOME cf
-                                   | NONE => boundAll (i + 1))))
-                  end
-              fun channel (src, dst) i =
-                if i >= k then NONE
-                else
-                  let
-                    val v = Vector.sub (src, i)
-                    val lo = DynArray.sub (intLb, v)
-                    val hi = DynArray.sub (intUb, v)
-                  in
-                    if lo = hi andalso IntInf.>= (lo, zero) andalso IntInf.< (lo, IntInf.fromInt k) then
-                      let
-                        val j = IntInf.toInt lo
-                        val w = Vector.sub (dst, j)
-                        val bcs = [(v, true, lo), (v, false, lo)]
-                        val ii = IntInf.fromInt i
-                      in
-                        case tightenLb (w, ii, enfF, bcs) of
-                          SOME cf => SOME cf
-                        | NONE =>
-                            (case tightenUb (w, ii, enfF, bcs) of
-                               SOME cf => SOME cf
-                             | NONE => channel (src, dst) (i + 1))
-                      end
-                    else channel (src, dst) (i + 1)
-                  end
-            in
-              if k = 0 then NONE
-              else
-                case boundAll 0 of
-                  SOME cf => SOME cf
-                | NONE =>
-                    (case channel (direct, inverse) 0 of
-                       SOME cf => SOME cf
-                     | NONE => channel (inverse, direct) 0)
-            end
+      fun enqueueFalseLit (u : int, extraFalses : int list, bconds : bound_cond list) : int list option =
+        let val lv = litValue u
+        in
+          if lv = ~1 then NONE
+          else if lv = 1 then
+            SOME ((~u) :: materializeBoundsList (extraFalses, bconds, DynArray.length trail, curLevel ()))
+          else
+            (ignore (enqueueLit (~u, ReasonBounds (extraFalses, bconds))); NONE)
+        end
+
+      fun enqueueTrueLit (l : int, extraFalses : int list, bconds : bound_cond list) : int list option =
+        let val lv = litValue l
+        in
+          if lv = 1 then NONE
+          else if lv = ~1 then
+            SOME (l :: materializeBoundsList (extraFalses, bconds, DynArray.length trail, curLevel ()))
+          else
+            (ignore (enqueueLit (l, ReasonBounds (extraFalses, bconds))); NONE)
+        end
+
+      fun conflictBounds (extraFalses : int list, bconds : bound_cond list) : int list =
+        materializeBoundsList (extraFalses, bconds, DynArray.length trail, curLevel ())
+
+      val propCtx : G.prop_ctx = {
+        getLb = fn v => DynArray.sub (intLb, v),
+        getUb = fn v => DynArray.sub (intUb, v),
+        getInitDom = fn v => DynArray.sub (intInitDom, v),
+        getInitLb = fn v => DynArray.sub (intInitLb, v),
+        getInitUb = fn v => DynArray.sub (intInitUb, v),
+        litValue = litValue,
+        checkEnfs = checkEnfs,
+        valInDom = valInDom,
+        explainNotVal = explainNotVal,
+        explainDomain = explainDomain,
+        forbidVal = forbidVal,
+        tightenLb = tightenLb,
+        tightenUb = tightenUb,
+        enqueueFalseLit = enqueueFalseLit,
+        enqueueTrueLit = enqueueTrueLit,
+        conflictBounds = conflictBounds
+      }
 
       fun runPropagator (pid : int) : int list option =
         case DynArray.sub (propDb, pid) of
@@ -1847,388 +1679,18 @@ struct
         | PropIntDiv {enfs, t, a, b} => propIntDiv (enfs, t, a, b)
         | PropIntMod {enfs, t, a, b} => propIntMod (enfs, t, a, b)
         | PropLinMax {enfs, t, xs} => propLinMax (enfs, t, xs)
-        | PropAllDiff {enfs, xs} => propAllDiff (enfs, xs)
-        | PropElement {enfs, idx, tgt, xs} => propElement (enfs, idx, tgt, xs)
-        | PropTable {enfs, xs, tuples, negated} => propTable (enfs, xs, tuples, negated)
-        | PropInverse {enfs, direct, inverse} => propInverse (enfs, direct, inverse)
-        | PropAutomaton {enfs, startingState, finalSet, transMap, xs} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 if allFixed xs then
-                   let
-                     val k = Vector.length xs
-                     fun walk (i, st) =
-                       if i >= k then InfSet.member (finalSet, st)
-                       else
-                         let val lbl = DynArray.sub (intLb, Vector.sub (xs, i))
-                         in
-                           case PairInfMap.find (transMap, (st, lbl)) of
-                             NONE => false
-                           | SOME nxt => walk (i + 1, nxt)
-                         end
-                   in
-                     if walk (0, startingState) then NONE
-                     else
-                       let val (ef, bcs) = allFixedExpl (enfF, xs)
-                       in SOME (materializeBoundsList (ef, bcs, DynArray.length trail, curLevel ())) end
-                   end
-                 else NONE
-             | _ => NONE)
-        | PropNoOverlap {enfs, ivs} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 let
-                   val k = Vector.length ivs
-                   (* Pairwise disjunctive propagation & conflict for present intervals *)
-                   fun outer i =
-                     if i >= k then NONE
-                     else
-                       let val a = Vector.sub (ivs, i)
-                       in
-                         case checkEnfs (#ivEnf a) of
-                           EnfActive enfA =>
-                             let
-                               val saLo = DynArray.sub (intLb, #start a)
-                               val saHi = DynArray.sub (intUb, #start a)
-                               val eaLo = DynArray.sub (intLb, #endV a)
-                               val eaHi = DynArray.sub (intUb, #endV a)
-                               fun inner j =
-                                 if j >= k then outer (i + 1)
-                                 else
-                                   let val b = Vector.sub (ivs, j)
-                                   in
-                                     case checkEnfs (#ivEnf b) of
-                                       EnfActive enfB =>
-                                         let
-                                           val sbLo = DynArray.sub (intLb, #start b)
-                                           val sbHi = DynArray.sub (intUb, #start b)
-                                           val ebLo = DynArray.sub (intLb, #endV b)
-                                           val ebHi = DynArray.sub (intUb, #endV b)
-                                           val allE = enfF @ enfA @ enfB
-                                         in
-                                           if IntInf.> (eaLo, sbHi) andalso IntInf.> (ebLo, saHi) then
-                                             (* Neither a <= b nor b <= a possible -> conflict! *)
-                                             SOME (materializeBoundsList (allE,
-                                               [(#endV a, true, eaLo), (#start b, false, sbHi),
-                                                (#endV b, true, ebLo), (#start a, false, saHi)],
-                                               DynArray.length trail, curLevel ()))
-                                           else if IntInf.> (eaLo, sbHi) then
-                                             (* b must precede a: eb <= sa *)
-                                             (case tightenLb (#start a, ebLo, allE,
-                                                    [(#endV a, true, eaLo), (#start b, false, sbHi), (#endV b, true, ebLo)]) of
-                                                SOME cf => SOME cf
-                                              | NONE =>
-                                                  (case tightenUb (#endV b, saHi, allE,
-                                                         [(#endV a, true, eaLo), (#start b, false, sbHi), (#start a, false, saHi)]) of
-                                                     SOME cf => SOME cf
-                                                   | NONE => inner (j + 1)))
-                                           else if IntInf.> (ebLo, saHi) then
-                                             (* a must precede b: ea <= sb *)
-                                             (case tightenLb (#start b, eaLo, allE,
-                                                    [(#endV b, true, ebLo), (#start a, false, saHi), (#endV a, true, eaLo)]) of
-                                                SOME cf => SOME cf
-                                              | NONE =>
-                                                  (case tightenUb (#endV a, sbHi, allE,
-                                                         [(#endV b, true, ebLo), (#start a, false, saHi), (#start b, false, sbHi)]) of
-                                                     SOME cf => SOME cf
-                                                   | NONE => inner (j + 1)))
-                                           else inner (j + 1)
-                                         end
-                                     | _ => inner (j + 1)
-                                   end
-                             in inner (i + 1) end
-                         | _ => outer (i + 1)
-                       end
-                 in outer 0 end
-             | _ => NONE)
-        | PropNoOverlap2D {enfs, boxes} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 let
-                   val k = Vector.length boxes
-                   fun boxFixed b =
-                     DynArray.sub (intLb, #sx b) = DynArray.sub (intUb, #sx b)
-                     andalso DynArray.sub (intLb, #ex b) = DynArray.sub (intUb, #ex b)
-                     andalso DynArray.sub (intLb, #sy b) = DynArray.sub (intUb, #sy b)
-                     andalso DynArray.sub (intLb, #ey b) = DynArray.sub (intUb, #ey b)
-                   fun outer i =
-                     if i >= k then NONE
-                     else
-                       let val a = Vector.sub (boxes, i)
-                       in
-                         case (checkEnfs (#xEnf a), checkEnfs (#yEnf a)) of
-                           (EnfActive exA, EnfActive eyA) =>
-                             if not (boxFixed a) then outer (i + 1)
-                             else
-                               let
-                                 val x1 = DynArray.sub (intLb, #sx a) val X1 = DynArray.sub (intLb, #ex a)
-                                 val y1 = DynArray.sub (intLb, #sy a) val Y1 = DynArray.sub (intLb, #ey a)
-                                 fun inner j =
-                                   if j >= k then outer (i + 1)
-                                   else
-                                     let val b = Vector.sub (boxes, j)
-                                     in
-                                       case (checkEnfs (#xEnf b), checkEnfs (#yEnf b)) of
-                                         (EnfActive exB, EnfActive eyB) =>
-                                           if boxFixed b then
-                                             let
-                                               val x2 = DynArray.sub (intLb, #sx b) val X2 = DynArray.sub (intLb, #ex b)
-                                               val y2 = DynArray.sub (intLb, #sy b) val Y2 = DynArray.sub (intLb, #ey b)
-                                             in
-                                               if rectsOverlap (x1, X1, y1, Y1, x2, X2, y2, Y2) then
-                                                 let
-                                                   val allE = enfF @ exA @ eyA @ exB @ eyB
-                                                   val vs = Vector.fromList [#sx a, #ex a, #sy a, #ey a, #sx b, #ex b, #sy b, #ey b]
-                                                   val (ef, bcs) = allFixedExpl (allE, vs)
-                                                 in SOME (materializeBoundsList (ef, bcs, DynArray.length trail, curLevel ())) end
-                                               else inner (j + 1)
-                                             end
-                                           else inner (j + 1)
-                                       | _ => inner (j + 1)
-                                     end
-                               in inner (i + 1) end
-                         | _ => outer (i + 1)
-                       end
-                 in outer 0 end
-             | _ => NONE)
-        | PropCumulative {enfs, cap, tasks} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 (case tightenLb (cap, zero, enfF, []) of
-                    SOME cf => SOME cf
-                  | NONE =>
-                      let
-                        val k = Vector.length tasks
-                        fun allTaskFixed i =
-                          if i >= k then true
-                          else
-                            let val tk = Vector.sub (tasks, i)
-                            in
-                              case checkEnfs (#ivEnf tk) of
-                                EnfInactive => allTaskFixed (i + 1)
-                              | EnfActive _ =>
-                                  DynArray.sub (intLb, #start tk) = DynArray.sub (intUb, #start tk)
-                                  andalso DynArray.sub (intLb, #size tk) = DynArray.sub (intUb, #size tk)
-                                  andalso DynArray.sub (intLb, #demand tk) = DynArray.sub (intUb, #demand tk)
-                                  andalso allTaskFixed (i + 1)
-                              | _ => false
-                            end
-                      in
-                        if DynArray.sub (intLb, cap) = DynArray.sub (intUb, cap) andalso allTaskFixed 0 then
-                          let
-                            val capV = DynArray.sub (intLb, cap)
-                            fun collect (i, evs, effE, effVs) =
-                              if i >= k then (evs, effE, effVs)
-                              else
-                                let val tk = Vector.sub (tasks, i)
-                                in
-                                  case checkEnfs (#ivEnf tk) of
-                                    EnfActive eTk =>
-                                      let
-                                        val s = DynArray.sub (intLb, #start tk)
-                                        val d = DynArray.sub (intLb, #size tk)
-                                        val dem = DynArray.sub (intLb, #demand tk)
-                                      in
-                                        if d = zero orelse dem = zero then
-                                          collect (i + 1, evs, eTk @ effE, #start tk :: #size tk :: #demand tk :: effVs)
-                                        else
-                                          collect (i + 1,
-                                            (s, dem) :: (IntInf.+ (s, d), IntInf.~ dem) :: evs,
-                                            eTk @ effE,
-                                            #start tk :: #size tk :: #demand tk :: effVs)
-                                      end
-                                  | _ => collect (i + 1, evs, effE, effVs)
-                                end
-                            val (evs, allE, allVs) = collect (0, [], enfF, [cap])
-                            fun cmpEv ((t1, d1), (t2, d2)) =
-                              case IntInf.compare (t1, t2) of EQUAL => IntInf.compare (d1, d2) | ord => ord
-                            fun sweep ([], _) = NONE
-                              | sweep ((_, d) :: rest, load) =
-                                  let val l' = IntInf.+ (load, d)
-                                  in
-                                    if IntInf.> (l', capV) then
-                                      let val (ef, bcs) = allFixedExpl (allE, Vector.fromList allVs)
-                                      in SOME (materializeBoundsList (ef, bcs, DynArray.length trail, curLevel ())) end
-                                    else sweep (rest, l')
-                                  end
-                          in sweep (ListSort.sort cmpEv evs, zero) end
-                        else NONE
-                      end)
-             | _ => NONE)
+        | PropAllDiff {enfs, xs} => G.propAllDiff (propCtx, enfs, xs)
+        | PropElement {enfs, idx, tgt, xs} => G.propElement (propCtx, enfs, idx, tgt, xs)
+        | PropTable {enfs, xs, tuples, ctOpt, negated} => G.propTable (propCtx, enfs, xs, tuples, ctOpt, negated)
+        | PropInverse {enfs, direct, inverse} => G.propInverse (propCtx, enfs, direct, inverse)
+        | PropAutomaton {enfs, auto, xs} => G.propAutomaton (propCtx, enfs, auto, xs)
+        | PropNoOverlap {enfs, ivs} => Sc.propNoOverlap (propCtx, enfs, ivs)
+        | PropNoOverlap2D {enfs, boxes} => Sc.propNoOverlap2D (propCtx, enfs, boxes)
+        | PropCumulative {enfs, cap, tasks} => Sc.propCumulative (propCtx, enfs, cap, tasks)
         | PropReservoir {enfs, minLevel, maxLevel, times, changes, actives} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 let
-                   val k = Vector.length times
-                   fun allReady i =
-                     if i >= k then true
-                     else
-                       let
-                         val actOk =
-                           case Vector.sub (actives, i) of
-                             NONE => true
-                           | SOME l => litValue l <> 0
-                       in
-                         actOk
-                         andalso DynArray.sub (intLb, Vector.sub (times, i)) = DynArray.sub (intUb, Vector.sub (times, i))
-                         andalso DynArray.sub (intLb, Vector.sub (changes, i)) = DynArray.sub (intUb, Vector.sub (changes, i))
-                         andalso allReady (i + 1)
-                       end
-                 in
-                   if allReady 0 then
-                     let
-                       fun collect (i, acc, lF, vs) =
-                         if i >= k then (acc, lF, vs)
-                         else
-                           let
-                             val active =
-                               case Vector.sub (actives, i) of
-                                 NONE => (true, lF)
-                               | SOME l => if litValue l = 1 then (true, (~l) :: lF) else (false, l :: lF)
-                           in
-                             if not (#1 active) then collect (i + 1, acc, #2 active, vs)
-                             else
-                               let
-                                 val tv = Vector.sub (times, i)
-                                 val cv = Vector.sub (changes, i)
-                                 val t = DynArray.sub (intLb, tv)
-                                 val d = DynArray.sub (intLb, cv)
-                                 val prev = Option.getOpt (InfMap.find (acc, t), zero)
-                               in collect (i + 1, InfMap.insert (acc, t, IntInf.+ (prev, d)), #2 active, tv :: cv :: vs) end
-                           end
-                       val (deltas, allF, allVs) = collect (0, InfMap.empty, enfF, [])
-                       fun walk ([], _) = NONE
-                         | walk ((_, d) :: rest, lvl) =
-                             let val lvl' = IntInf.+ (lvl, d)
-                             in
-                               if IntInf.< (lvl', minLevel) orelse IntInf.> (lvl', maxLevel) then
-                                 let val (ef, bcs) = allFixedExpl (allF, Vector.fromList allVs)
-                                 in SOME (materializeBoundsList (ef, bcs, DynArray.length trail, curLevel ())) end
-                               else walk (rest, lvl')
-                             end
-                     in walk (InfMap.toList deltas, zero) end
-                   else NONE
-                 end
-             | _ => NONE)
-        | PropCircuit {enfs, tails, heads, lits} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 let
-                   fun litRefVal lr =
-                     case lr of ConstTrue => 1 | ConstFalse => ~1 | Lit l => litValue l
-                 in
-                   if Vector.all (fn lr => litRefVal lr <> 0) lits then
-                     let
-                       val k = Vector.length tails
-                       val allF =
-                         Vector.foldl (fn (lr, acc) =>
-                           case lr of
-                             Lit l => (if litValue l = 1 then ~l else l) :: acc
-                           | _ => acc) enfF lits
-                       fun scan (i, nodes, nexts) =
-                         if i >= k then (true, nodes, nexts)
-                         else
-                           let
-                             val t = Vector.sub (tails, i)
-                             val h = Vector.sub (heads, i)
-                             val nodes' = IntSet.add (IntSet.add (nodes, t), h)
-                           in
-                             if litRefVal (Vector.sub (lits, i)) <> 1 then scan (i + 1, nodes', nexts)
-                             else if IntMap.member (nexts, t) then (false, nodes', nexts)
-                             else scan (i + 1, nodes', IntMap.insert (nexts, t, h))
-                           end
-                       val (ok1, nodes, nexts) = scan (0, IntSet.empty, IntMap.empty)
-                       val ok =
-                         if not ok1 then false
-                         else
-                           let
-                             fun cnt ([], cs, st) = (true, cs, st)
-                               | cnt (u :: rest, cs, st) =
-                                   (case IntMap.find (nexts, u) of
-                                      NONE => (false, cs, st)
-                                    | SOME v => if v = u then cnt (rest, cs, st) else cnt (rest, cs + 1, SOME u))
-                             val (ok2, cycSz, stOpt) = cnt (IntSet.toList nodes, 0, NONE)
-                           in
-                             if not ok2 then false
-                             else
-                               case stOpt of
-                                 NONE => true
-                               | SOME s0 =>
-                                   let
-                                     fun follow (cur, vis, c) =
-                                       if IntSet.member (vis, cur) then cur = s0 andalso c = cycSz
-                                       else
-                                         case IntMap.find (nexts, cur) of
-                                           NONE => false
-                                         | SOME nxt => follow (nxt, IntSet.add (vis, cur), c + 1)
-                                   in follow (s0, IntSet.empty, 0) end
-                           end
-                     in if ok then NONE else SOME allF end
-                   else NONE
-                 end
-             | _ => NONE)
-        | PropRoutes {enfs, tails, heads, lits} =>
-            (case checkEnfs enfs of
-               EnfActive enfF =>
-                 let
-                   fun litRefVal lr =
-                     case lr of ConstTrue => 1 | ConstFalse => ~1 | Lit l => litValue l
-                 in
-                   if Vector.all (fn lr => litRefVal lr <> 0) lits then
-                     let
-                       val k = Vector.length tails
-                       val allF =
-                         Vector.foldl (fn (lr, acc) =>
-                           case lr of
-                             Lit l => (if litValue l = 1 then ~l else l) :: acc
-                           | _ => acc) enfF lits
-                       val numNodes =
-                         let fun mx (i, a) = if i >= k then a else mx (i + 1, Int.max (a, Int.max (1 + Vector.sub (tails, i), 1 + Vector.sub (heads, i))))
-                         in mx (0, 0) end
-                       val ok =
-                         if numNodes = 0 then true
-                         else
-                           let
-                             val nextA = Array.array (numNodes, ~1)
-                             val hasIn = Array.array (numNodes, false)
-                             val hasOut = Array.array (numNodes, false)
-                             fun scan (i, used, selfs, deps) =
-                               if i >= k then (true, used, selfs, deps)
-                               else if litRefVal (Vector.sub (lits, i)) <> 1 then scan (i + 1, used, selfs, deps)
-                               else
-                                 let val t = Vector.sub (tails, i) val h = Vector.sub (heads, i)
-                                 in
-                                   if (t <> 0 andalso Array.sub (hasOut, t)) orelse (h <> 0 andalso Array.sub (hasIn, h)) then
-                                     (false, used, selfs, deps)
-                                   else
-                                     (if t <> 0 then Array.update (hasOut, t, true) else ();
-                                      if h <> 0 then Array.update (hasIn, h, true) else ();
-                                      if t = h then
-                                        if t = 0 then (false, used, selfs, deps)
-                                        else scan (i + 1, used, selfs + 1, deps)
-                                      else if t = 0 then scan (i + 1, used + 1, selfs, h :: deps)
-                                      else (Array.update (nextA, t, h); scan (i + 1, used + 1, selfs, deps)))
-                                 end
-                             val (ok1, used, selfs, deps) = scan (0, 0, 0, [])
-                             fun traceRoute (cur, steps) =
-                               if steps > used + 1 then NONE
-                               else if cur = 0 then SOME steps
-                               else
-                                 let val nxt = Array.sub (nextA, cur)
-                                 in if nxt < 0 then NONE else traceRoute (nxt, steps + 1) end
-                             fun traceAll ([], acc) = SOME acc
-                               | traceAll (s :: rest, acc) =
-                                   (case traceRoute (s, 1) of NONE => NONE | SOME c => traceAll (rest, acc + c))
-                           in
-                             ok1 andalso
-                             (case traceAll (deps, 0) of
-                                NONE => false
-                              | SOME cnt => cnt = used andalso cnt - List.length deps + 1 + selfs = numNodes)
-                           end
-                     in if ok then NONE else SOME allF end
-                   else NONE
-                 end
-             | _ => NONE)
+            Sc.propReservoir (propCtx, enfs, minLevel, maxLevel, times, changes, actives)
+        | PropCircuit {enfs, graph} => G.propCircuit (propCtx, enfs, graph)
+        | PropRoutes {enfs, graph} => G.propRoutes (propCtx, enfs, graph)
 
       (* ---- 2-Watched-Literals SAT + Integer Propagator Loop ---- *)
 
@@ -2656,8 +2118,51 @@ struct
           (Vector.fromList (List.map #1 pairs), Vector.fromList (List.map #2 pairs))
         end
 
-      (* Exact LP rows collected for CpLpCuts *)
+      (* Exact LP rows and structured global cut metadata collected for CpLpCuts *)
       val lpRowsRev = ref ([] : CpLpCuts.exact_row list)
+      val routeCutsRev = ref ([] : CpLpCuts.route_cut_spec list)
+      val disjCutsRev = ref ([] : CpLpCuts.disj_task_lp vector list)
+      val cumulCutsRev = ref ([] : CpLpCuts.cumul_cut_spec list)
+      val box2dCutsRev = ref ([] : CpLpCuts.box2d_lp vector list)
+
+      (* Pre-create level-0 equality literals for small-domain global variables (size in [3, 64]).
+         All channeling clauses are posted at level 0 so 2WL invariants hold unconditionally. *)
+      fun ensureSmallEqLits (v : int) : unit =
+        if DynArray.sub (intHasEqLits, v) then ()
+        else
+          let
+            val () = DynArray.update (intHasEqLits, v, true)
+            val dom = DynArray.sub (intInitDom, v)
+          in
+            case FdDomain.size dom of
+              SOME sz =>
+                if IntInf.>= (sz, IntInf.fromInt 3) andalso IntInf.<= (sz, IntInf.fromInt 64)
+                   andalso DynArray.length satVal + IntInf.toInt sz * 3 < #maxBoolLiterals lim div 2 then
+                  let
+                    val initLo = DynArray.sub (intInitLb, v)
+                    val initHi = DynArray.sub (intInitUb, v)
+                    val vals = Option.getOpt (FdDomain.toList dom, [])
+                    fun addVal val0 =
+                      if IntInf.<= (val0, initLo) orelse IntInf.>= (val0, initHi) then ()
+                      else
+                        case (getGeLit (v, val0), getLeLit (v, val0)) of
+                          (Lit g, Lit l) =>
+                            let
+                              val sv = newSatVar (EqVal (v, val0))
+                              val mp = DynArray.sub (intEqLits, v)
+                            in
+                              DynArray.update (intEqLits, v, InfMap.insert (mp, val0, sv));
+                              addInputClause [Lit (~sv), Lit g];
+                              addInputClause [Lit (~sv), Lit l];
+                              addInputClause [Lit sv, Lit (~g), Lit (~l)]
+                            end
+                        | _ => ()
+                  in
+                    List.app addVal vals
+                  end
+                else ()
+            | NONE => ()
+          end
 
       fun postLinearLeq (enfs : int list, vs : int vector, cs : IntInf.int vector, rhs : IntInf.int) : unit =
         let val k = Vector.length vs
@@ -2783,6 +2288,212 @@ struct
                  end)
         | _ => ()) origCons
 
+      (* Helper: post ExactlyOne over lit_ref list with enforcement & LP row. *)
+      fun postExactlyOneRefs (enfs : int list, lrs : lit_ref list) : unit =
+        let
+          val enfNegs = List.map (fn e => Lit (~e)) enfs
+          val enfSats = List.map satVar enfs
+          val () = addInputClause (enfNegs @ lrs)
+          val trues = ref 0
+          val activeLits = ref ([] : int list)
+          val () = List.app (fn lr =>
+            case lr of
+              ConstTrue => trues := !trues + 1
+            | ConstFalse => ()
+            | Lit sl => activeLits := sl :: !activeLits) lrs
+          val act = List.rev (!activeLits)
+        in
+          if !trues >= 2 then addInputClause enfNegs
+          else if !trues = 1 then
+            List.app (fn sl => addInputClause (enfNegs @ [Lit (~sl)])) act
+          else if List.length act <= 6 then
+            let
+              fun pairs [] = ()
+                | pairs (a :: rest) =
+                    (List.app (fn b => addInputClause (enfNegs @ [Lit (~a), Lit (~b)])) rest;
+                     pairs rest)
+            in pairs act end
+          else
+            registerProp (PropAmo (enfs, act), [], enfSats @ List.map satVar act);
+          if List.null enfs andalso !trues = 0 andalso not (List.null act) then
+            let
+              fun collect ([], vsA, csA, rhsA) =
+                    if List.null vsA then ()
+                    else lpRowsRev := {vars = Vector.fromList vsA, coeffs = Vector.fromList csA,
+                                       lb = SOME rhsA, ub = SOME rhsA} :: !lpRowsRev
+                | collect (sl :: rest, vsA, csA, rhsA) =
+                    (case DynArray.sub (satKind, satVar sl) of
+                       BoundGe (v, thresh) =>
+                         if thresh = one andalso DynArray.sub (intInitLb, v) = zero
+                            andalso DynArray.sub (intInitUb, v) = one then
+                           if sl > 0 then collect (rest, v :: vsA, one :: csA, rhsA)
+                           else collect (rest, v :: vsA, negOne :: csA, IntInf.- (rhsA, one))
+                         else ()
+                     | AuxBool => ()
+                     | EqVal _ => ())
+            in collect (act, [], [], one) end
+          else ()
+        end
+
+      (* Extract a route_arc_lp if lit_ref maps cleanly to a 0..1 integer variable. *)
+      fun litRefToRouteVar (lr : lit_ref) : (int * bool) option =
+        case lr of
+          Lit sl =>
+            (case DynArray.sub (satKind, satVar sl) of
+               BoundGe (v, thresh) =>
+                 if thresh = one andalso DynArray.sub (intInitLb, v) = zero
+                    andalso DynArray.sub (intInitUb, v) = one then
+                   SOME (v, sl < 0)
+                 else NONE
+             | _ => NONE)
+        | _ => NONE
+
+      (* Automatically detect verified per-node load increments (q_v, Q) from Routes.dimensions
+         and half-reified Linear constraints `arc(u,v) => d[v] - d[u] >= q` for rounded capacity cuts. *)
+      fun detectRoutesDemands (g : G.compiled_graph,
+                               origLits : M.lit vector,
+                               dimensions : M.linear_expr vector vector) : CpLpCuts.route_demand_lp list =
+        let
+          val n = #numNodes g
+          val m = Vector.length origLits
+          val depot = Option.getOpt (#depotDense g, ~1)
+        in
+          if Vector.length dimensions = 0 orelse n < 3 orelse depot <> 0 then []
+          else
+            let
+              (* Map original arc literal -> list of dense (tail, head) non-self arcs *)
+              val litToArcs =
+                let
+                  fun go (e, mp) =
+                    if e >= m then mp
+                    else
+                      let
+                        val t = Vector.sub (#tails g, e)
+                        val h = Vector.sub (#heads g, e)
+                      in
+                        if t = h then go (e + 1, mp)
+                        else
+                          let
+                            val l = Vector.sub (origLits, e)
+                            val prev = Option.getOpt (IntMap.find (mp, l), [])
+                          in go (e + 1, IntMap.insert (mp, l, (t, h) :: prev)) end
+                      end
+                in go (0, IntMap.empty) end
+
+              fun analyzeDim (dimExprs : M.linear_expr vector) : CpLpCuts.route_demand_lp option =
+                let
+                  val nDim = Vector.length dimExprs
+                  val validIdx =
+                    Vector.all (fn origU => origU >= 0 andalso origU < nDim) (#nodeList g)
+                in
+                if nDim < n orelse not validIdx then NONE
+                else
+                  let
+                    val dVars = Vector.tabulate (n, fn u =>
+                      let val origU = Vector.sub (#nodeList g, u)
+                      in materializeExpr (Vector.sub (dimExprs, origU)) end)
+                    val d0Lo = DynArray.sub (intInitLb, Vector.sub (dVars, 0))
+                    val d0Hi = DynArray.sub (intInitUb, Vector.sub (dVars, 0))
+                    val dMin = Vector.foldl (fn (v, a) => IntInf.min (a, DynArray.sub (intInitLb, v))) d0Lo dVars
+                    val dMax = Vector.foldl (fn (v, a) => IntInf.max (a, DynArray.sub (intInitUb, v))) d0Hi dVars
+                    val cap = IntInf.- (dMax, dMin)
+                  in
+                    if d0Lo <> d0Hi orelse IntInf.<= (cap, zero) then NONE
+                    else
+                      let
+                        val deltaMap = ref (PairIntMap.empty : IntInf.int PairIntMap.map)
+                        val () = Vector.app (fn spec =>
+                          if Vector.length (#enforcementLiterals spec) = 1 then
+                            let val eLit = Vector.sub (#enforcementLiterals spec, 0)
+                            in
+                              case IntMap.find (litToArcs, eLit) of
+                                NONE => ()
+                              | SOME arcPairs =>
+                                  (case #kind spec of
+                                     M.Linear {vars = lvs, coeffs = lcs, domain} =>
+                                       let
+                                         val (nvs, ncs) = normalizeLinear (lvs, lcs)
+                                       in
+                                         if Vector.length nvs = 2 then
+                                           let
+                                             val v0 = Vector.sub (nvs, 0) val c0 = Vector.sub (ncs, 0)
+                                             val v1 = Vector.sub (nvs, 1) val c1 = Vector.sub (ncs, 1)
+                                           in
+                                             List.app (fn (t, h) =>
+                                               let
+                                                 val dt = Vector.sub (dVars, t)
+                                                 val dh = Vector.sub (dVars, h)
+                                                 val qOpt =
+                                                   if v0 = dh andalso v1 = dt andalso c0 = one andalso c1 = negOne then
+                                                     (case FdDomain.min domain of FdDomain.Finite q => SOME q | _ => NONE)
+                                                   else if v0 = dt andalso v1 = dh andalso c0 = negOne andalso c1 = one then
+                                                     (case FdDomain.min domain of FdDomain.Finite q => SOME q | _ => NONE)
+                                                   else if v0 = dt andalso v1 = dh andalso c0 = one andalso c1 = negOne then
+                                                     (case FdDomain.max domain of FdDomain.Finite q => SOME (IntInf.~ q) | _ => NONE)
+                                                   else if v0 = dh andalso v1 = dt andalso c0 = negOne andalso c1 = one then
+                                                     (case FdDomain.max domain of FdDomain.Finite q => SOME (IntInf.~ q) | _ => NONE)
+                                                   else NONE
+                                               in
+                                                 case qOpt of
+                                                   SOME q =>
+                                                     if IntInf.> (q, zero) then
+                                                       let
+                                                         val prev = Option.getOpt (PairIntMap.find (!deltaMap, (t, h)), zero)
+                                                       in
+                                                         if IntInf.> (q, prev) then
+                                                           deltaMap := PairIntMap.insert (!deltaMap, (t, h), q)
+                                                         else ()
+                                                       end
+                                                     else ()
+                                                 | NONE => ()
+                                               end) arcPairs
+                                           end
+                                         else ()
+                                       end
+                                   | _ => ())
+                            end
+                          else ()) origCons
+
+                        val qVec =
+                          Vector.tabulate (n, fn v =>
+                            if v = 0 then zero
+                            else
+                              let
+                                val ins = Vector.sub (#inArcs g, v)
+                                val kIn = Vector.length ins
+                                fun scanIn (idx, minQOpt, allPos) =
+                                  if idx >= kIn then (minQOpt, allPos)
+                                  else
+                                    let
+                                      val e = Vector.sub (ins, idx)
+                                      val t = Vector.sub (#tails g, e)
+                                    in
+                                      if t = v then scanIn (idx + 1, minQOpt, allPos)
+                                      else
+                                        case PairIntMap.find (!deltaMap, (t, v)) of
+                                          NONE => (NONE, false)
+                                        | SOME q =>
+                                            let val m' = case minQOpt of NONE => SOME q | SOME p => SOME (IntInf.min (p, q))
+                                            in scanIn (idx + 1, m', allPos) end
+                                    end
+                              in
+                                case scanIn (0, NONE, true) of
+                                  (SOME q, true) => q
+                                | _ => zero
+                              end)
+                        val sumQ = Vector.foldl IntInf.+ zero qVec
+                      in
+                        if IntInf.> (sumQ, cap) then SOME {nodeDemands = qVec, capacity = cap}
+                        else NONE
+                      end
+                  end
+                end
+            in
+              Vector.foldr (fn (dEs, acc) =>
+                case analyzeDim dEs of SOME r => r :: acc | NONE => acc) [] dimensions
+            end
+        end
+
       (* Compile all constraints *)
       val () = Vector.app (fn spec =>
         case resolveEnfs (#enforcementLiterals spec) of
@@ -2813,7 +2524,8 @@ struct
                                  if l > 0 then go (rest, v :: vsA, one :: csA, rA)
                                  else go (rest, v :: vsA, negOne :: csA, IntInf.- (rA, one))
                                else ()
-                           | AuxBool => ())
+                           | AuxBool => ()
+                           | EqVal _ => ())
                   in go (lits, [], [], one) end
                 else ()
             in
@@ -2863,51 +2575,16 @@ struct
                                      if sl > 0 then collect (rest, v :: vsA, one :: csA, rhsA)
                                      else collect (rest, v :: vsA, negOne :: csA, IntInf.- (rhsA, one))
                                    else ()
-                               | AuxBool => ())
+                               | AuxBool => ()
+                               | EqVal _ => ())
                       in collect (act, [], [], one) end
                     else ()
                   end
               | M.ExactlyOne ls =>
                   let
                     val lrs = Vector.foldr (fn (l, a) => modelLitRef l :: a) [] ls
-                    val () = addInputClause (enfNegs @ lrs)
-                    val trues = ref 0
-                    val activeLits = ref ([] : int list)
-                    val () = Vector.app (fn l =>
-                      case modelLitRef l of
-                        ConstTrue => trues := !trues + 1
-                      | ConstFalse => ()
-                      | Lit sl => activeLits := sl :: !activeLits) ls
-                    val act = List.rev (!activeLits)
                   in
-                    if !trues >= 2 then addInputClause enfNegs
-                    else if !trues = 1 then
-                      List.app (fn sl => addInputClause (enfNegs @ [Lit (~sl)])) act
-                    else if List.length act <= 6 then
-                      let
-                        fun pairs [] = ()
-                          | pairs (a :: rest) =
-                              (List.app (fn b => addInputClause (enfNegs @ [Lit (~a), Lit (~b)])) rest;
-                               pairs rest)
-                      in pairs act end
-                    else
-                      registerProp (PropAmo (enfs, act), [], enfSats @ List.map satVar act);
-                    if List.null enfs andalso !trues = 0 andalso List.length act >= 2 then
-                      let
-                        fun collect ([], vsA, csA, rhsA) =
-                              lpRowsRev := {vars = Vector.fromList vsA, coeffs = Vector.fromList csA,
-                                            lb = SOME rhsA, ub = SOME rhsA} :: !lpRowsRev
-                          | collect (sl :: rest, vsA, csA, rhsA) =
-                              (case DynArray.sub (satKind, satVar sl) of
-                                 BoundGe (v, thresh) =>
-                                   if thresh = one andalso DynArray.sub (intInitLb, v) = zero
-                                      andalso DynArray.sub (intInitUb, v) = one then
-                                     if sl > 0 then collect (rest, v :: vsA, one :: csA, rhsA)
-                                     else collect (rest, v :: vsA, negOne :: csA, IntInf.- (rhsA, one))
-                                   else ()
-                               | AuxBool => ())
-                      in collect (act, [], [], one) end
-                    else ()
+                    postExactlyOneRefs (enfs, lrs)
                   end
               | M.BoolXor ls =>
                   let
@@ -2993,13 +2670,20 @@ struct
                                   tV :: Vector.foldr (op ::) [] xs, enfSats)
                   end
               | M.AllDiff exprs =>
-                  let val xs = Vector.map materializeExpr exprs
-                  in registerProp (PropAllDiff {enfs = enfs, xs = xs}, Vector.foldr (op ::) [] xs, enfSats) end
+                  let
+                    val xs = Vector.map materializeExpr exprs
+                    val () = Vector.app ensureSmallEqLits xs
+                  in
+                    registerProp (PropAllDiff {enfs = enfs, xs = xs}, Vector.foldr (op ::) [] xs, enfSats)
+                  end
               | M.Element {index, target, exprs} =>
                   let
                     val iV = materializeExpr index
                     val tV = materializeExpr target
                     val xs = Vector.map materializeExpr exprs
+                    val () = ensureSmallEqLits iV
+                    val () = ensureSmallEqLits tV
+                    val () = if Vector.length xs <= 32 then Vector.app ensureSmallEqLits xs else ()
                   in
                     registerProp (PropElement {enfs = enfs, idx = iV, tgt = tV, xs = xs},
                                   iV :: tV :: Vector.foldr (op ::) [] xs, enfSats)
@@ -3012,11 +2696,14 @@ struct
                     if arity = 0 then ()
                     else
                       let
+                        val () = Vector.app ensureSmallEqLits xs
                         val nRows = Vector.length values div arity
                         val tuples = Vector.tabulate (nRows, fn r =>
                           Vector.tabulate (arity, fn c => Vector.sub (values, r * arity + c)))
+                        val ctOpt =
+                          if negated then NONE else SOME (G.compileTable (arity, tuples))
                       in
-                        registerProp (PropTable {enfs = enfs, xs = xs, tuples = tuples, negated = negated},
+                        registerProp (PropTable {enfs = enfs, xs = xs, tuples = tuples, ctOpt = ctOpt, negated = negated},
                                       Vector.foldr (op ::) [] xs, enfSats)
                       end
                   end
@@ -3024,6 +2711,8 @@ struct
                   let
                     val ds = Vector.map materializeExpr direct
                     val is = Vector.map materializeExpr inverse
+                    val () = Vector.app ensureSmallEqLits ds
+                    val () = Vector.app ensureSmallEqLits is
                   in
                     registerProp (PropInverse {enfs = enfs, direct = ds, inverse = is},
                                   Vector.foldr (op ::) (Vector.foldr (op ::) [] is) ds, enfSats)
@@ -3031,18 +2720,11 @@ struct
               | M.Automaton {startingState, finalStates, transitionTail, transitionHead, transitionLabel, exprs} =>
                   let
                     val xs = Vector.map materializeExpr exprs
-                    val fSet = Vector.foldl (fn (s, a) => InfSet.add (a, s)) InfSet.empty finalStates
-                    val nt = Vector.length transitionTail
-                    fun mkMap (i, acc) =
-                      if i >= nt then acc
-                      else mkMap (i + 1, PairInfMap.insert (acc,
-                        (Vector.sub (transitionTail, i), Vector.sub (transitionLabel, i)),
-                        Vector.sub (transitionHead, i)))
+                    val () = Vector.app ensureSmallEqLits xs
+                    val auto = G.compileAutomaton (startingState, finalStates, transitionTail, transitionHead, transitionLabel)
                   in
-                    registerProp (PropAutomaton {
-                      enfs = enfs, startingState = startingState,
-                      finalSet = fSet, transMap = mkMap (0, PairInfMap.empty), xs = xs
-                    }, Vector.foldr (op ::) [] xs, enfSats)
+                    registerProp (PropAutomaton {enfs = enfs, auto = auto, xs = xs},
+                                  Vector.foldr (op ::) [] xs, enfSats)
                   end
               | M.Interval _ => () (* compiled in pre-pass *)
               | M.NoOverlap ivIds =>
@@ -3053,25 +2735,52 @@ struct
                     val ivVec = Vector.fromList ivList
                     val ivVars = List.concat (List.map (fn iv => [#start iv, #size iv, #endV iv]) ivList)
                     val ivSats = List.concat (List.map (fn iv => List.map satVar (#ivEnf iv)) ivList)
+                    val () =
+                      if List.null enfs then
+                        let
+                          val mand =
+                            List.mapPartial (fn iv =>
+                              if List.null (#ivEnf iv) then
+                                SOME {startVar = #start iv, sizeVar = #size iv, endVar = #endV iv}
+                              else NONE) ivList
+                        in
+                          if List.length mand >= 2 then disjCutsRev := Vector.fromList mand :: !disjCutsRev else ()
+                        end
+                      else ()
                   in
                     registerProp (PropNoOverlap {enfs = enfs, ivs = ivVec}, ivVars, enfSats @ ivSats)
                   end
               | M.NoOverlap2D {xIntervals, yIntervals} =>
                   let
                     val k = Vector.length xIntervals
-                    fun build (i, acc, ivVs, ivSs) =
-                      if i >= k then (Vector.fromList (List.rev acc), ivVs, ivSs)
+                    fun build (i, acc, ivVs, ivSs, mandAcc) =
+                      if i >= k then (Vector.fromList (List.rev acc), ivVs, ivSs, List.rev mandAcc)
                       else
                         case (Array.sub (compiledIntervals, Vector.sub (xIntervals, i)),
                               Array.sub (compiledIntervals, Vector.sub (yIntervals, i))) of
                           (SOME ix, SOME iy) =>
-                            build (i + 1,
-                              {xEnf = #ivEnf ix, sx = #start ix, ex = #endV ix,
-                               yEnf = #ivEnf iy, sy = #start iy, ey = #endV iy} :: acc,
-                              #start ix :: #endV ix :: #start iy :: #endV iy :: ivVs,
-                              List.map satVar (#ivEnf ix) @ List.map satVar (#ivEnf iy) @ ivSs)
-                        | _ => build (i + 1, acc, ivVs, ivSs)
-                    val (boxes, ivVs, ivSs) = build (0, [], [], [])
+                            let
+                              val bx : Sc.compiled_box = {
+                                xEnf = #ivEnf ix, sx = #start ix, sizeX = #size ix, ex = #endV ix,
+                                yEnf = #ivEnf iy, sy = #start iy, sizeY = #size iy, ey = #endV iy
+                              }
+                              val mandAcc' =
+                                if List.null enfs andalso List.null (#ivEnf ix) andalso List.null (#ivEnf iy) then
+                                  {sx = #start ix, sizeX = #size ix, ex = #endV ix,
+                                   sy = #start iy, sizeY = #size iy, ey = #endV iy} :: mandAcc
+                                else mandAcc
+                            in
+                              build (i + 1, bx :: acc,
+                                #start ix :: #size ix :: #endV ix :: #start iy :: #size iy :: #endV iy :: ivVs,
+                                List.map satVar (#ivEnf ix) @ List.map satVar (#ivEnf iy) @ ivSs,
+                                mandAcc')
+                            end
+                        | _ => build (i + 1, acc, ivVs, ivSs, mandAcc)
+                    val (boxes, ivVs, ivSs, mandBoxes) = build (0, [], [], [], [])
+                    val () =
+                      if List.length mandBoxes >= 2 then
+                        box2dCutsRev := Vector.fromList mandBoxes :: !box2dCutsRev
+                      else ()
                   in
                     registerProp (PropNoOverlap2D {enfs = enfs, boxes = boxes}, ivVs, enfSats @ ivSs)
                   end
@@ -3079,20 +2788,32 @@ struct
                   let
                     val capV = materializeExpr capacity
                     val k = Vector.length intervals
-                    fun build (i, acc, vs, ss) =
-                      if i >= k then (Vector.fromList (List.rev acc), vs, ss)
+                    fun build (i, acc, vs, ss, mandAcc) =
+                      if i >= k then (Vector.fromList (List.rev acc), vs, ss, List.rev mandAcc)
                       else
                         case Array.sub (compiledIntervals, Vector.sub (intervals, i)) of
-                          NONE => build (i + 1, acc, vs, ss)
+                          NONE => build (i + 1, acc, vs, ss, mandAcc)
                         | SOME iv =>
-                            let val dV = materializeExpr (Vector.sub (demands, i))
+                            let
+                              val dV = materializeExpr (Vector.sub (demands, i))
+                              val tk : Sc.compiled_cumul_task = {
+                                ivEnf = #ivEnf iv, start = #start iv, size = #size iv, endV = #endV iv, demand = dV
+                              }
+                              val mandAcc' =
+                                if List.null enfs andalso List.null (#ivEnf iv) then
+                                  {startVar = #start iv, sizeVar = #size iv, endVar = #endV iv, demandVar = dV} :: mandAcc
+                                else mandAcc
                             in
-                              build (i + 1,
-                                {ivEnf = #ivEnf iv, start = #start iv, size = #size iv, demand = dV} :: acc,
-                                #start iv :: #size iv :: dV :: vs,
-                                List.map satVar (#ivEnf iv) @ ss)
+                              build (i + 1, tk :: acc,
+                                #start iv :: #size iv :: #endV iv :: dV :: vs,
+                                List.map satVar (#ivEnf iv) @ ss,
+                                mandAcc')
                             end
-                    val (tasks, vs, ss) = build (0, [], [capV], enfSats)
+                    val (tasks, vs, ss, mandTasks) = build (0, [], [capV], enfSats, [])
+                    val () =
+                      if List.length mandTasks >= 2 then
+                        cumulCutsRev := {capVar = capV, tasks = Vector.fromList mandTasks} :: !cumulCutsRev
+                      else ()
                   in
                     registerProp (PropCumulative {enfs = enfs, cap = capV, tasks = tasks}, vs, ss)
                   end
@@ -3108,7 +2829,7 @@ struct
                         else
                           case modelLitRef (Vector.sub (activeLiterals, i)) of
                             ConstTrue => NONE
-                          | ConstFalse => SOME 0 (* marker: handle via dummy? Better: keep false *)
+                          | ConstFalse => SOME 0
                           | Lit sl => SOME sl)
                     val keepIdxs =
                       List.filter (fn i =>
@@ -3127,20 +2848,147 @@ struct
               | M.Circuit {tails, heads, literals} =>
                   let
                     val lrefs = Vector.map modelLitRef literals
+                    val g = G.compileGraph (tails, heads, lrefs)
+                    val n = #numNodes g
+                    (* Post in-degree and out-degree ExactlyOne per node! *)
+                    val () =
+                      let
+                        fun postDegs u =
+                          if u >= n then ()
+                          else
+                            let
+                              val oLits = Vector.foldr (fn (e, a) => Vector.sub (lrefs, e) :: a) [] (Vector.sub (#outArcs g, u))
+                              val iLits = Vector.foldr (fn (e, a) => Vector.sub (lrefs, e) :: a) [] (Vector.sub (#inArcs g, u))
+                            in
+                              postExactlyOneRefs (enfs, oLits);
+                              postExactlyOneRefs (enfs, iLits);
+                              postDegs (u + 1)
+                            end
+                      in if n > 0 then postDegs 0 else () end
                     val sWatch =
                       Vector.foldr (fn (lr, a) => case lr of Lit sl => satVar sl :: a | _ => a) enfSats lrefs
+                    val () =
+                      if List.null enfs andalso n >= 3 then
+                        let
+                          val m = Vector.length lrefs
+                          fun gatherArcs (e, acc) =
+                            if e >= m then SOME (Vector.fromList (List.rev acc))
+                            else
+                              case Vector.sub (lrefs, e) of
+                                ConstFalse => gatherArcs (e + 1, acc)
+                              | ConstTrue =>
+                                  gatherArcs (e + 1,
+                                    {tail = Vector.sub (#tails g, e),
+                                     head = Vector.sub (#heads g, e),
+                                     varIdx = ~1, negated = false} :: acc)
+                              | lr =>
+                                  (case litRefToRouteVar lr of
+                                     NONE => NONE
+                                   | SOME (vIdx, neg) =>
+                                       gatherArcs (e + 1,
+                                         {tail = Vector.sub (#tails g, e),
+                                          head = Vector.sub (#heads g, e),
+                                          varIdx = vIdx, negated = neg} :: acc))
+                        in
+                          case gatherArcs (0, []) of
+                            SOME lpArcs =>
+                              if Vector.length lpArcs > 0 then
+                                routeCutsRev := {
+                                  isRoutes = false, numNodes = n, arcs = lpArcs, demands = []
+                                } :: !routeCutsRev
+                              else ()
+                          | NONE => ()
+                        end
+                      else ()
                   in
-                    registerProp (PropCircuit {enfs = enfs, tails = tails, heads = heads, lits = lrefs},
-                                  [], sWatch)
+                    registerProp (PropCircuit {enfs = enfs, graph = g}, [], sWatch)
                   end
-              | M.Routes {tails, heads, literals, ...} =>
+              | M.Routes {tails, heads, literals, dimensions} =>
                   let
                     val lrefs = Vector.map modelLitRef literals
+                    val g = G.compileGraph (tails, heads, lrefs)
+                    val n = #numNodes g
+                    val depot = Option.getOpt (#depotDense g, ~1)
+                    (* Post ExactlyOne out/in degree for every non-depot node + flow balance at depot 0! *)
+                    val () =
+                      let
+                        fun postDegs u =
+                          if u >= n then ()
+                          else if u = depot then postDegs (u + 1)
+                          else
+                            let
+                              val oLits = Vector.foldr (fn (e, a) => Vector.sub (lrefs, e) :: a) [] (Vector.sub (#outArcs g, u))
+                              val iLits = Vector.foldr (fn (e, a) => Vector.sub (lrefs, e) :: a) [] (Vector.sub (#inArcs g, u))
+                            in
+                              postExactlyOneRefs (enfs, oLits);
+                              postExactlyOneRefs (enfs, iLits);
+                              postDegs (u + 1)
+                            end
+                      in if n > 0 then postDegs 0 else () end
+                    val () =
+                      if depot >= 0 then
+                        let
+                          fun addSide (sign : IntInf.int, arcIds : int vector, st : (int list * IntInf.int list * IntInf.int * bool)) =
+                            Vector.foldl (fn (e, (vs, cs, off, ok)) =>
+                              if not ok then (vs, cs, off, false)
+                              else
+                                case Vector.sub (lrefs, e) of
+                                  ConstTrue => (vs, cs, IntInf.+ (off, sign), true)
+                                | ConstFalse => (vs, cs, off, true)
+                                | lr =>
+                                    (case litRefToRouteVar lr of
+                                       SOME (v, false) => (v :: vs, sign :: cs, off, true)
+                                     | SOME (v, true) => (v :: vs, IntInf.~ sign :: cs, IntInf.+ (off, sign), true)
+                                     | NONE => (vs, cs, off, false))) st arcIds
+                          val st1 = addSide (one, Vector.sub (#outArcs g, depot), ([], [], zero, true))
+                          val (vsD, csD, offD, okD) = addSide (negOne, Vector.sub (#inArcs g, depot), st1)
+                        in
+                          if okD andalso not (List.null vsD) then
+                            postLinearDomain (enfs, Vector.fromList vsD, Vector.fromList csD,
+                                              FdDomain.singleton (IntInf.~ offD))
+                          else ()
+                        end
+                      else ()
                     val sWatch =
                       Vector.foldr (fn (lr, a) => case lr of Lit sl => satVar sl :: a | _ => a) enfSats lrefs
+                    val () =
+                      if List.null enfs andalso n >= 3 andalso depot = 0 then
+                        let
+                          val m = Vector.length lrefs
+                          fun gatherArcs (e, acc) =
+                            if e >= m then SOME (Vector.fromList (List.rev acc))
+                            else
+                              case Vector.sub (lrefs, e) of
+                                ConstFalse => gatherArcs (e + 1, acc)
+                              | ConstTrue =>
+                                  gatherArcs (e + 1,
+                                    {tail = Vector.sub (#tails g, e),
+                                     head = Vector.sub (#heads g, e),
+                                     varIdx = ~1, negated = false} :: acc)
+                              | lr =>
+                                  (case litRefToRouteVar lr of
+                                     NONE => NONE
+                                   | SOME (vIdx, neg) =>
+                                       gatherArcs (e + 1,
+                                         {tail = Vector.sub (#tails g, e),
+                                          head = Vector.sub (#heads g, e),
+                                          varIdx = vIdx, negated = neg} :: acc))
+                        in
+                          case gatherArcs (0, []) of
+                            SOME lpArcs =>
+                              if Vector.length lpArcs > 0 then
+                                let val demSpecs = detectRoutesDemands (g, literals, dimensions)
+                                in
+                                  routeCutsRev := {
+                                    isRoutes = true, numNodes = n, arcs = lpArcs, demands = demSpecs
+                                  } :: !routeCutsRev
+                                end
+                              else ()
+                          | NONE => ()
+                        end
+                      else ()
                   in
-                    registerProp (PropRoutes {enfs = enfs, tails = tails, heads = heads, lits = lrefs},
-                                  [], sWatch)
+                    registerProp (PropRoutes {enfs = enfs, graph = g}, [], sWatch)
                   end
               | M.Dummy _ => ()
             end) origCons
@@ -3183,8 +3031,8 @@ struct
           in SOME pid end
         else NONE
 
-      (* ---- Compile Solution Hint ---- *)
-      val hintMap : IntInf.int IntMap.map =
+      (* ---- Compile Solution Hint + Portfolio Extra Hints ---- *)
+      val hintMapBase : IntInf.int IntMap.map =
         case #solutionHint view of
           NONE => IntMap.empty
         | SOME {vars = hs, values = vs} =>
@@ -3204,6 +3052,34 @@ struct
                       else ()
                   in go (i + 1, IntMap.insert (acc, v, hv)) end
             in go (0, IntMap.empty) end
+      val hintMap : IntInf.int IntMap.map =
+        List.foldl (fn ((v, hv), acc) =>
+          if v >= 0 andalso v < nTotalVars then
+            (if FdDomain.subset (DynArray.sub (intInitDom, v), boolDom) then
+               (case getGeLit (v, one) of
+                  Lit sv => DynArray.update (satPhase, sv, hv = one)
+                | _ => ())
+             else ();
+             IntMap.insert (acc, v, hv))
+          else acc) hintMapBase (#extraHints hooks)
+
+      (* Apply shared portfolio level-0 unit bounds before root propagation *)
+      val () =
+        List.app (fn (v, isLo, bVal) =>
+          if !rootUnsat orelse v < 0 orelse v >= origNv then ()
+          else
+            let val res = if isLo then tightenLb (v, bVal, [], []) else tightenUb (v, bVal, [], [])
+            in if isSome res then rootUnsat := true else () end) (#learnedUnitBounds hooks)
+
+      (* Apply optional portfolio initial objective cutoff *)
+      val () =
+        case #initialCutoff hooks of
+          NONE => ()
+        | SOME cut =>
+            (objCutoffRef := SOME cut;
+             case objPropIdOpt of
+               SOME pid => enqueueProp pid
+             | NONE => if hasObj andalso IntInf.> (zero, cut) then rootUnsat := true else ())
 
       (* ---- Compile Search Strategies ---- *)
       val compiledStrategies =
@@ -3245,13 +3121,19 @@ struct
       fun isAssumpSatVar sv = IntSet.member (!assumpVarSet, sv)
 
       (* ---- Root Propagation + Root LP Relaxation & Cuts ---- *)
-      val bestObjBound = ref (NONE : IntInf.int option)
+      val bestObjBound = ref (#initialLowerBound hooks)
       val bestSolRef = ref (NONE : IntInf.int vector option)
       val bestInnerObjRef = ref (NONE : IntInf.int option)
       val extraSolsRev = ref ([] : IntInf.int vector list)
       val stopRequested = ref false
       val limitHitReason = ref (NONE : string option)
       val nLpSolvesUsed = ref 0
+      val cutContext : CpLpCuts.cut_context = {
+        routes = List.rev (!routeCutsRev),
+        disjunctives = List.rev (!disjCutsRev),
+        cumulatives = List.rev (!cumulCutsRev),
+        boxes2d = List.rev (!box2dCutsRev)
+      }
 
       fun evalInnerObj (sol : IntInf.int vector) : IntInf.int =
         let
@@ -3290,7 +3172,7 @@ struct
               Vector.tabulate (nCur, fn i =>
                 if i < Vector.length objDenseCoeffs then Vector.sub (objDenseCoeffs, i) else zero)
             val lpRes =
-              CpLpCuts.solveAndSeparate {
+              CpLpCuts.solveAndSeparateWith {
                 numVars = nCur,
                 varLb = curLb,
                 varUb = curUb,
@@ -3299,13 +3181,16 @@ struct
                 objCoeffs = objDenseCur,
                 hasObj = hasObj,
                 objCutoffOpt = !objCutoffRef,
-                rows = Vector.fromList (!lpRowsRev),
+                rows = Vector.fromList (List.rev (!lpRowsRev)),
+                cutContext = cutContext,
+                warmBasisIn = !warmBasisRef,
                 generateCuts = #useCuts opts,
                 maxCutRounds = #maxCutRounds opts,
                 limits = lim
               }
             val () = nLpSolvesUsed := !nLpSolvesUsed + #lpSolves lpRes
             val () = statLpIters := !statLpIters + #lpIterations lpRes
+            val () = warmBasisRef := #warmBasisOut lpRes
             val () =
               case #primal lpRes of
                 SOME xStar => lpPrimalRef := SOME xStar
@@ -3416,8 +3301,78 @@ struct
               end
         end
 
+      fun pickObjLbDive () : int option =
+        case !lpPrimalRef of
+          NONE => NONE
+        | SOME xStar =>
+            let
+              val nCheck = Int.min (origNv, RealVector.length xStar)
+              fun scan (v, bestOpt) =
+                if v >= nCheck then bestOpt
+                else
+                  let
+                    val lo = DynArray.sub (intLb, v)
+                    val hi = DynArray.sub (intUb, v)
+                  in
+                    if lo = hi then scan (v + 1, bestOpt)
+                    else
+                      let
+                        val xv = RealVector.sub (xStar, v)
+                      in
+                        if not (Real.isFinite xv) orelse Real.abs xv > 1.0e15 then scan (v + 1, bestOpt)
+                        else
+                          let
+                            val fl = Real.realFloor xv
+                            val f = xv - fl
+                            val frac = Real.min (f, 1.0 - f)
+                            val objW =
+                              if v < Vector.length objDenseCoeffs then
+                                1.0 + Real.abs (Rational.toReal (Rational.fromIntInf (Vector.sub (objDenseCoeffs, v))))
+                              else 1.0
+                            val score = (frac + 0.01) * objW
+                          in
+                            case bestOpt of
+                              NONE => scan (v + 1, SOME (v, score, xv))
+                            | SOME (_, bScore, _) =>
+                                if score > bScore then scan (v + 1, SOME (v, score, xv))
+                                else scan (v + 1, bestOpt)
+                          end
+                      end
+                  end
+            in
+              case scan (0, NONE) of
+                NONE => NONE
+              | SOME (v, _, xv) =>
+                  let
+                    val lo = DynArray.sub (intLb, v)
+                    val hi = DynArray.sub (intUb, v)
+                    val flOpt =
+                      SOME (IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEGINF xv))
+                      handle Overflow => NONE | Domain => NONE
+                    val lr =
+                      case flOpt of
+                        SOME fl =>
+                          if IntInf.>= (fl, lo) andalso IntInf.< (fl, hi) then
+                            let
+                              val frac = xv - Real.realFloor xv
+                            in
+                              if frac >= 0.5 then getGeLit (v, IntInf.+ (fl, one))
+                              else getLeLit (v, fl)
+                            end
+                          else getLeLit (v, IntInf.div (IntInf.+ (lo, hi), two))
+                      | NONE => getLeLit (v, IntInf.div (IntInf.+ (lo, hi), two))
+                  in
+                    case lr of Lit l => SOME l | _ => NONE
+                  end
+            end
+
       fun pickDecision () : int option =
         let
+          (* 0. Objective-LB diving mode prefers most-fractional LP variable *)
+          val diveChoice =
+            case #searchMode hooks of
+              ObjLbDive => pickObjLbDive ()
+            | _ => NONE
           (* 1. Try configured DecisionStrategies first when FixedSearch or strategy variables unfixed *)
           val nStrat = Vector.length compiledStrategies
           fun tryStrats i =
@@ -3427,6 +3382,9 @@ struct
                 SOME l => SOME l
               | NONE => tryStrats (i + 1)
         in
+          case diveChoice of
+            SOME l => SOME l
+          | NONE =>
           case tryStrats 0 of
             SOME l => SOME l
           | NONE =>
@@ -3579,11 +3537,13 @@ struct
           fun search () : solve_status =
             if !stopRequested then
               if isSome (!bestSolRef) then StatusFeasible else StatusUnknown
-            else if !statConflicts >= #maxConflicts lim then
-              (limitHitReason := SOME "maxConflicts limit reached";
+            else if !statConflicts >= effMaxConflicts then
+              (if effMaxConflicts < #maxConflicts lim then quantumLimitHit := true
+               else limitHitReason := SOME "maxConflicts limit reached";
                if isSome (!bestSolRef) then StatusFeasible else StatusUnknown)
-            else if !statBranches >= #maxBranches lim then
-              (limitHitReason := SOME "maxBranches limit reached";
+            else if !statBranches >= effMaxBranches then
+              (if effMaxBranches < #maxBranches lim then quantumLimitHit := true
+               else limitHitReason := SOME "maxBranches limit reached";
                if isSome (!bestSolRef) then StatusFeasible else StatusUnknown)
             else
               case propagate () of
@@ -3786,7 +3746,11 @@ struct
               val () =
                 if not (!rootUnsat) andalso hasObj then
                   let val trivLb = evalObjLowerTrivial ()
-                  in bestObjBound := SOME trivLb end
+                  in
+                    case !bestObjBound of
+                      NONE => bestObjBound := SOME trivLb
+                    | SOME prev => if IntInf.> (trivLb, prev) then bestObjBound := SOME trivLb else ()
+                  end
                 else ()
               val () = runRootLp ()
             in
@@ -3799,14 +3763,30 @@ struct
           (StatusOptimal, SOME bv) => bestObjBound := SOME bv
         | _ => ()
 
+      (* Export globally valid level-0 tightened bounds when no cutoff/assumptions active *)
+      val () = backtrackTo 0
+      val unitBoundsOut =
+        if isSome (#initialCutoff hooks) orelse Vector.length origAssumps > 0 orelse !rootUnsat then []
+        else
+          let
+            fun collect (v, acc) =
+              if v >= origNv then List.rev acc
+              else
+                let
+                  val lo = DynArray.sub (intLb, v)
+                  val hi = DynArray.sub (intUb, v)
+                  val acc1 = if IntInf.> (lo, DynArray.sub (intInitLb, v)) then (v, true, lo) :: acc else acc
+                  val acc2 = if IntInf.< (hi, DynArray.sub (intInitUb, v)) then (v, false, hi) :: acc1 else acc1
+                in collect (v + 1, acc2) end
+          in collect (0, []) end
+
       (* Compute tightened domains at level 0 if requested *)
       val tightenedDoms =
         if #fillTightenedDomains opts then
-          (backtrackTo 0;
-           Vector.tabulate (origNv, fn v =>
-             FdDomain.inter (DynArray.sub (intInitDom, v),
-                             FdDomain.interval (FdDomain.Finite (DynArray.sub (intLb, v)),
-                                                FdDomain.Finite (DynArray.sub (intUb, v))))))
+          Vector.tabulate (origNv, fn v =>
+            FdDomain.inter (DynArray.sub (intInitDom, v),
+                            FdDomain.interval (FdDomain.Finite (DynArray.sub (intLb, v)),
+                                               FdDomain.Finite (DynArray.sub (intUb, v)))))
         else Vector.fromList []
 
       val nBools = DynArray.length satVal - 1
@@ -3823,26 +3803,38 @@ struct
         case !limitHitReason of
           SOME r => r
         | NONE => ""
+      val res : engine_result = {
+        status = finalStatus,
+        solution = solVec,
+        additionalSolutions = addSolsVec,
+        tightenedDomains = tightenedDoms,
+        sufficientAssumptions = !coreOut,
+        bestInnerObj = !bestInnerObjRef,
+        bestInnerBound = !bestObjBound,
+        solutionInfo = infoStr,
+        stats = {
+          numIntegers = IntInf.fromInt origNv,
+          numBooleans = IntInf.fromInt nBools,
+          numFixedBooleans = IntInf.fromInt nFixedBools,
+          numConflicts = IntInf.fromInt (!statConflicts),
+          numBranches = IntInf.fromInt (!statBranches),
+          numBinaryPropagations = IntInf.fromInt (!statBinProps),
+          numIntegerPropagations = IntInf.fromInt (!statIntProps),
+          numRestarts = IntInf.fromInt (!statRestarts),
+          numLpIterations = IntInf.fromInt (!statLpIters),
+          numCutsAdded = !statCutsAdded
+        }
+      }
     in
-      {status = finalStatus,
-       solution = solVec,
-       additionalSolutions = addSolsVec,
-       tightenedDomains = tightenedDoms,
-       sufficientAssumptions = !coreOut,
-       bestInnerObj = !bestInnerObjRef,
-       bestInnerBound = !bestObjBound,
-       solutionInfo = infoStr,
-       stats = {
-         numIntegers = IntInf.fromInt origNv,
-         numBooleans = IntInf.fromInt nBools,
-         numFixedBooleans = IntInf.fromInt nFixedBools,
-         numConflicts = IntInf.fromInt (!statConflicts),
-         numBranches = IntInf.fromInt (!statBranches),
-         numBinaryPropagations = IntInf.fromInt (!statBinProps),
-         numIntegerPropagations = IntInf.fromInt (!statIntProps),
-         numRestarts = IntInf.fromInt (!statRestarts),
-         numLpIterations = IntInf.fromInt (!statLpIters),
-         numCutsAdded = !statCutsAdded
-       }}
+      {result = res,
+       lpPrimal = !lpPrimalRef,
+       warmBasisOut = !warmBasisRef,
+       unitBoundsOut = unitBoundsOut,
+       reachedQuantumLimit = !quantumLimitHit}
     end
+
+  fun solveEngine (opts : engine_options)
+                  (onSolution : (IntInf.int vector -> callback_action) option)
+                  (model : M.t) : engine_result =
+    #result (solveEngineWith opts defaultHooks onSolution model)
 end
