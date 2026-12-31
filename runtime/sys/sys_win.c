@@ -1992,6 +1992,7 @@ int sys_dup(int fd) {
 int sys_dup2(int fd, int to) {
     if (sock_of(fd) || sock_of(to)) { errno = EBADF; return -1; }
     if (_dup2(fd, to) != 0) return -1;
+    if (fd != to) drop_locks(to);      /* with the file that was there */
     if (fd != to) set_flags(to, flags_of(fd) & ~FD_CLOSE_ON_EXEC);
     return to;
 }
@@ -2244,9 +2245,17 @@ int sys_fcntl(int fd, int command, int argument) {
    kept here, a new lock of the process replaces its old ones where they
    meet, and F_GETLK looks here before it asks Windows, with a handle of
    its own, whether another process holds the range. A lock that is split
-   by an unlock is taken again for what is left. */
-typedef struct { int used, fd, type; int64_t start, end; } Lock;   /* [start, end) */
+   by an unlock is taken again for what is left, and one that a new lock was
+   to replace, where Windows refuses the new one. */
+typedef struct { DWORD volume, high, low; } FileId;
+typedef struct { int used, fd, type; int64_t start, end; FileId file; } Lock;   /* [start, end) */
 #define LOCKS 256
+static int file_id(HANDLE h, FileId *id) {
+    BY_HANDLE_FILE_INFORMATION bi;
+    if (!GetFileInformationByHandle(h, &bi)) return win_failed(NULL);
+    *id = (FileId){ bi.dwVolumeSerialNumber, bi.nFileIndexHigh, bi.nFileIndexLow };
+    return 0;
+}
 static Lock locks[LOCKS];   /* table_lock's */
 static int lock_range(HANDLE h, int type, int64_t start, int64_t end, int wait) {
     OVERLAPPED o;
@@ -2265,8 +2274,23 @@ static void unlock_range(HANDLE h, int64_t start, int64_t end) {
     uint64_t n = (uint64_t)(end - start);
     UnlockFileEx(h, 0, (DWORD)n, (DWORD)(n >> 32), &o);
 }
-/* take the process's locks of fd off [start, end), keeping what is left */
-static void release(int fd, HANDLE h, int64_t start, int64_t end) {
+/* whether the table can hold what is left of fd's locks without
+   [start, end), and one more where a lock is to come */
+static int has_room(int fd, int64_t start, int64_t end, int more) {
+    int room = -more;
+    TABLE_HOLD();
+    for (int i = 0; i < LOCKS; i++) {
+        const Lock *l = &locks[i];
+        if (!l->used) room++;
+        else if (l->fd == fd && l->end > start && l->start < end) room += 1 - (l->start < start) - (l->end > end);
+    }
+    TABLE_LET_GO();
+    return room >= 0;
+}
+/* take the process's locks of fd off [start, end), keeping what is left:
+   how many there were, and in gone what each had of the range */
+static int release(int fd, HANDLE h, int64_t start, int64_t end, Lock gone[LOCKS]) {
+    int n = 0;
     TABLE_HOLD();
     for (int i = 0; i < LOCKS; i++) {
         Lock *l = &locks[i];
@@ -2274,6 +2298,10 @@ static void release(int fd, HANDLE h, int64_t start, int64_t end) {
         unlock_range(h, l->start, l->end);
         Lock keep = *l;
         l->used = 0;
+        gone[n] = keep;
+        if (gone[n].start < start) gone[n].start = start;
+        if (gone[n].end > end) gone[n].end = end;
+        n++;
         for (int side = 0; side < 2; side++) {
             int64_t s0 = side == 0 ? keep.start : end, e0 = side == 0 ? start : keep.end;
             if (s0 >= e0 || lock_range(h, keep.type, s0, e0, 0) != 0) continue;
@@ -2282,6 +2310,7 @@ static void release(int fd, HANDLE h, int64_t start, int64_t end) {
         }
     }
     TABLE_LET_GO();
+    return n;
 }
 static void drop_locks(int fd) {
     TABLE_HOLD();
@@ -2297,11 +2326,13 @@ static int keep_lock(Lock l) {
     TABLE_LET_GO();
     return i < LOCKS;
 }
-/* whether the process holds a lock that meets [start, end) */
-static int locked_here(int64_t start, int64_t end) {
+/* whether the process holds a lock of the file that meets [start, end) */
+static int locked_here(FileId id, int64_t start, int64_t end) {
     int held = 0;
     TABLE_HOLD();
-    for (int i = 0; i < LOCKS; i++) held |= locks[i].used && locks[i].end > start && locks[i].start < end;
+    for (int i = 0; i < LOCKS; i++)
+        held |= locks[i].used && locks[i].end > start && locks[i].start < end && locks[i].file.volume == id.volume &&
+                locks[i].file.high == id.high && locks[i].file.low == id.low;
     TABLE_LET_GO();
     return held;
 }
@@ -2319,13 +2350,19 @@ static int set_lock(int fd, int command, int type, int whence, int64_t start, in
         if (!GetFileSizeEx(h, &size)) return win_failed(NULL);
         base = size.QuadPart;
     }
-    int64_t from = base + start, to = length == 0 ? INT64_MAX : base + start + length;
-    if (length < 0) { to = from; from = from + length; }
+    int64_t from, to = INT64_MAX;
+    if (__builtin_add_overflow(base, start, &from) || (length != 0 && __builtin_add_overflow(from, length, &to))) {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    if (length < 0) { int64_t end = from; from = to; to = end; }
+    FileId id;
+    if (file_id(h, &id) != 0) return -1;
     if (from < 0 || to < from) { errno = EINVAL; return -1; }
     out[0] = type; out[1] = whence; out[2] = start; out[3] = length; out[4] = 0;
     if (command == 5) {                                          /* F_GETLK */
         out[0] = 2;                                              /* F_UNLCK */
-        if (locked_here(from, to)) return 0;
+        if (locked_here(id, from, to)) return 0;
         HANDLE probe = ReOpenFile(h, GENERIC_READ, SHARE_ALL, 0);
         if (probe == INVALID_HANDLE_VALUE) return win_failed(NULL);
         if (lock_range(probe, type, from, to, 0) == 0) unlock_range(probe, from, to);
@@ -2338,17 +2375,21 @@ static int set_lock(int fd, int command, int type, int whence, int64_t start, in
        for writing, as POSIX has it; Windows locks for any handle */
     int access = access_of(h);
     if ((type == 0 && access == 1) || (type == 1 && access == 0)) { errno = EBADF; return -1; }
-    release(fd, h, from, to);
+    if (!has_room(fd, from, to, type != 2)) { errno = ENOLCK; return -1; }
+    if (type != 2 && cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
+    Lock gone[LOCKS];
+    int n = release(fd, h, from, to, gone);
     if (type == 2) return 0;                                     /* F_UNLCK */
-    if (cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
     if (lock_range(h, type, from, to, command == 7 && waits) != 0) {
         DWORD e = GetLastError();
+        for (int i = 0; i < n; i++)       /* as it was, unless another process was there first */
+            if (lock_range(h, gone[i].type, gone[i].start, gone[i].end, 0) == 0) keep_lock(gone[i]);
         errno = e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING ? EAGAIN : e == ERROR_OPERATION_ABORTED ? EINTR : errno_of_win(e);
         if (command != 7 || waits || errno != EAGAIN) return -1;
         out[1] = 0; out[2] = from; out[3] = to == INT64_MAX ? 0 : to - from;
         return -2;
     }
-    if (keep_lock((Lock){ 1, fd, type, from, to })) return 0;
+    if (keep_lock((Lock){ 1, fd, type, from, to, id })) return 0;
     unlock_range(h, from, to);
     errno = ENOLCK;
     return -1;
