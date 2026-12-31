@@ -73,7 +73,11 @@ struct
                  header = "typedef int (__attribute__((ms_abi)) *callback)(int code);\nint enter(callback action);\n",
                  functions = [function ("enter", "enter", [lent "action" "in" "'callback':'callback'"], "'type':'int'", "")],
                  callbacks = ["{'foreign':'callback','lifetime':'call','thread':'owner-vm-thread','failure':0}"],
-                 resources = [], layouts = [], fields = []}, "calling convention"))]
+                 resources = [], layouts = [], fields = []}, "calling convention")),
+     Test.it "a function declared by the name of its type" (fn () =>
+       makes ({target = "windows-x86", header = "typedef int __stdcall handler(int code);\nhandler on_exit_code;\n",
+               functions = [function ("on_exit_code", "onExit", [value "code" "int"], "'type':'int'", "")],
+               callbacks = [], resources = [], layouts = [], fields = []}, "raw.sml", ["symbol=\"on_exit_code\", abi=1"]))]
 end
 structure ForeignCasesMain = Main (struct val name = "ffi/model/cases" val tests = ForeignCasesTests.tests end)
 val () = ForeignCasesMain.main ()

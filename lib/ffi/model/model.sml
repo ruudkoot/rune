@@ -96,13 +96,23 @@ struct
             in result end
         | ty source (CParse.Attributed (base, attributes)) = Attributed (ty source base,
             List.mapPartial (expression source) attributes)
-      fun callable (Attributed (base, _)) = callable base | callable (Callable _) = true | callable _ = false
+      (* a function may be declared by the name of its type: `typedef int handler (int); handler on_exit;` *)
+      val typedefs = List.foldl
+        (fn (CParse.Declaration {name = SOME name, ctype, storage, ...}, known) =>
+              if List.exists (fn s => s = "typedef") storage then StringMap.insert (known, name, ctype) else known
+          | (_, known) => known) StringMap.empty input
+      fun callable _ (CParse.Function _) = true
+        | callable seen (CParse.Attributed (base, _)) = callable seen base
+        | callable seen (CParse.Named name) =
+            not (List.exists (fn old => old = name) seen) andalso
+            (case StringMap.find (typedefs, name) of SOME ty => callable (name :: seen) ty | NONE => false)
+        | callable _ _ = false
       fun one (CParse.StaticAssert _) = ()
         | one (CParse.Declaration {name, ctype, storage, location, ...}) =
           let val value = ty location ctype
           in case name of NONE => () | SOME name =>
             add {identity = id (if List.exists (fn s => s = "typedef") storage then "typedef"
-              else if callable value then "function" else "object") name,
+              else if callable [] ctype then "function" else "object") name,
               ty = value, storage = storage, source = location} end
       val () = List.app one input
     in canonical(StringMap.foldl(fn(entries,all)=>entries @ all)[] (!byKey)) end
