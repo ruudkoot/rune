@@ -2117,11 +2117,15 @@ static int p_socket_pair(VM *vm) {
     return push_int_list(vm, out, ok == 0 ? 2 : 0, 3);
 }
 
+/* an address's length for a call that takes an int: one of 2 GiB or more
+   stays longer than any address is, which the system refuses */
+static int addr_length(const Obj *a) { return obj_length(a) > INT32_MAX ? INT32_MAX : (int)obj_length(a); }
+
 #define SOCK_ADDR(name, call)                                               \
     static int p_##name(VM *vm) {                                           \
         check_tag(vm, ARG(1), T_INT, #name);                                \
         Obj *a = check_obj(vm, ARG(0), K_STRING, #name);                    \
-        int r = call((int)val_imm(ARG(1)), obj_bytes(a), (int)obj_length(a));           \
+        int r = call((int)val_imm(ARG(1)), obj_bytes(a), addr_length(a));                  \
         return ret(vm, 2, mk_int(r));                                       \
     }
 SOCK_ADDR(socket_bind, sys_bind)
@@ -2148,7 +2152,7 @@ static int p_socket_sendto(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "socket_sendto");
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_sendto");
     int64_t k = sys_sendto((int)val_imm(ARG(3)), obj_bytes(b), obj_length(b), (int)val_imm(ARG(1)),
-                           obj_bytes(a), (int)obj_length(a));
+                           obj_bytes(a), addr_length(a));
     return ret(vm, 4, mk_int(k));
 }
 
@@ -2264,7 +2268,7 @@ static int p_socket_unix_addr(VM *vm) {
 
 static int p_socket_addr_family(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_addr_family");
-    return ret(vm, 1, mk_int(sys_addr_family(obj_bytes(a), (int)obj_length(a))));
+    return ret(vm, 1, mk_int(sys_addr_family(obj_bytes(a), addr_length(a))));
 }
 
 /* the host and the port of an address, or nothing */
@@ -2285,20 +2289,20 @@ static int push_parts(VM *vm, char *host, int port) {
 static int p_socket_inet_parts(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet_parts");
     int port = 0;
-    char *host = sys_inet_parts(obj_bytes(a), (int)obj_length(a), &port);
+    char *host = sys_inet_parts(obj_bytes(a), addr_length(a), &port);
     return push_parts(vm, host, port);
 }
 
 static int p_socket_inet6_parts(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet6_parts");
     int port = 0;
-    char *host = sys_inet6_parts(obj_bytes(a), (int)obj_length(a), &port);
+    char *host = sys_inet6_parts(obj_bytes(a), addr_length(a), &port);
     return push_parts(vm, host, port);
 }
 
 static int p_socket_unix_path(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_unix_path");
-    return push_owned(vm, sys_unix_path(obj_bytes(a), (int)obj_length(a)), 1);
+    return push_owned(vm, sys_unix_path(obj_bytes(a), addr_length(a)), 1);
 }
 
 /* an entry of a database, malloc'd by the system layer: pushed as its
