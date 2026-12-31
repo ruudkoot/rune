@@ -4176,6 +4176,9 @@ static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
 int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable) {
     if (fd < 0 || offset < 0 || length <= 0) { errno = EINVAL; return -1; }
     if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    struct stat s;
+    if (fstat(fd, &s) != 0) return -1;
+    if (S_ISREG(s.st_mode) && offset + length > (int64_t)s.st_size) { errno = EINVAL; return -1; }
     long pg = sysconf(_SC_PAGESIZE);
     size_t page_size = pg > 0 ? (size_t)pg : 4096;
     int64_t delta = offset % (int64_t)page_size;

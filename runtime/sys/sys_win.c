@@ -6310,6 +6310,9 @@ int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writab
     if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     if (offset < 0 || length <= 0) { errno = EINVAL; return -1; }
     if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    /* (a mapping that may be written to would make the file longer) */
+    LARGE_INTEGER size;
+    if (GetFileSizeEx(h, &size) && offset + length > (int64_t)size.QuadPart) { errno = EINVAL; return -1; }
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     int64_t gran = si.dwAllocationGranularity > 0 ? (int64_t)si.dwAllocationGranularity : 65536;

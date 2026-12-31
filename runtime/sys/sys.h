@@ -575,7 +575,9 @@ void sys_mem_huge(void *p, size_t size);
    Handles are small non-negative ints indexing a bounded table, which is
    the caller's (VMShared.shm): NULL before its first region, and given back with
    what is still mapped by sys_shm_free. Negative return values report
-   failure with sys_errno() set. */
+   failure with sys_errno() set. A region lies within its file, else EINVAL:
+   what is mapped past the end of a file can be named and not touched
+   (SIGBUS on POSIX). */
 typedef struct SysShm SysShm;
 int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable);
 int sys_shm_unmap(SysShm *shm, int token);
