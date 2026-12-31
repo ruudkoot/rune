@@ -605,6 +605,12 @@ struct
     end
 
   (* ---- jit *)
+  (* What stress invalidates is not taken back: the region of the code, 64 MB,
+     only fills, and once it is full nothing more is compiled. The programs of
+     tests/lang and tests/perf end before that -- of those that run longest
+     rt.tailcall_loop fills the most, 46 MB (--jit-stats) --, but the compiler
+     compiling a program does not, and would be tested for its beginning
+     alone: jit/@boot-* has no such mode. *)
   val jitModes =
     [("off", ["--jit=off"], ""), ("all", ["--jit=all"], "--jit=all"),
      ("odd", ["--jit=all", "--jit-only=odd"], "every other function compiled"),
