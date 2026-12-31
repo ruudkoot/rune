@@ -150,9 +150,9 @@ struct
                 val lo=Vector.sub (#base unit,UnitBasis.kStamp)
                 val hi=lo+Vector.sub (#count unit,UnitBasis.kStamp)
                 val ()=Lower.knownBefore:=IntMap.filteri (fn (s,_) => s<lo orelse s>=hi) (!Lower.knownBefore)
-                val low=Pipeline.lowOfMid (#mid um)
-                val sc=Pipeline.sessionCode low
-                val ()=Lower.knownBefore:=IntMap.foldli (fn (s,_,m) => IntMap.insert (m,s,())) (!Lower.knownBefore) (!Lower.globalFids)
+                (* its datatypes in the tables: a private one's is in no
+                   basis *)
+                val sc=Pipeline.codeOf (Pipeline.lowOfMid (MidCanon.concat [um]))
                 val own=Vector.tabulate (3,fn k =>
                   let val table=StampTable.table (Vector.sub (#count unit,k))
                       val ()=List.app (fn i => StampTable.insert (table,Vector.sub (#base unit,k)+i,i))

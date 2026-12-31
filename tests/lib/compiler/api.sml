@@ -117,6 +117,17 @@ struct
         val stackMid=C.readMid (stack,{basis=dir ^ "/second.rbi",mid=dir ^ "/second.rbm"})
         val ()=C.writeProgram ([stackMid],dir ^ "/stack.rbc")
         val ()=check ("Mid regenerates the other backend",read (dir ^ "/stack.rbc")<>read (dir ^ "/program.rbc"))
+        (* a unit's Mid names a datatype that its basis does not, which the
+           units after it meet in the functions it gives them *)
+        val hidden=text (context,"hidden.sml","local datatype t=P of int|Q|R of string*int in\n" ^
+          "fun f x=case (if x>5 then P x else if x=0 then Q else R (\"a\",x)) of P n => n | Q => 0 | R (_,k) => k+100 end\n")
+        val ()=C.writeUnit (hidden,dir ^ "/hidden.rbu")
+        val hiding=session ()
+        val _=C.readMid (hiding,{basis=dir ^ "/hidden.rbi",mid=dir ^ "/hidden.rbm"})
+        val using=text (hiding,"using.sml","val used=f 7+f 0+f 2\n")
+        val ()=C.writeProgram ([using],dir ^ "/using.rbc")
+        val ()=check ("a unit after a Mid with a datatype of its own compiles",Word8Vector.length (read (dir ^ "/using.rbc"))>0)
+        val ()=C.close hiding
         val output=BinIO.openOut (dir ^ "/first.rbs")
         val ()=BinIO.output (output,Byte.stringToBytes "corrupt")
         val ()=BinIO.closeOut output
