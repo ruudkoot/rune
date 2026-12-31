@@ -1473,6 +1473,31 @@ struct
             [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), unitRet), M.Jump (100, [])))], "does not set")
     end
 
+  (* ---- a functor applied in another, in place of its application: each
+     position of its copy is in the outer one once, that of a step without
+     one of its own too *)
+  fun nestedFunctors () =
+    let
+      val p = MidText.parse (String.concat
+        ["(funs (fn g1 ((v1 : int)) : int (return v1)))\n",
+         "(funs (fn g2 ((v2 : {any})) : {any} \"functor Inner\"\n",
+         "  (let (v3 : any) (select 0 v2) (let (v4 : int) (prim functor_cast v3 : any -> int) (let (v5 : int) (app g1 v4)\n",
+         "  (let (v6 : any) (prim functor_cast v5 : int -> any) (return (tuple v6))))))))\n",
+         "(funs (fn g3 ((v7 : {any})) : {any} \"functor Outer\"\n",
+         "  (at \"f.sml\" 10 20 (let (v8 : unit * unit) (prim functor_marker () : unit -> unit * unit) (return (app g2 v7))))))\n",
+         "(val g4 : {any} (let (v9 : any) (prim functor_cast 5 : int -> any) (return (tuple v9))))\n",
+         "(val g5 : {any} (at \"f.sml\" 30 40 (let (v10 : unit * unit) (prim functor_marker () : unit -> unit * unit)\n",
+         "  (return (app g3 g4)))))\n",
+         "(val g6 : int (let (v11 : any) (select 0 g5) (return (prim functor_cast v11 : any -> int))))"])
+      val made = MidText.showAll (Expand.program {bodySize = 64, calleeSize = 16} p)
+      val outer = "(in \"functor Outer\""
+      fun count s = let val (_, rest) = Substring.position outer s
+                    in if Substring.isEmpty rest then 0 else 1 + count (Substring.triml (String.size outer) rest) end
+      val lines = List.map count (List.filter (Substring.isSubstring "(at ") (Substring.fields (fn c => c = #"\n") (Substring.full made)))
+    in
+      report ("expand: a position in a functor applied in another", List.exists (fn n => n = 1) lines andalso List.all (fn n => n <= 1) lines, made)
+    end
+
   fun main () =
     (parts ();
      siblingsSharing ();
@@ -1528,6 +1553,7 @@ struct
      refused ("a tail call of a function of its datatype", [f2 ([], TailCallK (3, [1]))], "returns no 3 fields");
      refused ("a tail call through a closure", [f2 ([], TailCall (1, 1))], "through a closure");
      area ();
+     nestedFunctors ();
      if !failed = 0 then () else OS.Process.exit OS.Process.failure)
 end
 val () = LintRulesTest.main ()

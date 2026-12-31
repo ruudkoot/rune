@@ -1452,7 +1452,9 @@ struct
                                                                    | _ => NONE)
                                                               | _ => NONE) gs
                                  val body = copyBody (st, sigma, named, f, a')
-                                 val body = case mark of SOME pos => Mark (pos, body) | NONE => body
+                                 (* at the application, what has no mark of its
+                                    own; the frames it is in are frame's to add *)
+                                 val body = case mark of SOME (sp, _) => Mark ((sp, []), body) | NONE => body
                                  val nMade = List.length (!made)
                                  val () = spine (st, emit, SOME (r, s), ref []) body
                                  (* what the copy's declarations run, in a frame of the
