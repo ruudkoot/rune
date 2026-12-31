@@ -86,6 +86,7 @@ struct
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = SOME {file = "places.txt", start = 6, stop = 6}, "placeAt a line and a column");
       assert (Option.mapPartial Source.lineColOf (MB.placeAt {file = "places.txt", line = 3, col = 1}) = SOME ("places.txt", 3, 1),
               "placeAt read back");
+      assert (MB.placeAt {file = "places.txt", line = 3, col = 99} = SOME {file = "places.txt", start = 15, stop = 15}, "placeAt past the text's end");
       assert (MB.placeAt {file = "places.txt", line = 0, col = 0} = NONE, "placeAt of no line");
       Source.unregister "places.txt";
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = NONE, "placeAt of no source");

@@ -231,8 +231,9 @@ struct
   fun placeAt {file : string, line : int, col : int} : Source.span option =
     if line < 1 then NONE
     else
-      Option.map (fn ({lineStarts, ...} : Source.file) =>
+      Option.map (fn ({lineStarts, text, ...} : Source.file) =>
                     let val at = Vector.sub (lineStarts, Int.min (line, Vector.length lineStarts) - 1) + Int.max (col - 1, 0)
+                        val at = Int.min (at, String.size text)
                     in {file = file, start = at, stop = at} end)
                  (Source.findFile file)
 
