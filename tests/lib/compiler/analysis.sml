@@ -1050,6 +1050,27 @@ struct
                length found=4 andalso List.all (fn file => file="other.sml") found);
              A.close context end
     in run (NONE,false);run (NONE,true);run (SOME ["second.sml"],false);run (SOME ["second.sml"],true);C.close parent end
+  (* An edit that moves a definition and leaves its unit's identity: what a
+     unit closed since has of it through another unit (structure S=A) is at
+     the place it had when that unit was elaborated, and is found by it still *)
+  fun movedUnderAnAlias () =
+    let val parent=compiler ()
+        val front=input ("front.sml","val p=1\n","1")
+        val defines=input ("defines.sml","structure A=struct val x=1 end\n","1")
+        val alias=input ("alias.sml","structure S=A\n","1")
+        val user=input ("user.sml","val y=S.x\n","1")
+        val moved=edited (defines,"\n\n\n" ^ #text defines)
+        fun run focus=
+          let val context=A.create (parent,{context="moved-alias"})
+              val ()=A.focus (context,focus)
+              val how=case focus of NONE => "open" | SOME files => "closed but for " ^ String.concatWith " " files
+              val before'=analyze (context,[front,defines,alias,user])
+              val inputs=[edited (front,"val p=1 val q=2\n"),moved,alias,edited (user,"val y=S.x+A.x\n")]
+              val after=analyze (context,inputs)
+          in check ("S.x is found where it is now (" ^ how ^ ")",null (A.diagnostics after) andalso sameUnits (after,freshly (parent,inputs)));
+             check ("and where it was (" ^ how ^ ")",sameUnits (before',freshly (parent,[front,defines,alias,user])));
+             A.close context end
+    in List.app run [NONE,SOME [],SOME ["front.sml"],SOME ["user.sml"]];C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
@@ -1108,6 +1129,7 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "virtual-library" CompilerAnalysisTests.virtualLibrary,
      Test.it "rebinding-removed" CompilerAnalysisTests.rebindingRemoved,
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
+     Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor]
 end)
 val ()=CompilerAnalysisTestMain.main ()

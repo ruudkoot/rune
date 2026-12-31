@@ -366,14 +366,17 @@ struct
         val keys=List.foldr (fn ((key,origin),all) => leaves (key,origin,all)) StringMap.empty (loadedDefinitions' (k,true))
     in #keys k:=SOME keys;keys end
   (* An origin that names another unit, made a reference to that definition.
-     find: a unit by its name. *)
-  fun hold (find,own:string) origin=case origin of
-      Env.Constrained (a,b) => Env.Constrained (hold (find,own) a,hold (find,own) b)
-    | Env.Named {unit,...} => if unit=own then origin else
+     find: a unit by its name. lost: what is made of one at a place where
+     the unit's text no longer has the name. *)
+  fun holdOr lost (find,own:string) origin=case origin of
+      Env.Constrained (a,b) => Env.Constrained (holdOr lost (find,own) a,holdOr lost (find,own) b)
+    | Env.Named {unit,name,span={start,stop,...},...} => if unit=own then origin else
         (case find unit of NONE => origin | SOME k =>
            case Option.mapPartial (fn leaf => StringMap.find (keysOf k,leaf)) (leafKey origin) of
-             SOME key => Env.Held {unit=unit,key=key,last=origin} | NONE => origin)
+             SOME key => Env.Held {unit=unit,key=key,last=origin}
+           | NONE => if (String.substring (#text (#entry k),start,stop-start) handle Subscript => "")=name then origin else lost origin)
     | _ => origin
+  val hold=fn arguments => holdOr (fn origin => origin) arguments
   (* what a unit loaded by need defines is known where a client elaborated
      in its world asked (keysOf), or where it was elaborated; else a
      reference to it is taken as it was (resolve, last), and none is kept *)
@@ -381,7 +384,9 @@ struct
     let val own= #name (#entry k)
         val all=List.foldl (fn ((key,origin),all) => StringMap.insert (all,key,hold (find,own) origin)) StringMap.empty
           (loadedDefinitions k)
-    in if isLight k then () else #defined k:=SOME all;all end
+        (* of a unit that a walk has taken out it was kept then (cut) *)
+        val whole=case !(#live k) of SOME {light,...} => not light | NONE => false
+    in if whole then #defined k:=SOME all else ();all end
   (* An origin as it stands in a state, a reference followed to where its
      definition is now: what a fresh analysis would say *)
   fun resolve (find:string->kept option) origin=case origin of
@@ -622,6 +627,12 @@ struct
           let val leaving=StringMap.foldl (fn (k:kept,all) =>
                 if #index k>=index andalso UnitBasis.isLoaded (identityOf k) then k::all else all) [] (#kept old)
               val gone=List.map identityOf leaving
+              (* what those from here on define goes with what was loaded of
+                 them, here or in the world their state was made in, and is
+                 asked for still: by a snapshot made before, of those that
+                 come back loaded by need, and by lost *)
+              val ()=StringMap.app (fn k:kept => if #index k>=index andalso isSome (!(#live k))
+                then ignore (definedBy (fn name => StringMap.find (#kept old,name),k)) else ()) (#kept old)
               val ()=List.app (fn k:kept => #live k:=NONE) leaving
               val ()=exposed:=true
               val out=UnitBasis.truncate gone
@@ -630,6 +641,23 @@ struct
               fun keep (identity,kept)=if null kept andalso StringMap.member (!paths,identity) then ()
                 else paths:=StringMap.insert (!paths,identity,kept)
           in exposed:=false;List.app keep out;dirty:=true end
+        (* A unit kept closed is loaded with the origins of its elaboration,
+           and one it defines through another unit (structure S=A) is at the
+           place where that one's definition was then. Where the text has
+           moved since, it is the reference that the closed unit's own
+           definition has, by that place: made once a check, when one is
+           asked for *)
+        val references=ref NONE : Env.origin StringMap.map option ref
+        fun lost origin=
+          let val all=case !references of SOME all => all | NONE =>
+                let fun note (origin,all)=case origin of
+                        Env.Constrained (a,b) => note (b,note (a,all))
+                      | Env.Held {last,...} => (case leafKey last of SOME leaf => StringMap.insert (all,leaf,origin) | NONE => all)
+                      | _ => all
+                    val all=StringMap.foldl (fn (k:kept,all) => case !(#defined k) of
+                      SOME defined => StringMap.foldl note all defined | NONE => all) StringMap.empty (#kept old)
+                in references:=SOME all;all end
+          in getOpt (Option.mapPartial (fn leaf => StringMap.find (all,leaf)) (leafKey origin),origin) end
         (* whether env is the whole environment: until a unit is loaded by
            need, from the start of a walk (as a compile's warm path gives no
            view until then) *)
@@ -1022,7 +1050,7 @@ struct
                 SOME (CompilerNodeTypes.capture {tops=List.rev (!Elaborate.tops),ids=(firstId,!Ast.nextId),
                   stamps=(Vector.sub (#counters start,UnitBasis.kStamp),!Stamp.counter),env= !env})
               val ()=Elaborate.forgetLintRecords ()
-              val holding=hold (priorOf,name)
+              val holding=holdOr lost (priorOf,name)
               val typeDefinitions=IntMap.foldRange (fn (stamp,origin,all) => {id=typeId stamp,origin=holding origin} :: all) []
                 (Vector.sub (#counters start,UnitBasis.kTycon),!Types.tyconCounter) (!Env.typeOrigins)
               (* what a client of this unit will find, where the unit is here again *)
@@ -1142,7 +1170,7 @@ struct
                       in exposed:=false;
                          keep (fn () => if lazyWorld then (binds,paths) else (UnitBasis.bindKeys result,UnitBasis.unitPaths (#delta result)));
                          (entry,identity,ref (SOME {result=result,bindings= !UnitBasis.lastBindings,position=here,light=false}),
-                          usages,ref NONE,ref NONE,binds,paths,false) end
+                          usages,ref defined,ref NONE,binds,paths,false) end
                 in case prior of
                      SOME (k:kept) =>
                        if asked then (entry,identityOf k,#live k,usages,#defined k,#keys k,#binds k,#paths k,false)
@@ -1442,7 +1470,7 @@ struct
         val ()=if isSome fast then reused:=length order- !checked else ()
         fun candidates ()=case (!scopeEnv,query) of (SOME (_,env,sigs,funs),SOME query) =>
           let val selected=case Env.findStr' (env,#path query) of SOME selected => SOME selected | NONE => NONE
-              val holding=hold (priorOf,#unit query)
+              val holding=holdOr lost (priorOf,#unit query)
               fun value (name,status)=
                 let val ty=case status of Env.Val {scheme,...} => scheme | Env.Con {scheme,...} => scheme
                       | Env.ConAsVal {scheme,...} => scheme | Env.Prim {scheme,...} => scheme
