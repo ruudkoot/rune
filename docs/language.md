@@ -85,7 +85,7 @@ SML rejects, or reject some that SML accepts.
 | dec.exception | `exception E`, `exception E of ty`, generative (fresh per evaluation) | Supported | |
 | dec.exception.repl | `exception E = F` | Supported | |
 | dec.local | `local dec in dec end` | Supported | |
-| dec.infix | `infix`, `infixr`, `nonfix` with precedences 0–9, lexically scoped | Supported | Directives carry across the files of one program. |
+| dec.infix | `infix`, `infixr`, `nonfix` with precedences 0–9, lexically scoped | Supported | A `let` and a `local` end the scope of their directives, an `abstype` does not (Section 2.6). Directives carry across the files of one program. |
 | dec.structure | `structure S = struct ... end`, `structure S = T`, nested structures, long identifiers | Supported | See the *Modules* section for signatures, ascription and functors. |
 | dec.open | `open S T` | Supported | |
 | dec.toplevelexp | Top-level expression statements `exp ;` | Supported | Appendix A derived form: `val it = exp`; `it` can be used and rebound afterwards. |

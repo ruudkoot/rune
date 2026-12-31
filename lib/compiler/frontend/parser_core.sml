@@ -960,10 +960,10 @@ struct
                 val dbs = loop [parseDatbind ()]
                 val tbs = if peek () = WITHTYPE then (advance (); parseTypbinds ()) else []
                 val () = expect WITH
-                val saved = !fixenv
+                (* its fixity directives hold after it too: Section 2.6 ends
+                   the scope of those of let and local alone *)
                 val decs = parseDecs Let
                 val () = expect END
-                val () = fixenv := saved
               in DAbstype (dbs, tbs, decs, spanFrom start, freshId ()) end
           | t =>
               if ctx = Top andalso (startsAtExp t orelse isPrefixStart t) then
