@@ -208,7 +208,7 @@ struct
         | loop ((word as "structure") :: rest, 0, _, acc) = loop (rest, 0, NONE, acc)
         | loop ((word as "functor") :: rest, 0, _, acc) = loop (rest, 0, NONE, acc)
         | loop (word :: rest, depth, current, acc) =
-            let val depth = if member (word, ["sig", "struct", "let", "local"]) then depth + 1
+            let val depth = if member (word, ["sig", "struct", "let", "local", "abstype"]) then depth + 1
                             else if word = "end" then depth - 1 else depth
                 val word = rename word
                 val word = if current = SOME "PRIM_IO" andalso word = "RuneIODesc" then "OS" else word
