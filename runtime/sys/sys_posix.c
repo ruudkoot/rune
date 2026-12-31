@@ -920,19 +920,27 @@ int sys_exec(const char *path, char *const argv[], char *const envp[], int searc
     return -1;
 }
 
-/* fork, then in the child the descriptors dup2'ed onto 0, 1 and 2 (and
-   closed where they were others), then exec, and 126 if that fails, as a
-   shell has it. */
+/* In the child of a fork: fds are its descriptors 0, 1 and 2, which the
+   program it becomes keeps, and are closed where they were others; -1 leaves
+   one as it is. One of 0 to 2 that is to be another of them is moved out of
+   the way first: {0, 2, 1} exchanges two. */
+static void child_takes(const int fds[3]) {
+    int from[3];
+    for (int i = 0; i < 3; i++) {
+        from[i] = fds[i];
+        if (fds[i] >= 0 && fds[i] < 3 && fds[i] != i && (from[i] = fcntl(fds[i], F_DUPFD_CLOEXEC, 3)) < 0) _exit(126);
+    }
+    for (int i = 0; i < 3; i++)
+        if (from[i] == i) (void)fcntl(i, F_SETFD, 0);
+        else if (from[i] >= 0 && dup2(from[i], i) < 0) _exit(126);
+    for (int i = 0; i < 3; i++) if (fds[i] > 2) close(fds[i]);
+}
+/* fork, then the descriptors of the child (child_takes), then exec, and 126
+   if that fails, as a shell has it. */
 int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int search, const int fds[3]) {
     pid_t pid = fork();
     if (pid != 0) return pid < 0 ? -1 : (int64_t)pid;
-    for (int i = 0; i < 3; i++)
-        if (fds[i] >= 0 && fds[i] != i && dup2(fds[i], i) < 0) _exit(126);
-    for (int i = 0; i < 3; i++) {
-        int later = 0;
-        for (int j = i + 1; j < 3; j++) later |= fds[j] == fds[i];
-        if (fds[i] > 2 && !later) close(fds[i]);
-    }
+    child_takes(fds);
     sys_exec(path, argv, envp, search);
     _exit(126);
 }
@@ -996,13 +1004,7 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
     limit(RLIMIT_FSIZE, limits[2]);
     limit(RLIMIT_CORE, limits[3]);
     if (dir && chdir(dir) != 0) _exit(126);
-    for (int i = 0; i < 3; i++)
-        if (fds[i] >= 0 && fds[i] != i && dup2(fds[i], i) < 0) _exit(126);
-    for (int i = 0; i < 3; i++) {
-        int later = 0;
-        for (int j = i + 1; j < 3; j++) later |= fds[j] == fds[i];
-        if (fds[i] > 2 && !later) close(fds[i]);
-    }
+    child_takes(fds);
     sys_exec(path, argv, envp, search);
     _exit(126);
 }
@@ -1048,9 +1050,9 @@ int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], 
         sigset_t empty;
         sigemptyset(&empty); sigprocmask(SIG_SETMASK, &empty, NULL);
         for (int sig = 1; sig < 65; sig++) signal(sig, SIG_DFL);
-        for (int fd = 0; fd < 3; fd++) if (dup2(slave, fd) < 0) _exit(126);
-        if (slave > 2) close(slave);
-        close(master);
+        /* (either may be one of 0 to 2 where this process has that closed) */
+        child_takes((const int[3]){ slave, slave, slave });
+        if (master > 2) close(master);
         sys_exec(path, argv, envp, 0);
         _exit(126);
     }
