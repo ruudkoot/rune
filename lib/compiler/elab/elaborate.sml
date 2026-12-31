@@ -2789,7 +2789,7 @@ struct
              ElabStats.during ElabStats.Inst (fn () => SigMatch.instantiate sg))
          | NONE => err (sp, "unbound signature: " ^ n))
     | SigSig (specs, sp, _) => elabSpecs (env, specs)
-    | SigWhere _ =>
+    | SigWhere (_, _, sp, _) =>
         (* the clauses of a chain of where's, the innermost first, realised
            at once (SigMatch.whereStep) *)
         let
@@ -2804,7 +2804,7 @@ struct
               val body = elabTy (env, scope, 0, ty)
             in SigMatch.whereStep (sigma, phi, longid, TAbbrev (List.map #1 params, body), csp) end
         in
-          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses))
+          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses, sp))
         end
 
   and elabSpecs (env, specs : spec list) : SigMatch.sigma =

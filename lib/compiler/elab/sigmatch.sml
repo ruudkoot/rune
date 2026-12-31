@@ -70,7 +70,22 @@ struct
       else IntMap.insert (phi, #stamp c, fcn)
     end
 
-  fun whereFinish (sigma : sigma, phi : realisation) : sigma = realizeSigma (phi, sigma)
+  fun whereFinish (sigma : sigma, phi : realisation, sp) : sigma =
+    let
+      fun isType fcn = not (isSome (fcnIsName fcn))
+      (* a type shared with a datatype, or specified as one, is a datatype
+         too, under every name the signature has for it *)
+      fun datatypes () =
+        List.app (fn (path, name, TyStr {fcn = TName c, cons = _ :: _}) =>
+                       (case IntMap.find (phi, #stamp c) of
+                          SOME fcn => if isType fcn then err (sp, "datatype " ^ pathString (path, name) ^ " can only be identified with another type name")
+                                      else ()
+                        | NONE => ())
+                   | _ => ()) (tyPaths (#env sigma))
+    in
+      if IntMap.foldl (fn (fcn, b) => b orelse isType fcn) false phi then datatypes () else ();
+      realizeSigma (phi, sigma)
+    end
 
   (* Rule 78, sharing type longtycon1 = ... = longtyconn, and its derived
      form (Appendix A), sharing longstrid1 = ... = longstridn, which shares

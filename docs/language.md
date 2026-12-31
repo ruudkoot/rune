@@ -157,7 +157,7 @@ SML rejects, or reject some that SML accepts.
 | mod.signature | `signature S = sig ... end and T = ...`, signature identifiers in ascriptions and functor parameters | Supported | Every use of a signature identifier instantiates its flexible type names afresh (rule 65). |
 | mod.spec | Specifications: `val`, `type`, `eqtype`, `type t = ty`, `datatype`, `datatype t = datatype u`, `exception`, `structure`, sequencing | Supported | An identifier may be specified only once in a signature (rule 77). `withtype` is not allowed in specifications. |
 | mod.include | `include SIG`, `include A B ...`, `include sig ... end` | Supported | |
-| mod.wheretype | `SIG where type tyvarseq t = ty and type ...`, also on types of substructures | Supported | The type must be a flexible type of the signature; arity and equality are checked. |
+| mod.wheretype | `SIG where type tyvarseq t = ty and type ...`, also on types of substructures | Supported | The type must be a flexible type of the signature; arity and equality are checked. A datatype, and a type that sharing makes one with it, can only stand for another type name. |
 | mod.sharing | `sharing type t = u = ...` | Supported | All types must be flexible types of the signature with the same arity. |
 | mod.sharing.structure | `sharing A = B` (derived form: shares all common type constructors) | Supported | Common types whose type functions are already equal are skipped. |
 | mod.ascription | Transparent ascription `strexp : SIG`, `structure S : SIG = ...`, matching by instantiation and enrichment | Supported | Components not in the signature are hidden. A constructor or exception matched by a `val` specification becomes an ordinary value (5.9). |
