@@ -243,6 +243,8 @@ struct
       val changed =
         [("inside", value (array, 0, pointer, points + 8)), ("odd", value (array, 0, pointer, points + 1)), ("near", value (array, 0, pointer, points + 2)),
          ("null", value (array, 0, pointer, 18446744073709551615)), ("beyond", value (array, 0, pointer, 1073741824))]
+        (* a length whose bytes 32 bits do not hold *)
+        @ [("length", length (array, 536870912))]
       val () = List.app (refusedImage at) changed
     in say ("PASS " ^ vm ^ " refuses its images\n") end
 

@@ -651,8 +651,10 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
         if (kind == K_THUNK && contag == THUNK_UPDATED) contag = THUNK_FIBER;   /* (kept_contag) */
+        /* (its size where a size_t may not hold it, on a machine of 32 bits) */
+        if (obj_payload_bytes_long(kind, len) > used - scan) return 0;
         size_t size = obj_size_of(kind, len);
-        if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
+        if (size > used - scan) return 0;
         Obj *o = heap_read_take(vm, size, kind_has_fields(kind));
         obj_init(o, kind, contag, len);
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
