@@ -39,6 +39,13 @@ where it stands, the commit that mends it and the test that would find it again.
 * **D3, the scope** has also the slow algorithms, the generator of the FFI, the FFI of Win32 and SDL, and what the audit of the
   libraries left over (`docs/audit/neon-libraries.md`, Section 1).
 * **D4, `audit1` is pushed** after each batch that has passed `make check`; the owner merges it.
+* **D5, the imperative streams refuse `=`,** as the Basis has them abstract. That they had it was an accident of how they are made, which a
+  note then described and a test held (BASIS-SIG-003).
+* **D6, the top-level `print` is `TextIO.print`,** its flush at every call included (CARBON-BASIS-010). The documentation says that it is
+  slow; a buffered print is left for later (*What is left for later*).
+* **D7, the findings that are correct and only slower or larger than they could be** are taken up as well, each measured, after the
+  faults of its area (M14): the representations that `Lower` leaves out, the JIT's slow paths and helpers, what a call costs, the loops put
+  into one function, the hot paths of the Basis. `rune --serve`, a prototype, is not.
 
 ## Where the brief and the audits are not followed
 
@@ -73,6 +80,14 @@ where it stands, the commit that mends it and the test that would find it again.
 | **M15** | Close: campaign, hosts, documentation, ledger complete, memory updated, worktrees removed | | see Verification |
 
 The order: wrong code, unsoundness and memory corruption from ordinary programs first (M1, M4 to M7, M9), then M8, then the rest.
+
+## What is left for later
+
+* **A buffered print** (D6), under a name of its own: `TextIO.output (TextIO.stdOut, s)` is what there is until then.
+* **The full 64 bits of a file's position,** its inode and what else the system counts so (RT-CORE-015), which raise `OS.SysErr` beyond an
+  `int`: the full value needs another type in `lib/basis`.
+* **`CW_USEDEFAULT` as an `int` of 31 bits** (FFI-020) belongs to the change to that `int`.
+* **A new window under an old one's handle** (NEW-ffi-5) belongs to the work on the Win32 back end.
 
 ## M8: records with types in place of casts
 
