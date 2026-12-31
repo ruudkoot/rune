@@ -209,10 +209,26 @@ jobs:
             select: --component rhc --shard 2/2
           - group: compiler
             select: --component compiler '!tag:component:rhc'
-          - group: lang
+          - group: lang-1
             select: >-
               --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
-              '!tag:component:rhc & !tag:component:compiler'
+              '!tag:component:rhc & !tag:component:compiler' --shard 1/5
+          - group: lang-2
+            select: >-
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
+              '!tag:component:rhc & !tag:component:compiler' --shard 2/5
+          - group: lang-3
+            select: >-
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
+              '!tag:component:rhc & !tag:component:compiler' --shard 3/5
+          - group: lang-4
+            select: >-
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
+              '!tag:component:rhc & !tag:component:compiler' --shard 4/5
+          - group: lang-5
+            select: >-
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
+              '!tag:component:rhc & !tag:component:compiler' --shard 5/5
           - group: tools
             select: >-
               --component rscheme,rprolog,lsp,repl,dap,jupyter,zmtp,jsonrpc,terminal
@@ -253,7 +269,7 @@ jobs:
       # TLC, a jar pinned by its hash. One that is not had leaves its tests
       # skipped; so are the litmus tests, herd7 being in no package.
       - name: The models' checkers
-        if: matrix.group == 'lang'
+        if: startsWith(matrix.group, 'lang-')
         continue-on-error: true
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q spin default-jre-headless

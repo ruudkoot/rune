@@ -489,7 +489,7 @@ struct
   (* the pull-request check's shards of the level campaign hold each test
      once and are balanced (docs/testing.md, CI; .github/workflows/check.yml) *)
   val shardsCheck = Test.tag "check" (Components.tag ["build", "runner"]
-    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("shards", ["shards", "--level", "campaign", "--count", "8"], [], 1500))]))
+    (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("shards", ["shards", "--level", "campaign", "--count", "12"], [], 1500))]))
   (* the levels' rule (docs/testing.md, Levels; Levels.kind): to the level
      milestone, the compiles of tests/lang and tests/errors, its default way
      and native code's are always in the base, the differential checks and the stack's

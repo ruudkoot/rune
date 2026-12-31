@@ -40,11 +40,18 @@
 # run as the level campaign does, their integers GMP's, but lib/fft's as make check does (RUNEVM_INTINF=sml), to which
 # realinf's two alone matter: 17 times the CPU.
 # concurrent's and lib/concurrent's (the concurrent-runtime roadmap's M21): 2026-12-27, -j 8 on the machine shared, as measured.
+# concurrency's, fibers' and those of the other suites that had no line (cl, hs-standing, aot-aarch64, exe-aarch64, lsp-oracle, vm-state
+# and small ones): their CPU in CI (check.yml's run 52472249630, 2026-12-29, all eight shards), divided by 0.251, the median of what that
+# of 1813 tests of 10 s or more with a line was of the file's. NOT in it: the 184 tests of concurrency and fibers that the level milestone
+# has, 8519 s in the file's units, nor the 56 of the other suites, 500 s. It goes on predicting those by the mean of the base: with their
+# own CPU it would pass its budget, and what to do about that is for the roadmap that balances it anew, which comes after the
+# concurrent-runtime one (the owner, 2026-12-27).
 budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
 suite	aot	28	58.7	441	666.1
+suite	aot-aarch64	0	0.0	473	974.8
 suite	basis	903	90.7	903	90.7
 suite	basis-compile	452	690.0	452	690.0
 suite	basis-examples	66	79.8	66	79.8
@@ -53,11 +60,13 @@ suite	benchmark-controller	4	1.3	4	1.3
 suite	benchmarks	1	0.4	1	0.4
 suite	budgets	48	35.2	30	24.4
 suite	built	5	0.1	5	0.1
+suite	cl	0	0.0	25	77.3
 suite	colour	2	4.8	2	4.8
 suite	compile	819	687.0	3272	1722.4
 suite	compiler	2	5.5	7	34.0
 suite	compiler-mutants	1	3.0	0	0.0
 suite	compiler-state	10	1.9	0	0.0
+suite	concurrency	0	0.0	510	2030.4
 suite	cross	0	0.0	521	2239.7
 suite	dap	2	3.5	2	3.5
 suite	diagnostics	14	12.5	14	12.5
@@ -65,9 +74,11 @@ suite	doc	34	26.3	29	20.0
 suite	documentation	3	0.2	3	0.2
 suite	errors	663	109.2	1989	233.5
 suite	exe	39	92.7	39	92.7
+suite	exe-aarch64	0	0.0	46	219.1
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	88	80.1
 suite	ffi	8	7.7	22	27.6
+suite	fibers	0	0.0	61	111.6
 suite	flexrec	53	53.7	53	53.7
 suite	gc-log	3	4.5	3	4.5
 suite	gmp	2	0.6	2	0.6
@@ -80,9 +91,12 @@ suite	hs-lazy-ports	0	0.0	25	154.1
 suite	hs-mutants	1	0.5	1	0.5
 suite	hs-oracles	0	0.0	56	0.0
 suite	hs-rhc-corpus	0	0.0	21	7.4
+suite	hs-standing	0	0.0	1	0.7
 suite	hs2010	1499	813.6	5246	2892.6
 suite	incremental	159	338.7	157	331.9
+suite	int64	0	0.0	5	8.0
 suite	intinf	5	5.8	5	5.8
+suite	io	0	0.0	6	30.7
 suite	ir	72	78.4	72	78.4
 suite	isa	1	0.2	1	0.1
 suite	jit	6	6.4	430	732.1
@@ -93,6 +107,8 @@ suite	laws-compile	37	127.8	34	116.3
 suite	levels	0	0.0	229	1678.8
 suite	lib	437	883.2	2	11.8
 suite	lib-hosts	0	0.0	92	524.5
+suite	lib-net	0	0.0	1	2.2
+suite	limits	0	0.0	2	12.5
 suite	low-level	20	8.5	20	8.5
 suite	lsp	18	8.4	18	8.4
 suite	make	1	2.7	2	2.7
@@ -115,12 +131,15 @@ suite	scale	109	272.0	109	272.0
 suite	scenarios	109	85.6	109	85.3
 suite	scm	9	17.2	11	31.3
 suite	serve	1	1.2	1	1.2
+suite	sizes	0	0.0	2	7.2
 suite	stack	9	9.9	9	9.9
 suite	terminal	0	0.0	29	0.0
 suite	thunks	2	4.1	2	4.1
 suite	tools	0	0.0	91	1282.2
+suite	topology	0	0.0	1	5.8
 suite	units	1	2.8	358	2020.6
 suite	units-stack	1	2.1	361	1970.4
+suite	vm-state	0	0.0	4	21.5
 suite	windows	0	0.0	2845	0.0
 suite	with-passes	0	0.0	443	1355.0
 # slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is
@@ -2568,14 +2587,453 @@ slow	thunks/results	7.5
 slow	thunks/share	6.5
 slow	thunks/tailchain	6.9
 # cpu PATH CPU: a test of the level nightly of 10 s or more that no other line names: its CPU
+cpu	aot-aarch64/bits64	32.9
+cpu	aot-aarch64/callback	14.7
+cpu	aot-aarch64/callbacklarge	12.7
+cpu	aot-aarch64/deadslots	453.9
+cpu	aot-aarch64/fastpaths	11.5
+cpu	aot-aarch64/fibers.full	16.4
+cpu	aot-aarch64/fibers.numbers	13.8
+cpu	aot-aarch64/fillregs	28.2
+cpu	aot-aarch64/interrupt	17.6
+cpu	aot-aarch64/maskedpoll	14.0
+cpu	aot-aarch64/rawlimit	13.4
+cpu	aot-aarch64/rawslots	53.4
+cpu	aot-aarch64/realpass	11.1
+cpu	aot-aarch64/switch	10.5
+cpu	aot-aarch64/tail	10.2
+cpu	bootstrap/register	85.6
+cpu	bootstrap/units	90.8
 cpu	cache-random/compiler	382.9
+cpu	cache-random/compiler	613.1
 cpu	cache-random/projects/fixity	330.3
+cpu	cache-random/projects/fixity	429.5
 cpu	cache-random/projects/functors	342.9
+cpu	cache-random/projects/functors	437.9
 cpu	cache-random/projects/project	306.3
+cpu	cache-random/projects/project	385.5
 cpu	cache-random/projects/shared	145.5
+cpu	cache-random/projects/shared	212.3
 cpu	cache-random/projects/virtual/1of2	574.2
+cpu	cache-random/projects/virtual/1of2	793.2
 cpu	cache-random/projects/virtual/2of2	549.2
+cpu	cache-random/projects/virtual/2of2	960.1
+cpu	cl/ansi/ch01_02_syntax	129.3
+cpu	cl/ansi/ch03_eval	179.7
+cpu	cl/ansi/ch04_types	148.5
+cpu	cl/ansi/ch05_control	177.5
+cpu	cl/ansi/ch05_setf	139.1
+cpu	cl/ansi/ch06_loop	189.5
+cpu	cl/ansi/ch09_conditions	155.6
+cpu	cl/ansi/ch10_symbols	125.0
+cpu	cl/ansi/ch11_packages	167.9
+cpu	cl/ansi/ch12_numbers	141.3
+cpu	cl/ansi/ch13_chars	160.6
+cpu	cl/ansi/ch14_conses	135.2
+cpu	cl/ansi/ch15_arrays	128.6
+cpu	cl/ansi/ch16_strings	166.1
+cpu	cl/ansi/ch17_sequences	144.7
+cpu	cl/ansi/ch18_hashtables	133.0
+cpu	cl/ansi/ch19_pathnames	194.6
+cpu	cl/ansi/ch20_files	132.1
+cpu	cl/ansi/ch21_streams	180.4
+cpu	cl/ansi/ch22_format	152.8
+cpu	cl/ansi/ch22_pprint	189.8
+cpu	cl/ansi/ch23_reader	204.4
+cpu	cl/ansi/ch24_25_env	164.1
+cpu	cl/ansi/strict_ansi	132.0
+cpu	cl/clos/ch08_defstruct	171.0
+cpu	cl/clos/clos_part1	139.7
+cpu	cl/clos/clos_part2	243.4
+cpu	cl/ext/extensible_sequences	206.4
+cpu	cl/ext/gray_streams	214.3
+cpu	cl/ext/modern	289.2
+cpu	cl/ext/os	143.5
+cpu	cl/ext/pln	132.0
+cpu	cl/mop/amop_dispatch	154.4
+cpu	cl/mop/amop_metaobjects	169.7
+cpu	cl/mop/amop_slots	163.1
+cpu	cl/repl/emulator	50.1
+cpu	cl/repl/transcript	25.4
+cpu	cl/unit/eval_layer	447.8
+cpu	cl/unit/lower	131.9
+cpu	cl/unit/store	962.2
 cpu	compile/mlkit/ty.exhaustive_constructors-1000	14.6
+cpu	concurrency/heap/2/examples/web	11.4
+cpu	concurrency/heap/2/fibers/aside	748.1
+cpu	concurrency/heap/2/fibers/asks	91.2
+cpu	concurrency/heap/2/fibers/behind	13.7
+cpu	concurrency/heap/2/fibers/childalarm	50.4
+cpu	concurrency/heap/2/fibers/closes	16.8
+cpu	concurrency/heap/2/fibers/cutfiles	17.1
+cpu	concurrency/heap/2/fibers/cycle	146.6
+cpu	concurrency/heap/2/fibers/dead	209.0
+cpu	concurrency/heap/2/fibers/deep	1463.2
+cpu	concurrency/heap/2/fibers/endings	64.2
+cpu	concurrency/heap/2/fibers/fifo	11.0
+cpu	concurrency/heap/2/fibers/filetable	76.7
+cpu	concurrency/heap/2/fibers/grows	632.6
+cpu	concurrency/heap/2/fibers/handed	471.7
+cpu	concurrency/heap/2/fibers/interrupts	99.2
+cpu	concurrency/heap/2/fibers/last	67.2
+cpu	concurrency/heap/2/fibers/lines	222.6
+cpu	concurrency/heap/2/fibers/locked	14.8
+cpu	concurrency/heap/2/fibers/onceonly	19.7
+cpu	concurrency/heap/2/fibers/parked	191.2
+cpu	concurrency/heap/2/fibers/parks	14.6
+cpu	concurrency/heap/2/fibers/passed	12.7
+cpu	concurrency/heap/2/fibers/paths	3350.0
+cpu	concurrency/heap/2/fibers/paused	10.2
+cpu	concurrency/heap/2/fibers/pins	279.7
+cpu	concurrency/heap/2/fibers/raised	59.8
+cpu	concurrency/heap/2/fibers/receives	10.8
+cpu	concurrency/heap/2/fibers/results	71.5
+cpu	concurrency/heap/2/fibers/sockets	583.3
+cpu	concurrency/heap/2/fibers/stacks	1734.0
+cpu	concurrency/heap/2/fibers/waits	38.6
+cpu	concurrency/heap/2/fibers/watched	11.9
+cpu	concurrency/heap/2/fibers/written	29.0
+cpu	concurrency/heap/2/lib/sync-called	323.2
+cpu	concurrency/heap/2/suite/msort-list-fibers	134.5
+cpu	concurrency/heap/4/examples/web	35.2
+cpu	concurrency/heap/4/fibers/aside	1086.5
+cpu	concurrency/heap/4/fibers/called	330.2
+cpu	concurrency/heap/4/fibers/childalarm	51.2
+cpu	concurrency/heap/4/fibers/errnos	304.2
+cpu	concurrency/heap/4/fibers/filetable	69.3
+cpu	concurrency/heap/4/fibers/foreigns	40.0
+cpu	concurrency/heap/4/fibers/grows	252.5
+cpu	concurrency/heap/4/fibers/handed	3768.0
+cpu	concurrency/heap/4/fibers/leftover	37.8
+cpu	concurrency/heap/4/fibers/lines	18.9
+cpu	concurrency/heap/4/fibers/locked	32.0
+cpu	concurrency/heap/4/fibers/onceonly	21.7
+cpu	concurrency/heap/4/fibers/parks	14.1
+cpu	concurrency/heap/4/fibers/passed	10.0
+cpu	concurrency/heap/4/fibers/paths	355.6
+cpu	concurrency/heap/4/fibers/pins	14.2
+cpu	concurrency/heap/4/fibers/pipes	59.3
+cpu	concurrency/heap/4/fibers/raised	41.5
+cpu	concurrency/heap/4/fibers/results	90.8
+cpu	concurrency/heap/4/fibers/skew	20.2
+cpu	concurrency/heap/4/fibers/waits	26.8
+cpu	concurrency/heap/4/fibers/written	82.4
+cpu	concurrency/heap/4/lib/sync-caught	50.7
+cpu	concurrency/knob/workers/fibers/aside	223.7
+cpu	concurrency/knob/workers/fibers/born	79.2
+cpu	concurrency/knob/workers/fibers/interrupts	78.3
+cpu	concurrency/knob/workers/fibers/watched	14.1
+cpu	concurrency/mutants/S2-no-final-check	13.3
+cpu	concurrency/mutants/S3-take-no-cas	20.3
+cpu	concurrency/mutants/V10-park-no-save	134.1
+cpu	concurrency/mutants/V2-stop-early	134.4
+cpu	concurrency/mutants/V3-young-own-part	84.0
+cpu	concurrency/mutants/V4-cas-no-card	98.2
+cpu	concurrency/mutants/V7-los-nolock	253.8
+cpu	concurrency/mutants/V8-parts-not-emptied	107.8
+cpu	concurrency/mutants/V9-stale-roots	95.8
+cpu	concurrency/mutants/alert-ends-wait	83.7
+cpu	concurrency/mutants/any-others	96.5
+cpu	concurrency/mutants/asks-alarm	111.7
+cpu	concurrency/mutants/asks-close	126.8
+cpu	concurrency/mutants/asks-cut	109.9
+cpu	concurrency/mutants/asks-first	94.3
+cpu	concurrency/mutants/asks-landing	112.5
+cpu	concurrency/mutants/asks-look	1297.9
+cpu	concurrency/mutants/asks-mode	97.0
+cpu	concurrency/mutants/asks-rest	130.5
+cpu	concurrency/mutants/asks-root	95.5
+cpu	concurrency/mutants/asks-soon	1263.3
+cpu	concurrency/mutants/asks-state	94.4
+cpu	concurrency/mutants/asks-turns	1319.6
+cpu	concurrency/mutants/blackhole-shade	85.2
+cpu	concurrency/mutants/bound-call	93.2
+cpu	concurrency/mutants/bound-ends	102.5
+cpu	concurrency/mutants/bound-stolen	127.1
+cpu	concurrency/mutants/caf-every-stack	120.1
+cpu	concurrency/mutants/caf-native-frame	104.4
+cpu	concurrency/mutants/caf-running	345.4
+cpu	concurrency/mutants/card-mark	128.9
+cpu	concurrency/mutants/child-alarm	589.2
+cpu	concurrency/mutants/claim-then-poll	94.1
+cpu	concurrency/mutants/code-no-card	93.7
+cpu	concurrency/mutants/code-stays	65.1
+cpu	concurrency/mutants/cut-chain	114.0
+cpu	concurrency/mutants/cut-first	97.8
+cpu	concurrency/mutants/cut-in-line	83.2
+cpu	concurrency/mutants/cut-mask	78.9
+cpu	concurrency/mutants/deadlock-hint	111.3
+cpu	concurrency/mutants/end-alone	123.5
+cpu	concurrency/mutants/end-mask	98.9
+cpu	concurrency/mutants/end-next	86.3
+cpu	concurrency/mutants/end-others	94.0
+cpu	concurrency/mutants/end-user	77.2
+cpu	concurrency/mutants/end-waits	97.4
+cpu	concurrency/mutants/end-waits-for-nobody	104.5
+cpu	concurrency/mutants/errno-look	94.0
+cpu	concurrency/mutants/errno-room	106.1
+cpu	concurrency/mutants/errno-stays	78.8
+cpu	concurrency/mutants/errno-turn	121.6
+cpu	concurrency/mutants/exchange-no-card	85.6
+cpu	concurrency/mutants/fiber-full-local	95.9
+cpu	concurrency/mutants/fiber-full-stacks	90.9
+cpu	concurrency/mutants/fiber-minor-local	96.1
+cpu	concurrency/mutants/fiber-minor-stacks	98.9
+cpu	concurrency/mutants/file-gives	190.1
+cpu	concurrency/mutants/file-late	411.3
+cpu	concurrency/mutants/file-rests	128.0
+cpu	concurrency/mutants/first-held	94.2
+cpu	concurrency/mutants/foreign-apart	336.2
+cpu	concurrency/mutants/foreign-order	97.1
+cpu	concurrency/mutants/foreign-turn	88.0
+cpu	concurrency/mutants/fork-alone	86.3
+cpu	concurrency/mutants/fork-end	123.3
+cpu	concurrency/mutants/fork-first	106.4
+cpu	concurrency/mutants/fork-interrupt	66.6
+cpu	concurrency/mutants/fork-nobody	95.2
+cpu	concurrency/mutants/fork-outside	107.2
+cpu	concurrency/mutants/fork-waiters	98.7
+cpu	concurrency/mutants/fork-waits	96.7
+cpu	concurrency/mutants/gmp-hooks	103.2
+cpu	concurrency/mutants/handles-lock	99.2
+cpu	concurrency/mutants/held-code	98.5
+cpu	concurrency/mutants/idle-rest	10.8
+cpu	concurrency/mutants/image-alarm	82.5
+cpu	concurrency/mutants/image-fiber	94.1
+cpu	concurrency/mutants/image-given	77.4
+cpu	concurrency/mutants/image-others	98.0
+cpu	concurrency/mutants/in-c-gives	136.6
+cpu	concurrency/mutants/in-c-outside	82.7
+cpu	concurrency/mutants/interrupt-elsewhere	346.0
+cpu	concurrency/mutants/interrupt-root	113.6
+cpu	concurrency/mutants/interrupt-seen	89.9
+cpu	concurrency/mutants/interrupt-twice	55.5
+cpu	concurrency/mutants/interrupt-whose	1303.7
+cpu	concurrency/mutants/io-close-bars	69.5
+cpu	concurrency/mutants/io-close-ending	38.1
+cpu	concurrency/mutants/io-close-last	28.5
+cpu	concurrency/mutants/io-event-mark	25.8
+cpu	concurrency/mutants/io-far	40.1
+cpu	concurrency/mutants/io-gone	91.9
+cpu	concurrency/mutants/io-gone-asked	94.6
+cpu	concurrency/mutants/io-helper-memory	28.4
+cpu	concurrency/mutants/io-kept-clear	34.6
+cpu	concurrency/mutants/io-lent	29.6
+cpu	concurrency/mutants/io-look-again	306.3
+cpu	concurrency/mutants/io-outlive	28.7
+cpu	concurrency/mutants/io-ready-room	98.9
+cpu	concurrency/mutants/io-ring-again	116.9
+cpu	concurrency/mutants/io-ring-cancel	25.8
+cpu	concurrency/mutants/io-ring-forget	28.0
+cpu	concurrency/mutants/io-ring-lent	13.6
+cpu	concurrency/mutants/io-ring-place	29.5
+cpu	concurrency/mutants/io-ring-signal	29.1
+cpu	concurrency/mutants/io-ring-turns	24.0
+cpu	concurrency/mutants/io-rung-out	17.8
+cpu	concurrency/mutants/jit-dead-frames	128.2
+cpu	concurrency/mutants/jit-dead-handlers	95.7
+cpu	concurrency/mutants/jit-every-stack	80.8
+cpu	concurrency/mutants/jit-fiber-at	98.1
+cpu	concurrency/mutants/jit-fork-copy	102.7
+cpu	concurrency/mutants/jit-grow-slack	323.0
+cpu	concurrency/mutants/kept-bytes	129.6
+cpu	concurrency/mutants/kept-bytes-called	178.7
+cpu	concurrency/mutants/lazy-again-word	79.0
+cpu	concurrency/mutants/lazy-held	94.5
+cpu	concurrency/mutants/lazy-held-in-line	95.5
+cpu	concurrency/mutants/left-root	106.1
+cpu	concurrency/mutants/lib-actor-refused	245.1
+cpu	concurrency/mutants/lib-condition-taken	31.2
+cpu	concurrency/mutants/lib-event-called	10.6
+cpu	concurrency/mutants/lib-event-order	245.9
+cpu	concurrency/mutants/lib-lock-looks	16.9
+cpu	concurrency/mutants/lib-mutex-handed	245.3
+cpu	concurrency/mutants/lib-mutex-protect	245.2
+cpu	concurrency/mutants/lib-mvar-lock	245.2
+cpu	concurrency/mutants/lib-par-told	247.4
+cpu	concurrency/mutants/lib-scope-first	29.5
+cpu	concurrency/mutants/lib-scope-turn	248.0
+cpu	concurrency/mutants/limit-armed-once	112.0
+cpu	concurrency/mutants/lock-cut	122.9
+cpu	concurrency/mutants/lock-image	95.5
+cpu	concurrency/mutants/lock-owner	95.3
+cpu	concurrency/mutants/lock-read-again	1322.5
+cpu	concurrency/mutants/lock-room	92.7
+cpu	concurrency/mutants/lock-swap	1296.9
+cpu	concurrency/mutants/lock-two	102.1
+cpu	concurrency/mutants/message-number	87.1
+cpu	concurrency/mutants/monitor-looks	2487.7
+cpu	concurrency/mutants/native-alloc-poll	31.4
+cpu	concurrency/mutants/native-alloc-raises	30.4
+cpu	concurrency/mutants/native-behind	102.9
+cpu	concurrency/mutants/native-fork	99.4
+cpu	concurrency/mutants/native-landing-pc	122.0
+cpu	concurrency/mutants/native-poll-again	83.3
+cpu	concurrency/mutants/native-poll-keeps	27.6
+cpu	concurrency/mutants/native-raise-owned	24.9
+cpu	concurrency/mutants/native-raised	94.1
+cpu	concurrency/mutants/native-raw-in-line	94.6
+cpu	concurrency/mutants/native-raw-own	24.2
+cpu	concurrency/mutants/owner-gone	96.5
+cpu	concurrency/mutants/owner-self	94.8
+cpu	concurrency/mutants/park-in-loop	95.0
+cpu	concurrency/mutants/park-permit	88.3
+cpu	concurrency/mutants/park-push-first	10.4
+cpu	concurrency/mutants/park-token	202.8
+cpu	concurrency/mutants/path-read-again	1018.4
+cpu	concurrency/mutants/pause-mask	115.1
+cpu	concurrency/mutants/piece-end	86.5
+cpu	concurrency/mutants/piece-left	126.3
+cpu	concurrency/mutants/pin-cut	96.3
+cpu	concurrency/mutants/pin-early	96.6
+cpu	concurrency/mutants/pin-fork	100.2
+cpu	concurrency/mutants/poller-closed	102.1
+cpu	concurrency/mutants/poller-given	96.5
+cpu	concurrency/mutants/print-alone	106.9
+cpu	concurrency/mutants/print-cut	95.4
+cpu	concurrency/mutants/print-errno	125.7
+cpu	concurrency/mutants/print-masked	102.7
+cpu	concurrency/mutants/ready-another	89.2
+cpu	concurrency/mutants/ready-asked	122.2
+cpu	concurrency/mutants/repl-restarts	264.9
+cpu	concurrency/mutants/repl-session-lock	24.4
+cpu	concurrency/mutants/repl-session-mask	24.5
+cpu	concurrency/mutants/restore-rets	95.5
+cpu	concurrency/mutants/restore-young	146.5
+cpu	concurrency/mutants/results-handback	98.7
+cpu	concurrency/mutants/results-ret	76.9
+cpu	concurrency/mutants/ring-awaited	122.0
+cpu	concurrency/mutants/ring-closed	100.6
+cpu	concurrency/mutants/ring-lazy	93.4
+cpu	concurrency/mutants/room-lock	59.7
+cpu	concurrency/mutants/room-promised	98.1
+cpu	concurrency/mutants/runs-alone	94.1
+cpu	concurrency/mutants/serials-forked	99.3
+cpu	concurrency/mutants/socket-bytes	230.0
+cpu	concurrency/mutants/stop-ack	63.5
+cpu	concurrency/mutants/stop-behalf	72.1
+cpu	concurrency/mutants/stop-loser	75.8
+cpu	concurrency/mutants/stop-retires	61.3
+cpu	concurrency/mutants/stop-return	61.7
+cpu	concurrency/mutants/stop-safepoint	61.3
+cpu	concurrency/mutants/stop-went	77.2
+cpu	concurrency/mutants/stream-asked	105.0
+cpu	concurrency/mutants/stream-buffer	81.3
+cpu	concurrency/mutants/stream-exec	96.8
+cpu	concurrency/mutants/stream-left	94.6
+cpu	concurrency/mutants/stream-queue	97.9
+cpu	concurrency/mutants/stream-reads	94.8
+cpu	concurrency/mutants/stream-shared	99.6
+cpu	concurrency/mutants/stream-shared-question	121.6
+cpu	concurrency/mutants/thunk-asks-again	98.0
+cpu	concurrency/mutants/thunk-dead-owner	102.6
+cpu	concurrency/mutants/thunk-dead-waiters	119.9
+cpu	concurrency/mutants/thunk-first	79.6
+cpu	concurrency/mutants/thunk-raise-code	93.3
+cpu	concurrency/mutants/thunk-reaches	95.1
+cpu	concurrency/mutants/thunk-update-code	97.4
+cpu	concurrency/mutants/thunk-wait-parked	89.4
+cpu	concurrency/mutants/thunk-wait-shade	95.9
+cpu	concurrency/mutants/time-left	83.4
+cpu	concurrency/mutants/touched-given	102.4
+cpu	concurrency/mutants/touched-in-line	89.6
+cpu	concurrency/mutants/touched-new	133.1
+cpu	concurrency/mutants/touched-own	208.7
+cpu	concurrency/mutants/touched-running	93.8
+cpu	concurrency/mutants/turn-callback	98.3
+cpu	concurrency/mutants/turn-kept	2471.6
+cpu	concurrency/mutants/turn-late	255.2
+cpu	concurrency/mutants/turn-late-seen	255.5
+cpu	concurrency/mutants/turn-masked	332.7
+cpu	concurrency/mutants/until-ends	99.3
+cpu	concurrency/mutants/wait-drops	126.1
+cpu	concurrency/mutants/wait-end	93.5
+cpu	concurrency/mutants/wait-in-line	98.6
+cpu	concurrency/mutants/wait-in-line-given	85.4
+cpu	concurrency/mutants/wait-once	102.9
+cpu	concurrency/mutants/wait-own	79.7
+cpu	concurrency/mutants/wait-root	94.4
+cpu	concurrency/mutants/wait-two	119.9
+cpu	concurrency/mutants/watch-again	106.3
+cpu	concurrency/mutants/watch-alert	345.7
+cpu	concurrency/mutants/watch-close	103.3
+cpu	concurrency/mutants/watch-close-own	29.0
+cpu	concurrency/mutants/watch-none	330.4
+cpu	concurrency/mutants/watch-queues	345.1
+cpu	concurrency/mutants/worker-hears	124.9
+cpu	concurrency/mutants/world-its-own	61.0
+cpu	concurrency/mutants/write-rest	124.0
+cpu	concurrency/tsan/io/uring	15.9
+cpu	concurrency/tsan/stop	87.4
+cpu	concurrency/tsan/vms/binary-trees-jit-off	22.9
+cpu	concurrency/tsan/vms/logic-jit-off	227.5
+cpu	concurrency/tsan/vms/logic-verify-low-pause	101.6
+cpu	concurrency/tsan/vms/logic-verify-throughput	111.3
+cpu	concurrency/tsan/vms/zebra-jit-off	25.2
+cpu	concurrency/tsan/workers/fibers/aside	130.5
+cpu	concurrency/tsan/workers/fibers/born	73.8
+cpu	concurrency/tsan/workers/fibers/called	26.2
+cpu	concurrency/tsan/workers/fibers/childalarm	14.5
+cpu	concurrency/tsan/workers/fibers/fifo	28.5
+cpu	concurrency/tsan/workers/fibers/interrupts	21.3
+cpu	concurrency/tsan/workers/fibers/passed	39.1
+cpu	concurrency/tsan/workers/fibers/room	37.3
+cpu	concurrency/tsan/workers/fibers/written	11.7
+cpu	concurrency/tsan/workers/suite/msort-array-fibers	34.9
+cpu	concurrency/tsan/workers/suite/msort-list-fibers	15.8
+cpu	concurrency/workers/2/examples/web	28.8
+cpu	concurrency/workers/2/fibers/aside	367.9
+cpu	concurrency/workers/2/fibers/born	19.4
+cpu	concurrency/workers/2/fibers/called	44.0
+cpu	concurrency/workers/2/fibers/grows	25.4
+cpu	concurrency/workers/2/fibers/interrupts	115.8
+cpu	concurrency/workers/2/fibers/leftover	15.9
+cpu	concurrency/workers/2/fibers/paused	12.2
+cpu	concurrency/workers/2/fibers/watched	14.4
+cpu	concurrency/workers/2/lib/sync-called	12.7
+cpu	concurrency/workers/4/examples/web	34.9
+cpu	concurrency/workers/4/fibers/aside	325.7
+cpu	concurrency/workers/4/fibers/born	49.3
+cpu	concurrency/workers/4/fibers/called	64.9
+cpu	concurrency/workers/4/fibers/childalarm	75.5
+cpu	concurrency/workers/4/fibers/events	11.9
+cpu	concurrency/workers/4/fibers/interrupts	114.8
+cpu	concurrency/workers/4/fibers/leftover	21.8
+cpu	concurrency/workers/4/fibers/masked	11.7
+cpu	concurrency/workers/4/fibers/paused	12.7
+cpu	concurrency/workers/4/fibers/skew	32.1
+cpu	concurrency/workers/4/fibers/watched	17.4
+cpu	concurrency/workers/4/suite/pipeline-fibers	24.9
+cpu	concurrency/workers/8/examples/web	26.8
+cpu	concurrency/workers/8/fibers/aside	82.6
+cpu	concurrency/workers/8/fibers/born	24.9
+cpu	concurrency/workers/8/fibers/called	66.8
+cpu	concurrency/workers/8/fibers/childalarm	74.7
+cpu	concurrency/workers/8/fibers/interrupts	114.3
+cpu	concurrency/workers/8/fibers/skew	16.1
+cpu	concurrency/workers/8/fibers/watched	20.2
+cpu	concurrency/workers/8/suite/msort-array-fibers	15.1
+cpu	concurrency/workers/8/suite/pipeline-fibers	16.7
+cpu	concurrent/actor/actor	21.5
+cpu	concurrent/channel/buffer	26.1
+cpu	concurrent/channel/channel	23.0
+cpu	concurrent/channel/event	49.2
+cpu	concurrent/channel/mailbox	23.2
+cpu	concurrent/examples/echo	29.7
+cpu	concurrent/examples/ring	34.0
+cpu	concurrent/examples/soonest	17.2
+cpu	concurrent/examples/stop/web	23.1
+cpu	concurrent/examples/web	138.2
+cpu	concurrent/lock/lock	20.6
+cpu	concurrent/polyml/thread	26.9
+cpu	concurrent/scope/scope	45.4
+cpu	concurrent/stm/stm	44.0
+cpu	concurrent/sync/caught	54.9
+cpu	concurrent/sync/condition	39.0
+cpu	concurrent/sync/mutex	29.0
+cpu	concurrent/sync/mvar	16.6
+cpu	concurrent/task/promise	20.1
+cpu	concurrent/task/task	24.0
 cpu	cross/basis-all	28.8
 cpu	cross/basis-array2	14.9
 cpu	cross/basis-arrayslice	12.6
@@ -2750,6 +3208,20 @@ cpu	cross/runedoc-stack	226.8
 cpu	cross/ty.exhaustive_constructors-1000	42.8
 cpu	cross/virtual-libraries	25.8
 cpu	cross/virtual-table	79.2
+cpu	docs/figures	243.5
+cpu	ends/rlisp	191.8
+cpu	ends/rprolog	52.6
+cpu	ends/rscheme	71.5
+cpu	equality/register	87.2
+cpu	equality/stack	17.6
+cpu	exe-aarch64/@bootstrap	590.3
+cpu	exe-aarch64/@front-ends	63.7
+cpu	exe-aarch64/aot.bits64	14.4
+cpu	exe-aarch64/aot.deadslots	233.5
+cpu	exe-aarch64/aot.fillregs	12.5
+cpu	exe-aarch64/aot.interrupt	10.6
+cpu	exe-aarch64/aot.rawslots	28.5
+cpu	exe-aarch64/fibers.full	10.4
 cpu	ffi/generator/hosts/mlkit	163.6
 cpu	ffi/generator/hosts/mlton	66.7
 cpu	ffi/generator/hosts/smlnj-dev	46.5
@@ -2771,7 +3243,87 @@ cpu	ffi/shims/hosts/polyml	10.0
 cpu	ffi/shims/hosts/smlnj-dev	45.4
 cpu	ffi/shims/hosts/smlnj-legacy	15.1
 cpu	ffi/shims/hosts/smlnj32	16.4
+cpu	fibers/on/aarch64	543.5
+cpu	fibers/on/aarch64-native/abandoned	35.0
+cpu	fibers/on/aarch64-native/alone	14.3
+cpu	fibers/on/aarch64-native/asks	21.9
+cpu	fibers/on/aarch64-native/basic	20.3
+cpu	fibers/on/aarch64-native/behind	42.8
+cpu	fibers/on/aarch64-native/behind_end	24.0
+cpu	fibers/on/aarch64-native/both	60.6
+cpu	fibers/on/aarch64-native/bound	29.6
+cpu	fibers/on/aarch64-native/cafs	43.0
+cpu	fibers/on/aarch64-native/callbacks	23.4
+cpu	fibers/on/aarch64-native/caught	76.7
+cpu	fibers/on/aarch64-native/cells	31.5
+cpu	fibers/on/aarch64-native/channel	27.1
+cpu	fibers/on/aarch64-native/child	14.9
+cpu	fibers/on/aarch64-native/children	25.6
+cpu	fibers/on/aarch64-native/cutfiles	15.9
+cpu	fibers/on/aarch64-native/cuts	26.0
+cpu	fibers/on/aarch64-native/cycle	47.1
+cpu	fibers/on/aarch64-native/dead	37.3
+cpu	fibers/on/aarch64-native/deep	32.4
+cpu	fibers/on/aarch64-native/early	12.1
+cpu	fibers/on/aarch64-native/endcut	46.5
+cpu	fibers/on/aarch64-native/endings	29.0
+cpu	fibers/on/aarch64-native/errnos	35.6
+cpu	fibers/on/aarch64-native/exitcut	17.0
+cpu	fibers/on/aarch64-native/forks	56.0
+cpu	fibers/on/aarch64-native/graph	61.4
+cpu	fibers/on/aarch64-native/handed	43.3
+cpu	fibers/on/aarch64-native/held	26.0
+cpu	fibers/on/aarch64-native/inside	14.8
+cpu	fibers/on/aarch64-native/interrupts	361.8
+cpu	fibers/on/aarch64-native/lazy	28.8
+cpu	fibers/on/aarch64-native/lazyagain	35.4
+cpu	fibers/on/aarch64-native/lazygraph	59.6
+cpu	fibers/on/aarch64-native/lazyrings	33.6
+cpu	fibers/on/aarch64-native/leavings	47.8
+cpu	fibers/on/aarch64-native/lines	72.6
+cpu	fibers/on/aarch64-native/locks	33.1
+cpu	fibers/on/aarch64-native/longer	17.5
+cpu	fibers/on/aarch64-native/naps	40.5
+cpu	fibers/on/aarch64-native/numbers	78.4
+cpu	fibers/on/aarch64-native/parked	27.0
+cpu	fibers/on/aarch64-native/pins	22.0
+cpu	fibers/on/aarch64-native/pipes	35.9
+cpu	fibers/on/aarch64-native/polls	29.5
+cpu	fibers/on/aarch64-native/ready	17.4
+cpu	fibers/on/aarch64-native/receives	29.2
+cpu	fibers/on/aarch64-native/results	36.5
+cpu	fibers/on/aarch64-native/rings	35.0
+cpu	fibers/on/aarch64-native/rounding	16.7
+cpu	fibers/on/aarch64-native/selectors	29.8
+cpu	fibers/on/aarch64-native/shared	23.9
+cpu	fibers/on/aarch64-native/shows	53.3
+cpu	fibers/on/aarch64-native/sleeps	17.1
+cpu	fibers/on/aarch64-native/sockets	40.9
+cpu	fibers/on/aarch64-native/spins	55.8
+cpu	fibers/on/aarch64-native/stacks	32.1
+cpu	fibers/on/aarch64-native/streams	36.5
+cpu	fibers/on/aarch64-native/suite/bank-fibers	73.6
+cpu	fibers/on/aarch64-native/suite/counter-fibers	18.2
+cpu	fibers/on/aarch64-native/suite/election-fibers	16.9
+cpu	fibers/on/aarch64-native/suite/fib-fibers	18.9
+cpu	fibers/on/aarch64-native/suite/hashtable-fibers	22.3
+cpu	fibers/on/aarch64-native/suite/mapreduce-fibers	38.2
+cpu	fibers/on/aarch64-native/suite/msort-array-fibers	74.8
+cpu	fibers/on/aarch64-native/suite/msort-list-fibers	189.4
+cpu	fibers/on/aarch64-native/suite/nqueens-fibers	17.4
+cpu	fibers/on/aarch64-native/suite/pipeline-fibers	100.0
+cpu	fibers/on/aarch64-native/suite/prodcons-fibers	30.0
+cpu	fibers/on/aarch64-native/suite/ring-fibers	37.0
+cpu	fibers/on/aarch64-native/suite/server-fibers	20.8
+cpu	fibers/on/aarch64-native/suite/sieve-fibers	38.3
+cpu	fibers/on/aarch64-native/thunkdead	38.2
+cpu	fibers/on/aarch64-native/thunkorder	34.2
+cpu	fibers/on/aarch64-native/thunks	33.9
+cpu	fibers/on/aarch64-native/waits	32.6
 cpu	functors/@generated	170.5
+cpu	functors/@generated	172.3
+cpu	functors/@generated-short	38.4
+cpu	functors/@regressions	26.2
 cpu	hs-corpus-run/jhc/5_known_bugs/Segfault1.hs	52.7
 cpu	hs-corpus-run/nhcnofib/UNUSED/nfib_overloaded	11.1
 cpu	hs-corpus-run/nhcnofib/imaginary/exp3_8	10.9
@@ -2874,6 +3426,16 @@ cpu	hs-lazy-ports/x2n1-lazy	69.3
 cpu	hs-rhc-corpus/provenance-conformance98	13.9
 cpu	hs-rhc-corpus/provenance-nhc98-nofib	37.6
 cpu	hs-rhc-corpus/provenance-nofib-2019	76.7
+cpu	hs-standing/@faults	240.2
+cpu	hs-standing/manifest/1-of-8	270.3
+cpu	hs-standing/manifest/2-of-8	312.6
+cpu	hs-standing/manifest/3-of-8	277.1
+cpu	hs-standing/manifest/4-of-8	271.8
+cpu	hs-standing/manifest/5-of-8	267.9
+cpu	hs-standing/manifest/6-of-8	322.4
+cpu	hs-standing/manifest/7-of-8	389.9
+cpu	hs-standing/manifest/8-of-8	278.3
+cpu	hs-standing/manifest/@faults	88.4
 cpu	hs/core/vm-rest/prims-float	20.6
 cpu	hs/core/vm45/knot	21.7
 cpu	hs/core/vm45/nest	127.2
@@ -3224,6 +3786,7 @@ cpu	lang/stress-stack/rt.deeprec_closure	16.9
 cpu	lang/stress-stack/rt.deeprec_stack	16.9
 cpu	lang/stress-stack/rt.gc_stress	12.7
 cpu	lang/stress-stack/rt.limit_heap	10.9
+cpu	layers/static	131.7
 cpu	levels/array_sieve	11.8
 cpu	levels/basis.array_ops	12.9
 cpu	levels/basis.binio_bytes	24.9
@@ -3527,6 +4090,14 @@ cpu	lib/sqlite/@bomb-bound	50.3
 cpu	lib/sqlite/rtree	63.4
 cpu	lib/svg/diff_oracles	21.9
 cpu	lib/xslt/@stream-bound	65.0
+cpu	lsp-oracle/walk/cancelled-datatype	167.7
+cpu	lsp-oracle/walk/cold	103.6
+cpu	lsp-oracle/walk/leaf-add	141.1
+cpu	lsp-oracle/walk/leaf-type	121.4
+cpu	lsp-oracle/walk/mid-body	140.0
+cpu	lsp-oracle/walk/mid-comment-start	181.0
+cpu	lsp-oracle/walk/mid-datatype	247.9
+cpu	lsp-oracle/walk/mid-syntax	165.4
 cpu	make/test-lsp-oracle-focus	899.4
 cpu	make/test-lsp-oracle-store	900.3
 cpu	make/test-lsp-scale-oracle	1156.7
@@ -4540,6 +5111,8 @@ cpu	scm/unit/store/r6rs-challenger-regressions	149.4
 cpu	scm/unit/store/r6rs-whole-vs-separate	229.3
 cpu	scm/unit/store/r7rs-whole-vs-separate	71.6
 cpu	scm/unit/store/store-lifecycle	43.0
+cpu	tags/register	14.0
+cpu	tags/stack	16.0
 cpu	units-stack/basis.binio_bytes	11.0
 cpu	units-stack/basis.charvector_long	10.8
 cpu	units-stack/basis.inet6sock	12.3
@@ -4674,6 +5247,15 @@ cpu	units/ty.exhaustive_constructors-535	13.7
 cpu	units/ty.exhaustive_tuples-1000	11.7
 cpu	units/ty.overload.literal_cached_limits	14.2
 cpu	units/ty.overload.string_wide	11.7
+cpu	vm-state/copies-long/binary-trees-jit-off	15.4
+cpu	vm-state/copies-long/logic-jit-all	14.0
+cpu	vm-state/copies-long/logic-verify-low-pause	236.9
+cpu	vm-state/copies-long/logic-verify-throughput	230.6
+cpu	vm-state/copies-long/zebra-jit-off	35.2
+cpu	vm-state/copies-long/zebra-verify-low-pause	25.4
+cpu	vm-state/copies/logic-jit-off	12.1
+cpu	vm-state/copies/logic-verify-low-pause	27.0
+cpu	vm-state/copies/logic-verify-throughput	24.8
 # fault PATH CPU IDS: a test of check that failed in the catalogued faults IDS
 fault	basis/rune-native/mono.int32	0.4	G09
 fault	bootstrap/stack	57.7	T03

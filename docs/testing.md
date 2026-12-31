@@ -399,7 +399,7 @@ job, as a job's history is not; and the canaries are in all.
 `bin/rune-test shards [FILTER] [--count N]` prints the shards of a
 selection, 8 by default, each one's tests and predicted CPU, and a line
 `FAIL` for a test not in exactly one and for a shard more than 10 % over
-the mean; `runner/shards` (tag `check`) holds the level campaign's 8 to
+the mean; `runner/shards` (tag `check`) holds the level campaign's 12 to
 that.
 
 ### Tiers, profiles and what changed
@@ -800,12 +800,12 @@ and keeps its events and summary for 14 days.
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
 | `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability native-runtime-aarch64 GMP=auto` (the VMs of other machines, and what AArch64's native executables are linked with, without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
-| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
+| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/12`, without the hosts, the VMs of other machines under qemu | 12 | about an hour each, by the CPU that the campaign took in eight on 2026-12-29 |
 | `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
-| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime with its protocol models, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
+| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime with its protocol models, native code) in five, `tools` (rscheme, rprolog and the servers), `rest` | 10 | 23-51 min, `lang` about an hour |
 | `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host that must build Rune, MLton and Poly/ML: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 2 | MLton 35 min, Poly/ML 12 |
 | `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with both hosts and the release from one cache (`make hosts HOSTS="rune mlton polyml"`) and their four builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLton's time | 1 | 30 min with six hosts |
 | `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
@@ -863,8 +863,8 @@ reason names, a library suite's `.out` say: the run's directory is too
 big to keep whole.
 
 The shards of `check.yml` are `--shard` of one selection (*Levels*): each
-job computes the same eight from `tests/runner/levels.tsv`, so a change of
-the file moves tests between shards, and `runner/shards` holds the eight
+job computes the same twelve from `tests/runner/levels.tsv`, so a change of
+the file moves tests between shards, and `runner/shards` holds the twelve
 within 10 % of each other by its prediction. The groups of `nightly.yml`
 are its matrix: each the tests of its components (`--component`) and of
 none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
