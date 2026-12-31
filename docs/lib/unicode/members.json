@@ -914,7 +914,7 @@
      "kind": "val",
      "name": "toTitleString",
      "spec": "val toTitleString : string -> string",
-     "doc": "`toTitleString s` is the word-boundary titlecasing of the UTF-8 string\n`s`.\n\n**Example** `toTitleString \"hello world\" = \"Hello World\" andalso toTitleString \"don't\" = \"Don't\"`\n\n",
+     "doc": "`toTitleString s` is the titlecase mapping of the UTF-8 string `s`, word\nby word.\n\nIn each word of `WordBreak` the first cased character becomes titlecase\nand those after it lowercase, so that `\"A1B\"`, one word, gives `\"A1b\"`.\n\n**Example** `toTitleString \"hello world\" = \"Hello World\" andalso toTitleString \"don't\" = \"Don't\"`\n\n",
      "page": "sig/UNICODE_CASE_FOLD.md#val-totitlestring"
     },
     {
@@ -942,7 +942,7 @@
      "kind": "val",
      "name": "toTitleCodes",
      "spec": "val toTitleCodes : int vector -> int vector",
-     "doc": "`toTitleCodes cs` is the word-boundary titlecasing of the scalar vector `cs`.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `toTitleCodes (Vector.fromList [0x1C6, 0x41]) = Vector.fromList [0x1C5, 0x61]`\n\n",
+     "doc": "`toTitleCodes cs` is the titlecase mapping of the scalar vector `cs`, word\nby word as `toTitleString` makes it.\n\n**Raises** `Chr` if an element of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `toTitleCodes (Vector.fromList [0x1C6, 0x41]) = Vector.fromList [0x1C5, 0x61]`\n\n",
      "page": "sig/UNICODE_CASE_FOLD.md#val-totitlecodes"
     },
     {
