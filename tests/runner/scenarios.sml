@@ -282,6 +282,16 @@ struct
            ("narrow/scope/library.build", "exports (structure Own)\n../../boundary/own.sml"),
            ("narrow/narrow.build", "libraries scope id int end\nwide.sml"),
            ("narrow/wide.sml", "val s : string = id \"no int\""),
+           (* a library that passes on what it has of another, under the same
+              names and with more *)
+           ("pass/rune.workspace", "roots . end"),
+           ("pass/dep/library.build", "exports (structure Foo, signature FOO, functor Mk)\nannotate \"demand\" in foo.sml end"),
+           ("pass/dep/foo.sml", "signature FOO = sig val answer : int end\nstructure Foo = struct val answer = 40 end\nfunctor Mk (X : FOO) = struct val made = X.answer end"),
+           ("pass/more/library.build", "requires dep end\nexports (structure Foo, signature FOO, functor Mk)\nannotate \"demand\" in more.sml end"),
+           ("pass/more/more.sml", "structure Foo = struct open Foo val more = 1 end\nsignature FOO = sig include FOO val more : int end\n"
+                                  ^ "functor Mk (X : FOO) = struct structure Y = Mk (X) val made = Y.made + X.more + 1 end"),
+           ("pass/app.build", "libraries more end\napp.sml"),
+           ("pass/app.sml", "structure M = Mk (Foo)\nval () = print (Int.toString M.made ^ \"\\n\")"),
            ("prim.sml", "val ok = _prim \"rt_version\" : unit -> string"),
            ("prim.build", "prim.sml main.sml"),
            ("prim-allowed.build", "annotate \"allowPrim\" in prim.sml end a.sml b.sml main.sml"),
@@ -694,6 +704,7 @@ struct
           build "warm"
         end
     | "library-narrowed" => buildRefused c "narrow/narrow" "type mismatch between int and string"
+    | "library-passes-on" => builds c which "pass/app" [] "42\n"
     | "prim" => buildRefused c which "_prim"
     | "prim-allowed" => builds c which "prim-allowed" [] "42\n"
     | "address" => buildRefused c which "takes a raw address"
@@ -1080,7 +1091,7 @@ struct
     | "self" => buildRefused c "self" "uses itself"
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
-                    "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed",
+                    "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",

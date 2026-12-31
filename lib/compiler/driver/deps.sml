@@ -78,7 +78,12 @@ struct
     let
       val uses : StringSet.set ref = ref StringSet.empty
       val mentioned : StringSet.set ref = ref StringSet.empty
-      fun use (k, n) = uses := StringSet.add (!uses, key (k, n))
+      (* a signature or a functor is in no scope: one the file has declared
+         by then is its own *)
+      val declared : StringSet.set ref = ref StringSet.empty
+      fun use (k, n) =
+        let val name = key (k, n)
+        in if (k = Sig orelse k = Fun) andalso StringSet.member (!declared, name) then () else uses := StringSet.add (!uses, name) end
       fun longStr (sc : scope, (p, n) : longid) =
         case p of
           s :: _ => if StringSet.member (#strs sc, s) then () else use (Str, s)
@@ -236,7 +241,6 @@ struct
       (* the top level: what the file declares, and where it breaks the
          rules *)
       val declares : name list ref = ref []
-      val declared : StringSet.set ref = ref StringSet.empty
       val breaks : (span * string) list ref = ref []
       val values : string list ref = ref []
       val hides = ref false
@@ -256,8 +260,8 @@ struct
       fun top (sc, d, exported) =
         case d of
           DStructure (bs, _, _) => (if exported then List.app (fn (b : strbind) => declare (Str, #name b)) bs else (); dec (sc, d))
-        | DSignature (bs, _, _) => (if exported then List.app (fn (b : sigbind) => declare (Sig, #name b)) bs else (); dec (sc, d))
-        | DFunctor (bs, _, _) => (if exported then List.app (fn (b : funbind) => declare (Fun, #name b)) bs else (); dec (sc, d))
+        | DSignature (bs, _, _) => dec (sc, d) before (if exported then List.app (fn (b : sigbind) => declare (Sig, #name b)) bs else ())
+        | DFunctor (bs, _, _) => dec (sc, d) before (if exported then List.app (fn (b : funbind) => declare (Fun, #name b)) bs else ())
         | DType (bs, _, _) => (if exported then List.app (fn (b : typbind) => declare (Tycon, #name b)) bs else (); dec (sc, d))
         | DOverload _ => dec (sc, d)
         | DLocal (a, b, _, _) => afterLocal (sc, List.foldl (fn (d, sc) => top (sc, d, exported)) (decs (sc, a)) b, b)

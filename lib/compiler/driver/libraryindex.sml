@@ -584,9 +584,11 @@ struct
           (fn ((p, anns, f : Deps.file), (acc, earlier)) =>
              let
                val provides = List.map #2 (#declares f)
-               val requires = sorted (List.filter (fn n => StringMap.member (providers, n) andalso
-                                                           not (List.exists (fn m => m = n) provides))
-                                                  (List.map #2 (#uses f)))
+               fun own n = List.exists (fn m => m = n) provides
+               (* and a name it declares, where it needs what another library
+                  gave it before: structure A = struct open A ... end *)
+               val requires = sorted (List.filter (fn n => StringMap.member (providers, n) andalso not (own n)) (List.map #2 (#uses f))
+                                      @ List.filter (fn n => own n andalso StringMap.member (provided, n)) (List.map #2 (#free f)))
                val () = List.app (fn n => if StringMap.member (earlier, n) then ()
                                           else raise Usage (file ^ ": " ^ p ^ " uses " ^ n ^
                                                                     ", which only a file after it provides"))
