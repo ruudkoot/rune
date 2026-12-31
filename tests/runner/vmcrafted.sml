@@ -107,6 +107,8 @@ struct
           coded (BytecodeFixture.opcode (defs, "TUPLE") ^ u 0 ^ u 0 ^ "\000", u 1 ^ u 1 ^ "\006" ^ u 0 ^ u 0))]
       @ [("blocks", "bad representations section", file (u 1 ^ u 1 ^ "\000" ^ u 10000000)),
          ("loops", "bad representations section", file (u 1 ^ u 1 ^ "\000" ^ u 0 ^ u 10000000))]
+      @ [("representation", "bad representations section", file (u 1 ^ u 1 ^ "\200" ^ u 0 ^ u 0)),
+         ("block", "bad representations section", file (u 1 ^ u 1 ^ "\000" ^ u 1 ^ u 0 ^ u 1 ^ u 7 ^ u 0))]
     end
 
   fun refused {vm, defs, listings, files, directory} =
@@ -245,7 +247,17 @@ struct
          ("null", value (array, 0, pointer, 18446744073709551615)), ("beyond", value (array, 0, pointer, 1073741824))]
         (* a length whose bytes 32 bits do not hold *)
         @ [("length", length (array, 536870912))]
+        (* objects that their kind, their length or what their code relies on makes none *)
+        @ [("length-more", length (array, 6)), ("length-less", length (array, 4)),
+           ("ref-none", patched (String.substring (data, 0, #at reference + 7) ^ String.extract (data, #at reference + 16, NONE),
+                                 [(#at reference + 3, BytecodeFixture.u32 0)])),
+           ("kind-none", kind (string, 0)), ("kind-gone", kind (string, 9)), ("kind-over", kind (string, 16)), ("tag", value (array, 0, 77, 1)),
+           ("function", value (closure, 0, immediate, 2000000001)), ("function-none", value (closure, 0, pointer, points)),
+           ("exception", value (exn', 0, pointer, points)), ("constructor", value (con, 0, immediate, 1))]
       val () = List.app (refusedImage at) changed
+      (* and cut short: before its heap, in it and after *)
+      val cuts = [20, 60, #at array, #at array + 9, ends, ends + 3, (ends + size data) div 2, size data - 9, size data - 1]
+      val () = List.app (fn n => refusedImage at ("cut" ^ Int.toString n, String.substring (data, 0, n))) cuts
     in say ("PASS " ^ vm ^ " refuses its images\n") end
 
 end

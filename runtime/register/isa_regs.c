@@ -396,6 +396,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (!apply_sound(p, fi)) REFUSE("a function that %s cannot be", fn->name);
         if (!fn->has_meta) continue;
         if (fn->arity > fn->nlocals) REFUSE("%s has %u parameters and %u registers", fn->name, fn->arity, fn->nlocals);
+        for (uint32_t k = 0; k < fn->nlocals; k++) if (fn->reps[k] >= REP__COUNT) REFUSE("bad representations section");
+        for (uint32_t b = 0; b < fn->nblocks; b++)
+            for (uint32_t k = 0; k < fn->blocks[b].nparams; k++)
+                if (fn->blocks[b].params[k] >= fn->nlocals) REFUSE("bad representations section");
         for (uint32_t b = 0; b < fn->nblocks; b++)
             if (fn->blocks[b].pc < fn->code_offset || fn->blocks[b].pc >= fn->code_end || !starts[fn->blocks[b].pc - base]) {
                 free(starts); snprintf(err, errlen, "a block of %s begins at %u, which is no instruction of it", fn->name, fn->blocks[b].pc); return NULL;

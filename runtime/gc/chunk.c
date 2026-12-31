@@ -508,6 +508,42 @@ static void relocate_value(Reloc *r, Value *v) {
     if (val_is_ptr(*v)) *v = mk_ptr(relocate_obj(r, val_ptr(*v)));
 }
 
+static int points_to(Value v, int kind) { return val_is_ptr(v) && obj_kind(val_ptr(v)) == kind; }
+/* Whether an object, its fields placed, is one that the code of every
+   engine may take it for by its kind alone: a closure's and a suspension's
+   first field a function of the program; what a partial application holds
+   and what it still wants as many as its closure's parameters, which are no
+   more than its function's locals; an exception's constructor and that
+   one's name what they are said to be, and no indirection to another. What
+   type a field is otherwise is the program's affair, as the operands of its
+   instructions are (docs/bytecode.md, What is trusted). */
+static int object_sound(const VM *vm, const Obj *o) {
+    const Program *p = &vm->prog;
+    const Value *f = obj_fields_c(o);
+    switch (obj_kind(o)) {
+    case K_CLOSURE: {
+        if (!val_is_imm(f[0])) return 0;
+        int64_t w = val_imm(f[0]);
+        if (w >= 0) return w < (int64_t)p->nfuncs && obj_contag(o) <= 1;
+        if (w == -1) {   /* a partial application, in both instruction sets */
+            if (obj_len(o) < 3 || obj_contag(o) < 1 || !points_to(f[1], K_CLOSURE)) return 0;
+            const Obj *c = val_ptr(f[1]);
+            const Value of = obj_fields_c(c)[0];
+            return val_is_imm(of) && val_imm(of) != -1
+                   && (uint64_t)obj_contag(o) + obj_len(o) - 2 == (obj_contag(c) ? obj_contag(c) : 1u);
+        }
+        int64_t fi = CLOSURE_NARY(w);
+        return fi < (int64_t)p->nfuncs && obj_contag(o) >= 2 && obj_contag(o) <= p->funcs[fi].nlocals;
+    }
+    case K_THUNK:
+        return !thunk_unevaluated(obj_contag(o)) || (val_is_imm(f[0]) && val_imm(f[0]) >= 0 && val_imm(f[0]) < (int64_t)p->nfuncs);
+    case K_IND: return !points_to(f[0], K_IND);
+    case K_EXN: return points_to(f[0], K_EXNCON);
+    case K_EXNCON: return points_to(f[0], K_STRING);
+    default: return 1;
+    }
+}
+
 /* the fields of one object, which must be one */
 static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (room < OBJ_HEADER_SIZE || obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) return 0;
@@ -516,6 +552,7 @@ static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
         for (uint64_t i = 0, n = obj_length(o); i < n; i++) relocate_value(r, &f[i]);
+        return r->vm->gc.reloc_ok && object_sound(r->vm, o);
     }
     return 1;
 }

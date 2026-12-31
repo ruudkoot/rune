@@ -237,7 +237,7 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
             if (!fn->reps) return fail(err, errlen, "out of memory");
             memcpy(fn->reps, data + r->pos, nregs);
             r->pos += nregs;
-            for (uint32_t k = 0; k < nregs; k++) if (fn->reps[k] >= REP__COUNT) return fail(err, errlen, "bad representations section");
+            /* (what they may be is the check's: validate_program_from) */
             fn->nblocks = rd_u32(r);
             if (r->error || fn->nblocks > 10000000 || !counted(r, fn->nblocks, 8)) return fail(err, errlen, "bad representations section");
             fn->blocks = calloc(fn->nblocks ? fn->nblocks : 1, sizeof(MetaBlock));
@@ -248,10 +248,7 @@ static int read_code_and_tables(Reader *r, Program *p, const uint8_t *data, char
                 if (r->error || fn->blocks[b].nparams > nregs || !counted(r, fn->blocks[b].nparams, 4)) return fail(err, errlen, "bad representations section");
                 fn->blocks[b].params = calloc(fn->blocks[b].nparams ? fn->blocks[b].nparams : 1, sizeof(uint32_t));
                 if (!fn->blocks[b].params) return fail(err, errlen, "out of memory");
-                for (uint32_t k = 0; k < fn->blocks[b].nparams; k++) {
-                    fn->blocks[b].params[k] = rd_u32(r);
-                    if (fn->blocks[b].params[k] >= nregs) return fail(err, errlen, "bad representations section");
-                }
+                for (uint32_t k = 0; k < fn->blocks[b].nparams; k++) fn->blocks[b].params[k] = rd_u32(r);
             }
             fn->nloops = rd_u32(r);
             if (r->error || fn->nloops > 10000000 || !counted(r, fn->nloops, 4)) return fail(err, errlen, "bad representations section");
