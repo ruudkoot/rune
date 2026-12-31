@@ -1010,8 +1010,9 @@ static char *read_link_text(const char *path) {
     union { ReparseData data; char bytes[MAXIMUM_REPARSE_DATA_BUFFER_SIZE]; } buffer;   /* 16 KB */
     DWORD got = 0;
     BOOL ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, &buffer, sizeof buffer, &got, NULL);
+    DWORD e = GetLastError();
     CloseHandle(h);
-    if (!ok) { errno = GetLastError() == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(GetLastError()); return NULL; }
+    if (!ok) { errno = e == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(e); return NULL; }
     const ReparseData *r = &buffer.data;
     const UCHAR *names;
     if (r->tag == IO_REPARSE_TAG_SYMLINK) names = r->rest + sizeof(ULONG);
@@ -1019,6 +1020,9 @@ static char *read_link_text(const char *path) {
     else { errno = EINVAL; return NULL; }
     USHORT offset = r->print_length ? r->print_offset : r->substitute_offset;
     USHORT length = r->print_length ? r->print_length : r->substitute_length;
+    /* what a volume or a server of someone else's says of its own data */
+    size_t before = (size_t)(names - (const UCHAR *)buffer.bytes) + offset;
+    if (before + length > got) { errno = EIO; return NULL; }
     const WCHAR *w = (const WCHAR *)(names + offset);
     size_t n = length / sizeof(WCHAR);
     if (n >= 4 && wcsncmp(w, L"\\??\\", 4) == 0) {
