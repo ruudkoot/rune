@@ -291,12 +291,12 @@ struct
 
       (* the variables of a type, by node *)
       val tvMemo : int list StampTable.table = StampTable.table 1024
+      fun union (a, b) = List.foldl (fn (x, acc) => if member (x, acc) then acc else x :: acc) b a
       fun tyvars (t : S.ty) : int list =
         case StampTable.find (tvMemo, S.id t) of
           SOME l => l
         | NONE =>
             let
-              fun union (a, b) = List.foldl (fn (x, acc) => if member (x, acc) then acc else x :: acc) b a
               val l = case S.node t of
                         S.Var {tv, ...} => [tv]
                       | S.Con {args, ...} => List.foldl (fn (a, acc) => union (tyvars a, acc)) [] args
@@ -321,7 +321,7 @@ struct
                | S.Flex {tv, generic, fields, ...} =>
                    ((if generic andalso not (member (tv, !acc)) then acc := tv :: !acc else ()); List.app (go o #2) fields))
         in go t; !acc end
-      (* the type names a type mentions *)
+      (* the type names a type mentions, each once *)
       val namesMemo : int list StampTable.table = StampTable.table 256
       fun names (t : S.ty) : int list =
         case StampTable.find (namesMemo, S.id t) of
@@ -330,10 +330,10 @@ struct
             let
               val l = case S.node t of
                         S.Var _ => []
-                      | S.Con {stamp, args, ...} => stamp :: List.concat (List.map names args)
-                      | S.Record fs => List.concat (List.map (names o #2) fs)
-                      | S.Arrow (a, b) => names a @ names b
-                      | S.Flex {fields, ...} => List.concat (List.map (names o #2) fields)
+                      | S.Con {stamp, args, ...} => List.foldl (fn (a, acc) => union (names a, acc)) [stamp] args
+                      | S.Record fs => List.foldl (fn ((_, a), acc) => union (names a, acc)) [] fs
+                      | S.Arrow (a, b) => union (names a, names b)
+                      | S.Flex {fields, ...} => List.foldl (fn ((_, a), acc) => union (names a, acc)) [] fields
             in StampTable.insert (namesMemo, S.id t, l); l end
 
       (* 4.9: whether a type name admits equality -- AstLint's own answer
