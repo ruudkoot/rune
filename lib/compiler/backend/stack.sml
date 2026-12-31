@@ -138,22 +138,27 @@ struct
       (* tree x: x is computed where its one use pushes its operands *)
       val tree : bool array = Array.array (nv, false)
       fun isTree x = Array.sub (tree, x)
+      (* pending: the definitions not yet used, which could stay on the
+         stack, latest first; and which those are, by the number of the list
+         each was put in, a new one where the last was given up *)
+      val pendingIn : int array = Array.array (nv, 0)
+      val list = ref 1
+      fun none () = (list := !list + 1; [])
       val () =
         Vector.app
           (fn ({instrs, transfer, ...} : L.block) =>
              let
-               (* pending: the definitions not yet used, which could stay on
-                  the stack, latest first *)
                fun operands (vs, pending) =
                  let
                    fun go ([], pending) = pending
                      | go (v :: rest, pending) =
-                         if isRemat v orelse not (List.exists (fn p => p = v) pending) then
+                         if Array.sub (pendingIn, v) <> !list then
                            go (rest, pending)       (* pushed where it is used *)
                          else
                            case pending of
-                             p :: more => if p = v then (Array.update (tree, v, true); go (rest, more)) else []
-                           | [] => []
+                             p :: more => if p = v then (Array.update (tree, v, true); Array.update (pendingIn, v, 0); go (rest, more))
+                                          else none ()
+                           | [] => none ()
                  in go (List.rev vs, pending) end
                fun step (i, pending) =
                  case i of
@@ -161,10 +166,10 @@ struct
                      if isRemat x then pending
                      else
                        let val pending = operands (L.uses oper, pending)
-                       in if pushes oper andalso usesOf x = 1 then x :: pending else [] end
+                       in if pushes oper andalso usesOf x = 1 then (Array.update (pendingIn, x, !list); x :: pending) else none () end
                  | L.At _ => pending
-                 | _ => []
-               val pending = List.foldl step [] instrs
+                 | _ => none ()
+               val pending = List.foldl step (none ()) instrs
              in
                ignore (operands (L.transferUses transfer, pending))
              end)
@@ -181,7 +186,6 @@ struct
       fun seen x = Array.update (last, x, !pos)
       fun needsLocal x = not (isTree x) andalso not (isRemat x)
       val () = List.app (fn x => (born x; seen x)) (#params f)
-      fun isParam x = List.exists (fn p => p = x) (#params f)
       val () =
         Vector.app (fn ({params, instrs, transfer, ...} : L.block) =>
                       (pos := !pos + 1;
@@ -200,49 +204,69 @@ struct
           val buckets : int list array = Array.array (!pos + 1, [])
           val () =
             Array.appi (fn (x, s) =>
-                          if s < 0 orelse isParam x orelse not (needsLocal x) then ()
+                          if s < 0 orelse Array.sub (slots, x) >= 0 orelse not (needsLocal x) then ()
                           else Array.update (buckets, s, x :: Array.sub (buckets, s)))
                        first
           val byStart = Array.foldr (fn (xs, acc) => List.revAppend (xs, acc)) [] buckets
-          fun insert (k, []) = [k]
-            | insert (k, k' :: rest) = if k < k' then k :: k' :: rest else k' :: insert (k, rest)
-          (* free: the locals no live variable holds, the lowest first;
-             active: (last use, local) of the live ones. A local may be given
-             to what the instruction that last reads it makes. *)
+          (* The locals in use, by the place each is last read at, all up to
+             `freed` given back; and the free ones, given again the lowest
+             first. Neither is walked, as in Regs. A local may be given to
+             what the instruction that last reads it makes. *)
+          val ends : int list array = Array.array (!pos + 1, [])
+          val freed = ref 0
+          val free = ref IntSet.empty
+          fun give k = free := IntSet.add (!free, k)
+          fun freeTo s =
+            if !freed > s then ()
+            else (List.app give (Array.sub (ends, !freed)); freed := !freed + 1; freeTo s)
+          fun hold (e, k) = if e < !freed then give k else Array.update (ends, e, k :: Array.sub (ends, e))
           (* the parameters, each in its local until its last use *)
-          val params = #1 (List.foldl (fn (x, (ps, k)) => ((Int.max (Array.sub (last, x), 0), k) :: ps, k + 1))
-                                      ([], 0) (#params f))
-          fun alloc ([], _, _) = ()
-            | alloc (x :: rest, free, active) =
-                let
-                  val s = Array.sub (first, x)
-                  val (expired, still) = List.partition (fn (e, _) => e <= s) active
-                  val free = List.foldl (fn ((_, k), fr) => insert (k, fr)) free expired
-                  val (slot, free) =
-                    case free of
-                      k :: more => (k, more)
-                    | [] => let val k = !nslots in nslots := k + 1; (k, []) end
-                  val e = let val e = Array.sub (last, x) in if e < 0 then s else e end
-                in
-                  Array.update (slots, x, slot);
-                  alloc (rest, free, (e, slot) :: still)
-                end
-        in alloc (byStart, [], params) end
+          val _ = List.foldl (fn (x, k) => (hold (Int.max (Array.sub (last, x), 0), k); k + 1)) 0 (#params f)
+          fun alloc x =
+            let
+              val s = Array.sub (first, x)
+              val () = freeTo s
+              val slot = case IntSet.minView (!free) of
+                           SOME (k, rest) => (free := rest; k)
+                         | NONE => !nslots before nslots := !nslots + 1
+              val e = Array.sub (last, x)
+            in Array.update (slots, x, slot); hold (if e < 0 then s else e, slot) end
+        in List.app alloc byStart end
       fun slotOf x = let val k = Array.sub (slots, x) in if k < 0 then bug ("no local for v" ^ Int.toString x) else k end
 
       (* ---- the code ---- *)
 
-      val code : C.item list ref = ref []
+      (* The code, its last item first, in which a tree's stands as one
+         part but for its last item: a tree inside another is not walked
+         again for each it is inside. first: its first item. *)
+      datatype part = One of C.item | Tree of part list
+      val code : part list ref = ref []
+      val first : C.item option ref = ref NONE
+      fun put (it, rest) = ((case rest of [] => first := SOME it | _ => ()); code := One it :: rest)
+      fun flat ([], acc) = acc
+        | flat (One it :: rest, acc) = flat (rest, it :: acc)
+        | flat (Tree ps :: rest, acc) = flat (rest, flat (ps, acc))
       (* a position noted where another was, with nothing between, replaces
          it; a local stored and read at once is TEELOCAL *)
       fun emit it =
         case (it, !code) of
-          (C.Pos _, C.Pos _ :: rest) => code := it :: rest
-        | (C.Op (opc, [k]), C.Op (opc', [k']) :: rest) =>
+          (C.Pos _, One (C.Pos _) :: rest) => put (it, rest)
+        | (C.Op (opc, [k]), One (C.Op (opc', [k'])) :: rest) =>
             if opc = Opcodes.LOCAL andalso opc' = Opcodes.SETLOCAL andalso k = k' then
-              code := C.Op (Opcodes.TEELOCAL, [k]) :: rest
-            else code := it :: !code
-        | _ => code := it :: !code
+              put (C.Op (Opcodes.TEELOCAL, [k]), rest)
+            else put (it, !code)
+        | _ => put (it, !code)
+      (* a tree's code, its first item where emit would make it one with the
+         last *)
+      fun joins (C.Pos _, C.Pos _) = true
+        | joins (C.Op (opc, _), C.Op (opc', _)) = opc = Opcodes.LOCAL andalso opc' = Opcodes.SETLOCAL
+        | joins _ = false
+      fun emitTree (start, tree) =
+        case (start, tree, !code) of
+          (_, _, []) => (first := start; code := tree)
+        | (SOME it, last :: more, One it' :: _) =>
+            if joins (it, it') then List.app emit (flat (tree, [])) else code := last :: Tree more :: !code
+        | _ => bug "a tree of no code"
       val here : (int * int * int * int) ref = ref (~1, ~1, ~1, ~1)
       fun at ((sp, frames) : L.pos) =
         case Source.lineColOf sp of
@@ -257,14 +281,14 @@ struct
 
       (* the code of each tree, kept until its use pushes it, with the
          positions in force where it begins and ends *)
-      val trees : (C.item list * (int * int * int * int) * (int * int * int * int)) option array = Array.array (nv, NONE)
+      val trees : (C.item option * part list * (int * int * int * int) * (int * int * int * int)) option array = Array.array (nv, NONE)
       val pendingTrees = ref 0
       fun restore p = if p = !here orelse p = (~1, ~1, ~1, ~1) then () else (here := p; emit (C.Pos p))
 
       fun load x =
         case Array.sub (trees, x) of
-          SOME (items, start, stop) =>
-            (restore start; List.app emit (List.rev items); here := stop; Array.update (trees, x, NONE);
+          SOME (begun, items, start, stop) =>
+            (restore start; emitTree (begun, items); here := stop; Array.update (trees, x, NONE);
              pendingTrees := !pendingTrees - 1)
         | NONE =>
             (case Array.sub (defs, x) of
@@ -331,14 +355,14 @@ struct
         if isRemat x then ()
         else if isTree x then
           let
-            val saved = !code
+            val saved = (!first, !code)
             val start = !here
             val () = code := []
             val () = operation oper
-            val items = !code
+            val (begun, items) = (!first, !code)
             val stop = !here
           in
-            code := saved; here := start; Array.update (trees, x, SOME (items, start, stop));
+            first := #1 saved; code := #2 saved; here := start; Array.update (trees, x, SOME (begun, items, start, stop));
             pendingTrees := !pendingTrees + 1
           end
         else
@@ -452,7 +476,7 @@ struct
       val () = Vector.appi block blocks
       val () = if !pendingTrees = 0 then () else bug "a tree never used"
     in
-      {id = #id f, nlocals = !nslots, code = List.rev (!code), name = #name f, meta = NONE}
+      {id = #id f, nlocals = !nslots, code = flat (!code, []), name = #name f, meta = NONE}
     end
 
   fun program (p : L.program) : C.program =
