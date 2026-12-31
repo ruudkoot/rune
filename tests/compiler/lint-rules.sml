@@ -820,6 +820,17 @@ struct
       report ("forms: a forall is the same type as one that binds other names",
               Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, Ty.gen 81)))
               andalso not (Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, gb)))), Ty.toString idTy);
+      (* a type shared at every level, 2^40 nodes as a tree *)
+      (let
+         fun shared (0, t) = t
+           | shared (n, t) = shared (n - 1, Ty.tuple [t, t])
+         fun under (v, t) = Ty.forall ([v], shared (40, Ty.arrow (Ty.gen v, t)))
+       in
+         report ("forms: two foralls over a type shared at every level, the same",
+                 Ty.equal (under (81, Ty.int), under (82, Ty.int)), "found different");
+         report ("forms: two foralls over a type shared at every level, not the same",
+                 not (Ty.equal (under (81, Ty.int), under (82, Ty.string))), "found the same")
+       end);
       (let
          fun under (v, t) = Ty.forall ([v], Ty.arrow (Ty.gen v, t))
        in

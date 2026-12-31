@@ -727,10 +727,23 @@ struct
      only in the names of the variables those bind. *)
   fun alpha (a : ty, b : ty) : bool =
     let
+      (* for each forall, the pairs of its nodes found to be the same, by
+         the first's number, in a type too big to walk as a tree *)
+      val big = size a > smallType
+      fun pairs () : int list StampTable.table option = if big then SOME (StampTable.table 64) else NONE
       (* each forall's variables around, of a and of b, by their places *)
-      fun go (ra, rb, n, a, b) =
+      fun go (ra, rb, n, seen, a, b) =
         if n = 0 andalso not (hasForall a) andalso not (hasForall b) then id a = id b
         else
+          case seen of
+            NONE => step (ra, rb, n, seen, a, b)
+          | SOME t =>
+              let val (i, j) = (id a, id b)
+              in
+                List.exists (fn k => k = j) (getOpt (StampTable.find (t, i), []))
+                orelse (step (ra, rb, n, seen, a, b) andalso (StampTable.update (t, i, fn l => j :: getOpt (l, [])); true))
+              end
+      and step (ra, rb, n, seen, a, b) =
           case (view a, view b) of
             (Gen x, Gen y) =>
               (case (IntMap.find (ra, x), IntMap.find (rb, y)) of
@@ -738,22 +751,22 @@ struct
                | (NONE, NONE) => x = y
                | _ => false)
           | (Var x, Var y) => x = y
-          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, xs, ys)
-          | (Tuple xs, Tuple ys) => all (ra, rb, n, xs, ys)
-          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, x1, y1) andalso go (ra, rb, n, x2, y2)
+          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, seen, xs, ys)
+          | (Tuple xs, Tuple ys) => all (ra, rb, n, seen, xs, ys)
+          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, seen, x1, y1) andalso go (ra, rb, n, seen, x2, y2)
           | (ExnCon, ExnCon) => true
-          | (App (g, xs), App (h, ys)) => go (ra, rb, n, g, h) andalso all (ra, rb, n, xs, ys)
+          | (App (g, xs), App (h, ys)) => go (ra, rb, n, seen, g, h) andalso all (ra, rb, n, seen, xs, ys)
           | (Forall (vs, c), Forall (ws, d)) =>
               List.length vs = List.length ws
               andalso let
                         fun places (us, k, r) = List.foldl (fn (u, (k, r)) => (k + 1, IntMap.insert (r, u, k))) (k, r) us
                         val (n', ra') = places (vs, n, ra)
                         val (_, rb') = places (ws, n, rb)
-                      in go (ra', rb', n', c, d) end
+                      in go (ra', rb', n', pairs (), c, d) end
           | _ => false
-      and all (ra, rb, n, xs, ys) =
-        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, x, y)) (xs, ys)
-    in go (IntMap.empty, IntMap.empty, 0, a, b) end
+      and all (ra, rb, n, seen, xs, ys) =
+        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, seen, x, y)) (xs, ys)
+    in go (IntMap.empty, IntMap.empty, 0, pairs (), a, b) end
   fun equal (a : ty, b : ty) : bool = id a = id b orelse (hasForall a andalso hasForall b andalso alpha (a, b))
 
   (* Generic variables no type of a program names, for a forall's own made
