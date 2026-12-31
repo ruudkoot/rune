@@ -756,8 +756,8 @@ struct
                                                ^ linked () ^ "\n")
                else ()
     in
-      (* (Windows has no such mode, and a file of it none to change) *)
-      if !NativeTarget.windows then runnable out handle OS.SysErr _ => () else runnable out
+      (* (Windows has no such mode, whatever system the executable is for) *)
+      if Color.onWindows () then runnable out handle OS.SysErr _ => () else runnable out
     end
 
   (* An executable where the program's file is not P.rbc (rune --native -o
