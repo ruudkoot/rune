@@ -119,6 +119,15 @@ struct
 
       (* ---------------------------------------------------------------- *)
       (* Types                                                             *)
+
+      (* the name a type is declared or specified by: not *, which stands
+         between the types of a tuple's (Section 2.4) *)
+      fun tyconName () =
+        case next () of
+          ID "*" => errAt (prevSpan (), "'*' cannot be the name of a type")
+        | ID s => s
+        | t => errAt (prevSpan (), "expected type constructor name but found '" ^ toString t ^ "'")
+
       fun parseTy () : ty =
         let
           val start = peekSpan ()
@@ -714,7 +723,7 @@ struct
               in
                 if peekAt 1 = EQUALS andalso peekAt 2 = DATATYPE then
                   let
-                    val name = case next () of ID s => s | _ => err "expected type constructor name"
+                    val name = tyconName ()
                     val () = expect EQUALS
                     val () = expect DATATYPE
                     val rhs = case next () of
@@ -1157,7 +1166,6 @@ struct
               ID s => s
             | OP => (case next () of ID s => s | EQUALS => "=" | _ => err "expected identifier after 'op'")
             | t => errAt (prevSpan (), "expected identifier but found '" ^ toString t ^ "'")
-          fun tyconName () = case next () of ID s => s | t => errAt (prevSpan (), "expected type constructor name but found '" ^ toString t ^ "'")
           fun andList f = let fun loop acc = if peek () = AND then (advance (); loop (f () :: acc)) else List.rev acc in loop [f ()] end
         in
           case peek () of
@@ -1299,7 +1307,7 @@ struct
             let
               val start = peekSpan ()
               val tvs = parseTyvarSeq ()
-              val name = case next () of ID s => s | _ => err "expected type constructor name"
+              val name = tyconName ()
               val () = expect EQUALS
               val t = parseTy ()
             in {tyvars = tvs, name = name, ty = t, span = spanFrom start, id = freshId ()} end
@@ -1310,7 +1318,7 @@ struct
         let
           val start = peekSpan ()
           val tvs = parseTyvarSeq ()
-          val name = case next () of ID s => s | _ => err "expected type constructor name"
+          val name = tyconName ()
           val () = expect EQUALS
           fun conbind () =
             let
