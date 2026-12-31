@@ -310,6 +310,10 @@ struct
            (* a program that takes a module as it runs *)
            ("dynamic/sig.sml", "signature SHAPE = sig val v : int end"),
            ("dynamic/taking.sml", "structure S = _dynamic \"impl.rbu\" : SHAPE\nval () = print \"units\\n\""),
+           ("marks/f.sml", "functor F (val n : int) = struct fun up x = x + n end"),
+           ("marks/use.sml", "structure M = F (val n = 1)\nval () = print (Int.toString (M.up 41) ^ \"\\n\")"),
+           ("marks/marked.build", "inline functor F end\nf.sml use.sml"),
+           ("marks/plain.build", "f.sml use.sml"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -727,6 +731,19 @@ struct
           success (build "units" ["--units"]);
           whole ("cached", ["--units", "--whole"]); whole ("cached-typecheck", ["--units", "--whole", "--typecheck-only"])
         end
+    | "marks-left-out" =>
+        (* --no-inline-functors wins over what a build file marks *)
+        let
+          fun basis (name, flags) =
+            let val () = success (compiler c (which ^ "-" ^ name) "marks" (["--build", name ^ ".build", "--no-cache", "--emit-units", name ^ ".units"]
+                                                                            @ flags @ ["-o", name ^ ".rbc"]))
+                val dir = #directory c ^ "/marks/" ^ name ^ ".units/"
+            in read (dir ^ OS.Path.base (OS.Path.file (valOf (List.find (String.isSuffix "-f.rbu") (lines (read (dir ^ "units")))))) ^ ".rbi") end
+          val marked = basis ("marked", [])
+          val leftOut = basis ("marked", ["--no-inline-functors"])
+          val plain = basis ("plain", ["--no-inline-functors"])
+        in need (marked <> plain, "a marked functor's unit keeps no body");
+           need (leftOut = plain, "--no-inline-functors leaves a build file's marks in force") end
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1108,7 +1125,7 @@ struct
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
-                    "dynamic-whole",
+                    "dynamic-whole", "marks-left-out",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

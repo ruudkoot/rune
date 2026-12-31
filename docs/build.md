@@ -871,7 +871,9 @@ streams. The index keeps them (`# inline:`, as `--basis-index` prints it), and
 every compile marks them unless `--no-inline-functors` is given.
 A program marks its own functors in its build file (`inline functor ...
 end`); there is no option for it (`--inline-functor` was retired by
-functors-units' M10, which no build used).
+functors-units' M10, which no build used). `--no-inline-functors` leaves out
+those too: it is for a build that keeps no body of another unit's, whatever
+the build files mark.
 
 ## Functions inlined across units
 
@@ -906,7 +908,8 @@ benchmarks built in units found called across units on their hot paths:
 `PackWord32Little.subArr` and `PackWord32Big.subArr`. The index keeps them
 (`# inline val:`), every compile
 marks them as it does the functors, and `--no-inline-functors` leaves them
-out too. A program marks its own in its build file.
+out too. A program marks its own in its build file, which the option leaves
+out as well.
 
 ## Virtual modules
 

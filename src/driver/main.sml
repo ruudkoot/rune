@@ -625,12 +625,11 @@ struct
       val project = commandPlan ()
       val () = if !knownToLoad then () else reachingIn {warn = true} project
       val () = Options.libraries := librariesOf project
-      (* the functors its build files mark to be inlined (M6b) *)
-      val () = Elaborate.inlineFunctors := List.foldl (fn (n,m) => StringMap.insert (m,n,()))
-                                                      (!Elaborate.inlineFunctors) (#inline project)
-      (* and the functions (functors-units M10) *)
-      val () = Elaborate.inlineValues := List.foldl (fn (n,m) => StringMap.insert (m,n,()))
-                                                    (!Elaborate.inlineValues) (#inlineValues project)
+      (* the functors its build files mark to be inlined (M6b), and the
+         functions (functors-units M10); none with --no-inline-functors *)
+      fun marked (table, names) =
+        if !Options.noInlineFunctors then () else table := List.foldl (fn (n,m) => StringMap.insert (m,n,())) (!table) names
+      val () = (marked (Elaborate.inlineFunctors, #inline project); marked (Elaborate.inlineValues, #inlineValues project))
       val () = buildPlan := #steps project
       val () = planBasis := {basis = #basis project, view = #view project}
       val () = Options.inputs := filesOf (!buildPlan)
