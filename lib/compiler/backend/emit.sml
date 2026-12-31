@@ -40,13 +40,19 @@ struct
   (* The line table is the largest thing in the file after the code, so its
      numbers are written as differences, base 128, seven bits at a time with
      the top bit saying that another byte follows (LEB128). A difference that
-     can be negative is folded to a natural number first, so that a small one
-     stays one byte whichever way it goes. *)
+     can be negative is folded to a natural number first, 2 v or ~2 v - 1,
+     so that a small one stays one byte whichever way it goes. *)
   fun uvar (v : int) : string =
     if v < 128 then String.str (byteChar v)
     else String.str (byteChar (128 + v mod 128)) ^ uvar (v div 128)
 
-  fun svar (v : int) : string = uvar (if v >= 0 then 2 * v else ~2 * v - 1)
+  (* (its first seven bits apart, since an int may not hold the double) *)
+  fun svar (v : int) : string =
+    let val (half, sign) = if v >= 0 then (v, 0) else (~ (v + 1), 1)
+    in
+      if half < 64 then String.str (byteChar (2 * half + sign))
+      else String.str (byteChar (128 + 2 * (half mod 64) + sign)) ^ uvar (half div 64)
+    end
 
   (* SML real literal text to C strtod syntax. *)
   fun realText (r : string) = String.map (fn #"~" => #"-" | c => c) r
