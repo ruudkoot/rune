@@ -2638,10 +2638,24 @@ int fiber_wait_until(VM *vm) {
 }
 
 /* time_sleep: the running fiber for so many microseconds, the others going
-   on; where there is none, the program */
+   on; where there is none, the program, whose wait the user's interrupt ends
+   where it catches that, as it ends one of os_poll */
 int fiber_sleep(VM *vm, int64_t microseconds) {
     if (microseconds > 0 && cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
     if (microseconds <= 0 || !fiber_may_wait(vm)) {
+        if (microseconds > 0 && fiber_told(&vm->shared->sched.catches)) {
+            int64_t begun = sys_clock_ns(), left = microseconds;
+            int r = 0;
+            while (left > 0 && (r >= 0 || sys_errno() == EINTR)) {
+                IN_C_LONG(vm, r = sys_poll(NULL, NULL, 0, left, &vm->shared->workers->interrupt));
+                if (r < 0 && sys_errno() == EINTR) {
+                    fiber_interrupt_found(vm);
+                    if (vm_interrupted(vm)) { vm->sp--; return vm_interrupt(vm); }
+                }
+                left = microseconds - (sys_clock_ns() - begun) / 1000;
+            }
+            microseconds = left;     /* what is left of it where the system has no such wait */
+        }
         IN_C_LONG(vm, sys_time_sleep(microseconds));
         return answer(vm, 1, mk_unit());
     }

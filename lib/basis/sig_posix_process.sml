@@ -210,7 +210,10 @@ sig
 
      Reading: `Posix.Process.sleep/time-left`. The page does not say what the
      result is; it is POSIX's "time left", which is zero when the wait ran
-     out and the rest when a signal cut it short.
+     out. A signal cuts no wait short and has a rest left: one that the
+     program does not catch ends the program or is passed over, and the one
+     that it can catch, the user's interrupt (`Runtime.catchInterrupt`), is
+     raised here. So the result is always zero.
 
      Pinned by: `Posix.Process.sleep/*`
 
