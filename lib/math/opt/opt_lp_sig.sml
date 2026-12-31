@@ -1,14 +1,20 @@
-(* Sparse and dense linear programming (LP) solver featuring presolve and
-   exact primal/dual postsolve, Ruiz equilibration, dual revised simplex with
-   steepest-edge pricing, Harris two-pass bound-flipping ratio test, and
-   Forrest-Tomlin eta updates over `SparseLu`, Mehrotra predictor-corrector
-   primal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors
-   and optional crossover, plus exact objective and RHS sensitivity ranging.
+(* Sparse and dense linear programming (LP) solver with presolve, equilibration,
+   primal/dual simplex, sifting, sparse IPM, warm-start, and block decomposition.
+
+   Features expanded Glop-style presolve and exact primal/dual postsolve, Ruiz
+   equilibration, dual and primal revised simplex with steepest-edge pricing,
+   Harris two-pass bound-flipping ratio tests, and adaptive sparse LU eta
+   updates over `SparseLu`, Glop column-generation sifting for wide LPs,
+   Mehrotra predictor-corrector primal-dual sparse IPM over `SparseLdlt` with
+   Gondzio centrality correctors and optional crossover, warm-started basis
+   reuse, bipartite connected-component LP block decomposition, and exact
+   objective and RHS sensitivity ranging.
 
    Area: Mathematics
 
-   Equivalents: NAG Mark 31.1 `E04` (`e04mt` sparse LP IPM, `e04mf` LP
-   simplex); SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.
+   Equivalents: Google OR-Tools `Glop` (`revised_simplex`, `sifting`,
+   `preprocessor`, `LPDecomposer`); NAG Mark 31.1 `E04` (`e04mt`, `e04mf`);
+   SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.
 
    See also: `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `SPARSE_LU`, `SPARSE_LDLT` *)
 signature OPT_LP =
@@ -32,9 +38,11 @@ sig
 
   (* LP solver algorithm selector. *)
   datatype method =
-      DualSimplex  (* Dual revised simplex with steepest-edge pricing and sparse LU eta updates. *)
-    | Ipm          (* Mehrotra predictor-corrector primal-dual IPM with Gondzio correctors. *)
-    | Auto         (* Automatically selects `DualSimplex` or `Ipm` based on size and density. *)
+      DualSimplex    (* Dual revised simplex with steepest-edge pricing and sparse LU eta updates. *)
+    | PrimalSimplex  (* Primal revised simplex with elastic Phase-I, steepest-edge pricing, and Harris ratio test. *)
+    | Sifting        (* Glop column-generation working-set sifting over dual simplex for wide LPs (`n >> m`). *)
+    | Ipm            (* Mehrotra predictor-corrector primal-dual IPM with Gondzio correctors. *)
+    | Auto           (* Automatically selects `DualSimplex`, `Sifting`, or `Ipm` based on problem shape. *)
 
   (* Basis status of a structural variable or constraint slack at a basic solution. *)
   datatype basis_status =
@@ -58,7 +66,7 @@ sig
 
   (* Configuration options for LP presolve, equilibration, solver method, tolerances, and limits. *)
   type options = {
-    method : method,         (* Solver engine (`DualSimplex`, `Ipm`, or `Auto`). *)
+    method : method,         (* Solver engine (`DualSimplex`, `PrimalSimplex`, `Sifting`, `Ipm`, or `Auto`). *)
     presolve : bool,         (* Enable presolve reductions and exact primal/dual postsolve. *)
     scale : bool,            (* Enable Ruiz row/column equilibration prior to solving. *)
     crossover : bool,        (* Polish an IPM solution to a basic vertex solution via dual simplex. *)
@@ -66,8 +74,14 @@ sig
     tolOpt : real,           (* Dual feasibility / optimality tolerance (`> 0.0`). *)
     tolGap : real,           (* Relative primal-dual gap tolerance for IPM (`> 0.0`). *)
     maxIter : int,           (* Maximum simplex pivots or IPM iterations (`> 0`). *)
-    refactorFreq : int,      (* Basis refactorization period in dual revised simplex (`> 0`). *)
+    refactorFreq : int,      (* Basis refactorization period in revised simplex (`> 0`). *)
     limits : OptLimits.t     (* Pre-allocation dimension, nonzero, and iteration limits. *)
+  }
+
+  (* Prior variable and constraint slack basis statuses for warm-started simplex solves. *)
+  type warm_basis = {
+    colStatus : basis_status vector, (* Prior basis status for each structural variable (`0..n-1`). *)
+    rowStatus : basis_status vector  (* Prior basis status for each constraint slack (`0..m-1`). *)
   }
 
   (* Exact basis-preserving objective and RHS sensitivity intervals. *)
@@ -134,4 +148,35 @@ sig
 
      Raises: `OptError.Error` (`InvalidModel`, `ShapeMismatch`, or `SingularKkt`) if `sol` is not optimal or lacks a valid basis. *)
   val sensitivity : problem * solution -> ranging
+
+  (* `solveWarmStart opts basisOpt prob` solves `prob` reusing prior basis `basisOpt` when compatible.
+
+     Falls back smoothly to a fresh crash basis if `basisOpt` is `NONE`, has
+     mismatched dimensions, or induces a rank-deficient basis matrix.
+
+     Equivalents: Google OR-Tools `Glop` incremental simplex warm-start.
+
+     Raises: `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val solveWarmStart : options -> warm_basis option -> problem -> solution
+
+  (* `decompose prob` partitions `prob` into independent variable-constraint connected blocks.
+
+     Uses bipartite union-find over the sparsity pattern of `a`, returning
+     `(colIndices, rowIndices, subProblem)` for each connected component.
+
+     Equivalents: Google OR-Tools `LPDecomposer`.
+
+     Raises: `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val decompose : problem -> {blocks : (int vector * int vector * problem) list}
+
+  (* `solveDecomposed opts prob` decomposes `prob` into independent blocks and stitches their solutions.
+
+     Solves each block independently via `solve`, combining primal/dual vectors,
+     basis statuses, and objective values, or propagating `Infeasible` /
+     `Unbounded` certificates.
+
+     Equivalents: Google OR-Tools `LPDecomposer` independent block solve.
+
+     Raises: `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val solveDecomposed : options -> problem -> solution
 end

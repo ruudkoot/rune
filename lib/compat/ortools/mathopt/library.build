@@ -1,0 +1,12 @@
+(* Google OR-Tools v10.0 Pillar 4 MathOpt and legacy MPSolver / model_builder
+   compatibility facade (`lib/compat/ortools/mathopt`), strictly isolated from
+   all other `lib/compat/*` libraries (docs/plans/math/or-tools/mathopt.md, P4.M4). *)
+requires sparse math/opt math/opt/io math/cpsat math/combopt end
+exports (signature ORTOOLS_MATHOPT, structure OrToolsMathOpt,
+         signature ORTOOLS_LINEAR_SOLVER, structure OrToolsLinearSolver)
+annotate "demand" in
+  ortools_mathopt_sig.sml
+  ortools_mathopt.sml
+  ortools_linear_solver_sig.sml
+  ortools_linear_solver.sml
+end

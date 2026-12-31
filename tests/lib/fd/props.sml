@@ -10,6 +10,7 @@
 structure FdProps =
 struct
   structure D = FdDomain
+  structure AR = AffineRelation
   structure S = FdSolver
 
   val ii = IntInf.fromInt
@@ -765,11 +766,384 @@ struct
         end)
     end
 
+  (* ---- 3. Pillar 0 M2 Properties: FdDomain ext, AffineRelation, CP Oracles ---- *)
+
+  fun propDomainOrToolsLaws () =
+    let
+      val genCase =
+        Gen.triple
+          (Gen.pair (genDomain, genDomain),
+           Gen.intRange (1, 4),
+           Gen.intRange (~4, 4))
+    in
+      Prop.forAllGen (genCase, fn _ => "domain-ortools-case") (fn ((a, b), maxK, cInt) =>
+        let
+          val c = if cInt = 0 then ii 1 else ii cInt
+          val simp = D.simplifyUsingDomain (a, b)
+          val relx = D.relaxMaxIntervals (maxK, a)
+          val invM = D.inverseMul (a, c)
+          val contM = D.continuousMul (a, ii cInt)
+          val flatOk =
+            case D.toFlatIntervals a of
+              NONE => not (D.isBounded a)
+            | SOME xs => D.isBounded a andalso D.equal (D.fromFlatIntervals xs, a)
+          val simpOk =
+            isCanonical simp
+            andalso D.subset (a, simp)
+            andalso D.equal (D.inter (simp, b), D.inter (a, b))
+            andalso List.length (D.intervals simp) <= List.length (D.intervals a)
+          val relxOk =
+            isCanonical relx
+            andalso D.subset (a, relx)
+            andalso List.length (D.intervals relx) <= maxK
+          val probeXs = List.tabulate (31, fn i => ii (i - 15))
+          val invOk =
+            isCanonical invM
+            andalso List.all (fn x => D.member (invM, x) = D.member (a, IntInf.* (c, x))) probeXs
+          val contOk =
+            isCanonical contM
+            andalso List.all (fn x => if D.member (a, x) then D.member (contM, IntInf.* (ii cInt, x)) else true) probeXs
+        in
+          Prop.holds (flatOk andalso simpOk andalso relxOk andalso invOk andalso contOk)
+        end)
+    end
+
+  fun propAffineRelationSound () =
+    let
+      val genStep =
+        Gen.pair
+          (Gen.pair (Gen.intRange (0, 5), Gen.intRange (0, 5)),
+           Gen.pair (Gen.elements (Vector.fromList [~3, ~2, ~1, 1, 2, 3]), Gen.intRange (~5, 5)))
+      val genCase =
+        Gen.pair
+          (Gen.listOf (Gen.intRange (1, 8)) genStep,
+           Gen.listOf (Gen.return 6) (Gen.intRange (~10, 10)))
+    in
+      Prop.forAllGen (genCase, fn _ => "affine-case") (fn (steps, rootVals) =>
+        let
+          val rvVec = Vector.fromList (List.map ii rootVals)
+          fun evalRel (rel, x) =
+            let val {representative, coeff, offset} = AR.get (x, rel)
+            in IntInf.+ (IntInf.* (coeff, Vector.sub (rvVec, representative)), offset) end
+          fun run ([], rel, okAcc) = (rel, okAcc)
+            | run (((x, y), (cInt, oInt)) :: rest, rel, okAcc) =
+                let
+                  val c = ii cInt
+                  val off = ii oInt
+                in
+                  case AR.tryAdd (x, y, c, off) rel of
+                    AR.Added rel' =>
+                      let val eqOk = evalRel (rel', x) = IntInf.+ (IntInf.* (c, evalRel (rel', y)), off)
+                      in run (rest, rel', okAcc andalso eqOk) end
+                  | AR.AlreadyImplied =>
+                      let val eqOk = evalRel (rel, x) = IntInf.+ (IntInf.* (c, evalRel (rel, y)), off)
+                      in run (rest, rel, okAcc andalso eqOk) end
+                  | AR.Conflicting => run (rest, rel, okAcc)
+                end
+          val (finalRel, stepsOk) = run (steps, AR.empty, true)
+          val allR = AR.allRelations finalRel
+          fun strictlyAsc ((a, _) :: (rest as (b, _) :: _)) = a < b andalso strictlyAsc rest
+            | strictlyAsc _ = true
+          val allMatch =
+            List.length allR = AR.numRelations finalRel
+            andalso strictlyAsc allR
+            andalso List.all (fn (v, r) => r = AR.get (v, finalRel) andalso #representative r <> v) allR
+        in
+          Prop.holds (stepsOk andalso allMatch)
+        end)
+    end
+
+  fun propInverseOracle () =
+    let
+      val genDoms = Gen.listOf (Gen.return 3) (genSmallPosDom (0, 2))
+    in
+      Prop.forAllGen (Gen.pair (genDoms, genDoms), fn _ => "inverse-case") (fn (fDoms, invDoms) =>
+        let
+          val st = S.create ()
+          val f = Vector.fromList (List.map (fn d => S.freshVar (st, d)) fDoms)
+          val inv = Vector.fromList (List.map (fn d => S.freshVar (st, d)) invDoms)
+          val ok = S.inverse (st, f, inv)
+          val vars = Vector.foldr op:: [] f @ Vector.foldr op:: [] inv
+          val got = solveVars (st, vars)
+          fun valid [f0, f1, f2, i0, i1, i2] =
+                let
+                  val fv = Vector.fromList (List.map IntInf.toInt [f0, f1, f2])
+                  val iv = Vector.fromList (List.map IntInf.toInt [i0, i1, i2])
+                  fun chk j =
+                    if j >= 3 then true
+                    else
+                      let val k = Vector.sub (fv, j)
+                      in k >= 0 andalso k < 3 andalso Vector.sub (iv, k) = j andalso chk (j + 1) end
+                  fun chk2 j =
+                    if j >= 3 then true
+                    else
+                      let val k = Vector.sub (iv, j)
+                      in k >= 0 andalso k < 3 andalso Vector.sub (fv, k) = j andalso chk2 (j + 1) end
+                in
+                  chk 0 andalso chk2 0
+                end
+            | valid _ = false
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList (fDoms @ invDoms))))
+          val gacOk =
+            if List.null expected then not ok
+            else ok andalso checkGAC (st, vars, expected)
+        in
+          Prop.holds (got = expected andalso gacOk)
+        end)
+    end
+
+  fun propTableNegatedOracle () =
+    let
+      val genTup = Gen.listOf (Gen.return 3) (Gen.map ii (Gen.intRange (1, 3)))
+      val genCase =
+        Gen.pair
+          (Gen.listOf (Gen.return 3) (genSmallPosDom (1, 3)),
+           Gen.listOf (Gen.intRange (0, 8)) genTup)
+    in
+      Prop.forAllGen (genCase, fn _ => "tableNegated-case") (fn (doms, forb) =>
+        let
+          val st = S.create ()
+          val vs = List.map (fn d => S.freshVar (st, d)) doms
+          val ok = S.tableNegated (st, vs, forb)
+          val got = solveVars (st, vs)
+          val expected =
+            sortTuples (List.filter (fn s => not (List.exists (fn t => t = s) forb))
+                          (cartesian (List.map domList doms)))
+          val gacOk =
+            if List.null expected then not ok
+            else ok andalso checkGAC (st, vs, expected)
+        in
+          Prop.holds (got = expected andalso gacOk)
+        end)
+    end
+
+  fun propDiffnOracle () =
+    let
+      val genRect =
+        Gen.pair
+          (Gen.pair (genSmallPosDom (0, 3), genSmallPosDom (0, 2)),
+           Gen.pair (genSmallPosDom (0, 3), genSmallPosDom (0, 2)))
+    in
+      Prop.forAllGen (Gen.triple (genRect, genRect, genRect), fn _ => "diffn-case") (fn (r1d, r2d, r3d) =>
+        let
+          val st = S.create ()
+          fun mk ((xd, dxd), (yd, dyd)) =
+            {x = S.freshVar (st, xd), dx = S.freshVar (st, dxd),
+             y = S.freshVar (st, yd), dy = S.freshVar (st, dyd)}
+          val r1 = mk r1d val r2 = mk r2d val r3 = mk r3d
+          val _ = S.diffn (st, [r1, r2, r3])
+          val vars = [#x r1, #dx r1, #y r1, #dy r1,
+                      #x r2, #dx r2, #y r2, #dy r2,
+                      #x r3, #dx r3, #y r3, #dy r3]
+          val got = solveVars (st, vars)
+          fun disj ((x1, dx1, y1, dy1), (x2, dx2, y2, dy2)) =
+            dx1 = ii 0 orelse dy1 = ii 0 orelse dx2 = ii 0 orelse dy2 = ii 0
+            orelse IntInf.<= (IntInf.+ (x1, dx1), x2)
+            orelse IntInf.<= (IntInf.+ (x2, dx2), x1)
+            orelse IntInf.<= (IntInf.+ (y1, dy1), y2)
+            orelse IntInf.<= (IntInf.+ (y2, dy2), y1)
+          fun valid [x1, dx1, y1, dy1, x2, dx2, y2, dy2, x3, dx3, y3, dy3] =
+                let val a = (x1, dx1, y1, dy1) val b = (x2, dx2, y2, dy2) val c = (x3, dx3, y3, dy3)
+                in disj (a, b) andalso disj (a, c) andalso disj (b, c) end
+            | valid _ = false
+          val allDoms =
+            let fun flat ((xd, dxd), (yd, dyd)) = [xd, dxd, yd, dyd]
+            in flat r1d @ flat r2d @ flat r3d end
+          val expected = sortTuples (List.filter valid (cartesian (List.map domList allDoms)))
+        in
+          Prop.holds (got = expected)
+        end)
+    end
+
+  fun propPackOracle () =
+    let
+      val genCase =
+        Gen.triple
+          (Gen.listOf (Gen.return 3) (genSmallPosDom (0, 2)),
+           Gen.listOf (Gen.return 3) (Gen.intRange (~2, 3)),
+           Gen.pair (genSmallPosDom (~2, 6), genSmallPosDom (~2, 6)))
+    in
+      Prop.forAllGen (genCase, fn _ => "pack-case") (fn (bDoms, wsInt, (l0d, l1d)) =>
+        let
+          val ws = Vector.fromList (List.map ii wsInt)
+          val st = S.create ()
+          val bs = Vector.fromList (List.map (fn d => S.freshVar (st, d)) bDoms)
+          val l0 = S.freshVar (st, l0d)
+          val l1 = S.freshVar (st, l1d)
+          val _ = S.pack (st, {bins = bs, weights = ws, loads = Vector.fromList [l0, l1]})
+          val vars = Vector.foldr op:: [] bs @ [l0, l1]
+          val got = solveVars (st, vars)
+          fun valid [b0, b1, b2, lv0, lv1] =
+                let
+                  val bList = [b0, b1, b2]
+                  val inRange = List.all (fn b => IntInf.>= (b, ii 0) andalso IntInf.<= (b, ii 1)) bList
+                  fun binSum target =
+                    List.foldl
+                      (fn ((b, w), acc) => if b = target then IntInf.+ (acc, w) else acc)
+                      (ii 0)
+                      [(b0, Vector.sub (ws, 0)), (b1, Vector.sub (ws, 1)), (b2, Vector.sub (ws, 2))]
+                in
+                  inRange andalso binSum (ii 0) = lv0 andalso binSum (ii 1) = lv1
+                end
+            | valid _ = false
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList (bDoms @ [l0d, l1d]))))
+        in
+          Prop.holds (got = expected)
+        end)
+    end
+
+  fun propReservoirOracle () =
+    let
+      val genEv =
+        Gen.triple (genSmallPosDom (0, 3), Gen.intRange (~3, 3), genSmallPosDom (0, 1))
+      val genCase =
+        Gen.pair
+          (Gen.triple (genEv, genEv, genEv),
+           Gen.pair (Gen.intRange (~2, 0), Gen.intRange (0, 4)))
+    in
+      Prop.forAllGen (genCase, fn _ => "reservoir-case") (fn (((t1d, c1, a1d), (t2d, c2, a2d), (t3d, c3, a3d)), (lo, hi)) =>
+        let
+          val st = S.create ()
+          val t1 = S.freshVar (st, t1d) val a1 = S.freshVar (st, a1d)
+          val t2 = S.freshVar (st, t2d) val a2 = S.freshVar (st, a2d)
+          val t3 = S.freshVar (st, t3d) val a3 = S.freshVar (st, a3d)
+          val _ = S.reservoir (st, {minLevel = ii lo, maxLevel = ii hi,
+                                    events = [{time = t1, change = ii c1, active = SOME a1},
+                                              {time = t2, change = ii c2, active = SOME a2},
+                                              {time = t3, change = ii c3, active = NONE}]})
+          val vars = [t1, a1, t2, a2, t3]
+          val got = solveVars (st, vars)
+          fun valid [tv1, av1, tv2, av2, tv3] =
+                let
+                  val evs = [(tv1, if av1 = ii 1 then ii c1 else ii 0),
+                             (tv2, if av2 = ii 1 then ii c2 else ii 0),
+                             (tv3, ii c3)]
+                  fun checkT t =
+                    if t > 3 then true
+                    else
+                      let
+                        val ti = ii t
+                        val lvl =
+                          List.foldl (fn ((et, ec), acc) => if IntInf.<= (et, ti) then IntInf.+ (acc, ec) else acc)
+                            (ii 0) evs
+                      in
+                        IntInf.>= (lvl, ii lo) andalso IntInf.<= (lvl, ii hi) andalso checkT (t + 1)
+                      end
+                in
+                  checkT 0
+                end
+            | valid _ = false
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList [t1d, a1d, t2d, a2d, t3d])))
+        in
+          Prop.holds (got = expected)
+        end)
+    end
+
+  fun propCountOracle () =
+    let
+      val genCase =
+        Gen.triple
+          (Gen.listOf (Gen.return 3) (genSmallPosDom (0, 2)),
+           Gen.intRange (0, 2),
+           genSmallPosDom (0, 3))
+    in
+      Prop.forAllGen (genCase, fn _ => "count-case") (fn (doms, targetInt, cntDom) =>
+        let
+          val target = ii targetInt
+          val st = S.create ()
+          val vs = List.map (fn d => S.freshVar (st, d)) doms
+          val c = S.freshVar (st, cntDom)
+          val ok = S.count (st, vs, target, c)
+          val vars = vs @ [c]
+          val got = solveVars (st, vars)
+          fun valid [x0, x1, x2, cv] =
+                let
+                  val cnt =
+                    IntInf.fromInt (List.length (List.filter (fn x => x = target) [x0, x1, x2]))
+                in
+                  cnt = cv
+                end
+            | valid _ = false
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList (doms @ [cntDom]))))
+          val gacOk =
+            if List.null expected then not ok
+            else ok andalso checkGAC (st, vars, expected)
+        in
+          Prop.holds (got = expected andalso gacOk)
+        end)
+    end
+
+  fun propDeviationOracle () =
+    let
+      val genCase =
+        Gen.triple
+          (Gen.listOf (Gen.return 3) (genSmallPosDom (~2, 2)),
+           genSmallPosDom (~4, 4),
+           genSmallPosDom (0, 12))
+    in
+      Prop.forAllGen (genCase, fn _ => "deviation-case") (fn (doms, sumDom, devDom) =>
+        let
+          val st = S.create ()
+          val vs = List.map (fn d => S.freshVar (st, d)) doms
+          val sv = S.freshVar (st, sumDom)
+          val dv = S.freshVar (st, devDom)
+          val _ = S.deviation (st, vs, sv, dv)
+          val vars = vs @ [sv, dv]
+          val got = solveVars (st, vars)
+          fun valid [x0, x1, x2, s, d] =
+                let
+                  val sAct = IntInf.+ (IntInf.+ (x0, x1), x2)
+                  val devAct =
+                    IntInf.+
+                      (IntInf.+ (IntInf.abs (IntInf.- (IntInf.* (ii 3, x0), s)),
+                                 IntInf.abs (IntInf.- (IntInf.* (ii 3, x1), s))),
+                       IntInf.abs (IntInf.- (IntInf.* (ii 3, x2), s)))
+                in
+                  sAct = s andalso IntInf.<= (devAct, d) andalso IntInf.>= (d, ii 0)
+                end
+            | valid _ = false
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList (doms @ [sumDom, devDom]))))
+        in
+          Prop.holds (got = expected)
+        end)
+    end
+
+  fun propAllDiffExcept0Oracle () =
+    let
+      val genDoms = Gen.listOf (Gen.intRange (2, 4)) (genSmallPosDom (0, 3))
+    in
+      Prop.forAllGen (genDoms, fn _ => "allDiffExcept0-case") (fn doms =>
+        let
+          val st = S.create ()
+          val vs = List.map (fn d => S.freshVar (st, d)) doms
+          val ok = S.allDifferentExcept0 (st, vs)
+          val got = solveVars (st, vs)
+          fun valid [] = true
+            | valid (x :: xs) =
+                (x = ii 0 orelse not (List.exists (fn y => IntInf.compare (y, x) = EQUAL) xs))
+                andalso valid xs
+          val expected =
+            sortTuples (List.filter valid (cartesian (List.map domList doms)))
+          val gacOk =
+            if List.null expected then not ok
+            else ok andalso checkGAC (st, vs, expected)
+        in
+          Prop.holds (got = expected andalso gacOk)
+        end)
+    end
+
   val tests =
     Test.describe "fd/props"
       [Test.property "domain/canonical" propDomainCanonical,
        Test.property "domain/boolean-algebra" propDomainBooleanAlgebra,
        Test.property "domain/arithmetic-sound" propDomainArithSound,
+       Test.property "domain/ortools-laws" propDomainOrToolsLaws,
+       Test.property "affine-relation/sound" propAffineRelationSound,
        Test.property "solver/linear-oracle" propLinearOracle,
        Test.property "solver/mul-oracle" propMulOracle,
        Test.property "solver/divMod-oracle" propDivModOracle,
@@ -777,10 +1151,18 @@ struct
        Test.property "solver/abs-and-square-oracle" propAbsAndSquareOracle,
        Test.property "solver/booleans-and-reifyDom-oracle" propBooleansAndReifyDomOracle,
        Test.property "solver/allDistinct-oracle-gac" propAllDistinctOracle,
+       Test.property "solver/allDiffExcept0-oracle-gac" propAllDiffExcept0Oracle,
        Test.property "solver/gcc-oracle" propGccOracle,
+       Test.property "solver/count-oracle-gac" propCountOracle,
        Test.property "solver/element-oracle" propElementOracle,
+       Test.property "solver/inverse-oracle-gac" propInverseOracle,
        Test.property "solver/tuplesIn-oracle-gac" propTuplesInOracle,
+       Test.property "solver/tableNegated-oracle-gac" propTableNegatedOracle,
        Test.property "solver/cumulative-oracle" propCumulativeOracle,
+       Test.property "solver/diffn-oracle" propDiffnOracle,
+       Test.property "solver/pack-oracle" propPackOracle,
+       Test.property "solver/reservoir-oracle" propReservoirOracle,
+       Test.property "solver/deviation-oracle" propDeviationOracle,
        Test.property "solver/circuit-oracle" propCircuitOracle,
        Test.property "solver/automaton-oracle-gac" propAutomatonOracle,
        Test.property "solver/lexChain-oracle" propLexChainOracle,

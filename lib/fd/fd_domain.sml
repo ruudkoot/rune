@@ -89,6 +89,19 @@ struct
       mergeSortedIntervals (ListSort.sort cmpIv valid)
     end
 
+  fun fromFlatIntervals (xs : IntInf.int list) : t =
+    let
+      fun pairs ([], acc) = fromIntervals acc
+        | pairs ([_], _) = raise Domain
+        | pairs (lo :: hi :: rest, acc) =
+            if IntInf.<= (lo, hi) then
+              pairs (rest, (Finite lo, Finite hi) :: acc)
+            else
+              pairs (rest, acc)
+    in
+      pairs (xs, [])
+    end
+
   fun fromList (xs : IntInf.int list) : t =
     let
       val sorted = ListSort.sort IntInf.compare xs
@@ -158,6 +171,16 @@ struct
     end
 
   fun intervals (d : t) : (bound * bound) list = d
+
+  fun toFlatIntervals (d : t) : IntInf.int list option =
+    let
+      fun go ([], acc) = SOME (List.rev acc)
+        | go ((Finite lo, Finite hi) :: rest, acc) =
+            go (rest, hi :: lo :: acc)
+        | go (_, _) = NONE
+    in
+      go (d, [])
+    end
 
   fun toList (d : t) : IntInf.int list option =
     if not (isBounded d) then NONE
@@ -319,6 +342,74 @@ struct
       go d
     end
 
+  fun simplifyUsingDomain (d : t, refDom : t) : t =
+    let
+      fun dropBefore ([], _) = []
+        | dropBefore ((r as (_, rHi)) :: rs, gLo) =
+            if boundLt (rHi, gLo) then dropBefore (rs, gLo)
+            else r :: rs
+      fun go ([], _, acc) = List.rev acc
+        | go ([iv], _, acc) = List.rev (iv :: acc)
+        | go ((lo1, hi1) :: (lo2, hi2) :: rest, refs, acc) =
+            (case (hi1, lo2) of
+               (Finite h1, Finite l2) =>
+                 let
+                   val gLo = Finite (IntInf.+ (h1, one))
+                   val gHi = Finite (IntInf.- (l2, one))
+                   val refs' = dropBefore (refs, gLo)
+                   val gapEmptyInRef =
+                     case refs' of
+                       [] => true
+                     | (rLo, _) :: _ => boundGt (rLo, gHi)
+                 in
+                   if gapEmptyInRef then
+                     go ((lo1, hi2) :: rest, refs', acc)
+                   else
+                     go ((lo2, hi2) :: rest, refs', (lo1, hi1) :: acc)
+                 end
+             | _ => go ((lo2, hi2) :: rest, refs, (lo1, hi1) :: acc))
+    in
+      go (d, refDom, [])
+    end
+
+  fun relaxMaxIntervals (maxK : int, d : t) : t =
+    if maxK < 1 then raise Domain
+    else
+      let
+        val m = List.length d
+      in
+        if m <= maxK then d
+        else
+          let
+            val toMerge = m - maxK
+            fun collectGaps ([], _, acc) = List.rev acc
+              | collectGaps ([_], _, acc) = List.rev acc
+              | collectGaps ((_, hi1) :: (rest as (lo2, _) :: _), idx, acc) =
+                  (case (hi1, lo2) of
+                     (Finite h1, Finite l2) =>
+                       let val gapSz = IntInf.- (IntInf.- (l2, h1), one)
+                       in collectGaps (rest, idx + 1, (gapSz, idx) :: acc) end
+                   | _ => collectGaps (rest, idx + 1, acc))
+            val gaps = collectGaps (d, 0, [])
+            fun cmpGap ((g1, i1), (g2, i2)) =
+              case IntInf.compare (g1, g2) of
+                EQUAL => Int.compare (i1, i2)
+              | ord => ord
+            val sortedGaps = ListSort.sort cmpGap gaps
+            val mergeIdxs =
+              IntSet.fromList (List.map #2 (List.take (sortedGaps, toMerge)))
+            fun apply ([], _, acc) = List.rev acc
+              | apply ([iv], _, acc) = List.rev (iv :: acc)
+              | apply ((lo1, hi1) :: (lo2, hi2) :: rest, idx, acc) =
+                  if IntSet.member (mergeIdxs, idx) then
+                    apply ((lo1, hi2) :: rest, idx + 1, acc)
+                  else
+                    apply ((lo2, hi2) :: rest, idx + 1, (lo1, hi1) :: acc)
+          in
+            apply (d, 0, [])
+          end
+      end
+
   (* ---- Interval arithmetic ---- *)
 
   fun neg (d : t) : t =
@@ -341,6 +432,44 @@ struct
       List.map (fn (lo, hi) => (boundScalePos (c, lo), boundScalePos (c, hi))) d
     else
       scale (IntInf.~ c, neg d)
+
+  fun ceilDivPos (a : IntInf.int, c : IntInf.int) : IntInf.int =
+    IntInf.~ (IntInf.div (IntInf.~ a, c))
+
+  fun inverseMulPos (d : t, c : IntInf.int) : t =
+    let
+      fun mapIv ([], acc) = mergeSortedIntervals (List.rev acc)
+        | mapIv ((lo, hi) :: rest, acc) =
+            let
+              val lo' =
+                case lo of
+                  NegInf => NegInf
+                | PosInf => PosInf
+                | Finite a => Finite (ceilDivPos (a, c))
+              val hi' =
+                case hi of
+                  PosInf => PosInf
+                | NegInf => NegInf
+                | Finite b => Finite (IntInf.div (b, c))
+            in
+              if validInterval (lo', hi') then
+                mapIv (rest, (lo', hi') :: acc)
+              else
+                mapIv (rest, acc)
+            end
+    in
+      mapIv (d, [])
+    end
+
+  fun inverseMul (d : t, c : IntInf.int) : t =
+    if c = zero then raise Domain
+    else if isEmpty d then empty
+    else if c = one then d
+    else if c = negOne then neg d
+    else if IntInf.> (c, zero) then inverseMulPos (d, c)
+    else neg (inverseMulPos (d, IntInf.~ c))
+
+  fun continuousMul (d : t, c : IntInf.int) : t = scale (c, d)
 
   fun lenAtMost (xs : 'a list, lim : int) : int option =
     let

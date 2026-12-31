@@ -1,12 +1,16 @@
-(* Pure string and byte codecs (zero `lib/io` dependency) for mathematical
-   optimization standards: fixed and free-format MPS (LP/MILP), Maros-Meszaros
-   QPS (`QUADOBJ`), SDPA sparse SDP (`.dat-s`), and deterministic compact
-   binary `OptModel.t` snapshots with resource-limit bomb guards.
+(* Pure string and byte codecs (zero `lib/io` dependency) for MPS, QPS, CPLEX
+   `.lp`/`.sol`, SDPA `.dat-s`, and compact binary `OptModel.t` snapshots.
+
+   Supports fixed and free-format MPS (LP/MILP), Maros-Meszaros QPS
+   (`QUADOBJ`), CPLEX `.lp` models and `.sol` primal assignments, SDPA sparse
+   SDP (`.dat-s`), and deterministic compact binary `OptModel.t` snapshots with
+   resource-limit bomb guards.
 
    Area: Mathematics
 
-   Equivalents: NAG Mark 31.1 `E04` (`e04sa` SDPA/MPS readers, `e04sb`
-   model snapshot serialization); Netlib MPS; Maros-Meszaros QPS; SDPA 7.3.
+   Equivalents: Google OR-Tools `lp_parser` and `sol_reader`; NAG Mark 31.1
+   `E04` (`e04sa`, `e04sb`); Netlib MPS; Maros-Meszaros QPS; CPLEX LP/SOL;
+   SDPA 7.3.
 
    See also: `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `OPT_SDP` *)
 signature OPT_CODEC =
@@ -83,4 +87,44 @@ sig
 
      Raises: `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`). *)
   val decodeBinary : OptLimits.t -> Word8Vector.vector -> OptModel.t
+
+  (* ---- CPLEX LP & Solution Codecs (`.lp`, `.sol`) ---- *)
+
+  (* `parseLp lim text` parses CPLEX `.lp` text into an immutable `OptModel.t`.
+
+     Supports `Minimize`/`Maximize`, linear and quadratic `[ ... ] / 2`
+     objectives, `Subject To` (`st`, `s.t.`), named and unnamed linear
+     constraints (`<=`, `>=`, `=`), `Bounds` (`free`, `<=`, `>=`, `=`, `-inf`,
+     `+inf`), `Generals`/`General`, `Binaries`/`Binary`, and `End`, enforcing
+     `#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`.
+
+     Equivalents: Google OR-Tools `lp_parser`; CPLEX `.lp` format; HiGHS LP reader.
+
+     Raises: `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`). *)
+  val parseLp : OptLimits.t -> string -> OptModel.t
+
+  (* `formatLp model` serializes an LP, MILP, QP, or MIQP `OptModel.t` into canonical CPLEX `.lp` text.
+
+     Equivalents: Google OR-Tools `lp_parser` writer; CPLEX `.lp` format.
+
+     Raises: `OptError.Error` (`UnsupportedProblemClass`) if `model` has quadratic constraints, SOC, SDP, or nonlinear terms. *)
+  val formatLp : OptModel.t -> string
+
+  (* `parseSol lim text` parses a CPLEX/MIPLIB `.sol` primal assignment string into `{objVal, values}`.
+
+     Reads optional `#` comments, `=obj=` or objective-value comment headers,
+     and `<varName> <value>` assignment lines while enforcing `#maxBytes` and
+     `#maxVars` of `lim`.
+
+     Equivalents: Google OR-Tools `sol_reader`; MIPLIB `.sol` format.
+
+     Raises: `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`). *)
+  val parseSol : OptLimits.t -> string -> {objVal : real option, values : (string * real) list}
+
+  (* `formatSol sol` serializes `{objVal, values}` into standard CPLEX/MIPLIB `.sol` text.
+
+     Equivalents: Google OR-Tools `sol_reader` writer; MIPLIB `.sol` format.
+
+     Raises: `OptError.Error` (`NonFiniteInput`) if `objVal` or any variable value is non-finite. *)
+  val formatSol : {objVal : real option, values : (string * real) list} -> string
 end

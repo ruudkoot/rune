@@ -1,0 +1,16 @@
+(* Google OR-Tools v10.0 Pillar 0 base compatibility facade
+   (`lib/compat/ortools/base`), strictly isolated from `lib/compat/pari*`,
+   `lib/compat/magma*`, and `lib/compat/nag*`
+   (docs/plans/math/or-tools.md, P0.M5). *)
+requires fd graph math/opt end
+exports (signature ORTOOLS_GRAPH, structure OrToolsGraph,
+         signature ORTOOLS_UTIL, structure OrToolsUtil,
+         signature ORTOOLS_CP, structure OrToolsCp)
+annotate "demand" in
+  ortools_graph_sig.sml
+  ortools_graph.sml
+  ortools_util_sig.sml
+  ortools_util.sml
+  ortools_cp_sig.sml
+  ortools_cp.sml
+end

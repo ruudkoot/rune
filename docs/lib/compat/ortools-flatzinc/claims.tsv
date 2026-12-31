@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_FLATZINC	signature			required	declared	lib/compat/ortools/flatzinc/ortools_flatzinc_sig.sml
+OrToolsFlatZinc	structure	ORTOOLS_FLATZINC		required	claimed	lib/compat/ortools/flatzinc/ortools_flatzinc.sml

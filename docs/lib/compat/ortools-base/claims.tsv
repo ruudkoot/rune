@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_CP	signature			required	declared	lib/compat/ortools/base/ortools_cp_sig.sml
+ORTOOLS_GRAPH	signature			required	declared	lib/compat/ortools/base/ortools_graph_sig.sml
+ORTOOLS_UTIL	signature			required	declared	lib/compat/ortools/base/ortools_util_sig.sml
+OrToolsCp	structure	ORTOOLS_CP		required	claimed	lib/compat/ortools/base/ortools_cp.sml
+OrToolsGraph	structure	ORTOOLS_GRAPH		required	claimed	lib/compat/ortools/base/ortools_graph.sml
+OrToolsUtil	structure	ORTOOLS_UTIL		required	claimed	lib/compat/ortools/base/ortools_util.sml

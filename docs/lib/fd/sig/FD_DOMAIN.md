@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 49 of 49 entries documented |
 | Tests | not listed |
 | Source | [lib/fd/fd\_domain\_sig.sml](../../../../lib/fd/fd_domain_sig.sml) |
 
@@ -29,6 +29,9 @@ unbounded below ([`NegInf`](#con-neginf)) or above ([`PosInf`](#con-posinf)). Co
 always have a gap of at least one integer between them, so [`empty`](#val-empty) is
 represented by the empty list, [`universal`](#val-universal) by `[(NegInf, PosInf)]`, and
 two domains are equal if and only if their interval lists agree.
+
+**Equivalents** Google OR-Tools v10.0 `ortools/util/sorted_interval_list.h`
+([`Domain`](../../basis/sig/GENERAL.md#exn-domain), `SortedDisjointIntervalList`); Gecode [`IntSet`](../../collections/str/IntSet.md).
 
 ## Contents
 
@@ -58,6 +61,7 @@ sig
   val <a href="#val-interval">interval</a> : bound * bound -&gt; t
   val <a href="#val-fromlist">fromList</a> : IntInf.int list -&gt; t
   val <a href="#val-fromintervals">fromIntervals</a> : (bound * bound) list -&gt; t
+  val <a href="#val-fromflatintervals">fromFlatIntervals</a> : IntInf.int list -&gt; t
   val <a href="#val-isempty">isEmpty</a> : t -&gt; bool
   val <a href="#val-issingleton">isSingleton</a> : t -&gt; IntInf.int option
   val <a href="#val-isbounded">isBounded</a> : t -&gt; bool
@@ -69,6 +73,7 @@ sig
   val <a href="#val-subset">subset</a> : t * t -&gt; bool
   val <a href="#val-disjoint">disjoint</a> : t * t -&gt; bool
   val <a href="#val-intervals">intervals</a> : t -&gt; (bound * bound) list
+  val <a href="#val-toflatintervals">toFlatIntervals</a> : t -&gt; IntInf.int list option
   val <a href="#val-tolist">toList</a> : t -&gt; IntInf.int list option
   val <a href="#val-tostring">toString</a> : t -&gt; string
   val <a href="#val-union">union</a> : t * t -&gt; t
@@ -79,9 +84,13 @@ sig
   val <a href="#val-delelement">delElement</a> : t * IntInf.int -&gt; t
   val <a href="#val-removebelow">removeBelow</a> : t * IntInf.int -&gt; t
   val <a href="#val-removeabove">removeAbove</a> : t * IntInf.int -&gt; t
+  val <a href="#val-simplifyusingdomain">simplifyUsingDomain</a> : t * t -&gt; t
+  val <a href="#val-relaxmaxintervals">relaxMaxIntervals</a> : int * t -&gt; t
   val <a href="#val-neg">neg</a> : t -&gt; t
   val <a href="#val-shift">shift</a> : t * IntInf.int -&gt; t
   val <a href="#val-scale">scale</a> : IntInf.int * t -&gt; t
+  val <a href="#val-inversemul">inverseMul</a> : t * IntInf.int -&gt; t
+  val <a href="#val-continuousmul">continuousMul</a> : t * IntInf.int -&gt; t
   val <a href="#val-add">add</a> : t * t -&gt; t
   val <a href="#val-sub">sub</a> : t * t -&gt; t
   val <a href="#val-mul">mul</a> : t * t -&gt; t
@@ -213,6 +222,23 @@ val fromIntervals : (bound * bound) list -> t
 
 **Example** `intervals (fromIntervals [(Finite 4, Finite 5), (Finite 1, Finite 3)]) = [(Finite 1, Finite 5)]`
 
+### <a name="val-fromflatintervals"></a>`fromFlatIntervals`
+
+```sml
+val fromFlatIntervals : IntInf.int list -> t
+```
+
+`fromFlatIntervals xs` builds a finite domain from flattened `[lo0, hi0, ...]` pairs.
+
+Empty pairs with `lo > hi` are skipped, and overlapping or adjacent
+intervals are normalized.
+
+**Equivalents** OR-Tools `Domain::FromFlatIntervals`.
+
+**Example** `intervals (fromFlatIntervals [4, 5, 1, 3]) = [(Finite 1, Finite 5)]`
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `length xs` is odd.
+
 ## Queries
 
 ### <a name="val-isempty"></a>`isEmpty`
@@ -325,6 +351,18 @@ val intervals : t -> (bound * bound) list
 
 **Example** `intervals empty = []`
 
+### <a name="val-toflatintervals"></a>`toFlatIntervals`
+
+```sml
+val toFlatIntervals : t -> IntInf.int list option
+```
+
+`toFlatIntervals d` returns `SOME [lo0, hi0, ...]` when `d` is bounded, else `NONE`.
+
+**Equivalents** OR-Tools `Domain::FlattenedIntervals`.
+
+**Example** `toFlatIntervals (fromList [1, 2, 5]) = SOME [1, 2, 5, 5]`
+
 ### <a name="val-tolist"></a>`toList`
 
 ```sml
@@ -429,6 +467,33 @@ val removeAbove : t * IntInf.int -> t
 
 **Example** `equal (removeAbove (interval (Finite 1, Finite 5), 3), interval (Finite 1, Finite 3))`
 
+### <a name="val-simplifyusingdomain"></a>`simplifyUsingDomain`
+
+```sml
+val simplifyUsingDomain : t * t -> t
+```
+
+`simplifyUsingDomain (d, refDom)` returns the simplest superset matching `d` on `refDom`.
+
+Merges consecutive intervals of `d` across gaps containing no elements of
+`refDom`, preserving `inter (result, refDom) = inter (d, refDom)`.
+
+**Equivalents** OR-Tools `Domain::SimplifyUsingDomain`.
+
+**Example** `equal (simplifyUsingDomain (fromList [1, 2, 4], fromList [1, 4]), interval (Finite 1, Finite 4))`
+
+### <a name="val-relaxmaxintervals"></a>`relaxMaxIntervals`
+
+```sml
+val relaxMaxIntervals : int * t -> t
+```
+
+`relaxMaxIntervals (maxK, d)` merges smallest gaps so `d` uses at most `maxK` intervals.
+
+**Example** `equal (relaxMaxIntervals (1, fromList [1, 2, 5]), interval (Finite 1, Finite 5))`
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxK < 1`.
+
 ## Interval arithmetic
 
 ### <a name="val-neg"></a>`neg`
@@ -462,6 +527,32 @@ val scale : IntInf.int * t -> t
 Exact when `c` is `0`, `1`, or `~1`, or when `d` is a singleton.
 
 **Example** `equal (scale (0, universal), singleton 0)`
+
+### <a name="val-inversemul"></a>`inverseMul`
+
+```sml
+val inverseMul : t * IntInf.int -> t
+```
+
+`inverseMul (d, c)` is the exact set `{x in Z | c * x in d}` (`c <> 0`).
+
+**Equivalents** OR-Tools `Domain::InverseMultiplicationBy`.
+
+**Example** `equal (inverseMul (interval (Finite 1, Finite 7), 2), interval (Finite 1, Finite 3))`
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `c = 0`.
+
+### <a name="val-continuousmul"></a>`continuousMul`
+
+```sml
+val continuousMul : t * IntInf.int -> t
+```
+
+`continuousMul (d, c)` is the per-interval hull of `{c * x | x in d}`.
+
+**Equivalents** OR-Tools `Domain::ContinuousMultiplicationBy`.
+
+**Example** `equal (continuousMul (interval (Finite 1, Finite 3), 2), interval (Finite 2, Finite 6))`
 
 ### <a name="val-add"></a>`add`
 

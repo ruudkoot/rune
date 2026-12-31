@@ -1,0 +1,111 @@
+{
+ "signatures": {
+  "CPSAT_IO": {
+   "doc": "Bounded plain and Gzip-compressed file I/O for CP-SAT, BOP, and FlatZinc.\n\nReads and atomically writes plain or `.gz`\\-compressed CpModelProto,\nCpSolverResponse, LinearBooleanProblem, and FlatZinc 2.0 files while\nenforcing `maxBytes` caps on both compressed and decompressed byte lengths.\n\n**Equivalents** `OptIo`; Google OR-Tools `ReadFileToProto` / `WriteProtoToFile`\nand `ParseFlatzincFile`.\n\n**See also** `CPSAT_PROTO`, `BOP`, `FLATZINC`\n\n",
+   "page": "sig/CPSAT_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readModelProto",
+     "spec": "val readModelProto : CpSatLimits.t -> string -> CpModel.t",
+     "doc": "`readModelProto lim path` reads a plain or `.gz`\\-compressed CpModelProto file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises CpSatError.Error on limit or codec failures).\n\n",
+     "page": "sig/CPSAT_IO.md#val-readmodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeModelProto",
+     "spec": "val writeModelProto : {compress : bool} -> string * CpModel.t -> unit",
+     "doc": "`writeModelProto {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed CpModelProto.\n\n**Raises** `IO.Io` on file write errors (also raises CpSatError.Error on 64-bit wire overflow).\n\n",
+     "page": "sig/CPSAT_IO.md#val-writemodelproto"
+    },
+    {
+     "kind": "val",
+     "name": "readResponseProto",
+     "spec": "val readResponseProto : CpSatLimits.t -> string -> CpSolver.response",
+     "doc": "`readResponseProto lim path` reads a plain or `.gz`\\-compressed CpSolverResponse file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors (also raises CpSatError.Error on limit or codec failures).\n\n",
+     "page": "sig/CPSAT_IO.md#val-readresponseproto"
+    },
+    {
+     "kind": "val",
+     "name": "writeResponseProto",
+     "spec": "val writeResponseProto : {compress : bool} -> string * CpSolver.response -> unit",
+     "doc": "`writeResponseProto {compress} (path, resp)` atomically writes `resp` as plain or Gzip-compressed CpSolverResponse.\n\n**Raises** `IO.Io` on file write errors (also raises CpSatError.Error on 64-bit wire overflow).\n\n",
+     "page": "sig/CPSAT_IO.md#val-writeresponseproto"
+    },
+    {
+     "kind": "val",
+     "name": "readFlatZinc",
+     "spec": "val readFlatZinc : CpSatLimits.t -> string -> FlatZinc.model",
+     "doc": "`readFlatZinc lim path` reads and parses a plain or `.gz`\\-compressed FlatZinc 2.0 file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on syntax, gzip, or resource limit failures.\n\n",
+     "page": "sig/CPSAT_IO.md#val-readflatzinc"
+    },
+    {
+     "kind": "val",
+     "name": "readBooleanProblem",
+     "spec": "val readBooleanProblem : CpSatLimits.t -> string -> Bop.problem",
+     "doc": "`readBooleanProblem lim path` reads a plain or `.gz`\\-compressed LinearBooleanProblem file capped by `lim`.\n\n**Raises** `IO.Io` on file read errors.\n\n**Raises** `CpSatError.Error` on codec, gzip, or resource limit failures.\n\n",
+     "page": "sig/CPSAT_IO.md#val-readbooleanproblem"
+    },
+    {
+     "kind": "val",
+     "name": "writeBooleanProblem",
+     "spec": "val writeBooleanProblem : {compress : bool} -> string * Bop.problem -> unit",
+     "doc": "`writeBooleanProblem {compress} (path, prob)` atomically writes `prob` as plain or Gzip-compressed LinearBooleanProblem.\n\n**Raises** `IO.Io` on file write errors.\n\n**Raises** `CpSatError.Error` on 64-bit or 32-bit wire overflow.\n\n",
+     "page": "sig/CPSAT_IO.md#val-writebooleanproblem"
+    }
+   ]
+  },
+  "CPSAT_PROTO": {
+   "doc": "Bounded Protobuf wire codecs for OR-Tools CP-SAT and BOP messages.\n\nEncodes and decodes wire-compatible binary payloads matching cp\\_model.proto\nand boolean\\_problem.proto field numbers, wire types, negative literal\nindices, packed and unpacked repeated fields, and strict resource limits.\n\n**Equivalents** Google OR-Tools v10.0 `operations_research.sat.CpModelProto`,\n`operations_research.sat.CpSolverResponse`, and\n`operations_research.bop.LinearBooleanProblem`.\n\n**See also** `CPSAT_IO`, `BOP`\n\n",
+   "page": "sig/CPSAT_PROTO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "encodeModel",
+     "spec": "val encodeModel : CpModel.t -> Word8Vector.vector",
+     "doc": "`encodeModel m` serializes `m` into canonical binary CpModelProto bytes.\n\nRaises CpSatError.Error with CodecError if any integer exceeds signed 64-bit\nor 32-bit wire bounds.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-encodemodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeModel",
+     "spec": "val decodeModel : CpSatLimits.t -> Word8Vector.vector -> CpModel.t",
+     "doc": "`decodeModel lim bytes` decodes binary CpModelProto `bytes` enforcing `lim`.\n\nAccepts both packed and unpacked repeated scalar fields and skips unknown\nextension fields cleanly. Raises CpSatError.Error with CodecError or\nLimitExceeded on malformed input or cap violations.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-decodemodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeResponse",
+     "spec": "val encodeResponse : CpSolver.response -> Word8Vector.vector",
+     "doc": "`encodeResponse resp` serializes `resp` into canonical binary CpSolverResponse bytes.\n\nRaises CpSatError.Error with CodecError if any value exceeds signed 64-bit\nor 32-bit wire bounds.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-encoderesponse"
+    },
+    {
+     "kind": "val",
+     "name": "decodeResponse",
+     "spec": "val decodeResponse : CpSatLimits.t -> Word8Vector.vector -> CpSolver.response",
+     "doc": "`decodeResponse lim bytes` decodes binary CpSolverResponse `bytes` enforcing `lim`.\n\n**Raises** `CpSatError.Error` on malformed wire data or cap violations.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-decoderesponse"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBooleanProblem",
+     "spec": "val encodeBooleanProblem : Bop.problem -> Word8Vector.vector",
+     "doc": "`encodeBooleanProblem prob` serializes `prob` into canonical LinearBooleanProblem wire bytes.\n\nMatches all field numbers of boolean\\_problem.proto.\n\n**Raises** `CpSatError.Error` if any integer exceeds signed 64-bit or 32-bit wire bounds.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-encodebooleanproblem"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBooleanProblem",
+     "spec": "val decodeBooleanProblem : CpSatLimits.t -> Word8Vector.vector -> Bop.problem",
+     "doc": "`decodeBooleanProblem lim bytes` decodes binary LinearBooleanProblem `bytes` enforcing `lim`.\n\nAccepts both packed and unpacked repeated scalar fields and skips unknown\nfields cleanly.\n\n**Raises** `CpSatError.Error` on malformed wire input or exceeded limits.\n\n",
+     "page": "sig/CPSAT_PROTO.md#val-decodebooleanproblem"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "CpSatIo": "CPSAT_IO",
+  "CpSatProto": "CPSAT_PROTO"
+ }
+}

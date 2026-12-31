@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`OPT_LP`](../sig/OPT_LP.md) |
 | Status | required |
-| Members | 13 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/math/opt/opt\_lp.sml](../../../../../lib/math/opt/opt_lp.sml) |
 
@@ -16,12 +16,14 @@
 structure OptLp :> OPT_LP
 ```
 
-Sparse and dense linear programming (LP) solver: presolve and exact
-primal/dual postsolve, Ruiz equilibration, dual revised simplex with
-steepest-edge pricing, Harris two-pass bound-flipping ratio test, and
-Forrest-Tomlin eta updates over [`SparseLu`](../../../sparse/str/SparseLu.md), Mehrotra predictor-corrector
-primal-dual sparse IPM over [`SparseLdlt`](../../../sparse/str/SparseLdlt.md) with Gondzio centrality correctors
-and optional crossover, plus exact objective and RHS sensitivity ranging.
+Sparse and dense linear programming (LP) solver: expanded Glop-style presolve
+and exact primal/dual postsolve, Ruiz equilibration, dual and primal revised
+simplex with steepest-edge pricing, Harris two-pass bound-flipping ratio
+tests, and adaptive sparse LU eta updates over [`SparseLu`](../../../sparse/str/SparseLu.md), Glop working-set
+sifting, Mehrotra predictor-corrector primal-dual sparse IPM over
+[`SparseLdlt`](../../../sparse/str/SparseLdlt.md) with Gondzio centrality correctors and optional crossover,
+warm-start basis reuse, bipartite LP block decomposition, and exact
+objective and RHS sensitivity ranging.
 
 ## Members
 
@@ -30,17 +32,21 @@ What each means is on [`OPT_LP`](../sig/OPT_LP.md); the types are this structure
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`basis_status`](../sig/OPT_LP.md#type-basis_status) | `Basic` &#124; `AtLower` &#124; `AtUpper` &#124; `FreeSuperbasic` &#124; `Fixed` |
-| datatype | [`method`](../sig/OPT_LP.md#type-method) | `DualSimplex` &#124; `Ipm` &#124; `Auto` |
+| datatype | [`method`](../sig/OPT_LP.md#type-method) | `DualSimplex` &#124; `PrimalSimplex` &#124; `Sifting` &#124; `Ipm` &#124; `Auto` |
 | type | [`options`](../sig/OPT_LP.md#type-options) | `{crossover : bool, limits : {maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int}, maxIter : int, method : method, presolve : bool, refactorFreq : int, scale : bool, tolFeas : real, tolGap : real, tolOpt : real}` |
 | type | [`problem`](../sig/OPT_LP.md#type-problem) | `{a : real SparseMat.t, c : RealVector.vector, colLower : RealVector.vector, colUpper : RealVector.vector, objOffset : real, rowLower : RealVector.vector, rowUpper : RealVector.vector, sense : sense}` |
 | type | [`ranging`](../sig/OPT_LP.md#type-ranging) | `{objLower : RealVector.vector, objUpper : RealVector.vector, rhsLower : RealVector.vector, rhsUpper : RealVector.vector}` |
 | datatype | [`sense`](../sig/OPT_LP.md#type-sense) | `Minimize` &#124; `Maximize` |
 | type | [`solution`](../sig/OPT_LP.md#type-solution) | `{colStatus : basis_status vector, dualRes : real, dualityGap : real, infeasibleRay : RealVector.vector option, iterations : int, objVal : real, presolveElimCols : int, presolveElimRows : int, primalRes : real, rowActivity : RealVector.vector, rowStatus : basis_status vector, status : status, unboundedRay : RealVector.vector option, x : RealVector.vector, y : RealVector.vector, z : RealVector.vector}` |
 | datatype | [`status`](../sig/OPT_LP.md#type-status) | `Optimal` &#124; `Infeasible` &#124; `Unbounded` &#124; `InfeasibleOrUnbounded` &#124; `MaxIter` &#124; `MaxEvals` &#124; `MaxNodes` &#124; `Stalled` &#124; `Suboptimal` |
+| type | [`warm_basis`](../sig/OPT_LP.md#type-warm_basis) | `{colStatus : basis_status vector, rowStatus : basis_status vector}` |
+| val | [`decompose`](../sig/OPT_LP.md#val-decompose) | `problem -> {blocks : (int vector * int vector * problem) list}` |
 | val | [`defaultOptions`](../sig/OPT_LP.md#val-defaultoptions) | `options` |
 | val | [`sensitivity`](../sig/OPT_LP.md#val-sensitivity) | `problem * solution -> ranging` |
 | val | [`solve`](../sig/OPT_LP.md#val-solve) | `options -> problem -> solution` |
+| val | [`solveDecomposed`](../sig/OPT_LP.md#val-solvedecomposed) | `options -> problem -> solution` |
 | val | [`solveDense`](../sig/OPT_LP.md#val-solvedense) | `options -> {a : real Tensor.t, c : RealVector.vector, colLower : RealVector.vector, colUpper : RealVector.vector, rowLower : RealVector.vector, rowUpper : RealVector.vector, sense : sense} -> solution` |
+| val | [`solveWarmStart`](../sig/OPT_LP.md#val-solvewarmstart) | `options -> warm_basis option -> problem -> solution` |
 | val | [`statusToString`](../sig/OPT_LP.md#val-statustostring) | `status -> string` |
 
 ---

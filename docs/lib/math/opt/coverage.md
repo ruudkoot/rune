@@ -7,24 +7,27 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`OPT_AUTOGRAD`](sig/OPT_AUTOGRAD.md) | 18 | 18 | 100% | 13 | 13 |
-| [`OPT_CODEC`](sig/OPT_CODEC.md) | 10 | 10 | 100% | 10 | 10 |
+| [`OPT_CODEC`](sig/OPT_CODEC.md) | 14 | 14 | 100% | 14 | 14 |
 | [`OPT_DFO`](sig/OPT_DFO.md) | 11 | 11 | 100% | 5 | 5 |
 | [`OPT_ERROR`](sig/OPT_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`OPT_GLOBAL`](sig/OPT_GLOBAL.md) | 26 | 26 | 100% | 11 | 11 |
+| [`OPT_IIS`](sig/OPT_IIS.md) | 6 | 6 | 100% | 2 | 2 |
 | [`OPT_LIMITS`](sig/OPT_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
-| [`OPT_LP`](sig/OPT_LP.md) | 13 | 13 | 100% | 4 | 4 |
-| [`OPT_MILP`](sig/OPT_MILP.md) | 9 | 9 | 100% | 1 | 1 |
+| [`OPT_LP`](sig/OPT_LP.md) | 17 | 17 | 100% | 7 | 7 |
+| [`OPT_MILP`](sig/OPT_MILP.md) | 15 | 15 | 100% | 2 | 2 |
 | [`OPT_MINLP`](sig/OPT_MINLP.md) | 11 | 11 | 100% | 3 | 3 |
-| [`OPT_MODEL`](sig/OPT_MODEL.md) | 43 | 43 | 100% | 27 | 27 |
+| [`OPT_MODEL`](sig/OPT_MODEL.md) | 65 | 65 | 100% | 40 | 40 |
 | [`OPT_NLP`](sig/OPT_NLP.md) | 14 | 14 | 100% | 6 | 6 |
 | [`OPT_NLS`](sig/OPT_NLS.md) | 10 | 10 | 100% | 2 | 2 |
 | [`OPT_OR`](sig/OPT_OR.md) | 17 | 17 | 100% | 6 | 6 |
+| [`OPT_PDLP`](sig/OPT_PDLP.md) | 12 | 12 | 100% | 3 | 3 |
 | [`OPT_PRETTY`](sig/OPT_PRETTY.md) | 11 | 11 | 100% | 9 | 9 |
 | [`OPT_QP`](sig/OPT_QP.md) | 12 | 12 | 100% | 4 | 4 |
 | [`OPT_REPL`](sig/OPT_REPL.md) | 4 | 4 | 100% | 4 | 4 |
 | [`OPT_SDP`](sig/OPT_SDP.md) | 16 | 16 | 100% | 3 | 3 |
 | [`OPT_SOCP`](sig/OPT_SOCP.md) | 11 | 11 | 100% | 2 | 2 |
-| **all** | 247 | 247 | 100% | 114 | 114 |
+| [`PIECEWISE_LINEAR`](sig/PIECEWISE_LINEAR.md) | 16 | 16 | 100% | 13 | 13 |
+| **all** | 317 | 317 | 100% | 153 | 153 |
 
 ## Members a signature describes
 
@@ -33,7 +36,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-18 structures have a page, with 247 members, of which 247 (100%) are described by a signature.
+21 structures have a page, with 317 members, of which 317 (100%) are described by a signature.
 
 ---
 

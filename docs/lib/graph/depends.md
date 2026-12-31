@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 101 requirements across 40 files become 20 nodes and 21 arrows.
+that what is left is the shape of the library and not a wall of lines: the 111 requirements across 44 files become 22 nodes and 23 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics<br>(20)"]
+  a0["Mathematics<br>(22)"]
 ```
 
 ## Mathematics
@@ -42,14 +42,16 @@ flowchart TD
   n9["GraphTraverse : GRAPH_TRAVERSE"]
   n10["GraphPath : GRAPH_PATH"]
   n11["GraphFlow : GRAPH_FLOW"]
-  n12["GraphMatch : GRAPH_MATCH"]
-  n13["GraphPlanar : GRAPH_PLANAR"]
-  n14["GraphStruct : GRAPH_STRUCT"]
-  n15["GraphCentrality : GRAPH_CENTRALITY"]
-  n16["GraphCommunity : GRAPH_COMMUNITY"]
-  n17["GraphIso : GRAPH_ISO"]
-  n18["GraphGen : GRAPH_GEN"]
-  n19["GraphRepl : GRAPH_REPL"]
+  n12["GraphFlowInt : GRAPH_FLOW_INT"]
+  n13["GraphMatch : GRAPH_MATCH"]
+  n14["GraphMatchInt : GRAPH_MATCH_INT"]
+  n15["GraphPlanar : GRAPH_PLANAR"]
+  n16["GraphStruct : GRAPH_STRUCT"]
+  n17["GraphCentrality : GRAPH_CENTRALITY"]
+  n18["GraphCommunity : GRAPH_COMMUNITY"]
+  n19["GraphIso : GRAPH_ISO"]
+  n20["GraphGen : GRAPH_GEN"]
+  n21["GraphRepl : GRAPH_REPL"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
@@ -61,16 +63,18 @@ flowchart TD
   n9 --> n2
   n10 --> n9
   n11 --> n2
-  n12 --> n11
-  n13 --> n5
-  n14 --> n2
-  n15 --> n2
-  n16 --> n15
-  n16 --> n6
-  n16 --> n9
+  n12 --> n2
+  n13 --> n11
+  n14 --> n1
+  n15 --> n5
+  n16 --> n2
   n17 --> n2
-  n18 --> n2
-  n19 --> n3
+  n18 --> n17
+  n18 --> n6
+  n18 --> n9
+  n19 --> n2
+  n20 --> n2
+  n21 --> n3
 ```
 
 ---

@@ -8,12 +8,14 @@ GRAPH_DYNAMIC	signature			required	declared	lib/graph/graph_dynamic_sig.sml
 GRAPH_EMBED	signature			required	declared	lib/graph/graph_embed_sig.sml
 GRAPH_ERROR	signature			required	declared	lib/graph/graph_error_sig.sml
 GRAPH_FLOW	signature			required	declared	lib/graph/graph_flow_sig.sml
+GRAPH_FLOW_INT	signature			required	declared	lib/graph/graph_flow_int_sig.sml
 GRAPH_GEN	signature			required	declared	lib/graph/graph_gen_sig.sml
 GRAPH_HIERARCHY	signature			required	declared	lib/graph/graph_hierarchy_sig.sml
 GRAPH_HYPER	signature			required	declared	lib/graph/graph_hyper_sig.sml
 GRAPH_ISO	signature			required	declared	lib/graph/graph_iso_sig.sml
 GRAPH_LIMITS	signature			required	declared	lib/graph/graph_limits_sig.sml
 GRAPH_MATCH	signature			required	declared	lib/graph/graph_match_sig.sml
+GRAPH_MATCH_INT	signature			required	declared	lib/graph/graph_match_int_sig.sml
 GRAPH_PATH	signature			required	declared	lib/graph/graph_path_sig.sml
 GRAPH_PLANAR	signature			required	declared	lib/graph/graph_planar_sig.sml
 GRAPH_REPL	signature			required	declared	lib/graph/graph_repl_sig.sml
@@ -28,12 +30,14 @@ GraphDynamic	structure	GRAPH_DYNAMIC		required	claimed	lib/graph/graph_dynamic.s
 GraphEmbed	structure	GRAPH_EMBED		required	claimed	lib/graph/graph_embed.sml
 GraphError	structure	GRAPH_ERROR		required	claimed	lib/graph/graph_error.sml
 GraphFlow	structure	GRAPH_FLOW		required	claimed	lib/graph/graph_flow.sml
+GraphFlowInt	structure	GRAPH_FLOW_INT		required	claimed	lib/graph/graph_flow_int.sml
 GraphGen	structure	GRAPH_GEN		required	claimed	lib/graph/graph_gen.sml
 GraphHierarchy	structure	GRAPH_HIERARCHY		required	claimed	lib/graph/graph_hierarchy.sml
 GraphHyper	structure	GRAPH_HYPER		required	claimed	lib/graph/graph_hyper.sml
 GraphIso	structure	GRAPH_ISO		required	claimed	lib/graph/graph_iso.sml
 GraphLimits	structure	GRAPH_LIMITS		required	claimed	lib/graph/graph_limits.sml
 GraphMatch	structure	GRAPH_MATCH		required	claimed	lib/graph/graph_match.sml
+GraphMatchInt	structure	GRAPH_MATCH_INT		required	claimed	lib/graph/graph_match_int.sml
 GraphPath	structure	GRAPH_PATH		required	claimed	lib/graph/graph_path.sml
 GraphPlanar	structure	GRAPH_PLANAR		required	claimed	lib/graph/graph_planar.sml
 GraphRepl	structure	GRAPH_REPL		required	claimed	lib/graph/graph_repl.sml

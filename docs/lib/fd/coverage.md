@@ -6,9 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`FD_DOMAIN`](sig/FD_DOMAIN.md) | 43 | 43 | 100% | 39 | 39 |
-| [`FD_SOLVER`](sig/FD_SOLVER.md) | 43 | 43 | 100% | 34 | 34 |
-| **all** | 86 | 86 | 100% | 73 | 73 |
+| [`AFFINE_RELATION`](sig/AFFINE_RELATION.md) | 10 | 10 | 100% | 6 | 6 |
+| [`FD_DOMAIN`](sig/FD_DOMAIN.md) | 49 | 49 | 100% | 45 | 45 |
+| [`FD_SOLVER`](sig/FD_SOLVER.md) | 52 | 52 | 100% | 43 | 43 |
+| **all** | 111 | 111 | 100% | 94 | 94 |
 
 ## Members a signature describes
 
@@ -17,12 +18,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 86 members, of which 86 (100%) are described by a signature.
+3 structures have a page, with 111 members, of which 111 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 39 of them, in [`FD_DOMAIN`](sig/FD_DOMAIN.md) (39).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 45 of them, in [`FD_DOMAIN`](sig/FD_DOMAIN.md) (45).
 
 ---
 

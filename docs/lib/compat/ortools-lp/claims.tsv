@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_GLOP	signature			required	declared	lib/compat/ortools/lp/ortools_glop_sig.sml
+ORTOOLS_PDLP	signature			required	declared	lib/compat/ortools/lp/ortools_pdlp_sig.sml
+OrToolsGlop	structure	ORTOOLS_GLOP		required	claimed	lib/compat/ortools/lp/ortools_glop.sml
+OrToolsPdlp	structure	ORTOOLS_PDLP		required	claimed	lib/compat/ortools/lp/ortools_pdlp.sml

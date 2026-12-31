@@ -4,13 +4,16 @@
    `FdSolver` maintains a trail-reversible constraint store with event-driven
    propagation. Constraints cover linear and non-linear arithmetic, general
    and specialized reification, Boolean connectives, and global constraints
-   (`allDifferent`, Regin domain-consistent `allDistinct`, flow-based
-   `globalCardinality`, `element`, `tuplesIn`, `cumulative`, `circuit`,
-   `automaton`, and `lexChain`). `label` performs backtracking search with
-   configurable variable selection, value ordering, and branch-and-bound
-   optimization.
+   (`allDifferent`, Regin domain-consistent `allDistinct`, `allDifferentExcept0`,
+   flow-based `globalCardinality`, `count`, `element`, `inverse`, `tuplesIn`,
+   `tableNegated`, `cumulative`, `diffn`, `pack`, `reservoir`, `deviation`,
+   `circuit`, `automaton`, and `lexChain`), together with backtracking search
+   (`label`) and deterministic local search (`localSearch`).
 
-   Area: Logic and solvers *)
+   Area: Logic and solvers
+
+   Equivalents: Google OR-Tools v10.0 `ortools/constraint_solver`; Gecode;
+   SICStus / SWI-Prolog `clpfd`. *)
 signature FD_SOLVER =
 sig
   (* ---- Types ---- *)
@@ -222,6 +225,80 @@ sig
      adjacent pair of rows. *)
   val lexChain : store * var list list -> bool
 
+  (* `inverse (st, f, inv)` enforces 0-based bijection channeling `f[i] = j <=> inv[j] = i`.
+
+     Constrains both vectors to equal length and domain `0..n - 1`, posts
+     domain-consistent `allDistinct`, and maintains bidirectional value
+     channeling.
+
+     Equivalents: OR-Tools `AddInverse`; MiniZinc `inverse`. *)
+  val inverse : store * var vector * var vector -> bool
+
+  (* `tableNegated (st, vars, forbidden)` forbids every tuple listed in `forbidden` for `vars`.
+
+     Maintains domain consistency via trail-reversible active-tuple support
+     counting.
+
+     Equivalents: OR-Tools `AddForbiddenAssignments` / negated `Table`. *)
+  val tableNegated : store * var list * IntInf.int list list -> bool
+
+  (* `diffn (st, rects)` constrains 2D rectangles `[x, x + dx) x [y, y + dy)` to be pairwise disjoint.
+
+     Enforces `dx >= 0` and `dy >= 0`, ignores empty zero-width or zero-height
+     rectangles, and performs pairwise mandatory-overlap pruning, compulsory-part
+     carving, and 2D bounding-box / slice overload checks.
+
+     Equivalents: OR-Tools `MakeNonOverlappingBoxesConstraint` (`diffn`). *)
+  val diffn : store * {x : var, dx : var, y : var, dy : var} list -> bool
+
+  (* `pack (st, {bins, weights, loads})` enforces 1D bin packing across `loads` bins.
+
+     Constrains every `bins[i]` to `0..numBins - 1` and every `loads[b]` to the
+     sum of `weights[i]` assigned to bin `b`, with total load conservation,
+     min/max load bounds, item elimination, and bounded subset-sum pruning.
+
+     Equivalents: OR-Tools `MakePack` (`ortools/constraint_solver/pack.cc`).
+
+     Raises: `Domain` if `Vector.length weights <> Vector.length bins`. *)
+  val pack : store * {bins : var vector, weights : IntInf.int vector, loads : var vector} -> bool
+
+  (* `reservoir (st, {minLevel, maxLevel, events})` maintains cumulative reservoir levels in `[minLevel, maxLevel]`.
+
+     Starting from level `0`, at every time `t` the sum of `change` over all
+     active events with `time <= t` must remain in `[minLevel, maxLevel]`.
+     Performs time-indexed min/max envelope propagation on event times and
+     optional activity flags.
+
+     Equivalents: OR-Tools `AddReservoirConstraint`. *)
+  val reservoir : store * {minLevel : IntInf.int, maxLevel : IntInf.int,
+                           events : {time : var, change : IntInf.int, active : var option} list} -> bool
+
+  (* `count (st, vars, target, cnt)` constrains `cnt` to the number of variables in `vars` equal to `target`.
+
+     Maintains exact mandatory and possible occurrence bounds with domain
+     consistency.
+
+     Equivalents: OR-Tools `MakeCount`; MiniZinc `count_eq`. *)
+  val count : store * var list * IntInf.int * var -> bool
+
+  (* `deviation (st, vars, sumVar, devVar)` enforces `sum vars = sumVar` and `sum |n * x_i - sumVar| <= devVar`.
+
+     Enforces `devVar >= 0`, exact sum conservation, general interval bounds,
+     and Schaus minimal-deviation / variable-bound propagation whenever
+     `sumVar` is fixed.
+
+     Equivalents: OR-Tools `MakeDeviation` (`ortools/constraint_solver/deviation.cc`). *)
+  val deviation : store * var list * var * var -> bool
+
+  (* `allDifferentExcept0 (st, vars)` constrains all non-zero variables in `vars` to be pairwise distinct.
+
+     Zero may repeat arbitrarily; uses singleton removal plus sentinel-expanded
+     bipartite matching and residual SCCs for domain consistency on bounded
+     domains.
+
+     Equivalents: OR-Tools `MakeAllDifferentExcept` (value `0`); MiniZinc `alldifferent_except_0`. *)
+  val allDifferentExcept0 : store * var list -> bool
+
   (* ---- Search and branch-and-bound ---- *)
 
   (* `label (st, {vars, sel, ord, obj}) onSolution` searches for solutions over `vars`.
@@ -247,4 +324,21 @@ sig
      `maxSearchNodes` is exceeded. *)
   val labelWithBudget : budget -> store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}
                         -> ((var * IntInf.int) list -> bool) -> unit
+
+  (* `localSearch (st, {vars, initial, obj, neighbors, maxSteps})` runs deterministic hill-climbing minimizing `obj`.
+
+     Verifies full store feasibility of `initial` and each candidate from
+     `neighbors` via `checkpoint`, domain fixing, `propagate`, and `restore`,
+     leaving `st` unchanged on return. Returns `NONE` if `initial` is
+     infeasible, or `SOME (bestAssignment, bestObj)` after at most `maxSteps`
+     strictly improving steepest-descent moves.
+
+     Equivalents: OR-Tools `LocalSearchPhase` (`ortools/constraint_solver/local_search.cc`).
+
+     Raises: `Domain` if `Vector.length initial <> List.length vars` or `maxSteps < 0`.
+
+     Raises: `Subscript` if `obj` or any variable in `vars` is not live in `st`. *)
+  val localSearch : store * {vars : var list, initial : IntInf.int vector, obj : var,
+                             neighbors : IntInf.int vector -> IntInf.int vector list,
+                             maxSteps : int} -> (IntInf.int vector * IntInf.int) option
 end
