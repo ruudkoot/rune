@@ -202,11 +202,21 @@ static int limit_raised(VM *vm, const void **native) {
     return due;
 }
 static int jit_h_apply(VM *vm) {
-    /* a limit the program catches that waits, raised at the call, as the
-       interpreter's call raises it before its general path */
-    const void *native;
-    if (vm_limit_due(vm) && limit_raised(vm, &native)) return after_raise(vm, native);
-    const uint8_t *at = vm->prog.code + vm->pc;
+    /* the call's poll, which the interpreter's call makes before its general
+       path and which compiled code makes at the room it claims (jit_h_grow):
+       a partial application whose room is short, as an interrupt makes it,
+       comes here. The pc past the call, as there, for the trace of what is
+       raised; back at its start, and the call uncounted, where the
+       interpreter's poll is to take it (JIT_LEAVE) */
+    uint32_t pc = vm->pc, ret_pc = pc + rop_length(vm->prog.code + pc);
+    vm->pc = ret_pc;
+    if (vm_asked(vm) || vm_limit_due(vm)) {
+        const void *on = jit_h_call_interrupt(vm);
+        if (on == JIT_LEAVE) { vm->pc = pc; vm->instructions--; return RUN_STAY; }
+        if (on != JIT_BACK) return after_raise(vm, on);
+    }
+    if (!vm_room_left(vm)) vm_room_again(vm);   /* what was asked made it 0, which would send every such call here */
+    const uint8_t *at = vm->prog.code + pc;
     uint8_t op = at[0];
     int tail = op == ROP_TAILCALL || op == ROP_TAILCALLN;
     size_t fp = vm->fp;
@@ -214,7 +224,6 @@ static int jit_h_apply(VM *vm) {
     vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 1)]);
     if (n == 1 && (op == ROP_CALL || op == ROP_TAILCALL)) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 5)]);
     else for (uint32_t i = 0; i < n; i++) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 9 + 4 * i)]);
-    uint32_t ret_pc = vm->pc + rop_length(at);
     JitProgram *jit = jit_program(vm);
     int r = reg_apply(vm, n, tail, ret_pc);
     /* a frame made, or one replaced at its base by a tail call, or the slot of
@@ -971,9 +980,10 @@ static void emit_slow(Masm *m, Slow *sp) {
            and the code's view of the stack taken again; then the poll of
            the call, which the clean part is too (vm.h): the interrupt's
            flag looked at */
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, R_S6, R_S0);   /* kept across the sync, which uses rax and writes the homes back (an argument's register may be one) */
+        int32_t at = (int32_t)offsetof(VM, jit_gspill) + 8 * (R_S6 & 31);   /* no home's: kept there across the sync, which writes the homes back, by C where one is a number to box */
+        if (s.kind == SLOW_GROW_RAX) as_st64(&m->a, VMR, at, R_S0);
         ms_sync(m, s.pc, 0);
-        if (s.kind == SLOW_GROW_RAX) as_mov_rr(&m->a, ms_arg(m, 1), R_S6);
+        if (s.kind == SLOW_GROW_RAX) as_ld64(&m->a, ms_arg(m, 1), VMR, at);
         else ms_room_compared(m, ms_arg(m, 1), s.n);
         ms_call(m, (MsHelper)jit_h_grow);
         ms_reload(m);
@@ -1115,7 +1125,8 @@ static int supported(uint8_t op) { (void)op; return 1; }
 
 /* the code of a function: each instruction's start, whether it begins a
    run (is a target, or follows an instruction that ends one) and how long
-   its run is; 0 where an instruction is not supported. A SWITCH's table
+   its run is; 0 where an instruction is not supported, or no compiler's
+   code goes where this does. A SWITCH's table
    of JUMPs is data, never run, and not instructions here. */
 static int scan(Jit *j, Scan *sc) {
     const uint8_t *code = j->vm->prog.code;
@@ -1156,6 +1167,8 @@ static int scan(Jit *j, Scan *sc) {
         }
         pc += l;
     }
+    /* a jump to a RESULT that is passed over, for which there is no code */
+    for (uint32_t i = 0; i < len; i++) if (sc->target[i] && sc->phantom[i]) return 0;
     return 1;
 }
 
@@ -1317,7 +1330,9 @@ static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
-    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call
+    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call,
+    (MsHelper)jit_h_interrupt, (MsHelper)jit_h_call_interrupt, (MsHelper)jit_h_apply, (MsHelper)jit_h_setenv, (MsHelper)jit_h_blackhole,
+    (MsHelper)jit_h_update, (MsHelper)jit_h_select
 };
 /* The region: the stubs that enter and leave compiled code, the stub of
    its fatal errors, and a trampoline for every call into C it makes
@@ -1548,7 +1563,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         ok = !j.m.a.failed;
     }
     if (ok) {
-        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i])) ok = 0;   /* a jump to nowhere */
+        /* a jump to nowhere, or a handler there */
+        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i]) || (j.landings && as_dangling(&j.landings[i]))) ok = 0;
     }
     if (ok) {
         size_t size = (j.m.a.n + 15) & ~(size_t)15;

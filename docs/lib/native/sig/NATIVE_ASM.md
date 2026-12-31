@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 81 of 81 entries documented |
+| Documentation | 82 of 82 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_sig.sml](../../../../lib/native/native_asm_sig.sml) |
 
@@ -68,6 +68,7 @@ sig
   val <a href="#val-st8">st8</a> : t * reg * int * reg -&gt; unit
   val <a href="#val-st64i">st64i</a> : t * reg * int * int -&gt; unit
   val <a href="#val-st32i">st32i</a> : t * reg * int * int -&gt; unit
+  val <a href="#val-st32h">st32h</a> : t * reg * int * int * int -&gt; unit
   val <a href="#val-st8i">st8i</a> : t * reg * int * int -&gt; unit
   val <a href="#val-lea">lea</a> : t * reg * reg * int -&gt; unit
   val <a href="#val-leax">leax</a> : t * reg * reg * reg * int * int -&gt; unit
@@ -353,6 +354,14 @@ val st32i : t * reg * int * int -> unit
 ```
 
 `st32i (a, b, k, n)` stores the 32 bits of `n` at `b + k`.
+
+### <a name="val-st32h"></a>`st32h`
+
+```sml
+val st32h : t * reg * int * int * int -> unit
+```
+
+`st32h (a, b, k, lo, hi)` stores the 32 bits of `lo + 65536 * hi` at `b + k`.
 
 ### <a name="val-st8i"></a>`st8i`
 

@@ -69,6 +69,8 @@ sig
   val st64i : t * reg * int * int -> unit
   (* `st32i (a, b, k, n)` stores the 32 bits of `n` at `b + k`. *)
   val st32i : t * reg * int * int -> unit
+  (* `st32h (a, b, k, lo, hi)` stores the 32 bits of `lo + 65536 * hi` at `b + k`. *)
+  val st32h : t * reg * int * int * int -> unit
   (* `st8i (a, b, k, n)` stores the byte `n` at `b + k`. *)
   val st8i : t * reg * int * int -> unit
   (* `lea (a, d, b, k)` sets `d` to `b + k`. *)
