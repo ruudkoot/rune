@@ -160,6 +160,14 @@ struct
         val ()=check ("project fingerprint deterministic",C.Project.fingerprint first=C.Project.fingerprint second)
         val changed=plan [{file=root,text="files another.sml end\n"}]
         val ()=check ("project changes invalidate fingerprint",C.Project.fingerprint first<>C.Project.fingerprint changed)
+        val prints=List.map (fn flags =>
+          let val other=C.session {lib=NONE,flags=flags}
+              val project=C.Project.read (other,{file=root,workspace=NONE,variables=[("ROOT",dir)],overlays=overlays,windows=hostWindows})
+          in C.Project.fingerprint project before C.close other end)
+          [[],["--no-inline-functors"],["--overloading=topdec"],["--free-tyvars=later"]]
+        val ()=check ("a project's fingerprint has what its session reads the language by",
+          hd prints=C.Project.fingerprint first andalso
+          List.all (fn print => length (List.filter (fn other => other=print) prints)=1) prints)
         val ()=check ("project path variables do not leak",fails (fn () => ignore (C.Project.read (context,
           {file=root,workspace=NONE,variables=[],overlays=overlays,windows=hostWindows}))))
         val ()=check ("a project refuses what the language no longer has",List.all (fn text => fails (fn () =>

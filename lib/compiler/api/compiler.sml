@@ -196,7 +196,9 @@ struct
           val writer=Pickle.writer ()
           fun text value=Pickle.string (writer,value)
           val ()=List.app text [Config.identity,#target config,Source.modeName mode,
-            getOpt (#lib config,""),Bool.toString windows,Bool.toString (#allowPrim config)]
+            getOpt (#lib config,""),Bool.toString windows,Bool.toString (#allowPrim config),
+            Bool.toString (#noInline (#functors config)),Elaborate.overloadModeName (#overloading (#language config)),
+            Elaborate.freeModeName (#freeTyvars (#language config))]
           val ()=Pickle.list Pickle.string (writer,#libraries config)
           val ()=List.app (fn ({file,annotations,mode,...}:source) =>
             (text file;text mode;Pickle.list Pickle.string (writer,annotations))) sources
