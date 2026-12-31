@@ -366,9 +366,7 @@ struct
     | ["--diagnostics-json"] => raise Usage "--diagnostics-json requires a file"
     | "--dump-tokens" :: rest => (dumpTokens := true; parse rest)
     | "--lex-count" :: k :: rest =>
-        (case Int.fromString k of
-           SOME c => if c >= 1 then (lexCount := c; parse rest) else raise Usage "--lex-count requires a number, at least 1"
-         | NONE => raise Usage "--lex-count requires a number, at least 1")
+        (lexCount := number (1, k, "--lex-count requires a number, at least 1"); parse rest)
     | ["--lex-count"] => raise Usage "--lex-count requires a number, at least 1"
     | "--dump-ast" :: rest => (dumpAst := true; parse rest)
     | "--dump-witnesses" :: rest => (dumpWitnesses := true; parse rest)
@@ -429,13 +427,9 @@ struct
          | SOME ("--diagnostics", "short") => (diagnostics := SOME false; parse rest)
          | SOME ("--diagnostics", _) => raise Usage "--diagnostics requires short or full"
          | SOME ("--fuel", v) =>
-             (case Int.fromString v of
-                SOME n => if n >= 0 then (Pass.fuel := SOME n; parse rest) else raise Usage "--fuel requires a number"
-              | NONE => raise Usage "--fuel requires a number")
+             (Pass.fuel := SOME (number (0, v, "--fuel requires a number")); parse rest)
          | SOME ("--functor-budget", v) =>
-             (case Int.fromString v of
-                SOME n => if n >= 0 then (Expand.budget := n; parse rest) else raise Usage "--functor-budget requires a number"
-              | NONE => raise Usage "--functor-budget requires a number")
+             (Expand.budget := number (0, v, "--functor-budget requires a number"); parse rest)
          | SOME ("--type-work", v) => (Types.workLimit := workCount ("--type-work", v); parse rest)
          | SOME ("--match-work", v) => (Exhaust.workLimit := workCount ("--match-work", v); parse rest)
          | _ =>
@@ -449,10 +443,12 @@ struct
   (* what the options decide together, once all are read: the list's tags
      in the compiler's tables of the initial basis *)
   and settle () : unit = Ty.bindBuiltins ()
-  and jobCount text =
-    case Int.fromString text of
-      SOME n => if n >= 1 then n else raise Usage "-j requires a number of jobs, at least 1"
-    | NONE => raise Usage "-j requires a number of jobs, at least 1"
+  (* a number, of digits alone and from least, that an int holds *)
+  and count (least, text) =
+    if text = "" orelse not (CharVector.all Char.isDigit text) then NONE
+    else Option.filter (fn n => n >= least) (valOf (Int.fromString text)) handle Overflow => NONE
+  and number (least, text, what) = case count (least, text) of SOME n => n | NONE => raise Usage what
+  and jobCount text = number (1, text, "-j requires a number of jobs, at least 1")
   (* --cache-max-age DAYS: a whole number of days, at most 36500, or none *)
   and maxAgeOf text =
     if text = "none" then NONE

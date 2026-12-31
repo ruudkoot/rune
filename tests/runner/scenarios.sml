@@ -744,6 +744,18 @@ struct
           val plain = basis ("plain", ["--no-inline-functors"])
         in need (marked <> plain, "a marked functor's unit keeps no body");
            need (leftOut = plain, "--no-inline-functors leaves a build file's marks in force") end
+    | "numbers-refused" =>
+        (* a number past an int is refused as any other word there is *)
+        let
+          val huge = "99999999999999999999999"
+          fun one (label, words, message) = refused (compiler c (which ^ "-" ^ label) "" (words @ ["a.sml", "-o", "a.rbc"])) message
+        in
+          List.app one [("fuel", ["--fuel=" ^ huge], "--fuel"), ("budget", ["--functor-budget=" ^ huge], "--functor-budget"),
+                        ("lex", ["--lex-count", huge], "--lex-count"), ("jobs", ["--units", "-j", huge], "-j"),
+                        ("jobs-long", ["--units", "--jobs", huge], "-j")];
+          success (execute c (which ^ "-parallel") "" ["/usr/bin/env", "RUNE_PARALLEL_MIN=" ^ huge, #compiler c, "--units", "-j", "2", "--no-cache",
+                                                      "a.sml", "-o", "a.rbc"])
+        end
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1125,7 +1137,7 @@ struct
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
-                    "dynamic-whole", "marks-left-out",
+                    "dynamic-whole", "marks-left-out", "numbers-refused",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

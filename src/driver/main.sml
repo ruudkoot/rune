@@ -1603,7 +1603,7 @@ struct
                   end
             (* a unit worth a child: its text at least RUNE_PARALLEL_MIN
                bytes, 16384 if not set *)
-            val least = case Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_PARALLEL_MIN") of
+            val least = case Option.mapPartial (fn n => Options.count (0, n)) (OS.Process.getEnv "RUNE_PARALLEL_MIN") of
                           SOME n => n | NONE => 16384
             fun worth i = let val (name, _, _, _, mode) = Vector.sub (described, i) in String.size (text (name, mode) ()) >= least end
           in
