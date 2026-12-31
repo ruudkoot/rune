@@ -518,12 +518,24 @@ struct
         in
           C.cast (C.lam ([Core.ValBinder (w, world)], body), want)
         end
-    | (Core.TFun (hp, _), Core.TFun (wp, wr)) =>
+    | (Core.TFun _, Core.TFun _) =>
         let
-          val x = C.fresh "a"
-          val body = toCoreAtom (C.var (x, wp), hp, fn (a, _) => toHaskell (C.app ((e, have), [Core.ValArg a]), wr))
+          (* the parameters, and what each is made for Core: up to an
+             action's state, which is the action's own *)
+          fun params (have, want) =
+            case (Core.stripEval have, want) of
+              (Core.TFun (Core.TCon "World", _), _) => ([], want)
+            | (Core.TFun (hp, hr), Core.TFun (wp, wr)) =>
+                let val (ps, res) = params (hr, wr) in ((C.fresh "a", hp, wp) :: ps, res) end
+            | _ => ([], want)
+          val (ps, res) = params (have, want)
+          (* evaluated, those that are to be, once every one is given: so a
+             function of two arguments is one of Core and of Mid, and given
+             one it is a value, whatever that is *)
+          fun apply (f, []) = toHaskell (f, res)
+            | apply (f, (x, hp, wp) :: ps) = toCoreAtom (C.var (x, wp), hp, fn (a, _) => apply (C.app (f, [Core.ValArg a]), ps))
         in
-          C.lam ([Core.ValBinder (x, wp)], body)
+          C.lam (List.map (fn (x, _, wp) => Core.ValBinder (x, wp)) ps, apply ((e, have), ps))
         end
     | _ =>
         if sameUpToEval (have, want) then (e, have)
