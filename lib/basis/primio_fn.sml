@@ -91,7 +91,7 @@ struct
           avail = g "avail" (fn () => SOME (V.length v - !pos)),
           getPos = Option.map (fn {fromInt, ...} => fn () => fromInt (!pos)) index,
           setPos = Option.map (fn {toInt, ...} =>
-                                 g "setPos" (fn p => let val i = toInt p
+                                 g "setPos" (fn p => let val i = toInt p handle Overflow => raise Subscript
                                                      in if i < 0 orelse i > V.length v then raise Subscript else pos := i end))
                               index,
           endPos = Option.map (fn {fromInt, ...} => g "endPos" (fn () => fromInt (V.length v))) index,

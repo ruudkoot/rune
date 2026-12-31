@@ -26,6 +26,12 @@ struct
   val () = eqO ("BinPrimIO.compare/less", LESS, fn () => BinPrimIO.compare (p 1, p 2))
   val () = eqO ("BinPrimIO.compare/equal", EQUAL, fn () => BinPrimIO.compare (p 7, p 7))
   val () = eqO ("BinPrimIO.compare/greater", GREATER, fn () => BinPrimIO.compare (p 4096, p 0))
+  (* the reader of a vector has the positions 0 to its length: one that no int
+     holds is none of them either *)
+  val () = T.raises ("BinPrimIO.openVector/setPos-beyond-every-int", T.isSubscript,
+                     fn () => case BinPrimIO.openVector (Byte.stringToBytes "abc") of
+                                BinPrimIO.RD {setPos = SOME set, ...} => set (valOf Position.maxInt)
+                              | _ => ())
   (* a linear ordering: antisymmetric, EQUAL exactly on equal positions,
      transitive; on random offsets *)
   val () = T.seed 7
