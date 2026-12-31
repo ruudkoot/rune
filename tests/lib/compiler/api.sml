@@ -63,6 +63,9 @@ struct
         val ()=check ("a string that a line's end cuts off, whatever ends the line",
           List.all (fn stop => located (context,"cut.sml","val s = \"abc" ^ stop ^ "val x = 1" ^ stop)=
                                [(1,9,"unterminated string literal")]) ["\n","\r\n"])
+        (* what the declaration that failed determined of an earlier one's type is undone with it *)
+        val ()=check ("a declaration that failed leaves no trace in the types of those before it",
+          List.map #1 (located (context,"trace.sml","val f = (fn x => x) (fn y => y)\nval bad = (f 1; 1 : string)\nval ok = f \"a\"\n"))=[2])
         val ()=check ("bad flag is a diagnostic",fails (fn () => ignore (C.session {lib=NONE,flags=["--unknown"]})))
     in C.close context end
   (* --overloading and --free-tyvars, as rune takes them: each session

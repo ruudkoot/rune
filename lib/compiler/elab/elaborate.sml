@@ -2937,6 +2937,34 @@ struct
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
 
+  (* The cells of a type that lead to a variable a later declaration of its
+     topdec may still determine -- one not generalised, or a flexible
+     record's -- each with what it holds: what a declaration that fails
+     bound of them is put back with the rest of the state *)
+  fun openCells (t : ty, acc : (tvar ref * tvar) list) : (tvar ref * tvar) list =
+    (step ();
+     case t of
+       TVar r =>
+         if List.exists (fn (r', _) => r' = r) acc then acc
+         else
+           (case !r of
+              v as Bound t' =>
+                (* one that leads to an open variable, met here or before *)
+                (case prune t' of
+                   TVar (ref (Unbound {level, kind, ...})) =>
+                     if level = genericLevel andalso (case kind of KFlex _ => false | _ => true) then acc
+                     else openCells (t', (r, v) :: acc)
+                 | _ => openCells (t', acc))
+            | v as Unbound {kind = KFlex (fields, _), ...} => List.foldl (fn ((_, a), acc) => openCells (a, acc)) ((r, v) :: acc) fields
+            | v as Unbound {level, ...} => if level = genericLevel then acc else (r, v) :: acc)
+     | TCon (_, args) => List.foldl openCells acc args
+     | TRecord fields => List.foldl (fn ((_, a), acc) => openCells (a, acc)) acc fields
+     | TArrow (a, b) => openCells (b, openCells (a, acc)))
+  fun openCellsOf (delta : env, acc) : (tvar ref * tvar) list =
+    StringMap.foldl (fn (e, acc) => openCellsOf (e, acc))
+                    (StringMap.foldl (fn (Val {scheme, ...}, acc) => openCells (scheme, acc) | (_, acc) => acc) acc (vals delta))
+                    (strs delta)
+
   (* What the last elabTop added to the environment, its declarations' in
      one: what the REPL echoes of a declaration (src/repl/session.sml). *)
   val lastDelta : env ref = ref Env.empty
@@ -2954,7 +2982,10 @@ struct
     in ElabStats.emit (Source.describe (spanOfDec d), kind, name, !Types.workLimit - !Types.workLeft) end
 
   fun elabTop (env : env ref, decs : dec list) : unit =
-    let val scopeEnd=ref 0
+    let
+      val scopeEnd=ref 0
+      (* of the declarations of the topdec so far, where failures are recovered from *)
+      val cells : (tvar ref * tvar) list ref = ref []
     in (lastDelta := Env.empty;
      (* types change again until finish *)
      SourceTy.settled := false;
@@ -2993,6 +3024,9 @@ struct
                          ((if flexByTopdec then settleFlex () else ());
                           if freeLater () then () else (closeAt (List.rev (!pendingClosed)); pendingClosed := []))
                        else ();
+                       if isSome saved then
+                         cells := openCellsOf (delta, List.foldl (fn ((r, _), acc) => openCells (TVar r, acc)) [] (!cells))
+                       else ();
                        if !ElabStats.on then stats d else ();
                        Witness.elaborated (idOfDec d, spanOfDec d, true);
                        if !lintRecords then tops := {dec = d, env = prior, delta = delta} :: !tops else ();
@@ -3002,7 +3036,7 @@ struct
                     NONE => go ()
                   | SOME s =>
                       go () handle Error.CompileError e =>
-                        (Types.stopWork (); restore s; Witness.elaborated (idOfDec d, spanOfDec d, false);
+                        (Types.stopWork (); restore s; List.app (fn (r, v) => r := v) (!cells); Witness.elaborated (idOfDec d, spanOfDec d, false);
                          Error.report e;
                          if Parser.endsTopdec (spanOfDec d) then
                            ((* a failure where the topdec ends came from its
