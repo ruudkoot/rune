@@ -1727,7 +1727,7 @@ struct
            ("jump-out", "join point j999999937 is not in scope"), ("type", "where string is wanted"),
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
-           ("const-range", range), ("do-drop", "is not defined"), ("do-unset", unset),
+           ("const-range", range), ("do-drop", "is set, which no Do before lists"), ("do-unset", unset),
            ("functor-cast", "neither any"), ("open-cast", "neither unit nor flat")]
       @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("midcanon", "faults")
