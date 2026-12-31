@@ -132,12 +132,13 @@ int reg_goes_on(VM *vm, JitProgram *jit);
 /* the program became another (Runtime.restore): the JIT's view of it again */
 #define NEW_PROGRAM() (jit = RUN_JIT && !vm->shared->trace ? jit_program(vm) : NULL)
 /* after a raise (vm_raise, which left the handler it took at hp): on in the
-   handler's native code where it has some, else the next instruction */
+   handler's native code where it has some, else the next instruction. Not a
+   do-while: NEXT is `continue` in the switch's loop. */
 #define RAISED() \
-    do { \
+    { \
         if (jit && vm->handlers[vm->hp].native) RETURN_NATIVE(vm->handlers[vm->hp].native); \
         RESUME_NATIVE(vm->func, pc); \
         NEXT; \
-    } while (0)
+    }
 
 #endif

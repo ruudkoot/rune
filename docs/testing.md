@@ -673,8 +673,9 @@ and line, and each function's name to one place, at its first line, the
 second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
-stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
-register, JIT and native stress
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`.
+`loop-switch/*` runs programs on the VMs whose loops are a `switch`, in the
+level campaign. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 

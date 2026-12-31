@@ -2251,6 +2251,39 @@ struct
          in if status=0 andalso same (file,expected) then ()
             else say ("FAIL int64 " ^ name ^ ": " ^ vm ^ "/" ^ mode ^ " differs or exits unsuccessfully\n") end) int64Programs end
 
+  (* the VMs whose loop is a switch, as a C compiler without computed goto
+     makes it (bin/runevm-switch and bin/runevm-stack-switch, in no other
+     test): programs that handle what a primitive raises, that a poll
+     interrupts and, on the register VM, whose fibers end their turns at
+     polls, after each of which the loop goes on by a `continue`, in every
+     loop of the register VM but the debugger's *)
+  fun loopSwitch vm =
+    let
+      val dir = run ^ "/loop-switch-" ^ vm
+      val () = mkdirs dir
+      val lang = [("tests/lang/exp.handle_rules", 0), ("tests/lang/rt.overflow_checked", 0), ("tests/lang/rt.interrupt_self", 1)]
+      val (compiler, program, programs, ways) =
+        if vm = "stack" then ("bin/rune-stack", "bin/runevm-stack-switch", lang, [[]])
+        else ("bin/rune", "bin/runevm-switch", ("tests/fibers/spins", 0) :: lang,
+              [["--jit=off"], ["--jit=opt"], ["--jit=off", "--slice=7"], ["--jit=off", "--workers=2"]])
+      fun one (source, wanted) =
+        let
+          val rbc = dir ^ "/" ^ OS.Path.file source ^ ".rbc"
+          val out = dir ^ "/out"
+          fun ran (way, status) =
+            if status = wanted andalso same (source ^ ".expected", out) then ()
+            else say ("FAIL loop-switch " ^ vm ^ ": " ^ source ^ " " ^ String.concatWith " " way ^ " exits " ^ Int.toString status ^ ": "
+                      ^ difference (source ^ ".expected", out) ^ " " ^ firstLine (dir ^ "/err") ^ "\n")
+        in
+          if exec {cmd = [compiler, "--allow-prim", source ^ ".sml", "-o", rbc], dir = NONE, stdin = "", stdout = out, stderr = dir ^ "/err", timeout = 600} <> 0
+          then say ("FAIL loop-switch " ^ vm ^ ": " ^ source ^ " does not compile: " ^ firstLine (dir ^ "/err") ^ "\n")
+          else List.app (fn way => ran (way, exec {cmd = [program] @ way @ [rbc], dir = NONE, stdin = "", stdout = out,
+                                                   stderr = dir ^ "/err", timeout = 60})) ways
+        end
+    in
+      List.app one programs
+    end
+
   (* the deviations' rules on planted lines (the runner's own check,
      runner/cross-deviations): a build's failure that no line names fails;
      a flaky build that fails is told, not failed, and every other build is
@@ -2310,6 +2343,7 @@ struct
     | ["units-bootstrap"] => SOME unitsBootstrap
     | ["int64-compile"] => SOME int64Compile
     | ["int64-home",vm,mode] => SOME (fn () => int64Home vm mode)
+    | ["loop-switch", vm] => SOME (fn () => loopSwitch vm)
     | ["register-one", src] => SOME (fn () => registerOne src)
     | ["register-bootstrap"] => SOME registerBootstrap
     | ["register-prims"] => SOME registerPrims
@@ -2644,6 +2678,10 @@ struct
              Test.tag "check"
                (functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
                             1800))]),
+       tagged ["nightly", "component:runtime/register"]
+         (Test.describe "loop-switch"
+           [Test.needs ["bin/rune", "bin/runevm-switch"] (job ("register", ["loop-switch", "register"], [], 1, 300, 900)),
+            Test.needs ["bin/rune-stack", "bin/runevm-stack-switch"] (job ("stack", ["loop-switch", "stack"], [], 1, 300, 900))]),
        (* (runevm-rawhomes is a VM for measurements, in no level) *)
        tagged ["test-int64", "component:runtime/register"]
          (Test.describe "int64"

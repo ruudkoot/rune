@@ -169,11 +169,10 @@ struct
        lines
          (["/* " ^ generated,
            "   The emitters of tier 1 (runtime/register/jit/emit.c), one per instruction of",
-           "   src/isa/regs.sml: an instruction without one does not build. */",
+           "   src/isa/regs.sml: an instruction without one does not build. After",
+           "   runtime/register/jit/compile.h, which has the type Jit. */",
            "#ifndef RUNE_JIT_EMIT_H",
            "#define RUNE_JIT_EMIT_H",
-           "",
-           "typedef struct Jit Jit;",
            ""]
           @ List.map (fn (i : rinstruction) => "void emit_" ^ #name i ^ "(" ^ commaList (emitParams i) ^ ");") instrs
           @ ["", "#endif"])}
