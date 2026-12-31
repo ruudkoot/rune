@@ -307,6 +307,9 @@ struct
            ("final/p.sml", "structure P = struct end"),
            ("final.build", "libraries ./final end\nmain-alone.sml"),
            ("main-alone.sml", "val () = print \"alone\\n\""),
+           (* a program that takes a module as it runs *)
+           ("dynamic/sig.sml", "signature SHAPE = sig val v : int end"),
+           ("dynamic/taking.sml", "structure S = _dynamic \"impl.rbu\" : SHAPE\nval () = print \"units\\n\""),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -712,6 +715,16 @@ struct
     | "address-twice" => buildRefused c which "takes a raw address"
     | "prim-final" =>
         refused (compiler c which "" ["--allow-prim", "--build", "final.build", "--no-cache", "-o", "final.rbc"]) "_prim is only allowed"
+    | "dynamic-whole" =>
+        (* a program is checked for what its build takes *)
+        let
+          fun build label flags = compiler c (which ^ "-" ^ label) "dynamic"
+                                           (flags @ ["sig.sml", "taking.sml", "--cache-dir", "cache", "-o", "d.rbc"])
+          fun whole (label, flags) = refused (build label flags) "is built in units (rune --units), which the module links against, and not whole"
+        in
+          whole ("whole", []); whole ("typecheck", ["--typecheck-only"]); whole ("mid", ["--units", "--whole"]);
+          success (build "units" ["--units"])
+        end
     | "address-cache" =>
         (* the annotation is in the unit's key: the unit compiled with it is
            not taken for one without it *)
@@ -1093,6 +1106,7 @@ struct
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
                     "use-twice", "use-rebound", "use-narrowed", "use-hidden", "library-narrowed", "library-passes-on",
                     "prim", "prim-allowed", "prim-final", "address", "address-allowed", "address-cache", "address-twice",
+                    "dynamic-whole",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

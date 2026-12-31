@@ -2414,6 +2414,7 @@ slow	scale/wildfirst/lint2	4.1
 slow	scale/wildfirst/lsp	7.8
 slow	scale/wildfirst/repl	4.5
 slow	scale/wildfirst/smoke	5.3
+slow	scenarios/buildfile/dynamic-whole	4.1
 slow	scenarios/buildfile/preprocess-up-to-date	7.0
 slow	scenarios/buildfile/selection-by-uses	9.1
 slow	scenarios/buildfile/stale-index	22.2

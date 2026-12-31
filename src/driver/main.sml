@@ -1620,6 +1620,7 @@ struct
                else ()
       val () = failIfReported ()
       val () = if !unverified > 0 then raise Reported else ()
+      val () = if !Options.wholeFromUnits then refuseDynamic () else ()
       val fingerprint = Pipeline.fingerprint ()
       val () =
         case !Options.emitUnits of
@@ -1631,7 +1632,6 @@ struct
       else if !Options.wholeFromUnits then
         (* one program of the units' Mid, with the passes of a whole one *)
         let
-          val () = refuseDynamic ()
           val prog = Pass.stage {name = "midcanon", showIn = NONE, show = MidText.show, check = fn p => (Pass.checkAt ("midconcat", 1) MidLint.check p; Pipeline.roundTrip "midconcat" p),
                                  size = Mid.size}
                                 MidCanon.concat (List.rev (!mids))
@@ -1817,6 +1817,7 @@ struct
       val _ = frontStage "elaborate" elaborate (basisProg, libraryProg, userProg, finalProg)
       val () = failIfReported ()
       val () = if !Options.noWarnings then Error.warnings := [] else Error.flushWarnings ()
+      val () = refuseDynamic ()
     in
       if !Options.typecheckOnly then NONE
       else
@@ -1827,9 +1828,7 @@ struct
 
   (* -O0 is the same stages with no optional pass *)
   and backEnd (_, NONE) = OS.Process.success
-    | backEnd (inputs, SOME lam) =
-        let val () = refuseDynamic ()
-        in emitLow (inputs, Pipeline.lowOf lam) end
+    | backEnd (inputs, SOME lam) = emitLow (inputs, Pipeline.lowOf lam)
 
   (* a whole program's Low, to the code of --target, in its file *)
   and emitLow (inputs : string list, low : Low.program) : OS.Process.status =
