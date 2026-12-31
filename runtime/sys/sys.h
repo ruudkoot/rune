@@ -511,11 +511,13 @@ int sys_random(void *out, size_t n);
    sys_term_enter: in's terminal in raw mode -- every byte as it is typed,
    no echo, no signal from a key, output still translated (\n is \r\n);
    on Windows, the console's records with VT input. What the terminal was
-   is saved at the first call; undo (n bytes) is what to write to out to
-   take back what the program turned on itself (bracketed paste, a hidden
-   cursor), written when the terminal is put back: by sys_term_leave, at
-   exit, at a fatal error, and at the signals that end the process
-   (SIGTERM, SIGHUP, SIGQUIT), all safe in a signal handler. A stop
+   is saved by the first call, by the first after it was put back, and by one
+   for another terminal, which puts the one before it back. undo (n bytes) is
+   what to write to out to take back what the program turned on itself
+   (bracketed paste, a hidden cursor), written when the terminal is put back:
+   by sys_term_leave, at exit, at a fatal error, and at the signals that end
+   the process (SIGTERM, SIGHUP, SIGQUIT), all safe in a signal handler, which
+   waits for nothing. A stop
    (SIGTSTP) puts it back and a continue (SIGCONT) raw again, counted as a
    resize, since the screen may have changed meanwhile. With quiet, the
    terminal is not raw but quiet: nothing echoed and keys kept for the next

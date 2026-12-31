@@ -1451,13 +1451,14 @@ int sys_pipe_kept(int out[2], int kept) { (void)kept; return pipe(out); }
    file when it is still 0 afterwards. Where the interrupt is caught, a
    terminal's read waits in poll first, which a signal ends whatever
    SA_RESTART says, so that the user's interrupt ends the wait, EINTR, and
-   the VM raises it there (the REPL's prompt; docs/runtime.md, Interrupts) */
+   the VM raises it there (the REPL's prompt; docs/runtime.md, Interrupts). A
+   descriptor whose reads do not wait is not waited for either */
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
     ssize_t k;
     if (interrupt && isatty(fd)) {
-        struct pollfd q;
-        q.fd = fd; q.events = POLLIN; q.revents = 0;
-        while (poll(&q, 1, -1) < 0 && errno == EINTR)
+        int flags = fcntl(fd, F_GETFL);
+        struct pollfd q = {fd, POLLIN, 0};
+        while (!(flags >= 0 && (flags & O_NONBLOCK)) && poll_on(&q, 1, -1, interrupt) < 0 && errno == EINTR)
             if (interrupted(interrupt)) return -1;
     }
     do { errno = 0; k = read(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
@@ -3751,10 +3752,12 @@ int sys_random(void *out, size_t n) {
 }
 
 /* ---------------------------------------------------------- the terminal
-   of a line editor (sys.h). What the terminal was is kept from the first
-   sys_term_enter; term_fd is the terminal while it is raw, -1 otherwise. Put
-   back from a signal handler too, by tcsetattr and write alone, which are
-   async-signal-safe. A process has one, so the calls take term_lock, and
+   of a line editor (sys.h). What the terminal was is kept from the
+   sys_term_enter that found it as it was; terminal.fd is the terminal from
+   just before it is raw until it is put back, -1 otherwise. Put back from a
+   signal handler too, by tcsetattr and write alone, which are
+   async-signal-safe, and there without a wait: what a stopped terminal holds
+   does not keep the signal from ending the process. A process has one, so the calls take term_lock, and
    what the handlers read, the Terminal, is signal_lock's; the count of
    resizes and the pipe that tells of them are atomic. */
 typedef struct {
@@ -3764,7 +3767,7 @@ typedef struct {
     char undo[TERM_UNDO];
 } Terminal;
 static Terminal terminal = { .fd = -1, .out = -1 };
-static int term_saved;
+static int term_exits;             /* it is put back at the exit */
 static int term_resize_count;
 static int term_resize_counting;
 static int term_handlers;
@@ -3893,7 +3896,7 @@ static void term_catch(int sig) {
 static void on_term_signal(int sig) {
     int saved = errno;
     Terminal t = term_take();
-    term_put_back(&t, TERM_WAITS);
+    term_put_back(&t, TERM_AT_ONCE);
     signal(sig, SIG_DFL);
     /* the signal is blocked while its handler runs; let it in at once */
     sigset_t set;
@@ -3903,7 +3906,7 @@ static void on_term_signal(int sig) {
     raise(sig);
     /* only a stop comes back here, when the process is continued */
     term_catch(sig);
-    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSADRAIN) == 0) {
+    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSANOW) == 0) {
         term_give(&t);
         term_resized();
     }
@@ -3954,12 +3957,13 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int 
     if (n < 0 || (size_t)n > sizeof terminal.undo) { errno = EINVAL; return -1; }
     pthread_mutex_lock(&term_lock);
     Terminal t = term_take();   /* not put back by a signal while it changes */
-    if (!term_saved) {
+    int was = t.fd;
+    if (was != in) {
+        term_put_back(&t, drained ? TERM_AT_ONCE : TERM_WAITS);   /* (another terminal) */
+        t.fd = -1;
         if (tcgetattr(in, &t.before) != 0) { int e = errno; pthread_mutex_unlock(&term_lock); errno = e; return -1; }
-        term_give(&t);
-        term_saved = 1;
-        atexit(term_restore);
     }
+    if (!term_exits) { term_exits = 1; atexit(term_restore); }
     if (!term_handlers) {
         /* only where the signal would end or stop the process as it is */
         for (size_t i = 0; i < sizeof term_ending / sizeof term_ending[0]; i++) {
@@ -3974,9 +3978,12 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int 
     t.undo_n = (size_t)n;
     t.out = out;
     t.quiet = quiet;
+    /* a signal finds what to put back from before there is anything to */
+    t.fd = in;
+    term_give(&t);
     int r = term_raw(in, t.before, quiet, drained ? TCSANOW : TCSADRAIN);
     int e = errno;
-    if (r == 0) { t.fd = in; term_give(&t); }
+    if (r != 0 && was != in) term_take();
     pthread_mutex_unlock(&term_lock);
     errno = e;
     return r == 0 ? 0 : -1;
