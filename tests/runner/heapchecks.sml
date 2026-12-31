@@ -86,7 +86,19 @@ struct
       val suffix = Substring.string (#2 (Substring.position ": " (Substring.full header)))
       val declared = number (List.nth (String.tokens Char.isSpace suffix, 1))
       val () = equal ("static function count", IntInf.fromInt functions, declared)
-    in need (sites > 0, "static census has no sites") end
+      val () = need (sites > 0, "static census has no sites")
+      (* a closure of two parameters is counted where it is made, and not
+         where the object before it was *)
+      val nary = dir ^ "/nary"
+      val () = rmTree nary
+      val () = write (dir ^ "/nary.sml", "fun make k = let fun add x y = x + y + k in add end\n\
+                                         \val () = print (Int.toString (List.foldl (fn (f, a) => f 1 a) 0 (List.tabulate (5, make))))\n")
+      val () = ignore (command dir "nary-compile" [rune, dir ^ "/nary.sml", "-o", nary ^ ".rbc"])
+      val () = ignore (command dir "nary-census" [census, "--jit=off", "--census-dir", nary, nary ^ ".rbc"])
+      val () = need (List.exists (String.isSubstring "\tCLOSUREN\tCLOSURE\t2.0\t5\t") (lines (read (nary ^ "/census.txt"))),
+                     "the closures of CLOSUREN are counted at another place")
+    in need (List.exists (String.isSubstring "\tCLOSUREN\t-\t1\tINT\t") (lines (command dir "nary-static" [census, "--census-static", nary ^ ".rbc"])),
+             "the static census has no CLOSUREN") end
   fun traceName (seed, sample) = "s" ^ seed ^ "-" ^ sample
   fun synthetic (seed, sample) =
     let val dir = directory ("synthetic-" ^ traceName (seed, sample))

@@ -4,11 +4,11 @@
    and of every site that allocates, stores, calls or returns. TSV:
      F  func name nlocals arity has_meta  n_ANY n_INT n_WORD n_REAL n_CHAR n_CON0 n_PTR n_CON n_UNIT
      S  pc func opcode prim n srcreps dstrep file line
-        opcode: TUPLE CONN CLOSURE CON SETENV PRIM PRIMPUSH CALL TAILCALL CALLK TAILCALLK RET NEWEXN MKEXN
+        opcode: TUPLE CONN CLOSURE CLOSUREN CON SETENV PRIM PRIMPUSH CALL TAILCALL CALLK TAILCALLK RET NEWEXN MKEXN
         prim: the primitive's name under PRIM/PRIMPUSH, else -
         n: the number of source registers listed; srcreps: their reps, comma-separated
            (CALL/TAILCALL: the closure then the argument; SETENV: the closure then the value;
-            CLOSURE: the captured registers; MKEXN: the constructor then the payload)
+            CLOSURE, CLOSUREN: the captured registers; MKEXN: the constructor then the payload)
         dstrep: the destination register's rep, or - where the instruction has none
         (a rep is 0..8 as docs/bytecode.md numbers them, 15 where the function has no section) */
 #include "vm.h"
@@ -40,7 +40,7 @@ void census_static(const Program *p, const char *path, FILE *out) {
 #define REPOF(r) ((fn->has_meta && (r) >= 0 && (uint32_t)(r) < fn->nlocals) ? fn->reps[(r)] : 15)
         int32_t srcs[64]; uint32_t n = 0; int dst = -1; const char *prim = "-"; int listed = 0;
         switch (op) {
-        case ROP_TUPLE: case ROP_CONN: case ROP_CLOSURE: case ROP_PRIM: case ROP_PRIMPUSH: case ROP_CALLK: case ROP_TAILCALLK: case ROP_RETN: listed = 1; break;
+        case ROP_TUPLE: case ROP_CONN: case ROP_CLOSURE: case ROP_CLOSUREN: case ROP_PRIM: case ROP_PRIMPUSH: case ROP_CALLK: case ROP_TAILCALLK: case ROP_RETN: listed = 1; break;
         case ROP_CON: srcs[n++] = read_i32(at + 9); break;
         case ROP_SETENV: srcs[n++] = read_i32(at + 1); srcs[n++] = read_i32(at + 9); break;
         case ROP_CALL: case ROP_TAILCALL: srcs[n++] = read_i32(at + 1); srcs[n++] = read_i32(at + 5); break;
