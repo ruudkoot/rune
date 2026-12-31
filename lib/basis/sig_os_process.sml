@@ -69,7 +69,9 @@ sig
      the reverse of the order they were given in, at a normal end and at
      `exit` but not at `terminate` and not after an uncaught exception. The
      exception of an action that raises is dropped and the others run, and
-     an action that calls `atExit` registers nothing. Of a program with
+     an action that calls `atExit` registers nothing. One that calls `exit`
+     has the actions after it run first, and the program ends with the status
+     that it gives. Of a program with
      several fibers (`Fiber`) the one that calls `exit` runs them, or the
      first where that comes to its end, once: another that calls `exit`
      while they run waits for the end. *)

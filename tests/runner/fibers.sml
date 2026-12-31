@@ -355,7 +355,7 @@ struct
          ("exit", 0, "begins\nexits\n", []),
          ("atexit", 0, "begins\nreturns\na fiber of the exit's\nat the exit\n", []),
          ("once", 1, "begins\nanother exits\nan action\nthe first returns\nthe third exits\nits end\n", []),
-         ("nested", 1, "begins\nan action exits\n", []),
+         ("nested", 1, "begins\nan action exits\nthe first action\n", []),
          ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
          ("caught", 0, "begins\nlost 7\n", []),
          ("cut", 1, "begins\n", ["uncaught exception Lost", "wait", "<fiber start>"]),
