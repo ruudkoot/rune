@@ -137,7 +137,8 @@ struct
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
      once = partEnabled "once", fspec = partEnabled "fspec", cse = partEnabled "cse",
      concat = partEnabled "concat",
-     loopify = if here "loopify" then #loopify (!MidOptions.current) else MidOptions.Off, limits = MidOptions.limits (!Pass.level)}
+     loopify = if here "loopify" then #loopify (!MidOptions.current) else MidOptions.Off, limits = MidOptions.limits (!Pass.level),
+     maxArgs = #maxArgs (targetInfo ())}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
   (* results' values go through the VM's return area on the register
      target (Results.areaOn; mid-proposals M6); a setting of MidOptions for

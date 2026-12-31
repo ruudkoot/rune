@@ -853,6 +853,7 @@ core/lang/tr.case.obligation_held	0	fc3f2d356e9037a7	e3b0c44298fc1c14
 core/lang/tr.dec.fun.lefttoright	0	27590b347e4cf8e5	e3b0c44298fc1c14
 core/lang/tr.dec.fun.lefttoright_first	0	509a9708c1d8eb3e	e3b0c44298fc1c14
 core/lang/tr.dec.fun.seq.arity	0	9c222586ca12440b	e3b0c44298fc1c14
+core/lang/tr.dec.fun.seq.arity_late	0	408ab3bc59420efb	e3b0c44298fc1c14
 core/lang/tr.dec.pat.guards	0	75604d9eedd2f273	e3b0c44298fc1c14
 core/lang/tr.dec.pat.nomatch	0	d03e731617dd5d4a	e3b0c44298fc1c14
 core/lang/tr.dec.strict.order	0	d93e51f09594878a	e3b0c44298fc1c14
@@ -5388,6 +5389,10 @@ views/lang/tr.dec.fun.seq.arity.hs/dump-ast	0	c3f97a5d20a6931e	e3b0c44298fc1c14
 views/lang/tr.dec.fun.seq.arity.hs/print	0	63549e743e90ed81	e3b0c44298fc1c14
 views/lang/tr.dec.fun.seq.arity.hs/print-exact	0	6d774a117bd443e7	e3b0c44298fc1c14
 views/lang/tr.dec.fun.seq.arity.hs/print-layout	0	cfd417bac21d3dbe	e3b0c44298fc1c14
+views/lang/tr.dec.fun.seq.arity_late.hs/dump-ast	0	1b685994be09cfba	e3b0c44298fc1c14
+views/lang/tr.dec.fun.seq.arity_late.hs/print	0	4ec63f3838d1f7c5	e3b0c44298fc1c14
+views/lang/tr.dec.fun.seq.arity_late.hs/print-exact	0	f4a5ca179fa7ecbe	e3b0c44298fc1c14
+views/lang/tr.dec.fun.seq.arity_late.hs/print-layout	0	e40a9320c0ffe4e2	e3b0c44298fc1c14
 views/lang/tr.dec.pat.guards.hs/dump-ast	0	615ff596d085191e	e3b0c44298fc1c14
 views/lang/tr.dec.pat.guards.hs/print	0	7acb07775f3c26d3	e3b0c44298fc1c14
 views/lang/tr.dec.pat.guards.hs/print-exact	0	d8b79a5f45ec9a08	e3b0c44298fc1c14
