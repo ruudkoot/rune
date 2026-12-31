@@ -23,11 +23,11 @@ What each means is on [`NET_COMPAT`](../sig/NET_COMPAT.md); the types are this s
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`activated`](../sig/NET_COMPAT.md#val-activated) | `unit -> Tcp.listener list` |
-| val | [`fromSocket`](../sig/NET_COMPAT.md#val-fromsocket) | `('a, active' stream') RuneSocket.sock -> Tcp.conn` |
-| val | [`listenerFromSocket`](../sig/NET_COMPAT.md#val-listenerfromsocket) | `('a, passive' stream') RuneSocket.sock -> Tcp.listener` |
-| val | [`toSocket`](../sig/NET_COMPAT.md#val-tosocket) | `Tcp.conn -> ('a, active' stream') RuneSocket.sock` |
-| val | [`udpFromSocket`](../sig/NET_COMPAT.md#val-udpfromsocket) | `('a, dgram') RuneSocket.sock -> Udp.socket` |
-| val | [`udpToSocket`](../sig/NET_COMPAT.md#val-udptosocket) | `Udp.socket -> ('a, dgram') RuneSocket.sock` |
+| val | [`fromSocket`](../sig/NET_COMPAT.md#val-fromsocket) | `('a, RuneSocket.active RuneSocket.stream) RuneSocket.sock -> Tcp.conn` |
+| val | [`listenerFromSocket`](../sig/NET_COMPAT.md#val-listenerfromsocket) | `('a, RuneSocket.passive RuneSocket.stream) RuneSocket.sock -> Tcp.listener` |
+| val | [`toSocket`](../sig/NET_COMPAT.md#val-tosocket) | `Tcp.conn -> ('a, RuneSocket.active RuneSocket.stream) RuneSocket.sock` |
+| val | [`udpFromSocket`](../sig/NET_COMPAT.md#val-udpfromsocket) | `('a, RuneSocket.dgram) RuneSocket.sock -> Udp.socket` |
+| val | [`udpToSocket`](../sig/NET_COMPAT.md#val-udptosocket) | `Udp.socket -> ('a, RuneSocket.dgram) RuneSocket.sock` |
 
 ---
 

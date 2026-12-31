@@ -35,8 +35,16 @@ sig
      `fd` is a numeric file descriptor (`SysWord.toInt o Posix.FileSys.fdToWord`).
      `length` must be positive and `offset` non-negative and page-aligned (or
      a multiple of 32768 for SQLite `-shm` regions); invalid arguments raise
-     `Domain`. Raises `OS.SysErr` if the mapping fails or the backend is
-     unavailable (`ENOSYS`). *)
+     `Domain`. The region lies within the file: `OS.SysErr` (`EINVAL`) if the
+     file is shorter than `offset + length` bytes, which
+     `Posix.FileSys.ftruncate` makes it first. Raises `OS.SysErr` too if the
+     mapping fails or the backend is unavailable (`ENOSYS`).
+
+     Limitation: `Shm.map/file-cut-afterwards`. A file that is made shorter
+     while a region of it is mapped leaves part of the region without
+     anything behind it, and what touches that part ends the program with the
+     system's signal (SIGBUS) and no exception, as a program in C would end.
+     Windows does not let a mapped file be cut. *)
   val map : {fd : int, offset : Position.int, length : int, writable : bool} -> region
 
   (* `unmap r` releases the operating-system mapping `r`.

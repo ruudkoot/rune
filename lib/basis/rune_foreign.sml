@@ -141,9 +141,10 @@ struct
             | _=>encodeArguments(resultEncoder,[value]) end
         val default=case policy of Default value=>value | ByArgument{default,...}=>default
         val defaultBytes=encode default
-        val cases=case policy of Default _=>"" | ByArgument{index,cases,...}=>
+        val keyed=case policy of Default _=>[] | ByArgument{cases,...}=>List.map(fn(key,value)=>(key,encode value))cases
+        val cases=case policy of Default _=>"" | ByArgument{index,...}=>
           if index<0 orelse index>=List.length arguments then failure "callback failure argument is out of range"
-          else String.concat(List.map(fn(key,value)=>wordBytes(Word64.fromInt index)^wordBytes key^encode value)cases)
+          else String.concat(List.map(fn(key,bytes)=>wordBytes(Word64.fromInt index)^wordBytes key^bytes)keyed)
         fun word bytes = PackWord64Little.subVec(Byte.stringToBytes bytes,0)
         fun decode (ty,bytes) = case ty of
             SInt8=>Signed(Int64.fromLarge(Word64.toLargeIntX(word bytes)))
@@ -160,9 +161,9 @@ struct
           let fun get([],_,values)=List.rev values
                 | get(ty::rest,i,values)=get(rest,i+9,decode(ty,String.substring(bytes,i+1,8))::values)
               val values=get(arguments,0,[])
-              val fallback=case policy of Default _=>defaultBytes | ByArgument{index,cases,...}=>
+              val fallback=case policy of Default _=>defaultBytes | ByArgument{index,...}=>
                 let val key=word(String.substring(bytes,index*9+1,8))
-                in case List.find(fn(k,_)=>k=key)cases of NONE=>defaultBytes | SOME(_,value)=>encode value end
+                in case List.find(fn(k,_)=>k=key)keyed of NONE=>defaultBytes | SOME(_,encoded)=>encoded end
           in case pendingException() of SOME _=>fallback ^ "\001"
             | NONE=>(encode(function values) ^ "\000" handle error => (saveException error;fallback ^ "\001")) end
           handle error => (saveException error;defaultBytes ^ "\001")

@@ -66,8 +66,9 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
 /* Broken-down time. parts[] is
    [second, minute, hour, day of month, month (0-11), year - 1900,
     day of week (0-6), day of year (0-365), daylight saving (-1, 0, 1)].
-   sys_date_parts fills it from a time; sys_date_seconds does the reverse and
-   normalises parts[] on the way. Both return -1 on failure. */
+   sys_date_parts fills it from a time, and returns -1 on failure;
+   sys_date_seconds does the reverse and normalises parts[] on the way, and
+   returns INT64_MIN on failure, since -1 is the last second of 1969. */
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]);
 int64_t sys_date_seconds(int32_t parts[9], int local);
 /* The offset of the local time zone from UTC in seconds, east of Greenwich. */
@@ -77,18 +78,21 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 /* Files and directories. A function that returns int gives 0 or -1. */
 int sys_mkdir(const char *path);
+/* with the permissions of mode that the umask leaves; Windows has none */
+int sys_mkdir_mode(const char *path, int mode);
 int sys_rmdir(const char *path);
 int sys_chdir(const char *path);
 char *sys_getcwd(void);                 /* NULL on failure */
 int sys_remove(const char *path);
 int sys_rename(const char *from, const char *to);
 int sys_access(const char *path, int read, int write, int exec);   /* 1, 0, or -1 */
-/* The kind of a file: 0 regular, 1 directory, 2 symbolic link, 3 other;
-   -1 on failure. sys_file_kind follows links, sys_link_kind does not. */
+/* The kind of a file: 0 regular, 1 directory, 2 symbolic link, 4 a named pipe,
+   5 a socket, 6 a character device, 7 a block device, 3 any other; -1 on
+   failure. sys_file_kind follows links, sys_link_kind does not. */
 int sys_file_kind(const char *path);
 int sys_link_kind(const char *path);
 int64_t sys_file_size(const char *path);      /* -1 on failure */
-int64_t sys_mod_time(const char *path);       /* seconds since the epoch, -1 on failure */
+int64_t sys_mod_time(const char *path);       /* seconds since the epoch, below 0 before it; INT64_MIN on failure */
 int sys_set_time(const char *path, int64_t seconds, int now);
 char *sys_read_link(const char *path);  /* NULL on failure */
 char *sys_real_path(const char *path);  /* NULL on failure */
@@ -139,10 +143,14 @@ int sys_desc_kind(int fd);
 /* Wait until one of n descriptors is ready, for at most `microseconds` (a
    negative time waits without a limit). fds[] holds the descriptors and
    events[] their events, as bits: 1 read, 2 write, 4 urgent. On return
-   events[] holds what happened. The number of ready descriptors, or -1:
+   events[] holds what happened of what was asked. A descriptor at its end, or
+   that has failed, is ready to be read and to be written to; where neither was
+   asked it ends no wait, and events[] says SYS_POLL_OVER. One that is not open
+   is ready, for nothing. The number of ready descriptors, or -1:
    EINTR where the user's interrupt ended the wait, which the caller catches
    at *interrupt (sys_interrupt_catch; NULL: it does not); a wait another
    signal ends goes on with the time that is left. */
+enum { SYS_POLL_OVER = 8 };
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt);
 
 /* The named constants of POSIX: errno values, signals, the flags of open,
@@ -242,7 +250,7 @@ int64_t sys_getgid(void);
 int64_t sys_getegid(void);
 int sys_setuid(int64_t uid);
 int sys_setgid(int64_t gid);
-int sys_getgroups(int64_t *out, int n);        /* how many, or -1 */
+int sys_getgroups(int64_t *out, int n);        /* how many, which n = 0 asks for alone, or -1: EINVAL where there are more than n */
 char *sys_getlogin(void);
 int64_t sys_getpgrp(void);
 int64_t sys_setsid(void);
@@ -507,11 +515,13 @@ int sys_random(void *out, size_t n);
    sys_term_enter: in's terminal in raw mode -- every byte as it is typed,
    no echo, no signal from a key, output still translated (\n is \r\n);
    on Windows, the console's records with VT input. What the terminal was
-   is saved at the first call; undo (n bytes) is what to write to out to
-   take back what the program turned on itself (bracketed paste, a hidden
-   cursor), written when the terminal is put back: by sys_term_leave, at
-   exit, at a fatal error, and at the signals that end the process
-   (SIGTERM, SIGHUP, SIGQUIT), all safe in a signal handler. A stop
+   is saved by the first call, by the first after it was put back, and by one
+   for another terminal, which puts the one before it back. undo (n bytes) is
+   what to write to out to take back what the program turned on itself
+   (bracketed paste, a hidden cursor), written when the terminal is put back:
+   by sys_term_leave, at exit, at a fatal error, and at the signals that end
+   the process (SIGTERM, SIGHUP, SIGQUIT), all safe in a signal handler, which
+   waits for nothing. A stop
    (SIGTSTP) puts it back and a continue (SIGCONT) raw again, counted as a
    resize, since the screen may have changed meanwhile. With quiet, the
    terminal is not raw but quiet: nothing echoed and keys kept for the next
@@ -575,7 +585,9 @@ void sys_mem_huge(void *p, size_t size);
    Handles are small non-negative ints indexing a bounded table, which is
    the caller's (VMShared.shm): NULL before its first region, and given back with
    what is still mapped by sys_shm_free. Negative return values report
-   failure with sys_errno() set. */
+   failure with sys_errno() set. A region lies within its file, else EINVAL:
+   what is mapped past the end of a file can be named and not touched
+   (SIGBUS on POSIX). */
 typedef struct SysShm SysShm;
 int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable);
 int sys_shm_unmap(SysShm *shm, int token);

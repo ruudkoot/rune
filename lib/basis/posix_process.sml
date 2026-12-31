@@ -18,7 +18,7 @@ struct
     fun check r = if r < 0 then raise RuneError.lastError () else r
   in
     fun pidToWord (p : pid) = SysWord.fromInt p
-    fun wordToPid w = SysWord.toInt w
+    fun wordToPid w = SysWord.toIntX w
 
     datatype waitpid_arg = W_ANY_CHILD | W_CHILD of pid | W_SAME_GROUP | W_GROUP of pid
     datatype exit_status = W_EXITED | W_EXITSTATUS of Word8.word | W_SIGNALED of signal | W_STOPPED of signal
@@ -100,7 +100,11 @@ struct
       | kill (K_SAME_GROUP, signal) = ignore (check (kill' (0, RunePosixSignal.toInt signal)))
       | kill (K_GROUP pid, signal) = ignore (check (kill' (Int.~ pid, RunePosixSignal.toInt signal)))
 
-    fun alarm t = Time.ofMicros (check (alarm' (IntInf.toInt (Time.toSeconds t))) * 1000000)
+    (* in the whole seconds that alarm counts: a part of one is one, since none
+       would cancel the alarm that is set *)
+    fun alarm t =
+      let val us = Time.micros t
+      in Time.ofMicros (check (alarm' (if us > 0 then (us - 1) div 1000000 + 1 else us div 1000000)) * 1000000) end
     fun pause () = ignore (pause' ())
     fun sleep t = (sleep' (Time.micros t); Time.zeroTime)
   end

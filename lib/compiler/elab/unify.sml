@@ -4,6 +4,15 @@ struct
   open Types
 
   exception Unify of string
+  (* two type names that are not one, which the message's printer tells apart *)
+  exception Tycons of tycon * tycon
+  (* the reason either gives *)
+  fun reasonWith (p : printer) e =
+    case e of
+      Unify reason => reason
+    | Tycons (c1, c2) =>
+        let val n1 = tyconNameWith p c1 in "type constructor mismatch: " ^ n1 ^ " vs " ^ tyconNameWith p c2 end
+    | _ => Error.bug "reasonWith: no unification failed"
 
   fun kindName KPlain = "type variable"
     | kindName (KRigid n) = "explicit type variable " ^ n
@@ -14,6 +23,36 @@ struct
      that the elaborator can check that they get resolved. *)
   val flexHook : (tvar ref -> unit) ref = ref (fn _ => ())
   val () = CompilerState.cellRoot ("Unify.flexHook", flexHook)
+
+  (* While a let that declares type names is elaborated: the variables made
+     before it (their numbers under below) that are bound in it. A type of
+     its context comes to mention one of its names through one of those
+     alone. *)
+  val outer : {below : int, bound : (int * tvar ref) list} option ref = ref NONE
+  val () = CompilerState.cellRoot ("Unify.outer", outer)
+  fun bind (r : tvar ref, t : ty) : unit =
+    ((case (!outer, !r) of
+        (SOME {below, bound}, Unbound {id, ...}) =>
+          if id < below then outer := SOME {below = below, bound = (id, r) :: bound} else ()
+      | _ => ());
+     r := Bound t)
+  (* f (), and those variables; those of them that were made before the let
+     around it too, if there is one, are among that let's *)
+  fun bindingOuter (f : unit -> 'a) : 'a * tvar ref list =
+    let
+      val saved = !outer
+      val () = outer := SOME {below = !tvarCounter, bound = []}
+      fun ended () =
+        let
+          val mine = case !outer of SOME {bound, ...} => bound | NONE => Error.bug "bindingOuter: no let is open"
+        in
+          outer := (case saved of
+                      SOME {below, bound} => SOME {below = below, bound = List.filter (fn (id, _) => id < below) mine @ bound}
+                    | NONE => NONE);
+          List.map #2 mine
+        end
+      val x = f () handle e => (ignore (ended ()); raise e)
+    in (x, ended ()) end
 
   (* Occurs check and level adjustment before binding variable r (at level lvl) to t. *)
   fun occursAdjust (r : tvar ref, lvl : int, t : ty) : unit =
@@ -52,7 +91,7 @@ struct
       | (t, TVar r) => bindVar (r, t)
       | (TCon (c1, a1), TCon (c2, a2)) =>
           if sameTycon (c1, c2) then ListPair.app unify (a1, a2)
-          else raise Unify ("type constructor mismatch: " ^ tyconName c1 ^ " vs " ^ tyconName c2)
+          else raise Tycons (c1, c2)
       | (TRecord f1, TRecord f2) =>
           let
             fun go ([], []) = ()
@@ -103,7 +142,7 @@ struct
     | Unbound {id, level, kind, eq} =>
       (if eq then makeEq t else ();
        case kind of
-         KPlain => (occursAdjust (r, level, t); r := Bound t)
+         KPlain => (occursAdjust (r, level, t); bind (r, t))
        | KRigid n =>
            (case t of
               TVar r2 => (case !r2 of
@@ -131,7 +170,7 @@ struct
                                         String.concatWith "/" names ^ " vs " ^ String.concatWith "/" names2 ^ ")")
                        | _ =>
                          (r2 := Unbound {id = id2, level = Int.min (level, level2), kind = KOverload common, eq = eq orelse eq2};
-                          r := Bound (TVar r2))
+                          bind (r, TVar r2))
                      end
                  | Unbound {kind = KFlex _, ...} => raise Unify "overloaded operator applied to a record"
                  | Unbound {kind = KRigid n, ...} => raise Unify ("overloaded operator used at the explicit type variable " ^ n)
@@ -142,11 +181,11 @@ struct
                      for operands of that kind, and reads like its default type *)
                   fun mismatch () =
                     case names of
-                      [kind] => raise Unify ("type constructor mismatch: " ^ kind ^ " vs " ^ #name c)
+                      [kind] => raise Unify ("type constructor mismatch: " ^ kind ^ " vs " ^ tyconName c)
                     | _ => raise Unify ("overloaded operator not defined at type " ^ toString t)
                 in
                   case Overload.kindOf c of
-                    SOME kind => if List.exists (fn n => n = kind) names then r := Bound t else mismatch ()
+                    SOME kind => if List.exists (fn n => n = kind) names then bind (r, t) else mismatch ()
                   | NONE => mismatch ()
                 end
             | _ => raise Unify ("overloaded operator used at type " ^ toString t))
@@ -178,7 +217,7 @@ struct
                             val r3 = freshFlexIn (lvl, merged, eq orelse eq2, group3)
                           in
                             List.app (fn (_, a) => (occursAdjust (r, lvl, a); occursAdjust (r2, lvl, a))) merged;
-                            r := Bound r3; r2 := Bound r3;
+                            bind (r, r3); bind (r2, r3);
                             (* redirect the other members to the merged group *)
                             List.app (fn m =>
                                          case !m of
@@ -199,7 +238,7 @@ struct
                    Unbound {level, kind = KFlex (_, group), eq, ...} =>
                      (if eq then makeEq t else ();
                       occursAdjust (r, level, t);
-                      r := Bound t;
+                      bind (r, t);
                       (* the other variables of the group now know their labels too *)
                       List.app (fn m =>
                                    case !m of

@@ -40,6 +40,21 @@ struct
             ok
           end))
 
+  (* read past the end of the file, such a region would end the program *)
+  fun isInval (OS.SysErr (_, SOME e)) = e = Posix.Error.inval | isInval _ = false
+  val () = List.app (fn (label, size, offset, length, writable) =>
+             T.raises (label, isInval, fn () =>
+               withTempFd size (fn (_, fd) =>
+                 Shm.withRegion {fd = fd, offset = Position.fromInt offset, length = length, writable = writable}
+                   (fn r => ignore (Shm.read (r, length - 1, 1))))))
+             [("Shm.map/past-the-end", 5, 0, 16384, false),
+              ("Shm.map/past-the-end-writable", 4096, 0, 4097, true),
+              ("Shm.map/offset-past-the-end", 65536, 65536, 1, false)]
+  val () = T.eq T.int ("Shm.map/to-the-end", 5, fn () =>
+        withTempFd 5 (fn (_, fd) =>
+          Shm.withRegion {fd = fd, offset = Position.fromInt 0, length = 5, writable = false}
+            (fn r => Word8Vector.length (Shm.read (r, 0, 5)))))
+
   val () = T.eq T.int ("Shm.length/mapped", 4096, fn () =>
         withTempFd 4096 (fn (_, fd) =>
           Shm.withRegion {fd = fd, offset = Position.fromInt 0, length = 4096, writable = false} Shm.length))

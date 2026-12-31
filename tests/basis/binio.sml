@@ -716,6 +716,11 @@ struct
                      fn () => let val out = BinIO.openOut "/dev/full" in BinIO.output (out, vec [120]); BinIO.closeOut out end)
   (*>> full-device *)
 
+  (* An error of the reader is not the end of the stream: a directory opens
+     on POSIX, and every read of it fails (on Windows the open does). *)
+  val () = T.raises ("BinIO.inputAll/Io-directory", isIo, fn () => BinIO.inputAll (BinIO.openIn "."))
+  val () = T.raises ("BinIO.inputN/Io-directory", isIo, fn () => BinIO.inputN (BinIO.openIn ".", 100000))
+
   (* A stream that is still open when the program ends: "All streams created
      by [...] the open functions in BinIO will be closed (and the output
      streams among them flushed) when the SML program exits." The runner does

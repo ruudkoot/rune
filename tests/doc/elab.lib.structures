@@ -15,7 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Box`](str/Box.md) | : | [`BOX`](sig/BOX.md) | `where type elem = int` | an application of `RuneBoxFn` | [tests/doc/elab.lib/box.sml](../../../../tests/doc/elab.lib/box.sml) |
-| [`Chest`](str/Chest.md) | : | [`BOX`](sig/BOX.md) | `where type elem = string` |  | [tests/doc/elab.lib/box.sml](../../../../tests/doc/elab.lib/box.sml) |
+| [`Chest`](str/Chest.md) | :> | [`BOX`](sig/BOX.md) | `where type elem = string` |  | [tests/doc/elab.lib/box.sml](../../../../tests/doc/elab.lib/box.sml) |
 | [`Chest.Label`](str/Chest.Label.md) | *in* | [`BOX`](sig/BOX.md) |  |  | [tests/doc/elab.lib/box.sml](../../../../tests/doc/elab.lib/box.sml) |
 | [`Crate`](str/Box.md) | : | [`BOX`](sig/BOX.md) | `where type elem = int` | is [`Box`](str/Box.md) | [tests/doc/elab.lib/box.sml](../../../../tests/doc/elab.lib/box.sml) |
 

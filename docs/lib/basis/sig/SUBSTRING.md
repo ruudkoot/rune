@@ -7,14 +7,14 @@
 | Status | required |
 | Implementations | 2 |
 | Documentation | 39 of 39 entries documented |
-| Tests | 535 checks of 36 entries |
+| Tests | 537 checks of 36 entries |
 | Source | [lib/basis/sig\_substring.sml](../../../../lib/basis/sig_substring.sml) |
 
 ## Synopsis
 
 ```sml
 signature SUBSTRING
-structure Substring : SUBSTRING where type string = string where type char = Char.char
+structure Substring :> SUBSTRING where type string = string where type char = Char.char
 structure WideSubstring : SUBSTRING where type substring = WideCharVectorSlice.slice where type string = WideString.string where type char = WideChar.char  (* optional *)
 ```
 
@@ -391,9 +391,11 @@ val triml : int -> substring -> substring
 
 </details>
 
-<details><summary>Tests (20)</summary>
+<details><summary>Tests (21)</summary>
 
 For `Substring`, in [tests/basis/substring.sml](../../../../tests/basis/substring.sml): `one` &middot; `zero` &middot; `three` &middot; `size` &middot; `zero-of-empty` &middot; `string` &middot; `beyond-size` &middot; `far-beyond-size` &middot; `beyond-size-of-empty` &middot; `Subscript-negative` (raises Subscript) &middot; `Subscript-negative-empty` (raises Subscript) &middot; `Subscript-when-k-is-given` (raises Subscript) &middot; `partial-application` &middot; `largest-k` &middot; `Subscript-smallest-k` (raises Subscript) &middot; `law-*` &middot; `law-beyond-size-*`
+
+For `WideSubstring`, in [tests/basis/widestring.sml](../../../../tests/basis/widestring.sml): `Subscript-when-evaluated` (raises)
 
 For `WideSubstring`, in [tests/basis/widesubstring.sml](../../../../tests/basis/widesubstring.sml): `drops-from-the-left` &middot; `more-than-the-size` &middot; `Subscript-negative` (raises)
 
@@ -417,9 +419,11 @@ val trimr : int -> substring -> substring
 
 </details>
 
-<details><summary>Tests (20)</summary>
+<details><summary>Tests (21)</summary>
 
 For `Substring`, in [tests/basis/substring.sml](../../../../tests/basis/substring.sml): `one` &middot; `zero` &middot; `three` &middot; `size` &middot; `zero-of-empty` &middot; `string` &middot; `beyond-size` &middot; `far-beyond-size` &middot; `beyond-size-of-empty` &middot; `Subscript-negative` (raises Subscript) &middot; `Subscript-negative-empty` (raises Subscript) &middot; `Subscript-when-k-is-given` (raises Subscript) &middot; `partial-application` &middot; `largest-k` &middot; `Subscript-smallest-k` (raises Subscript) &middot; `law-*` &middot; `law-beyond-size-*`
+
+For `WideSubstring`, in [tests/basis/widestring.sml](../../../../tests/basis/widestring.sml): `Subscript-when-evaluated` (raises)
 
 For `WideSubstring`, in [tests/basis/widesubstring.sml](../../../../tests/basis/widesubstring.sml): `drops-from-the-right` &middot; `more-than-the-size` &middot; `Subscript-negative` (raises)
 

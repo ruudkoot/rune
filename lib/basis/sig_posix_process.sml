@@ -191,7 +191,13 @@ sig
      alarm, as POSIX has it, so it cancels the outstanding one and still
      reports the time that was left of it.
 
-     Pinned by: `Posix.Process.alarm/*`
+     Pinned by: `Posix.Process.alarm/cancelled`
+
+     Reading: `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in
+     whole seconds, so a part of one is a whole one: the signal never comes
+     before `t` has passed, and a time that is not zero cancels nothing.
+
+     Pinned by: `Posix.Process.alarm/part-of-a-second`
 
      Example: `alarm Time.zeroTime = Time.zeroTime` when no alarm was set *)
   val alarm : Time.time -> Time.time
@@ -206,7 +212,10 @@ sig
 
      Reading: `Posix.Process.sleep/time-left`. The page does not say what the
      result is; it is POSIX's "time left", which is zero when the wait ran
-     out and the rest when a signal cut it short.
+     out. A signal cuts no wait short and has a rest left: one that the
+     program does not catch ends the program or is passed over, and the one
+     that it can catch, the user's interrupt (`Runtime.catchInterrupt`), is
+     raised here. So the result is always zero.
 
      Pinned by: `Posix.Process.sleep/*`
 

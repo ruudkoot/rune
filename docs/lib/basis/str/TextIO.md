@@ -7,14 +7,14 @@
 | Signatures | [`TEXT_IO`](../sig/TEXT_IO.md), [`IMPERATIVE_IO`](../sig/IMPERATIVE_IO.md) |
 | Status | required |
 | Members | 37 |
-| Tests | 236 checks |
+| Tests | 235 checks |
 | Source | [lib/basis/textio.sml](../../../../lib/basis/textio.sml) |
 
 ## Synopsis
 
 ```sml
-structure TextIO : TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
-structure TextIO : IMPERATIVE_IO
+structure TextIO :> TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
+structure TextIO :> IMPERATIVE_IO
 ```
 
 TextIO: text files and the standard streams, read and written a

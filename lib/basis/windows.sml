@@ -209,47 +209,23 @@ struct
       end
 
     datatype ('a, 'b) proc =
-      Proc of {pid : int, infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc,
-               status : OS.Process.status option ref, lock : RuneLock.lock}
+      Proc of {pid : int, child : RuneChild.child, status : OS.Process.status option ref, lock : RuneLock.lock}
     (* the program with a pipe each way, as Unix.execute starts it *)
     fun execute (cmd, arg) =
-      let
-        val {infd = fromChildRead, outfd = fromChildWrite} = Posix.IO.pipe ()
-        val {infd = toChildRead, outfd = toChildWrite} = Posix.IO.pipe ()
-        val () = Posix.IO.setfd (fromChildRead, Posix.IO.FD.cloexec)
-        val () = Posix.IO.setfd (toChildWrite, Posix.IO.FD.cloexec)
-        val pid = spawn (cmd, arg, [number toChildRead, number fromChildWrite, ~1])
-        val failure = if pid < 0 then SOME (RuneError.lastError ()) else NONE
-      in
-        Posix.IO.close fromChildWrite;
-        Posix.IO.close toChildRead;
-        case failure of
-          SOME e => (Posix.IO.close fromChildRead; Posix.IO.close toChildWrite; raise e)
-        | NONE => Proc {pid = pid, infd = fromChildRead, outfd = toChildWrite, status = ref NONE, lock = RuneLock.lock ()}
-      end
-    fun textInstreamOf (Proc {infd, ...}) =
-      TextIO.mkInstream (TextIO.StreamIO.mkInstream
-        (Posix.IO.mkTextReader {fd = infd, name = "<process>", initBlkMode = true}, ""))
-    fun binInstreamOf (Proc {infd, ...}) =
-      BinIO.mkInstream (BinIO.StreamIO.mkInstream
-        (Posix.IO.mkBinReader {fd = infd, name = "<process>", initBlkMode = true}, Word8Vector.fromList []))
-    fun textOutstreamOf (Proc {outfd, ...}) =
-      TextIO.mkOutstream (TextIO.StreamIO.mkOutstream
-        (Posix.IO.mkTextWriter {fd = outfd, name = "<process>", initBlkMode = true,
-                                appendMode = false, chunkSize = 4096}, IO.NO_BUF))
-    fun binOutstreamOf (Proc {outfd, ...}) =
-      BinIO.mkOutstream (BinIO.StreamIO.mkOutstream
-        (Posix.IO.mkBinWriter {fd = outfd, name = "<process>", initBlkMode = true,
-                               appendMode = false, chunkSize = 4096}, IO.NO_BUF))
+      let val (pid, child) = RuneChild.start (fn fds => spawn (cmd, arg, fds))
+      in Proc {pid = pid, child = child, status = ref NONE, lock = RuneLock.lock ()} end
+    fun textInstreamOf (Proc {child, ...}) = RuneChild.textInstreamOf child
+    fun binInstreamOf (Proc {child, ...}) = RuneChild.binInstreamOf child
+    fun textOutstreamOf (Proc {child, ...}) = RuneChild.textOutstreamOf child
+    fun binOutstreamOf (Proc {child, ...}) = RuneChild.binOutstreamOf child
     (* "If reap is applied again to pr, it should immediately return the
        previous exit status": to a second fiber too, once the first has it *)
-    fun reap (Proc {pid, infd, outfd, status, lock}) =
+    fun reap (Proc {pid, child, status, lock}) =
       RuneLock.holding (lock, fn () => case !status of
         SOME s => s
       | NONE =>
           let
-            val () = (Posix.IO.close outfd handle _ => ())
-            val () = (Posix.IO.close infd handle _ => ())
+            val () = RuneChild.close child
             val s = waitFor pid
           in status := SOME s; s end)
 
@@ -288,6 +264,6 @@ struct
     fun fromStatus s = SysWord.andb (SysWord.fromInt (RuneStatus.toInt s), 0wxFFFFFFFF)
     (* "executes all actions registered with OS.Process.atExit, flushes and
        closes all I/O streams, then terminates" *)
-    fun exit (st : Status.status) = (RuneExit.run (); exit' (SysWord.toInt st))
+    fun exit (st : Status.status) = (RuneExit.run (); exit' (SysWord.toInt (SysWord.andb (st, 0wxFFFFFFFF))))
   end
 end

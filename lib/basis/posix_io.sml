@@ -22,11 +22,11 @@ struct
     val errno' = _prim "sys_errno" : unit -> int
     fun check r = if r < 0 then raise RuneError.lastError () else r
     fun named name = case const name of ~1 => 0 | v => v
-    (* posix_read gives "" at the end of a file and when the read fails; errno
-       is 0 in the first case only. *)
+    (* posix_read gives "" at the end of a file, when nothing is asked for and
+       when the read fails; errno is 0 but in the last case. *)
     fun read (fd, n) =
       case read' (fd, n) of
-        "" => if n > 0 andalso errno' () <> 0 then raise RuneError.lastError () else ""
+        "" => if errno' () <> 0 then raise RuneError.lastError () else ""
       | got => got
   in
     fun pipe () =
@@ -66,7 +66,6 @@ struct
     fun canOutput fd () = poll (fd, 2, 0)
     fun block (fd, what) () = ignore (poll (fd, what, ~1))
     fun canWrite fd = tryWrite' (fd, "") = 0
-    fun writes (fd, f) = if canWrite fd then SOME f else NONE
     (* and those that wait, of a descriptor whose own mode is not to *)
     fun readWaits (blocks, fd) n =
       if blocks then readText (fd, n)
@@ -157,90 +156,127 @@ struct
       in (O.fromWord (RuneSysWord.fromWord (Word.andb (Word.fromInt bits, Word.notb 0w3))), mode) end
     fun setfl (fd, flags) = ignore (check (fcntl' (fd, named "F_SETFL", Word.toInt flags)))
 
-    (* The readers and writers of PRIM_IO over a descriptor. Only a regular
-       file has positions: lseek fails on a pipe, a socket or a terminal, so
-       that their getPos, setPos, endPos and verifyPos are NONE. *)
-    fun positions fd =
+    (* The readers and writers of PRIM_IO over a descriptor, which is theirs
+       until they are closed: from then on its number may be that of another
+       file, so nothing but close and getPos does anything ("Further
+       operations on the reader (besides close and getPos) raise IO.Io with
+       the cause ClosedStream"), and a second close closes nothing. What else
+       closes the descriptor does it with the same ref (RuneChild).
+
+       Only a regular file has positions: lseek fails on a pipe, a socket or a
+       terminal, so that their getPos, setPos, endPos and verifyPos are NONE.
+       After close, getPos gives the position the file had. *)
+    fun open' (name, closed) function f x =
+      if !closed then raise IO.Io {name = name, function = function, cause = IO.ClosedStream} else f x
+    fun closing (fd, closed) = if RuneLock.set closed then () else close fd
+    fun positions (fd, name, closed) =
       if (RunePosixFileSys.ST.isReg (RunePosixFileSys.fstat fd) handle RuneError.SysErr _ => false) then
-        {getPos = SOME (fn () => seek (fd, 0, SEEK_CUR)),
-         setPos = SOME (fn p => ignore (seek (fd, p, SEEK_SET))),
-         endPos = SOME (fn () =>
-           let val here = seek (fd, 0, SEEK_CUR)
-               val theEnd = seek (fd, 0, SEEK_END)
-           in ignore (seek (fd, here, SEEK_SET)); theEnd end),
-         verifyPos = SOME (fn () => seek (fd, 0, SEEK_CUR))}
-      else {getPos = NONE, setPos = NONE, endPos = NONE, verifyPos = NONE}
+        let
+          val last = ref 0
+          fun here () = seek (fd, 0, SEEK_CUR)
+          fun opened function f = open' (name, closed) function f
+        in
+          ({getPos = SOME (fn () => if !closed then !last else here ()),
+            setPos = SOME (opened "setPos" (fn p => ignore (seek (fd, p, SEEK_SET)))),
+            endPos = SOME (opened "endPos" (fn () =>
+              let val was = here ()
+                  val theEnd = seek (fd, 0, SEEK_END)
+              in ignore (seek (fd, was, SEEK_SET)); theEnd end)),
+            verifyPos = SOME (opened "verifyPos" here)},
+           fn () => if !closed then () else (last := (here () handle RuneError.SysErr _ => 0); closing (fd, closed)))
+        end
+      else ({getPos = NONE, setPos = NONE, endPos = NONE, verifyPos = NONE}, fn () => closing (fd, closed))
 
     (* The same offsets as a position of TextPrimIO, which is abstract. *)
-    fun textPositions fd =
+    fun textPositions file =
       let
-        val {getPos, setPos, endPos, verifyPos} = positions fd
+        val ({getPos, setPos, endPos, verifyPos}, close) = positions file
         fun out f = fn () => RuneTextPos.fromInt (f ())
       in
-        {getPos = Option.map out getPos,
-         setPos = Option.map (fn f => fn p => f (RuneTextPos.toInt p)) setPos,
-         endPos = Option.map out endPos,
-         verifyPos = Option.map out verifyPos}
+        ({getPos = Option.map out getPos,
+          setPos = Option.map (fn f => fn p => f (RuneTextPos.toInt p)) setPos,
+          endPos = Option.map out endPos,
+          verifyPos = Option.map out verifyPos}, close)
       end
 
     (* the same offsets as a position of BinPrimIO, Position.int *)
-    fun binPositions fd =
+    fun binPositions file =
       let
-        val {getPos, setPos, endPos, verifyPos} = positions fd
+        val ({getPos, setPos, endPos, verifyPos}, close) = positions file
         fun out f = fn () => Position.fromInt (f ())
       in
-        {getPos = Option.map out getPos,
-         setPos = Option.map (fn f => fn p => f (Position.toInt p)) setPos,
-         endPos = Option.map out endPos,
-         verifyPos = Option.map out verifyPos}
+        ({getPos = Option.map out getPos,
+          setPos = Option.map (fn f => fn p => f (Position.toInt p)) setPos,
+          endPos = Option.map out endPos,
+          verifyPos = Option.map out verifyPos}, close)
       end
 
-    fun mkBinReader {fd, name, initBlkMode} =
-      let val {getPos, setPos, endPos, verifyPos} = binPositions fd
+    fun binReader closed {fd, name, initBlkMode} =
+      let
+        val ({getPos, setPos, endPos, verifyPos}, close) = binPositions (fd, name, closed)
+        fun opened function f = open' (name, closed) function f
       in
         BinPrimIO.RD {name = name, chunkSize = 4096,
-                      readVec = SOME (Word8Vector.fromString o readWaits (initBlkMode, fd)),
-                      readArr = SOME (fn sl => into (sl, readWaits (initBlkMode, fd) (Word8ArraySlice.length sl))),
-                      readVecNB = SOME (Option.map Word8Vector.fromString o tryRead fd), readArrNB = NONE,
-                      block = SOME (block (fd, 1)), canInput = SOME (canInput fd),
-                      avail = fn () => NONE,
+                      readVec = SOME (opened "readVec" (Word8Vector.fromString o readWaits (initBlkMode, fd))),
+                      readArr = SOME (opened "readArr" (fn sl => into (sl, readWaits (initBlkMode, fd) (Word8ArraySlice.length sl)))),
+                      readVecNB = SOME (opened "readVecNB" (Option.map Word8Vector.fromString o tryRead fd)), readArrNB = NONE,
+                      block = SOME (opened "block" (block (fd, 1))), canInput = SOME (opened "canInput" (canInput fd)),
+                      avail = opened "avail" (fn () => NONE),
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                      close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
+                      close = close, ioDesc = SOME (RuneIODesc.FD fd)}
       end
 
-    fun mkBinWriter {fd, name, initBlkMode, appendMode, chunkSize} =
-      let val {getPos, setPos, endPos, verifyPos} = binPositions fd
+    fun binWriter closed {fd, name, initBlkMode, appendMode, chunkSize} =
+      let
+        val ({getPos, setPos, endPos, verifyPos}, close) = binPositions (fd, name, closed)
+        fun opened function f = open' (name, closed) function f
+        val write = writeWaits (initBlkMode, fd) o Word8Vector.toString
+        val tells = canWrite fd
+        fun writes f = if tells then SOME f else NONE
       in
         BinPrimIO.WR {name = name, chunkSize = chunkSize,
-                      writeVec = SOME (writeWaits (initBlkMode, fd) o Word8Vector.toString o Word8VectorSlice.vector),
-                      writeArr = SOME (writeWaits (initBlkMode, fd) o Word8Vector.toString o Word8ArraySlice.vector),
-                      writeVecNB = writes (fd, tryWrite fd o Word8Vector.toString o Word8VectorSlice.vector), writeArrNB = NONE,
-                      block = writes (fd, block (fd, 2)), canOutput = writes (fd, canOutput fd),
+                      writeVec = SOME (opened "writeVec" (write o Word8VectorSlice.vector)),
+                      writeArr = SOME (opened "writeArr" (write o Word8ArraySlice.vector)),
+                      writeVecNB = writes (opened "writeVecNB" (tryWrite fd o Word8Vector.toString o Word8VectorSlice.vector)),
+                      writeArrNB = NONE,
+                      block = writes (opened "block" (block (fd, 2))), canOutput = writes (opened "canOutput" (canOutput fd)),
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                      close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
+                      close = close, ioDesc = SOME (RuneIODesc.FD fd)}
       end
 
-    fun mkTextReader {fd, name, initBlkMode} =
-      let val {getPos, setPos, endPos, verifyPos} = textPositions fd
+    fun textReader closed {fd, name, initBlkMode} =
+      let
+        val ({getPos, setPos, endPos, verifyPos}, close) = textPositions (fd, name, closed)
+        fun opened function f = open' (name, closed) function f
       in
         TextPrimIO.RD {name = name, chunkSize = 4096,
-                       readVec = SOME (readWaits (initBlkMode, fd)), readArr = NONE,
-                       readVecNB = SOME (tryRead fd), readArrNB = NONE,
-                       block = SOME (block (fd, 1)), canInput = SOME (canInput fd),
-                       avail = fn () => NONE,
+                       readVec = SOME (opened "readVec" (readWaits (initBlkMode, fd))), readArr = NONE,
+                       readVecNB = SOME (opened "readVecNB" (tryRead fd)), readArrNB = NONE,
+                       block = SOME (opened "block" (block (fd, 1))), canInput = SOME (opened "canInput" (canInput fd)),
+                       avail = opened "avail" (fn () => NONE),
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                       close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
+                       close = close, ioDesc = SOME (RuneIODesc.FD fd)}
       end
 
-    fun mkTextWriter {fd, name, initBlkMode, appendMode, chunkSize} =
-      let val {getPos, setPos, endPos, verifyPos} = textPositions fd
+    fun textWriter closed {fd, name, initBlkMode, appendMode, chunkSize} =
+      let
+        val ({getPos, setPos, endPos, verifyPos}, close) = textPositions (fd, name, closed)
+        fun opened function f = open' (name, closed) function f
+        val tells = canWrite fd
+        fun writes f = if tells then SOME f else NONE
       in
         TextPrimIO.WR {name = name, chunkSize = chunkSize,
-                       writeVec = SOME (writeWaits (initBlkMode, fd) o CharVectorSlice.vector),
-                       writeArr = NONE, writeVecNB = writes (fd, tryWrite fd o CharVectorSlice.vector), writeArrNB = NONE,
-                       block = writes (fd, block (fd, 2)), canOutput = writes (fd, canOutput fd),
+                       writeVec = SOME (opened "writeVec" (writeWaits (initBlkMode, fd) o CharVectorSlice.vector)),
+                       writeArr = NONE,
+                       writeVecNB = writes (opened "writeVecNB" (tryWrite fd o CharVectorSlice.vector)), writeArrNB = NONE,
+                       block = writes (opened "block" (block (fd, 2))), canOutput = writes (opened "canOutput" (canOutput fd)),
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                       close = fn () => close fd, ioDesc = SOME (RuneIODesc.FD fd)}
+                       close = close, ioDesc = SOME (RuneIODesc.FD fd)}
       end
+
+    fun mkBinReader file = binReader (ref false) file
+    fun mkBinWriter file = binWriter (ref false) file
+    fun mkTextReader file = textReader (ref false) file
+    fun mkTextWriter file = textWriter (ref false) file
   end
 end

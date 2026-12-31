@@ -7,7 +7,7 @@ struct
     structure N = RuneNetSys
     val getOpt' = _prim "net_getopt" : int * int -> int
     val setOpt' = _prim "net_setopt" : int * int * int -> int
-    datatype inet6' = Inet6Family
+    abstype inet6' = Inet6Family with end
   in
     type inet6 = inet6'
     type 'sock_type sock = (inet6, 'sock_type) RuneSocket.sock
@@ -57,7 +57,10 @@ struct
                 if k = 3 then (if n <= 255 then SOME (n, rest) else NONE)
                 else
                   case rest of
-                    c :: more => if Char.isDigit c then go (n * 10 + (Char.ord c - Char.ord #"0"), k + 1, more)
+                    c :: more => if Char.isDigit c then
+                                   (* (inet_pton takes no 0 before another digit) *)
+                                   if k > 0 andalso n = 0 then NONE
+                                   else go (n * 10 + (Char.ord c - Char.ord #"0"), k + 1, more)
                                  else if k = 0 then NONE else SOME (n, rest)
                   | [] => if k = 0 then NONE else SOME (n, rest)
             in go (0, 0, rest) end
@@ -98,11 +101,10 @@ struct
         in go (cs, []) end
       (* the groups after the "::", which may not have another *)
       fun after cs = case parts cs of SOME (back, NONE) => SOME back | _ => NONE
-      (* glibc writes the dotted tail for a mapped or a compatible address *)
+      (* glibc writes the dotted tail for a mapped or a compatible address,
+         of which one whose seventh group is 0 too, as "::2", is none *)
       fun dotted (base, len, g : int list) =
-        base = 0 andalso (len = 6
-                          orelse (len = 7 andalso List.nth (g, 7) <> 1)
-                          orelse (len = 5 andalso List.nth (g, 5) = 65535))
+        base = 0 andalso (len = 6 orelse (len = 5 andalso List.nth (g, 5) = 65535))
       (* the longest run of zero groups, leftmost on a tie, of two or more *)
       fun longestZeros g =
         let
@@ -163,15 +165,18 @@ struct
        here), and the address's sixteen bytes (RuneNetSys) *)
     fun toAddr (host : in6_addr, port) : sock_addr =
       case groupsOf host of
-        SOME g => RuneSocket.ADDR (String.concat (String.str (Char.chr 6) :: N.be16 port :: String.implode (List.tabulate (8, fn _ => Char.chr 0))
+        SOME g => RuneSocket.ofEncoding (String.concat (String.str (Char.chr 6) :: N.be16 port :: String.implode (List.tabulate (8, fn _ => Char.chr 0))
                                                   :: List.map N.be16 g))
       | NONE => raise N.invalid ()
 
     fun any port : sock_addr = toAddr ("::", port)
 
-    fun fromAddr (RuneSocket.ADDR a : sock_addr) =
-      if size a <> 27 orelse N.byteOf (a, 0) <> 6 then raise N.invalid ()
-      else (textOf (List.tabulate (8, fn i => N.u16 (a, 11 + 2 * i))), N.u16 (a, 1))
+    fun fromAddr (address : sock_addr) =
+      let val a = RuneSocket.encoding address
+      in
+        if size a <> 27 orelse N.byteOf (a, 0) <> 6 then raise N.invalid ()
+        else (textOf (List.tabulate (8, fn i => N.u16 (a, 11 + 2 * i))), N.u16 (a, 1))
+      end
 
     (* The datagram sockets of IPv6, which carry messages that may be lost or
        arrive out of order. *)
@@ -188,9 +193,9 @@ struct
       fun 'mode socket () : 'mode stream_sock = RuneSocket.socket (inet6AF, RuneSocket.SOCK.stream)
       fun 'mode socket' protocol : 'mode stream_sock =
         RuneSocket.socket' (inet6AF, RuneSocket.SOCK.stream, protocol)
-      fun 'mode getNODELAY (RuneSocket.SOCK fd : 'mode stream_sock) = N.check (getOpt' (fd, N.optNoDelay)) <> 0
-      fun 'mode setNODELAY (RuneSocket.SOCK fd : 'mode stream_sock, v) =
-        ignore (N.check (setOpt' (fd, N.optNoDelay, if v then 1 else 0)))
+      fun 'mode getNODELAY (s : 'mode stream_sock) = N.check (getOpt' (RuneSocket.handle' s, N.optNoDelay)) <> 0
+      fun 'mode setNODELAY (s : 'mode stream_sock, v) =
+        ignore (N.check (setOpt' (RuneSocket.handle' s, N.optNoDelay, if v then 1 else 0)))
     end
   end
 end

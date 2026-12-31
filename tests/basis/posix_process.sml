@@ -21,6 +21,10 @@ struct
   fun sh (script : string) () : unit = P.exec ("/bin/sh", ["sh", "-c", script])
 
   (* ---- pid ---- *)
+  (* a word that pidToWord makes of a number below 0, which the system uses
+     too (waitpid's ~1) *)
+  val () = T.eq showW ("Posix.Process.wordToPid/of-a-negative-number", SysWord.fromInt ~1,
+                       fn () => P.pidToWord (P.wordToPid (SysWord.fromInt ~1)))
   val () = eqB ("Posix.Process.pidToWord/wordToPid", true,
                 fn () => let val p = Posix.ProcEnv.getpid () in P.wordToPid (P.pidToWord p) = p end)
   val () = eqB ("Posix.Process.pidToWord/positive", true,
@@ -335,6 +339,11 @@ struct
                          in
                            Time.<= (C.secs 90, r) andalso Time.<= (r, C.secs 100)
                          end)
+  (* A part of a second is not zero, which cancels; the alarm it asks for is
+     cancelled long before it comes. *)
+  val () = eqB ("Posix.Process.alarm/part-of-a-second", true,
+                fn () => let val _ = P.alarm (Time.fromReal 0.5)
+                         in Time.> (P.alarm Time.zeroTime, Time.zeroTime) end)
   val () = eqB ("Posix.Process.alarm/cancelled", true, fn () => P.alarm Time.zeroTime = Time.zeroTime)
   (* "causes the system to send an alarm signal (alrm) to the calling
      process after t seconds", whose default action ends it; pause "suspends

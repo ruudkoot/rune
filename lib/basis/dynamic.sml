@@ -59,29 +59,31 @@ struct
     end
 
   (* the unit at path run, and what it exported, where the fingerprints
-     agree, given to set, which sets the slots of the declaration *)
-  fun run (path : string, fingerprint : string, set : 'a -> unit) : unit =
+     agree, as it is to be given to set, which sets the slots of the
+     declaration *)
+  fun run (path : string, fingerprint : string, set : 'a -> unit) : unit -> unit =
     let
       val _ = taken ()
       val () = Runtime.load path ()
     in
       case taken () of
         SOME (f, slots) =>
-          if f = fingerprint then atOnce (set, slots)
+          if f = fingerprint then fn () => atOnce (set, slots)
           else raise Mismatch (path ^ " implements another signature (" ^ f ^ ") than the program wants (" ^ fingerprint ^ ")")
       | NONE => raise Mismatch (path ^ " exports no structure (_export)")
     end
 
   (* the declarations that loaded each file, the last first, as they load
-     it again: NONE for one whose signature has an abstract type *)
-  val loaded : (string * (unit -> unit) option) list ref = ref []
+     it again (run): NONE for one whose signature has an abstract type *)
+  val loaded : (string * (unit -> unit -> unit) option) list ref = ref []
 
   fun load (path : string, fingerprint : string, reloadable : bool, set : 'a -> unit) : unit =
-    (run (path, fingerprint, set);
+    (run (path, fingerprint, set) ();
      RuneLock.change (loaded, fn ls => ((path, if reloadable then SOME (fn () => run (path, fingerprint, set)) else NONE) :: ls, ())))
 
   (* Dynamic.reload: the file loaded again for every declaration that loaded
-     it, each declaration's slots set to the new module's *)
+     it, and then, where it is what each of them wants, each declaration's
+     slots set to the new module's *)
   fun reload (path : string) : unit =
     case List.filter (fn (p, _) => p = path) (!loaded) of
       [] => raise Mismatch (path ^ " was loaded by no _dynamic declaration")
@@ -89,7 +91,7 @@ struct
         if List.exists (fn (_, again) => not (isSome again)) ds
         then raise Mismatch (path ^ " is loaded through a signature with an abstract type, whose values the program holds"
                              ^ " could be of another representation in the new module: it is not reloaded")
-        else List.app (fn (_, again) => valOf again ()) (List.rev ds)
+        else List.app (fn set => set ()) (List.map (fn (_, again) => valOf again ()) (List.rev ds))
 end
 
 structure Dynamic : DYNAMIC =

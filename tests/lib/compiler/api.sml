@@ -50,6 +50,8 @@ struct
         val ()=C.writeUnit (first,dir ^ "/closed.rbu")
         val ()=check ("immutable artifact survives closing",read (dir ^ "/closed.rbu")=read (dir ^ "/a.rbu"))
     in C.close b end)
+  fun located (context,file,source) = (ignore (text (context,file,source));[])
+    handle C.Failed ds => List.map (fn d : C.diagnostic => (#line d,#column d,#message d)) ds
   fun diagnostics () =
     let val context=session ()
         val diagnostics=(ignore (text (context,"bad.sml","val bad:int=true\n"));[])
@@ -58,6 +60,12 @@ struct
           #file d="bad.sml" andalso #severity d="error" andalso #line d=1 andalso #column d>=1
           andalso #start d>=0 andalso #stop d>= #start d andalso #message d<>"") diagnostics)
         val _=text (context,"good.sml","val answer=42\n")
+        val ()=check ("a string that a line's end cuts off, whatever ends the line",
+          List.all (fn stop => located (context,"cut.sml","val s = \"abc" ^ stop ^ "val x = 1" ^ stop)=
+                               [(1,9,"unterminated string literal")]) ["\n","\r\n"])
+        (* what the declaration that failed determined of an earlier one's type is undone with it *)
+        val ()=check ("a declaration that failed leaves no trace in the types of those before it",
+          List.map #1 (located (context,"trace.sml","val f = (fn x => x) (fn y => y)\nval bad = (f 1; 1 : string)\nval ok = f \"a\"\n"))=[2])
         val ()=check ("bad flag is a diagnostic",fails (fn () => ignore (C.session {lib=NONE,flags=["--unknown"]})))
     in C.close context end
   (* --overloading and --free-tyvars, as rune takes them: each session
@@ -94,6 +102,37 @@ struct
         val ()=check ("and its analyses'",null (C.Analysis.diagnostics snapshot))
         val ()=C.Analysis.close analysis
     in List.app C.close [default,topdec,toplevel,later,patterns] end
+  fun messages (context,file,source) = (ignore (text (context,file,source));[]) handle C.Failed ds => List.map (fn d : C.diagnostic => #message d) ds
+  (* A let's local type is refused where it leaves the let, however it does,
+     and nowhere else (rule 4) *)
+  fun escapes () =
+    let val context=session ()
+        fun refused source = check ("escapes: " ^ source,
+          List.exists (String.isSubstring "local datatype escapes its scope") (messages (context,"escape.sml",source ^ "\n")))
+        fun taken source = check ("stays inside: " ^ source,null (messages (context,"inside.sml",source ^ "\n")))
+        val ()=List.app refused
+          ["val x=let datatype d=D in D end",
+           "val x=let abstype t=T with val x=T end in x end",
+           "fun f g=let datatype d=D in g D; () end",
+           "fun f g=let val h=g in let datatype d=D in h D; () end end",
+           "fun f g=let datatype d=D val h=fn x => (g x; x) in h D; () end",
+           "fun f g=let local datatype d=D in val x=D end in g x; () end",
+           "fun f r=let datatype d=D val {a, ...}=r in a := D; r = {a=a,b=1} end",
+           "fun f ()=let val r=ref [] in let datatype d=D in r:=[D] end; r end",
+           "fun f ()=let val r=ref [] val s=ref [] in let val _=r=s in let datatype d=D in r:=[D] end end; () end",
+           "fun f ()=let val r=ref [] in let datatype d=D in let datatype e=E in r:=[D]; E; () end end end",
+           "fun f r=let val _= #a r in let datatype d=D in #b r:=D; #a r end end",
+           "fun f r=let datatype d=D fun h (s : d)= #b r=s in #a r end"]
+    in List.app taken
+         ["val n=let datatype d=D of int val D k=D 1 in k end",
+          "val n=let datatype 'a d=D of 'a val D k=D (fn x => x) in k 1 end",
+          "fun f g=let datatype d=D of int fun h (D n)=n in g (h (D 1)); () end",
+          "fun f g=(let datatype d=D val _=D in g 1; () end; let datatype d=D val _=D in g 2; () end)",
+          "val e=let datatype d=D exception E of d in E D end",
+          "val n=let datatype d=D in let val r=ref [] in let datatype e=E in r:=[D]; E; 1 end end end",
+          "fun f y=let datatype d=D val g=fn z => let datatype e=E val _=[z,D] in y end in g D end",
+          "fun f g=let datatype d=D of int val r=ref D in r:=D; g (fn () => !r 1; 1); () end"];
+       C.close context end
   fun queries () =
     let val context=session ()
         val _=text (context,"local.sml","val result=let val r=ref [] val _=r:=[1] in !r end\n")
@@ -314,6 +353,7 @@ structure CompilerApiTestMain = Main (struct
     [Test.it "isolation" CompilerApiTests.isolation,
      Test.it "diagnostics" CompilerApiTests.diagnostics,
      Test.it "language" CompilerApiTests.language,
+     Test.it "escapes" CompilerApiTests.escapes,
      Test.it "queries" CompilerApiTests.queries,
      Test.it "artifacts" CompilerApiTests.artifacts,
      Test.it "projects" CompilerApiTests.projects,

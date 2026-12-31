@@ -7,13 +7,13 @@
 | Signature | [`INET6_SOCK`](../sig/INET6_SOCK.md) |
 | Status | extension |
 | Members | 14 |
-| Tests | 25 checks |
+| Tests | 26 checks |
 | Source | [lib/basis/inet6sock.sml](../../../../lib/basis/inet6sock.sml) |
 
 ## Synopsis
 
 ```sml
-structure INet6Sock : INET6_SOCK
+structure INet6Sock :> INET6_SOCK
 ```
 
 INet6Sock: the sockets and addresses of IPv6, Rune's own and not part of
@@ -26,12 +26,12 @@ What each means is on [`INET6_SOCK`](../sig/INET6_SOCK.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`dgram_sock`](../sig/INET6_SOCK.md#type-dgram_sock) | `(inet6', dgram') RuneSocket.sock` |
+| type | [`dgram_sock`](../sig/INET6_SOCK.md#type-dgram_sock) | `(inet6', RuneSocket.dgram) RuneSocket.sock` |
 | type | [`in6_addr`](../sig/INET6_SOCK.md#type-in6_addr) | *a type of its own* |
 | type | [`inet6`](../sig/INET6_SOCK.md#type-inet6) | `inet6'` |
 | type | [`sock`](../sig/INET6_SOCK.md#type-sock) | `(inet6', 'a) RuneSocket.sock` |
 | type | [`sock_addr`](../sig/INET6_SOCK.md#type-sock_addr) | `inet6' RuneSocket.sock_addr` |
-| type | [`stream_sock`](../sig/INET6_SOCK.md#type-stream_sock) | `(inet6', 'a stream') RuneSocket.sock` |
+| type | [`stream_sock`](../sig/INET6_SOCK.md#type-stream_sock) | `(inet6', 'a RuneSocket.stream) RuneSocket.sock` |
 | val | [`any`](../sig/INET6_SOCK.md#val-any) | `int -> sock_addr` |
 | val | [`fromAddr`](../sig/INET6_SOCK.md#val-fromaddr) | `sock_addr -> in6_addr * int` |
 | val | [`fromString`](../sig/INET6_SOCK.md#val-fromstring) | `string -> in6_addr option` |

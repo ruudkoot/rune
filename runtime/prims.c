@@ -708,13 +708,27 @@ static int real_printf(VM *vm, const char *name, const char *format) {
 }
 static int p_real_fmt_e(VM *vm) { return real_printf(vm, "real_fmt_e", "%.*e"); }
 static int p_real_fmt_f(VM *vm) { return real_printf(vm, "real_fmt_f", "%.*f"); }
+/* the next decimal of as many digits above s, one of %e's; 0 where all are
+   nines, whose next has fewer */
+static int decimal_above(char *s) {
+    for (char *p = s + strcspn(s, "e"); p-- > s; ) {
+        if (*p == '.') continue;
+        if (*p != '9') { ++*p; return 1; }
+        *p = '0';
+    }
+    return 0;
+}
+/* The fewest digits that read back as x >= 0: those of the decimal nearest to
+   it, or at a power of two, below which the reals lie twice as close as above
+   it, those of the next above that. */
 static int p_real_shortest(VM *vm) {
     REAL1("real_shortest");
     char buf[64];
-    int len = 0;
+    int len = 0, e, power = frexp(x, &e) == 0.5;
     for (int k = 0; k <= 16; k++) {
         len = snprintf(buf, sizeof buf, "%.*e", k, x);
         if (strtod(buf, NULL) == x) break;
+        if (power && decimal_above(buf) && strtod(buf, NULL) == x) break;
     }
     return ret(vm, 1, mk_ptr(vm_string_from(vm, buf, (uint32_t)len)));
 }
@@ -905,8 +919,10 @@ static int push_error_msg(VM *vm, int e, int arity) {
     sys_error_msg(e, said, sizeof said);
     return ret(vm, arity, mk_ptr(vm_string_from(vm, said, (uint32_t)strlen(said))));
 }
-static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_error_msg(vm, (int)x, 1); }
-static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name((int)x)); }
+/* (a number that no int of C holds is no error's: -1, which is none's either) */
+static int as_errno(int64_t x) { return x == (int)x ? (int)x : -1; }
+static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_error_msg(vm, as_errno(x), 1); }
+static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name(as_errno(x))); }
 static int p_sys_error_of_name(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "sys_error_of_name");
     char *name = malloc((size_t)obj_length(s) + 1);
@@ -995,7 +1011,7 @@ static int p_date_seconds(VM *vm) {
     parts[8] = -1;
     if (int_list(ARG(1), parts, 9) < 0) vm_fatal(vm, "primitive date_seconds: malformed list");
     int64_t t = sys_date_seconds(parts, (int)val_imm(ARG(0)));
-    if (t == -1) return push_int_list(vm, NULL, 0, 2);
+    if (t == INT64_MIN) return push_int_list(vm, NULL, 0, 2);
     int64_t wide[10];
     wide[0] = t;
     for (int i = 0; i < 9; i++) wide[i + 1] = parts[i];
@@ -1164,7 +1180,13 @@ PATH_INT(os_remove, sys_remove)
 PATH_INT(os_file_kind, sys_file_kind)
 PATH_INT(os_link_kind, sys_link_kind)
 PATH_INT(os_file_size, sys_file_size)
-PATH_INT(os_mod_time, sys_mod_time)
+/* (a time before 1970 is below 0: the smallest int is the failure) */
+static int p_os_mod_time(VM *vm) {
+    char *path = c_string(vm, ARG(0), "os_mod_time");
+    int64_t r; IN_C_LONG(vm, r = sys_mod_time(path));
+    free(path);
+    return ret(vm, 1, mk_int(r == INT64_MIN ? INT_MIN_VALUE : r));
+}
 
 /* A primitive that takes a path and gives a string, empty on failure. */
 #define PATH_STRING(name, call)                                \
@@ -1854,6 +1876,16 @@ static int p_posix_mkfifo(VM *vm) {
     int64_t a0 = val_imm(ARG(0));
     int r;
     IN_C_LONG(vm, r = sys_mkfifo(path, (int)a0));
+    free(path);
+    return ret(vm, 2, mk_int(r));
+}
+
+static int p_posix_mkdir(VM *vm) {
+    char *path = c_string(vm, ARG(1), "posix_mkdir");
+    check_tag(vm, ARG(0), T_INT, "posix_mkdir");
+    int64_t a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_mkdir_mode(path, (int)a0));
     free(path);
     return ret(vm, 2, mk_int(r));
 }
@@ -3017,10 +3049,26 @@ static int p_file_read_line(VM *vm) {
 static int p_file_read_all(VM *vm) {
     return read_all(vm, file_of(vm, ARG(0), "file_read_all"), PRIM_file_read_all, 1);
 }
+/* how many bytes file_read_vec has of a read that answered k; where they are
+   none, io_errno says whether the read failed (errno's) or the file is at its
+   end (0) */
+static size_t have_read(VM *vm, int64_t k) {
+    if (k > 0) return (size_t)k;
+    vm->fiber->io_errno = k < 0 ? errno : 0;
+    return 0;
+}
+/* a wait for a file (file_reads) that brought nothing, as a read's answer: 0
+   at the end, -1 with errno where it failed */
+static int64_t read_brought(int over) {
+    if (over == FILE_ENDS) return 0;
+    errno = FILE_ENDS - over;
+    return -1;
+}
 /* file_read_vec by a fiber (fiber_may_wait), with a buffer of `room` bytes:
    -1 where it need not wait, and is to be done in place */
 static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_t n) {
-    int64_t k = file_ended(vm) ? 0 : FILE_WAITS;
+    int over = file_ended(vm);
+    int64_t k = over ? read_brought(over) : FILE_WAITS;
     if (!f || n == 0) return -1;
     char *buf = block;
     if (k && (uint64_t)n > room) {
@@ -3034,17 +3082,18 @@ static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_
     while (k == FILE_WAITS && (k = file_read_now(vm, f, buf, n)) == FILE_WAITS) {
         int r = file_reads(vm, f, PRIM_file_read_vec, n);
         if (r > 0) { if (buf != block) free(buf); return r; }
-        if (r == FILE_ENDS) k = 0;
+        if (r < 0) k = read_brought(r);
     }
-    size_t got = k < 0 ? 0 : (size_t)k;
+    size_t got = have_read(vm, k);
     Obj *s = buf == block ? vm_try_alloc(vm, K_STRING, 0, got) : read_string(vm, buf, got);
     if (!s) return read_undone(vm, f, got, 2);
     if (buf == block && got) memcpy(obj_bytes(s), block, got);
     return ret(vm, 2, mk_ptr(s));
 }
 /* Read at most n bytes, waiting for one (PrimIO's readVec), the empty
-   string at the end of the file: one read of the descriptor, which gives a
-   file's bytes, or what a pipe or a terminal has, a line typed. */
+   string at the end of the file, and where the read fails, which io_errno
+   tells apart (0, errno's): one read of the descriptor, which gives a file's
+   bytes, or what a pipe or a terminal has, a line typed. */
 static int p_file_read_vec(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_read_vec");
     check_tag(vm, ARG(0), T_INT, "file_read_vec");
@@ -3055,15 +3104,18 @@ static int p_file_read_vec(VM *vm) {
         int r = fiber_file_read(vm, f, block, sizeof block, n);
         if (r >= 0) return r;
     }
-    if (!f || n == 0) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+    if (!f || n == 0) {
+        vm->fiber->io_errno = 0;
+        return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+    }
     int raised;
     if ((uint64_t)n <= sizeof block) {
         int64_t k = read_fd(vm, f, f->fd, block, n, 2, &raised);
         if (raised) return 1;
-        if (k < 0) k = 0;
-        Obj *s = vm_try_alloc(vm, K_STRING, 0, (uint64_t)k);
-        if (!s) return read_undone(vm, f, (size_t)k, 2);
-        memcpy(obj_bytes(s), block, (size_t)k);
+        size_t got = have_read(vm, k);
+        Obj *s = vm_try_alloc(vm, K_STRING, 0, got);
+        if (!s) return read_undone(vm, f, got, 2);
+        memcpy(obj_bytes(s), block, got);
         return ret(vm, 2, mk_ptr(s));
     }
     /* n is what the caller will take, not what the file has, so the heap is
@@ -3079,8 +3131,9 @@ static int p_file_read_vec(VM *vm) {
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
     int64_t k = read_fd(vm, f, f->fd, buf, n, 2, &raised);
     if (raised) { free(buf); return 1; }
-    Obj *s = read_string(vm, buf, k < 0 ? 0 : (size_t)k);
-    if (!s) return read_undone(vm, f, k < 0 ? 0 : (size_t)k, 2);
+    size_t got = have_read(vm, k);
+    Obj *s = read_string(vm, buf, got);
+    if (!s) return read_undone(vm, f, got, 2);
     return ret(vm, 2, mk_ptr(s));
 }
 
@@ -3338,9 +3391,20 @@ static int p_posix_setuid(VM *vm) { INT1("posix_setuid"); return ret(vm, 1, mk_i
 static int p_posix_setgid(VM *vm) { INT1("posix_setgid"); return ret(vm, 1, mk_int(sys_setgid(x))); }
 
 static int p_posix_getgroups(VM *vm) {
-    int64_t groups[256];
-    int n = sys_getgroups(groups, 256);
-    return push_int_list(vm, groups, n < 0 ? 0 : n, 1);
+    int64_t failed = -1, *groups = NULL;
+    int n = sys_getgroups(NULL, 0);
+    while (n > 0) {
+        int room = n;
+        free(groups);
+        groups = malloc((size_t)room * sizeof *groups);
+        if (!groups) { errno = ENOMEM; n = -1; break; }
+        if ((n = sys_getgroups(groups, room)) >= 0 || errno != EINVAL) break;
+        n = sys_getgroups(NULL, 0);                 /* there are more by now */
+    }
+    int e = errno, w = push_int_list(vm, n < 0 ? &failed : groups, n < 0 ? 1 : n, 1);
+    free(groups);
+    errno = e;
+    return w;
 }
 
 static int p_posix_getlogin(VM *vm) {
@@ -3448,9 +3512,13 @@ static int p_os_poll(VM *vm) {
             wide_events[closed] = 0;
         }
         if (may && ready == 0 && !late && (start = sys_clock_ns()) < until) {
-            for (int i = 0; i < (int)n; i++) wide_events[i] = events[i];
-            int r = n ? fiber_waits_any(vm, PRIM_os_poll, wide_fds, wide_events, (int)n, until)
-                      : fiber_waits_for(vm, PRIM_os_poll, until - start);
+            int some = 0;
+            for (int i = 0; i < (int)n; i++) {
+                wide_events[i] = wide_events[i] == SYS_POLL_OVER ? 0 : events[i];
+                some |= wide_events[i];
+            }
+            int r = some ? fiber_waits_any(vm, PRIM_os_poll, wide_fds, wide_events, (int)n, until)
+                         : fiber_waits_for(vm, PRIM_os_poll, until - start);
             if (!r) continue;
             free(fds); free(events); free(wide_fds); free(wide_events);
             return r;
@@ -3464,7 +3532,7 @@ static int p_os_poll(VM *vm) {
     }
     int64_t *out = malloc((size_t)(n > 0 ? n : 1) * sizeof *out);
     if (!out) vm_limit(vm, "out of memory");
-    for (int i = 0; i < (int)n; i++) out[i] = wide_events[i];
+    for (int i = 0; i < (int)n; i++) out[i] = wide_events[i] & ~SYS_POLL_OVER;
     free(fds); free(events); free(wide_fds); free(wide_events);
     int r = push_int_list(vm, out, ready < 0 ? 0 : (int)n, 3);
     free(out);

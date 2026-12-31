@@ -7,7 +7,7 @@
 | Signature | [`STRING`](../sig/STRING.md) |
 | Status | optional |
 | Members | 31 |
-| Tests | 64 checks |
+| Tests | 65 checks |
 | Source | [lib/basis/widestring.sml](../../../../lib/basis/widestring.sml) |
 
 ## Synopsis

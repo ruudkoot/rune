@@ -14,7 +14,7 @@
 
 ```sml
 signature FIBER
-structure Fiber : FIBER  (* extension *)
+structure Fiber :> FIBER  (* extension *)
 ```
 
 | Implementation |  | Source |

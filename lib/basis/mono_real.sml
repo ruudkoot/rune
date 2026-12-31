@@ -74,8 +74,7 @@ struct
       else let val a = copied v in RuneReals.update (a, i, x); a end
     fun concat (l : vector list) : vector =
       let
-        val n = List.foldl (fn (v, n) => n + length v) 0 l
-        val () = if n > maxLen then raise Size else ()
+        val n = List.foldl (fn (v, n) => if length v > maxLen - n then raise Size else n + length v) 0 l
         val a = RuneReals.new (n, 0.0)
         fun go (_, []) = a
           | go (at, v :: rest) = (RuneReals.blit (v, 0, a, at, length v); go (at + length v, rest))

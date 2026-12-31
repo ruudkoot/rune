@@ -166,6 +166,14 @@ struct
                    fn () => clean ([], ["pfd-dir"], fn () =>
                               withMask (S.flags [S.iwgrp, S.iwoth], fn () =>
                                 (FS.mkdir ("pfd-dir", S.irwxu); permsOf "pfd-dir"))))
+  (* the sticky bit, where the system keeps one: what chmod gives, so does mkdir *)
+  val () = eqB ("Posix.FileSys.mkdir/sticky", true,
+                fn () => clean ([], ["pfd-dir"], fn () =>
+                           let
+                             val mode = S.flags [S.irwxu, S.fromWord 0wx200]
+                             val () = FS.mkdir ("pfd-dir", mode)
+                             val made = FS.ST.mode (FS.stat "pfd-dir")
+                           in FS.chmod ("pfd-dir", mode); FS.ST.mode (FS.stat "pfd-dir") = made end))
   val () = eqB ("Posix.FileSys.mkdir/mask-unchanged", true,
                 fn () => clean ([], ["pfd-dir"], fn () =>
                            withMask (S.flags [S.iwgrp, S.iwoth], fn () =>

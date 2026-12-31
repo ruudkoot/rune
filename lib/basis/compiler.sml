@@ -161,7 +161,7 @@ struct
     case p of
       RuneCompiler.PrettyString s => s
     | RuneCompiler.PrettyStringWithWidth (s, _) => s
-    | RuneCompiler.PrettyBreak (b, _) => CharVector.tabulate (b, fn _ => #" ")
+    | RuneCompiler.PrettyBreak (b, _) => CharVector.tabulate (Int.max (b, 0), fn _ => #" ")
     | RuneCompiler.PrettyLineBreak => " "
     | RuneCompiler.PrettyBlock (_, _, _, ps) => String.concat (List.map flat ps)
 

@@ -53,6 +53,8 @@ struct
                 fn () => List.all (fn s => S.fromWord (S.toWord s) = s) all)
   (* "fromWord does not check that the result corresponds to a valid POSIX
      signal" *)
+  val () = T.eq showW ("Posix.Signal.fromWord/of-a-negative-number", SysWord.fromInt ~1,
+                       fn () => S.toWord (S.fromWord (SysWord.fromInt ~1)))
   val () = T.eq showW ("Posix.Signal.fromWord/no-check", 0w200, fn () => S.toWord (S.fromWord 0w200))
   val () = eqB ("Posix.Signal.fromWord/equal-words-equal-signals", true,
                 fn () => S.fromWord (S.toWord S.term) = S.term andalso S.fromWord (S.toWord S.hup) <> S.term)
