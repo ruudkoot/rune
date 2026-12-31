@@ -350,8 +350,13 @@ struct
           }
           val incBytes = StoreCli.readBytes incRbcPath
           val fullBytes = StoreCli.readBytes fullRbcPath
+          (* a base without a function, whose file does not say whether the
+             target's functions have a representation each *)
+          val () = LinkBase.writePrelinkedBase {baseDigest = "none", target = tgt, units = [], outPath = rblPath}
+          val () = LinkBase.linkWithBase {basePath = rblPath, tailUnits = others @ [tailU, MS.ending supDir], target = tgt, out = incRbcPath}
         in
-          assert (incBytes = fullBytes, "RLB1 incremental .rbc equals full link byte-for-byte on " ^ tgt)
+          assert (incBytes = fullBytes, "RLB1 incremental .rbc equals full link byte-for-byte on " ^ tgt);
+          assert (StoreCli.readBytes incRbcPath = fullBytes, "a program linked after an empty base equals full link on " ^ tgt)
         end
     in
       testTarget "registers";

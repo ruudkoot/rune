@@ -222,7 +222,7 @@ struct
         else raise BaseError "prelinked base fingerprint mismatch"
       val tailFuncs = #funcs tail
       val {funcTableBytes = tailFuncTableBytes, codeChunks = tailCodeChunks, endOff,
-           lineEntries = tailLines, hasMeta = _, metaBytes = tailMetaBytes} =
+           lineEntries = tailLines, hasMeta = tailHasMeta, metaBytes = tailMetaBytes} =
         Emit.encodeFuncsAndMeta {nlabels = #nlabels tail, funcs = tailFuncs, startOff = #codeLen base, onError = BaseError}
       val (tailLineBytes, _) = Emit.deltaEncodeLines (tailLines, #lastLineState base)
       val tailConstsBytes = String.concat (List.map Emit.constBytes (#consts tail))
@@ -240,7 +240,10 @@ struct
         String.concat (List.map (fn (name, f, l, c, parent) =>
           Emit.uvar (StringMap.lookup (fullNameIdx, name)) ^ Emit.uvar f ^ Emit.uvar l ^ Emit.uvar c ^ Emit.uvar parent)
           (#inlines tail))
-      val hasMeta = #hasMeta base
+      (* each function has a meta or none has, a base without a function
+         saying nothing of it *)
+      val hasMeta = if #nFuncs base = 0 then tailHasMeta else #hasMeta base
+      val () = if hasMeta = tailHasMeta then () else raise BaseError "prelinked base of another target"
       val totalConsts = #nConsts base + List.length (#consts tail)
       val totalFuncs = #nFuncs base + List.length tailFuncs
       val baseFiles = #files base
