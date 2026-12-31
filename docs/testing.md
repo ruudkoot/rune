@@ -800,7 +800,7 @@ and keeps its events and summary for 14 days.
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
 | `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability native-runtime-aarch64 GMP=auto` (the VMs of other machines, and what AArch64's native executables are linked with, without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
-| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/12`, without the hosts, the VMs of other machines under qemu | 12 | about an hour each, by the CPU that the campaign took in eight on 2026-12-29 |
+| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/12`, without the hosts, the VMs of other machines under qemu | 12 | about 75 min each, by what each test took there on 2026-12-31 |
 | `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
