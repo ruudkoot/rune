@@ -281,7 +281,9 @@ struct
                    made outside is not fresh *)
                 Fun (List.map (fn f => withBody (f, rewrite (#body f))) fs, go b)
             | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
-            | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
+            (* a loop's body runs again: for itself, as a function inside,
+               where a ref made outside holds what the turn before left *)
+            | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, rewrite jb, go sc)
             | If (a, t, f) => If (a, go t, go f)
             | Handle (a, x, h) => Handle (go a, x, go h)
             | Return r => Return (call r)

@@ -2301,7 +2301,9 @@ says that it returns and changes nothing (*Effects*, above).
   made in its function, not in a function inside, and used by that call
   only -- calls the copy for those parameters with what each was made of,
   and the refs are not made; the copies' own calls are rewritten so in
-  turn. A ref used under a handler is left, since a raise would leave its
+  turn. The body of a loop of join points runs again after what it called
+  set a ref, so in it no ref made before it is as it was made
+  (`tests/ir/refs-loop.mid`). A ref used under a handler is left, since a raise would leave its
   value where the handler cannot see it.
 * **`uncurry`** (eval/apply proper, the haskell98 roadmap's D15 C, from
   `-O1`): a curried function -- one that makes a function and returns it,

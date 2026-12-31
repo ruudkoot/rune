@@ -1,0 +1,33 @@
+(* run: alone *)
+(* A ref made before a loop of join points (JoinRec) and given to a function
+   that the loop calls each time round: what Refs knows the ref to hold
+   before the loop is not what it holds in the loop's body, which runs
+   again after the calls changed it. driver 3 adds what bump gives for a
+   ref of 0, 1 and 2 more: 1 + 2 + 3. *)
+(funs
+  (fn g1 ((v1 : int ref) (v2 : int)) : int "bump"
+    (let (v3 : bool) (prim int_le v2 0 : (int * int) -> bool)
+    (if v3
+      (return (prim ref_get v1 : int ref -> int))
+      (let (v4 : int) (prim ref_get v1 : int ref -> int)
+      (let (v5 : int) (prim int_add v4 1 : (int * int) -> int)
+      (let (v6 : unit) (prim ref_set v1 v5 : (int ref * int) -> unit)
+      (let (v7 : int) (prim int_sub v2 1 : (int * int) -> int)
+      (return (app g1 v1 v7))))))))))
+(funs
+  (fn g2 ((v11 : int)) : int "driver"
+    (let (v12 : int ref) (prim ref_new 0 : int -> int ref)
+    (joinrec j1 ((v13 : int) (v14 : int))
+      (let (v15 : bool) (prim int_le v13 0 : (int * int) -> bool)
+      (if v15
+        (return v14)
+        (let (v16 : int) (app g1 v12 1)
+        (let (v17 : int) (prim int_sub v13 1 : (int * int) -> int)
+        (let (v18 : int) (prim int_add v14 v16 : (int * int) -> int)
+        (jump j1 v17 v18))))))
+      (jump j1 v11 0)))))
+(do ()
+  (let (v21 : int) (app g2 3)
+  (let (v22 : string) (prim int_to_string v21 : int -> string)
+  (let (v23 : unit) (prim print v22 : string -> unit)
+  (return (prim print "\n" : string -> unit))))))
