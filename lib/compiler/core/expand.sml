@@ -204,12 +204,18 @@ struct
      for its arguments, or another name *)
   datatype image = Body of int list * Ty.ty | Name of int
 
-  (* the type t with each variable of m made what m says *)
+  (* the type t with each variable of m made what m says; each of its types
+     once, by its number, since a type may hold one of its own many times *)
   fun replaceVars (m : Ty.ty IntMap.map) (t : Ty.ty) : Ty.ty =
     if IntMap.isEmpty m then t
     else
       let
+        val memo : Ty.ty StampTable.table = StampTable.table 16
         fun go t =
+          case StampTable.find (memo, Ty.id t) of
+            SOME t' => t'
+          | NONE => let val t' = walk t in StampTable.insert (memo, Ty.id t, t'); t' end
+        and walk t =
           case Ty.view t of
             Ty.Var i => (case IntMap.find (m, i) of SOME u => u | NONE => t)
           | Ty.Con (s, n, args) => Ty.con (s, n, List.map go args)
@@ -257,19 +263,6 @@ struct
       | _ => bug "a marker"
     end
 
-  (* The datatypes a type names, after Ty.view: what a marker's images
-     name *)
-  fun namesIn (t : Ty.ty, acc : unit IntMap.map) : unit IntMap.map =
-    case Ty.view t of
-      Ty.Con (s, _, args) => List.foldl namesIn (IntMap.insert (acc, s, ())) args
-    | Ty.Tuple ts => List.foldl namesIn acc ts
-    | Ty.Arrow (a, b) => namesIn (b, namesIn (a, acc))
-    | Ty.App (h, args) => List.foldl namesIn (namesIn (h, acc)) args
-    | Ty.Forall (_, b) => namesIn (b, acc)
-    | Ty.Gen _ => acc
-    | Ty.Var _ => acc
-    | Ty.ExnCon => acc
-
   (* ---- the program's state through the pass ---- *)
 
   type state =
@@ -312,7 +305,7 @@ struct
           val l = case Ty.datatypeOf s of
                     NONE => []
                   | SOME {cons, ...} =>
-                      IntMap.keys (Vector.foldl (fn ((_, SOME a), acc) => namesIn (Ty.argOf a, acc) | (_, acc) => acc)
+                      IntMap.keys (Vector.foldl (fn ((_, SOME a), acc) => Ty.stampsOf (Ty.argOf a, acc) | (_, acc) => acc)
                                                     IntMap.empty cons)
         in StampTable.insert (!datatypeNames, s, l); l end
 
@@ -444,18 +437,10 @@ struct
           val seen : unit StampTable.table = StampTable.table 16
           val found : (int * string) list ref = ref []
           val own = ref false
-          fun tyKey t =
-            case Ty.view t of
-              Ty.Con (c, _, args) => "c" ^ Int.toString c ^ "(" ^ String.concatWith "," (List.map tyKey args) ^ ")"
-            | Ty.Tuple ts => "t(" ^ String.concatWith "," (List.map tyKey ts) ^ ")"
-            | Ty.Arrow (a, b) => "a(" ^ tyKey a ^ "," ^ tyKey b ^ ")"
-            | Ty.Gen i => "g" ^ Int.toString i
-            | Ty.Var i => "v" ^ Int.toString i
-            | Ty.ExnCon => "e"
-            | Ty.App (h, args) => "p(" ^ tyKey h ^ ";" ^ String.concatWith "," (List.map tyKey args) ^ ")"
-            | Ty.Forall (vs, b) => "f(" ^ String.concatWith "," (List.map Int.toString vs) ^ ";" ^ tyKey b ^ ")"
+          (* a type by its number, which it alone has (Ty.id) *)
           fun imageKey (Name c) = "n" ^ Int.toString c
-            | imageKey (Body (vs, body)) = "b" ^ String.concatWith "," (List.map Int.toString vs) ^ ":" ^ tyKey body
+            | imageKey (Body (vs, body)) =
+                "b" ^ String.concatWith "," (List.map Int.toString vs) ^ ":" ^ Int.toString (Ty.id body)
           fun walk n =
             if isSome (StampTable.find (seen, n)) then ()
             else
@@ -1542,7 +1527,7 @@ struct
         case markerType r of
           SOME enc =>
             let val (bs, gs) = entries enc
-            in List.app (fn (_, Body (_, to)) => taken := namesIn (to, !taken) | _ => ()) (bs @ gs) end
+            in List.app (fn (_, Body (_, to)) => taken := Ty.stampsOf (to, !taken) | _ => ()) (bs @ gs) end
         | NONE => ()
       val scanExp = appRhs scanRhs
       val () = if null copied andalso null (!(#instances st)) then ()
