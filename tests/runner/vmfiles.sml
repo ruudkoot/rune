@@ -47,6 +47,29 @@ struct
   fun number (word, text) =
     case before' word text of SOME n => n | NONE => raise Failed ("no number of " ^ word ^ " in " ^ String.toString text)
 
+  (* ---- what the VM is refused, or finds in its surroundings *)
+  fun surroundings () =
+    let
+      val dir = fresh "surroundings"
+      val {prints, ...} = runs dir
+      val vm = fromRoot "bin/runevm"
+      val prog = compiled (dir, [])
+      (* a time zone of 72 characters, forty times *)
+      val zone = String.concat (List.tabulate (9, fn _ => "ABCDEFGH"))
+      val () = ignore (prints ("a long time zone", "72 true", ["/usr/bin/env", "TZ=<" ^ zone ^ ">0", vm, prog, "zone"]))
+    in say "PASS what the VM finds around it\n" end
+
+  (* ---- a stack of so many bytes, whose end the program catches: it comes at
+     the call that passes it, in either VM *)
+  fun limit () =
+    let
+      val dir = fresh "limit"
+      val {prints, ...} = runs dir
+      fun one (vm, options) =
+        ignore (prints (vm ^ " --stack-size", "within within within within within within",
+                        [fromRoot vm, "--stack-size", "65536", compiledOf ("tests/runtime/stacklimit.sml", dir, options)]))
+    in one ("bin/runevm-stack", ["--target=stack"]); one ("bin/runevm", []); say "PASS the end of the stack\n" end
+
   (* ---- the census VM, which has no nursery whatever it is told *)
   fun census () =
     let
@@ -63,6 +86,7 @@ struct
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
+    ("surroundings", surroundings, ["bin/runevm"], 300) ::
     ("limit", limit, ["bin/runevm", "bin/runevm-stack"], 200) ::
     ("census", census, ["bin/runevm-census"], 200) ::
     []

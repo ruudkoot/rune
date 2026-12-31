@@ -1017,10 +1017,19 @@ static int p_date_offset(VM *vm) {
    the local zone, is asked of the system (sys_date_format), and only for a
    local date: the library writes the zone of any other. parts[] is as
    sys_date_parts fills it. */
-typedef struct { char *out; size_t n, cap; } Text;
-static void put(Text *t, const char *s) {
-    for (; *s; s++) if (t->n + 1 < t->cap) t->out[t->n++] = *s;
+typedef struct { char *out; size_t n, cap; int refused; } Text;   /* (refused: there was no memory for the rest) */
+static void put_bytes(Text *t, const char *s, size_t k) {
+    if (k > t->cap - t->n) {
+        size_t cap = 2 * t->cap + k;   /* (a zone's name is as long as the system has it) */
+        char *more = cap > t->cap && !t->refused ? realloc(t->out, cap) : NULL;
+        if (!more) { t->refused = 1; return; }
+        t->out = more;
+        t->cap = cap;
+    }
+    memcpy(t->out + t->n, s, k);
+    t->n += k;
 }
+static void put(Text *t, const char *s) { put_bytes(t, s, strlen(s)); }
 static void put_number(Text *t, long long v, int width, char pad) {
     char buf[32];
     int k = snprintf(buf, sizeof buf, "%lld", v);
@@ -1038,20 +1047,20 @@ static void put_name(Text *t, const char *const *names, int n, int i, int abbrev
     snprintf(buf, sizeof buf, abbreviated ? "%.3s" : "%s", names[i]);
     put(t, buf);
 }
-static void format_date(Text *t, const char *format, const int32_t parts[9], int local) {
+static void format_date(Text *t, const char *format, size_t length, const int32_t parts[9], int local) {
     long long year = (long long)parts[5] + 1900;
     int hour = parts[2], wday = parts[6], yday = parts[7];
-    for (const char *f = format; *f; f++) {
-        if (*f != '%' || !f[1]) { char c[2] = { *f, 0 }; put(t, c); continue; }
+    for (const char *f = format, *end = format + length; f < end; f++) {
+        if (*f != '%' || f + 1 == end) { put_bytes(t, f, 1); continue; }
         switch (*++f) {
         case 'a': put_name(t, day_names, 7, wday, 1); break;
         case 'A': put_name(t, day_names, 7, wday, 0); break;
         case 'b': put_name(t, month_names, 12, parts[4], 1); break;
         case 'B': put_name(t, month_names, 12, parts[4], 0); break;
         case 'c':
-            format_date(t, "%a %b ", parts, local);
+            format_date(t, "%a %b ", 6, parts, local);
             put_number(t, parts[3], 2, ' ');
-            format_date(t, " %H:%M:%S %Y", parts, local);
+            format_date(t, " %H:%M:%S %Y", 12, parts, local);
             break;
         case 'd': put_number(t, parts[3], 2, '0'); break;
         case 'H': put_number(t, hour, 2, '0'); break;
@@ -1064,8 +1073,8 @@ static void format_date(Text *t, const char *format, const int32_t parts[9], int
         case 'U': put_number(t, (yday + 7 - wday) / 7, 2, '0'); break;
         case 'w': put_number(t, wday, 1, '0'); break;
         case 'W': put_number(t, (yday + 7 - (wday + 6) % 7) / 7, 2, '0'); break;
-        case 'x': format_date(t, "%m/%d/%y", parts, local); break;
-        case 'X': format_date(t, "%H:%M:%S", parts, local); break;
+        case 'x': format_date(t, "%m/%d/%y", 8, parts, local); break;
+        case 'X': format_date(t, "%H:%M:%S", 8, parts, local); break;
         case 'y': put_number(t, (year % 100 + 100) % 100, 2, '0'); break;
         case 'Y': put_number(t, year, 1, '0'); break;
         case 'Z': {
@@ -1075,7 +1084,7 @@ static void format_date(Text *t, const char *format, const int32_t parts[9], int
             break;
         }
         case '%': put(t, "%"); break;
-        default: { char c[3] = { '%', *f, 0 }; put(t, c); }
+        default: put_bytes(t, f - 1, 2);
         }
     }
 }
@@ -1086,21 +1095,17 @@ static int p_date_format(VM *vm) {
     int32_t parts[9];
     for (int i = 0; i < 9; i++) parts[i] = 0;
     if (int_list(ARG(1), parts, 9) < 0) vm_fatal(vm, "primitive date_format: malformed list");
-    /* a buffer as long as the longest a format of that length gives, sized
-       by the argument: Size where it cannot be had, or the string made */
-    size_t cap = (size_t)obj_length(f) * 16 + 256;
-    char *format = malloc((size_t)obj_length(f) + 1);
-#if SIZE_MAX < UINT64_MAX
-    if ((uint64_t)obj_length(f) * 16 + 256 > SIZE_MAX) return raise_with(vm, 3, EXN_SIZE);
-#endif
-    char *out = malloc(cap);
+    /* a buffer that grows with what the format gives: Size where it cannot
+       be had, or the string made */
+    size_t length = (size_t)obj_length(f);
+    char *format = malloc(length + 1), *out = malloc(256);
     if (!format || !out) { free(format); free(out); return raise_with(vm, 3, EXN_SIZE); }
-    memcpy(format, obj_bytes(f), obj_length(f));
-    format[obj_length(f)] = 0;
-    Text t = { out, 0, cap };
-    format_date(&t, format, parts, (int)val_imm(ARG(0)));
+    memcpy(format, obj_bytes(f), length);
+    Text t = { out, 0, 256, 0 };
+    format_date(&t, format, length, parts, (int)val_imm(ARG(0)));
     free(format);
-    Obj *s = read_string(vm, out, t.n);
+    if (t.refused) { free(t.out); return raise_with(vm, 3, EXN_SIZE); }
+    Obj *s = read_string(vm, t.out, t.n);
     if (!s) return raise_with(vm, 3, EXN_SIZE);
     return ret(vm, 3, mk_ptr(s));
 }
