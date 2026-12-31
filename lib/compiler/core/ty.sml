@@ -546,8 +546,27 @@ struct
      among its parameters *)
   fun computeExtras () : extras =
     let
+      (* a type of at most smallType nodes is read as it is, not converted:
+         every datatype is asked again after one is entered *)
       fun namesOther (params, t) =
-        List.exists (fn g => not (List.exists (fn p => p = g) params)) (gens (bare t))
+        let
+          fun other g = not (List.exists (fn p => p = g) params)
+          val steps = ref 0
+          fun reads t =
+            (steps := !steps + 1;
+             if !steps > smallType then raise Big
+             else
+               case Types.prune t of
+                 Types.TVar (ref (Types.Unbound {id, level, ...})) => level = Types.genericLevel andalso other id
+               | Types.TVar (ref (Types.Bound t)) => reads t
+               | Types.TCon (c, args) =>
+                   (case StampTable.find (realizations, #stamp c) of
+                      SOME (Types.TName c') => reads (Types.TCon (c', args))
+                    | SOME (Types.TAbbrev (ps, body)) => reads (Types.substitute (ps, args, body))
+                    | NONE => List.exists reads args)
+               | Types.TRecord fields => List.exists (reads o #2) fields
+               | Types.TArrow (a, b) => reads a orelse reads b)
+        in reads t handle Big => List.exists other (gens (bare t)) end
       val some =
         IntMap.foldl (fn ({params, cons, ...}, any) =>
                         any orelse Vector.exists (fn (_, SOME (FromElab t)) => namesOther (params, t) | _ => false) cons)
