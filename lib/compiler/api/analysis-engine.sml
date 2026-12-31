@@ -1450,7 +1450,7 @@ struct
         val ()=case (!shares,query) of (NONE,_) => () | (_,SOME _) => () | (SOME shared,NONE) =>
           StringMap.app (fn name => case StringMap.find (!next,name) of NONE => () | SOME (k:kept) =>
             shared:=StringMap.insert (!shared,name,(config,{entry= #entry k,identity= #identity k,live=ref NONE,usages= #usages k,
-              index= #index k,defined=ref NONE,keys=ref NONE,binds= #binds k,paths= #paths k,used= #used k,taking= #taking k}))) libraryNames
+              index= #index k,defined=ref NONE,keys=ref NONE,binds= #binds k,paths= #paths k,used= #used k,taking=ref NONE}))) libraryNames
         val current= !saved
         val ()=poll ()
         val ()=observe "analysis-frozen" "" (!checked)
