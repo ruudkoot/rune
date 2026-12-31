@@ -22,11 +22,11 @@ struct
     val errno' = _prim "sys_errno" : unit -> int
     fun check r = if r < 0 then raise RuneError.lastError () else r
     fun named name = case const name of ~1 => 0 | v => v
-    (* posix_read gives "" at the end of a file and when the read fails; errno
-       is 0 in the first case only. *)
+    (* posix_read gives "" at the end of a file, when nothing is asked for and
+       when the read fails; errno is 0 but in the last case. *)
     fun read (fd, n) =
       case read' (fd, n) of
-        "" => if n > 0 andalso errno' () <> 0 then raise RuneError.lastError () else ""
+        "" => if errno' () <> 0 then raise RuneError.lastError () else ""
       | got => got
   in
     fun pipe () =

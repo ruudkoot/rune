@@ -68,6 +68,8 @@ struct
   (* ---- close ---- *)
   val () = T.raises ("Posix.IO.close/then-read", isSysErr,
                      fn () => withPipe (fn {infd, outfd} => (ignore (writeS (outfd, "x")); PIO.close infd; readS (infd, 1))))
+  val () = T.raises ("Posix.IO.close/then-read-nothing", isSysErr,
+                     fn () => withPipe (fn {infd, ...} => (PIO.close infd; readS (infd, 0))))
   val () = T.raises ("Posix.IO.close/then-write", isSysErr,
                      fn () => withPipe (fn {outfd, ...} => (PIO.close outfd; writeS (outfd, "x"))))
   val () = eqS ("Posix.IO.close/other-end-sees-end-of-stream", "",

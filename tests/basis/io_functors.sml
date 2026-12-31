@@ -37,6 +37,18 @@ struct
   val () = eqB ("PrimIO/compare-is-the-argument", true, fn () => P.compare (1, 2) = LESS)
   (*>> primio *)
 
+  (* A reader that gives more than it is asked for: what augmentReader makes of
+     it writes nothing past the slice, though the array is longer. *)
+  val () = T.check ("PrimIO/augmentReader-of-a-reader-that-gives-more", fn () =>
+             let
+               val a = IntArray.array (6, 0)
+               val P.RD {readArr, ...} = P.augmentReader (P.RD {name = "more", chunkSize = 4, readVec = SOME (fn n => IntVector.tabulate (n + 1, fn i => i + 1)),
+                 readArr = NONE, readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE, avail = fn () => NONE, getPos = NONE,
+                 setPos = NONE, endPos = NONE, verifyPos = NONE, close = fn () => (), ioDesc = NONE})
+             in
+               ((valOf readArr (IntArraySlice.slice (a, 0, SOME 2)); false) handle Subscript => true)
+               andalso IntArray.foldr (op +) 0 a = 0
+             end)
   (*<< streamio *)
   structure S = StreamIO (structure PrimIO = P
                           structure Vector = IntVector

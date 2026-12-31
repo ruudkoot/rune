@@ -64,9 +64,14 @@ struct
   fun guard (closed, name) function f =
     fn x => if !closed then raise IO.Io {name = name, function = function, cause = IO.ClosedStream} else f x
 
-  (* copyIn (v, sl): v at the start of sl, which is at least as long. *)
+  (* copyIn (v, sl): v at the start of sl, which is at least as long: where a
+     reader gives more than it was asked for, nothing is written past sl. *)
   fun copyIn (v, sl) =
-    let val (a, i, _) = AS.base sl in AS.copyVec {src = VS.full v, dst = a, di = i}; V.length v end
+    let val (a, i, n) = AS.base sl
+    in
+      if V.length v > n then raise Subscript else ();
+      AS.copyVec {src = VS.full v, dst = a, di = i}; V.length v
+    end
 
   (* A reader over a vector that is there already. *)
   fun openVector v =
