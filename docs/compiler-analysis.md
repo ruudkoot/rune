@@ -108,7 +108,8 @@ query of its facts or occurrences reads the notes where they hold: each such
 type name prints by the same path from where the unit stands now, which no
 usage says, since a path depends on the whole environment; and each unit whose
 places its occurrences hold by span alone, not by reference, has the text it
-had. A query of its syntax or typing, or one whose notes do not hold, opens the
+had; and, of notes from a store, each unit that bound a name it used has its
+aliases where they were. A query of its syntax or typing, or one whose notes do not hold, opens the
 unit at its place, which costs that unit's elaboration; the last few opened are
 kept. The flat lists hold no closed unit's facts or occurrences. The default is every file open, so that
 an analysis left alone never takes a unit by its usages. `compact` gives up the
@@ -116,9 +117,13 @@ compiler state and loads the units into a new one, which a check does itself
 after 256 walks: what the tables hold of units long replaced goes with it.
 
 Another unit's origin is held by reference: its kind and path in what that
-unit declares, resolved when it is read. So a span that moves under a unit
+unit declares, and the side of it where a signature constrains it, resolved when
+it is read. So a span that moves under a unit
 reused as it stands does not leave the unit's bindings stale. The binding a
-client shows is the definition's now, as a fresh analysis would say. A
+client shows is the definition's now, as a fresh analysis would say. What a unit
+declares by another's definitions (`structure S = A`) has such references in its
+sidecar too, so that a unit loaded again gives its clients the definition, and not
+the place it had. A
 reference names the unit that bound the name, so a unit is taken by its usages
 only where each name is bound by the same unit as before, if at another
 identity: a usage that holds by its fingerprint where another unit binds the
@@ -126,8 +131,9 @@ name now holds for a compile's code, but the unit's references go through a
 binding that may be gone (a rebinding, `structure M = M`, removed), and it is
 elaborated again. An identity says what a unit declares, not which definitions
 its aliases take: `structure A = B` made `structure A = C`, B and C of one
-interface in other units, keeps it. So a unit elaborated again compares what it
-defines through other units' definitions with what it did, by key, of the names
+interface, in other units or its own, keeps it. So a unit elaborated again compares
+what it defines through other units' definitions, or its own by another name, with
+what it did, by key, of the names
 it defined both times (a name added or gone is no client's to have held);
 where one moved, it is loaded as it is now, the units after it are taken by
 their usages, and those that use such a name (its binder key, `s A`) are
@@ -150,12 +156,17 @@ whose static settings are the context's (the compiler, the formats, the hash
 and the language's settings: `UnitCache.staticSettings`), in the store and
 then its layers; and the unit's sidecar, by the hash of its text, which an
 analysis of the same text wrote, of the same compiler, the same static
-identity, its usages' binders the same here, and the places it holds by span
-in texts that are the same. The entry gives its static layer, under its static
+identity, its usages' binders the same here, with their aliases of the same
+definitions (which an identity does not say, so that a sidecar has a hash of
+where its own unit's go, and that of each unit that bound a name it used), and
+the places it holds by span in texts that are the same. The entry gives its static layer, under its static
 identity, and the compile's identity of it names it too (`UnitBasis.alias`);
 the sidecar gives the origins of its names, which a compile does not record,
 its notes, its types, and the names its text mentions, which the selection of
-the libraries reads in place of a parse. A unit elaborated from the text its
+the libraries reads in place of a parse. Its references have the places of when
+it was written: where a unit they go to has another text now, by the key of it
+that the notes have, what that unit declares is read as this one is taken, though
+it was taken by need itself (below), and the references find it there. A unit elaborated from the text its
 file has gets its sidecar written. A unit taken so holds its usages by the
 compile's fingerprints, which an analysis's never equal: where the identity
 of a unit it used is about to move, a walk first works out again, where that
@@ -164,7 +175,8 @@ terms, so that a unit whose names are the same is taken and not elaborated.
 `store (context, NONE)` is the default.
 `route` counts the units taken so as `stored`; an observation `store-missed`
 says why one was not (1, no entry held; 2, no sidecar; 3, another compiler's;
-4, another unit's; 5, a binder another; 6, a place another; 7, it did not load).
+4, another unit's; 5, a binder another, or its aliases elsewhere; 6, a place
+another; 7, it did not load).
 
 ### Loading by need
 

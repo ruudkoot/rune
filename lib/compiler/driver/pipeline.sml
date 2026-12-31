@@ -205,7 +205,7 @@ struct
       val () = (Expand.declaredOrder := []; Expand.declaredSchemes := [])
       val sc = timed "unit-passes" (fn () => unitOf decs)
       val x = timed "unit-export" (fn () => UnitBasis.export {start = start, name = name, file = file, text = text, mode = mode,
-                                                             delta = delta, fixity = fixity})
+                                                             delta = delta, fixity = fixity, hold = fn origin => origin})
       val () = timed "unit-undo" (fn () => UnitBasis.undo start)
       val l = timed "unit-load" (fn () => UnitBasis.loadKnown ({pickle = #pickle x, sidecar = #sidecar x, file = file, at = #counters start},
                                                               SOME (if fresh then UnitBasis.unused (#identity x)

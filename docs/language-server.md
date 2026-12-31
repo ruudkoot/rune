@@ -396,13 +396,17 @@ entries, and its own sidecars. It makes no store, and writes no entry.
   target or integers' width, none of which moves a static layer.
 * **Sidecars.** A compile records no origins, so a unit is taken from its
   entry only with its sidecar, which an analysis of the same text wrote: the
-  origins its basis's names have, its notes, its types, the names its text
+  origins its basis's names have, a definition of another unit by reference, its
+  notes, the units whose places these have, with the key of each one's text,
+  where its aliases of other definitions go and where those of the units that
+  bound its names went, as a hash of each, its types, the names its text
   mentions, the binder of each name it looked up, the keys its names are bound
   by and the paths its top-level names reach (with which it is taken by need,
   below), and the compiler that wrote it. A sidecar is kept by the hash of the source and its format, not by the
   compiler: after an upgrade it is still found, and taken for nothing (a hint,
   never an answer); the unit is elaborated and its sidecar written again. One
-  whose unit is another, or whose names another unit binds now, or whose
+  whose unit is another, or whose names another unit binds now, or the same
+  one by an alias made of another definition, or whose
   places another text holds now, is not taken either. A sidecar is written for
   each unit a check elaborates from the text its file has, never from a buffer
   not saved, and goes when the store is trimmed.

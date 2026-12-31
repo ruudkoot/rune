@@ -261,7 +261,9 @@ identity while introducing a distinct lexical name. Origins are written
 to a sidecar, apart from the basis and from every hash: `UnitBasis.export`
 gives it beside the bytes, `UnitBasis.load` reads it beside them in the
 order the basis meets them, and a comment that moves a span moves no
-identity. A batch compile records none, so its sidecar is empty. The one
+identity. So a unit stands while the text of another moves, and what it
+declares by a definition of that one (`structure S = A`) has as its origin a
+reference to it, by its key there, with the place it had (`Env.Held`). A batch compile records none, so its sidecar is empty. The one
 position a basis keeps is that of a body kept for a later unit to copy,
 whose line table the copy's code holds: its hash is in the usage `inl` and in
 the value's fingerprint (*The cache*), so a line more above such a function is

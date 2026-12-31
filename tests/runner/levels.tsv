@@ -2275,6 +2275,7 @@ slow	low-level/migrate	11.4
 slow	low-level/namespaces	60.4
 slow	low-level/plan-round-trip	159.7
 slow	low-level/virtual-libraries	207.8
+slow	lsp-oracle/alias	8.8
 slow	lsp-oracle/walk/cancelled-datatype	120.0
 slow	lsp-oracle/walk/cold	106.4
 slow	lsp-oracle/walk/leaf-add	86.4
