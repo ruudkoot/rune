@@ -4891,7 +4891,12 @@ of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
 F15 to F18 take out of a value's fingerprint what a call of it does, the
 body a client copies, how its worker takes its arguments and the constant it is
 (ir-and-optimization M4 and M9: `fact-effects`, `fact-body`, `fact-worker`,
-`fact-constant`, `fp-oracle`). The 13 that survived E18:
+`fact-constant`, `fp-oracle`), and F19 and F20 the last two out of the hashes
+that say them of a global by the unit or the body that names it, a unit's
+identity and a kept body's hash: a client that has the value through another
+unit's structure (`fact-reexport`, `fact-reexportworker`), or through the body
+of a marked functor (`fact-inlfunctorconstant`), would be taken from the cache with
+the old constant. The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|

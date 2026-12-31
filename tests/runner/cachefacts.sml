@@ -28,6 +28,7 @@ struct
     {name = name, first = first, second = second, middle = "", client = client, flags = ["--build", "p.build"], want = want,
      marks = marks}
   val two = "files a.sml b.sml end"
+  val three = "files a.sml b.sml c.sml end"
   (* what a client prints of a function given one, and one of as many steps
      as n and more, past the size of a body a basis keeps from 64 *)
   fun twiceOf name = "val () = print (Int.toString (" ^ name ^ " (fn x => x + 1) 1) ^ \"\\n\")"
@@ -172,6 +173,12 @@ struct
              "functor F (X : sig val n : int end) = struct fun f y = y + X.n + 1 end",
              "structure B = F (struct val n = 2 end) val () = print (Int.toString (B.f 1) ^ \"\\n\")",
              Compiles "a.sml b.sml", ("inline functor F end\n" ^ two, "inline functor F end\n" ^ two)),
+     (* and the constant a marked functor's body names, of a unit before it,
+        which the client's copy has in the name's place (UnitBasis.bodyHash) *)
+     through "functor F () = struct val n = A.k end"
+       (marked ("inlfunctorconstant", structA "val k = 1", structA "val k = 2",
+                "structure B = F () val () = print (Int.toString B.n ^ \"\\n\")", Compiles "a.sml b.sml c.sml",
+                ("inline functor F end\n" ^ three, "inline functor F end\n" ^ three))),
      marked ("inlvalue", structA "fun g x = x + 1", structA "fun g x = x + 2", print', Compiles "a.sml b.sml",
              ("inline val A.g end\n" ^ two, "inline val A.g end\n" ^ two)),
      (* the marks themselves: the configuration holds them, so every unit

@@ -2700,26 +2700,16 @@ struct
 
   (* The hash of a body kept for a later unit to copy, whose Mid is in bytes:
      that Mid, what the copies a later unit makes take of each global the
-     body names, which a change of makes the body another, and the lines of
-     its positions (linePosition). Each one's primitive, the global it is and
-     that one's, whether it is a function known by name, and the hash of a
-     marked functor's function's body it calls. None of this is the
+     body names, which a change of makes the body another (globalFacts), and
+     the lines of its positions (linePosition). None of this is the
      basis's: no reader keeps it, so that a basis written again from what
      loading it left is the same bytes (exportAgain). *)
   fun bodyHash (e : enc, bytes : string, named : int list, lines : P.writer) : string =
     let
       val t = P.writer ()
-      fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
-                    P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
     in
       P.string (t, bytes);
-      P.list (fn (_, g) =>
-                (P.string (t, nameText (e, kStamp, g)); prim g;
-                 P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, StampTable.find (!Expand.globalAliases, g));
-                 P.bool (t, IntMap.member (!Lower.knownBefore, g));
-                 P.option P.nat (t, effectsOf g);
-                 P.option P.string (t, inlineHash g)))
-             (t, named);
+      P.list (fn (_, g) => globalFacts (t, fn g => nameText (e, kStamp, g), g)) (t, named);
       P.string (t, P.hash (P.contents lines));
       P.hash (P.contents t)
     end
@@ -2852,7 +2842,7 @@ struct
        among the body's, a type variable by its place, and a position by its
        line and column, which the copy's line table holds;
      * of each global it names, what a client reads of it, as of a functor's
-       body (bodyHash);
+       body (globalFacts);
      * of each type it names, what defines it: another unit's by its
        fingerprint, a datatype of the unit's own by its constructors and its
        layout, and those of the datatypes it names, which decide what code
@@ -2934,17 +2924,10 @@ struct
           val t = P.writer ()
           val {hooks, text, globals, tycons} = canonical t
           val () = MidCodec.write (t, hooks) f
-          fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
-                        P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
           val named = List.rev (!globals)
           val () =
             List.app (fn g =>
-                        (prim g;
-                         P.option (fn (_, h) => (P.string (t, text (kStamp, h)); prim h; P.option P.nat (t, effectsOf h)))
-                                  (t, StampTable.find (!Expand.globalAliases, g));
-                         P.bool (t, IntMap.member (!Lower.knownBefore, g));
-                         P.option P.nat (t, effectsOf g); workerFact (t, g); constantFact (t, g);
-                         P.option P.string (t, Option.mapPartial inlineHash (Expand.inlinedValue g));
+                        (globalFacts (t, fn g => text (kStamp, g), g);
                          (* the type of one that no path reaches, which no
                             usage holds (of one kept too, its hash) *)
                          if own (kStamp, g) andalso not (isSome (pathOf (kStamp, g))) then

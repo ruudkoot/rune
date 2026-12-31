@@ -353,8 +353,8 @@ the strongly connected group of its definition (`fpTycon`, `definition`); an
 environment written as a reference to a signature's structure (`env`'s other
 branch, `renamedEnv`, `fpChild`), which is a renaming, not a field list; the
 reads of the compiler's tables -- a fingerprint's facts of a value
-(`valFacts`), a type name's definition, an import's (`importStamp`), and a
-basis's tables of its own names (`staticTables`, `abiTables` and their
+(`valFacts`), a type name's definition, an import's and those of a global that
+a kept body names (`globalFacts`), and a basis's tables of its own names (`staticTables`, `abiTables` and their
 readers in `load`), which a description of fields cannot say where to find;
 the header and the identities; a functor's fingerprint (`fpFunctor`,
 `Elaborate.functorFingerprint`), of its parameter's and its result's
