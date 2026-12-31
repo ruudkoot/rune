@@ -294,7 +294,7 @@ struct
          {name = "real_tanh", arity = 1, ty = "real -> real", effects = [RoundingMode],
           doc = "Hyperbolic tangent."},
          {name = "file_read_vec", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
-          doc = "Read at most n bytes; \"\" at end of file. Raises Size for a negative n."},
+          doc = "Read at most n bytes; \"\" at end of file (file_errno says 0) and where that fails. Raises Size for a negative n."},
          {name = "file_avail", arity = 1, ty = "int -> int", effects = anything,
           doc = "Bytes that can be read without waiting, ~1 when that cannot be told."},
          {name = "sys_errno", arity = 1, ty = "unit -> int", effects = anything,

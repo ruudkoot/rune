@@ -814,8 +814,8 @@ static char *ahead_room(OpenFile *f, size_t n) {
 }
 /* the read that was under way is over, and what it brought is read ahead: 0,
    as where it only says that there is something to read, or has fetched it,
-   which who waited for it reads; or, where that is nothing, FILE_ENDS, but for a read that was
-   taken back when nobody waited for it any more */
+   which who waited for it reads; or, where that is nothing, FILE_ENDS, or FILE_FAILED of the
+   errno where the read failed, but for a read that was taken back when nobody waited for it any more */
 static int read_over(VM *vm, OpenFile *f) {
     IoOp *op = f->ops->readers.op;
     int fetched = op->offset >= 0;
@@ -823,10 +823,11 @@ static int read_over(VM *vm, OpenFile *f) {
     char *to = k ? ahead_room(f, k) : NULL;
     if (to) { memcpy(to, op->data, k); f->nin += k; }
     f->turn++;
-    int ends = !to && !fetched && op->ended != IO_CANCELLED && !io_only_ready(op);
+    int r = to || fetched || op->ended == IO_CANCELLED || io_only_ready(op) ? 0
+          : op->ended == IO_RAN && op->result < 0 ? FILE_FAILED((int)-op->result) : FILE_ENDS;
     f->ops->readers.op = NULL;
     fiber_op_free(vm, op);
-    return ends ? FILE_ENDS : 0;
+    return r;
 }
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
     struct FileOps *o = ops_of(vm, f);   /* (nobody else is at it: file_read_now, file_more) */
@@ -847,9 +848,10 @@ int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
     return fiber_waits_in(vm, prim, &o->readers, 0);
 }
 int file_ended(VM *vm) {
-    if (!fiber_came(vm) || vm->fiber->io_errno != FILE_ENDS) return 0;
+    int r = fiber_came(vm) ? vm->fiber->io_errno : 0;
+    if (r >= 0) return 0;
     vm->fiber->io_errno = 0;
-    return 1;
+    return r;
 }
 /* More of the file read ahead: how much, 0 at the end, -1 and errno;
    FILE_WAITS as file_read_now gives it, where `may` lets it; FILE_AGAIN where

@@ -7,4 +7,5 @@ bytes: true
 two readers: one\n two\n, three\n the end
 asked: name? / hello Ada\n
 read: x \nrest
+a directory: Io
 1 fiber is left, 0 waits

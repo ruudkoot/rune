@@ -2949,10 +2949,26 @@ static int p_file_read_line(VM *vm) {
 static int p_file_read_all(VM *vm) {
     return read_all(vm, file_of(vm, ARG(0), "file_read_all"), PRIM_file_read_all, 1);
 }
+/* how many bytes file_read_vec has of a read that answered k; where they are
+   none, io_errno says whether the read failed (errno's) or the file is at its
+   end (0) */
+static size_t have_read(VM *vm, int64_t k) {
+    if (k > 0) return (size_t)k;
+    vm->fiber->io_errno = k < 0 ? errno : 0;
+    return 0;
+}
+/* a wait for a file (file_reads) that brought nothing, as a read's answer: 0
+   at the end, -1 with errno where it failed */
+static int64_t read_brought(int over) {
+    if (over == FILE_ENDS) return 0;
+    errno = FILE_ENDS - over;
+    return -1;
+}
 /* file_read_vec by a fiber (fiber_may_wait), with a buffer of `room` bytes:
    -1 where it need not wait, and is to be done in place */
 static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_t n) {
-    int64_t k = file_ended(vm) ? 0 : FILE_WAITS;
+    int over = file_ended(vm);
+    int64_t k = over ? read_brought(over) : FILE_WAITS;
     if (!f || n == 0) return -1;
     char *buf = block;
     if (k && (uint64_t)n > room) {
@@ -2966,17 +2982,18 @@ static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_
     while (k == FILE_WAITS && (k = file_read_now(vm, f, buf, n)) == FILE_WAITS) {
         int r = file_reads(vm, f, PRIM_file_read_vec, n);
         if (r > 0) { if (buf != block) free(buf); return r; }
-        if (r == FILE_ENDS) k = 0;
+        if (r < 0) k = read_brought(r);
     }
-    size_t got = k < 0 ? 0 : (size_t)k;
+    size_t got = have_read(vm, k);
     Obj *s = buf == block ? vm_try_alloc(vm, K_STRING, 0, got) : read_string(vm, buf, got);
     if (!s) return read_undone(vm, f, got, 2);
     if (buf == block && got) memcpy(obj_bytes(s), block, got);
     return ret(vm, 2, mk_ptr(s));
 }
 /* Read at most n bytes, waiting for one (PrimIO's readVec), the empty
-   string at the end of the file: one read of the descriptor, which gives a
-   file's bytes, or what a pipe or a terminal has, a line typed. */
+   string at the end of the file, and where the read fails, which io_errno
+   tells apart (0, errno's): one read of the descriptor, which gives a file's
+   bytes, or what a pipe or a terminal has, a line typed. */
 static int p_file_read_vec(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_read_vec");
     check_tag(vm, ARG(0), T_INT, "file_read_vec");
@@ -2987,15 +3004,18 @@ static int p_file_read_vec(VM *vm) {
         int r = fiber_file_read(vm, f, block, sizeof block, n);
         if (r >= 0) return r;
     }
-    if (!f || n == 0) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+    if (!f || n == 0) {
+        vm->fiber->io_errno = 0;
+        return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+    }
     int raised;
     if ((uint64_t)n <= sizeof block) {
         int64_t k = read_fd(vm, f, f->fd, block, n, 2, &raised);
         if (raised) return 1;
-        if (k < 0) k = 0;
-        Obj *s = vm_try_alloc(vm, K_STRING, 0, (uint64_t)k);
-        if (!s) return read_undone(vm, f, (size_t)k, 2);
-        memcpy(obj_bytes(s), block, (size_t)k);
+        size_t got = have_read(vm, k);
+        Obj *s = vm_try_alloc(vm, K_STRING, 0, got);
+        if (!s) return read_undone(vm, f, got, 2);
+        memcpy(obj_bytes(s), block, got);
         return ret(vm, 2, mk_ptr(s));
     }
     /* n is what the caller will take, not what the file has, so the heap is
@@ -3011,8 +3031,9 @@ static int p_file_read_vec(VM *vm) {
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
     int64_t k = read_fd(vm, f, f->fd, buf, n, 2, &raised);
     if (raised) { free(buf); return 1; }
-    Obj *s = read_string(vm, buf, k < 0 ? 0 : (size_t)k);
-    if (!s) return read_undone(vm, f, k < 0 ? 0 : (size_t)k, 2);
+    size_t got = have_read(vm, k);
+    Obj *s = read_string(vm, buf, got);
+    if (!s) return read_undone(vm, f, got, 2);
     return ret(vm, 2, mk_ptr(s));
 }
 

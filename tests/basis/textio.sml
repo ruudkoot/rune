@@ -1185,6 +1185,17 @@ struct
                      fn () => let val out = TextIO.openOut "/dev/full" in TextIO.output (out, "x"); TextIO.closeOut out end)
   (*>> full-device *)
 
+  (* An error of the reader is not the end of the stream: a directory opens
+     on POSIX, and every read of it fails (on Windows the open does). *)
+  val () = List.app (fn (label, read) => T.raises (label, isIo, fn () => read (TextIO.openIn ".")))
+             [("TextIO.inputAll/Io-directory", ignore o TextIO.inputAll),
+              ("TextIO.input/Io-directory", ignore o TextIO.input),
+              ("TextIO.input1/Io-directory", ignore o TextIO.input1),
+              ("TextIO.inputN/Io-directory", fn ins => ignore (TextIO.inputN (ins, 100000))),
+              ("TextIO.inputLine/Io-directory", ignore o TextIO.inputLine),
+              ("TextIO.lookahead/Io-directory", ignore o TextIO.lookahead),
+              ("TextIO.endOfStream/Io-directory", ignore o TextIO.endOfStream)]
+
   (* A stream that is still open when the program ends: "All streams created
      by [...] the open functions in TextIO will be closed (and the output
      streams among them flushed) when the SML program exits." The runner does

@@ -204,6 +204,13 @@ val () =
     IO.dup2 {old = input, new = FS.stdin};
     IO.close input
   end
+
+(* a read that fails is no end of the file, beside others too *)
+val () =
+  let
+    val _ = Fiber.spawn (fn () => ())
+    val got = later (fn () => TextIO.inputAll (TextIO.openIn ".") handle e => exnName e)
+  in say ("a directory: " ^ got ()) end
 val () = drain ()
 val () = List.app (fn s => print (s ^ "\n")) (List.rev (!said))
 val () = print (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits\n")

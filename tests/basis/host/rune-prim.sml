@@ -901,21 +901,21 @@ struct
       (case lookup h of SOME (Reader r) => readLine r | _ => NONE)
 
   (* at most n bytes, "" at end of file *)
-  fun file_read_vec (0, n) =
-      (case TextIO.inputN (TextIO.stdIn, n) of s => s)
+  fun file_read_vec (0, n) = (lastErrno := 0; TextIO.inputN (TextIO.stdIn, n))
     | file_read_vec (h, n) =
       if n < 0 then raise Size
       else
         (case lookup h of
            SOME (Reader (r as {buf, pos, ...})) =>
              let
+               val () = lastErrno := 0
                val buffered = String.size (!buf) - !pos
-               val () = if buffered <= 0 then ignore (fill r) else ()
+               val () = if buffered <= 0 then ignore (fill r) handle OS.SysErr (msg, e) => (lastError := msg; noteError e) else ()
                val have = String.size (!buf) - !pos
                val k = if n < have then n else have
                val s = String.substring (!buf, !pos, k)
              in pos := !pos + k; s end
-         | _ => "")
+         | _ => (lastErrno := 0; ""))
 
   (* What a seekable file has left; ~1 for anything else. The position is
      counted here and the size comes from fstat, because Poly/ML 5.7.1

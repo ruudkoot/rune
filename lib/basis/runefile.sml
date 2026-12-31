@@ -45,7 +45,11 @@ struct
       SOME fd => fd
     | NONE => raise IO.Io {name = name, function = function, cause = sysError ()}
 
-  fun readVec fd n = fileReadVec (fd, n)
+  (* "" is the end of the file, and a read that failed, which raises *)
+  fun readVec fd n =
+    case fileReadVec (fd, n) of
+      "" => if fileErrno () = 0 then "" else raise sysError ()
+    | s => s
   fun avail fd () = case fileAvail fd of ~1 => NONE | k => SOME k
 
   (* The entries of PrimIO that do not wait, of a reader and of a writer, and
@@ -63,7 +67,10 @@ struct
       else
         {readVecNB = SOME (entry (name, "readVecNB", closed) (fn n =>
            case fileTryRead (fd, n) of
-             "" => if fileErrno () < 0 then NONE else SOME ""
+             "" => (case Int.compare (fileErrno (), 0) of
+                      LESS => NONE
+                    | EQUAL => SOME ""
+                    | GREATER => raise sysError ())
            | s => SOME s)),
          block = SOME (entry (name, "block", closed) (wait (fd, 1))),
          canInput = SOME (entry (name, "canInput", closed) (ready (fd, 1)))}
