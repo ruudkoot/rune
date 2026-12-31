@@ -5,9 +5,11 @@
    units are read; planning, --plan and an editor never do, so that the
    graph stays static.
 
-   A step's key is its tool's bytes, its arguments, and its inputs' paths and
-   bytes. The cache keeps, under steps/, the key a step last ran under and the
-   hash of each output it made then. A step whose key and outputs are as kept
+   A step's key is its tool's bytes, its arguments, and its inputs' paths,
+   from the build file's directory, and bytes. The cache keeps, under steps/,
+   the key a step last ran under and the hash of each output it made then,
+   and gives the record a new time where a build takes it (UnitStore.touch),
+   as it does an entry of the units. A step whose key and outputs are as kept
    is not run. One whose key is not runs, its outputs being stale, and each
    output must be there after: a tool that fails or leaves an output unmade
    stops the build, and what was there before is not compiled. An output that
@@ -56,20 +58,39 @@ struct
   fun absolute (path : string) : string =
     if OS.Path.isAbsolute path then path else OS.Path.mkAbsolute {path = path, relativeTo = OS.FileSys.getDir ()}
 
-  (* a command line, each word quoted as the shell of the system reads it *)
+  (* a path as the build file's directory has it, which is the same from
+     whatever directory the build is started in *)
+  fun within (dir : string) (path : string) : string =
+    OS.Path.mkRelative {path = absolute path, relativeTo = absolute dir} handle OS.Path.Path => path
+
+  (* a word quoted as the shell of the system reads it. On Windows it is read
+     twice: by the tool, for which a quote is \" and a backslash before one
+     doubled, and before it by cmd.exe, for which each character that means
+     something to it has a ^ *)
   fun quote (windows : bool) (word : string) : string =
-    if windows then "\"" ^ String.translate (fn #"\"" => "\\\"" | c => String.str c) word ^ "\""
+    if windows then
+      let
+        fun slashes k = CharVector.tabulate (k, fn _ => #"\\")
+        fun go ([], k, acc) = String.concat (List.rev (slashes (2 * k) :: acc))
+          | go (#"\\" :: cs, k, acc) = go (cs, k + 1, acc)
+          | go (#"\"" :: cs, k, acc) = go (cs, 0, "\\\"" :: slashes (2 * k) :: acc)
+          | go (c :: cs, k, acc) = go (cs, 0, String.str c :: slashes k :: acc)
+        fun marked c = if Char.contains "()%!^\"<>&|" c then "^" ^ String.str c else String.str c
+      in String.translate marked ("\"" ^ go (String.explode word, 0, []) ^ "\"") end
     else "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) word ^ "'"
-  fun run {windows : bool, dir : string, words : string list} : bool =
+  fun run {windows : bool, dir : string, tool : string, arguments : string list} : bool =
     let
-      val q = quote windows
-      val command = (if windows then "cd /d " else "cd ") ^ q (full dir) ^ " && " ^ String.concatWith " " (List.map q words)
+      (* a path, which has no quote in it on Windows *)
+      fun place p = if windows then "\"" ^ p ^ "\"" else quote false p
+      val command = (if windows then "cd /d " else "cd ") ^ place (full dir) ^ " && "
+                    ^ String.concatWith " " (place (full tool) :: List.map (quote windows) arguments)
     in OS.Process.isSuccess (OS.Process.system command) handle OS.SysErr _ => false end
 
   (* what a tool is, by what it is made of: its bytes, its arguments, and
-     its inputs' paths and bytes; kind is "generate" or "preprocess", and
-     what names the step or the preprocessor where it is refused *)
-  fun toolKey (kind : string, what : string, tool : string, arguments : string list, inputs : string list) : string =
+     its inputs' paths, from dir, and bytes; kind is "generate" or
+     "preprocess", and what names the step or the preprocessor where it is
+     refused *)
+  fun toolKey (kind : string, what : string, dir : string, tool : string, arguments : string list, inputs : string list) : string =
     let
       fun of' path = case readHash path of
                        SOME h => h
@@ -79,12 +100,13 @@ struct
                      | NONE => raise Refused (what ^ " has no tool " ^ tool)
     in
       hash (String.concatWith "\000" ([kind, toolHash] @ arguments @ ["inputs"]
-                                      @ List.concat (List.map (fn p => [p, of' p]) inputs)))
+                                      @ List.concat (List.map (fn p => [within dir p, of' p]) inputs)))
     end
 
   (* ---- steps ---- *)
 
-  (* a step's record: the key it ran under and each output's hash *)
+  (* a step's record: the key it ran under and each output's hash, by its
+     path from the step's directory *)
   fun recordFile (cache : string, {dir, outputs, ...} : generate) : string =
     OS.Path.joinDirFile {dir = OS.Path.joinDirFile {dir = cache, file = "steps"},
                          file = hash (String.concatWith "\000" (absolute dir :: List.map absolute outputs))}
@@ -114,7 +136,7 @@ struct
     let
       val what = describe step
       (* the tool's key, which refuses a tool that is not there *)
-      val key = toolKey ("generate", what, tool, arguments @ ["outputs"] @ outputs, inputs)
+      val key = toolKey ("generate", what, dir, tool, arguments @ ["outputs"] @ List.map (within dir) outputs, inputs)
       val record = Option.map (fn c => recordFile (c, step)) cache
       val kept = if not (reads step) then NONE else Option.mapPartial readRecord record
       val now = List.map (fn p => (p, hashOf p)) outputs
@@ -124,7 +146,7 @@ struct
             if k <> key then true
             else
               (List.app (fn (p, h) =>
-                  case (h, List.find (fn (q, _) => q = p) made) of
+                  case (h, List.find (fn (q, _) => q = within dir p) made) of
                     (SOME h, SOME (_, m)) =>
                       if h = m then ()
                       else raise Refused (p ^ " is not what " ^ what ^ " made of its inputs: it was changed since, by hand or by "
@@ -134,16 +156,16 @@ struct
                List.exists (fn (_, h) => not (isSome h)) now)
         | NONE => true
     in
-      if not due then explain ("rune: " ^ what ^ " is up to date")
+      if not due then (Option.app UnitStore.touch record; explain ("rune: " ^ what ^ " is up to date"))
       else
         let
           val () = explain ("rune: running " ^ what ^ (if reads step then "" else ", which runs on every build"))
           (* where each output goes, which a fresh checkout may not have *)
           val () = List.app (fn p => UnitStore.mkdirs (OS.Path.dir p)) outputs
-          val ok = run {windows = windows, dir = dir, words = full tool :: arguments}
+          val ok = run {windows = windows, dir = dir, tool = tool, arguments = arguments}
           val () = if ok then () else raise Refused (what ^ " failed, and what it makes is not compiled")
           val made = List.map (fn p => case hashOf p of
-                                          SOME h => (p, h)
+                                          SOME h => (within dir p, h)
                                         | NONE => raise Refused (what ^ " did not make " ^ p ^ ", which it says it makes"))
                               outputs
         in
@@ -160,8 +182,8 @@ struct
   fun preprocess {windows : bool, cache : string option, explain : string -> unit}
                  (classes : preprocessor list) (units : (string * string list) list) : unit =
     let
-      val keys = List.map (fn (p as {name, tool, arguments, inputs, ...} : preprocessor) =>
-                             (name, (p, toolKey ("preprocess", "the preprocessor " ^ name, tool, arguments, inputs)))) classes
+      val keys = List.map (fn (p as {name, tool, arguments, inputs, dir} : preprocessor) =>
+                             (name, (p, toolKey ("preprocess", "the preprocessor " ^ name, dir, tool, arguments, inputs)))) classes
       val runs = ref 0
       fun one (file, annotations) =
         case BuildFile.preprocessorOf annotations of
@@ -189,7 +211,7 @@ struct
                     let val s = bytes path
                     in if size s >= 65 andalso String.sub (s, 64) = #"\n"
                           andalso String.substring (s, 0, 64) = hash (String.extract (s, 65, NONE))
-                       then SOME (String.extract (s, 65, NONE)) else NONE
+                       then (UnitStore.touch path; SOME (String.extract (s, 65, NONE))) else NONE
                     end
                     handle IO.Io _ => NONE
                   val output =
@@ -207,8 +229,8 @@ struct
                                        | NONE => NONE
                           fun clean () = (remove target; Option.app remove source)
                           val () = runs := !runs + 1
-                          val ok = run {windows = windows, dir = dir,
-                                        words = full tool :: arguments @ [getOpt (source, full file), target]}
+                          val ok = run {windows = windows, dir = dir, tool = tool,
+                                        arguments = arguments @ [getOpt (source, full file), target]}
                           val out = if ok then (bytes target handle IO.Io _ => (clean (); raise Refused ("the preprocessor " ^ name ^ " made nothing of " ^ file)))
                                     else (clean (); raise Refused ("the preprocessor " ^ name ^ " failed on " ^ file))
                         in

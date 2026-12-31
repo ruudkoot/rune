@@ -86,6 +86,7 @@ struct
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = SOME {file = "places.txt", start = 6, stop = 6}, "placeAt a line and a column");
       assert (Option.mapPartial Source.lineColOf (MB.placeAt {file = "places.txt", line = 3, col = 1}) = SOME ("places.txt", 3, 1),
               "placeAt read back");
+      assert (MB.placeAt {file = "places.txt", line = 3, col = 99} = SOME {file = "places.txt", start = 15, stop = 15}, "placeAt past the text's end");
       assert (MB.placeAt {file = "places.txt", line = 0, col = 0} = NONE, "placeAt of no line");
       Source.unregister "places.txt";
       assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = NONE, "placeAt of no source");
@@ -113,8 +114,33 @@ struct
         val code = MB.compileWholeMid prog
       in
         assert (not (null (#funcs code)), "compileWholeMid produced functions")
+      end;
+
+      (* what the passes keep of a unit for those after it says nothing of a
+         unit of Mid, and stays *)
+      let
+        val g = MB.fresh () and x = MB.fresh ()
+        fun made () =
+          String.concat (UnitFile.chunks (0, MB.compileMidUnit
+            {identity = "tables",
+             mid = [M.Val (x, ([], Ty.int), M.Return (MB.prim2 ("int_add", Ty.int, Ty.int, Ty.int, MB.aGlob g, MB.cInt 1)))],
+             imports = [(g, {unit = "other", number = 1}, ([], Ty.int), false)], exports = [(x, "x")],
+             onError = fn msg => TestFail msg}))
+        val alone = made ()
+        val constants = !Simplify.constantsBefore
+      in
+        StampTable.insert (constants, g, MB.cInt 99);
+        assert (made () = alone, "a constant of a unit before is none of an import's");
+        assert (isSome (StampTable.find (!Simplify.constantsBefore, g)), "a compile of Mid leaves the passes' tables as they were");
+        StampTable.remove (constants, g)
       end
     end
+
+  (* a unit's name and a unit's Mid, as the driver reads them again *)
+  fun testNames () : unit =
+    (assertEqStr (Workspace.sourceOf (SOME "lib", "list:list.sml#2"), "lib/list/list.sml", "where a library's unit was");
+     assertEqStr (Workspace.sourceOf (SOME "lib", "/a:b/c.sml#2"), "/a:b/c.sml", "where a unit named by a path from the root was");
+     assert ((ignore (UnitMid.relocate ("", fn f => f)); false) handle UnitMid.Bad _ => true, "a unit's Mid cut short is refused"))
 
   (* ---- 2. MidSupport, MidBuilder.compileMidUnit, and Emit/Link RLB1 ---- *)
 
@@ -334,6 +360,21 @@ struct
               handle e => (TextIO.closeOut out handle _ => (); raise e)
             end
           val layer = MS.loadDir supDir
+          (* a name a manifest gives is the layer's own file, and not one of
+             the directory the program runs in *)
+          val () =
+            let
+              val here = OS.FileSys.getDir ()
+              val otherDir = OS.Path.joinDirFile {dir = tmpDir, file = "other_" ^ tgt}
+              val () = OS.FileSys.mkDir otherDir
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = otherDir, file = "sup.rbu"}, "no unit")
+              val namesDir = OS.Path.joinDirFile {dir = tmpDir, file = "names_" ^ tgt}
+              val () = OS.FileSys.mkDir namesDir
+              val () = UnitFile.write (OS.Path.joinDirFile {dir = namesDir, file = "sup.rbu"}, fp, baseU1)
+              val () = StoreCli.writeBytes (OS.Path.joinDirFile {dir = namesDir, file = "units"}, "sup.rbu\n")
+              val () = OS.FileSys.chDir otherDir
+              val n = (List.length (MS.units (MS.loadDir namesDir)) handle e => (OS.FileSys.chDir here; raise e)) before OS.FileSys.chDir here
+            in assertEqInt (n, 1, "a layer's units by the names in its directory") end
           val () = assertEqStr (MS.target layer, tgt, "MidSupport.target")
           val () = assertEqInt (MS.fingerprint layer, fp, "MidSupport.fingerprint")
           val () = assert (isSome (MS.find (layer, "TestSup.add_ten")), "MidSupport.find")
@@ -487,6 +528,25 @@ struct
          val () = assertEqInt (dropped, 1, "UnitStore.dropOthers dropped 1 foreign config")
          val stillThere = TestStore.findVerify {overlay = SOME storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
          val () = case stillThere of UnitStore.Found _ => () | _ => raise TestFail "own config preserved after dropOthers"
+         (* an entry's parts, of one made here, whose parts end by its count,
+            and of one read, which is stored again as it is *)
+         val made = {iface = "IF", parts = fn i => "P" ^ Int.toString i, count = 2}
+         val () = assert (TestStore.partsOf made = ["P0", "P1"], "the parts of an entry made here")
+         val () =
+           case found1 of
+             UnitStore.Found (e, sum) =>
+               let val again = TestStore.store {dir = storeRoot, settings = TestStore.baseSettings (), config = cfg,
+                                                key = TestStore.key ("u2", []), entry = e}
+               in assertEqStr (again, sum, "an entry read and stored again") end
+           | _ => ()
+         (* an entry of the overlay that is refused hides none of a layer *)
+         val overlay = OS.Path.joinDirFile {dir = tmpDir, file = "overlay"}
+         val _ = TestStore.store {dir = overlay, settings = TestStore.baseSettings (), config = cfg, key = k,
+                                  entry = {head = {usages = [], exports = "ex", level = 0, prior = ""}, sections = made}}
+         val () =
+           case TestStore.findVerify {overlay = SOME overlay, layers = [storeRoot], config = cfg, key = k, holds = holdsOk} of
+             UnitStore.Found (e, _) => assert (TestStore.partsOf (#sections e) = ["P0"], "the layer's entry")
+           | _ => raise TestFail "findVerify looks in no layer past an entry it refuses"
        in
          ()
        end;
@@ -526,7 +586,12 @@ struct
          MidOptions.current := savedMid;
          Target.intBits := savedBits)
     in
-      (assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
+      (Lower.checkCasts := false;
+       assert (StoreCli.isDefaultCodeSettings (), "the default settings");
+       Lower.checkCasts := true;
+       assert (not (StoreCli.isDefaultCodeSettings ()), "code whose casts are checked is no code of theirs");
+       Lower.checkCasts := false;
+       assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
        assert (BackendCli.count (1, "0") = NONE, "BackendCli.count below least");
        assert (BackendCli.count (0, "42") = SOME 42, "BackendCli.count 42");
        assert (BackendCli.splitOnDoubleDash ["-O2", "a.sml", "--", "arg1"] = (["-O2", "a.sml"], ["arg1"]),
@@ -729,6 +794,7 @@ struct
 
   fun main () : unit =
     (testMidBuilderBoundsAndHelpers ();
+     testNames ();
      withTempDir (fn d =>
        (testSupportAndRlb1 d;
         testStoreAndBugs d;

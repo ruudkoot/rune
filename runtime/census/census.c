@@ -28,6 +28,7 @@ int census_prim = -1;
 int census_runtime;
 Obj *census_pending;
 uint64_t *census_pcs;
+size_t census_pcs_n;
 uint64_t census_next_id;
 
 uint32_t census_sample_no;
@@ -119,10 +120,9 @@ static uint64_t last_live_bytes, last_live_objs, sum_live_bytes, max_live_bytes;
 static uint64_t surv_bytes[NAGEB + 1], surv_objs[NAGEB + 1], pass_surv_bytes[NAGEB + 1], pass_surv_objs[NAGEB + 1];
 
 /* the arrays and vectors, for the table by element tag and homogeneity */
-typedef struct ArrEnt { uint32_t id_lo, id_hi_kind_site, len; } ArrEnt;
-static uint64_t *arr_ids; static uint8_t *arr_kind, *arr_site; static uint32_t *arr_len;
+static uint64_t *arr_ids; static uint8_t *arr_kind, *arr_site; static uint64_t *arr_len;
 static size_t arr_n, arr_cap;
-static void arr_push(uint64_t id, uint8_t kind, uint8_t site_kind, uint32_t len) {
+static void arr_push(uint64_t id, uint8_t kind, uint8_t site_kind, uint64_t len) {
     if (arr_n == arr_cap) {
         arr_cap = arr_cap ? arr_cap * 2 : 4096;
         arr_ids = realloc(arr_ids, arr_cap * sizeof *arr_ids);
@@ -169,10 +169,10 @@ static void htab_grow(HTab *t) {
 
 #define NTAG 7
 #define NBITS 65
-#define NREP 10          /* REP_ANY..REP_UNIT (0..8), 9 = unknown (15) */
+#define NREP (REP__COUNT + 1)   /* REP_ANY..REP_WORD64, and the last: unknown (15) */
 #define NBC 8
 #define NAGE 5           /* <256K, <1M, <4M, <32M, >=32M */
-#define NOP 5            /* CALL, TAILCALL, CALLK, TAILCALLK, RET */
+#define NOP 7            /* callop_names, as the bodies of src/isa/regs.sml number them */
 
 static uint64_t kind_objs[16], kind_bytes[16];   /* by kind: a kind fits four bits (value.h) */
 static uint64_t func_objs_cap; static uint64_t *func_objs, *func_bytes;   /* nfuncs + 1 (the runtime last) */
@@ -254,7 +254,7 @@ static inline VC classify(Value v, int rep) {
     if (val_is_imm(v)) {
         switch (rep) {
         case REP_INT: c.tag = T_INT; break;
-        case REP_WORD: c.tag = T_WORD; break;
+        case REP_WORD: case REP_WORD64: c.tag = T_WORD; break;
         case REP_REAL: c.tag = T_REAL; break;
         case REP_CHAR: c.tag = T_CHAR; break;
         case REP_CON0: case REP_CON: c.tag = T_CON0; break;
@@ -274,7 +274,7 @@ static inline VC classify(Value v, int rep) {
     c.pk = (uint8_t)obj_kind(val_ptr(v));
     if (c.pk == K_REAL) { c.tag = T_REAL; c.bits = (uint8_t)real_class(real_of_bits(box_bits(v))); }
     else if (c.pk == K_BOX) {
-        if (rep == REP_WORD) { c.tag = T_WORD; c.bits = (uint8_t)(64 - clz64(box_bits(v))); }
+        if (rep == REP_WORD || rep == REP_WORD64) { c.tag = T_WORD; c.bits = (uint8_t)(64 - clz64(box_bits(v))); }
         else { c.tag = T_INT; c.bits = (uint8_t)sbits((int64_t)box_bits(v)); }
     } else c.tag = T_PTR;
     return c;
@@ -308,8 +308,8 @@ static const char *const tag_names[NTAG] = { "UNIT", "INT", "WORD", "REAL", "CHA
 _Static_assert(K_LAST == 15 && K_THUNK == 14 && K_REALS == 13 && K_REAL == 10, "the kinds of docs/census.md, format 2");
 static const char *const kind_names[16] = { "?", "TUPLE", "CON", "CLOSURE", "STRING", "REF", "ARRAY", "EXN", "EXNCON",
                                             "FORWARD", "REAL", "BOX", "BYTES", "REALS", "THUNK", "IND" };
-static const char *const rep_names[NREP] = { "ANY", "INT", "WORD", "REAL", "CHAR", "CON0", "PTR", "CON", "UNIT", "unknown" };
-static const char *const callop_names[NOP] = { "CALL", "TAILCALL", "CALLK", "TAILCALLK", "RET" };
+static const char *const rep_names[NREP] = { "ANY", "INT", "WORD", "REAL", "CHAR", "CON0", "PTR", "CON", "UNIT", "INT64", "WORD64", "unknown" };
+static const char *const callop_names[NOP] = { "CALL", "TAILCALL", "CALLK", "TAILCALLK", "RET", "CALLN", "TAILCALLN" };
 static const char *const age_names[NAGE + 1] = { "<256K", "<1M", "<4M", "<32M", ">=32M", "none" };
 static const char *const site_names[3] = { "SETENV", "ref_set", "array_update" };
 
@@ -371,17 +371,30 @@ void census_init(VM *vm, const char *d, uint64_t every, int fields, int summ, ui
     pretrace = 0;
 }
 
-/* the program is loaded after census_init: the pc counts and the function table wait for it */
-static void ensure_program(void) {
-    if (!census_pcs && the_vm->prog.code_len) {
-        census_pcs = calloc(the_vm->prog.code_len + 1, sizeof(uint64_t));
-        if (!census_pcs) die("out of memory (pcs)");
+/* p's n counts made m, those added 0 */
+static uint64_t *counts_grown(uint64_t *p, size_t n, size_t m) {
+    p = realloc(p, m * sizeof *p);
+    if (!p) die("out of memory (the program's tables)");
+    memset(p + n, 0, (m - n) * sizeof *p);
+    return p;
+}
+/* the program is loaded after census_init, and may grow as it runs: the pc
+   counts and the function table are made as long as it is */
+void census_program(void) {
+    const Program *p = &the_vm->prog;
+    if (p->code_len > census_pcs_n) {
+        census_pcs = counts_grown(census_pcs, census_pcs_n, p->code_len);
+        census_pcs_n = p->code_len;
     }
-    if (!func_objs && the_vm->prog.nfuncs) {
-        func_objs_cap = the_vm->prog.nfuncs + 1;
-        func_objs = calloc(func_objs_cap, sizeof(uint64_t));
-        func_bytes = calloc(func_objs_cap, sizeof(uint64_t));
-        if (!func_objs || !func_bytes) die("out of memory (funcs)");
+    uint64_t want = p->nfuncs ? (uint64_t)p->nfuncs + 1 : 0, had = func_objs_cap;
+    if (want > had) {
+        func_objs = counts_grown(func_objs, had, want);
+        func_bytes = counts_grown(func_bytes, had, want);
+        if (had) {   /* the runtime's stays the last */
+            func_objs[want - 1] = func_objs[had - 1]; func_objs[had - 1] = 0;
+            func_bytes[want - 1] = func_bytes[had - 1]; func_bytes[had - 1] = 0;
+        }
+        func_objs_cap = want;
     }
 }
 
@@ -395,7 +408,7 @@ void census_alloc(VM *vm, Obj *o, size_t size) {
     uint64_t id = OBJ_ID(o);
     if (census_next_id > CENSUS_ID_MASK) { fprintf(stderr, "runevm-census: more than 2^%d objects\n", CENSUS_ID_BITS); exit(2); }
     if (!summary && id >= ids_cap) grow_ids(id);
-    ensure_program();
+    census_program();
     uint8_t site_kind; uint32_t site, func;
     if (pretrace) { site_kind = 3; site = UINT32_MAX; func = UINT32_MAX; }
     else if (census_runtime || census_site == UINT32_MAX) { site_kind = 2; site = UINT32_MAX; func = UINT32_MAX; }
@@ -427,15 +440,15 @@ void census_alloc(VM *vm, Obj *o, size_t size) {
         uint64_t fi = func == UINT32_MAX ? func_objs_cap - 1 : (func < func_objs_cap - 1 ? func : func_objs_cap - 1);
         func_objs[fi]++; func_bytes[fi] += l0;
     }
-    if (!summary && (obj_kind(o) == K_ARRAY || (obj_kind(o) == K_TUPLE && site_kind == 1))) arr_push(id, obj_kind(o), site_kind, obj_len(o));
+    if (!summary && (obj_kind(o) == K_ARRAY || (obj_kind(o) == K_TUPLE && site_kind == 1))) arr_push(id, obj_kind(o), site_kind, obj_length(o));
     census_pending = o;
     pend_site = site; pend_func = func; pend_site_kind = site_kind;
 }
 
 /* the source register of each field of the pending object, from the
    instruction that made it, into reps[]: 15 where there is none */
-static void source_reps(Obj *o, uint8_t *reps, uint32_t len) {
-    for (uint32_t i = 0; i < len; i++) reps[i] = 15;
+static void source_reps(Obj *o, uint8_t *reps, uint64_t len) {
+    for (uint64_t i = 0; i < len; i++) reps[i] = 15;
     if (pend_site_kind != 0 || pend_site == UINT32_MAX || pend_site >= the_vm->prog.code_len) return;
     const Program *p = &the_vm->prog;
     const uint8_t *code = p->code;
@@ -458,7 +471,7 @@ static void source_reps(Obj *o, uint8_t *reps, uint32_t len) {
     }
     case ROP_CLOSUREN: {
         uint32_t n = (uint32_t)read_i32(code + at + 13);
-        if (n + 1 != len) return;
+        if ((uint64_t)n + 1 != len) return;
         reps[0] = REP_INT;
         for (uint32_t i = 0; i < n; i++) reps[i + 1] = REPOF(read_i32(code + at + 17 + 4 * i));
         break;
@@ -488,7 +501,7 @@ static void source_reps(Obj *o, uint8_t *reps, uint32_t len) {
 }
 
 /* a cell of the per-object tally of fields: tag, bits class, polymorphic (mono rule) */
-typedef struct Cell { uint8_t tag, bc, poly; uint32_t n; } Cell;
+typedef struct Cell { uint8_t tag, bc, poly; uint64_t n; } Cell;
 
 void census_flush(void) {
     Obj *o = census_pending;
@@ -518,7 +531,7 @@ void census_flush(void) {
             gb = (size_t)len * 4 <= out_graph.cap ? out_graph.buf + out_graph.n : malloc((size_t)len * 4);
             if (!gb) die("out of memory");
         }
-        for (uint32_t i = 0; i < len; i++) {
+        for (uint64_t i = 0; i < len; i++) {
             uint8_t rep = reps[i];
             VC vc = classify(f[i], rep);
             uint8_t tag = vc.tag;
@@ -676,8 +689,8 @@ void census_gc_end(VM *vm) {
 
 /* ---------------------------------------------------------------- stores */
 
-void census_store(Obj *o, uint32_t field, Value v, int site, int rep) {
-    if (!o || field >= obj_len(o)) return;
+void census_store(Obj *o, uint64_t field, Value v, int site, int rep) {
+    if (!o || field >= obj_length(o)) return;
     Value old = obj_field(o, field);
     uint64_t src = OBJ_ID(o);
     /* a pointer to an object, a box of the word included: what a barrier sees */
@@ -696,7 +709,7 @@ void census_store(Obj *o, uint32_t field, Value v, int site, int rep) {
         put_u32(rec + 4, (uint32_t)src);
         put_u32(rec + 8, (uint32_t)dst);
         put_u32(rec + 12, (uint32_t)oid);
-        put_u32(rec + 16, field);
+        put_u32(rec + 16, field > UINT32_MAX ? UINT32_MAX : (uint32_t)field);
         put_u8(rec + 20, (uint8_t)site);
         put_u8(rec + 21, (uint8_t)((old_ptr ? 1 : 0) | (new_ptr ? 2 : 0) | (new_box ? 4 : 0) | (old_box ? 8 : 0)));
         put_u8(rec + 22, (uint8_t)(rep & 15));
@@ -726,7 +739,7 @@ void census_store(Obj *o, uint32_t field, Value v, int site, int rep) {
     }
 }
 
-void census_store_fast(Obj *o, uint32_t i, Value v, int32_t reg) {
+void census_store_fast(Obj *o, uint64_t i, Value v, int32_t reg) {
     if (!census_on) return;
     int rep = CENSUS_REP(&the_vm->prog, census_func, reg);
     if (census_func >= the_vm->prog.nfuncs) rep = 15;
@@ -772,6 +785,7 @@ void census_fork_child(void) {
     census_at_n = 0;
     census_pending = NULL;
     census_pcs = NULL;
+    census_pcs_n = 0;
     out_alloc.n = out_fields.n = out_stores.n = out_samples.n = out_graph.n = 0;
 }
 
@@ -1037,6 +1051,19 @@ static void write_census_txt(VM *vm) {
 
 /* ---------------------------------------------------------------- exit */
 
+/* n words of size bytes (4 or 8), little-endian whatever the machine is */
+static void write_words(FILE *f, const void *words, uint64_t n, size_t size, const char *name) {
+    unsigned char buf[4096];
+    size_t k = 0;
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t w = size == 8 ? ((const uint64_t *)words)[i] : ((const uint32_t *)words)[i];
+        for (size_t b = 0; b < size; b++) buf[k++] = (unsigned char)(w >> (8 * b));
+        if (k < sizeof buf && i + 1 < n) continue;
+        if (fwrite(buf, 1, k, f) != k) die(name);
+        k = 0;
+    }
+}
+
 void census_exit(VM *vm) {
     if (!census_on) return;
     CENSUS_FLUSH();
@@ -1056,15 +1083,14 @@ void census_exit(VM *vm) {
         snprintf(path, sizeof path, "%s/death.bin", dir);
         f = fopen(path, "wb");
         if (!f) die(path);
-        /* little-endian u32s: written as they lie on a little-endian machine */
-        uint64_t n = census_next_id + 1;
-        if (fwrite(death, sizeof(uint32_t), n, f) != n) die("write death.bin");
+        write_words(f, death, census_next_id + 1, sizeof *death, "write death.bin");
         fclose(f);
     }
     snprintf(path, sizeof path, "%s/pcs.bin", dir);
     f = fopen(path, "wb");
     if (!f) die(path);
-    if (census_pcs && vm->prog.code_len && fwrite(census_pcs, sizeof(uint64_t), vm->prog.code_len, f) != vm->prog.code_len) die("write pcs.bin");
+    census_program();   /* (a code that grew and did not run) */
+    write_words(f, census_pcs, census_pcs_n, sizeof *census_pcs, "write pcs.bin");
     fclose(f);
     write_census_txt(vm);
     /* meta.txt: what a reader of the trace needs first (docs/census.md) */

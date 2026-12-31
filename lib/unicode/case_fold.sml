@@ -191,32 +191,37 @@ struct
       go (0, false, [])
     end
 
+  fun decodeString s = Vector.fromList (Utf8.explode s)
+  fun encodeVector v = Utf8.implode (Vector.foldr (op ::) [] v)
+
+  (* rule R3 of section 3.13: in each word of UAX #29 the first cased
+     character has its titlecase mapping, and those after it their lowercase *)
   fun toTitleCodes cs =
     let
       val () = checkAll cs
       val n = Vector.length cs
-      fun go (i, inWord, seenCased, acc) =
+      val s = encodeVector cs
+      (* element i of cs is at byte `at` of s, in a word that ends at `stop` *)
+      fun go (i, at, stop, inWord, seenCased, acc) =
         if i >= n then Vector.fromList (List.rev acc)
+        else if at = stop then go (i, at, WordBreak.next (s, at), false, seenCased, acc)
         else
           let
-            val c = Vector.sub (cs, i)
+            val (c, width) = Utf8.next (s, at)
             val nextSeen = if isCaseIgnorable c then seenCased else isCased c
           in
             if isCased c then
               let
                 val mapped = if inWord then lowerOne (cs, i, n, seenCased, c) else titleOne c
               in
-                go (i + 1, true, nextSeen, pushList (mapped, acc))
+                go (i + 1, at + width, stop, true, nextSeen, pushList (mapped, acc))
               end
             else
-              go (i + 1, inWord andalso isCaseIgnorable c, nextSeen, c :: acc)
+              go (i + 1, at + width, stop, inWord, nextSeen, c :: acc)
           end
     in
-      go (0, false, false, [])
+      go (0, 0, 0, false, false, [])
     end
-
-  fun decodeString s = Vector.fromList (Utf8.explode s)
-  fun encodeVector v = Utf8.implode (Vector.foldr (op ::) [] v)
 
   fun foldString s =
     if isAscii s then String.map asciiFoldByte s
@@ -234,20 +239,21 @@ struct
     if isAscii s then
       let
         val n = String.size s
-        fun go (i, inWord, acc) =
+        fun go (i, stop, inWord, acc) =
           if i >= n then String.implode (List.rev acc)
+          else if i = stop then go (i, WordBreak.next (s, i), false, acc)
           else
             let
               val ch = String.sub (s, i)
               val c = Char.ord ch
             in
               if isCasedAscii c then
-                go (i + 1, true, (if inWord then asciiFoldByte ch else asciiUpperByte ch) :: acc)
+                go (i + 1, stop, true, (if inWord then asciiFoldByte ch else asciiUpperByte ch) :: acc)
               else
-                go (i + 1, inWord andalso isCaseIgnorableAscii c, ch :: acc)
+                go (i + 1, stop, inWord, ch :: acc)
             end
       in
-        go (0, false, [])
+        go (0, 0, false, [])
       end
     else encodeVector (toTitleCodes (decodeString s))
 

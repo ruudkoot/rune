@@ -1,6 +1,9 @@
 (* Unicode Line Breaking Algorithm (UAX #14): `Line_Break` property values
    and line-break opportunity classification over UTF-8 text.
 
+   The rules are those of the Annex for the version `version` of Unicode; the
+   test data of that version (LineBreakTest.txt) passes.
+
    Area: Text and terminals *)
 signature LINE_BREAK =
 sig

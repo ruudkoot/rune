@@ -377,7 +377,7 @@ sig
   (* `setTargetOpcodes target` configures `Code.opcodeNames` for `"registers"` or `"stack"`. *)
   val setTargetOpcodes : string -> unit
 
-  (* `isDefaultCodeSettings ()` reports whether `-O1`, unlimited fuel, the level's passes, 63-bit ints and the
+  (* `isDefaultCodeSettings ()` reports whether `-O1`, unlimited fuel, the level's passes, 63-bit ints, no `--check-casts` and the
      optional optimisations' default settings (`MidOptions`: no `--inline-size` or the like) are active. *)
   val isDefaultCodeSettings : unit -> bool
 
@@ -562,6 +562,7 @@ struct
     andalso not (Option.isSome (!Pass.only))
     andalso null (!Pass.also)
     andalso !Target.intBits = 63
+    andalso not (!Lower.checkCasts)
     andalso null (MidOptions.settings ())
 
   fun readBytes (path : string) : string =

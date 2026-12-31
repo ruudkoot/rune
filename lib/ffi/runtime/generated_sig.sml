@@ -44,6 +44,9 @@ sig
   (* `close session` releases prepared calls, symbols and libraries in order.
 
      A live native dependent can prevent unloading. Successfully released
-     entries are removed, so closing can be retried after dependents close. *)
+     entries are removed, so closing can be retried after dependents close.
+
+     Raises: `Closed`, `ForeignOwner.Busy` while an owner lives whose
+     destructor is a call of the session: nothing is released then. *)
   val close : session -> unit
 end

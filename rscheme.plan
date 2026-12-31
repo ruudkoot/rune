@@ -179,6 +179,9 @@ library unicode lib/unicode
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
+  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
+  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
   unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
   unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
   unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
@@ -195,9 +198,6 @@ library unicode lib/unicode
   unit unicode:script.sml lib/unicode/script.sml ascii demand
   unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
   unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
-  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
-  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
-  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
   unit unicode:sentence_break_data.sml lib/unicode/sentence_break_data.sml ascii demand
   unit unicode:sentence_break_sig.sml lib/unicode/sentence_break_sig.sml ascii demand
   unit unicode:sentence_break.sml lib/unicode/sentence_break.sml ascii demand
@@ -915,7 +915,7 @@ provenance
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 3333d37dc531bc71a9f725c1086cb8c224063538b4bb5317e9b33184b26df1a7
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
-  input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
+  input lib/unicode/library.build da76a57160e64a7b0b814b1e213820913ea245e3e1907d9c13e231cf24f812c6
   input lib/rational/library.build fc5f324d27b55f395457e94f2eb72a68e5fdabfba5d9da03ccfef5fbba08fdc8
   input lib/random/library.build b4233a05183d84b61841ac40551ec57bd99386b762a3c13e9255c63eba6e2bbe
   input lib/math/algebra/library.build 416a1cde83736591d6bf6e997f1904c7bfa4854345cace710a10dc0e9ed62f31

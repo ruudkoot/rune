@@ -24,6 +24,7 @@ annotate "demand" in
   projection.sml
   validate_sig.sml
   validate.sml
+  convention.sml
   shim_sig.sml
   shim.sml
   coverage_sig.sml

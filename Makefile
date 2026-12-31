@@ -2187,8 +2187,8 @@ test-kernel: bin/rune-kernel bin/rune-test bin/rune-protocol-check
 # rune-dap, the Debug Adapter Protocol for Standard ML (docs/dap.md): an
 # adapter in SML over lib/dap that drives the REPL's engine as its child;
 # `rune-repl --dap` is it
-bin/rune-dap.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml FORCE $(wildcard lib/dap/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/binary/*.sml lib/digest/*.sml)
-	$(RUNE) --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
+bin/rune-dap.rbc: $(RUNE) src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml FORCE $(wildcard lib/collections/*.sml lib/dap/*.sml lib/json/*.sml lib/jsonrpc/*.sml lib/binary/*.sml lib/digest/*.sml)
+	$(RUNE) --library collections --library dap --library jsonrpc --library json --library binary --library digest src/front/engine.sml src/dap/translate.sml src/dap/adapter.sml -o $@
 bin/rune-dap: bin/rune-dap.rbc bin/rune-repl.img bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-dap.rbc" --vm "$$d/runevm" --image "$$d/rune-repl.img" "$$@"\n' > $@
 	chmod +x $@
@@ -3704,7 +3704,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/schedulertests.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/workers.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/vmfiles.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/schedulertests.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/workers.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \

@@ -124,6 +124,17 @@ struct
               val ()=need (get (body e) "reason"=string "pause" andalso isSome inLoop,"DAP paused in loop")
               val ()=need (List.exists (fn (name,_) => name="n") (variables a (integer (get (valOf inLoop) "id"))),"DAP loop variable")
               val ()=finish a
+              val ()=active:=NONE
+              (* a message over a limit ends the adapter before its bytes are read *)
+              fun refused text=
+                let val a=start args directory
+                    val ()=active:=SOME a
+                    val ()=ProtocolIO.sendRaw (#child a) text
+                    val ended=ProtocolIO.wait (#child a) 30
+                    val ()=ProtocolIO.close (#child a)
+                in active:=NONE;need (#status ended=Posix.Process.W_EXITSTATUS 0w1,"DAP message over a limit did not end the adapter") end
+              val ()=refused "Content-Length: 17000000\r\n\r\n{"
+              val ()=refused (CharVector.tabulate (9000,fn _ => #"x"))
           in active:=NONE;say "PASS DAP frame, exception, column, output and pause sessions\n" end
     in run () handle e => (case !active of NONE => () | SOME a =>
           ((ProtocolIO.signal (#child a) Posix.Signal.kill handle OS.SysErr _ => ());

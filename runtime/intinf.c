@@ -74,7 +74,7 @@ static int64_t magnitude_bits(VM *vm, Value value, int budget, const char *prim)
         vm_fatal(vm, "primitive %s: wrong magnitude type", prim);
     Obj *s = val_ptr(value);
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
-    uint32_t length = obj_len(s);
+    uint32_t length = (uint32_t)obj_length(s);
     if (!length) return 0;
     if (bytes[length - 1] == 0) vm_fatal(vm, "primitive %s: noncanonical magnitude", prim);
     uint64_t bits = ((uint64_t)length - 1) * 8 + bit_length32(bytes[length - 1]);
@@ -97,7 +97,7 @@ static Obj *large_pair(VM *vm, Value v, int *neg, uint64_t *bits, int budget, co
     if (b < 0) return NULL;
     *bits = (uint64_t)b;
     Obj *s = val_ptr(obj_field(pair, 1));
-    if (fits_immediate(*neg, (const unsigned char *)obj_bytes(s), obj_len(s), *bits))
+    if (fits_immediate(*neg, (const unsigned char *)obj_bytes(s), (uint32_t)obj_length(s), *bits))
         vm_fatal(vm, "primitive %s: a large IntInf.int that an immediate holds", prim);
     return pair;
 }
@@ -113,7 +113,7 @@ static int big_of_value(VM *vm, Big *b, Value v, int budget, const char *prim) {
     if (!pair) return 0;
     Obj *s = val_ptr(obj_field(pair, 1));
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
-    uint32_t length = obj_len(s);
+    uint32_t length = (uint32_t)obj_length(s);
     big_init(b);
     size_t n = ((size_t)length + 3) / 4;
     uint32_t *d = big_room(vm, b, n);
@@ -322,7 +322,7 @@ int64_t vm_intinf_validate(VM *vm, Value value, int negative) {
         vm_fatal(vm, "intinf GMP primitive: wrong magnitude type");
     Obj *s = val_ptr(value);
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
-    uint32_t length = obj_len(s);
+    uint32_t length = (uint32_t)obj_length(s);
     if (length && bytes[length - 1] == 0)
         vm_fatal(vm, "intinf GMP primitive: noncanonical magnitude");
     if (!length && negative) vm_fatal(vm, "intinf GMP primitive: negative zero");
@@ -449,7 +449,7 @@ static int magnitude(VM *vm, Value value, int negative, Magnitude *m) {
     if (bits < 0) return 0;
     Obj *s = val_ptr(value);
     m->bytes = (const unsigned char *)obj_bytes(s);
-    m->length = obj_len(s);
+    m->length = obj_length(s);
     m->bits = (uint64_t)bits;
     m->negative = negative;
     return 1;
@@ -794,7 +794,7 @@ uint64_t vm_intinf_low64(VM *vm, Value x, const char *prim) {
     Obj *pair = large_pair(vm, x, &neg, &bits, 0, prim);
     Obj *s = val_ptr(obj_field(pair, 1));
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
-    uint32_t length = obj_len(s);
+    uint32_t length = (uint32_t)obj_length(s);
     uint64_t m = 0;
     for (uint32_t i = 0; i < length && i < 8; i++) m |= (uint64_t)bytes[i] << (8 * i);
     return neg ? 0 - m : m;
@@ -826,7 +826,7 @@ int vm_intinf_fits(VM *vm, int neg, Value magnitude, int64_t *small, const char 
     uint64_t bits = (uint64_t)b;
     Obj *s = val_ptr(magnitude);
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
-    uint32_t length = obj_len(s);
+    uint32_t length = (uint32_t)obj_length(s);
     if (!fits_immediate(neg, bytes, length, bits)) return 0;
     uint64_t m = 0;
     for (uint32_t k = length; k-- > 0;) m = (m << 8) | bytes[k];

@@ -59,6 +59,7 @@ struct
        ("ffi.model.target", Hosts.ffiModel, "ffi/model/target"),
        ("ffi.model.generate", Hosts.ffiModel, "ffi/model/generate"),
        ("ffi.model.policy", Hosts.ffiModel, "ffi/model/policy"),
+       ("ffi.model.cases", Hosts.ffiModel, "ffi/model/cases"),
        ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
        ("binfmt.pe_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/pe_core"),
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),

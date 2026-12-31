@@ -12,7 +12,7 @@ build mode differs. A scenario's id is what the runner and a failure name.
 `bin/rune-incremental scenarios` (`make test-incremental`, in `make check`) runs
 every scenario a runner can make, on the project of
 `tests/incremental/project` or on one of its own: S1 to S26 (S23 not on
-a file system without case), S28 to S36, S40, S49 to S101, S121 to S131, and the checks
+a file system without case), S28 to S36, S40, S49 to S101, S121 to S135, and the checks
 of *Facts, flags and roots* below. `tests/repl/usecache.in` is S38 and `tests/repl/usechanged.in`
 S39; the oracle `cross` of `tests/runner/oracles.sml` (`rune-units`) is S43; S41 is `make
 check-units`, and S42 is `make check-units` (`--units --whole`) and
@@ -244,6 +244,14 @@ exactly the units X and nothing else.
   One on a line more above `A.twice` compiles `a.sml` and `c.sml`, whose line
   table has the copy's lines (S132). Every build is the bytes of one without
   the cache.
+* **S135, a rename at import that changes two names' places.** A library's
+  one unit binds `A` and `B`, of one interface, and `main.sml` reads `A`.
+  With `(structure A as B, structure B as A)` in the build file `A` is the
+  library's `B`: the unit that bound the name is the same, and what it names
+  looks the same, so the usage has to say what its unit calls it. `main.sml`
+  is compiled and prints what `B` holds, also where an edit of the library
+  moves its unit's identity with the rename; and with the names back in
+  their places the entry of before is taken, across that edit.
 
 ## Failure and concurrency
 
