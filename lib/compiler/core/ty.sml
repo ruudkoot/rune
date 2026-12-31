@@ -770,10 +770,11 @@ struct
   fun equal (a : ty, b : ty) : bool = id a = id b orelse (hasForall a andalso hasForall b andalso alpha (a, b))
 
   (* Generic variables no type of a program names, for a forall's own made
-     anew where a substitution would capture them (subst) *)
-  val nextBound = ref 0
+     anew where a substitution would capture them (subst): half of the
+     negative numbers of an int of 31 bits, so that they last *)
+  val nextBound = ref ~536870912
   val () = CompilerState.cellRoot ("Ty.nextBound", nextBound)
-  fun freshBound () = (nextBound := !nextBound - 1; !nextBound - 1000000000)
+  fun freshBound () = (nextBound := !nextBound - 1; !nextBound)
 
   (* Whether a forall in t binds one of vs: each node once, and none
      without a forall in it *)

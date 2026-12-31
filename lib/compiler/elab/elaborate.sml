@@ -1035,7 +1035,7 @@ struct
         let
           val ss = List.map slot vals
           val cs = List.map sub strs
-          val key = case (ss, cs) of (x :: _, _) => x | ([], c :: _) => ~1000000000 - c | ([], []) => ~999999999
+          val key = case (ss, cs) of (x :: _, _) => x | ([], c :: _) => ~2 - c | ([], []) => ~1
           val same = List.find (fn (_, ss', ds', cs') => ss' = ss andalso ds' = descs andalso cs' = cs)
                                (getOpt (IntMap.find (!records, key), []))
         in
