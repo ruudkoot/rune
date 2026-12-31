@@ -63,8 +63,8 @@ struct
 
     (* The characters are looked at where they lie: a copy of what may be a
        large part of a string would cost more than what is asked. *)
-    fun isPrefix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s, i)
-    fun isSuffix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s, i + n - String.size p)
+    fun isPrefix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s) i
+    fun isSuffix p (SS (s, i, n)) = String.size p <= n andalso String.matches (p, s) (i + n - String.size p)
     fun isSubstring p (SS (s, i, n)) = String.search (p, s, i, i + n - String.size p) >= 0
     fun collate cmp (SS (s, i, n), SS (t, j, m)) =
       let
