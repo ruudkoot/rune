@@ -214,7 +214,8 @@ struct
       SInt _ => "int" | SWord _ => "word" | SReal _ => "real" | SString _ => "string" | SWideString _ => "string"
     | SChar _ => "char"
 
-  fun sameCon (a : coninfo, b : coninfo) = #name a = #name b andalso #hasArg a = #hasArg b
+  fun sameCon (a : coninfo, b : coninfo) =
+    #name a = #name b andalso #hasArg a = #hasArg b andalso #tag a = #tag b andalso #ncons a = #ncons b andalso #isRef a = #isRef b
   (* the built-in exceptions share one stamp: compared by their index too *)
   fun sameExn (a : exninfo, b : exninfo) = #stamp a = #stamp b andalso #builtin a = #builtin b
   fun infoTy (v : varinfo) =
@@ -405,6 +406,13 @@ struct
               case IntMap.find (!m, tv) of
                 SOME img => if S.same (img, b) then () else raise No
               | NONE => m := IntMap.insert (!m, tv, b)
+            (* 4.5: an equality variable's image admits equality (rule 2) *)
+            fun image (tv, eq, b) =
+              (if eq andalso not (isSome (IntMap.find (!m, tv))) andalso not (admitsEq b) then
+                 alarm ("4.5 equality", sp, what ^ ": an equality type variable instantiated to " ^ show b
+                                            ^ ", which does not admit equality")
+               else ();
+               bind (tv, b))
             fun go (a, b) =
               let val k = ((S.id a mod 1048573) * 31 + S.id b mod 1048573) mod 1048573   (* within 31 bits *)
               in
@@ -417,40 +425,34 @@ struct
                        (S.Var {tv, eq, classes, ...}, _) =>
                          if not (isBound tv) then (if S.same (a, b) then () else raise No)
                          else
-                           (if isSome (IntMap.find (!m, tv)) then ()
+                           ((* Appendix E: an overloaded variable's image is of its class *)
+                            if List.null classes orelse isSome (IntMap.find (!m, tv)) then ()
                             else
-                              ((* 4.5: an equality variable's image admits equality (rule 2) *)
-                               if eq andalso not (admitsEq b) then
-                                 alarm ("4.5 equality", sp, what ^ ": an equality type variable instantiated to " ^ show b
-                                                            ^ ", which does not admit equality")
-                               else ();
-                               (* Appendix E: an overloaded variable's image is of its class *)
-                               case classes of
-                                 [] => ()
-                               | _ =>
-                                   (case S.node b of
-                                      S.Con {stamp, ...} =>
-                                        (case kindOfStamp stamp of
-                                           SOME k => if List.exists (fn c => c = k) classes then ()
-                                                     else alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is not of the classes "
-                                                                                      ^ String.concatWith "/" classes)
-                                         | NONE => alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is no type of an overloading class"))
-                                    | _ => alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is no type of an overloading class")));
-                            bind (tv, b))
+                              (case S.node b of
+                                 S.Con {stamp, ...} =>
+                                   (case kindOfStamp stamp of
+                                      SOME k => if List.exists (fn c => c = k) classes then ()
+                                                else alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is not of the classes "
+                                                                                 ^ String.concatWith "/" classes)
+                                    | NONE => alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is no type of an overloading class"))
+                               | _ => alarm ("E overloading", sp, what ^ ": " ^ show b ^ " is no type of an overloading class"));
+                            image (tv, eq, b))
                      | (S.Con {stamp = s1, args = a1, ...}, S.Con {stamp = s2, args = a2, ...}) =>
                          if s1 = s2 andalso List.length a1 = List.length a2 then ListPair.app go (a1, a2) else raise No
                      | (S.Record f1, S.Record f2) =>
                          if List.length f1 = List.length f2 andalso ListPair.all (fn ((l1, _), (l2, _)) => l1 = l2) (f1, f2)
                          then ListPair.app (fn ((_, x), (_, y)) => go (x, y)) (f1, f2) else raise No
                      | (S.Arrow (x1, y1), S.Arrow (x2, y2)) => (go (x1, x2); go (y1, y2))
-                     | (S.Flex {tv, fields, ...}, S.Record f2) =>
-                         (List.app (fn (l, x) => case List.find (fn (l', _) => l' = l) f2 of
-                                                   SOME (_, y) => go (x, y)
-                                                 | NONE => raise No) fields;
-                          if isBound tv then bind (tv, b) else ())
-                     | (S.Flex {tv = t1, ...}, S.Flex {tv = t2, ...}) => if isBound t1 then bind (t1, b) else if t1 = t2 then () else raise No
+                     | (S.Flex {tv, eq, fields, ...}, S.Record f2) => (row (fields, f2); if isBound tv then image (tv, eq, b) else ())
+                     | (S.Flex {tv = t1, eq, fields, ...}, S.Flex {tv = t2, fields = f2, ...}) =>
+                         (row (fields, f2); if isBound t1 then image (t1, eq, b) else if t1 = t2 then () else raise No)
                      | _ => raise No)
               end
+            (* the fields f1 of a flexible record among those f2 of its instance *)
+            and row (f1, f2) =
+              List.app (fn (l, x) => case List.find (fn (l', _) => l' = l) f2 of
+                                       SOME (_, y) => go (x, y)
+                                     | NONE => raise No) f1
           in (go (ty, inst); true) handle No => false end
 
       (* ---- the environment ---- *)
@@ -1354,8 +1356,13 @@ struct
           val tys = List.map (fn (db : datbind, tc : Types.tycon, cons) =>
                                  let
                                    val k = List.length cons
+                                   (* a constructor's tag: its place by the numbering
+                                      every datatype has (Types.tagNamesWith) *)
+                                   val (tags, _) = List.foldl (fn (cn, (m, i)) => (StringMap.insert (m, cn, i), i + 1)) (StringMap.empty, 0)
+                                                              (Types.tagNamesWith (List.map (fn (cn, a, _) => (cn, isSome a)) cons))
                                    val cs = List.map (fn (cn, a, scheme) =>
-                                                         (cn, LCon {scheme = scheme, info = {name = cn, tag = ~1, hasArg = isSome a, ncons = k,
+                                                         (cn, LCon {scheme = scheme, info = {name = cn, tag = valOf (StringMap.find (tags, cn)),
+                                                                                             hasArg = isSome a, ncons = k,
                                                                                              isRef = false, stamp = #stamp tc, siblings = []}})) cons
                                  in (#name db, TS {fcn = FName {stamp = #stamp tc, name = #name tc, arity = #arity tc, eq = #eq tc}, cons = cs}, cs) end)
                              groups
@@ -2003,8 +2010,30 @@ struct
          elaborator's, and rules 87-89's closure of what it leaves ---- *)
       fun compareDelta (sp, mine : env, theirs : Env.env) =
         let
+          fun sameScheme (what, a : scheme, b : scheme) =
+            (S.same (#ty a, #ty b) andalso sameSet (#bound a, #bound b))
+            orelse (matchScheme (sp, what, a, #ty b) andalso matchScheme (sp, what, b, #ty a))
+          fun con (what, {scheme, info}, scheme', info') =
+            let val info' = if faulty "constructor" then {name = #name info', hasArg = #hasArg info', tag = #tag info' + 1, ncons = #ncons info',
+                                                          isRef = #isRef info', stamp = #stamp info', siblings = #siblings info'} else info'
+            in
+              if sameCon (info, info') andalso sameScheme (what, scheme, scheme') then ()
+              else alarm ("result", sp, what ^ ": another constructor")
+            end
           fun vals (prefix, layers : env, e : Env.env) =
-            (StringMap.appi (fn (n, v) =>
+            (StringMap.appi (fn (n, Env.TyStr {fcn, cons}) =>
+                                case findTyIn (layers, n) of
+                                  SOME (TS {fcn = f, cons = cs}) =>
+                                    (if sameFcn (sp, f, if faulty "type" then FAbbrev ([], other unitTy) else convFcn fcn) then ()
+                                     else alarm ("result", sp, "type " ^ prefix ^ n ^ ": another type");
+                                     (* the constructors a datatype has, which are values
+                                        beside it where nothing binds their names again *)
+                                     if List.length cs = List.length cons
+                                        andalso ListPair.all (fn ((c, LCon {info, ...}), (c', Env.Con {info = i, ...})) => c = c' andalso sameCon (info, i)
+                                                               | _ => false) (cs, cons) then ()
+                                     else alarm ("result", sp, "type " ^ prefix ^ n ^ ": other constructors"))
+                                | NONE => alarm ("result", sp, "type " ^ prefix ^ n ^ ": not in what the declaration declares")) (Env.tys e);
+             StringMap.appi (fn (n, v) =>
                                 case (findValIn (layers, n), v) of
                                   (SOME (LVal {stamp, scheme, ...}), Env.Val {stamp = s, scheme = sc, ...}) =>
                                     let
@@ -2019,13 +2048,21 @@ struct
                                     end
                                 | (SOME (LExn {info, ...}), Env.Exn {info = i, ...}) =>
                                     if #stamp info = #stamp i then () else alarm ("result", sp, prefix ^ n ^ ": another exception")
-                                | (SOME _, _) => ()
+                                | (SOME (LCon c), Env.Con {scheme, info}) => con (prefix ^ n, c, schemeOf scheme, info)
+                                | (SOME (LPrim {scheme, name}), Env.Prim {scheme = sc, name = p}) =>
+                                    if name = p andalso sameScheme (n, scheme, schemeOf sc) then () else alarm ("result", sp, prefix ^ n ^ ": another primitive")
+                                | (SOME (LConAsVal c), Env.ConAsVal {scheme, info}) => con (prefix ^ n, c, schemeOf scheme, info)
+                                | (SOME (LExnAsVal {ty, info}), Env.ExnAsVal {ty = t, info = i}) =>
+                                    if sameExn (info, i) andalso S.same (ty, zonk t) then () else alarm ("result", sp, prefix ^ n ^ ": another exception")
+                                | (SOME _, _) => alarm ("result", sp, prefix ^ n ^ ": of another status")
                                 | (NONE, _) => alarm ("result", sp, prefix ^ n ^ ": not in what the declaration declares")) (Env.vals e);
              StringMap.appi (fn (n, sub) =>
                                 case findStrIn (layers, n) of
                                   SOME (SOwn l) => vals (prefix ^ n ^ ".", l, sub)
                                 | SOME (SBase _) => ()
-                                | NONE => alarm ("result", sp, prefix ^ n ^ ": a structure not in what the declaration declares")) (Env.strs e))
+                                | NONE => alarm ("result", sp, prefix ^ n ^ ": a structure not in what the declaration declares")) (Env.strs e);
+             if domainSizes layers = (StringMap.size (Env.vals e), StringMap.size (Env.tys e), StringMap.size (Env.strs e)) then ()
+             else alarm ("result", sp, prefix ^ ": the declaration declares more than the elaborator has"))
         in vals ("", mine, theirs) end
       fun closed (sp, delta : env) =
         case ownFree delta of

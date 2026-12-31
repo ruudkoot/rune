@@ -1504,7 +1504,8 @@ struct
      ("signature", "[79 val] value v:"), ("sharing", "[78 sharing] type"), ("fresh", "[65 instance] type p: its name is not new"),
      ("apply", "[5.5 enrichment] type u is not in the structure"), ("functor", "[86 functor] functor F: a type its body made"),
      ("rigid", "[4.6 scope] the explicit type variable 'a became"),
-     ("names", "[2.9 names] identifier A is bound twice")]
+     ("names", "[2.9 names] identifier A is bound twice"), ("type", "[result] type t: another type"),
+     ("constructor", "[result] A: another constructor")]
   fun astlintFaultTests () =
     let
       val dir = run ^ "/compiler/astlint"
