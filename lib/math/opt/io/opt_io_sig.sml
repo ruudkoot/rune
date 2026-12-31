@@ -2,7 +2,7 @@
    QPS, SDPA, and compact binary optimization model snapshots, delegating all
    parsing and serialization strictly to `OptCodec`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04sa`/`e04sb` file I/O);
    Netlib `.mps.gz`, Maros-Meszaros `.qps.gz`, SDPA `.dat-s.gz` loaders.

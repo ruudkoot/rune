@@ -1,6 +1,6 @@
 # signature RATIONAL_APPROX
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **RATIONAL_APPROX**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **RATIONAL_APPROX**
 
 |  |  |
 | --- | --- |

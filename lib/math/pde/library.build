@@ -2,7 +2,7 @@
    1D hyperbolic conservation laws, 2D adaptive MOL (ALUGR), 2D/3D elliptic
    solvers, 2D P1/P2 triangular FEM, and 1D Black-Scholes PDEs
    (docs/plans/math/nag/pde-mesh.md). *)
-requires collections math/algebra math/float tensor sparse fft geom2d mesh math/diffeq pretty pretty/repl end
+requires math/float tensor sparse fft geom2d math/diffeq pretty pretty/repl end
 exports (signature PDE_ERROR, structure PdeError,
          signature PDE_LIMITS, structure PdeLimits,
          signature PDE_1D_MOL, structure Pde1dMol,

@@ -2,7 +2,7 @@
    1D MOL, hyperbolic, 2D ALUGR MOL, 2D/3D elliptic, 2D FEM, and Black-Scholes
    PDE solutions using `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `DiffEqPretty`; `SparsePretty`; `TensorPretty`. *)
 signature PDE_PRETTY =

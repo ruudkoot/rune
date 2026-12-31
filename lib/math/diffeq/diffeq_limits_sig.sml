@@ -1,7 +1,7 @@
 (* Pre-allocation and solver resource bounds shared across `lib/math/diffeq`
    to guard against blowup ODEs, oversized meshes, and runaway iterations.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `TensorLimits`; `SparseLimits`.
 

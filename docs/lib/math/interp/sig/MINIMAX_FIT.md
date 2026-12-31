@@ -1,6 +1,6 @@
 # signature MINIMAX_FIT
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MINIMAX_FIT**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **MINIMAX_FIT**
 
 |  |  |
 | --- | --- |

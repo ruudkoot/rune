@@ -3,7 +3,7 @@
    Trefethen real and complex AAA barycentric rational approximants with exact
    pole, residue, and zero extraction.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E02` (`e02ra`, `e02rb`); SciPy
    `scipy.interpolate.pade`; Chebfun `padeapprox`, `aaa`. *)

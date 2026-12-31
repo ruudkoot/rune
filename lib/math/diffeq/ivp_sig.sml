@@ -6,7 +6,7 @@
    f(t, y)`, continuous C1 dense output, and Brent-localized multi-event
    detection.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D02` (`d02cj`, `d02ej`, `d02nb`, `d02nc`,
    `d02ne`, `d02pe`, `d02pv`, `d02qf`); SciPy `scipy.integrate.solve_ivp`

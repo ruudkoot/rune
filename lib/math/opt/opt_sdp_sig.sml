@@ -4,7 +4,7 @@
    PENNON-style generalized augmented Lagrangian solver (Stingl-Kocvara) for
    linear and bilinear matrix inequalities.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04sv` SDP and BMI-SDP via PENNON);
    `SDPA`; `SDPT3`; `CSDP`; `PENLAB` / `PENNON`.

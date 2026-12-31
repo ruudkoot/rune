@@ -1,6 +1,6 @@
 # structure PdeError
 
-[Partial Differential Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeError**
+[Partial Differential Equations](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PdeError**
 
 |  |  |
 | --- | --- |

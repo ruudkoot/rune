@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and uniform exception shared across
    `lib/math/pde` and `lib/compat/nag/pde`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` error diagnostics (`IFAIL`);
    `DiffEqError`; `SparseError`. *)

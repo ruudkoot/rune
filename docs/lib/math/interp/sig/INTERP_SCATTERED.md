@@ -1,6 +1,6 @@
 # signature INTERP_SCATTERED
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **INTERP_SCATTERED**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **INTERP_SCATTERED**
 
 |  |  |
 | --- | --- |

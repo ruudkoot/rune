@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and uniform exception shared across
    `lib/math/interp` and `lib/compat/nag/interp`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E01`/`E02` error diagnostics (`IFAIL`);
    SciPy `scipy.interpolate` exceptions; `TensorError`. *)

@@ -3,7 +3,7 @@
    `OptNlp` continuous subproblems) with Nonlinear Branch-and-Bound
    (`BranchAndBound`, for general and non-convex MINLPs).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `H` (`h02da` MINLP); `Bonmin` (`B-OA`, `B-BB`);
    Duran & Grossmann (1986).

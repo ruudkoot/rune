@@ -4,7 +4,7 @@
    supporting `L2`, `L1`, `LInf`, `Huber`, `SoftL1`, `Cauchy`, `Arctan`, and
    `ElasticNet` losses with box, linear, and nonlinear constraints.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04gg` BXNL, `e04gn` robust data
    fitting); SciPy `scipy.optimize.least_squares` (`trf`, `dogbox`).

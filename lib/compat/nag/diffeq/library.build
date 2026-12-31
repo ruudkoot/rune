@@ -2,7 +2,7 @@
    (Integral Equations) compatibility facade (`lib/compat/nag/diffeq`),
    strictly isolated from `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/diffeq.md, P5.M5). *)
-requires collections math/algebra math/float tensor sparse math/diffeq end
+requires tensor sparse math/diffeq end
 exports (signature NAG_D02, structure NagD02,
          signature NAG_D05, structure NagD05)
 annotate "demand" in

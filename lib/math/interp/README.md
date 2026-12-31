@@ -1,6 +1,6 @@
 # Multivariate Interpolation & Curve/Surface Fitting
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 multivariate interpolation, B-spline curve and surface
 fitting, Chebyshev polynomial approximation, discrete and continuous minimax

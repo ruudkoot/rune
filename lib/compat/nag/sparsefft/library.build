@@ -3,7 +3,7 @@
    covering chapters `C06`, `C09`, `F11`, and `F12`, strictly isolated from
    `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/sparse-fft.md, P3.M4). *)
-requires collections random math/algebra math/float tensor sparse fft end
+requires tensor sparse fft end
 exports (signature NAG_C06, structure NagC06,
          signature NAG_C09, structure NagC09,
          signature NAG_F11, structure NagF11,

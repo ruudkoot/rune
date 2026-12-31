@@ -3,7 +3,7 @@
    Chebyshev minimax polynomial approximation via the second Remez exchange
    algorithm with exact equioscillation certificates.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E02` (`e02al`, `e02ga`, `e02gc`); Barrodale-Roberts
    ACM TOMS 478; Barrodale-Phillips ACM TOMS 495. *)

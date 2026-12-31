@@ -1,6 +1,6 @@
 # Mathematical Optimization and Operations Research
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 mathematical optimization and operations research library
 (`lib/math/opt`), providing immutable problem modelling, pure string/byte

@@ -3,7 +3,7 @@
    Dirichlet/Neumann/Robin boundary assembly matching Geom2dFemMesh.femSparsityPattern,
    and steady elliptic plus transient parabolic (Crank-Nicolson / BDF2) solvers.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03`/`D06` (`d06cb`); FEniCS / scikit-fem P1/P2
    triangular Lagrange FEM. *)

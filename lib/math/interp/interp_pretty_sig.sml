@@ -2,7 +2,7 @@
    interpolants, B-spline curves and surfaces, Chebyshev polynomials, Remez
    certificates, and rational approximants using `lib/pretty`.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: `TensorPretty`; `SparsePretty`. *)
 signature INTERP_PRETTY =

@@ -1,6 +1,6 @@
 # signature STURM_LIOUVILLE
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STURM_LIOUVILLE**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **STURM_LIOUVILLE**
 
 |  |  |
 | --- | --- |

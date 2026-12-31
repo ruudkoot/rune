@@ -1,6 +1,6 @@
 # signature DAE
 
-[Differential and Integral Equations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **DAE**
+[Differential and Integral Equations](../README.md) &rsaquo; Mathematics &rsaquo; **DAE**
 
 |  |  |
 | --- | --- |

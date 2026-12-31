@@ -1,7 +1,7 @@
 (* NAG Mark 31.1 Chapter S30 financial option pricing compatibility facade
    (`lib/compat/nag/finance`), strictly isolated from `lib/compat/pari*` and
    `lib/compat/magma*` (docs/plans/math/nag/finance-s30.md, P9.M3). *)
-requires collections math/algebra math/float tensor finance end
+requires tensor finance end
 exports (signature NAG_S30, structure NagS30)
 annotate "demand" in
   nag_s30_sig.sml

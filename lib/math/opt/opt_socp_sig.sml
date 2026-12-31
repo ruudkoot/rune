@@ -7,7 +7,7 @@
    second-order cones `Q_k`, and rotated quadratic cones `Q_k^r`, with exact
    primal/dual infeasibility certificates and epigraph/SOC QCQP lifting.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04pt` SOCP/QCQP); `ECOS`; `Clarabel`;
    `CVXOPT` cone programming.

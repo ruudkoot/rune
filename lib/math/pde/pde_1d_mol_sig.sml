@@ -3,7 +3,7 @@
    spherical coordinates), Chebyshev/Gauss-Legendre C0 collocation, Keller Box
    first-order discretization, and adaptive moving meshes (`MMPDE5`/`MMPDE6`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` (`d03pc`, `d03pd`, `d03ph`, `d03pp`,
    `d03pr`). *)

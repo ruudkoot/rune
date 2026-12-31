@@ -1,6 +1,6 @@
 # signature BSPLINE_FIT
 
-[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BSPLINE_FIT**
+[Multivariate Interpolation &amp; Curve/Surface Fitting](../README.md) &rsaquo; Mathematics &rsaquo; **BSPLINE_FIT**
 
 |  |  |
 | --- | --- |

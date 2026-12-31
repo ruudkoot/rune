@@ -2,7 +2,7 @@
    regular and singular Sturm-Liouville eigenvalue problems, and Fredholm,
    Volterra, and weakly-singular Abel integral equations
    (docs/plans/math/nag/diffeq.md). *)
-requires collections math/algebra math/float tensor sparse pretty pretty/repl end
+requires math/algebra math/float tensor sparse pretty pretty/repl end
 exports (signature DIFFEQ_ERROR, structure DiffEqError,
          signature DIFFEQ_LIMITS, structure DiffEqLimits,
          signature IVP, structure Ivp,

@@ -1,6 +1,6 @@
 # signature OPT_NLS
 
-[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_NLS**
+[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_NLS**
 
 |  |  |
 | --- | --- |

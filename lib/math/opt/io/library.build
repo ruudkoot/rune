@@ -1,7 +1,7 @@
 (* Strict file and Gzip I/O boundary for MPS, QPS, SDPA, and binary OptModel
    snapshots, delegating all parsing and serialization to OptCodec
    (docs/plans/math/nag/opt-or.md). *)
-requires collections io compress math/opt end
+requires io compress math/opt end
 exports (signature OPT_IO, structure OptIo)
 annotate "demand" in
   opt_io_sig.sml

@@ -4,7 +4,7 @@
    analytic pricing (`d03nd`) and Vecer 1D PDE arithmetic average-price Asian
    options (`d03ne`).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D03` (`d03nc`, `d03nd`, `d03ne`);
    `OptionPricing`. *)

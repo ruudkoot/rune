@@ -1,6 +1,6 @@
 # Partial Differential Equations
 
-<!-- Area: Numerical computing and statistics -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML '97 solvers for 1D parabolic and coupled ODE-DAE Method of
 Lines systems, 1D hyperbolic conservation laws, 2D adaptive local uniform grid

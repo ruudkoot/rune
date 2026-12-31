@@ -4,7 +4,7 @@
    Gaussian, polyharmonic, Wendland C2/C4), 2D/3D Delaunay linear, 2D C1
    Clough-Tocher macro-elements, and 2D Sibson natural-neighbor interpolation.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E01` (`e01sa`, `e01sb`, `e01sg`, `e01sh`,
    `e01tg`, `e01th`, `e01zg`, `e01zh`, `e01zm`); SciPy

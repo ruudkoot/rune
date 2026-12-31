@@ -3,7 +3,7 @@
    Hessians, and NAG `e04ya` derivative checking via central finite differences
    and complex-step differentiation.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `E04` (`e04ya` derivative checker);
    SciPy `scipy.optimize.check_grad`; Curtis-Powell-Reid (1974) sparse

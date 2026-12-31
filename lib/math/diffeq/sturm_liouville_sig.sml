@@ -6,7 +6,7 @@
    theorem, supports interior matching, asymptotic truncation of finite and
    infinite singular endpoints, and returns L2-normalized eigenfunctions.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D02` (`d02ka`, `d02kd`, `d02ke`); Pryce
    `SL02F`/`SLEIGN2`. *)

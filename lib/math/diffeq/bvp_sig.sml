@@ -6,7 +6,7 @@
    solves via `SparseLu`, continuous residual estimation, and adaptive mesh
    refinement.
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `D02` (`d02ga`, `d02gb`, `d02ha`, `d02tk`,
    `d02tv`, `d02tz`); SciPy `scipy.integrate.solve_bvp`; MATLAB `bvp4c`/`bvp5c`. *)

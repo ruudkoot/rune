@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 2050 requirements between the 275 libraries become 638 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 2003 requirements between the 275 libraries become 640 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -18,7 +18,7 @@ the number on an arrow is how many reduced cross-area dependencies lead from the
 flowchart LR
   a0["The Basis Library<br>(1)"]
   a1["Data structures, binary, and I/O<br>(6)"]
-  a2["Mathematics<br>(53)"]
+  a2["Mathematics<br>(58)"]
   a3["Testing<br>(4)"]
   a4["Text and terminals<br>(8)"]
   a5["Data formats<br>(19)"]
@@ -32,7 +32,7 @@ flowchart LR
   a13["Science and engineering<br>(19)"]
   a14["Geospatial and GIS<br>(8)"]
   a15["Databases<br>(4)"]
-  a16["Numerical computing and statistics<br>(24)"]
+  a16["Numerical computing and statistics<br>(19)"]
   a17["Time and finance<br>(3)"]
   a18["Logic and solvers<br>(5)"]
   a19["Machine learning and NLP<br>(14)"]
@@ -112,15 +112,15 @@ flowchart LR
   a19 -- 2 --> a15
   a19 -- 2 --> a12
   a19 -- 1 --> a2
-  a19 -- 5 --> a16
+  a19 -- 6 --> a16
   a19 -- 3 --> a4
   a19 -- 3 --> a6
-  a2 -- 1 --> a10
+  a2 -- 2 --> a10
   a2 -- 1 --> a9
   a2 -- 5 --> a1
-  a2 -- 3 --> a12
-  a2 -- 3 --> a18
-  a2 -- 9 --> a16
+  a2 -- 5 --> a12
+  a2 -- 4 --> a18
+  a2 -- 11 --> a16
   a2 -- 1 --> a4
   a2 -- 2 --> a0
   a2 -- 2 --> a17
@@ -133,13 +133,12 @@ flowchart LR
   a8 -- 1 --> a0
   a8 -- 1 --> a6
   a16 -- 1 --> a11
-  a16 -- 2 --> a10
+  a16 -- 1 --> a10
   a16 -- 1 --> a5
   a16 -- 2 --> a1
   a16 -- 2 --> a15
-  a16 -- 6 --> a12
-  a16 -- 1 --> a18
-  a16 -- 5 --> a2
+  a16 -- 4 --> a12
+  a16 -- 4 --> a2
   a16 -- 1 --> a4
   a13 -- 3 --> a10
   a13 -- 3 --> a5
@@ -235,6 +234,11 @@ flowchart TD
   n162["math/lfun"]
   n163["math/comb"]
   n164["math/code"]
+  n165["math/interp"]
+  n166["math/diffeq"]
+  n167["math/pde"]
+  n168["math/opt"]
+  n169["math/opt/io"]
   n170["compat/pari"]
   n171["compat/pari/plot"]
   n172["compat/magma/group"]
@@ -265,18 +269,18 @@ flowchart TD
   n16(["pretty/repl"])
   n81(["digest"])
   n84(["compress"])
+  n98(["geom2d"])
   n101(["svg/draw"])
   n112(["pdf/draw"])
   n115(["plot"])
-  n165(["math/interp"])
-  n166(["math/diffeq"])
-  n167(["math/pde"])
-  n169(["math/opt/io"])
+  n120(["mesh"])
   n194(["tensor"])
   n200(["sparse"])
+  n203(["autograd"])
   n204(["fft"])
   n207(["calendar"])
   n209(["finance"])
+  n211(["stats/multivar"])
   n212(["stats"])
   n219(["fd"])
   n220(["simplex"])
@@ -320,6 +324,9 @@ flowchart TD
   n163 --> n148
   n164 --> n141
   n164 --> n155
+  n167 --> n166
+  n168 --> n142
+  n169 --> n168
   n170 --> n138
   n170 --> n162
   n171 --> n170
@@ -352,6 +359,10 @@ flowchart TD
   n181 --> n180
   n182 --> n140
   n183 --> n140
+  n186 --> n165
+  n187 --> n166
+  n188 --> n167
+  n189 --> n169
   n192 --> n182
   n192 --> n183
   n192 --> n184
@@ -376,6 +387,15 @@ flowchart TD
   n145 -.-> n16
   n157 -.-> n220
   n164 -.-> n81
+  n165 -.-> n194
+  n165 -.-> n120
+  n165 -.-> n220
+  n166 -.-> n200
+  n167 -.-> n204
+  n167 -.-> n98
+  n168 -.-> n200
+  n168 -.-> n203
+  n169 -.-> n84
   n171 -.-> n115
   n171 -.-> n101
   n171 -.-> n112
@@ -383,10 +403,7 @@ flowchart TD
   n184 -.-> n194
   n185 -.-> n200
   n185 -.-> n204
-  n186 -.-> n165
-  n187 -.-> n166
-  n188 -.-> n167
-  n189 -.-> n169
+  n190 -.-> n211
   n190 -.-> n212
   n191 -.-> n209
   n193 -.-> n1
@@ -1134,11 +1151,6 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  n165["math/interp"]
-  n166["math/diffeq"]
-  n167["math/pde"]
-  n168["math/opt"]
-  n169["math/opt/io"]
   n194["tensor"]
   n195["tensor/io"]
   n196["tensor/image"]
@@ -1162,25 +1174,14 @@ flowchart TD
   n5(["io"])
   n16(["pretty/repl"])
   n20(["json"])
-  n84(["compress"])
   n86(["zip"])
   n93(["audio"])
   n104(["image"])
   n115(["plot"])
-  n120(["mesh"])
   n135(["relation"])
   n140(["math/float"])
-  n142(["graph/exact"])
   n145(["math/realinf"])
   n193(["sparse/exact"])
-  n220(["simplex"])
-  n165 --> n194
-  n166 --> n200
-  n167 --> n204
-  n167 --> n166
-  n168 --> n200
-  n168 --> n203
-  n169 --> n168
   n195 --> n194
   n196 --> n194
   n197 --> n194
@@ -1196,20 +1197,15 @@ flowchart TD
   n205 --> n203
   n205 --> n204
   n206 --> n204
-  n211 --> n200
+  n211 --> n194
   n211 --> n210
+  n212 --> n200
   n212 --> n204
-  n212 --> n211
   n212 --> n203
   n213 --> n212
   n214 --> n195
   n214 --> n212
   n215 --> n212
-  n165 -.-> n120
-  n165 -.-> n220
-  n167 -.-> n120
-  n168 -.-> n142
-  n169 -.-> n84
   n194 -.-> n2
   n194 -.-> n16
   n194 -.-> n140
@@ -1315,6 +1311,7 @@ flowchart TD
   n115(["plot"])
   n135(["relation"])
   n195(["tensor/io"])
+  n200(["sparse"])
   n203(["autograd"])
   n204(["fft"])
   n211(["stats/multivar"])
@@ -1336,6 +1333,7 @@ flowchart TD
   n221 -.-> n195
   n221 -.-> n203
   n222 -.-> n27
+  n225 -.-> n200
   n225 -.-> n211
   n226 -.-> n43
   n226 -.-> n195

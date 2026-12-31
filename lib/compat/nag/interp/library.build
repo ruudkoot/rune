@@ -2,7 +2,7 @@
    Fitting) compatibility facade (`lib/compat/nag/interp`), strictly isolated
    from `lib/compat/pari*` and `lib/compat/magma*`
    (docs/plans/math/nag/interp-fit.md, P4.M5). *)
-requires collections math/algebra math/float tensor math/interp end
+requires math/float tensor math/interp end
 exports (signature NAG_E01, structure NagE01,
          signature NAG_E02, structure NagE02)
 annotate "demand" in

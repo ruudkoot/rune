@@ -8,7 +8,7 @@
    - `knapsack01` and `knapsackBounded` (exact dynamic programming and
      Horowitz-Sahni branch-and-bound).
 
-   Area: Numerical computing and statistics
+   Area: Mathematics
 
    Equivalents: NAG Mark 31.1 `H` (`h03ab` transportation, `h03bb` TSP,
    `h05aa`/`h05ab` best subset selection); `NetworkX`; SciPy

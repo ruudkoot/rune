@@ -1,6 +1,6 @@
 # signature OPT_AUTOGRAD
 
-[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **OPT_AUTOGRAD**
+[Mathematical Optimization and Operations Research](../README.md) &rsaquo; Mathematics &rsaquo; **OPT_AUTOGRAD**
 
 |  |  |
 | --- | --- |
