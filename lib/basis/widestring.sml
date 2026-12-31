@@ -176,12 +176,13 @@ struct
   fun isEmpty ss = size ss = 0
   val getc = VS.getItem
   fun first ss = case getc ss of SOME (c, _) => SOME c | NONE => NONE
-  fun triml k ss =
+  (* "This exception is raised when triml k is evaluated." *)
+  fun triml k =
     if Int.< (k, 0) then raise Subscript
-    else slice (ss, Int.min (k, size ss), NONE)
-  fun trimr k ss =
+    else fn ss => slice (ss, Int.min (k, size ss), NONE)
+  fun trimr k =
     if Int.< (k, 0) then raise Subscript
-    else slice (ss, 0, SOME (Int.max (0, Int.- (size ss, k))))
+    else fn ss => slice (ss, 0, SOME (Int.max (0, Int.- (size ss, k))))
   fun concat l = V.concat (List.map string l)
   fun concatWith sep l = RuneWideString.concatWith sep (List.map string l)
   fun explode ss = VS.foldr (fn (c, acc) => c :: acc) [] ss

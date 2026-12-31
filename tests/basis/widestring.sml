@@ -103,6 +103,9 @@ struct
   val () = eqWO ("WideString.fromCString/octal", SOME (ws [233]), fn () => WideString.fromCString "\\351")
   val () = eqWO ("WideString.fromCString/escape-U", SOME sample, fn () => WideString.fromCString "h\\351\\U0001F600")
   val () = eqWO ("WideString.fromCString/empty", SOME (ws []), fn () => WideString.fromCString "")
+  (* "raised when triml k or trimr k is evaluated", before there is a substring *)
+  val () = T.raises ("WideSubstring.triml/Subscript-when-evaluated", isSubscript, fn () => WideSubstring.triml ~1)
+  val () = T.raises ("WideSubstring.trimr/Subscript-when-evaluated", isSubscript, fn () => WideSubstring.trimr ~1)
   (* scan reads a stream of wide characters, as the signature writes it *)
   val () = T.check ("WideString.scan/reads-wide-characters",
                     fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [104, 105])) of
