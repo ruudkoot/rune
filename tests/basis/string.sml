@@ -63,6 +63,7 @@ struct
   val () = eqS ("String.extract/NONE-at-size", "", fn () => String.extract ("abcde", 5, NONE))
   val () = eqS ("String.extract/NONE-empty-string", "", fn () => String.extract ("", 0, NONE))
   val () = T.raises ("String.extract/NONE-Subscript-beyond-size", T.isSubscript, fn () => String.extract ("abcde", 6, NONE))
+  val () = T.raises ("String.extract/NONE-Subscript-minInt", T.isSubscript, fn () => String.extract ("abcde", ~ big - 1, NONE))
   val () = T.raises ("String.extract/NONE-Subscript-negative", T.isSubscript, fn () => String.extract ("abcde", ~1, NONE))
   val () = T.raises ("String.extract/NONE-Subscript-empty-string", T.isSubscript, fn () => String.extract ("", 1, NONE))
   val () = T.raises ("String.extract/NONE-Subscript-maxInt", T.isSubscript, fn () => String.extract ("abcde", big, NONE))

@@ -22,7 +22,8 @@ struct
   val concat = concat
   val extractN = _prim "string_extract" : string * int * int -> string
 
-  fun extract (s, i, NONE) = extractN (s, i, Int.- (size s, i))
+  (* (i is tested before it is taken from the size: the least int cannot be) *)
+  fun extract (s, i, NONE) = if Int.< (i, 0) then raise Subscript else extractN (s, i, Int.- (size s, i))
     | extract (s, i, SOME n) = extractN (s, i, n)
 
   val substring = substring
