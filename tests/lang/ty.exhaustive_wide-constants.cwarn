@@ -1,0 +1,2 @@
+tests/lang/ty.exhaustive_wide-constants.sml:2:45: warning: redundant match rule
+tests/lang/ty.exhaustive_wide-constants.sml:3:23: warning: redundant match rule

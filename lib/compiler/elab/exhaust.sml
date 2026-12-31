@@ -113,10 +113,17 @@ struct
 
   fun exnKey (i : exninfo) = case #builtin i of SOME k => ~(k + 1) | NONE => #stamp i
 
+  (* a constant's text, one for equal constants of a type: a string's is that
+     of its code points, however each was written *)
+  fun constText (sc : scon) : string =
+    case sc of
+      SString s => "\"" ^ Scon.text (List.map Char.ord (String.explode s)) ^ "\""
+    | _ => sconToString sc
+
   fun sameHead (h1, h2) =
     case (h1, h2) of
       (HCon a, HCon b) => #tag a = #tag b
-    | (HConst a, HConst b) => sconToString a = sconToString b
+    | (HConst a, HConst b) => constText a = constText b
     | (HRec _, HRec _) => true
     | (HRef, HRef) => true
     | (HExn a, HExn b) => exnKey a = exnKey b
@@ -127,7 +134,7 @@ struct
   fun headKey (h : head) : string =
     case h of
       HCon i => "c" ^ Int.toString (#tag i)
-    | HConst sc => "k" ^ sconToString sc
+    | HConst sc => "k" ^ constText sc
     | HRec _ => "r"
     | HRef => "f"
     | HExn i => "e" ^ Int.toString (exnKey i)
