@@ -133,9 +133,10 @@ identity rune.plan
 configure build/config.sml "$id"
 
 # Library consumers and installed source trees need the same generated
-# identity inside lib; the identity is not over this file either.
-cp build/config.sml lib/compiler/config.sml.tmp.$$
-update lib/compiler/config.sml
+# identity inside lib; the identity is not over this file either. It is
+# written as the first is, and not copied from it, which another make that
+# runs at once may be putting in its place.
+configure lib/compiler/config.sml "$id"
 
 # (made in build, since a test that copies runtime may be at it: tests/runner/runtimemutants.sml)
 cat > build/version.h.tmp.$$ <<EOC
