@@ -352,8 +352,9 @@ static int p_word_to_string(VM *vm) {
    where it does not (runtime/value.h) */
 #define mk_int64(i) mk_int64_vm(vm, (i))
 #define mk_word64(w) mk_word64_vm(vm, (w))
-#define I64_2(name) int64_t x = val_int64(ARG(1)), y = val_int64(ARG(0)); check_tag(vm, ARG(1), T_INT64, name); check_tag(vm, ARG(0), T_INT64, name)
-#define I64_1(name) int64_t x = val_int64(ARG(0)); check_tag(vm, ARG(0), T_INT64, name)
+/* (the tags first: the values are read from the boxes) */
+#define I64_2(name) check_tag(vm, ARG(1), T_INT64, name); check_tag(vm, ARG(0), T_INT64, name); int64_t x = val_int64(ARG(1)), y = val_int64(ARG(0))
+#define I64_1(name) check_tag(vm, ARG(0), T_INT64, name); int64_t x = val_int64(ARG(0))
 
 static int p_int64_add(VM *vm) { I64_2("int64_add"); int64_t r; if (add_ov64(x, y, &r)) return raise_with(vm, 2, EXN_OVERFLOW); return ret(vm, 2, mk_int64(r)); }
 static int p_int64_sub(VM *vm) { I64_2("int64_sub"); int64_t r; if (sub_ov64(x, y, &r)) return raise_with(vm, 2, EXN_OVERFLOW); return ret(vm, 2, mk_int64(r)); }
@@ -404,10 +405,10 @@ static int p_int64_to_int(VM *vm) { I64_1("int64_to_int"); if (!int_fits_lang(x)
 static int p_int64_from_int(VM *vm) { INT1("int64_from_int"); return ret(vm, 1, mk_int64(x)); }
 
 /* ================================================================ Word64.word */
-#define W64_2(name) uint64_t x = val_word64(ARG(1)), y = val_word64(ARG(0)); check_tag(vm, ARG(1), T_WORD64, name); check_tag(vm, ARG(0), T_WORD64, name)
-#define W64_1(name) uint64_t x = val_word64(ARG(0)); check_tag(vm, ARG(0), T_WORD64, name)
+#define W64_2(name) check_tag(vm, ARG(1), T_WORD64, name); check_tag(vm, ARG(0), T_WORD64, name); uint64_t x = val_word64(ARG(1)), y = val_word64(ARG(0))
+#define W64_1(name) check_tag(vm, ARG(0), T_WORD64, name); uint64_t x = val_word64(ARG(0))
 /* a shift: the count is a word */
-#define W64_SHIFT(name) uint64_t x = val_word64(ARG(1)), y = val_word(ARG(0)); check_tag(vm, ARG(1), T_WORD64, name); check_tag(vm, ARG(0), T_WORD, name)
+#define W64_SHIFT(name) check_tag(vm, ARG(1), T_WORD64, name); check_tag(vm, ARG(0), T_WORD, name); uint64_t x = val_word64(ARG(1)), y = val_word(ARG(0))
 
 static int p_word64_add(VM *vm) { W64_2("word64_add"); return ret(vm, 2, mk_word64(x + y)); }
 static int p_word64_sub(VM *vm) { W64_2("word64_sub"); return ret(vm, 2, mk_word64(x - y)); }
@@ -447,8 +448,8 @@ static int p_word64_to_int64(VM *vm) { W64_1("word64_to_int64"); return ret(vm, 
 static int p_word64_from_int64(VM *vm) { I64_1("word64_from_int64"); return ret(vm, 1, mk_word64((uint64_t)x)); }
 
 /* ================================================================ real */
-#define REAL2(name) double x = val_real(ARG(1)), y = val_real(ARG(0)); check_tag(vm, ARG(1), T_REAL, name); check_tag(vm, ARG(0), T_REAL, name)
-#define REAL1(name) double x = val_real(ARG(0)); check_tag(vm, ARG(0), T_REAL, name)
+#define REAL2(name) check_tag(vm, ARG(1), T_REAL, name); check_tag(vm, ARG(0), T_REAL, name); double x = val_real(ARG(1)), y = val_real(ARG(0))
+#define REAL1(name) check_tag(vm, ARG(0), T_REAL, name); double x = val_real(ARG(0))
 
 static int p_real_add(VM *vm) { REAL2("real_add"); return ret(vm, 2, mk_real(x + y)); }
 static int p_real_sub(VM *vm) { REAL2("real_sub"); return ret(vm, 2, mk_real(x - y)); }
@@ -3576,10 +3577,11 @@ static int p_any_check(VM *vm) {
    256, which the JIT's BLACKHOLE needs); else nothing, and the selector is
    a suspension as any other. ARG(2) is s, ARG(1) t, ARG(0) i. */
 static int p_thunk_selector(VM *vm) {
+    check_tag(vm, ARG(0), T_INT, "thunk_selector");
     Value s = ARG(2), t = ARG(1);
     int64_t i = val_imm(ARG(0));
     if (val_is_ptr(s) && obj_kind(val_ptr(s)) == K_THUNK && obj_contag(val_ptr(s)) == THUNK_UNEVALUATED
-        && obj_len(val_ptr(s)) >= 2 && obj_field(val_ptr(s), 1) == t && i >= 0 && THUNK_SELECTOR + i < 256)
+        && obj_len(val_ptr(s)) >= 2 && obj_field(val_ptr(s), 1) == t && i >= 0 && i < 256 - THUNK_SELECTOR)
         val_ptr(s)->contag = (uint16_t)(THUNK_SELECTOR + i);
     return ret(vm, 3, mk_unit());
 }
@@ -3775,6 +3777,7 @@ static int break_set(Debugger *d, LineKey key, int set) {
 static int p_rt_debug_break(VM *vm) {
     Obj *f = check_obj(vm, ARG(2), K_STRING, "rt_debug_break");
     check_tag(vm, ARG(1), T_INT, "rt_debug_break");
+    check_tag(vm, ARG(0), T_INT, "rt_debug_break");
     int64_t line = val_imm(ARG(1));
     int set = val_imm(ARG(0)) != 0;
     Debugger *d = dbg_get(vm);
