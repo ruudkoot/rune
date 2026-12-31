@@ -1,0 +1,16 @@
+(* dump: --passes=simplify --dump-after=simplify *)
+(* A case of a number that is known is its arm, or the default where no arm
+   is of it: an int, one past every int that an arm names, a word, and a
+   char. *)
+(funs
+  (fn g1 ((v1 : unit)) : int "in"
+    (case 5 (3 (return 30)) (5 (return 50)) (else (return 0)))))
+(funs
+  (fn g2 ((v2 : unit)) : int "past"
+    (case 4294967301 (3 (return 30)) (5 (return 50)) (else (return 0)))))
+(funs
+  (fn g3 ((v3 : unit)) : int "word"
+    (case 0w5 (3 (return 30)) (5 (return 50)) (else (return 0)))))
+(funs
+  (fn g4 ((v4 : unit)) : int "char"
+    (case #"c" (98 (return 30)) (99 (return 50)) (else (return 0)))))

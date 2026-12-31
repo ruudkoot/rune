@@ -1,0 +1,13 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : unit)) : int "in"
+    (return 50)))
+(funs
+  (fn g2 ((v2 : unit)) : int "past"
+    (return 0)))
+(funs
+  (fn g3 ((v3 : unit)) : int "word"
+    (return 50)))
+(funs
+  (fn g4 ((v4 : unit)) : int "char"
+    (return 50)))

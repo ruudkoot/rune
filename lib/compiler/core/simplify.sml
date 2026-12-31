@@ -2345,10 +2345,15 @@ struct
                  | (_, SOME (TagNot _)) => tagLeft (x, not', List.map #1 live, d)
                  | _ => NONE)
             | _ => NONE
+          fun armOf (is : int -> bool) = case List.find (fn (t, _) => is t) arms of SOME (_, e) => SOME e | NONE => d
           val taken =
-            case tag of
-              SOME t => (case List.find (fn (t', _) => t' = t) arms of SOME (_, e) => SOME e | NONE => d)
-            | NONE => NONE
+            case (a, tag) of
+              (_, SOME tag) => armOf (fn t => t = tag)
+            (* a number, which may be past any that an arm names *)
+            | (Const (Literal.CInt i, _), _) => armOf (fn t => IntInf.fromInt t = i)
+            | (Const (Literal.CWord w, _), _) => armOf (fn t => IntInf.fromInt t = w)
+            | (Const (Literal.CChar k, _), _) => armOf (fn t => t = k)
+            | _ => NONE
           (* a default that is a Case of the same variable is the rest of
              this one's arms (as Lower made one SWITCH of the tests of a
              value each in the else of the one before): its arms of tags
