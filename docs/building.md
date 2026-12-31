@@ -182,7 +182,7 @@ Jupyter/ZMTP peers and host provisioning. Standard ML owns compiler interruption
 VM limits and distribution assertions. The Windows icon is a checked canonical
 asset paired with its PNG source digest; packaging needs no Pillow.
 
-* A C compiler (`cc`; gcc 13 and clang 18 are tested), GNU make 4.3 or later, POSIX `sh`, `awk`. The VMs are built as C17 (`-std=c17`), and what they take from it beyond C99 is behind a test of `__STDC_VERSION__` (the header word of a `Value`, `runtime/vm.h`), so `make CFLAGS='-std=c99 -O2'` builds them too, a little slower. Where the compiler is gcc or clang the VM's loop goes from instruction to instruction by computed goto, a GNU extension; `make CFLAGS='-std=c99 -O2 -DRUNE_SWITCH'` builds the switch every C compiler has.
+* A C compiler (`cc`; gcc 13 and clang 18 are tested), GNU make 4.3 or later, POSIX `sh`, `awk`. The VMs are built as C17 (`-std=c17`), and what they take from it beyond C99 is behind a test of `__STDC_VERSION__` (the header word of a `Value`, `runtime/vm.h`), so `make CFLAGS='-std=c99 -O2'` builds them too, a little slower. Where the compiler is gcc or clang the VM's loop goes from instruction to instruction by computed goto, a GNU extension; `make CFLAGS='-std=c99 -O2 -DRUNE_SWITCH'` builds the switch every C compiler has (`bin/runevm-switch` and `bin/runevm-stack-switch` are such VMs, which the tests `loop-switch/*` build and run in the level campaign).
 * The Rune release that stage 0 starts from (v0.3, `RUNE_BOOT_VERSION`),
   which `make hosts` (`scripts/fetch-hosts.sh`) installs under
   `${RUNE_HOSTS:-~/.local/rune-hosts}/rune-0.3`, and `make` itself where it

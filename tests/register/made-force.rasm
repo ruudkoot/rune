@@ -1,0 +1,73 @@
+# FORCE writes its register on the way to its label alone (live.c): where
+# the suspension is still to be evaluated, what was in that register is
+# there for the instructions after it. No compiler's code reads it there.
+# near: the handler of what the suspension's code raises -- it forces
+# itself, which is Loop -- reads register 1, with an allocation between the
+# register's tuple and the FORCE; far: the instruction after the FORCE reads
+# register 66, which the collector looks up apart, being past the 64th, with
+# a call that allocates between.
+const nl string "\n"
+
+function main 2 1
+  CALLK &near 1 0
+  RESULT 1
+  CALLK &far 1 0
+  RESULT 1
+  RET 1
+
+function near 6 1
+  INT 0 99
+  TUPLE 1 1 0
+  PUSHHANDLER @caught
+  CLOSURE 2 &loop 1 0
+  PRIM thunk_make 2 2
+  TUPLE 3 1 0
+  FORCE 1 2 @forced
+  UNIT 4
+  ENTER 2 4
+  RESULT 1
+forced:
+  POPHANDLER
+  RET 1
+caught:
+  CATCH 4
+  SELECT 0 0 1
+  PRIM int_to_string 0 0
+  PRIM print 0 0
+  CONST 5 %nl
+  PRIM print 5 5
+  RET 5
+
+function far 68 1
+  INT 0 98
+  TUPLE 66 1 0
+  CLOSURE 2 &loop 1 0
+  PRIM thunk_make 2 2
+  CALLK &allocates 1 0
+  RESULT 3
+  FORCE 66 2 @forced2
+  SELECT 0 0 66
+  PRIM int_to_string 0 0
+  PRIM print 0 0
+  CONST 5 %nl
+  PRIM print 5 5
+  RET 5
+forced2:
+  RET 66
+
+function allocates 2 1
+  INT 0 7
+  TUPLE 1 1 0
+  TUPLE 1 1 0
+  RET 1
+
+function loop 2 1
+  SELF 1
+  BLACKHOLE
+  FORCE 0 1 @done
+  UNIT 0
+  ENTER 1 0
+  RESULT 0
+done:
+  UPDATE 0
+  RET 0

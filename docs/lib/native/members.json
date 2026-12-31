@@ -1,7 +1,7 @@
 {
  "signatures": {
   "NATIVE_ASM": {
-   "doc": "The neutral level of the native back end: the operations of the JIT's\nportable assembler (runtime/register/jit/asm.h), in SML, over a code\nbuffer, which the generated sequences (`NativeSequences`) and the items\nof the back end are written in (docs/plans/performance/ir-and-optimization.md,\nM13, D24). What an operation promises is asm.h's: add, sub, cmp, test and\nneg set the flags a following `jcc` or `setcc` reads, the others leave\nthem undefined; a displacement is 32 bits; an immediate of the\narithmetic is 32 bits, signed, and of `movRI` 64\\. Registers are the\ntarget's numbers; `vm`, `heap` and `base` are those the code keeps.\nArea: Compiler and languages\n\n",
+   "doc": "The neutral level of the native back end: the operations of the JIT's\nportable assembler (runtime/register/jit/asm.h), in SML, over a code\nbuffer, which the generated sequences (`NativeSequences`) and the items\nof the back end are written in (docs/plans/performance/ir-and-optimization.md,\nM13, D24). What an operation promises is asm.h's: add, sub, cmp, test and\nneg set the flags a following `jcc` or `setcc` reads, the others leave\nthem undefined; after an addition `Below`, `AboveEq`, `BelowEq` and\n`Above` are not to be read, since x86-64 says `Below` where the sum is\npast 64 bits and AArch64 where it is not; a displacement is 32 bits; an immediate of the\narithmetic is 32 bits, signed, and of `movRI` 64\\. Registers are the\ntarget's numbers; `vm`, `heap` and `base` are those the code keeps.\nArea: Compiler and languages\n\n",
    "page": "sig/NATIVE_ASM.md",
    "members": [
     {
@@ -185,6 +185,13 @@
      "spec": "val st32i : t * reg * int * int -> unit",
      "doc": "`st32i (a, b, k, n)` stores the 32 bits of `n` at `b + k`.\n\n",
      "page": "sig/NATIVE_ASM.md#val-st32i"
+    },
+    {
+     "kind": "val",
+     "name": "st32h",
+     "spec": "val st32h : t * reg * int * int * int -> unit",
+     "doc": "`st32h (a, b, k, lo, hi)` stores the 32 bits of `lo + 65536 * hi` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st32h"
     },
     {
      "kind": "val",
@@ -435,7 +442,7 @@
      "kind": "val",
      "name": "cmp8MI",
      "spec": "val cmp8MI : t * reg * int * int -> unit",
-     "doc": "`cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`.\n\n",
+     "doc": "`cmp8MI (a, b, k, n)` sets the flags `Equal`, `NotEqual` and the unsigned conditions read of the byte at `b + k` less `n`, which is 0 to 127.\n\n",
      "page": "sig/NATIVE_ASM.md#val-cmp8mi"
     },
     {
@@ -1661,10 +1668,10 @@
     },
     {
      "kind": "val",
-     "name": "loadLen",
-     "spec": "val loadLen : t * NativeAsm.reg * NativeAsm.reg -> unit",
-     "doc": "`loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes.\n\n",
-     "page": "sig/NATIVE_SEQUENCES.md#val-loadlen"
+     "name": "loadLength",
+     "spec": "val loadLength : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`loadLength (a, r, b, slow)` loads the length of the array, vector or string in `b` into `r`: its elements, or its bytes.\n\nTo `slow` where its header does not say it, the length being past what fits there (`LEN_ESCAPE`): the primitive's, in C.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadlength"
     },
     {
      "kind": "val",

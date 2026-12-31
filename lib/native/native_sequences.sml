@@ -14,7 +14,7 @@ struct
      N.cmpRM (a, N.heap, N.vm, 80);
      N.jcc (a, N.Above, slow);
      N.addMI (a, N.vm, 96, 1);
-     N.st32i (a, x, 0, (0 + kind + 65536 * contag));
+     N.st32h (a, x, 0, (0 + kind), (0 + contag));
      N.st32i (a, x, 4, (0 + n)))
   fun allocUndo (a, kind, n) =
     (N.subRI (a, N.heap, (8 + 8 * n)))
@@ -205,8 +205,10 @@ struct
     end
   fun loadField (a, r, b, i) =
     (N.ld64 (a, r, b, (8 + 8 * i)))
-  fun loadLen (a, r, b) =
-    (N.ld32 (a, r, b, 4))
+  fun loadLength (a, r, b, slow) =
+    (N.cmp32MI (a, b, 4, ~1);
+     N.jcc (a, N.Equal, slow);
+     N.ld32 (a, r, b, 4))
   fun loadContag (a, r, b) =
     (N.ld16 (a, r, b, 2))
   fun element (a, b, ix) =

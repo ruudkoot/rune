@@ -1107,7 +1107,7 @@ xc1:smlnj32@* | Real32.Math.*nh/negzero | HOST-BUG | Math.sinh (~0.0) and Math.t
 xc1:smlnj32@* | Real32.Math.tanh/posInf | HOST-BUG | Math.tanh posInf is NaN, and Real32.Math computes with it
 # ---- the checks of 2026-12-31, of what an audit of the library found
 native:polyml@* | Date.fmt/a-NUL-in-the-format | HOST-BUG | what follows a NUL in the format is lost
-native:mlton@* | Date.fromString/not-as-toString-writes-it | SPEC-AMBIGUOUS | takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
+native:mlton@* | Date.scan/not-as-toString-writes-it | SPEC-AMBIGUOUS | takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 native:mlton@* | Date.toTime/fields-out-of-range | HOST-BUG | toTime of a date that scan gave with fields that no calendar has raises an exception, where C's mktime carries them
 native:mlton@* | Date.*/local-last-second-of-1969 | HOST-BUG | takes the answer -1 of C's mktime, which is the second before 1970, for a failure
 native:mlton@* | OS.Path.mkRelative/an-empty-arc-first | HOST-BUG | mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
@@ -1123,10 +1123,10 @@ native:mlton@* | OS.IO.poll/reader-gone | SPEC-AMBIGUOUS | the same, of a pipe t
 native:polyml@* | OS.IO.poll/reader-gone | SPEC-AMBIGUOUS | the same, of a pipe that nobody reads
 native:mlton@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
 native:polyml@* | OS.IO.poll/nothing-asked | SPEC-AMBIGUOUS | the same, of a descriptor of which nothing is asked
-native:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | modTime raises Time for a file from before 1970: Poly/ML has no times below zero there
-native:mlton@* | Posix.IO.mk*er/closed | SPEC-AMBIGUOUS | a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
-native:polyml@* | Posix.IO.mk*er/closed | SPEC-AMBIGUOUS | a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
-native:polyml@* | Posix.IO.mkBinReader/getPos-after-close | SPEC-AMBIGUOUS | getPos asks the closed descriptor for its position; the test takes the last one
+native:polyml@* | OS.FileSys.modTime/*before-1970 | SPEC-AMBIGUOUS | modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+native:mlton@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+native:polyml@* | Posix.IO.mk*er/closed | HOST-BUG | a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+native:polyml@* | Posix.IO.mkBinReader/getPos-after-close | HOST-BUG | getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
 native:polyml@* | Posix.Process.wordToPid/of-a-negative-number | HOST-BUG | wordToPid raises Overflow for the word that pidToWord makes of a negative number
 native:polyml@* | Posix.Signal.fromWord/of-a-negative-number | HOST-BUG | fromWord raises Overflow for the word that SysWord.fromInt makes of a negative number
 native:mlton@* | Posix.Process.alarm/part-of-a-second | HOST-BUG | alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
@@ -1134,7 +1134,7 @@ native:mlton@* | Posix.Error.syserror/of-errorName-of-any-number | HOST-BUG | er
 native:polyml@* | Posix.Error.syserror/of-errorName-of-any-number | HOST-BUG | errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
 native:polyml@* | *IO.*/Io-directory | HOST-BUG | the exception SysErr of the reader comes through, not as the cause of an Io
 native:polyml@* | Unix.reap/closes-the-stream | HOST-BUG | the stream to a process that was reaped takes more output
-native:mlton@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | textInstreamOf of a process that was reaped raises an exception; the test takes the stream that reap closed, which is at its end
-native:polyml@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | textInstreamOf of a process that was reaped raises an exception; the test takes the stream that reap closed, which is at its end
+native:mlton@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
+native:polyml@* | Unix.textInstreamOf/of-a-reaped-process | SPEC-AMBIGUOUS | textInstreamOf of a process that was reaped raises an exception (Unix.textInstreamOf/what-reap-closed)
 native:polyml@* | Unix.binInstreamOf/asked-twice | HOST-BUG | the second stream of a process does not have what the first read ahead
 native:polyml@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector

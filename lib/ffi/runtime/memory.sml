@@ -20,11 +20,7 @@ struct
     Buffer{resource=RuneForeign.view(pointer,0w0,Word64.fromInt length),length=length}
   fun terminated{buffer,unitBytes}=
     if unitBytes<>1 andalso unitBytes<>2 then raise Bounds else
-    let fun loop(offset,acc)=
-          let val unit=read(buffer,offset,unitBytes)
-          in if CharVector.all(fn c=>c= #"\000")unit then String.concat(rev(unit::acc))
-             else loop(offset+unitBytes,unit::acc) end
-    in loop(0,[]) end
+    case RuneForeign.terminated(raw buffer,0w0,length buffer,unitBytes) of SOME bytes=>bytes | NONE=>raise Bounds
   fun register scope buffer=
     ((ignore(ForeignScope.defer(scope,fn()=>release buffer));buffer)
       handle e=>((release buffer handle _=>());raise e))

@@ -5,8 +5,15 @@ function f0 <toplevel> (v1, 0 captured)
     v3 = setglobal g1 v2
     v4 = closure f3 
     v5 = setglobal g2 v4
-    v6 = ()
-    return v6
+    v6 = closure f5 
+    v7 = setglobal g3 v6
+    v8 = closure f7 
+    v9 = setglobal g4 v8
+    v10 = closure f10 
+    v11 = setglobal g5 v10
+    v12 = ()
+    return v12
+  reps v2:ptr v4:ptr v6:ptr v8:ptr v10:ptr
 function f1 pick (v1, 0 captured)
   b0:
     v2 = select 0 v1
@@ -16,14 +23,14 @@ function f1 pick (v1, 0 captured)
     v6 = tuple v5 v3
     v7 = closure f2 v6
     return v7
-  reps v1:ptr v2:int v4:int v5:int
+  reps v1:ptr v2:int v4:int v5:int v6:ptr v7:ptr
 function f2 fn (v1, 1 captured)
   b0:
     v2 = env 0
     v3 = select 0 v2
     v4 = prim int_add v1 v3
     return v4
-  reps v1:int v3:int v4:int
+  reps v1:int v2:ptr v3:int v4:int
 function f3 wrap (v1, 0 captured)
   b0:
     v2 = select 0 v1
@@ -33,7 +40,7 @@ function f3 wrap (v1, 0 captured)
     v6 = tuple v5 v3
     v7 = closure f4 v6
     return v7
-  reps v1:ptr v2:int v3:int v4:int v5:int
+  reps v1:ptr v2:int v3:int v4:int v5:int v6:ptr v7:ptr
 function f4 fn (v1, 1 captured)
   b0:
     v2 = env 0
@@ -41,4 +48,74 @@ function f4 fn (v1, 1 captured)
     v4 = select 1 v2
     v5 = con 0 v3 v4
     return v5
-  reps v1:unit v5:ptr
+  reps v1:unit v2:ptr v5:ptr
+function f5 scale (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = closure f6 v2 v3
+    return v4
+  reps v1:ptr v2:int v3:real v4:ptr
+function f6 fn (v1, 2 captured)
+  b0:
+    v2 = env 0
+    v3 = prim int_add v1 v2
+    v4 = env 1
+    v5 = env 1
+    v6 = prim real_mul v4 v5
+    v7 = tuple v3 v6
+    return v7
+  reps v1:int v2:int v3:int v4:real v5:real v6:real v7:ptr
+function f7 even (v1, 0 captured)
+  b0:
+    v2 = closure f8 v1 _
+    v3 = closure f9 v1 v2
+    v4 = setenv v2 1 v3
+    return v2
+  reps v1:int v2:ptr v3:ptr
+function f8 e (v1, 2 captured)
+  b0:
+    v2 = const 0
+    v3 = prim poly_eq v1 v2
+    if v3 b1 b2
+  b1:
+    v4 = con0 1
+    return v4
+  b2:
+    v5 = env 0
+    v6 = prim int_sub v1 v5
+    v7 = env 1
+    tailcall v7 v6
+  reps v1:int v2:int v3:con0 v4:con0 v5:int v6:int v7:ptr
+function f9 o' (v1, 2 captured)
+  b0:
+    v2 = const 0
+    v3 = prim poly_eq v1 v2
+    if v3 b2 b3
+  b2:
+    v4 = con0 0
+    goto b1 v4
+  b3:
+    v5 = con0 1
+    goto b1 v5
+  b1(v6):
+    if v6 b4 b5
+  b4:
+    v7 = env 0
+    v8 = prim int_sub v1 v7
+    v9 = env 1
+    tailcall v9 v8
+  b5:
+    v10 = con0 0
+    return v10
+  reps v1:int v2:int v3:con0 v4:con0 v5:con0 v6:con0 v7:int v8:int v9:ptr v10:con0
+function f10 const (v1, 0 captured)
+  b0:
+    v2 = closure f11 v1
+    return v2
+  reps v2:ptr
+function f11 fn (v1, 1 captured)
+  b0:
+    v2 = env 0
+    return v2
+  reps v1:unit

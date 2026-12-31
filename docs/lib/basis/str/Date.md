@@ -156,7 +156,6 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 - **MLKit** &mdash; fmt "%Z" of a UTC date gives the name of the local time zone ("NST") or garbage: the runtime's sml\_strftime leaves tm\_zone unset, and strftime reads it (for a local date it may crash)
 - **Poly/ML** &mdash; what follows a NUL in the format is lost
 - **SML/NJ** &mdash; scan and fromString do not skip initial whitespace ("after ignoring possible initial whitespace")
-- **MLton** &mdash; another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 - **MLton, SML/NJ (32-bit), SML/NJ** &mdash; toTime of a date before 1970 raises Date
 - **SML/NJ** &mdash; fromTimeUniv is off by twice the local offset, the wrong way: 23:59:59 UTC comes back as 4:59:59 the next day in summer time (2:30 west) and 6:59:59 in winter (3:30 west)
 - **MLKit** &mdash; toTime of a date before 1970 raises Date, and fromTimeUniv truncates a negative time towards zero instead of flooring it to its second
@@ -166,6 +165,7 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 - **MLKit** &mdash; offset reports the time west of UTC modulo a day, never negative: 5:30 east gives 18:30 west (66600 s)
 - **MLKit** &mdash; date keeps an offset of more than a day east whole while it moves the date back a day, and offset reports it modulo a day (82800 s)
 - **SML/NJ, MLKit** &mdash; scan reads a year of five digits (19956), not the 24-character date ("scan a 24-character date")
+- **MLton** &mdash; another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 - **MLton** &mdash; date with an offset of more than a day east moves the date a day the wrong way
 - **MLton** &mdash; toTime of a date after 2038 raises Overflow ("A conforming Date structure should support date values ranging from around 1900 to 2200")
 - **MLton, MLKit** &mdash; toTime of a date before 1970 raises Date ("support date values ranging from around 1900 to 2200")

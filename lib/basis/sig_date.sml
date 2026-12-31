@@ -315,7 +315,7 @@ sig
      their capital, one space between two fields, two digits for each number
      and four for the year. Only the whitespace before them may be any.
 
-     Pinned by: `Date.fromString/not-as-toString-writes-it`
+     Pinned by: `Date.scan/not-as-toString-writes-it`
 
      Example: `Option.map (toString o #1) (scan Substring.getc (Substring.full
      " Wed Mar 08 19:06:45 1995")) = SOME "Wed Mar 08 19:06:45 1995"` *)

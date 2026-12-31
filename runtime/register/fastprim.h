@@ -98,11 +98,11 @@ static inline int fast_mul(int64_t a, int64_t b, int64_t *r) {
 #if defined(__GNUC__)
     return !__builtin_mul_overflow(a, b, r);
 #else
-    if (a == 0 || b == 0) { *r = 0; return 1; }
-    if ((a == -1 && b == INT64_MIN) || (b == -1 && a == INT64_MIN)) return 0;
-    int64_t p = a * b;
-    if (p / b != a) return 0;
-    *r = p; return 1;
+    /* asked before it is made: a product that overflows has no value in C */
+    if (b == -1) { if (a == INT64_MIN) return 0; *r = -a; return 1; }
+    if (b > 0 && (a > INT64_MAX / b || a < INT64_MIN / b)) return 0;
+    if (b < 0 && (a < INT64_MAX / b || a > INT64_MIN / b)) return 0;
+    *r = a * b; return 1;
 #endif
 }
 

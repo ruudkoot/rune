@@ -95,8 +95,8 @@ What each means is on [`POSIX_IO`](../sig/POSIX_IO.md); the types are this struc
 
 - **SML/NJ** &mdash; getfl returns no status flags and O\_RDONLY whatever the descriptor
 - **SML/NJ (32-bit)** &mdash; lseek with a negative offset from the current position or the end gives a position of its own (2^30 + the offset), not the one it moved to: the release's boot files are cross-compiled on amd64, which builds their IntInf constants with 62-bit digits; a native fixed point of 110.99.9 is right (docs/bugreport/smlnj/Word64-low-half)
-- **MLton, Poly/ML** &mdash; another reading of the specification: a reader or writer closed twice closes the descriptor twice, which may be another file by then; the specification says of a reader only that "further operations" but close raise after close
-- **Poly/ML** &mdash; another reading of the specification: getPos asks the closed descriptor for its position; the test takes the last one
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+- **Poly/ML** &mdash; getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
 - **SML/NJ** &mdash; getfl returns no status flags and O\_RDONLY whatever the descriptor, so that what setfl sets cannot be read back (the effect of setfl (fd, O.append) is seen)
 
 </details>

@@ -129,7 +129,7 @@ struct
         val library = directory ^ "/subject.so"
         val bytecode = directory ^ "/calls"
         fun compileAs label options source output = ignore(command ("compile-" ^ label ^ "-" ^ OS.Path.file source)
-          ([compilerRune] @ options @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
+          ([compilerRune] @ options @ (if List.exists(fn uses=>source=uses)["tests/ffi/memory.sml","tests/ffi/owner.sml","tests/ffi/text.sml"] then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
            (if source="tests/ffi/escape.sml" orelse source="tests/ffi/callback-fibers.sml" orelse source="tests/ffi/blocking.sml" then ["--allow-prim"] else []) @
            (if String.isSuffix ".mid" source then ["--read-mid"] else []) @ [source,"-o",output]))
         fun compile target = compileAs target ["--target=" ^ target]
@@ -323,6 +323,14 @@ struct
                     (bytecode ^ "registers.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>memory "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
                     (bytecode ^ "registers-memory.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  let val text=bytecode ^ "-text.rbc"
+                      val ()=compile "registers" "tests/ffi/text.sml" text
+                      fun counted n=
+                        let val (status,_,errors,_)=execute ("text-" ^ Int.toString n) ["bin/runevm","--count",text,Int.toString n]
+                            val (_,after)=Substring.position "count: " (Substring.full errors)
+                        in case (status,Int.scan StringCvt.DEC Substring.getc(Substring.triml 7 after)) of
+                            (0,SOME(count,_))=>count | _=>raise Failed("no count of a foreign text: " ^ errors) end
+                  in need(counted 65536-counted 1024<65536-1024,"a foreign text costs an instruction a byte and more") end;
                   List.app(fn options=>owner "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
                     (bytecode ^ "registers-owner.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>callbacks "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
