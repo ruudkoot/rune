@@ -91,7 +91,7 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
         if (!slot) {
             c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
             if (!c) return NULL;
-            vm->gc.hint = (char *)c + size;
+            vm->gc.hint = (char *)c + ((size + CHUNK_SIZE - 1) & ~(size_t)(CHUNK_SIZE - 1));   /* (a huge chunk's size may be of no whole ones) */
             if (vm->gc.huge_pages) sys_mem_huge(c, size);
         }
         if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
