@@ -893,12 +893,16 @@ records for it only at 2.
 * **Unique stamps:** every binder's stamp is bound once in the whole
   program. Every representation after it relies on it: what a pass knows
   of a variable is kept by its stamp.
+* **Code after what never returns** is checked as any other, a variable
+  that nothing is bound to there being of any type.
 * **`Jump`:** every `Jump` is in tail position of the scope of its `Join`,
   in the same function, with an argument of each parameter's type. Tail
   position runs through a `Let`'s body, the second of a `Seq`, both arms of
   an `If`, the body and the scope of an inner `Join`, a handler and a mark.
   Only a match makes them (*Matches*, below).
 * **`LetRec`:** every right-hand side is a function.
+* **`Switch`:** each arm is a value of the type switched on, once: none
+  below 0 for a word, and 0 to 255 for a char.
 * **Types:** it is well typed, as below.
 * **What its types alone do not say** (`IrRules`, which `MidLint` shares;
   plans/correctness/linting.md, M4):
@@ -932,7 +936,11 @@ records for it only at 2.
     updates (`thunk_self_update`), never one it compares (`poly_eq`) or
     makes of its own, nor where its description names a type
     (`IrRules.anyUse`);
-  - `unreachable` takes no argument and gives any type.
+  - `unreachable` takes no argument and gives any type;
+  - the other primitives of the functors' code (*Functors compiled once*,
+    below): `open_fits` compares two ints, `open_layout` is given an int's
+    constant at a datatype and gives an int, and `functor_marker`, of no
+    argument, gives a pair of tuples.
 
 A breach is a bug of the compiler, never of the program.
 
@@ -1090,21 +1098,32 @@ gives one is refused as for any option it does not know.
   `con0`, whatever numbered it (rhc numbers in the declaration's order);
   Lower refuses where it makes the code (`checkTags`) a tag past them, and
   a `SWITCH` of a case past its table's 1,000,000.
-* **Open constructors** (D4). A constructor of a parameter's datatype whose
-  argument is one of the parameter's abstract types may be laid out flat
-  in the argument where the specification reads it boxed. Its descriptor,
+* **Open constructors** (D4). A constructor of a parameter's datatype may
+  lie otherwise in the argument than the specification reads it: one whose
+  argument is one of the parameter's abstract types is read boxed, and
+  flat where the argument makes the type a tuple; and one whose argument
+  is a tuple is read flat, and boxed where the argument's datatype is an
+  instance of one that a functor declared with a type of its parameter's
+  in that place (*Layouts*, below). Its descriptor,
   in the parameter's record, is the argument's number of fields (0 for
   boxed), worked out where the program is lowered (`open_layout` of the
-  argument's datatype and the constructor's tag, `Elaborate.DescLayout`),
+  argument's datatype -- the one behind an opaque ascription's name,
+  `Ty.behind` -- and the constructor's tag, `Elaborate.DescLayout`),
   from the layout the datatype has then, which the expansion may have
   given it since; `ToMid` makes or takes apart such a constructor as the
-  specification reads it where the descriptor is 0 (the test is
-  `open_boxed`, a primitive of its own), and otherwise calls the
+  specification reads it where the descriptor says that it lies so (the
+  test is `open_fits`, a primitive of its own), and otherwise calls the
   body's functions for it (`Translate.openFuns`), which see the object
   through `Ty.flat n`, a datatype of the basis whose constructors have `n`
   fields, by a cast of their own (`open_cast`, which Lower makes an
-  `unsafe_cast`, and the lints hold to a flat side). Simplify's equality functions leave such a datatype to
+  `unsafe_cast`, and the lints hold to a flat side). A polymorphic one is
+  made so each way at its forall's type, a join point's parameter.
+  Simplify's equality functions leave such a datatype to
   `poly_eq`. Only the constructors the body uses get the functions.
+  Those functions know up to 8 fields (`Ty.maxFlat`) and 256 tags
+  (`Ty.flatTags`): past them the application, or the declaration, is
+  refused, but a constructor of a later tag that is read flat has no
+  descriptor, and only an argument that boxes it is refused.
 * **Layouts** (D5). A datatype a body declares has the layout its declared
   types give it there, a parameter's type boxed; an instance an
   application's summary names keeps it (`Ty.pinned`, `Ty.layoutOf`),
@@ -1133,14 +1152,16 @@ gives one is refused as for any option it does not know.
     `MidCanon.nextTycon`), and an instance the application named is
     entered again with the constructors the copy gives it, and an
     instance an application in the body makes is the copy's own, as each
-    application makes new ones; an open constructor's test (`open_boxed`)
+    application makes new ones; an open constructor's test (`open_fits`)
     keeps its first branch, which makes or takes the constructor apart as
-    its datatype. The copy's bindings,
+    its datatype, and the join point that a polymorphic one is given to goes.
+    The copy's bindings,
     groups of functions and the values its join points give the rest
     become definitions of the top level, as static interpretation's are
     (a local whose type names type variables it does not abstract over
     abstracting over them, so that an alias of it is one); what does not
-    fit (a branch both of whose arms go on) stays one definition of the
+    fit (a branch both of whose arms go on, a join point given a value of
+    a forall's type, which no global is of) stays one definition of the
     record (`--pass-stats=expand` counts them). A definition with an application
     among its steps (a `local` block's `Do`, whose globals it sets) is
     first made definitions the same way, so that the application is one.
@@ -1246,7 +1267,10 @@ top level a list of definitions (decision D1 of the plan).
   `scope` jumps to, in tail position only. A `Join` of `Lambda` is one
   with its parameters: a rule of a match, with its variables, or the rest
   of a match where a rule fails, with none; the rest of an expression that
-  branches, where more follows it, is one whose parameter is the value.
+  branches, where more follows it, is one whose parameter is the value. A
+  variable of a rule that the program may use at several types is a
+  parameter of a forall's type, which each jump gives a value abstracted
+  over its variables (`tests/lang/pat.or_polymorphic`).
 * **Loops:** `JoinRec (j, params, body, scope)` is a join point whose
   body may jump to it too, a loop ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
   D3, M4): its label is in scope in its body and its scope, and every
@@ -1446,7 +1470,8 @@ join point's parameter has no scheme (`inlineCall`'s `place`).
 * **Cases:** the value a `Case` tests is a datatype's; each arm is a
   constructor of it, once; and one with no default has an arm of every
   constructor. Or it is an int, a char or a word; each arm is a value,
-  once (none below 0 for a char or a word); and it has a default.
+  once (none below 0 for a word, and 0 to 255 for a char); and it has a
+  default.
 * **What its types alone do not say:** constants, primitives, exceptions'
   payloads and the casts the compiler makes, as in `Lambda` (`IrRules`;
   above). An exception's copies keep their argument's type through every
@@ -1872,7 +1897,9 @@ program written by hand. The grammar is at the head of
 * A type name is written as it is, with `/N` where two would clash; a
   datatype, or a type without constructors, that is not built in is
   declared at the head, with the arguments it takes, and the reader refuses
-  a type given another number of them. A datatype's constructors are
+  a type given another number of them. `flat1` to `flat8`, which the
+  functors' code sees an open constructor's object as (`Ty.flat`; *Functors
+  compiled once*, above), are built in. A datatype's constructors are
   written by tag, from 0 in order, `(datatype t () (0 "A") (1 "B" : int))`,
   and the reader refuses them otherwise, since `Ty` keeps them by tag.
 * A constant of the type its kind gives it is written bare; others as
@@ -1923,7 +1950,7 @@ checker, and what they do not see is said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_fits`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
 | The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
@@ -2070,7 +2097,10 @@ says that it returns and changes nothing (*Effects*, above).
   calls.
 * **`lift`** (lambda lifting): a group of local functions none of which
   escapes -- each is only ever called, by name -- becomes a group of the
-  top level. What the group captured it is given instead, as parameters
+  top level. A call of more arguments than the function has parameters is
+  a call of its result too, which none of a function of the top level is
+  (*What a `Mid` keeps*), so a function called so stays. What the group
+  captured it is given instead, as parameters
   before its own, and every call passes it on; what a function of another
   lifted group is given counts as captured. What it is given must abstract
   over no type variables, though its type may be a forall, which the

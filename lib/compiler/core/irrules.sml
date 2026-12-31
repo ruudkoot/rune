@@ -31,7 +31,10 @@
      the suspension it updates (thunk_self_update) -- never one it compares
      or makes of its own, nor where its description names a type;
    * unreachable, the compiler's primitive of a branch that cannot happen,
-     takes no argument and gives any type. *)
+     takes no argument and gives any type;
+   * open_fits tests two ints, open_layout is given a datatype's constant
+     and gives an int, and functor_marker gives the types of a call of a
+     functor, a pair of tuples, of no argument. *)
 structure IrRules =
 struct
   fun pow2 n = IntInf.pow (IntInf.fromInt 2, n)
@@ -45,7 +48,7 @@ struct
   (* a constant of type t: what is wrong with it *)
   fun const (c : Literal.const, t : Ty.ty) : string option =
     let
-      val st = case Ty.view t of Ty.Con (s, _, _) => s | _ => ~1
+      val st = case Ty.view t of Ty.Con (s, _, []) => s | _ => ~1
       fun within (v, lo, hi) = IntInf.>= (v, lo) andalso IntInf.<= (v, hi)
       (* what is wrong, made only where something is: a char past 255 has
          no character to print *)
@@ -74,7 +77,7 @@ struct
   (* the compiler's own primitives, whose rules are their own *)
   val casts = ["functor_cast", "dynamic_cast", "open_cast"]
   fun own (name : string) =
-    List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
+    List.exists (fn p => p = name) ("functor_marker" :: "open_fits" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
   (* the primitive whose rules one of the compiler's own keeps: eq_walk,
      the runtime's walk that Simplify's equality gives a comparison to,
      is poly_eq (Lower makes it one), which Simplify does not make a call
@@ -180,6 +183,25 @@ struct
         Ty.Arrow (d, _) => if isUnit d then NONE else SOME ("an unreachable of type " ^ Ty.toString t ^ ", given an argument")
       | _ => SOME ("an unreachable of type " ^ Ty.toString t)
 
+  (* the primitives of the functors' code at type t *)
+  fun marker (name : string, t : Ty.ty) : string option =
+    let
+      fun need ok = if ok then NONE else SOME ("the primitive " ^ name ^ " of type " ^ Ty.toString t)
+    in
+      case (name, Ty.view t) of
+        ("open_fits", _) => need (Ty.equal (t, Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool)))
+      | ("open_layout", Ty.Arrow (d, c)) =>
+          need (Ty.equal (c, Ty.int) andalso (case Ty.view d of Ty.Con (s, _, _) => isSome (Ty.datatypeOf s) | _ => false))
+      | ("open_layout", _) => need false
+      | ("functor_marker", Ty.Arrow (d, c)) =>
+          need (isUnit d
+                andalso (case Ty.view c of
+                           Ty.Tuple (ts as [_, _]) => List.all (fn t => case Ty.view t of Ty.Tuple _ => true | _ => false) ts
+                         | _ => false))
+      | ("functor_marker", _) => need false
+      | _ => NONE
+    end
+
   (* a primitive's use at type t, where it gives or is given a value of
      the erased type: what is wrong (the header's rule). A cast and
      unreachable may; another, as its description says *)
@@ -242,8 +264,9 @@ struct
 
   (* a primitive's use at type t: what is wrong with it, by its description
      (prim), for a cast the compiler makes by its origin's rule (cast), for
-     the program's by leavesSusp, for unreachable by its own rule, and for
-     every one by the erased type's (anyUse).
+     the program's by leavesSusp, for unreachable by its own rule, for the
+     functors' code by marker, and for every one by the erased type's
+     (anyUse).
      What was found right once is not looked at again: a primitive is used
      at few types, again and again, and a type is one node (Ty is
      hash-consed), whose id keys the uses found right *)
@@ -254,7 +277,7 @@ struct
     in
       if List.exists (fn n => n = name) seen then NONE
       else
-        case List.foldl (fn (rule, NONE) => rule (name, t) | (_, wrong) => wrong) NONE [prim, cast, leavesSusp, unreachable, anyUse] of
+        case List.foldl (fn (rule, NONE) => rule (name, t) | (_, wrong) => wrong) NONE [prim, cast, leavesSusp, unreachable, marker, anyUse] of
           NONE => (StampTable.insert (checked, Ty.id t, name :: seen); NONE)
         | wrong => wrong
     end

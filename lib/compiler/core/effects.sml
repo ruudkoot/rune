@@ -258,17 +258,19 @@ struct
       (* a component, its members' indices: its summary, from its callees' *)
       fun component (members : int list) : unit =
         let
-          val inside = case members of [_] => false | _ => true
-          fun member j = List.exists (fn m => m = j) members
-          val recursive = inside orelse List.exists (fn i => List.exists (fn j => j = i) (Array.sub (callees, i))) members
+          val recursive =
+            case members of
+              [i] => List.exists (fn j => j = i) (Array.sub (callees, i))
+            | _ => true
           val fx = ref 0
           val rd = ref 0
           val wr = ref 0
           val term = ref (not recursive)
+          (* one of the component itself adds nothing: its results are not
+             written yet, and term is false where there is one *)
           fun callee j =
-            if (not inside andalso j = hd members) orelse (inside andalso member j) then ()
-            else (fx := orb (!fx, Array.sub (fxA, j)); rd := orb (!rd, Array.sub (readsA, j));
-                  wr := orb (!wr, Array.sub (writesA, j)); if Array.sub (termA, j) then () else term := false)
+            (fx := orb (!fx, Array.sub (fxA, j)); rd := orb (!rd, Array.sub (readsA, j));
+             wr := orb (!wr, Array.sub (writesA, j)); if Array.sub (termA, j) then () else term := false)
           val () =
             List.app (fn i => (fx := orb (!fx, Array.sub (ownFx, i)); rd := orb (!rd, Array.sub (ownReads, i));
                                wr := orb (!wr, Array.sub (ownWrites, i)); if Array.sub (ownTerm, i) then () else term := false;

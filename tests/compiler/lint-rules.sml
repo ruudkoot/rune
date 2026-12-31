@@ -356,6 +356,16 @@ struct
                                                M.Let (23, ([], dty'), M.Con (1, dty', M.Var (22, [])), M.Return (M.Atom (M.Var (23, [])))))),
                  M.Val (24, ([], dty'), M.Return (M.Atom (M.Con0 (0, dty'))))], "built-in type name");
       renaming ("a datatype not entered again", prog (21, 22, 23, 24, one, Ty.con (900003, "t", [])), "not entered again");
+      (let
+         fun named label = [M.Funs [{name = 25, label = label, place = NONE, tyvars = [], params = [(26, Ty.int)], result = Ty.int,
+                                     body = M.Return (M.Atom (M.Var (26, [])))} : M.fundef]]
+         fun functions (what, l, l', wanted) =
+           checked ("midcanon: " ^ what, fn () => MidCanon.checkRenaming (named l) (named l'), wanted)
+       in
+         functions ("a function's name for traces kept", SOME "f", SOME "f", "");
+         functions ("a function's name for traces changed", SOME "f", SOME "g", "a function's name for traces changed");
+         functions ("a function's name for traces gone", SOME "f", NONE, "a function's name for traces changed")
+       end);
       renaming ("a definition of another kind", [M.Funs [], M.Val (24, ([], dty'), M.Return (M.Atom (M.Con0 (0, dty'))))],
                 "of another kind")
     end
@@ -422,10 +432,32 @@ struct
       lam ("a function of a type that is no arrow", L.Fn (1, Ty.int, L.Unit), "a function of type int");
       lam ("an application of what is no function", L.App (i1, L.Unit), "an application of what has type int");
       lam ("a field of what is no tuple", L.Select (0, i1), "a field of what has type int");
+      lam ("the last field of a tuple", L.Select (1, L.Tuple [i1, i1]), "");
+      lam ("a field below 0", L.Select (~1, L.Tuple [i1, i1]), "field ~1 of a tuple of 2");
       lam ("a nullary constructor that takes an argument", L.Con0 (1, dty), "is not nullary");
       lam ("a constructor given an argument it does not take", L.Con (0, dty, i1), "takes no argument");
       lam ("an argument taken from a nullary constructor", L.Decon (0, L.Con0 (0, dty)), "has no argument");
       lam ("the tag of what is no datatype", L.ConTag L.Unit, "the tag of what has type unit");
+      lam ("the tag of what has a built-in type", L.ConTag i1, "the tag of what has type int");
+      (let
+         fun switch (what, a, k, wanted) = lam ("a switch on " ^ what, L.Switch (a, [(1, i1), (k, i1)], i1), wanted)
+         val char = L.Const (L.CChar 65, charTy)
+         val word = L.Const (L.CWord (IntInf.fromInt 65), wordTy)
+         val noValue = ", which no value of its type is"
+       in
+         switch ("an int, with an arm below 0", i1, ~3, "");
+         switch ("a char, with an arm of the last", char, 255, "");
+         switch ("a char, with an arm past the last", char, 256, "an arm of 256" ^ noValue);
+         switch ("a char, with an arm below 0", char, ~3, "an arm of ~3" ^ noValue);
+         switch ("a word, with an arm past every char", word, 256, "");
+         switch ("a word, with an arm below 0", word, ~3, "an arm of ~3" ^ noValue)
+       end);
+      (* what is bound to what does not return is checked too: v1 stands
+         for any value there, and what is wrong beside it is seen *)
+      lam ("what follows a raise, right", L.Let (1, L.Raise (L.Prim ("unreachable", SOME (Ty.arrow (Ty.unit, Ty.exn)), [])),
+                                                 L.If (L.Var 1, i1, L.Var 1)), "");
+      lam ("what follows a raise, wrong", L.Let (1, L.Raise (L.Prim ("unreachable", SOME (Ty.arrow (Ty.unit, Ty.exn)), [])),
+                                                 L.Select (0, i1)), "a field of what has type int");
       lam ("a primitive of no description", L.Prim ("no_such_primitive", SOME (Ty.arrow (Ty.int, Ty.int)), [i1]), "has no description");
       lam ("int_add at its description", L.Prim ("int_add", SOME pairToInt, [i1, i1]), "");
       lam ("a primitive given three arguments for two", L.Prim ("int_add", SOME pairToInt, [i1, i1, i1]), "given 3 arguments");
@@ -466,7 +498,10 @@ struct
            L.Fn (1, Ty.arrow (ga, ga), L.Let (2, L.Var 1, L.Inst (L.Var 2, ga))), "");
       lam ("a variable at an instance of what a Fn around it fixes",
            L.Fn (1, Ty.arrow (ga, Ty.int), L.Let (2, L.Var 1, L.Seq (L.Inst (L.Var 2, Ty.int), i1))),
-           "fixed where v2 is bound, int")
+           "fixed where v2 is bound, int");
+      lam ("an instance of what is no variable",
+           L.Let (2, L.Fn (1, Ty.arrow (ga, ga), L.Var 1), L.Inst (L.Seq (L.Unit, L.Var 2), Ty.arrow (Ty.int, Ty.int))),
+           "of what is no variable")
     end
 
   (* ---- MidLint's rules that no fault after a stage on Mid reaches (M4;
@@ -491,6 +526,19 @@ struct
       fun inc f : M.fundef =
         {name = f, label = NONE, place = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
+      val pair = Ty.tuple [Ty.int, Ty.int]
+      fun selecting i = [M.Val (46, ([], Ty.int), M.Let (47, ([], pair), M.Tuple [one, one], M.Return (M.Select (i, M.Var (47, [])))))]
+      val oneOfInt = M.Const (Literal.CInt (IntInf.fromInt 1), Ty.con (#stamp Types.intTycon, "int", [Ty.int]))
+      val char = M.Const (Literal.CChar 65, charTy)
+      val word = M.Const (Literal.CWord (IntInf.fromInt 65), wordTy)
+      fun casing (what, a, k, wanted) =
+        midP ("a case of " ^ what,
+              [M.Val (46, ([], Ty.int), M.Case (a, [(1, M.Return (M.Atom one)), (k, M.Return (M.Atom one))], SOME (M.Return (M.Atom one))))],
+              wanted)
+      (* the functors' own primitives at a type *)
+      fun marked (what, p, t, args, wanted) =
+        midP (what, [M.Val (46, ([], Ty.int), M.Let (47, ([], case Ty.view t of Ty.Arrow (_, c) => c | _ => t), M.Prim (p, t, args),
+                                                     M.Return (M.Atom one)))], wanted)
       fun castBack t =
         [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
                                     M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
@@ -511,6 +559,27 @@ struct
       midP ("a primitive of no description", [valR (46, Ty.int, M.Prim ("no_such_primitive", Ty.arrow (Ty.int, Ty.int), [one]))],
             "has no description");
       midP ("a field of what is no tuple", [valR (46, Ty.int, M.Select (0, one))], "a field of what has type int");
+      midP ("the last field of a tuple", selecting 1, "");
+      midP ("a field past a tuple's last", selecting 2, "field 2 of a tuple of 2");
+      midP ("a field below 0", selecting ~1, "field ~1 of a tuple of 2");
+      midP ("a constant of a type given an argument", [valR (46, Ty.con (#stamp Types.intTycon, "int", [Ty.int]), M.Atom oneOfInt)],
+            "a constant 1 of type int int");
+      casing ("an int, with an arm below 0", one, ~3, "");
+      casing ("a char, with an arm of the last", char, 255, "");
+      casing ("a char, with an arm past the last", char, 256, "an arm of 256, which no char is");
+      casing ("a char, with an arm below 0", char, ~3, "an arm of ~3, which no char is");
+      casing ("a word, with an arm past every char", word, 256, "");
+      casing ("a word, with an arm below 0", word, ~3, "an arm of ~3, which no word is");
+      marked ("open_fits of two ints", "open_fits", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [one, one], "");
+      marked ("open_fits of an int", "open_fits", Ty.arrow (Ty.int, Ty.bool), [one], "the primitive open_fits of type int -> bool");
+      marked ("open_layout of a datatype", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CInt (IntInf.fromInt 1), dty)], "");
+      marked ("open_layout of a datatype, given no int", "open_layout", Ty.arrow (dty, Ty.int), [M.Const (Literal.CString "B", dty)],
+              "a constant \"B\" of type t");
+      marked ("open_layout of what is no datatype", "open_layout", Ty.arrow (Ty.int, Ty.int), [one],
+              "the primitive open_layout of type int -> int");
+      marked ("functor_marker of two tuples of types", "functor_marker", Ty.arrow (Ty.unit, Ty.tuple [Ty.tuple [Ty.int], Ty.unit]), [M.Unit], "");
+      marked ("functor_marker of one", "functor_marker", Ty.arrow (Ty.unit, Ty.unit), [M.Unit],
+              "the primitive functor_marker of type unit -> unit");
       midP ("a nullary constructor that takes an argument", [valR (46, dty, M.Atom (M.Con0 (1, dty)))], "is not nullary");
       midP ("a constructor given an argument it does not take", [valR (46, dty, M.Con (0, dty, one))], "takes no argument");
       midP ("an argument taken from a nullary constructor", [valR (46, Ty.int, M.Decon (0, dty, M.Con0 (0, dty)))], "has no argument");
@@ -751,6 +820,34 @@ struct
       report ("forms: a forall is the same type as one that binds other names",
               Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, Ty.gen 81)))
               andalso not (Ty.equal (idTy, Ty.forall ([81], Ty.arrow (Ty.gen 81, gb)))), Ty.toString idTy);
+      (* a type shared at every level, 2^40 nodes as a tree *)
+      (let
+         fun shared (0, t) = t
+           | shared (n, t) = shared (n - 1, Ty.tuple [t, t])
+         fun under (v, t) = Ty.forall ([v], shared (40, Ty.arrow (Ty.gen v, t)))
+       in
+         report ("forms: two foralls over a type shared at every level, the same",
+                 Ty.equal (under (81, Ty.int), under (82, Ty.int)), "found different");
+         report ("forms: two foralls over a type shared at every level, not the same",
+                 not (Ty.equal (under (81, Ty.int), under (82, Ty.string))), "found the same")
+       end);
+      (let
+         fun under (v, t) = Ty.forall ([v], Ty.arrow (Ty.gen v, t))
+         val open' = under (81, Ty.gen 78)
+       in
+         report ("forms: a variable beside a forall's own, made a type",
+                 case Ty.match (open', under (82, Ty.int)) of
+                   SOME s => (case IntMap.find (s, 78) of SOME t => Ty.equal (t, Ty.int) | NONE => false)
+                 | NONE => false, "not matched");
+         report ("forms: a variable beside a forall's own, made no variable that the forall binds",
+                 not (isSome (Ty.match (open', under (82, Ty.gen 82)))), "matched");
+         (* a type found right where a forall's variable is not in scope is
+            looked at again where it is *)
+         midP ("a forall that binds a variable in scope, in a type met before where it was not",
+               [M.Funs [ident 51, fn1 (90, [], [(91, under (81, Ty.int))], under (81, Ty.int))],
+                M.Funs [fn1 (92, [81], [(93, Ty.gen 81), (94, under (81, Ty.int))], Ty.gen 81)]],
+               "has a forall that binds 'a81 again")
+       end);
       report ("forms: a type variable applied, given a type name, is the type name given more",
               Ty.equal (Ty.subst (IntMap.insert (IntMap.empty, 78, listOf)) (Ty.app (gm, [Ty.int])), Ty.list Ty.int), "");
       midP ("a forall where a value's type is wanted", [M.Funs [ident 51], valR (67, idTy, M.Atom (M.Global (51, [])))],
@@ -888,7 +985,25 @@ struct
      textP ("a datatype given none for one", "(datatype pair ('a) (0 \"P\" : 'a * 'a))\n(val g1 : pair (return (con0 0 : pair)))",
             "the type pair takes 1 argument, not 0");
      textP ("a built-in type given an argument it does not take", "(val g1 : int int (return 1))",
-            "the type int takes 0 arguments, not 1"))
+            "the type int takes 0 arguments, not 1");
+     textP ("a tag past every int", "(datatype t () (0 \"A\"))\n(val g1 : t (return (con0 99999999999999999999 : t)))",
+            "expected a number that an int holds, not 99999999999999999999");
+     textP ("a tag that is no whole number", "(datatype t () (0 \"A\"))\n(val g1 : t (return (con0 0.5 : t)))",
+            "expected a number that an int holds, not 0.5");
+     textP ("an abstract type of a number of arguments below 0", "(abstract box ~5)\n(val g1 : int (return 1))", "the type box takes no ~5 arguments");
+     textP ("an abstract type of more arguments than an int holds", "(abstract box 99999999999999999999)\n(val g1 : int (return 1))",
+            "the type box takes no 99999999999999999999 arguments");
+     textP ("a gap in a string, before its end", "(val g1 : string (return \"one\\  \n \\\"))\n(val g2 : string (return \"two\"))", "");
+     (* what the functors' code sees an open constructor's object as is
+        built in, so that a dump with it is read back *)
+     let
+       val text = "(abstract d 0)\n(funs\n  (fn g1 ((v1 : unit * unit)) : d\n    (let (v2 : flat2) (con 0 v1 : flat2)\n"
+                  ^ "    (return (prim open_cast v2 : flat2 -> d)))))"
+       val q = MidText.parse text
+     in
+       report ("mid text: an open constructor's object, written as it was read", MidText.show q = text, MidText.show q);
+       midP ("an open constructor's object, read", q, "")
+     end)
 
   (* ---- Mid's Case (haskell98 M29, D8): a test of a datatype's value's
      tag, through Mid's text and its codec, and refused where it breaks a
@@ -1376,6 +1491,46 @@ struct
             [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), unitRet), M.Jump (100, [])))], "does not set")
     end
 
+  (* ---- a call of a function of a unit before this one is its worker's
+     (Workers.across), in a unit none of whose own functions has one too *)
+  fun acrossUnits () =
+    let
+      val (whole, scheme) = (!Pass.whole, !MidLint.importedScheme)
+      val pair = Ty.tuple [Ty.int, Ty.int]
+      val () = Pass.whole := false
+      val () = MidLint.importedScheme := (fn 201 => SOME ([], Ty.arrow (pair, Ty.int)) | _ => NONE)
+      val () = Workers.tell (201, (202, Workers.Fields [Workers.Whole, Workers.Whole]))
+      val call = M.Let (47, ([], pair), M.Tuple [one, one], M.Return (M.App (M.Global (201, []), [M.Var (47, [])])))
+      val made = MidText.show (Workers.program Target.stack [M.Val (46, ([], Ty.int), call)])
+    in
+      Pass.whole := whole; MidLint.importedScheme := scheme;
+      report ("workers: a call of an earlier unit's function where no function has a worker", String.isSubstring "(app g2 v2 v3)" made, made)
+    end
+  (* ---- a functor applied in another, in place of its application: each
+     position of its copy is in the outer one once, that of a step without
+     one of its own too *)
+  fun nestedFunctors () =
+    let
+      val p = MidText.parse (String.concat
+        ["(funs (fn g1 ((v1 : int)) : int (return v1)))\n",
+         "(funs (fn g2 ((v2 : {any})) : {any} \"functor Inner\"\n",
+         "  (let (v3 : any) (select 0 v2) (let (v4 : int) (prim functor_cast v3 : any -> int) (let (v5 : int) (app g1 v4)\n",
+         "  (let (v6 : any) (prim functor_cast v5 : int -> any) (return (tuple v6))))))))\n",
+         "(funs (fn g3 ((v7 : {any})) : {any} \"functor Outer\"\n",
+         "  (at \"f.sml\" 10 20 (let (v8 : unit * unit) (prim functor_marker () : unit -> unit * unit) (return (app g2 v7))))))\n",
+         "(val g4 : {any} (let (v9 : any) (prim functor_cast 5 : int -> any) (return (tuple v9))))\n",
+         "(val g5 : {any} (at \"f.sml\" 30 40 (let (v10 : unit * unit) (prim functor_marker () : unit -> unit * unit)\n",
+         "  (return (app g3 g4)))))\n",
+         "(val g6 : int (let (v11 : any) (select 0 g5) (return (prim functor_cast v11 : any -> int))))"])
+      val made = MidText.showAll (Expand.program {bodySize = 64, calleeSize = 16} p)
+      val outer = "(in \"functor Outer\""
+      fun count s = let val (_, rest) = Substring.position outer s
+                    in if Substring.isEmpty rest then 0 else 1 + count (Substring.triml (String.size outer) rest) end
+      val lines = List.map count (List.filter (Substring.isSubstring "(at ") (Substring.fields (fn c => c = #"\n") (Substring.full made)))
+    in
+      report ("expand: a position in a functor applied in another", List.exists (fn n => n = 1) lines andalso List.all (fn n => n <= 1) lines, made)
+    end
+
   fun main () =
     (parts ();
      siblingsSharing ();
@@ -1431,6 +1586,8 @@ struct
      refused ("a tail call of a function of its datatype", [f2 ([], TailCallK (3, [1]))], "returns no 3 fields");
      refused ("a tail call through a closure", [f2 ([], TailCall (1, 1))], "through a closure");
      area ();
+     acrossUnits ();
+     nestedFunctors ();
      if !failed = 0 then () else OS.Process.exit OS.Process.failure)
 end
 val () = LintRulesTest.main ()

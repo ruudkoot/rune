@@ -214,7 +214,8 @@ struct
          what a type name, a type variable applied or a use is given may be a
          forall, checked as one (argTy: Mid is impredicative, D1 of the
          mid-proposals roadmap). Each node once as a value's type and once as
-         an argument, so that a type of 2^n nodes as a tree is n here. *)
+         an argument, so that a type of 2^n nodes as a tree is n here: but
+         what a forall in it binds is looked at in each scope (again). *)
       val formed : unit StampTable.table = StampTable.table 256
       val formedArg : unit StampTable.table = StampTable.table 64
       val arities : int StampTable.table = StampTable.table 16
@@ -236,12 +237,15 @@ struct
                     else bug (what () ^ " applies 'a" ^ Int.toString a ^ " to " ^ Int.toString n ^ " types, and elsewhere to "
                               ^ Int.toString m ^ ": " ^ Ty.toString t)
         | NONE => StampTable.insert (arities, a, n)
+      fun bindsAgain (what, t, v) = bug (what () ^ " has a forall that binds 'a" ^ Int.toString v ^ " again: " ^ Ty.toString t)
+      fun inScope v = isSome (StampTable.find (tyScope, v))
+      fun again (what, t) = Ty.binds (fn v => inScope v andalso bindsAgain (what, t, v)) t
       (* a value's type, no forall at its head: a global's, which is
          polymorphic at a scheme, a constructor's, a primitive's, an
          exception's payload's; a forall may be either side of an arrow and
          a tuple's component *)
       fun valueTy (what, t) =
-        if isSome (StampTable.find (formed, Ty.id t)) then ()
+        if isSome (StampTable.find (formed, Ty.id t)) then ignore (again (what, t))
         else
           (StampTable.insert (formed, Ty.id t, ());
            case Ty.view t of
@@ -270,8 +274,7 @@ struct
       and forallTy (what, t) =
         case Ty.view t of
           Ty.Forall (vs, b) =>
-            (List.app (fn v => if isSome (StampTable.find (tyScope, v)) orelse List.length (List.filter (fn w => w = v) vs) > 1
-                               then bug (what () ^ " has a forall that binds 'a" ^ Int.toString v ^ " again: " ^ Ty.toString t)
+            (List.app (fn v => if inScope v orelse List.length (List.filter (fn w => w = v) vs) > 1 then bindsAgain (what, t, v)
                                else ()) vs;
              bindTvs (what, vs); polyTy (what, b); leaveTvs vs)
         | _ => valueTy (what, t)
@@ -281,7 +284,7 @@ struct
          polymorphic type (Mid is impredicative, as System F and GHC's Core
          are: D1 of the mid-proposals roadmap) *)
       and argTy (what, t) =
-        if isSome (StampTable.find (formedArg, Ty.id t)) then ()
+        if isSome (StampTable.find (formedArg, Ty.id t)) then ignore (again (what, t))
         else
           (StampTable.insert (formedArg, Ty.id t, ());
            case Ty.view t of
@@ -496,7 +499,7 @@ struct
              (* open_layout's descriptor is a CInt given its datatype *)
              let
                val layout = p = "open_layout"
-               fun arg (a, d) = case a of Const (_, t) => if layout then t else atom a | _ => atomFor (a, d)
+               fun arg (a, d) = case a of Const (Literal.CInt _, t) => if layout then t else atom a | _ => atomFor (a, d)
              in
              case Ty.view t of
                Ty.Arrow (d, res) =>
@@ -517,7 +520,7 @@ struct
             in
               case Ty.view t of
                 Ty.Tuple ts =>
-                  if i < List.length ts then List.nth (ts, i)
+                  if i >= 0 andalso i < List.length ts then List.nth (ts, i)
                   else bug ("field " ^ Int.toString i ^ " of a tuple of " ^ Int.toString (List.length ts))
               | _ => bug ("a field of what has type " ^ Ty.toString t)
             end
@@ -632,21 +635,22 @@ struct
            its constructors are its tags 0 to n - 1, and each tag's arms
            are counted once (big-adts, M8: a search of the others' for
            each was quadratic in the arms); of an int's, a char's or a
-           word's value, each arm a value, once, a word's not below 0, and a
-           default (big-adts M9, F3) *)
+           word's value, each arm a value, once, one that a word or a char is,
+           and a default (big-adts M9, F3) *)
         | Case (a, arms, d) =>
             let
               val t = atom a
-              (* a datatype's number of tags, ~1 of an int or a char, ~2 of
-                 a word: its datatype found once *)
+              (* a datatype's number of tags, ~1 of an int, ~2 of a word, ~3
+                 of a char: its datatype found once *)
               val n =
                 case Ty.view t of
                   Ty.Con (s, _, _) =>
                     (case Ty.datatypeOf s of
                        SOME {cons, ...} => Vector.length cons
                      | NONE =>
-                         if s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then ~1
+                         if s = #stamp Types.intTycon then ~1
                          else if s = #stamp Types.wordTycon then ~2
+                         else if s = #stamp Types.charTycon then ~3
                          else bug ("a case of what has type " ^ Ty.toString t))
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
             in
@@ -654,8 +658,9 @@ struct
                 (List.foldl (fn ((v, e), seen) =>
                                (if IntMap.member (seen, v) then bug ("a case of " ^ Ty.toString t ^ " has two arms of " ^ Int.toString v)
                                 else ();
-                                if n = ~2 andalso v < 0
-                                then bug ("a case of " ^ Ty.toString t ^ " has an arm of " ^ Int.toString v ^ ", which no word is")
+                                if n < ~1 andalso (v < 0 orelse n = ~3 andalso v > 255)
+                                then bug ("a case of " ^ Ty.toString t ^ " has an arm of " ^ Int.toString v ^ ", which no "
+                                          ^ (if n = ~2 then "word" else "char") ^ " is")
                                 else ();
                                 exp (labels, e, want);
                                 IntMap.insert (seen, v, ())))

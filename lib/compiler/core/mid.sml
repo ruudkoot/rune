@@ -441,6 +441,11 @@ struct
       handle Found => true
     end
 
+  (* Whether a definition names a type variable that no binder in it
+     binds. *)
+  val openTypes : def -> bool =
+    existsTypeIn (fn (s, t) => List.exists (fn a => not (IntMap.member (s, a))) (Ty.gens t))
+
   (* The nodes of an expression, those of the functions made in it among
      them; a position is none. *)
   fun sizeOfExp (e : exp) : int =

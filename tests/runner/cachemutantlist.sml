@@ -345,8 +345,8 @@ struct
     m ("A1", "a functor's ABI: another version", "", false, "",
        [("S128", "did not load into bin/rune's client")],
        el,
-       "  val functorAbiVersion = \"functor ABI 1\"",
-       "  val functorAbiVersion = \"functor ABI 2\""),
+       "  val functorAbiVersion = \"functor ABI 2\"",
+       "  val functorAbiVersion = \"functor ABI 3\""),
     m ("A2", "a functor's ABI: another calling convention", "", false, "",
        [("S128", "did not load into bin/rune's client")],
        el,
@@ -379,10 +379,12 @@ struct
        "())))"),
     (* the settings every file is lexed and parsed under, in the key of the
        input files' units alone, as before the owner's ruling of 2026-11-05:
-       a library's unit made under --or-patterns is taken without it *)
+       a library's unit made under --no-unicode-lints is taken without it.
+       One made under --or-patterns is not, whatever its key says: the
+       library's index is apart (K12), so that a build without the option
+       reads the file itself and refuses it (flag-lib-or-patterns) *)
     m ("K10", "unit settings: --or-patterns and --no-unicode-lints of the input files alone", "", false, "",
-       [("flag-lib-or-patterns", "exit 0 through the cache, 1 without"),
-        ("flag-lib-no-unicode-lints", "it prints other text through the cache")],
+       [("flag-lib-no-unicode-lints", "it prints other text through the cache")],
        mn,
        "((if isSome (StringMap.find (userNames, ident)) then inputSettings else [])\n                                  @ fileSettings @",
        "((if isSome (StringMap.find (userNames, ident)) then inputSettings @ fileSettings else [])\n                                  @"),

@@ -480,7 +480,17 @@ struct
          first branch makes or takes it apart as its datatype *)
       fun openTest (c, r, b) =
         case (r, b) of
-          (Prim ("open_boxed", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
+          (Prim ("open_fits", _, _), If (Var (c', []), fast, _)) => if c = c' then SOME fast else NONE
+        | _ => NONE
+      (* the same where the constructor is polymorphic: ToMid gives it to a
+         join point, which has then the one jump, and is the scope of the
+         value instead *)
+      fun openValue (j, ps, sc) =
+        case (ps, sc) of
+          ([(y, _)], Let (c, _, r, b)) =>
+            (case openTest (c, r, b) of
+               SOME (Let (z, s, r, Jump (j', [Var (z', [])]))) => if j = j' andalso z = z' then SOME (y, z, s, r) else NONE
+             | _ => NONE)
         | _ => NONE
       fun exp e =
         case e of
@@ -500,11 +510,18 @@ struct
               val fs' = ListPair.map (fn (g, g') => fundef (g, g')) (fs, names)
             in Fun (fs', exp b) end
         | Join (j, ps, b, sc) =>
-            let
-              val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
-              val b' = exp b
-              val j' = label j
-            in Join (j', ps', b', exp sc) end
+            (case openValue (j, ps, sc) of
+               SOME (y, z, s, r) =>
+                 let
+                   val r' = rhs r
+                   val z' = rename z
+                 in StampTable.insert (vars, y, Var (z', [])); Let (z', scheme s, r', exp b) end
+             | NONE =>
+                 let
+                   val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
+                   val b' = exp b
+                   val j' = label j
+                 in Join (j', ps', b', exp sc) end)
         | JoinRec (j, ps, b, sc) =>
             let
               val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
@@ -948,7 +965,11 @@ struct
               if not (isSome final) andalso not (null (!sets)) then (emit (Do (!sets, Return (Atom Unit))); sets := []) else ()
             end
         | Join (j, ps, b, sc) =>
-            if not (returns sc) andalso returns b then
+            (* a parameter of a forall's type, a polymorphic variable of a
+               rule that several rows reach (ToMid.joins), is no global: no
+               global is of one *)
+            if List.exists (fn (_, t) => case Ty.view t of Ty.Forall _ => true | _ => false) ps then rest (mark, e)
+            else if not (returns sc) andalso returns b then
               (case ps of
                  [(x, t)] =>
                    globalValue (mark, x, ([], t), rewrite st (jumpsTo (j, fn [a] => Return (Atom a)
@@ -1448,7 +1469,9 @@ struct
                                                                    | _ => NONE)
                                                               | _ => NONE) gs
                                  val body = copyBody (st, sigma, named, f, a')
-                                 val body = case mark of SOME pos => Mark (pos, body) | NONE => body
+                                 (* at the application, what has no mark of its
+                                    own; the frames it is in are frame's to add *)
+                                 val body = case mark of SOME (sp, _) => Mark ((sp, []), body) | NONE => body
                                  val nMade = List.length (!made)
                                  val () = spine (st, emit, SOME (r, s), ref []) body
                                  (* what the copy's declarations run, in a frame of the

@@ -144,8 +144,9 @@ struct
       fun show l = String.concatWith " " l
       (* A file of the basis library is checked against the basis library;
          one of another library against it and all that comes before it, or
-         where the library has a header, against what it sees. *)
-      fun check provider (e : entry, earlier : names) : names =
+         where the library has a header, against what it sees. outside: the
+         names that the libraries before a file's own give it *)
+      fun check (provider, outside : names) (e : entry, earlier : names) : names =
         let
           val toks = loadTokens (Source.Ascii, BasisManifest.path e)
           val (prog, fx) = Parser.parseTokensWith (toks, !fixity)
@@ -162,15 +163,17 @@ struct
           val () = if #when e = Final then () else List.app (fn (kind,name) =>
             declaredKinds := StringMap.insert (!declaredKinds,declarationKey (#dir e,Deps.kindName kind,name),()))
             (#declares deps)
-          (* the names another file provides and this one does not *)
+          (* the names another file provides and this one does not; and one
+             it provides too, where it passes on what another library gave
+             it, signature S = S (LibraryIndex) *)
+          fun own n = List.exists (fn p => p = n) (#provides e)
           val used =
-            List.filter (fn n => not (List.exists (fn p => p = n) (#provides e))
-                                 andalso (case StringMap.find (provider, n) of
-                                            SOME files => List.exists (fn f => f <> BasisManifest.path e) files
-                                          | NONE => false))
-                        (StringMap.keys
-                           (List.foldl (fn ((_, n), m) => StringMap.insert (m, n, ())) StringMap.empty
-                                       (#uses deps)))
+            sorted (List.filter (fn n => not (own n)
+                                         andalso (case StringMap.find (provider, n) of
+                                                    SOME files => List.exists (fn f => f <> BasisManifest.path e) files
+                                                  | NONE => false))
+                                (List.map #2 (#uses deps))
+                    @ List.filter (fn n => own n andalso StringMap.member (outside, n)) (List.map #2 (#free deps)))
           (* -Name in the column: named, but not required *)
           fun plain n = if String.isPrefix "-" n then String.extract (n, 1, NONE) else n
           val () = if used = sorted (List.map plain (#requires e ())) then ()
@@ -197,20 +200,27 @@ struct
                                          libraries = libs, view = NONE}
                    handle BasisManifest.Usage why => raise Options.Usage why
       val walk = LibraryScope.walk (ref Env.initial, fixity, ref StringMap.empty, scopes)
-      val checkBasis = fn () => List.foldl (check (providers basisEntries)) StringMap.empty basisEntries
+      val checkBasis = fn () => List.foldl (check (providers basisEntries, StringMap.empty)) StringMap.empty basisEntries
       val earlier = if List.null basisEntries then checkBasis () else LibraryScope.group (walk, basisEntries, checkBasis)
       val all = basisEntries @ List.concat (List.map #2 libs)
-      (* what a file of a library may name of the others *)
+      (* what a file of a library may name of the others, and which names
+         those outside its library give (check) *)
       fun providersOf dir =
+        let
+          fun given names = List.foldl (fn (e : entry, m) => if #dir e = dir then m else
+                                          List.foldl (fn (n, m) => StringMap.insert (m, n, ())) m (names e)) StringMap.empty
+        in
         case BasisManifest.importsOf (scopes, dir) of
-          NONE => providers all
+          NONE => (providers all, given BasisManifest.public all)
         | SOME imports =>
             let
               fun visible (e as {dir = d, file, when, provides, requires, scope, header, view} : entry) =
                 if d = dir then e
                 else {dir = d, file = file, when = when, provides = BasisManifest.seenNames (imports, e),
                       requires = requires, scope = scope, header = header, view = view}
-            in providers (basisEntries @ List.map visible (List.concat (List.map #2 libs))) end
+              val seen = basisEntries @ List.map visible (List.concat (List.map #2 libs))
+            in (providers seen, given #provides seen) end
+        end
       fun library ((dir,[]),earlier) = earlier
         | library ((dir,es),earlier) =
         let val raw = LibraryScope.group (walk, es, fn () => List.foldl (check (providersOf dir)) earlier es)

@@ -291,20 +291,36 @@ struct
       val schemes : scheme StampTable.table = StampTable.table 4096
       val allUses : int StampTable.table = StampTable.table 4096
       val calls : int StampTable.table = StampTable.table 4096
-      (* counted only for local functions, whose names come before their uses *)
-      val funs : unit StampTable.table = StampTable.table 1024
+      (* counted only for local functions, whose names come before their
+         uses; how many parameters each has *)
+      val funs : int StampTable.table = StampTable.table 1024
       fun bump (t, x) =
         if isSome (StampTable.find (funs, x)) then StampTable.bump (t, x)
         else ()
       fun useAtom a = case a of Var (x, _) => bump (allUses, x) | _ => ()
+      (* a call of a local function; one of more arguments than it has
+         parameters, a call of what its result is too, is none of a function
+         of the top level: a function called so stays where it is *)
+      val beyond : unit StampTable.table = StampTable.table 16
+      fun call r =
+        case r of
+          App (Var (f, _), args) =>
+            (case StampTable.find (funs, f) of
+               SOME n => if List.length args = n then StampTable.bump (calls, f) else StampTable.insert (beyond, f, ())
+             | NONE => ())
+        | _ => ()
+      (* the type of a function as a value, as one that another captures is
+         given to it: the curried arrow of its parameters (MidLint) *)
+      fun closureTy ({params, result, ...} : fundef) : Ty.ty = List.foldr (fn ((_, t), res) => Ty.arrow (t, res)) result params
       fun scan e =
         case e of
           Let (x, s, r, b) =>
             (StampTable.insert (schemes, x, s);
              appAtomsOfRhs useAtom r;
-             case r of App (Var (f, _), _) => bump (calls, f) | _ => ();
+             call r;
              scan b)
-        | Fun (fs, b) => (List.app (fn f => StampTable.insert (funs, #name f, ())) fs; List.app scanFun fs; scan b)
+        | Fun (fs, b) => (List.app (fn f => StampTable.insert (funs, #name f, List.length (#params f))) fs;
+                          List.app scanFun fs; scan b)
         | Join (_, ps, body, s) => (List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
         | JoinRec (_, ps, body, s) => (List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
         | Jump (_, xs) => List.app useAtom xs
@@ -312,12 +328,11 @@ struct
         | Handle (a, x, h) => (StampTable.insert (schemes, x, ([], Ty.exn)); scan a; scan h)
         | Raise a => useAtom a
         | Return r =>
-            (appAtomsOfRhs useAtom r;
-             case r of App (Var (f, _), _) => bump (calls, f) | _ => ())
+            (appAtomsOfRhs useAtom r; call r)
         | Mark (_, a) => scan a
         | Case (a, arms, d) => (useAtom a; List.app scan (caseExps (arms, d)))
       and scanFun (f : fundef) =
-        (StampTable.insert (schemes, #name f, (#tyvars f, funTy f));
+        (StampTable.insert (schemes, #name f, (#tyvars f, closureTy f));
          List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) (#params f);
          scan (#body f))
       (* only the definitions that make local functions: a variable is bound
@@ -354,6 +369,7 @@ struct
                  val extra = IntMap.keys extra
                in
                  if (null extra orelse List.all (fn f => onlyCalled (#name f)) fs) andalso List.all monomorphic extra
+                    andalso not (List.exists (fn f => isSome (StampTable.find (beyond, #name f))) fs)
                     andalso List.all (fn f => List.length extra + List.length (#params f) <= #maxArgs target) fs
                     andalso Pass.spend () then
                    let

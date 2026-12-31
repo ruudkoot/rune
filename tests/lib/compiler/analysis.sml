@@ -1071,6 +1071,58 @@ struct
              check ("and where it was (" ^ how ^ ")",sameUnits (before',freshly (parent,[front,defines,alias,user])));
              A.close context end
     in List.app run [NONE,SOME [],SOME ["front.sml"],SOME ["user.sml"]];C.close parent end
+  (* The same where a definition comes to stand at the place another of its
+     name had: the alias goes to the one it named, not to the one now there *)
+  fun movedOntoAnother () =
+    let val parent=compiler ()
+        val pair="structure A=struct structure P=struct val x=1 end structure Q=struct val x=2 end end\n"
+        (* as many spaces above as x in Q is after x in P *)
+        val apart=size "x=1 end structure Q=struct val "
+        val defines=input ("defines.sml",CharVector.tabulate (apart,fn _ => #" ") ^ pair,"1")
+        val alias=input ("alias.sml","structure S=A\n","1")
+        val user=input ("user.sml","val y=S.P.x\n","1")
+        val front=input ("front.sml","val p=1\n","1")
+        val context=A.create (parent,{context="moved-onto"})
+        val ()=A.focus (context,SOME [])
+        val _=analyze (context,[front,defines,alias,user])
+        (* the first edit has the alias's unit loaded again *)
+        val inputs=[edited (front,"val p=1 val q=2\n"),edited (defines,pair),alias,edited (user,"val y=S.P.x+A.Q.x\n")]
+    in check ("S.P.x is not A.Q.x, which is where A.P.x was",sameUnits (analyze (context,inputs),freshly (parent,inputs)));
+       A.close context;C.close parent end
+  (* A structure beside another of the same definitions that a signature
+     constrains: from another unit too, what the first has is declared where
+     it is defined, and what the second has where the signature says it *)
+  fun declaredBeside () =
+    let val parent=compiler ()
+        val context=A.create (parent,{context="declared-beside"})
+        val text="structure Z=struct val x=1 end structure A:sig val x:int end=Z\n"
+        val snapshot=analyze (context,[input ("both.sml",text,"1"),input ("user.sml","val y=Z.x val z=A.x\n","1")])
+        val defined=size "structure Z=struct val "
+        val specified=size "structure Z=struct val x=1 end structure A:sig val "
+        fun found path=List.mapPartial (fn occurrence:A.occurrence =>
+          if #file occurrence="user.sml" andalso #name occurrence="x" andalso #path occurrence=[path]
+          then SOME (Option.map #start (#definition occurrence),Option.map #start (#declaration occurrence)) else NONE) (A.occurrences snapshot)
+    in check ("Z.x",found "Z"=[(SOME defined,SOME defined)]);check ("A.x",found "A"=[(SOME defined,SOME specified)]);
+       A.close context;C.close parent end
+  (* An alias in the unit of what it names, made of another structure there,
+     its unit's identity standing: a client of the one it was of keeps it *)
+  fun retargetedBeside () =
+    let val parent=compiler ()
+        val pair="structure Z=struct val x=1 end structure C=struct val x=2 end structure B="
+        val both=input ("both.sml",pair ^ "Z\n","1")
+        val passes=input ("passes.sml","structure S=Z\n","1")
+        val user=input ("user.sml","val y=Z.x val z=S.x val w=B.x\n","1")
+        fun run focus=
+          let val context=A.create (parent,{context="retargeted-beside"})
+              val ()=A.focus (context,focus)
+              val before'=analyze (context,[both,passes,user])
+              val inputs=[edited (both,pair ^ "C\n"),passes,user]
+              val after=analyze (context,inputs)
+              val back=analyze (context,[both,passes,user])
+              val how=case focus of NONE => "open" | SOME _ => "closed"
+          in check ("Z.x stays Z's (" ^ how ^ ")",sameUnits (after,freshly (parent,inputs)));
+             check ("and B.x goes back (" ^ how ^ ")",sameUnits (back,before'));A.close context end
+    in List.app run [NONE,SOME []];C.close parent end
   (* A comment is found from a closed unit's text as from an open one's,
      where the text is read by a fixity that another unit gives *)
   fun closedDocumentation () =
@@ -1087,8 +1139,10 @@ struct
              check ("the comment of a declaration",A.documentationAt (snapshot,{file="uses.sml",start=at,stop=at+6})=SOME "the answer");
              A.close context end
     in List.app run [NONE,SOME ["last.sml"]];C.close parent end
-  (* Two units edited together, of which one keeps its identity: each is
-     checked or reused, and counted once *)
+  (* Two units edited together, of which the first keeps its identity: it is
+     elaborated at its place, and the walk that the second asks for takes it
+     so. Each unit is checked or reused, and counted once: the third, an open
+     file's past an identity that moved, is elaborated too *)
   fun countedOnce () =
     let val parent=compiler ()
         val context=A.create (parent,{context="counted-once"})
@@ -1099,7 +1153,7 @@ struct
         val after=analyze (context,[edited (a,"(* said *)\nstructure A=struct val x=1 end\n"),edited (b,"structure B=struct val y=A.x val w=2 end\n"),c])
         val {checked,reused,...}=A.work after
     in check ("a walk was needed",#walked (A.route after));
-       check ("each unit is checked or reused",checked=2 andalso reused=1);A.close context;C.close parent end
+       check ("each unit is checked or reused",checked=3 andalso reused=0);A.close context;C.close parent end
   (* A constructor added to a datatype a signature in another unit
      specifies is no alias moved: a client of the structure that names no
      part of the datatype holds, and is not elaborated again (the corpora
@@ -1159,6 +1213,9 @@ structure CompilerAnalysisTestMain=Main (struct
      Test.it "rebinding-removed" CompilerAnalysisTests.rebindingRemoved,
      Test.it "alias-retargeted" CompilerAnalysisTests.realiased,
      Test.it "definition-moved-under-an-alias" CompilerAnalysisTests.movedUnderAnAlias,
+     Test.it "definition-moved-onto-another" CompilerAnalysisTests.movedOntoAnother,
+     Test.it "declared-beside-an-alias" CompilerAnalysisTests.declaredBeside,
+     Test.it "alias-retargeted-beside" CompilerAnalysisTests.retargetedBeside,
      Test.it "constructor-added-moves-no-alias" CompilerAnalysisTests.addedConstructor,
      Test.it "closed-documentation" CompilerAnalysisTests.closedDocumentation,
      Test.it "counted-once" CompilerAnalysisTests.countedOnce]
