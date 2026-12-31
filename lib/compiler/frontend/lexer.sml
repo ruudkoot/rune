@@ -598,7 +598,8 @@ struct
       fun add (s, sp) =
         if s = "" orelse not (Ident.isStartByte (String.sub (s, 0))) orelse StringMap.member (!firstAt, s) then ()
         else firstAt := StringMap.insert (!firstAt, s, sp)
-      fun unprimed s = Substring.string (Substring.dropl (fn c => c = #"'") (Substring.full s))
+      (* a type variable's name, without what comes before its first letter *)
+      fun unprimed s = Substring.string (Substring.dropl (fn c => c = #"'" orelse c = #"_") (Substring.full s))
       val () = Vector.app (fn (ID s, sp) => add (s, sp)
                             | (LONGID (path, s), sp) => (List.app (fn q => add (q, sp)) path; add (s, sp))
                             | (TYVAR s, sp) => add (unprimed s, sp)
