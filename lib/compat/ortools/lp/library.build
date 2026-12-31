@@ -1,0 +1,13 @@
+(* Google OR-Tools v10.0 Pillar 1 LP (Glop) and PDLP compatibility facade
+   (`lib/compat/ortools/lp`), strictly isolated from `lib/compat/pari*`,
+   `lib/compat/magma*`, `lib/compat/nag*`, and all other `compat/*` libraries
+   (docs/plans/math/or-tools/glop-pdlp.md, P1.M4). *)
+requires collections tensor sparse math/opt math/opt/io end
+exports (signature ORTOOLS_GLOP, structure OrToolsGlop,
+         signature ORTOOLS_PDLP, structure OrToolsPdlp)
+annotate "demand" in
+  ortools_glop_sig.sml
+  ortools_glop.sml
+  ortools_pdlp_sig.sml
+  ortools_pdlp.sml
+end

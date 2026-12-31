@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FD_DOMAIN`](../sig/FD_DOMAIN.md) |
 | Status | required |
-| Members | 43 |
+| Members | 49 |
 | Tests | not listed |
 | Source | [lib/fd/fd\_domain.sml](../../../../lib/fd/fd_domain.sml) |
 
@@ -29,17 +29,20 @@ What each means is on [`FD_DOMAIN`](../sig/FD_DOMAIN.md); the types are this str
 | val | [`addElement`](../sig/FD_DOMAIN.md#val-addelement) | `t * IntInf.int -> t` |
 | val | [`compareBound`](../sig/FD_DOMAIN.md#val-comparebound) | `bound * bound -> order` |
 | val | [`complement`](../sig/FD_DOMAIN.md#val-complement) | `t -> t` |
+| val | [`continuousMul`](../sig/FD_DOMAIN.md#val-continuousmul) | `t * IntInf.int -> t` |
 | val | [`delElement`](../sig/FD_DOMAIN.md#val-delelement) | `t * IntInf.int -> t` |
 | val | [`diff`](../sig/FD_DOMAIN.md#val-diff) | `t * t -> t` |
 | val | [`disjoint`](../sig/FD_DOMAIN.md#val-disjoint) | `t * t -> bool` |
 | val | [`divFloor`](../sig/FD_DOMAIN.md#val-divfloor) | `t * t -> t` |
 | val | [`empty`](../sig/FD_DOMAIN.md#val-empty) | `t` |
 | val | [`equal`](../sig/FD_DOMAIN.md#val-equal) | `t * t -> bool` |
+| val | [`fromFlatIntervals`](../sig/FD_DOMAIN.md#val-fromflatintervals) | `IntInf.int list -> t` |
 | val | [`fromIntervals`](../sig/FD_DOMAIN.md#val-fromintervals) | `(bound * bound) list -> t` |
 | val | [`fromList`](../sig/FD_DOMAIN.md#val-fromlist) | `IntInf.int list -> t` |
 | val | [`inter`](../sig/FD_DOMAIN.md#val-inter) | `t * t -> t` |
 | val | [`interval`](../sig/FD_DOMAIN.md#val-interval) | `bound * bound -> t` |
 | val | [`intervals`](../sig/FD_DOMAIN.md#val-intervals) | `t -> (bound * bound) list` |
+| val | [`inverseMul`](../sig/FD_DOMAIN.md#val-inversemul) | `t * IntInf.int -> t` |
 | val | [`isBounded`](../sig/FD_DOMAIN.md#val-isbounded) | `t -> bool` |
 | val | [`isEmpty`](../sig/FD_DOMAIN.md#val-isempty) | `t -> bool` |
 | val | [`isSingleton`](../sig/FD_DOMAIN.md#val-issingleton) | `t -> IntInf.int option` |
@@ -52,15 +55,18 @@ What each means is on [`FD_DOMAIN`](../sig/FD_DOMAIN.md); the types are this str
 | val | [`mul`](../sig/FD_DOMAIN.md#val-mul) | `t * t -> t` |
 | val | [`neg`](../sig/FD_DOMAIN.md#val-neg) | `t -> t` |
 | val | [`quotTrunc`](../sig/FD_DOMAIN.md#val-quottrunc) | `t * t -> t` |
+| val | [`relaxMaxIntervals`](../sig/FD_DOMAIN.md#val-relaxmaxintervals) | `int * t -> t` |
 | val | [`remTrunc`](../sig/FD_DOMAIN.md#val-remtrunc) | `t * t -> t` |
 | val | [`removeAbove`](../sig/FD_DOMAIN.md#val-removeabove) | `t * IntInf.int -> t` |
 | val | [`removeBelow`](../sig/FD_DOMAIN.md#val-removebelow) | `t * IntInf.int -> t` |
 | val | [`scale`](../sig/FD_DOMAIN.md#val-scale) | `IntInf.int * t -> t` |
 | val | [`shift`](../sig/FD_DOMAIN.md#val-shift) | `t * IntInf.int -> t` |
+| val | [`simplifyUsingDomain`](../sig/FD_DOMAIN.md#val-simplifyusingdomain) | `t * t -> t` |
 | val | [`singleton`](../sig/FD_DOMAIN.md#val-singleton) | `IntInf.int -> t` |
 | val | [`size`](../sig/FD_DOMAIN.md#val-size) | `t -> IntInf.int option` |
 | val | [`sub`](../sig/FD_DOMAIN.md#val-sub) | `t * t -> t` |
 | val | [`subset`](../sig/FD_DOMAIN.md#val-subset) | `t * t -> bool` |
+| val | [`toFlatIntervals`](../sig/FD_DOMAIN.md#val-toflatintervals) | `t -> IntInf.int list option` |
 | val | [`toList`](../sig/FD_DOMAIN.md#val-tolist) | `t -> IntInf.int list option` |
 | val | [`toString`](../sig/FD_DOMAIN.md#val-tostring) | `t -> string` |
 | val | [`union`](../sig/FD_DOMAIN.md#val-union) | `t * t -> t` |

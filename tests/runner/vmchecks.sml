@@ -49,7 +49,7 @@ struct
           binary "debug-inlined-file" "bad table of inlined functions" (prog ^ line ^ frame (bytes [0,1,1,1,0])),
           binary "debug-inlined-name" "bad table of inlined functions" (prog ^ line ^ frame (bytes [1,0,1,1,0])),
           binary "named-function" ("fatal error at pc " ^ Int.toString (size code) ^ " in queens")
-             (header ^ zero ^ zero ^ one ^ zero ^ one ^ BytecodeFixture.text "queens" ^ BytecodeFixture.u32 (size code) ^ code
+             (header ^ zero ^ zero ^ one ^ zero ^ one ^ BytecodeFixture.text "queens" ^ BytecodeFixture.u32 (size code + 1) ^ code ^ bytes [0]
                 ^ String.concat (List.tabulate (7,fn _ => zero))),
           ("resume","no image to resume from",["--resume","0"],NONE),
           ("resume-token","no image to resume from",["--resume","x"],NONE)]

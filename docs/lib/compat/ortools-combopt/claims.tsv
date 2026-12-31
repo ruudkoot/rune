@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+ORTOOLS_KNAPSACK	signature			required	declared	lib/compat/ortools/combopt/ortools_knapsack_sig.sml
+ORTOOLS_PACKING	signature			required	declared	lib/compat/ortools/combopt/ortools_packing_sig.sml
+ORTOOLS_QAP	signature			required	declared	lib/compat/ortools/combopt/ortools_qap_sig.sml
+ORTOOLS_SCHEDULING	signature			required	declared	lib/compat/ortools/combopt/ortools_scheduling_sig.sml
+ORTOOLS_SET_COVER	signature			required	declared	lib/compat/ortools/combopt/ortools_set_cover_sig.sml
+OrToolsKnapsack	structure	ORTOOLS_KNAPSACK		required	claimed	lib/compat/ortools/combopt/ortools_knapsack.sml
+OrToolsPacking	structure	ORTOOLS_PACKING		required	claimed	lib/compat/ortools/combopt/ortools_packing.sml
+OrToolsQap	structure	ORTOOLS_QAP		required	claimed	lib/compat/ortools/combopt/ortools_qap.sml
+OrToolsScheduling	structure	ORTOOLS_SCHEDULING		required	claimed	lib/compat/ortools/combopt/ortools_scheduling.sml
+OrToolsSetCover	structure	ORTOOLS_SET_COVER		required	claimed	lib/compat/ortools/combopt/ortools_set_cover.sml

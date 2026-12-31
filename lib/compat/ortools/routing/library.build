@@ -1,0 +1,10 @@
+(* Google OR-Tools v10.0 Pillar 5 vehicle routing compatibility facade
+   (`lib/compat/ortools/routing`), strictly isolated from `lib/compat/pari*`,
+   `lib/compat/magma*`, and `lib/compat/nag*`
+   (docs/plans/math/or-tools/routing.md). *)
+requires collections math/routing math/routing/io end
+exports (signature ORTOOLS_ROUTING, structure OrToolsRouting)
+annotate "demand" in
+  ortools_routing_sig.sml
+  ortools_routing.sml
+end

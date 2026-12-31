@@ -749,6 +749,18 @@ static inline size_t obj_payload_bytes(int kind, uint32_t len) {
 }
 static inline size_t obj_size_of(int kind, uint32_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes(kind, len)); }
 static inline size_t obj_size_of_long(int kind, uint64_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes_long(kind, len)); }
+/* whether an object of this kind may have this length: the fields that the
+   code of every engine reads without a look at the length are there. What
+   an image is asked of each of its objects (runtime/image.c); nothing makes
+   another. */
+static inline int kind_takes_length(int kind, uint32_t len) {
+    switch (kind) {
+    case K_REF: case K_EXNCON: case K_REAL: case K_BOX: return len == 1;
+    case K_EXN: return len == 2;
+    case K_CON: case K_CLOSURE: case K_THUNK: case K_IND: return len >= 1;
+    default: return 1;
+    }
+}
 /* what the heap gives an object of that payload: the header and the rounded
    payload, or SIZE_MAX where that does not fit a size_t (no object of an
    existing heap comes near: this is for a request) */

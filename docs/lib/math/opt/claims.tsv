@@ -4,6 +4,7 @@ OPT_CODEC	signature			required	declared	lib/math/opt/opt_codec_sig.sml
 OPT_DFO	signature			required	declared	lib/math/opt/opt_dfo_sig.sml
 OPT_ERROR	signature			required	declared	lib/math/opt/opt_error_sig.sml
 OPT_GLOBAL	signature			required	declared	lib/math/opt/opt_global_sig.sml
+OPT_IIS	signature			required	declared	lib/math/opt/opt_iis_sig.sml
 OPT_LIMITS	signature			required	declared	lib/math/opt/opt_limits_sig.sml
 OPT_LP	signature			required	declared	lib/math/opt/opt_lp_sig.sml
 OPT_MILP	signature			required	declared	lib/math/opt/opt_milp_sig.sml
@@ -12,16 +13,19 @@ OPT_MODEL	signature			required	declared	lib/math/opt/opt_model_sig.sml
 OPT_NLP	signature			required	declared	lib/math/opt/opt_nlp_sig.sml
 OPT_NLS	signature			required	declared	lib/math/opt/opt_nls_sig.sml
 OPT_OR	signature			required	declared	lib/math/opt/opt_or_sig.sml
+OPT_PDLP	signature			required	declared	lib/math/opt/opt_pdlp_sig.sml
 OPT_PRETTY	signature			required	declared	lib/math/opt/opt_pretty_sig.sml
 OPT_QP	signature			required	declared	lib/math/opt/opt_qp_sig.sml
 OPT_REPL	signature			required	declared	lib/math/opt/opt_repl_sig.sml
 OPT_SDP	signature			required	declared	lib/math/opt/opt_sdp_sig.sml
 OPT_SOCP	signature			required	declared	lib/math/opt/opt_socp_sig.sml
+PIECEWISE_LINEAR	signature			required	declared	lib/math/opt/piecewise_linear_sig.sml
 OptAutograd	structure	OPT_AUTOGRAD		required	claimed	lib/math/opt/opt_autograd.sml
 OptCodec	structure	OPT_CODEC		required	claimed	lib/math/opt/opt_codec.sml
 OptDfo	structure	OPT_DFO		required	claimed	lib/math/opt/opt_dfo.sml
 OptError	structure	OPT_ERROR		required	claimed	lib/math/opt/opt_error.sml
 OptGlobal	structure	OPT_GLOBAL		required	claimed	lib/math/opt/opt_global.sml
+OptIis	structure	OPT_IIS		required	claimed	lib/math/opt/opt_iis.sml
 OptLimits	structure	OPT_LIMITS		required	claimed	lib/math/opt/opt_limits.sml
 OptLp	structure	OPT_LP		required	claimed	lib/math/opt/opt_lp.sml
 OptMilp	structure	OPT_MILP		required	claimed	lib/math/opt/opt_milp.sml
@@ -30,8 +34,10 @@ OptModel	structure	OPT_MODEL		required	claimed	lib/math/opt/opt_model.sml
 OptNlp	structure	OPT_NLP		required	claimed	lib/math/opt/opt_nlp.sml
 OptNls	structure	OPT_NLS		required	claimed	lib/math/opt/opt_nls.sml
 OptOr	structure	OPT_OR		required	claimed	lib/math/opt/opt_or.sml
+OptPdlp	structure	OPT_PDLP		required	claimed	lib/math/opt/opt_pdlp.sml
 OptPretty	structure	OPT_PRETTY		required	claimed	lib/math/opt/opt_pretty.sml
 OptQp	structure	OPT_QP		required	claimed	lib/math/opt/opt_qp.sml
 OptRepl	structure	OPT_REPL		required	claimed	lib/math/opt/opt_repl.sml
 OptSdp	structure	OPT_SDP		required	claimed	lib/math/opt/opt_sdp.sml
 OptSocp	structure	OPT_SOCP		required	claimed	lib/math/opt/opt_socp.sml
+PiecewiseLinear	structure	PIECEWISE_LINEAR		required	claimed	lib/math/opt/piecewise_linear.sml

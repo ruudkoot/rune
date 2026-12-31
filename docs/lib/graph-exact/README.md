@@ -15,7 +15,7 @@ have zero dependency on `lib/simplex` or `lib/fd`.
 
 | Signature |  |
 | --- | --- |
-| [`GRAPH_EXACT`](sig/GRAPH_EXACT.md) | Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for maximum clique, chromatic coloring, traveling salesman, and minimum FAS. |
+| [`GRAPH_EXACT`](sig/GRAPH_EXACT.md) | Budget-guarded exact and metric-approximation combinatorial graph solvers. |
 
 ---
 

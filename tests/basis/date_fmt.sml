@@ -235,7 +235,7 @@ struct
   val () = eqFO ("Date.fromString/dashes", NONE, fn () => fromString "Wed Mar 08 19-06-45 1995")
   val () = eqFO ("Date.fromString/numeric-date", NONE, fn () => fromString "1995-03-08 19:06:45")
   (* "The format of the string must be precisely as produced by toString" *)
-  val () = eqB ("Date.fromString/not-as-toString-writes-it", true,
+  val () = eqB ("Date.scan/not-as-toString-writes-it", true,
                 fn () => List.all (fn s => not (Option.isSome (Date.fromString s)))
                            ["WedMar0819:06:451995", "Wed Mar0819:06:45 1995", "Wed  Mar 08 19:06:45 1995", "Wed\nMar\t08 19:06:45 1995",
                             "Wed Mar 8 19:06:45 1995", "Wed Mar  8 19:06:45 1995", "Wed Mar 08 9:06:45 1995", "Wed Mar 08 19:6:45 1995",

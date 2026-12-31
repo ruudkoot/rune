@@ -3740,6 +3740,19 @@ and the log of the collections (`surroundings`); a stack of so many bytes, whose
 end the program catches (`limit`); the debugger's hook (`hook`); foreign memory of more bytes than the heap has
 room for (`foreign`); and the census VM (`census`).
 
+They hold, too, what the VM refuses of a file that no compiler makes
+([bytecode.md](bytecode.md), *What is checked*), which
+`tests/runner/vmcrafted.sml` writes: bytecode of both instruction sets, each
+file wrong in one thing and refused with the message that names it
+(`bytecode`; `low-level/basic/vm-refusals` has what is read before the
+code), and images whose objects, pointers, frames or length are changed
+(`images`). Of the level campaign are the same images on a machine of 32 bits
+and on a big-endian one (`images-32`, `images-ppc64`); a thousand images with four bytes
+changed at places that a fixed sequence gives, each refused or carried on to
+an end that a program has, under the address sanitizer (`mutants-asan`); the tables
+of native code (`native-tables`); and a unit without its representations
+(`unit`).
+
 ### Operations that wait
 
 `io/*` (`tests/runner/iotests.sml`) runs the C tests of
@@ -4105,7 +4118,9 @@ is the harness of GenMC, the scenarios it names, on the edited file) and runs th
 compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
-without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+without the edit, in the same runs or in the first five. A mutant that is
+seen where the processors fall one way has 25 runs or more, since how often
+that is differs from machine to machine. By hand it is `bin/rune-test concurrency-mutant ID`.
 
 A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an

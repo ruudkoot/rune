@@ -436,7 +436,7 @@ function 0 <toplevel> (locals 6)
     PRIM 84 1 2
   ; 0:13:61 inlined 1
     CLOSURE 2 1 1 1
-    PRIM 433 0 2
+    PRIM 434 0 2
     SETGLOBAL 1 0
   ; 0:19:15
     GLOBAL 0 1

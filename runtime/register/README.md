@@ -191,6 +191,11 @@ a primitive, the value a call returns and the exception a raise leaves
 for `CATCH`: the checker works out how deep that goes for each function
 (`maxstack`: the arity of its widest `PRIM` or `PRIMPUSH`, or 1), a call
 makes room for `nlocals + maxstack` (`ROOM`), and a push does not check.
+It holds each function to that shape too (docs/bytecode.md, *What is
+checked*): a `RESULT` where a call or a `PRIMPUSH` leaves a value and nowhere
+else, a `CATCH` where a handler begins and nowhere else, and as many handlers
+installed on every way to an instruction, none where the function is left
+(`handlers_walk`, a walk for the functions that install one alone).
 `make_room` does the same for the frames of an image or of `vm_start`.
 
 **The stack's clean part** (docs/plans/performance.md, M6; `VM.stack_clean`):
@@ -641,7 +646,11 @@ in the same frame, with every value in its slot.
   where it may leave (a raise: M6 of docs/plans/performance.md, counting
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
-  code takes the count back from the VM --
+  code takes the count back from the VM. At tier 2 a run that ends in a
+  branch leaves its count to the two places the branch leads to, where
+  nothing else leads to either: each adds it with its own run's, one
+  addition for two (`leaves_count`), and a sync before the branch gives
+  the VM the count and what is owed --
   the slow paths that something jumps to, and the code copied into the
   region, 64 MB of memory for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
@@ -1138,7 +1147,9 @@ which of them live in a machine register:
   loaded again at the call's *landing*. An argument that dies at the
   call goes from its home into the callee's register and is not written
   back (where its home is raw, its slot is given its word first,
-  `ms_need_word`). In a function with a handler every home live at the
+  `ms_need_word`), nor is one that an earlier call's landing loaded from
+  its slot and nothing has defined since, whose word is there still
+  (`Masm.slots`). In a function with a handler every home live at the
   call is written back, what a handler needs being live at every call
   in its scope, and so at a call through a closure under
   `--jit-profile`, whose helper loads them again (`ms_writeback_call`,
@@ -1147,7 +1158,9 @@ which of them live in a machine register:
 * **Landings.** Wherever code is entered from outside -- the entry,
   the instruction after a call, a handler, the loop heads and run starts
   the interpreter enters mid-way (`jit_osr`) -- a landing loads the homes
-  live there and goes on to the instruction's label (`jit_landing`);
+  live there and goes on to the instruction's label (`jit_landing`); a
+  place that one branch before it alone leads to has none, and the
+  interpreter that is there goes on to the next that has one;
   the entry's landing loads the parameters' homes, and a call to the
   function itself jumps to it. Jumps within the function go to the
   labels, since the homes are the function's throughout. The OSR table
@@ -1192,9 +1205,12 @@ under it, which the command line says before any code is made; and
 `and` with one less than it, which is the floor's remainder of a
 negative dividend too, where an `idiv` takes tens of cycles; no negative
 divisor passes the test, a payload being 63 bits (`Int64.int`'s keeps
-the division). The loader's lint holds a program to its section; a
-program that lies to it runs wrongly at tier 2 where the interpreter
-and tier 1 would have stopped it. **A function's code fills none of its
+the division). The loader's lint holds a program to its section as far as
+the code says what a register holds; a
+program that lies to it otherwise runs wrongly at tier 2 where the interpreter
+and tier 1 would have stopped it (docs/bytecode.md, *What is trusted*). A unit
+linked to a program that has the section has it too, or is refused
+(`jit->all_meta`, below, is true of every program or of none of it). **A function's code fills none of its
 registers with unit** (M6 of docs/plans/performance.md; M10 to M5 of
 it, the code filled from its arity up): its caller made its frame in the
 stack's clean part, whose slots are unit or values written since the
@@ -1336,6 +1352,9 @@ its helpers and its real constants filled, every function it has given
 its code as a code object of tier 3, which the interpreter and tier 2
 enter as they enter tier 2's. A function the back end refused stays with
 the JIT. The loader refuses an image made for another build of the VM
+whose tables the file or the program does not bear out (`nat_load`,
+`runtime/register/jit/aot.c`: every offset, length, function, register and
+slot; not the instructions), one made for another build of the VM
 (the key of `runtime/register/jit/native_layout.h`, which the back end's
 `NativeLayout` repeats) or for another machine or system (its flags 4 and
 2), or of another program (the `.rbc`'s bytes, hashed), and `--native` with `--jit=off` or `--jit-stress` (native code

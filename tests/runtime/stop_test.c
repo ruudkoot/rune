@@ -2,8 +2,9 @@
    rules, each held by the schedule that a model found where the rule is left
    out (tests/concurrency/models/Stop.tla, the seeds check_then_set,
    safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
-   world_go says of who calls it, and that an interrupt of the user's which
-   two find is raised once; then threads that stop one another as
+   world_go says of who calls it, that an interrupt of the user's which
+   two find is raised once, and that the stops of --gc-stress let the others
+   run between them; then threads that stop one another as
    fast as they can; and what a worker is that has loaded a unit, or forked,
    or that finds the program ended, or ends it because C has no memory.
 
@@ -80,6 +81,9 @@ void world_at(VM *vm, int place) {
         break;
     case 6:   /* B has let the world go, and is held until A's stop waits for it */
         if (vm == B && place == AT_WENT) UNTIL(now.came[0][AT_WAITS]);
+        break;
+    case 9:   /* A has heard that a stop is over, and is held until B stops the world again, or waits for A to be inside */
+        if (vm == A && place == AT_AGAIN && now.came[0][place] == 1) UNTIL(now.stopped == B || now.came[1][AT_SEES]);
         break;
     case ENDED:   /* A has found that the program ended, and is held until B's next stop waits for it */
         if (vm == A && place == AT_RETIRES) UNTIL(now.turned && now.came[1][AT_WAITS]);
@@ -238,9 +242,32 @@ static void raised_b(void) {
     NOTE((now.given = 1, now.over = 1));
 }
 
+/* 9. Under --gc-stress B stops the world again as A is on its way from the end
+   of the last stop: A comes inside first, and may run. */
+static void seen_a(void) {
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    runs(A);
+    NOTE(now.ran = 1);
+    polls(A);
+}
+static void seen_b(void) {
+    B->gc_stress = 1u << 30;   /* (no collection of its own comes by then) */
+    stop_until_asleep(B, 1);
+    UNTIL(now.came[0][AT_AGAIN]);
+    if (!world_stop(B)) fail("nobody else stops the world, and it was stopped by another");
+    NOTE((now.stopped = B, now.turned = now.came[0][AT_INSIDE] >= 2));   /* (it was there once before it slept) */
+    if (!now.turned) fail("a stop of --gc-stress comes before who waited for the end of the last could run");
+    UNTIL(now.ran || now.came[0][AT_SLEEPS] >= 2);
+    NOTE(now.stopped = NULL);
+    world_go(B);
+    B->gc_stress = 0;
+    NOTE(now.over = 1);
+}
+
 static void (*const schedules[][2])(void) = {
     {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}, {other_a, other_b},
-    {raised_a, raised_b}};
+    {raised_a, raised_b}, {seen_a, seen_b}};
 
 static void part(SysThread *self, void *arg) { (void)self; (*(void (*const *)(void))arg)(); }
 static void both(int k) {
@@ -505,11 +532,11 @@ int main(void) {
         SysThread *t[WORKERS];
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(hammer, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
-        /* (seven schedules, three of them of two stops) */
+        /* (eight schedules, four of them of two stops) */
         if (under_stop != won) fail("a stop was counted twice, or two were at once");
         uint64_t stops = 0;
         FOR_WORKERS(vm, k) stops += k->own->stops;
-        if (stops != won + 10) fail("the workers' counts of their stops are others");
+        if (stops != won + 12) fail("the workers' counts of their stops are others");
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);

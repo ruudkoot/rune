@@ -1,0 +1,972 @@
+{
+ "signatures": {
+  "ROUTING_CHECKER": {
+   "doc": "Independent verifier for vehicle routing solutions against `RoutingModel.t`.\n\nChecks route structure, vehicle compatibility, disjunction cardinalities and\npenalties, pickup-and-delivery pairing and LIFO/FIFO ordering, cumulative\ndimension feasibility, driver breaks, and exact total objective cost.\n\n**Equivalents** Google OR-Tools `ortools/routing` solution feasibility verification.\n\n**See also** `ROUTING_MODEL`, `ROUTING_SOLVER`\n\n",
+   "page": "sig/ROUTING_CHECKER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cost_breakdown",
+     "spec": "type cost_breakdown = {\n  arcCost : IntInf.int,\n  fixedCost : IntInf.int,\n  disjunctionPenalty : IntInf.int,\n  spanCost : IntInf.int,\n  globalSpanCost : IntInf.int,\n  softBoundCost : IntInf.int,\n  piecewiseCost : IntInf.int,\n  totalCost : IntInf.int\n}",
+     "doc": "Exact `IntInf.int` breakdown of all objective cost components.\n\n",
+     "page": "sig/ROUTING_CHECKER.md#type-cost_breakdown"
+    },
+    {
+     "kind": "type",
+     "name": "dim_schedule",
+     "spec": "type dim_schedule = {\n  dimension : string,\n  cumuls : IntInf.int vector vector,\n  breakStarts : IntInf.int list vector\n}",
+     "doc": "Per-vehicle cumulative arrival schedule and break start times for one dimension.\n\n",
+     "page": "sig/ROUTING_CHECKER.md#type-dim_schedule"
+    },
+    {
+     "kind": "type",
+     "name": "report",
+     "spec": "type report = {\n  feasible : bool,\n  violations : string list,\n  costs : cost_breakdown option,\n  schedules : dim_schedule list\n}",
+     "doc": "Structured verification outcome returned by `verify` and `verifyWithSchedules`.\n\n",
+     "page": "sig/ROUTING_CHECKER.md#type-report"
+    },
+    {
+     "kind": "val",
+     "name": "verify",
+     "spec": "val verify : RoutingModel.t * int list vector -> report",
+     "doc": "`verify (model, routes)` independently verifies `routes` against `model` and computes exact costs.\n\n",
+     "page": "sig/ROUTING_CHECKER.md#val-verify"
+    },
+    {
+     "kind": "val",
+     "name": "verifyWithSchedules",
+     "spec": "val verifyWithSchedules : RoutingModel.t * int list vector * dim_schedule list -> report",
+     "doc": "`verifyWithSchedules (model, routes, schedules)` independently verifies `routes` and explicit `schedules`.\n\n",
+     "page": "sig/ROUTING_CHECKER.md#val-verifywithschedules"
+    }
+   ]
+  },
+  "ROUTING_CODEC": {
+   "doc": "Pure zero-I/O string parsers and formatters for standard vehicle routing\nbenchmark formats and canonical route solutions.\n\nSupports TSPLIB (`EUC_2D`, `CEIL_2D`, `GEO`, `ATT`, `EXPLICIT`), CVRPLIB,\nSolomon VRPTW, Li-Lim PDPTW, TSPTW, PDTSP, and CARP, enforcing `RoutingLimits`\nbefore allocating matrices or index managers.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/parsers/*` (`tsplib`,\n`cvrptw_lib`, `solomon`, `lilim`, `tsptw`, `pdtsp`, `carp`,\n`solution_serializer`).\n\n**See also** `ROUTING_MODEL`, `ROUTING_SOLVER`, `ROUTING_LIMITS`\n\n",
+   "page": "sig/ROUTING_CODEC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "parsed_solution",
+     "spec": "type parsed_solution = {\n  routes : int list vector,\n  reportedCost : IntInf.int option\n}",
+     "doc": "Parsed route assignment and optional reported objective from `parseSolution`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#type-parsed_solution"
+    },
+    {
+     "kind": "val",
+     "name": "parseTsplib",
+     "spec": "val parseTsplib : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parseTsplib lim text` parses a TSPLIB TSP instance (`EUC_2D`, `CEIL_2D`, `GEO`, `ATT`, `EXPLICIT`).\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsetsplib"
+    },
+    {
+     "kind": "val",
+     "name": "parseCvrplib",
+     "spec": "val parseCvrplib : RoutingLimits.t -> int option -> string -> RoutingModel.t",
+     "doc": "`parseCvrplib lim vehiclesOpt text` parses a CVRPLIB capacitated VRP instance into a `RoutingModel.t`.\n\nWhen `vehiclesOpt` is `NONE`, extracts vehicle count from `-k<V>` in `NAME` or total demand/capacity.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsecvrplib"
+    },
+    {
+     "kind": "val",
+     "name": "parseSolomon",
+     "spec": "val parseSolomon : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parseSolomon lim text` parses a Solomon VRPTW benchmark instance into a `RoutingModel.t`.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsesolomon"
+    },
+    {
+     "kind": "val",
+     "name": "parseLiLim",
+     "spec": "val parseLiLim : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parseLiLim lim text` parses a Li-Lim PDPTW benchmark instance into a `RoutingModel.t`.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parselilim"
+    },
+    {
+     "kind": "val",
+     "name": "parseTsptw",
+     "spec": "val parseTsptw : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parseTsptw lim text` parses a TSPTW instance (explicit distance matrix or coordinates with time windows).\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsetsptw"
+    },
+    {
+     "kind": "val",
+     "name": "parsePdtsp",
+     "spec": "val parsePdtsp : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parsePdtsp lim text` parses a single-vehicle PDTSP pickup-and-delivery instance.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsepdtsp"
+    },
+    {
+     "kind": "val",
+     "name": "parseCarp",
+     "spec": "val parseCarp : RoutingLimits.t -> string -> RoutingModel.t",
+     "doc": "`parseCarp lim text` parses a Capacitated Arc Routing Problem (CARP) instance.\n\n**Raises** `RoutingError.Error` with `CodecError` or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsecarp"
+    },
+    {
+     "kind": "val",
+     "name": "formatSolution",
+     "spec": "val formatSolution : RoutingModel.t * RoutingSolver.solution -> string",
+     "doc": "`formatSolution (model, sol)` formats `sol` in canonical `Route #k: ... / Cost ...` text format.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-formatsolution"
+    },
+    {
+     "kind": "val",
+     "name": "parseSolution",
+     "spec": "val parseSolution : RoutingLimits.t -> RoutingIndex.t -> string -> parsed_solution",
+     "doc": "`parseSolution lim idx text` parses a canonical `Route #k: ... / Cost ...` string into visit index routes.\n\n**Raises** `RoutingError.Error` with `CodecError`, `InvalidNode`, or `LimitExceeded`.\n\n",
+     "page": "sig/ROUTING_CODEC.md#val-parsesolution"
+    }
+   ]
+  },
+  "ROUTING_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception for routing modules.\n\nShared across `lib/math/routing`, `lib/math/routing/io`, and\n`lib/compat/ortools/routing`.\n\n**Equivalents** Google OR-Tools `ortools/routing` validation errors; `OptError`.\n\n",
+   "page": "sig/ROUTING_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidModel\n  | InvalidNode\n  | InvalidVehicle\n  | InvalidDimension\n  | InvalidRoute\n  | CodecError\n  | LimitExceeded",
+     "doc": "Diagnostic error classification for vehicle routing operations.\n\n",
+     "page": "sig/ROUTING_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  code : error_code,\n  message : string\n}",
+     "doc": "Structured diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/ROUTING_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on routing validation, codec, and limit failures.\n\n",
+     "page": "sig/ROUTING_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical ASCII name of `code`.\n\n",
+     "page": "sig/ROUTING_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/ROUTING_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/ROUTING_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "ROUTING_INDEX": {
+   "doc": "Multi-depot mapping between user routing nodes and internal variable indices.\n\nMirrors Google OR-Tools `RoutingIndexManager`, assigning each vehicle its own\nstart and end variable index while mapping every non-depot node to a unique\ninternal index.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/index_manager.h`\n(`RoutingIndexManager`).\n\n**See also** `ROUTING_ERROR`, `ROUTING_LIMITS`, `ROUTING_MODEL`\n\n",
+   "page": "sig/ROUTING_INDEX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable node-to-index manager for a single- or multi-depot fleet.\n\n",
+     "page": "sig/ROUTING_INDEX.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {numNodes : int, numVehicles : int, depot : int} -> t",
+     "doc": "`create {numNodes, numVehicles, depot}` builds a single-depot index manager.\n\n**Raises** `RoutingError.Error` on invalid counts, out-of-range `depot`, or exceeded default limits.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithDepots",
+     "spec": "val createWithDepots : {\n  numNodes : int,\n  numVehicles : int,\n  starts : int vector,\n  ends : int vector\n} -> t",
+     "doc": "`createWithDepots {numNodes, numVehicles, starts, ends}` builds a multi-depot index manager.\n\n**Raises** `RoutingError.Error` on invalid counts, mismatched vector lengths, or out-of-range depots.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-createwithdepots"
+    },
+    {
+     "kind": "val",
+     "name": "createWithLimits",
+     "spec": "val createWithLimits : RoutingLimits.t -> {\n  numNodes : int,\n  numVehicles : int,\n  starts : int vector,\n  ends : int vector\n} -> t",
+     "doc": "`createWithLimits lim spec` builds a multi-depot index manager enforcing `lim`.\n\n**Raises** `RoutingError.Error` on invalid limits, invalid counts, or out-of-range depots.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-createwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "numNodes",
+     "spec": "val numNodes : t -> int",
+     "doc": "`numNodes mgr` returns the total number of user nodes (`0 .. numNodes mgr - 1`).\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-numnodes"
+    },
+    {
+     "kind": "val",
+     "name": "numVehicles",
+     "spec": "val numVehicles : t -> int",
+     "doc": "`numVehicles mgr` returns the number of vehicles (`0 .. numVehicles mgr - 1`).\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-numvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "numIndices",
+     "spec": "val numIndices : t -> int",
+     "doc": "`numIndices mgr` returns the total number of internal variable indices.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-numindices"
+    },
+    {
+     "kind": "val",
+     "name": "nodeToIndex",
+     "spec": "val nodeToIndex : t * int -> int option",
+     "doc": "`nodeToIndex (mgr, node)` returns the internal index for `node`, or `NONE` if `node` is an end-only depot.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `node` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-nodetoindex"
+    },
+    {
+     "kind": "val",
+     "name": "indexToNode",
+     "spec": "val indexToNode : t * int -> int",
+     "doc": "`indexToNode (mgr, idx)` returns the user node identifier corresponding to internal index `idx`.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-indextonode"
+    },
+    {
+     "kind": "val",
+     "name": "startOfVehicle",
+     "spec": "val startOfVehicle : t * int -> int",
+     "doc": "`startOfVehicle (mgr, v)` returns the unique start variable index for vehicle `v`.\n\n**Raises** `RoutingError.Error` with `InvalidVehicle` if `v` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-startofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "endOfVehicle",
+     "spec": "val endOfVehicle : t * int -> int",
+     "doc": "`endOfVehicle (mgr, v)` returns the unique end variable index for vehicle `v`.\n\n**Raises** `RoutingError.Error` with `InvalidVehicle` if `v` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-endofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "isStart",
+     "spec": "val isStart : t * int -> bool",
+     "doc": "`isStart (mgr, idx)` returns `true` iff `idx` is a vehicle start index.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-isstart"
+    },
+    {
+     "kind": "val",
+     "name": "isEnd",
+     "spec": "val isEnd : t * int -> bool",
+     "doc": "`isEnd (mgr, idx)` returns `true` iff `idx` is a vehicle end index.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-isend"
+    },
+    {
+     "kind": "val",
+     "name": "isVisit",
+     "spec": "val isVisit : t * int -> bool",
+     "doc": "`isVisit (mgr, idx)` returns `true` iff `idx` is a regular visit index (neither start nor end).\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-isvisit"
+    },
+    {
+     "kind": "val",
+     "name": "visitIndices",
+     "spec": "val visitIndices : t -> int vector",
+     "doc": "`visitIndices mgr` returns all non-start, non-end visit indices in ascending order.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-visitindices"
+    },
+    {
+     "kind": "val",
+     "name": "startVehicle",
+     "spec": "val startVehicle : t * int -> int option",
+     "doc": "`startVehicle (mgr, idx)` returns `SOME v` if `idx` is the start index of vehicle `v`, else `NONE`.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-startvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "endVehicle",
+     "spec": "val endVehicle : t * int -> int option",
+     "doc": "`endVehicle (mgr, idx)` returns `SOME v` if `idx` is the end index of vehicle `v`, else `NONE`.\n\n**Raises** `RoutingError.Error` with `InvalidNode` if `idx` is out of range.\n\n",
+     "page": "sig/ROUTING_INDEX.md#val-endvehicle"
+    }
+   ]
+  },
+  "ROUTING_LIMITS": {
+   "doc": "Pre-allocation and solver resource limits for vehicle routing workloads.\n\nGuards model builders, parsers, local search loops, and ILS iterations\nagainst oversized inputs and runaway memory or compute usage.\n\n**Equivalents** `OptLimits`; `GraphLimits`.\n\n**See also** `ROUTING_ERROR`\n\n",
+   "page": "sig/ROUTING_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxNodes : int,\n  maxVehicles : int,\n  maxDimensions : int,\n  maxDisjunctions : int,\n  maxLsSteps : int,\n  maxSolutions : int,\n  maxIlsIters : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Resource bounds enforced by routing models, codecs, and solvers.\n\n",
+     "page": "sig/ROUTING_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation resource bounds for general routing instances.\n\n",
+     "page": "sig/ROUTING_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/ROUTING_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale routing workloads.\n\n",
+     "page": "sig/ROUTING_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every numeric cap in `lim` is strictly positive.\n\n**Raises** `RoutingError.Error` with `LimitExceeded` if any cap is non-positive.\n\n",
+     "page": "sig/ROUTING_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "ROUTING_MODEL": {
+   "doc": "Immutable exact-`IntInf.int` vehicle routing model builder and inspector.\n\nSupports per-vehicle arc cost evaluators, fixed vehicle costs, cumulative\ndimensions (capacity, time windows, slack, soft linear and piecewise-linear\npenalties, span and global-span costs, driver breaks), pickup-and-delivery\npairs (no-order, LIFO, FIFO), disjunctions with drop penalties, and\nallowed-vehicle masks with zero exposed mutable state.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/routing.h`\n(`RoutingModel`, `RoutingDimension`).\n\n**See also** `ROUTING_INDEX`, `ROUTING_CHECKER`, `ROUTING_SOLVER`\n\n",
+   "page": "sig/ROUTING_MODEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable vehicle routing model handle (zero mutable references).\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "pd_policy",
+     "spec": "datatype pd_policy =\n    PdNoOrder\n  | PdLifo\n  | PdFifo",
+     "doc": "Precedence ordering discipline for active pickup-and-delivery pairs.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-pd_policy"
+    },
+    {
+     "kind": "type",
+     "name": "break_interval",
+     "spec": "type break_interval = {\n  name : string,\n  startMin : IntInf.int,\n  startMax : IntInf.int,\n  duration : IntInf.int,\n  isOptional : bool\n}",
+     "doc": "Driver break time window and duration on a cumulative dimension.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-break_interval"
+    },
+    {
+     "kind": "type",
+     "name": "pickup_delivery",
+     "spec": "type pickup_delivery = {\n  pickup : int,\n  delivery : int,\n  policy : pd_policy\n}",
+     "doc": "Pickup-and-delivery request linking two distinct visit indices.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-pickup_delivery"
+    },
+    {
+     "kind": "type",
+     "name": "disjunction",
+     "spec": "type disjunction = {\n  indices : int list,\n  penalty : IntInf.int option,\n  maxCardinality : int\n}",
+     "doc": "Optional-visit or mutually exclusive visit disjunction constraint.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-disjunction"
+    },
+    {
+     "kind": "type",
+     "name": "dimension_view",
+     "spec": "type dimension_view = {\n  name : string,\n  transits : (int * int -> IntInf.int) vector,\n  vehicleCapacities : IntInf.int vector,\n  slackMax : IntInf.int,\n  fixStartCumulToZero : bool,\n  cumulWindows : (IntInf.int * IntInf.int) vector,\n  slackWindows : (IntInf.int * IntInf.int) vector,\n  softLowerBounds : (IntInf.int * IntInf.int) option vector,\n  softUpperBounds : (IntInf.int * IntInf.int) option vector,\n  piecewiseCosts : PiecewiseLinear.t option vector,\n  spanUpperBounds : IntInf.int option vector,\n  spanCostCoeffs : IntInf.int vector,\n  globalSpanCostCoeff : IntInf.int,\n  breaks : break_interval list vector\n}",
+     "doc": "Read-only snapshot of one cumulative routing dimension.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-dimension_view"
+    },
+    {
+     "kind": "type",
+     "name": "model_view",
+     "spec": "type model_view = {\n  name : string,\n  index : RoutingIndex.t,\n  limits : RoutingLimits.t,\n  arcEvaluators : (int * int -> IntInf.int) vector,\n  firstSolutionEvaluator : (int * int -> IntInf.int) option,\n  coordinates : (real * real) vector option,\n  vehicleFixedCosts : IntInf.int vector,\n  dimensions : dimension_view vector,\n  pickupDeliveries : pickup_delivery vector,\n  vehiclePdPolicies : pd_policy vector,\n  disjunctions : disjunction vector,\n  allowedVehicles : int list option vector\n}",
+     "doc": "Read-only structural snapshot of an entire `RoutingModel.t`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-model_view"
+    },
+    {
+     "kind": "type",
+     "name": "summary",
+     "spec": "type summary = {\n  name : string,\n  numNodes : int,\n  numVehicles : int,\n  numIndices : int,\n  numVisits : int,\n  numDimensions : int,\n  numPickupDeliveries : int,\n  numDisjunctions : int,\n  hasBreaks : bool\n}",
+     "doc": "Compact structural counts summarizing a `RoutingModel.t`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#type-summary"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : RoutingIndex.t -> t",
+     "doc": "`empty idx` constructs an empty routing model over `idx` with `RoutingLimits.default`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "emptyWithLimits",
+     "spec": "val emptyWithLimits : RoutingLimits.t -> RoutingIndex.t -> t",
+     "doc": "`emptyWithLimits lim idx` constructs an empty routing model over `idx` enforcing `lim`.\n\n**Raises** `RoutingError.Error` with `LimitExceeded` if `lim` is invalid or `idx` exceeds `lim`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-emptywithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * t -> t",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name set to `name`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : RoutingLimits.t * t -> t",
+     "doc": "`withLimits (lim, m)` validates `lim` and returns a copy of `m` enforcing `lim`.\n\n**Raises** `RoutingError.Error` with `LimitExceeded` if `lim` is invalid or `m` exceeds `lim`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "setArcCostEvaluatorOfAllVehicles",
+     "spec": "val setArcCostEvaluatorOfAllVehicles : (int * int -> IntInf.int) -> t -> t",
+     "doc": "`setArcCostEvaluatorOfAllVehicles f m` sets arc cost callback `f` for every vehicle in `m`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setarccostevaluatorofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setArcCostEvaluatorOfVehicle",
+     "spec": "val setArcCostEvaluatorOfVehicle : int * (int * int -> IntInf.int) -> t -> t",
+     "doc": "`setArcCostEvaluatorOfVehicle (v, f) m` sets arc cost callback `f` for vehicle `v` in `m`.\n\n**Raises** `RoutingError.Error` with `InvalidVehicle` if `v` is out of range.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setarccostevaluatorofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setFirstSolutionEvaluator",
+     "spec": "val setFirstSolutionEvaluator : (int * int -> IntInf.int) -> t -> t",
+     "doc": "`setFirstSolutionEvaluator f m` registers `f` for the `EvaluatorStrategy` first-solution heuristic.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setfirstsolutionevaluator"
+    },
+    {
+     "kind": "val",
+     "name": "setCoordinates",
+     "spec": "val setCoordinates : (real * real) vector -> t -> t",
+     "doc": "`setCoordinates coords m` attaches 2D coordinates indexed by user node (`0 .. numNodes - 1`).\n\n**Raises** `RoutingError.Error` with `InvalidModel` if length differs from `numNodes` or any coordinate is non-finite.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setcoordinates"
+    },
+    {
+     "kind": "val",
+     "name": "setVehicleFixedCost",
+     "spec": "val setVehicleFixedCost : int * IntInf.int -> t -> t",
+     "doc": "`setVehicleFixedCost (v, cost) m` sets the fixed activation cost of vehicle `v` in `m`.\n\n**Raises** `RoutingError.Error` with `InvalidVehicle` if `v` is out of range.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setvehiclefixedcost"
+    },
+    {
+     "kind": "val",
+     "name": "setFixedCostOfAllVehicles",
+     "spec": "val setFixedCostOfAllVehicles : IntInf.int -> t -> t",
+     "doc": "`setFixedCostOfAllVehicles cost m` sets the fixed activation cost of every vehicle in `m`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setfixedcostofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "addDimension",
+     "spec": "val addDimension : {\n  name : string,\n  transit : int * int -> IntInf.int,\n  slackMax : IntInf.int,\n  capacity : IntInf.int,\n  fixStartCumulToZero : bool\n} -> t -> t",
+     "doc": "`addDimension spec m` adds a homogeneous-fleet cumulative dimension to `m`.\n\n**Raises** `RoutingError.Error` on duplicate name, negative slack/capacity, or exceeded `maxDimensions`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-adddimension"
+    },
+    {
+     "kind": "val",
+     "name": "addDimensionWithVehicleCapacity",
+     "spec": "val addDimensionWithVehicleCapacity : {\n  name : string,\n  transit : int * int -> IntInf.int,\n  slackMax : IntInf.int,\n  capacities : IntInf.int vector,\n  fixStartCumulToZero : bool\n} -> t -> t",
+     "doc": "`addDimensionWithVehicleCapacity spec m` adds a dimension with per-vehicle capacities to `m`.\n\n**Raises** `RoutingError.Error` on duplicate name, mismatched vector length, negative bounds, or exceeded limits.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-adddimensionwithvehiclecapacity"
+    },
+    {
+     "kind": "val",
+     "name": "addDimensionWithVehicleTransits",
+     "spec": "val addDimensionWithVehicleTransits : {\n  name : string,\n  transits : (int * int -> IntInf.int) vector,\n  slackMax : IntInf.int,\n  capacities : IntInf.int vector,\n  fixStartCumulToZero : bool\n} -> t -> t",
+     "doc": "`addDimensionWithVehicleTransits spec m` adds a dimension with per-vehicle transits and capacities.\n\n**Raises** `RoutingError.Error` on duplicate name, mismatched lengths, negative bounds, or exceeded limits.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-adddimensionwithvehicletransits"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulRange",
+     "spec": "val setCumulRange : string * int * IntInf.int * IntInf.int -> t -> t",
+     "doc": "`setCumulRange (dimName, idx, lo, hi) m` sets the hard cumulative window `[lo, hi]` for `idx`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or `lo > hi`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setcumulrange"
+    },
+    {
+     "kind": "val",
+     "name": "setSlackRange",
+     "spec": "val setSlackRange : string * int * IntInf.int * IntInf.int -> t -> t",
+     "doc": "`setSlackRange (dimName, idx, lo, hi) m` sets the hard slack bounds `[lo, hi]` for `idx`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, `lo < 0`, or `lo > hi`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setslackrange"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulSoftLowerBound",
+     "spec": "val setCumulSoftLowerBound : string * int * IntInf.int * IntInf.int -> t -> t",
+     "doc": "`setCumulSoftLowerBound (dimName, idx, bound, coeff) m` sets a linear soft lower-bound penalty.\n\nAdds `coeff * max(0, bound - cumul(idx))` to the objective.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or `coeff < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setcumulsoftlowerbound"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulSoftUpperBound",
+     "spec": "val setCumulSoftUpperBound : string * int * IntInf.int * IntInf.int -> t -> t",
+     "doc": "`setCumulSoftUpperBound (dimName, idx, bound, coeff) m` sets a linear soft upper-bound penalty.\n\nAdds `coeff * max(0, cumul(idx) - bound)` to the objective.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or `coeff < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setcumulsoftupperbound"
+    },
+    {
+     "kind": "val",
+     "name": "setCumulPiecewiseCost",
+     "spec": "val setCumulPiecewiseCost : string * int * PiecewiseLinear.t -> t -> t",
+     "doc": "`setCumulPiecewiseCost (dimName, idx, pwl) m` attaches a convex piecewise-linear cumul cost at `idx`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid index, or non-convex `pwl`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setcumulpiecewisecost"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanUpperBoundForVehicle",
+     "spec": "val setSpanUpperBoundForVehicle : string * int * IntInf.int -> t -> t",
+     "doc": "`setSpanUpperBoundForVehicle (dimName, v, ub) m` caps `cumul(end(v)) - cumul(start(v)) <= ub`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or `ub < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setspanupperboundforvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanCostCoefficientForVehicle",
+     "spec": "val setSpanCostCoefficientForVehicle : string * int * IntInf.int -> t -> t",
+     "doc": "`setSpanCostCoefficientForVehicle (dimName, v, coeff) m` sets the linear span cost coefficient for `v`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or `coeff < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setspancostcoefficientforvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "setSpanCostCoefficientForAllVehicles",
+     "spec": "val setSpanCostCoefficientForAllVehicles : string * IntInf.int -> t -> t",
+     "doc": "`setSpanCostCoefficientForAllVehicles (dimName, coeff) m` sets the linear span cost coefficient for all vehicles.\n\n**Raises** `RoutingError.Error` on unknown dimension or `coeff < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setspancostcoefficientforallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setGlobalSpanCostCoefficient",
+     "spec": "val setGlobalSpanCostCoefficient : string * IntInf.int -> t -> t",
+     "doc": "`setGlobalSpanCostCoefficient (dimName, coeff) m` sets the fleet global-span cost coefficient.\n\nAdds `coeff * (max_v cumul(end(v)) - min_v cumul(start(v)))` over active vehicles.\n\n**Raises** `RoutingError.Error` on unknown dimension or `coeff < 0`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setglobalspancostcoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "setBreaksOfVehicle",
+     "spec": "val setBreaksOfVehicle : string * int * break_interval list -> t -> t",
+     "doc": "`setBreaksOfVehicle (dimName, v, breaks) m` sets driver break intervals for vehicle `v` on `dimName`.\n\n**Raises** `RoutingError.Error` on unknown dimension, invalid vehicle, or malformed break window/duration.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setbreaksofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "addPickupAndDelivery",
+     "spec": "val addPickupAndDelivery : pickup_delivery -> t -> t",
+     "doc": "`addPickupAndDelivery req m` adds a same-vehicle pickup-before-delivery pair to `m`.\n\n**Raises** `RoutingError.Error` if `pickup` or `delivery` is not a distinct visit index.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-addpickupanddelivery"
+    },
+    {
+     "kind": "val",
+     "name": "setPickupAndDeliveryPolicyOfAllVehicles",
+     "spec": "val setPickupAndDeliveryPolicyOfAllVehicles : pd_policy -> t -> t",
+     "doc": "`setPickupAndDeliveryPolicyOfAllVehicles policy m` sets the default P&amp;D policy of every vehicle.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setpickupanddeliverypolicyofallvehicles"
+    },
+    {
+     "kind": "val",
+     "name": "setPickupAndDeliveryPolicyOfVehicle",
+     "spec": "val setPickupAndDeliveryPolicyOfVehicle : int * pd_policy -> t -> t",
+     "doc": "`setPickupAndDeliveryPolicyOfVehicle (v, policy) m` sets the default P&amp;D policy of vehicle `v`.\n\n**Raises** `RoutingError.Error` with `InvalidVehicle` if `v` is out of range.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setpickupanddeliverypolicyofvehicle"
+    },
+    {
+     "kind": "val",
+     "name": "addDisjunction",
+     "spec": "val addDisjunction : disjunction -> t -> t",
+     "doc": "`addDisjunction disj m` adds an optional or bounded-cardinality disjunction constraint to `m`.\n\n**Raises** `RoutingError.Error` on empty/non-visit indices, negative penalty, invalid cardinality, or exceeded limits.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-adddisjunction"
+    },
+    {
+     "kind": "val",
+     "name": "setAllowedVehiclesForIndex",
+     "spec": "val setAllowedVehiclesForIndex : int * int list -> t -> t",
+     "doc": "`setAllowedVehiclesForIndex (idx, vehicles) m` restricts visit `idx` to the vehicle IDs in `vehicles`.\n\n**Raises** `RoutingError.Error` on invalid index, empty vehicle list, or out-of-range vehicle ID.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-setallowedvehiclesforindex"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : t -> RoutingIndex.t",
+     "doc": "`index m` returns the underlying `RoutingIndex.t` of `m`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "arcCost",
+     "spec": "val arcCost : t * int * int * int -> IntInf.int",
+     "doc": "`arcCost (m, v, fromIdx, toIdx)` evaluates the arc cost for vehicle `v` from `fromIdx` to `toIdx`.\n\n**Raises** `RoutingError.Error` on out-of-range vehicle or index.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-arccost"
+    },
+    {
+     "kind": "val",
+     "name": "summary",
+     "spec": "val summary : t -> summary",
+     "doc": "`summary m` returns compact structural counts summarizing `m`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-summary"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : t -> model_view",
+     "doc": "`inspect m` returns a complete read-only `model_view` snapshot of `m`.\n\n",
+     "page": "sig/ROUTING_MODEL.md#val-inspect"
+    }
+   ]
+  },
+  "ROUTING_PRETTY": {
+   "doc": "Pretty-printing and structured summary tables for routing models,\nsolutions, and independent checker reports via `lib/pretty`.\n\n**Equivalents** `OptPretty`; `SparsePretty`.\n\n**See also** `ROUTING_MODEL`, `ROUTING_SOLVER`, `ROUTING_CHECKER`, `ROUTING_REPL`\n\n",
+   "page": "sig/ROUTING_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxRoutes : int,\n  maxStops : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling route truncation and target column width.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default routing pretty-printing options (`maxRoutes = 12`, `maxStops = 24`, `lineWidth = 80`).\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "modelDoc",
+     "spec": "val modelDoc : print_options -> RoutingModel.t -> unit Pretty.doc",
+     "doc": "`modelDoc opts m` renders a structured summary of immutable `RoutingModel.t` `m`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-modeldoc"
+    },
+    {
+     "kind": "val",
+     "name": "solutionDoc",
+     "spec": "val solutionDoc : print_options -> RoutingModel.t * RoutingSolver.solution -> unit Pretty.doc",
+     "doc": "`solutionDoc opts (m, sol)` renders a structured summary table of `sol` for `m`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-solutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "reportDoc",
+     "spec": "val reportDoc : print_options -> RoutingChecker.report -> unit Pretty.doc",
+     "doc": "`reportDoc opts rep` renders an independent `RoutingChecker.report` summary document.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-reportdoc"
+    },
+    {
+     "kind": "val",
+     "name": "modelToString",
+     "spec": "val modelToString : RoutingModel.t -> string",
+     "doc": "`modelToString m` renders `m` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-modeltostring"
+    },
+    {
+     "kind": "val",
+     "name": "modelToStringWith",
+     "spec": "val modelToStringWith : print_options -> RoutingModel.t -> string",
+     "doc": "`modelToStringWith opts m` renders `m` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-modeltostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "solutionToString",
+     "spec": "val solutionToString : RoutingModel.t * RoutingSolver.solution -> string",
+     "doc": "`solutionToString (m, sol)` renders `sol` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-solutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "solutionToStringWith",
+     "spec": "val solutionToStringWith : print_options -> RoutingModel.t * RoutingSolver.solution -> string",
+     "doc": "`solutionToStringWith opts (m, sol)` renders `sol` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/ROUTING_PRETTY.md#val-solutiontostringwith"
+    }
+   ]
+  },
+  "ROUTING_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nimmutable `RoutingModel.t` handles.\n\nWhen `lib/math/routing` is loaded in `rune-repl`, `RoutingRepl` installs\ncustom pretty-printers automatically. In batch programs compiled by `rune`,\nregistration is a zero-cost no-op.\n\n**Equivalents** `OptRepl`; `SparseRepl`.\n\n**See also** `ROUTING_PRETTY`, `ROUTING_MODEL`, `PRETTY_REPL`\n\n",
+   "page": "sig/ROUTING_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : RoutingPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for routing models.\n\n",
+     "page": "sig/ROUTING_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> RoutingPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the currently active REPL formatting options.\n\n",
+     "page": "sig/ROUTING_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyModel",
+     "spec": "val prettyModel : int -> unit -> RoutingModel.t -> Compiler.pretty",
+     "doc": "`prettyModel depth unitArg m` formats `RoutingModel.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ROUTING_REPL.md#val-prettymodel"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `RoutingModel.t`.\n\n",
+     "page": "sig/ROUTING_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "ROUTING_SAT": {
+   "doc": "Exact CP-SAT vehicle routing translator, global solver, and LNS subsolver.\n\nTranslates `RoutingModel.t` instances into exact `CpModel.t` formulations\nover `CpModel.Routes` with per-vehicle arc costs, vehicle fixed costs,\noptional-visit disjunctions, allowed-vehicle masks, pickup-and-delivery\npairing/precedence/LIFO/FIFO, cumulative dimensions (hard bounds, slack,\nspan, global span, soft linear and convex piecewise-linear costs), and\ndriver breaks (`CpModel.NoOverlap`).\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/sat` (`RoutingSat`).\n\n**See also** `ROUTING_MODEL`, `ROUTING_SOLVER`, `ROUTING_CHECKER`, `CP_MODEL`, `CP_SOLVER`\n\n",
+   "page": "sig/ROUTING_SAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  limits : RoutingLimits.t,\n  maxConflicts : int,\n  maxTimeSteps : int\n}",
+     "doc": "Configuration options controlling exact CP-SAT routing solves and LNS polish.\n\n",
+     "page": "sig/ROUTING_SAT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default exact CP-SAT routing options using `RoutingLimits.default`.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "strictOptions",
+     "spec": "val strictOptions : options",
+     "doc": "Conservative CP-SAT routing options sized for a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-strictoptions"
+    },
+    {
+     "kind": "type",
+     "name": "translation",
+     "spec": "type translation = {\n  model : CpModel.t,\n  arcVars : (int * int * int * int) vector,\n  visitVars : int vector,\n  vehicleUsedVars : int vector,\n  cumulVars : (string * int vector) list,\n  breakVars : (string * int list vector) list\n}",
+     "doc": "Exact translation of a `RoutingModel.t` into a `CpModel.t` with decoding maps.\n\n",
+     "page": "sig/ROUTING_SAT.md#type-translation"
+    },
+    {
+     "kind": "val",
+     "name": "toCpModel",
+     "spec": "val toCpModel : RoutingModel.t -> translation",
+     "doc": "`toCpModel model` translates `model` into an exact `CpModel.t` and decoding maps.\n\n**Raises** `RoutingError.Error` with `RoutingError.LimitExceeded` if `model` exceeds its configured limits.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-tocpmodel"
+    },
+    {
+     "kind": "val",
+     "name": "toCpModelWithLimits",
+     "spec": "val toCpModelWithLimits : RoutingLimits.t -> RoutingModel.t -> translation",
+     "doc": "`toCpModelWithLimits lim model` translates `model` into an exact `CpModel.t` enforcing `lim`.\n\n**Raises** `RoutingError.Error` with `RoutingError.LimitExceeded` if `lim` is invalid or exceeded by `model`.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-tocpmodelwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSolution",
+     "spec": "val decodeSolution : RoutingModel.t * translation * IntInf.int vector -> RoutingSolver.solution option",
+     "doc": "`decodeSolution (model, trans, cpSol)` decodes `cpSol` into a verified `RoutingSolver.solution`.\n\nReturns `NONE` if `cpSol` is empty, malformed, or fails independent\n`RoutingChecker.verifyWithSchedules` verification.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-decodesolution"
+    },
+    {
+     "kind": "val",
+     "name": "solveExact",
+     "spec": "val solveExact : options -> RoutingModel.t -> RoutingSolver.solution",
+     "doc": "`solveExact opts model` solves `model` via `CpSolver.solve` and verifies the decoded solution.\n\nReturns `RoutingSolver.Optimal`, `RoutingSolver.PartialLocalOptNotReached`,\n`RoutingSolver.Infeasible`, `RoutingSolver.FailLimit`, or `RoutingSolver.Invalid`.\n\n**Raises** `RoutingError.Error` with `RoutingError.InvalidConfig` or\n`RoutingError.LimitExceeded` if `opts` or `model` violates configured bounds.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-solveexact"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeSubproblem",
+     "spec": "val optimizeSubproblem : options -> RoutingModel.t * RoutingSolver.solution * int list -> RoutingSolver.solution",
+     "doc": "`optimizeSubproblem opts (model, currentSol, freeVehicles)` re-optimizes `freeVehicles` via CP-SAT.\n\nFreezes all routes not listed in `freeVehicles` and solves the freed vehicles\nplus currently unperformed visits with CP-SAT warm-started from `currentSol`,\naccepting strictly improving verified solutions (or proving global optimality\nwhen all vehicles are free).\n\n**Raises** `RoutingError.Error` on invalid options, exceeded limits, or out-of-range vehicle identifiers.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-optimizesubproblem"
+    },
+    {
+     "kind": "val",
+     "name": "improveWithSat",
+     "spec": "val improveWithSat : options -> RoutingModel.t * RoutingSolver.solution -> RoutingSolver.solution",
+     "doc": "`improveWithSat opts (model, currentSol)` polishes `currentSol` via deterministic CP-SAT LNS.\n\nSolves the full model with warm-start hint for small instances, or sweeps\nsingle-vehicle and pairwise vehicle subproblems for larger fleets, accepting\nstrictly improving verified solutions.\n\n**Raises** `RoutingError.Error` on invalid options or exceeded limits.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-improvewithsat"
+    },
+    {
+     "kind": "val",
+     "name": "satCallback",
+     "spec": "val satCallback : options -> RoutingModel.t -> RoutingSolver.solution option",
+     "doc": "`satCallback opts model` runs `solveExact opts model` as a `RoutingSolver.solveWithSat` hook.\n\nReturns `SOME sol` when CP-SAT proves `RoutingSolver.Optimal`, proves\n`RoutingSolver.Infeasible`, or finds a feasible solution, and `NONE` if the\nconflict or step budget expires without a solution so heuristic search runs.\n\n**Raises** `RoutingError.Error` on invalid options or exceeded limits.\n\n",
+     "page": "sig/ROUTING_SAT.md#val-satcallback"
+    }
+   ]
+  },
+  "ROUTING_SOLVER": {
+   "doc": "Unified vehicle routing solver with 16 first-solution strategies, 26 local\nsearch neighborhood operators, and 5 deterministic metaheuristics.\n\nSupports Greedy Descent, Guided Local Search (GLS), Simulated Annealing,\nTabu Search, and Iterated Local Search (ILS) with an optional CP-SAT\nsubsolver hook (`solveWithSat`).\n\n**Equivalents** Google OR-Tools v10.0 `ortools/routing/routing.h`,\n`parameters.proto`, `enums.proto`, `ils.proto`.\n\n**See also** `ROUTING_MODEL`, `ROUTING_CHECKER`, `ROUTING_LIMITS`\n\n",
+   "page": "sig/ROUTING_SOLVER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    NotSolved\n  | Optimal\n  | Success\n  | PartialLocalOptNotReached\n  | Fail\n  | FailLimit\n  | Invalid\n  | Infeasible",
+     "doc": "Algebraic termination outcome mirroring OR-Tools `RoutingSearchStatus`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "first_solution_strategy",
+     "spec": "datatype first_solution_strategy =\n    Automatic\n  | PathCheapestArc\n  | PathMostConstrainedArc\n  | EvaluatorStrategy\n  | Savings\n  | ParallelSavings\n  | Sweep\n  | Christofides\n  | AllUnperformed\n  | BestInsertion\n  | ParallelCheapestInsertion\n  | SequentialCheapestInsertion\n  | LocalCheapestInsertion\n  | LocalCheapestCostInsertion\n  | GlobalCheapestArc\n  | LocalCheapestArc\n  | FirstUnboundMinValue",
+     "doc": "First-solution construction heuristic mirroring OR-Tools `FirstSolutionStrategy`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-first_solution_strategy"
+    },
+    {
+     "kind": "datatype",
+     "name": "metaheuristic",
+     "spec": "datatype metaheuristic =\n    MetaAutomatic\n  | GreedyDescent\n  | GuidedLocalSearch\n  | SimulatedAnnealing\n  | TabuSearch\n  | GenericTabuSearch\n  | IteratedLocalSearch",
+     "doc": "Local search metaheuristic selector mirroring OR-Tools `LocalSearchMetaheuristic` plus ILS.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-metaheuristic"
+    },
+    {
+     "kind": "type",
+     "name": "ls_operators",
+     "spec": "type ls_operators = {\n  relocate : bool,\n  relocatePair : bool,\n  lightRelocatePair : bool,\n  relocateNeighbors : bool,\n  relocateSubtrip : bool,\n  exchange : bool,\n  exchangePair : bool,\n  exchangeSubtrip : bool,\n  cross : bool,\n  relocateExpensiveChain : bool,\n  twoOpt : bool,\n  orOpt : bool,\n  linKernighan : bool,\n  tspOpt : bool,\n  makeActive : bool,\n  relocateAndMakeActive : bool,\n  makeInactive : bool,\n  makeChainInactive : bool,\n  swapActive : bool,\n  swapActiveChain : bool,\n  extendedSwapActive : bool,\n  pathLns : bool,\n  fullPathLns : bool,\n  inactiveLns : bool,\n  insertionLns : bool,\n  globalCheapestInsertionLns : bool\n}",
+     "doc": "Individual enable/disable flags for all 26 local search neighborhood operators.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-ls_operators"
+    },
+    {
+     "kind": "datatype",
+     "name": "cooling_schedule",
+     "spec": "datatype cooling_schedule =\n    ExponentialCooling\n  | LinearCooling",
+     "doc": "Cooling schedule profile for Simulated Annealing and Threshold acceptance.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-cooling_schedule"
+    },
+    {
+     "kind": "datatype",
+     "name": "ils_ruin",
+     "spec": "datatype ils_ruin =\n    SisrRuin of {maxSequenceSize : int, avgRemovedVisits : int, bypassFactor : real}\n  | RandomWalkRuin of {numRemovedVisits : int}\n  | SpatiallyCloseRoutesRuin of {numRuinedRoutes : int}\n  | WorstRemovalRuin of {numRemovedVisits : int}",
+     "doc": "Ruin perturbation strategy for Iterated Local Search (ils.proto).\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-ils_ruin"
+    },
+    {
+     "kind": "datatype",
+     "name": "ils_recreate",
+     "spec": "datatype ils_recreate =\n    BlinkInsertion of {blinkRate : real}\n  | RegretInsertion of {k : int}\n  | LocalCheapestRecreate\n  | GlobalCheapestRecreate",
+     "doc": "Recreate insertion strategy for Iterated Local Search.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-ils_recreate"
+    },
+    {
+     "kind": "datatype",
+     "name": "ils_acceptance",
+     "spec": "datatype ils_acceptance =\n    GreedyAcceptance of {lateAcceptanceWindow : int}\n  | SimulatedAnnealingAcceptance of {\n      cooling : cooling_schedule,\n      initialTemp : real,\n      finalTemp : real,\n      automaticTemp : bool\n    }\n  | ThresholdAcceptance of {\n      cooling : cooling_schedule,\n      initialThreshold : real,\n      finalThreshold : real\n    }\n  | RecordToRecordAcceptance of {deviation : IntInf.int}",
+     "doc": "Candidate acceptance criterion for Iterated Local Search (ils.proto).\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-ils_acceptance"
+    },
+    {
+     "kind": "type",
+     "name": "ils_options",
+     "spec": "type ils_options = {\n  ruinStrategies : ils_ruin list,\n  recreate : ils_recreate,\n  improvePerturbed : bool,\n  acceptance : ils_acceptance,\n  maxIterations : int\n}",
+     "doc": "Iterated Local Search configuration mirroring `IteratedLocalSearchParameters`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-ils_options"
+    },
+    {
+     "kind": "type",
+     "name": "search_parameters",
+     "spec": "type search_parameters = {\n  firstSolution : first_solution_strategy,\n  metaheuristic : metaheuristic,\n  operators : ls_operators,\n  ils : ils_options option,\n  glsLambda : real,\n  glsResetOnNewBest : bool,\n  saInitialTemp : real,\n  saFinalTemp : real,\n  tabuTenure : int,\n  christofidesUseMinMatching : bool,\n  useCpSat : bool,\n  maxLsSteps : int,\n  maxSolutions : int,\n  seed : Word64.word,\n  limits : RoutingLimits.t\n}",
+     "doc": "Complete deterministic routing search configuration mirroring `RoutingSearchParameters`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-search_parameters"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  routes : int list vector,\n  unperformed : int list,\n  totalCost : IntInf.int,\n  costs : RoutingChecker.cost_breakdown,\n  schedules : RoutingChecker.dim_schedule list,\n  lsSteps : int,\n  solutionsFound : int\n}",
+     "doc": "Complete verified routing solution returned by `solve`, `solveWithSat`, and `solveFromRoutes`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOperators",
+     "spec": "val defaultOperators : ls_operators",
+     "doc": "Default local search operator suite with all 26 operators enabled.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-defaultoperators"
+    },
+    {
+     "kind": "val",
+     "name": "allOperatorsOff",
+     "spec": "val allOperatorsOff : ls_operators",
+     "doc": "Local search operator record with all 26 operators disabled.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-alloperatorsoff"
+    },
+    {
+     "kind": "val",
+     "name": "defaultIlsOptions",
+     "spec": "val defaultIlsOptions : ils_options",
+     "doc": "Default Iterated Local Search parameters (SISR + blink insertion + greedy polishing).\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-defaultilsoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParameters",
+     "spec": "val defaultParameters : search_parameters",
+     "doc": "Default search parameters (`Automatic`, `GuidedLocalSearch`, deterministic seed `0w42`).\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-defaultparameters"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical ASCII name of status `st`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "strategyToString",
+     "spec": "val strategyToString : first_solution_strategy -> string",
+     "doc": "`strategyToString st` returns the canonical ASCII name of first-solution strategy `st`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-strategytostring"
+    },
+    {
+     "kind": "val",
+     "name": "metaheuristicToString",
+     "spec": "val metaheuristicToString : metaheuristic -> string",
+     "doc": "`metaheuristicToString mh` returns the canonical ASCII name of metaheuristic `mh`.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-metaheuristictostring"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : search_parameters -> RoutingModel.t -> solution",
+     "doc": "`solve params model` solves `model` deterministically under `params`.\n\n**Raises** `RoutingError.Error` only when `params` fails limit validation.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithSat",
+     "spec": "val solveWithSat : (RoutingModel.t -> solution option) option -> search_parameters -> RoutingModel.t -> solution",
+     "doc": "`solveWithSat satHook params model` solves `model`, invoking `satHook` first when `#useCpSat params` is `true`.\n\n**Raises** `RoutingError.Error` only when `params` fails limit validation.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-solvewithsat"
+    },
+    {
+     "kind": "val",
+     "name": "solveFromRoutes",
+     "spec": "val solveFromRoutes : search_parameters -> RoutingModel.t * int list vector -> solution",
+     "doc": "`solveFromRoutes params (model, initRoutes)` improves feasible `initRoutes` via local search under `params`.\n\nReturns `status = Invalid` if `initRoutes` violates any constraint of `model`.\n\n**Raises** `RoutingError.Error` only when `params` fails limit validation.\n\n",
+     "page": "sig/ROUTING_SOLVER.md#val-solvefromroutes"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RoutingChecker": "ROUTING_CHECKER",
+  "RoutingCodec": "ROUTING_CODEC",
+  "RoutingError": "ROUTING_ERROR",
+  "RoutingIndex": "ROUTING_INDEX",
+  "RoutingLimits": "ROUTING_LIMITS",
+  "RoutingModel": "ROUTING_MODEL",
+  "RoutingPretty": "ROUTING_PRETTY",
+  "RoutingRepl": "ROUTING_REPL",
+  "RoutingSat": "ROUTING_SAT",
+  "RoutingSolver": "ROUTING_SOLVER"
+ }
+}

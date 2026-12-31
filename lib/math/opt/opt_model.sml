@@ -130,6 +130,61 @@ struct
     iterations : int
   }
 
+  type indicator_con = {
+    name : string,
+    indicatorVar : int,
+    activateOnZero : bool,
+    coeffs : (int * real) list,
+    lower : real,
+    upper : real
+  }
+
+  type sos_con = {
+    name : string,
+    vars : int vector,
+    weights : real vector
+  }
+
+  type aux_objective = {
+    name : string,
+    priority : int,
+    sense : sense,
+    coeffs : (int * real) list,
+    offset : real,
+    absTol : real,
+    relTol : real
+  }
+
+  datatype model_edit =
+      UpdateVarBounds of {idx : int, lower : real, upper : real}
+    | UpdateVarKind of {idx : int, kind : var_kind}
+    | UpdateLinObjCoeff of {idx : int, coeff : real}
+    | UpdateLinConBounds of {conIdx : int, lower : real, upper : real}
+    | UpdateLinConCoeff of {conIdx : int, varIdx : int, coeff : real}
+    | AddVarsEdit of {
+        count : int,
+        names : string list option,
+        lower : real,
+        upper : real,
+        kind : var_kind
+      }
+    | AddLinConEdit of lin_con
+    | DeleteVar of int
+    | DeleteLinCon of int
+
+  type warm_hint = {
+    primal : RealVector.vector option,
+    basis : OptLp.warm_basis option
+  }
+
+  datatype callback_event = datatype OptMilp.callback_event
+  datatype callback_action = datatype OptMilp.callback_action
+
+  type backend_args = {
+    x0 : RealVector.vector option,
+    callback : (callback_event -> callback_action) option
+  }
+
   (* Pure immutable internal representation (lists stored in reverse insertion order for O(1) append) *)
   type t = {
     name : string,
@@ -153,12 +208,28 @@ struct
     nonlinObj : nonlin_obj option,
     nonlinConsRev : nonlin_con list,
     numNonlinCons : int,
+    indicatorConsRev : indicator_con list,
+    numIndicatorCons : int,
+    sos1ConsRev : sos_con list,
+    numSos1Cons : int,
+    sos2ConsRev : sos_con list,
+    numSos2Cons : int,
+    auxObjsRev : aux_objective list,
+    deletedVars : IntSet.set,
+    deletedLinCons : IntSet.set,
+    warmHintOpt : warm_hint option,
     options : option_val StringMap.map,
     limits : OptLimits.t
   }
 
+  type backend = {
+    name : string,
+    solve : t * backend_args -> solution
+  }
+
   fun totalCons (m : t) : int =
     #numLinCons m + #numQuadCons m + #numSocCons m + #numSdpCons m + #numNonlinCons m
+    + #numIndicatorCons m + #numSos1Cons m + #numSos2Cons m
 
   fun empty () : t = {
     name = "unnamed",
@@ -182,6 +253,16 @@ struct
     nonlinObj = NONE,
     nonlinConsRev = [],
     numNonlinCons = 0,
+    indicatorConsRev = [],
+    numIndicatorCons = 0,
+    sos1ConsRev = [],
+    numSos1Cons = 0,
+    sos2ConsRev = [],
+    numSos2Cons = 0,
+    auxObjsRev = [],
+    deletedVars = IntSet.empty,
+    deletedLinCons = IntSet.empty,
+    warmHintOpt = NONE,
     options = StringMap.empty,
     limits = L.default
   }
@@ -196,7 +277,13 @@ struct
     socConsRev = #socConsRev m, numSocCons = #numSocCons m,
     sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
     nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-    numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m
+    numNonlinCons = #numNonlinCons m,
+    indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+    sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+    sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+    auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+    deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+    options = #options m, limits = #limits m
   }
 
   fun withLimits (lim : L.t, m : t) : t =
@@ -216,7 +303,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = lim}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = lim}
     end
 
   fun setSense (s : sense, m : t) : t = {
@@ -229,7 +322,13 @@ struct
     socConsRev = #socConsRev m, numSocCons = #numSocCons m,
     sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
     nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-    numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m
+    numNonlinCons = #numNonlinCons m,
+    indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+    sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+    sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+    auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+    deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+    options = #options m, limits = #limits m
   }
 
   fun addVars ({count, names, lower, upper, kind} : {
@@ -260,6 +359,25 @@ struct
       val hiRev = prependN (count, hiEff, #varUpperRev m)
       val kindRev = prependN (count, kind, #varKindsRev m)
       val objRev = prependN (count, 0.0, #linObjRev m)
+      val defVal = C.clamp (loEff, hiEff, 0.0)
+      val defStatus =
+        if Real.isFinite loEff andalso Real.isFinite hiEff andalso Real.abs (hiEff - loEff) <= 1.0e~12 then OptLp.Fixed
+        else if Real.isFinite loEff then OptLp.AtLower
+        else if Real.isFinite hiEff then OptLp.AtUpper
+        else OptLp.FreeSuperbasic
+      val warmOpt' =
+        case #warmHintOpt m of
+          NONE => NONE
+        | SOME {primal, basis} =>
+            let
+              val p' = Option.map (fn v =>
+                RealVector.tabulate (baseIdx + count, fn j =>
+                  if j < baseIdx then RealVector.sub (v, j) else defVal)) primal
+              val b' = Option.map (fn {colStatus, rowStatus} =>
+                {colStatus = Vector.tabulate (baseIdx + count, fn j =>
+                   if j < baseIdx then Vector.sub (colStatus, j) else defStatus),
+                 rowStatus = rowStatus}) basis
+            in SOME {primal = p', basis = b'} end
     in
       {name = #name m, sense = #sense m, objOffset = #objOffset m,
        numVars = baseIdx + count, varNamesRev = namesRev,
@@ -270,7 +388,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = warmOpt',
+       options = #options m, limits = #limits m}
     end
 
   fun updateRevIdx (n : int, idx : int, newVal : 'a, revList : 'a list) : 'a list =
@@ -281,6 +405,9 @@ struct
     in
       go (revList, revPos)
     end
+
+  fun nthRevIdx (n : int, idx : int, revList : 'a list) : 'a =
+    List.nth (revList, n - 1 - idx)
 
   fun setBounds ({idx, lower, upper} : {idx : int, lower : real, upper : real}) (m : t) : t =
     let
@@ -299,7 +426,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun setAllBounds ({lower, upper} : {lower : RealVector.vector, upper : RealVector.vector}) (m : t) : t =
@@ -319,7 +452,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun setVarKind ({idx, kind} : {idx : int, kind : var_kind}) (m : t) : t =
@@ -347,7 +486,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun setLinObj ({coeffs, offset} : {coeffs : RealVector.vector, offset : real}) (m : t) : t =
@@ -357,7 +502,11 @@ struct
         if RealVector.length coeffs <> n then
           E.fail (E.ShapeMismatch, "setLinObj coeffs length must equal numVars")
         else (C.checkFiniteVec ("linObj", coeffs); C.checkFinite ("objOffset", offset))
-      fun toRev (i, acc) = if i >= n then acc else toRev (i + 1, RealVector.sub (coeffs, i) :: acc)
+      fun toRev (i, acc) =
+        if i >= n then acc
+        else
+          let val cv = if IntSet.member (#deletedVars m, i) then 0.0 else RealVector.sub (coeffs, i)
+          in toRev (i + 1, cv :: acc) end
     in
       {name = #name m, sense = #sense m, objOffset = offset,
        numVars = n, varNamesRev = #varNamesRev m,
@@ -368,7 +517,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun setLinObjSparse ({coeffs, offset} : {coeffs : (int * real) list, offset : real}) (m : t) : t =
@@ -401,7 +556,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun checkSparseTerms (label : string, n : int, terms : (int * real) list) : unit =
@@ -412,21 +573,38 @@ struct
   fun addLinCon (con : lin_con) (m : t) : t =
     let
       val n = #numVars m
+      val oldM = #numLinCons m
       val () =
         if totalCons m + 1 > #maxCons (#limits m) then E.fail (E.LimitExceeded, "constraints exceed maxCons")
         else (C.checkBoundPair ("linCon " ^ #name con, #lower con, #upper con);
               checkSparseTerms ("linCon " ^ #name con, n, #coeffs con))
+      val warmOpt' =
+        case #warmHintOpt m of
+          NONE => NONE
+        | SOME {primal, basis} =>
+            let
+              val b' = Option.map (fn {colStatus, rowStatus} =>
+                {colStatus = colStatus,
+                 rowStatus = Vector.tabulate (oldM + 1, fn i =>
+                   if i < oldM then Vector.sub (rowStatus, i) else OptLp.Basic)}) basis
+            in SOME {primal = primal, basis = b'} end
     in
       {name = #name m, sense = #sense m, objOffset = #objOffset m,
        numVars = n, varNamesRev = #varNamesRev m,
        varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
        varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
-       quadObj = #quadObj m, linConsRev = con :: #linConsRev m, numLinCons = #numLinCons m + 1,
+       quadObj = #quadObj m, linConsRev = con :: #linConsRev m, numLinCons = oldM + 1,
        quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = warmOpt',
+       options = #options m, limits = #limits m}
     end
 
   fun addQuadCon (con : quad_con) (m : t) : t =
@@ -451,7 +629,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun addSocCon (con : soc_con) (m : t) : t =
@@ -475,7 +659,13 @@ struct
        socConsRev = con :: #socConsRev m, numSocCons = #numSocCons m + 1,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   fun addSdpCon (con : sdp_con) (m : t) : t =
@@ -512,7 +702,13 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = con :: #sdpConsRev m, numSdpCons = #numSdpCons m + 1,
        nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m, options = #options m, limits = lim}
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = lim}
     end
 
   fun setNonlinObj (obj : nonlin_obj) (m : t) : t = {
@@ -525,7 +721,13 @@ struct
     socConsRev = #socConsRev m, numSocCons = #numSocCons m,
     sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
     nonlinObj = SOME obj, nonlinConsRev = #nonlinConsRev m,
-    numNonlinCons = #numNonlinCons m, options = #options m, limits = #limits m
+    numNonlinCons = #numNonlinCons m,
+    indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+    sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+    sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+    auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+    deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+    options = #options m, limits = #limits m
   }
 
   fun addNonlinCon (con : nonlin_con) (m : t) : t =
@@ -544,10 +746,396 @@ struct
        socConsRev = #socConsRev m, numSocCons = #numSocCons m,
        sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
        nonlinObj = #nonlinObj m, nonlinConsRev = con :: #nonlinConsRev m,
-       numNonlinCons = #numNonlinCons m + 1, options = #options m, limits = #limits m}
+       numNonlinCons = #numNonlinCons m + 1,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
     end
 
   val setNonlinCon = addNonlinCon
+
+  fun addIndicatorCon (con : indicator_con) (m : t) : t =
+    let
+      val n = #numVars m
+      val z = #indicatorVar con
+      val () =
+        if totalCons m + 1 > #maxCons (#limits m) then E.fail (E.LimitExceeded, "constraints exceed maxCons")
+        else if z < 0 orelse z >= n then
+          E.fail (E.ShapeMismatch, "indicatorCon " ^ #name con ^ " indicatorVar out of range")
+        else (C.checkBoundPair ("indicatorCon " ^ #name con, #lower con, #upper con);
+              checkSparseTerms ("indicatorCon " ^ #name con, n, #coeffs con))
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = n, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = con :: #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m + 1,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
+    end
+
+  fun indicatorCons (m : t) : indicator_con vector =
+    Vector.fromList (List.rev (#indicatorConsRev m))
+
+  fun validateSosCon (label : string, n : int, con : sos_con) : unit =
+    let
+      val k = Vector.length (#vars con)
+      val kw = Vector.length (#weights con)
+      val () =
+        if kw <> 0 andalso kw <> k then
+          E.fail (E.ShapeMismatch, label ^ " " ^ #name con ^ " weights length must be 0 or match vars length")
+        else ()
+      val () = Vector.app (fn j =>
+        if j < 0 orelse j >= n then E.fail (E.ShapeMismatch, label ^ " " ^ #name con ^ " variable index out of range")
+        else ()) (#vars con)
+      val () =
+        if kw > 0 then
+          let
+            val wList = Vector.foldr (op ::) [] (#weights con)
+            val () = List.app (fn w => C.checkFinite (label ^ " weight", w)) wList
+            val sorted = ListSort.sort Real.compare wList
+            fun chk [] = ()
+              | chk [_] = ()
+              | chk (a :: (rest as b :: _)) =
+                  if Real.<= (b, a) then E.fail (E.InvalidModel, label ^ " " ^ #name con ^ " weights must be distinct")
+                  else chk rest
+          in chk sorted end
+        else ()
+    in () end
+
+  fun addSos1Con (con : sos_con) (m : t) : t =
+    let
+      val () =
+        if totalCons m + 1 > #maxCons (#limits m) then E.fail (E.LimitExceeded, "constraints exceed maxCons")
+        else validateSosCon ("sos1Con", #numVars m, con)
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = #numVars m, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = con :: #sos1ConsRev m, numSos1Cons = #numSos1Cons m + 1,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
+    end
+
+  fun addSos2Con (con : sos_con) (m : t) : t =
+    let
+      val () =
+        if totalCons m + 1 > #maxCons (#limits m) then E.fail (E.LimitExceeded, "constraints exceed maxCons")
+        else validateSosCon ("sos2Con", #numVars m, con)
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = #numVars m, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = con :: #sos2ConsRev m, numSos2Cons = #numSos2Cons m + 1,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
+    end
+
+  fun sos1Cons (m : t) : sos_con vector =
+    Vector.fromList (List.rev (#sos1ConsRev m))
+
+  fun sos2Cons (m : t) : sos_con vector =
+    Vector.fromList (List.rev (#sos2ConsRev m))
+
+  fun addAuxObjective (obj : aux_objective) (m : t) : t =
+    let
+      val () =
+        if #priority obj < 0 then E.fail (E.InvalidModel, "auxObjective priority must be non-negative")
+        else (C.checkFinite ("auxObjective offset", #offset obj);
+              C.checkFinite ("auxObjective absTol", #absTol obj);
+              C.checkFinite ("auxObjective relTol", #relTol obj);
+              if #absTol obj < 0.0 orelse #relTol obj < 0.0 then
+                E.fail (E.InvalidModel, "auxObjective tolerances must be non-negative")
+              else checkSparseTerms ("auxObjective " ^ #name obj, #numVars m, #coeffs obj))
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = #numVars m, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = obj :: #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+       options = #options m, limits = #limits m}
+    end
+
+  fun auxObjectives (m : t) : aux_objective vector =
+    Vector.fromList (List.rev (#auxObjsRev m))
+
+  fun setWarmHint (hint : warm_hint) (m : t) : t =
+    let
+      val n = #numVars m
+      val mLin = #numLinCons m
+      val () =
+        case #primal hint of
+          NONE => ()
+        | SOME v =>
+            if RealVector.length v <> n then
+              E.fail (E.ShapeMismatch, "warmHint primal length must equal numVars")
+            else C.checkFiniteVec ("warmHint primal", v)
+      val () =
+        case #basis hint of
+          NONE => ()
+        | SOME {colStatus, rowStatus} =>
+            if Vector.length colStatus <> n then
+              E.fail (E.ShapeMismatch, "warmHint basis colStatus length must equal numVars")
+            else if Vector.length rowStatus <> mLin then
+              E.fail (E.ShapeMismatch, "warmHint basis rowStatus length must equal numLinCons")
+            else ()
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = n, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = mLin,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = SOME hint,
+       options = #options m, limits = #limits m}
+    end
+
+  fun warmHint (m : t) : warm_hint option = #warmHintOpt m
+
+  fun applyOneEdit (edit : model_edit, m : t) : t =
+    case edit of
+      UpdateVarBounds {idx, lower, upper} =>
+        if idx < 0 orelse idx >= #numVars m then
+          E.fail (E.ShapeMismatch, "UpdateVarBounds variable index out of range")
+        else if IntSet.member (#deletedVars m, idx) then
+          E.fail (E.InvalidModel, "UpdateVarBounds cannot modify deleted variable")
+        else setBounds {idx = idx, lower = lower, upper = upper} m
+    | UpdateVarKind {idx, kind} =>
+        if idx < 0 orelse idx >= #numVars m then
+          E.fail (E.ShapeMismatch, "UpdateVarKind variable index out of range")
+        else if IntSet.member (#deletedVars m, idx) then
+          E.fail (E.InvalidModel, "UpdateVarKind cannot modify deleted variable")
+        else setVarKind {idx = idx, kind = kind} m
+    | UpdateLinObjCoeff {idx, coeff} =>
+        let
+          val n = #numVars m
+          val () =
+            if idx < 0 orelse idx >= n then
+              E.fail (E.ShapeMismatch, "UpdateLinObjCoeff variable index out of range")
+            else if IntSet.member (#deletedVars m, idx) then
+              E.fail (E.InvalidModel, "UpdateLinObjCoeff cannot modify deleted variable")
+            else C.checkFinite ("UpdateLinObjCoeff", coeff)
+        in
+          {name = #name m, sense = #sense m, objOffset = #objOffset m,
+           numVars = n, varNamesRev = #varNamesRev m,
+           varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+           varKindsRev = #varKindsRev m,
+           linObjRev = updateRevIdx (n, idx, coeff, #linObjRev m),
+           quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+           quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+           socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+           sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+           nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+           numNonlinCons = #numNonlinCons m,
+           indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+           sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+           sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+           auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+           deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+           options = #options m, limits = #limits m}
+        end
+    | UpdateLinConBounds {conIdx, lower, upper} =>
+        let
+          val mc = #numLinCons m
+          val () =
+            if conIdx < 0 orelse conIdx >= mc then
+              E.fail (E.ShapeMismatch, "UpdateLinConBounds constraint index out of range")
+            else if IntSet.member (#deletedLinCons m, conIdx) then
+              E.fail (E.InvalidModel, "UpdateLinConBounds cannot modify deleted linear constraint")
+            else C.checkBoundPair ("UpdateLinConBounds", lower, upper)
+          val oldCon = nthRevIdx (mc, conIdx, #linConsRev m)
+          val newCon = {name = #name oldCon, coeffs = #coeffs oldCon, lower = lower, upper = upper}
+        in
+          {name = #name m, sense = #sense m, objOffset = #objOffset m,
+           numVars = #numVars m, varNamesRev = #varNamesRev m,
+           varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+           varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+           quadObj = #quadObj m,
+           linConsRev = updateRevIdx (mc, conIdx, newCon, #linConsRev m),
+           numLinCons = mc,
+           quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+           socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+           sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+           nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+           numNonlinCons = #numNonlinCons m,
+           indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+           sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+           sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+           auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+           deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+           options = #options m, limits = #limits m}
+        end
+    | UpdateLinConCoeff {conIdx, varIdx, coeff} =>
+        let
+          val mc = #numLinCons m
+          val n = #numVars m
+          val () =
+            if conIdx < 0 orelse conIdx >= mc then
+              E.fail (E.ShapeMismatch, "UpdateLinConCoeff constraint index out of range")
+            else if IntSet.member (#deletedLinCons m, conIdx) then
+              E.fail (E.InvalidModel, "UpdateLinConCoeff cannot modify deleted linear constraint")
+            else if varIdx < 0 orelse varIdx >= n then
+              E.fail (E.ShapeMismatch, "UpdateLinConCoeff variable index out of range")
+            else if IntSet.member (#deletedVars m, varIdx) then
+              E.fail (E.InvalidModel, "UpdateLinConCoeff cannot reference deleted variable")
+            else C.checkFinite ("UpdateLinConCoeff", coeff)
+          val oldCon = nthRevIdx (mc, conIdx, #linConsRev m)
+          val stripped = List.filter (fn (j, _) => j <> varIdx) (#coeffs oldCon)
+          val newCoeffs = if Real.!= (coeff, 0.0) then (varIdx, coeff) :: stripped else stripped
+          val newCon = {name = #name oldCon, coeffs = newCoeffs, lower = #lower oldCon, upper = #upper oldCon}
+        in
+          {name = #name m, sense = #sense m, objOffset = #objOffset m,
+           numVars = n, varNamesRev = #varNamesRev m,
+           varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+           varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+           quadObj = #quadObj m,
+           linConsRev = updateRevIdx (mc, conIdx, newCon, #linConsRev m),
+           numLinCons = mc,
+           quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+           socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+           sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+           nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+           numNonlinCons = #numNonlinCons m,
+           indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+           sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+           sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+           auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+           deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+           options = #options m, limits = #limits m}
+        end
+    | AddVarsEdit spec => addVars spec m
+    | AddLinConEdit con => addLinCon con m
+    | DeleteVar idx =>
+        let
+          val n = #numVars m
+          val () =
+            if idx < 0 orelse idx >= n then
+              E.fail (E.ShapeMismatch, "DeleteVar variable index out of range")
+            else ()
+          val warmOpt' =
+            case #warmHintOpt m of
+              NONE => NONE
+            | SOME {primal, basis} =>
+                let
+                  val p' = Option.map (fn v =>
+                    RealVector.tabulate (n, fn j => if j = idx then 0.0 else RealVector.sub (v, j))) primal
+                in SOME {primal = p', basis = basis} end
+        in
+          {name = #name m, sense = #sense m, objOffset = #objOffset m,
+           numVars = n, varNamesRev = #varNamesRev m,
+           varLowerRev = updateRevIdx (n, idx, 0.0, #varLowerRev m),
+           varUpperRev = updateRevIdx (n, idx, 0.0, #varUpperRev m),
+           varKindsRev = updateRevIdx (n, idx, Continuous, #varKindsRev m),
+           linObjRev = updateRevIdx (n, idx, 0.0, #linObjRev m),
+           quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+           quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+           socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+           sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+           nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+           numNonlinCons = #numNonlinCons m,
+           indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+           sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+           sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+           auxObjsRev = #auxObjsRev m,
+           deletedVars = IntSet.add (#deletedVars m, idx),
+           deletedLinCons = #deletedLinCons m, warmHintOpt = warmOpt',
+           options = #options m, limits = #limits m}
+        end
+    | DeleteLinCon conIdx =>
+        let
+          val mc = #numLinCons m
+          val () =
+            if conIdx < 0 orelse conIdx >= mc then
+              E.fail (E.ShapeMismatch, "DeleteLinCon constraint index out of range")
+            else ()
+          val oldCon = nthRevIdx (mc, conIdx, #linConsRev m)
+          val vacuous = {name = #name oldCon, coeffs = [], lower = Real.negInf, upper = Real.posInf}
+          val warmOpt' =
+            case #warmHintOpt m of
+              NONE => NONE
+            | SOME {primal, basis} =>
+                let
+                  val b' =
+                    case basis of
+                      NONE => NONE
+                    | SOME b =>
+                        if Vector.sub (#rowStatus b, conIdx) = OptLp.Basic then SOME b
+                        else NONE
+                in SOME {primal = primal, basis = b'} end
+        in
+          {name = #name m, sense = #sense m, objOffset = #objOffset m,
+           numVars = #numVars m, varNamesRev = #varNamesRev m,
+           varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+           varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+           quadObj = #quadObj m,
+           linConsRev = updateRevIdx (mc, conIdx, vacuous, #linConsRev m),
+           numLinCons = mc,
+           quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+           socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+           sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+           nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+           numNonlinCons = #numNonlinCons m,
+           indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+           sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+           sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+           auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+           deletedLinCons = IntSet.add (#deletedLinCons m, conIdx),
+           warmHintOpt = warmOpt',
+           options = #options m, limits = #limits m}
+        end
+
+  fun applyEdits (edits : model_edit list) (m : t) : t =
+    List.foldl applyOneEdit m edits
 
   fun setOption (k : string, v : option_val) (m : t) : t = {
     name = #name m, sense = #sense m, objOffset = #objOffset m,
@@ -560,6 +1148,11 @@ struct
     sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
     nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
     numNonlinCons = #numNonlinCons m,
+    indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+    sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+    sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+    auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+    deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
     options = StringMap.insert (#options m, k, v),
     limits = #limits m
   }
@@ -580,9 +1173,35 @@ struct
     | ClassMiqp => "MIQP"
     | ClassMinlp => "MINLP"
 
+  (* Separate active indicator constraints from deleted-indicator constraints:
+     if an indicator variable was deleted, it is fixed to 0, so activateOnZero=true
+     becomes an unconditional linear constraint and activateOnZero=false is vacuous. *)
+  fun splitIndicators (m : t) : lin_con list * indicator_con list =
+    let
+      val del = #deletedVars m
+      fun go ([], linAcc, indAcc) = (List.rev linAcc, List.rev indAcc)
+        | go (ic :: rest, linAcc, indAcc) =
+            if IntSet.member (del, #indicatorVar ic) then
+              if #activateOnZero ic then
+                let val lc : lin_con = {
+                      name = #name ic, coeffs = #coeffs ic,
+                      lower = #lower ic, upper = #upper ic
+                    }
+                in go (rest, lc :: linAcc, indAcc) end
+              else go (rest, linAcc, indAcc)
+            else go (rest, linAcc, ic :: indAcc)
+    in
+      go (List.rev (#indicatorConsRev m), [], [])
+    end
+
   fun classify (m : t) : problem_class =
     let
-      val hasDiscrete = List.exists (fn k => k <> Continuous) (#varKindsRev m)
+      val (_, activeInds) = splitIndicators m
+      val hasDiscrete =
+        List.exists (fn k => k <> Continuous) (#varKindsRev m) orelse
+        not (List.null activeInds) orelse
+        #numSos1Cons m > 0 orelse
+        #numSos2Cons m > 0
       val hasNonlin = isSome (#nonlinObj m) orelse #numNonlinCons m > 0
       val hasSdp = #numSdpCons m > 0
       val hasBmi = List.exists (fn sc => not (List.null (#bij sc))) (#sdpConsRev m)
@@ -682,17 +1301,39 @@ struct
       val tolOpt = getRealOpt (m, "tolOpt", tolFeas)
       val tolGap = getRealOpt (m, "tolGap", tolFeas)
       val maxIter = getIntOpt (m, "maxIter", 2000)
-      val (aLin, rLo, rHi) = buildLinMatrix (n, #linCons v)
+      val (promotedLinCons, _) = splitIndicators m
+      val effLinCons =
+        if List.null promotedLinCons then #linCons v
+        else Vector.concat [#linCons v, Vector.fromList promotedLinCons]
+      val (aLin, rLo, rHi) = buildLinMatrix (n, effLinCons)
       val mLin = Vector.length (#linCons v)
+      val nExtraLin = List.length promotedLinCons
     in
       case cls of
         ClassLp =>
           let
+            val rawBasisOpt =
+              case #warmHintOpt m of
+                SOME {basis = b, ...} => b
+              | NONE => NONE
+            val basisOpt =
+              case rawBasisOpt of
+                NONE => NONE
+              | SOME {colStatus, rowStatus} =>
+                  if nExtraLin = 0 then SOME {colStatus = colStatus, rowStatus = rowStatus}
+                  else
+                    SOME {
+                      colStatus = colStatus,
+                      rowStatus = Vector.tabulate (mLin + nExtraLin, fn i =>
+                        if i < mLin then Vector.sub (rowStatus, i) else OptLp.Basic)
+                    }
             val mth =
               case getStringOpt (m, "method", "auto") of
                 "simplex" => OptLp.DualSimplex
+              | "primal_simplex" => OptLp.PrimalSimplex
+              | "sifting" => OptLp.Sifting
               | "ipm" => OptLp.Ipm
-              | _ => OptLp.Auto
+              | _ => if isSome basisOpt then OptLp.DualSimplex else OptLp.Auto
             val lpOpts : OptLp.options = {
               method = mth,
               presolve = getBoolOpt (m, "presolve", true),
@@ -705,7 +1346,7 @@ struct
               refactorFreq = 40,
               limits = lim
             }
-            val sol = OptLp.solve lpOpts {
+            val lpProb : OptLp.problem = {
               sense = #sense v,
               c = #linObj v,
               objOffset = #objOffset v,
@@ -715,9 +1356,16 @@ struct
               colLower = #varLower v,
               colUpper = #varUpper v
             }
+            val sol =
+              case basisOpt of
+                SOME _ => OptLp.solveWarmStart lpOpts basisOpt lpProb
+              | NONE => OptLp.solve lpOpts lpProb
+            val yOut =
+              if nExtraLin = 0 then #y sol
+              else RealVector.tabulate (mLin, fn i => RealVector.sub (#y sol, i))
           in
             {status = #status sol, problemClass = cls, objVal = #objVal sol,
-             x = #x sol, yLin = #y sol, zVars = #z sol,
+             x = #x sol, yLin = yOut, zVars = #z sol,
              sdpPrimals = [], sdpDuals = [],
              primalRes = #primalRes sol, dualRes = #dualRes sol,
              dualityGap = #dualityGap sol, iterations = #iterations sol}
@@ -1192,7 +1840,9 @@ struct
        evalJac = evalJacOpt, evalHessLag = evalHessLagOpt}
     end
 
-  fun solveWithStartOpt (x0Opt : RealVector.vector option) (m : t) : solution =
+  fun solveSingleObjective (x0Opt : RealVector.vector option,
+                            cbOpt : (callback_event -> callback_action) option,
+                            m : t) : solution =
     let
       val cls = classify m
       val v = inspect m
@@ -1204,21 +1854,88 @@ struct
         | SOME x0 =>
             if RealVector.length x0 <> n then E.fail (E.ShapeMismatch, "x0 length must equal numVars")
             else C.checkFiniteVec ("x0", x0)
+      val effX0 =
+        case x0Opt of
+          SOME _ => x0Opt
+        | NONE => (case #warmHintOpt m of SOME {primal, ...} => primal | NONE => NONE)
       val tolFeas = getRealOpt (m, "tolFeas", getRealOpt (m, "tol", 1.0e~7))
       val tolOpt = getRealOpt (m, "tolOpt", tolFeas)
       val tolGap = getRealOpt (m, "tolGap", tolFeas)
       val maxIter = getIntOpt (m, "maxIter", 500)
-      val (aLin, rLo, rHi) = buildLinMatrix (n, #linCons v)
+      val (promotedLinCons, activeInds) = splitIndicators m
+      val effLinCons =
+        if List.null promotedLinCons then #linCons v
+        else Vector.concat [#linCons v, Vector.fromList promotedLinCons]
+      val (aLin, rLo, rHi) = buildLinMatrix (n, effLinCons)
       val mLin = Vector.length (#linCons v)
     in
       case cls of
-        ClassLp => solveConic m
+        ClassLp =>
+          (case cbOpt of
+             NONE => solveConic m
+           | SOME cb =>
+               let
+                 fun lpCbLoop (curM : t, round : int, accIters : int) : solution =
+                   let
+                     val sol = solveConic curM
+                     val totIters = accIters + #iterations sol
+                   in
+                     if #status sol <> Optimal orelse round >= 64 then
+                       let
+                         val yTrim =
+                           if RealVector.length (#yLin sol) > mLin then
+                             RealVector.tabulate (mLin, fn i => RealVector.sub (#yLin sol, i))
+                           else #yLin sol
+                       in
+                         {status = #status sol, problemClass = cls, objVal = #objVal sol,
+                          x = #x sol, yLin = yTrim, zVars = #zVars sol,
+                          sdpPrimals = [], sdpDuals = [],
+                          primalRes = #primalRes sol, dualRes = #dualRes sol,
+                          dualityGap = #dualityGap sol, iterations = totIters}
+                       end
+                     else
+                       let
+                         fun linViol (con : lin_con, x : RealVector.vector) : bool =
+                           let
+                             val lhs = List.foldl (fn ((j, cv), a) => a + cv * RealVector.sub (x, j)) 0.0 (#coeffs con)
+                             val d1 = if Real.isFinite (#lower con) then Real.max (0.0, #lower con - lhs) else 0.0
+                             val d2 = if Real.isFinite (#upper con) then Real.max (0.0, lhs - #upper con) else 0.0
+                           in Real.max (d1, d2) > tolFeas end
+                         fun finish () =
+                           let
+                             val yTrim =
+                               if RealVector.length (#yLin sol) > mLin then
+                                 RealVector.tabulate (mLin, fn i => RealVector.sub (#yLin sol, i))
+                               else #yLin sol
+                           in
+                             {status = #status sol, problemClass = cls, objVal = #objVal sol,
+                              x = #x sol, yLin = yTrim, zVars = #zVars sol,
+                              sdpPrimals = [], sdpDuals = [],
+                              primalRes = #primalRes sol, dualRes = #dualRes sol,
+                              dualityGap = #dualityGap sol, iterations = totIters}
+                           end
+                       in
+                         case cb (MipSolution {x = #x sol, objVal = #objVal sol}) of
+                           AddLazyConstraints cons =>
+                             if List.exists (fn c => linViol (c, #x sol)) cons then
+                               let val nextM = List.foldl (fn (c, acc) => addLinCon c acc) curM cons
+                               in lpCbLoop (nextM, round + 1, totIters) end
+                             else finish ()
+                         | AddUserCuts cons =>
+                             if List.exists (fn c => linViol (c, #x sol)) cons then
+                               let val nextM = List.foldl (fn (c, acc) => addLinCon c acc) curM cons
+                               in lpCbLoop (nextM, round + 1, totIters) end
+                             else finish ()
+                         | _ => finish ()
+                       end
+                   end
+               in lpCbLoop (m, 0, 0) end)
       | ClassQp => solveConic m
       | ClassQcqp => solveConic m
       | ClassSocp => solveConic m
       | ClassSdp => solveConic m
       | ClassBmiSdp =>
-          (case x0Opt of
+          (case effX0 of
              NONE => solveConic m
            | SOME x0 =>
                let
@@ -1234,9 +1951,9 @@ struct
                    sense = #sense v, h = #quadObj v, c = #linObj v, objOffset = #objOffset v,
                    bmis = List.map (fn sc => {dim = #dim sc, f0 = #f0 sc, fi = #fi sc, bij = #bij sc})
                             (Vector.foldr (op ::) [] (#sdpCons v)),
-                   a = if mLin = 0 then NONE else SOME aLin,
-                   rowLower = if mLin = 0 then NONE else SOME rLo,
-                   rowUpper = if mLin = 0 then NONE else SOME rHi,
+                   a = if SparseMat.rows aLin = 0 then NONE else SOME aLin,
+                   rowLower = if SparseMat.rows aLin = 0 then NONE else SOME rLo,
+                   rowUpper = if SparseMat.rows aLin = 0 then NONE else SOME rHi,
                    colLower = #varLower v, colUpper = #varUpper v, x0 = SOME x0
                  }
                in
@@ -1249,7 +1966,7 @@ struct
       | ClassNlp =>
           let
             val parts = buildCombinedNlpParts v
-            val xStart = Option.getOpt (x0Opt, defaultStartVec v)
+            val xStart = Option.getOpt (effX0, defaultStartVec v)
             val mth =
               case getStringOpt (m, "method", "auto") of
                 "ipm" => OptNlp.Ipm
@@ -1277,15 +1994,19 @@ struct
               evalObj = #evalObj parts, evalGrad = #evalGrad parts,
               evalCon = #evalCon parts, evalJac = #evalJac parts,
               evalHessLag = #evalHessLag parts,
-              linA = if mLin = 0 then NONE else SOME aLin,
-              linLower = if mLin = 0 then NONE else SOME rLo,
-              linUpper = if mLin = 0 then NONE else SOME rHi
+              linA = if SparseMat.rows aLin = 0 then NONE else SOME aLin,
+              linLower = if SparseMat.rows aLin = 0 then NONE else SOME rLo,
+              linUpper = if SparseMat.rows aLin = 0 then NONE else SOME rHi
             }
             val zVars = RealVector.tabulate (n, fn j =>
               RealVector.sub (#zLower sol, j) - RealVector.sub (#zUpper sol, j))
+            val yOut =
+              if RealVector.length (#yLin sol) > mLin then
+                RealVector.tabulate (mLin, fn i => RealVector.sub (#yLin sol, i))
+              else #yLin sol
           in
             {status = #status sol, problemClass = cls, objVal = #objVal sol,
-             x = #x sol, yLin = #yLin sol, zVars = zVars,
+             x = #x sol, yLin = yOut, zVars = zVars,
              sdpPrimals = [], sdpDuals = [],
              primalRes = #primalRes sol, dualRes = #dualRes sol,
              dualityGap = #compRes sol, iterations = #iterations sol}
@@ -1304,11 +2025,18 @@ struct
               maxNodes = getIntOpt (m, "maxNodes", #maxBbNodes lim),
               limits = lim
             }
-            val sol = OptMilp.solve milpOpts {
-              sense = #sense v, c = #linObj v, objOffset = #objOffset v,
-              a = aLin, rowLower = rLo, rowUpper = rHi,
-              colLower = #varLower v, colUpper = #varUpper v,
-              varKinds = #varKinds v
+            val sol = OptMilp.solveExtended milpOpts {
+              base = {
+                sense = #sense v, c = #linObj v, objOffset = #objOffset v,
+                a = aLin, rowLower = rLo, rowUpper = rHi,
+                colLower = #varLower v, colUpper = #varUpper v,
+                varKinds = #varKinds v
+              },
+              indicators = activeInds,
+              sos1 = List.rev (#sos1ConsRev m),
+              sos2 = List.rev (#sos2ConsRev m),
+              hint = effX0,
+              callback = cbOpt
             }
           in
             {status = #status sol, problemClass = cls, objVal = #bestObj sol,
@@ -1320,7 +2048,7 @@ struct
       | ClassMiqp =>
           let
             val parts = buildCombinedNlpParts v
-            val xStart = Option.getOpt (x0Opt, defaultStartVec v)
+            val xStart = Option.getOpt (effX0, defaultStartVec v)
             val mth =
               case getStringOpt (m, "method", "auto") of
                 "oa" => OptMinlp.OuterApprox
@@ -1344,9 +2072,9 @@ struct
               evalObj = #evalObj parts, evalGrad = #evalGrad parts,
               evalCon = #evalCon parts, evalJac = #evalJac parts,
               evalHessLag = #evalHessLag parts,
-              linA = if mLin = 0 then NONE else SOME aLin,
-              linLower = if mLin = 0 then NONE else SOME rLo,
-              linUpper = if mLin = 0 then NONE else SOME rHi
+              linA = if SparseMat.rows aLin = 0 then NONE else SOME aLin,
+              linLower = if SparseMat.rows aLin = 0 then NONE else SOME rLo,
+              linUpper = if SparseMat.rows aLin = 0 then NONE else SOME rHi
             }
           in
             {status = #status sol, problemClass = cls, objVal = #bestObj sol,
@@ -1358,7 +2086,7 @@ struct
       | ClassMinlp =>
           let
             val parts = buildCombinedNlpParts v
-            val xStart = Option.getOpt (x0Opt, defaultStartVec v)
+            val xStart = Option.getOpt (effX0, defaultStartVec v)
             val mth =
               case getStringOpt (m, "method", "auto") of
                 "oa" => OptMinlp.OuterApprox
@@ -1382,9 +2110,9 @@ struct
               evalObj = #evalObj parts, evalGrad = #evalGrad parts,
               evalCon = #evalCon parts, evalJac = #evalJac parts,
               evalHessLag = #evalHessLag parts,
-              linA = if mLin = 0 then NONE else SOME aLin,
-              linLower = if mLin = 0 then NONE else SOME rLo,
-              linUpper = if mLin = 0 then NONE else SOME rHi
+              linA = if SparseMat.rows aLin = 0 then NONE else SOME aLin,
+              linLower = if SparseMat.rows aLin = 0 then NONE else SOME rLo,
+              linUpper = if SparseMat.rows aLin = 0 then NONE else SOME rHi
             }
           in
             {status = #status sol, problemClass = cls, objVal = #bestObj sol,
@@ -1395,6 +2123,229 @@ struct
           end
     end
 
-  fun solve (m : t) : solution = solveWithStartOpt NONE m
-  fun solveWithStart (x0 : RealVector.vector) (m : t) : solution = solveWithStartOpt (SOME x0) m
+  fun clearAuxAndQuad (m : t, qOpt : SparseMat.f64 option, nlOpt : nonlin_obj option) : t = {
+    name = #name m, sense = #sense m, objOffset = #objOffset m,
+    numVars = #numVars m, varNamesRev = #varNamesRev m,
+    varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+    varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+    quadObj = qOpt, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+    quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+    socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+    sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+    nonlinObj = nlOpt, nonlinConsRev = #nonlinConsRev m,
+    numNonlinCons = #numNonlinCons m,
+    indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+    sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+    sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+    auxObjsRev = [], deletedVars = #deletedVars m,
+    deletedLinCons = #deletedLinCons m, warmHintOpt = #warmHintOpt m,
+    options = #options m, limits = #limits m
+  }
+
+  fun clearWarmBasis (m : t) : t =
+    let
+      val wh' =
+        case #warmHintOpt m of
+          NONE => NONE
+        | SOME {primal, ...} => SOME {primal = primal, basis = NONE}
+    in
+      {name = #name m, sense = #sense m, objOffset = #objOffset m,
+       numVars = #numVars m, varNamesRev = #varNamesRev m,
+       varLowerRev = #varLowerRev m, varUpperRev = #varUpperRev m,
+       varKindsRev = #varKindsRev m, linObjRev = #linObjRev m,
+       quadObj = #quadObj m, linConsRev = #linConsRev m, numLinCons = #numLinCons m,
+       quadConsRev = #quadConsRev m, numQuadCons = #numQuadCons m,
+       socConsRev = #socConsRev m, numSocCons = #numSocCons m,
+       sdpConsRev = #sdpConsRev m, numSdpCons = #numSdpCons m,
+       nonlinObj = #nonlinObj m, nonlinConsRev = #nonlinConsRev m,
+       numNonlinCons = #numNonlinCons m,
+       indicatorConsRev = #indicatorConsRev m, numIndicatorCons = #numIndicatorCons m,
+       sos1ConsRev = #sos1ConsRev m, numSos1Cons = #numSos1Cons m,
+       sos2ConsRev = #sos2ConsRev m, numSos2Cons = #numSos2Cons m,
+       auxObjsRev = #auxObjsRev m, deletedVars = #deletedVars m,
+       deletedLinCons = #deletedLinCons m, warmHintOpt = wh',
+       options = #options m, limits = #limits m}
+    end
+
+  fun evalPrimaryObj (origV : model_view, x : RealVector.vector) : real =
+    let
+      val linPart = C.dot (#linObj origV, x) + #objOffset origV
+      val qPart =
+        case #quadObj origV of
+          NONE => 0.0
+        | SOME q => 0.5 * C.dot (x, C.spmvSafe (q, x))
+      val nlPart =
+        case #nonlinObj origV of
+          NONE => 0.0
+        | SOME no => #eval no x
+    in linPart + qPart + nlPart end
+
+  (* Lexicographic prioritized multi-objective solve *)
+  fun solveMultiObjective (x0Opt : RealVector.vector option,
+                           cbOpt : (callback_event -> callback_action) option,
+                           m : t) : solution =
+    let
+      val origV = inspect m
+      val origCls = classify m
+      val n = #numVars m
+      val mOrigLin = #numLinCons m
+      val delVars = #deletedVars m
+      val primLinTerms =
+        let
+          fun go (j, acc) =
+            if j >= n then List.rev acc
+            else
+              let val cv = RealVector.sub (#linObj origV, j)
+              in
+                if not (IntSet.member (delVars, j)) andalso Real.abs cv > 0.0 then
+                  go (j + 1, (j, cv) :: acc)
+                else go (j + 1, acc)
+              end
+        in go (0, []) end
+
+      type obj_stage = {
+        priority : int,
+        ordIdx : int,
+        sense : sense,
+        terms : (int * real) list,
+        offset : real,
+        quad : SparseMat.f64 option,
+        nonlin : nonlin_obj option,
+        absTol : real,
+        relTol : real
+      }
+
+      val primStage : obj_stage = {
+        priority = getIntOpt (m, "primaryPriority", 0),
+        ordIdx = 0,
+        sense = #sense m,
+        terms = primLinTerms,
+        offset = #objOffset m,
+        quad = #quadObj m,
+        nonlin = #nonlinObj m,
+        absTol = Real.max (0.0, getRealOpt (m, "primaryAbsTol", 0.0)),
+        relTol = Real.max (0.0, getRealOpt (m, "primaryRelTol", 0.0))
+      }
+
+      val auxList = List.rev (#auxObjsRev m)
+      val auxStages : obj_stage list =
+        let
+          fun mk (_, []) = []
+            | mk (k, a :: rest) =
+                let
+                  val cleanTerms = List.filter (fn (j, cv) =>
+                    not (IntSet.member (delVars, j)) andalso Real.abs cv > 0.0) (#coeffs a)
+                in
+                  {priority = #priority a,
+                   ordIdx = k,
+                   sense = #sense a,
+                   terms = cleanTerms,
+                   offset = #offset a,
+                   quad = NONE,
+                   nonlin = NONE,
+                   absTol = #absTol a,
+                   relTol = #relTol a} :: mk (k + 1, rest)
+                end
+        in mk (1, auxList) end
+
+      val sortedStages = ListSort.sort (fn (s1, s2) =>
+        case Int.compare (#priority s1, #priority s2) of
+          EQUAL => Int.compare (#ordIdx s1, #ordIdx s2)
+        | ord => ord) (primStage :: auxStages)
+
+      fun trimSol (sol : solution, totIters : int, evalPrim : bool) : solution =
+        let
+          val yOut =
+            if RealVector.length (#yLin sol) > mOrigLin then
+              RealVector.tabulate (mOrigLin, fn i => RealVector.sub (#yLin sol, i))
+            else #yLin sol
+          val objOut =
+            if evalPrim andalso RealVector.length (#x sol) = n then evalPrimaryObj (origV, #x sol)
+            else #objVal sol
+        in
+          {status = #status sol, problemClass = origCls, objVal = objOut,
+           x = #x sol, yLin = yOut, zVars = #zVars sol,
+           sdpPrimals = #sdpPrimals sol, sdpDuals = #sdpDuals sol,
+           primalRes = #primalRes sol, dualRes = #dualRes sol,
+           dualityGap = #dualityGap sol, iterations = totIters}
+        end
+
+      fun runStages (stages : obj_stage list, curM : t, curX0 : RealVector.vector option,
+                     stageIdx : int, accIters : int) : solution =
+        case stages of
+          [] => trimSol (solveSingleObjective (curX0, cbOpt, clearAuxAndQuad (curM, #quadObj m, #nonlinObj m)), accIters, true)
+        | st :: rest =>
+            let
+              val m0 = clearAuxAndQuad (curM, #quad st, #nonlin st)
+              val m1 = setSense (#sense st, m0)
+              val m2 = setLinObjSparse {coeffs = #terms st, offset = #offset st} m1
+              val mUse = if stageIdx = 0 then m2 else clearWarmBasis m2
+              val sol = solveSingleObjective (curX0, cbOpt, mUse)
+              val totIters = accIters + #iterations sol
+            in
+              if #status sol <> Optimal then
+                trimSol (sol, totIters, #status sol = Suboptimal)
+              else if List.null rest then
+                trimSol (sol, totIters, true)
+              else
+                let
+                  val zStar = #objVal sol
+                  val linStar = zStar - #offset st
+                  val deg = Real.max (#absTol st, #relTol st * Real.abs zStar)
+                  val allow = deg + 1.0e~7 * Real.max (1.0, Real.abs zStar)
+                  val (loBnd, hiBnd) =
+                    case #sense st of
+                      Minimize => (Real.negInf, linStar + allow)
+                    | Maximize => (linStar - allow, Real.posInf)
+                  val nextM =
+                    case (#quad st, #nonlin st) of
+                      (NONE, NONE) =>
+                        if List.null (#terms st) then curM
+                        else
+                          addLinCon {
+                            name = "_mo_stage_" ^ Int.toString stageIdx,
+                            coeffs = #terms st,
+                            lower = loBnd,
+                            upper = hiBnd
+                          } curM
+                    | (SOME q, NONE) =>
+                        addQuadCon {
+                          name = "_mo_stage_" ^ Int.toString stageIdx,
+                          q = q,
+                          lin = #terms st,
+                          lower = loBnd,
+                          upper = hiBnd
+                        } curM
+                    | _ => curM
+                in
+                  runStages (rest, nextM, SOME (#x sol), stageIdx + 1, totIters)
+                end
+            end
+    in
+      runStages (sortedStages, m, x0Opt, 0, 0)
+    end
+
+  fun solveFull (x0Opt : RealVector.vector option,
+                 cbOpt : (callback_event -> callback_action) option,
+                 m : t) : solution =
+    if List.null (#auxObjsRev m) then solveSingleObjective (x0Opt, cbOpt, m)
+    else solveMultiObjective (x0Opt, cbOpt, m)
+
+  fun solve (m : t) : solution = solveFull (NONE, NONE, m)
+  fun solveWithStart (x0 : RealVector.vector) (m : t) : solution = solveFull (SOME x0, NONE, m)
+  fun solveWithCallback (cb : callback_event -> callback_action) (m : t) : solution = solveFull (NONE, SOME cb, m)
+
+  fun solveWithBackend (backend : backend) (args : backend_args) (m : t) : solution =
+    let
+      val n = #numVars m
+      val () =
+        case #x0 args of
+          NONE => ()
+        | SOME x0 =>
+            if RealVector.length x0 <> n then
+              E.fail (E.ShapeMismatch, "solveWithBackend x0 length must equal numVars")
+            else C.checkFiniteVec ("solveWithBackend x0", x0)
+    in
+      (#solve backend) (m, args)
+    end
 end

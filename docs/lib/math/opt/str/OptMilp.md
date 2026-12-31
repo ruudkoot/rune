@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`OPT_MILP`](../sig/OPT_MILP.md) |
 | Status | required |
-| Members | 9 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/math/opt/opt\_milp.sml](../../../../../lib/math/opt/opt_milp.sml) |
 
@@ -31,14 +31,20 @@ What each means is on [`OPT_MILP`](../sig/OPT_MILP.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`branch_rule`](../sig/OPT_MILP.md#type-branch_rule) | `MostFractional` &#124; `StrongBranch` &#124; `PseudocostStrong` |
+| datatype | [`callback_action`](../sig/OPT_MILP.md#type-callback_action) | `Continue` &#124; `AddLazyConstraints` &#124; `AddUserCuts` &#124; `AddHint` &#124; `Terminate` |
+| datatype | [`callback_event`](../sig/OPT_MILP.md#type-callback_event) | `MipSolution` &#124; `MipNode` &#124; `SolverMessage` |
+| type | [`indicator_con`](../sig/OPT_MILP.md#type-indicator_con) | `{activateOnZero : bool, coeffs : (int * real) list, indicatorVar : int, lower : real, name : string, upper : real}` |
+| type | [`lin_con`](../sig/OPT_MILP.md#type-lin_con) | `{coeffs : (int * real) list, lower : real, name : string, upper : real}` |
 | type | [`options`](../sig/OPT_MILP.md#type-options) | `{branchRule : branch_rule, enableCuts : bool, enableHeuristics : bool, limits : {maxBbNodes : int, maxBytes : IntInf.int, maxCons : int, maxFuncEvals : int, maxIter : int, maxNnz : int, maxSdpDim : int, maxVars : int}, maxCutRounds : int, maxNodes : int, tolAbsGap : real, tolFeas : real, tolGap : real, tolInt : real}` |
 | type | [`problem`](../sig/OPT_MILP.md#type-problem) | `{a : real SparseMat.t, c : RealVector.vector, colLower : RealVector.vector, colUpper : RealVector.vector, objOffset : real, rowLower : RealVector.vector, rowUpper : RealVector.vector, sense : OptLp.sense, varKinds : var_kind vector}` |
 | datatype | [`sense`](../sig/OPT_MILP.md#type-sense) | `Minimize` &#124; `Maximize` |
 | type | [`solution`](../sig/OPT_MILP.md#type-solution) | `{bestBound : real, bestObj : real, cutsAdded : int, gap : real, lpIterations : int, nodesExplored : int, primalRes : real, status : OptLp.status, x : RealVector.vector}` |
+| type | [`sos_con`](../sig/OPT_MILP.md#type-sos_con) | `{name : string, vars : int vector, weights : real vector}` |
 | datatype | [`status`](../sig/OPT_MILP.md#type-status) | `Optimal` &#124; `Infeasible` &#124; `Unbounded` &#124; `InfeasibleOrUnbounded` &#124; `MaxIter` &#124; `MaxEvals` &#124; `MaxNodes` &#124; `Stalled` &#124; `Suboptimal` |
 | datatype | [`var_kind`](../sig/OPT_MILP.md#type-var_kind) | `Continuous` &#124; `Integer` &#124; `Binary` |
 | val | [`defaultOptions`](../sig/OPT_MILP.md#val-defaultoptions) | `options` |
 | val | [`solve`](../sig/OPT_MILP.md#val-solve) | `options -> problem -> solution` |
+| val | [`solveExtended`](../sig/OPT_MILP.md#val-solveextended) | `options -> {base : problem, callback : (callback_event -> callback_action) option, hint : RealVector.vector option, indicators : indicator_con list, sos1 : sos_con list, sos2 : sos_con list} -> solution` |
 
 ---
 

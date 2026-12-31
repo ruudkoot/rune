@@ -1,6 +1,6 @@
 # Index: F (fs-fz)
 
-[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-ff](fa-ff.md) [fg-fk](fg-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) **fs-fz** [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sm](sh-sm.md) [sn-sr](sn-sr.md) [ss-st](ss-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-af](aa-af.md) [ag-aq](ag-aq.md) [ar-az](ar-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fe](fa-fe.md) [ff-fk](ff-fk.md) [fl-fp](fl-fp.md) [fq-fr](fq-fr.md) **fs-fz** [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na](na.md) [nb-ne](nb-ne.md) [nf-nz](nf-nz.md) [oa-op](oa-op.md) [oq-oz](oq-oz.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sg](se-sg.md) [sh-sn](sh-sn.md) [so-sq](so-sq.md) [sr-st](sr-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `fs_error` (type): [ARCHIVE_FS](../archive/sig/ARCHIVE_FS.md#type-fs_error) (`archive`)
 - `FSharedMaster` (con): [OOXML_XLSX](../ooxml/sig/OOXML_XLSX.md#con-fsharedmaster) (`ooxml`)
@@ -49,6 +49,7 @@
 - `fullToSymBanded` (val): [LAPACK](../tensor/sig/LAPACK.md#val-fulltosymbanded) (`tensor`)
 - `fullView` (val): [GRAPH_CSR](../graph/sig/GRAPH_CSR.md#val-fullview) (`graph`)
 - `FullyWithin` (con): [SQLITE_RTREE](../sqlite/sig/SQLITE_RTREE.md#con-fullywithin) (`sqlite`)
+- `FuMalik` (con): [SAT_MAX](../logic-sat/sig/SAT_MAX.md#con-fumalik) (`logic/sat`)
 - `Fun` (con): [CL_VAL](../language/lisp/sig/CL_VAL.md#con-fun) (`language/lisp`), [CORE_PRIM_FAMILY](../language/haskell/sig/CORE_PRIM_FAMILY.md#con-fun) (`language/haskell`)
 - `Fun0` (con): [CL_VAL](../language/lisp/sig/CL_VAL.md#con-fun0) (`language/lisp`)
 - `Fun1` (con): [CL_VAL](../language/lisp/sig/CL_VAL.md#con-fun1) (`language/lisp`)
@@ -206,6 +207,7 @@
 - `FxSwap` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-fxswap) (`finance`)
 - `fxXor` (val): [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-fxxor) (`language/scheme`)
 - `FY` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-fy) (`language/prolog`)
+- `fz_domain` (type): [FLATZINC](../math/cpsat/sig/FLATZINC.md#type-fz_domain) (`math/cpsat`)
 - `fzero` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-fzero) (`native`)
 
 ---

@@ -78,7 +78,13 @@ sig
      Example: `let val p = execute ("/bin/echo", ["hi"]) in TextIO.inputAll (textInstreamOf p) before ignore (reap p) end = "hi\n"` *)
   val execute : string * string list -> ('a, 'b) proc
 
-  (* `textInstreamOf pr` is the text stream that what `pr` writes is read from. *)
+  (* `textInstreamOf pr` is the text stream that what `pr` writes is read from.
+
+     Reading: `Unix.textInstreamOf/what-reap-closed`. Of a process that was
+     reaped it is the stream that `reap` closed, which is at its end; the
+     specification does not say. So it is for the other three.
+
+     Pinned by: `Unix.textInstreamOf/of-a-reaped-process` *)
   val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream
 
   (* `binInstreamOf pr` is the binary stream that what `pr` writes is read from. *)

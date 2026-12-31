@@ -191,7 +191,7 @@ function 1 mk (locals 1)
   ; 0:12:61
     LOCAL 0
     CLOSURE 2 1
-    PRIM 433
+    PRIM 434
     RET 
 function 2 fn (locals 2)
   ; 0:12:61

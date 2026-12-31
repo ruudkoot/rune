@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+BIN_PACK	signature			required	declared	lib/math/combopt/bin_pack_sig.sml
+COMBOPT_CODEC	signature			required	declared	lib/math/combopt/combopt_codec_sig.sml
+COMBOPT_ERROR	signature			required	declared	lib/math/combopt/combopt_error_sig.sml
+COMBOPT_LIMITS	signature			required	declared	lib/math/combopt/combopt_limits_sig.sml
+COMBOPT_PRETTY	signature			required	declared	lib/math/combopt/combopt_pretty_sig.sml
+COMBOPT_REPL	signature			required	declared	lib/math/combopt/combopt_repl_sig.sml
+KNAPSACK	signature			required	declared	lib/math/combopt/knapsack_sig.sml
+OPT_DISPATCH	signature			required	declared	lib/math/combopt/opt_dispatch_sig.sml
+QAP	signature			required	declared	lib/math/combopt/qap_sig.sml
+SCHEDULE	signature			required	declared	lib/math/combopt/schedule_sig.sml
+SET_COVER	signature			required	declared	lib/math/combopt/set_cover_sig.sml
+BinPack	structure	BIN_PACK		required	claimed	lib/math/combopt/bin_pack.sml
+CombOptCodec	structure	COMBOPT_CODEC		required	claimed	lib/math/combopt/combopt_codec.sml
+CombOptError	structure	COMBOPT_ERROR		required	claimed	lib/math/combopt/combopt_error.sml
+CombOptLimits	structure	COMBOPT_LIMITS		required	claimed	lib/math/combopt/combopt_limits.sml
+CombOptPretty	structure	COMBOPT_PRETTY		required	claimed	lib/math/combopt/combopt_pretty.sml
+CombOptRepl	structure	COMBOPT_REPL		required	claimed	lib/math/combopt/combopt_repl.sml
+Knapsack	structure	KNAPSACK		required	claimed	lib/math/combopt/knapsack.sml
+OptDispatch	structure	OPT_DISPATCH		required	claimed	lib/math/combopt/opt_dispatch.sml
+Qap	structure	QAP		required	claimed	lib/math/combopt/qap.sml
+Schedule	structure	SCHEDULE		required	claimed	lib/math/combopt/schedule.sml
+SetCover	structure	SET_COVER		required	claimed	lib/math/combopt/set_cover.sml

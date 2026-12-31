@@ -1,0 +1,43 @@
+(* Pure Standard ML '97 Lazy-Clause-Generation (LCG) hybrid CP-SAT solver
+   library featuring immutable arbitrary-precision CP modeling, independent
+   model validation and solution checking, presolve with exact postsolve and
+   nauty symmetry breaking, LP relaxation with cutting planes, and
+   pretty/REPL support (docs/plans/math/or-tools/cpsat-core.md). *)
+requires collections random rational logic/sat fd graph math/opt pretty pretty/repl end
+exports (signature CPSAT_ERROR, structure CpSatError,
+         signature CPSAT_LIMITS, structure CpSatLimits,
+         signature CP_MODEL, structure CpModel,
+         signature CP_MODEL_CHECKER, structure CpModelChecker,
+         signature CP_PRESOLVE, structure CpPresolve,
+         signature CP_SOLVER, structure CpSolver,
+         signature BOP, structure Bop,
+         signature FLATZINC, structure FlatZinc,
+         signature CPSAT_PRETTY, structure CpSatPretty,
+         signature CPSAT_REPL, structure CpSatRepl)
+annotate "demand" in
+  cp_sat_error_sig.sml
+  cp_sat_error.sml
+  cp_sat_limits_sig.sml
+  cp_sat_limits.sml
+  cp_model_sig.sml
+  cp_model.sml
+  cp_model_checker_sig.sml
+  cp_model_checker.sml
+  cp_presolve_sig.sml
+  cp_presolve.sml
+  cp_lp_cuts.sml
+  cp_globals.sml
+  cp_scheduling.sml
+  cp_engine.sml
+  cp_portfolio.sml
+  cp_solver_sig.sml
+  cp_solver.sml
+  bop_sig.sml
+  bop.sml
+  flatzinc_sig.sml
+  flatzinc.sml
+  cp_sat_pretty_sig.sml
+  cp_sat_pretty.sml
+  cp_sat_repl_sig.sml
+  cp_sat_repl.sml
+end

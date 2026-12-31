@@ -769,7 +769,10 @@ what `Runtime.stats` says is live.
   marks, and every slice marks a few hundred bytes, a slice coming every 64
   bytes allocated, or with several workers in every such collection, so that `make test-gc` and `make test-stress` run every
   store of the suites while a cycle marks; with `--gc-stress-full`, every
-  such collection is a full one. Each leaves an error of its own in C's `errno`, as
+  such collection is a full one. Among several workers who is to stop the world
+  for one sees those that waited for the end of the last stop inside first, or
+  waits a millisecond for them: a thread is on its way from there for longer
+  than the few allocations between two stops take, and would run nothing. Each leaves an error of its own in C's `errno`, as
   what a collection asks of the system may: an allocation puts back what was there,
   since a primitive that failed answers with an object first and is asked for its
   reason then. With `--nursery 0` every such
@@ -1412,12 +1415,13 @@ among several](#a-cycle-among-several)), whose end frees them as well; where
 they come to hold half as much again before that, the workers end the cycle in
 one stop, all of them. Structs and short stacks of fibers that ended are kept
 for the next spawns, as many as were made since the last full collection, and
-do not count as what that one left. A minor collection takes the stacks of the
-fibers that ran, were made or were given a value since the last one, a list the
-switch keeps (`Fibers.touched`; of several workers each has its own, and the
-collection goes through all), each from its watermark up, and does not look at
-the others: they hold nothing young. A cycle of the low-pause collector takes
-the ready fibers' stacks as it begins and a parked one's as it marks its
+do not count as what that one left; nor do the fibers that were made while a
+cycle marked, which it has not looked at. A minor collection takes the stacks
+of the fibers that ran, were made or were given a value since the last one, a
+list the switch keeps (`Fibers.touched`; of several workers each has its own,
+and the collection goes through all), each from its watermark up, and does not
+look at the others: they hold nothing young. A cycle of the low-pause collector
+takes the ready fibers' stacks as it begins and a parked one's as it marks its
 object, or before `fiber_wait_unpark` writes there; that of several workers
 takes both beside the fibers that run ([A cycle among
 several](#a-cycle-among-several)); and the summary of a stack (*The roots*,
@@ -3292,9 +3296,13 @@ running in compiled code.
 
 `runevm` treats a `.rbc` file as untrusted input (a native executable the
 bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
-index is checked before anything runs, and a file that does not pass is
-refused with a message and status 2; `tests/runtime`, part of `make test`, is a
-suite of crafted files and command lines that must all be refused so. A file
+index is checked before anything runs, and so are the balance of the stack
+and of the handlers and the number of arguments that a closure takes; a file that does not pass is
+refused with a message and status 2 ([bytecode.md](bytecode.md), *What is
+checked*). What the types of its values are is trusted, and it does what a
+program may: the VM is no sandbox (*What is trusted*, there). `vm-files/bytecode`
+and `low-level/basic/vm-refusals` are suites of crafted files and command
+lines that must all be refused so. A file
 of another bytecode version is refused as well.
 
 A running program may grow: `Runtime.link` (the primitive `rt_link`)

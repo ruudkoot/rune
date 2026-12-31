@@ -1,0 +1,12 @@
+(* Strict file, Gzip, and Protobuf I/O boundary for vehicle routing benchmarks
+   and OR-Tools RoutingSearchParameters / IteratedLocalSearchParameters
+   (docs/plans/math/or-tools/routing.md). *)
+requires binary io compress protobuf math/routing end
+exports (signature ROUTING_PROTO, structure RoutingProto,
+         signature ROUTING_IO, structure RoutingIo)
+annotate "demand" in
+  routing_proto_sig.sml
+  routing_proto.sml
+  routing_io_sig.sml
+  routing_io.sml
+end

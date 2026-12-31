@@ -1,0 +1,545 @@
+{
+ "signatures": {
+  "ORTOOLS_CP": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 classical CP facade.\n\nProvides a pure immutable model builder mirroring legacy\n`ortools/constraint_solver` and delegates 100% of propagation and search to\n`FdSolver` inside pure `solve` calls.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/constraint_solver`\n(`Solver`, `IntVar`, `AddAllDifferent`, `AddElement`, `AddAllowedAssignments`,\n`AddForbiddenAssignments`, `AddInverse`, `AddCumulative`, `AddDiffn`,\n`AddPack`, `AddReservoir`, `AddCount`, `AddDeviation`, `AddCircuit`,\n`AddAutomaton`).\n\n**See also** `FD_SOLVER`, `FD_DOMAIN`, `ORTOOLS_UTIL`\n\n",
+   "page": "sig/ORTOOLS_CP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Immutable classical CP model specification with zero exposed mutable state.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-model"
+    },
+    {
+     "kind": "eqtype",
+     "name": "int_var",
+     "spec": "eqtype int_var",
+     "doc": "Opaque 0-based handle to an integer decision variable within a `model`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-int_var"
+    },
+    {
+     "kind": "datatype",
+     "name": "rel",
+     "spec": "datatype rel = datatype FdSolver.rel",
+     "doc": "Linear relation operator replicated from `FdSolver.rel`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-rel"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_sel",
+     "spec": "datatype var_sel = datatype FdSolver.var_sel",
+     "doc": "Variable-selection heuristic replicated from `FdSolver.var_sel`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-var_sel"
+    },
+    {
+     "kind": "datatype",
+     "name": "val_ord",
+     "spec": "datatype val_ord = datatype FdSolver.val_ord",
+     "doc": "Value-ordering strategy replicated from `FdSolver.val_ord`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-val_ord"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Feasible\n  | Infeasible\n  | ModelInvalid\n  | Unknown",
+     "doc": "Termination status of a classical CP solve.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  varSel : var_sel,\n  valOrd : val_ord,\n  budget : FdSolver.budget,\n  maxSolutions : int option\n}",
+     "doc": "Search options passed to `solveWithOptions` and `solveAllWithOptions`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = IntInf.int vector",
+     "doc": "Complete assignment mapping each 0-based variable index to its solved value.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "solve_result",
+     "spec": "type solve_result = {\n  status : status,\n  solution : solution option,\n  objectiveValue : IntInf.int option\n}",
+     "doc": "Outcome of `solve` and `solveWithOptions`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-solve_result"
+    },
+    {
+     "kind": "type",
+     "name": "solve_all_result",
+     "spec": "type solve_all_result = {\n  status : status,\n  solutions : solution list\n}",
+     "doc": "Outcome of `solveAll` and `solveAllWithOptions`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#type-solve_all_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default search options (`FirstFailConstrained`, `Up`, `FdSolver.defaultBudget`, uncapped).\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> model",
+     "doc": "`empty ()` creates an empty immutable CP model with no variables or constraints.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "numVars",
+     "spec": "val numVars : model -> int",
+     "doc": "`numVars m` returns the number of decision variables declared in `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-numvars"
+    },
+    {
+     "kind": "val",
+     "name": "varIndex",
+     "spec": "val varIndex : int_var -> int",
+     "doc": "`varIndex v` returns the 0-based variable index of `v`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-varindex"
+    },
+    {
+     "kind": "val",
+     "name": "intVar",
+     "spec": "val intVar : IntInf.int * IntInf.int -> model -> int_var * model",
+     "doc": "`intVar (lo, hi) m` adds a variable with closed interval domain `[lo, hi]` to `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-intvar"
+    },
+    {
+     "kind": "val",
+     "name": "intVarFromDomain",
+     "spec": "val intVarFromDomain : FdDomain.t -> model -> int_var * model",
+     "doc": "`intVarFromDomain dom m` adds a variable with initial domain `dom` to `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-intvarfromdomain"
+    },
+    {
+     "kind": "val",
+     "name": "boolVar",
+     "spec": "val boolVar : model -> int_var * model",
+     "doc": "`boolVar m` adds a 0-1 Boolean integer variable to `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-boolvar"
+    },
+    {
+     "kind": "val",
+     "name": "intConst",
+     "spec": "val intConst : IntInf.int -> model -> int_var * model",
+     "doc": "`intConst c m` adds a variable fixed to the singleton constant `c` to `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-intconst"
+    },
+    {
+     "kind": "val",
+     "name": "addLinear",
+     "spec": "val addLinear : (IntInf.int * int_var) list * rel * IntInf.int -> model -> model",
+     "doc": "`addLinear (terms, rel, rhs) m` constrains `sum (c * v) rel rhs` in `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addlinear"
+    },
+    {
+     "kind": "val",
+     "name": "addAllDifferent",
+     "spec": "val addAllDifferent : int_var list -> model -> model",
+     "doc": "`addAllDifferent vars m` constrains all variables in `vars` to take distinct values.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addalldifferent"
+    },
+    {
+     "kind": "val",
+     "name": "addAllDifferentExcept0",
+     "spec": "val addAllDifferentExcept0 : int_var list -> model -> model",
+     "doc": "`addAllDifferentExcept0 vars m` constrains all non-zero variables in `vars` to be distinct.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addalldifferentexcept0"
+    },
+    {
+     "kind": "val",
+     "name": "addElement",
+     "spec": "val addElement : int_var * int_var vector * int_var -> model -> model",
+     "doc": "`addElement (idx, arr, valVar) m` constrains 0-based lookup `arr[idx] = valVar`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addelement"
+    },
+    {
+     "kind": "val",
+     "name": "addAllowedAssignments",
+     "spec": "val addAllowedAssignments : int_var list * IntInf.int list list -> model -> model",
+     "doc": "`addAllowedAssignments (vars, tuples) m` restricts `vars` to belong to `tuples`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addallowedassignments"
+    },
+    {
+     "kind": "val",
+     "name": "addForbiddenAssignments",
+     "spec": "val addForbiddenAssignments : int_var list * IntInf.int list list -> model -> model",
+     "doc": "`addForbiddenAssignments (vars, tuples) m` forbids every tuple in `tuples` for `vars`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addforbiddenassignments"
+    },
+    {
+     "kind": "val",
+     "name": "addInverse",
+     "spec": "val addInverse : int_var vector * int_var vector -> model -> model",
+     "doc": "`addInverse (f, inv) m` constrains 0-based bijection channeling `f[i] = j <=> inv[j] = i`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addinverse"
+    },
+    {
+     "kind": "val",
+     "name": "addCumulative",
+     "spec": "val addCumulative : {start : int_var, dur : int_var, end_ : int_var, height : int_var} list * int_var -> model -> model",
+     "doc": "`addCumulative (tasks, limit) m` constrains cumulative resource usage to at most `limit`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addcumulative"
+    },
+    {
+     "kind": "val",
+     "name": "addDiffn",
+     "spec": "val addDiffn : {x : int_var, dx : int_var, y : int_var, dy : int_var} list -> model -> model",
+     "doc": "`addDiffn rects m` constrains 2D boxes `[x, x + dx) x [y, y + dy)` not to overlap.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-adddiffn"
+    },
+    {
+     "kind": "val",
+     "name": "addPack",
+     "spec": "val addPack : {bins : int_var vector, weights : IntInf.int vector, loads : int_var vector} -> model -> model",
+     "doc": "`addPack spec m` enforces 0-based 1D bin packing of weighted items into bin loads.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addpack"
+    },
+    {
+     "kind": "val",
+     "name": "addReservoir",
+     "spec": "val addReservoir : {minLevel : IntInf.int, maxLevel : IntInf.int,\n                    events : {time : int_var, change : IntInf.int, active : int_var option} list} -> model -> model",
+     "doc": "`addReservoir spec m` keeps cumulative reservoir levels within `[minLevel, maxLevel]`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addreservoir"
+    },
+    {
+     "kind": "val",
+     "name": "addCount",
+     "spec": "val addCount : int_var list * IntInf.int * int_var -> model -> model",
+     "doc": "`addCount (vars, target, cnt) m` constrains `cnt` to the number of `vars` equal to `target`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addcount"
+    },
+    {
+     "kind": "val",
+     "name": "addDeviation",
+     "spec": "val addDeviation : int_var list * int_var * int_var -> model -> model",
+     "doc": "`addDeviation (vars, sumVar, devVar) m` constrains `sum vars = sumVar` and scaled L1 deviation `<= devVar`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-adddeviation"
+    },
+    {
+     "kind": "val",
+     "name": "addCircuit",
+     "spec": "val addCircuit : int_var vector -> model -> model",
+     "doc": "`addCircuit succs m` constrains `succs` to form a single 0-based Hamiltonian cycle.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addcircuit"
+    },
+    {
+     "kind": "val",
+     "name": "addAutomaton",
+     "spec": "val addAutomaton : int_var list * int * int list * (int * IntInf.int * int) list -> model -> model",
+     "doc": "`addAutomaton (vars, start, accept, transitions) m` constrains `vars` to an automaton language.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-addautomaton"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : int_var -> model -> model",
+     "doc": "`minimize v m` sets the objective of `m` to minimize variable `v`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "maximize",
+     "spec": "val maximize : int_var -> model -> model",
+     "doc": "`maximize v m` sets the objective of `m` to maximize variable `v`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-maximize"
+    },
+    {
+     "kind": "val",
+     "name": "clearObjective",
+     "spec": "val clearObjective : model -> model",
+     "doc": "`clearObjective m` removes any optimization objective from `m`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-clearobjective"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : model -> solve_result",
+     "doc": "`solve m` solves `m` under `defaultOptions` by delegating to `FdSolver`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithOptions",
+     "spec": "val solveWithOptions : options -> model -> solve_result",
+     "doc": "`solveWithOptions opts m` solves `m` under `opts` by delegating to `FdSolver`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-solvewithoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solveAll",
+     "spec": "val solveAll : model -> solve_all_result",
+     "doc": "`solveAll m` enumerates all feasible assignments of `m` under `defaultOptions`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-solveall"
+    },
+    {
+     "kind": "val",
+     "name": "solveAllWithOptions",
+     "spec": "val solveAllWithOptions : options -> model -> solve_all_result",
+     "doc": "`solveAllWithOptions opts m` enumerates feasible assignments of `m` under `opts`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-solveallwithoptions"
+    },
+    {
+     "kind": "val",
+     "name": "value",
+     "spec": "val value : solution * int_var -> IntInf.int",
+     "doc": "`value (sol, v)` returns the assigned integer value of variable `v` in `sol`.\n\n**Raises** `Subscript` if `v` is out of range for `sol`.\n\n",
+     "page": "sig/ORTOOLS_CP.md#val-value"
+    }
+   ]
+  },
+  "ORTOOLS_GRAPH": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 graph compatibility facade.\n\nWraps `SimpleMaxFlow`, `SimpleMinCostFlow`, and `SimpleLinearSumAssignment`\nas pure immutable handle adapters delegating strictly to `lib/graph`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/graph/*`\n(`ortools.graph.python.{max_flow,min_cost_flow,linear_sum_assignment}`).\n\n**See also** `GRAPH_FLOW_INT`, `GRAPH_MATCH_INT`, `GRAPH_EXACT`\n\n",
+   "page": "sig/ORTOOLS_GRAPH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "max_flow_model",
+     "spec": "type max_flow_model",
+     "doc": "Immutable builder handle mirroring OR-Tools `SimpleMaxFlow`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-max_flow_model"
+    },
+    {
+     "kind": "type",
+     "name": "min_cost_flow_model",
+     "spec": "type min_cost_flow_model",
+     "doc": "Immutable builder handle mirroring OR-Tools `SimpleMinCostFlow`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-min_cost_flow_model"
+    },
+    {
+     "kind": "type",
+     "name": "assignment_model",
+     "spec": "type assignment_model",
+     "doc": "Immutable builder handle mirroring OR-Tools `SimpleLinearSumAssignment`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-assignment_model"
+    },
+    {
+     "kind": "datatype",
+     "name": "max_flow_status",
+     "spec": "datatype max_flow_status =\n    MaxFlowOptimal\n  | MaxFlowPossibleOverflow\n  | MaxFlowBadInput\n  | MaxFlowBadResult",
+     "doc": "OR-Tools `SimpleMaxFlow::Status` classification.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-max_flow_status"
+    },
+    {
+     "kind": "datatype",
+     "name": "mcf_status",
+     "spec": "datatype mcf_status =\n    McfNotSolved\n  | McfOptimal\n  | McfFeasible\n  | McfInfeasible\n  | McfUnbalanced\n  | McfBadResult\n  | McfBadCostRange",
+     "doc": "OR-Tools `SimpleMinCostFlow::Status` classification.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-mcf_status"
+    },
+    {
+     "kind": "datatype",
+     "name": "assign_status",
+     "spec": "datatype assign_status =\n    AssignOptimal\n  | AssignInfeasible\n  | AssignPossibleOverflow",
+     "doc": "OR-Tools `SimpleLinearSumAssignment::Status` classification.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#type-assign_status"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMaxFlow",
+     "spec": "val emptyMaxFlow : unit -> max_flow_model",
+     "doc": "`emptyMaxFlow ()` creates an empty immutable `SimpleMaxFlow` model.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-emptymaxflow"
+    },
+    {
+     "kind": "val",
+     "name": "addArcWithCapacity",
+     "spec": "val addArcWithCapacity : int * int * IntInf.int -> max_flow_model -> int * max_flow_model",
+     "doc": "`addArcWithCapacity (tail, head, capacity) m` appends a directed arc and returns `(arcId, m')`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-addarcwithcapacity"
+    },
+    {
+     "kind": "val",
+     "name": "solveMaxFlow",
+     "spec": "val solveMaxFlow : int * int -> max_flow_model -> {\n  status : max_flow_status,\n  optimalFlow : IntInf.int,\n  flows : IntInf.int vector,\n  sourceSideMinCut : int list,\n  sinkSideMinCut : int list\n}",
+     "doc": "`solveMaxFlow (source, sink) m` solves `m` via `GraphFlowInt.maxFlowPushRelabel`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-solvemaxflow"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMinCostFlow",
+     "spec": "val emptyMinCostFlow : unit -> min_cost_flow_model",
+     "doc": "`emptyMinCostFlow ()` creates an empty immutable `SimpleMinCostFlow` model.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-emptymincostflow"
+    },
+    {
+     "kind": "val",
+     "name": "addArcWithCapacityAndUnitCost",
+     "spec": "val addArcWithCapacityAndUnitCost : int * int * IntInf.int * IntInf.int -> min_cost_flow_model -> int * min_cost_flow_model",
+     "doc": "`addArcWithCapacityAndUnitCost (tail, head, cap, cost) m` appends a costed arc to `m`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-addarcwithcapacityandunitcost"
+    },
+    {
+     "kind": "val",
+     "name": "setNodeSupply",
+     "spec": "val setNodeSupply : int * IntInf.int -> min_cost_flow_model -> min_cost_flow_model",
+     "doc": "`setNodeSupply (node, supply) m` sets net supply of `node` in `m`, returning a new model.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-setnodesupply"
+    },
+    {
+     "kind": "val",
+     "name": "solveMinCostFlow",
+     "spec": "val solveMinCostFlow : min_cost_flow_model -> {\n  status : mcf_status,\n  optimalCost : IntInf.int,\n  maximumFlow : IntInf.int,\n  flows : IntInf.int vector\n}",
+     "doc": "`solveMinCostFlow m` solves exact balanced min-cost flow via `GraphFlowInt.minCostFlow`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-solvemincostflow"
+    },
+    {
+     "kind": "val",
+     "name": "solveMaxFlowWithMinCost",
+     "spec": "val solveMaxFlowWithMinCost : min_cost_flow_model -> {\n  status : mcf_status,\n  optimalCost : IntInf.int,\n  maximumFlow : IntInf.int,\n  flows : IntInf.int vector\n}",
+     "doc": "`solveMaxFlowWithMinCost m` routes maximum flow at minimum cost via `GraphFlowInt.minCostFlow`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-solvemaxflowwithmincost"
+    },
+    {
+     "kind": "val",
+     "name": "emptyLinearSumAssignment",
+     "spec": "val emptyLinearSumAssignment : unit -> assignment_model",
+     "doc": "`emptyLinearSumAssignment ()` creates an empty immutable `SimpleLinearSumAssignment` model.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-emptylinearsumassignment"
+    },
+    {
+     "kind": "val",
+     "name": "addAssignmentArc",
+     "spec": "val addAssignmentArc : int * int * IntInf.int -> assignment_model -> int * assignment_model",
+     "doc": "`addAssignmentArc (left, right, cost) m` appends a bipartite assignment arc to `m`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-addassignmentarc"
+    },
+    {
+     "kind": "val",
+     "name": "solveLinearSumAssignment",
+     "spec": "val solveLinearSumAssignment : assignment_model -> {\n  status : assign_status,\n  optimalCost : IntInf.int,\n  rightMate : int option vector\n}",
+     "doc": "`solveLinearSumAssignment m` solves exact assignment via `GraphMatchInt.linearSumAssignment`.\n\n",
+     "page": "sig/ORTOOLS_GRAPH.md#val-solvelinearsumassignment"
+    }
+   ]
+  },
+  "ORTOOLS_UTIL": {
+   "doc": "Shallow vendor-isolated Google OR-Tools v10.0 utility compatibility facade.\n\nWraps `Domain`, `PiecewiseLinearFunction`, and `AffineRelation` as pure\nimmutable adapters delegating strictly to `lib/fd`, `lib/math/opt`, and\n`lib/collections`.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/util/sorted_interval_list.h`,\n`ortools/util/piecewise_linear_function.h`, `ortools/util/affine_relation.h`,\n`ortools/util/range_minimum_query.h`.\n\n**See also** `FD_DOMAIN`, `AFFINE_RELATION`, `PIECEWISE_LINEAR`, `SPARSE_TABLE`\n\n",
+   "page": "sig/ORTOOLS_UTIL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "domain",
+     "spec": "type domain = FdDomain.t",
+     "doc": "Alias for `FdDomain.t` matching OR-Tools `Domain`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#type-domain"
+    },
+    {
+     "kind": "type",
+     "name": "pwl",
+     "spec": "type pwl = PiecewiseLinear.t",
+     "doc": "Alias for `PiecewiseLinear.t` matching OR-Tools `PiecewiseLinearFunction`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#type-pwl"
+    },
+    {
+     "kind": "type",
+     "name": "affine_relation",
+     "spec": "type affine_relation = AffineRelation.t",
+     "doc": "Alias for `AffineRelation.t` matching OR-Tools `AffineRelation`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#type-affine_relation"
+    },
+    {
+     "kind": "val",
+     "name": "domainFromValues",
+     "spec": "val domainFromValues : IntInf.int list -> domain",
+     "doc": "`domainFromValues xs` builds a `domain` from an arbitrary list of integer values.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domainfromvalues"
+    },
+    {
+     "kind": "val",
+     "name": "domainFromFlatIntervals",
+     "spec": "val domainFromFlatIntervals : IntInf.int list -> domain",
+     "doc": "`domainFromFlatIntervals xs` builds a `domain` from flattened `[lo0, hi0, ...]` pairs.\n\n**Raises** `Domain` if `length xs` is odd.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domainfromflatintervals"
+    },
+    {
+     "kind": "val",
+     "name": "domainFlattenedIntervals",
+     "spec": "val domainFlattenedIntervals : domain -> IntInf.int list option",
+     "doc": "`domainFlattenedIntervals d` returns flattened `[lo0, hi0, ...]` pairs for bounded `d`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domainflattenedintervals"
+    },
+    {
+     "kind": "val",
+     "name": "domainUnion",
+     "spec": "val domainUnion : domain * domain -> domain",
+     "doc": "`domainUnion (a, b)` computes `FdDomain.union (a, b)`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domainunion"
+    },
+    {
+     "kind": "val",
+     "name": "domainIntersection",
+     "spec": "val domainIntersection : domain * domain -> domain",
+     "doc": "`domainIntersection (a, b)` computes `FdDomain.inter (a, b)`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domainintersection"
+    },
+    {
+     "kind": "val",
+     "name": "domainComplement",
+     "spec": "val domainComplement : domain -> domain",
+     "doc": "`domainComplement d` computes `FdDomain.complement d`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domaincomplement"
+    },
+    {
+     "kind": "val",
+     "name": "domainInverseMul",
+     "spec": "val domainInverseMul : domain * IntInf.int -> domain",
+     "doc": "`domainInverseMul (d, c)` computes `FdDomain.inverseMul (d, c)`.\n\n**Raises** `Domain` if `c = 0`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-domaininversemul"
+    },
+    {
+     "kind": "val",
+     "name": "pwlFromPoints",
+     "spec": "val pwlFromPoints : (IntInf.int * IntInf.int) list -> pwl",
+     "doc": "`pwlFromPoints pts` constructs a `PiecewiseLinearFunction` from `(x, y)` knots.\n\n**Raises** `OptError.Error` if `x` values are not strictly increasing or any slope is non-integral.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-pwlfrompoints"
+    },
+    {
+     "kind": "val",
+     "name": "pwlValue",
+     "spec": "val pwlValue : pwl * IntInf.int -> IntInf.int option",
+     "doc": "`pwlValue (f, x)` evaluates `PiecewiseLinear.eval (f, x)`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-pwlvalue"
+    },
+    {
+     "kind": "val",
+     "name": "pwlAdd",
+     "spec": "val pwlAdd : pwl * pwl -> pwl",
+     "doc": "`pwlAdd (f, g)` sums two piecewise-linear functions over their shared domain.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-pwladd"
+    },
+    {
+     "kind": "val",
+     "name": "affineEmpty",
+     "spec": "val affineEmpty : affine_relation",
+     "doc": "`affineEmpty` is `AffineRelation.empty`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-affineempty"
+    },
+    {
+     "kind": "val",
+     "name": "affineTryAdd",
+     "spec": "val affineTryAdd : int * int * IntInf.int * IntInf.int -> affine_relation -> AffineRelation.try_result",
+     "doc": "`affineTryAdd (x, y, coeff, offset) r` delegates to `AffineRelation.tryAdd`.\n\n**Raises** `Domain` if `x < 0`, `y < 0`, or `coeff = 0`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-affinetryadd"
+    },
+    {
+     "kind": "val",
+     "name": "affineGet",
+     "spec": "val affineGet : int * affine_relation -> AffineRelation.relation",
+     "doc": "`affineGet (x, r)` delegates to `AffineRelation.get`.\n\n**Raises** `Domain` if `x < 0`.\n\n",
+     "page": "sig/ORTOOLS_UTIL.md#val-affineget"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OrToolsCp": "ORTOOLS_CP",
+  "OrToolsGraph": "ORTOOLS_GRAPH",
+  "OrToolsUtil": "ORTOOLS_UTIL"
+ }
+}

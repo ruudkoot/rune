@@ -85,14 +85,14 @@
      "kind": "val",
      "name": "park",
      "spec": "val park : 'a Fiber.wait * place * bool -> 'a",
-     "doc": "`park (w, p, was)` is `Fiber.park w`, after the mask was given back that\n`Lock.mask` gave as `was`.\n\nThe caller, in line with the wait `w` at the place `p`, has let the lock go.\n\nAn exception that comes instead, an interrupt, ends the wait and leaves\nthe line, wherever between the two it is raised: a value that is given to\nthe wait afterwards is refused.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first.\n\n",
+     "doc": "`park (w, p, was)` is `Fiber.park w`, after the mask was given back that\n`Lock.mask` gave as `was`.\n\nThe caller, in line with the wait `w` at the place `p`, has let the lock go.\n\nAn exception that comes instead, an interrupt, ends the wait and leaves\nthe line, wherever between the two it is raised: a value that is given to\nthe wait afterwards is refused.\n\nIn a function that foreign code has called back nothing waits, and `Fail`\nis raised where nothing has been given to the wait by its end. What another\nworker's fiber gave it just before that is the result: whoever gave it was\ntold that it was taken.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first. `Fail` where the\nfiber cannot wait.\n\n",
      "page": "sig/LINE.md#val-park"
     },
     {
      "kind": "val",
      "name": "parkUntil",
      "spec": "val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option",
-     "doc": "`parkUntil (w, t, p, was)` is `Fiber.parkUntil (w, t)`, as `park (w, p, was)` is `Fiber.park w`.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first.\n\n",
+     "doc": "`parkUntil (w, t, p, was)` is `Fiber.parkUntil (w, t)`, as `park (w, p, was)` is `Fiber.park w`.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first. `Fail` where the\nfiber cannot wait and `t` has not come.\n\n",
      "page": "sig/LINE.md#val-parkuntil"
     },
     {

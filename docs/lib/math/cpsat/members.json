@@ -1,0 +1,1329 @@
+{
+ "signatures": {
+  "BOP": {
+   "doc": "Pure 0-1 linear integer optimization portfolio (`Bop`) over LinearBooleanProblem.\n\nSolves binary integer linear programs and Boolean satisfiability problems\nthrough a deterministic interleaved portfolio combining `SatCore` and\n`SatPb`, `OptModel` LP relaxation with exact dual bounding and randomized\nrounding, Guided Local Search, Large Neighborhood Search, and complete\n`CpSolver` search.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/bop` (`BopSolver`,\n`BopPortfolioOptimizer`, `BopCompleteLNSOptimizer`, `LinearBooleanProblem`).\n\n**See also** `CP_MODEL`, `CP_SOLVER`, `CPSAT_LIMITS`, `CPSAT_ERROR`\n\n",
+   "page": "sig/BOP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = int",
+     "doc": "Signed 1-based Boolean literal: `+(v + 1)` for `x_v`, `~(v + 1)` for `not x_v`.\n\n",
+     "page": "sig/BOP.md#type-lit"
+    },
+    {
+     "kind": "val",
+     "name": "posLit",
+     "spec": "val posLit : int -> lit",
+     "doc": "`posLit v` returns the positive literal `v + 1` for 0-based variable index `v`.\n\n",
+     "page": "sig/BOP.md#val-poslit"
+    },
+    {
+     "kind": "val",
+     "name": "negLit",
+     "spec": "val negLit : int -> lit",
+     "doc": "`negLit v` returns the negated literal `~(v + 1)` for 0-based variable index `v`.\n\n",
+     "page": "sig/BOP.md#val-neglit"
+    },
+    {
+     "kind": "val",
+     "name": "notLit",
+     "spec": "val notLit : lit -> lit",
+     "doc": "`notLit l` returns the logical complement `~l` of signed literal `l`.\n\n",
+     "page": "sig/BOP.md#val-notlit"
+    },
+    {
+     "kind": "val",
+     "name": "litVar",
+     "spec": "val litVar : lit -> int",
+     "doc": "`litVar l` returns the 0-based variable index `abs l - 1` referenced by `l`.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidVar` if `l = 0`.\n\n",
+     "page": "sig/BOP.md#val-litvar"
+    },
+    {
+     "kind": "val",
+     "name": "litIsPositive",
+     "spec": "val litIsPositive : lit -> bool",
+     "doc": "`litIsPositive l` returns `true` iff `l > 0`.\n\n",
+     "page": "sig/BOP.md#val-litispositive"
+    },
+    {
+     "kind": "type",
+     "name": "constraint",
+     "spec": "type constraint = {\n  name : string,\n  literals : lit vector,\n  coefficients : IntInf.int vector,\n  lowerBound : IntInf.int option,\n  upperBound : IntInf.int option\n}",
+     "doc": "Bounded linear Boolean constraint `lowerBound <= sum coefficients[i] * literals[i] <= upperBound`.\n\n",
+     "page": "sig/BOP.md#type-constraint"
+    },
+    {
+     "kind": "type",
+     "name": "objective",
+     "spec": "type objective = {\n  literals : lit vector,\n  coefficients : IntInf.int vector,\n  offset : real,\n  scalingFactor : real\n}",
+     "doc": "Linear Boolean minimization objective with affine display scaling.\n\nDisplayed objective is `scalingFactor * (innerObjective + offset)`, where\n`scalingFactor = 0.0` denotes `1.0` and negative `scalingFactor` displays\nmaximization while minimizing the internal sum.\n\n",
+     "page": "sig/BOP.md#type-objective"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  name : string,\n  numVars : int,\n  varNames : string vector,\n  constraints : constraint list,\n  objective : objective option,\n  assignment : lit vector option,\n  originalNumVars : int option\n}",
+     "doc": "Immutable 0-1 linear optimization problem matching OR-Tools LinearBooleanProblem.\n\n",
+     "page": "sig/BOP.md#type-problem"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Feasible\n  | Infeasible\n  | InvalidProblem\n  | Unknown",
+     "doc": "Termination status of the BOP 0-1 portfolio optimizer.\n\n",
+     "page": "sig/BOP.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  maxConflicts : int,\n  maxIterations : int,\n  useSat : bool,\n  useLp : bool,\n  useLocalSearch : bool,\n  useLns : bool,\n  useComplete : bool,\n  randomSeed : Word64.word,\n  limits : CpSatLimits.t\n}",
+     "doc": "Configuration options for the deterministic interleaved BOP portfolio.\n\n",
+     "page": "sig/BOP.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default BOP portfolio options with all subsolvers enabled and `CpSatLimits.default`.\n\n",
+     "page": "sig/BOP.md#val-defaultoptions"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  satCalls : int,\n  lpSolves : int,\n  lsSteps : int,\n  lnsRounds : int,\n  completeNodes : int,\n  conflicts : int\n}",
+     "doc": "Per-subsolver diagnostic counters collected during a BOP solve.\n\n",
+     "page": "sig/BOP.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  assignment : bool vector,\n  innerObjective : IntInf.int option,\n  objectiveValue : real,\n  bestBound : real,\n  innerLowerBound : IntInf.int option,\n  info : string,\n  stats : stats\n}",
+     "doc": "Complete result record returned by `solve`.\n\n",
+     "page": "sig/BOP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase name of `st`.\n\n",
+     "page": "sig/BOP.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : string -> problem",
+     "doc": "`empty name` returns an empty 0-variable feasibility problem named `name`.\n\n",
+     "page": "sig/BOP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : problem -> string option",
+     "doc": "`validate prob` returns `NONE` if `prob` is structurally valid, or `SOME msg`.\n\n",
+     "page": "sig/BOP.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "innerObjectiveValue",
+     "spec": "val innerObjectiveValue : problem * bool vector -> IntInf.int",
+     "doc": "`innerObjectiveValue (prob, sol)` computes the exact internal objective sum at `sol`.\n\nReturns `0` when `prob` has no objective.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidModel` if `sol` length mismatches `numVars`.\n\n",
+     "page": "sig/BOP.md#val-innerobjectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : problem * bool vector -> real",
+     "doc": "`objectiveValue (prob, sol)` computes the displayed scaled objective value of `prob` at `sol`.\n\nReturns `0.0` when `prob` has no objective.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidModel` if `sol` length mismatches `numVars`.\n\n",
+     "page": "sig/BOP.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : problem * bool vector -> string option",
+     "doc": "`checkSolution (prob, sol)` returns `NONE` iff `sol` satisfies every constraint of `prob`.\n\n",
+     "page": "sig/BOP.md#val-checksolution"
+    },
+    {
+     "kind": "val",
+     "name": "toCpModel",
+     "spec": "val toCpModel : CpSatLimits.t -> problem -> CpModel.t",
+     "doc": "`toCpModel lim prob` translates `prob` into an equivalent immutable `CpModel.t` under `lim`.\n\n**Raises** `CpSatError.Error` (`InvalidModel` or `LimitExceeded`) if `prob` is invalid or exceeds `lim`.\n\n",
+     "page": "sig/BOP.md#val-tocpmodel"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` validates and solves `prob` using the deterministic BOP portfolio under `opts`.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded limits.\n\n",
+     "page": "sig/BOP.md#val-solve"
+    }
+   ]
+  },
+  "CPSAT_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception for `lib/math/cpsat`.\n\nShared across core CP-SAT modeling, presolve, solving, and protobuf I/O.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat` validation and status\ndiagnostics; `OptError`.\n\n",
+   "page": "sig/CPSAT_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidModel\n  | InvalidVar\n  | InvalidDomain\n  | InvalidConstraint\n  | CodecError\n  | LimitExceeded",
+     "doc": "Diagnostic error classification for CP-SAT modeling, solving, and codecs.\n\n",
+     "page": "sig/CPSAT_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/CPSAT_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on CP-SAT configuration, model, codec, and limit failures.\n\n",
+     "page": "sig/CPSAT_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical ASCII name of `code`.\n\n",
+     "page": "sig/CPSAT_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/CPSAT_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/CPSAT_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "CPSAT_LIMITS": {
+   "doc": "Pre-allocation and search resource bounds for `lib/math/cpsat`.\n\nGuards against oversized models, codec bombs, and runaway search budgets\nacross modeling, presolve, LCG solving, LP cuts, and protobuf decoding.\n\n**Equivalents** `OptLimits`; `SatCore.limits`.\n\n**See also** `CPSAT_ERROR`\n\n",
+   "page": "sig/CPSAT_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxVars : int,\n  maxConstraints : int,\n  maxBoolLiterals : int,\n  maxDomainIntervals : int,\n  maxConflicts : int,\n  maxBranches : int,\n  maxLpSolves : int,\n  maxPresolvePasses : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Pre-allocation and solver budget ceilings for CP-SAT routines.\n\n",
+     "page": "sig/CPSAT_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds suitable for general combinatorial optimization.\n\n",
+     "page": "sig/CPSAT_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds proven safe under a 16 MiB fixed-heap budget.\n\n",
+     "page": "sig/CPSAT_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale CP-SAT models.\n\n",
+     "page": "sig/CPSAT_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every cap in `lim` is strictly positive.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if any cap is `<= 0`.\n\n",
+     "page": "sig/CPSAT_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "CPSAT_PRETTY": {
+   "doc": "Pretty-printing and structured summary tables for CP-SAT models and responses.\n\nFormats immutable `CpModel.t` handles and `CpSolver.response` records via\n`lib/pretty`.\n\n**Equivalents** `OptPretty`; OR-Tools `CpModelStats` / `CpSolverResponseStats`.\n\n**See also** `CP_MODEL`, `CP_SOLVER`, `CPSAT_REPL`\n\n",
+   "page": "sig/CPSAT_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxVars : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling numeric precision, variable truncation, and layout width.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default CP-SAT pretty-printing options (`precision = 6`, `maxVars = 16`, `lineWidth = 80`).\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "modelDoc",
+     "spec": "val modelDoc : print_options -> CpModel.t -> unit Pretty.doc",
+     "doc": "`modelDoc opts m` renders a structured summary of immutable model `m` as a `Pretty` document.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-modeldoc"
+    },
+    {
+     "kind": "val",
+     "name": "responseDoc",
+     "spec": "val responseDoc : print_options -> CpSolver.response -> unit Pretty.doc",
+     "doc": "`responseDoc opts resp` renders a `CpSolver.response` summary table as a `Pretty` document.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-responsedoc"
+    },
+    {
+     "kind": "val",
+     "name": "modelToString",
+     "spec": "val modelToString : CpModel.t -> string",
+     "doc": "`modelToString m` renders `m` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-modeltostring"
+    },
+    {
+     "kind": "val",
+     "name": "modelToStringWith",
+     "spec": "val modelToStringWith : print_options -> CpModel.t -> string",
+     "doc": "`modelToStringWith opts m` renders `m` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-modeltostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "responseToString",
+     "spec": "val responseToString : CpSolver.response -> string",
+     "doc": "`responseToString resp` renders `resp` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-responsetostring"
+    },
+    {
+     "kind": "val",
+     "name": "responseToStringWith",
+     "spec": "val responseToStringWith : print_options -> CpSolver.response -> string",
+     "doc": "`responseToStringWith opts resp` renders `resp` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/CPSAT_PRETTY.md#val-responsetostringwith"
+    }
+   ]
+  },
+  "CPSAT_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `CpModel.t`.\n\nWhen `lib/math/cpsat` is loaded in `rune-repl`, `CpSatRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `OptRepl`; `SparseRepl`; Poly/ML `PolyML.addPrettyPrinter`.\n\n**See also** `CPSAT_PRETTY`, `CP_MODEL`\n\n",
+   "page": "sig/CPSAT_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : CpSatPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for CP-SAT models.\n\n",
+     "page": "sig/CPSAT_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> CpSatPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the currently active REPL formatting options.\n\n",
+     "page": "sig/CPSAT_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyModel",
+     "spec": "val prettyModel : int -> unit -> CpModel.t -> Compiler.pretty",
+     "doc": "`prettyModel depth unitArg m` formats `CpModel.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/CPSAT_REPL.md#val-prettymodel"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `CpModel.t`.\n\n",
+     "page": "sig/CPSAT_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "CP_MODEL": {
+   "doc": "Immutable arbitrary-precision CP-SAT model builder (`CpModel.t`).\n\nRepresents integer variables over FdDomain.t, negative literal and\nvariable references, linear expressions, half-reified constraints covering\nthe full CpModelProto schema, integer and floating-point objectives,\ndecision strategies, solution hints, assumptions, and symmetries with zero\nmutable `ref` state.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model.h` (`CpModelBuilder`)\nand `ortools/sat/cp_model.proto` (`CpModelProto`).\n\n**See also** `CPSAT_ERROR`, `CPSAT_LIMITS`, `CP_MODEL_CHECKER`, `CP_SOLVER`\n\n",
+   "page": "sig/CP_MODEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "var_id",
+     "spec": "type var_id = int",
+     "doc": "0-based variable index (`>= 0`) or negated variable reference (`~v - 1`).\n\n",
+     "page": "sig/CP_MODEL.md#type-var_id"
+    },
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = int",
+     "doc": "Boolean literal: `v >= 0` means `var[v] = 1`; `~v - 1` means `var[v] = 0`.\n\n",
+     "page": "sig/CP_MODEL.md#type-lit"
+    },
+    {
+     "kind": "type",
+     "name": "interval_id",
+     "spec": "type interval_id = int",
+     "doc": "0-based constraint index referencing an `Interval` constraint.\n\n",
+     "page": "sig/CP_MODEL.md#type-interval_id"
+    },
+    {
+     "kind": "val",
+     "name": "notLit",
+     "spec": "val notLit : lit -> lit",
+     "doc": "`notLit l` returns the logical negation `~l - 1` of literal `l`.\n\n",
+     "page": "sig/CP_MODEL.md#val-notlit"
+    },
+    {
+     "kind": "val",
+     "name": "litVar",
+     "spec": "val litVar : lit -> int",
+     "doc": "`litVar l` returns the underlying non-negative variable index of literal `l`.\n\n",
+     "page": "sig/CP_MODEL.md#val-litvar"
+    },
+    {
+     "kind": "val",
+     "name": "litIsPositive",
+     "spec": "val litIsPositive : lit -> bool",
+     "doc": "`litIsPositive l` returns `true` iff `l >= 0`.\n\n",
+     "page": "sig/CP_MODEL.md#val-litispositive"
+    },
+    {
+     "kind": "type",
+     "name": "int_var",
+     "spec": "type int_var = {\n  name : string,\n  domain : FdDomain.t\n}",
+     "doc": "Integer variable metadata and exact FdDomain.t domain.\n\n",
+     "page": "sig/CP_MODEL.md#type-int_var"
+    },
+    {
+     "kind": "type",
+     "name": "linear_expr",
+     "spec": "type linear_expr = {\n  vars : var_id vector,\n  coeffs : IntInf.int vector,\n  offset : IntInf.int\n}",
+     "doc": "Exact arbitrary-precision linear expression `sum coeffs[i] * vars[i] + offset`.\n\n",
+     "page": "sig/CP_MODEL.md#type-linear_expr"
+    },
+    {
+     "kind": "val",
+     "name": "constExpr",
+     "spec": "val constExpr : IntInf.int -> linear_expr",
+     "doc": "`constExpr c` builds the constant linear expression `c`.\n\n",
+     "page": "sig/CP_MODEL.md#val-constexpr"
+    },
+    {
+     "kind": "val",
+     "name": "varExpr",
+     "spec": "val varExpr : var_id -> linear_expr",
+     "doc": "`varExpr v` builds the unit linear expression `1 * v`.\n\n",
+     "page": "sig/CP_MODEL.md#val-varexpr"
+    },
+    {
+     "kind": "val",
+     "name": "termExpr",
+     "spec": "val termExpr : IntInf.int * var_id -> linear_expr",
+     "doc": "`termExpr (c, v)` builds the single-term linear expression `c * v`.\n\n",
+     "page": "sig/CP_MODEL.md#val-termexpr"
+    },
+    {
+     "kind": "val",
+     "name": "affineExpr",
+     "spec": "val affineExpr : IntInf.int * var_id * IntInf.int -> linear_expr",
+     "doc": "`affineExpr (c, v, off)` builds the affine expression `c * v + off`.\n\n",
+     "page": "sig/CP_MODEL.md#val-affineexpr"
+    },
+    {
+     "kind": "val",
+     "name": "linearExpr",
+     "spec": "val linearExpr : (IntInf.int * var_id) list * IntInf.int -> linear_expr",
+     "doc": "`linearExpr (terms, off)` builds `sum c_i * v_i + off` from `(coeff, var)` pairs.\n\n",
+     "page": "sig/CP_MODEL.md#val-linearexpr"
+    },
+    {
+     "kind": "val",
+     "name": "negExpr",
+     "spec": "val negExpr : linear_expr -> linear_expr",
+     "doc": "`negExpr e` negates every coefficient and the offset of `e`.\n\n",
+     "page": "sig/CP_MODEL.md#val-negexpr"
+    },
+    {
+     "kind": "val",
+     "name": "addExpr",
+     "spec": "val addExpr : linear_expr * linear_expr -> linear_expr",
+     "doc": "`addExpr (e1, e2)` returns the linear sum `e1 + e2`.\n\n",
+     "page": "sig/CP_MODEL.md#val-addexpr"
+    },
+    {
+     "kind": "val",
+     "name": "scaleExpr",
+     "spec": "val scaleExpr : IntInf.int * linear_expr -> linear_expr",
+     "doc": "`scaleExpr (k, e)` multiplies `e` by exact integer scalar `k`.\n\n",
+     "page": "sig/CP_MODEL.md#val-scaleexpr"
+    },
+    {
+     "kind": "type",
+     "name": "linear_con",
+     "spec": "type linear_con = {\n  vars : var_id vector,\n  coeffs : IntInf.int vector,\n  domain : FdDomain.t\n}",
+     "doc": "Linear constraint `sum coeffs[i] * vars[i] in domain`.\n\n",
+     "page": "sig/CP_MODEL.md#type-linear_con"
+    },
+    {
+     "kind": "type",
+     "name": "linear_arg",
+     "spec": "type linear_arg = {\n  target : linear_expr,\n  exprs : linear_expr vector\n}",
+     "doc": "Arithmetic or max constraint relating `target` to `exprs`.\n\n",
+     "page": "sig/CP_MODEL.md#type-linear_arg"
+    },
+    {
+     "kind": "type",
+     "name": "element_con",
+     "spec": "type element_con = {\n  index : linear_expr,\n  target : linear_expr,\n  exprs : linear_expr vector\n}",
+     "doc": "Element constraint `target = exprs[index]`.\n\n",
+     "page": "sig/CP_MODEL.md#type-element_con"
+    },
+    {
+     "kind": "type",
+     "name": "interval_con",
+     "spec": "type interval_con = {\n  start : linear_expr,\n  endExpr : linear_expr,\n  size : linear_expr\n}",
+     "doc": "Scheduling interval defined by `start`, `size`, and `endExpr`.\n\n",
+     "page": "sig/CP_MODEL.md#type-interval_con"
+    },
+    {
+     "kind": "type",
+     "name": "no_overlap_2d_con",
+     "spec": "type no_overlap_2d_con = {\n  xIntervals : interval_id vector,\n  yIntervals : interval_id vector\n}",
+     "doc": "Two-dimensional non-overlapping rectangles paired by `xIntervals` and `yIntervals`.\n\n",
+     "page": "sig/CP_MODEL.md#type-no_overlap_2d_con"
+    },
+    {
+     "kind": "type",
+     "name": "cumulative_con",
+     "spec": "type cumulative_con = {\n  capacity : linear_expr,\n  intervals : interval_id vector,\n  demands : linear_expr vector\n}",
+     "doc": "Cumulative resource capacity constraint over `intervals` and `demands`.\n\n",
+     "page": "sig/CP_MODEL.md#type-cumulative_con"
+    },
+    {
+     "kind": "type",
+     "name": "reservoir_con",
+     "spec": "type reservoir_con = {\n  minLevel : IntInf.int,\n  maxLevel : IntInf.int,\n  timeExprs : linear_expr vector,\n  levelChanges : linear_expr vector,\n  activeLiterals : lit vector\n}",
+     "doc": "Reservoir level constraint keeping cumulative active `levelChanges` within `[minLevel, maxLevel]`.\n\n",
+     "page": "sig/CP_MODEL.md#type-reservoir_con"
+    },
+    {
+     "kind": "type",
+     "name": "circuit_con",
+     "spec": "type circuit_con = {\n  tails : int vector,\n  heads : int vector,\n  literals : lit vector\n}",
+     "doc": "Hamiltonian single-circuit constraint over directed arcs `(tails[i], heads[i])`.\n\n",
+     "page": "sig/CP_MODEL.md#type-circuit_con"
+    },
+    {
+     "kind": "type",
+     "name": "routes_con",
+     "spec": "type routes_con = {\n  tails : int vector,\n  heads : int vector,\n  literals : lit vector,\n  dimensions : linear_expr vector vector\n}",
+     "doc": "Multi-route vehicle routing constraint anchored at depot node `0`.\n\n",
+     "page": "sig/CP_MODEL.md#type-routes_con"
+    },
+    {
+     "kind": "type",
+     "name": "table_con",
+     "spec": "type table_con = {\n  exprs : linear_expr vector,\n  values : IntInf.int vector,\n  negated : bool\n}",
+     "doc": "Positive or negated extensional table constraint over flattened `values`.\n\n",
+     "page": "sig/CP_MODEL.md#type-table_con"
+    },
+    {
+     "kind": "type",
+     "name": "inverse_con",
+     "spec": "type inverse_con = {\n  direct : linear_expr vector,\n  inverse : linear_expr vector\n}",
+     "doc": "Channeling bijection `direct[i] = j <=> inverse[j] = i`.\n\n",
+     "page": "sig/CP_MODEL.md#type-inverse_con"
+    },
+    {
+     "kind": "type",
+     "name": "automaton_con",
+     "spec": "type automaton_con = {\n  startingState : IntInf.int,\n  finalStates : IntInf.int vector,\n  transitionTail : IntInf.int vector,\n  transitionHead : IntInf.int vector,\n  transitionLabel : IntInf.int vector,\n  exprs : linear_expr vector\n}",
+     "doc": "Deterministic finite automaton constraint over transition triples and `exprs`.\n\n",
+     "page": "sig/CP_MODEL.md#type-automaton_con"
+    },
+    {
+     "kind": "datatype",
+     "name": "constraint_kind",
+     "spec": "datatype constraint_kind =\n    BoolOr of lit vector\n  | BoolAnd of lit vector\n  | AtMostOne of lit vector\n  | ExactlyOne of lit vector\n  | BoolXor of lit vector\n  | IntDiv of linear_arg\n  | IntMod of linear_arg\n  | IntProd of linear_arg\n  | LinMax of linear_arg\n  | Linear of linear_con\n  | AllDiff of linear_expr vector\n  | Element of element_con\n  | Circuit of circuit_con\n  | Routes of routes_con\n  | Table of table_con\n  | Automaton of automaton_con\n  | Inverse of inverse_con\n  | Reservoir of reservoir_con\n  | Interval of interval_con\n  | NoOverlap of interval_id vector\n  | NoOverlap2D of no_overlap_2d_con\n  | Cumulative of cumulative_con\n  | Dummy of var_id vector",
+     "doc": "Discriminated union of all `CpModelProto` constraint variants.\n\n",
+     "page": "sig/CP_MODEL.md#type-constraint_kind"
+    },
+    {
+     "kind": "type",
+     "name": "constraint_spec",
+     "spec": "type constraint_spec = {\n  name : string,\n  enforcementLiterals : lit vector,\n  kind : constraint_kind\n}",
+     "doc": "Named constraint with optional half-reification `enforcementLiterals`.\n\n",
+     "page": "sig/CP_MODEL.md#type-constraint_spec"
+    },
+    {
+     "kind": "type",
+     "name": "cp_objective",
+     "spec": "type cp_objective = {\n  vars : var_id vector,\n  coeffs : IntInf.int vector,\n  offset : real,\n  scalingFactor : real,\n  domain : FdDomain.t option,\n  integerBeforeOffset : IntInf.int,\n  integerAfterOffset : IntInf.int,\n  integerScalingFactor : IntInf.int\n}",
+     "doc": "Exact integer minimization objective with display affine scaling.\n\n",
+     "page": "sig/CP_MODEL.md#type-cp_objective"
+    },
+    {
+     "kind": "type",
+     "name": "float_objective",
+     "spec": "type float_objective = {\n  vars : var_id vector,\n  coeffs : real vector,\n  offset : real,\n  maximize : bool\n}",
+     "doc": "Linear floating-point objective over integer variables.\n\n",
+     "page": "sig/CP_MODEL.md#type-float_objective"
+    },
+    {
+     "kind": "datatype",
+     "name": "objective",
+     "spec": "datatype objective =\n    NoObjective\n  | IntObjective of cp_objective\n  | FloatObjective of float_objective",
+     "doc": "Optimization objective attached to a `CpModel.t`.\n\n",
+     "page": "sig/CP_MODEL.md#type-objective"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_selection",
+     "spec": "datatype var_selection =\n    ChooseFirst\n  | ChooseLowestMin\n  | ChooseHighestMax\n  | ChooseMinDomainSize\n  | ChooseMaxDomainSize",
+     "doc": "Variable selection rule in `DecisionStrategyProto`.\n\n",
+     "page": "sig/CP_MODEL.md#type-var_selection"
+    },
+    {
+     "kind": "datatype",
+     "name": "domain_reduction",
+     "spec": "datatype domain_reduction =\n    SelectMinValue\n  | SelectMaxValue\n  | SelectLowerHalf\n  | SelectUpperHalf\n  | SelectMedianValue\n  | SelectRandomHalf",
+     "doc": "Domain reduction rule in `DecisionStrategyProto`.\n\n",
+     "page": "sig/CP_MODEL.md#type-domain_reduction"
+    },
+    {
+     "kind": "type",
+     "name": "decision_strategy",
+     "spec": "type decision_strategy = {\n  variables : var_id vector,\n  exprs : linear_expr vector,\n  varSelection : var_selection,\n  domainReduction : domain_reduction\n}",
+     "doc": "Explicit branching specification over variables or affine expressions.\n\n",
+     "page": "sig/CP_MODEL.md#type-decision_strategy"
+    },
+    {
+     "kind": "type",
+     "name": "solution_hint",
+     "spec": "type solution_hint = {\n  vars : int vector,\n  values : IntInf.int vector\n}",
+     "doc": "Partial or complete variable value hint for search guidance.\n\n",
+     "page": "sig/CP_MODEL.md#type-solution_hint"
+    },
+    {
+     "kind": "type",
+     "name": "sparse_permutation",
+     "spec": "type sparse_permutation = {\n  support : int vector,\n  cycleSizes : int vector\n}",
+     "doc": "Variable permutation encoded as disjoint cycles (`SparsePermutationProto`).\n\n",
+     "page": "sig/CP_MODEL.md#type-sparse_permutation"
+    },
+    {
+     "kind": "type",
+     "name": "dense_matrix",
+     "spec": "type dense_matrix = {\n  numRows : int,\n  numCols : int,\n  entries : int vector\n}",
+     "doc": "Flat row-major integer matrix (`DenseMatrixProto`) representing an orbitope.\n\n",
+     "page": "sig/CP_MODEL.md#type-dense_matrix"
+    },
+    {
+     "kind": "type",
+     "name": "symmetry_info",
+     "spec": "type symmetry_info = {\n  permutations : sparse_permutation vector,\n  orbitopes : dense_matrix vector\n}",
+     "doc": "Detected model symmetry generators and column-interchangeable orbitopes.\n\n",
+     "page": "sig/CP_MODEL.md#type-symmetry_info"
+    },
+    {
+     "kind": "type",
+     "name": "model_view",
+     "spec": "type model_view = {\n  name : string,\n  variables : int_var vector,\n  constraints : constraint_spec vector,\n  objective : objective,\n  searchStrategy : decision_strategy vector,\n  solutionHint : solution_hint option,\n  assumptions : lit vector,\n  symmetry : symmetry_info option,\n  limits : CpSatLimits.t\n}",
+     "doc": "Immutable structural snapshot of a `CpModel.t`.\n\n",
+     "page": "sig/CP_MODEL.md#type-model_view"
+    },
+    {
+     "kind": "type",
+     "name": "summary",
+     "spec": "type summary = {\n  name : string,\n  numVars : int,\n  numBoolVars : int,\n  numConstraints : int,\n  hasObjective : bool,\n  numAssumptions : int,\n  numSearchStrategies : int\n}",
+     "doc": "Compact structural summary of a `CpModel.t`.\n\n",
+     "page": "sig/CP_MODEL.md#type-summary"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Abstract 100% immutable CP-SAT model handle (zero mutable refs).\n\n",
+     "page": "sig/CP_MODEL.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> t",
+     "doc": "`empty ()` creates an empty CP model with `CpSatLimits.default`.\n\n",
+     "page": "sig/CP_MODEL.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * t -> t",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name `name`.\n\n",
+     "page": "sig/CP_MODEL.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : CpSatLimits.t * t -> t",
+     "doc": "`withLimits (lim, m)` validates `lim` and returns a copy of `m` enforcing `lim`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `lim` is invalid or exceeded by `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "addVar",
+     "spec": "val addVar : {name : string, domain : FdDomain.t} -> t -> int * t",
+     "doc": "`addVar {name, domain} m` appends an integer variable and returns `(varIdx, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if variable or interval limits are exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addvar"
+    },
+    {
+     "kind": "val",
+     "name": "addIntVar",
+     "spec": "val addIntVar : {name : string, min : IntInf.int, max : IntInf.int} -> t -> int * t",
+     "doc": "`addIntVar {name, min, max} m` appends a variable with closed interval domain `[min, max]`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxVars` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addintvar"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolVar",
+     "spec": "val addBoolVar : string -> t -> int * t",
+     "doc": "`addBoolVar name m` appends a Boolean variable with domain `[0, 1]` and returns `(varIdx, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxVars` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addboolvar"
+    },
+    {
+     "kind": "val",
+     "name": "addConstant",
+     "spec": "val addConstant : IntInf.int -> t -> int * t",
+     "doc": "`addConstant c m` appends a fixed constant variable with singleton domain `{c}`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxVars` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addconstant"
+    },
+    {
+     "kind": "val",
+     "name": "setVarDomain",
+     "spec": "val setVarDomain : int * FdDomain.t -> t -> t",
+     "doc": "`setVarDomain (v, dom) m` replaces variable `v`'s domain with `dom`, returning a new model.\n\n**Raises** `CpSatError.Error` (`InvalidVar` or `LimitExceeded`).\n\n",
+     "page": "sig/CP_MODEL.md#val-setvardomain"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraint",
+     "spec": "val addConstraint : constraint_spec -> t -> int * t",
+     "doc": "`addConstraint spec m` appends constraint `spec` and returns `(conIdx, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraintWith",
+     "spec": "val addConstraintWith : {\n  name : string,\n  enforcementLiterals : lit list,\n  kind : constraint_kind\n} -> t -> int * t",
+     "doc": "`addConstraintWith {name, enforcementLiterals, kind} m` appends a named possibly enforced constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addconstraintwith"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolOr",
+     "spec": "val addBoolOr : lit list -> t -> int * t",
+     "doc": "`addBoolOr lits m` appends an unenforced `BoolOr` constraint over `lits`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addboolor"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolAnd",
+     "spec": "val addBoolAnd : lit list -> t -> int * t",
+     "doc": "`addBoolAnd lits m` appends an unenforced `BoolAnd` constraint over `lits`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addbooland"
+    },
+    {
+     "kind": "val",
+     "name": "addAtMostOne",
+     "spec": "val addAtMostOne : lit list -> t -> int * t",
+     "doc": "`addAtMostOne lits m` appends an unenforced `AtMostOne` constraint over `lits`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addatmostone"
+    },
+    {
+     "kind": "val",
+     "name": "addExactlyOne",
+     "spec": "val addExactlyOne : lit list -> t -> int * t",
+     "doc": "`addExactlyOne lits m` appends an unenforced `ExactlyOne` constraint over `lits`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addexactlyone"
+    },
+    {
+     "kind": "val",
+     "name": "addBoolXor",
+     "spec": "val addBoolXor : lit list -> t -> int * t",
+     "doc": "`addBoolXor lits m` appends an unenforced `BoolXor` constraint over `lits`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addboolxor"
+    },
+    {
+     "kind": "val",
+     "name": "addLinear",
+     "spec": "val addLinear : {vars : var_id list, coeffs : IntInf.int list, domain : FdDomain.t} -> t -> int * t",
+     "doc": "`addLinear {vars, coeffs, domain} m` appends an unenforced `Linear` constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addlinear"
+    },
+    {
+     "kind": "val",
+     "name": "addLinearExpr",
+     "spec": "val addLinearExpr : linear_expr * FdDomain.t -> t -> int * t",
+     "doc": "`addLinearExpr (expr, dom) m` appends `expr in dom` by shifting `dom` by `~ (#offset expr)`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addlinearexpr"
+    },
+    {
+     "kind": "val",
+     "name": "addIntProd",
+     "spec": "val addIntProd : linear_arg -> t -> int * t",
+     "doc": "`addIntProd arg m` appends an unenforced `IntProd` constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addintprod"
+    },
+    {
+     "kind": "val",
+     "name": "addIntDiv",
+     "spec": "val addIntDiv : linear_arg -> t -> int * t",
+     "doc": "`addIntDiv arg m` appends an unenforced `IntDiv` constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addintdiv"
+    },
+    {
+     "kind": "val",
+     "name": "addIntMod",
+     "spec": "val addIntMod : linear_arg -> t -> int * t",
+     "doc": "`addIntMod arg m` appends an unenforced `IntMod` constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addintmod"
+    },
+    {
+     "kind": "val",
+     "name": "addLinMax",
+     "spec": "val addLinMax : linear_arg -> t -> int * t",
+     "doc": "`addLinMax arg m` appends an unenforced `LinMax` constraint.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addlinmax"
+    },
+    {
+     "kind": "val",
+     "name": "addInterval",
+     "spec": "val addInterval : {\n  name : string,\n  enforcementLiterals : lit list,\n  start : linear_expr,\n  size : linear_expr,\n  endExpr : linear_expr\n} -> t -> interval_id * t",
+     "doc": "`addInterval spec m` appends an `Interval` constraint and returns `(intervalId, m')`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if `maxConstraints` is exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-addinterval"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : (IntInf.int * var_id) list * real -> t -> t",
+     "doc": "`minimize (terms, offset) m` sets an exact integer minimization objective `sum c_i * v_i + offset`.\n\n",
+     "page": "sig/CP_MODEL.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "maximize",
+     "spec": "val maximize : (IntInf.int * var_id) list * real -> t -> t",
+     "doc": "`maximize (terms, offset) m` sets an exact integer maximization objective via `scalingFactor = ~1.0`.\n\n",
+     "page": "sig/CP_MODEL.md#val-maximize"
+    },
+    {
+     "kind": "val",
+     "name": "setIntObjective",
+     "spec": "val setIntObjective : cp_objective -> t -> t",
+     "doc": "`setIntObjective obj m` attaches exact integer objective `obj` to `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-setintobjective"
+    },
+    {
+     "kind": "val",
+     "name": "setFloatObjective",
+     "spec": "val setFloatObjective : float_objective -> t -> t",
+     "doc": "`setFloatObjective obj m` attaches floating-point objective `obj` to `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-setfloatobjective"
+    },
+    {
+     "kind": "val",
+     "name": "clearObjective",
+     "spec": "val clearObjective : t -> t",
+     "doc": "`clearObjective m` removes any attached objective, turning `m` into a feasibility model.\n\n",
+     "page": "sig/CP_MODEL.md#val-clearobjective"
+    },
+    {
+     "kind": "val",
+     "name": "addDecisionStrategy",
+     "spec": "val addDecisionStrategy : decision_strategy -> t -> t",
+     "doc": "`addDecisionStrategy ds m` appends decision strategy `ds` to `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-adddecisionstrategy"
+    },
+    {
+     "kind": "val",
+     "name": "setSolutionHint",
+     "spec": "val setSolutionHint : (int * IntInf.int) list -> t -> t",
+     "doc": "`setSolutionHint pairs m` attaches a partial variable assignment hint `(varIdx, value)`.\n\n",
+     "page": "sig/CP_MODEL.md#val-setsolutionhint"
+    },
+    {
+     "kind": "val",
+     "name": "clearSolutionHint",
+     "spec": "val clearSolutionHint : t -> t",
+     "doc": "`clearSolutionHint m` removes any attached solution hint from `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-clearsolutionhint"
+    },
+    {
+     "kind": "val",
+     "name": "setAssumptions",
+     "spec": "val setAssumptions : lit list -> t -> t",
+     "doc": "`setAssumptions lits m` replaces the assumption literal list of `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-setassumptions"
+    },
+    {
+     "kind": "val",
+     "name": "setSymmetry",
+     "spec": "val setSymmetry : symmetry_info option -> t -> t",
+     "doc": "`setSymmetry symOpt m` attaches or clears optional symmetry metadata on `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-setsymmetry"
+    },
+    {
+     "kind": "val",
+     "name": "fromView",
+     "spec": "val fromView : model_view -> t",
+     "doc": "`fromView view` validates limits in `view` and constructs an immutable `CpModel.t`.\n\n**Raises** `CpSatError.Error` with `CpSatError.LimitExceeded` if limits in `view` are invalid or exceeded.\n\n",
+     "page": "sig/CP_MODEL.md#val-fromview"
+    },
+    {
+     "kind": "val",
+     "name": "numVars",
+     "spec": "val numVars : t -> int",
+     "doc": "`numVars m` returns the number of integer variables in `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-numvars"
+    },
+    {
+     "kind": "val",
+     "name": "numConstraints",
+     "spec": "val numConstraints : t -> int",
+     "doc": "`numConstraints m` returns the number of constraints in `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-numconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "varDomain",
+     "spec": "val varDomain : t * int -> FdDomain.t",
+     "doc": "`varDomain (m, v)` returns the FdDomain.t of variable `v`.\n\n**Raises** `CpSatError.Error` with `CpSatError.InvalidVar` if `v` is out of range.\n\n",
+     "page": "sig/CP_MODEL.md#val-vardomain"
+    },
+    {
+     "kind": "val",
+     "name": "summary",
+     "spec": "val summary : t -> summary",
+     "doc": "`summary m` returns compact counts and metadata for `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-summary"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : t -> model_view",
+     "doc": "`inspect m` returns a complete immutable `model_view` snapshot of `m`.\n\n",
+     "page": "sig/CP_MODEL.md#val-inspect"
+    }
+   ]
+  },
+  "CP_MODEL_CHECKER": {
+   "doc": "Independent validator and exact solution checker for `CpModel.t`.\n\nVerifies structural model well-formedness and checks candidate assignments\nagainst every constraint variant, half-reification enforcement literal,\nassumption, and objective domain on the original unpresolved model.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model_checker.h`\n(`ValidateCpModel`, `SolutionIsFeasible`).\n\n**See also** `CP_MODEL`, `CP_SOLVER`\n\n",
+   "page": "sig/CP_MODEL_CHECKER.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "validateModel",
+     "spec": "val validateModel : CpModel.t -> string option",
+     "doc": "`validateModel m` returns `NONE` if `m` is structurally valid, or `SOME err`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-validatemodel"
+    },
+    {
+     "kind": "val",
+     "name": "evalVarRef",
+     "spec": "val evalVarRef : CpModel.var_id * IntInf.int vector -> IntInf.int",
+     "doc": "`evalVarRef (r, sol)` evaluates variable reference `r` (negating when `r < 0`) in `sol`.\n\n**Raises** `Subscript` if `CpModel.litVar r` is out of range for `sol`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-evalvarref"
+    },
+    {
+     "kind": "val",
+     "name": "evalLiteral",
+     "spec": "val evalLiteral : CpModel.lit * IntInf.int vector -> bool",
+     "doc": "`evalLiteral (l, sol)` evaluates Boolean literal `l` in `sol`.\n\n**Raises** `Subscript` if `CpModel.litVar l` is out of range for `sol`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-evalliteral"
+    },
+    {
+     "kind": "val",
+     "name": "evalLinearExpr",
+     "spec": "val evalLinearExpr : CpModel.linear_expr * IntInf.int vector -> IntInf.int",
+     "doc": "`evalLinearExpr (e, sol)` evaluates exact `IntInf.int` expression `e` at `sol`.\n\n**Raises** `Subscript` if any variable reference in `e` is out of range for `sol`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-evallinearexpr"
+    },
+    {
+     "kind": "val",
+     "name": "innerObjectiveValue",
+     "spec": "val innerObjectiveValue : CpModel.t * IntInf.int vector -> IntInf.int option",
+     "doc": "`innerObjectiveValue (m, sol)` returns the exact unscaled integer objective sum, or `NONE`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-innerobjectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "objectiveValue",
+     "spec": "val objectiveValue : CpModel.t * IntInf.int vector -> real",
+     "doc": "`objectiveValue (m, sol)` returns the displayed objective value of `m` at `sol`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-objectivevalue"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : CpModel.t * IntInf.int vector -> string option",
+     "doc": "`checkSolution (m, sol)` returns `NONE` iff `sol` satisfies all domains, constraints, assumptions, and objective bounds of `m`.\n\n",
+     "page": "sig/CP_MODEL_CHECKER.md#val-checksolution"
+    }
+   ]
+  },
+  "CP_PRESOLVE": {
+   "doc": "CP-SAT presolve, probing, nauty symmetry breaking, and exact postsolve.\n\nPerforms fixed-variable substitution, exact domain tightening, affine\nequivalence collapsing via AffineRelation, 2-SAT implication SCC\ncollapsing, dominated and unused variable elimination, root probing and\nbound shaving, GraphIso.canonicalNauty symmetry and orbitope breaking,\nand immutable `postsolve` solution reconstruction.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model_presolve.h`,\n`cp_model_postsolve.h`, `cp_model_symmetries.h`, `probing.h`.\n\n**See also** `CP_MODEL`, `CP_MODEL_CHECKER`, `CP_SOLVER`, `CPSAT_LIMITS`\n\n",
+   "page": "sig/CP_PRESOLVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  enableAffine : bool,\n  enableTwoSat : bool,\n  enableDomination : bool,\n  enableProbing : bool,\n  enableSymmetry : bool,\n  keepAllSolutions : bool,\n  maxPasses : int,\n  limits : CpSatLimits.t\n}",
+     "doc": "Configuration flags and budgets for the presolve pipeline.\n\n",
+     "page": "sig/CP_PRESOLVE.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default presolve options enabling all solution-preserving reductions and symmetry breaking.\n\n",
+     "page": "sig/CP_PRESOLVE.md#val-defaultoptions"
+    },
+    {
+     "kind": "type",
+     "name": "postsolve_stack",
+     "spec": "type postsolve_stack",
+     "doc": "Immutable reconstruction stack lifting presolved assignments to original model variables.\n\n",
+     "page": "sig/CP_PRESOLVE.md#type-postsolve_stack"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  passes : int,\n  fixedVars : int,\n  substitutedVars : int,\n  eliminatedVars : int,\n  removedConstraints : int,\n  probedTightenings : int,\n  symmetryGenerators : int,\n  symmetryOrbitopes : int,\n  symmetryClausesAdded : int\n}",
+     "doc": "Summary counters of reductions performed during presolve.\n\n",
+     "page": "sig/CP_PRESOLVE.md#type-stats"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Reduced\n  | TrivialInfeasible of string",
+     "doc": "Outcome of running the presolve pipeline.\n\n",
+     "page": "sig/CP_PRESOLVE.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  status : status,\n  model : CpModel.t,\n  postsolve : postsolve_stack,\n  symmetry : CpModel.symmetry_info option,\n  stats : stats\n}",
+     "doc": "Output bundle of `presolve`, carrying the reduced model and postsolve stack.\n\n",
+     "page": "sig/CP_PRESOLVE.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "presolve",
+     "spec": "val presolve : options -> CpModel.t -> result",
+     "doc": "`presolve opts model` simplifies `model` and returns the reduced model and exact `postsolve_stack`.\n\n**Raises** `CpSatError.Error` (`InvalidModel`, `InvalidConfig`, or `LimitExceeded`).\n\n",
+     "page": "sig/CP_PRESOLVE.md#val-presolve"
+    },
+    {
+     "kind": "val",
+     "name": "postsolve",
+     "spec": "val postsolve : postsolve_stack * IntInf.int vector -> IntInf.int vector",
+     "doc": "`postsolve (stack, presolvedSol)` reconstructs an original-model assignment from `presolvedSol`.\n\n**Raises** `CpSatError.Error` (`InvalidModel`) if `presolvedSol` length mismatches `stack`.\n\n",
+     "page": "sig/CP_PRESOLVE.md#val-postsolve"
+    },
+    {
+     "kind": "val",
+     "name": "detectSymmetry",
+     "spec": "val detectSymmetry : CpSatLimits.t -> CpModel.t -> CpModel.symmetry_info",
+     "doc": "`detectSymmetry lim model` extracts verified automorphisms and orbitopes via GraphIso.canonicalNauty.\n\n**Raises** `CpSatError.Error` (`LimitExceeded`) if `lim` is invalid.\n\n",
+     "page": "sig/CP_PRESOLVE.md#val-detectsymmetry"
+    }
+   ]
+  },
+  "CP_SOLVER": {
+   "doc": "Lazy-Clause-Generation (LCG) hybrid CP-SAT solver over `CpModel.t`.\n\nCombines independent model validation (`CpModelChecker`), presolve and\nnauty symmetry breaking (`CpPresolve`), exact integer-trail LCG search\nwith 1-UIP learning, LP relaxations and cutting planes via `OptModel`,\nsolution callbacks, full enumeration, and assumption UNSAT cores.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/sat/cp_model_solver.h`\n(`SolveCpModel`, `CpSolverResponse`).\n\n**See also** `CP_MODEL`, `CP_MODEL_CHECKER`, `CP_PRESOLVE`, `CPSAT_LIMITS`, `CPSAT_ERROR`\n\n",
+   "page": "sig/CP_SOLVER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Unknown\n  | ModelInvalid\n  | Feasible\n  | Infeasible\n  | Optimal",
+     "doc": "Termination status aligned with CpSolverStatus in cp\\_model.proto.\n\n",
+     "page": "sig/CP_SOLVER.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "search_branching",
+     "spec": "datatype search_branching =\n    AutomaticSearch\n  | FixedSearch\n  | PortfolioSearch",
+     "doc": "Search branching strategy selector.\n\n",
+     "page": "sig/CP_SOLVER.md#type-search_branching"
+    },
+    {
+     "kind": "datatype",
+     "name": "callback_action",
+     "spec": "datatype callback_action =\n    Continue\n  | Stop",
+     "doc": "Directive returned by user solution callbacks.\n\n",
+     "page": "sig/CP_SOLVER.md#type-callback_action"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  presolve : bool,\n  symmetry : bool,\n  probing : bool,\n  useLp : bool,\n  useCuts : bool,\n  maxCutRounds : int,\n  searchBranching : search_branching,\n  enumerateAllSolutions : bool,\n  maxSolutions : int option,\n  fillTightenedDomains : bool,\n  randomSeed : Word64.word,\n  limits : CpSatLimits.t\n}",
+     "doc": "Solver configuration options and resource limits.\n\n",
+     "page": "sig/CP_SOLVER.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default CP-SAT solver options with presolve, probing, symmetry, LP, and cuts enabled.\n\n",
+     "page": "sig/CP_SOLVER.md#val-defaultoptions"
+    },
+    {
+     "kind": "type",
+     "name": "portfolio_options",
+     "spec": "type portfolio_options = {\n  enableCoreGuided : bool,\n  enableLbTree : bool,\n  enableLns : bool,\n  enableFeasibilityPump : bool,\n  enableViolationLs : bool,\n  quantumConflicts : int,\n  maxRounds : int,\n  maxSolutionPool : int\n}",
+     "doc": "Configuration options for the single-threaded deterministic interleaved portfolio.\n\n",
+     "page": "sig/CP_SOLVER.md#type-portfolio_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPortfolioOptions",
+     "spec": "val defaultPortfolioOptions : portfolio_options",
+     "doc": "Default deterministic portfolio options with all five subsolvers enabled.\n\n",
+     "page": "sig/CP_SOLVER.md#val-defaultportfoliooptions"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  numIntegers : IntInf.int,\n  numBooleans : IntInf.int,\n  numFixedBooleans : IntInf.int,\n  numConflicts : IntInf.int,\n  numBranches : IntInf.int,\n  numBinaryPropagations : IntInf.int,\n  numIntegerPropagations : IntInf.int,\n  numRestarts : IntInf.int,\n  numLpIterations : IntInf.int,\n  numCutsAdded : int\n}",
+     "doc": "Search and propagation statistics matching `CpSolverResponse` counters.\n\n",
+     "page": "sig/CP_SOLVER.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "response",
+     "spec": "type response = {\n  status : status,\n  solution : IntInf.int vector,\n  objectiveValue : real,\n  bestObjectiveBound : real,\n  innerObjectiveValue : IntInf.int option,\n  innerObjectiveLowerBound : IntInf.int option,\n  additionalSolutions : IntInf.int vector vector,\n  tightenedVariables : CpModel.int_var vector,\n  sufficientAssumptions : CpModel.lit vector,\n  solutionInfo : string,\n  stats : stats\n}",
+     "doc": "Complete CP-SAT solver response matching `CpSolverResponse`.\n\n",
+     "page": "sig/CP_SOLVER.md#type-response"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns the canonical uppercase status name of `st`.\n\n",
+     "page": "sig/CP_SOLVER.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> CpModel.t -> response",
+     "doc": "`solve opts model` validates, presolves, and solves `model` under `opts`.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits.\n\n",
+     "page": "sig/CP_SOLVER.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithCallback",
+     "spec": "val solveWithCallback :\n  options -> (IntInf.int vector * real -> callback_action) -> CpModel.t -> response",
+     "doc": "`solveWithCallback opts onSolution model` solves `model`, invoking `onSolution (sol, objVal)` on each improving solution.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits.\n\n",
+     "page": "sig/CP_SOLVER.md#val-solvewithcallback"
+    },
+    {
+     "kind": "val",
+     "name": "enumerateAllSolutions",
+     "spec": "val enumerateAllSolutions :\n  options -> (IntInf.int vector -> callback_action) -> CpModel.t -> response",
+     "doc": "`enumerateAllSolutions opts onSolution model` enumerates feasible solutions of `model` until exhausted, capped, or stopped by `onSolution`.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits.\n\n",
+     "page": "sig/CP_SOLVER.md#val-enumerateallsolutions"
+    },
+    {
+     "kind": "val",
+     "name": "solvePortfolio",
+     "spec": "val solvePortfolio : options -> portfolio_options -> CpModel.t -> response",
+     "doc": "`solvePortfolio opts pOpts model` solves `model` via the deterministic portfolio under `opts` and `pOpts`.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits.\n\n",
+     "page": "sig/CP_SOLVER.md#val-solveportfolio"
+    },
+    {
+     "kind": "val",
+     "name": "solvePortfolioWithCallback",
+     "spec": "val solvePortfolioWithCallback :\n  options -> portfolio_options -> (IntInf.int vector * real -> callback_action) -> CpModel.t -> response",
+     "doc": "`solvePortfolioWithCallback opts pOpts onSolution model` runs the portfolio, invoking `onSolution` per improving solution.\n\n**Raises** `CpSatError.Error` (`InvalidConfig` or `LimitExceeded`) on invalid options or exceeded pre-allocation limits.\n\n",
+     "page": "sig/CP_SOLVER.md#val-solveportfoliowithcallback"
+    }
+   ]
+  },
+  "FLATZINC": {
+   "doc": "Complete FlatZinc 2.0 lexer, parser, CP-SAT flattener, and solution checker.\n\nParses FlatZinc 2.0 source strings bounded by `CpSatLimits.t`, flattens\nstandard FlatZinc 2.0 predicates, set constraints via Boolean vectors, and\ncustom OR-Tools mznlib globals into `CpModel.t`, independently verifies\ncandidate assignments against the parsed AST, and formats MiniZinc output.\n\n**Equivalents** Google OR-Tools v10.0 `ortools/flatzinc` (`Parser`, `Model`,\n`CpModelFzSolver`, `CheckSolution`).\n\n**See also** `CP_MODEL`, `CP_SOLVER`, `CPSAT_LIMITS`, `CPSAT_ERROR`\n\n",
+   "page": "sig/FLATZINC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fz_domain",
+     "spec": "datatype fz_domain =\n    DomBool\n  | DomAllInt\n  | DomIntRange of IntInf.int * IntInf.int\n  | DomIntSet of IntInf.int list\n  | DomFloat\n  | DomFloatRange of real * real\n  | DomSetOf of fz_domain",
+     "doc": "Declared domain of a FlatZinc variable or set element universe.\n\n",
+     "page": "sig/FLATZINC.md#type-fz_domain"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    EBool of bool\n  | EInt of IntInf.int\n  | EFloat of real\n  | EString of string\n  | ESetRange of IntInf.int * IntInf.int\n  | ESetLit of IntInf.int list\n  | EIdent of string\n  | EArrayAccess of string * IntInf.int\n  | EArrayLit of expr list",
+     "doc": "FlatZinc 2.0 scalar, set, array, or identifier expression.\n\n",
+     "page": "sig/FLATZINC.md#type-expr"
+    },
+    {
+     "kind": "datatype",
+     "name": "ann",
+     "spec": "datatype ann =\n    AnnAtom of string\n  | AnnCall of string * ann list\n  | AnnExpr of expr\n  | AnnArray of ann list",
+     "doc": "Structured FlatZinc annotation attached to variables, constraints, or solve items.\n\n",
+     "page": "sig/FLATZINC.md#type-ann"
+    },
+    {
+     "kind": "type",
+     "name": "pred_decl",
+     "spec": "type pred_decl = {\n  name : string,\n  params : (string * string) list\n}",
+     "doc": "Predicate header declaration `predicate name(params);`.\n\n",
+     "page": "sig/FLATZINC.md#type-pred_decl"
+    },
+    {
+     "kind": "type",
+     "name": "par_decl",
+     "spec": "type par_decl = {\n  name : string,\n  ty : string,\n  indexRange : (IntInf.int * IntInf.int) option,\n  value : expr\n}",
+     "doc": "Parameter declaration `ty : name = value;`.\n\n",
+     "page": "sig/FLATZINC.md#type-par_decl"
+    },
+    {
+     "kind": "type",
+     "name": "var_decl",
+     "spec": "type var_decl = {\n  name : string,\n  domain : fz_domain,\n  isArray : bool,\n  indexRange : (IntInf.int * IntInf.int) option,\n  annotations : ann list,\n  rhs : expr option\n}",
+     "doc": "Variable or variable-array declaration with annotations and optional alias RHS.\n\n",
+     "page": "sig/FLATZINC.md#type-var_decl"
+    },
+    {
+     "kind": "type",
+     "name": "constraint_decl",
+     "spec": "type constraint_decl = {\n  name : string,\n  args : expr list,\n  annotations : ann list\n}",
+     "doc": "Constraint item `constraint name(args) annotations;`.\n\n",
+     "page": "sig/FLATZINC.md#type-constraint_decl"
+    },
+    {
+     "kind": "datatype",
+     "name": "solve_goal",
+     "spec": "datatype solve_goal =\n    Satisfy\n  | Minimize of expr\n  | Maximize of expr",
+     "doc": "Optimization or satisfaction goal of a FlatZinc `solve` item.\n\n",
+     "page": "sig/FLATZINC.md#type-solve_goal"
+    },
+    {
+     "kind": "type",
+     "name": "solve_decl",
+     "spec": "type solve_decl = {\n  goal : solve_goal,\n  annotations : ann list\n}",
+     "doc": "Solve item carrying the goal and search or warm-start annotations.\n\n",
+     "page": "sig/FLATZINC.md#type-solve_decl"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = {\n  predicates : pred_decl list,\n  parameters : par_decl list,\n  variables : var_decl list,\n  constraints : constraint_decl list,\n  solve : solve_decl\n}",
+     "doc": "Complete immutable parsed FlatZinc 2.0 model AST.\n\n",
+     "page": "sig/FLATZINC.md#type-model"
+    },
+    {
+     "kind": "datatype",
+     "name": "sol_val",
+     "spec": "datatype sol_val =\n    SolBool of bool\n  | SolInt of IntInf.int\n  | SolIntSet of IntInf.int list",
+     "doc": "Concrete value assigned to a FlatZinc scalar variable in a solution.\n\n",
+     "page": "sig/FLATZINC.md#type-sol_val"
+    },
+    {
+     "kind": "type",
+     "name": "flattened",
+     "spec": "type flattened",
+     "doc": "Abstract flattened FlatZinc model linking a `CpModel.t` to original variable names.\n\n",
+     "page": "sig/FLATZINC.md#type-flattened"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : CpSolver.status,\n  values : (string * sol_val) list,\n  objectiveValue : real option,\n  cpResponse : CpSolver.response\n}",
+     "doc": "Complete FlatZinc solve outcome with extracted variable values and CP-SAT response.\n\n",
+     "page": "sig/FLATZINC.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : CpSatLimits.t -> string -> model",
+     "doc": "`parse lim text` lexes and parses FlatZinc 2.0 source `text` enforcing `lim`.\n\n**Raises** `CpSatError.Error` (`CodecError` or `LimitExceeded`) on syntax errors or cap violations.\n\n",
+     "page": "sig/FLATZINC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "flatten",
+     "spec": "val flatten : CpSatLimits.t -> model -> flattened",
+     "doc": "`flatten lim model` flattens `model` into a `flattened` CP-SAT representation under `lim`.\n\nSupports standard FlatZinc 2.0 constraints, Boolean-vector set encodings,\nhalf-reified constraints, search annotations, and custom OR-Tools mznlib globals.\n\n**Raises** `CpSatError.Error` on unsupported predicates, malformed arguments, or exceeded limits.\n\n",
+     "page": "sig/FLATZINC.md#val-flatten"
+    },
+    {
+     "kind": "val",
+     "name": "cpModel",
+     "spec": "val cpModel : flattened -> CpModel.t",
+     "doc": "`cpModel fl` extracts the compiled immutable `CpModel.t` from `fl`.\n\n",
+     "page": "sig/FLATZINC.md#val-cpmodel"
+    },
+    {
+     "kind": "val",
+     "name": "toCpModel",
+     "spec": "val toCpModel : CpSatLimits.t -> model -> CpModel.t",
+     "doc": "`toCpModel lim model` flattens `model` under `lim` and returns its `CpModel.t`.\n\n**Raises** `CpSatError.Error` on malformed constraints, unsupported predicates, or exceeded limits.\n\n",
+     "page": "sig/FLATZINC.md#val-tocpmodel"
+    },
+    {
+     "kind": "val",
+     "name": "extractSolution",
+     "spec": "val extractSolution : flattened * IntInf.int vector -> (string * sol_val) list",
+     "doc": "`extractSolution (fl, cpSol)` decodes CP-SAT solution vector `cpSol` into FlatZinc variable bindings.\n\n",
+     "page": "sig/FLATZINC.md#val-extractsolution"
+    },
+    {
+     "kind": "val",
+     "name": "checkSolution",
+     "spec": "val checkSolution : model * (string * sol_val) list -> string option",
+     "doc": "`checkSolution (model, values)` independently checks `values` directly against `model`'s AST.\n\nReturns `NONE` iff every variable domain and every constraint in `model` holds.\n\n",
+     "page": "sig/FLATZINC.md#val-checksolution"
+    },
+    {
+     "kind": "val",
+     "name": "formatSolution",
+     "spec": "val formatSolution : model * solution -> string",
+     "doc": "`formatSolution (model, sol)` formats `sol` in standard MiniZinc output syntax.\n\nEmits `output_var` and `output_array` assignments terminated by standard\nFlatZinc status separators.\n\n",
+     "page": "sig/FLATZINC.md#val-formatsolution"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : CpSolver.options -> model -> solution",
+     "doc": "`solve opts model` flattens `model`, runs `CpSolver.solve opts`, and extracts verified values.\n\n**Raises** `CpSatError.Error` on invalid options, flattening errors, or exceeded limits.\n\n",
+     "page": "sig/FLATZINC.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveString",
+     "spec": "val solveString : CpSolver.options -> string -> solution",
+     "doc": "`solveString opts text` parses `text` under `#limits opts` and solves it with `opts`.\n\n**Raises** `CpSatError.Error` on parse, flattening, option, or limit failures.\n\n",
+     "page": "sig/FLATZINC.md#val-solvestring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Bop": "BOP",
+  "CpModel": "CP_MODEL",
+  "CpModelChecker": "CP_MODEL_CHECKER",
+  "CpPresolve": "CP_PRESOLVE",
+  "CpSatError": "CPSAT_ERROR",
+  "CpSatLimits": "CPSAT_LIMITS",
+  "CpSatPretty": "CPSAT_PRETTY",
+  "CpSatRepl": "CPSAT_REPL",
+  "CpSolver": "CP_SOLVER",
+  "FlatZinc": "FLATZINC"
+ }
+}
