@@ -51,21 +51,24 @@ struct
      reader back to the start of the chunk it buffered, reads the elements
      again and asks the reader where it is; a reader without readVec, getPos
      and setPos raises Io, which the page allows. *)
-  fun counting () =
+  (* most (): the most that a read gives now, as one of a pipe may give fewer
+     than it is asked for *)
+  fun reader {most, avail, close} =
     let
       val at = ref 0
       fun readVec n =
-        let val take = Int.min (n, IntVector.length v - !at)
+        let val take = Int.min (Int.min (n, most ()), IntVector.length v - !at)
             val got = IntVectorSlice.vector (IntVectorSlice.slice (v, !at, SOME take))
         in at := !at + take; got end
     in
       P.RD {name = "counting", chunkSize = 4, readVec = SOME readVec, readArr = NONE,
             readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
-            avail = fn () => SOME (IntVector.length v - !at),
+            avail = fn () => avail (IntVector.length v - !at),
             getPos = SOME (fn () => !at), setPos = SOME (fn p => at := p),
             endPos = SOME (fn () => IntVector.length v),
-            verifyPos = SOME (fn () => !at), close = fn () => (), ioDesc = NONE}
+            verifyPos = SOME (fn () => !at), close = close, ioDesc = NONE}
     end
+  fun counting () = reader {most = fn () => 100, avail = SOME, close = fn () => ()}
   val () = T.eq T.int ("StreamIO/filePosIn-at-the-start", 0,
                        fn () => S.filePosIn (S.mkInstream (counting (), IntVector.fromList [])))
   val () = T.eq T.int ("StreamIO/filePosIn-inside-a-chunk", 3,
@@ -76,6 +79,29 @@ struct
                        fn () => let val s = S.mkInstream (counting (), IntVector.fromList [])
                                     val (_, s') = S.inputN (s, 6)
                                 in S.filePosIn s' end)
+  (* "readVec(n) ... reads upto n elements": the elements read again may come
+     in several pieces, and may be gone, when there is no position to tell; the
+     reader is left where it was, so that the stream reads on *)
+  val () = eqL ("StreamIO/filePosIn-with-short-reads", [3, 5, 9],
+                fn () => let val few = ref 100
+                             val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
+                             val (_, s') = S.inputN (s, 3)
+                             val at = (few := 1; S.filePosIn s')
+                             val (_, s'') = S.inputN (s', 1)
+                         in few := 100; at :: ints (#1 (S.inputN (s'', 2))) end)
+  val () = eqL ("StreamIO/filePosIn-of-elements-gone", [~1, 1, 5, 9],
+                fn () => let val few = ref 100
+                             val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
+                             val (_, s') = S.inputN (s, 3)
+                             val at = (few := 0; S.filePosIn s') handle IO.Io _ => ~1
+                         in few := 100; at :: ints (#1 (S.inputN (s', 3))) end)
+  (* "avail () returns the number of bytes available", of which no more than is
+     asked for counts, however many there are *)
+  val () = T.eq (T.option T.int) ("StreamIO/canInput-with-much-available", SOME 7,
+                                  fn () => let val s = S.mkInstream (reader {most = fn () => 100, avail = fn _ => Int.maxInt, close = fn () => ()},
+                                                                     IntVector.fromList [])
+                                               val _ = S.inputN (s, 2)
+                                           in S.canInput (s, 7) end)
   val () = T.check ("StreamIO/filePosIn-without-positions",
                     fn () => let val s = S.mkInstream (P.openVector v, IntVector.fromList [])
                                  val (_, s') = S.inputN (s, 3)

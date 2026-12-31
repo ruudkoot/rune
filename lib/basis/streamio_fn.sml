@@ -258,10 +258,16 @@ struct
                     PIO.RD {readVec = SOME readVec, getPos = SOME getPos, setPos = SOME setPos, ...} =>
                       RuneLock.holding (lock, guarded (name, "filePosIn")
                         (fn () =>
-                           let val was = getPos ()
-                           in setPos p; ignore (readVec offset);
-                              let val now = getPos () in setPos was; now end
-                           end))
+                           let
+                             val was = getPos ()
+                             (* readVec may give fewer than it is asked for *)
+                             fun over 0 = getPos ()
+                               | over k =
+                                 case V.length (readVec k) of
+                                   0 => raise Fail "the elements before the position are gone"
+                                 | got => over (k - got)
+                             val now = (setPos p; over offset) handle e => (setPos was; raise e)
+                           in setPos was; now end))
                   | _ => ioError (name, "filePosIn", IO.RandomAccessNotSupported)))
       | (_, Eos (SOME p, _)) => p
       | (SOME f, Unread) => guarded (name, "filePosIn") f ()
