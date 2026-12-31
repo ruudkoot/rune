@@ -424,6 +424,10 @@ a part):
   apart and one of the fewest that take a table, no comparisons but the
   table's; and `native/verify`, what the verifier refuses of a
   table (`tests/compiler/native-verify.sml`).
+* **Room for a call's arguments:** `native/room` (and `room-aarch64`), a
+  function of 1,500 arguments called at 1,000 depths of the stack, made for
+  fibers and not: the arguments are above the frame that calls, which asks for
+  the room of the most that a call of it passes.
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a
   variable the mask of a power of two; and in `native/verify` the
