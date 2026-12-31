@@ -1507,7 +1507,7 @@ static void room(Jit *j, uint32_t need) {
    by a call at that pc returns to (-1: none) */
 static int32_t result_at(Jit *j, uint32_t pc) {
     const uint8_t *code = j->vm->prog.code;
-    return pc < j->vm->prog.code_len && code[pc] == ROP_RESULT ? read_i32(code + pc + 1) : -1;
+    return pc < j->to && code[pc] == ROP_RESULT ? read_i32(code + pc + 1) : -1;
 }
 /* The header of a call's frame (native-frames.md, M4), past this frame's
    registers: the return word, the landing after's, from r; and the

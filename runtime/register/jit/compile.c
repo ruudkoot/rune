@@ -1124,7 +1124,8 @@ static int supported(uint8_t op) { (void)op; return 1; }
 
 /* the code of a function: each instruction's start, whether it begins a
    run (is a target, or follows an instruction that ends one) and how long
-   its run is; 0 where an instruction is not supported. A SWITCH's table
+   its run is; 0 where an instruction is not supported, or no compiler's
+   code goes where this does. A SWITCH's table
    of JUMPs is data, never run, and not instructions here. */
 static int scan(Jit *j, Scan *sc) {
     const uint8_t *code = j->vm->prog.code;
@@ -1165,6 +1166,8 @@ static int scan(Jit *j, Scan *sc) {
         }
         pc += l;
     }
+    /* a jump to a RESULT that is passed over, for which there is no code */
+    for (uint32_t i = 0; i < len; i++) if (sc->target[i] && sc->phantom[i]) return 0;
     return 1;
 }
 
@@ -1557,7 +1560,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         ok = !j.m.a.failed;
     }
     if (ok) {
-        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i])) ok = 0;   /* a jump to nowhere */
+        /* a jump to nowhere, or a handler there */
+        for (uint32_t i = 0; i <= len && ok; i++) if (as_dangling(&j.labels[i]) || (j.landings && as_dangling(&j.landings[i]))) ok = 0;
     }
     if (ok) {
         size_t size = (j.m.a.n + 15) & ~(size_t)15;

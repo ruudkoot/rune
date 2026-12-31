@@ -674,7 +674,9 @@ second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
 stack set (`stack/@every-opcode`) are checks of the oracle `stack`.
-`aot/@escape` is native code on the VM where an
+`jit/@made-*` are register programs that no compiler writes and the VM takes
+(`tests/register/made-*.rasm`, in the text of `tests/runner/bytecode.sml`),
+interpreted and at each tier. `aot/@escape` is native code on the VM where an
 object of 2^21 elements has the escape of its length (`LEN_ESCAPE`), by a
 compiler made for that VM, and `loop-switch/*` the VMs whose loops are a
 `switch`; both are the level campaign's. Stack, register, JIT and native stress
