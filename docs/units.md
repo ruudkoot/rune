@@ -1000,7 +1000,9 @@ which a unit compiled against it reads only once it changes. Trimming removes fr
 has taken for longer than `--cache-max-age DAYS` (7 unless given), then, the
 least recently taken first, what makes it larger than `--cache-max-size
 SIZE` (4G unless given), then the directories that leaves empty, and a
-`.tmp-` file a compile that died left (`UnitStore.trim`). A compile in units
+`.tmp-` file a compile that died left (`UnitStore.trim`). What says what a
+configuration is made of (`about`), which no compile takes, goes with the
+last of the configuration's other files. A compile in units
 trims its store after its work is done, where it was last trimmed a day ago
 or more (one stat where it was not), never during a build, and never in a
 child of `-j`, whose parent is still building; `rune --cache-trim` trims it

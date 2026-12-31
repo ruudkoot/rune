@@ -708,14 +708,17 @@ struct
      that cannot be removed stays, and one another compile took or wrote
      since it was looked at may go: a compile that does not find what it
      looks for compiles it again. Never during a build: a compile trims
-     after its own work is done (StorePolicy.trimAfter) *)
+     after its own work is done (StorePolicy.trimAfter). What a
+     configuration is made of (about) no compile takes, so that its time says
+     nothing: it goes with the last of the configuration's other files *)
   fun trim ({age, size} : limits) (dir : string) : trimmed =
     let
       val now = Time.now ()
       val stamp = dir ^ "/memo/units/trimmed"
-      val files = List.filter (fn (p, _, _) => p <> stamp) (filesUnder (dir, []))
+      val all = List.filter (fn (p, _, _) => p <> stamp) (filesUnder (dir, []))
+      val (abouts, files) = List.partition (fn (p, _, _) => String.isSuffix "/units/about" p) all
       val zero = LargeInt.fromInt 0
-      val total = List.foldl (fn ((_, n, _), t) => LargeInt.+ (t, n)) zero files
+      val total = List.foldl (fn ((_, n, _), t) => LargeInt.+ (t, n)) zero all
       val removedFiles = ref []
       fun gone p = (OS.FileSys.remove p; removedFiles := p :: !removedFiles; true) handle OS.SysErr _ => false
       val old = case age of
@@ -739,9 +742,16 @@ struct
                         else shrink (sortBy (fn ((_, _, a), (_, _, b)) => Time.< (a, b)) (List.filter (not o old) files),
                                      removed, freed, left)
         | NONE => (removed, freed)
+      val () = prune (dir, !removedFiles)
+      val () = removedFiles := []
+      fun alone p = let val units = OS.Path.dir p
+                    in listDir units = ["about"] andalso listDir (OS.Path.dir units) = ["units"] end
+      val (removed, freed) =
+        List.foldl (fn ((p, n, _), (k, b)) => if alone p andalso gone p then (k + 1, LargeInt.+ (b, n)) else (k, b))
+                   (removed, freed) abouts
     in
       prune (dir, !removedFiles);
-      {files = List.length files, bytes = total, removed = removed, freed = freed}
+      {files = List.length all, bytes = total, removed = removed, freed = freed}
     end
 
   (* whether the overlay dir was last trimmed longer ago than every, or
