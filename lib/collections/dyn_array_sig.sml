@@ -1,5 +1,10 @@
 (* Mutable dynamically resizing polymorphic arrays.
 
+   The function that `app`, `appi`, `foldl`, `foldli`, `foldr` or `peek` calls
+   may change the array: the walk gives it every element as it is when it is
+   reached, leaves out those removed before, and does not reach an element
+   whose index is not below the length at the start.
+
    Area: Data structures, binary, and I/O *)
 signature DYN_ARRAY =
 sig

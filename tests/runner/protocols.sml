@@ -452,6 +452,24 @@ struct
                                                      SOME m => String.isSubstring "lone surrogate" m
                                                    | NONE => false))
       val () = List.app (fn k => ignore (request (10 + k, "diagnostics", buffer (q good, "")))) (List.tabulate (9, fn k => k))
+      (* what is no answer to a request is an error, and the service goes on *)
+      fun code r = num (field (r, ["error", "code"]))
+      fun wrong (what, r, wanted) = want (what, r, code r = SOME wanted)
+      fun files names = "{\"files\": [" ^ String.concatWith ", " names ^ "], \"path\": \"a.sml\", \"text\": " ^ q good
+      val () = wrong ("no-such-file", request (21, "diagnostics", files ["\"none.sml\""] ^ "}"), ~32603)
+      val () = wrong ("a-file-that-is-an-option", request (22, "diagnostics", files ["\"--version\"", "\"a.sml\""] ^ "}"), ~32602)
+      val () = wrong ("a-file-that-is-no-name", request (23, "diagnostics", files ["3", "\"a.sml\""] ^ "}"), ~32602)
+      val () = wrong ("no-files", request (24, "diagnostics", "{}"), ~32602)
+      val () = List.app (fn (i, offset) => wrong ("offset " ^ offset, request (i, "hover", buffer (q good, ", \"offset\": " ^ offset)), ~32602))
+                        [(25, "1.5"), (26, "-1"), (27, "2e1")]
+      val r = request (28, "hover", buffer (q good, ", \"offset\": 99999999999999999999999"))
+      val () = want ("hover-past-the-end", r, field (r, ["result"]) = SOME Json.Null)
+      val () = send "{}"
+      val r = case readLine () of SOME l => (Json.decode l handle JsonPos.JsonError _ => Json.Null) | NONE => Json.Null
+      val () = wrong ("no-method", r, ~32600)
+      val applied = "functor F (X : sig val n : int end) = struct val m = X.n end\nstructure M = F (struct val base = 20 val n = base + 1 end)\n"
+      val r = request (29, "hover", buffer (q applied, ", \"offset\": " ^ Int.toString (index (applied, "base + 1"))))
+      val () = want ("hover-in-an-argument", r, str (field (r, ["result", "name"])) = SOME "base" andalso str (field (r, ["result", "type"])) = SOME "int")
       val r = request (7, "nosuch", "{}")
       val () = want ("unknown-method", r, num (field (r, ["error", "code"])) = SOME ~32601)
       val r = request (8, "shutdown", "{}")

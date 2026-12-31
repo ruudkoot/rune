@@ -127,15 +127,24 @@ struct
        Posix.IO.close fd
     end
 
+  (* a child for i; where the system gives no more of them, or no file, no
+     more at once than there are now, and the parent compiles the rest *)
   fun fork i =
     let
-      val log = OS.FileSys.tmpName ()
+      fun given f = SOME (f ()) handle OS.SysErr _ => NONE
       val () = (TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr)
     in
-      case P.fork () of
-        SOME pid => (say ("fork " ^ Int.toString i ^ " " ^ Vector.sub (!names, i));
-                     Array.update (!states, i, Running (pid, log)); running := !running + 1)
-      | NONE => (redirect log; child := SOME (closure i, i); active := false; raise Forked)
+      case given OS.FileSys.tmpName of
+        NONE => jobs := !running
+      | SOME log =>
+          case given P.fork of
+            NONE => (say ("no child for " ^ Int.toString i); remove log; jobs := !running)
+          | SOME (SOME pid) =>
+              (say ("fork " ^ Int.toString i ^ " " ^ Vector.sub (!names, i));
+               Array.update (!states, i, Running (pid, log)); running := !running + 1)
+          | SOME NONE =>
+              (redirect log handle OS.SysErr _ => P.exit 0w1;
+               child := SOME (closure i, i); active := false; raise Forked)
     end
 
   (* the units from p on that a child may start now: what they need done,

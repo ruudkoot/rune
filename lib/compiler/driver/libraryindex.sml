@@ -584,9 +584,11 @@ struct
           (fn ((p, anns, f : Deps.file), (acc, earlier)) =>
              let
                val provides = List.map #2 (#declares f)
-               val requires = sorted (List.filter (fn n => StringMap.member (providers, n) andalso
-                                                           not (List.exists (fn m => m = n) provides))
-                                                  (List.map #2 (#uses f)))
+               fun own n = List.exists (fn m => m = n) provides
+               (* and a name it declares, where it needs what another library
+                  gave it before: structure A = struct open A ... end *)
+               val requires = sorted (List.filter (fn n => StringMap.member (providers, n) andalso not (own n)) (List.map #2 (#uses f))
+                                      @ List.filter (fn n => own n andalso StringMap.member (provided, n)) (List.map #2 (#free f)))
                val () = List.app (fn n => if StringMap.member (earlier, n) then ()
                                           else raise Usage (file ^ ": " ^ p ^ " uses " ^ n ^
                                                                     ", which only a file after it provides"))
@@ -683,9 +685,11 @@ struct
         in if String.isPrefix (r ^ "/") d then "lib:" ^ String.extract (d, size r + 1, NONE) else "dir:" ^ d end
     end
 
+  (* A record is of files that parse, which --or-patterns decides too *)
   fun nameOf (place : string, windows : bool) : string =
-    String.concatWith "\000" ["library-index", Int.toString version, Config.identity, Pickle.probe (),
-                              if windows then "windows" else "posix", place]
+    String.concatWith "\000" (["library-index", Int.toString version, Config.identity, Pickle.probe (),
+                               if windows then "windows" else "posix", place]
+                              @ (if !Parser.orPatterns then ["or-patterns"] else []))
 
   (* the frozen layer of the libraries in root *)
   fun frozenOf (root : string) : string = OS.Path.joinDirFile {dir = root, file = "cache"}

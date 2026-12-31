@@ -103,7 +103,10 @@ static size_t stack_reserve(const VM *vm) {
     size_t r = stack_limit(vm) / 8;
     return r < ((size_t)256 << 10) ? (size_t)256 << 10 : r;
 }
-static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->fiber->stack_lent ? stack_reserve(vm) : 0); }
+static size_t stack_bound(const VM *vm) {
+    size_t limit = stack_limit(vm), more = vm->fiber->stack_lent ? stack_reserve(vm) : 0;
+    return more < SIZE_MAX - limit ? limit + more : SIZE_MAX;
+}
 static size_t stack_bytes(const VM *vm) {
     return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
 }
@@ -112,11 +115,10 @@ static size_t stack_bytes(const VM *vm) {
    until it holds them, and no further than the limit leaves beside the
    other two; 0 where even need is past it, a stack overflow */
 static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, size_t size) {
-    size_t ncap = cap ? cap : first;
-    while (ncap < need) ncap *= 2;
     size_t others = stack_bytes(vm) - cap * size, limit = stack_bound(vm);
     if (others > limit || need > (limit - others) / size) return 0;
-    size_t most = (limit - others) / size;
+    size_t most = (limit - others) / size, ncap = cap ? cap : first;
+    while (ncap < need) ncap = ncap <= most / 2 ? 2 * ncap : most;
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
@@ -174,9 +176,12 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
     size_t had = vm->stack_cap;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
+    NativeSafepoints said;   /* what compiled code said is live is of a frame by its address (VM.top_frame) */
+    vm_safepoints_save(vm, &said);
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) vm_no_memory(vm, "stack");
     vm->stack = ns;
+    vm_safepoints_restore(vm, &said);
     vm->stack_cap = ncap;
     stack_counted(vm, had * sizeof(Value), ncap * sizeof(Value));
     if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* where the clean part ends now */
@@ -307,8 +312,10 @@ static void stack_give_back(VM *vm) {
     size_t handlers = vm->hp + 1;
     size_t limit = stack_limit(vm);
     if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
-        || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
+        || (uint64_t)values * sizeof(Value) + (uint64_t)frames * sizeof(Frame) + (uint64_t)handlers * sizeof(Handler) > limit) return;
     size_t had = vm->stack_cap;
+    NativeSafepoints said;
+    vm_safepoints_save(vm, &said);
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
     if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* the stack may have moved */
@@ -316,6 +323,7 @@ static void stack_give_back(VM *vm) {
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     size_t handlers_had = vm->handlers_cap;
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
+    vm_safepoints_restore(vm, &said);
     stack_counted(vm, had * sizeof(Value) + handlers_had * sizeof(Handler), vm->stack_cap * sizeof(Value) + vm->handlers_cap * sizeof(Handler));
     vm->fiber->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
 }
@@ -621,8 +629,7 @@ static int eq_long_bytes(const Obj *x, const Obj *y) {
 /* the step at which the walk next stops to look: its next read of the
    interrupt, or the cap where that comes first */
 static size_t eq_next_stop(size_t steps, size_t limit) {
-    size_t poll = steps + EQ_POLL;
-    return poll < limit ? poll : limit;
+    return steps < limit && limit - steps > EQ_POLL ? steps + EQ_POLL : limit;
 }
 
 /* The walk past its first EQ_PLAIN steps, from where it stopped (a and b
@@ -826,16 +833,19 @@ done:
 }
 
 /* --- exceptions --- */
+/* every byte of a string, a 0 among them, and of any length */
+void vm_print_string(FILE *out, Obj *s) { fwrite(obj_bytes(s), 1, obj_length(s), out); }
+
 static void print_exn_payload(FILE *out, Value v) {
     if (val_same_imm(v, mk_unit())) return;   /* under the word, unit and 0 are one immediate */
     switch (val_tag(v)) {
     case T_UNIT: break;
-    case T_INT: fprintf(out, " %lld", (long long)val_imm(v)); break;
+    case T_INT: fprintf(out, " %lld", (long long)val_int64(v)); break;   /* (or the box of one of 64 bits) */
     case T_WORD: fprintf(out, " 0wx%llX", (unsigned long long)val_word(v)); break;
     case T_REAL: fprintf(out, " %g", val_real(v)); break;
     case T_CHAR: fprintf(out, " #\"%c\"", (int)val_imm(v)); break;
     case T_PTR:
-        if (obj_kind(val_ptr(v)) == K_STRING) fprintf(out, " \"%.*s\"", (int)obj_len(val_ptr(v)), obj_bytes(val_ptr(v)));
+        if (obj_kind(val_ptr(v)) == K_STRING) { fputs(" \"", out); vm_print_string(out, val_ptr(v)); fputc('"', out); }
         else fprintf(out, " <value>");
         break;
     default: fprintf(out, " <value>");
@@ -860,8 +870,7 @@ int vm_raise(VM *vm, Value exn) {
             Value con = obj_field(val_ptr(exn), 0);
             if (val_is(con, T_PTR) && obj_kind(val_ptr(con)) == K_EXNCON) {
                 Value name = obj_field(val_ptr(con), 0);
-                if (val_is(name, T_PTR) && obj_kind(val_ptr(name)) == K_STRING)
-                    fprintf(stderr, "%.*s", (int)obj_len(val_ptr(name)), obj_bytes(val_ptr(name)));
+                if (val_is(name, T_PTR) && obj_kind(val_ptr(name)) == K_STRING) vm_print_string(stderr, val_ptr(name));
             }
             print_exn_payload(stderr, obj_field(val_ptr(exn), 1));
         } else {
@@ -887,6 +896,7 @@ int vm_raise(VM *vm, Value exn) {
     Handler h = vm->handlers[--vm->hp];
     vm_frame_unwind(vm, h.fp, h.func);
     CENSUS_UNWIND(vm);
+    if (vm->view.dbg && vm->view.dbg->in_hook) dbg_unwound(vm);
     vm->sp = h.sp;
     vm_push(vm, exn);
     vm->pc = h.pc;

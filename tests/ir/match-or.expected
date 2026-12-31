@@ -1,0 +1,182 @@
+(* after mid *)
+(datatype bit () (0 "N" : int) (1 "O") (2 "Z"))
+(funs
+  (fn g1 ((v1 : bit * bit * bit * bit * bit * bit * bit * bit * bit * bit * bit)) : int "f"
+    (let (v2 : bit) (select 0 v1)
+    (let (v3 : bit) v2
+    (let (v4 : bit) (select 1 v1)
+    (let (v5 : bit) v4
+    (let (v6 : bit) (select 2 v1)
+    (let (v7 : bit) v6
+    (let (v8 : bit) (select 3 v1)
+    (let (v9 : bit) v8
+    (let (v10 : bit) (select 4 v1)
+    (let (v11 : bit) v10
+    (let (v12 : bit) (select 5 v1)
+    (let (v13 : bit) v12
+    (let (v14 : bit) (select 6 v1)
+    (let (v15 : bit) v14
+    (let (v16 : bit) (select 7 v1)
+    (let (v17 : bit) v16
+    (let (v18 : bit) (select 8 v1)
+    (let (v19 : bit) v18
+    (let (v20 : bit) (select 9 v1)
+    (let (v21 : bit) v20
+    (let (v22 : bit) (select 10 v1)
+    (let (v23 : bit) v22
+    (let (v24 : bit * bit * bit * bit * bit * bit * bit * bit * bit * bit * bit) (tuple v3 v5 v7 v9 v11 v13 v15 v17 v19 v21 v23)
+    (join j1 ()
+      (join j2 ()
+        (return 0)
+      (let (v25 : bit) (select 0 v24)
+      (case v25
+        (0
+          (let (v26 : int) (decon 0 v25 : bit)
+          (let (v27 : int) v26
+          (return v27))))
+        (else
+          (jump j2)))))
+    (let (v28 : bit) (select 0 v24)
+    (join j3 ()
+      (let (v29 : bit) (select 1 v24)
+      (join j4 ()
+        (let (v30 : bit) (select 2 v24)
+        (join j5 ()
+          (let (v31 : bit) (select 3 v24)
+          (join j6 ()
+            (let (v32 : bit) (select 4 v24)
+            (join j7 ()
+              (let (v33 : bit) (select 5 v24)
+              (join j8 ()
+                (let (v34 : bit) (select 6 v24)
+                (join j9 ()
+                  (let (v35 : bit) (select 7 v24)
+                  (join j10 ()
+                    (let (v36 : bit) (select 8 v24)
+                    (join j11 ()
+                      (let (v37 : bit) (select 9 v24)
+                      (join j12 ()
+                        (let (v38 : bit) (select 10 v24)
+                        (join j13 ()
+                          (return 1)
+                        (join j14 ()
+                          (case v38
+                            (1
+                              (jump j13))
+                            (else
+                              (jump j1)))
+                        (case v38
+                          (2
+                            (jump j13))
+                          (else
+                            (jump j14))))))
+                      (join j15 ()
+                        (case v37
+                          (1
+                            (jump j12))
+                          (else
+                            (jump j1)))
+                      (case v37
+                        (2
+                          (jump j12))
+                        (else
+                          (jump j15))))))
+                    (join j16 ()
+                      (case v36
+                        (1
+                          (jump j11))
+                        (else
+                          (jump j1)))
+                    (case v36
+                      (2
+                        (jump j11))
+                      (else
+                        (jump j16))))))
+                  (join j17 ()
+                    (case v35
+                      (1
+                        (jump j10))
+                      (else
+                        (jump j1)))
+                  (case v35
+                    (2
+                      (jump j10))
+                    (else
+                      (jump j17))))))
+                (join j18 ()
+                  (case v34
+                    (1
+                      (jump j9))
+                    (else
+                      (jump j1)))
+                (case v34
+                  (2
+                    (jump j9))
+                  (else
+                    (jump j18))))))
+              (join j19 ()
+                (case v33
+                  (1
+                    (jump j8))
+                  (else
+                    (jump j1)))
+              (case v33
+                (2
+                  (jump j8))
+                (else
+                  (jump j19))))))
+            (join j20 ()
+              (case v32
+                (1
+                  (jump j7))
+                (else
+                  (jump j1)))
+            (case v32
+              (2
+                (jump j7))
+              (else
+                (jump j20))))))
+          (join j21 ()
+            (case v31
+              (1
+                (jump j6))
+              (else
+                (jump j1)))
+          (case v31
+            (2
+              (jump j6))
+            (else
+              (jump j21))))))
+        (join j22 ()
+          (case v30
+            (1
+              (jump j5))
+            (else
+              (jump j1)))
+        (case v30
+          (2
+            (jump j5))
+          (else
+            (jump j22))))))
+      (join j23 ()
+        (case v29
+          (1
+            (jump j4))
+          (else
+            (jump j1)))
+      (case v29
+        (2
+          (jump j4))
+        (else
+          (jump j23))))))
+    (join j24 ()
+      (case v28
+        (1
+          (jump j3))
+        (else
+          (jump j1)))
+    (case v28
+      (2
+        (jump j3))
+      (else
+        (jump j24))))))))))))))))))))))))))))))))

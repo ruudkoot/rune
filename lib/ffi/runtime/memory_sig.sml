@@ -52,8 +52,10 @@ sig
   (* `withArrays arguments body` supplies native views in argument order.
 
      Ranges of the same SML array share one backing allocation, preserving
-     overlap and pointer aliasing. Inputs are snapshots; outputs copy back on
-     every returning path. Output bytes supersede callback-side SML writes.
+     overlap and pointer aliasing. Every range begins as a snapshot of its
+     array; outputs copy back on every returning path, so an `Output` byte
+     that the native code does not write stays what it was. Output bytes
+     supersede callback-side SML writes.
      Temporary views close first; outputs then copy back before allocations
      close. *)
   val withArrays : argument list -> (buffer list -> 'a) -> 'a

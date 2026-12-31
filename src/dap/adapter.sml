@@ -41,9 +41,11 @@ struct
 
   val engine : engine option ref = ref NONE
   val fromEngine = ref (Framing.reader Framing.Lines)
-  val fromClient = ref (Framing.reader Framing.ContentLength)
-  (* the engine's answers awaited, by the number of the request *)
-  val awaited : (R.id * (R.outcome -> unit)) list ref = ref []
+  val fromClient = ref (Framing.bounded {framing = Framing.ContentLength,
+                                         maxHeaderBytes = 8192, maxBodyBytes = 16 * 1024 * 1024})
+  (* the engine's answers awaited, by the number of the request, the oldest
+     first *)
+  val awaited : (R.id * (R.outcome -> unit)) Queue.t ref = ref Queue.empty
   val serial = ref 0
   (* the program is running: a `use` awaited; stopped: at a stop of it *)
   val running = ref false
@@ -55,7 +57,7 @@ struct
   val begun = ref false
   val pauseHeld = ref false
   (* what is for the engine, while it reads nothing *)
-  val held : (unit -> unit) list ref = ref []
+  val held : (unit -> unit) Queue.t ref = ref Queue.empty
   val program : string option ref = ref NONE
   val ended = ref false
   val seq = ref 0
@@ -95,20 +97,21 @@ struct
       val id = R.Number (IntInf.fromInt (!serial))
       val m = R.Request {id = id, method = method, params = SOME params}
     in
-      awaited := !awaited @ [(id, k)];
+      awaited := Queue.enqueue (!awaited, (id, k));
       #write (theEngine ()) (Framing.frame (Framing.Lines, Json.encode (R.toJson m)));
       id
     end
 
   (* a request of the engine's: now where it reads, else when it does *)
   fun call (method : string, params : Json.value, k : R.outcome -> unit) : unit =
-    if responsive () then ignore (send (method, params, k)) else held := !held @ [fn () => ignore (send (method, params, k))]
+    if responsive () then ignore (send (method, params, k))
+    else held := Queue.enqueue (!held, fn () => ignore (send (method, params, k)))
 
   fun flush () =
     if responsive () then
-      case !held of
-        [] => ()
-      | f :: rest => (held := rest; f (); flush ())
+      case Queue.dequeue (!held) of
+        NONE => ()
+      | SOME (f, rest) => (held := rest; f (); flush ())
     else ()
 
   (* a result, or the request refused with the engine's message *)
@@ -145,7 +148,7 @@ struct
       NONE => ()
     | SOME path =>
         (call ("debug/configure", Json.Object [("pause", Json.Bool true)], fn _ => ());
-         held := !held @ [fn () => runId := SOME (send ("use", Json.Object [("path", str path)], ranOut))];
+         held := Queue.enqueue (!held, fn () => runId := SOME (send ("use", Json.Object [("path", str path)], ranOut)));
          flush ();
          running := true)
 
@@ -208,19 +211,28 @@ struct
 
   (* ---- what the engine says ---- *)
 
+  (* what waits for the answer to request id, no longer awaited then: the
+     engine answers in order, so it is the oldest unless one is missing *)
+  fun awaits (id : R.id) : (R.outcome -> unit) option =
+    case Queue.dequeue (!awaited) of
+      NONE => NONE
+    | SOME ((first, k), rest) =>
+        if first = id then (awaited := rest; SOME k)
+        else
+          let val (these, others) = List.partition (fn (i, _) => i = id) (Queue.toList (!awaited))
+          in awaited := Queue.fromList others; case these of (_, k) :: _ => SOME k | [] => NONE end
+
   fun fromTheEngine (text : string) : unit =
     case R.decode text of
       [R.Message (R.Response {id = SOME id, outcome})] =>
-        (case List.find (fn (i, _) => i = id) (!awaited) of
-           SOME (_, k) => (awaited := List.filter (fn (i, _) => i <> id) (!awaited); k outcome)
-         | NONE => ())
+        (case awaits id of SOME k => k outcome | NONE => ())
     | [R.Message (R.Notification {method = "debug/stopped", params = SOME p})] =>
         (stopped := true; event ("stopped", DapEngine.stoppedBody p); flush ())
     | [R.Message (R.Notification {method = "status", params = SOME p})] =>
         (* busy with the oldest request awaited, which the engine begins
            next: where that is the `use`, a pause held is sent now *)
         if string ("state", p) = "busy" andalso not (!begun) andalso isSome (!runId)
-           andalso (case !awaited of (i, _) :: _ => SOME i = !runId | [] => false)
+           andalso (case Queue.peek (!awaited) of SOME (i, _) => SOME i = !runId | NONE => false)
         then (begun := true; if !pauseHeld then (pauseHeld := false; #interrupt (theEngine ()) ()) else ())
         else ()
     | [R.Message (R.Request {id, method = "input", ...})] =>
@@ -266,6 +278,15 @@ struct
 
   val absolute = EngineClient.absolute
 
+  (* no more can be read of the editor's: the engine ends with the adapter *)
+  fun broken (why : string) : unit =
+    (err why;
+     case !engine of
+       SOME e => (Posix.Process.kill (Posix.Process.K_PROC (#pid e), Posix.Signal.kill) handle OS.SysErr _ => ();
+                  EngineClient.finish e)
+     | NONE => ();
+     OS.Process.exit OS.Process.failure)
+
   fun main (args : string list) : unit =
     let
       fun opt (name, args) =
@@ -280,7 +301,8 @@ struct
       EngineClient.finish e
     end
     handle Fail m => (err m; OS.Process.exit OS.Process.failure)
-         | Framing.Header why => (err why; OS.Process.exit OS.Process.failure)
+         | Framing.Header why => broken why
+         | Framing.Limit what => broken ("protocol " ^ what ^ " exceeds its byte limit")
          | EngineClient.Refused why => (err why; OS.Process.exit OS.Process.failure)
          | OS.SysErr (m, _) => (err ("the system: " ^ m); OS.Process.exit OS.Process.failure)
 end

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/ffi/model/policy\_sig.sml](../../../../../lib/ffi/model/policy_sig.sml) |
 
@@ -56,6 +56,7 @@ sig
     <a href="#fld-policy.callbacks">callbacks</a> : callbackPolicy list, <a href="#fld-policy.source">source</a> : ForeignModel.source}
   exception <a href="#exn-error">Error</a> of ForeignModel.source * string
   val <a href="#val-decode">decode</a> : {<a href="#fld-decode.file">file</a> : string, <a href="#fld-decode.text">text</a> : string} -&gt; policy
+  val <a href="#val-identifier">identifier</a> : string -&gt; bool
   val <a href="#val-rawname">rawName</a> : string -&gt; string
 end
 </pre>
@@ -306,6 +307,15 @@ names, duplicates, names, enums and structured projection types.
 | --- | --- | --- |
 | <a name="fld-decode.file"></a>`file` | `string` |  |
 | <a name="fld-decode.text"></a>`text` | `string` |  |
+
+### <a name="val-identifier"></a>`identifier`
+
+```sml
+val identifier : string -> bool
+```
+
+`identifier name` is whether `name` is an SML identifier, and so may be
+the name of a type or the label of a record.
 
 ### <a name="val-rawname"></a>`rawName`
 

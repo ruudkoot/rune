@@ -90,7 +90,18 @@ struct
         val ()=check ("an unknown mode is a diagnostic",
           fails (fn () => ignore (C.session {lib=NONE,flags=["--overloading=program"]}))
           andalso fails (fn () => ignore (C.session {lib=NONE,flags=["--free-tyvars=open"]})))
-    in C.close default;C.close topdec;C.close toplevel;C.close later end
+        (* and --or-patterns, which reads what the default refuses *)
+        val orPattern="fun small (0 | 1) = true | small _ = false\n"
+        val ()=check ("the default has no or-patterns",fails (fn () => ignore (text (default,"or.sml",orPattern))))
+        val patterns=C.session {lib=NONE,flags=["--or-patterns"]}
+        val _=text (patterns,"or.sml",orPattern)
+        val ()=check ("--or-patterns is a session's",C.typeAt (patterns,{file="or.sml",offset=4})=SOME "int -> bool")
+        val analysis=C.Analysis.create (patterns,{context="or-patterns"})
+        val snapshot=C.Analysis.check (analysis,{project=NONE,cancelled=fn () => false,
+          inputs=[{file="or.sml",text=orPattern,mode="ascii",annotations=[],revision="1"}]})
+        val ()=check ("and its analyses'",null (C.Analysis.diagnostics snapshot))
+        val ()=C.Analysis.close analysis
+    in List.app C.close [default,topdec,toplevel,later,patterns] end
   fun messages (context,file,source) = (ignore (text (context,file,source));[]) handle C.Failed ds => List.map (fn d : C.diagnostic => #message d) ds
   (* A let's local type is refused where it leaves the let, however it does,
      and nowhere else (rule 4) *)
@@ -156,6 +167,17 @@ struct
         val stackMid=C.readMid (stack,{basis=dir ^ "/second.rbi",mid=dir ^ "/second.rbm"})
         val ()=C.writeProgram ([stackMid],dir ^ "/stack.rbc")
         val ()=check ("Mid regenerates the other backend",read (dir ^ "/stack.rbc")<>read (dir ^ "/program.rbc"))
+        (* a unit's Mid names a datatype that its basis does not, which the
+           units after it meet in the functions it gives them *)
+        val hidden=text (context,"hidden.sml","local datatype t=P of int|Q|R of string*int in\n" ^
+          "fun f x=case (if x>5 then P x else if x=0 then Q else R (\"a\",x)) of P n => n | Q => 0 | R (_,k) => k+100 end\n")
+        val ()=C.writeUnit (hidden,dir ^ "/hidden.rbu")
+        val hiding=session ()
+        val _=C.readMid (hiding,{basis=dir ^ "/hidden.rbi",mid=dir ^ "/hidden.rbm"})
+        val using=text (hiding,"using.sml","val used=f 7+f 0+f 2\n")
+        val ()=C.writeProgram ([using],dir ^ "/using.rbc")
+        val ()=check ("a unit after a Mid with a datatype of its own compiles",Word8Vector.length (read (dir ^ "/using.rbc"))>0)
+        val ()=C.close hiding
         val output=BinIO.openOut (dir ^ "/first.rbs")
         val ()=BinIO.output (output,Byte.stringToBytes "corrupt")
         val ()=BinIO.closeOut output
@@ -188,6 +210,14 @@ struct
         val ()=check ("project fingerprint deterministic",C.Project.fingerprint first=C.Project.fingerprint second)
         val changed=plan [{file=root,text="files another.sml end\n"}]
         val ()=check ("project changes invalidate fingerprint",C.Project.fingerprint first<>C.Project.fingerprint changed)
+        val prints=List.map (fn flags =>
+          let val other=C.session {lib=NONE,flags=flags}
+              val project=C.Project.read (other,{file=root,workspace=NONE,variables=[("ROOT",dir)],overlays=overlays,windows=hostWindows})
+          in C.Project.fingerprint project before C.close other end)
+          [[],["--no-inline-functors"],["--overloading=topdec"],["--free-tyvars=later"],["--or-patterns"]]
+        val ()=check ("a project's fingerprint has what its session reads the language by",
+          hd prints=C.Project.fingerprint first andalso
+          List.all (fn print => length (List.filter (fn other => other=print) prints)=1) prints)
         val ()=check ("project path variables do not leak",fails (fn () => ignore (C.Project.read (context,
           {file=root,workspace=NONE,variables=[],overlays=overlays,windows=hostWindows}))))
         val ()=check ("a project refuses what the language no longer has",List.all (fn text => fails (fn () =>

@@ -1984,8 +1984,13 @@ struct
                       StringMap.insert (m, globalKey (lib, slot), (contFree, total)))
                    StringMap.empty (#knownGlobals opts)
 
+      (* a lambda that can have a direct entry: one that has none is called
+         with a continuation, so that what calls it is not free of one *)
+      fun clauseEligible (C.Fixed n, _, _) = n >= 0 andalso n <= 16
+        | clauseEligible (C.AtLeast n, _, _) = n >= 0 andalso n <= 16
       val cfMap : bool ref IntMap.map =
-        IntMap.map (fn _ => ref (#analyzeContFree opts)) (!lamDefs)
+        IntMap.map (fn {clauses, ...} => ref (#analyzeContFree opts andalso not (null clauses) andalso List.all clauseEligible clauses))
+                   (!lamDefs)
       val totMap : bool ref IntMap.map =
         IntMap.map (fn _ => ref (#analyzeContFree opts)) (!lamDefs)
 
@@ -2252,22 +2257,18 @@ struct
          e)
       val () = if IntMap.isEmpty resultsMap then () else ignore (walkTwins init)
 
-      fun clauseEligible (C.Fixed n, _, _) = n >= 0 andalso n <= 16
-        | clauseEligible (C.AtLeast n, _, _) = n >= 0 andalso n <= 16
-
       val infoMap : lam_info IntMap.map =
         IntMap.map (fn {id, name, clauses, span} =>
           let
             val cf = getCf id
             val tot = getTot id
-            val canDir = cf andalso not (null clauses) andalso List.all clauseEligible clauses
           in
             {
               id = id,
               name = name,
               contFree = cf,
               total = tot,
-              canDirect = canDir,
+              canDirect = cf,
               escaping = IntSet.member (!escaping, id),
               clauses = List.map (fn (ar, ps, _) => (ar, ps)) clauses,
               results = if IntSet.member (!twinned, id) then IntMap.find (resultsMap, id) else NONE,

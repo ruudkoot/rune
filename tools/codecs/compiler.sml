@@ -7,7 +7,7 @@
    Three families. basis: a unit's basis (UnitBasis), each field to its
    layer (D1) -- the layer being written, the ABI layer, or the sidecar --
    with its fingerprint, the canonical bytes of the fields a layer's hash
-   holds, and its sameness, what makes two bindings one (envDelta); a
+   holds, and its sameness, what makes two bindings one; a
    fingerprint's reads of the compiler's tables are a codec written by hand
    (valFacts), as is every table of a basis (staticTables, abiTables), and
    so are a type (keyed, its variables shared) and an environment written as

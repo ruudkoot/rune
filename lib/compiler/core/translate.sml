@@ -440,7 +440,24 @@ struct
       [] => k ()
     | d :: rest =>
         (Types.startWorkOn ("type translation", spanOfDec d);
-         transTopDec (d, fn () => Rest (transTopDecs (rest, k))))
+         withConstants (d, fn () => Rest (transTopDecs (rest, k))))
+
+  (* The code of a declaration of the top level or of a structure at it,
+     with the wide constants it makes set first (MatchComp.hoisted): those
+     made before its continuation is asked for, and those after. What it
+     declares inside, a structure's declarations, has set its own, each
+     after those before it, which make the constants (_overload ... via). *)
+  and withConstants (d : dec, k : unit -> lexp) : lexp =
+    let
+      val outer = !MatchComp.hoisted
+      val () = MatchComp.hoisted := []
+      val first = ref []
+      val code = transTopDec (d, fn () => (first := !MatchComp.hoisted; MatchComp.hoisted := []; k ()))
+      val made = !MatchComp.hoisted @ !first
+    in
+      MatchComp.hoisted := outer;
+      List.foldl (fn ((g, e), acc) => Seq (SetGlobal (g, e), acc)) code made
+    end
 
   and transTopDec (d : dec, k : unit -> lexp) : lexp =
     case d of
@@ -484,32 +501,45 @@ struct
         | go (b :: rest) = one (b, fn () => go rest)
     in go binds end
 
+  (* the type of a function a declaration binds *)
+  and typeOfVar (info : patinfo, sp) : Ty.ty =
+    case info of
+      PIVar (stamp, _) =>
+        (case StampTable.find (Ty.binders, stamp) of
+           SOME t => Ty.fromTypes t
+         | NONE => bug (sp, "function without a type"))
+    | _ => bug (sp, "function declared as no variable")
+
   (* the recursive bindings of one *)
   and transRecs (binds, k : unit -> lexp) : lexp =
     let
-      (* the first variable of each pattern carries the closure; the
-         others are bound to it afterwards *)
-      fun vars p =
-        case recBindVars p of
-          SOME (vs, _) => List.map (fn (_, slot, sp) => patInfo (slot, sp)) vs
-        | NONE => bug (spanOfPat p, "val rec pattern")
-      fun nameOf p = case recBindVars p of SOME ((n, _, _) :: _, _) => SOME n | _ => NONE
-      val groups =
-        List.map (fn (p, e) =>
-                    let val e' = transExp e
-                    in case nameOf p of SOME n => nameFun (n, e') | NONE => (); (vars p, e') end)
-                 binds
-      val primaries =
-        List.map (fn ([], e) => (PIVar (MatchComp.freshVar (), false), e)
-                   | (v :: _, e) => (v, e)) groups
-      fun aliases [] = k ()
-        | aliases ((PIVar (s0, g0) :: rest, _) :: more) =
-            List.foldr (fn (PIVar (s, g), body) =>
-                            MatchComp.bindVar (s, g, if g0 then Global s0 else Var s0, body)
-                         | (_, body) => body)
-                       (aliases more) rest
-        | aliases (_ :: more) = aliases more
-    in transRecBindings (primaries, fn () => aliases groups) end
+      (* the first variable of each pattern is the function; each
+         other one is a function of the group too, which calls it,
+         since the group's functions may name any of them; and the
+         function of a pattern with none is not made, for nothing
+         names it *)
+      fun bound (p, e) =
+        let val e' = transExp e
+        in
+          case recBindVars p of
+            NONE => bug (spanOfPat p, "val rec pattern")
+          | SOME ([], _) => []
+          | SOME ((n, slot, sp) :: others, _) =>
+              let
+                val first = patInfo (slot, sp)
+                fun other (n, slot, sp) =
+                  let
+                    val info = patInfo (slot, sp)
+                    val t = typeOfVar (info, sp)
+                    val x = MatchComp.freshVar ()
+                    val f = case first of
+                              PIVar (s, isGlobal) => if isGlobal then Global s else Var s
+                            | _ => bug (sp, "val rec pattern")
+                    val e = Mark (sp, Fn (x, t, App (Inst (f, t), Var x)))
+                  in nameFun (n, e); (info, e) end
+              in nameFun (n, e'); (first, e') :: List.map other others end
+        end
+    in transRecBindings (List.concat (List.map bound binds), k) end
 
   and transDec (d : dec, k : unit -> lexp) : lexp =
     case d of
@@ -525,13 +555,7 @@ struct
               val body = MatchComp.compileClauses (params, clauses, Mark (#span f, raiseBuiltin exnMatch))
               (* under the position of the declaration, so that the closure
                  is made where the function is written *)
-              val fty =
-                case patInfo (#info f, #span f) of
-                  PIVar (stamp, _) =>
-                    (case StampTable.find (Ty.binders, stamp) of
-                       SOME t => Ty.fromTypes t
-                     | NONE => bug (#span f, "function without a type"))
-                | _ => bug (#span f, "function declared as no variable")
+              val fty = typeOfVar (patInfo (#info f, #span f), #span f)
               fun fns ([], _) = body
                 | fns (x :: xs, t) = Fn (x, t, fns (xs, codomain t))
               val fn' = Mark (#span f, fns (params, fty))
@@ -943,27 +967,9 @@ struct
         else LetRec (List.map (fn (pi, e) => (stampOf (pi, e), fnType e, e)) bs, k ())
     end
 
-  (* The program's top-level declarations, as transTopDecs makes them, each
-     with the wide constants it makes set first (MatchComp.hoisted): those
-     made before its continuation is asked for, and those after *)
-  fun transTopLevel (decs : dec list) : lexp =
-    case decs of
-      [] => Unit
-    | d :: rest =>
-        let
-          val () = Types.startWorkOn ("type translation", spanOfDec d)
-          val () = MatchComp.hoisted := []
-          val first = ref []
-          val code = transTopDec (d, fn () => (first := !MatchComp.hoisted; MatchComp.hoisted := [];
-                                                 Rest (transTopLevel rest)))
-          val made = !MatchComp.hoisted @ !first
-        in
-          MatchComp.hoisted := [];
-          List.foldl (fn ((g, e), acc) => Seq (SetGlobal (g, e), acc)) code made
-        end
-
+  (* the program's top-level declarations *)
   fun transProgram (decs : dec list) : lexp =
     (funNames := IntMap.empty; structPath := []; schemes := StampTable.table 4096; MatchComp.hoisted := [];
-     let val e = transTopLevel decs handle x => (Types.stopWork (); raise x)
+     let val e = transTopDecs (decs, fn () => Unit) handle x => (Types.stopWork (); raise x)
      in Types.stopWork (); e end)
 end

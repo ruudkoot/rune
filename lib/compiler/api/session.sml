@@ -15,13 +15,19 @@ struct
      and functions) *)
   type functors = {noInline : bool}
   (* language: the contexts of overloading and of free type variables at
-     top level (--overloading, --free-tyvars; docs/language.md) *)
-  type language = {overloading : Elaborate.overloadMode, freeTyvars : Elaborate.freeMode}
+     top level (--overloading, --free-tyvars; docs/language.md), and whether
+     or-patterns are read (--or-patterns) *)
+  type language = {overloading : Elaborate.overloadMode, freeTyvars : Elaborate.freeMode, orPatterns : bool}
   type config = {target : string, allowPrim : bool, lib : string option, libraries : string list, functors : functors,
                  language : language}
   (* the language's choices of config, set in the compiler of an attempt *)
   fun language (config : config) : unit =
-    (Elaborate.overloading := #overloading (#language config); Elaborate.freeTyvars := #freeTyvars (#language config))
+    (Elaborate.overloading := #overloading (#language config); Elaborate.freeTyvars := #freeTyvars (#language config);
+     Parser.orPatterns := #orPatterns (#language config))
+  (* the settings in the key of a unit read in mode, as rune gives them *)
+  fun settings (mode : Source.mode) : string =
+    String.concatWith " " (List.filter (fn s => s <> "") [if !Parser.orPatterns then "or-patterns" else "",
+                                                          if mode = Source.Ascii then "" else Source.modeName mode])
   type platform = {link : string -> unit -> unit, inherited : (string * string option) list,
                    prepare : bool -> unit, current : unit -> (string * string) list}
   datatype session = Session of {token : unit ref, namespace : string, config : config, sources : input list ref,
@@ -150,9 +156,9 @@ struct
                 val lo=Vector.sub (#base unit,UnitBasis.kStamp)
                 val hi=lo+Vector.sub (#count unit,UnitBasis.kStamp)
                 val ()=Lower.knownBefore:=IntMap.filteri (fn (s,_) => s<lo orelse s>=hi) (!Lower.knownBefore)
-                val low=Pipeline.lowOfMid (#mid um)
-                val sc=Pipeline.sessionCode low
-                val ()=Lower.knownBefore:=IntMap.foldli (fn (s,_,m) => IntMap.insert (m,s,())) (!Lower.knownBefore) (!Lower.globalFids)
+                (* its datatypes in the tables: a private one's is in no
+                   basis *)
+                val sc=Pipeline.codeOf (Pipeline.lowOfMid (MidCanon.concat [um]))
                 val own=Vector.tabulate (3,fn k =>
                   let val table=StampTable.table (Vector.sub (#count unit,k))
                       val ()=List.app (fn i => StampTable.insert (table,Vector.sub (#base unit,k)+i,i))
@@ -181,7 +187,7 @@ struct
                 val allow=case #lib config of SOME root => #dir e=root ^ "/basis" | NONE => false
                 val source={file=file,text= #text loaded,mode=Source.Ascii}
                 val ()=UnitBasis.position (!env,!fixity)
-                val key=UnitCache.key {name=name,text= #text loaded,allow=allow,settings=""}
+                val key=UnitCache.key {name=name,text= #text loaded,allow=allow,settings=settings Source.Ascii}
                 val found=case (useCache,StorePolicy.frozen ()) of
                   (true,SOME directory) => UnitCache.find (directory,UnitCache.configuration (),key)
                 | _ => UnitCache.Missed "cache disabled"
@@ -202,7 +208,9 @@ struct
                       val result=compile (Loaded artifact,state)
                     in cacheHits:= !cacheHits+1;result end)
                    handle UnitFile.Bad _ => raise CachedLoad | Pickle.Bad _ => raise CachedLoad | UnitBasis.Missing _ => raise CachedLoad
-                        | UnitBasis.SchemeChanged _ => raise CachedLoad)
+                        | UnitBasis.SchemeChanged _ => raise CachedLoad
+                        (* linked against the units here (compile): made for another instruction set, or of others *)
+                        | Fail _ => raise CachedLoad)
             end
           fun units (entries,state)=List.foldl libraryUnit state entries
           val base=LibraryScope.libraries (walk,#groups plan,units,[])
@@ -403,9 +411,9 @@ struct
       fun validate (a : artifact) =
         case List.find (fn (identity,_) => identity= #identity a) (#inherited platform) of
           NONE =>
-            let fun name identity = String.substring (identity,0,Int.max (0,size identity-25))
-            in if #library a andalso List.exists (fn (identity,_) => name identity=name (#identity a)) (#inherited platform)
-               then raise Fail ("host library source differs: " ^ #identity a) else () end
+            if #library a andalso List.exists (fn (identity,_) =>
+                 UnitBasis.nameOfIdentity identity=UnitBasis.nameOfIdentity (#identity a)) (#inherited platform)
+            then raise Fail ("host library source differs: " ^ #identity a) else ()
         | SOME (_,NONE) => raise Fail ("host library source provenance is unavailable: " ^ #identity a)
         | SOME (_,SOME hash) => if not (#library a) then
             raise Fail ("imported unit collides with a host unit: " ^ #identity a)
