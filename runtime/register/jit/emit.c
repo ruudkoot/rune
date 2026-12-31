@@ -2174,7 +2174,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
    them again -- and it is made as apply_fast and apply_fast_tail make it,
    the arguments read from VM.apply_args: a tail call's straight to the
    frame's base, since nothing is read from the frame's registers. A room
-   short goes to the general path, which claims it. */
+   short goes to the general path, which claims it and is the call's poll. */
 #define APPLY_ARG(i) ((int32_t)(OFF(apply_args) + sizeof(Value) * (i)))
 enum { REC_AFTER = 0, REC_BACK = 4, REC_ABOVE = 8 };
 /* rd := the address of the record's (r8) entry at k */

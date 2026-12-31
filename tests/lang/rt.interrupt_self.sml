@@ -25,6 +25,14 @@ fun guarded x =
   end
 val () = say ("the handler's value: " ^ Int.toString (guarded 14))
 
+(* raised in a loop whose every call is of a partial application, which no
+   other poll helps *)
+val next : (int -> int) ref = ref (fn n => n)
+fun step (k : int) (n : int) : int = if n = 0 then 0 else (if n = 5000 then interrupt () else (); !next (n - k))
+val made : (int -> int -> int) ref = ref step
+val () = next := !made 1
+val () = say (("ran on: " ^ Int.toString (!next 1000000)) handle SML90.Interrupt => "interrupted in a partial application")
+
 (* masked, it waits: the loop runs to its end, and the mask going raises it,
    once *)
 val () = say ("the mask was: " ^ Bool.toString (Runtime.maskInterrupt true))

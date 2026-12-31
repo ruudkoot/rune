@@ -879,7 +879,10 @@ branch, before the instruction does anything, to a slow path that goes
 back while the mask holds it and else raises it through
 `jit_h_interrupt`, as `RAISE` raises; at a call, by its room check,
 whose slow path claims and then looks at the flag the same way (the
-stack's clean part above: the interrupt makes its end 0)
+stack's clean part above: the interrupt makes its end 0), or, at a call
+that goes to the general path in C, by that (`jit_h_apply`): there a
+partial application finds its room short, which nothing else asks before
+its function runs
 ([docs/runtime.md](../../docs/runtime.md), *Interrupts*).
 
 Where a VM runs the deterministic schedule (`--slice=N`), whatever polls
@@ -1277,7 +1280,7 @@ asked as it runs. What it says where there are several:
   JIT's code of several workers does without: slices, native code's raw slots and room for its frames, and the events), and where the next fiber left compiled code too
   (`Fiber.at`) the code jumps there from the call, and neither to the driver nor by a search for the pc. In a run
   with native code it is `jit_h_primpush_many` and the driver.
-* **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
+* **A poll**, the general path's of a call among them (`jit_h_apply`), that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
   poll where nothing else was asked: a call into C with the VM exact before it and everything read again after, as
   a poll that finds an interrupt masked. The homes are in the frame meanwhile, which another's
   collection reads and writes, and `VM.top_live` says which of them are live.

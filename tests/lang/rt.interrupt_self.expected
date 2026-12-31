@@ -1,6 +1,7 @@
 caught: true
 interrupted
 the handler's value: 43
+interrupted in a partial application
 the mask was: false
 ran on while masked: 0
 raised as the mask went

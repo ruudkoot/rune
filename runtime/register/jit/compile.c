@@ -202,11 +202,21 @@ static int limit_raised(VM *vm, const void **native) {
     return due;
 }
 static int jit_h_apply(VM *vm) {
-    /* a limit the program catches that waits, raised at the call, as the
-       interpreter's call raises it before its general path */
-    const void *native;
-    if (vm_limit_due(vm) && limit_raised(vm, &native)) return after_raise(vm, native);
-    const uint8_t *at = vm->prog.code + vm->pc;
+    /* the call's poll, which the interpreter's call makes before its general
+       path and which compiled code makes at the room it claims (jit_h_grow):
+       a partial application whose room is short, as an interrupt makes it,
+       comes here. The pc past the call, as there, for the trace of what is
+       raised; back at its start, and the call uncounted, where the
+       interpreter's poll is to take it (JIT_LEAVE) */
+    uint32_t pc = vm->pc, ret_pc = pc + rop_length(vm->prog.code + pc);
+    vm->pc = ret_pc;
+    if (vm_asked(vm) || vm_limit_due(vm)) {
+        const void *on = jit_h_call_interrupt(vm);
+        if (on == JIT_LEAVE) { vm->pc = pc; vm->instructions--; return RUN_STAY; }
+        if (on != JIT_BACK) return after_raise(vm, on);
+    }
+    if (!vm_room_left(vm)) vm_room_again(vm);   /* what was asked made it 0, which would send every such call here */
+    const uint8_t *at = vm->prog.code + pc;
     uint8_t op = at[0];
     int tail = op == ROP_TAILCALL || op == ROP_TAILCALLN;
     size_t fp = vm->fp;
@@ -214,7 +224,6 @@ static int jit_h_apply(VM *vm) {
     vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 1)]);
     if (n == 1 && (op == ROP_CALL || op == ROP_TAILCALL)) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 5)]);
     else for (uint32_t i = 0; i < n; i++) vm_push(vm, vm->stack[fp + (size_t)read_i32(at + 9 + 4 * i)]);
-    uint32_t ret_pc = vm->pc + rop_length(at);
     JitProgram *jit = jit_program(vm);
     int r = reg_apply(vm, n, tail, ret_pc);
     /* a frame made, or one replaced at its base by a tail call, or the slot of
