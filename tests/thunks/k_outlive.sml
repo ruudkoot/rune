@@ -30,7 +30,7 @@ fun run k =
        before the outer run reads it *)
     val keep = ref ([] : int list)
     (* the body in the suspension's own code, so that it reads what it
-       captured from the closure: at its entry (Low.hoistEnv), not after the
+       captured from the closure: at its entry (Lower.function), not after the
        inner run made the closure an indirection *)
     val t1 =
       L.make (fn () =>

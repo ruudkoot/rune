@@ -464,6 +464,15 @@ struct
         | M.Return _ => false
     in tail (#body f) end
 
+  (* Whether f is a suspension's code (Low.suspensionCode), by what its own
+     code says; one that captures nothing has nothing to read at its entry. *)
+  fun suspension (f : M.fundef) : bool =
+    not (List.null (capturesOf f))
+    andalso M.fold {rhs = fn (M.Prim (p, _, _), acc) => acc orelse p = "thunk_blackhole" orelse p = "thunk_self_update"
+                           | (_, acc) => acc,
+                    atom = fn (_, acc) => acc, jump = fn (_, acc) => acc, fundef = fn (_, acc) => acc}
+                   false (#body f)
+
   (* ---- lowering ---- *)
 
   (* Where the code of f before the first position of its body came from:
@@ -493,10 +502,21 @@ struct
       val () = if !keepTys then StampTable.insert (!lastTys, id, #tys b) else ()
       val ps = List.map (fn (x, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); (x, v) end) (#params f)
       val () = start (b, newLabel b, [])
+      (* A suspension's code reads what it captured here, before it goes
+         under evaluation, after which the collector follows none of its
+         closure's fields (BLACKHOLE), or before a lazy ML one's closure may
+         have become an indirection, of which it follows the first alone:
+         each is a variable of it from here on, which a loop carries round
+         as it does any other (joinRecOf). *)
+      val cx = {ret = FunRet, depth = 0, labels = IntMap.empty, subst = StampTable.table 64}
+      fun bindTo (x, v) = StampTable.insert (#subst cx, x, v)
+      val lazy = suspension f
+      val () = if lazy then List.app (fn x => bindTo (x, var (b, cx, x))) cs else ()
       (* a loop: the entry jumps to the head, whose parameters the body
-         reads, and which the calls of the loop jump back to *)
+         reads, and which the calls of the loop jump back to; not of a
+         suspension's code, which nothing calls (MidLint) *)
       val bound =
-        if loops f then
+        if not lazy andalso loops f then
           let
             val l = newLabel b
             val hs = List.map (fn (x, t) => let val v = newVar b in setRep (b, v, repOfTy t); setTy (b, v, t); (x, v) end) (#params f)
@@ -512,9 +532,8 @@ struct
       val () = currentSlots := IntMap.find (!slotFuns, #name f)
       val () = currentSum := IntMap.find (!sumFuns, #name f)
       val () = currentResult := #result f
-      val () = exp (b, #body f, {ret = FunRet, depth = 0, labels = IntMap.empty,
-                                 subst = let val t = StampTable.table 64
-                                         in List.app (fn (x, v) => StampTable.insert (t, x, v)) bound; t end})
+      val () = List.app bindTo bound
+      val () = exp (b, #body f, cx)
       val () = (currentSlots := outerSlots; currentSum := outerSum; currentResult := outerResult)
       (* what it returns: a datatype's tag where it returns the datatype in
          globals, the first field where it returns a tuple so *)
@@ -531,11 +550,10 @@ struct
         else ()
       val () = binds := outer
     in
-      (* a suspension's code reads what it captured where it begins (Low.hoistEnv) *)
-      funcs := L.hoistEnv {id = id, name = name, params = List.map #2 ps, ncaptured = List.length cs, nvars = !(#nvars b),
-                           blocks = List.rev (!(#blocks b)), pos = pos,
-                           reps = Vector.tabulate (!(#nvars b), fn x => case StampTable.find (#reps b, x) of SOME r => r | NONE => L.RAny),
-                           result = result, captures = []}
+      funcs := {id = id, name = name, params = List.map #2 ps, ncaptured = List.length cs, nvars = !(#nvars b),
+                blocks = List.rev (!(#blocks b)), pos = pos,
+                reps = Vector.tabulate (!(#nvars b), fn x => case StampTable.find (#reps b, x) of SOME r => r | NONE => L.RAny),
+                result = result, captures = []}
                :: !funcs;
       id
     end
@@ -1171,7 +1189,8 @@ struct
      is (one not made, a tuple some use needs whole, made at each way in),
      or the parts of one not made (virt), which the body takes as its own. A
      captured value, a global and the function itself are read again where
-     they are used.
+     they are used, but that a suspension's code reads what it captured once
+     (function), and carries it as the rest.
      The head's parameters are of their types' representations, as a join
      point's are, and a carried one of what it carries. *)
   and joinRecOf (b, cx, j, ps, jbody, scope) =
