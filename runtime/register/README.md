@@ -641,7 +641,11 @@ in the same frame, with every value in its slot.
   where it may leave (a raise: M6 of docs/plans/performance.md, counting
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
-  code takes the count back from the VM --
+  code takes the count back from the VM. At tier 2 a run that ends in a
+  branch leaves its count to the two places the branch leads to, where
+  nothing else leads to either: each adds it with its own run's, one
+  addition for two (`leaves_count`), and a sync before the branch gives
+  the VM the count and what is owed --
   the slow paths that something jumps to, and the code copied into the
   region, 64 MB of memory for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
@@ -1147,7 +1151,9 @@ which of them live in a machine register:
 * **Landings.** Wherever code is entered from outside -- the entry,
   the instruction after a call, a handler, the loop heads and run starts
   the interpreter enters mid-way (`jit_osr`) -- a landing loads the homes
-  live there and goes on to the instruction's label (`jit_landing`);
+  live there and goes on to the instruction's label (`jit_landing`); a
+  place that one branch before it alone leads to has none, and the
+  interpreter that is there goes on to the next that has one;
   the entry's landing loads the parameters' homes, and a call to the
   function itself jumps to it. Jumps within the function go to the
   labels, since the homes are the function's throughout. The OSR table

@@ -199,7 +199,10 @@ typedef struct Masm {
        run's count, added where it begins, has counted already: a run ends
        only where control goes elsewhere (performance M6, D9 B: counting
        per extended block), so a sync in its middle -- where C may raise,
-       or read the count -- gives the VM the count less these */
+       or read the count -- gives the VM the count less these. In a run
+       that leaves its count to where its branch leads (compile.c,
+       leaves_count) it is below zero, modulo 2^32: what is made already and
+       counted by nobody */
     uint32_t ahead;
 } Masm;
 /* whether the shape of R(s) is trusted for an object of kind (REP_PTR; a
