@@ -515,9 +515,8 @@ struct
             else if c = #"\r" andalso ch (i + 1) = #"\n" then next (i + 2)
             else if c = #"(" andalso ch (i + 1) = #"*" then next (skipComment i)
             else if Char.isDigit c then lexNumber (i, i, false)
-            else if c = #"~" andalso Char.isDigit (ch (i + 1))
-                    andalso not (ch (i + 1) = #"0" andalso ch (i + 2) = #"w") then
-              lexNumber (i, i + 1, true)
+            (* the longest item: `~0w` is ~0 and w, a word having no sign *)
+            else if c = #"~" andalso Char.isDigit (ch (i + 1)) then lexNumber (i, i + 1, true)
             else if isIdentStart c then lexAlpha i
             else if c = #"'" then
               (* Section 2.4: a type variable is an alphanumeric identifier starting with a prime *)
