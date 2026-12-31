@@ -239,6 +239,7 @@ posix_chown      4  string * int * int * int -> int   Set the user and group lik
 posix_link       2  string * string -> int   Make a hard link.
 posix_symlink    2  string * string -> int   Make a symbolic link.
 posix_mkfifo     2  string * int -> int      Make a named pipe.
+posix_mkdir      2  string * int -> int      Make a directory with the permissions given that the umask leaves; 0, or ~1 with the reason in sys_errno.
 posix_umask      1  int -> int               Set the mask of new files; the one before.
 posix_getpw      2  string * int -> string list   A user by name, or by number when the name is ""; the name, the home directory and the shell, then the user and group numbers. [] when there is none.
 posix_getgr      2  string * int -> string list   A group likewise: the name, then its number, then the members.

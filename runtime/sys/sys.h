@@ -78,6 +78,8 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 /* Files and directories. A function that returns int gives 0 or -1. */
 int sys_mkdir(const char *path);
+/* with the permissions of mode that the umask leaves; Windows has none */
+int sys_mkdir_mode(const char *path, int mode);
 int sys_rmdir(const char *path);
 int sys_chdir(const char *path);
 char *sys_getcwd(void);                 /* NULL on failure */

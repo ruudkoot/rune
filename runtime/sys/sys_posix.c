@@ -439,6 +439,7 @@ void sys_unsetenv(const char *name) { unsetenv(name); }
 
 /* ---------------------------------------------------------------- files */
 int sys_mkdir(const char *path) { return mkdir(path, 0777); }
+int sys_mkdir_mode(const char *path, int mode) { return mkdir(path, (mode_t)mode); }
 int sys_rmdir(const char *path) { return rmdir(path); }
 int sys_chdir(const char *path) { return chdir(path); }
 

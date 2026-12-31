@@ -51,6 +51,7 @@ char *sys_getenv(const char *name) { (void)name; errno = 0; return NULL; }
 void sys_unsetenv(const char *name) { (void)name; }
 
 int sys_mkdir(const char *path) { (void)path; return fail(); }
+int sys_mkdir_mode(const char *path, int mode) { (void)path; (void)mode; return fail(); }
 int sys_rmdir(const char *path) { (void)path; return fail(); }
 int sys_chdir(const char *path) { (void)path; return fail(); }
 char *sys_getcwd(void) { fail(); return NULL; }

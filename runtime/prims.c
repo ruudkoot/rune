@@ -1828,6 +1828,16 @@ static int p_posix_mkfifo(VM *vm) {
     return ret(vm, 2, mk_int(r));
 }
 
+static int p_posix_mkdir(VM *vm) {
+    char *path = c_string(vm, ARG(1), "posix_mkdir");
+    check_tag(vm, ARG(0), T_INT, "posix_mkdir");
+    int64_t a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_mkdir_mode(path, (int)a0));
+    free(path);
+    return ret(vm, 2, mk_int(r));
+}
+
 static int p_posix_umask(VM *vm) { INT1("posix_umask"); return ret(vm, 1, mk_int(sys_umask((int)x))); }
 
 /* The strings of a user or a group, with the numbers written after them. */

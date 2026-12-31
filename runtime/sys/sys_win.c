@@ -753,6 +753,7 @@ int sys_mkdir(const char *path) {
     path = native(path);
     return path_mkdir(path) ? 0 : win_failed(path);
 }
+int sys_mkdir_mode(const char *path, int mode) { (void)mode; return sys_mkdir(path); }
 /* A symbolic link to a directory is not a directory to rmdir, as on POSIX. */
 int sys_rmdir(const char *path) {
     path = native(path);

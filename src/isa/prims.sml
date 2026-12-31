@@ -467,6 +467,8 @@ struct
           doc = "Make a symbolic link."},
          {name = "posix_mkfifo", arity = 2, ty = "string * int -> int", effects = anything,
           doc = "Make a named pipe."},
+         {name = "posix_mkdir", arity = 2, ty = "string * int -> int", effects = anything,
+          doc = "Make a directory with the permissions given that the umask leaves; 0, or ~1 with the reason in sys_errno."},
          {name = "posix_umask", arity = 1, ty = "int -> int", effects = anything,
           doc = "Set the mask of new files; the one before."},
          {name = "posix_getpw", arity = 2, ty = "string * int -> string list", effects = Switches :: anything,

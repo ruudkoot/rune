@@ -1611,6 +1611,9 @@ struct
   fun posix_mkfifo (path, mode) =
     (Posix.FileSys.mkfifo (path, Posix.FileSys.S.fromWord (SysWord.fromInt mode)); 0)
     handle OS.SysErr (_, e) => (noteError e; ~1)
+  fun posix_mkdir (path, mode) =
+    (Posix.FileSys.mkdir (path, Posix.FileSys.S.fromWord (SysWord.fromInt mode)); 0)
+    handle OS.SysErr (_, e) => (noteError e; ~1)
   fun posix_umask mask =
     SysWord.toInt (Posix.FileSys.S.toWord (Posix.FileSys.umask (Posix.FileSys.S.fromWord (SysWord.fromInt mask))))
 
