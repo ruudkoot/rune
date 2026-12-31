@@ -13,6 +13,9 @@ struct
   (* of the stack bytecode: a name, what the message says, and the listing *)
   val stack =
     [("under", "the stack underflows at 0", ["function main 1", "POP", "UNIT", "RET"]),
+     ("end", "the code runs off the end of main", ["function main 1", "UNIT"]),
+     ("empty", "a function without code", ["function main 1", "function f 1", "UNIT", "RET"]),
+     ("leaves", "bad jump target at 0", ["function main 1", "JUMP @f", "function f 1", "f:", "UNIT", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]

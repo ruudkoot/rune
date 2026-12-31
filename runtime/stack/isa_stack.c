@@ -90,9 +90,12 @@ static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
             int nto = 0;
             int flow = op_flow[op];
             if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL) {
-                /* running off the end of the function is the program's
-                   business, which the loop does not look ahead to */
-                if (pc + (uint32_t)len < fn->code_end) { to[nto] = pc + (uint32_t)len; at[nto] = after; nto++; }
+                if (pc + (uint32_t)len >= fn->code_end) {
+                    snprintf(err, errlen, "the code runs off the end of %s", fn->name);
+                    ok = 0;
+                    break;
+                }
+                to[nto] = pc + (uint32_t)len; at[nto] = after; nto++;
             }
             for (int k = 0; k < op_nargs[op]; k++) {
                 int32_t t = k == 0 ? a : b;
@@ -150,7 +153,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     const uint32_t base = p->funcs[first].code_offset;
     for (uint32_t i = first; i < p->nfuncs; i++) {
         if (p->funcs[i].code_offset >= p->code_len) { fail(err, errlen, "function offset out of range"); return NULL; }
-        if (i > 0 && p->funcs[i].code_offset < p->funcs[i - 1].code_offset) { fail(err, errlen, "functions out of order"); return NULL; }
+        if (i > 0 && p->funcs[i].code_offset <= p->funcs[i - 1].code_offset) {
+            snprintf(err, errlen, p->funcs[i].code_offset < p->funcs[i - 1].code_offset ? "functions out of order" : "a function without code");
+            return NULL;
+        }
         if (p->funcs[i].nlocals < 1 || p->funcs[i].nlocals > 1000000) { fail(err, errlen, "bad frame size"); return NULL; }
         uint32_t end = (i + 1 < p->nfuncs) ? p->funcs[i + 1].code_offset : p->code_len;
         if (p->funcs[i].code_end != end) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
@@ -214,9 +220,9 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         pc += len;
     }
     if (updates && !holes) p->reruns = 1;
-    /* jump targets and function entries must be instruction boundaries; a
-       SWITCH's table is JUMPs of its own function, which the code goes on
-       after */
+    /* jump targets and function entries must be instruction boundaries,
+       and a jump stays in its function; a SWITCH's table is JUMPs of its own
+       function, which the code goes on after */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -236,7 +242,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         for (int k = 0; k < op_nargs[op]; k++)
             if (op_kinds[op][k] == OPND_LABEL || op_kinds[op][k] == OPND_HANDLER_LABEL) {
                 int32_t t = read_i32(p->code + pc + 1 + 4 * k);
-                if (t < 0 || (uint32_t)t < base || (uint32_t)t >= p->code_len || !starts[(uint32_t)t - base]) {
+                if (t < 0 || (uint32_t)t < p->funcs[fi].code_offset || (uint32_t)t >= p->funcs[fi].code_end || !starts[(uint32_t)t - base]) {
                     free(starts); snprintf(err, errlen, "bad jump target at %u", pc); return NULL;
                 }
             }
