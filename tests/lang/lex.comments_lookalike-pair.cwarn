@@ -1,0 +1,1 @@
+tests/lang/lex.comments_lookalike-pair.sml:1:32: warning: a lookalike of *) in a comment, which does not end it

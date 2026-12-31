@@ -13,11 +13,12 @@
 ## Synopsis
 
 ```sml
-structure StringCvt : STRING_CVT where type char = char where type string = string
+structure StringCvt :> STRING_CVT where type char = char where type string = string
 ```
 
 StringCvt: the types and helpers of the fmt and scan functions. Written on
-primitives, without another structure, because most others require it.
+primitives, without another structure but RuneBytes, which is primitives
+too, because most others require it.
 
 ## Members
 

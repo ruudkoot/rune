@@ -6,7 +6,7 @@
    ended it, 512 and the one that stopped it. *)
 structure RuneStatus :>
 sig
-  eqtype status
+  type status
   val toInt : status -> int
   val fromInt : int -> status
 end =
@@ -102,7 +102,9 @@ struct
   (* "The actions are executed in the reverse order of registration", and an
      action that raises an exception, or registers another, is ignored. They
      are run once, by the fiber that asks for the end first. An action that
-     asks for it too has it at once, the rest of the actions left. *)
+     asks for it too runs the rest of them: "Calls to exit do not return, but
+     should cause the remainder of the functions registered with atExit to be
+     executed." *)
   fun run () =
     let
       val was = mask true
@@ -114,7 +116,7 @@ struct
       case RuneLock.change (ending, fn NotYet => (Begun, NotYet) | e => (e, e)) of
         NotYet => (masked := was; files_end false; go (); flushAll (); written ())
       | Begun => waits ()
-      | By f => if f = self () then written () else waits ()
+      | By f => if f = self () then (go (); flushAll (); written ()) else waits ()
     end
 
   (* The end of a program by its last declaration: the epilogue, which every

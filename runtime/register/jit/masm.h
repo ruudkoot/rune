@@ -371,9 +371,10 @@ void ms_call(Masm *m, MsHelper helper);                            /* the VM as 
    registers clobber: the emitter writes them back (ms_writeback) before
    it sets the arguments, and this loads them again after */
 void ms_call_lean(Masm *m, MsHelper helper);
-void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not */
+void ms_call_pure(Masm *m, MsHelper f, uint32_t after, int32_t d);  /* f of the C library on reals in F_S0 (and F_S1), its result in F_S0: the homes live here or at after that C clobbers kept around it raw, d's not where the result alone goes there */
 /* the homes live at the instruction's start or at after that a call into C
-   would clobber -- d's not, the result goes there -- waiting in the VM's
+   would clobber -- d's not where it is live at after alone, the result goes
+   there -- waiting in the VM's
    cells as they are around a call of a helper that touches nothing of the
    VM (ms_call_pure's, and the lean helpers' of M5): saved before its
    arguments are set, which may be homes, and loaded again after */
@@ -454,6 +455,7 @@ void ms_decode_real(Masm *m, int xmm, AsmLabel *unless);            /* xmm := th
 void ms_tag_of_con_reg(Masm *m, int r);                             /* r := the tag of the constructor value in r */
 void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i);        /* R(d) := field i of the object in obj (a program's object: its length tested by the caller) */
 void ms_load_len(Masm *m, int r, int obj);                          /* r := the length of the object in obj (fields, or bytes of a string) */
+void ms_load_length(Masm *m, int r, int obj, AsmLabel *escape);     /* the same of an array, a vector or a string that may be long (value.h, LEN_ESCAPE): to escape where the header does not say its length */
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);  /* to unless where the object in obj has not exactly n fields */
 void ms_load_contag(Masm *m, int r, int obj);                       /* r := the constructor tag of the object in obj */
 void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);   /* to unless where the object in obj has not more than n fields (an index n is out) */

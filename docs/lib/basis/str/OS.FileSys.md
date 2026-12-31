@@ -7,7 +7,7 @@
 | Signature | [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md) |
 | Status | required |
 | Members | 26 |
-| Tests | 187 checks |
+| Tests | 188 checks |
 | Source | [lib/basis/os.sml](../../../../lib/basis/os.sml) |
 
 ## Synopsis
@@ -94,6 +94,9 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
+> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before
+> 1970 is less than [`Time.zeroTime`](../sig/TIME.md#val-zerotime).
+
 ### readDir
 
 > **Reading** `OS.FileSys.readDir/empty-stays-empty`. Once the stream is
@@ -106,6 +109,12 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > of a [`Time.time`](../sig/TIME.md#type-time) is the implementation's, so the suite builds the times
 > it sets inside the checks; and because the file system may keep whole
 > seconds only, "now" is checked with a second of slack either way.
+
+<details><summary>Other implementations (1)</summary>
+
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
+
+</details>
 
 ---
 

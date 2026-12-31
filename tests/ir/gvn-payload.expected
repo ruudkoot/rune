@@ -38,7 +38,7 @@ function f0 <toplevel> (v1, 0 captured)
     v36 = setglobal g6 v35
     v37 = ()
     return v37
-  reps v2:ptr v4:ptr v12:int v13:int v14:ptr v16:ptr v17:int v18:int v19:ptr v21:ptr v23:int v24:int v25:int v26:ptr v28:ptr v29:int v30:int v31:ptr v32:ptr v34:int v35:int
+  reps v2:ptr v4:ptr v6:ptr v8:ptr v10:ptr v12:int v13:int v14:ptr v15:ptr v16:ptr v17:int v18:int v19:ptr v20:ptr v21:ptr v22:ptr v23:int v24:int v25:int v26:ptr v27:ptr v28:ptr v29:int v30:int v31:ptr v32:ptr v33:ptr v34:int v35:int
 function f1 left (v1, 0 captured)
   b0:
     v2 = field 0 0 v1
@@ -113,4 +113,4 @@ function f3 same (v1, 0 captured)
     v35 = callk f2 v33
     v36 = prim int_add v34 v35
     return v36
-  reps v1:ptr v2:ptr v3:ptr v4:ptr v5:ptr v6:ptr v7:ptr v9:con0 v10:ptr v11:ptr v13:con0 v14:ptr v15:int v16:int v17:int v19:con0 v20:ptr v22:con0 v23:ptr v25:con0 v26:ptr v27:ptr v29:con0 v30:ptr v31:int v32:ptr v33:ptr v34:int v35:int v36:int
+  reps v1:ptr v2:ptr v3:ptr v4:ptr v5:ptr v6:ptr v7:ptr v8:ptr v9:con0 v10:ptr v11:ptr v12:ptr v13:con0 v14:ptr v15:int v16:int v17:int v18:ptr v19:con0 v20:ptr v21:ptr v22:con0 v23:ptr v24:ptr v25:con0 v26:ptr v27:ptr v28:ptr v29:con0 v30:ptr v31:int v32:ptr v33:ptr v34:int v35:int v36:int

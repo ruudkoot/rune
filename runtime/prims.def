@@ -152,7 +152,7 @@ real_get_round   1  unit -> int              The current rounding mode, numbered
 real_sinh        1  real -> real             Hyperbolic sine.
 real_cosh        1  real -> real             Hyperbolic cosine.
 real_tanh        1  real -> real             Hyperbolic tangent.
-file_read_vec    2  int * int -> string      Read at most n bytes; "" at end of file. Raises Size for a negative n.
+file_read_vec    2  int * int -> string      Read at most n bytes; "" at end of file (file_errno says 0) and where that fails. Raises Size for a negative n.
 file_avail       1  int -> int               Bytes that can be read without waiting, ~1 when that cannot be told.
 sys_errno        1  unit -> int              The errno of the last system call that failed.
 sys_error_msg    1  int -> string            The text of an errno value.
@@ -178,10 +178,10 @@ os_getcwd        1  unit -> string           The working directory; "" on failur
 os_remove        1  string -> int            Remove a file.
 os_rename        2  string * string -> int   Rename a file.
 os_access        3  string * int * int -> int   Whether the file can be read, written or run (the flags are 1 for the third argument's bits 1, 2 and 4); 1, 0 or ~1.
-os_file_kind     1  string -> int            0 file, 1 directory, 2 symbolic link, 3 other, ~1 on failure; follows links.
+os_file_kind     1  string -> int            0 file, 1 directory, 2 symbolic link, 4 named pipe, 5 socket, 6 character device, 7 block device, 3 any other, ~1 on failure; follows links.
 os_link_kind     1  string -> int            The same without following the last link.
 os_file_size     1  string -> int            The size of a file in bytes; ~1 on failure.
-os_mod_time      1  string -> int            When a file was last changed, in seconds since the epoch; ~1 on failure.
+os_mod_time      1  string -> int            When a file was last changed, in seconds since the epoch, below 0 before it; the smallest int on failure.
 os_set_time      3  string * int * int -> int   Set that time, or the present when the third argument is 1.
 os_read_link     1  string -> string         What a symbolic link points at; "" on failure.
 os_real_path     1  string -> string         The path without links or the arcs . and ..; "" on failure.
@@ -210,7 +210,7 @@ posix_getgid     1  unit -> int              The group.
 posix_getegid    1  unit -> int              The effective group.
 posix_setuid     1  int -> int               Set the user.
 posix_setgid     1  int -> int               Set the group.
-posix_getgroups  1  unit -> int list         The groups the user is in.
+posix_getgroups  1  unit -> int list         The groups the user is in; [~1] with the reason in sys_errno.
 posix_getlogin   1  unit -> string           The name of the user; "" on failure.
 posix_getpgrp    1  unit -> int              The process group.
 posix_setsid     1  unit -> int              Start a session; its number, or ~1.
@@ -239,6 +239,7 @@ posix_chown      4  string * int * int * int -> int   Set the user and group lik
 posix_link       2  string * string -> int   Make a hard link.
 posix_symlink    2  string * string -> int   Make a symbolic link.
 posix_mkfifo     2  string * int -> int      Make a named pipe.
+posix_mkdir      2  string * int -> int      Make a directory with the permissions given that the umask leaves; 0, or ~1 with the reason in sys_errno.
 posix_umask      1  int -> int               Set the mask of new files; the one before.
 posix_getpw      2  string * int -> string list   A user by name, or by number when the name is ""; the name, the home directory and the shell, then the user and group numbers. [] when there is none.
 posix_getgr      2  string * int -> string list   A group likewise: the name, then its number, then the members.

@@ -2,7 +2,22 @@
    NetSys also uses. A socket is a handle of the system; an address is the
    layer's encoding of it (runtime/sys/sys.h, Networking), which only the
    structure of its family takes apart. *)
-structure RuneSocket =
+structure RuneSocket :>
+sig
+  include SOCKET
+
+  (* what the structures of the families and NetSys need besides *)
+  val ofHandle : int -> ('af, 'sock_type) sock
+  val handle' : ('af, 'sock_type) sock -> int
+  val ofEncoding : string -> 'af sock_addr
+  val encoding : 'af sock_addr -> string
+  val socket : AF.addr_family * SOCK.sock_type -> ('af, 'sock_type) sock
+  val socket' : AF.addr_family * SOCK.sock_type * int -> ('af, 'sock_type) sock
+  val socketPair : AF.addr_family * SOCK.sock_type -> ('af, 'sock_type) sock * ('af, 'sock_type) sock
+  val socketPair' : AF.addr_family * SOCK.sock_type * int -> ('af, 'sock_type) sock * ('af, 'sock_type) sock
+end
+  where type sock_desc = RuneIODesc.iodesc
+  where type SOCK.sock_type = RuneNet.sock_type =
 struct
   local
     structure N = RuneNetSys
@@ -81,8 +96,10 @@ struct
         | fromString _ = NONE
     end
 
-    fun sockToWord (SOCK fd) = Word.fromInt fd
-    fun wordToSock w = SOCK (Word.toInt w)
+    val ofHandle = SOCK
+    fun handle' (SOCK fd) = fd
+    val ofEncoding = ADDR
+    fun encoding (ADDR a) = a
 
     type sock_desc = RuneIODesc.iodesc
     fun sockDesc (SOCK fd) = RuneIODesc.FD fd
@@ -321,15 +338,11 @@ struct
       end
     end
 
-    (* Waiting for sockets, on the poll of OS.IO, which would take a negative
-       timeout for none: "This function raises SysErr ... if the timeout
+    (* Waiting for sockets, on the poll of OS.IO, which refuses a closed one and
+       a negative timeout: "This function raises SysErr ... if the timeout
        value is negative." *)
     fun select {rds : sock_desc list, wrs : sock_desc list, exs : sock_desc list, timeout} =
       let
-        val () =
-          case timeout of
-            SOME t => if Time.< (t, Time.zeroTime) then raise N.invalid () else ()
-          | NONE => ()
         fun descs (l, f) = List.map (fn d => f (valOf (RuneIODesc.pollDesc d))) l
         val all = descs (rds, RuneIODesc.pollIn) @ descs (wrs, RuneIODesc.pollOut)
                   @ descs (exs, RuneIODesc.pollPri)

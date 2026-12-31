@@ -57,6 +57,39 @@ struct
                           let val out = WideTextIO.openAppend file
                           in WideTextIO.output (out, ws [65]); WideTextIO.closeOut out end;
                           let val ins = WideTextIO.openIn file in WideTextIO.inputAll ins before WideTextIO.closeIn ins end))
+  (* "Io ... function: the name of the function raising the exception" *)
+  val () = T.eq T.string ("WideTextIO.output1/names-itself", "output1",
+                fn () => let val out = WideTextIO.openOut file
+                         in
+                           ((WideTextIO.output1 (out, WideChar.chr 0xD800); "nothing raised")
+                            handle IO.Io {function, ...} => function)
+                           before WideTextIO.closeOut out
+                         end)
+  (* a file holds what is written until a block is full or flushOut *)
+  val () = T.eq (T.list T.int) ("WideTextIO.openOut/holds-what-is-written", [0, 9],
+                                fn () => let val out = WideTextIO.openOut file
+                                             val () = (WideTextIO.output (out, sample); WideTextIO.output1 (out, WideChar.chr 10))
+                                             val held = Position.toInt (OS.FileSys.fileSize file)
+                                         in
+                                           WideTextIO.flushOut out;
+                                           [held, Position.toInt (OS.FileSys.fileSize file)] before WideTextIO.closeOut out
+                                         end)
+  val () = eqB ("WideTextIO.StreamIO.getBufferMode/of-a-file", true,
+                fn () => let val out = WideTextIO.openOut file
+                             val mode = WideTextIO.StreamIO.getBufferMode (WideTextIO.getOutstream out)
+                         in WideTextIO.closeOut out; mode = IO.BLOCK_BUF end)
+  (* "A reader is required to raise IO.Io if any of its functions ... is
+     invoked after a call to close" *)
+  val () = T.eq T.string ("WideTextPrimIO.reader/readVec-after-close", "readVec",
+                fn () => let
+                           val () = write (file, sample)
+                           val s = WideTextIO.getInstream (WideTextIO.openIn file)
+                           val (WideTextPrimIO.RD {readVec, close, ...}, _) = WideTextIO.StreamIO.getReader s
+                         in
+                           ignore (valOf readVec 1); close ();
+                           (ignore (valOf readVec 1); "nothing raised")
+                           handle IO.Io {function, cause = IO.ClosedStream, ...} => function
+                         end)
   val () = eqB ("WideTextIO.openIn/Io-missing-file", true,
                 fn () => (WideTextIO.openIn "no-such-directory/f"; false) handle IO.Io _ => true)
   val () = T.check ("WideTextIO.output1/one-character-at-a-time",

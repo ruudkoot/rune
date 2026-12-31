@@ -71,6 +71,10 @@ struct
   fun read (memory, offset, length) =
     if length < 0 then failure "negative foreign read length" else
     let val (_, bytes, _) = request (4, identity memory, offset, wordBytes (Word64.fromInt length), "") in bytes end
+  fun terminated (memory, offset, limit, unitBytes) =
+    if limit < 0 orelse unitBytes <> 1 andalso unitBytes <> 2 then failure "invalid foreign terminator search" else
+    let val (found, bytes, _) = request (21, identity memory, offset, wordBytes (Word64.fromInt limit) ^ str (Char.chr unitBytes), "")
+    in if found <> 0w0 then SOME bytes else NONE end
   fun write (memory, offset, bytes) = (ignore (request (5, identity memory, offset, "", bytes)); ())
   fun view (memory, offset, length) =
     let val (id, _, _) = request (6, identity memory, offset, wordBytes length, "") in resource View id end
@@ -141,9 +145,10 @@ struct
             | _=>encodeArguments(resultEncoder,[value]) end
         val default=case policy of Default value=>value | ByArgument{default,...}=>default
         val defaultBytes=encode default
-        val cases=case policy of Default _=>"" | ByArgument{index,cases,...}=>
+        val keyed=case policy of Default _=>[] | ByArgument{cases,...}=>List.map(fn(key,value)=>(key,encode value))cases
+        val cases=case policy of Default _=>"" | ByArgument{index,...}=>
           if index<0 orelse index>=List.length arguments then failure "callback failure argument is out of range"
-          else String.concat(List.map(fn(key,value)=>wordBytes(Word64.fromInt index)^wordBytes key^encode value)cases)
+          else String.concat(List.map(fn(key,bytes)=>wordBytes(Word64.fromInt index)^wordBytes key^bytes)keyed)
         fun word bytes = PackWord64Little.subVec(Byte.stringToBytes bytes,0)
         fun decode (ty,bytes) = case ty of
             SInt8=>Signed(Int64.fromLarge(Word64.toLargeIntX(word bytes)))
@@ -160,9 +165,9 @@ struct
           let fun get([],_,values)=List.rev values
                 | get(ty::rest,i,values)=get(rest,i+9,decode(ty,String.substring(bytes,i+1,8))::values)
               val values=get(arguments,0,[])
-              val fallback=case policy of Default _=>defaultBytes | ByArgument{index,cases,...}=>
+              val fallback=case policy of Default _=>defaultBytes | ByArgument{index,...}=>
                 let val key=word(String.substring(bytes,index*9+1,8))
-                in case List.find(fn(k,_)=>k=key)cases of NONE=>defaultBytes | SOME(_,value)=>encode value end
+                in case List.find(fn(k,_)=>k=key)keyed of NONE=>defaultBytes | SOME(_,encoded)=>encoded end
           in case pendingException() of SOME _=>fallback ^ "\001"
             | NONE=>(encode(function values) ^ "\000" handle error => (saveException error;fallback ^ "\001")) end
           handle error => (saveException error;defaultBytes ^ "\001")

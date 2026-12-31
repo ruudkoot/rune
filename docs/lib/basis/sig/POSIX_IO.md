@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 41 of 41 entries documented |
-| Tests | 87 checks of 32 entries |
+| Tests | 93 checks of 32 entries |
 | Source | [lib/basis/sig\_posix\_io.sml](../../../../lib/basis/sig_posix_io.sml) |
 
 ## Synopsis
@@ -232,9 +232,9 @@ val close : file_desc -> unit
 
 **Example** `((close (Posix.FileSys.wordToFD 0w999); "closed") handle OS.SysErr _ => "SysErr") = "SysErr"`
 
-<details><summary>Tests (3)</summary>
+<details><summary>Tests (4)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `then-read` (raises) &middot; `then-write` (raises) &middot; `other-end-sees-end-of-stream`
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `then-read` (raises) &middot; `then-read-nothing` (raises) &middot; `then-write` (raises) &middot; `other-end-sees-end-of-stream`
 
 </details>
 
@@ -872,9 +872,16 @@ the descriptor starts in blocking mode.
 | <a name="fld-mkbinreader.name"></a>`name` | `string` |  |
 | <a name="fld-mkbinreader.initblkmode"></a>`initBlkMode` | `bool` |  |
 
-<details><summary>Tests (4)</summary>
+<details><summary>Other implementations (2)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `readVec` &middot; `name` &middot; `stream` &middot; `from-a-pipe`
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+- **Poly/ML** &mdash; getPos, which the specification allows of a closed reader, asks the closed descriptor for its position
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `readVec` &middot; `name` &middot; `stream` &middot; `from-a-pipe` &middot; `closed` &middot; `getPos-after-close`
 
 </details>
 
@@ -896,9 +903,15 @@ val mkTextReader : {
 | <a name="fld-mktextreader.name"></a>`name` | `string` |  |
 | <a name="fld-mktextreader.initblkmode"></a>`initBlkMode` | `bool` |  |
 
-<details><summary>Tests (4)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `readVec` &middot; `name` &middot; `stream-lines` &middot; `from-a-pipe`
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+
+</details>
+
+<details><summary>Tests (5)</summary>
+
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `readVec` &middot; `name` &middot; `stream-lines` &middot; `from-a-pipe` &middot; `closed`
 
 </details>
 
@@ -927,9 +940,15 @@ val mkBinWriter : {
 | <a name="fld-mkbinwriter.initblkmode"></a>`initBlkMode` | `bool` |  |
 | <a name="fld-mkbinwriter.chunksize"></a>`chunkSize` | `int` |  |
 
-<details><summary>Tests (5)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `writeVec` &middot; `name-and-chunkSize` &middot; `stream` &middot; `append-mode` &middot; `into-a-pipe`
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `writeVec` &middot; `name-and-chunkSize` &middot; `stream` &middot; `append-mode` &middot; `into-a-pipe` &middot; `closed`
 
 </details>
 
@@ -955,9 +974,15 @@ val mkTextWriter : {
 | <a name="fld-mktextwriter.initblkmode"></a>`initBlkMode` | `bool` |  |
 | <a name="fld-mktextwriter.chunksize"></a>`chunkSize` | `int` |  |
 
-<details><summary>Tests (4)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `writeVec` &middot; `name-and-chunkSize` &middot; `stream` &middot; `into-a-pipe`
+- **MLton, Poly/ML** &mdash; a reader or writer closed twice, which the specification allows, closes the descriptor twice, which may be another file by then
+
+</details>
+
+<details><summary>Tests (5)</summary>
+
+For `Posix.IO`, in [tests/basis/posix\_io.sml](../../../../tests/basis/posix_io.sml): `writeVec` &middot; `name-and-chunkSize` &middot; `stream` &middot; `into-a-pipe` &middot; `closed`
 
 </details>
 

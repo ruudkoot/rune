@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 27 of 27 entries documented |
-| Tests | 144 checks of 27 entries |
+| Tests | 145 checks of 27 entries |
 | Source | [lib/basis/sig\_os\_path.sml](../../../../lib/basis/sig_os_path.sml) |
 
 ## Synopsis
@@ -645,7 +645,9 @@ already relative.
 > **Reading** `OS.Path.mkRelative/what-is-kept`. `relativeTo` is
 > canonicalised first, while the arcs of `path` are kept as written, a
 > trailing empty arc included: `"/a/b/"` relative to `"/a/c"` is
-> `"../b/"`. A root alone has no arcs to keep.
+> `"../b/"`. A root alone has no arcs to keep. Where the first arc kept is
+> an empty one, `"."` goes before it, for a path that begins with an empty
+> arc is not relative: `"//a"` relative to `"/"` is `".//a"`.
 
 **Example** `mkRelative {path = "/a/b/c", relativeTo = "/a/d"} = "../b/c"`
 
@@ -659,9 +661,15 @@ back canonical (for every `p : string`, `q : string`)
 | <a name="fld-mkrelative.path"></a>`path` | `string` |  |
 | <a name="fld-mkrelative.relativeto"></a>`relativeTo` | `string` |  |
 
-<details><summary>Tests (13)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `OS.Path`, in [tests/basis/os.path.sml](../../../../tests/basis/os.path.sml): `row-*` &middot; `relative-unchanged` &middot; `equal` &middot; `equal-to-canonical` &middot; `below` &middot; `above` &middot; `relativeTo-relative-Path` (raises) &middot; `relativeTo-empty-Path` (raises) &middot; `keeps-canonical-random` &middot; `is-relative-random`
+- **MLton, Poly/ML** &mdash; mkRelative raises Path where the first arc that is left is empty ("/a//foo" relative to "/a")
+
+</details>
+
+<details><summary>Tests (14)</summary>
+
+For `OS.Path`, in [tests/basis/os.path.sml](../../../../tests/basis/os.path.sml): `row-*` &middot; `relative-unchanged` &middot; `equal` &middot; `equal-to-canonical` &middot; `below` &middot; `above` &middot; `an-empty-arc-first` &middot; `relativeTo-relative-Path` (raises) &middot; `relativeTo-empty-Path` (raises) &middot; `keeps-canonical-random` &middot; `is-relative-random`
 
 For `OS.Path`, in [tests/basis/os.path\_windows.sml](../../../../tests/basis/os.path_windows.sml): `windows-case` &middot; `windows-UNC-separator-case` &middot; `windows-different-drive` (raises)
 

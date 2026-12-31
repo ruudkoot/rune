@@ -154,7 +154,11 @@ precision bound. An operation that would make a number past it -- `+`, `*`,
 `pow`, `<<`, `fromString` and the rest -- raises `Size` before it makes
 anything, as does one that computes with a number past it (one an image saved
 under a larger budget brings back); a comparison reads a number's form alone,
-so the budget does not stop it. The check comes before GMP is asked for a
+so the budget does not stop it. The optimiser takes the budget to be the same
+for as long as the program runs: from `-O1` on, an operation done before an
+image was saved may stand for the same one on the same numbers after it, so
+that a program restored under a smaller budget goes on with that result where
+`-O0` works it out again and raises `Size`. The check comes before GMP is asked for a
 product, a shift or a power, and otherwise on the digits worked out in C
 memory before the heap is touched (`runtime/intinf.c`;
 `docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
@@ -2979,8 +2983,8 @@ and D5). Five calls of the system layer (`runtime/sys/sys.h`), behind the
 primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
 `term_read`:
 
-* **Raw mode.** `term_enter` saves what the terminal was, once, and makes
-  it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
+* **Raw mode.** `term_enter` saves what the terminal was, where it is not
+  one that it holds already, and makes it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
   a newline written is still a carriage return and a newline; on Windows
   the console's input with VT input on, the window's size records, and no
   line, echo or processed input, so that Ctrl-C is the byte 3 there as it
@@ -3005,7 +3009,8 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   on POSIX in the handlers of `SIGTERM`, `SIGHUP` and `SIGQUIT`, which then
   end the process by the signal's own action. They are installed only
   where the signal's action was the default, and use `tcsetattr` and
-  `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
+  `write` alone, which a signal handler may, and without waiting for a
+  terminal that is stopped. `SIGTSTP` puts the terminal
   back and stops; `SIGCONT` makes it raw again and counts a resize, since
   the screen may have changed meanwhile.
 * **Its output comes first.** To enter and to leave, and `tcsetattr` with

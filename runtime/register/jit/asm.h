@@ -151,7 +151,7 @@ void as_label_init(AsmLabel *l);
 void as_label_free(AsmLabel *l);
 void as_bind(Asm *a, AsmLabel *l);
 int as_bound(const AsmLabel *l);
-int as_dangling(const AsmLabel *l);                          /* referred to and never bound: the code is not to be used */
+int as_dangling(const AsmLabel *l);                          /* referred to and not bound: a slow path to be written yet (ms_emit_slow_paths), and at the end code not to be used */
 void as_u32(Asm *a, uint32_t v);
 void as_u64(Asm *a, uint64_t v);
 void as_offset32_at(Asm *a, size_t at, size_t table_at, AsmLabel *l);

@@ -541,6 +541,7 @@ end
 library binfmt lib/binfmt
   form header
   requires binary
+  requires collections
   requires unicode
   requires digest
   export signature BINFMT_AR
@@ -788,7 +789,7 @@ provenance
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
-  input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
+  input lib/binfmt/library.build 5b8f1af8ee9c52ff56106bb520d91317f45900e22fc67b260c8152c157c2d1a1
   input lib/native/library.build 9955175b58e1383d42a05ca6109bcb8e5456b6aef26cb84b4fb6f8d17fd5d525
   input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

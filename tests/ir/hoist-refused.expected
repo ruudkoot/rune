@@ -117,4 +117,4 @@ function f4 swap (v1 v2 v3, 0 captured)
     v17 = select 0 v4
     v18 = prim int_add v6 v17
     goto b1 v14 v16 v18
-  reps v1:ptr v2:int v3:int v4:ptr v5:int v6:int v7:int v8:con0 v9:int v10:con0 v11:int v12:int v14:ptr v15:int v16:int v17:int v18:int
+  reps v1:ptr v2:int v3:int v4:ptr v5:int v6:int v7:int v8:con0 v9:int v10:con0 v11:int v12:int v13:ptr v14:ptr v15:int v16:int v17:int v18:int

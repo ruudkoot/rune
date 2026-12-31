@@ -172,6 +172,11 @@ struct
      descriptors refers to a closed file." *)
   val () = T.raises ("OS.IO.poll/closed-SysErr", isSysErr,
                      fn () => OS.IO.poll ([OS.IO.pollIn (pd (closedDesc ()))], zero))
+  (* The specification is silent of a time below zero; Socket.select "raises
+     SysErr ... if the timeout value is negative". The file is ready, so that
+     one taken for no timeout does not wait. *)
+  val () = T.raises ("OS.IO.poll/negative-SysErr", isSysErr,
+                     fn () => withIn ("io-a.txt", fn d => OS.IO.poll ([OS.IO.pollIn (pd d)], SOME (Time.fromReal ~1.0))))
 
   (* ---- Poll ---- *)
   val () = T.raises ("OS.IO.Poll/raise-handle", isPoll, fn () => raise OS.IO.Poll)
@@ -253,6 +258,42 @@ struct
                            in
                              List.null infos andalso Time.>= (took, Time.fromReal 0.15) andalso Time.< (took, Time.fromReal 5.0)
                            end))
+  (* The other end closed: a read of the reading end finds the end, and a
+     write to the writing end fails, and neither waits, so what was asked is
+     so, and nothing else is ("a (nonempty) subset of the conditions
+     specified"). *)
+  fun withHalf (last, f) =
+    let
+      val {infd, outfd} = Posix.IO.pipe ()
+      val (gone, left) = if last then (infd, outfd) else (outfd, infd)
+      val () = Posix.IO.close gone
+      val r = f (iod left) handle e => (Posix.IO.close left; raise e)
+    in
+      Posix.IO.close left; r
+    end
+  val both = OS.IO.pollIn o OS.IO.pollOut
+  fun shown is = List.map (fn i => (OS.IO.isIn i, OS.IO.isOut i, OS.IO.isPri i)) is
+  val half = SOME (Time.fromReal 5.0)
+  val () = eqB ("OS.IO.poll/writer-gone", true,
+                fn () => withHalf (false, fn r => shown (OS.IO.poll ([OS.IO.pollIn (pd r)], half)) = [(true, false, false)]))
+  val () = eqB ("OS.IO.poll/reader-gone", true,
+                fn () => withHalf (true, fn w => shown (OS.IO.poll ([OS.IO.pollOut (pd w)], half)) = [(false, true, false)]
+                                                 andalso shown (OS.IO.poll ([both (pd w)], half)) = [(true, true, false)]
+                                                 andalso shown (OS.IO.poll ([OS.IO.pollIn (pd w)], half)) = [(true, false, false)]))
+  (* Beside one that is over and is asked for nothing, or for urgent input,
+     the wait is for the others: here for none, until the time is up. *)
+  val () = eqB ("OS.IO.poll/nothing-asked", true,
+                fn () => withHalf (false, fn gone => withPipe (fn (r, _, fd) =>
+                           let
+                             val ps = [pd gone, OS.IO.pollPri (pd gone), OS.IO.pollIn (pd r)]
+                             val start = Time.now ()
+                             val none = OS.IO.poll (ps, SOME (Time.fromReal 0.1))
+                             val took = Time.- (Time.now (), start)
+                           in
+                             put fd;
+                             List.null none andalso Time.>= (took, Time.fromReal 0.05)
+                             andalso shown (OS.IO.poll (ps, half)) = [(true, false, false)]
+                           end)))
   (* "SOME(Time.zeroTime) means do not block" *)
   val () = eqB ("OS.IO.poll/zero-does-not-block", true,
                 fn () => withPipe (fn (r, _, _) =>

@@ -21,7 +21,7 @@ struct
       | radixOf StringCvt.OCT = 8
       | radixOf StringCvt.DEC = 10
       | radixOf StringCvt.HEX = (16 : Int.int)
-    val two32 = IntInf.fromInt 4294967296
+    val two24 = IntInf.fromInt 16777216
   in
 
   val precision = SOME (64 : Int.int)
@@ -45,15 +45,21 @@ struct
   val op > = _prim "int64_gt" : int * int -> bool
   val op >= = _prim "int64_ge" : int * int -> bool
 
-  (* through the two halves, each of which an Int.int holds: x is
-     (x div 2^32) * 2^32 + x mod 2^32, the first signed, the second not *)
+  (* one that every Int.int holds at once, and any other through its pieces of
+     24 bits, the first signed, the others not *)
   fun toLarge (x : int) : IntInf.int =
-    IntInf.+ (IntInf.* (IntInf.fromInt (toInt (x div 4294967296)), two32), IntInf.fromInt (toInt (x mod 4294967296)))
-  (* Overflow from IntInf.toInt where the upper half is no Int.int, and from
-     the arithmetic where the number is one bit too wide *)
+    let fun after (n, d) = IntInf.+ (IntInf.* (n, two24), IntInf.fromInt (toInt d))
+    in
+      if x >= ~536870912 andalso x < 536870912 then IntInf.fromInt (toInt x)
+      else after (after (IntInf.fromInt (toInt (x div 281474976710656)), x div 16777216 mod 16777216), x mod 16777216)
+    end
+  (* Overflow from IntInf.toInt where the first piece is no Int.int, and from
+     the arithmetic where the number is too wide *)
   fun fromLarge (n : IntInf.int) : int =
-    let val (q, r) = IntInf.divMod (n, two32)
-    in fromInt (IntInf.toInt q) * 4294967296 + fromInt (IntInf.toInt r) end
+    fromInt (IntInf.toInt n)
+    handle Overflow =>
+      let val (q, low) = IntInf.divMod (n, two24) val (high, middle) = IntInf.divMod (q, two24)
+      in (fromInt (IntInf.toInt high) * 16777216 + fromInt (IntInf.toInt middle)) * 16777216 + fromInt (IntInf.toInt low) end
 
   fun min (a : int, b) = if a < b then a else b
   fun max (a : int, b) = if a > b then a else b

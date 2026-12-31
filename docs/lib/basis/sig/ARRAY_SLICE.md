@@ -14,7 +14,7 @@
 
 ```sml
 signature ARRAY_SLICE
-structure ArraySlice : ARRAY_SLICE
+structure ArraySlice :> ARRAY_SLICE
 ```
 
 | Implementation |  | Source |

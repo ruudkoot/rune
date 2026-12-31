@@ -24,7 +24,7 @@ struct
     fun named name = case const name of ~1 => 0 | v => v
   in
     fun toWord (s : signal) = SysWord.fromInt s
-    fun fromWord w = SysWord.toInt w
+    fun fromWord w = SysWord.toIntX w
 
     val abrt = named "SIGABRT"   val alrm = named "SIGALRM"
     val bus = named "SIGBUS"     val chld = named "SIGCHLD"

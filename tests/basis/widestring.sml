@@ -103,6 +103,9 @@ struct
   val () = eqWO ("WideString.fromCString/octal", SOME (ws [233]), fn () => WideString.fromCString "\\351")
   val () = eqWO ("WideString.fromCString/escape-U", SOME sample, fn () => WideString.fromCString "h\\351\\U0001F600")
   val () = eqWO ("WideString.fromCString/empty", SOME (ws []), fn () => WideString.fromCString "")
+  (* "raised when triml k or trimr k is evaluated", before there is a substring *)
+  val () = T.raises ("WideSubstring.triml/Subscript-when-evaluated", isSubscript, fn () => WideSubstring.triml ~1)
+  val () = T.raises ("WideSubstring.trimr/Subscript-when-evaluated", isSubscript, fn () => WideSubstring.trimr ~1)
   (* scan reads a stream of wide characters, as the signature writes it *)
   val () = T.check ("WideString.scan/reads-wide-characters",
                     fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [104, 105])) of
@@ -113,6 +116,11 @@ struct
   val () = T.check ("WideString.scan/stops-at-a-character-it-cannot-read",
                     fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [104, 7, 105])) of
                                SOME (s, rest) => s = ws [104] andalso WideCharVectorSlice.length rest = 2
+                             | NONE => false)
+  (* every character that is no control, also those between ASCII and Latin-1's end *)
+  val () = T.check ("WideString.scan/the-characters-of-Latin-1",
+                    fn () => case WideString.scan WideCharVectorSlice.getItem (WideCharVectorSlice.full (ws [160, 233, 255, 256, 159])) of
+                               SOME (s, rest) => s = ws [160, 233, 255, 256] andalso WideCharVectorSlice.length rest = 1
                              | NONE => false)
   (* A double quote that is not escaped prints, and is no improper escape: it
      converts to itself, the reading that string.sml takes for String.scan

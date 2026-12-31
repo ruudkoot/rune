@@ -36,8 +36,12 @@ int x64_room(X64 *a, size_t n) {
     return 1;
 }
 void x64_byte(X64 *a, uint8_t b) { if (x64_room(a, 1)) a->buf[a->n++] = b; }
-void x64_u32(X64 *a, uint32_t v) { for (int i = 0; i < 4; i++) x64_byte(a, (uint8_t)(v >> (8 * i))); }
-void x64_u64(X64 *a, uint64_t v) { for (int i = 0; i < 8; i++) x64_byte(a, (uint8_t)(v >> (8 * i))); }
+void x64_u32(X64 *a, uint32_t v) {
+    if (!x64_room(a, 4)) return;
+    for (int i = 0; i < 4; i++) a->buf[a->n + (size_t)i] = (uint8_t)(v >> (8 * i));
+    a->n += 4;
+}
+void x64_u64(X64 *a, uint64_t v) { x64_u32(a, (uint32_t)v); x64_u32(a, (uint32_t)(v >> 32)); }
 void x64_u64_at(X64 *a, size_t at, uint64_t v) {
     if (at + 8 > a->n) { a->failed = 1; return; }
     for (int i = 0; i < 8; i++) a->buf[at + i] = (uint8_t)(v >> (8 * i));

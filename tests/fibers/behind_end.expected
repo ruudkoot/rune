@@ -1,5 +1,5 @@
 each waits for its own: 3, an action, the first is read, another, the second is read
 two exit behind: 3, an action, another, its end
 by its last declaration: 0, an action, a fiber, another
-an exit in an action of the first: 3, an action, what it wrote is read
+an exit in an action of the first: 3, an action, one before it, what it wrote is read
 interrupted behind: 3, the first is read, interrupted

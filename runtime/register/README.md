@@ -615,7 +615,9 @@ in the same frame, with every value in its slot.
   itself, the double in `xmm0` (and `xmm1`) and back in `xmm0`, with no
   sync and no reload: the homes C would clobber that are live at the
   instruction's start or after it wait in the VM's cells as they are
-  and are loaded again (`ms_call_pure`). Slow paths (a fatal
+  and are loaded again (`ms_call_pure`) -- the result's own too where the
+  instruction reads it, for the primitive's C, which a result that is no
+  immediate goes to, reads it again. Slow paths (a fatal
   error, an allocation the fast path could not make) are emitted after
   the function's code. A fatal error -- the check of something the
   bytecode should guarantee, which a typed program never fails -- is
@@ -645,8 +647,8 @@ in the same frame, with every value in its slot.
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
   code takes the count back from the VM --
-  the slow paths, and the code copied into the region, 64 MB of memory
-  for code (*The region*, below). At
+  the slow paths that something jumps to, and the code copied into the
+  region, 64 MB of memory for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
   of fatal errors, the return trampoline, the stub of a call into the
   interpreter, the return barrier's stub (`ms_emit_barrier`: where the
@@ -731,7 +733,8 @@ code jumped to: a call to the function itself to its entry's label,
 another's that has code by `jmp rel32` to its address, the code's
 placement being known before it is emitted (a function whose code jumps
 into another's goes with it when that one is invalidated: `jit_depend`,
-the callers recorded at the jump, `jit_invalidate` walking them), and
+the callers recorded at the jump, or the code not used where there is no
+memory to, `jit_invalidate` walking them), and
 another's, which has no code as the caller is compiled, by a jump where
 the *table of calls* says (`JitProgram.calls`, `VMShared.jit_calls`;
 `CallInfo`): per
@@ -884,7 +887,10 @@ branch, before the instruction does anything, to a slow path that goes
 back while the mask holds it and else raises it through
 `jit_h_interrupt`, as `RAISE` raises; at a call, by its room check,
 whose slow path claims and then looks at the flag the same way (the
-stack's clean part above: the interrupt makes its end 0)
+stack's clean part above: the interrupt makes its end 0), or, at a call
+that goes to the general path in C, by that (`jit_h_apply`): there a
+partial application finds its room short, which nothing else asks before
+its function runs
 ([docs/runtime.md](../../docs/runtime.md), *Interrupts*).
 
 Where a VM runs the deterministic schedule (`--slice=N`), whatever polls
@@ -1111,7 +1117,9 @@ which of them live in a machine register:
   computed backwards over the function (`liveness`; `live.c`), the
   innermost handler of the function's installed at an instruction that
   may raise or call being a successor of it -- at its entry, since a raise
-  happens before it defines anything. The others are not: until the
+  happens before it defines anything. `FORCE`, the one branch that writes a
+  register, does so on the way to its label alone, and what the instruction
+  after it needs is live before it. The others are not: until the
   ir-and-optimization roadmap's M8 every handler of the function was, and
   a function with many, which inlining makes, wrote back at each call the
   homes that handlers long popped had needed (MLton's `boyer` and `wc`
@@ -1285,7 +1293,7 @@ asked as it runs. What it says where there are several:
   JIT's code of several workers does without: slices, native code's raw slots and room for its frames, and the events), and where the next fiber left compiled code too
   (`Fiber.at`) the code jumps there from the call, and neither to the driver nor by a search for the pc. In a run
   with native code it is `jit_h_primpush_many` and the driver.
-* **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
+* **A poll**, the general path's of a call among them (`jit_h_apply`), that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
   poll where nothing else was asked: a call into C with the VM exact before it and everything read again after, as
   a poll that finds an interrupt masked. The homes are in the frame meanwhile, which another's
   collection reads and writes, and `VM.top_live` says which of them are live.

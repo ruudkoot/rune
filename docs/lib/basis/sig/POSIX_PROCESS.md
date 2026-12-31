@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 22 of 22 entries documented |
-| Tests | 51 checks of 16 entries |
+| Tests | 53 checks of 16 entries |
 | Source | [lib/basis/sig\_posix\_process.sml](../../../../lib/basis/sig_posix_process.sml) |
 
 ## Synopsis
@@ -105,9 +105,15 @@ val wordToPid : SysWord.word -> pid
 
 `wordToPid w` is the process whose number is `w`.
 
-<details><summary>Tests (1)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.Process`, in [tests/basis/posix\_process.sml](../../../../tests/basis/posix_process.sml): `no-validation`
+- **Poly/ML** &mdash; wordToPid raises Overflow for the word that pidToWord makes of a negative number
+
+</details>
+
+<details><summary>Tests (2)</summary>
+
+For `Posix.Process`, in [tests/basis/posix\_process.sml](../../../../tests/basis/posix_process.sml): `of-a-negative-number` &middot; `no-validation`
 
 </details>
 
@@ -474,11 +480,21 @@ it, whether that runs then or waits.
 > alarm, as POSIX has it, so it cancels the outstanding one and still
 > reports the time that was left of it.
 
+> **Reading** `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in
+> whole seconds, so a part of one is a whole one: the signal never comes
+> before `t` has passed, and a time that is not zero cancels nothing.
+
 **Example** `alarm Time.zeroTime = Time.zeroTime` when no alarm was set
 
-<details><summary>Tests (3)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `Posix.Process`, in [tests/basis/posix\_process.sml](../../../../tests/basis/posix_process.sml): `none-outstanding` &middot; `remaining` &middot; `cancelled`
+- **MLton** &mdash; alarm of a part of a second is alarm of 0 seconds, which cancels the one that was set
+
+</details>
+
+<details><summary>Tests (4)</summary>
+
+For `Posix.Process`, in [tests/basis/posix\_process.sml](../../../../tests/basis/posix_process.sml): `none-outstanding` &middot; `remaining` &middot; `part-of-a-second` &middot; `cancelled`
 
 </details>
 
@@ -515,7 +531,10 @@ meanwhile.
 
 > **Reading** `Posix.Process.sleep/time-left`. The page does not say what the
 > result is; it is POSIX's "time left", which is zero when the wait ran
-> out and the rest when a signal cut it short.
+> out. A signal cuts no wait short and has a rest left: one that the
+> program does not catch ends the program or is passed over, and the one
+> that it can catch, the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)), is
+> raised here. So the result is always zero.
 
 **Example** `sleep Time.zeroTime = Time.zeroTime`
 

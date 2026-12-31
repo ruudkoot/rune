@@ -277,7 +277,7 @@ val setNODELAY : 'mode stream_sock * bool -> unit
 
 `setNODELAY (sock, b)` sends small writes at once, or lets them be gathered.
 
-**Law** `(setNODELAY (sock, b); getNODELAY sock) = b` (for every `sock : (inet', 'a stream') RuneSocket.sock`, `b : bool`)
+**Law** `(setNODELAY (sock, b); getNODELAY sock) = b` (for every `sock : (inet', 'a RuneSocket.stream) RuneSocket.sock`, `b : bool`)
 
 <details><summary>Tests (3)</summary>
 

@@ -232,16 +232,6 @@ struct
   val () = eqS ("TextIO.openIn/Io-function", "openIn",
                 fn () => ioFunction (fn () => TextIO.closeIn (TextIO.openIn "missing.txt")))
   val () = eqS ("TextIO.openIn/Io-cause", "SysErr", fn () => ioCause (fn () => TextIO.closeIn (TextIO.openIn "missing.txt")))
-  (* the type is abstract in the specification; in Rune it is a datatype
-     holding a ref, so two streams compare equal exactly when they are one
-     (IMPERATIVE_IO.instream/admits-equality). A section of its own: a
-     library that keeps the type abstract rejects the `=`. *)
-  (*<< instream-equality *)
-  val () = eqB ("TextIO.instream/equal-when-the-same-stream", true,
-                fn () => let val a = TextIO.openString "x"
-                             val b = TextIO.openString "x"
-                         in a = a andalso a <> b end)
-  (*>> instream-equality *)
   val () = eqB ("TextIO.openIn/does-not-create-the-file", true,
                 fn () => (ignore (ioOf (fn () => TextIO.closeIn (TextIO.openIn "missing.txt")));
                           isSome (ioOf (fn () => TextIO.closeIn (TextIO.openIn "missing.txt")))))
@@ -1184,6 +1174,17 @@ struct
   val () = T.raises ("TextIO.closeOut/Io-device-full", isIo,
                      fn () => let val out = TextIO.openOut "/dev/full" in TextIO.output (out, "x"); TextIO.closeOut out end)
   (*>> full-device *)
+
+  (* An error of the reader is not the end of the stream: a directory opens
+     on POSIX, and every read of it fails (on Windows the open does). *)
+  val () = List.app (fn (label, read) => T.raises (label, isIo, fn () => read (TextIO.openIn ".")))
+             [("TextIO.inputAll/Io-directory", ignore o TextIO.inputAll),
+              ("TextIO.input/Io-directory", ignore o TextIO.input),
+              ("TextIO.input1/Io-directory", ignore o TextIO.input1),
+              ("TextIO.inputN/Io-directory", fn ins => ignore (TextIO.inputN (ins, 100000))),
+              ("TextIO.inputLine/Io-directory", ignore o TextIO.inputLine),
+              ("TextIO.lookahead/Io-directory", ignore o TextIO.lookahead),
+              ("TextIO.endOfStream/Io-directory", ignore o TextIO.endOfStream)]
 
   (* A stream that is still open when the program ends: "All streams created
      by [...] the open functions in TextIO will be closed (and the output

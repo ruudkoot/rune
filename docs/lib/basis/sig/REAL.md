@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 64 of 64 entries documented |
-| Tests | 1076 checks of 62 entries |
+| Tests | 1086 checks of 62 entries |
 | Source | [lib/basis/sig\_real.sml](../../../../lib/basis/sig_real.sml) |
 
 ## Synopsis
@@ -918,7 +918,7 @@ val nextAfter : real * real -> real
 > `~0.0`. C's `nextafter` returns `t` there, and MLton and Poly/ML follow
 > C.
 
-A NaN in either argument gives a NaN, and an infinity `x` is the
+A NaN in either argument gives a NaN; else an infinity `x` is the
 result, whatever `y` is.
 
 **Example** `== (nextAfter (0.0, 1.0), minPos) = true`
@@ -931,9 +931,9 @@ result, whatever `y` is.
 
 </details>
 
-<details><summary>Tests (34)</summary>
+<details><summary>Tests (35)</summary>
 
-For `Real`, in [tests/basis/real.sml](../../../../tests/basis/real.sml): `up-from-one` &middot; `down-from-one` &middot; `towards-posInf` &middot; `towards-negInf` &middot; `negative-up` &middot; `negative-down` &middot; `equal` &middot; `equal-zeros` &middot; `equal-zeros-returns-r` &middot; `equal-zeros-returns-r-positive` &middot; `zero-up` &middot; `zero-down` &middot; `negzero-up` &middot; `minPos-down` &middot; `subnormal-to-normal` &middot; `maxFinite-up` &middot; `maxFinite-down` &middot; `nan-first` &middot; `nan-second` &middot; `posInf-equal` &middot; `negInf-equal` &middot; `posInf-towards-zero` &middot; `negInf-towards-zero` &middot; `law-monotone` &middot; `law-adjacent`
+For `Real`, in [tests/basis/real.sml](../../../../tests/basis/real.sml): `infinity-and-NaN` &middot; `up-from-one` &middot; `down-from-one` &middot; `towards-posInf` &middot; `towards-negInf` &middot; `negative-up` &middot; `negative-down` &middot; `equal` &middot; `equal-zeros` &middot; `equal-zeros-returns-r` &middot; `equal-zeros-returns-r-positive` &middot; `zero-up` &middot; `zero-down` &middot; `negzero-up` &middot; `minPos-down` &middot; `subnormal-to-normal` &middot; `maxFinite-up` &middot; `maxFinite-down` &middot; `nan-first` &middot; `nan-second` &middot; `posInf-equal` &middot; `negInf-equal` &middot; `posInf-towards-zero` &middot; `negInf-towards-zero` &middot; `law-monotone` &middot; `law-adjacent`
 
 For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `up` &middot; `down` &middot; `maxFinite-up` &middot; `zero-down` &middot; `minNormalPos-down` &middot; `negative-away` &middot; `nan` &middot; `equal-zeros-returns-r` &middot; `equal-zeros-returns-r-positive`
 
@@ -1335,21 +1335,22 @@ A magnitude beyond [`maxFinite`](#val-maxfinite) gives an infinity of the sign o
 > reals goes to the one whose last digit is even, and the digits that are
 > dropped decide the rest.
 
-<details><summary>Other implementations (5)</summary>
+<details><summary>Other implementations (6)</summary>
 
 - **SML/NJ (32-bit)** &mdash; Real.fromLargeInt (2^100 + 2^47 + 1) rounds down to 2^100: it adds the top three 30-bit digits in floating point, rounding twice, and drops the rest (docs/bugreport/smlnj/Real.fromLargeInt)
 - **MLKit** &mdash; fromLargeInt adds up the reals of 30-bit parts, rounding at each step: 2^100 + 2^47 + 1 becomes 2^100, not 2^100 + 2^48
 - **SML/NJ** &mdash; fromLargeInt rounds the magnitude in the current rounding mode and negates it: under TO\_NEGINF \~(2^53 + 1) is \~2^53, not \~(2^53 + 2) ("the current rounding mode is used to determine the resulting value") (docs/bugreport/smlnj/Real.fromLargeInt)
 - **MLKit** &mdash; fromLargeInt rounds the magnitude in the current rounding mode and negates it: under TO\_NEGINF \~(2^53 + 1) is \~2^53, not \~(2^53 + 2) ("the current rounding mode is used to determine the resulting value")
 - **Poly/ML 5.9.2** &mdash; fromLargeInt rounds to binary64 and then to binary32: 2^60 + 2^36 + 1 becomes 2^60, not 2^60 + 2^37
+- **Poly/ML** &mdash; a negative number beyond the largest real is rounded as its absolute value is, so towards the wrong infinity in the modes TO\_POSINF and TO\_NEGINF
 
 </details>
 
-<details><summary>Tests (21)</summary>
+<details><summary>Tests (24)</summary>
 
-For `Real`, in [tests/basis/real.sml](../../../../tests/basis/real.sml): `TO_POSINF-rounds-up` &middot; `TO_NEGINF-rounds-down` &middot; `TO_NEGINF-negative-rounds-down` &middot; `TO_ZERO-negative` &middot; `zero` &middot; `positive` &middot; `negative` &middot; `ten-to-the-20th` &middot; `two-to-the-100th` &middot; `negative-two-to-the-1000th` &middot; `tie-rounds-to-even-down` &middot; `tie-rounds-to-even-up` &middot; `sticky-bit` &middot; `tie-without-sticky-bit` &middot; `maxFinite` &middot; `too-large-is-posInf` &middot; `too-small-is-negInf` &middot; `two-to-the-1024th-is-posInf`
+For `Real`, in [tests/basis/real.sml](../../../../tests/basis/real.sml): `TO_POSINF-rounds-up` &middot; `TO_NEGINF-rounds-down` &middot; `TO_NEGINF-negative-rounds-down` &middot; `TO_ZERO-negative` &middot; `*` &middot; `zero` &middot; `positive` &middot; `negative` &middot; `ten-to-the-20th` &middot; `two-to-the-100th` &middot; `negative-two-to-the-1000th` &middot; `tie-rounds-to-even-down` &middot; `tie-rounds-to-even-up` &middot; `sticky-bit` &middot; `tie-without-sticky-bit` &middot; `maxFinite` &middot; `too-large-is-posInf` &middot; `too-small-is-negInf` &middot; `two-to-the-1024th-is-posInf`
 
-For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `rounds-once` &middot; `negative` &middot; `overflow`
+For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `rounds-once` &middot; `negative` &middot; `overflow` &middot; `TO_POSINF-negative` &middot; `TO_POSINF-negative-beyond`
 
 </details>
 
@@ -1421,6 +1422,11 @@ application already raises.
 > the fixed one: `fmt (GEN NONE) 1.0` is `"1"` and `fmt (GEN NONE) 1000.0`
 > is `"1E3"`.
 
+> **Reading** `Real.fmt/in-the-rounding-mode`. The page does not say how the
+> digits are rounded: they are in the rounding mode in force, as those of
+> the number with its sign, so that `FIX (SOME 1)` of `~1.25` in
+> [`IEEEReal.TO_POSINF`](../sig/IEEE_REAL.md#con-to_posinf) is `"~1.2"`. `EXACT` is [`toDecimal`](#val-todecimal)'s.
+
 **Example** `fmt (StringCvt.FIX (SOME 2)) 3.14159 = "3.14"`
 
 **Example** `fmt (StringCvt.SCI (SOME 2)) 1234.5 = "1.23E3"`
@@ -1432,7 +1438,7 @@ digits beyond the four become zeros where the fixed form is the shorter.
 
 **Example** `fmt StringCvt.EXACT 0.1 = "0.1"`, which is `fmt StringCvt.EXACT 0.1 = IEEEReal.toString (toDecimal 0.1)`.
 
-<details><summary>Other implementations (10)</summary>
+<details><summary>Other implementations (11)</summary>
 
 - **MLton** &mdash; another reading of the specification: SCI, FIX and GEN print \~0.0 without its sign; the test takes the reading of SML/NJ and Poly/ML, "\~0.0"
 - **Poly/ML** &mdash; GEN prints integral values with ".0" ("1.0")
@@ -1444,6 +1450,7 @@ digits beyond the four become zeros where the fixed form is the shorter.
 - **Poly/ML 5.9.2** &mdash; fmt StringCvt.EXACT of a zero is "0.0E1", not "0.0"
 - **MLKit** &mdash; fmt (GEN \_) is C's %g with ".0" added to an integral result: integral values print with ".0" ("1.0", "\~0.0"), and 9.6 at one digit is "1E1", not "10"
 - **MLKit** &mdash; fmt (GEN \_) is C's %g: it chooses the notation by the exponent, not the shorter one ("0.001", "10000000000.0", "1.235E5"), and adds ".0" to an integral value
+- **MLton** &mdash; another reading of the specification: the digits of a negative number are rounded as those of its absolute value; the test takes the rounding mode to be of the number with its sign (Real.fmt/in-the-rounding-mode)
 
 </details>
 
@@ -1601,11 +1608,11 @@ case.
 
 </details>
 
-<details><summary>Tests (30)</summary>
+<details><summary>Tests (32)</summary>
 
-For `Real`, in [tests/basis/real\_fmt.sml](../../../../tests/basis/real_fmt.sml): `half` &middot; `one` &middot; `tenth` &middot; `three-tenths` &middot; `negative` &middot; `six-digits` &middot; `negative-exponent` &middot; `power-of-ten` &middot; `no-trailing-zeros` &middot; `third` &middot; `seventeen-digits` &middot; `maxFinite` &middot; `minNormalPos` &middot; `minPos` &middot; `subnormal-class` &middot; `zero` &middot; `negzero` &middot; `posInf` &middot; `negInf` &middot; `law-digits-are-minimal-form` &middot; `nan` &middot; `negative-nan` &middot; `TO_POSINF-shortest` &middot; `TO_NEGINF-shortest` &middot; `TO_ZERO-round-trip`
+For `Real`, in [tests/basis/real\_fmt.sml](../../../../tests/basis/real_fmt.sml): `half` &middot; `one` &middot; `tenth` &middot; `three-tenths` &middot; `negative` &middot; `six-digits` &middot; `negative-exponent` &middot; `power-of-ten` &middot; `no-trailing-zeros` &middot; `third` &middot; `seventeen-digits` &middot; `maxFinite` &middot; `minNormalPos` &middot; `power-of-two` &middot; `minPos` &middot; `subnormal-class` &middot; `zero` &middot; `negzero` &middot; `posInf` &middot; `negInf` &middot; `law-digits-are-minimal-form` &middot; `nan` &middot; `negative-nan` &middot; `TO_POSINF-shortest` &middot; `TO_NEGINF-shortest` &middot; `TO_ZERO-round-trip`
 
-For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `tenth` &middot; `maxFinite` &middot; `minPos` &middot; `negative-zero` &middot; `TO_POSINF-shortest`
+For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `tenth` &middot; `maxFinite` &middot; `power-of-two` &middot; `minPos` &middot; `negative-zero` &middot; `TO_POSINF-shortest`
 
 </details>
 
@@ -1628,18 +1635,19 @@ large gives an infinity and one too small a zero.
 
 **Example** `isSome (fromDecimal {class = IEEEReal.NORMAL, sign = false, digits = [10], exp = 0}) = false`
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **MLKit** &mdash; fromDecimal of class NAN gives a NaN of the opposite sign: it negates posInf - posInf, whose sign bit the processor sets
 - **MLKit** &mdash; fromDecimal converts the magnitude in the current rounding mode and negates it, where the specification asks for TO\_NEAREST: under TO\_NEGINF {sign = true, digits = \[1\], exp = 0} is \~0.09999999999999999, not \~0.1
+- **MLton** &mdash; fromDecimal raises Overflow for the smallest int as the exponent
 
 </details>
 
-<details><summary>Tests (47)</summary>
+<details><summary>Tests (51)</summary>
 
-For `Real`, in [tests/basis/real\_fmt.sml](../../../../tests/basis/real_fmt.sml): `half` &middot; `quarter` &middot; `positive-exponent` &middot; `large-exponent` &middot; `negative-exponent` &middot; `negative` &middot; `leading-zero-digits` &middot; `trailing-zero-digits` &middot; `seventeen-digits` &middot; `maxFinite` &middot; `minPos` &middot; `zero` &middot; `negzero` &middot; `posInf` &middot; `negInf` &middot; `zero-class-decides` &middot; `inf-class-decides` &middot; `no-digits-is-zero` &middot; `no-digits-is-negzero` &middot; `zero-digits-is-zero` &middot; `zero-digits-is-negzero` &middot; `subnormal-class-ignored` &middot; `normal-class-ignored` &middot; `too-large` &middot; `too-large-negative` &middot; `too-small` &middot; `too-small-negative` &middot; `digit-ten` &middot; `digit-negative` &middot; `digit-large` &middot; `law-inverts-toDecimal` &middot; `law-inverts-toDecimal-subnormal` &middot; `nan` &middot; `nan-class-decides` &middot; `negative-nan` &middot; `positive-nan` &middot; `TO_NEGINF-negative` &middot; `TO_NEGINF-positive` &middot; `TO_ZERO-positive` &middot; `TO_POSINF-negative` &middot; `keeps-the-rounding-mode`
+For `Real`, in [tests/basis/real\_fmt.sml](../../../../tests/basis/real_fmt.sml): `half` &middot; `quarter` &middot; `positive-exponent` &middot; `large-exponent` &middot; `negative-exponent` &middot; `negative` &middot; `leading-zero-digits` &middot; `trailing-zero-digits` &middot; `seventeen-digits` &middot; `maxFinite` &middot; `minPos` &middot; `zero` &middot; `negzero` &middot; `posInf` &middot; `negInf` &middot; `zero-class-decides` &middot; `inf-class-decides` &middot; `no-digits-is-zero` &middot; `no-digits-is-negzero` &middot; `zero-digits-is-zero` &middot; `zero-digits-is-negzero` &middot; `subnormal-class-ignored` &middot; `normal-class-ignored` &middot; `too-large` &middot; `too-large-negative` &middot; `least-exponent` &middot; `least-exponent-of-zero` &middot; `most-exponent` &middot; `too-small` &middot; `too-small-negative` &middot; `digit-ten` &middot; `digit-negative` &middot; `digit-large` &middot; `law-inverts-toDecimal` &middot; `law-inverts-toDecimal-subnormal` &middot; `nan` &middot; `nan-class-decides` &middot; `negative-nan` &middot; `positive-nan` &middot; `TO_NEGINF-negative` &middot; `TO_NEGINF-positive` &middot; `TO_ZERO-positive` &middot; `TO_POSINF-negative` &middot; `keeps-the-rounding-mode`
 
-For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `tenth` &middot; `negative` &middot; `NONE-bad-digit` &middot; `TO_NEGINF-negative` &middot; `TO_NEGINF-positive` &middot; `TO_ZERO-negative`
+For `Real32`, in [tests/basis/real32.sml](../../../../tests/basis/real32.sml): `least-exponent` &middot; `tenth` &middot; `negative` &middot; `NONE-bad-digit` &middot; `TO_NEGINF-negative` &middot; `TO_NEGINF-positive` &middot; `TO_ZERO-negative`
 
 </details>
 

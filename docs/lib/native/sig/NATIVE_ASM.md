@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 81 of 81 entries documented |
+| Documentation | 82 of 82 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_sig.sml](../../../../lib/native/native_asm_sig.sml) |
 
@@ -29,7 +29,9 @@ buffer, which the generated sequences ([`NativeSequences`](../str/NativeSequence
 of the back end are written in (docs/plans/performance/ir-and-optimization.md,
 M13, D24). What an operation promises is asm.h's: add, sub, cmp, test and
 neg set the flags a following [`jcc`](#val-jcc) or [`setcc`](#val-setcc) reads, the others leave
-them undefined; a displacement is 32 bits; an immediate of the
+them undefined; after an addition [`Below`](#con-below), [`AboveEq`](#con-aboveeq), [`BelowEq`](#con-beloweq) and
+[`Above`](#con-above) are not to be read, since x86-64 says [`Below`](#con-below) where the sum is
+past 64 bits and AArch64 where it is not; a displacement is 32 bits; an immediate of the
 arithmetic is 32 bits, signed, and of [`movRI`](#val-movri) 64\. Registers are the
 target's numbers; [`vm`](#val-vm), [`heap`](#val-heap) and [`base`](#val-base) are those the code keeps.
 Area: Compiler and languages
@@ -66,6 +68,7 @@ sig
   val <a href="#val-st8">st8</a> : t * reg * int * reg -&gt; unit
   val <a href="#val-st64i">st64i</a> : t * reg * int * int -&gt; unit
   val <a href="#val-st32i">st32i</a> : t * reg * int * int -&gt; unit
+  val <a href="#val-st32h">st32h</a> : t * reg * int * int * int -&gt; unit
   val <a href="#val-st8i">st8i</a> : t * reg * int * int -&gt; unit
   val <a href="#val-lea">lea</a> : t * reg * reg * int -&gt; unit
   val <a href="#val-leax">leax</a> : t * reg * reg * reg * int * int -&gt; unit
@@ -351,6 +354,14 @@ val st32i : t * reg * int * int -> unit
 ```
 
 `st32i (a, b, k, n)` stores the 32 bits of `n` at `b + k`.
+
+### <a name="val-st32h"></a>`st32h`
+
+```sml
+val st32h : t * reg * int * int * int -> unit
+```
+
+`st32h (a, b, k, lo, hi)` stores the 32 bits of `lo + 65536 * hi` at `b + k`.
 
 ### <a name="val-st8i"></a>`st8i`
 
@@ -641,7 +652,7 @@ val cmpMI : t * reg * int * int -> unit
 val cmp8MI : t * reg * int * int -> unit
 ```
 
-`cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`.
+`cmp8MI (a, b, k, n)` sets the flags [`Equal`](#con-equal), [`NotEqual`](#con-notequal) and the unsigned conditions read of the byte at `b + k` less `n`, which is 0 to 127.
 
 ### <a name="val-cmp32mi"></a>`cmp32MI`
 

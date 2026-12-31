@@ -5,11 +5,12 @@ function f0 <toplevel> (v1, 0 captured)
     v3 = setglobal g1 v2
     v4 = ()
     return v4
+  reps v2:ptr
 function f1 dead (v1, 0 captured)
   b0:
     v2 = closure f2 
     return v2
-  reps v1:int
+  reps v1:int v2:ptr
 function f2 fn (v1, 0 captured)
   b0:
     switch v1 0:b1 1:b2 2:b3 else b4

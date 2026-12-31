@@ -1407,6 +1407,16 @@ $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif
 
+# The loops of both VMs as a C compiler without computed goto has them, a
+# switch in a loop, in C99 (docs/building.md, Prerequisites): the campaign's
+# loop-switch/* runs a few programs on them, which no other build enters.
+bin/runevm-switch: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -std=c99 -DRUNE_SWITCH -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+bin/runevm-stack-switch: build/foreign-selected $(VM_SRCS) $(VM_HDRS) | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -std=c99 -DRUNE_SWITCH $(RT_INC) $(FFI_FLAGS) -o $@ $(VM_SRCS) $(VM_LIBS)
+
 # The word's switches (docs/plans/heap-layout.md, D2 and D3), each a VM of its
 # own for measurements: ints and words that keep 64 bits (D2 A; a compiler
 # given --int-bits=64 makes its bytecode), and every real in a box (D3 B).
@@ -1552,6 +1562,10 @@ NATIVE_TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/m
 bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_sml.h runtime/register/jit/native_layout.h runtime/native/native_offsets.h $(RT_HDRS) $(NEW_HDRS) | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
+# The same for the VM where the escape of a length is a small number
+# (bin/runevm-escape): the oracle native-escape makes a compiler of them.
+bin/runenative-templates-escape: bin/runenative-templates
+	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 -DLEN_ESCAPE=0x200000 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
 templates: bin/runenative-templates
 	bin/runenative-templates > lib/native/native_sequences.sml
 	bin/runenative-templates --aarch64 > lib/native/native_sequences_a64.sml

@@ -25,10 +25,10 @@ What each means is on [`UNIX_SOCK`](../sig/UNIX_SOCK.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`dgram_sock`](../sig/UNIX_SOCK.md#type-dgram_sock) | `(unix', dgram') RuneSocket.sock` |
+| type | [`dgram_sock`](../sig/UNIX_SOCK.md#type-dgram_sock) | `(unix', RuneSocket.dgram) RuneSocket.sock` |
 | type | [`sock`](../sig/UNIX_SOCK.md#type-sock) | `(unix', 'a) RuneSocket.sock` |
 | type | [`sock_addr`](../sig/UNIX_SOCK.md#type-sock_addr) | `unix' RuneSocket.sock_addr` |
-| type | [`stream_sock`](../sig/UNIX_SOCK.md#type-stream_sock) | `(unix', 'a stream') RuneSocket.sock` |
+| type | [`stream_sock`](../sig/UNIX_SOCK.md#type-stream_sock) | `(unix', 'a RuneSocket.stream) RuneSocket.sock` |
 | type | [`unix`](../sig/UNIX_SOCK.md#type-unix) | `unix'` |
 | val | [`fromAddr`](../sig/UNIX_SOCK.md#val-fromaddr) | `sock_addr -> string` |
 | val | [`toAddr`](../sig/UNIX_SOCK.md#val-toaddr) | `string -> sock_addr` |

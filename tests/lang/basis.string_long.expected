@@ -1,0 +1,14 @@
+map: 200000 A,
+translate: 220000 a;
+toString: 220000 an
+tokens: 20000
+tokens, one each: 20000
+fields: 20001
+concatWith: 220000 a-
+collate: 1
+Substring.tokens: 20000
+Substring.translate: 400000 a!
+padLeft: 200000 xt
+padRight: 200000 lx
+Time.fmt: 200003 20
+Time.fmt: Size

@@ -13,5 +13,7 @@ struct
   (* "raises Subscript if i < 0 or size s + i > |arr|" *)
   fun packString (arr : Word8Array.array, i : int, ss : substring) : unit =
     if i < 0 orelse i > Word8Array.length arr - Substring.size ss then raise Subscript
-    else Substring.app (let val k = ref i in fn c => (Word8Array.update (arr, !k, charToByte c); k := !k + 1) end) ss
+    else
+      let val (s, j, n) = Substring.base ss
+      in Word8ArraySlice.copyVec {src = Word8VectorSlice.slice (stringToBytes s, j, SOME n), dst = arr, di = i} end
 end

@@ -7,7 +7,7 @@
 | Signature | [`POSIX_ERROR`](../sig/POSIX_ERROR.md) |
 | Status | optional |
 | Members | 49 |
-| Tests | 77 checks |
+| Tests | 79 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis
@@ -106,8 +106,9 @@ What each means is on [`POSIX_ERROR`](../sig/POSIX_ERROR.md); the types are this
 > ends the writer with [`Posix.Signal.pipe`](../sig/POSIX_SIGNAL.md#val-pipe) or, when that signal is ignored
 > or caught, fails with this condition; the suite accepts both.
 
-<details><summary>Other implementations (8)</summary>
+<details><summary>Other implementations (9)</summary>
 
+- **MLton, Poly/ML** &mdash; errorName of a number without a name gives a string that syserror does not read ("If e is a syserror, we have SOME(e) = syserror(errorName e)")
 - **MLKit** &mdash; errorName again is "wouldblock" and errorName notsup is "opnotsupp" ("errorName badmsg = "badmsg""): the runtime's table from numbers to names has both names of EAGAIN = EWOULDBLOCK and ENOTSUP = EOPNOTSUPP, and its binary search finds the other one
 - **Poly/ML** &mdash; Posix.IO.close of a descriptor that is already closed raises no exception
 - **MLKit** &mdash; Posix.IO.close never raises OS.SysErr: the library calls C's close, which returns an int, by auto-conversion, which reads the result as a long, so -1 comes back as 4294967295

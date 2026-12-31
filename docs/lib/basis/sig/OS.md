@@ -14,7 +14,7 @@
 
 ```sml
 signature OS
-structure OS : OS
+structure OS :> OS
 ```
 
 | Implementation |  | Source |

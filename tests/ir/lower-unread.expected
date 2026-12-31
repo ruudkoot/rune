@@ -13,7 +13,7 @@ function f0 <toplevel> (v1, 0 captured)
     v11 = prim print v10
     v12 = ()
     return v12
-  reps v6:int v7:int v8:ptr v9:int v10:ptr v11:unit
+  reps v2:ptr v4:ptr v6:int v7:int v8:ptr v9:int v10:ptr v11:unit
 function f1 payload (v1 v2, 0 captured)
   b0:
     v3 = const 1

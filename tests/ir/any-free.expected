@@ -19,4 +19,4 @@ function f0 <toplevel> (v1, 0 captured)
     v17 = setglobal g2 v16
     v18 = ()
     return v18
-  reps v2:real v3:int v4:unit v5:ptr v9:int v12:real v13:int v14:int v15:ptr v16:unit
+  reps v2:real v3:int v4:unit v5:ptr v7:ptr v9:int v10:ptr v12:real v13:int v14:int v15:ptr v16:unit

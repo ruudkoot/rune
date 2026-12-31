@@ -12,6 +12,8 @@
 #define _XOPEN_SOURCE 700
 /* off_t of 64 bits on a 32-bit system as well: file positions, sizes */
 #define _FILE_OFFSET_BITS 64
+/* and time_t, where glibc has both (2.34, on a 32-bit system) */
+#define _TIME_BITS 64
 #include "sys.h"
 
 #include <errno.h>
@@ -263,7 +265,13 @@ void sys_mem_usage(uint64_t *resident, uint64_t *peak_resident, uint64_t *peak_v
         return;
     }
     struct rusage ru;
-    if (getrusage(RUSAGE_SELF, &ru) == 0) *peak_resident = (uint64_t)ru.ru_maxrss * 1024;
+    if (getrusage(RUSAGE_SELF, &ru) == 0) {
+#if defined(__APPLE__)
+        *peak_resident = (uint64_t)ru.ru_maxrss;          /* bytes there, kilobytes elsewhere */
+#else
+        *peak_resident = (uint64_t)ru.ru_maxrss * 1024;
+#endif
+    }
 }
 
 void sys_time_sleep(int64_t microseconds) {
@@ -287,9 +295,19 @@ static void to_tm(const int32_t parts[9], struct tm *tm) {
     tm->tm_isdst = parts[8];
 }
 
+/* seconds as the system's time, which has 32 bits where the C library has no
+   other: 0, or -1 (EOVERFLOW) where it cannot say them */
+static int as_time(int64_t seconds, time_t *t) {
+    *t = (time_t)seconds;
+    if ((int64_t)*t == seconds) return 0;
+    errno = EOVERFLOW;
+    return -1;
+}
+
 int sys_date_parts(int64_t seconds, int local, int32_t parts[9]) {
-    time_t t = (time_t)seconds;
+    time_t t;
     struct tm tm;
+    if (as_time(seconds, &t) != 0) return -1;
     if ((local ? localtime_r(&t, &tm) : gmtime_r(&t, &tm)) == NULL) return -1;
     from_tm(&tm, parts);
     return 0;
@@ -311,8 +329,9 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
     time_t t;
     if (local) {
         to_tm(parts, &tm);
+        tm.tm_wday = -1;       /* mktime sets it, but where it fails */
         t = mktime(&tm);       /* which knows the time zone and its daylight saving */
-        if (t == (time_t)-1) return -1;
+        if (t == (time_t)-1 && tm.tm_wday == -1) return INT64_MIN;
     } else {
         /* timegm is not in POSIX.1-2008, and mktime cannot be made to work
            without a time zone, so the calendar arithmetic is done here. The
@@ -324,23 +343,21 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
         int64_t days = days_from_civil(year, month + 1, parts[3]);
         int64_t seconds = days * 86400 + (int64_t)parts[2] * 3600 + (int64_t)parts[1] * 60 + parts[0];
         t = (time_t)seconds;
-        if ((int64_t)t != seconds) return -1;
+        if ((int64_t)t != seconds) return INT64_MIN;
     }
-    if (gmtime_r(&t, &tm) == NULL) return -1;
-    if (local && localtime_r(&t, &tm) == NULL) return -1;
+    if (gmtime_r(&t, &tm) == NULL) return INT64_MIN;
+    if (local && localtime_r(&t, &tm) == NULL) return INT64_MIN;
     from_tm(&tm, parts);
     return (int64_t)t;
 }
 
 int sys_date_offset(int64_t seconds, int32_t *offset) {
-    time_t t = (time_t)seconds;
-    struct tm local, utc;
-    if (localtime_r(&t, &local) == NULL || gmtime_r(&t, &utc) == NULL) return -1;
-    local.tm_isdst = 0;
-    utc.tm_isdst = 0;
-    time_t a = mktime(&local), b = mktime(&utc);
-    if (a == (time_t)-1 || b == (time_t)-1) return -1;
-    *offset = (int32_t)(a - b);
+    time_t t;
+    struct tm local;
+    if (as_time(seconds, &t) != 0 || localtime_r(&t, &local) == NULL) return -1;
+    /* what the clock shows, read as UTC, less the time itself */
+    *offset = (int32_t)(days_from_civil((int64_t)local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) * 86400
+                        + local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec - seconds);
     return 0;
 }
 
@@ -422,6 +439,7 @@ void sys_unsetenv(const char *name) { unsetenv(name); }
 
 /* ---------------------------------------------------------------- files */
 int sys_mkdir(const char *path) { return mkdir(path, 0777); }
+int sys_mkdir_mode(const char *path, int mode) { return mkdir(path, (mode_t)mode); }
 int sys_rmdir(const char *path) { return rmdir(path); }
 int sys_chdir(const char *path) { return chdir(path); }
 
@@ -483,22 +501,21 @@ int64_t sys_file_size(const char *path) {
 
 int64_t sys_mod_time(const char *path) {
     struct stat st;
-    if (stat(path, &st) != 0) return -1;
+    if (stat(path, &st) != 0) return INT64_MIN;
     return (int64_t)st.st_mtime;
 }
 
 int sys_set_time(const char *path, int64_t seconds, int now) {
     if (now) return utime(path, NULL);
     struct utimbuf times;
-    times.actime = (time_t)seconds;
-    times.modtime = (time_t)seconds;
+    if (as_time(seconds, &times.actime) != 0) return -1;
+    times.modtime = times.actime;
     return utime(path, &times);
 }
 
 int sys_utime(const char *path, int64_t access, int64_t modification) {
     struct utimbuf times;
-    times.actime = (time_t)access;
-    times.modtime = (time_t)modification;
+    if (as_time(access, &times.actime) != 0 || as_time(modification, &times.modtime) != 0) return -1;
     return utime(path, &times);
 }
 
@@ -673,6 +690,15 @@ static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *i
     return r;
 }
 
+/* what has come of what was asked of q. One that is over or has failed is ready
+   for reading and for writing, neither of which waits, whatever else is said
+   of it */
+static int poll_says(const struct pollfd *q) {
+    int r = q->revents;
+    if (r & (POLLHUP | POLLERR)) r |= POLLIN | POLLOUT;
+    r &= q->events;
+    return ((r & POLLIN) ? 1 : 0) | ((r & POLLOUT) ? 2 : 0) | ((r & POLLPRI) ? 4 : 0);
+}
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
@@ -698,19 +724,27 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
             left = left <= 0 ? 0 : (left + 999) / 1000;
             timeout = left > 1000000000 ? 1000000000 : (int)left;
         }
+#if defined(__linux__)
+        if (interrupt && timeout != 0) ready = poll_on(items, (nfds_t)n, timeout, interrupt);
+        else
+#endif
         ready = poll(items, (nfds_t)n, timeout);
-        if (ready > 0) break;
+        if (ready > 0) {
+            ready = 0;
+            for (int i = 0; i < n; i++) {
+                if (poll_says(&items[i]) || (items[i].revents & POLLNVAL)) ready++;
+                else if (items[i].revents) items[i].fd = -1;   /* over, and asked for neither: the others are waited for */
+            }
+            if (ready > 0) break;
+            continue;
+        }
         if (ready == 0) {
             if (deadline < 0 || sys_clock_ns() / 1000 >= deadline) break;
             continue;
         }
         if (errno != EINTR || interrupted(interrupt)) break;
     }
-    if (ready >= 0)
-        for (int i = 0; i < n; i++)
-            events[i] = ((items[i].revents & (POLLIN | POLLHUP)) ? 1 : 0) |
-                        ((items[i].revents & POLLOUT) ? 2 : 0) |
-                        ((items[i].revents & POLLPRI) ? 4 : 0);
+    if (ready >= 0) for (int i = 0; i < n; i++) events[i] = items[i].fd < 0 ? SYS_POLL_OVER : poll_says(&items[i]);
     free(items);
     return ready;
 }
@@ -920,19 +954,27 @@ int sys_exec(const char *path, char *const argv[], char *const envp[], int searc
     return -1;
 }
 
-/* fork, then in the child the descriptors dup2'ed onto 0, 1 and 2 (and
-   closed where they were others), then exec, and 126 if that fails, as a
-   shell has it. */
+/* In the child of a fork: fds are its descriptors 0, 1 and 2, which the
+   program it becomes keeps, and are closed where they were others; -1 leaves
+   one as it is. One of 0 to 2 that is to be another of them is moved out of
+   the way first: {0, 2, 1} exchanges two. */
+static void child_takes(const int fds[3]) {
+    int from[3];
+    for (int i = 0; i < 3; i++) {
+        from[i] = fds[i];
+        if (fds[i] >= 0 && fds[i] < 3 && fds[i] != i && (from[i] = fcntl(fds[i], F_DUPFD_CLOEXEC, 3)) < 0) _exit(126);
+    }
+    for (int i = 0; i < 3; i++)
+        if (from[i] == i) (void)fcntl(i, F_SETFD, 0);
+        else if (from[i] >= 0 && dup2(from[i], i) < 0) _exit(126);
+    for (int i = 0; i < 3; i++) if (fds[i] > 2) close(fds[i]);
+}
+/* fork, then the descriptors of the child (child_takes), then exec, and 126
+   if that fails, as a shell has it. */
 int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int search, const int fds[3]) {
     pid_t pid = fork();
     if (pid != 0) return pid < 0 ? -1 : (int64_t)pid;
-    for (int i = 0; i < 3; i++)
-        if (fds[i] >= 0 && fds[i] != i && dup2(fds[i], i) < 0) _exit(126);
-    for (int i = 0; i < 3; i++) {
-        int later = 0;
-        for (int j = i + 1; j < 3; j++) later |= fds[j] == fds[i];
-        if (fds[i] > 2 && !later) close(fds[i]);
-    }
+    child_takes(fds);
     sys_exec(path, argv, envp, search);
     _exit(126);
 }
@@ -996,13 +1038,7 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
     limit(RLIMIT_FSIZE, limits[2]);
     limit(RLIMIT_CORE, limits[3]);
     if (dir && chdir(dir) != 0) _exit(126);
-    for (int i = 0; i < 3; i++)
-        if (fds[i] >= 0 && fds[i] != i && dup2(fds[i], i) < 0) _exit(126);
-    for (int i = 0; i < 3; i++) {
-        int later = 0;
-        for (int j = i + 1; j < 3; j++) later |= fds[j] == fds[i];
-        if (fds[i] > 2 && !later) close(fds[i]);
-    }
+    child_takes(fds);
     sys_exec(path, argv, envp, search);
     _exit(126);
 }
@@ -1048,9 +1084,9 @@ int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], 
         sigset_t empty;
         sigemptyset(&empty); sigprocmask(SIG_SETMASK, &empty, NULL);
         for (int sig = 1; sig < 65; sig++) signal(sig, SIG_DFL);
-        for (int fd = 0; fd < 3; fd++) if (dup2(slave, fd) < 0) _exit(126);
-        if (slave > 2) close(slave);
-        close(master);
+        /* (either may be one of 0 to 2 where this process has that closed) */
+        child_takes((const int[3]){ slave, slave, slave });
+        if (master > 2) close(master);
         sys_exec(path, argv, envp, 0);
         _exit(126);
     }
@@ -1318,10 +1354,12 @@ int sys_setuid(int64_t uid) { return setuid((uid_t)uid); }
 int sys_setgid(int64_t gid) { return setgid((gid_t)gid); }
 
 int sys_getgroups(int64_t *out, int n) {
-    gid_t buffer[256];
-    int k = getgroups(n > 256 ? 256 : n, buffer);
-    if (k < 0) return -1;
+    if (n <= 0) return getgroups(0, NULL);
+    gid_t *buffer = malloc((size_t)n * sizeof *buffer);
+    if (!buffer) { errno = ENOMEM; return -1; }
+    int k = getgroups(n, buffer);
     for (int i = 0; i < k; i++) out[i] = (int64_t)buffer[i];
+    free(buffer);
     return k;
 }
 
@@ -1432,13 +1470,14 @@ int sys_pipe_kept(int out[2], int kept) { (void)kept; return pipe(out); }
    file when it is still 0 afterwards. Where the interrupt is caught, a
    terminal's read waits in poll first, which a signal ends whatever
    SA_RESTART says, so that the user's interrupt ends the wait, EINTR, and
-   the VM raises it there (the REPL's prompt; docs/runtime.md, Interrupts) */
+   the VM raises it there (the REPL's prompt; docs/runtime.md, Interrupts). A
+   descriptor whose reads do not wait is not waited for either */
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
     ssize_t k;
     if (interrupt && isatty(fd)) {
-        struct pollfd q;
-        q.fd = fd; q.events = POLLIN; q.revents = 0;
-        while (poll(&q, 1, -1) < 0 && errno == EINTR)
+        int flags = fcntl(fd, F_GETFL);
+        struct pollfd q = {fd, POLLIN, 0};
+        while (!(flags >= 0 && (flags & O_NONBLOCK)) && poll_on(&q, 1, -1, interrupt) < 0 && errno == EINTR)
             if (interrupted(interrupt)) return -1;
     }
     do { errno = 0; k = read(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
@@ -2586,6 +2625,8 @@ int posix_message_out(PosixMessage *x, int h, const char *meta, int mn) {
                 c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
+            } else if (src.ss_family != AF_INET) {
+                return -EINVAL;
             } else {
 #if defined(__linux__)
                 struct in_pktinfo pi;
@@ -2694,7 +2735,7 @@ int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens,
         int64_t got = sys_net_recvfrom(h, buf + offs[i], lens[i], flags | (i > 0 ? NET_MSG_DONTWAIT : 0), addr, sizeof addr, &alen);
         if (got < 0) return i > 0 ? i : (int)got;
         if (net_addr_in(addr, alen, &ss, &sl) != 0) sl = 0;
-        if (!net_batch_record(&o, got, 0, (struct sockaddr *)&ss, sl)) return i + 1;
+        if (!net_batch_record(&o, got, 0, (struct sockaddr *)&ss, sl)) return i > 0 ? i : -EINVAL;
     }
     return i;
 #endif
@@ -3097,7 +3138,10 @@ static int net_ms_left(int64_t deadline) {
     left = (left + 999) / 1000;
     return left > 1000000000 ? 1000000000 : (int)left;
 }
-static int64_t net_deadline(int64_t microseconds) { return microseconds < 0 ? -1 : net_now_us() + microseconds; }
+static int64_t net_deadline(int64_t microseconds) {
+    int64_t now = net_now_us();
+    return microseconds < 0 ? -1 : microseconds > INT64_MAX - now ? INT64_MAX : now + microseconds;
+}
 static int net_time_up(int64_t deadline) { return deadline >= 0 && net_now_us() >= deadline; }
 static short net_poll_events(int events) {
     return (short)(((events & NET_EV_READ) ? POLLIN : 0) | ((events & NET_EV_WRITE) ? POLLOUT : 0) |
@@ -3643,7 +3687,7 @@ int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_
 void sys_code_twice_free(void *code, void *write, size_t size) { (void)code; (void)write; (void)size; }
 #endif
 int sys_code_marker(const char *path) {
-    int fd = open(path, O_RDONLY);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     void *p = mmap(NULL, sys_code_page(), PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
     int e = errno;
@@ -3718,7 +3762,7 @@ int64_t sys_event_new(void) { errno = ENOSYS; return -1; }
 int sys_event_set(int64_t handle) { (void)handle; errno = ENOSYS; return -1; }
 
 int sys_random(void *out, size_t n) {
-    int fd = open("/dev/urandom", O_RDONLY);
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     size_t got = 0;
     while (got < n) {
@@ -3732,10 +3776,12 @@ int sys_random(void *out, size_t n) {
 }
 
 /* ---------------------------------------------------------- the terminal
-   of a line editor (sys.h). What the terminal was is kept from the first
-   sys_term_enter; term_fd is the terminal while it is raw, -1 otherwise. Put
-   back from a signal handler too, by tcsetattr and write alone, which are
-   async-signal-safe. A process has one, so the calls take term_lock, and
+   of a line editor (sys.h). What the terminal was is kept from the
+   sys_term_enter that found it as it was; terminal.fd is the terminal from
+   just before it is raw until it is put back, -1 otherwise. Put back from a
+   signal handler too, by tcsetattr and write alone, which are
+   async-signal-safe, and there without a wait: what a stopped terminal holds
+   does not keep the signal from ending the process. A process has one, so the calls take term_lock, and
    what the handlers read, the Terminal, is signal_lock's; the count of
    resizes and the pipe that tells of them are atomic. */
 typedef struct {
@@ -3745,7 +3791,7 @@ typedef struct {
     char undo[TERM_UNDO];
 } Terminal;
 static Terminal terminal = { .fd = -1, .out = -1 };
-static int term_saved;
+static int term_exits;             /* it is put back at the exit */
 static int term_resize_count;
 static int term_resize_counting;
 static int term_handlers;
@@ -3874,7 +3920,7 @@ static void term_catch(int sig) {
 static void on_term_signal(int sig) {
     int saved = errno;
     Terminal t = term_take();
-    term_put_back(&t, TERM_WAITS);
+    term_put_back(&t, TERM_AT_ONCE);
     signal(sig, SIG_DFL);
     /* the signal is blocked while its handler runs; let it in at once */
     sigset_t set;
@@ -3884,7 +3930,7 @@ static void on_term_signal(int sig) {
     raise(sig);
     /* only a stop comes back here, when the process is continued */
     term_catch(sig);
-    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSADRAIN) == 0) {
+    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSANOW) == 0) {
         term_give(&t);
         term_resized();
     }
@@ -3935,12 +3981,13 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int 
     if (n < 0 || (size_t)n > sizeof terminal.undo) { errno = EINVAL; return -1; }
     pthread_mutex_lock(&term_lock);
     Terminal t = term_take();   /* not put back by a signal while it changes */
-    if (!term_saved) {
+    int was = t.fd;
+    if (was != in) {
+        term_put_back(&t, drained ? TERM_AT_ONCE : TERM_WAITS);   /* (another terminal) */
+        t.fd = -1;
         if (tcgetattr(in, &t.before) != 0) { int e = errno; pthread_mutex_unlock(&term_lock); errno = e; return -1; }
-        term_give(&t);
-        term_saved = 1;
-        atexit(term_restore);
     }
+    if (!term_exits) { term_exits = 1; atexit(term_restore); }
     if (!term_handlers) {
         /* only where the signal would end or stop the process as it is */
         for (size_t i = 0; i < sizeof term_ending / sizeof term_ending[0]; i++) {
@@ -3955,9 +4002,12 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int 
     t.undo_n = (size_t)n;
     t.out = out;
     t.quiet = quiet;
+    /* a signal finds what to put back from before there is anything to */
+    t.fd = in;
+    term_give(&t);
     int r = term_raw(in, t.before, quiet, drained ? TCSANOW : TCSADRAIN);
     int e = errno;
-    if (r == 0) { t.fd = in; term_give(&t); }
+    if (r != 0 && was != in) term_take();
     pthread_mutex_unlock(&term_lock);
     errno = e;
     return r == 0 ? 0 : -1;
@@ -4176,6 +4226,9 @@ static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
 int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable) {
     if (fd < 0 || offset < 0 || length <= 0) { errno = EINVAL; return -1; }
     if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
+    struct stat s;
+    if (fstat(fd, &s) != 0) return -1;
+    if (S_ISREG(s.st_mode) && offset + length > (int64_t)s.st_size) { errno = EINVAL; return -1; }
     long pg = sysconf(_SC_PAGESIZE);
     size_t page_size = pg > 0 ? (size_t)pg : 4096;
     int64_t delta = offset % (int64_t)page_size;

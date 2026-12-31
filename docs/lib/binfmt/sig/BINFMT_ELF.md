@@ -1822,7 +1822,7 @@ and [`elfHash`](#val-elfhash) of its name.
 val encodeNote : note -> Word8Vector.vector
 ```
 
-`encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record.
+`encodeNote {name, noteType, desc}` encodes one 4-byte-aligned ELF note record, in little-endian order.
 
 ### <a name="val-setbuildid"></a>`setBuildId`
 

@@ -7,7 +7,7 @@
 | Signature | [`REAL`](../sig/REAL.md) |
 | Status | optional |
 | Members | 64 |
-| Tests | 152 checks |
+| Tests | 156 checks |
 | Source | [lib/basis/real32.sml](../../../../lib/basis/real32.sml) |
 
 ## Synopsis
@@ -97,9 +97,11 @@ What each means is on [`REAL`](../sig/REAL.md); the types are this structure's o
 | val | [`~`](../sig/REAL.md#val-op-tilde) | `Real32.real -> Real32.real` |
 | structure | [`Math`](../str/Real32.Math.md) | [`MATH`](../sig/MATH.md) |
 
-<details><summary>Other implementations (7)</summary>
+<details><summary>Other implementations (9)</summary>
 
+- **MLton** &mdash; fromDecimal raises Overflow for the smallest int as the exponent
 - **Poly/ML 5.9.2** &mdash; fromLargeInt rounds to binary64 and then to binary32: 2^60 + 2^36 + 1 becomes 2^60, not 2^60 + 2^37
+- **Poly/ML** &mdash; a negative number beyond the largest real is rounded as its absolute value is, so towards the wrong infinity in the modes TO\_POSINF and TO\_NEGINF
 - **Poly/ML 5.9.2** &mdash; fromString "3.4028236e38", beyond maxFinite by more than half a spacing, is 2^127 instead of an infinity
 - **Poly/ML 5.9.2** &mdash; fromString rounds a number just above half of minPos to zero
 - **Poly/ML 5.9.2** &mdash; another reading of the specification: fromString rounds to nearest in every rounding mode; the test takes MLton's reading, that a numeral is rounded in the current mode

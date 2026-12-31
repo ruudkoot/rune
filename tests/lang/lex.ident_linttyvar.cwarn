@@ -1,0 +1,1 @@
+tests/lang/lex.ident_linttyvar.sml:3:6: warning: the name αа mixes scripts, which UTS #39's moderately restrictive profile refuses

@@ -1362,7 +1362,7 @@
      "kind": "val",
      "name": "toTime",
      "spec": "val toTime : date -> Time.time",
-     "doc": "`toTime d` is the moment that `d` names.\n\n> **Reading** `Date.toTime/read-in-its-own-zone`. A date is \"interpreted in\nits own time zone\": one at offset `t` west of UTC is the UTC reading of\nits fields plus `t`. A local date is converted by the C library.\n\n**Raises** `Date` if the moment does not fit in a `Time.time`.\n\n**Example** `Time.toSeconds (toTime (date {year = 1970, month = Jan, day = 2, hour = 0, minute = 0, second = 0, offset = SOME Time.zeroTime})) = 86400`\n\n",
+     "doc": "`toTime d` is the moment that `d` names.\n\n> **Reading** `Date.toTime/read-in-its-own-zone`. A date is \"interpreted in\nits own time zone\": one at offset `t` west of UTC is the UTC reading of\nits fields plus `t`. A local date is converted by the C library.\n\n> **Reading** `Date.toTime/fields-out-of-range`. A date that `scan` gave may\nhave fields no calendar has, as the thirtieth of February. `toTime` is\n\"the analogue of the ISO C function mktime\", which carries what is over\ninto the field above, so that this date is the moment of the first or the\nsecond of March; the specification has `toTime` raise `Date` for a moment\nthat is no `Time.time` and for nothing else, while `fmt` and `toString`\nrefuse an invalid date.\n\n**Raises** `Date` if the moment does not fit in a `Time.time`.\n\n**Example** `Time.toSeconds (toTime (date {year = 1970, month = Jan, day = 2, hour = 0, minute = 0, second = 0, offset = SOME Time.zeroTime})) = 86400`\n\n",
      "page": "sig/DATE.md#val-totime"
     },
     {
@@ -1390,7 +1390,7 @@
      "kind": "val",
      "name": "scan",
      "spec": "val scan : (char, 'a) StringCvt.reader -> (date, 'a) StringCvt.reader",
-     "doc": "`scan getc src` reads a date in the layout of `toString`, after leading whitespace.\n\n> **Reading** `Date.scan/does-not-validate`. It reads exactly that layout and\nchecks nothing beyond it: the weekday is taken as written rather than\nworked out, and the date it gives is a local one (`offset` and `isDst`\nboth `NONE`). So `scan` can give a date that `fmt` and `toString` then\nrefuse.\n\n**Example** `Option.map (toString o #1) (scan Substring.getc (Substring.full \" Wed Mar 08 19:06:45 1995\")) = SOME \"Wed Mar 08 19:06:45 1995\"`\n\n",
+     "doc": "`scan getc src` reads a date in the layout of `toString`, after leading whitespace.\n\n> **Reading** `Date.scan/does-not-validate`. It reads exactly that layout and\nchecks nothing beyond it: the weekday is taken as written rather than\nworked out, and the date it gives is a local one (`offset` and `isDst`\nboth `NONE`). So `scan` can give a date that `fmt` and `toString` then\nrefuse.\n\n> **Reading** `Date.scan/precisely-the-layout`. \"The format of the string must\nbe precisely as produced by `toString`\": 24 characters, the names with\ntheir capital, one space between two fields, two digits for each number\nand four for the year. Only the whitespace before them may be any.\n\n**Example** `Option.map (toString o #1) (scan Substring.getc (Substring.full \" Wed Mar 08 19:06:45 1995\")) = SOME \"Wed Mar 08 19:06:45 1995\"`\n\n",
      "page": "sig/DATE.md#val-scan"
     },
     {
@@ -1465,7 +1465,7 @@
      "kind": "val",
      "name": "reload",
      "spec": "val reload : string -> unit",
-     "doc": "`reload file` loads the unit in `file` again, for every `_dynamic` declaration that loaded it.\n\nIt runs the unit's top level, and each declaration's structure is then\nthe new module's, so a call through it reaches the new code, and a\nfunction taken from it before is the old one. Where the new module\nimplements another signature, nothing changes.\n\nA module whose signature has an abstract type is not loaded again: a\nvalue of the type that the program holds could be of another\nrepresentation in the new module.\n\n**Raises** `Mismatch` if no declaration loaded `file`, one did through a\nsignature with an abstract type, or the new module implements another\nsignature; `IO.Io` and `Fail` as `load`.\n\n",
+     "doc": "`reload file` loads the unit in `file` again, for every `_dynamic` declaration that loaded it.\n\nIt runs the unit's top level, and each declaration's structure is then\nthe new module's, so a call through it reaches the new code, and a\nfunction taken from it before is the old one. Where the new module\nimplements another signature than one of them wants, none changes.\n\nA module whose signature has an abstract type is not loaded again: a\nvalue of the type that the program holds could be of another\nrepresentation in the new module.\n\n**Raises** `Mismatch` if no declaration loaded `file`, one did through a\nsignature with an abstract type, or the new module implements another\nsignature; `IO.Io` and `Fail` as `load`.\n\n",
      "page": "sig/DYNAMIC.md#val-reload"
     }
    ]
@@ -1852,7 +1852,7 @@
    ]
   },
   "IMPERATIVE_IO": {
-   "doc": "Streams that remember where they are: a cell holding a functional stream,\nwhich every operation replaces by what it left.\n\nThis is the layer a program normally uses. `input f` gives elements, not\nelements and a stream, because `f` itself has moved on. `TEXT_IO` and\n`BIN_IO` are this signature with the element type fixed and the ways of\nopening a file added.\n\n`StreamIO` is the functional stream underneath, and the stream in the cell\ncan be taken out and put back: `getInstream` gives the position the\nimperative stream is at, and `setInstream` moves it. That is how a program\nbacktracks over an imperative stream -- keep what `getInstream` gave, read\non, and put it back to read the same elements again.\n\nThe end of a stream is not a state: an imperative stream sits at a place\nin the chain of its functional stream, and a file that grows delivers what\nit gained, as `STREAM_IO` describes.\n\n**See also** `STREAM_IO`, `TEXT_IO`, `BIN_IO`, `PRIM_IO`\n\n> **Erratum** `IMPERATIVE_IO/getOutStream`. The specification's code for\n`output` and `flushOut` calls `getOutStream`; the member is\n`getOutstream`. Taken as written, that code would also flush the stream\nbefore every `output`, since `getOutstream` flushes: it shows what the\noperations do to the stream underneath, not how often they flush.\n\n> **Implementation** `IMPERATIVE_IO/functor-is-sealed`. The functor\n`ImperativeIO` is ascribed this signature, so what it gives a program is\nwhat the signature names. The library's own `RuneImperativeIOFn`, which it\nis built on, is not: `TextIO`, `BinIO` and `WideTextIO` take the streams\napart, and the constructors are not in this signature.\n\n",
+   "doc": "Streams that remember where they are: a cell holding a functional stream,\nwhich every operation replaces by what it left.\n\nThis is the layer a program normally uses. `input f` gives elements, not\nelements and a stream, because `f` itself has moved on. `TEXT_IO` and\n`BIN_IO` are this signature with the element type fixed and the ways of\nopening a file added.\n\n`StreamIO` is the functional stream underneath, and the stream in the cell\ncan be taken out and put back: `getInstream` gives the position the\nimperative stream is at, and `setInstream` moves it. That is how a program\nbacktracks over an imperative stream -- keep what `getInstream` gave, read\non, and put it back to read the same elements again.\n\nThe end of a stream is not a state: an imperative stream sits at a place\nin the chain of its functional stream, and a file that grows delivers what\nit gained, as `STREAM_IO` describes.\n\n**See also** `STREAM_IO`, `TEXT_IO`, `BIN_IO`, `PRIM_IO`\n\n> **Erratum** `IMPERATIVE_IO/getOutStream`. The specification's code for\n`output` and `flushOut` calls `getOutStream`; the member is\n`getOutstream`. Taken as written, that code would also flush the stream\nbefore every `output`, since `getOutstream` flushes: it shows what the\noperations do to the stream underneath, not how often they flush.\n\n> **Implementation** `IMPERATIVE_IO/functor-is-sealed`. The functor\n`ImperativeIO` is ascribed this signature, so what it gives a program is\nwhat the signature names. The library's own `RuneImperativeIOFn`, which it\nis built on, is not: `TextIO`, `BinIO` and `WideTextIO` use the cell of a\nstream, which is not in this signature.\n\n",
    "page": "sig/IMPERATIVE_IO.md",
    "members": [
     {
@@ -1880,7 +1880,7 @@
      "kind": "type",
      "name": "instream",
      "spec": "type instream",
-     "doc": "The type of the input streams.\n\n> **Deviation** `IMPERATIVE_IO.instream/admits-equality`. The specification\nleaves the type abstract, and a program should not rely on more. In Rune\nit is a datatype holding a `ref`, so `=` may be written between two\ninstreams and is true exactly when they are the same stream; the same\nholds for `outstream`.\n\n",
+     "doc": "The type of the input streams.\n\n",
      "page": "sig/IMPERATIVE_IO.md#type-instream"
     },
     {
@@ -5283,7 +5283,7 @@
      "kind": "val",
      "name": "modTime",
      "spec": "val modTime : string -> Time.time",
-     "doc": "`modTime p` is when what `p` names was last changed.\n\n**Raises** `OS.SysErr` if `p` names nothing.\n\n> **Implementation** `OS.FileSys.modTime/whole-seconds`. The VM passes on\nthe whole seconds of the time that the file system keeps, so the time\nhas no fraction.\n\n",
+     "doc": "`modTime p` is when what `p` names was last changed.\n\n**Raises** `OS.SysErr` if `p` names nothing.\n\n> **Implementation** `OS.FileSys.modTime/whole-seconds`. The VM passes on\nthe whole seconds of the time that the file system keeps, so the time\nhas no fraction.\n\n> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before\n1970 is less than `Time.zeroTime`.\n\n",
      "page": "sig/OS_FILE_SYS.md#val-modtime"
     },
     {
@@ -5520,7 +5520,7 @@
      "kind": "val",
      "name": "poll",
      "spec": "val poll : poll_desc list * Time.time option -> poll_info list",
-     "doc": "`poll (pds, timeout)` waits until an event that one of `pds` asks about\nhas come, and says which have.\n\nThe result has a `poll_info` for each descriptor with an event, in the\norder of `pds`; the others are left out, so the result is empty when the\ntime runs out first. `timeout` is how long to wait at most: `NONE` waits\nfor as long as it takes, and `SOME Time.zeroTime` does not wait at all.\n\n**Raises** `OS.SysErr` if the operating system refuses the request.\n\n> **Reading** `OS.IO.poll/closed-SysErr`. The specification gives \"one of the\nfile descriptors refers to a closed file\" as an example of what raises\n`OS.SysErr`. The operating system itself reports such a descriptor as\nready, so every descriptor is looked at before the wait, and a closed one\nraises `OS.SysErr`.\n\n**Example** `null (poll ([], SOME Time.zeroTime)) = true`\n\n",
+     "doc": "`poll (pds, timeout)` waits until an event that one of `pds` asks about\nhas come, and says which have.\n\nThe result has a `poll_info` for each descriptor with an event, in the\norder of `pds`; the others are left out, so the result is empty when the\ntime runs out first. `timeout` is how long to wait at most: `NONE` waits\nfor as long as it takes, and `SOME Time.zeroTime` does not wait at all.\n\n**Raises** `OS.SysErr` if the operating system refuses the request.\n\n> **Reading** `OS.IO.poll/closed-SysErr`. The specification gives \"one of the\nfile descriptors refers to a closed file\" as an example of what raises\n`OS.SysErr`. The operating system itself reports such a descriptor as\nready, so every descriptor is looked at before the wait, and a closed one\nraises `OS.SysErr`.\n\n> **Reading** `OS.IO.poll/negative-SysErr`. The specification says nothing of a\n`timeout` below zero: it raises `OS.SysErr`, as it does for\n`Socket.select`.\n\n> **Reading** `OS.IO.poll/at-the-end`. A descriptor at its end, or that has\nfailed -- the other end of its pipe is closed -- is ready for the input\nand the output that are asked of it, since neither waits: a read finds the\nend, and a write raises. Where neither is asked, the end is no event.\n\n**Example** `null (poll ([], SOME Time.zeroTime)) = true`\n\n",
      "page": "sig/OS_IO.md#val-poll"
     },
     {
@@ -5701,7 +5701,7 @@
      "kind": "val",
      "name": "mkRelative",
      "spec": "val mkRelative : {path : string, relativeTo : string} -> string",
-     "doc": "`mkRelative {path, relativeTo}` is `path` written as a path from `relativeTo`.\n\n**Raises** `Path` if `relativeTo` is not absolute -- also when `path` is\nalready relative.\n\n> **Reading** `OS.Path.mkRelative/what-is-kept`. `relativeTo` is\ncanonicalised first, while the arcs of `path` are kept as written, a\ntrailing empty arc included: `\"/a/b/\"` relative to `\"/a/c\"` is\n`\"../b/\"`. A root alone has no arcs to keep.\n\n**Example** `mkRelative {path = \"/a/b/c\", relativeTo = \"/a/d\"} = \"../b/c\"`\n\n**Law** `mkAbsolute {path = mkRelative {path = p, relativeTo = q}, relativeTo = q} = p` for `isCanonical p andalso isAbsolute p andalso isCanonical q andalso isAbsolute q`, and it is run for `p` from\n`BasisDataArb.canonicalAbsolutePath` and `q` from\n`BasisDataArb.canonicalAbsolutePath`; a path that is not canonical comes\nback canonical\n\n",
+     "doc": "`mkRelative {path, relativeTo}` is `path` written as a path from `relativeTo`.\n\n**Raises** `Path` if `relativeTo` is not absolute -- also when `path` is\nalready relative.\n\n> **Reading** `OS.Path.mkRelative/what-is-kept`. `relativeTo` is\ncanonicalised first, while the arcs of `path` are kept as written, a\ntrailing empty arc included: `\"/a/b/\"` relative to `\"/a/c\"` is\n`\"../b/\"`. A root alone has no arcs to keep. Where the first arc kept is\nan empty one, `\".\"` goes before it, for a path that begins with an empty\narc is not relative: `\"//a\"` relative to `\"/\"` is `\".//a\"`.\n\n**Example** `mkRelative {path = \"/a/b/c\", relativeTo = \"/a/d\"} = \"../b/c\"`\n\n**Law** `mkAbsolute {path = mkRelative {path = p, relativeTo = q}, relativeTo = q} = p` for `isCanonical p andalso isAbsolute p andalso isCanonical q andalso isAbsolute q`, and it is run for `p` from\n`BasisDataArb.canonicalAbsolutePath` and `q` from\n`BasisDataArb.canonicalAbsolutePath`; a path that is not canonical comes\nback canonical\n\n",
      "page": "sig/OS_PATH.md#val-mkrelative"
     },
     {
@@ -5791,7 +5791,7 @@
      "kind": "val",
      "name": "atExit",
      "spec": "val atExit : (unit -> unit) -> unit",
-     "doc": "`atExit f` asks for `f` to be run when the program ends.\n\n> **Implementation** `OS.Process.atExit/how-actions-run`. The actions run in\nthe reverse of the order they were given in, at a normal end and at\n`exit` but not at `terminate` and not after an uncaught exception. The\nexception of an action that raises is dropped and the others run, and\nan action that calls `atExit` registers nothing. Of a program with\nseveral fibers (`Fiber`) the one that calls `exit` runs them, or the\nfirst where that comes to its end, once: another that calls `exit`\nwhile they run waits for the end.\n\n",
+     "doc": "`atExit f` asks for `f` to be run when the program ends.\n\n> **Implementation** `OS.Process.atExit/how-actions-run`. The actions run in\nthe reverse of the order they were given in, at a normal end and at\n`exit` but not at `terminate` and not after an uncaught exception. The\nexception of an action that raises is dropped and the others run, and\nan action that calls `atExit` registers nothing. One that calls `exit`\nhas the actions after it run first, and the program ends with the status\nthat it gives. Of a program with\nseveral fibers (`Fiber`) the one that calls `exit` runs them, or the\nfirst where that comes to its end, once: another that calls `exit`\nwhile they run waits for the end.\n\n",
      "page": "sig/OS_PROCESS.md#val-atexit"
     },
     {
@@ -5819,7 +5819,7 @@
      "kind": "val",
      "name": "sleep",
      "spec": "val sleep : Time.time -> unit",
-     "doc": "`sleep t` waits for the time `t`, and returns at once when `t` is not positive.\n\nNothing is raised, whatever `t` is. It is the fiber that waits\n(`Fiber`), and the others of the program run meanwhile.\n\n**Example** `(sleep (Time.fromReal ~1.0); \"returned\") = \"returned\"`\n\n",
+     "doc": "`sleep t` waits for the time `t`, and returns at once when `t` is not positive.\n\nNothing is raised, whatever `t` is, but where the program catches the\nuser's interrupt (`Runtime.catchInterrupt`): that ends the wait and is\nraised there. It is the fiber that waits (`Fiber`), and the others of\nthe program run meanwhile.\n\n**Example** `(sleep (Time.fromReal ~1.0); \"returned\") = \"returned\"`\n\n",
      "page": "sig/OS_PROCESS.md#val-sleep"
     }
    ]
@@ -7464,7 +7464,7 @@
      "kind": "val",
      "name": "alarm",
      "spec": "val alarm : Time.time -> Time.time",
-     "doc": "`alarm t` asks for `Posix.Signal.alrm` in `t`, and is the time left of the alarm that was set before.\n\nIn a program that catches the user's interrupt\n(`Runtime.catchInterrupt`) and has spawned a fiber (`Fiber`) the alarm\nis no signal: it raises `SML90.Interrupt` in the fiber that asked for\nit, whether that runs then or waits.\n\n> **Reading** `Posix.Process.alarm/zero-cancels`. A time of zero asks for no\nalarm, as POSIX has it, so it cancels the outstanding one and still\nreports the time that was left of it.\n\n**Example** `alarm Time.zeroTime = Time.zeroTime` when no alarm was set\n\n",
+     "doc": "`alarm t` asks for `Posix.Signal.alrm` in `t`, and is the time left of the alarm that was set before.\n\nIn a program that catches the user's interrupt\n(`Runtime.catchInterrupt`) and has spawned a fiber (`Fiber`) the alarm\nis no signal: it raises `SML90.Interrupt` in the fiber that asked for\nit, whether that runs then or waits.\n\n> **Reading** `Posix.Process.alarm/zero-cancels`. A time of zero asks for no\nalarm, as POSIX has it, so it cancels the outstanding one and still\nreports the time that was left of it.\n\n> **Reading** `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in\nwhole seconds, so a part of one is a whole one: the signal never comes\nbefore `t` has passed, and a time that is not zero cancels nothing.\n\n**Example** `alarm Time.zeroTime = Time.zeroTime` when no alarm was set\n\n",
      "page": "sig/POSIX_PROCESS.md#val-alarm"
     },
     {
@@ -7478,7 +7478,7 @@
      "kind": "val",
      "name": "sleep",
      "spec": "val sleep : Time.time -> Time.time",
-     "doc": "`sleep t` waits for the time `t` and is the time left of it.\n\nIt is the fiber that waits (`Fiber`), and the others of the program run\nmeanwhile.\n\n> **Reading** `Posix.Process.sleep/time-left`. The page does not say what the\nresult is; it is POSIX's \"time left\", which is zero when the wait ran\nout and the rest when a signal cut it short.\n\n**Example** `sleep Time.zeroTime = Time.zeroTime`\n\n",
+     "doc": "`sleep t` waits for the time `t` and is the time left of it.\n\nIt is the fiber that waits (`Fiber`), and the others of the program run\nmeanwhile.\n\n> **Reading** `Posix.Process.sleep/time-left`. The page does not say what the\nresult is; it is POSIX's \"time left\", which is zero when the wait ran\nout. A signal cuts no wait short and has a rest left: one that the\nprogram does not catch ends the program or is passed over, and the one\nthat it can catch, the user's interrupt (`Runtime.catchInterrupt`), is\nraised here. So the result is always zero.\n\n**Example** `sleep Time.zeroTime = Time.zeroTime`\n\n",
      "page": "sig/POSIX_PROCESS.md#val-sleep"
     }
    ]
@@ -9270,7 +9270,7 @@
      "kind": "val",
      "name": "nextAfter",
      "spec": "val nextAfter : real * real -> real",
-     "doc": "`nextAfter (x, y)` is the number of this type next to `x` in the direction of `y`.\n\n> **Reading** `Real.nextAfter/equal-zeros-returns-r`. \"If `r = t` then it\nreturns `r`\": the two zeros are equal, so `nextAfter (~0.0, 0.0)` is\n`~0.0`. C's `nextafter` returns `t` there, and MLton and Poly/ML follow\nC.\n\nA NaN in either argument gives a NaN, and an infinity `x` is the\nresult, whatever `y` is.\n\n**Example** `== (nextAfter (0.0, 1.0), minPos) = true`\n\n",
+     "doc": "`nextAfter (x, y)` is the number of this type next to `x` in the direction of `y`.\n\n> **Reading** `Real.nextAfter/equal-zeros-returns-r`. \"If `r = t` then it\nreturns `r`\": the two zeros are equal, so `nextAfter (~0.0, 0.0)` is\n`~0.0`. C's `nextafter` returns `t` there, and MLton and Poly/ML follow\nC.\n\nA NaN in either argument gives a NaN; else an infinity `x` is the\nresult, whatever `y` is.\n\n**Example** `== (nextAfter (0.0, 1.0), minPos) = true`\n\n",
      "page": "sig/REAL.md#val-nextafter"
     },
     {
@@ -9382,7 +9382,7 @@
      "kind": "val",
      "name": "fmt",
      "spec": "val fmt : StringCvt.realfmt -> real -> string",
-     "doc": "`fmt spec x` is the text of `x` in the given notation.\n\n`StringCvt.SCI`, `FIX` and `GEN` take a number of digits, and `EXACT`\nwrites as many as are needed to read the same number back. An infinity\nis `\"inf\"` or `\"~inf\"` and a NaN is `\"nan\"`.\n\n`SCI` and `FIX` write 6 digits after the point where the number is\n`NONE`, and no point at all for `SOME 0`; `GEN` writes at most 12\nsignificant digits where it is `NONE`.\n\n**Raises** `Size` if `SCI` or `FIX` is given a negative number of digits,\nor `GEN` fewer than 1. The specification says this happens \"when\n`fmt spec` is evaluated\", before a real is given, so a partial\napplication already raises.\n\n> **Reading** `Real.fmt/SCI-negzero`. A negative zero is written with its\nsign, because the formats are described as `[~]?` and `signBit` is set;\nMLton leaves the sign out.\n\n> **Reading** `Real.fmt/GEN-integral-one`. In `GEN`, a number with no\nfractional part is written without a point, as C's `gcvt` does, and the\nshorter of the scientific and the fixed form is taken, a tie going to\nthe fixed one: `fmt (GEN NONE) 1.0` is `\"1\"` and `fmt (GEN NONE) 1000.0`\nis `\"1E3\"`.\n\n**Example** `fmt (StringCvt.FIX (SOME 2)) 3.14159 = \"3.14\"`\n\n**Example** `fmt (StringCvt.SCI (SOME 2)) 1234.5 = \"1.23E3\"`\n\n**Example** `fmt (StringCvt.GEN (SOME 3)) 1234.5 = \"1230\"`\n\n**Example** `fmt (StringCvt.GEN (SOME 4)) 123456.0 = \"123500\"`, for the\ndigits beyond the four become zeros where the fixed form is the shorter.\n\n**Example** `fmt StringCvt.EXACT 0.1 = \"0.1\"`, which is `fmt StringCvt.EXACT 0.1 = IEEEReal.toString (toDecimal 0.1)`.\n\n",
+     "doc": "`fmt spec x` is the text of `x` in the given notation.\n\n`StringCvt.SCI`, `FIX` and `GEN` take a number of digits, and `EXACT`\nwrites as many as are needed to read the same number back. An infinity\nis `\"inf\"` or `\"~inf\"` and a NaN is `\"nan\"`.\n\n`SCI` and `FIX` write 6 digits after the point where the number is\n`NONE`, and no point at all for `SOME 0`; `GEN` writes at most 12\nsignificant digits where it is `NONE`.\n\n**Raises** `Size` if `SCI` or `FIX` is given a negative number of digits,\nor `GEN` fewer than 1. The specification says this happens \"when\n`fmt spec` is evaluated\", before a real is given, so a partial\napplication already raises.\n\n> **Reading** `Real.fmt/SCI-negzero`. A negative zero is written with its\nsign, because the formats are described as `[~]?` and `signBit` is set;\nMLton leaves the sign out.\n\n> **Reading** `Real.fmt/GEN-integral-one`. In `GEN`, a number with no\nfractional part is written without a point, as C's `gcvt` does, and the\nshorter of the scientific and the fixed form is taken, a tie going to\nthe fixed one: `fmt (GEN NONE) 1.0` is `\"1\"` and `fmt (GEN NONE) 1000.0`\nis `\"1E3\"`.\n\n> **Reading** `Real.fmt/in-the-rounding-mode`. The page does not say how the\ndigits are rounded: they are in the rounding mode in force, as those of\nthe number with its sign, so that `FIX (SOME 1)` of `~1.25` in\n`IEEEReal.TO_POSINF` is `\"~1.2\"`. `EXACT` is `toDecimal`'s.\n\n**Example** `fmt (StringCvt.FIX (SOME 2)) 3.14159 = \"3.14\"`\n\n**Example** `fmt (StringCvt.SCI (SOME 2)) 1234.5 = \"1.23E3\"`\n\n**Example** `fmt (StringCvt.GEN (SOME 3)) 1234.5 = \"1230\"`\n\n**Example** `fmt (StringCvt.GEN (SOME 4)) 123456.0 = \"123500\"`, for the\ndigits beyond the four become zeros where the fixed form is the shorter.\n\n**Example** `fmt StringCvt.EXACT 0.1 = \"0.1\"`, which is `fmt StringCvt.EXACT 0.1 = IEEEReal.toString (toDecimal 0.1)`.\n\n",
      "page": "sig/REAL.md#val-fmt"
     },
     {
@@ -9673,7 +9673,7 @@
      "kind": "val",
      "name": "map",
      "spec": "val map : {fd : int, offset : Position.int, length : int, writable : bool} -> region",
-     "doc": "`map {fd, offset, length, writable}` maps `length` bytes of `fd` from\n`offset` into shared memory.\n\n`fd` is a numeric file descriptor (`SysWord.toInt o Posix.FileSys.fdToWord`).\n`length` must be positive and `offset` non-negative and page-aligned (or\na multiple of 32768 for SQLite `-shm` regions); invalid arguments raise\n`Domain`. Raises `OS.SysErr` if the mapping fails or the backend is\nunavailable (`ENOSYS`).\n\n",
+     "doc": "`map {fd, offset, length, writable}` maps `length` bytes of `fd` from\n`offset` into shared memory.\n\n`fd` is a numeric file descriptor (`SysWord.toInt o Posix.FileSys.fdToWord`).\n`length` must be positive and `offset` non-negative and page-aligned (or\na multiple of 32768 for SQLite `-shm` regions); invalid arguments raise\n`Domain`. The region lies within the file: `OS.SysErr` (`EINVAL`) if the\nfile is shorter than `offset + length` bytes, which\n`Posix.FileSys.ftruncate` makes it first. Raises `OS.SysErr` too if the\nmapping fails or the backend is unavailable (`ENOSYS`).\n\n> **Limitation** `Shm.map/file-cut-afterwards`. A file that is made shorter\nwhile a region of it is mapped leaves part of the region without\nanything behind it, and what touches that part ends the program with the\nsystem's signal (SIGBUS) and no exception, as a program in C would end.\nWindows does not let a mapped file be cut.\n\n",
      "page": "sig/SHM.md#val-map"
     },
     {
@@ -10866,7 +10866,7 @@
    ]
   },
   "STRING": {
-   "doc": "Strings: immutable sequences of characters, with the operations that take\nthem apart, put them together, compare them and write them as the text of\na string constant.\n\nA string is indexed from 0 and is of a fixed length, `size s`; there is no\nterminating character, so a string may hold any character, the one with\ncode 0 included. Taking a string apart never copies more than it must, but\nevery operation that makes one does copy, so building a long string by\nrepeated `^` costs time quadratic in the result: collect the pieces in a\nlist and `concat` them once.\n\nThe signature is that of `String`, whose characters are of type `char`, and\nof the optional `WideString`, which is why it specifies a type `char` of\nits own. The strings of the library are compared by their characters'\ncodes, and that order is what `<`, `compare` and `Substring.compare` use.\n\n**See also** `CHAR`, `SUBSTRING`, `STRING_CVT`, `TEXT`, `MONO_VECTOR`\n\n> **Erratum** `STRING/string-types`. The specification writes the types of\n`toString`, `scan`, `fromString`, `toCString` and `fromCString` with\n`String.string`, because the text of an escape is always of 8-bit\ncharacters, also for `WideString`. They are kept as written.\n\n",
+   "doc": "Strings: immutable sequences of characters, with the operations that take\nthem apart, put them together, compare them and write them as the text of\na string constant.\n\nA string is indexed from 0 and is of a fixed length, `size s`; there is no\nterminating character, so a string may hold any character, the one with\ncode 0 included. Taking a string apart never copies more than it must, but\nevery operation that makes one does copy, so building a long string by\nrepeated `^` costs time quadratic in the result: collect the pieces in a\nlist and `concat` them once.\n\nThe signature is that of `String`, whose characters are of type `char`, and\nof the optional `WideString`, which is why it specifies a type `char` of\nits own. The strings of the library are compared by their characters'\ncodes, and that order is what `<`, `compare` and `Substring.compare` use.\n\n**See also** `CHAR`, `SUBSTRING`, `STRING_CVT`, `TEXT`, `MONO_VECTOR`\n\n> **Erratum** `STRING/string-types`. The specification writes the types of\n`toString`, `fromString`, `toCString` and `fromCString` with\n`String.string`, because the text of an escape is always of 8-bit\ncharacters, also for `WideString`. They are kept as written.\n\n",
    "page": "sig/STRING.md",
    "members": [
     {
@@ -11221,7 +11221,7 @@
      "kind": "val",
      "name": "spawn",
      "spec": "val spawn : {program : string, args : string list, env : string list option, search : bool,\n             dir : string option, stdin : int option, stdout : int option, stderr : int option,\n             group : bool, limits : limits} -> pid",
-     "doc": "`spawn {program, args, env, search, dir, stdin, stdout, stderr, group, limits}`\nstarts `program` as a child, and is its process.\n\n`args` are its arguments, its name first, as `Posix.Process.exec` takes\nthem; `env` its environment (`NONE`: this program's); `search` looks\nfor `program` on `PATH`; `dir` is the directory it starts in (`NONE`:\nthis program's); the three descriptors, by number, become its standard\ninput, output and error (`NONE`: this program's own); `group` puts it in a\nprocess group of its own, which `kill` ends as one. Its signals start\nat their default actions. A program that cannot be run is, on POSIX, a\nchild that exits with 126.\n\n**Raises** `OS.SysErr` when the child cannot be started.\n\n",
+     "doc": "`spawn {program, args, env, search, dir, stdin, stdout, stderr, group, limits}`\nstarts `program` as a child, and is its process.\n\n`args` are its arguments, its name first, as `Posix.Process.exec` takes\nthem; `env` its environment (`NONE`: this program's); `search` looks\nfor `program` on `PATH`; `dir` is the directory it starts in (`NONE`:\nthis program's); the three descriptors, by number, become its standard\ninput, output and error (`NONE`: this program's own); `group` puts it in a\nprocess group of its own, which `kill` ends as one. Its signals start\nat their default actions. A program that cannot be run is, on POSIX, a\nchild that exits with 126.\n\n**Raises** `OS.SysErr` when the child cannot be started, and with `inval`\nfor a limit below 0.\n\n",
      "page": "sig/SUBPROCESS.md#val-spawn"
     },
     {
@@ -12263,7 +12263,7 @@
      "kind": "val",
      "name": "textInstreamOf",
      "spec": "val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream",
-     "doc": "`textInstreamOf pr` is the text stream that what `pr` writes is read from.\n\n",
+     "doc": "`textInstreamOf pr` is the text stream that what `pr` writes is read from.\n\n> **Reading** `Unix.textInstreamOf/what-reap-closed`. Of a process that was\nreaped it is the stream that `reap` closed, which is at its end; the\nspecification does not say. So it is for the other three.\n\n",
      "page": "sig/UNIX.md#val-textinstreamof"
     },
     {

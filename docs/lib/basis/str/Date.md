@@ -7,13 +7,13 @@
 | Signature | [`DATE`](../sig/DATE.md) |
 | Status | required |
 | Members | 24 |
-| Tests | 226 checks |
+| Tests | 231 checks |
 | Source | [lib/basis/date.sml](../../../../lib/basis/date.sml) |
 
 ## Synopsis
 
 ```sml
-structure Date : DATE
+structure Date :> DATE
 ```
 
 Date: a moment as a person writes it down.
@@ -124,22 +124,37 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 > both `NONE`). So [`scan`](../sig/DATE.md#val-scan) can give a date that [`fmt`](../sig/DATE.md#val-fmt) and [`toString`](../sig/DATE.md#val-tostring) then
 > refuse.
 
+> **Reading** `Date.scan/precisely-the-layout`. "The format of the string must
+> be precisely as produced by [`toString`](../sig/DATE.md#val-tostring)": 24 characters, the names with
+> their capital, one space between two fields, two digits for each number
+> and four for the year. Only the whitespace before them may be any.
+
 ### toTime
 
 > **Reading** `Date.toTime/read-in-its-own-zone`. A date is "interpreted in
 > its own time zone": one at offset `t` west of UTC is the UTC reading of
 > its fields plus `t`. A local date is converted by the C library.
 
-<details><summary>Other implementations (28)</summary>
+> **Reading** `Date.toTime/fields-out-of-range`. A date that [`scan`](../sig/DATE.md#val-scan) gave may
+> have fields no calendar has, as the thirtieth of February. [`toTime`](../sig/DATE.md#val-totime) is
+> "the analogue of the ISO C function mktime", which carries what is over
+> into the field above, so that this date is the moment of the first or the
+> second of March; the specification has [`toTime`](../sig/DATE.md#val-totime) raise [`Date`](../sig/DATE.md#exn-date) for a moment
+> that is no [`Time.time`](../sig/TIME.md#type-time) and for nothing else, while [`fmt`](../sig/DATE.md#val-fmt) and [`toString`](../sig/DATE.md#val-tostring)
+> refuse an invalid date.
+
+<details><summary>Other implementations (32)</summary>
 
 - **MLton, SML/NJ (32-bit)** &mdash; date of year 10^8 raises Overflow, not Date
 - **SML/NJ** &mdash; toTime ignores the offset of a date
+- **MLton** &mdash; takes the answer -1 of C's mktime, which is the second before 1970, for a failure
 - **SML/NJ** &mdash; fmt "%%Y" gives "1995": after %% the Y is taken as a directive, not the character Y
 - **SML/NJ (32-bit)** &mdash; fmt "%Z" raises Date for a UTC date
 - **Poly/ML** &mdash; fmt "" raises Date instead of giving ""
 - **MLton, SML/NJ 110.99.9 (64-bit), SML/NJ development 2026.2** &mdash; fmt "%Z" of a UTC date gives the name of the local time zone ("NST"), not that of UTC
 - **Poly/ML** &mdash; fmt "%Z" raises Date for a UTC date (an empty result of strftime)
 - **MLKit** &mdash; fmt "%Z" of a UTC date gives the name of the local time zone ("NST") or garbage: the runtime's sml\_strftime leaves tm\_zone unset, and strftime reads it (for a local date it may crash)
+- **Poly/ML** &mdash; what follows a NUL in the format is lost
 - **SML/NJ** &mdash; scan and fromString do not skip initial whitespace ("after ignoring possible initial whitespace")
 - **MLton, SML/NJ (32-bit), SML/NJ** &mdash; toTime of a date before 1970 raises Date
 - **SML/NJ** &mdash; fromTimeUniv is off by twice the local offset, the wrong way: 23:59:59 UTC comes back as 4:59:59 the next day in summer time (2:30 west) and 6:59:59 in winter (3:30 west)
@@ -150,6 +165,7 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 - **MLKit** &mdash; offset reports the time west of UTC modulo a day, never negative: 5:30 east gives 18:30 west (66600 s)
 - **MLKit** &mdash; date keeps an offset of more than a day east whole while it moves the date back a day, and offset reports it modulo a day (82800 s)
 - **SML/NJ, MLKit** &mdash; scan reads a year of five digits (19956), not the 24-character date ("scan a 24-character date")
+- **MLton** &mdash; another reading of the specification: takes a day without its zero, other whitespace between the fields and more digits, where "the format of the string must be precisely as produced by toString" (Date.scan/precisely-the-layout)
 - **MLton** &mdash; date with an offset of more than a day east moves the date a day the wrong way
 - **MLton** &mdash; toTime of a date after 2038 raises Overflow ("A conforming Date structure should support date values ranging from around 1900 to 2200")
 - **MLton, MLKit** &mdash; toTime of a date before 1970 raises Date ("support date values ranging from around 1900 to 2200")
@@ -160,6 +176,7 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 - **SML/NJ** &mdash; toTime ignores the offset of a date (12:00 at 5 hours west is 12:00 UTC)
 - **Poly/ML, MLKit** &mdash; toTime of a date of year 10^8 raises Time, not Date ("It raises Date if the date date cannot be represented as a Time.time value")
 - **MLKit** &mdash; date keeps an offset of more than a day east whole while it moves the date back a day, so that the date is a day earlier than the time given
+- **MLton** &mdash; toTime of a date that scan gave with fields that no calendar has raises an exception, where C's mktime carries them
 
 </details>
 
