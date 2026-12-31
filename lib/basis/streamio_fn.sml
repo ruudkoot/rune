@@ -219,7 +219,6 @@ struct
                    end
                | NONE => case guarded (name, "canInput") avail () of SOME k => Has k | NONE => Nothing)
           | _ => Filled
-        fun atMost k = if k > n then n else k
         fun ready (s, off, acc) =
           if acc >= n then SOME n
           else
@@ -231,7 +230,7 @@ struct
                 else
                   case RuneLock.trying (lock, fn () => look s, Nothing) of
                     Filled => ready (s, 0, acc)
-                  | Has k => SOME (atMost (acc + k))
+                  | Has k => SOME (if k > n - acc then n else acc + k)
                   | Nothing => if acc = 0 then NONE else SOME acc
       in ready (segment, offset, 0) end
 
