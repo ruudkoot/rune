@@ -335,7 +335,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
 static uint8_t *nat_read(const char *path, size_t *len) {
     FILE *fp = sys_fopen(path, "rb");
     if (!fp) return NULL;
-    uint8_t *b = read_file(fp, len);
+    uint8_t *b = vm_read_file(fp, len);
     fclose(fp);
     return b;
 }
