@@ -186,6 +186,16 @@ struct
           val () = mkdirs directory
         in crafted (fn () => VMCrafted.mutants {vm = vm, prog = compiled (directory, options), directory = directory, n = 500}) end
     in one ("bin/runevm-asan", []); one ("bin/runevm-stack-asan", ["--target=stack"]) end
+  fun unit () =
+    let
+      val dir = fresh "unit"
+      val prog = compiled (dir, [])
+      val status = exec {cmd = [fromRoot "bin/rune", "--units", "--no-cache", "--emit-units", dir ^ "/files", "-o", dir ^ "/hello.rbc", "examples/hello.sml"],
+                         dir = SOME root, stdin = "", stdout = dir ^ "/units.log", stderr = dir ^ "/units.log", timeout = 300}
+      val () = need (status = 0, "examples/hello.sml is not compiled in units: " ^ firstNonEmpty (dir ^ "/units.log"))
+      val file = List.last (List.filter (fn s => s <> "") (lines (read (dir ^ "/files/units"))))
+      val file = if String.isPrefix "/" file then file else fromRoot file
+    in crafted (fn () => VMCrafted.unit {vm = "bin/runevm", prog = prog, file = file, output = "Hello, world!\n", directory = dir}) end
 
   (* ---- the inventory: each scenario, what it needs and its memory in MB *)
   val scenarios =
@@ -203,6 +213,7 @@ struct
      ["bin/runevm-ppc64", "bin/runevm-stack-ppc64"], 300) ::
     (* (by this name the runner sees a sanitizer's, whose address space it does not bound) *)
     ("mutants-asan", mutants, ["bin/runevm-asan", "bin/runevm-stack-asan"], 1000) ::
+    ("unit", unit, ["bin/runevm"], 200) ::
     []
   fun ourselves (name, _, needs, memory) =
     Test.needs (["bin/rune-test", "bin/rune"] @ needs)
@@ -213,6 +224,7 @@ struct
   fun level "images-32" = ["nightly", "campaign-only", "vm", "portability", "test-portability"]
     | level "images-ppc64" = level "images-32"
     | level "mutants-asan" = ["nightly", "campaign-only", "vm"]
+    | level "unit" = ["nightly", "campaign-only"]
     | level _ = ["check"]
   fun required (name, t) = if name = "images-ppc64" then Test.requires ["qemu"] t else t
   val tree =

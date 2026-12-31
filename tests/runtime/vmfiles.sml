@@ -46,4 +46,6 @@ val () =
               fn () => (one := !one ^ "."; say (Array.foldr (op ^) "" strings ^ (!f) "f" ^ ((raise !e) handle Kept s => s | _ => "another"))))
         handle Size => say "?"
       end
+    (* units, each run as it is loaded *)
+  | "units" :: files => List.app (fn file => Runtime.load file () handle Fail why => say why) files
   | _ => say "usage: vmfiles CASE [IMAGE]"

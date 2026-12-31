@@ -328,4 +328,40 @@ struct
       val stopped = List.foldl (fn (k, acc) => one k + acc) 0 (List.tabulate (n, fn k => k))
     in say ("PASS " ^ vm ^ " takes " ^ Int.toString n ^ " changed images, and stops with status 2 at " ^ Int.toString stopped ^ "\n") end
 
+  (* ---- a unit without the section of the representations, for a program that has it, whose compiled code goes by it:
+     refused, the program as it was, which loads the unit as it is made after it *)
+
+  (* where the section begins, after the code and the tables of the files, the lines and the inlined functions, and where it ends *)
+  fun section data =
+    let
+      fun u at = small (data, at, 4)
+      fun texts (0, at) = at | texts (n, at) = texts (n - 1, at + 4 + u at)
+      val code = BytecodeFixture.codeAt data
+      val files = code + u (code - 4)
+      val lines = texts (u files, files + 4)
+      val names = lines + 8 + u (lines + 4)
+      val frames = texts (u names, names + 4)
+      val from = frames + 8 + u (frames + 4)
+      fun blocks (0, at) = at | blocks (n, at) = blocks (n - 1, at + 8 + 4 * u (at + 4))
+      fun functions (0, at) = at
+        | functions (n, at) =
+            let val loops = blocks (u (at + 8 + u (at + 4)), at + 12 + u (at + 4))
+            in functions (n - 1, loops + 4 + 4 * u loops) end
+    in (from, functions (u from, from + 4)) end
+  fun unit {vm, prog, file, output, directory} =
+    let
+      val () = mkdirs directory
+      val data = read file
+      val (from, ends) = section data
+      val () = need (small (data, from, 4) > 0, "the unit has no section of the representations")
+      val bare = directory ^ "/bare.rbu"
+      val () = write (bare, String.substring (data, 0, from) ^ BytecodeFixture.u32 0 ^ String.extract (data, ends, NONE))
+      val status = Children.exec {addressSpace = NONE, cpuTime = NONE, fileSize = NONE, core = SOME 0} (fn e => e)
+                     {cmd = [fromRoot vm, prog, "units", bare, file], dir = SOME directory, stdin = "", stdout = directory ^ "/unit.out",
+                      stderr = directory ^ "/unit.err", timeout = 60}
+    in
+      need (status = 0 andalso read (directory ^ "/unit.out") = "Runtime.link: no representations section, which the program has\n" ^ output,
+            "a unit without its section: status " ^ Int.toString status ^ ": " ^ String.toString (read (directory ^ "/unit.out")) ^ firstLine (directory ^ "/unit.err"));
+      say ("PASS " ^ vm ^ " refuses a unit\n")
+    end
 end

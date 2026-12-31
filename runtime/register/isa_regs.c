@@ -394,7 +394,11 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     for (uint32_t fi = first; fi < p->nfuncs; fi++) {
         const Function *fn = &p->funcs[fi];
         if (!apply_sound(p, fi)) REFUSE("a function that %s cannot be", fn->name);
-        if (!fn->has_meta) continue;
+        if (!fn->has_meta) {
+            /* compiled code goes by what the section says of every function */
+            if (first > 0 && p->funcs[0].has_meta) REFUSE("no representations section, which the program has");
+            continue;
+        }
         if (fn->arity > fn->nlocals) REFUSE("%s has %u parameters and %u registers", fn->name, fn->arity, fn->nlocals);
         for (uint32_t k = 0; k < fn->nlocals; k++) if (fn->reps[k] >= REP__COUNT) REFUSE("bad representations section");
         for (uint32_t b = 0; b < fn->nblocks; b++)
