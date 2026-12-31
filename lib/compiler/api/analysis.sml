@@ -340,7 +340,7 @@ struct
             in #files snapshot:=SOME files;files end
           val syntax=case Option.mapPartial #syntax (StringMap.find (files,#file location)) of SOME syntax => syntax | NONE =>
             CompilerSyntax.parse {file= #file source,text= #text source,mode=valOf (Source.modeNamed (#mode source)),
-              orPatterns=false,fixity=Fixity.initial}
+              orPatterns= #orPatterns (#language (#config snapshot)),fixity=Fixity.initial}
           type piece={kind:string,start:int,stop:int,text:string}
           val pieces=CompilerSyntax.pieces syntax
           fun declaration (kind,span:Source.span,_)=

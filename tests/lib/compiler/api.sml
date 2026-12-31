@@ -82,7 +82,18 @@ struct
         val ()=check ("an unknown mode is a diagnostic",
           fails (fn () => ignore (C.session {lib=NONE,flags=["--overloading=program"]}))
           andalso fails (fn () => ignore (C.session {lib=NONE,flags=["--free-tyvars=open"]})))
-    in C.close default;C.close topdec;C.close toplevel;C.close later end
+        (* and --or-patterns, which reads what the default refuses *)
+        val orPattern="fun small (0 | 1) = true | small _ = false\n"
+        val ()=check ("the default has no or-patterns",fails (fn () => ignore (text (default,"or.sml",orPattern))))
+        val patterns=C.session {lib=NONE,flags=["--or-patterns"]}
+        val _=text (patterns,"or.sml",orPattern)
+        val ()=check ("--or-patterns is a session's",C.typeAt (patterns,{file="or.sml",offset=4})=SOME "int -> bool")
+        val analysis=C.Analysis.create (patterns,{context="or-patterns"})
+        val snapshot=C.Analysis.check (analysis,{project=NONE,cancelled=fn () => false,
+          inputs=[{file="or.sml",text=orPattern,mode="ascii",annotations=[],revision="1"}]})
+        val ()=check ("and its analyses'",null (C.Analysis.diagnostics snapshot))
+        val ()=C.Analysis.close analysis
+    in List.app C.close [default,topdec,toplevel,later,patterns] end
   fun queries () =
     let val context=session ()
         val _=text (context,"local.sml","val result=let val r=ref [] val _=r:=[1] in !r end\n")
@@ -164,7 +175,7 @@ struct
           let val other=C.session {lib=NONE,flags=flags}
               val project=C.Project.read (other,{file=root,workspace=NONE,variables=[("ROOT",dir)],overlays=overlays,windows=hostWindows})
           in C.Project.fingerprint project before C.close other end)
-          [[],["--no-inline-functors"],["--overloading=topdec"],["--free-tyvars=later"]]
+          [[],["--no-inline-functors"],["--overloading=topdec"],["--free-tyvars=later"],["--or-patterns"]]
         val ()=check ("a project's fingerprint has what its session reads the language by",
           hd prints=C.Project.fingerprint first andalso
           List.all (fn print => length (List.filter (fn other => other=print) prints)=1) prints)

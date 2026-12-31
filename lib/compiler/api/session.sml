@@ -15,13 +15,19 @@ struct
      and functions) *)
   type functors = {noInline : bool}
   (* language: the contexts of overloading and of free type variables at
-     top level (--overloading, --free-tyvars; docs/language.md) *)
-  type language = {overloading : Elaborate.overloadMode, freeTyvars : Elaborate.freeMode}
+     top level (--overloading, --free-tyvars; docs/language.md), and whether
+     or-patterns are read (--or-patterns) *)
+  type language = {overloading : Elaborate.overloadMode, freeTyvars : Elaborate.freeMode, orPatterns : bool}
   type config = {target : string, allowPrim : bool, lib : string option, libraries : string list, functors : functors,
                  language : language}
   (* the language's choices of config, set in the compiler of an attempt *)
   fun language (config : config) : unit =
-    (Elaborate.overloading := #overloading (#language config); Elaborate.freeTyvars := #freeTyvars (#language config))
+    (Elaborate.overloading := #overloading (#language config); Elaborate.freeTyvars := #freeTyvars (#language config);
+     Parser.orPatterns := #orPatterns (#language config))
+  (* the settings in the key of a unit read in mode, as rune gives them *)
+  fun settings (mode : Source.mode) : string =
+    String.concatWith " " (List.filter (fn s => s <> "") [if !Parser.orPatterns then "or-patterns" else "",
+                                                          if mode = Source.Ascii then "" else Source.modeName mode])
   type platform = {link : string -> unit -> unit, inherited : (string * string option) list,
                    prepare : bool -> unit, current : unit -> (string * string) list}
   datatype session = Session of {token : unit ref, namespace : string, config : config, sources : input list ref,
@@ -181,7 +187,7 @@ struct
                 val allow=case #lib config of SOME root => #dir e=root ^ "/basis" | NONE => false
                 val source={file=file,text= #text loaded,mode=Source.Ascii}
                 val ()=UnitBasis.position (!env,!fixity)
-                val key=UnitCache.key {name=name,text= #text loaded,allow=allow,settings=""}
+                val key=UnitCache.key {name=name,text= #text loaded,allow=allow,settings=settings Source.Ascii}
                 val found=case (useCache,StorePolicy.frozen ()) of
                   (true,SOME directory) => UnitCache.find (directory,UnitCache.configuration (),key)
                 | _ => UnitCache.Missed "cache disabled"

@@ -27,8 +27,9 @@ sig
      Supported flags are `--target=registers`, `--target=stack`,
      `--allow-prim`, `--unicode`, `--unicode=utf8`, `--unicode=latin1` and
      `--library NAME`, `--no-inline-functors` (docs/build.md, Inline
-     functors and functions), `--overloading=MODE` and `--free-tyvars=MODE`
-     (docs/language.md, Overloading and Free type variables). Unknown flags
+     functors and functions), `--or-patterns`, `--overloading=MODE` and
+     `--free-tyvars=MODE` (docs/language.md, Or-patterns, Overloading and
+     Free type variables). Unknown flags
      and modes raise `Failed`. The defaults are register bytecode, ASCII
      source, no additional libraries, `--overloading=declaration` and
      `--free-tyvars=refuse`. *)

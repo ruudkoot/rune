@@ -958,7 +958,7 @@ struct
                         SOME (oldText,tree) =>
                           let val change=replacement (oldText,text)
                           in CompilerSyntax.edit (tree,{start= #start change,stop= #stop change,text= #text change,fixity= !fixity}) end
-                      | NONE => CompilerSyntax.parse {file=file,text=text,mode=mode,orPatterns=false,fixity= !fixity}
+                      | NONE => CompilerSyntax.parse {file=file,text=text,mode=mode,orPatterns= !Parser.orPatterns,fixity= !fixity}
                     val ()=observe "unit-parsed" file (size text)
                     val ()=if keepFacts then attempted:=SOME (name,syntaxTree) else ()
                     (* every syntax error, which ends the unit before it is elaborated *)
@@ -1109,7 +1109,7 @@ struct
               val storeKey=case (prior,storeDir,fast orelse asked) of
                   (NONE,SOME _,false) =>
                     let val source=hashOf (file,text)
-                    in SOME (UnitCache.keyOf {name=name,source=source,allow=allow,settings=if mode=Source.Ascii then "" else Source.modeName mode},
+                    in SOME (UnitCache.keyOf {name=name,source=source,allow=allow,settings=CompilerSession.settings mode},
                              source) end
                 | _ => NONE
               val fromStore=case (storeDir,storeKey) of
