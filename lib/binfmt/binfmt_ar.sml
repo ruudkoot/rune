@@ -226,12 +226,13 @@ struct
       fun resolveLongName off =
         let
           val ln = Word8Vector.length longNames
-          fun stop i =
-            if i >= ln then i
-            else
-              let val b = Word8.toInt (Word8Vector.sub (longNames, i))
-              in if b = 0 orelse b = 10 orelse b = 47 then i else stop (i + 1) end
-        in if off < 0 orelse off >= ln then "" else Byte.bytesToString (subVec (longNames, off, stop off - off)) end
+          (* a COFF name ends at a zero byte, a GNU one at "/\n", and either
+             may have a slash in it *)
+          fun stop i = if i >= ln orelse Word8Vector.sub (longNames, i) = 0w0 orelse Word8Vector.sub (longNames, i) = 0w10 then i else stop (i + 1)
+          fun name hi =
+            if hi > off andalso hi < ln andalso Word8Vector.sub (longNames, hi) = 0w10 andalso Word8Vector.sub (longNames, hi - 1) = 0w47 then hi - 1
+            else hi
+        in if off < 0 orelse off >= ln then "" else Byte.bytesToString (subVec (longNames, off, name (stop off) - off)) end
 
       val varRef = ref GnuSysV
       val rawSymsRef = ref ([] : (string * IntInf.int) list)
@@ -350,7 +351,7 @@ struct
               if String.size nm <= 15 then (nm ^ "/", dat)
               else
                 let val off = ByteBuf.length longBuf
-                    val () = ByteBuf.pushString (longBuf, nm ^ "/\n")
+                    val () = ByteBuf.pushString (longBuf, nm ^ (if variant = CoffLib then "\000" else "/\n"))
                 in ("/" ^ Int.toString off, dat) end) members
 
       val longVec = ByteBuf.toVector longBuf
@@ -360,22 +361,24 @@ struct
           (i + 1, List.foldl (fn (s, a) => (s, i) :: a) acc (exportedSymbolsOf dat))) (0, []) members
       val symPairs = List.rev symPairsRev
 
-      (* Precompute exact byte size of symbol-table member + long-name member to get exact offsets *)
+      (* Precompute the exact size of the symbol table's members and of the
+         long names', to get exact offsets. A COFF library has two of the
+         first, though it has no symbols: they are what it is known by. *)
+      val nSyms = length symPairs
+      val nMembers = length members
+      val () =
+        if variant = CoffLib andalso nMembers > 65535 then
+          E.fail (E.LimitExceeded, "AR-CNT", "a COFF library has at most 65535 members")
+        else ()
       val symStrLen = List.foldl (fn ((s, _), a) => a + String.size s + 1) 0 symPairs
-      val symPayloadLen =
-        if null symPairs then 0
-        else
-          case variant of
-            BsdMacOs => 4 + length symPairs * 8 + 4 + ((symStrLen + 3) div 4) * 4
-          | _ => 4 + length symPairs * 4 + symStrLen
-      val symMemberTotal =
-        if symPayloadLen = 0 then 0
-        else
-          let val hdrNameExtra = case variant of BsdMacOs => 0 | _ => 0
-          in 60 + hdrNameExtra + symPayloadLen + (if symPayloadLen mod 2 = 1 then 1 else 0) end
-      val longMemberTotal =
-        if not hasLong then 0
-        else 60 + Word8Vector.length longVec + (if Word8Vector.length longVec mod 2 = 1 then 1 else 0)
+      val symPayloads =
+        case variant of
+          BsdMacOs => if null symPairs then [] else [4 + nSyms * 8 + 4 + ((symStrLen + 3) div 4) * 4]
+        | GnuSysV => if null symPairs then [] else [4 + nSyms * 4 + symStrLen]
+        | CoffLib => [4 + nSyms * 4 + symStrLen, 4 + nMembers * 4 + 4 + nSyms * 2 + symStrLen]
+      fun memberTotal len = 60 + len + len mod 2
+      val symMemberTotal = List.foldl (fn (len, a) => a + memberTotal len) 0 symPayloads
+      val longMemberTotal = if hasLong then memberTotal (Word8Vector.length longVec) else 0
 
       (* Compute each regular member's exact file offset *)
       fun calcOffs ([], _, acc) = List.rev acc
@@ -388,32 +391,45 @@ struct
       val out = ByteBuf.new 1024
       val () = ByteBuf.pushString (out, magic)
 
-      val () =
-        if null symPairs then ()
-        else
-          case variant of
-            BsdMacOs =>
-              let
-                val sb = ByteBuf.new symPayloadLen
-                val () = ByteBuf.pushU32LE (sb, Word32.fromInt (length symPairs * 8))
-                val curStr = ref 0
-                val () = List.app (fn (s, mIdx) => (
-                  ByteBuf.pushU32LE (sb, Word32.fromInt (!curStr));
-                  ByteBuf.pushU32LE (sb, Word32.fromInt (Vector.sub (memberOffs, mIdx)));
-                  curStr := !curStr + String.size s + 1
-                )) symPairs
-                val paddedStrLen = ((!curStr + 3) div 4) * 4
-                val () = ByteBuf.pushU32LE (sb, Word32.fromInt paddedStrLen)
-                val () = List.app (fn (s, _) => (ByteBuf.pushString (sb, s); ByteBuf.pushByte (sb, 0w0))) symPairs
-                val () = ByteBuf.pushZeros (sb, paddedStrLen - !curStr)
-              in pushArMember (out, "__.SYMDEF", ByteBuf.toVector sb) end
-          | _ =>
-              let
-                val sb = ByteBuf.new symPayloadLen
-                val () = ByteBuf.pushU32BE (sb, Word32.fromInt (length symPairs))
-                val () = List.app (fn (_, mIdx) => ByteBuf.pushU32BE (sb, Word32.fromInt (Vector.sub (memberOffs, mIdx)))) symPairs
-                val () = List.app (fn (s, _) => (ByteBuf.pushString (sb, s); ByteBuf.pushByte (sb, 0w0))) symPairs
-              in pushArMember (out, "/", ByteBuf.toVector sb) end
+      fun offsetOf mIdx = Word32.fromInt (Vector.sub (memberOffs, mIdx))
+      fun pushNames (sb, pairs) = List.app (fn (s, _) => (ByteBuf.pushString (sb, s); ByteBuf.pushByte (sb, 0w0))) pairs
+      fun ranlib len =
+        let
+          val sb = ByteBuf.new len
+          val () = ByteBuf.pushU32LE (sb, Word32.fromInt (nSyms * 8))
+          val curStr = ref 0
+          val () = List.app (fn (s, mIdx) => (
+            ByteBuf.pushU32LE (sb, Word32.fromInt (!curStr));
+            ByteBuf.pushU32LE (sb, offsetOf mIdx);
+            curStr := !curStr + String.size s + 1
+          )) symPairs
+          val paddedStrLen = ((!curStr + 3) div 4) * 4
+          val () = ByteBuf.pushU32LE (sb, Word32.fromInt paddedStrLen)
+          val () = pushNames (sb, symPairs)
+          val () = ByteBuf.pushZeros (sb, paddedStrLen - !curStr)
+        in pushArMember (out, "__.SYMDEF", ByteBuf.toVector sb) end
+      (* GNU's, and the first of a COFF library's: each symbol's member, big-endian *)
+      fun firstLinker len =
+        let
+          val sb = ByteBuf.new len
+          val () = ByteBuf.pushU32BE (sb, Word32.fromInt nSyms)
+          val () = List.app (fn (_, mIdx) => ByteBuf.pushU32BE (sb, offsetOf mIdx)) symPairs
+          val () = pushNames (sb, symPairs)
+        in pushArMember (out, "/", ByteBuf.toVector sb) end
+      (* a COFF library's second: the members, and each symbol's by its
+         number from 1, in the order of the names, little-endian *)
+      fun secondLinker len =
+        let
+          val sb = ByteBuf.new len
+          val sorted = ListSort.sort (fn ((s, _), (s', _)) => String.compare (s, s')) symPairs
+          val () = ByteBuf.pushU32LE (sb, Word32.fromInt nMembers)
+          val () = Vector.app (fn off => ByteBuf.pushU32LE (sb, Word32.fromInt off)) memberOffs
+          val () = ByteBuf.pushU32LE (sb, Word32.fromInt nSyms)
+          val () = List.app (fn (_, mIdx) => ByteBuf.pushU16LE (sb, mIdx + 1)) sorted
+          val () = pushNames (sb, sorted)
+        in pushArMember (out, "/", ByteBuf.toVector sb) end
+      val () = ListPair.app (fn (write, len) => write len)
+                            (case variant of BsdMacOs => [ranlib] | _ => [firstLinker, secondLinker], symPayloads)
 
       val () = if hasLong then pushArMember (out, "//", longVec) else ()
       val () = List.app (fn (nf, dat) => pushArMember (out, nf, dat)) memberFields

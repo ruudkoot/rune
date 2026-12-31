@@ -76,6 +76,33 @@ struct
       Expect.that ("a section's number, SECTION", edges (10, 2, I ~32768, I 65535))
     end
 
+  (* A library of COFF objects: read as one by its second linker member, whose
+     names are in order and whose symbols name the members from 1. *)
+  fun testLibrary () =
+    let
+      fun object names =
+        P.encodeObject {arch = BinfmtArch.X86_64, file = "", relocations = [],
+                        sections = [{name = ".text", characteristics = code, align = 16, contents = P.Bytes (bytes [0xC3])}],
+                        symbols = List.map (fn n => {name = n, place = P.InSection 0, value = 0, function = true, external = true}) names}
+      val long = "objects/of/a_directory/second.obj"
+      val v = BinfmtAr.encode {variant = BinfmtAr.CoffLib, members = [("first.obj", object ["m", "b"]), (long, object ["a", "z"])]}
+      val ar = BinfmtAr.parse BinfmtLimits.strict v
+      fun u32 at = IntInf.toInt (Word32.toLargeInt (Binary.getU32LE (v, at)))
+      (* the first linker member: its header, a count, four symbols' members and their names of eight bytes *)
+      val second = 8 + 60 + 4 + 4 * 4 + 8 + 60
+      fun memberAt k = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, u32 (second + 4 + 4 * k), SOME 10)))
+      fun definer s = Option.map #name (BinfmtAr.findDefiningMember (s, ar))
+      fun empty members = #variant (BinfmtAr.parse BinfmtLimits.strict (BinfmtAr.encode {variant = BinfmtAr.CoffLib, members = members})) = BinfmtAr.CoffLib
+    in
+      Expect.that ("read as what it is", #variant ar = BinfmtAr.CoffLib andalso List.map #name (#members ar) = ["first.obj", long]);
+      Expect.that ("its symbols", List.map definer ["m", "b", "a", "z", "c"] = [SOME "first.obj", SOME "first.obj", SOME long, SOME long, NONE]);
+      Expect.that ("the second member's members", u32 second = 2 andalso memberAt 0 = "first.obj/" andalso String.isPrefix "/0 " (memberAt 1));
+      Expect.that ("and its symbols, in order, by those from 1",
+                   u32 (second + 12) = 4 andalso List.tabulate (4, fn k => Binary.getU16LE (v, second + 16 + 2 * k)) = [2, 1, 1, 2]
+                   andalso Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, second + 24, SOME 8))) = "a\000b\000m\000z\000");
+      Expect.that ("without a symbol, and empty", empty [("data.obj", object [])] andalso empty [])
+    end
+
   (* a count of relocations past 16 bits *)
   fun testManyRelocations () =
     let
@@ -273,7 +300,7 @@ struct
 
   val tests =
     Test.describe "binfmt/pe_core"
-      [Test.it "object" testObject, Test.it "no-symbols" testNoSymbols, Test.it "addends" testAddends,
+      [Test.it "object" testObject, Test.it "no-symbols" testNoSymbols, Test.it "addends" testAddends, Test.it "library" testLibrary,
        Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
        Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind,
        Test.it "coff-fixes-and-validation" testCoffFixesAndValidation,
