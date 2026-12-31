@@ -7,7 +7,7 @@
 | Signature | [`POSIX_IO`](../sig/POSIX_IO.md) |
 | Status | optional |
 | Members | 30 |
-| Tests | 85 checks |
+| Tests | 91 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis

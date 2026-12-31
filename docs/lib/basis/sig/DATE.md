@@ -7,14 +7,14 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 24 of 24 entries documented |
-| Tests | 206 checks of 21 entries |
+| Tests | 211 checks of 21 entries |
 | Source | [lib/basis/sig\_date.sml](../../../../lib/basis/sig_date.sml) |
 
 ## Synopsis
 
 ```sml
 signature DATE
-structure Date : DATE
+structure Date :> DATE
 ```
 
 | Implementation |  | Source |
@@ -233,9 +233,9 @@ val date : {year : int,
 
 </details>
 
-<details><summary>Tests (27)</summary>
+<details><summary>Tests (28)</summary>
 
-For `Date`, in [tests/basis/date.sml](../../../../tests/basis/date.sml): `canonical-is-kept` &middot; `spec-example-negative-seconds` &middot; `second-60` &middot; `minutes-to-hours` &middot; `hour-24` &middot; `negative-hour` &middot; `days-to-months` &middot; `day-0` &middot; `negative-day` &middot; `months-to-years` &middot; `seconds-carry-to-the-year` &middot; `seconds-borrow-from-the-year` &middot; `a-year-of-seconds` &middot; `366-days-of-2000` &middot; `leap-2000` &middot; `leap-2004` &middot; `not-leap-2001` &middot; `not-leap-1900` &middot; `not-leap-2100` &middot; `weekDay-of-normalised` &middot; `yearDay-of-normalised` &middot; `is-canonical` &middot; `Date-or-a-year-far-away` &middot; `local-Date-or-the-year-past-an-int-of-C` &middot; `calendar-1900-2199` &middot; `offset-of-the-local-zone` &middot; `local-normalises`
+For `Date`, in [tests/basis/date.sml](../../../../tests/basis/date.sml): `canonical-is-kept` &middot; `spec-example-negative-seconds` &middot; `second-60` &middot; `minutes-to-hours` &middot; `hour-24` &middot; `negative-hour` &middot; `days-to-months` &middot; `day-0` &middot; `negative-day` &middot; `months-to-years` &middot; `seconds-carry-to-the-year` &middot; `seconds-borrow-from-the-year` &middot; `a-year-of-seconds` &middot; `366-days-of-2000` &middot; `leap-2000` &middot; `leap-2004` &middot; `not-leap-2001` &middot; `not-leap-1900` &middot; `not-leap-2100` &middot; `weekDay-of-normalised` &middot; `yearDay-of-normalised` &middot; `is-canonical` &middot; `Date-or-a-year-far-away` &middot; `local-Date-or-the-year-past-an-int-of-C` &middot; `local-last-second-of-1969` &middot; `calendar-1900-2199` &middot; `offset-of-the-local-zone` &middot; `local-normalises`
 
 </details>
 
@@ -525,6 +525,14 @@ val toTime : date -> Time.time
 > its own time zone": one at offset `t` west of UTC is the UTC reading of
 > its fields plus `t`. A local date is converted by the C library.
 
+> **Reading** `Date.toTime/fields-out-of-range`. A date that [`scan`](#val-scan) gave may
+> have fields no calendar has, as the thirtieth of February. [`toTime`](#val-totime) is
+> "the analogue of the ISO C function mktime", which carries what is over
+> into the field above, so that this date is the moment of the first or the
+> second of March; the specification has [`toTime`](#val-totime) raise [`Date`](#exn-date) for a moment
+> that is no [`Time.time`](../sig/TIME.md#type-time) and for nothing else, while [`fmt`](#val-fmt) and [`toString`](#val-tostring)
+> refuse an invalid date.
+
 **Raises** [`Date`](#exn-date) if the moment does not fit in a [`Time.time`](../sig/TIME.md#type-time).
 
 **Example** `Time.toSeconds (toTime (date {year = 1970, month = Jan, day = 2, hour = 0, minute = 0, second = 0, offset = SOME Time.zeroTime})) = 86400`
@@ -546,9 +554,11 @@ val toTime : date -> Time.time
 
 </details>
 
-<details><summary>Tests (22)</summary>
+<details><summary>Tests (24)</summary>
 
-For `Date`, in [tests/basis/date.sml](../../../../tests/basis/date.sml): `offset-west` &middot; `offset-east` &middot; `offset-west-in-UTC` &middot; `offset-east-in-UTC` &middot; `offset-modulo-24-hours-is-the-same-time` &middot; `offset-modulo-24-hours-negative-is-the-same-time` &middot; `a-day` &middot; `a-second` &middot; `leap-day` &middot; `no-leap-day` &middot; `leap-year` &middot; `year` &middot; `1972-to-2037` &middot; `last-second-of-1969` &middot; `century-from-1900` &middot; `century-to-2100-beyond-2038` &middot; `1900-to-2200` &middot; `Date-or-a-year-far-away` &middot; `inverts-fromTimeUniv` &middot; `fromTimeUniv-inverts-1972-2037` &middot; `local-date` &middot; `local-date-in-January`
+For `Date`, in [tests/basis/date.sml](../../../../tests/basis/date.sml): `offset-west` &middot; `offset-east` &middot; `offset-west-in-UTC` &middot; `offset-east-in-UTC` &middot; `offset-modulo-24-hours-is-the-same-time` &middot; `offset-modulo-24-hours-negative-is-the-same-time` &middot; `a-day` &middot; `a-second` &middot; `leap-day` &middot; `no-leap-day` &middot; `leap-year` &middot; `year` &middot; `1972-to-2037` &middot; `last-second-of-1969` &middot; `local-last-second-of-1969` &middot; `century-from-1900` &middot; `century-to-2100-beyond-2038` &middot; `1900-to-2200` &middot; `Date-or-a-year-far-away` &middot; `inverts-fromTimeUniv` &middot; `fromTimeUniv-inverts-1972-2037` &middot; `local-date` &middot; `local-date-in-January`
+
+For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `fields-out-of-range`
 
 </details>
 
@@ -606,9 +616,9 @@ val fmt : string -> date -> string
 
 </details>
 
-<details><summary>Tests (58)</summary>
+<details><summary>Tests (59)</summary>
 
-For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `%d` &middot; `%H` &middot; `%I` &middot; `%I-morning` &middot; `%I-midnight` &middot; `%I-noon` &middot; `%I-one` &middot; `%j` &middot; `%j-first-day` &middot; `%j-last-day-of-a-leap-year` &middot; `%m` &middot; `%m-December` &middot; `%M` &middot; `%S` &middot; `%S-zero` &middot; `%U` &middot; `%U-Sunday` &middot; `%W` &middot; `%W-Sunday` &middot; `%U-before-the-first-Sunday` &middot; `%W-before-the-first-Monday` &middot; `%W-first-Monday` &middot; `%w` &middot; `%w-Sunday` &middot; `%w-Saturday` &middot; `%y` &middot; `%y-2005` &middot; `%Y` &middot; `%%` &middot; `%%Y` &middot; `text-around-directives` &middot; `no-directive` &middot; `empty` &middot; `several` &middot; `other-character` &middot; `other-character-e` &middot; `other-character-digit` &middot; `other-characters-in-text` &middot; `%Z-UTC` &middot; `numeric-directives` &middot; `prints-no-second-99` &middot; `prints-no-hour-24` &middot; `prints-no-30-February` &middot; `prints-a-valid-date` &middot; `%a` &middot; `%a-Sunday` &middot; `%A` &middot; `%A-Sunday` &middot; `%b` &middot; `%B` &middot; `%B-September` &middot; `%p` &middot; `%p-morning` &middot; `%c` &middot; `%x` &middot; `%X` &middot; `names-of-every-month` &middot; `names-of-every-weekday`
+For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `%d` &middot; `%H` &middot; `%I` &middot; `%I-morning` &middot; `a-NUL-in-the-format` &middot; `%I-midnight` &middot; `%I-noon` &middot; `%I-one` &middot; `%j` &middot; `%j-first-day` &middot; `%j-last-day-of-a-leap-year` &middot; `%m` &middot; `%m-December` &middot; `%M` &middot; `%S` &middot; `%S-zero` &middot; `%U` &middot; `%U-Sunday` &middot; `%W` &middot; `%W-Sunday` &middot; `%U-before-the-first-Sunday` &middot; `%W-before-the-first-Monday` &middot; `%W-first-Monday` &middot; `%w` &middot; `%w-Sunday` &middot; `%w-Saturday` &middot; `%y` &middot; `%y-2005` &middot; `%Y` &middot; `%%` &middot; `%%Y` &middot; `text-around-directives` &middot; `no-directive` &middot; `empty` &middot; `several` &middot; `other-character` &middot; `other-character-e` &middot; `other-character-digit` &middot; `other-characters-in-text` &middot; `%Z-UTC` &middot; `numeric-directives` &middot; `prints-no-second-99` &middot; `prints-no-hour-24` &middot; `prints-no-30-February` &middot; `prints-a-valid-date` &middot; `%a` &middot; `%a-Sunday` &middot; `%A` &middot; `%A-Sunday` &middot; `%b` &middot; `%B` &middot; `%B-September` &middot; `%p` &middot; `%p-morning` &middot; `%c` &middot; `%x` &middot; `%X` &middot; `names-of-every-month` &middot; `names-of-every-weekday`
 
 </details>
 
@@ -646,6 +656,11 @@ val scan : (char, 'a) StringCvt.reader -> (date, 'a) StringCvt.reader
 > both `NONE`). So [`scan`](#val-scan) can give a date that [`fmt`](#val-fmt) and [`toString`](#val-tostring) then
 > refuse.
 
+> **Reading** `Date.scan/precisely-the-layout`. "The format of the string must
+> be precisely as produced by [`toString`](#val-tostring)": 24 characters, the names with
+> their capital, one space between two fields, two digits for each number
+> and four for the year. Only the whitespace before them may be any.
+
 **Example** `Option.map (toString o #1) (scan Substring.getc (Substring.full " Wed Mar 08 19:06:45 1995")) = SOME "Wed Mar 08 19:06:45 1995"`
 
 <details><summary>Other implementations (2)</summary>
@@ -679,9 +694,9 @@ val fromString : string -> date option
 
 </details>
 
-<details><summary>Tests (20)</summary>
+<details><summary>Tests (21)</summary>
 
-For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `spec-example` &middot; `weekDay` &middot; `yearDay` &middot; `initial-whitespace` &middot; `rest-ignored` &middot; `morning` &middot; `no-consistency-check-of-the-weekday` &middot; `empty` &middot; `blank` &middot; `letters` &middot; `weekday-only` &middot; `no-year` &middot; `no-seconds` &middot; `unknown-weekday` &middot; `unknown-month` &middot; `dashes` &middot; `numeric-date` &middot; `every-month` &middot; `every-weekday` &middot; `inverts-toString`
+For `Date`, in [tests/basis/date\_fmt.sml](../../../../tests/basis/date_fmt.sml): `spec-example` &middot; `weekDay` &middot; `yearDay` &middot; `initial-whitespace` &middot; `rest-ignored` &middot; `morning` &middot; `no-consistency-check-of-the-weekday` &middot; `empty` &middot; `blank` &middot; `letters` &middot; `weekday-only` &middot; `no-year` &middot; `no-seconds` &middot; `unknown-weekday` &middot; `unknown-month` &middot; `dashes` &middot; `numeric-date` &middot; `not-as-toString-writes-it` &middot; `every-month` &middot; `every-weekday` &middot; `inverts-toString`
 
 </details>
 

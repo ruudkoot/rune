@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure SML90 : SML90
+structure SML90 :> SML90
 ```
 
 SML90: the initial basis of the 1990 Definition, over Real.Math, String

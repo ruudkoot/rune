@@ -7,14 +7,14 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 14 of 14 entries documented |
-| Tests | 32 checks of 11 entries |
+| Tests | 36 checks of 11 entries |
 | Source | [lib/basis/sig\_unix.sml](../../../../lib/basis/sig_unix.sml) |
 
 ## Synopsis
 
 ```sml
 signature UNIX
-structure Unix : UNIX where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal  (* optional *)
+structure Unix :> UNIX where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal  (* optional *)
 ```
 
 | Implementation |  | Source |
@@ -208,9 +208,9 @@ val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream
 
 `textInstreamOf pr` is the text stream that what `pr` writes is read from.
 
-<details><summary>Tests (1)</summary>
+<details><summary>Tests (2)</summary>
 
-For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `lines`
+For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `lines` &middot; `of-a-reaped-process`
 
 </details>
 
@@ -222,9 +222,9 @@ val binInstreamOf : (BinIO.instream, 'a) proc -> BinIO.instream
 
 `binInstreamOf pr` is the binary stream that what `pr` writes is read from.
 
-<details><summary>Tests (1)</summary>
+<details><summary>Tests (2)</summary>
 
-For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `bytes`
+For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `bytes` &middot; `asked-twice`
 
 </details>
 
@@ -294,9 +294,9 @@ val reap : ('a, 'b) proc -> OS.Process.status
 
 </details>
 
-<details><summary>Tests (7)</summary>
+<details><summary>Tests (9)</summary>
 
-For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `success` &middot; `failure` &middot; `status` &middot; `twice` &middot; `twice-same-status` &middot; `closes-input` &middot; `waits`
+For `Unix`, in [tests/basis/unix.sml](../../../../tests/basis/unix.sml): `success` &middot; `failure` &middot; `status` &middot; `twice` &middot; `twice-same-status` &middot; `closes-input` &middot; `after-closed-streams` &middot; `closes-the-stream` (raises) &middot; `waits`
 
 </details>
 

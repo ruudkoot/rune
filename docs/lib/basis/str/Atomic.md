@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Atomic : ATOMIC
+structure Atomic :> ATOMIC
 ```
 
 Cells whose every operation is one step, by the VM's primitives for them

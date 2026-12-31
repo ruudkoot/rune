@@ -14,7 +14,7 @@
 
 ```sml
 signature ATOMIC
-structure Atomic : ATOMIC  (* extension *)
+structure Atomic :> ATOMIC  (* extension *)
 ```
 
 | Implementation |  | Source |

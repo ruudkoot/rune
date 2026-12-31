@@ -7,14 +7,14 @@
 | Signatures | [`BIN_IO`](../sig/BIN_IO.md), [`IMPERATIVE_IO`](../sig/IMPERATIVE_IO.md) |
 | Status | required |
 | Members | 28 |
-| Tests | 157 checks |
+| Tests | 159 checks |
 | Source | [lib/basis/binio.sml](../../../../lib/basis/binio.sml) |
 
 ## Synopsis
 
 ```sml
-structure BinIO : BIN_IO
-structure BinIO : IMPERATIVE_IO
+structure BinIO :> BIN_IO
+structure BinIO :> IMPERATIVE_IO
 ```
 
 BinIO: the imperative binary streams (signature BIN\_IO).

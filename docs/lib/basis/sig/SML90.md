@@ -14,7 +14,7 @@
 
 ```sml
 signature SML90
-structure SML90 : SML90  (* optional *)
+structure SML90 :> SML90  (* optional *)
 ```
 
 | Implementation |  | Source |

@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure NetProtDB : NET_PROT_DB
+structure NetProtDB :> NET_PROT_DB
 ```
 
 NetProtDB: the protocol database of the system, `/etc/protocols` or

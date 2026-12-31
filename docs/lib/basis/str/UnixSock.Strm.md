@@ -18,8 +18,8 @@ What each means is on [`UNIX_SOCK`](../sig/UNIX_SOCK.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`socket`](../sig/UNIX_SOCK.md#val-strm.socket) | `unit -> (unix', 'a stream') RuneSocket.sock` |
-| val | [`socketPair`](../sig/UNIX_SOCK.md#val-strm.socketpair) | `unit -> (unix', 'a stream') RuneSocket.sock * (unix', 'a stream') RuneSocket.sock` |
+| val | [`socket`](../sig/UNIX_SOCK.md#val-strm.socket) | `unit -> (unix', 'a RuneSocket.stream) RuneSocket.sock` |
+| val | [`socketPair`](../sig/UNIX_SOCK.md#val-strm.socketpair) | `unit -> (unix', 'a RuneSocket.stream) RuneSocket.sock * (unix', 'a RuneSocket.stream) RuneSocket.sock` |
 
 ---
 

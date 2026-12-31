@@ -191,11 +191,13 @@ sig
      alarm, as POSIX has it, so it cancels the outstanding one and still
      reports the time that was left of it.
 
+     Pinned by: `Posix.Process.alarm/cancelled`
+
      Reading: `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in
      whole seconds, so a part of one is a whole one: the signal never comes
      before `t` has passed, and a time that is not zero cancels nothing.
 
-     Pinned by: `Posix.Process.alarm/*`
+     Pinned by: `Posix.Process.alarm/part-of-a-second`
 
      Example: `alarm Time.zeroTime = Time.zeroTime` when no alarm was set *)
   val alarm : Time.time -> Time.time

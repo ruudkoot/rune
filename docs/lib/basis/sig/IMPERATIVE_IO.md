@@ -7,17 +7,17 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 25 of 25 entries documented |
-| Tests | 276 checks of 24 entries |
+| Tests | 278 checks of 24 entries |
 | Source | [lib/basis/sig\_imperative\_io.sml](../../../../lib/basis/sig_imperative_io.sml) |
 
 ## Synopsis
 
 ```sml
 signature IMPERATIVE_IO
-structure BinIO : IMPERATIVE_IO
+structure BinIO :> IMPERATIVE_IO
 functor ImperativeIO (...) : IMPERATIVE_IO  (* optional *)
-structure TextIO : IMPERATIVE_IO
-structure WideTextIO : IMPERATIVE_IO  (* optional *)
+structure TextIO :> IMPERATIVE_IO
+structure WideTextIO :> IMPERATIVE_IO  (* optional *)
 ```
 
 | Implementation |  | Source |
@@ -54,8 +54,8 @@ it gained, as [`STREAM_IO`](../sig/STREAM_IO.md) describes.
 > **Implementation** `IMPERATIVE_IO/functor-is-sealed`. The functor
 > [`ImperativeIO`](../fun/ImperativeIO.md) is ascribed this signature, so what it gives a program is
 > what the signature names. The library's own `RuneImperativeIOFn`, which it
-> is built on, is not: [`TextIO`](../str/TextIO.md), [`BinIO`](../str/BinIO.md) and [`WideTextIO`](../str/WideTextIO.md) take the streams
-> apart, and the constructors are not in this signature.
+> is built on, is not: [`TextIO`](../str/TextIO.md), [`BinIO`](../str/BinIO.md) and [`WideTextIO`](../str/WideTextIO.md) use the cell of a
+> stream, which is not in this signature.
 
 ## Contents
 
@@ -146,15 +146,9 @@ type instream
 
 The type of the input streams.
 
-> **Deviation** `IMPERATIVE_IO.instream/admits-equality`. The specification
-> leaves the type abstract, and a program should not rely on more. In Rune
-> it is a datatype holding a `ref`, so `=` may be written between two
-> instreams and is true exactly when they are the same stream; the same
-> holds for [`outstream`](#type-outstream).
+<details><summary>Tests (2)</summary>
 
-<details><summary>Tests (3)</summary>
-
-For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `equal-when-the-same-stream` &middot; `two-on-one-file`
+For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `two-on-one-file`
 
 For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `two-on-one-file`
 
@@ -280,11 +274,11 @@ long.
 
 </details>
 
-<details><summary>Tests (32)</summary>
+<details><summary>Tests (33)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `pieces-then-empty` &middot; `exactly-the-rest` &middot; `more-than-there-is` &middot; `one` &middot; `zero-reads-nothing` &middot; `empty-after-inputN-and-inputAll` &middot; `empty-file` &middot; `does-not-stop-at-a-newline` &middot; `Size-negative` (raises Size) &middot; `Size-negative-at-end-of-stream` (raises Size) &middot; `negative-reads-nothing` &middot; `more-than-maxSize-of-a-short-file` &middot; `large` &middot; `closed-stream` &middot; `random-mix-of-operations-*` &middot; `random-mix-of-operations-large-*`
 
-For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `pieces-then-empty` &middot; `exactly-the-rest` &middot; `more-than-there-is` &middot; `zero-reads-nothing` &middot; `empty-file` &middot; `NUL-line-ends-and-control-Z` &middot; `Size-negative` (raises Size) &middot; `Size-negative-at-end-of-stream` (raises Size) &middot; `negative-reads-nothing` &middot; `empty-after-inputN-and-inputAll` &middot; `large` &middot; `closed-stream` &middot; `random-mix-of-operations-*` &middot; `random-mix-of-operations-large-*`
+For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `pieces-then-empty` &middot; `exactly-the-rest` &middot; `more-than-there-is` &middot; `zero-reads-nothing` &middot; `empty-file` &middot; `NUL-line-ends-and-control-Z` &middot; `Size-negative` (raises Size) &middot; `Size-negative-at-end-of-stream` (raises Size) &middot; `negative-reads-nothing` &middot; `empty-after-inputN-and-inputAll` &middot; `large` &middot; `closed-stream` &middot; `random-mix-of-operations-*` &middot; `random-mix-of-operations-large-*` &middot; `Io-directory` (raises)
 
 For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `counts-characters-not-bytes`
 
@@ -321,11 +315,11 @@ val inputAll : instream -> vector
 
 </details>
 
-<details><summary>Tests (28)</summary>
+<details><summary>Tests (29)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `whole-file` &middot; `empty-file` &middot; `again-at-end-of-stream` &middot; `rest-after-inputLine` &middot; `empty-after-inputLine-and-inputAll` &middot; `every-character` &middot; `large` &middot; `no-final-newline-added` &middot; `file-grows-after-end-of-stream` &middot; `empty-after-input1-and-inputAll` &middot; `empty-after-lookahead-and-inputAll` &middot; `empty-after-endOfStream-and-inputAll` &middot; `empty-after-canInput-and-inputAll`
 
-For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `written-as-text` &middot; `whole-file` &middot; `empty-file` &middot; `again-at-end-of-stream` &middot; `every-byte` &middot; `large` &middot; `file-grows-after-end-of-stream` &middot; `empty-after-input1-and-inputAll` &middot; `empty-after-lookahead-and-inputAll`
+For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `written-as-text` &middot; `whole-file` &middot; `empty-file` &middot; `again-at-end-of-stream` &middot; `every-byte` &middot; `large` &middot; `file-grows-after-end-of-stream` &middot; `empty-after-input1-and-inputAll` &middot; `empty-after-lookahead-and-inputAll` &middot; `Io-directory` (raises)
 
 For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `reads-utf-8` &middot; `Io-on-bytes-that-are-not-utf-8`
 
@@ -537,13 +531,13 @@ val output1 : outstream * elem -> unit
 
 </details>
 
-<details><summary>Tests (19)</summary>
+<details><summary>Tests (20)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `in-order` &middot; `mixed-with-output` &middot; `every-character` &middot; `Io-closed-stream` (raises) &middot; `Io-closed-stream-cause` &middot; `Io-closed-stream-function` &middot; `Io-closed-stream-name` &middot; `large`
 
 For `BinIO`, in [tests/basis/binio.sml](../../../../tests/basis/binio.sml): `in-order` &middot; `mixed-with-output` &middot; `every-byte` &middot; `large` &middot; `appends` &middot; `Io-closed-stream` (raises) &middot; `Io-closed-stream-cause` &middot; `Io-closed-stream-function` &middot; `Io-closed-stream-name`
 
-For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `one-character-at-a-time`
+For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `names-itself` &middot; `one-character-at-a-time`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `refuses-a-surrogate` (raises)
 

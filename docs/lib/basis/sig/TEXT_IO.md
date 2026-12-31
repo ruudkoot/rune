@@ -7,15 +7,15 @@
 | Status | required |
 | Implementations | 2 |
 | Documentation | 37 of 37 entries documented |
-| Tests | 272 checks of 35 entries |
+| Tests | 273 checks of 35 entries |
 | Source | [lib/basis/sig\_text\_io.sml](../../../../lib/basis/sig_text_io.sml) |
 
 ## Synopsis
 
 ```sml
 signature TEXT_IO
-structure TextIO : TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
-structure WideTextIO : TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos  (* optional *)
+structure TextIO :> TEXT_IO where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos
+structure WideTextIO :> TEXT_IO where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos  (* optional *)
 ```
 
 | Implementation |  | Source |
@@ -169,9 +169,9 @@ type instream
 
 The type of the input streams.
 
-<details><summary>Tests (2)</summary>
+<details><summary>Tests (1)</summary>
 
-For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `equal-when-the-same-stream` &middot; `two-on-one-file`
+For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `two-on-one-file`
 
 </details>
 
@@ -470,11 +470,11 @@ val output1 : outstream * elem -> unit
 
 </details>
 
-<details><summary>Tests (10)</summary>
+<details><summary>Tests (11)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `in-order` &middot; `mixed-with-output` &middot; `every-character` &middot; `Io-closed-stream` (raises) &middot; `Io-closed-stream-cause` &middot; `Io-closed-stream-function` &middot; `Io-closed-stream-name` &middot; `large`
 
-For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `one-character-at-a-time`
+For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `names-itself` &middot; `one-character-at-a-time`
 
 For `WideTextIO`, in [tests/basis/widetextio\_utf8.sml](../../../../tests/basis/widetextio_utf8.sml): `refuses-a-surrogate` (raises)
 
@@ -784,11 +784,11 @@ val openOut : string -> outstream
 
 </details>
 
-<details><summary>Tests (10)</summary>
+<details><summary>Tests (11)</summary>
 
 For `TextIO`, in [tests/basis/textio.sml](../../../../tests/basis/textio.sml): `creates-the-file` &middot; `truncates-an-existing-file` &middot; `truncates-at-open` &middot; `nothing-written` &middot; `Io-directory-does-not-exist` (raises) &middot; `Io-name` &middot; `Io-function` &middot; `Io-cause` &middot; `left-open-at-exit`
 
-For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `empties-the-file`
+For `WideTextIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `holds-what-is-written` &middot; `empties-the-file`
 
 </details>
 

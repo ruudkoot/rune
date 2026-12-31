@@ -7,7 +7,7 @@
 | Signature | [`SUBPROCESS`](../sig/SUBPROCESS.md) |
 | Status | extension |
 | Members | 8 |
-| Tests | 14 checks |
+| Tests | 18 checks |
 | Source | [lib/basis/subprocess.sml](../../../../lib/basis/subprocess.sml) |
 
 ## Synopsis

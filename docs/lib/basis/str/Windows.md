@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Windows : WINDOWS
+structure Windows :> WINDOWS
 ```
 
 Windows: the registry, the configuration of the machine, DDE, programs

@@ -7,7 +7,7 @@
 | Signature | [`OS_IO`](../sig/OS_IO.md) |
 | Status | required |
 | Members | 19 |
-| Tests | 63 checks |
+| Tests | 67 checks |
 | Source | [lib/basis/os.sml](../../../../lib/basis/os.sml) |
 
 ## Synopsis
@@ -84,6 +84,15 @@ What each means is on [`OS_IO`](../sig/OS_IO.md); the types are this structure's
 > [`OS.SysErr`](../sig/OS.md#exn-syserr). The operating system itself reports such a descriptor as
 > ready, so every descriptor is looked at before the wait, and a closed one
 > raises [`OS.SysErr`](../sig/OS.md#exn-syserr).
+
+> **Reading** `OS.IO.poll/negative-SysErr`. The specification says nothing of a
+> `timeout` below zero: it raises [`OS.SysErr`](../sig/OS.md#exn-syserr), as it does for
+> [`Socket.select`](../sig/SOCKET.md#val-select).
+
+> **Reading** `OS.IO.poll/at-the-end`. A descriptor at its end, or that has
+> failed -- the other end of its pipe is closed -- is ready for the input
+> and the output that are asked of it, since neither waits: a read finds the
+> end, and a write raises. Where neither is asked, the end is no event.
 
 ### pollDesc
 

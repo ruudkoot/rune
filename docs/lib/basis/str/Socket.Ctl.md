@@ -19,7 +19,7 @@ What each means is on [`SOCKET`](../sig/SOCKET.md); the types are this structure
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`getATMARK`](../sig/SOCKET.md#val-ctl.getatmark) | `('a, active' stream') RuneSocket.sock -> bool` |
+| val | [`getATMARK`](../sig/SOCKET.md#val-ctl.getatmark) | `('a, RuneSocket.active RuneSocket.stream) RuneSocket.sock -> bool` |
 | val | [`getBROADCAST`](../sig/SOCKET.md#val-ctl.getbroadcast) | `('a, 'b) RuneSocket.sock -> bool` |
 | val | [`getDEBUG`](../sig/SOCKET.md#val-ctl.getdebug) | `('a, 'b) RuneSocket.sock -> bool` |
 | val | [`getDONTROUTE`](../sig/SOCKET.md#val-ctl.getdontroute) | `('a, 'b) RuneSocket.sock -> bool` |

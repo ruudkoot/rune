@@ -7,13 +7,13 @@
 | Signature | [`DATE`](../sig/DATE.md) |
 | Status | required |
 | Members | 24 |
-| Tests | 226 checks |
+| Tests | 231 checks |
 | Source | [lib/basis/date.sml](../../../../lib/basis/date.sml) |
 
 ## Synopsis
 
 ```sml
-structure Date : DATE
+structure Date :> DATE
 ```
 
 Date: a moment as a person writes it down.
@@ -124,11 +124,24 @@ What each means is on [`DATE`](../sig/DATE.md); the types are this structure's o
 > both `NONE`). So [`scan`](../sig/DATE.md#val-scan) can give a date that [`fmt`](../sig/DATE.md#val-fmt) and [`toString`](../sig/DATE.md#val-tostring) then
 > refuse.
 
+> **Reading** `Date.scan/precisely-the-layout`. "The format of the string must
+> be precisely as produced by [`toString`](../sig/DATE.md#val-tostring)": 24 characters, the names with
+> their capital, one space between two fields, two digits for each number
+> and four for the year. Only the whitespace before them may be any.
+
 ### toTime
 
 > **Reading** `Date.toTime/read-in-its-own-zone`. A date is "interpreted in
 > its own time zone": one at offset `t` west of UTC is the UTC reading of
 > its fields plus `t`. A local date is converted by the C library.
+
+> **Reading** `Date.toTime/fields-out-of-range`. A date that [`scan`](../sig/DATE.md#val-scan) gave may
+> have fields no calendar has, as the thirtieth of February. [`toTime`](../sig/DATE.md#val-totime) is
+> "the analogue of the ISO C function mktime", which carries what is over
+> into the field above, so that this date is the moment of the first or the
+> second of March; the specification has [`toTime`](../sig/DATE.md#val-totime) raise [`Date`](../sig/DATE.md#exn-date) for a moment
+> that is no [`Time.time`](../sig/TIME.md#type-time) and for nothing else, while [`fmt`](../sig/DATE.md#val-fmt) and [`toString`](../sig/DATE.md#val-tostring)
+> refuse an invalid date.
 
 <details><summary>Other implementations (28)</summary>
 

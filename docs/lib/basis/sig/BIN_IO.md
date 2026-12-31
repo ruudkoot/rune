@@ -14,7 +14,7 @@
 
 ```sml
 signature BIN_IO
-structure BinIO : BIN_IO
+structure BinIO :> BIN_IO
 ```
 
 | Implementation |  | Source |

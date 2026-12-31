@@ -7,7 +7,7 @@
 | Signature | [`PRIM_IO`](../sig/PRIM_IO.md) |
 | Status | required |
 | Members | 14 |
-| Tests | 61 checks |
+| Tests | 62 checks |
 | Source | [lib/basis/binprimio.sml](../../../../lib/basis/binprimio.sml) |
 
 ## Synopsis

@@ -14,7 +14,7 @@
 
 ```sml
 signature NET_SYS
-structure NetSys : NET_SYS  (* extension *)
+structure NetSys :> NET_SYS  (* extension *)
 ```
 
 | Implementation |  | Source |

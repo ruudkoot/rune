@@ -103,7 +103,7 @@ val reload : string -> unit
 It runs the unit's top level, and each declaration's structure is then
 the new module's, so a call through it reaches the new code, and a
 function taken from it before is the old one. Where the new module
-implements another signature, nothing changes.
+implements another signature than one of them wants, none changes.
 
 A module whose signature has an abstract type is not loaded again: a
 value of the type that the program holds could be of another

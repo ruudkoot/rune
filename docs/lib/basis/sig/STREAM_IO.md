@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 4 |
 | Documentation | 29 of 29 entries documented |
-| Tests | 151 checks of 22 entries |
+| Tests | 152 checks of 22 entries |
 | Source | [lib/basis/streamio\_sig.sml](../../../../lib/basis/streamio_sig.sml) |
 
 ## Synopsis
@@ -648,11 +648,13 @@ val getBufferMode : outstream -> IO.buffer_mode
 
 </details>
 
-<details><summary>Tests (5)</summary>
+<details><summary>Tests (6)</summary>
 
 For `TextIO.StreamIO`, in [tests/basis/textio\_streamio.sml](../../../../tests/basis/textio_streamio.sml): `openOut-is-BLOCK_BUF` &middot; `openAppend-is-BLOCK_BUF` &middot; `stdErr-is-NO_BUF`
 
 For `BinIO.StreamIO`, in [tests/basis/binio\_streamio.sml](../../../../tests/basis/binio_streamio.sml): `openOut-is-buffered`
+
+For `WideTextIO.StreamIO`, in [tests/basis/widetextio.sml](../../../../tests/basis/widetextio.sml): `of-a-file`
 
 In [tests/basis/fn/stream\_io\_fn.sml](../../../../tests/basis/fn/stream_io_fn.sml), applied to `TextIO.StreamIO`, `BinIO.StreamIO`, `WideTextIO.StreamIO`: `after-setBufferMode`
 

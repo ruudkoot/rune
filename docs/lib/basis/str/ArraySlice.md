@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ArraySlice : ARRAY_SLICE
+structure ArraySlice :> ARRAY_SLICE
 ```
 
 ArraySlice: an array, a start index and a length. The -i functions pass

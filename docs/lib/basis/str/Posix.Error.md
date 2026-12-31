@@ -7,7 +7,7 @@
 | Signature | [`POSIX_ERROR`](../sig/POSIX_ERROR.md) |
 | Status | optional |
 | Members | 49 |
-| Tests | 77 checks |
+| Tests | 79 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis

@@ -7,13 +7,13 @@
 | Signature | [`UNIX`](../sig/UNIX.md) |
 | Status | optional |
 | Members | 14 |
-| Tests | 36 checks |
+| Tests | 40 checks |
 | Source | [lib/basis/unix.sml](../../../../lib/basis/unix.sml) |
 
 ## Synopsis
 
 ```sml
-structure Unix : UNIX where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal
+structure Unix :> UNIX where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal
 ```
 
 Unix: running a program and talking to it through pipes.

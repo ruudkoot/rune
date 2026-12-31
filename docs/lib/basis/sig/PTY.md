@@ -7,14 +7,14 @@
 | Status | extension |
 | Implementations | 1 |
 | Documentation | 8 of 8 entries documented |
-| Tests | 7 checks of 7 entries |
+| Tests | 8 checks of 7 entries |
 | Source | [lib/basis/pty\_sig.sml](../../../../lib/basis/pty_sig.sml) |
 
 ## Synopsis
 
 ```sml
 signature PTY
-structure Pty : PTY  (* extension *)
+structure Pty :> PTY  (* extension *)
 ```
 
 | Implementation |  | Source |
@@ -89,9 +89,9 @@ a child exiting with 126, as with Subprocess.spawn.
 | <a name="fld-spawn.columns"></a>`columns` | `int` |  |
 | <a name="fld-spawn.rows"></a>`rows` | `int` |  |
 
-<details><summary>Tests (1)</summary>
+<details><summary>Tests (2)</summary>
 
-For `Pty`, in [tests/basis/pty.sml](../../../../tests/basis/pty.sml): `dimensions`
+For `Pty`, in [tests/basis/pty.sml](../../../../tests/basis/pty.sml): `dimensions` &middot; `without-standard-input`
 
 </details>
 

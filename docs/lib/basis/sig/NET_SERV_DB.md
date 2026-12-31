@@ -14,7 +14,7 @@
 
 ```sml
 signature NET_SERV_DB
-structure NetServDB : NET_SERV_DB  (* optional *)
+structure NetServDB :> NET_SERV_DB  (* optional *)
 ```
 
 | Implementation |  | Source |

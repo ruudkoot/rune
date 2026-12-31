@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 49 of 49 entries documented |
-| Tests | 77 checks of 48 entries |
+| Tests | 79 checks of 48 entries |
 | Source | [lib/basis/sig\_posix\_error.sml](../../../../lib/basis/sig_posix_error.sml) |
 
 ## Synopsis
@@ -204,9 +204,9 @@ or not. (for every `e : RuneError.syserror`)
 
 **Example** `syserror "noent" = SOME noent`
 
-<details><summary>Tests (4)</summary>
+<details><summary>Tests (6)</summary>
 
-For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `is-OS.syserror`
+For `Posix.Error`, in [tests/basis/posix\_error.sml](../../../../tests/basis/posix_error.sml): `inverts-errorName-all` &middot; `unknown-name` &middot; `empty-name` &middot; `of-errorName-of-any-number` &middot; `not-as-errorName-writes-it` &middot; `is-OS.syserror`
 
 </details>
 

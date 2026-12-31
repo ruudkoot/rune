@@ -7,7 +7,7 @@
 | Signature | [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md) |
 | Status | optional |
 | Members | 21 |
-| Tests | 61 checks |
+| Tests | 63 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis
@@ -55,6 +55,10 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 > alarm, as POSIX has it, so it cancels the outstanding one and still
 > reports the time that was left of it.
 
+> **Reading** `Posix.Process.alarm/part-of-a-second`. POSIX counts an alarm in
+> whole seconds, so a part of one is a whole one: the signal never comes
+> before `t` has passed, and a time that is not zero cancels nothing.
+
 ### exec
 
 > **Reading** `Posix.Process.exec/args-and-path`. The first item of `args` is
@@ -97,7 +101,10 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 
 > **Reading** `Posix.Process.sleep/time-left`. The page does not say what the
 > result is; it is POSIX's "time left", which is zero when the wait ran
-> out and the rest when a signal cut it short.
+> out. A signal cuts no wait short and has a rest left: one that the
+> program does not catch ends the program or is passed over, and the one
+> that it can catch, the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)), is
+> raised here. So the result is always zero.
 
 <details><summary>Other implementations (7)</summary>
 

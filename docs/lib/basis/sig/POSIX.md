@@ -14,7 +14,7 @@
 
 ```sml
 signature POSIX
-structure Posix : POSIX where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode  (* optional *)
+structure Posix :> POSIX where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode  (* optional *)
 ```
 
 | Implementation |  | Source |

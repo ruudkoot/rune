@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure NetHostDB : NET_HOST_DB
+structure NetHostDB :> NET_HOST_DB
 ```
 
 NetHostDB: the host database of the system, and the dotted text of IPv4

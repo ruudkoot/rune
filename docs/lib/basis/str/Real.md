@@ -7,7 +7,7 @@
 | Signature | [`REAL`](../sig/REAL.md) |
 | Status | required |
 | Members | 64 |
-| Tests | 918 checks |
+| Tests | 924 checks |
 | Source | [lib/basis/real.sml](../../../../lib/basis/real.sml) |
 
 ## Synopsis
@@ -126,6 +126,11 @@ What each means is on [`REAL`](../sig/REAL.md); the types are this structure's o
 > shorter of the scientific and the fixed form is taken, a tie going to
 > the fixed one: `fmt (GEN NONE) 1.0` is `"1"` and `fmt (GEN NONE) 1000.0`
 > is `"1E3"`.
+
+> **Reading** `Real.fmt/in-the-rounding-mode`. The page does not say how the
+> digits are rounded: they are in the rounding mode in force, as those of
+> the number with its sign, so that `FIX (SOME 1)` of `~1.25` in
+> [`IEEEReal.TO_POSINF`](../sig/IEEE_REAL.md#con-to_posinf) is `"~1.2"`. `EXACT` is [`toDecimal`](../sig/REAL.md#val-todecimal)'s.
 
 ### fromLargeInt
 

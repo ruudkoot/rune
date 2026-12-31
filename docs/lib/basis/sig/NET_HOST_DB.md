@@ -14,7 +14,7 @@
 
 ```sml
 signature NET_HOST_DB
-structure NetHostDB : NET_HOST_DB  (* optional *)
+structure NetHostDB :> NET_HOST_DB  (* optional *)
 ```
 
 | Implementation |  | Source |

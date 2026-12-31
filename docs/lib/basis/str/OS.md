@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure OS : OS
+structure OS :> OS
 ```
 
 OS: the errors of the system, the file system, paths, the process and the

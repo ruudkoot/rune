@@ -44,7 +44,9 @@ What each means is on [`OS_PROCESS`](../sig/OS_PROCESS.md); the types are this s
 > the reverse of the order they were given in, at a normal end and at
 > [`exit`](../sig/OS_PROCESS.md#val-exit) but not at [`terminate`](../sig/OS_PROCESS.md#val-terminate) and not after an uncaught exception. The
 > exception of an action that raises is dropped and the others run, and
-> an action that calls [`atExit`](../sig/OS_PROCESS.md#val-atexit) registers nothing. Of a program with
+> an action that calls [`atExit`](../sig/OS_PROCESS.md#val-atexit) registers nothing. One that calls [`exit`](../sig/OS_PROCESS.md#val-exit)
+> has the actions after it run first, and the program ends with the status
+> that it gives. Of a program with
 > several fibers ([`Fiber`](../str/Fiber.md)) the one that calls [`exit`](../sig/OS_PROCESS.md#val-exit) runs them, or the
 > first where that comes to its end, once: another that calls [`exit`](../sig/OS_PROCESS.md#val-exit)
 > while they run waits for the end.

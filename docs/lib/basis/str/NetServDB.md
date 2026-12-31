@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure NetServDB : NET_SERV_DB
+structure NetServDB :> NET_SERV_DB
 ```
 
 NetServDB: the service database of the system, `/etc/services` or

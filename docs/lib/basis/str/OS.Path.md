@@ -7,7 +7,7 @@
 | Signature | [`OS_PATH`](../sig/OS_PATH.md) |
 | Status | required |
 | Members | 27 |
-| Tests | 144 checks |
+| Tests | 145 checks |
 | Source | [lib/basis/os.sml](../../../../lib/basis/os.sml) |
 
 ## Synopsis
@@ -135,7 +135,9 @@ What each means is on [`OS_PATH`](../sig/OS_PATH.md); the types are this structu
 > **Reading** `OS.Path.mkRelative/what-is-kept`. `relativeTo` is
 > canonicalised first, while the arcs of `path` are kept as written, a
 > trailing empty arc included: `"/a/b/"` relative to `"/a/c"` is
-> `"../b/"`. A root alone has no arcs to keep.
+> `"../b/"`. A root alone has no arcs to keep. Where the first arc kept is
+> an empty one, `"."` goes before it, for a path that begins with an empty
+> arc is not relative: `"//a"` relative to `"/"` is `".//a"`.
 
 ### splitBaseExt
 

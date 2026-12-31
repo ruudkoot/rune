@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 26 of 26 entries documented |
-| Tests | 80 checks of 21 entries |
+| Tests | 84 checks of 21 entries |
 | Source | [lib/basis/sig\_os\_io.sml](../../../../lib/basis/sig_os_io.sml) |
 
 ## Synopsis
@@ -449,6 +449,15 @@ for as long as it takes, and `SOME Time.zeroTime` does not wait at all.
 > ready, so every descriptor is looked at before the wait, and a closed one
 > raises [`OS.SysErr`](../sig/OS.md#exn-syserr).
 
+> **Reading** `OS.IO.poll/negative-SysErr`. The specification says nothing of a
+> `timeout` below zero: it raises [`OS.SysErr`](../sig/OS.md#exn-syserr), as it does for
+> [`Socket.select`](../sig/SOCKET.md#val-select).
+
+> **Reading** `OS.IO.poll/at-the-end`. A descriptor at its end, or that has
+> failed -- the other end of its pipe is closed -- is ready for the input
+> and the output that are asked of it, since neither waits: a read finds the
+> end, and a write raises. Where neither is asked, the end is no event.
+
 **Example** `null (poll ([], SOME Time.zeroTime)) = true`
 
 <details><summary>Other implementations (3)</summary>
@@ -459,9 +468,9 @@ for as long as it takes, and `SOME Time.zeroTime` does not wait at all.
 
 </details>
 
-<details><summary>Tests (13)</summary>
+<details><summary>Tests (17)</summary>
 
-For `OS.IO`, in [tests/basis/os.io.sml](../../../../tests/basis/os.io.sml): `file-ready-for-input` &middot; `file-ready-for-output` &middot; `order-of-the-arguments` &middot; `nothing` &middot; `NONE` &middot; `timeout` &middot; `closed-SysErr` (raises) &middot; `empty-pipe` &middot; `only-the-ready-ones-in-order` &middot; `times-out` &middot; `zero-does-not-block` &middot; `nonempty-subset` &middot; `cleanup`
+For `OS.IO`, in [tests/basis/os.io.sml](../../../../tests/basis/os.io.sml): `file-ready-for-input` &middot; `file-ready-for-output` &middot; `order-of-the-arguments` &middot; `nothing` &middot; `NONE` &middot; `timeout` &middot; `closed-SysErr` (raises) &middot; `negative-SysErr` (raises) &middot; `empty-pipe` &middot; `only-the-ready-ones-in-order` &middot; `times-out` &middot; `writer-gone` &middot; `reader-gone` &middot; `nothing-asked` &middot; `zero-does-not-block` &middot; `nonempty-subset` &middot; `cleanup`
 
 </details>
 

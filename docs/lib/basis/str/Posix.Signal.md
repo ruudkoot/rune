@@ -7,7 +7,7 @@
 | Signature | [`POSIX_SIGNAL`](../sig/POSIX_SIGNAL.md) |
 | Status | optional |
 | Members | 23 |
-| Tests | 34 checks |
+| Tests | 35 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis

@@ -7,14 +7,14 @@
 | Status | extension |
 | Implementations | 1 |
 | Documentation | 13 of 13 entries documented |
-| Tests | 21 checks of 12 entries |
+| Tests | 22 checks of 12 entries |
 | Source | [lib/basis/shm\_sig.sml](../../../../lib/basis/shm_sig.sml) |
 
 ## Synopsis
 
 ```sml
 signature SHM
-structure Shm : SHM  (* extension *)
+structure Shm :> SHM  (* extension *)
 ```
 
 | Implementation |  | Source |
@@ -106,8 +106,16 @@ val map : {fd : int, offset : Position.int, length : int, writable : bool} -> re
 `fd` is a numeric file descriptor (`SysWord.toInt o Posix.FileSys.fdToWord`).
 `length` must be positive and `offset` non-negative and page-aligned (or
 a multiple of 32768 for SQLite `-shm` regions); invalid arguments raise
-[`Domain`](../sig/GENERAL.md#exn-domain). Raises [`OS.SysErr`](../sig/OS.md#exn-syserr) if the mapping fails or the backend is
-unavailable (`ENOSYS`).
+[`Domain`](../sig/GENERAL.md#exn-domain). The region lies within the file: [`OS.SysErr`](../sig/OS.md#exn-syserr) (`EINVAL`) if the
+file is shorter than `offset + length` bytes, which
+[`Posix.FileSys.ftruncate`](../sig/POSIX_FILE_SYS.md#val-ftruncate) makes it first. Raises [`OS.SysErr`](../sig/OS.md#exn-syserr) too if the
+mapping fails or the backend is unavailable (`ENOSYS`).
+
+> **Limitation** `Shm.map/file-cut-afterwards`. A file that is made shorter
+> while a region of it is mapped leaves part of the region without
+> anything behind it, and what touches that part ends the program with the
+> system's signal (SIGBUS) and no exception, as a program in C would end.
+> Windows does not let a mapped file be cut.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -116,9 +124,9 @@ unavailable (`ENOSYS`).
 | <a name="fld-map.length"></a>`length` | `int` |  |
 | <a name="fld-map.writable"></a>`writable` | `bool` |  |
 
-<details><summary>Tests (5)</summary>
+<details><summary>Tests (6)</summary>
 
-For `Shm`, in [tests/basis/shm.sml](../../../../tests/basis/shm.sml): `negative-fd` (raises) &middot; `zero-length` (raises) &middot; `negative-offset` (raises) &middot; `unaligned-offset` (raises) &middot; `32k-region`
+For `Shm`, in [tests/basis/shm.sml](../../../../tests/basis/shm.sml): `negative-fd` (raises) &middot; `zero-length` (raises) &middot; `negative-offset` (raises) &middot; `unaligned-offset` (raises) &middot; `32k-region` &middot; `to-the-end`
 
 </details>
 

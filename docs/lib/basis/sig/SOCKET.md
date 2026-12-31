@@ -7,14 +7,14 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 93 of 93 entries documented |
-| Tests | 298 checks of 78 entries |
+| Tests | 299 checks of 78 entries |
 | Source | [lib/basis/sig\_socket.sml](../../../../lib/basis/sig_socket.sml) |
 
 ## Synopsis
 
 ```sml
 signature SOCKET
-structure Socket : SOCKET  (* optional *)
+structure Socket :> SOCKET  (* optional *)
 ```
 
 | Implementation |  | Source |
@@ -1038,9 +1038,9 @@ A `timeout` of `NONE` waits as long as it must.
 
 </details>
 
-<details><summary>Tests (14)</summary>
+<details><summary>Tests (15)</summary>
 
-For `Socket`, in [tests/basis/socket.sml](../../../../tests/basis/socket.sml): `timeout` &middot; `timeout-waits` &middot; `zero-timeout` &middot; `no-sockets` &middot; `readable` &middot; `no-timeout` &middot; `writable` &middot; `only-the-ready-ones` &middot; `in-two-lists` &middot; `order-preserved` &middot; `listener-readable-when-a-connection-is-pending` &middot; `closed` (raises) &middot; `negative-timeout` (raises)
+For `Socket`, in [tests/basis/socket.sml](../../../../tests/basis/socket.sml): `timeout` &middot; `timeout-waits` &middot; `zero-timeout` &middot; `no-sockets` &middot; `readable` &middot; `no-timeout` &middot; `writable` &middot; `only-the-ready-ones` &middot; `in-two-lists` &middot; `order-preserved` &middot; `listener-readable-when-a-connection-is-pending` &middot; `closed` (raises) &middot; `negative-timeout` (raises) &middot; `peer-gone`
 
 For `Socket`, in [tests/basis/socket\_io.sml](../../../../tests/basis/socket_io.sml): `exceptional-condition`
 

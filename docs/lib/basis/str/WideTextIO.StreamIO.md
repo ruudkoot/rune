@@ -7,7 +7,7 @@
 | Signatures | [`TEXT_STREAM_IO`](../sig/TEXT_STREAM_IO.md), [`STREAM_IO`](../sig/STREAM_IO.md) |
 | Status | required |
 | Members | 32 |
-| Tests | 116 checks |
+| Tests | 117 checks |
 | Source | [lib/basis/widetextio.sml](../../../../lib/basis/widetextio.sml) |
 
 ## Synopsis

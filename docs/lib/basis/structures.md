@@ -16,11 +16,11 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- | --- |
 | [`Array`](str/Array.md) | : | [`ARRAY`](sig/ARRAY.md) |  | required |  | [lib/basis/array.sml](../../../lib/basis/array.sml) |
 | [`Array2`](str/Array2.md) | :> | [`ARRAY2`](sig/ARRAY2.md) |  | optional | is `RuneArray2` | [lib/basis/array2.sml](../../../lib/basis/array2.sml) |
-| [`ArraySlice`](str/ArraySlice.md) | : | [`ARRAY_SLICE`](sig/ARRAY_SLICE.md) |  | required |  | [lib/basis/arrayslice.sml](../../../lib/basis/arrayslice.sml) |
-| [`Atomic`](str/Atomic.md) | : | [`ATOMIC`](sig/ATOMIC.md) |  | extension |  | [lib/basis/atomic.sml](../../../lib/basis/atomic.sml) |
+| [`ArraySlice`](str/ArraySlice.md) | :> | [`ARRAY_SLICE`](sig/ARRAY_SLICE.md) |  | required |  | [lib/basis/arrayslice.sml](../../../lib/basis/arrayslice.sml) |
+| [`Atomic`](str/Atomic.md) | :> | [`ATOMIC`](sig/ATOMIC.md) |  | extension |  | [lib/basis/atomic.sml](../../../lib/basis/atomic.sml) |
 | [`Atomic.Array`](str/Atomic.Array.md) | *in* | [`ATOMIC`](sig/ATOMIC.md) |  | extension |  | [lib/basis/atomic.sml](../../../lib/basis/atomic.sml) |
-| [`BinIO`](str/BinIO.md) | : | [`BIN_IO`](sig/BIN_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
-| [`BinIO`](str/BinIO.md) | : | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
+| [`BinIO`](str/BinIO.md) | :> | [`BIN_IO`](sig/BIN_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
+| [`BinIO`](str/BinIO.md) | :> | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
 | [`BinIO.StreamIO`](str/BinIO.StreamIO.md) | : | [`STREAM_IO`](sig/STREAM_IO.md) | `where type vector = Word8Vector.vector where type elem = Word8.word where type reader = BinPrimIO.reader where type writer = BinPrimIO.writer where type pos = Position.int` | required | an application of `RuneStreamIOFn` | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
 | [`BinPrimIO`](str/BinPrimIO.md) | : | [`PRIM_IO`](sig/PRIM_IO.md) | `where type array = Word8Array.array where type vector = Word8Vector.vector where type elem = Word8.word where type pos = Position.int where type vector_slice = Word8VectorSlice.slice where type array_slice = Word8ArraySlice.slice` | required | an application of `RunePrimIOFn` | [lib/basis/binprimio.sml](../../../lib/basis/binprimio.sml) |
 | [`Bool`](str/Bool.md) | : | [`BOOL`](sig/BOOL.md) |  | required |  | [lib/basis/bool.sml](../../../lib/basis/bool.sml) |
@@ -38,15 +38,15 @@ the signature names and no others.
 | [`CharVectorSlice`](str/CharVectorSlice.md) | : | [`MONO_VECTOR_SLICE`](sig/MONO_VECTOR_SLICE.md) | `where type slice = Substring.substring where type vector = String.string where type elem = char` | required |  | [lib/basis/charvectorslice.sml](../../../lib/basis/charvectorslice.sml) |
 | [`CommandLine`](str/CommandLine.md) | : | [`COMMAND_LINE`](sig/COMMAND_LINE.md) |  | required |  | [lib/basis/commandline.sml](../../../lib/basis/commandline.sml) |
 | [`Compiler`](str/Compiler.md) | : | [`COMPILER`](sig/COMPILER.md) |  | extension | is `RuneCompiler` | [lib/basis/compiler.sml](../../../lib/basis/compiler.sml) |
-| [`Date`](str/Date.md) | : | [`DATE`](sig/DATE.md) |  | required |  | [lib/basis/date.sml](../../../lib/basis/date.sml) |
+| [`Date`](str/Date.md) | :> | [`DATE`](sig/DATE.md) |  | required |  | [lib/basis/date.sml](../../../lib/basis/date.sml) |
 | [`Display`](str/Display.md) | : | [`DISPLAY`](sig/DISPLAY.md) |  | extension | is `RuneDisplay` | [lib/basis/display.sml](../../../lib/basis/display.sml) |
 | [`Dynamic`](str/Dynamic.md) | : | [`DYNAMIC`](sig/DYNAMIC.md) |  | extension |  | [lib/basis/dynamic.sml](../../../lib/basis/dynamic.sml) |
-| [`Fiber`](str/Fiber.md) | : | [`FIBER`](sig/FIBER.md) |  | extension |  | [lib/basis/fiber.sml](../../../lib/basis/fiber.sml) |
+| [`Fiber`](str/Fiber.md) | :> | [`FIBER`](sig/FIBER.md) |  | extension |  | [lib/basis/fiber.sml](../../../lib/basis/fiber.sml) |
 | [`FixedInt`](str/Int64.md) | : | [`INTEGER`](sig/INTEGER.md) | `where type int = Int64.int` | optional | is [`Int64`](str/Int64.md) | [lib/basis/int64.sml](../../../lib/basis/int64.sml) |
 | [`General`](str/General.md) | : | [`GENERAL`](sig/GENERAL.md) |  | required |  | [lib/basis/general.sml](../../../lib/basis/general.sml) |
 | [`GenericSock`](str/GenericSock.md) | : | [`GENERIC_SOCK`](sig/GENERIC_SOCK.md) |  | optional | is `RuneGenericSock` | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |
 | [`IEEEReal`](str/IEEEReal.md) | : | [`IEEE_REAL`](sig/IEEE_REAL.md) |  | required |  | [lib/basis/ieeereal.sml](../../../lib/basis/ieeereal.sml) |
-| [`INet6Sock`](str/INet6Sock.md) | : | [`INET6_SOCK`](sig/INET6_SOCK.md) |  | extension | is `RuneINet6Sock` | [lib/basis/inet6sock.sml](../../../lib/basis/inet6sock.sml) |
+| [`INet6Sock`](str/INet6Sock.md) | :> | [`INET6_SOCK`](sig/INET6_SOCK.md) |  | extension | is `RuneINet6Sock` | [lib/basis/inet6sock.sml](../../../lib/basis/inet6sock.sml) |
 | [`INet6Sock.TCP`](str/INet6Sock.TCP.md) | *in* | [`INET6_SOCK`](sig/INET6_SOCK.md) |  | extension |  | [lib/basis/inet6sock.sml](../../../lib/basis/inet6sock.sml) |
 | [`INet6Sock.UDP`](str/INet6Sock.UDP.md) | *in* | [`INET6_SOCK`](sig/INET6_SOCK.md) |  | extension |  | [lib/basis/inet6sock.sml](../../../lib/basis/inet6sock.sml) |
 | [`INetSock`](str/INetSock.md) | : | [`INET_SOCK`](sig/INET_SOCK.md) |  | optional | is `RuneINetSock` | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |
@@ -107,13 +107,13 @@ the signature names and no others.
 | [`List`](str/List.md) | : | [`LIST`](sig/LIST.md) |  | required |  | [lib/basis/list.sml](../../../lib/basis/list.sml) |
 | [`ListPair`](str/ListPair.md) | : | [`LIST_PAIR`](sig/LIST_PAIR.md) |  | required |  | [lib/basis/listpair.sml](../../../lib/basis/listpair.sml) |
 | [`Math`](str/Real.Math.md) | : | [`MATH`](sig/MATH.md) | `where type real = Real.real` | required | is [`Real.Math`](str/Real.Math.md) | [lib/basis/real.sml](../../../lib/basis/real.sml) |
-| [`NetHostDB`](str/NetHostDB.md) | : | [`NET_HOST_DB`](sig/NET_HOST_DB.md) |  | optional | is `RuneNetHostDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
-| [`NetProtDB`](str/NetProtDB.md) | : | [`NET_PROT_DB`](sig/NET_PROT_DB.md) |  | optional | is `RuneNetProtDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
-| [`NetServDB`](str/NetServDB.md) | : | [`NET_SERV_DB`](sig/NET_SERV_DB.md) |  | optional | is `RuneNetServDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
-| [`NetSys`](str/NetSys.md) | : | [`NET_SYS`](sig/NET_SYS.md) |  | extension |  | [lib/basis/netsys.sml](../../../lib/basis/netsys.sml) |
+| [`NetHostDB`](str/NetHostDB.md) | :> | [`NET_HOST_DB`](sig/NET_HOST_DB.md) |  | optional | is `RuneNetHostDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
+| [`NetProtDB`](str/NetProtDB.md) | :> | [`NET_PROT_DB`](sig/NET_PROT_DB.md) |  | optional | is `RuneNetProtDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
+| [`NetServDB`](str/NetServDB.md) | :> | [`NET_SERV_DB`](sig/NET_SERV_DB.md) |  | optional | is `RuneNetServDB` | [lib/basis/netdb.sml](../../../lib/basis/netdb.sml) |
+| [`NetSys`](str/NetSys.md) | :> | [`NET_SYS`](sig/NET_SYS.md) |  | extension |  | [lib/basis/netsys.sml](../../../lib/basis/netsys.sml) |
 | [`NetSys.Opt`](str/NetSys.Opt.md) | *in* | [`NET_SYS`](sig/NET_SYS.md) |  | extension |  | [lib/basis/netsys.sml](../../../lib/basis/netsys.sml) |
 | [`NetSys.Poller`](str/NetSys.Poller.md) | *in* | [`NET_SYS`](sig/NET_SYS.md) |  | extension |  | [lib/basis/netsys.sml](../../../lib/basis/netsys.sml) |
-| [`OS`](str/OS.md) | : | [`OS`](sig/OS.md) |  | required |  | [lib/basis/os.sml](../../../lib/basis/os.sml) |
+| [`OS`](str/OS.md) | :> | [`OS`](sig/OS.md) |  | required |  | [lib/basis/os.sml](../../../lib/basis/os.sml) |
 | [`OS.FileSys`](str/OS.FileSys.md) | : | [`OS_FILE_SYS`](sig/OS_FILE_SYS.md) |  | required | is `RuneFileSys` | [lib/basis/os.sml](../../../lib/basis/os.sml) |
 | [`OS.IO`](str/OS.IO.md) | : | [`OS_IO`](sig/OS_IO.md) |  | required | is `RuneIODesc` | [lib/basis/os.sml](../../../lib/basis/os.sml) |
 | [`OS.IO.Kind`](str/OS.IO.Kind.md) | *in* | [`OS_IO`](sig/OS_IO.md) |  | required |  | [lib/basis/osio.sml](../../../lib/basis/osio.sml) |
@@ -133,7 +133,7 @@ the signature names and no others.
 | [`PackWord64Big`](str/PackWord64Big.md) | : | [`PACK_WORD`](sig/PACK_WORD.md) |  | optional | an application of `RunePackWordFn` | [lib/basis/pack\_word.sml](../../../lib/basis/pack_word.sml) |
 | [`PackWord64Little`](str/PackWord64Little.md) | : | [`PACK_WORD`](sig/PACK_WORD.md) |  | optional | an application of `RunePackWordFn` | [lib/basis/pack\_word.sml](../../../lib/basis/pack_word.sml) |
 | [`Position`](str/Position.md) | :> | [`INTEGER`](sig/INTEGER.md) |  | required | is [`Int64`](str/Int64.md) | [lib/basis/position.sml](../../../lib/basis/position.sml) |
-| [`Posix`](str/Posix.md) | : | [`POSIX`](sig/POSIX.md) | `where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode` | optional |  | [lib/basis/posix.sml](../../../lib/basis/posix.sml) |
+| [`Posix`](str/Posix.md) | :> | [`POSIX`](sig/POSIX.md) | `where type FileSys.dirstream = OS.FileSys.dirstream where type FileSys.access_mode = OS.FileSys.access_mode` | optional |  | [lib/basis/posix.sml](../../../lib/basis/posix.sml) |
 | [`Posix.Error`](str/Posix.Error.md) | : | [`POSIX_ERROR`](sig/POSIX_ERROR.md) |  | optional | is `RunePosixError` | [lib/basis/posix.sml](../../../lib/basis/posix.sml) |
 | [`Posix.FileSys`](str/Posix.FileSys.md) | : | [`POSIX_FILE_SYS`](sig/POSIX_FILE_SYS.md) |  | optional | is `RunePosixFileSys` | [lib/basis/posix.sml](../../../lib/basis/posix.sml) |
 | [`Posix.FileSys.O`](str/Posix.FileSys.O.md) | : | [`BIT_FLAGS`](sig/BIT_FLAGS.md) |  | optional |  | [lib/basis/posix\_filesys.sml](../../../lib/basis/posix_filesys.sml) |
@@ -158,7 +158,7 @@ the signature names and no others.
 | [`Posix.TTY.O`](str/Posix.TTY.O.md) | : | [`BIT_FLAGS`](sig/BIT_FLAGS.md) |  | optional |  | [lib/basis/posix\_tty.sml](../../../lib/basis/posix_tty.sml) |
 | [`Posix.TTY.TC`](str/Posix.TTY.TC.md) | *in* | [`POSIX_TTY`](sig/POSIX_TTY.md) |  | optional |  | [lib/basis/posix\_tty.sml](../../../lib/basis/posix_tty.sml) |
 | [`Posix.TTY.V`](str/Posix.TTY.V.md) | *in* | [`POSIX_TTY`](sig/POSIX_TTY.md) |  | optional |  | [lib/basis/posix\_tty.sml](../../../lib/basis/posix_tty.sml) |
-| [`Pty`](str/Pty.md) | : | [`PTY`](sig/PTY.md) |  | extension |  | [lib/basis/pty.sml](../../../lib/basis/pty.sml) |
+| [`Pty`](str/Pty.md) | :> | [`PTY`](sig/PTY.md) |  | extension |  | [lib/basis/pty.sml](../../../lib/basis/pty.sml) |
 | [`Real`](str/Real.md) | : | [`REAL`](sig/REAL.md) | `where type real = real` | required |  | [lib/basis/real.sml](../../../lib/basis/real.sml) |
 | [`Real.Math`](str/Real.Math.md) | : | [`MATH`](sig/MATH.md) |  | required |  | [lib/basis/real.sml](../../../lib/basis/real.sml) |
 | [`Real32`](str/Real32.md) | :> | [`REAL`](sig/REAL.md) |  | optional | is `RuneReal32` | [lib/basis/real32.sml](../../../lib/basis/real32.sml) |
@@ -182,32 +182,32 @@ the signature names and no others.
 | [`RealVectorSlice`](str/RealVectorSlice.md) | :> | [`MONO_VECTOR_SLICE`](sig/MONO_VECTOR_SLICE.md) | `where type vector = RealVector.vector where type elem = real` | optional | an application of `RuneMonoVectorSliceFn` | [lib/basis/mono\_real.sml](../../../lib/basis/mono_real.sml) |
 | [`Repl`](str/Repl.md) | : | [`REPL`](sig/REPL.md) |  | extension | is `RuneRepl` | [lib/basis/repl.sml](../../../lib/basis/repl.sml) |
 | [`Runtime`](str/Runtime.md) | : | [`RUNTIME`](sig/RUNTIME.md) |  | extension | is `RuneRuntime` | [lib/basis/runtime.sml](../../../lib/basis/runtime.sml) |
-| [`SML90`](str/SML90.md) | : | [`SML90`](sig/SML90.md) |  | optional |  | [lib/basis/sml90.sml](../../../lib/basis/sml90.sml) |
-| [`Shm`](str/Shm.md) | : | [`SHM`](sig/SHM.md) |  | extension |  | [lib/basis/shm.sml](../../../lib/basis/shm.sml) |
-| [`Socket`](str/Socket.md) | : | [`SOCKET`](sig/SOCKET.md) |  | optional | is `RuneSocket` | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
+| [`SML90`](str/SML90.md) | :> | [`SML90`](sig/SML90.md) |  | optional |  | [lib/basis/sml90.sml](../../../lib/basis/sml90.sml) |
+| [`Shm`](str/Shm.md) | :> | [`SHM`](sig/SHM.md) |  | extension |  | [lib/basis/shm.sml](../../../lib/basis/shm.sml) |
+| [`Socket`](str/Socket.md) | :> | [`SOCKET`](sig/SOCKET.md) |  | optional | is `RuneSocket` | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`Socket.AF`](str/Socket.AF.md) | *in* | [`SOCKET`](sig/SOCKET.md) |  | optional |  | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`Socket.Ctl`](str/Socket.Ctl.md) | *in* | [`SOCKET`](sig/SOCKET.md) |  | optional |  | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`Socket.SOCK`](str/Socket.SOCK.md) | *in* | [`SOCKET`](sig/SOCKET.md) |  | optional |  | [lib/basis/socket.sml](../../../lib/basis/socket.sml) |
 | [`String`](str/String.md) | : | [`STRING`](sig/STRING.md) | `where type string = string where type char = Char.char` | required |  | [lib/basis/string.sml](../../../lib/basis/string.sml) |
-| [`StringCvt`](str/StringCvt.md) | : | [`STRING_CVT`](sig/STRING_CVT.md) | `where type char = char where type string = string` | required |  | [lib/basis/stringcvt.sml](../../../lib/basis/stringcvt.sml) |
+| [`StringCvt`](str/StringCvt.md) | :> | [`STRING_CVT`](sig/STRING_CVT.md) | `where type char = char where type string = string` | required |  | [lib/basis/stringcvt.sml](../../../lib/basis/stringcvt.sml) |
 | [`Subprocess`](str/Subprocess.md) | : | [`SUBPROCESS`](sig/SUBPROCESS.md) |  | extension |  | [lib/basis/subprocess.sml](../../../lib/basis/subprocess.sml) |
-| [`Substring`](str/Substring.md) | : | [`SUBSTRING`](sig/SUBSTRING.md) | `where type string = string where type char = Char.char` | required |  | [lib/basis/substring.sml](../../../lib/basis/substring.sml) |
+| [`Substring`](str/Substring.md) | :> | [`SUBSTRING`](sig/SUBSTRING.md) | `where type string = string where type char = Char.char` | required |  | [lib/basis/substring.sml](../../../lib/basis/substring.sml) |
 | [`SysWord`](str/SysWord.md) | :> | [`WORD`](sig/WORD.md) |  | optional | is [`Word64`](str/Word64.md) | [lib/basis/sysword.sml](../../../lib/basis/sysword.sml) |
 | [`Terminal`](str/Terminal.md) | : | [`TERMINAL`](sig/TERMINAL.md) |  | extension |  | [lib/basis/terminal.sml](../../../lib/basis/terminal.sml) |
 | [`Text`](str/Text.md) | : | [`TEXT`](sig/TEXT.md) | `where type Char.char = Char.char where type String.string = String.string where type Substring.substring = Substring.substring where type CharArray.array = CharArray.array where type CharVectorSlice.slice = CharVectorSlice.slice where type CharArraySlice.slice = CharArraySlice.slice` | required |  | [lib/basis/text.sml](../../../lib/basis/text.sml) |
-| [`TextIO`](str/TextIO.md) | : | [`TEXT_IO`](sig/TEXT_IO.md) | `where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos` | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
-| [`TextIO`](str/TextIO.md) | : | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
+| [`TextIO`](str/TextIO.md) | :> | [`TEXT_IO`](sig/TEXT_IO.md) | `where type StreamIO.vector = CharVector.vector where type StreamIO.elem = Char.char where type StreamIO.substring = Substring.substring where type StreamIO.reader = TextPrimIO.reader where type StreamIO.writer = TextPrimIO.writer where type StreamIO.pos = TextPrimIO.pos` | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
+| [`TextIO`](str/TextIO.md) | :> | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
 | [`TextIO.StreamIO`](str/TextIO.StreamIO.md) | : | [`TEXT_STREAM_IO`](sig/TEXT_STREAM_IO.md) | `where type vector = CharVector.vector where type elem = Char.char where type substring = Substring.substring where type reader = TextPrimIO.reader where type writer = TextPrimIO.writer where type pos = TextPrimIO.pos` | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
 | [`TextIO.StreamIO`](str/TextIO.StreamIO.md) | : | [`STREAM_IO`](sig/STREAM_IO.md) |  | required |  | [lib/basis/textio.sml](../../../lib/basis/textio.sml) |
 | [`TextPrimIO`](str/TextPrimIO.md) | : | [`PRIM_IO`](sig/PRIM_IO.md) | `where type array = CharArray.array where type vector = CharVector.vector where type elem = Char.char where type vector_slice = CharVectorSlice.slice where type array_slice = CharArraySlice.slice` | required | an application of `RunePrimIOFn` | [lib/basis/textprimio.sml](../../../lib/basis/textprimio.sml) |
 | [`Time`](str/Time.md) | :> | [`TIME`](sig/TIME.md) |  | required |  | [lib/basis/time.sml](../../../lib/basis/time.sml) |
-| [`Timer`](str/Timer.md) | : | [`TIMER`](sig/TIMER.md) |  | required |  | [lib/basis/timer.sml](../../../lib/basis/timer.sml) |
-| [`Unix`](str/Unix.md) | : | [`UNIX`](sig/UNIX.md) | `where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal` | optional |  | [lib/basis/unix.sml](../../../lib/basis/unix.sml) |
+| [`Timer`](str/Timer.md) | :> | [`TIMER`](sig/TIMER.md) |  | required |  | [lib/basis/timer.sml](../../../lib/basis/timer.sml) |
+| [`Unix`](str/Unix.md) | :> | [`UNIX`](sig/UNIX.md) | `where type exit_status = Posix.Process.exit_status where type signal = Posix.Signal.signal` | optional |  | [lib/basis/unix.sml](../../../lib/basis/unix.sml) |
 | [`UnixSock`](str/UnixSock.md) | : | [`UNIX_SOCK`](sig/UNIX_SOCK.md) |  | optional | is `RuneUnixSock` | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |
 | [`UnixSock.DGrm`](str/UnixSock.DGrm.md) | *in* | [`UNIX_SOCK`](sig/UNIX_SOCK.md) |  | optional |  | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |
 | [`UnixSock.Strm`](str/UnixSock.Strm.md) | *in* | [`UNIX_SOCK`](sig/UNIX_SOCK.md) |  | optional |  | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |
 | [`Vector`](str/Vector.md) | : | [`VECTOR`](sig/VECTOR.md) |  | required |  | [lib/basis/vector.sml](../../../lib/basis/vector.sml) |
-| [`VectorSlice`](str/VectorSlice.md) | : | [`VECTOR_SLICE`](sig/VECTOR_SLICE.md) |  | required |  | [lib/basis/vectorslice.sml](../../../lib/basis/vectorslice.sml) |
+| [`VectorSlice`](str/VectorSlice.md) | :> | [`VECTOR_SLICE`](sig/VECTOR_SLICE.md) |  | required |  | [lib/basis/vectorslice.sml](../../../lib/basis/vectorslice.sml) |
 | [`WideChar`](str/WideChar.md) | : | [`CHAR`](sig/CHAR.md) | `where type char = WideChar.char where type string = WideString.string` | optional | is `RuneWideText.WideChar` | [lib/basis/widestring.sml](../../../lib/basis/widestring.sml) |
 | [`WideCharArray`](str/WideCharArray.md) | : | [`MONO_ARRAY`](sig/MONO_ARRAY.md) | `where type vector = WideCharVector.vector where type elem = WideChar.char` | optional | is `RuneWideText.WideCharArray` | [lib/basis/widestring.sml](../../../lib/basis/widestring.sml) |
 | [`WideCharArray2`](str/WideCharArray2.md) | : | [`MONO_ARRAY2`](sig/MONO_ARRAY2.md) | `where type vector = WideCharVector.vector where type elem = WideChar.char` | optional | is `RuneWideText.WideCharArray2` | [lib/basis/widestring.sml](../../../lib/basis/widestring.sml) |
@@ -218,12 +218,12 @@ the signature names and no others.
 | [`WideStringCvt`](str/WideStringCvt.md) | :> | [`STRING_CVT`](sig/STRING_CVT.md) | `where type char = WideChar.char where type string = WideString.string where type radix = StringCvt.radix where type realfmt = StringCvt.realfmt` | extension | is `RuneWideStringCvt` | [lib/basis/widestringcvt.sml](../../../lib/basis/widestringcvt.sml) |
 | [`WideSubstring`](str/WideSubstring.md) | : | [`SUBSTRING`](sig/SUBSTRING.md) | `where type substring = WideCharVectorSlice.slice where type string = WideString.string where type char = WideChar.char` | optional | is `RuneWideText.WideSubstring` | [lib/basis/widestring.sml](../../../lib/basis/widestring.sml) |
 | [`WideText`](str/WideText.md) | : | [`TEXT`](sig/TEXT.md) | `where type Char.char = WideChar.char where type String.string = WideString.string where type Substring.substring = WideSubstring.substring where type CharArray.array = WideCharArray.array where type CharVectorSlice.slice = WideCharVectorSlice.slice where type CharArraySlice.slice = WideCharArraySlice.slice` | optional |  | [lib/basis/widetext.sml](../../../lib/basis/widetext.sml) |
-| [`WideTextIO`](str/WideTextIO.md) | : | [`TEXT_IO`](sig/TEXT_IO.md) | `where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos` | optional |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
-| [`WideTextIO`](str/WideTextIO.md) | : | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | optional |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
+| [`WideTextIO`](str/WideTextIO.md) | :> | [`TEXT_IO`](sig/TEXT_IO.md) | `where type StreamIO.vector = WideCharVector.vector where type StreamIO.elem = WideChar.char where type StreamIO.substring = WideSubstring.substring where type StreamIO.reader = WideTextPrimIO.reader where type StreamIO.writer = WideTextPrimIO.writer where type StreamIO.pos = WideTextPrimIO.pos` | optional |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
+| [`WideTextIO`](str/WideTextIO.md) | :> | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | optional |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
 | [`WideTextIO.StreamIO`](str/WideTextIO.StreamIO.md) | : | [`TEXT_STREAM_IO`](sig/TEXT_STREAM_IO.md) | `where type vector = WideCharVector.vector where type elem = WideChar.char where type substring = WideSubstring.substring where type reader = WideTextPrimIO.reader where type writer = WideTextPrimIO.writer where type pos = WideTextPrimIO.pos` | required |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
 | [`WideTextIO.StreamIO`](str/WideTextIO.StreamIO.md) | : | [`STREAM_IO`](sig/STREAM_IO.md) |  | required |  | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
 | [`WideTextPrimIO`](str/WideTextPrimIO.md) | : | [`PRIM_IO`](sig/PRIM_IO.md) | `where type array = WideCharArray.array where type vector = WideCharVector.vector where type elem = WideChar.char where type vector_slice = WideCharVectorSlice.slice where type array_slice = WideCharArraySlice.slice` | optional | an application of `RunePrimIOFn` | [lib/basis/widetextio.sml](../../../lib/basis/widetextio.sml) |
-| [`Windows`](str/Windows.md) | : | [`WINDOWS`](sig/WINDOWS.md) |  | optional |  | [lib/basis/windows.sml](../../../lib/basis/windows.sml) |
+| [`Windows`](str/Windows.md) | :> | [`WINDOWS`](sig/WINDOWS.md) |  | optional |  | [lib/basis/windows.sml](../../../lib/basis/windows.sml) |
 | [`Windows.Config`](str/Windows.Config.md) | *in* | [`WINDOWS`](sig/WINDOWS.md) |  | optional |  | [lib/basis/windows.sml](../../../lib/basis/windows.sml) |
 | [`Windows.DDE`](str/Windows.DDE.md) | *in* | [`WINDOWS`](sig/WINDOWS.md) |  | optional |  | [lib/basis/windows.sml](../../../lib/basis/windows.sml) |
 | [`Windows.Key`](str/Windows.Key.md) | *in* | [`WINDOWS`](sig/WINDOWS.md) |  | optional |  | [lib/basis/windows.sml](../../../lib/basis/windows.sml) |

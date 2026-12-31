@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure VectorSlice : VECTOR_SLICE
+structure VectorSlice :> VECTOR_SLICE
 ```
 
 VectorSlice: stretches of vectors, without a copy: a vector, a start index

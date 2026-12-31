@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 25 of 25 entries documented |
-| Tests | 202 checks of 23 entries |
+| Tests | 203 checks of 23 entries |
 | Source | [lib/basis/sig\_array.sml](../../../../lib/basis/sig_array.sml) |
 
 ## Synopsis
@@ -501,9 +501,9 @@ satisfies it.
 
 **Example** `findi (fn (i, x) => i > 0 andalso x = 0) (fromList [0, 5, 0]) = SOME (2, 0)`
 
-<details><summary>Tests (8)</summary>
+<details><summary>Tests (9)</summary>
 
-For `Array`, in [tests/basis/array.sml](../../../../tests/basis/array.sml): `first-match` &middot; `by-index` &middot; `index-zero` &middot; `none` &middot; `empty` &middot; `stops` &middot; `order` &middot; `model-*`
+For `Array`, in [tests/basis/array.sml](../../../../tests/basis/array.sml): `first-match` &middot; `by-index` &middot; `index-zero` &middot; `element-the-predicate-saw` &middot; `none` &middot; `empty` &middot; `stops` &middot; `order` &middot; `model-*`
 
 </details>
 

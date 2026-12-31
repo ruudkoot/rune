@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Timer : TIMER
+structure Timer :> TIMER
 ```
 
 Timer: how long something took.

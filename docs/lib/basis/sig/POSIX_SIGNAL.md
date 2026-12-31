@@ -7,7 +7,7 @@
 | Status | optional |
 | Implementations | 1 |
 | Documentation | 23 of 23 entries documented |
-| Tests | 34 checks of 22 entries |
+| Tests | 35 checks of 22 entries |
 | Source | [lib/basis/sig\_posix\_signal.sml](../../../../lib/basis/sig_posix_signal.sml) |
 
 ## Synopsis
@@ -116,9 +116,9 @@ val fromWord : SysWord.word -> signal
 
 </details>
 
-<details><summary>Tests (3)</summary>
+<details><summary>Tests (4)</summary>
 
-For `Posix.Signal`, in [tests/basis/posix\_signal.sml](../../../../tests/basis/posix_signal.sml): `of-toWord-all` &middot; `no-check` &middot; `equal-words-equal-signals`
+For `Posix.Signal`, in [tests/basis/posix\_signal.sml](../../../../tests/basis/posix_signal.sml): `of-toWord-all` &middot; `of-a-negative-number` &middot; `no-check` &middot; `equal-words-equal-signals`
 
 </details>
 

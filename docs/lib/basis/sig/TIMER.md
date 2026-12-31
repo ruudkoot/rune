@@ -14,7 +14,7 @@
 
 ```sml
 signature TIMER
-structure Timer : TIMER
+structure Timer :> TIMER
 ```
 
 | Implementation |  | Source |

@@ -14,7 +14,7 @@
 
 ```sml
 signature WINDOWS
-structure Windows : WINDOWS  (* optional *)
+structure Windows :> WINDOWS  (* optional *)
 ```
 
 | Implementation |  | Source |

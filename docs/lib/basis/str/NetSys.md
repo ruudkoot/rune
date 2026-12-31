@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure NetSys : NET_SYS
+structure NetSys :> NET_SYS
 ```
 
 NetSys: the system's networking calls, over the primitives `net_*`

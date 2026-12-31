@@ -7,7 +7,7 @@
 | Signature | [`STRING`](../sig/STRING.md) |
 | Status | required |
 | Members | 31 |
-| Tests | 321 checks |
+| Tests | 322 checks |
 | Source | [lib/basis/string.sml](../../../../lib/basis/string.sml) |
 
 ## Synopsis
