@@ -948,7 +948,11 @@ struct
               if not (isSome final) andalso not (null (!sets)) then (emit (Do (!sets, Return (Atom Unit))); sets := []) else ()
             end
         | Join (j, ps, b, sc) =>
-            if not (returns sc) andalso returns b then
+            (* a parameter of a forall's type, a polymorphic variable of a
+               rule that several rows reach (ToMid.joins), is no global: no
+               global is of one *)
+            if List.exists (fn (_, t) => case Ty.view t of Ty.Forall _ => true | _ => false) ps then rest (mark, e)
+            else if not (returns sc) andalso returns b then
               (case ps of
                  [(x, t)] =>
                    globalValue (mark, x, ([], t), rewrite st (jumpsTo (j, fn [a] => Return (Atom a)

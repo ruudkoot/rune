@@ -1135,7 +1135,8 @@ gives one is refused as for any option it does not know.
     become definitions of the top level, as static interpretation's are
     (a local whose type names type variables it does not abstract over
     abstracting over them, so that an alias of it is one); what does not
-    fit (a branch both of whose arms go on) stays one definition of the
+    fit (a branch both of whose arms go on, a join point given a value of
+    a forall's type, which no global is of) stays one definition of the
     record (`--pass-stats=expand` counts them). A definition with an application
     among its steps (a `local` block's `Do`, whose globals it sets) is
     first made definitions the same way, so that the application is one.
@@ -1241,7 +1242,10 @@ top level a list of definitions (decision D1 of the plan).
   `scope` jumps to, in tail position only. A `Join` of `Lambda` is one
   with its parameters: a rule of a match, with its variables, or the rest
   of a match where a rule fails, with none; the rest of an expression that
-  branches, where more follows it, is one whose parameter is the value.
+  branches, where more follows it, is one whose parameter is the value. A
+  variable of a rule that the program may use at several types is a
+  parameter of a forall's type, which each jump gives a value abstracted
+  over its variables (`tests/lang/pat.or_polymorphic`).
 * **Loops:** `JoinRec (j, params, body, scope)` is a join point whose
   body may jump to it too, a loop ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
   D3, M4): its label is in scope in its body and its scope, and every

@@ -79,6 +79,9 @@ struct
             | SOME (g, u) =>
                 Error.bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString s ^ " used at " ^ Ty.toString t ^ ", which makes 'a"
                            ^ Int.toString g ^ ", fixed where v" ^ Int.toString x ^ " is bound, " ^ Ty.toString u)
+      (* whether a variable is the program's: one that a val binds is
+         polymorphic wherever the translation binds it *)
+      fun declared x = isSome (StampTable.find (Ty.binders, x))
       fun go (e, scope : Ty.ty IntMap.map, tail : Ty.ty list IntMap.map) : found =
         case e of
           Var x =>
@@ -195,8 +198,8 @@ struct
             (bind j;
              List.app (fn (x, _) => bind x) ps;
              let
-               val fx = List.foldl (fn ((_, t), m) => addGens (m, t)) (!fixed) ps
-               val () = List.app (fn (x, _) => StampTable.insert (fixedAt, x, fx)) ps
+               val fx = List.foldl (fn ((x, t), m) => if declared x then m else addGens (m, t)) (!fixed) ps
+               val () = List.app (fn (x, _) => StampTable.insert (fixedAt, x, if declared x then !fixed else fx)) ps
                val found = fixedIn (fx, fn () => go (b, List.foldl (fn ((x, t), m) => IntMap.insert (m, x, t)) scope ps, tail))
                val inScope = go (sc, scope, IntMap.insert (tail, j, List.map #2 ps))
              in join ("a join point and its scope", found, inScope) end)

@@ -137,6 +137,20 @@ struct
       fun scheme (st, x, t, value) =
         if value orelse isSome (StampTable.find (Ty.binders, x)) then (own (st, t), t) else ([], t)
 
+      (* what a join point of the program's takes: the schemes of its
+         parameters, a variable of the program's polymorphic there too (a
+         rule's, which several rows of its patterns reach), so that it is of
+         a forall's type *)
+      val joins : M.scheme list StampTable.table = StampTable.table 64
+      (* a jump there, each value abstracted over the variables its
+         parameter's scheme does *)
+      fun jump (j, xs) : M.exp =
+        let
+          fun go (a :: xs, ([], _) :: ss, given) = go (xs, ss, a :: given)
+            | go (a :: xs, s :: ss, given) = let val y = fresh () in M.Let (y, s, M.Atom a, go (xs, ss, M.Var (y, []) :: given)) end
+            | go (_, _, given) = M.Jump (j, List.rev given)
+        in go (xs, valOf (StampTable.find (joins, j)), []) end
+
       fun deliver (ctx : ctx, st : state, v : value) : M.exp =
         case ctx of
           Ret => M.Return (case v of A (a, _) => M.Atom a | R (r, _) => r)
@@ -278,10 +292,15 @@ struct
                 let val arms = List.map (fn (k, e) => (k, exp (e, st, ctx))) arms
                 in M.Case (xa, arms, SOME (exp (d, st, ctx))) end))
         | L.Join (j, ps, b, sc) =>
-            branch (ctx, fn ctx =>
-                           M.Join (j, ps, exp (b, List.foldl (fn ((x, t), st) => bindLocal (st, x, ([], t))) st ps, ctx),
-                                   exp (sc, st, ctx)))
-        | L.Jump (j, args) => atoms (args, st, fn (xs, _) => M.Jump (j, xs))
+            let
+              val ps = List.map (fn (x, t) => (x, scheme (st, x, t, false))) ps
+              val () = StampTable.insert (joins, j, List.map #2 ps)
+            in
+              branch (ctx, fn ctx =>
+                             M.Join (j, List.map (fn (x, s) => (x, Ty.forall s)) ps,
+                                     exp (b, List.foldl (fn ((x, s), st) => bindLocal (st, x, s)) st ps, ctx), exp (sc, st, ctx)))
+            end
+        | L.Jump (j, args) => atoms (args, st, fn (xs, _) => jump (j, xs))
         | L.Raise a => atom (a, st, fn (aa, _) => M.Raise aa)
         | L.Handle (a, x, h) =>
             branch (ctx, fn ctx =>
