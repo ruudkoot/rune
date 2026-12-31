@@ -154,6 +154,20 @@ struct
           val () = check ("the default of an overloaded identifier, --overloading=" ^ name,
                           has (lines, "mode-" ^ name ^ ".sml:1:17: default int"))
         in UnitBasis.undo start end
+      (* a type variable that two types of one declaration mention *)
+      val () =
+        let
+          val f = Source.fromString ("scoped.sml", "val f = fn () => let type t = 'a type u = 'a in () end\n")
+          val () = Source.register f
+          val (ds, _) = Parser.parseTokensWith (Lexer.tokenize f, Fixity.initial)
+          val env = ref Env.initial
+          val start = UnitBasis.begin (!env, Fixity.initial)
+          val () = Elaborate.elabTop (env, ds)
+          val () = Elaborate.finish ()
+          val scoped = List.filter (String.isSubstring "scoped 'a") (dumped ())
+          val () = check ("an explicit type variable scoped once",
+                          case scoped of [l] => not (String.isSubstring "," l) | _ => false)
+        in UnitBasis.undo start end
       val () = List.app mode [Elaborate.OverBinding, Elaborate.OverDeclaration, Elaborate.OverToplevel, Elaborate.OverTopdec]
       val () = Elaborate.overloading := Elaborate.OverDeclaration
     in

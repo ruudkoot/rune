@@ -30,14 +30,10 @@ struct
        ("stale", "ESTALE"), ("timedout", "ETIMEDOUT"), ("txtbsy", "ETXTBSY"), ("xdev", "EXDEV")]
   in
     fun toWord (e : syserror) = SysWord.fromInt (RuneError.toInt e)
-    fun fromWord w = RuneError.fromInt (SysWord.toInt w)
+    fun fromWord w = RuneError.fromInt (SysWord.toIntX w)
     val errorMsg = RuneError.errorMsg
-    fun errorName e =
-      let
-        val cName = RuneError.errorName e
-        fun go [] = cName
-          | go ((name, c) :: rest) = if c = cName then name else go rest
-      in go table end
+    (* (which gives the names of the table too) *)
+    val errorName = RuneError.errorName
     (* "If e is a syserror, we have SOME(e) = syserror(errorName e)": the
        names of the table, and those that errorName gives the others. *)
     fun syserror name =

@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the fourteen corruptions its switch
+`register/@regverify-*`: the nineteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -124,7 +124,7 @@ the check of the stack code's, at level 2, are `stack/@rbccheck-*`, six
 corruptions `RUNE_RBCCHECK_INJECT` makes and one at a link of units, each
 refused with its own message ([ir.md](ir.md), *The stack target*); and
 `AstLint`, the check of the elaborated Core (level 2; [ir.md](ir.md),
-*AstLint*), whose are `compiler/astlint-faults`: the twenty corruptions
+*AstLint*), whose are `compiler/astlint-faults`: the twenty-four corruptions
 `RUNE_ASTLINT_FAULT` makes of what it reads.
 `RUNE_LINT=1` lints at the boundaries alone, `RUNE_LINT=0` runs only what
 is always on, and `RUNE_LINT=` (empty) what each program runs by itself:
@@ -673,8 +673,13 @@ and line, and each function's name to one place, at its first line, the
 second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
-stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
-register, JIT and native stress
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`.
+`jit/@made-*` are register programs that no compiler writes and the VM takes
+(`tests/register/made-*.rasm`, in the text of `tests/runner/bytecode.sml`),
+interpreted and at each tier. `aot/@escape` is native code on the VM where an
+object of 2^21 elements has the escape of its length (`LEN_ESCAPE`), by a
+compiler made for that VM, and `loop-switch/*` the VMs whose loops are a
+`switch`; both are the level campaign's. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 

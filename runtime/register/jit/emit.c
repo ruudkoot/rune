@@ -200,9 +200,7 @@ static void index_of(Jit *j, int32_t y, AsmLabel *slow) {
 /* the length of the object of kind k in x, as an int, into d */
 static void length_of(Jit *j, int32_t d, int32_t x, int k, AsmLabel *slow) {
     ms_load_obj(M, R_S0, x, k, slow);
-    as_cmp32_mi(A, R_S0, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
-    as_jcc(A, CC_E, slow);   /* a length of the escape (value.h): the primitive's */
-    ms_load_len(M, R_S1, R_S0);
+    ms_load_length(M, R_S1, R_S0, slow);   /* a length of the escape (value.h): the primitive's */
     ms_set_payload(M, d, T_INT, R_S1, slow);
 }
 /* rax := the address of element rcx of the object in rax (16 bytes each) */
@@ -494,7 +492,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_add: case PRIM_int_sub: case PRIM_int_mul: case PRIM_int_div: case PRIM_int_mod:
     case PRIM_int_quot: case PRIM_int_rem: case PRIM_int_neg: case PRIM_int_lt: case PRIM_int_le:
     case PRIM_int_gt: case PRIM_int_ge: case PRIM_int_order: case PRIM_int_to_char:
-    case PRIM_int_quot_wrap: case PRIM_int_div_wrap: case PRIM_intinf_to_int_wrap:
+    case PRIM_int_quot_wrap: case PRIM_int_div_wrap:
 #ifndef RUNE_INT64
     /* an int modulo its bits, and its bits: where an int keeps 64 bits
        (RUNE_INT64) the primitive's C does them */
@@ -502,9 +500,14 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_andb: case PRIM_int_orb: case PRIM_int_xorb: case PRIM_int_notb:
     case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr:
 #endif
+#if DIV_PAYLOAD_BITS == 63
+    /* an int's code (below), whose result where an int's homes hold 64 bits
+       is not a number of 63 or a large one's: the primitive's C does them */
     case PRIM_intinf_add: case PRIM_intinf_sub: case PRIM_intinf_mul: case PRIM_intinf_div: case PRIM_intinf_mod:
     case PRIM_intinf_quot: case PRIM_intinf_rem: case PRIM_intinf_neg: case PRIM_intinf_lt: case PRIM_intinf_le:
     case PRIM_intinf_gt: case PRIM_intinf_ge: case PRIM_intinf_order: case PRIM_intinf_from_int: case PRIM_intinf_to_int:
+    case PRIM_intinf_to_int_wrap:
+#endif
     case PRIM_word_add: case PRIM_word_sub: case PRIM_word_mul: case PRIM_word_div: case PRIM_word_mod:
     case PRIM_word_lt: case PRIM_word_le: case PRIM_word_gt: case PRIM_word_ge: case PRIM_word_order:
     case PRIM_word_andb: case PRIM_word_orb: case PRIM_word_xorb: case PRIM_word_notb:
@@ -626,8 +629,13 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
                idiv is tens of cycles: the floor's remainder by a positive
                power of two is the dividend's low bits, a negative one's
                too, and no negative divisor passes the test, a payload
-               being 63 bits (native-frames.md, M2) */
+               being 63 bits (native-frames.md, M2); of 64, the least int
+               would */
             AsmLabel general, done; as_label_init(&general); as_label_init(&done);
+#if DIV_PAYLOAD_BITS == 64
+            as_test_rr(A, R_S1, R_S1);
+            as_jcc(A, CC_S, &general);
+#endif
             as_lea(A, R_S3, R_S1, -1, 1, -1);
             as_test_rr(A, R_S3, R_S1);
             as_jcc(A, CC_NE, &general);
@@ -1453,6 +1461,10 @@ static int32_t table_entry(Jit *j, int r, uint32_t f) {
     as_mov_ri(A, R_S6, 2 * (int64_t)f + 1);
     return (int32_t)((size_t)f * sizeof(CallInfo) + offsetof(CallInfo, entry));
 }
+/* this function's code jumps straight into f's, and goes when that is invalidated */
+static void depends(Jit *j, uint32_t f) {
+    if (!jit_depend(j->jit, f, j->f)) j->m.a.failed = 1;
+}
 /* into the callee whose frame is on top and whose registers r14 now
    names: its code where it has some, else the interpreter, the VM made
    exact for it */
@@ -1460,11 +1472,11 @@ static void to_callee(Jit *j, uint32_t f) {
     /* straight into the callee's code where it has some (M7): a call to
        this very function to its entry's label, another's by a jump to
        its address, which makes this function go when that one is
-       invalidated (jit_depend) */
+       invalidated (depends) */
     if (f == j->f) { as_jmp(A, &j->entry); return; }   /* the entry: the fill, then the homes (M10) */
     const void *entry = j->jit->codes[f].entry;
     if (entry) {
-        jit_depend(j->jit, f, j->f);
+        depends(j, f);
         as_jmp_to(A, entry);
         return;
     }
@@ -1484,7 +1496,7 @@ static void call_callee(Jit *j, uint32_t f, int reg) {
     if (f == j->f) { as_call_ret(A, reg ? &j->reg_call_entry : &j->call_entry); return; }
     const CodeObject *co = &j->jit->codes[f];
     if (co->entry) {
-        jit_depend(j->jit, f, j->f);
+        depends(j, f);
         as_call_ret_to(A, co->code + (reg ? co->reg_call : 0));
         return;
     }
@@ -1509,7 +1521,7 @@ static void room(Jit *j, uint32_t need) {
    by a call at that pc returns to (-1: none) */
 static int32_t result_at(Jit *j, uint32_t pc) {
     const uint8_t *code = j->vm->prog.code;
-    return pc < j->vm->prog.code_len && code[pc] == ROP_RESULT ? read_i32(code + pc + 1) : -1;
+    return pc < j->to && code[pc] == ROP_RESULT ? read_i32(code + pc + 1) : -1;
 }
 /* The header of a call's frame (native-frames.md, M4), past this frame's
    registers: the return word, the landing after's, from r; and the
@@ -1652,7 +1664,7 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     else if (!ph) to_callee(j, (uint32_t)a);
     else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
     else {
-        jit_depend(j->jit, (uint32_t)a, j->f);
+        depends(j, (uint32_t)a);
         as_jmp_to(A, reg_entry);
     }
     call_landing(j, &after);
@@ -1692,7 +1704,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
             ms_role(M, MR_JUMP);
             if (!reg_entry) as_jmp(A, &j->labels[0]);
             else {
-                jit_depend(j->jit, (uint32_t)a, j->f);
+                depends(j, (uint32_t)a);
                 as_jmp_to(A, reg_entry);
             }
             ms_role(M, MR_BODY);
@@ -2174,7 +2186,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
    them again -- and it is made as apply_fast and apply_fast_tail make it,
    the arguments read from VM.apply_args: a tail call's straight to the
    frame's base, since nothing is read from the frame's registers. A room
-   short goes to the general path, which claims it. */
+   short goes to the general path, which claims it and is the call's poll. */
 #define APPLY_ARG(i) ((int32_t)(OFF(apply_args) + sizeof(Value) * (i)))
 enum { REC_AFTER = 0, REC_BACK = 4, REC_ABOVE = 8 };
 /* rd := the address of the record's (r8) entry at k */

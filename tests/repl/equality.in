@@ -1,0 +1,25 @@
+(* the types of the Basis Library that the specification has as "type", not
+   "eqtype": = is refused, though each is made of what admits it *)
+ArraySlice.full (Array.fromList [1]) = ArraySlice.full (Array.fromList [1]);
+VectorSlice.full (Vector.fromList [1]) = VectorSlice.full (Vector.fromList [1]);
+CharVectorSlice.full "a" = CharVectorSlice.full "a";
+Substring.full "a" = Substring.full "a";
+OS.Process.success = OS.Process.success;
+fn (a : OS.FileSys.dirstream, b) => a = b;
+fn (a : Posix.FileSys.dirstream, b) => a = b;
+fn (a : (TextIO.instream, TextIO.outstream) Unix.proc, b) => a = b;
+fn (a : (INetSock.inet, Socket.active Socket.stream) Socket.sock, b) => a = b;
+fn (a : INetSock.inet Socket.sock_addr, b) => a = b;
+fn (a : UnixSock.unix Socket.sock_addr, b) => a = b;
+fn (a : INet6Sock.inet6 Socket.sock_addr, b) => a = b;
+TextIO.stdIn = TextIO.stdIn;
+TextIO.stdOut = TextIO.stdOut;
+fn (a : BinIO.instream, b) => a = b;
+fn (a : BinIO.outstream, b) => a = b;
+fn (a : WideTextIO.instream, b) => a = b;
+fn (a : WideTextIO.outstream, b) => a = b;
+(* and those that it has as "eqtype" *)
+fn (a : OS.IO.iodesc, b) => a = b;
+fn (a : OS.FileSys.file_id, b) => a = b;
+fn (a : Posix.IO.file_desc, b) => a = b;
+fn (a : NetHostDB.in_addr, b) => a = b;

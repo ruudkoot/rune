@@ -61,9 +61,9 @@ struct
      Word64.word's constants are tested by halving in MatchComp, never by a
      Case). A variable's Low
      representation says, where its binder in the function gave it one (a
-     Let, a parameter); one the function captures, a join point's parameter
-     and the part of a sum it names have none, or that of anything (defAny),
-     and are kept here, by their
+     Let, a parameter) or the function that captured it had one of it
+     (capturedReps); a join point's parameter and the part of a sum it names
+     have none, or that of anything (defAny), and are kept here, by their
      Mid stamps, where Lower binds them (valueKinds); a global's type says
      too, by its representation, or an earlier unit's by its scheme
      (MidLint.importedScheme). *)
@@ -91,6 +91,11 @@ struct
            SOME r => kindOfRep r
          | NONE => (case !MidLint.importedScheme g of SOME (_, t) => kindOfTy t | NONE => NONE))
     | _ => NONE
+  (* What a variable a function captures holds, by its Mid stamp: what the
+     function that makes the closure says of it there, as RegVerify holds
+     the closure's slot to. *)
+  val capturedReps : L.rep StampTable.table ref = ref (StampTable.table 1)
+  val () = CompilerState.refRoot ("Lower.capturedReps", capturedReps, StampTable.copy)
   val closureSites : (int * L.var option list) IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.closureSites", closureSites)
 
@@ -382,7 +387,28 @@ struct
      keeps what it knows of them in arrays *)
   fun newVar (b : builder) = let val v = !(#nvars b) in #nvars b := v + 1; v end
   fun emit (b : builder, i) = if !(#open' b) then #instrs b := i :: !(#instrs b) else ()
-  fun def (b : builder, oper) = let val x = newVar b in emit (b, L.Def (x, oper)); x end
+  (* What a global holds: as its type says, or an earlier unit's by its
+     scheme. No code reads it before it is set: the top level names none
+     before its definition, nor may a function that it calls (MidLint). *)
+  fun repOfGlobal (g : int) : L.rep =
+    case IntMap.find (!globalReps, g) of
+      SOME r => r
+    | NONE => (case !MidLint.importedScheme g of SOME (_, t) => repOfTy t | NONE => L.RAny)
+  (* A variable defined by an operation, with the representation that the
+     operation alone tells: where nothing names the value (a tuple made
+     again), or what names it is of a variable type *)
+  fun def (b : builder, oper) =
+    let val x = newVar b
+    in
+      emit (b, L.Def (x, oper));
+      case oper of
+        L.Tuple (_ :: _) => setRep (b, x, L.RPtr)
+      | L.Closure _ => setRep (b, x, L.RPtr)
+      | L.Self => setRep (b, x, L.RPtr)
+      | L.Global g => setRep (b, x, repOfGlobal g)
+      | _ => ();
+      x
+    end
   (* a variable defined by an operation whose representation is known *)
   fun defAs (b : builder, oper, r : L.rep) = let val x = def (b, oper) in setRep (b, x, r); x end
   (* one whose value is of more than one representation, whatever a later
@@ -597,7 +623,7 @@ struct
       SOME y => y
     | NONE =>
         case StampTable.find (#env b, x) of
-          SOME i => def (b, L.Env i)
+          SOME i => defAs (b, L.Env i, getOpt (StampTable.find (!capturedReps, x), L.RAny))
         | NONE =>
             if #self b = SOME x then def (b, L.Self)
             else
@@ -694,8 +720,8 @@ struct
       M.Atom a => atom (b, cx, a)
     (* a cast into a suspension is no instruction: its value, under another
        name (docs/ir.md, Suspensions), of the representation of the type it
-       is cast from where it has none yet -- a value the function captured,
-       read here -- so that a force of it is the value itself. So is a cast
+       is cast from where it has none yet, so that a force of it is the
+       value itself. So is a cast
        into the erased type, any (The erased type; D12 of the mid-proposals
        roadmap), which costs nothing: a value of every representation is
        held where any is as it is (Low's order, x <= any), its variable
@@ -1304,7 +1330,7 @@ struct
           emit (b, L.Push lh);
           exp (b, a, {ret = #ret cx, depth = #depth cx + 1, labels = #labels cx, subst = #subst cx});
           let val v = newVar b
-          in start (b, lh, [v]); exp (b, h, bindAs (cx, x, v)) end
+          in setRep (b, v, L.RPtr); start (b, lh, [v]); exp (b, h, bindAs (cx, x, v)) end
         end
 
   (* a return of a function that returns its tuple in globals: the first
@@ -1385,15 +1411,22 @@ struct
      once all are made; the context with their names bound to them. *)
   and closures (b : builder, cx : cx, fs : M.fundef list) : cx =
     let
-      (* what a captured int or char is, for the Cases of it in the
-         function's body (valueKinds), by its representation here; one this
-         function captured itself was kept when its closure was made *)
+      (* what a captured variable is in the function's body, by its
+         representation here, as var gives it; one this function captured
+         itself was kept when its closure was made *)
       fun noteCaptured c =
-        case StampTable.find (#subst cx, c) of
-          SOME v => (case Option.mapPartial kindOfRep (StampTable.find (#reps b, v)) of
-                       SOME k => StampTable.insert (!valueKinds, c, k)
-                     | NONE => ())
-        | NONE => ()
+        let
+          fun note r = StampTable.insert (!capturedReps, c, r)
+          fun as' v = case StampTable.find (#reps b, v) of SOME L.RAny => () | SOME r => note r | NONE => ()
+        in
+          case StampTable.find (#subst cx, c) of
+            SOME v => as' v
+          | NONE =>
+              if isSome (StampTable.find (#env b, c)) then ()
+              else case virtualVar (b, c) of
+                     SOME (Sum (v, _)) => as' v
+                   | _ => note L.RPtr   (* a tuple made whole, or a function: this one, or one of the group made after *)
+        end
       fun go ([], cx, patches) = (cx, patches)
         | go (f :: rest, cx, patches) =
             let
@@ -1547,7 +1580,13 @@ struct
   (* The global functions of other than one parameter the program uses as
      values -- the n-ary functions Uncurry makes of curried ones, whose
      closures a call of as many arguments enters (D15 C) -- which get a
-     closure in their global, as a function of one does. *)
+     closure in their global, as a function of one does. A unit's (not
+     Pass.whole) too are those of its own uses: a unit after it knows such a
+     function as a worker, which it calls (Workers.tell), or as one of
+     Mid's own that a front end imports to call (MidBuilder.registerImport),
+     and names none as a value. Were one named so, its global would be set
+     by no unit, which the linker says (Link.linkUnit) and Runtime.load
+     does. *)
   fun naryValues (p : M.program) : unit IntMap.map =
     let
       val acc = ref IntMap.empty
@@ -1591,7 +1630,7 @@ struct
       useCounts := table 4096; selectUses := table 1024; selectFields := table 1024;
       sumUses := table 1024; sumRead := table 1024; deconOf := table 1024;
       binderFn := table 4096; lazyCalls := table 64; rebuildCalls := table 1;
-      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; closureSites := IntMap.empty;
+      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; capturedReps := table 64; closureSites := IntMap.empty;
       virtuals := table 1024; loopCarries := table 16; sumCalls := table 64;
       funcs := []; knownFuns := IntMap.empty; binds := []
     end

@@ -7,7 +7,7 @@
 | Signature | [`POSIX_SIGNAL`](../sig/POSIX_SIGNAL.md) |
 | Status | optional |
 | Members | 23 |
-| Tests | 34 checks |
+| Tests | 35 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis
@@ -58,9 +58,10 @@ What each means is on [`POSIX_SIGNAL`](../sig/POSIX_SIGNAL.md); the types are th
 > Signals that would dump core, stop the process or be ignored by the runner
 > are checked by number only and never sent.
 
-<details><summary>Other implementations (2)</summary>
+<details><summary>Other implementations (3)</summary>
 
 - **Poly/ML** &mdash; fromWord keeps every bit of its argument, also those not in all, so that toWord o fromWord is not fn w =\> SysWord.andb (w, toWord all) and fromWord makes flags outside all
+- **Poly/ML** &mdash; fromWord raises Overflow for the word that SysWord.fromInt makes of a negative number
 - **Poly/ML** &mdash; the runtime ignores SIGPIPE, and the programs it executes inherit that
 
 </details>

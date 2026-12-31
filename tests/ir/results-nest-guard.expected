@@ -15,7 +15,7 @@ function f0 <toplevel> (v1, 0 captured)
     v13 = setglobal g4 v12
     v14 = ()
     return v14
-  reps v8:int v9:ptr v10:int v11:int v12:ptr
+  reps v2:ptr v4:ptr v6:ptr v8:int v9:ptr v10:int v11:int v12:ptr
 function f1 split (v1, 0 captured)
   b0:
     goto b1 v1
@@ -41,7 +41,7 @@ function f1 split (v1, 0 captured)
     v13 = tuple v10 v12
     v14 = con0 1
     returnn v14 v13
-  reps v1:int v2:int v3:int v4:con0 v5:int v6:int v7:con0 v8:con v9:int v10:int v11:int v12:int v14:con0
+  reps v1:int v2:int v3:int v4:con0 v5:int v6:int v7:con0 v8:con v9:int v10:int v11:int v12:int v13:ptr v14:con0
 function f2 whole (v1, 0 captured)
   b0:
     v2 = callk f1 v1

@@ -162,7 +162,9 @@ val atExit : (unit -> unit) -> unit
 > the reverse of the order they were given in, at a normal end and at
 > [`exit`](#val-exit) but not at [`terminate`](#val-terminate) and not after an uncaught exception. The
 > exception of an action that raises is dropped and the others run, and
-> an action that calls [`atExit`](#val-atexit) registers nothing. Of a program with
+> an action that calls [`atExit`](#val-atexit) registers nothing. One that calls [`exit`](#val-exit)
+> has the actions after it run first, and the program ends with the status
+> that it gives. Of a program with
 > several fibers ([`Fiber`](../str/Fiber.md)) the one that calls [`exit`](#val-exit) runs them, or the
 > first where that comes to its end, once: another that calls [`exit`](#val-exit)
 > while they run waits for the end.
@@ -270,8 +272,10 @@ val sleep : Time.time -> unit
 
 `sleep t` waits for the time `t`, and returns at once when `t` is not positive.
 
-Nothing is raised, whatever `t` is. It is the fiber that waits
-([`Fiber`](../str/Fiber.md)), and the others of the program run meanwhile.
+Nothing is raised, whatever `t` is, but where the program catches the
+user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt)): that ends the wait and is
+raised there. It is the fiber that waits ([`Fiber`](../str/Fiber.md)), and the others of
+the program run meanwhile.
 
 **Example** `(sleep (Time.fromReal ~1.0); "returned") = "returned"`
 

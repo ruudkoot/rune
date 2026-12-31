@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 2003 requirements between the 275 libraries become 640 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 2004 requirements between the 275 libraries become 640 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -1398,13 +1398,13 @@ flowchart TD
   n229 -.-> n12
   n229 -.-> n1
   n230 -.-> n2
+  n230 -.-> n1
   n230 -.-> n12
   n230 -.-> n81
   n231 -.-> n84
   n231 -.-> n20
   n232 -.-> n2
   n233 -.-> n0
-  n235 -.-> n1
   n236 -.-> n1
   n236 -.-> n5
   n236 -.-> n12

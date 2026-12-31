@@ -71,6 +71,7 @@ struct
   val () = eqS ("Date.fmt/%H", "19", fn () => fmt "%H" wed)
   val () = eqS ("Date.fmt/%I", "07", fn () => fmt "%I" wed)
   val () = eqS ("Date.fmt/%I-morning", "09", fn () => fmt "%I" sun)
+  val () = eqS ("Date.fmt/a-NUL-in-the-format", "a\000" ^ "1995\000", fn () => fmt "a\000%Y\000" wed)
   val () = eqS ("Date.fmt/%I-midnight", "12", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 0, 30, 0)))
   val () = eqS ("Date.fmt/%I-noon", "12", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 12, 30, 0)))
   val () = eqS ("Date.fmt/%I-one", "01", fn () => Date.fmt "%I" (utc (1995, Date.Mar, 8, 13, 30, 0)))
@@ -217,6 +218,12 @@ struct
   val () = eqFO ("Date.fromString/morning", SOME (1995, Date.Mar, 5, 9, 7, 3), fn () => fromString "Sun Mar 05 09:07:03 1995")
   val () = eqFO ("Date.fromString/no-consistency-check-of-the-weekday", SOME example,
                  fn () => fromString "Mon Mar 08 19:06:45 1995")
+  (* what no calendar has is carried, as mktime carries it; the specification
+     has toTime raise Date for a moment that is no time and for nothing else *)
+  val () = eqB ("Date.toTime/fields-out-of-range", true,
+                fn () => Date.toTime (valOf (Date.fromString "Sun Feb 30 12:00:00 2003"))
+                         = Date.toTime (Date.date {year = 2003, month = Date.Mar, day = 2, hour = 12, minute = 0,
+                                                   second = 0, offset = NONE}))
   val () = eqFO ("Date.fromString/empty", NONE, fn () => fromString "")
   val () = eqFO ("Date.fromString/blank", NONE, fn () => fromString "    ")
   val () = eqFO ("Date.fromString/letters", NONE, fn () => fromString "hello")
@@ -227,6 +234,12 @@ struct
   val () = eqFO ("Date.fromString/unknown-month", NONE, fn () => fromString "Wed Mzr 08 19:06:45 1995")
   val () = eqFO ("Date.fromString/dashes", NONE, fn () => fromString "Wed Mar 08 19-06-45 1995")
   val () = eqFO ("Date.fromString/numeric-date", NONE, fn () => fromString "1995-03-08 19:06:45")
+  (* "The format of the string must be precisely as produced by toString" *)
+  val () = eqB ("Date.fromString/not-as-toString-writes-it", true,
+                fn () => List.all (fn s => not (Option.isSome (Date.fromString s)))
+                           ["WedMar0819:06:451995", "Wed Mar0819:06:45 1995", "Wed  Mar 08 19:06:45 1995", "Wed\nMar\t08 19:06:45 1995",
+                            "Wed Mar 8 19:06:45 1995", "Wed Mar  8 19:06:45 1995", "Wed Mar 08 9:06:45 1995", "Wed Mar 08 19:6:45 1995",
+                            "Wed Mar 08 19:06:5 1995", "Wed Mar 08 19:06:45 95", "wed mar 08 19:06:45 1995", "WED Mar 08 19:06:45 1995"])
   val () = eqScan ("Date.scan/rest", SOME (example, " rest"), fn () => scanSub "Wed Mar 08 19:06:45 1995 rest")
   val () = eqScan ("Date.scan/time-zone-not-parsed", SOME (example, " UTC"), fn () => scanSub "Wed Mar 08 19:06:45 1995 UTC")
   val () = eqScan ("Date.scan/24-characters", SOME (example, "6"), fn () => scanSub "Wed Mar 08 19:06:45 19956")

@@ -6,10 +6,10 @@
    .rbc, and the fingerprint of each set, which its .rbc and its images
    carry. */
 #define RBC_VERSION 6
-#define STACK_ISA_FINGERPRINT 0x00dbff48u
-#define STACK_ISA_FINGERPRINT_HEX "00dbff48"
-#define REG_ISA_FINGERPRINT 0x0017629du
-#define REG_ISA_FINGERPRINT_HEX "0017629d"
+#define STACK_ISA_FINGERPRINT 0x00dafb46u
+#define STACK_ISA_FINGERPRINT_HEX "00dafb46"
+#define REG_ISA_FINGERPRINT 0x008ead6cu
+#define REG_ISA_FINGERPRINT_HEX "008ead6c"
 
 /* Where control goes after an instruction (src/isa/isa.sml, flow): what
    each set's table says of its own (op_flow in runtime/stack/opcodes.h,

@@ -13,7 +13,7 @@ struct
 
   local
     (* n copies of c, for n > 0 *)
-    fun copies (c, n) = WideString.implode (List.tabulate (n, fn _ => c))
+    fun copies (c, n) = WideCharVector.tabulate (n, fn _ => c)
   in
     fun padLeft c i s =
       if Int.>= (WideString.size s, i) then s

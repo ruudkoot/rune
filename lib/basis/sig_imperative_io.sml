@@ -29,8 +29,8 @@
    Implementation: `IMPERATIVE_IO/functor-is-sealed`. The functor
    `ImperativeIO` is ascribed this signature, so what it gives a program is
    what the signature names. The library's own `RuneImperativeIOFn`, which it
-   is built on, is not: `TextIO`, `BinIO` and `WideTextIO` take the streams
-   apart, and the constructors are not in this signature. *)
+   is built on, is not: `TextIO`, `BinIO` and `WideTextIO` use the cell of a
+   stream, which is not in this signature. *)
 signature IMPERATIVE_IO =
 sig
   (* The functional streams these are built on. *)
@@ -42,15 +42,7 @@ sig
   (* The type of the elements, the one of `StreamIO`. *)
   type elem = StreamIO.elem
 
-  (* The type of the input streams.
-
-     Deviation: `IMPERATIVE_IO.instream/admits-equality`. The specification
-     leaves the type abstract, and a program should not rely on more. In Rune
-     it is a datatype holding a `ref`, so `=` may be written between two
-     instreams and is true exactly when they are the same stream; the same
-     holds for `outstream`.
-
-     Pinned by: `TextIO.instream/equal-when-the-same-stream` *)
+  (* The type of the input streams. *)
   type instream
 
   (* The type of the output streams. *)

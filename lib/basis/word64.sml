@@ -82,18 +82,25 @@ struct
   val ~>> = _prim "word64_asr" : word * RuneWord64Base.word -> word
   val ~ = _prim "word64_neg" : word -> word
 
-  (* through the two halves, each of which an int holds *)
+  (* one that every int holds at once, and any other through its pieces of 24
+     bits *)
   local
-    val two32 = IntInf.fromInt 4294967296
+    val two24 = IntInf.fromInt 16777216
     val two64 = IntInf.<< (IntInf.fromInt 1, 0w64)
     val two63 = IntInf.<< (IntInf.fromInt 1, 0w63)
   in
     fun toLargeInt (w : word) =
-      IntInf.+ (IntInf.* (IntInf.fromInt (toInt (>> (w, 0w32))), two32), IntInf.fromInt (toInt (andb (w, 0wxFFFFFFFF))))
+      let fun after (n, d) = IntInf.+ (IntInf.* (n, two24), IntInf.fromInt (toInt (andb (d, 0wxFFFFFF))))
+      in
+        if w < 0wx20000000 then IntInf.fromInt (toInt w)
+        else after (after (IntInf.fromInt (toInt (>> (w, 0w48))), >> (w, 0w24)), w)
+      end
     fun toLargeIntX w = let val i = toLargeInt w in if IntInf.>= (i, two63) then IntInf.- (i, two64) else i end
     fun fromLargeInt x =
-      let val (q, r) = IntInf.divMod (IntInf.mod (x, two64), two32)
-      in orb (<< (fromInt (IntInf.toInt q), 0w32), fromInt (IntInf.toInt r)) end
+      fromInt (IntInf.toInt x)
+      handle Overflow =>
+        let val (q, low) = IntInf.divMod (IntInf.mod (x, two64), two24) val (high, middle) = IntInf.divMod (q, two24)
+        in orb (<< (fromInt (IntInf.toInt high), 0w48), orb (<< (fromInt (IntInf.toInt middle), 0w24), fromInt (IntInf.toInt low))) end
   end
 
   fun min (a : word, b) = if a < b then a else b

@@ -157,6 +157,7 @@ typedef struct {
     Prepared *call;
     Callback *callback;
     unsigned active, retiring;
+    size_t next;   /* (in its chain) */
 } Resource;
 typedef struct Activation { struct Activation *parent; int failed; } Activation;
 struct Foreign {
@@ -164,6 +165,12 @@ struct Foreign {
     ForeignError error;
     Resource *resources;
     size_t count, capacity, live;
+    /* A slot is found by its identity through a chain, one for each remainder
+       by the capacity, a power of two: a chain and `next` name a slot by its
+       index and one, 0 is their end. `reserve` alone changes them: a slot
+       stays in the chain of its identity, whatever its kind, until it is
+       given another. Guarded as the slots are, by the lock of foreign code. */
+    size_t *chains;
     AtomicWord owner_thread;
     unsigned call_depth;
     ForeignId active_library;
@@ -195,17 +202,35 @@ static void native_error(Foreign *f) {
     memset(&f->error, 0, sizeof f->error);
     f->system.error(&f->error.error_number, &f->error.native_error, f->error.message, sizeof f->error.message);
 }
+static size_t *chain(const Foreign *f, ForeignId id) { return &f->chains[(size_t)id & (f->capacity - 1)]; }
+static void link_slot(Foreign *f, size_t i) {
+    size_t *first = chain(f, f->resources[i].id);
+    f->resources[i].next = *first;
+    *first = i + 1;
+}
+static void unlink_slot(Foreign *f, size_t i) {
+    size_t *at = chain(f, f->resources[i].id);
+    while (*at != i + 1) at = &f->resources[*at - 1].next;
+    *at = f->resources[i].next;
+}
+/* the slot that has, or had last, this identity */
+static Resource *slot(const Foreign *f, ForeignId id) {
+    if (!f->capacity) return NULL;
+    for (size_t at = *chain(f, id); at; at = f->resources[at - 1].next)
+        if (f->resources[at - 1].id == id) return &f->resources[at - 1];
+    return NULL;
+}
+static int is_live(const Resource *r) { return r && r->kind != FREE && r->kind != RESERVED && r->kind != RETIRED; }
 static Resource *find(Foreign *f, ForeignId id) {
     if (f->closing) { fail(f, EBUSY, "foreign context is closing"); return NULL; }
-    for (size_t i = 0; i < f->count; i++)
-        if (f->resources[i].kind != FREE && f->resources[i].kind != RESERVED && f->resources[i].kind != RETIRED && f->resources[i].id == id) return &f->resources[i];
+    Resource *r = slot(f, id);
+    if (is_live(r)) return r;
     fail(f, EINVAL, "stale or foreign resource identity");
     return NULL;
 }
 static Resource *leased_resource(Foreign *f, ForeignId id) {
-    for (size_t i = 0; i < f->count; i++)
-        if (f->resources[i].kind != FREE && f->resources[i].id == id) return &f->resources[i];
-    return NULL;
+    Resource *r = slot(f, id);
+    return r && r->kind != FREE ? r : NULL;
 }
 static void unlease(Foreign *f, ForeignId id) {
     Resource *r = leased_resource(f, id);
@@ -215,13 +240,10 @@ static Resource *reserve(Foreign *f) {
     if (f->closing) { fail(f, EBUSY, "foreign context is closing"); return NULL; }
     ForeignId id = identity();
     if (!id) { fail(f, ENOSPC, "foreign identity space exhausted"); return NULL; }
-    for (size_t i = 0; i < f->count; i++) if (f->resources[i].kind == FREE) {
-        memset(&f->resources[i], 0, sizeof f->resources[i]);
-        f->resources[i].id = id;
-        f->resources[i].kind = RESERVED;
-        return &f->resources[i];
-    }
-    if (f->count == f->capacity) {
+    size_t at = 0;
+    while (at < f->count && f->resources[at].kind != FREE) at++;
+    if (at < f->count) unlink_slot(f, at);
+    else if (f->count == f->capacity) {
         size_t capacity = f->capacity ? f->capacity * 2 : 16;
         if (capacity < f->capacity || capacity > SIZE_MAX / sizeof(Resource)) {
             fail(f, ENOMEM, "foreign registry is too large"); return NULL;
@@ -229,18 +251,24 @@ static Resource *reserve(Foreign *f) {
         Resource *resources = realloc(f->resources, capacity * sizeof *resources);
         if (!resources) { fail(f, ENOMEM, "foreign registry allocation failed"); return NULL; }
         f->resources = resources;
+        size_t *chains = calloc(capacity, sizeof *chains);
+        if (!chains) { fail(f, ENOMEM, "foreign registry allocation failed"); return NULL; }
+        free(f->chains);
+        f->chains = chains;
         f->capacity = capacity;
+        for (size_t i = 0; i < f->count; i++) link_slot(f, i);
     }
-    Resource *r = &f->resources[f->count++];
+    if (at == f->count) f->count++;
+    Resource *r = &f->resources[at];
     memset(r, 0, sizeof *r);
     r->id = id;
     r->kind = RESERVED;
+    link_slot(f, at);
     return r;
 }
 static Resource *reservation(Foreign *f, ForeignId id) {
-    for (size_t i = 0; i < f->count; i++)
-        if (f->resources[i].id == id && f->resources[i].kind == RESERVED) return &f->resources[i];
-    return NULL;
+    Resource *r = slot(f, id);
+    return r && r->kind == RESERVED ? r : NULL;
 }
 static void cancel(Foreign *f, ForeignId id) {
     Resource *r = reservation(f, id);
@@ -263,11 +291,7 @@ void foreign_disowned(Foreign *f) { if (f) ID_STORE(&f->owner_thread, 0); }
 int foreign_available(void) { return 1; }
 const ForeignError *foreign_error(const Foreign *f) { return &f->error; }
 size_t foreign_live(const Foreign *f) { return f ? f->live : 0; }
-int foreign_alive(const Foreign *f, ForeignId id) {
-    for (size_t i = 0; f && i < f->count; i++)
-        if (f->resources[i].kind != FREE && f->resources[i].kind != RESERVED && f->resources[i].kind != RETIRED && f->resources[i].id == id) return 1;
-    return 0;
-}
+int foreign_alive(const Foreign *f, ForeignId id) { return f && is_live(slot(f, id)); }
 static int pointer_kind(Kind kind) { return kind == MEMORY || kind == VIEW || kind == POINTER || kind == SYMBOL || kind == CALLBACK || kind == HANDLE; }
 int foreign_same(Foreign *f, ForeignId left, ForeignId right) {
     Resource *a = find(f, left), *b = find(f, right);
@@ -342,6 +366,17 @@ int foreign_write(Foreign *f, ForeignId id, size_t offset, const void *data, siz
     if (!region(f, id, offset, length, &address)) return -1;
     if (length) memcpy(address, data, length);
     return 0;
+}
+int foreign_terminated(Foreign *f, ForeignId id, size_t offset, size_t limit, size_t unit, size_t *length) {
+    void *address;
+    if (unit != 1 && unit != 2) { fail(f, EINVAL, "a code unit is of one byte or two"); return -1; }
+    if (!region(f, id, offset, 0, &address)) return -1;
+    size_t extent = find(f, id)->length - offset;
+    if (extent > limit) extent = limit;
+    const unsigned char *bytes = address;
+    for (size_t at = 0; extent - at >= unit; at += unit)
+        if (!bytes[at] && (unit == 1 || !bytes[at + 1])) { *length = at + unit; return 0; }
+    return 1;
 }
 ForeignId foreign_view(Foreign *f, ForeignId id, size_t offset, size_t length) {
     void *address;
@@ -995,7 +1030,7 @@ int foreign_destroy(Foreign *f) {
         if (r->kind == MEMORY) free(r->address);
         if (r->kind == CALL) drop_call(r);
     }
-    free(f->resources); free(f); return 0;
+    free(f->resources); free(f->chains); free(f); return 0;
 }
 void foreign_abandon(Foreign *f) {
     /* Terminal process exit only: native callers still own their VM roots
@@ -1050,6 +1085,7 @@ ForeignId foreign_program(Foreign *f) { unavailable(f);return 0; }
 ForeignId foreign_symbol(Foreign *f,ForeignId l,const char *p,size_t n) { (void)l;(void)p;(void)n;unavailable(f);return 0; }
 ForeignId foreign_memory(Foreign *f,size_t n) { (void)n;unavailable(f);return 0; }
 int foreign_read(Foreign *f,ForeignId r,size_t o,void *p,size_t n) { (void)r;(void)o;(void)p;(void)n;return unavailable(f); }
+int foreign_terminated(Foreign *f,ForeignId r,size_t o,size_t m,size_t u,size_t *n) { (void)r;(void)o;(void)m;(void)u;(void)n;return unavailable(f); }
 int foreign_write(Foreign *f,ForeignId r,size_t o,const void *p,size_t n) { (void)r;(void)o;(void)p;(void)n;return unavailable(f); }
 ForeignId foreign_view(Foreign *f,ForeignId r,size_t o,size_t n) { (void)r;(void)o;(void)n;unavailable(f);return 0; }
 ForeignId foreign_prepare(Foreign *f,ForeignId r,int a,ForeignType t,const ForeignType *p,size_t n) { (void)r;(void)a;(void)t;(void)p;(void)n;unavailable(f);return 0; }

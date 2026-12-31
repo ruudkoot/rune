@@ -60,6 +60,7 @@ struct
             (OS.FileSys.mkDir dir;
              tempDirs := dir :: (!tempDirs);
              dir)
+            handle e as OS.SysErr _ => if OS.FileSys.access (dir, []) then tryMk (n + 1) else raise e   (* made meanwhile *)
         end
     in
       tryMk 0

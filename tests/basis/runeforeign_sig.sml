@@ -8,6 +8,7 @@ struct
         val _ : unit -> {pointerBytes:int,littleEndian:bool,stdcall:bool} = F.target
         val _ : unit -> {architecture:string,charBits:int,charSigned:bool,
           scalars:{name:string,size:int,alignment:int}list} = F.abiFacts
+        val _ : F.resource * Word64.word * int * int -> string option = F.terminated
         val _ : F.resource * F.argument list -> F.result = F.invoke
         val _ : {symbol:F.resource,abi:int,result:F.scalar,arguments:F.scalar list,fixedCount:int} -> F.resource = F.prepareVariadic
         val _ : F.resource * F.argument list -> {result:F.result,callbackException:exn option} = F.invokeDeferred

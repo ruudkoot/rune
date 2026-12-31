@@ -226,6 +226,8 @@ struct
   val () = eqIO ("Array.findi/first-match", SOME (1, 20), fn () => Array.findi (fn (_, a) => a > 10) (a3 ()))
   val () = eqIO ("Array.findi/by-index", SOME (2, 30), fn () => Array.findi (fn (i, _) => i = 2) (a3 ()))
   val () = eqIO ("Array.findi/index-zero", SOME (0, 10), fn () => Array.findi (fn _ => true) (a3 ()))
+  val () = eqIO ("Array.findi/element-the-predicate-saw", SOME (1, 20),
+                 fn () => let val a = a3 () in Array.findi (fn (i, x) => (Array.update (a, i, 0); x > 10)) a end)
   val () = eqIO ("Array.findi/none", NONE, fn () => Array.findi (fn (_, a) => a > 30) (a3 ()))
   val () = eqIO ("Array.findi/empty", NONE, fn () => Array.findi (fn _ => true) (empty ()))
   val () = eqIL ("Array.findi/stops", [(0, 10), (1, 20)],

@@ -7,14 +7,14 @@
 | Status | extension |
 | Implementations | 1 |
 | Documentation | 20 of 20 entries documented |
-| Tests | 32 checks of 18 entries |
+| Tests | 33 checks of 18 entries |
 | Source | [lib/basis/inet6sock\_sig.sml](../../../../lib/basis/inet6sock_sig.sml) |
 
 ## Synopsis
 
 ```sml
 signature INET6_SOCK
-structure INet6Sock : INET6_SOCK  (* extension *)
+structure INet6Sock :> INET6_SOCK  (* extension *)
 ```
 
 | Implementation |  | Source |
@@ -203,9 +203,9 @@ The forms are those of `inet_pton`, so `"::1"`, `"fe80::1"`, `"1::"` and
 
 **Example** `fromString "not an address" = NONE`
 
-<details><summary>Tests (8)</summary>
+<details><summary>Tests (9)</summary>
 
-For `INet6Sock`, in [tests/basis/inet6sock.sml](../../../../tests/basis/inet6sock.sml): `trailing-double-colon` &middot; `of-toString-random-*` &middot; `same-address` &middot; `other-address` &middot; `not-an-IPv4-address` &middot; `mapped-IPv4` &middot; `not-an-address` &middot; `trailing-text`
+For `INet6Sock`, in [tests/basis/inet6sock.sml](../../../../tests/basis/inet6sock.sml): `trailing-double-colon` &middot; `of-toString-random-*` &middot; `same-address` &middot; `other-address` &middot; `not-an-IPv4-address` &middot; `mapped-IPv4` &middot; `a-leading-zero-in-the-dotted-tail` &middot; `not-an-address` &middot; `trailing-text`
 
 </details>
 
@@ -363,7 +363,7 @@ val setNODELAY : 'mode stream_sock * bool -> unit
 
 `setNODELAY (sock, b)` sets it.
 
-**Law** `(setNODELAY (sock, b); getNODELAY sock) = b` (for every `sock : (inet6', 'a stream') RuneSocket.sock`, `b : bool`)
+**Law** `(setNODELAY (sock, b); getNODELAY sock) = b` (for every `sock : (inet6', 'a RuneSocket.stream) RuneSocket.sock`, `b : bool`)
 
 <details><summary>Tests (2)</summary>
 

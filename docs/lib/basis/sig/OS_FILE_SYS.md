@@ -7,7 +7,7 @@
 | Status | required |
 | Implementations | 1 |
 | Documentation | 26 of 26 entries documented |
-| Tests | 176 checks of 23 entries |
+| Tests | 177 checks of 23 entries |
 | Source | [lib/basis/sig\_os\_file\_sys.sml](../../../../lib/basis/sig_os_file_sys.sml) |
 
 ## Synopsis
@@ -343,9 +343,15 @@ val modTime : string -> Time.time
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
-<details><summary>Tests (5)</summary>
+<details><summary>Other implementations (1)</summary>
 
-For `OS.FileSys`, in [tests/basis/os.filesys.sml](../../../../tests/basis/os.filesys.sml): `new-file-is-now` &middot; `writing-updates` &middot; `other-file-unchanged` &middot; `missing-SysErr` (raises) &middot; `empty-SysErr` (raises)
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970: Poly/ML has no times below zero there
+
+</details>
+
+<details><summary>Tests (6)</summary>
+
+For `OS.FileSys`, in [tests/basis/os.filesys.sml](../../../../tests/basis/os.filesys.sml): `*` &middot; `new-file-is-now` &middot; `writing-updates` &middot; `other-file-unchanged` &middot; `missing-SysErr` (raises) &middot; `empty-SysErr` (raises)
 
 </details>
 

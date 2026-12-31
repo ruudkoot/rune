@@ -248,7 +248,9 @@ sig
 
      The addend is written over the field, of eight bytes for
      `IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for
-     the others. *)
+     the others; one that the field does not hold, signed or not, is refused
+     (`RelocationOverflow`), and one from 2^31 on where the field is a
+     distance, `IMAGE_REL_AMD64_REL32` to `REL32_5`. *)
   type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}
 
   (* `encodeObject {arch, file, sections, symbols, relocations}` builds a COFF object whose symbols and relocations name each other by index.

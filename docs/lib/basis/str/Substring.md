@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Substring : SUBSTRING where type string = string where type char = Char.char
+structure Substring :> SUBSTRING where type string = string where type char = Char.char
 ```
 
 Substring: pieces of strings, taken apart and searched without a copy: a

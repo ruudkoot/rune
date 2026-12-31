@@ -1624,9 +1624,11 @@ void file_took(OpenFile *f, size_t n);
 /* The fiber waits until more of the file was read ahead, by a read of n
    bytes or by the one that another waits for: what the primitive prim
    returns at once, which is called again, and then asks file_ended whether
-   the read brought nothing, as at the end. Where it need not wait: 0, there
-   is more, or FILE_ENDS */
+   the read brought nothing: FILE_ENDS at the end, FILE_FAILED (errno) where
+   it failed, else 0. Where it need not wait: 0, there is more, or one of
+   these two */
 #define FILE_ENDS (-1)
+#define FILE_FAILED(e) (FILE_ENDS - (e))
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n);
 int file_ended(VM *vm);
 void file_read_back(OpenFile *f);              /* what was read ahead given back, where the file seeks */

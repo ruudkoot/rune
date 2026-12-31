@@ -60,7 +60,9 @@ struct
 
   fun findi p a =
     let val n = length a
-        fun go i = if i < n then (if p (i, sub (a, i)) then SOME (i, sub (a, i)) else go (i + 1)) else NONE
+        fun go i =
+          if i >= n then NONE
+          else let val x = sub (a, i) in if p (i, x) then SOME (i, x) else go (i + 1) end   (* (p may change it) *)
     in go 0 end
 
   fun find p a = Option.map #2 (findi (fn (_, x) => p x) a)

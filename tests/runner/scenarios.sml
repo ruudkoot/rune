@@ -1327,13 +1327,18 @@ struct
                ^ "val () = print (L.version () ^ \" \" ^ Int.toString (loop (10, 1)) ^ \" \" ^ kept () ^ \"\\n\")\n"
                ^ "val () = copy (\"v3.rbu\", \"live.rbu\")\n"
                ^ "val () = (Dynamic.reload \"live.rbu\"; print \"reloaded\\n\") handle Dynamic.Mismatch _ => print \"mismatch\\n\"\n"
-               ^ "val () = print (L.version () ^ \"\\n\")")]
+               ^ "val () = print (L.version () ^ \"\\n\")\n"
+               (* two declarations of it, and a module that only the first can take: neither does *)
+               ^ "signature NARROW = sig val version : unit -> string end\nstructure N = _dynamic \"live.rbu\" : NARROW\n"
+               ^ "val () = copy (\"v1.rbu\", \"live.rbu\")\n"
+               ^ "val () = (Dynamic.reload \"live.rbu\"; print \"reloaded\\n\") handle Dynamic.Mismatch _ => print \"mismatch\\n\"\n"
+               ^ "val () = print (L.version () ^ \" \" ^ N.version () ^ \"\\n\")")]
         val () = emit c "v1" ["live.sml", "v1.sml"]
         val () = emit c "v2" ["live.sml", "v2.sml"]
         val () = emit c "v3" ["v3.sml"]
         val () = linked c "reload" ["live.sml", "reload.sml"]
         val () = copy (dir ^ "/v1.rbu") (dir ^ "/live.rbu")
-    in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\n" end
+    in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\nmismatch\nv2 v3\n" end
   (* A module loaded again and again while two fibers read its slots, on
      several workers: each sees those of one loading, for what it reads first
      is never of a later one than what it reads then, whichever slot that is *)

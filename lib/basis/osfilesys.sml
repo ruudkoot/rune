@@ -28,8 +28,8 @@ struct
     fun checkUnit r = ignore (check r)
     fun checkString s = if s = "" then raise RuneError.lastError () else s
   in
-    datatype dirstream = Dir of {stream : int, closed : bool ref}
-
+    abstype dirstream = Dir of {stream : int, closed : bool ref}
+    with
     fun openDir path = Dir {stream = check (openDir' path), closed = ref false}
     fun readDir (Dir {stream, closed}) =
       if !closed then raise RuneError.SysErr ("closed directory stream", NONE) else readDir' stream
@@ -37,6 +37,7 @@ struct
       if !closed then raise RuneError.SysErr ("closed directory stream", NONE) else checkUnit (rewindDir' stream)
     fun closeDir (Dir {stream, closed}) =
       if RuneLock.set closed then () else checkUnit (closeDir' stream)
+    end
 
     fun chDir path = checkUnit (chdir path)
     fun getDir () = RunePath.mkCanonical (checkString (getcwd ()))
@@ -54,7 +55,10 @@ struct
       if RunePath.isAbsolute path then fullPath path
       else RunePath.mkRelative {path = fullPath path, relativeTo = fullPath (getDir ())}
 
-    fun modTime path = Time.fromSeconds (IntInf.fromInt (check (modTime' path)))
+    (* a time before 1970 is below 0, so only the smallest int is a failure *)
+    fun modTime path =
+      case modTime' path of
+        r => if SOME r = Int.minInt then raise RuneError.lastError () else Time.fromSeconds (IntInf.fromInt r)
     fun fileSize path = Position.fromInt (check (fileSize' path))
     fun setTime (path, NONE) = checkUnit (setTime' (path, 0, 1))
       | setTime (path, SOME t) = checkUnit (setTime' (path, IntInf.toInt (Time.toSeconds t), 0))
@@ -69,7 +73,10 @@ struct
         val flags = List.foldl (fn (m, acc) => acc + (if acc div bit m mod 2 = 1 then 0 else bit m)) 0 modes
       in check (access' (path, flags, 0)) = 1 end
 
-    fun tmpName () = checkString (tmpName' ())
+    (* "the full pathname of the file": TMPDIR may be a relative one *)
+    fun tmpName () =
+      let val name = checkString (tmpName' ())
+      in if RunePath.isAbsolute name then name else RunePath.concat (getDir (), name) end
 
     (* A file is known by its device and inode. *)
     type file_id = int * int

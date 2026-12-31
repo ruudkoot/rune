@@ -261,15 +261,20 @@ struct
   fun errOn (sp, msg) = if !recover then Error.report (sp, msg) else err (sp, msg)
 
   fun unifyAt (sp, t1, t2, context) =
-    Unify.unify (t1, t2)
-    handle Unify.Unify reason =>
-      let
-        val printer = newPrinter ()
-        val s1 = toStringWith printer t1
-        val s2 = toStringWith printer t2
-      in
-        err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ reason ^ ")")
-      end
+    let
+      fun mismatch e =
+        let
+          val printer = newPrinter ()
+          val s1 = toStringWith printer t1
+          val s2 = toStringWith printer t2
+        in
+          err (sp, context ^ ": type mismatch between " ^ s1 ^ " and " ^ s2 ^ " (" ^ Unify.reasonWith printer e ^ ")")
+        end
+    in
+      Unify.unify (t1, t2)
+      handle e as Unify.Unify _ => mismatch e
+           | e as Unify.Tycons _ => mismatch e
+    end
 
   (* int and word constants awaiting the resolution of their type, for the
      check that the type can represent them *)
@@ -554,10 +559,12 @@ struct
 
   fun checkDupLabels (fields : (string * 'a * span) list, sp) =
     let
-      fun go [] = ()
-        | go ((l, _, _) :: rest) =
-          if List.exists (fn (l2, _, _) => l2 = l) rest then err (sp, "duplicate record label '" ^ l ^ "'") else go rest
-    in go fields end
+      (* the first that comes again *)
+      val (_, twice) =
+        List.foldr (fn ((l, _, _), (after, twice)) =>
+                       if StringMap.member (after, l) then (after, SOME l) else (StringMap.insert (after, l, ()), twice))
+                   (StringMap.empty, NONE) fields
+    in case twice of SOME l => err (sp, "duplicate record label '" ^ l ^ "'") | NONE => () end
 
   (* The type of a special constant. An int, word or real constant is
      overloaded over the types of its kind (Appendix E: the classes Int, Word
@@ -596,7 +603,9 @@ struct
     | TyCon (args, _, _, _) => List.foldl tyvarsOfTy acc args
     | TyArrow (a, b, _, _) => tyvarsOfTy (b, tyvarsOfTy (a, acc))
 
-  fun minusTyvars (vs, bound) = List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs
+  (* those of vs that a tyvarseq does not bind, before acc *)
+  fun addFree (vs, bound, acc) =
+    List.foldr addTyvar acc (List.filter (fn v => not (List.exists (fn w => w = v) bound)) vs)
 
   (* The type variables occurring unguarded in a value declaration: those
      in it that are not inside a smaller value declaration. Variables bound
@@ -645,11 +654,11 @@ struct
     | DValRec _ => acc
     | DFun _ => acc
     | DType (tbs, _, _) =>
-        List.foldl (fn (tb : typbind, acc) => minusTyvars (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb)) @ acc) acc tbs
+        List.foldl (fn (tb : typbind, acc) => addFree (tyvarsOfTy (#ty tb, []), List.map #1 (#tyvars tb), acc)) acc tbs
     | DDatatype (dbs, tbs, _, _) =>
         List.foldl (fn (db : datbind, acc) =>
-                       minusTyvars (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
-                                    List.map #1 (#tyvars db)) @ acc)
+                       addFree (List.foldl (fn ((_, SOME t, _), a) => tyvarsOfTy (t, a) | ((_, NONE, _), a) => a) [] (#cons db),
+                                List.map #1 (#tyvars db), acc))
                    (unguardedDec (DType (tbs, Source.noSpan, noId), acc)) dbs
     | DException (ebs, _, _) =>
         List.foldl (fn (ExnDecl (_, SOME t, _, _, _), acc) => tyvarsOfTy (t, acc) | (_, acc) => acc) acc ebs
@@ -1845,12 +1854,28 @@ struct
         List.foldl (fn (e, _) => elabExp (env, level, scope, e)) unitTy es
     | ELet (decs, body, sp, _) =>
         let
-          val first = !tyconCounter
-          val delta = elabDecs (env, level, false, scope, decs)
-          val result = elabExp (plus (env, delta), level, scope, body)
-          val () = if !tyconCounter = first then ()
-                   else (Types.noEscape (first, sp, result); Env.noEscape (first, sp, env))
-        in result end
+          fun inside () =
+            let val delta = elabDecs (env, level, false, scope, decs)
+            in elabExp (plus (env, delta), level, scope, body) end
+          (* a let inside sees to its own names *)
+          fun declares d =
+            case d of
+              DDatatype _ => true
+            | DAbstype _ => true
+            | DLocal (a, b, _, _) => List.exists declares a orelse List.exists declares b
+            | _ => false
+        in
+          if not (List.exists declares decs) then inside ()
+          else
+            let
+              val first = !tyconCounter
+              val (result, bound) = Unify.bindingOuter inside
+            in
+              Types.noEscape (first, sp, result);
+              List.app (fn r => Types.noEscape (first, sp, TVar r)) bound;
+              result
+            end
+        end
     | EApp (f, a, sp, _) =>
         let
           val tf = elabExp (env, level, scope, f)
@@ -2784,7 +2809,7 @@ struct
              ElabStats.during ElabStats.Inst (fn () => SigMatch.instantiate sg))
          | NONE => err (sp, "unbound signature: " ^ n))
     | SigSig (specs, sp, _) => elabSpecs (env, specs)
-    | SigWhere _ =>
+    | SigWhere (_, _, sp, _) =>
         (* the clauses of a chain of where's, the innermost first, realised
            at once (SigMatch.whereStep) *)
         let
@@ -2799,7 +2824,7 @@ struct
               val body = elabTy (env, scope, 0, ty)
             in SigMatch.whereStep (sigma, phi, longid, TAbbrev (List.map #1 params, body), csp) end
         in
-          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses))
+          ElabStats.during ElabStats.Where (fn () => SigMatch.whereFinish (sigma, List.foldl clause IntMap.empty clauses, sp))
         end
 
   and elabSpecs (env, specs : spec list) : SigMatch.sigma =
@@ -2927,6 +2952,34 @@ struct
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
 
+  (* The cells of a type that lead to a variable a later declaration of its
+     topdec may still determine -- one not generalised, or a flexible
+     record's -- each with what it holds: what a declaration that fails
+     bound of them is put back with the rest of the state *)
+  fun openCells (t : ty, acc : (tvar ref * tvar) list) : (tvar ref * tvar) list =
+    (step ();
+     case t of
+       TVar r =>
+         if List.exists (fn (r', _) => r' = r) acc then acc
+         else
+           (case !r of
+              v as Bound t' =>
+                (* one that leads to an open variable, met here or before *)
+                (case prune t' of
+                   TVar (ref (Unbound {level, kind, ...})) =>
+                     if level = genericLevel andalso (case kind of KFlex _ => false | _ => true) then acc
+                     else openCells (t', (r, v) :: acc)
+                 | _ => openCells (t', acc))
+            | v as Unbound {kind = KFlex (fields, _), ...} => List.foldl (fn ((_, a), acc) => openCells (a, acc)) ((r, v) :: acc) fields
+            | v as Unbound {level, ...} => if level = genericLevel then acc else (r, v) :: acc)
+     | TCon (_, args) => List.foldl openCells acc args
+     | TRecord fields => List.foldl (fn ((_, a), acc) => openCells (a, acc)) acc fields
+     | TArrow (a, b) => openCells (b, openCells (a, acc)))
+  fun openCellsOf (delta : env, acc) : (tvar ref * tvar) list =
+    StringMap.foldl (fn (e, acc) => openCellsOf (e, acc))
+                    (StringMap.foldl (fn (Val {scheme, ...}, acc) => openCells (scheme, acc) | (_, acc) => acc) acc (vals delta))
+                    (strs delta)
+
   (* What the last elabTop added to the environment, its declarations' in
      one: what the REPL echoes of a declaration (src/repl/session.sml). *)
   val lastDelta : env ref = ref Env.empty
@@ -2944,7 +2997,10 @@ struct
     in ElabStats.emit (Source.describe (spanOfDec d), kind, name, !Types.workLimit - !Types.workLeft) end
 
   fun elabTop (env : env ref, decs : dec list) : unit =
-    let val scopeEnd=ref 0
+    let
+      val scopeEnd=ref 0
+      (* of the declarations of the topdec so far, where failures are recovered from *)
+      val cells : (tvar ref * tvar) list ref = ref []
     in (lastDelta := Env.empty;
      (* types change again until finish *)
      SourceTy.settled := false;
@@ -2983,6 +3039,9 @@ struct
                          ((if flexByTopdec then settleFlex () else ());
                           if freeLater () then () else (closeAt (List.rev (!pendingClosed)); pendingClosed := []))
                        else ();
+                       if isSome saved then
+                         cells := openCellsOf (delta, List.foldl (fn ((r, _), acc) => openCells (TVar r, acc)) [] (!cells))
+                       else ();
                        if !ElabStats.on then stats d else ();
                        Witness.elaborated (idOfDec d, spanOfDec d, true);
                        if !lintRecords then tops := {dec = d, env = prior, delta = delta} :: !tops else ();
@@ -2992,7 +3051,7 @@ struct
                     NONE => go ()
                   | SOME s =>
                       go () handle Error.CompileError e =>
-                        (Types.stopWork (); restore s; Witness.elaborated (idOfDec d, spanOfDec d, false);
+                        (Types.stopWork (); restore s; List.app (fn (r, v) => r := v) (!cells); Witness.elaborated (idOfDec d, spanOfDec d, false);
                          Error.report e;
                          if Parser.endsTopdec (spanOfDec d) then
                            ((* a failure where the topdec ends came from its

@@ -14,13 +14,13 @@
 
 ```sml
 signature STRING_CVT
-structure StringCvt : STRING_CVT where type char = char where type string = string
+structure StringCvt :> STRING_CVT where type char = char where type string = string
 structure WideStringCvt :> STRING_CVT where type char = WideChar.char where type string = WideString.string where type radix = StringCvt.radix where type realfmt = StringCvt.realfmt  (* extension *)
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`StringCvt`](../str/StringCvt.md) | StringCvt: the types and helpers of the fmt and scan functions. Written on primitives, without another structure, because most others require it. | [lib/basis/stringcvt.sml](../../../../lib/basis/stringcvt.sml) |
+| [`StringCvt`](../str/StringCvt.md) | StringCvt: the types and helpers of the fmt and scan functions. Written on primitives, without another structure but RuneBytes, which is primitives too, because most others require it. | [lib/basis/stringcvt.sml](../../../../lib/basis/stringcvt.sml) |
 | [`WideStringCvt`](../str/WideStringCvt.md) | WideStringCvt: the helpers of StringCvt over wide text, which build and take apart strings of [`WideChar.char`](../sig/CHAR.md#type-char). | [lib/basis/widestringcvt.sml](../../../../lib/basis/widestringcvt.sml) |
 
 The types and helpers of the conversions between values and text: the

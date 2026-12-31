@@ -7,7 +7,7 @@
 | Signature | [`POSIX_FILE_SYS`](../sig/POSIX_FILE_SYS.md) |
 | Status | optional |
 | Members | 52 |
-| Tests | 151 checks |
+| Tests | 152 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis

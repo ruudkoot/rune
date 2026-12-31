@@ -141,6 +141,8 @@ struct
      tagged ["check", "test-register-native", "component:native"] (exeJob ("room", ["native-room"], 300)),
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
        (Test.requires ["qemu"] (exeJobA64 ("room-aarch64", "native-room", [], 300))),
+     (* a constructor numbered past the 16 bits of an object's header *)
+     tagged ["check", "test-register-native", "component:native"] (exeJob ("far-tag", ["native-far-tag"], 300)),
      (* the JIT's switches, by the same rule as native code's *)
      tagged ["check", "test-register-jit", "test-register-native", "component:native", "component:runtime/jit"]
        (Test.requires ["objdump"] (exeJob ("switches-jit", ["native-switches-jit"], 300))),

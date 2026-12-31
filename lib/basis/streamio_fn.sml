@@ -219,7 +219,6 @@ struct
                    end
                | NONE => case guarded (name, "canInput") avail () of SOME k => Has k | NONE => Nothing)
           | _ => Filled
-        fun atMost k = if k > n then n else k
         fun ready (s, off, acc) =
           if acc >= n then SOME n
           else
@@ -231,7 +230,7 @@ struct
                 else
                   case RuneLock.trying (lock, fn () => look s, Nothing) of
                     Filled => ready (s, 0, acc)
-                  | Has k => SOME (atMost (acc + k))
+                  | Has k => SOME (if k > n - acc then n else acc + k)
                   | Nothing => if acc = 0 then NONE else SOME acc
       in ready (segment, offset, 0) end
 
@@ -259,10 +258,16 @@ struct
                     PIO.RD {readVec = SOME readVec, getPos = SOME getPos, setPos = SOME setPos, ...} =>
                       RuneLock.holding (lock, guarded (name, "filePosIn")
                         (fn () =>
-                           let val was = getPos ()
-                           in setPos p; ignore (readVec offset);
-                              let val now = getPos () in setPos was; now end
-                           end))
+                           let
+                             val was = getPos ()
+                             (* readVec may give fewer than it is asked for *)
+                             fun over 0 = getPos ()
+                               | over k =
+                                 case V.length (readVec k) of
+                                   0 => raise Fail "the elements before the position are gone"
+                                 | got => over (k - got)
+                             val now = (setPos p; over offset) handle e => (setPos was; raise e)
+                           in setPos was; now end))
                   | _ => ioError (name, "filePosIn", IO.RandomAccessNotSupported)))
       | (_, Eos (SOME p, _)) => p
       | (SOME f, Unread) => guarded (name, "filePosIn") f ()
@@ -300,12 +305,20 @@ struct
 
   (* writeAll (writer, v, function): all of v; "If flushing finds that it can
      do only a partial write [...], then the stream function must adjust the
-     stream's buffer for the items written and then try again." *)
+     stream's buffer for the items written and then try again." A writer is
+     to block "until at least one element is accepted": one that takes none
+     cannot, and would be tried for ever. *)
   fun writeAll (PIO.WR {writeVec, name, ...}, v, function) =
     case writeVec of
       NONE => ioError (name, function, IO.BlockingNotSupported)
     | SOME f =>
-        let fun go i = if i >= V.length v then () else go (i + guarded (name, function) f (VS.slice (v, i, NONE)))
+        let
+          fun go i =
+            if i >= V.length v then ()
+            else
+              case guarded (name, function) f (VS.slice (v, i, NONE)) of
+                0 => ioError (name, function, IO.BlockingNotSupported)
+              | k => go (i + k)
         in go 0 end
 
   (* What the buffer holds goes to the writer; it is emptied first, so that

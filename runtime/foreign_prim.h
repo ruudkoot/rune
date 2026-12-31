@@ -273,6 +273,18 @@ static int foreign_operation(VM *vm) {
             if (id || auxiliary || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
             foreign_shares(vm);
             result_id = foreign_program(vm->shared->foreign); ok = result_id != 0; break;
+        case 21: {
+            if (nmeta != 9 || auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
+            uint64_t limit = foreign_u64(metadata);
+            if (limit > MAX_STRING) limit = MAX_STRING;
+            int none = foreign_terminated(vm->shared->foreign, id, (size_t)auxiliary, (size_t)limit, metadata[8], &noutput);
+            ok = none >= 0;
+            if (none) break;
+            result_id = 1;
+            output = malloc(noutput); own_output = 1;
+            if (!output) { ok = 0; error.error_number = ENOMEM; break; }
+            ok = foreign_read(vm->shared->foreign, id, (size_t)auxiliary, output, noutput) == 0; break;
+        }
         case 14: result_id = (uint64_t)foreign_alive(vm->shared->foreign, id); break;
         default: ok = 0; error.error_number = EINVAL; strcpy(error.message, "unknown foreign operation"); break;
         }

@@ -49,7 +49,7 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`loadContag`](../sig/NATIVE_SEQUENCES.md#val-loadcontag) | `A64Buffer.t * int * int -> unit` |
 | val | [`loadElement`](../sig/NATIVE_SEQUENCES.md#val-loadelement) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`loadField`](../sig/NATIVE_SEQUENCES.md#val-loadfield) | `A64Buffer.t * int * int * int -> unit` |
-| val | [`loadLen`](../sig/NATIVE_SEQUENCES.md#val-loadlen) | `A64Buffer.t * int * int -> unit` |
+| val | [`loadLength`](../sig/NATIVE_SEQUENCES.md#val-loadlength) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`log`](../sig/NATIVE_SEQUENCES.md#val-log) | `A64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`needUnmarked`](../sig/NATIVE_SEQUENCES.md#val-needunmarked) | `A64Buffer.t * int -> unit` |
 | val | [`setElement`](../sig/NATIVE_SEQUENCES.md#val-setelement) | `A64Buffer.t * int * int * int * int * int * int -> unit` |

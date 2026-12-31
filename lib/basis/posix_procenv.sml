@@ -33,9 +33,9 @@ struct
     fun checkString s = if s = "" then raise RuneError.lastError () else s
   in
     fun uidToWord (u : uid) = SysWord.fromInt u
-    fun wordToUid w = SysWord.toInt w
+    fun wordToUid w = SysWord.toIntX w
     fun gidToWord (g : gid) = SysWord.fromInt g
-    fun wordToGid w = SysWord.toInt w
+    fun wordToGid w = SysWord.toIntX w
 
     (* POSIX never fails these, but a system without them gives -1, which is
        no process or user *)
@@ -47,7 +47,7 @@ struct
     fun getegid () = check (getegid' ())
     fun setuid u = ignore (check (setuid' u))
     fun setgid g = ignore (check (setgid' g))
-    fun getgroups () = getgroups' ()
+    fun getgroups () = case getgroups' () of [~1] => raise RuneError.lastError () | gs => gs
     fun getlogin () = checkString (getlogin' ())
     fun getpgrp () = getpgrp' ()
     fun setsid () = check (setsid' ())

@@ -343,7 +343,7 @@ struct
       fun drain () =
         case !slows of
           [] => ()
-        | ss => (slows := []; List.app (fn (l, th) => (dead := true; N.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
+        | ss => (slows := []; List.app (fn (l, th) => (dead := true; rawsMade := false; N.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
       val () = drain ()
       (* the tables after the code: their room, which the labels' places fill *)
       val tables = List.rev (!tables)

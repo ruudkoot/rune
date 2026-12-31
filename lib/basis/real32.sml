@@ -73,7 +73,7 @@ struct
 
     (* Correctly rounded: the 26 leading bits (24, a guard bit and one more),
        the lowest of them set when a lower bit is (a sticky bit), are exact in
-       binary64 and rounded once. *)
+       binary64 and rounded once, with the sign. *)
     fun fromLargeInt (i : IntInf.int) =
       let
         val a = IntInf.abs i
@@ -86,8 +86,8 @@ struct
             val top = IntInf.~>> (a, shift)
             val top = if IntInf.compare (IntInf.<< (top, shift), a) = EQUAL then top
                       else IntInf.orb (top, IntInf.fromInt 1)
-            val r = Real.fromManExp {man = Real.fromInt (IntInf.toInt top), exp = Int.- (k, 25)}
-          in single (if Int.< (IntInf.sign i, 0) then Real.~ r else r) end
+            val top = if Int.< (IntInf.sign i, 0) then IntInf.~ top else top
+          in single (Real.fromManExp {man = Real.fromInt (IntInf.toInt top), exp = Int.- (k, 25)}) end
       end
     (* exact in binary64 below 2^53 (compared as a real: a host's int may
        have 31 bits) *)
@@ -127,15 +127,37 @@ struct
            (f x before IEEEReal.setRoundingMode saved)
            handle e => (IEEEReal.setRoundingMode saved; raise e))
 
+    (* the next above s, a decimal of C's %e, of as many digits; s itself where
+       all are nines, since that has fewer *)
+    fun above s =
+      let
+        fun next (#"." :: ds) = #"." :: next ds
+          | next (#"9" :: ds) = #"0" :: next ds
+          | next (d :: ds) = Char.succ d :: ds
+          | next [] = raise Option
+        fun digits (#"e" :: ds) = #"e" :: next ds
+          | digits (c :: cs) = c :: digits cs
+          | digits [] = raise Option
+      in String.implode (List.rev (digits (List.rev (String.explode s)))) handle Option => s end
+
+    (* The fewest digits: those of the decimal nearest to r, or at a power of
+       two, below which the reals lie twice as close as above it, those of the
+       next above that. *)
     fun toDecimal r : IEEEReal.decimal_approx =
       let
         val c = class r
         fun digits a =
           let
+            fun reads s = case parse s of SOME b => Real.== (a, b) | NONE => false
+            val power = Real.== (#man (Real.toManExp a), 0.5)
             fun go k =
               let val s = fmtE (a, k)
-                  val same = case parse s of SOME b => Real.== (a, b) | NONE => false
-              in if Int.>= (k, 9) orelse same then s else go (Int.+ (k, 1)) end
+              in
+                if Int.>= (k, 9) orelse reads s then s
+                else
+                  let val t = if power then above s else s
+                  in if power andalso reads t then t else go (Int.+ (k, 1)) end
+              end
           in
             case IEEEReal.fromString (go 0) of
               SOME {digits, exp, ...} => {class = c, sign = Real.signBit r, digits = digits, exp = exp}
@@ -154,7 +176,8 @@ struct
         let
           fun signed r = Real.copySign (r, if sign then ~1.0 else 1.0)
           fun text ds = String.implode (List.map (fn d => Char.chr (Int.+ (48, d))) ds)
-          fun exponent e = if Int.< (e, 0) then "-" ^ intToString (Int.~ e) else intToString e
+          (* (the smallest int has no negation) *)
+          fun exponent e = if Int.< (e, 0) then "-" ^ String.extract (intToString e, 1, NONE) else intToString e
         in
           SOME (case class of
                   IEEEReal.ZERO => signed 0.0
