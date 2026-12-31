@@ -176,8 +176,10 @@ struct
     end
     handle Usage m => (print ("FAIL usage: " ^ m ^ "\n"); {tests = 0, passed = 0, failed = 1, skipped = 0})
 
+  (* (each line is out at once, which `print` need not see to where the output
+     is a file: of a program that has to be stopped it says how far that came) *)
   fun main tests =
-    let val {failed, ...} = run {args = CommandLine.arguments (), print = print} tests
+    let val {failed, ...} = run {args = CommandLine.arguments (), print = fn s => (print s; TextIO.flushOut TextIO.stdOut)} tests
     in if failed > 0 then OS.Process.exit OS.Process.failure else () end
 end
 

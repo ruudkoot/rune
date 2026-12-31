@@ -290,7 +290,7 @@ struct
       fun judge (what, status, out, err) =
         let val wrong = List.filter (String.isPrefix "FAIL") (lines (read out))
         in
-          if status = 124 then fail (name, what ^ ": it does not end")
+          if status = 124 then fail (name, what ^ ": it does not end, after " ^ (case List.rev (lines (read out)) of l :: _ => l | [] => "nothing"))
           else if status <> 0 orelse not (null wrong) then
             fail (name, what ^ ": exit " ^ Int.toString status ^ ": " ^ String.concatWith "; " (List.take (wrong, Int.min (3, length wrong))) ^ " " ^ firstNonEmpty err)
           else if String.isSubstring "PASS " (read out) then ()
