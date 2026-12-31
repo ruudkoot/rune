@@ -5283,7 +5283,7 @@
      "kind": "val",
      "name": "modTime",
      "spec": "val modTime : string -> Time.time",
-     "doc": "`modTime p` is when what `p` names was last changed.\n\n**Raises** `OS.SysErr` if `p` names nothing.\n\n> **Implementation** `OS.FileSys.modTime/whole-seconds`. The VM passes on\nthe whole seconds of the time that the file system keeps, so the time\nhas no fraction.\n\n",
+     "doc": "`modTime p` is when what `p` names was last changed.\n\n**Raises** `OS.SysErr` if `p` names nothing.\n\n> **Implementation** `OS.FileSys.modTime/whole-seconds`. The VM passes on\nthe whole seconds of the time that the file system keeps, so the time\nhas no fraction.\n\n> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before\n1970 is less than `Time.zeroTime`.\n\n",
      "page": "sig/OS_FILE_SYS.md#val-modtime"
     },
     {
@@ -12263,7 +12263,7 @@
      "kind": "val",
      "name": "textInstreamOf",
      "spec": "val textInstreamOf : (TextIO.instream, 'a) proc -> TextIO.instream",
-     "doc": "`textInstreamOf pr` is the text stream that what `pr` writes is read from.\n\n",
+     "doc": "`textInstreamOf pr` is the text stream that what `pr` writes is read from.\n\n> **Reading** `Unix.textInstreamOf/what-reap-closed`. Of a process that was\nreaped it is the stream that `reap` closed, which is at its end; the\nspecification does not say. So it is for the other three.\n\n",
      "page": "sig/UNIX.md#val-textinstreamof"
     },
     {

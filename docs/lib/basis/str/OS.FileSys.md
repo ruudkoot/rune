@@ -94,6 +94,9 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 > the whole seconds of the time that the file system keeps, so the time
 > has no fraction.
 
+> **Reading** `OS.FileSys.modTime/below-zero`. The time of a file from before
+> 1970 is less than [`Time.zeroTime`](../sig/TIME.md#val-zerotime).
+
 ### readDir
 
 > **Reading** `OS.FileSys.readDir/empty-stays-empty`. Once the stream is
@@ -109,7 +112,7 @@ What each means is on [`OS_FILE_SYS`](../sig/OS_FILE_SYS.md); the types are this
 
 <details><summary>Other implementations (1)</summary>
 
-- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970: Poly/ML has no times below zero there
+- **Poly/ML** &mdash; another reading of the specification: modTime raises Time for a file from before 1970 (OS.FileSys.modTime/below-zero)
 
 </details>
 
