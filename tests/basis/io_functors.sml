@@ -39,7 +39,7 @@ struct
 
   (* A reader that gives more than it is asked for: what augmentReader makes of
      it writes nothing past the slice, though the array is longer. *)
-  val () = T.check ("PrimIO/augmentReader-of-a-reader-that-gives-more", fn () =>
+  val () = T.check ("PrimIO.augmentReader/of-a-reader-that-gives-more", fn () =>
              let
                val a = IntArray.array (6, 0)
                val P.RD {readArr, ...} = P.augmentReader (P.RD {name = "more", chunkSize = 4, readVec = SOME (fn n => IntVector.tabulate (n + 1, fn i => i + 1)),
@@ -101,7 +101,7 @@ struct
                              val at = (few := 1; S.filePosIn s')
                              val (_, s'') = S.inputN (s', 1)
                          in few := 100; at :: ints (#1 (S.inputN (s'', 2))) end)
-  val () = eqL ("StreamIO/filePosIn-of-elements-gone", [~1, 1, 5, 9],
+  val () = eqL ("StreamIO.filePosIn/of-elements-gone", [~1, 1, 5, 9],
                 fn () => let val few = ref 100
                              val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
                              val (_, s') = S.inputN (s, 3)
@@ -109,7 +109,7 @@ struct
                          in few := 100; at :: ints (#1 (S.inputN (s', 3))) end)
   (* "avail () returns the number of bytes available", of which no more than is
      asked for counts, however many there are *)
-  val () = T.eq (T.option T.int) ("StreamIO/canInput-with-much-available", SOME 7,
+  val () = T.eq (T.option T.int) ("StreamIO.canInput/with-much-available", SOME 7,
                                   fn () => let val s = S.mkInstream (reader {most = fn () => 100, avail = fn _ => Int.maxInt, close = fn () => ()},
                                                                      IntVector.fromList [])
                                                val _ = S.inputN (s, 2)
@@ -145,9 +145,12 @@ struct
                              val out = S.mkOutstream (w, IO.BLOCK_BUF)
                          in S.output (out, IntVector.fromList [2, 7]); S.output1 (out, 1);
                             S.output1 (out, 8); S.flushOut out; got () end)
+  (*>> streamio *)
+
+  (*<< takesnothing *)
   (* A writer "blocks until the output device can accept at least one element":
      one that takes none is not tried for ever *)
-  val () = T.raises ("StreamIO/writer-that-takes-nothing", fn IO.Io _ => true | _ => false,
+  val () = T.raises ("StreamIO.output/to-a-writer-that-takes-nothing", fn IO.Io _ => true | _ => false,
                      fn () => let val (P.WR {name, chunkSize, close, ...}, _) = collector ()
                                   val out = S.mkOutstream (P.WR {name = name, chunkSize = chunkSize, writeVec = SOME (fn _ => 0),
                                                                  writeArr = SOME (fn _ => 0), writeVecNB = NONE, writeArrNB = NONE,
@@ -155,7 +158,7 @@ struct
                                                                  endPos = NONE, verifyPos = NONE, close = close, ioDesc = NONE},
                                                            IO.NO_BUF)
                               in S.output (out, IntVector.fromList [1, 2]) end)
-  (*>> streamio *)
+  (*>> takesnothing *)
 
   (*<< imperativeio *)
   structure I = ImperativeIO (structure StreamIO = S
@@ -168,7 +171,7 @@ struct
                             | NONE => [] end)
   (* "Any subsequent operations on the closed stream" find it empty, whether
      the reader's close did what it is to do or raised *)
-  val () = eqL ("ImperativeIO/closeIn-that-raises", [3, ~1],
+  val () = eqL ("ImperativeIO.closeIn/that-raises", [3, ~1],
                 fn () => let val rd = reader {most = fn () => 100, avail = SOME, close = fn () => raise Fail "close"}
                              val ins = I.mkInstream (S.mkInstream (rd, IntVector.fromList []))
                              val x = valOf (I.input1 ins)

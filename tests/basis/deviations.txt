@@ -689,6 +689,10 @@ native:polyml@* | *StreamIO.inputN/exactly-n-before-end-of-stream | HOST-BUG | i
 native:polyml@* | StreamIO.input/Io-* | HOST-BUG | the stream of the functor StreamIO lets the exception of its reader through, instead of raising Io with it as the cause
 native:polyml@* | *IO.input/Io-function | HOST-BUG | the functions that read let the exception of the reader through instead of raising Io with it as the cause
 native:polyml@* | *IO.StreamIO.inputLine/Io-function | HOST-BUG | inputLine lets the exception of the reader through instead of raising Io with it as the cause
+native:polyml@* | PrimIO.augmentReader/of-a-reader-that-gives-more | SPEC-AMBIGUOUS | what the reader gives beyond what it was asked for, which it may not, is written past the slice; the test wants Subscript and nothing written
+native:polyml@* | StreamIO.filePosIn/of-elements-gone | HOST-BUG | filePosIn gives the position where the chunk begins when its reader, set back there, does not give the elements before the stream again
+native:polyml@* | StreamIO.canInput/with-much-available | HOST-BUG | canInput raises an exception where avail gives Int.maxInt
+native:polyml@5.9.2 | StreamIO.output/to-a-writer-that-takes-nothing | HOST-HANG | output to a writer that takes nothing tries it for ever
 xc2:polyml@* | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-BUG | exit passes C's exit the status that OS.Process.system gives, the status of waitpid (768 for `exit 3`, whose low byte is 0), so that the child ends with 0; native Poly/ML's child does not end (the line below) (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 xc2:polyml@* | OS.Process.exit/signal-status-is-failure | HOST-BUG | exit passes C's exit the status of waitpid, the signal (15) for a command that SIGTERM ends, which is not failure (1); native Poly/ML passes the check only because neither child ends (docs/bugreport/polyml/OS.Process.exit/status-of-system)
 native:polyml@* | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-BUG | a child that calls exit with the status of a command has not ended after 5 seconds, when the check kills it (docs/bugreport/polyml/OS.Process.exit/status-of-system)
@@ -1145,5 +1149,7 @@ native:polyml@* | Unix.binInstreamOf/asked-twice | HOST-BUG | the second stream 
 native:polyml@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector
 native:mlton@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
 native:polyml@* | *IO.input1/then-closeIn | SPEC-AMBIGUOUS | after closeIn the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:mlton@* | ImperativeIO.closeIn/that-raises | SPEC-AMBIGUOUS | after a closeIn that raises the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
+native:polyml@* | ImperativeIO.closeIn/that-raises | SPEC-AMBIGUOUS | after a closeIn that raises the characters that the stream had read ahead are still given; the test takes a closed stream to be at its end
 native:polyml@* | *IO.input1/reader-that-raises | HOST-BUG | the exception of the reader comes through, not as the cause of an Io
 native:polyml@* | TextIO.input1/then-inputLine | SPEC-AMBIGUOUS | inputLine that returned NONE at an end-of-stream leaves what follows it; the test takes the STREAM_IO model (TextIO.inputLine/*end-of-stream)
