@@ -643,7 +643,9 @@ struct
             end
         | NONE => [fundef f]
     in
-      if IntMap.isEmpty workers then p
+      (* nothing to split, and no call that goes to a worker, of this unit's
+         or of one before it *)
+      if not (List.exists #2 touched) then p
       else
         let
           val p' = List.map (fn (d, false) => d

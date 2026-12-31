@@ -79,18 +79,28 @@ struct
             | SOME (g, u) =>
                 Error.bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString s ^ " used at " ^ Ty.toString t ^ ", which makes 'a"
                            ^ Int.toString g ^ ", fixed where v" ^ Int.toString x ^ " is bound, " ^ Ty.toString u)
+      (* the variables that no value is ever bound to and whose type nothing
+         says: what is bound to one does not return *)
+      val never : unit StampTable.table = StampTable.table 16
+      (* whether a variable is the program's: one that a val binds is
+         polymorphic wherever the translation binds it *)
+      fun declared x = isSome (StampTable.find (Ty.binders, x))
       fun go (e, scope : Ty.ty IntMap.map, tail : Ty.ty list IntMap.map) : found =
         case e of
           Var x =>
             (case IntMap.find (scope, x) of
                SOME t => T t
-             | NONE => Error.bug ("variable v" ^ Int.toString x ^ " is not in scope"))
+             | NONE => if isSome (StampTable.find (never, x)) then Never
+                       else Error.bug ("variable v" ^ Int.toString x ^ " is not in scope"))
         | Global g => T (globalTy g)
         | Inst (a, t) =>
-            (case go (a, scope, no) of
+            (case go ((case a of
+                         Var _ => a
+                       | Global _ => a
+                       | _ => Error.bug ("an instance, at " ^ Ty.toString t ^ ", of what is no variable")), scope, no) of
                T s =>
                  (case Ty.match (s, t) of
-                    SOME sigma => ((case unmark a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
+                    SOME sigma => ((case a of Var x => unfixed (x, s, t, sigma) | _ => ()); T t)
                   | NONE => Error.bug ("a use at " ^ Ty.toString t ^ " of what has type " ^ Ty.toString s))
              | Never => T t)
         | Const (c, t) => (Option.app Error.bug (IrRules.const (c, t)); T t)
@@ -119,9 +129,10 @@ struct
                  (* nothing after it runs, but it is checked with the type the
                     variable was declared with, where it was *)
                  (bind x;
-                  case StampTable.find (Ty.binders, x) of
-                    SOME t => (ignore (go (b, IntMap.insert (scope, x, Ty.fromTypes t), tail)); Never)
-                  | NONE => Never))
+                  ignore (go (b, case StampTable.find (Ty.binders, x) of
+                                   SOME t => IntMap.insert (scope, x, Ty.fromTypes t)
+                                 | NONE => (StampTable.insert (never, x, ()); scope), tail));
+                  Never))
         | LetRec (bs, b) =>
             let
               val () = List.app (fn (x, _, _) => bind x) bs
@@ -150,7 +161,7 @@ struct
                T t =>
                  (case Ty.view t of
                     Ty.Tuple ts =>
-                      if i < List.length ts then T (List.nth (ts, i))
+                      if i >= 0 andalso i < List.length ts then T (List.nth (ts, i))
                       else Error.bug ("field " ^ Int.toString i ^ " of a tuple of " ^ Int.toString (List.length ts))
                   | _ => Error.bug ("a field of what has type " ^ Ty.toString t))
              | Never => Never)
@@ -173,30 +184,37 @@ struct
             (case go (a, scope, no) of
                T t =>
                  (case Ty.view t of
-                    Ty.Con _ => T Ty.int
+                    Ty.Con (s, _, _) =>
+                      if isSome (Ty.datatypeOf s) then T Ty.int else Error.bug ("the tag of what has type " ^ Ty.toString t)
                   | _ => Error.bug ("the tag of what has type " ^ Ty.toString t))
              | Never => Never)
         | If (c, t, f) =>
             (expect ("a condition", go (c, scope, no), Ty.bool);
              join ("the branches of an if", go (t, scope, tail), go (f, scope, tail)))
         | Switch (x, arms, d) =>
-            ((case go (x, scope, no) of
-                T t =>
-                  if Ty.equal (t, Ty.int) orelse Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", []))
-                     orelse Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", []))
-                  then ()
-                  else Error.bug ("a switch on what has type " ^ Ty.toString t)
-              | Never => ());
-             #2 (List.foldl (fn ((k, a), (seen, found)) =>
-                               (if IntMap.member (seen, k) then Error.bug ("a switch with two arms of " ^ Int.toString k) else ();
-                                (IntMap.insert (seen, k, ()), join ("the arms of a switch", found, go (a, scope, tail)))))
-                            (IntMap.empty, go (d, scope, tail)) arms))
+            let
+              (* whether a value of the type is k *)
+              val isOne =
+                case go (x, scope, no) of
+                  T t =>
+                    if Ty.equal (t, Ty.int) then (fn _ => true)
+                    else if Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", [])) then (fn k => k >= 0 andalso k <= 255)
+                    else if Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", [])) then (fn k => k >= 0)
+                    else Error.bug ("a switch on what has type " ^ Ty.toString t)
+                | Never => (fn _ => true)
+            in
+              #2 (List.foldl (fn ((k, a), (seen, found)) =>
+                                (if IntMap.member (seen, k) then Error.bug ("a switch with two arms of " ^ Int.toString k) else ();
+                                 if isOne k then () else Error.bug ("a switch with an arm of " ^ Int.toString k ^ ", which no value of its type is");
+                                 (IntMap.insert (seen, k, ()), join ("the arms of a switch", found, go (a, scope, tail)))))
+                             (IntMap.empty, go (d, scope, tail)) arms)
+            end
         | Join (j, ps, b, sc) =>
             (bind j;
              List.app (fn (x, _) => bind x) ps;
              let
-               val fx = List.foldl (fn ((_, t), m) => addGens (m, t)) (!fixed) ps
-               val () = List.app (fn (x, _) => StampTable.insert (fixedAt, x, fx)) ps
+               val fx = List.foldl (fn ((x, t), m) => if declared x then m else addGens (m, t)) (!fixed) ps
+               val () = List.app (fn (x, _) => StampTable.insert (fixedAt, x, if declared x then !fixed else fx)) ps
                val found = fixedIn (fx, fn () => go (b, List.foldl (fn ((x, t), m) => IntMap.insert (m, x, t)) scope ps, tail))
                val inScope = go (sc, scope, IntMap.insert (tail, j, List.map #2 ps))
              in join ("a join point and its scope", found, inScope) end)
@@ -229,7 +247,7 @@ struct
               (* open_layout's descriptor is a CInt given its datatype *)
               val layout = p = "open_layout"
               val found = List.map (fn e => case (layout, unmark e) of
-                                              (true, Const (_, t)) => T t
+                                              (true, Const (Literal.CInt _, t)) => T t
                                             | _ => go (e, scope, no)) args
               val () = Option.app Error.bug (IrRules.use (p, t))
             in

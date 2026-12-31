@@ -733,7 +733,7 @@ struct
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
     "functor_marker",
-    "open_boxed",
+    "open_fits",
     "open_layout",
     "dynamic_cast",
     "open_cast",

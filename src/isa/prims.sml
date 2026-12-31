@@ -1246,7 +1246,7 @@ struct
      comparison whose budget of steps ran out (docs/ir.md, equality;
      ir-and-optimization M2): Simplify makes a call of that function of
      every poly_eq at the type, and of no eq_walk *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable",
+  val compilerOwn = ["functor_cast", "functor_marker", "open_fits", "open_layout", "dynamic_cast", "open_cast", "unreachable",
                      "eq_walk"]
   val compilerOwnRaises = ["unreachable"]
 end

@@ -215,14 +215,14 @@ struct
               let
                 val ps = List.map (fn (x, t) => (x, Stamp.fresh (), sub t)) params
                 val renamed = List.foldl (fn ((x, y, _), s) => IntMap.insert (s, x, y)) IntMap.empty ps
-                val body' = rewrite (Simplify.copyAt (renamed, sub, Simplify.substTypes inst body))
+                val body' = rewrite (Simplify.copyAt (renamed, inst, body))
               in
                 Array.update (newFuns, i,
                               {name = g', label = label, place = place, tyvars = [],
                                params = List.map (fn (_, y, t) => (y, t)) ps, result = sub result, body = body'} :: Array.sub (newFuns, i))
               end
           | PVal (i, (_, t), e) =>
-              let val e' = rewrite (Simplify.copyAt (IntMap.empty, sub, Simplify.substTypes inst e))
+              let val e' = rewrite (Simplify.copyAt (IntMap.empty, inst, e))
               in Array.update (newVals, i, Val (g', ([], sub t), e') :: Array.sub (newVals, i)) end
         end
       (* the copies in the order they were asked for, those their bodies

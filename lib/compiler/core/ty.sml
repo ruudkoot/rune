@@ -546,8 +546,27 @@ struct
      among its parameters *)
   fun computeExtras () : extras =
     let
+      (* a type of at most smallType nodes is read as it is, not converted:
+         every datatype is asked again after one is entered *)
       fun namesOther (params, t) =
-        List.exists (fn g => not (List.exists (fn p => p = g) params)) (gens (bare t))
+        let
+          fun other g = not (List.exists (fn p => p = g) params)
+          val steps = ref 0
+          fun reads t =
+            (steps := !steps + 1;
+             if !steps > smallType then raise Big
+             else
+               case Types.prune t of
+                 Types.TVar (ref (Types.Unbound {id, level, ...})) => level = Types.genericLevel andalso other id
+               | Types.TVar (ref (Types.Bound t)) => reads t
+               | Types.TCon (c, args) =>
+                   (case StampTable.find (realizations, #stamp c) of
+                      SOME (Types.TName c') => reads (Types.TCon (c', args))
+                    | SOME (Types.TAbbrev (ps, body)) => reads (Types.substitute (ps, args, body))
+                    | NONE => List.exists reads args)
+               | Types.TRecord fields => List.exists (reads o #2) fields
+               | Types.TArrow (a, b) => reads a orelse reads b)
+        in reads t handle Big => List.exists other (gens (bare t)) end
       val some =
         IntMap.foldl (fn ({params, cons, ...}, any) =>
                         any orelse Vector.exists (fn (_, SOME (FromElab t)) => namesOther (params, t) | _ => false) cons)
@@ -635,6 +654,22 @@ struct
   val pinned : (int * int option) list IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Ty.pinned", pinned)
   fun pinLayout (stamp : int, l : (int * int option) list) = pinned := IntMap.insert (!pinned, stamp, l)
+  (* The datatype a type name stands for: itself, or the one an opaque
+     ascription hides behind it, which lays its constructors out *)
+  fun behind (c : Types.tycon) : Types.tycon =
+    if IntMap.member (!pinned, #stamp c) then c
+    else
+      case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, #stamp c)) of
+        SOME c' => behind c'
+      | NONE => c
+  (* the layout fixed for it, where it is *)
+  fun pinnedLayout (stamp : int) : (int * int option) list option =
+    case IntMap.find (!pinned, stamp) of
+      SOME l => SOME l
+    | NONE =>
+        (case Option.mapPartial Types.fcnIsName (StampTable.find (realizations, stamp)) of
+           SOME c => pinnedLayout (#stamp c)
+         | NONE => NONE)
   (* the datatypes a functor's parameter specifies with a constructor whose
      layout the argument gives (D4), by stamp: what no function made of the
      datatype's layout may take apart (Simplify's equality) *)
@@ -708,10 +743,23 @@ struct
      only in the names of the variables those bind. *)
   fun alpha (a : ty, b : ty) : bool =
     let
+      (* for each forall, the pairs of its nodes found to be the same, by
+         the first's number, in a type too big to walk as a tree *)
+      val big = size a > smallType
+      fun pairs () : int list StampTable.table option = if big then SOME (StampTable.table 64) else NONE
       (* each forall's variables around, of a and of b, by their places *)
-      fun go (ra, rb, n, a, b) =
+      fun go (ra, rb, n, seen, a, b) =
         if n = 0 andalso not (hasForall a) andalso not (hasForall b) then id a = id b
         else
+          case seen of
+            NONE => step (ra, rb, n, seen, a, b)
+          | SOME t =>
+              let val (i, j) = (id a, id b)
+              in
+                List.exists (fn k => k = j) (getOpt (StampTable.find (t, i), []))
+                orelse (step (ra, rb, n, seen, a, b) andalso (StampTable.update (t, i, fn l => j :: getOpt (l, [])); true))
+              end
+      and step (ra, rb, n, seen, a, b) =
           case (view a, view b) of
             (Gen x, Gen y) =>
               (case (IntMap.find (ra, x), IntMap.find (rb, y)) of
@@ -719,33 +767,34 @@ struct
                | (NONE, NONE) => x = y
                | _ => false)
           | (Var x, Var y) => x = y
-          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, xs, ys)
-          | (Tuple xs, Tuple ys) => all (ra, rb, n, xs, ys)
-          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, x1, y1) andalso go (ra, rb, n, x2, y2)
+          | (Con (s, _, xs), Con (s', _, ys)) => s = s' andalso all (ra, rb, n, seen, xs, ys)
+          | (Tuple xs, Tuple ys) => all (ra, rb, n, seen, xs, ys)
+          | (Arrow (x1, x2), Arrow (y1, y2)) => go (ra, rb, n, seen, x1, y1) andalso go (ra, rb, n, seen, x2, y2)
           | (ExnCon, ExnCon) => true
-          | (App (g, xs), App (h, ys)) => go (ra, rb, n, g, h) andalso all (ra, rb, n, xs, ys)
+          | (App (g, xs), App (h, ys)) => go (ra, rb, n, seen, g, h) andalso all (ra, rb, n, seen, xs, ys)
           | (Forall (vs, c), Forall (ws, d)) =>
               List.length vs = List.length ws
               andalso let
                         fun places (us, k, r) = List.foldl (fn (u, (k, r)) => (k + 1, IntMap.insert (r, u, k))) (k, r) us
                         val (n', ra') = places (vs, n, ra)
                         val (_, rb') = places (ws, n, rb)
-                      in go (ra', rb', n', c, d) end
+                      in go (ra', rb', n', pairs (), c, d) end
           | _ => false
-      and all (ra, rb, n, xs, ys) =
-        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, x, y)) (xs, ys)
-    in go (IntMap.empty, IntMap.empty, 0, a, b) end
+      and all (ra, rb, n, seen, xs, ys) =
+        List.length xs = List.length ys andalso ListPair.all (fn (x, y) => go (ra, rb, n, seen, x, y)) (xs, ys)
+    in go (IntMap.empty, IntMap.empty, 0, pairs (), a, b) end
   fun equal (a : ty, b : ty) : bool = id a = id b orelse (hasForall a andalso hasForall b andalso alpha (a, b))
 
   (* Generic variables no type of a program names, for a forall's own made
-     anew where a substitution would capture them (subst) *)
-  val nextBound = ref 0
+     anew where a substitution would capture them (subst): half of the
+     negative numbers of an int of 31 bits, so that they last *)
+  val nextBound = ref ~536870912
   val () = CompilerState.cellRoot ("Ty.nextBound", nextBound)
-  fun freshBound () = (nextBound := !nextBound - 1; !nextBound - 1000000000)
+  fun freshBound () = (nextBound := !nextBound - 1; !nextBound)
 
   (* Whether a forall in t binds one of vs: each node once, and none
      without a forall in it *)
-  fun bindsOneOf (vs : int list, t : ty) : bool =
+  fun binds (p : int -> bool) (t : ty) : bool =
     hasForall t andalso
     let
       val seen : unit StampTable.table = StampTable.table 16
@@ -753,7 +802,7 @@ struct
         hasForall t andalso not (isSome (StampTable.find (seen, id t)))
         andalso (StampTable.insert (seen, id t, ());
                  case view t of
-                   Forall (ws, b) => List.exists (fn w => List.exists (fn v => v = w) vs) ws orelse go b
+                   Forall (ws, b) => List.exists p ws orelse go b
                  | Con (_, _, xs) => List.exists go xs
                  | Tuple xs => List.exists go xs
                  | Arrow (a, b) => go a orelse go b
@@ -771,6 +820,10 @@ struct
          as a tree *)
       val seen : int list StampTable.table option =
         if size scheme <= smallType then NONE else SOME (StampTable.table 64)
+      (* the variables of the foralls around, which match only themselves:
+         no type that a variable from outside them is made may name one *)
+      val around : int list ref = ref []
+      fun isAround g = List.exists (fn f => f = g) (!around)
       fun go (x, y, s) =
         case seen of
           NONE => step (x, y, s)
@@ -785,7 +838,8 @@ struct
           (Gen g, _) =>
             (case IntMap.find (s, g) of
                SOME t' => if equal (y, t') then s else raise No
-             | NONE => IntMap.insert (s, g, y))
+             | NONE => if null (!around) orelse isAround g orelse not (List.exists isAround (gens y)) then IntMap.insert (s, g, y)
+                       else raise No)
         | (Con (a, _, xs), Con (b, _, ys)) =>
             if a = b andalso List.length xs = List.length ys then ListPair.foldl (fn (x, y, s) => go (x, y, s)) s (xs, ys)
             else raise No
@@ -816,7 +870,10 @@ struct
               let
                 val fresh = List.map (fn _ => freshBound ()) vs
                 fun rename us = ListPair.foldl (fn (u, f, m) => IntMap.insert (m, u, gen f)) IntMap.empty (us, fresh)
+                val outside = !around
+                val () = around := fresh @ outside
                 val s' = go (subst (rename vs) b, subst (rename ws) c, s)
+                val () = around := outside
                 fun itself f = case IntMap.find (s', f) of SOME t => equal (t, gen f) | NONE => true
               in
                 if List.all itself fresh then List.foldl (fn (f, m) => if IntMap.member (m, f) then IntMap.remove (m, f) else m) s' fresh
@@ -886,7 +943,7 @@ struct
     let
       val s = List.foldl (fn (v, s) => if IntMap.member (s, v) then IntMap.remove (s, v) else s) s vs
       val given = List.mapPartial (fn g => IntMap.find (s, g)) (gens b)
-      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse bindsOneOf (vs, t)
+      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse binds (fn w => List.exists (fn v => v = w) vs) t
     in
       if List.exists meets given then
         let
