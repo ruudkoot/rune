@@ -5269,11 +5269,11 @@ int sys_kill(int64_t pid, int signal) {
     if ((DWORD)pid == GetCurrentProcessId()) h = GetCurrentProcess();
     else if ((own = child_find(pid))) h = own->process;
     if (!h) {
-        h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+        h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, (DWORD)pid);
         if (!h) { errno = GetLastError() == ERROR_ACCESS_DENIED ? EPERM : ESRCH; return -1; }
     }
-    DWORD code = 0;
-    int running = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+    /* (its exit code may be that of one that runs, 259) */
+    int running = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
     int r = 0;
     if (!running && !own && h != GetCurrentProcess()) { errno = ESRCH; r = -1; }
     else if (signal == 2 && h == GetCurrentProcess() && interrupt_now()) { }   /* SIGINT to itself, caught: as Ctrl-C */
@@ -5290,10 +5290,24 @@ int sys_kill(int64_t pid, int signal) {
    handler; the seconds that were left of the one before. */
 static HANDLE alarm_timer = NULL;   /* table_lock's, both */
 static ULONGLONG alarm_due = 0;
+static VOID CALLBACK ring(PVOID data, BOOLEAN fired);
+/* a timer until alarm_due, or for as long as one can run, some 49 days,
+   after which ring sets the next; 0 where there is none */
+static int alarm_set(void) {
+    ULONGLONG now = GetTickCount64(), left = alarm_due > now ? alarm_due - now : 0;
+    if (CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, left > 0xF0000000u ? 0xF0000000u : (DWORD)left, 0, WT_EXECUTEONLYONCE)) return 1;
+    alarm_timer = NULL;
+    return 0;
+}
 __attribute__((force_align_arg_pointer))
 static VOID CALLBACK ring(PVOID data, BOOLEAN fired) {
     (void)data; (void)fired;
-    TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14);
+    TABLE_HOLD();
+    HANDLE rung = alarm_timer;       /* NULL: taken back as this one rang */
+    int early = rung && GetTickCount64() + 1000 < alarm_due && alarm_set();
+    if (early) DeleteTimerQueueTimer(NULL, rung, NULL);
+    TABLE_LET_GO();
+    if (rung && !early) TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14);
 }
 void sys_alarm_rings(void) { TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14); }
 int sys_alarm(int seconds) {
@@ -5306,11 +5320,8 @@ int sys_alarm(int seconds) {
         alarm_timer = NULL;
     }
     if (seconds > 0) {
-        if (!CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, (DWORD)seconds * 1000, 0, WT_EXECUTEONLYONCE)) {
-            left = win_failed(NULL);
-            alarm_timer = NULL;
-        }
         alarm_due = GetTickCount64() + (ULONGLONG)seconds * 1000;
+        if (!alarm_set()) left = win_failed(NULL);
     }
     TABLE_LET_GO();
     return left;
