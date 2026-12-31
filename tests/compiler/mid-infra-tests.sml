@@ -415,6 +415,17 @@ struct
          val () = assertEqInt (dropped, 1, "UnitStore.dropOthers dropped 1 foreign config")
          val stillThere = TestStore.findVerify {overlay = SOME storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
          val () = case stillThere of UnitStore.Found _ => () | _ => raise TestFail "own config preserved after dropOthers"
+         (* an entry's parts, of one made here, whose parts end by its count,
+            and of one read, which is stored again as it is *)
+         val made = {iface = "IF", parts = fn i => "P" ^ Int.toString i, count = 2}
+         val () = assert (TestStore.partsOf made = ["P0", "P1"], "the parts of an entry made here")
+         val () =
+           case found1 of
+             UnitStore.Found (e, sum) =>
+               let val again = TestStore.store {dir = storeRoot, settings = TestStore.baseSettings (), config = cfg,
+                                                key = TestStore.key ("u2", []), entry = e}
+               in assertEqStr (again, sum, "an entry read and stored again") end
+           | _ => ()
        in
          ()
        end;
