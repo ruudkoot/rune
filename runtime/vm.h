@@ -145,6 +145,13 @@ typedef struct Program {
        functions it needs, vm_isa_after_load) */
     uint32_t apply_amax, apply_nmax;
 } Program;
+/* The most parameters of such a closure, and arguments of such a call, that
+   the check of the code lets by: the general path's functions are as many
+   as the one times the other, and the compiler makes neither of more than 8
+   (Uncurry.maxArity, lib/compiler/core/workers.sml), what is left of a
+   function's parameters being the next closure's. A call by name has no such
+   bound. */
+#define APPLY_MOST 64
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
 int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */

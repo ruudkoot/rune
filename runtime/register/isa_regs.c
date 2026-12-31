@@ -303,6 +303,24 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         case ROP_PUSHHANDLER: case ROP_POPHANDLER:
             starts[p->funcs[fi].code_offset - base] |= START_HANDLES;
             break;
+        /* D15 C: a closure of 2 parameters or more, as many as its function
+           has registers at most, and a call through one of 2 arguments or more */
+        case ROP_CLOSUREN: {
+            int32_t f = read_i32(at + 5), k = read_i32(at + 9);
+            if (k < 2 || k > APPLY_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            if ((uint32_t)k > p->funcs[f].nlocals)
+                REFUSE("a closure of %d parameters of a function of %u registers at %u", k, p->funcs[f].nlocals, pc);
+            break;
+        }
+        case ROP_CALLN: case ROP_TAILCALLN:
+            if (n < 2 || n > APPLY_MOST) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        case ROP_RETN:
+            if (n < 2 || n > VM_RETS) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
+        case ROP_RESULTX:
+            if (read_i32(at + 5) < 1 || read_i32(at + 5) >= VM_RETS) REFUSE("bad operand for %s at %u", rop_names[op], pc);
+            break;
         default: break;
         }
         /* a SWITCH's table is JUMPs of its own function, which the code goes on after */
@@ -353,6 +371,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     for (uint32_t fi = first; fi < p->nfuncs; fi++) {
         const Function *fn = &p->funcs[fi];
         if (!fn->has_meta) continue;
+        if (fn->arity > fn->nlocals) REFUSE("%s has %u parameters and %u registers", fn->name, fn->arity, fn->nlocals);
         for (uint32_t b = 0; b < fn->nblocks; b++)
             if (fn->blocks[b].pc < fn->code_offset || fn->blocks[b].pc >= fn->code_end || !starts[fn->blocks[b].pc - base]) {
                 free(starts); snprintf(err, errlen, "a block of %s begins at %u, which is no instruction of it", fn->name, fn->blocks[b].pc); return NULL;

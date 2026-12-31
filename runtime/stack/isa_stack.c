@@ -196,10 +196,12 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     uint32_t pc = base;
     /* whether the function fi says UPDATE, and BLACKHOLE (Program's reruns) */
     int updates = 0, holes = 0;
+    int32_t made = -1;   /* the function of the CLOSURE that is the instruction before, else -1 */
     while (pc < p->code_len) {
         while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) {
             if (updates && !holes) p->reruns = 1;
             updates = holes = 0;
+            made = -1;
             fi++;
         }
         uint8_t op = p->code[pc];
@@ -227,18 +229,29 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case OPND_FUNCTION: bad = v < 0 || (uint32_t)v >= p->nfuncs; break;
             case OPND_LABEL: case OPND_HANDLER_LABEL: break;
             case OPND_PRIMITIVE: bad = v < 0 || v >= PRIM__COUNT; break;
-            case OPND_COUNT: bad = v < 0 || v > 1000000; break;
+            case OPND_COUNT: bad = v < 0 || v > (op == OP_CALLN || op == OP_TAILCALLN ? APPLY_MOST + 1 : 1000000); break;
             case OPND_FIELD: bad = v < 0; break;
             case OPND_BUILTIN_EXN: bad = v < 0 || v >= NUM_BUILTIN_EXNS; break;
             }
         }
         /* a known call gives no more arguments than its function has locals */
         if ((op == OP_CALLK || op == OP_TAILCALLK) && !bad) bad = (uint32_t)b > p->funcs[a].nlocals;
-        /* D15 C: a closure of 2 parameters or more (ARITY), a call through one of 2
-           arguments or more (CALLN, TAILCALLN: m the closure and they); the
-           most of each, for the general path's functions (vm_isa_after_load),
-           whose own calls are none of it */
-        if (op == OP_ARITY && !bad) { bad = a < 2 || a > 65535; if (!bad && (uint32_t)a > p->apply_amax) p->apply_amax = (uint32_t)a; }
+        /* D15 C: a closure of 2 parameters or more (ARITY, of the CLOSURE
+           before it), as many as its function has locals at most, a call
+           through one of 2 arguments or more (CALLN, TAILCALLN: m the closure
+           and they); the most of each, for the general path's functions
+           (vm_isa_after_load), whose own calls are none of it */
+        if (op == OP_ARITY && !bad) {
+            bad = a < 2 || a > APPLY_MOST;
+            if (!bad && (made < 0 || (uint32_t)a > p->funcs[made].nlocals)) {
+                free(starts);
+                if (made < 0) snprintf(err, errlen, "an ARITY at %u that follows no CLOSURE", pc);
+                else snprintf(err, errlen, "a closure of %d parameters of a function of %u locals at %u", a, p->funcs[made].nlocals, pc);
+                return NULL;
+            }
+            if (!bad && (uint32_t)a > p->apply_amax) p->apply_amax = (uint32_t)a;
+        }
+        made = op == OP_CLOSURE ? a : -1;
         if ((op == OP_CALLN || op == OP_TAILCALLN) && !bad) { bad = a < 3; if (!bad && (uint32_t)a - 1 > p->apply_nmax && !apply_function(p, fi)) p->apply_nmax = (uint32_t)a - 1; }
         if (op == OP_UPDATE) updates = 1;
         if (op == OP_BLACKHOLE) holes = 1;
@@ -247,9 +260,10 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         pc += len;
     }
     if (updates && !holes) p->reruns = 1;
-    /* jump targets and function entries must be instruction boundaries,
-       and a jump stays in its function; a SWITCH's table is JUMPs of its own
-       function, which the code goes on after */
+    /* jump targets and function entries must be instruction boundaries, a
+       jump stays in its function, and none goes between a CLOSURE and its
+       ARITY; a SWITCH's table is JUMPs of its own function, which the code
+       goes on after */
     pc = base;
     fi = first;
     while (pc < p->code_len) {
@@ -269,7 +283,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         for (int k = 0; k < op_nargs[op]; k++)
             if (op_kinds[op][k] == OPND_LABEL || op_kinds[op][k] == OPND_HANDLER_LABEL) {
                 int32_t t = read_i32(p->code + pc + 1 + 4 * k);
-                if (t < 0 || (uint32_t)t < p->funcs[fi].code_offset || (uint32_t)t >= p->funcs[fi].code_end || !starts[(uint32_t)t - base]) {
+                if (t < 0 || (uint32_t)t < p->funcs[fi].code_offset || (uint32_t)t >= p->funcs[fi].code_end || !starts[(uint32_t)t - base]
+                    || p->code[t] == OP_ARITY) {
                     free(starts); snprintf(err, errlen, "bad jump target at %u", pc); return NULL;
                 }
             }

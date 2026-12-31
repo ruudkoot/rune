@@ -23,6 +23,12 @@ struct
      ("handler-none", "a handler removed at 0 where none is installed", ["function main 1", "POPHANDLER", "UNIT", "RET"]),
      ("handler-ways", "handlers are installed at",
       ["function main 1", "CON0 1", "JUMPIF @a", "PUSHHANDLER @h", "a:", "UNIT", "RET", "h:", "RET"]),
+     ("arity-alone", "an ARITY at 1 that follows no CLOSURE", ["function main 2", "UNIT", "ARITY 2", "RET"]),
+     ("arity-jump", "bad jump target at 0",
+      ["function main 2", "JUMP @a", "CLOSURE &main 0", "a:", "ARITY 2", "RET"]),
+     ("arity-locals", "a closure of 2 parameters of a function of 1 locals", ["function main 1", "CLOSURE &main 0", "ARITY 2", "RET"]),
+     ("arity-most", "bad operand for ARITY", ["function main 100", "CLOSURE &main 0", "ARITY 65", "RET"]),
+     ("calln-most", "bad operand for CALLN", ["function main 1", times (66, "UNIT\n"), "CALLN 66", "RET"]),
      ("table", "table at", ["function main 1", "UNIT", "SWITCH 2", "JUMP @a", "a:", "UNIT", "RET"]),
      ("deep", "deep at", ["function main 1", "CON0 1", "JUMPIF @a", "UNIT", "a:", "UNIT", "RET"]),
      ("callk", "bad operand for CALLK", ["function main 1", "UNIT", "UNIT", "CALLK &main 2", "RET"])]
@@ -45,9 +51,30 @@ struct
      ("handler-none", "a handler removed at 0 where none is installed", ["function main 1", "POPHANDLER", "RET 0"]),
      ("handler-ways", "handlers are installed at",
       ["function main 1", "JUMPIF 0 @a", "PUSHHANDLER @h", "a:", "RET 0", "h:", "CATCH 0", "RET 0"]),
+     ("closuren-registers", "a closure of 2 parameters of a function of 1 registers", ["function main 1", "CLOSUREN 0 &main 2 0", "RET 0"]),
+     ("closuren-one", "bad operand for CLOSUREN", ["function main 1", "CLOSUREN 0 &main 1 0", "RET 0"]),
+     ("closuren-most", "bad operand for CLOSUREN", ["function main 100", "CLOSUREN 0 &main 65 0", "RET 0"]),
+     ("calln-one", "bad operand for CALLN", ["function main 1", "CALLN 0 1 0", "RESULT 0", "RET 0"]),
+     ("calln-most", "bad operand for CALLN", ["function main 1", "CALLN 0 65" ^ times (65, " 0"), "RESULT 0", "RET 0"]),
+     ("retn-one", "bad operand for RETN", ["function main 1", "RETN 1 0"]),
+     ("retn-most", "bad operand for RETN", ["function main 1", "RETN 17" ^ times (17, " 0")]),
+     ("resultx-first", "bad operand for RESULTX", ["function main 1", "RESULTX 0 0", "RET 0"]),
+     ("resultx-most", "bad operand for RESULTX", ["function main 1", "RESULTX 0 16", "RET 0"]),
      ("table", "bad table of a switch at", ["function main 1", "SWITCH 0 2", "JUMP @a", "a:", "RET 0"]),
      ("table-jump", "bad jump target at 0", ["function main 1", "JUMP @t", "SWITCH 0 1", "t:", "JUMP @a", "a:", "RET 0"]),
      ("callk", "bad operand for CALLK", ["function main 1", "CALLK &main 2 0 0", "RESULT 0", "RET 0"])]
+
+  (* and the section of the representations: a function's parameters, its registers, a block's parameters *)
+  fun sections defs =
+    let
+      fun u n = BytecodeFixture.u32 n
+      val h = BytecodeFixture.header defs
+      fun coded (code, section) =
+        h ^ u 0 ^ u 0 ^ u 1 ^ u 0 ^ u 1 ^ BytecodeFixture.text "f" ^ u (size code) ^ code ^ times (6, u 0) ^ u 1 ^ section
+      fun file section = coded ("\000", section)
+    in
+      [("parameters", "f has 2 parameters and 1 registers", file (u 2 ^ u 1 ^ "\000" ^ u 0 ^ u 0))]
+    end
 
   fun refused {vm, defs, listings, files, directory} =
     let
@@ -78,7 +105,7 @@ struct
         let
           val defs = if registerCode then "runtime/register/regs.def" else "runtime/stack/opcodes.def"
           val files =
-            []
+            if registerCode then sections defs else []
           val n = refused {vm = vm, defs = defs, listings = if registerCode then registers else stack,
                            files = files, directory = directory ^ "/" ^ OS.Path.file vm}
         in say ("PASS " ^ vm ^ " refuses " ^ Int.toString n ^ " files\n") end
