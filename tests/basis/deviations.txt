@@ -653,6 +653,13 @@ native:mlton@* | *IO.StreamIO.filePosIn/Io-truncated | HOST-BUG | filePosIn of a
 native:mlton@* | *IO.input/Io-function | HOST-BUG | inputAll and endOfStream raise Io with the function "input"
 native:mlton@* | *StreamIO.output1/Io-when-the-writer-fails | HOST-BUG | output1 lets the exception of the writer through instead of raising Io with it as the cause (output raises Io)
 native:mlton@* | ImperativeIO.input1/passes-an-end-of-stream | HOST-BUG | the input1 of a stream of the functor ImperativeIO does not move past an end-of-stream: after NONE the next input1 gives NONE again, not what follows ("the input stream should be positioned after the end-of-stream")
+native:mlton@* | ImperativeIO.input1/passes-two-ends-of-stream | HOST-BUG | the same, of two that follow each other
+native:mlton@* | ImperativeIO.input1/then-* | HOST-BUG | the same: what follows an input1 that gave NONE finds the stream before the end-of-stream
+native:mlton@* | StreamIO.filePosIn/with-short-reads | HOST-BUG | filePosIn, which reads again up to the stream from where the chunk begins, takes the position after the first of these reads, though it gave fewer elements
+native:mlton@* | StreamIO.filePosIn/of-elements-gone | HOST-BUG | filePosIn gives the position where the chunk begins when its reader, set back there, does not give the elements before the stream again
+native:mlton@* | StreamIO.canInput/with-much-available | HOST-BUG | canInput on a stream whose elements inputN has already read answers SOME 0, which means end-of-stream
+native:mlton@* | PrimIO.augmentReader/of-a-reader-that-gives-more | SPEC-AMBIGUOUS | what the reader gives beyond what it was asked for, which it may not, is written past the slice; the test wants Subscript and nothing written
+native:mlton@* | *PrimIO.openVector/setPos-beyond-every-int | HOST-BUG | setPos takes a position past the end of the vector
 native:mlton@* | OS.Process.exit/[ks]* | HOST-BUG | exit of the status of a command raises (the exit code must be below 256), where the specification's implementation note asks that the command's exit code be passed on, and failure for a command that a signal ended (docs/bugreport/mlton/OS.Process.status/two-representations)
 # SML/NJ
 native:smlnj*@* | @load/io_primio* | HOST-BUG | the avail field of TextPrimIO.RD and BinPrimIO.RD has the type unit -> Position.int option, not unit -> int option, so that neither structure matches PRIM_IO

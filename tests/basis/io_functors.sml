@@ -94,7 +94,7 @@ struct
   (* "readVec(n) ... reads upto n elements": the elements read again may come
      in several pieces, and may be gone, when there is no position to tell; the
      reader is left where it was, so that the stream reads on *)
-  val () = eqL ("StreamIO/filePosIn-with-short-reads", [3, 5, 9],
+  val () = eqL ("StreamIO.filePosIn/with-short-reads", [3, 5, 9],
                 fn () => let val few = ref 100
                              val s = S.mkInstream (reader {most = fn () => !few, avail = SOME, close = fn () => ()}, IntVector.fromList [])
                              val (_, s') = S.inputN (s, 3)
@@ -114,7 +114,7 @@ struct
                                                                      IntVector.fromList [])
                                                val _ = S.inputN (s, 2)
                                            in S.canInput (s, 7) end)
-  val () = T.check ("StreamIO/filePosIn-without-positions",
+  val () = T.check ("StreamIO.filePosIn/without-positions",
                     fn () => let val s = S.mkInstream (P.openVector v, IntVector.fromList [])
                                  val (_, s') = S.inputN (s, 3)
                              in (ignore (S.filePosIn s'); false)
