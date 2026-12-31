@@ -1,0 +1,5 @@
+-> {"jsonrpc":"2.0","id":1,"method":"ping","params":{}}
+<- {"id": 1, "jsonrpc": "2.0", "result": {}}
+-> (raw) Content-Length: 9999999999999999999999\r\n\r\n
+stderr: rune-repl --engine: protocol body exceeds its byte limit
+ended 0

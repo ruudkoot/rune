@@ -370,6 +370,7 @@ struct
          the engine waits in its read, which the interrupt ends *)
       (loop () handle Shutdown => ())
       handle Framing.Header why => (TextIO.output (TextIO.stdErr, "rune-repl --engine: " ^ why ^ "\n"))
+           | Framing.Limit what => (TextIO.output (TextIO.stdErr, "rune-repl --engine: protocol " ^ what ^ " exceeds its byte limit\n"))
     end
 
   (* the channel the options name: --engine is the descriptors 3 and 4,

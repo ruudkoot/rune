@@ -1,0 +1,6 @@
+# A message longer than the engine takes, by its header: the engine says so
+# and ends, as it does for a header it cannot read.
+send {"jsonrpc":"2.0","id":1,"method":"ping","params":{}}
+until 1
+raw Content-Length: 9999999999999999999999\r\n\r\n
+end

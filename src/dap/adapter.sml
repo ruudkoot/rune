@@ -281,6 +281,7 @@ struct
     end
     handle Fail m => (err m; OS.Process.exit OS.Process.failure)
          | Framing.Header why => (err why; OS.Process.exit OS.Process.failure)
+         | Framing.Limit what => (err ("protocol " ^ what ^ " exceeds its byte limit"); OS.Process.exit OS.Process.failure)
          | EngineClient.Refused why => (err why; OS.Process.exit OS.Process.failure)
          | OS.SysErr (m, _) => (err ("the system: " ^ m); OS.Process.exit OS.Process.failure)
 end
