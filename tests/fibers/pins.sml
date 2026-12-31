@@ -97,7 +97,10 @@ val () = drain ()   (* (each behind the one before, on any number of workers) *)
 val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, text (5, n)))
 val () = drain ()
 val catches = Runtime.catchInterrupt ()
-val a = later (fn () => (ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, text (6, n)); OS.Process.sleep (Time.fromSeconds 100); "WRONG"))
+(* (its string is there before the alarm is set: were that to come first, nobody
+   would write what is read below) *)
+val last = text (6, n)
+val a = later (fn () => (ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, last); OS.Process.sleep (Time.fromSeconds 100); "WRONG"))
 val () = drain ()
 val during = stat held
 val cut = a ()

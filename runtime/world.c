@@ -254,6 +254,10 @@ void world_go(VM *vm) {
        header (alloc_among) -- and the next stop, which may stand by now,
        waits until its next poll. */
     AT(vm, AT_WENT);
+    /* Under --gc-stress the next stop is some allocations away. Where the
+       workers have fewer processors than they are, the others would be asked
+       for it before they had run at all, time after time. */
+    if (vm->gc_stress) sys_thread_rests();
 }
 
 /* ---- the others let in ---- */
