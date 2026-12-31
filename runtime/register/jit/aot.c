@@ -117,13 +117,13 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         target = stub;
         break;
     }
-    size_t slack = vm_slack(vm);
-    Value *at = vm->stack + cb + calls[target].need - slack;
-    if ((uintptr_t)at > vm_room_left(vm)) {
+    /* (which may lie below the stack's start, by less than the slack: as a number) */
+    uintptr_t at = (uintptr_t)vm->stack + (cb + calls[target].need) * sizeof(Value) - vm_slack(vm) * sizeof(Value);
+    if (at > vm_room_left(vm)) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
-        if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
-        else jit_h_grow(vm, at);
+        if (vm_limit_due(vm)) vm_claim_stack(vm, cb + calls[target].need);
+        else jit_h_grow(vm, (const Value *)at);
     }
     size_t to = cb;
     if (tail) {
