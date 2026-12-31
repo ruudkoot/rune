@@ -1,6 +1,6 @@
 (* Computational logic, universal algebra, term rewriting, unification theory,
    and automated theorem proving (docs/plans/lib/logic.md). *)
-requires collections binary unicode pretty bdd source dot logic/rewrite end
+requires collections binary unicode pretty bdd source dot logic/rewrite logic/sat end
 exports (structure Signature, signature SIGNATURE,
          structure Term, signature TERM,
          structure HoTerm, signature HO_TERM,

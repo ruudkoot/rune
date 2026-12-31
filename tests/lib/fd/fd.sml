@@ -6,6 +6,7 @@
 structure FdTest =
 struct
   structure D = FdDomain
+  structure AR = AffineRelation
   structure S = FdSolver
 
   val check = Expect.that
@@ -897,10 +898,525 @@ struct
       ()
     end
 
+  (* ---- 16. Pillar 0 M2: FdDomain OR-Tools extensions ---- *)
+
+  fun testDomainOrToolsExt () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      val dFlat = D.fromFlatIntervals (List.map ii [4, 5, 10, 8, 1, 3, 2, 4])
+      val dMulti = D.fromList (List.map ii [1, 2, 5, 9, 10])
+      val dUnb = D.fromIntervals [(D.NegInf, fin 0), (fin 5, D.PosInf)]
+      val dRelax = D.fromList (List.map ii [1, 3, 10])
+      val dTie = D.fromList (List.map ii [1, 3, 5])
+      val dUnb3 = D.fromIntervals [(D.NegInf, fin 0), (fin 2, fin 2), (fin 10, D.PosInf)]
+      val huge = IntInf.pow (ii 10, 30)
+    in
+      (* fromFlatIntervals / toFlatIntervals *)
+      check ("fromFlatIntervals empty", D.isEmpty (D.fromFlatIntervals []));
+      check ("fromFlatIntervals skips empty pairs", D.isEmpty (D.fromFlatIntervals (List.map ii [5, 2])));
+      check ("fromFlatIntervals normalizes", D.intervals dFlat = [(fin 1, fin 5)]);
+      check ("fromFlatIntervals odd length raises Domain",
+             raisesDomain (fn () => D.fromFlatIntervals [ii 1])
+             andalso raisesDomain (fn () => D.fromFlatIntervals (List.map ii [5, 2, 7])));
+      check ("toFlatIntervals empty = SOME []", D.toFlatIntervals D.empty = SOME []);
+      check ("toFlatIntervals multi", D.toFlatIntervals dMulti = SOME (List.map ii [1, 2, 5, 5, 9, 10]));
+      check ("toFlatIntervals unbounded = NONE",
+             D.toFlatIntervals D.universal = NONE
+             andalso D.toFlatIntervals (D.interval (D.NegInf, fin 5)) = NONE
+             andalso D.toFlatIntervals (D.interval (fin 5, D.PosInf)) = NONE);
+      check ("flat round-trip",
+             case D.toFlatIntervals dMulti of
+               SOME xs => D.equal (D.fromFlatIntervals xs, dMulti)
+             | NONE => false);
+
+      (* simplifyUsingDomain *)
+      check ("simplifyUsingDomain merges empty gap",
+             D.equal (D.simplifyUsingDomain (D.fromList (List.map ii [1, 2, 4]), D.fromList (List.map ii [1, 4])),
+                      range (1, 4)));
+      check ("simplifyUsingDomain keeps gap present in refDom",
+             D.equal (D.simplifyUsingDomain (D.fromList (List.map ii [1, 2, 4]), range (1, 4)),
+                      D.fromList (List.map ii [1, 2, 4])));
+      check ("simplifyUsingDomain selective merge",
+             D.equal (D.simplifyUsingDomain
+                        (D.fromFlatIntervals (List.map ii [1, 2, 5, 6, 9, 10]),
+                         D.fromFlatIntervals (List.map ii [1, 2, 7, 8, 9, 10])),
+                      D.fromFlatIntervals (List.map ii [1, 6, 9, 10])));
+      check ("simplifyUsingDomain empty d", D.isEmpty (D.simplifyUsingDomain (D.empty, D.universal)));
+      check ("simplifyUsingDomain empty refDom -> hull",
+             D.equal (D.simplifyUsingDomain (dMulti, D.empty), range (1, 10)));
+      check ("simplifyUsingDomain universal refDom unchanged",
+             D.equal (D.simplifyUsingDomain (dMulti, D.universal), dMulti));
+      check ("simplifyUsingDomain self -> hull",
+             D.equal (D.simplifyUsingDomain (dMulti, dMulti), range (1, 10)));
+      check ("simplifyUsingDomain unbounded merge to universal",
+             D.equal (D.simplifyUsingDomain (dUnb, D.fromFlatIntervals (List.map ii [~5, 0, 5, 10])),
+                      D.universal));
+      check ("simplifyUsingDomain unbounded keeps blocked gap",
+             D.equal (D.simplifyUsingDomain (dUnb, D.singleton (ii 2)), dUnb));
+
+      (* relaxMaxIntervals *)
+      check ("relaxMaxIntervals < 1 raises Domain",
+             raisesDomain (fn () => D.relaxMaxIntervals (0, D.empty))
+             andalso raisesDomain (fn () => D.relaxMaxIntervals (~2, dRelax)));
+      check ("relaxMaxIntervals empty", D.isEmpty (D.relaxMaxIntervals (1, D.empty)));
+      check ("relaxMaxIntervals already <= k", D.equal (D.relaxMaxIntervals (3, dRelax), dRelax));
+      check ("relaxMaxIntervals merges smallest gap",
+             D.intervals (D.relaxMaxIntervals (2, dRelax)) = [(fin 1, fin 3), (fin 10, fin 10)]);
+      check ("relaxMaxIntervals k=1 -> hull",
+             D.equal (D.relaxMaxIntervals (1, dRelax), range (1, 10)));
+      check ("relaxMaxIntervals deterministic left tie-break",
+             D.intervals (D.relaxMaxIntervals (2, dTie)) = [(fin 1, fin 3), (fin 5, fin 5)]);
+      check ("relaxMaxIntervals unbounded endpoints",
+             D.intervals (D.relaxMaxIntervals (2, dUnb3)) = [(D.NegInf, fin 2), (fin 10, D.PosInf)]);
+
+      (* inverseMul *)
+      check ("inverseMul c=0 raises Domain",
+             raisesDomain (fn () => D.inverseMul (D.empty, ii 0))
+             andalso raisesDomain (fn () => D.inverseMul (range (1, 5), ii 0)));
+      check ("inverseMul empty", D.isEmpty (D.inverseMul (D.empty, ii 3)));
+      check ("inverseMul pos [1,7] / 2 = [1,3]",
+             D.equal (D.inverseMul (range (1, 7), ii 2), range (1, 3)));
+      check ("inverseMul neg [1,7] / ~2 = [~3,~1]",
+             D.equal (D.inverseMul (range (1, 7), ii ~2), range (~3, ~1)));
+      check ("inverseMul odd singleton / 2 = empty",
+             D.isEmpty (D.inverseMul (D.singleton (ii 1), ii 2)));
+      check ("inverseMul merges adjacent quotients",
+             D.equal (D.inverseMul (D.fromFlatIntervals (List.map ii [1, 2, 4, 5]), ii 2), range (1, 2)));
+      check ("inverseMul symmetric [~5,5] / 3 = [~1,1]",
+             D.equal (D.inverseMul (range (~5, 5), ii 3), range (~1, 1)));
+      check ("inverseMul NegInf positive",
+             D.equal (D.inverseMul (D.interval (D.NegInf, fin 5), ii 2), D.interval (D.NegInf, fin 2)));
+      check ("inverseMul NegInf negative flips to PosInf",
+             D.equal (D.inverseMul (D.interval (D.NegInf, fin 5), ii ~2), D.interval (fin ~2, D.PosInf)));
+      check ("inverseMul PosInf negative flips to NegInf",
+             D.equal (D.inverseMul (D.interval (fin 1, D.PosInf), ii ~2), D.interval (D.NegInf, fin ~1)));
+      check ("inverseMul huge IntInf exact",
+             D.equal (D.inverseMul (D.interval (D.Finite (IntInf.* (ii 7, huge)),
+                                                D.Finite (IntInf.+ (IntInf.* (ii 7, huge), ii 6))), ii 7),
+                      D.singleton huge));
+
+      (* continuousMul *)
+      check ("continuousMul empty * 0 = empty", D.isEmpty (D.continuousMul (D.empty, ii 0)));
+      check ("continuousMul nonempty * 0 = {0}", D.equal (D.continuousMul (dMulti, ii 0), D.singleton (ii 0)));
+      check ("continuousMul pos multi-interval",
+             D.intervals (D.continuousMul (D.fromFlatIntervals (List.map ii [1, 3, 5, 6]), ii 2))
+             = [(fin 2, fin 6), (fin 10, fin 12)]);
+      check ("continuousMul neg reverses intervals",
+             D.intervals (D.continuousMul (D.fromFlatIntervals (List.map ii [1, 3, 5, 6]), ii ~2))
+             = [(fin ~12, fin ~10), (fin ~6, fin ~2)]);
+      check ("continuousMul neg with NegInf",
+             D.intervals (D.continuousMul (D.interval (D.NegInf, fin 3), ii ~2))
+             = [(fin ~6, D.PosInf)])
+    end
+
+  (* ---- 17. Pillar 0 M2: AffineRelation immutable weighted union-find ---- *)
+
+  fun testAffineRelation () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      fun mustAdd (args, r) =
+        case AR.tryAdd args r of
+          AR.Added r' => r'
+        | _ => Expect.fail "expected AR.Added"
+      val r0 = AR.empty
+      (* x0 = 2*x1 + 3, x1 = 3*x2 - 1 => x0 = 6*x2 + 1 *)
+      val r1 = mustAdd ((0, 1, ii 2, ii 3), r0)
+      val r2 = mustAdd ((1, 2, ii 3, ii ~1), r1)
+      val g0 = AR.get (0, r2)
+      val g1 = AR.get (1, r2)
+      val g2 = AR.get (2, r2)
+      val implied = AR.tryAdd (0, 2, ii 6, ii 1) r2
+      val conflictOff = AR.tryAdd (0, 2, ii 6, ii 2) r2
+      val conflictCoeff = AR.tryAdd (0, 2, ii 5, ii 1) r2
+
+      (* Non-divisible fractional merge: 0 = 2*1 and 0 = 3*2 -> 2*1 = 3*2 rejected *)
+      val rf1 = mustAdd ((0, 1, ii 2, ii 0), AR.empty)
+      val rfRes = AR.tryAdd (0, 2, ii 3, ii 0) rf1
+
+      (* Direction 2 merge with negative coeff: 0 = 4*1 + 2, then 0 = ~2*2 + 4 => 2 = ~2*1 + 1 *)
+      val rn1 = mustAdd ((0, 1, ii 4, ii 2), AR.empty)
+      val rn2 = mustAdd ((0, 2, ii ~2, ii 4), rn1)
+      val gn2 = AR.get (2, rn2)
+
+      (* Representative tie-breaking & ignoreFromClassSize *)
+      val rt = mustAdd ((5, 2, ii 1, ii 7), AR.empty) (* equal size 1 -> smaller index 2 wins *)
+      val ri0 = AR.ignoreFromClassSize (2, AR.empty)
+      val ri0b = AR.ignoreFromClassSize (2, ri0) (* idempotent *)
+      val ri1 = mustAdd ((5, 2, ii 1, ii 7), ri0b) (* 2 ignored (size 0) < 5 (size 1) -> 5 wins *)
+
+      (* Huge IntInf *)
+      val big = IntInf.pow (ii 10, 25)
+      val rBig = mustAdd ((0, 1, big, IntInf.+ (big, ii 1)), AR.empty)
+      val gBig = AR.get (0, rBig)
+    in
+      eqInt ("empty numRelations", 0, AR.numRelations r0);
+      check ("empty allRelations", List.null (AR.allRelations r0));
+      check ("empty get default", AR.get (7, r0) = {representative = 7, coeff = ii 1, offset = ii 0});
+      eqInt ("empty classSize", 1, AR.classSize (7, r0));
+      check ("negative/zero Domain errors",
+             raisesDomain (fn () => AR.get (~1, r0))
+             andalso raisesDomain (fn () => AR.classSize (~1, r0))
+             andalso raisesDomain (fn () => AR.ignoreFromClassSize (~1, r0))
+             andalso raisesDomain (fn () => AR.tryAdd (~1, 0, ii 1, ii 0) r0)
+             andalso raisesDomain (fn () => AR.tryAdd (0, ~1, ii 1, ii 0) r0)
+             andalso raisesDomain (fn () => AR.tryAdd (0, 1, ii 0, ii 0) r0));
+      check ("self relation implied/conflict",
+             (case AR.tryAdd (3, 3, ii 1, ii 0) r0 of AR.AlreadyImplied => true | _ => false)
+             andalso (case AR.tryAdd (3, 3, ii 1, ii 1) r0 of AR.Conflicting => true | _ => false)
+             andalso (case AR.tryAdd (3, 3, ii 2, ii 0) r0 of AR.Conflicting => true | _ => false));
+      eqInt ("r2 numRelations", 2, AR.numRelations r2);
+      eqInt ("r2 classSize", 3, AR.classSize (0, r2));
+      check ("r2 transitive get(0)", g0 = {representative = 2, coeff = ii 6, offset = ii 1});
+      check ("r2 get(1)", g1 = {representative = 2, coeff = ii 3, offset = ii ~1});
+      check ("r2 get(2)", g2 = {representative = 2, coeff = ii 1, offset = ii 0});
+      check ("r2 allRelations sorted",
+             AR.allRelations r2 = [(0, g0), (1, g1)]);
+      check ("r2 AlreadyImplied", case implied of AR.AlreadyImplied => true | _ => false);
+      check ("r2 Conflicting offset", case conflictOff of AR.Conflicting => true | _ => false);
+      check ("r2 Conflicting coeff", case conflictCoeff of AR.Conflicting => true | _ => false);
+      check ("r1 immutable after r2", AR.numRelations r1 = 1 andalso AR.get (0, r1) = {representative = 1, coeff = ii 2, offset = ii 3});
+      check ("fractional merge rejected", case rfRes of AR.Conflicting => true | _ => false);
+      check ("dir2 negative coeff merge", gn2 = {representative = 1, coeff = ii ~2, offset = ii 1});
+      check ("equal size keeps smaller id", AR.get (5, rt) = {representative = 2, coeff = ii 1, offset = ii 7});
+      eqInt ("ignored var has size 0", 0, AR.classSize (2, ri0b));
+      check ("ignored var yields to non-ignored rep",
+             AR.get (2, ri1) = {representative = 5, coeff = ii 1, offset = ii ~7}
+             andalso AR.classSize (5, ri1) = 1);
+      check ("huge IntInf affine relation",
+             gBig = {representative = 1, coeff = big, offset = IntInf.+ (big, ii 1)})
+    end
+
+  (* ---- 18. Pillar 0 M2: FdSolver classical CP extensions ---- *)
+
+  fun testInverse () =
+    let
+      val st = S.create ()
+      val f = Vector.tabulate (4, fn _ => S.freshVar (st, range (0, 3)))
+      val inv = Vector.tabulate (4, fn _ => S.freshVar (st, range (0, 3)))
+      val ok = S.inverse (st, f, inv)
+      val sols = collectAll (st, {vars = Vector.foldr op:: [] f @ Vector.foldr op:: [] inv,
+                                  sel = S.FirstFail, ord = S.Up, obj = S.NoObj})
+      (* Bidirectional pruning *)
+      val cp = S.checkpoint st
+      val okP = S.constrainDomain (st, Vector.sub (f, 0), D.singleton (ii 2))
+                andalso S.constrainDomain (st, Vector.sub (f, 3), D.fromList (List.map ii [0, 2, 3]))
+      val inv2 = S.domain (st, Vector.sub (inv, 2))
+      val inv1 = S.domain (st, Vector.sub (inv, 1))
+      val () = S.restore (st, cp)
+
+      (* Self-inverse (involution) on n = 4: 10 involutions *)
+      val stSelf = S.create ()
+      val fs = Vector.tabulate (4, fn _ => S.freshVar (stSelf, range (0, 3)))
+      val okSelf = S.inverse (stSelf, fs, fs)
+      val selfSols = collectAll (stSelf, {vars = Vector.foldr op:: [] fs, sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+
+      (* Cross-alias f = #[a,b], inv = #[b,a] infeasible *)
+      val stBad = S.create ()
+      val ba = S.freshVar (stBad, range (0, 1))
+      val bb = S.freshVar (stBad, range (0, 1))
+      val okBad = S.inverse (stBad, Vector.fromList [ba, bb], Vector.fromList [bb, ba])
+
+      (* Length mismatch fails *)
+      val stMis = S.create ()
+      val ma = S.freshVar (stMis, range (0, 2))
+      val okMis = S.inverse (stMis, Vector.fromList [ma], Vector.fromList [])
+    in
+      check ("inverse ok", ok);
+      eqInt ("inverse n=4 count = 24", 24, List.length sols);
+      check ("inverse channeling pruning",
+             okP
+             andalso D.equal (inv2, D.singleton (ii 0))
+             andalso not (D.member (inv1, ii 3)));
+      check ("involution n=4 ok", okSelf);
+      eqInt ("involution n=4 count = 10", 10, List.length selfSols);
+      check ("cross-alias inverse fails immediately", not okBad);
+      check ("length mismatch fails", not okMis)
+    end
+
+  fun testTableNegated () =
+    let
+      (* 3 binary vars forbidding 7 of 8 tuples => GAC immediately fixes [1, 0, 1] *)
+      val st = S.create ()
+      val a = S.freshVar (st, range (0, 1))
+      val b = S.freshVar (st, range (0, 1))
+      val c = S.freshVar (st, range (0, 1))
+      val forb = List.map (List.map ii)
+        [[0, 0, 0], [0, 0, 1], [0, 1, 0], [0, 1, 1],
+         [1, 0, 0], [1, 1, 0], [1, 1, 1]]
+      val ok = S.tableNegated (st, [a, b, c], forb)
+
+      (* Checkpoint/restore reversibility *)
+      val st2 = S.create ()
+      val x = S.freshVar (st2, range (1, 2))
+      val y = S.freshVar (st2, range (1, 2))
+      val ok2 = S.tableNegated (st2, [x, y], List.map (List.map ii) [[1, 1], [2, 2]])
+      val cp = S.checkpoint st2
+      val okFix = S.constrainDomain (st2, x, D.singleton (ii 1))
+      val yNar = S.domain (st2, y)
+      val () = S.restore (st2, cp)
+      val sols2 = collectAll (st2, {vars = [x, y], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+
+      (* Aliasing [u, u] *)
+      val stA = S.create ()
+      val u = S.freshVar (stA, range (1, 3))
+      val okA = S.tableNegated (stA, [u, u], List.map (List.map ii) [[1, 1], [2, 3]])
+    in
+      check ("tableNegated ok", ok);
+      check ("tableNegated GAC forces [1,0,1]",
+             D.equal (S.domain (st, a), D.singleton (ii 1))
+             andalso D.equal (S.domain (st, b), D.singleton (ii 0))
+             andalso D.equal (S.domain (st, c), D.singleton (ii 1)));
+      check ("tableNegated narrow x=1 forces y=2", ok2 andalso okFix andalso D.equal (yNar, D.singleton (ii 2)));
+      eqInt ("tableNegated restore preserves 2 sols", 2, List.length sols2);
+      check ("tableNegated alias prunes only 1", okA andalso D.equal (S.domain (stA, u), range (2, 3)))
+    end
+
+  fun testDiffn () =
+    let
+      (* 4 unit squares in 2x2 grid -> 24 placements *)
+      val st = S.create ()
+      val rects =
+        List.tabulate (4, fn _ =>
+          {x = S.freshVar (st, range (0, 1)),
+           dx = S.freshVar (st, D.singleton (ii 1)),
+           y = S.freshVar (st, range (0, 1)),
+           dy = S.freshVar (st, D.singleton (ii 1))})
+      val ok = S.diffn (st, rects)
+      val coords = List.concat (List.map (fn {x, y, ...} => [x, y]) rects)
+      val sols = collectAll (st, {vars = coords, sel = S.FirstFail, ord = S.Up, obj = S.NoObj})
+
+      (* 5 unit squares in 2x2 fails immediately by area check *)
+      val st5 = S.create ()
+      val rects5 =
+        List.tabulate (5, fn _ =>
+          {x = S.freshVar (st5, range (0, 1)),
+           dx = S.freshVar (st5, D.singleton (ii 1)),
+           y = S.freshVar (st5, range (0, 1)),
+           dy = S.freshVar (st5, D.singleton (ii 1))})
+      val ok5 = S.diffn (st5, rects5)
+
+      (* Compulsory-part carving along X when Y overlaps mandatorily *)
+      val stC = S.create ()
+      val x0 = S.freshVar (stC, D.singleton (ii 2))
+      val x1 = S.freshVar (stC, range (0, 4))
+      val d2 = S.freshVar (stC, D.singleton (ii 2))
+      val y0 = S.freshVar (stC, D.singleton (ii 0))
+      val okC = S.diffn (stC, [{x = x0, dx = d2, y = y0, dy = d2},
+                               {x = x1, dx = d2, y = y0, dy = d2}])
+
+      (* Zero-size forcing: dx1 in {0, 2} completely overlapping fixed box forces dx1 = 0 *)
+      val stZ = S.create ()
+      val zX = S.freshVar (stZ, D.singleton (ii 1))
+      val zD = S.freshVar (stZ, D.singleton (ii 2))
+      val zDxVar = S.freshVar (stZ, D.fromList (List.map ii [0, 2]))
+      val okZ = S.diffn (stZ, [{x = zX, dx = zD, y = zX, dy = zD},
+                               {x = zX, dx = zDxVar, y = zX, dy = zD}])
+    in
+      check ("diffn 4x1x1 in 2x2 ok", ok);
+      eqInt ("diffn 4x1x1 in 2x2 = 24", 24, List.length sols);
+      check ("diffn 5x1x1 in 2x2 fails immediately", not ok5);
+      check ("diffn compulsory carving leaves {0,4}",
+             okC andalso D.equal (S.domain (stC, x1), D.fromList (List.map ii [0, 4])));
+      check ("diffn forces zero width on inevitable overlap",
+             okZ andalso D.equal (S.domain (stZ, zDxVar), D.singleton (ii 0)))
+    end
+
+  fun testPack () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      (* Weights [4, 3, 2, 1] into 2 bins each with load 5 -> 2 solutions *)
+      val st = S.create ()
+      val bins = Vector.tabulate (4, fn _ => S.freshVar (st, range (0, 1)))
+      val loads = Vector.tabulate (2, fn _ => S.freshVar (st, D.singleton (ii 5)))
+      val ok = S.pack (st, {bins = bins, weights = Vector.fromList (List.map ii [4, 3, 2, 1]), loads = loads})
+      val sols = collectAll (st, {vars = Vector.foldr op:: [] bins, sel = S.FirstFail, ord = S.Up, obj = S.NoObj})
+
+      (* Shaw NoSum pruning: weights [2, 3, 4], bin 0 load = 5, bin 1 load = 4 => item 2 (weight 4) eliminated from bin 0! *)
+      val stS = S.create ()
+      val bS = Vector.tabulate (3, fn _ => S.freshVar (stS, range (0, 1)))
+      val l0 = S.freshVar (stS, D.singleton (ii 5))
+      val l1 = S.freshVar (stS, D.singleton (ii 4))
+      val okS = S.pack (stS, {bins = bS, weights = Vector.fromList (List.map ii [2, 3, 4]),
+                              loads = Vector.fromList [l0, l1]})
+
+      (* Bad weights length raises Domain *)
+      val stBad = S.create ()
+      val bv = S.freshVar (stBad, range (0, 1))
+      val lv = S.freshVar (stBad, range (0, 10))
+    in
+      check ("pack ok", ok);
+      eqInt ("pack [4,3,2,1] into (5,5) has 2 solutions", 2, List.length sols);
+      check ("pack NoSum immediately solves [2,3,4] -> (5,4)",
+             okS
+             andalso D.equal (S.domain (stS, Vector.sub (bS, 0)), D.singleton (ii 0))
+             andalso D.equal (S.domain (stS, Vector.sub (bS, 1)), D.singleton (ii 0))
+             andalso D.equal (S.domain (stS, Vector.sub (bS, 2)), D.singleton (ii 1)));
+      check ("pack length mismatch raises Domain",
+             raisesDomain (fn () => S.pack (stBad, {bins = Vector.fromList [bv],
+                                                    weights = Vector.fromList [],
+                                                    loads = Vector.fromList [lv]})))
+    end
+
+  fun testReservoir () =
+    let
+      (* Drain -5 at t=2, refill +5 in [1,4], level in [0,5] => refill pulled to [1,2] *)
+      val st1 = S.create ()
+      val tDrain = S.freshVar (st1, D.singleton (ii 2))
+      val tRefill = S.freshVar (st1, range (1, 4))
+      val ok1 = S.reservoir (st1, {minLevel = ii 0, maxLevel = ii 5,
+                                   events = [{time = tDrain, change = ii ~5, active = NONE},
+                                             {time = tRefill, change = ii 5, active = NONE}]})
+
+      (* Refill +5 at t=3, drain -5 in [2,4], level in [0,5] => drain pushed to [3,4] *)
+      val st2 = S.create ()
+      val tRef2 = S.freshVar (st2, D.singleton (ii 3))
+      val tDrn2 = S.freshVar (st2, range (2, 4))
+      val ok2 = S.reservoir (st2, {minLevel = ii 0, maxLevel = ii 5,
+                                   events = [{time = tRef2, change = ii 5, active = NONE},
+                                             {time = tDrn2, change = ii ~5, active = NONE}]})
+
+      (* Optional drain without refill => deactivated immediately; optional refill needed => activated *)
+      val st3 = S.create ()
+      val tOpt = S.freshVar (st3, D.singleton (ii 2))
+      val aOpt = S.freshVar (st3, range (0, 1))
+      val ok3 = S.reservoir (st3, {minLevel = ii 0, maxLevel = ii 5,
+                                   events = [{time = tOpt, change = ii ~5, active = SOME aOpt}]})
+
+      val st4 = S.create ()
+      val tD4 = S.freshVar (st4, D.singleton (ii 2))
+      val tR4 = S.freshVar (st4, D.singleton (ii 1))
+      val aR4 = S.freshVar (st4, range (0, 1))
+      val ok4 = S.reservoir (st4, {minLevel = ii 0, maxLevel = ii 5,
+                                   events = [{time = tD4, change = ii ~5, active = NONE},
+                                             {time = tR4, change = ii 5, active = SOME aR4}]})
+
+      (* Invalid bounds (0 outside [1,5]) and unbounded-above drain fail immediately *)
+      val stBad = S.create ()
+      val tB = S.freshVar (stBad, D.interval (fin 0, D.PosInf))
+      val okBad1 = S.reservoir (stBad, {minLevel = ii 1, maxLevel = ii 5, events = []})
+      val stInf = S.create ()
+      val tInf = S.freshVar (stInf, D.interval (fin 0, D.PosInf))
+      val okInf = S.reservoir (stInf, {minLevel = ii 0, maxLevel = ii 5,
+                                       events = [{time = tInf, change = ii ~5, active = NONE}]})
+      val _ = ignore tB
+    in
+      check ("reservoir pull-left", ok1 andalso D.equal (S.domain (st1, tRefill), range (1, 2)));
+      check ("reservoir push-right", ok2 andalso D.equal (S.domain (st2, tDrn2), range (3, 4)));
+      check ("reservoir deactivates infeasible optional", ok3 andalso D.equal (S.domain (st3, aOpt), D.singleton (ii 0)));
+      check ("reservoir activates required optional", ok4 andalso D.equal (S.domain (st4, aR4), D.singleton (ii 1)));
+      check ("reservoir rejects 0 outside bounds", not okBad1);
+      check ("reservoir unbounded-above drain fails immediately", not okInf)
+    end
+
+  fun testCountDeviationExcept0LocalSearch () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      fun raisesSubscript f = (ignore (f ()); false) handle Subscript => true
+
+      (* count: 4 vars in 1..3, exactly 3 equal to 2 -> 4 * 2 = 8 solutions *)
+      val stC = S.create ()
+      val cvs = List.tabulate (4, fn _ => S.freshVar (stC, range (1, 3)))
+      val cnt = S.freshVar (stC, D.singleton (ii 3))
+      val okC = S.count (stC, cvs, ii 2, cnt)
+      val cSols = collectAll (stC, {vars = cvs, sel = S.FirstFail, ord = S.Up, obj = S.NoObj})
+
+      (* deviation: n=3, x_i in 0..4, sum=4, dev <= 4 => Schaus prunes dev >= 4 and x_i in 1..2 immediately *)
+      val stD = S.create ()
+      val dvs = List.tabulate (3, fn _ => S.freshVar (stD, range (0, 4)))
+      val sumV = S.freshVar (stD, D.singleton (ii 4))
+      val devV = S.freshVar (stD, range (0, 4))
+      val okD = S.deviation (stD, dvs, sumV, devV)
+      val devDom = S.domain (stD, devV)
+      val x0Dom = S.domain (stD, List.hd dvs)
+
+      (* deviation infeasible: dev <= 3 with sum = 4, n = 3 fails immediately *)
+      val stDF = S.create ()
+      val dfvs = List.tabulate (3, fn _ => S.freshVar (stDF, range (0, 4)))
+      val okDF = S.deviation (stDF, dfvs, S.freshVar (stDF, D.singleton (ii 4)), S.freshVar (stDF, range (0, 3)))
+
+      (* allDifferentExcept0: Hall set {1,2} forces third var in {0,1,2} to 0 immediately *)
+      val stE = S.create ()
+      val e0 = S.freshVar (stE, range (1, 2))
+      val e1 = S.freshVar (stE, range (1, 2))
+      val e2 = S.freshVar (stE, range (0, 2))
+      val okE = S.allDifferentExcept0 (stE, [e0, e1, e2])
+
+      (* allDifferentExcept0 duplicate var forced to 0 *)
+      val stED = S.create ()
+      val ed0 = S.freshVar (stED, range (0, 3))
+      val ed1 = S.freshVar (stED, range (0, 3))
+      val okED = S.allDifferentExcept0 (stED, [ed0, ed0, ed1])
+
+      (* localSearch: minimize x^2 + y^2 subject to x + y = 10, x,y in 0..10 *)
+      val stL = S.create ()
+      val lx = S.freshVar (stL, range (0, 10))
+      val ly = S.freshVar (stL, range (0, 10))
+      val lx2 = S.freshVar (stL, range (0, 100))
+      val ly2 = S.freshVar (stL, range (0, 100))
+      val lObj = S.freshVar (stL, range (0, 200))
+      val okL =
+        S.linear (stL, [(ii 1, lx), (ii 1, ly)], S.Eq, ii 10)
+        andalso S.mul (stL, lx, lx, lx2)
+        andalso S.mul (stL, ly, ly, ly2)
+        andalso S.linear (stL, [(ii 1, lx2), (ii 1, ly2), (ii ~1, lObj)], S.Eq, ii 0)
+      fun shiftNeighbors v =
+        let
+          val x = Vector.sub (v, 0)
+          val y = Vector.sub (v, 1)
+        in
+          [Vector.fromList [IntInf.+ (x, ii 1), IntInf.- (y, ii 1)],
+           Vector.fromList [IntInf.- (x, ii 1), IntInf.+ (y, ii 1)],
+           Vector.fromList [IntInf.+ (x, ii 2), IntInf.- (y, ii 2)],
+           Vector.fromList [IntInf.- (x, ii 1), y]] (* infeasible neighbor *)
+        end
+      val lsOpt =
+        S.localSearch (stL, {vars = [lx, ly], initial = Vector.fromList [ii 0, ii 10],
+                             obj = lObj, neighbors = shiftNeighbors, maxSteps = 20})
+      val lsCap =
+        S.localSearch (stL, {vars = [lx, ly], initial = Vector.fromList [ii 0, ii 10],
+                             obj = lObj, neighbors = shiftNeighbors, maxSteps = 0})
+      val lsInfeas =
+        S.localSearch (stL, {vars = [lx, ly], initial = Vector.fromList [ii 0, ii 5],
+                             obj = lObj, neighbors = shiftNeighbors, maxSteps = 5})
+    in
+      check ("count ok", okC);
+      eqInt ("count 3 twos in 4 vars = 8", 8, List.length cSols);
+      check ("deviation ok", okD);
+      check ("deviation prunes dev to {4} and x_i to 1..2",
+             D.equal (devDom, D.singleton (ii 4)) andalso D.equal (x0Dom, range (1, 2)));
+      check ("deviation infeasible detected immediately", not okDF);
+      check ("allDifferentExcept0 Hall set forces e2=0",
+             okE andalso D.equal (S.domain (stE, e2), D.singleton (ii 0)));
+      check ("allDifferentExcept0 dup var forced to 0",
+             okED andalso D.equal (S.domain (stED, ed0), D.singleton (ii 0)));
+      check ("localSearch model ok", okL);
+      check ("localSearch reaches optimum (5,5) with obj=50",
+             case lsOpt of
+               SOME (v, ov) => Vector.sub (v, 0) = ii 5 andalso Vector.sub (v, 1) = ii 5 andalso ov = ii 50
+             | NONE => false);
+      check ("localSearch maxSteps=0 returns initial",
+             case lsCap of
+               SOME (v, ov) => Vector.sub (v, 0) = ii 0 andalso Vector.sub (v, 1) = ii 10 andalso ov = ii 100
+             | NONE => false);
+      check ("localSearch infeasible initial -> NONE", not (Option.isSome lsInfeas));
+      check ("localSearch restores store domains",
+             D.equal (S.domain (stL, lx), range (0, 10))
+             andalso D.equal (S.domain (stL, ly), range (0, 10)));
+      check ("localSearch validation errors",
+             raisesDomain (fn () => S.localSearch (stL, {vars = [lx, ly], initial = Vector.fromList [ii 0],
+                                                         obj = lObj, neighbors = shiftNeighbors, maxSteps = 1}))
+             andalso raisesDomain (fn () => S.localSearch (stL, {vars = [lx, ly], initial = Vector.fromList [ii 0, ii 10],
+                                                                 obj = lObj, neighbors = shiftNeighbors, maxSteps = ~1}))
+             andalso raisesSubscript (fn () => S.localSearch (stL, {vars = [lx, 99], initial = Vector.fromList [ii 0, ii 10],
+                                                                    obj = lObj, neighbors = shiftNeighbors, maxSteps = 1})))
+    end
+
   val tests =
     Test.describe "fd"
       [Test.it "domain/basics" testDomainBasics,
        Test.it "domain/arithmetic" testDomainArith,
+       Test.it "domain/ortools-ext" testDomainOrToolsExt,
+       Test.it "affine-relation" testAffineRelation,
        Test.it "csp/send-more-money" testSendMoreMoney,
        Test.it "csp/n-queens" testNQueens,
        Test.it "csp/sudoku-9x9" testSudoku,
@@ -912,6 +1428,12 @@ struct
        Test.it "global/circuit" testCircuit,
        Test.it "global/automaton" testAutomaton,
        Test.it "global/lexChain" testLexChain,
+       Test.it "global/inverse" testInverse,
+       Test.it "global/tableNegated" testTableNegated,
+       Test.it "global/diffn" testDiffn,
+       Test.it "global/pack" testPack,
+       Test.it "global/reservoir" testReservoir,
+       Test.it "global/count-deviation-except0-ls" testCountDeviationExcept0LocalSearch,
        Test.it "reify/booleans" testReification,
        Test.it "search/branch-and-bound" testBranchAndBound,
        Test.it "arith-and-trail" testArithAndTrail,

@@ -1,5 +1,6 @@
 (* Bounded plain and Gzip-compressed file readers and atomic writers for MPS,
-   QPS, SDPA, and binary optimization model snapshots.
+   QPS, CPLEX `.lp`/`.sol`, SDPA, compact binary snapshots, and OR-Tools
+   `MPModelProto` files.
 
    Implements: OPT_IO *)
 structure OptIo :> OPT_IO =
@@ -111,6 +112,25 @@ struct
   fun writeQps (opts : {compress : bool}) (path : string, model : OptModel.t) : unit =
     writeBytesMaybeGzip opts (path, Byte.stringToBytes (OptCodec.formatQps model))
 
+  fun readLp (lim : L.t) (path : string) : OptModel.t =
+    OptCodec.parseLp lim (Byte.bytesToString (readBytesMaybeGzip lim path))
+
+  fun writeLp (opts : {compress : bool}) (path : string, model : OptModel.t) : unit =
+    writeBytesMaybeGzip opts (path, Byte.stringToBytes (OptCodec.formatLp model))
+
+  fun readSol (lim : L.t) (path : string) : {objVal : real option, values : (string * real) list} =
+    OptCodec.parseSol lim (Byte.bytesToString (readBytesMaybeGzip lim path))
+
+  fun writeSol (opts : {compress : bool})
+               (path : string, sol : {objVal : real option, values : (string * real) list}) : unit =
+    writeBytesMaybeGzip opts (path, Byte.stringToBytes (OptCodec.formatSol sol))
+
+  fun readMpModelProto (lim : L.t) (path : string) : OptModel.t =
+    OptProto.decodeMpModel lim (readBytesMaybeGzip lim path)
+
+  fun writeMpModelProto (opts : {compress : bool}) (path : string, model : OptModel.t) : unit =
+    writeBytesMaybeGzip opts (path, OptProto.encodeMpModel model)
+
   fun readSdpa (lim : L.t) (path : string) : OptSdp.problem =
     OptCodec.parseSdpa lim (Byte.bytesToString (readBytesMaybeGzip lim path))
 
@@ -129,6 +149,8 @@ struct
     in
       if endsWithCI (base, ".mps") then readMps lim path
       else if endsWithCI (base, ".qps") then readQps lim path
+      else if endsWithCI (base, ".lp") then readLp lim path
+      else if endsWithCI (base, ".pb") then readMpModelProto lim path
       else if endsWithCI (base, ".dat-s") orelse endsWithCI (base, ".sdpa") then
         OptCodec.parseSdpaModel lim (Byte.bytesToString (readBytesMaybeGzip lim path))
       else if endsWithCI (base, ".ropt") orelse endsWithCI (base, ".bin") then

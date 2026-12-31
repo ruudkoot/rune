@@ -155,6 +155,78 @@ sig
     iterations : int              (* Total solver iterations performed. *)
   }
 
+  (* ---- MathOpt Algebraic Extensions, Incremental Edits & Callbacks ---- *)
+
+  (* Indicator constraint `x[indicatorVar] = (if activateOnZero then 0 else 1) => lower <= coeffs^T x <= upper`. *)
+  type indicator_con = {
+    name : string,              (* Human-readable indicator constraint name. *)
+    indicatorVar : int,         (* Binary indicator variable index (`0..n-1`). *)
+    activateOnZero : bool,      (* If `true`, enforces the constraint when `x[indicatorVar] = 0`; else when `= 1`. *)
+    coeffs : (int * real) list, (* Sparse `(varIdx, coeff)` terms of the implied linear constraint. *)
+    lower : real,               (* Implied linear lower bound (`Real.negInf` if unbounded below). *)
+    upper : real                (* Implied linear upper bound (`Real.posInf` if unbounded above). *)
+  }
+
+  (* Special Ordered Set (`SOS1` or `SOS2`) constraint over ordered variables and distinct weights. *)
+  type sos_con = {
+    name : string,        (* Human-readable SOS constraint name. *)
+    vars : int vector,    (* Variable indices participating in the SOS set. *)
+    weights : real vector (* Distinct ordering weights (empty for default `1.0, 2.0, ...`). *)
+  }
+
+  (* Auxiliary objective for hierarchical lexicographic multi-objective optimization. *)
+  type aux_objective = {
+    name : string,              (* Human-readable objective name. *)
+    priority : int,             (* Non-negative priority level (lower number is solved first). *)
+    sense : sense,              (* Optimization direction (`Minimize` or `Maximize`). *)
+    coeffs : (int * real) list, (* Sparse `(varIdx, coeff)` linear objective terms. *)
+    offset : real,              (* Additive constant objective offset. *)
+    absTol : real,              (* Allowed absolute degradation (`>= 0.0`) when optimizing lower priorities. *)
+    relTol : real               (* Allowed relative degradation (`>= 0.0`) when optimizing lower priorities. *)
+  }
+
+  (* Incremental model edit applied via `applyEdits` while preserving stable variable and constraint IDs. *)
+  datatype model_edit =
+      UpdateVarBounds of {idx : int, lower : real, upper : real}        (* Replace bounds of variable `idx`. *)
+    | UpdateVarKind of {idx : int, kind : var_kind}                     (* Change integrality kind of variable `idx`. *)
+    | UpdateLinObjCoeff of {idx : int, coeff : real}                    (* Set linear objective coefficient of `idx`. *)
+    | UpdateLinConBounds of {conIdx : int, lower : real, upper : real}  (* Replace bounds of linear constraint `conIdx`. *)
+    | UpdateLinConCoeff of {conIdx : int, varIdx : int, coeff : real}   (* Set matrix entry `(conIdx, varIdx)` to `coeff`. *)
+    | AddVarsEdit of {
+        count : int,
+        names : string list option,
+        lower : real,
+        upper : real,
+        kind : var_kind
+      }                                                                 (* Append new variables with monotonic IDs. *)
+    | AddLinConEdit of lin_con                                          (* Append a new linear constraint. *)
+    | DeleteVar of int                                                  (* Mask and fix variable `idx` to zero. *)
+    | DeleteLinCon of int                                               (* Relax and delete linear constraint `conIdx`. *)
+
+  (* Warm-start primal solution hint and optional simplex basis attached via `setWarmHint`. *)
+  type warm_hint = {
+    primal : RealVector.vector option, (* Optional primal starting point / MIP solution hint of length `n`. *)
+    basis : OptLp.warm_basis option    (* Optional prior LP simplex basis status for warm-started solves. *)
+  }
+
+  (* Solver event delivered to a pure functional callback, shared with `OptMilp.callback_event`. *)
+  datatype callback_event = datatype OptMilp.callback_event
+
+  (* Algebraic action returned by a pure functional callback, shared with `OptMilp.callback_action`. *)
+  datatype callback_action = datatype OptMilp.callback_action
+
+  (* Per-solve arguments passed to a pluggable optimization backend via `solveWithBackend`. *)
+  type backend_args = {
+    x0 : RealVector.vector option,                   (* Optional primal starting point or MIP hint. *)
+    callback : (callback_event -> callback_action) option (* Optional functional solver callback. *)
+  }
+
+  (* Pluggable acyclic solver backend record invoked by `solveWithBackend`. *)
+  type backend = {
+    name : string,                  (* Human-readable backend identifier (e.g., `"glop"`, `"cpsat"`). *)
+    solve : t * backend_args -> solution (* Pure solve function mapping `(model, args)` to a `solution`. *)
+  }
+
   (* ---- Immutable Model Construction & Modification ---- *)
 
   (* `empty ()` creates an empty `Minimize` optimization model with zero variables and `OptLimits.default`. *)
@@ -285,4 +357,74 @@ sig
 
      Raises: `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or solver validation errors). *)
   val solveWithStart : RealVector.vector -> t -> solution
+
+  (* ---- MathOpt Extensions: Indicators, SOS1/2, Multi-Objective, Edits & Callbacks ---- *)
+
+  (* `addIndicatorCon con m` appends indicator constraint `con` to `m`, returning a new model.
+
+     Raises: `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val addIndicatorCon : indicator_con -> t -> t
+
+  (* `indicatorCons m` returns all indicator constraints attached to `m` in insertion order. *)
+  val indicatorCons : t -> indicator_con vector
+
+  (* `addSos1Con con m` appends SOS1 constraint `con` to `m`, returning a new model.
+
+     Raises: `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val addSos1Con : sos_con -> t -> t
+
+  (* `addSos2Con con m` appends SOS2 constraint `con` to `m`, returning a new model.
+
+     Raises: `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val addSos2Con : sos_con -> t -> t
+
+  (* `sos1Cons m` returns all SOS1 constraints attached to `m` in insertion order. *)
+  val sos1Cons : t -> sos_con vector
+
+  (* `sos2Cons m` returns all SOS2 constraints attached to `m` in insertion order. *)
+  val sos2Cons : t -> sos_con vector
+
+  (* `addAuxObjective obj m` appends prioritized auxiliary objective `obj` to `m`, returning a new model.
+
+     Raises: `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`). *)
+  val addAuxObjective : aux_objective -> t -> t
+
+  (* `auxObjectives m` returns all auxiliary objectives attached to `m` in insertion order. *)
+  val auxObjectives : t -> aux_objective vector
+
+  (* `applyEdits edits m` applies incremental edits `edits` to `m` while preserving stable IDs.
+
+     Deleted variables are fixed to zero and masked while keeping existing variable and constraint IDs
+     unchanged.
+
+     Equivalents: Google OR-Tools `MathOpt` (`ModelUpdateProto`).
+
+     Raises: `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`). *)
+  val applyEdits : model_edit list -> t -> t
+
+  (* `setWarmHint hint m` attaches primal solution hint and optional simplex basis `hint` to `m`.
+
+     Raises: `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`). *)
+  val setWarmHint : warm_hint -> t -> t
+
+  (* `warmHint m` returns the attached warm-start hint of `m`, or `NONE` if unset. *)
+  val warmHint : t -> warm_hint option
+
+  (* `solveWithCallback cb m` solves `m` invoking functional callback `cb` at MIP and LP events.
+
+     Supports lazy-constraint separation (`AddLazyConstraints`), user cutting planes (`AddUserCuts`),
+     primal hints (`AddHint`), and early termination (`Terminate`).
+
+     Equivalents: Google OR-Tools `MathOpt` solver callbacks.
+
+     Raises: `OptError.Error` on model validation, limit, or solver failures. *)
+  val solveWithCallback : (callback_event -> callback_action) -> t -> solution
+
+  (* `solveWithBackend backend args m` validates `args` and dispatches `m` to pluggable `backend`.
+
+     Enables acyclic multi-backend dispatchers (such as `OptDispatch`) to solve `OptModel.t` without
+     introducing cyclic dependencies on higher-level solver libraries.
+
+     Raises: `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`) if `x0` in `args` is invalid. *)
+  val solveWithBackend : backend -> backend_args -> t -> solution
 end

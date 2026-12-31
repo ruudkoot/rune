@@ -419,6 +419,11 @@ tests/runner/nagconf.sml	compat/nag
 tests/runner/nag-bomb-bound.sml	compat/nag
 tests/lib/math/nag_bench.sml	compat/nag
 tests/external/nag/*	compat/nag
+lib/compat/ortools/base/*	compat/ortools/base
+tests/lib/compat/ortools/base/*	compat/ortools/base
+tests/runner/ortoolsconf.sml	compat/ortools/base
+tests/external/ortools/*	compat/ortools/base
+scripts/setup-ortools-oracle.sh	compat/ortools/base
 lib/compress/*	compress
 tests/lib/compress/*	compress
 lib/crypto/*	crypto
@@ -565,6 +570,8 @@ tests/lib/lha/*	lha
 examples/lha/*	lha
 tests/runner/lha*	lha
 lib/logic/rewrite/*	logic/rewrite
+lib/logic/sat/*	logic/sat
+tests/lib/logic/sat/*	logic/sat
 lib/logic/*	logic
 tests/lib/logic/*	logic
 examples/logic/*	logic
